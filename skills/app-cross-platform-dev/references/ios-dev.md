@@ -70,3 +70,7 @@ For each platform capability the app uses, model success / cancel / denial / uns
 - Watch main-thread work, large view recomputation, image decoding, memory pressure, and list scrolling.
 - Use Instruments or Xcode diagnostics for suspected performance defects.
 - **MetricKit (`MXMetricPayload`) for production observability**: Apple's daily-aggregated metric payload (crash diagnostics, hang diagnostics, app launch / responsiveness / disk / memory / energy / animation / network metrics) is delivered to the app via `MXMetricManagerSubscriber`. Subscribe early in app lifecycle, forward to the crash backend (per `mobile-quality-release.md` symbolication gate) — MetricKit fills the gap between user-reported issues and crash reports for non-crash perf regressions (hang / slow launch / energy).
+
+## Simulator Runtime Verification
+
+- iOS simulator setup: do not treat a successful platform download as proof that Xcode can build. Verify runtime registration and destination discovery with `xcrun simctl list runtimes -j`, `xcrun simctl runtime list`, `xcodebuild -showBuildSettings -destination ...`, and, when storyboard or asset compilation fails, a minimal `xcrun ibtool` reproduction. If Xcode reports that the iOS platform is not installed while `simctl runtime list` shows duplicate or unusable runtime images, remove only the unusable duplicates with `xcrun simctl runtime delete`, then run `xcrun simctl runtime scan-and-mount` and recheck before changing app code.

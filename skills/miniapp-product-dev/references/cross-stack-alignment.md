@@ -92,3 +92,7 @@ Run this before declaring a mini-program release ready when it shares a brand wi
 - The backend identity / permission / event taxonomy — owned by backend skills.
 - The product strategy of which stacks to ship — owned by `product-rd-workflow`.
 - Per-stack design language deviation — that's a design judgment; this file just makes the deviation explicit so it isn't accidental.
+
+## Multi-Stack Brand Routing
+
+- Use `../../product-ui-ux-design/references/multi-stack-strategy.md` and `../../product-ui-ux-design/references/multi-project-token-consistency.md` when the mini-program is one of several client stacks under one brand (web desktop + H5 + native app + mini-program). Cross-end brand alignment (color tokens, typography, voice/tone, terminology, navigation labels, trust copy) is owned there, not here. This skill enforces the host-platform constraints on top of those tokens. For the **scope** of what must align across web + app + mini-program (beyond just theme and logo — including auth/onboarding copy, error vocabulary, payment confirmations, privacy disclosures, share/QR payload schema, deep-link routes), read `references/cross-stack-alignment.md`.
