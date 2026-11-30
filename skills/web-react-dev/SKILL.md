@@ -75,7 +75,7 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
 - Do not add hidden keyboard traps, icon-only controls without accessible names, or mouse-only critical actions.
 - Centralize configurable shortcut registries, reserved-key enforcement, override/unbind, and input/modal isolation per `references/web-ui-quality.md`.
 - Do not let server transport errors leak directly into user copy; map them to useful UI states.
-- Centralize finite-value parsing, display labels, defaults, unknown-value handling, non-boundary test literal migration, and high-risk action pending/finality states per `references/react-architecture.md`.
+- Centralize finite-value parsing, display labels, defaults, unknown-value handling, and non-boundary test literal migration, and surface explicit pending/final/retry/support states for high-risk actions per `references/react-architecture.md`.
 - Do not debug React/browser failures from code inspection alone when a browser reproduction, console output, network trace, screenshot, or focused test can be collected.
 - Do not claim a web client fix is complete without naming the browser/rendered verification that was run. If required browser/runtime verification is unavailable after remediation, the status is `pre-runtime-test-ready` or `blocked`, not complete.
 
