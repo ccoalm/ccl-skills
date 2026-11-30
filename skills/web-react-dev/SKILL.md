@@ -20,6 +20,7 @@ Use this skill for React web client engineering. It covers browser-rendered Reac
   - Follow the HTTP wire-format classification, recorded response-envelope consumption, and `pending-contract-owner` stop rules in `references/web-quality-release.md`.
   - Do not fork IDL or hand-maintain duplicated DTOs in the web repo.
 - Use `typescript-dev` alongside this skill for the TypeScript layer: `tsconfig` and strictness, module resolution, type design, typing untrusted API data, declaration output for shared packages, and the type-check gate. React-specific typing (props, events, component state unions) stays here.
+- For checking a React project against team standards (deterministic vs agent review split), read `references/web-quality-release.md`.
 - Use `testing-strategy` to choose unit/component/API/E2E layers; return here for React-specific implementation.
 - Use `test-artifact-management` when the ask is about generating structured test cases from a Feishu requirements doc or codebase and tracking them in Feishu Bitable before implementation begins.
 - Use `defect-diagnosis` first for failed tests, browser bugs, hydration/rendering issues, flaky UI, API integration symptoms, or production regressions.
@@ -32,12 +33,12 @@ Before editing components, routes, state, API clients, styles, configs, or tests
 Repo-local agent contracts (`AGENTS.md` at the repo root and in source directories) are part of the delivery contract: when a change moves a stable boundary, generated surface, workflow, or directory-local rule, update the nearest contract in the same MR and keep coverage in sync per `product-rd-workflow`'s spec / repo-contract sync gate.
 
 1. Define the web surface.
-   - Route/page, component boundary, URL params/query state, auth/permission state, responsive breakpoints, and browser support.
+   - Route/page, component boundary, URL params/query state, auth/permission state, responsive breakpoints, and browser support. Apply centralized finite-value mapping in `references/react-architecture.md` for enum, URL/query, filter, storage, and analytics boundaries.
    - User-visible states: loading, skeleton, empty, partial, success, error, retry, disabled, permission denied, stale/offline, and optimistic update.
-   - Data boundary: API client, request cancellation, cache/revalidation, mutation invalidation, pagination, streaming/websocket if used, and typed error mapping. Apply central-client API observability in `references/web-quality-release.md`.
+   - Data boundary: API client, request cancellation, cache/revalidation, mutation invalidation, pagination, streaming/websocket if used, and typed error mapping. Apply central-client API observability and envelope-coverage rules in `references/web-quality-release.md`.
 
 2. Analyze the existing web surface.
-   - Locate the owning route/page, component tree, state owner, API client, data-fetching layer, styling system, tests, and build scripts before editing.
+   - Locate the owning route/page, component tree, state owner, API client, data-fetching layer, styling system, tests, and build scripts before editing. Load test-authoring, TC coverage lookup (`createTcSuite` / sidecar) before adding/changing tests, and `madge` import-graph deprecation liveness rules in `references/web-quality-release.md` before deleting deprecated coverage or web code.
    - Identify whether state belongs in URL/query params, cache/server state, form state, local component state, browser storage, or global app state.
    - Read repo wrappers first: package manager, dev/build scripts, lint/typecheck/test runners, browser/E2E tools, environment variables, and generated clients.
    - Resolve installed component-library versions from the workspace lockfile and run library lints/codemods per `references/react-architecture.md`.
@@ -46,15 +47,11 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
    - Before the first implementation edit, add the canonical `client_entry` defined there: local rule identifier or short quote and implementation decision, target surface/runtime, planned run/capture command, and behavior that must remain unchanged.
 
 3. Structure React code by ownership.
-   - Decompose UI by responsibility, not by arbitrary visual fragments.
-   - Put state at the lowest owner that needs to read/write it; lift only when siblings need shared state.
-   - Keep derived data derived during render or memoized only when measured or clearly necessary.
-   - Avoid Effects for pure derived state, event handling, or data transformations that can happen during render.
-   - Isolate side effects: network, subscriptions, timers, storage, analytics, and imperative browser APIs.
-   - Keep route loaders/actions, client caches, or data-fetching libraries aligned with the repo pattern.
+   - Decompose UI by responsibility, not by arbitrary visual fragments. Put state at the lowest owner that needs to read/write it; lift only when siblings need shared state.
+   - Keep derived data during render, avoid Effects for derived state or event handling, isolate external side effects, and align loaders/caches with the repo pattern per `references/react-architecture.md`.
 
 4. Implement browser behavior deliberately.
-   - Apply form/navigation/table/long-task surface contracts in `references/react-architecture.md`, token provenance, shortcut/command-palette registry and IME/modal isolation, and chart/canvas/PDF/cross-tab lifecycle cleanup in `references/web-ui-quality.md`, and embedded/hosted web-shell ownership in `references/embedded-h5-in-host.md`.
+   - Apply form/navigation/table/long-task surface contracts in `references/react-architecture.md`, token provenance, shortcut/command-palette registry and IME/modal isolation, and chart/canvas/image/PDF/annotation, dense table/card/menu, browser-storage, and cross-tab lifecycle cleanup in `references/web-ui-quality.md`, and embedded/hosted web-shell ownership in `references/embedded-h5-in-host.md`.
    - Complex workbench and workspace patterns live in `references/complex-workspace-patterns.md`. Load it for every workbench or complex workspace (including standalone batch-operations workbenches and dense review, report, assignment, resource, assistant, media/capture, or app-hosted workspaces): apply the common workbench shell, permission-gated action, and restored-selection rules first, then select any relevant pattern family.
 
 5. Debug systematically when behavior is wrong.
@@ -78,9 +75,7 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
 - Do not add hidden keyboard traps, icon-only controls without accessible names, or mouse-only critical actions.
 - Centralize configurable shortcut registries, reserved-key enforcement, override/unbind, and input/modal isolation per `references/web-ui-quality.md`.
 - Do not let server transport errors leak directly into user copy; map them to useful UI states.
-- Do not ship high-risk actions with only optimistic UI or generic success/error toasts; users must be able to tell whether the operation is pending, succeeded, failed, retryable, blocked, or needs support.
-- Do not treat a frontend API client as done until empty response, invalid JSON, non-2xx envelope, auth expiry, network failure, cancellation, and backend error message extraction are covered at the client or component boundary when relevant.
-- Centralize finite-value parsing, display labels, defaults, unknown-value handling, and non-boundary test literal migration per `references/react-architecture.md`.
+- Centralize finite-value parsing, display labels, defaults, unknown-value handling, non-boundary test literal migration, and high-risk action pending/finality states per `references/react-architecture.md`.
 - Do not debug React/browser failures from code inspection alone when a browser reproduction, console output, network trace, screenshot, or focused test can be collected.
 - Do not claim a web client fix is complete without naming the browser/rendered verification that was run. If required browser/runtime verification is unavailable after remediation, the status is `pre-runtime-test-ready` or `blocked`, not complete.
 

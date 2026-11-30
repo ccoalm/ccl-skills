@@ -3,7 +3,7 @@
 ## API Integration
 
 - Use typed API clients or schema validation when available.
-- Test URL, method, headers, request body, response envelope, empty body, invalid JSON, non-2xx, timeout/abort, network failure, permission denied, and feature-closed responses where relevant.
+- Test URL, method, headers, request body, response envelope, empty body, invalid JSON, non-2xx, timeout/abort, network failure, permission denied, and feature-closed responses where relevant. Do not treat a frontend API client as done until empty response, invalid JSON, non-2xx envelope, auth expiry, network failure, cancellation, and backend error message extraction are covered at the client or component boundary when relevant.
 - Map backend errors to user-readable state and developer-observable diagnostics.
 - Keep request cancellation and stale response handling explicit for search, filters, autosave, and rapidly changing inputs.
 

@@ -77,7 +77,7 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
    - Release channel: developer tools preview, experience build, gray release, full release, or platform review submission.
 
 2. Analyze the existing client surface before editing.
-   - Locate page ownership, route registration, tab/subpackage config, app/global state, API client, storage wrapper, auth/session owner, analytics wrapper, and tests.
+   - Locate page ownership, route registration, tab/subpackage config, app/global state, API client, storage wrapper, auth/session owner, analytics wrapper, and tests. Load test-authoring, TC coverage lookup (`createTcSuite` / sidecar) before adding/changing tests, and 5-surface deprecation liveness rules in `references/qa-release.md` before deleting deprecated coverage or mini-program code.
    - Inspect per-framework and per-target config files (`app.config.*`, `project.*.json`, `app.json`, `mini.project.json`, `manifest.json`/`pages.json`) per `references/platform-capabilities.md`.
    - Identify platform-branching code paths: `process.env.TARO_ENV` checks in Taro, conditional compilation blocks, or platform-specific files (`*.weapp.tsx`, `*.alipay.tsx`). Confirm branching lives at the adapter/wrapper layer, not in render code.
    - Identify whether the change must be shared, forked, or guarded by capability detection.
