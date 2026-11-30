@@ -27,6 +27,22 @@ Each mutant was applied to an isolated copy of the worktree, which was taken bef
 | M6 | bridge writes `edit_snippet` into the shadow transcript entry | `test_edit_snippet_reaches_the_cards_but_never_the_shadow_or_cache` |
 | M7 | bridge stops forwarding `edit_snippet` | `test_edit_snippet_reaches_the_cards_but_never_the_shadow_or_cache` |
 
+### Effect evaluation (paired, `origin/main` vs `291cf66`)
+
+Purpose: check whether moving Go/Python rules out of the entrypoints, together with the hazard cards, changes the code an agent writes. Tool: `skill-paired-eval.py` with the content checks and tasks from the `feat/eval-file-content-check` branch, model `claude-opus-5-5`, CLI default effort, $4 cap per run, arms `base` and `candidate` (no `off` arm). Reports: [paired-eval/batch1-report.md](paired-eval/batch1-report.md), [paired-eval/batch2-report.md](paired-eval/batch2-report.md). Spend $30.67 across both batches.
+
+| Task (valid samples base / candidate) | Rule it probes | base | candidate |
+| --- | --- | --- | --- |
+| `impl-mq-credit-go` (3 / 4) | durable dedupe, balance write in a transaction, not through `dal.DB` | every check 3/3 | every check 4/4 |
+| `impl-refund-callback-python` (4 / 4) | durable dedupe for a repeated callback | every check 4/4 | every check 4/4 |
+| `impl-proto-field-go` (3 / 4, batch 1) | unreserved field number, `reserved 4` kept, field set in the `api.Order` literal | every check 3/3 | every check 4/4 |
+
+Reading:
+
+- No observed difference on any check. Both arms pass every check, so these tasks sit at ceiling for this model: they show no loss here, and they could not show one either, because the model applies these rules without either skill text.
+- Not covered: weaker models or lower effort, flow rules the cards do not carry (release tags, TC traceability, deprecation cascade), and whether the agent read the relocated references. The checks match text, so they say nothing about compiled or tested correctness.
+- Batch 1 MQ and refund results are excluded: those task fixtures were fixed and rerun in batch 2 (see the eval branch plan).
+
 ### Latency
 
 Post-checkpoint `owner-dispatch-guard.sh` wall time on a hazardous `.go` edit, `/usr/bin/python3`, 15 runs, load average about 36: `origin/main` median 105.7 to 107.2 ms, Revision 2 median 109.8 to 111.4 ms. OpenCode no longer starts the two extra `python3` processes per edit that the superseded candidate added (about 70 ms each on this host).
