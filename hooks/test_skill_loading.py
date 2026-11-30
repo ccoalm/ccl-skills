@@ -958,8 +958,29 @@ class SkillLoadingTests(unittest.TestCase):
             self.assertIsNone(hz.open_workspace_root(str(ws)))
             self.assertEqual(hz.read_contained_regular_target('target.py', str(ws)), '')
 
-        # 2. Multibyte edit text and oversized JSON chunk strings stay strictly <= MAX_SCAN_BYTES UTF-8 bytes
-        # without calling json.loads on oversized strings.
+        # 1b. Real filesystem rename + symlink replacement at the lexical workspace path:
+        # if `ws_live` is moved to `moved_ws` (preserving inode) and `ws_live` becomes a symlink
+        # to `moved_ws` mid-lookup, open_workspace_root must reject the replacement symlink.
+        ws_live = self.root / 'ws-live'
+        ws_live.mkdir()
+        (ws_live / 'target.py').write_text('with session.begin():\n    pass\n', encoding='utf-8')
+        moved_ws = self.root / 'ws-moved-same-inode'
+        real_realpath = hz.os.path.realpath
+
+        def race_rename_and_symlink(target_arg):
+            if Path(target_arg) == ws_live and not ws_live.is_symlink():
+                ws_live.rename(moved_ws)
+                ws_live.symlink_to(moved_ws)
+            return real_realpath(target_arg)
+
+        with patch.object(hz.os.path, 'realpath', side_effect=race_rename_and_symlink):
+            self.assertIsNone(hz.open_workspace_root(str(ws_live)))
+        self.assertTrue(ws_live.is_symlink())
+        self.assertIsNone(hz.open_workspace_root(str(ws_live)))
+        self.assertEqual(hz.read_contained_regular_target('target.py', str(ws_live)), '')
+
+        # 2. Multibyte edit text, malformed UTF-8 disk bytes (0xFF -> U+FFFD 3B expansion),
+        # join separators, and oversized JSON chunk strings stay strictly within UTF-8 scan bounds.
         multibyte = '中' * 20000  # 60,000 UTF-8 bytes
         extracted_mb = hz.extract_edit_text('Write', {'content': multibyte})
         self.assertLessEqual(len(extracted_mb.encode('utf-8')), hz.MAX_SCAN_BYTES)
@@ -970,24 +991,127 @@ class SkillLoadingTests(unittest.TestCase):
             extracted_huge = hz.extract_edit_text('MultiEdit', {'ReplacementChunks': huge_chunks_str})
         self.assertLessEqual(len(extracted_huge.encode('utf-8')), hz.MAX_SCAN_BYTES)
 
-        # 3. Multiple target disk reads pass remaining byte budget to os.read and never exceed MAX_SCAN_BYTES total.
+        # 3. Multiple target disk reads bound BOTH raw os.read bytes (<= MAX_SCAN_BYTES) AND final
+        # decoded UTF-8 scanner input including separators (<= 2 * MAX_SCAN_BYTES = 65,536B).
         multi_ws = self.root / 'multi-ws'
         multi_ws.mkdir()
         f1 = multi_ws / 'a.go'
         f2 = multi_ws / 'b.go'
         f1.write_bytes(b'x' * (hz.MAX_SCAN_BYTES - 10))
         f2.write_bytes(b'y' * 4096)
-        read_Requests = []
+        read_requests = []
         real_os_read = hz.os.read
 
         def spy_os_read(fd, n):
-            read_Requests.append(n)
+            read_requests.append(n)
             return real_os_read(fd, n)
 
         with patch.object(hz.os, 'read', side_effect=spy_os_read):
             hz.detect_hazards([str(f1), str(f2)], 'apply_patch', {}, str(multi_ws))
-        self.assertEqual(read_Requests, [hz.MAX_SCAN_BYTES - 10, 9])
-        self.assertLessEqual(sum(read_Requests), hz.MAX_SCAN_BYTES)
+        self.assertEqual(read_requests, [hz.MAX_SCAN_BYTES - 10, 9])
+        self.assertLessEqual(sum(read_requests), hz.MAX_SCAN_BYTES)
+
+        malformed_ws = self.root / 'malformed-ws'
+        malformed_ws.mkdir()
+        bad_utf8 = malformed_ws / 'bad.py'
+        bad_utf8.write_bytes(b'\xff' * hz.MAX_SCAN_BYTES)
+        valid_mb_file = malformed_ws / 'mb.py'
+        valid_mb_file.write_text('中' * 15000 + '\nasyncio.create_task(run())\n', encoding='utf-8')
+        seen_combined = []
+        real_spec_zero = hz.HAZARD_SPECS[0][1]
+
+        class SearchSpy:
+            def __init__(self, inner):
+                self._inner = inner
+
+            def search(self, text):
+                seen_combined.append(text)
+                return self._inner.search(text)
+
+        patched_specs = ((hz.HAZARD_SPECS[0][0], SearchSpy(real_spec_zero), hz.HAZARD_SPECS[0][2]),) + hz.HAZARD_SPECS[1:]
+        with patch.object(hz, 'HAZARD_SPECS', patched_specs):
+            hz.detect_hazards([str(bad_utf8), str(valid_mb_file)], 'Write', {'content': multibyte}, str(malformed_ws))
+        self.assertEqual(len(seen_combined), 1)
+        self.assertLessEqual(len(seen_combined[0].encode('utf-8')), 2 * hz.MAX_SCAN_BYTES)
+
+        seen_combined.clear()
+        with patch.object(hz, 'HAZARD_SPECS', patched_specs):
+            hz.detect_hazards([str(bad_utf8), str(valid_mb_file)], 'apply_patch', {}, str(malformed_ws))
+        self.assertEqual(len(seen_combined), 1)
+        self.assertLessEqual(len(seen_combined[0].encode('utf-8')), hz.MAX_SCAN_BYTES)
+
+    def test_ambient_claim_mode_never_skips_checkpoint_and_batch_commit_handles_mts_cts_cjs(self):
+        # 1. Ambient CCL_HAZARD_CLAIM_MODE=commit_allow or CCL_DEFER_HAZARD_COMMIT=1 must never
+        # bypass first-edit or delegation checkpoint enforcement.
+        poisoned_env = dict(
+            self.env,
+            CCL_HAZARD_CLAIM_MODE='commit_allow',
+            CCL_DEFER_HAZARD_COMMIT='1',
+        )
+        first_edit = subprocess.run(
+            ['bash', str(ROOT / 'hooks/owner-dispatch-guard.sh')],
+            input=json.dumps(self.payload(
+                'Write', session_id='poisoned-first-edit',
+                tool_input={'file_path': str(self.root / 'client.mts'),
+                            'content': 'export const run = () => Promise.all([a(), b()]);\n'},
+            )),
+            text=True, capture_output=True, env=poisoned_env, cwd=self.root, timeout=10,
+        )
+        self.assertEqual(first_edit.returncode, 0, first_edit.stderr)
+        first_out = json.loads(first_edit.stdout or '{}')
+        self.assertEqual(self.decision(first_out), 'deny', first_out)
+        self.assertIn('ccl-skills:typescript-dev', first_out['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertIn('[ccl-hazard-card:concurrency]', first_out['hookSpecificOutput']['permissionDecisionReason'])
+
+        deleg = subprocess.run(
+            ['bash', str(ROOT / 'hooks/guard-delegation-owner.sh')],
+            input=json.dumps(self.payload('spawn_agent', session_id='poisoned-deleg', tool_input={'prompt': 'task'})),
+            text=True, capture_output=True, env=poisoned_env, cwd=self.root, timeout=10,
+        )
+        self.assertEqual(deleg.returncode, 0, deleg.stderr)
+        self.assertEqual(self.decision(json.loads(deleg.stdout or '{}')), 'deny')
+
+        # 2. Dedicated --commit-allow-hazards-batch CLI returns {} before an epoch attempt exists,
+        # and commits .mts / .cts / .cjs batch cards in one call once the epoch attempt exists.
+        batch_payloads = [
+            self.payload('Edit', session_id='batch-cli',
+                         tool_input={'file_path': str(self.root / 'a.cts'),
+                                     'new_string': 'await prisma.$transaction(async (tx) => {})'}),
+            self.payload('Edit', session_id='batch-cli',
+                         tool_input={'file_path': str(self.root / 'b.cjs'),
+                                     'new_string': 'const ac = new AbortController(); Promise.race([x, y]);'}),
+        ]
+        pre_attempt_batch = subprocess.run(
+            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--commit-allow-hazards-batch'],
+            input=json.dumps(batch_payloads), text=True, capture_output=True,
+            env=self.env, cwd=self.root, timeout=10,
+        )
+        self.assertEqual(pre_attempt_batch.returncode, 0, pre_attempt_batch.stderr)
+        self.assertEqual(json.loads(pre_attempt_batch.stdout or '{}'), {})
+
+        spent = self.run_hook(self.payload('Edit', session_id='batch-cli',
+                                           tool_input={'file_path': str(self.root / 'init.mts'), 'new_string': 'export const v = 1;'}))
+        self.assertEqual(self.decision(spent), 'deny')
+
+        post_attempt_batch = subprocess.run(
+            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--commit-allow-hazards-batch'],
+            input=json.dumps(batch_payloads), text=True, capture_output=True,
+            env=self.env, cwd=self.root, timeout=10,
+        )
+        self.assertEqual(post_attempt_batch.returncode, 0, post_attempt_batch.stderr)
+        batch_out = json.loads(post_attempt_batch.stdout or '{}')
+        cards = batch_out.get('cards', [])
+        joined_cards = '\n\n'.join(cards)
+        self.assertIn('[ccl-hazard-card:tx_money_auth]', joined_cards)
+        self.assertIn('[ccl-hazard-card:concurrency]', joined_cards)
+        self.assertLessEqual(len(joined_cards.encode('utf-8')), 1200)
+
+        repeat_batch = subprocess.run(
+            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--commit-allow-hazards-batch'],
+            input=json.dumps(batch_payloads), text=True, capture_output=True,
+            env=self.env, cwd=self.root, timeout=10,
+        )
+        self.assertEqual(json.loads(repeat_batch.stdout or '{}'), {})
 
 
 if __name__ == '__main__':

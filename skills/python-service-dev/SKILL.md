@@ -85,7 +85,7 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
 - Use Redis locks with unique values and compare-and-delete unlock.
 - Keep config typed and environment-specific.
 - Use pytest fakes/mocks for external clients by default; reserve live dependency tests for explicit integration gates.
-- For high-risk synchronous or async user-visible mutations needing stable support/request/task identifiers, read `references/state-machine-task-patterns.md`.
+- For high-risk synchronous or async user-visible operations, read `references/state-machine-task-patterns.md`.
 - For service registration, model serving, or worker bootstraps (readiness-before-registration and bounded shutdown), read `references/ai-service-wiring-patterns.md`.
 - For release-facing runtime config, readiness, entrypoint, rollback controls, and live-infra release gates, read `references/testing-and-quality-patterns.md`.
 
@@ -95,7 +95,7 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
 - For feature implementation steps, read `references/feature-playbook.md`.
 - For project layout, package roots, uv/poetry/pip, import mode, and tooling, read `references/project-structure-and-tooling.md`.
 - For FastAPI, Flask, Django, routes/views, dependencies, and app factories, read `references/web-framework-patterns.md`.
-- For Pydantic/OpenAPI/schema validation and generated clients, read `references/schema-and-validation-patterns.md`.
+- For Pydantic/OpenAPI/schema validation, protobuf/gRPC handlers or adapters, manual population of generated DTOs, and generated clients, read `references/schema-and-validation-patterns.md`.
 - For public API implementation, partner app auth, signature verification, callback handling, authorization scope, and API security tests, read `references/public-api-security-patterns.md`.
 - For SQLAlchemy/Django ORM, Alembic, migrations, repositories, and transactions, read `references/sqlalchemy-and-migrations-patterns.md`.
 - For asyncio, blocking work isolation, concurrency limits, and cancellation, read `references/async-and-worker-patterns.md`.

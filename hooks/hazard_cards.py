@@ -150,7 +150,8 @@ def _truncate_utf8(text: str, max_bytes: int, *, rstrip: bool = False) -> str:
     sample = text[:max_bytes]
     encoded = sample.encode('utf-8', 'replace')
     if len(encoded) <= max_bytes:
-        return sample
+        decoded = encoded.decode('utf-8')
+        return decoded.rstrip() if rstrip else decoded
     cut = encoded[:max_bytes]
     while cut and (cut[-1] & 0xC0) == 0x80:
         cut = cut[:-1]
@@ -222,16 +223,31 @@ def extract_edit_text(tool_name: str | None, tool_input: object) -> str:
 
 
 def open_workspace_root(cwd: str) -> tuple[int, str, str] | None:
-    """Acquire a symlink-free directory descriptor pinned to the resolved workspace root."""
-    if not cwd or '\x00' in cwd:
+    """Acquire a directory descriptor pinned to the workspace root without following replacement links."""
+    if not cwd or '\x00' in cwd or '..' in Path(cwd).parts:
         return None
     if not all(hasattr(os, flag) for flag in ('O_NOFOLLOW', 'O_NONBLOCK', 'O_DIRECTORY')):
         return None
+    cwd_abs = os.path.abspath(cwd)
+    lex_segs = [s for s in cwd_abs.split('/') if s]
+    lex_prefixes = ['/']
+    lex_acc = ''
+    for seg in lex_segs:
+        lex_acc = f'{lex_acc}/{seg}'
+        lex_prefixes.append(lex_acc)
     try:
-        expected = os.stat(cwd)
-        if not stat.S_ISDIR(expected.st_mode):
-            return None
-        cwd_real = os.path.realpath(cwd)
+        lex_pre = []
+        for idx_p, lpref in enumerate(lex_prefixes):
+            lst = os.lstat(lpref)
+            is_leaf = idx_p == len(lex_prefixes) - 1
+            if stat.S_ISDIR(lst.st_mode):
+                pass
+            elif not is_leaf and lpref in ('/var', '/tmp', '/etc') and stat.S_ISLNK(lst.st_mode) and lst.st_uid == 0:
+                pass
+            else:
+                return None
+            lex_pre.append((stat.S_IFMT(lst.st_mode), lst.st_dev, lst.st_ino))
+        cwd_real = os.path.realpath(cwd_abs)
     except OSError:
         return None
     if not os.path.isabs(cwd_real):
@@ -279,13 +295,18 @@ def open_workspace_root(cwd: str) -> tuple[int, str, str] | None:
             return None
         opened = os.fstat(cur_fd)
         if (not stat.S_ISDIR(opened.st_mode)
-                or (opened.st_dev, opened.st_ino) != (expected.st_dev, expected.st_ino)
+                or (opened.st_dev, opened.st_ino) != lex_pre[-1][1:]
                 or (opened.st_dev, opened.st_ino) != pre_ids[-1]):
             os.close(cur_fd)
             return None
         for pref, want_id in zip(prefixes, pre_ids):
             post_st = os.lstat(pref)
             if not stat.S_ISDIR(post_st.st_mode) or (post_st.st_dev, post_st.st_ino) != want_id:
+                os.close(cur_fd)
+                return None
+        for lpref, want_lex in zip(lex_prefixes, lex_pre):
+            post_lst = os.lstat(lpref)
+            if (stat.S_IFMT(post_lst.st_mode), post_lst.st_dev, post_lst.st_ino) != want_lex:
                 os.close(cur_fd)
                 return None
     except OSError:
@@ -295,8 +316,7 @@ def open_workspace_root(cwd: str) -> tuple[int, str, str] | None:
             except OSError:
                 pass
         return None
-    cwd_lex = Path(cwd).as_posix().rstrip('/')
-    return cur_fd, cwd_real.rstrip('/'), cwd_lex
+    return cur_fd, cwd_real.rstrip('/'), cwd_abs.rstrip('/')
 
 
 def _relative_segments_from_prefixes(raw_path: str, cwd_real: str, cwd_lex: str) -> list[str] | None:
@@ -386,11 +406,10 @@ def detect_hazards(
 ) -> list[str]:
     if is_disabled():
         return []
-    chunks: list[str] = []
     edit_text = extract_edit_text(tool_name, tool_input)
-    if edit_text:
-        chunks.append(edit_text)
-    disk_budget = MAX_SCAN_BYTES
+    raw_budget = MAX_SCAN_BYTES
+    disk_utf8_budget = MAX_SCAN_BYTES
+    disk_chunks: list[str] = []
     path_contract_hit = False
     opened = open_workspace_root(cwd)
     try:
@@ -399,24 +418,35 @@ def detect_hazards(
                 continue
             if _CONTRACT_SCHEMA_PATH_RE.search(raw.replace('\\', '/')):
                 path_contract_hit = True
-            if opened is not None and disk_budget > 0:
-                sep = 1 if chunks and len(chunks) > (1 if edit_text else 0) else 0
-                allow = disk_budget - sep
-                if allow <= 0:
-                    disk_budget = 0
+            if opened is not None and raw_budget > 0 and disk_utf8_budget > 0:
+                sep = 1 if disk_chunks else 0
+                allow_raw = raw_budget - sep
+                allow_utf8 = disk_utf8_budget - sep
+                if allow_raw <= 0 or allow_utf8 <= 0:
+                    raw_budget = 0
+                    disk_utf8_budget = 0
                     continue
                 root_fd, cwd_real, cwd_lex = opened
-                content, raw_bytes = _read_from_pinned_root(raw, root_fd, cwd_real, cwd_lex, allow)
-                if content and raw_bytes > 0:
-                    chunks.append(content)
-                    disk_budget = max(0, disk_budget - sep - raw_bytes)
+                content, raw_bytes = _read_from_pinned_root(raw, root_fd, cwd_real, cwd_lex, allow_raw)
+                if raw_bytes > 0:
+                    raw_budget = max(0, raw_budget - sep - raw_bytes)
+                if content:
+                    piece = _truncate_utf8(content, allow_utf8)
+                    if piece:
+                        disk_chunks.append(piece)
+                        disk_utf8_budget = max(0, disk_utf8_budget - sep - len(piece.encode('utf-8')))
     finally:
         if opened is not None:
             try:
                 os.close(opened[0])
             except OSError:
                 pass
-    combined = '\n'.join(chunks)
+    disk_text = '\n'.join(disk_chunks)
+    if edit_text and disk_text:
+        trimmed_disk = _truncate_utf8(disk_text, (2 * MAX_SCAN_BYTES) - 1 - len(edit_text.encode('utf-8')))
+        combined = f'{edit_text}\n{trimmed_disk}' if trimmed_disk else edit_text
+    else:
+        combined = edit_text or disk_text
     matched: list[str] = []
     for tag, pattern, _ in HAZARD_SPECS:
         if tag == 'contract_schema' and path_contract_hit:

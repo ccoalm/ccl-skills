@@ -2,8 +2,8 @@
 
 Derived mechanically via `python3 skills/skill-extraction-workflow/scripts/governing-chain-diff.py` against `origin/main` (`888c43ea9c6cf37cf3bcd4c761a6a7f298e18bd9`) across the full comparison domain (`skills/go-microservice-dev/{SKILL.md,references/*.md}` and `skills/python-service-dev/{SKILL.md,references/*.md}`).
 
-- **Row counts & Check 1–4 invariants**: `go-microservice-dev/SKILL.md` `113/113` rows (`carrier_count == 1`, `0` changed-reference obligation diffs); `python-service-dev/SKILL.md` `89/89` rows (`83` `rehosted` + `6` duplicate ORM/driver sentences `subsumed` onto pre-existing `PY_SAM`, `carrier_count == 1`, `0` changed-reference obligation diffs).
-- **Two-sided `rehosted` semantics**: `old_loses=<ORIGIN>:{DW,IR}` means `SKILL.md` (`Development Workflow`=`DW`, `Implementation Rules`=`IR`) drops the inline domain detail while keeping the owning load trigger in `SKILL.md` (`## Development Workflow` / `## Implementation Rules` / `## Reference Loading`); `new_gains=<DEST>:<line>>§<heading>` means the named reference section gains the verbatim sentence (`c=1,v`, all qualifiers preserved verbatim).
+- **Row counts, comparison digests & Check 1–4 invariants**: `go-microservice-dev/SKILL.md` `113/113` rows (`governing-chain-diff.py` stdout `sha256=785f9ec21f25498d2865a9c664e1cb24a115b5ab71258afb3f833ab09033ad75`, `carrier_count == 1`, `0` changed-reference obligation diffs); `python-service-dev/SKILL.md` `90/90` rows (`governing-chain-diff.py` stdout `sha256=f53a8c959b99c07e956f68f0daa7f977895b7b16fe6755faca7b6fe6e6f54dac`: `83` `rehosted` + `6` duplicate ORM/driver sentences `subsumed` onto pre-existing `PY_SAM` + `1` `Reference Loading` trigger `expanded` in-place at `PY_SKILL:98`, `carrier_count == 1`, `0` changed-reference obligation diffs).
+- **Two-sided `rehosted` & path normalization semantics**: `old_loses=<ORIGIN>:{DW,IR,RL}` means `SKILL.md` (`Development Workflow`=`DW`, `Implementation Rules`=`IR`, `Reference Loading`=`RL`) drops the inline domain detail while keeping the owning load trigger in `SKILL.md`; `new_gains=<DEST>:<line>>§<heading>` means the named reference section gains the verbatim sentence (`c=1,v`, all qualifiers preserved verbatim; `relpath_adj:../->../../` denotes mechanical relative-path normalization from `SKILL.md` depth `../platform-service-connectivity/` to `references/*.md` depth `../../platform-service-connectivity/`).
 - **Preservation-list & file-axis walk**: Source `(a)` `source-register.md` `firing-path:` (`walked: 3 anchors`, `3/3` preserved byte-for-byte in `## Skill Routing`, `register_firing_path_resolution_ok`); Source `(b)` check/test pin lists (`walked: 5 anchors` in `test_routing_pointer_integrity.sh` & `test_uiux_delivery_contract.sh`, all green); Source `(c)` cross-package couplings (`walked: none` quoting relocated lines; `27/27` Go & `20/20` Python `references/*.md` links resolve, `0` dangling, `0` orphan).
 
 Aliases: `GO_SKILL`=`skills/go-microservice-dev/SKILL.md`, `GO_DTP`=`skills/go-microservice-dev/references/developer-tooling-patterns.md`, `GO_PCP`=`skills/go-microservice-dev/references/protobuf-contract-patterns.md`, `GO_DB`=`skills/go-microservice-dev/references/db-schema-and-dal-patterns.md`, `GO_REDIS`=`skills/go-microservice-dev/references/redis-cache-lock-patterns.md`, `GO_MQ`=`skills/go-microservice-dev/references/mq-consumer-patterns.md`, `GO_REL`=`skills/go-microservice-dev/references/release-ops-patterns.md`, `GO_QTP`=`skills/go-microservice-dev/references/quality-and-testing-patterns.md`, `GO_RELIAB`=`skills/go-microservice-dev/references/reliability-patterns.md`, `GO_SMTP`=`skills/go-microservice-dev/references/state-machine-task-patterns.md`, `PY_SKILL`=`skills/python-service-dev/SKILL.md`, `PY_PST`=`skills/python-service-dev/references/project-structure-and-tooling.md`, `PY_AI`=`skills/python-service-dev/references/ai-service-wiring-patterns.md`, `PY_SVP`=`skills/python-service-dev/references/schema-and-validation-patterns.md`, `PY_SAM`=`skills/python-service-dev/references/sqlalchemy-and-migrations-patterns.md`, `PY_REDIS`=`skills/python-service-dev/references/redis-cache-lock-patterns.md`, `PY_BJP`=`skills/python-service-dev/references/background-job-patterns.md`, `PY_TQP`=`skills/python-service-dev/references/testing-and-quality-patterns.md`, `PY_SMTP`=`skills/python-service-dev/references/state-machine-task-patterns.md`.
@@ -62,7 +62,7 @@ Aliases: `GO_SKILL`=`skills/go-microservice-dev/SKILL.md`, `GO_DTP`=`skills/go-m
 | link tests via `tc.Mark(t, "TC-XX-NNN")` (… | `GO_SKILL#048` | `GO_QTP:95` | `rehosted` | c=1,v; old_loses=GO_SKILL:DW; new_gains=GO_QTP:95>§TC Traceability and Import |
 | **`tc.Mark` MUST be the first non-comment … | `GO_SKILL#049` | `GO_QTP:96` | `rehosted` | c=1,v; old_loses=GO_SKILL:DW; new_gains=GO_QTP:96>§TC Traceability and Import |
 | See `test-artifact-management/references/t… | `GO_SKILL#050` | `GO_QTP:97` | `rehosted` | c=1,v; old_loses=GO_SKILL:DW; new_gains=GO_QTP:97>§TC Traceability and Import |
-| Before adding tests, `grep -rn 'tc\.Mark.*… | `GO_SKILL#051` | `GO_QTP:98` | `rehosted` | c=1,v; old_loses=GO_SKILL:DW | new_gains=GO_QTP:98>§TC Traceability and Import |
+| Before adding tests, `grep -rn 'tc\.Mark.*… | `GO_SKILL#051` | `GO_QTP:98` | `rehosted` | c=1,v; old_loses=GO_SKILL:DW; new_gains=GO_QTP:98>§TC Traceability and Import |
 | When a TC is marked 废弃, grep both source a… | `GO_SKILL#052` | `GO_QTP:99` | `rehosted` | c=1,v; old_loses=GO_SKILL:DW; new_gains=GO_QTP:99>§TC Traceability and Import |
 | follow deprecation cascade and orphan rule… | `GO_SKILL#053` | `GO_QTP:99` | `rehosted` | c=1,v; old_loses=GO_SKILL:DW; new_gains=GO_QTP:99>§TC Traceability and Import |
 | Tests without `tc.Mark` calls: | `GO_SKILL#054` | `GO_QTP:100` | `rehosted` | c=1,v; old_loses=GO_SKILL:DW; new_gains=GO_QTP:100>§TC Traceability and Import |
@@ -90,7 +90,7 @@ Aliases: `GO_SKILL`=`skills/go-microservice-dev/SKILL.md`, `GO_DTP`=`skills/go-m
 | If the repo cannot mechanically check miss… | `GO_SKILL#076` | `GO_DB:116` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_DB:116>§DAL Abstraction, Index Saf |
 | These checks should become framework or DA… | `GO_SKILL#077` | `GO_DB:116` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_DB:116>§DAL Abstraction, Index Saf |
 | For DB changes, keep DDL, generated model/… | `GO_SKILL#078` | `GO_DB:117` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_DB:117>§DAL Abstraction, Index Saf |
-| Before adding a DB index migration, inspec… | `GO_SKILL#079` | `GO_DB:118` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR | new_gains=GO_DB:118>§DAL Abstraction, Index Saf |
+| Before adding a DB index migration, inspec… | `GO_SKILL#079` | `GO_DB:118` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_DB:118>§DAL Abstraction, Index Saf |
 | If the repo has migration metadata or test… | `GO_SKILL#080` | `GO_DB:118` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_DB:118>§DAL Abstraction, Index Saf |
 | Do not rely on Redis-only, TTL-only, memor… | `GO_SKILL#081` | `GO_REDIS:128` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_REDIS:128>§Cache Key Centralization a |
 | Use persistent idempotency or a state mach… | `GO_SKILL#082` | `GO_REDIS:128` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_REDIS:128>§Cache Key Centralization a |
@@ -116,7 +116,7 @@ Aliases: `GO_SKILL`=`skills/go-microservice-dev/SKILL.md`, `GO_DTP`=`skills/go-m
 | Bump and `go mod tidy` each module to a co… | `GO_SKILL#102` | `GO_REL:119` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_REL:119>§Release Preconditions, Dep |
 | A module left on the old pin makes its mod… | `GO_SKILL#103` | `GO_REL:119` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_REL:119>§Release Preconditions, Dep |
 | Separately, a local `replace => ../sibling… | `GO_SKILL#104` | `GO_REL:119` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_REL:119>§Release Preconditions, Dep |
-| Before tagging a module in a multi-module … | `GO_SKILL#105` | `GO_REL:119` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR | new_gains=GO_REL:119>§Release Preconditions, Dep |
+| Before tagging a module in a multi-module … | `GO_SKILL#105` | `GO_REL:119` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_REL:119>§Release Preconditions, Dep |
 | build from OUTSIDE the repo so the repo's … | `GO_SKILL#106` | `GO_REL:119` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_REL:119>§Release Preconditions, Dep |
 | a bare `go build ./...` there builds only … | `GO_SKILL#107` | `GO_REL:119` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_REL:119>§Release Preconditions, Dep |
 | from a verification checkout (local `repla… | `GO_SKILL#108` | `GO_REL:119` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_REL:119>§Release Preconditions, Dep |
@@ -126,7 +126,7 @@ Aliases: `GO_SKILL`=`skills/go-microservice-dev/SKILL.md`, `GO_DTP`=`skills/go-m
 | When siblings release together and a depen… | `GO_SKILL#112` | `GO_REL:119` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_REL:119>§Release Preconditions, Dep |
 | tag and push the dependency first, then ve… | `GO_SKILL#113` | `GO_REL:119` | `rehosted` | c=1,v; old_loses=GO_SKILL:IR; new_gains=GO_REL:119>§Release Preconditions, Dep |
 
-## `python-service-dev` (`89` derived rows)
+## `python-service-dev` (`90` derived rows)
 
 | Before (`governing-chain-diff.py`) | Old | After | Status | Proof (Checks 1–4) |
 | --- | --- | --- | --- | --- |
@@ -219,6 +219,7 @@ Aliases: `GO_SKILL`=`skills/go-microservice-dev/SKILL.md`, `GO_DTP`=`skills/go-m
 | A consumer left on the old pin fails only … | `PY_SKILL#087` | `PY_PST:38` | `rehosted` | c=1,v; old_loses=PY_SKILL:IR; new_gains=PY_PST:38>§Service Shape, Wrapper Min |
 | For Python package releases, this skill ow… | `PY_SKILL#088` | `PY_PST:39` | `rehosted` | c=1,v; old_loses=PY_SKILL:IR; new_gains=PY_PST:39>§Service Shape, Wrapper Min |
 | route registry upload, duplicate-publish r… | `PY_SKILL#089` | `PY_PST:39` | `rehosted` | c=1,v; old_loses=PY_SKILL:IR; new_gains=PY_PST:39>§Service Shape, Wrapper Min |
+| For Pydantic/OpenAPI/schema validation and… | `PY_SKILL#090` | `PY_SKILL:98` | `expanded` | c=1,superset; old_loses=PY_SKILL:RL; new_gains=PY_SKILL:98>§Reference Loading (+protobuf/gRPC handlers/adapters & manual DTO population) |
 
 ## Unchanged Surviving Carriers and Consumer Anchor Excerpts
 

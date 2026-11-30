@@ -117,7 +117,12 @@ function runHook(
     }
     // A Claude Code entrypoint inherited from a parent process does not describe this OpenCode
     // session, so no hook here may act on it.
-    const { CLAUDE_CODE_ENTRYPOINT: _inheritedEntrypoint, ...inherited } = process.env
+    const {
+      CLAUDE_CODE_ENTRYPOINT: _inheritedEntrypoint,
+      CCL_DEFER_HAZARD_COMMIT: _inheritedDefer,
+      CCL_HAZARD_CLAIM_MODE: _inheritedClaimMode,
+      ...inherited
+    } = process.env
     const result = spawnSync("bash", [path], {
       cwd,
       encoding: "utf8",
@@ -169,7 +174,7 @@ function extractHazardCards(text: string) {
 }
 
 function commitMultiTargetHazardCards(root: string | null, payloads: object[], cwd: string) {
-  if (!root) return []
+  if (!root || !payloads.length) return []
   const disabled = (process.env.CCL_DISABLE_HAZARD_CARDS ?? "").trim().toLowerCase()
   if (disabled === "1" || disabled === "true" || disabled === "yes" || disabled === "on") return []
   const helper = join(root, "hooks", "skill-loading.py")
@@ -182,29 +187,37 @@ function commitMultiTargetHazardCards(root: string | null, payloads: object[], c
   } catch {
     return []
   }
-  const { CLAUDE_CODE_ENTRYPOINT: _inheritedEntrypoint, ...inherited } = process.env
-  const collected: string[] = []
-  for (const hookPayload of payloads) {
-    try {
-      const result = spawnSync("python3", [helper], {
-        cwd,
-        encoding: "utf8",
-        env: { ...inherited, CLAUDE_PLUGIN_ROOT: root, CCL_HAZARD_CLAIM_MODE: "commit_allow" },
-        input: JSON.stringify(hookPayload),
-        maxBuffer: 256 * 1024,
-        timeout: 5_000,
-      })
-      if (result.error || result.status !== 0) continue
-      const stdout = result.stdout.trim()
-      if (!stdout) continue
-      const parsed = JSON.parse(stdout) as HookJson
-      const cards = extractHazardCards(typeof parsed?.hookSpecificOutput?.additionalContext === "string" ? parsed.hookSpecificOutput.additionalContext : "")
+  const {
+    CLAUDE_CODE_ENTRYPOINT: _inheritedEntrypoint,
+    CCL_DEFER_HAZARD_COMMIT: _inheritedDefer,
+    CCL_HAZARD_CLAIM_MODE: _inheritedClaimMode,
+    ...inherited
+  } = process.env
+  try {
+    const result = spawnSync("python3", [helper, "--commit-allow-hazards-batch"], {
+      cwd,
+      encoding: "utf8",
+      env: { ...inherited, CLAUDE_PLUGIN_ROOT: root },
+      input: JSON.stringify(payloads),
+      maxBuffer: 256 * 1024,
+      timeout: 5_000,
+    })
+    if (result.error || result.status !== 0) return []
+    const stdout = result.stdout.trim()
+    if (!stdout) return []
+    const parsed = JSON.parse(stdout) as { cards?: unknown }
+    if (!Array.isArray(parsed?.cards)) return []
+    const collected: string[] = []
+    for (const raw of parsed.cards) {
+      if (typeof raw !== "string") continue
+      const cards = extractHazardCards(raw)
       if (cards && !collected.includes(cards)) collected.push(cards)
-    } catch {
-      // Optional advisory helper failure never blocks an already-approved edit.
     }
+    return collected
+  } catch {
+    // Optional advisory helper failure never blocks an already-approved edit.
+    return []
   }
-  return collected
 }
 
 function claudeToolName(tool: string) {
@@ -800,7 +813,7 @@ export const CclSkills = async (context: {
             hookPayload,
             directory,
             10_000,
-            multiTarget ? { CCL_HAZARD_CLAIM_MODE: "defer_allow" } : undefined,
+            multiTarget ? { CCL_DEFER_HAZARD_COMMIT: "1" } : undefined,
           )
           enforce(dispatchRun, "ccl-skills owner-dispatch guard")
           if (multiTarget) {

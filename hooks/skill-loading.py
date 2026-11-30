@@ -14,9 +14,9 @@ import uuid
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_EXTENSIONS = frozenset((
-    '.sh', '.py', '.ts', '.mjs', '.rb', '.go', '.dart', '.js', '.jsx', '.tsx',
+    '.sh', '.py', '.ts', '.mts', '.cts', '.mjs', '.cjs', '.rb', '.go', '.dart', '.js', '.jsx', '.tsx',
     '.rs', '.c', '.cc', '.cpp', '.h', '.hpp', '.java', '.kt', '.kts', '.swift',
-    '.cs', '.vue', '.svelte', '.ipynb', '.sql', '.css', '.scss', '.html'))
+    '.cs', '.vue', '.svelte', '.ipynb', '.proto', '.sql', '.css', '.scss', '.html'))
 
 
 EXTRACTION_OWNER = 'ccl-skills:skill-extraction-workflow'
@@ -91,7 +91,7 @@ def hazard_helper():
     return module
 
 
-def claim_and_pack_cards(hazards, target_state, matched_tags, target_epoch):
+def claim_and_pack_cards(hazards, target_state, matched_tags, target_epoch, max_bytes=None):
     """Claim and pack only cards whose per-epoch state reservation succeeds."""
     claim = getattr(target_state, 'claim_hazard', None)
     if not callable(claim):
@@ -99,7 +99,8 @@ def claim_and_pack_cards(hazards, target_state, matched_tags, target_epoch):
     packed_lines = []
     seen = set()
     used_bytes = 0
-    max_bytes = hazards.MAX_CARD_BYTES
+    if max_bytes is None:
+        max_bytes = hazards.MAX_CARD_BYTES
     for tag in matched_tags:
         if tag in seen:
             continue
@@ -249,14 +250,80 @@ def routing_rule():
     raise ValueError('canonical routing rule unavailable')
 
 
-def handle(payload, base):
+def commit_allow_hazards_batch(payloads):
+    """Dedicated post-approval entrypoint for multi-target edit hazard card reservation."""
+    if hazard_cards_disabled() or not isinstance(payloads, list) or not payloads:
+        return {}
+    try:
+        hazards = hazard_helper()
+        if hazards.is_disabled():
+            return {}
+        norm = normalizer()
+    except Exception:
+        return {}
+    packed_cards = []
+    remaining_bytes = hazards.MAX_CARD_BYTES
+    for payload in payloads[:64]:
+        if remaining_bytes <= 0 or not isinstance(payload, dict):
+            continue
+        if payload.get('hook_event_name') != 'PreToolUse':
+            continue
+        tool = payload.get('tool_name')
+        if tool not in ('Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'apply_patch'):
+            continue
+        try:
+            parsed = norm.paths(payload)
+        except Exception:
+            continue
+        if parsed['malformed_patch']:
+            continue
+        edit_cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
+        shared = shared_skill_paths(parsed['paths'], edit_cwd)
+        if not (any(Path(p).suffix.lower() in SOURCE_EXTENSIONS for p in parsed['paths'])
+                or any(Path(p).suffix.lower() == '.md' for p in shared)):
+            continue
+        try:
+            key, path = actor(payload)
+            info = regular_info(path)
+            state = State(key)
+        except (OSError, ValueError):
+            continue
+        try:
+            record = state.read()
+            offset = 0
+            if record:
+                if ((record['device'], record['inode']) != (info.st_dev, info.st_ino)
+                        or record['offset'] > info.st_size):
+                    continue
+                offset = record['offset']
+            summary = norm.context_transcript(path, edit_cwd, start_offset=offset)
+            current_info = regular_info(path)
+            if ((info.st_dev, info.st_ino) != (current_info.st_dev, current_info.st_ino)
+                    or current_info.st_size < info.st_size):
+                continue
+            epoch = [record['generation'] if record else summary.get('context_id'), info.st_dev, info.st_ino]
+            if not state.has_attempt('implementation', epoch):
+                continue
+            matched_tags = hazards.detect_hazards(parsed['paths'], tool, payload.get('tool_input'), edit_cwd)
+            card_text = claim_and_pack_cards(hazards, state, matched_tags, epoch, max_bytes=remaining_bytes)
+            if card_text:
+                packed_cards.append(card_text)
+                sep = 1 if len(packed_cards) > 1 else 0
+                remaining_bytes = max(0, remaining_bytes - sep - len(card_text.encode('utf-8')))
+        except Exception:
+            continue
+        finally:
+            state.close()
+    return {'cards': packed_cards} if packed_cards else {}
+
+
+def handle(payload, base, *, defer_allow_hazards=False):
     specific = base.get('hookSpecificOutput', {})
     if (base.get('continue') is False or base.get('decision') == 'block'
             or isinstance(specific, dict) and specific.get('permissionDecision') in ('deny', 'ask', 'allow')):
         return base
     event = payload.get('hook_event_name')
     tool = payload.get('tool_name')
-    claim_mode = os.environ.get('CCL_HAZARD_CLAIM_MODE', '').strip().lower()
     _module = None
     _hazards = None
 
@@ -347,30 +414,6 @@ def handle(payload, base):
         # Explicit completion events take precedence over a delayed disk marker;
         # that marker must not spend another checkpoint in the same window.
         epoch = [record['generation'] if record else summary.get('context_id'), info.st_dev, info.st_ino]
-        if claim_mode == 'commit_allow':
-            if lane != 'implementation' or shell or hazard_cards_disabled():
-                return base
-            has_attempt_fn = getattr(state, 'has_attempt', None)
-            if callable(has_attempt_fn) and not has_attempt_fn(lane, epoch):
-                return base
-            try:
-                hazards = get_hazards()
-                if not hazards.is_disabled():
-                    matched_tags = hazards.detect_hazards(parsed['paths'], tool, payload.get('tool_input'), edit_cwd)
-                    card_text = claim_and_pack_cards(hazards, state, matched_tags, epoch)
-                    if card_text:
-                        result = dict(base)
-                        output = dict(specific) if isinstance(specific, dict) else {}
-                        existing_ctx = output.get('additionalContext')
-                        merged_ctx = (existing_ctx.rstrip() + '\n\n' + card_text
-                                      if isinstance(existing_ctx, str) and existing_ctx.strip() else card_text)
-                        output.update(hookEventName='PreToolUse', additionalContext=merged_ctx)
-                        result['hookSpecificOutput'] = output
-                        return result
-            except Exception:
-                return base
-            return base
-
         complete = summary.get('context_complete') is True
         if record:
             # Transcript writes can lag both callbacks. Even complete old reads
@@ -427,7 +470,7 @@ def handle(payload, base):
                           'Respect explicit user scope and skill choices. This is one bounded replan opportunity, '
                           'not new authority or proof that the owner is correct.')
         if not state.claim_attempt(lane, epoch):
-            if lane == 'implementation' and not shell and claim_mode != 'defer_allow' and not hazard_cards_disabled():
+            if lane == 'implementation' and not shell and not defer_allow_hazards and not hazard_cards_disabled():
                 try:
                     hazards = get_hazards()
                     if not hazards.is_disabled():
@@ -465,10 +508,27 @@ def handle(payload, base):
 
 
 def main():
+    args = sys.argv[1:]
+    if args == ['--commit-allow-hazards-batch']:
+        try:
+            raw = sys.stdin.read(2 * 1024 * 1024 + 1)
+            if len(raw) > 2 * 1024 * 1024:
+                return 0
+            payloads = json.loads(raw)
+            result = commit_allow_hazards_batch(payloads)
+        except Exception:
+            result = {}
+        if result:
+            print(json.dumps(result))
+        return 0
+    defer_allow = False
+    if args and args[0] == '--defer-allow-hazards':
+        defer_allow = True
+        args = args[1:]
     base = {}
     try:
-        if len(sys.argv) > 1 and sys.argv[1]:
-            base = json.loads(sys.argv[1])
+        if args and args[0]:
+            base = json.loads(args[0])
         if not isinstance(base, dict):
             return 1
     except (ValueError, TypeError):
@@ -482,7 +542,7 @@ def main():
         payload = json.loads(raw)
         if not isinstance(payload, dict):
             raise ValueError('invalid hook input')
-        result = handle(payload, base)
+        result = handle(payload, base, defer_allow_hazards=defer_allow)
     except (OSError, ValueError, TypeError, AttributeError, ImportError):
         result = dict(base)
         result['systemMessage'] = 'Skill-loading checkpoint unavailable: current context or local state could not be verified; existing policy is unchanged.'

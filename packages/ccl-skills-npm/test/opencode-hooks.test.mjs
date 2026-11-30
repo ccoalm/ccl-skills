@@ -955,20 +955,45 @@ test("OpenCode surfaces candidate stack owner and hazard micro-cards on deny and
 		);
 		assert.match(retryAfterOut.output, /\[ccl-hazard-card:retry_idempotency\]/);
 
-		// Permitted multi-target apply_patch commits and delivers unseen hazard card.
+		// Permitted multi-target apply_patch (including .mts / .cjs targets) commits and delivers
+		// unseen hazard card via a SINGLE batched Python helper invocation.
+		const pyTrace = join(root, "py-commit-trace.log");
+		writeFileSync(pyTrace, "");
+		const pyShimDir = join(root, "py-shim");
+		mkdirSync(pyShimDir);
+		const realPython = spawnSync("sh", ["-c", "command -v python3"], { encoding: "utf8" }).stdout.trim();
+		writeFileSync(join(pyShimDir, "python3"), `#!/bin/sh
+case "$*" in
+  *--commit-allow-hazards-batch*) printf 'batch\\n' >> '${pyTrace}' ;;
+  *skill-loading.py*) printf 'single:%s\\n' "$*" >> '${pyTrace}' ;;
+esac
+exec '${realPython}' "$@"
+`, { mode: 0o755 });
 		const allowedMultiPatch = [
 			"*** Begin Patch",
 			`*** Add File: ${join(project, "migrations/001_schema.sql")}`,
 			"+ALTER TABLE orders ADD COLUMN status VARCHAR(32);",
+			`*** Add File: ${join(project, "client.mts")}`,
+			"+export const k = 1;",
+			`*** Add File: ${join(project, "worker.cjs")}`,
+			"+module.exports = {};",
 			`*** Add File: ${join(project, "README.md")}`,
 			"+notes",
 			"*** End Patch",
 		].join("\n");
-		await assert.doesNotReject(() => hooks["tool.execute.before"](
-			{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-allowed" },
-			{ args: { patchText: allowedMultiPatch } },
-		));
-		const multiAfterOut = { title: "apply_patch", output: "Patched 2 files.", metadata: {} };
+		const prevPath = process.env.PATH;
+		process.env.PATH = `${pyShimDir}:${prevPath}`;
+		try {
+			await assert.doesNotReject(() => hooks["tool.execute.before"](
+				{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-allowed" },
+				{ args: { patchText: allowedMultiPatch } },
+			));
+		} finally {
+			process.env.PATH = prevPath;
+		}
+		const pyCalls = readFileSync(pyTrace, "utf8").trim().split("\n").filter(Boolean);
+		assert.equal(pyCalls.filter((line) => line === "batch").length, 1, `expected 1 batched commit call, got: ${pyCalls.join(", ")}`);
+		const multiAfterOut = { title: "apply_patch", output: "Patched 4 files.", metadata: {} };
 		await hooks["tool.execute.after"](
 			{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-allowed", args: { patchText: allowedMultiPatch } },
 			multiAfterOut,

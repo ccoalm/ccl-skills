@@ -92,10 +92,6 @@ MAX_CACHE_BYTES = 4 * 1024 * 1024
 CACHE_BLOCK_BYTES = 1024 * 1024
 SHADOW_WRITE_CHUNK = 65536
 SHADOW_TTL = 24 * 3600
-HAZARD_SOURCE_EXTENSIONS = frozenset((
-    '.sh', '.py', '.ts', '.mjs', '.rb', '.go', '.dart', '.js', '.jsx', '.tsx',
-    '.rs', '.c', '.cc', '.cpp', '.h', '.hpp', '.java', '.kt', '.kts', '.swift',
-    '.cs', '.vue', '.svelte', '.ipynb', '.sql', '.css', '.scss', '.html'))
 EDIT_SNIPPET_KEYS = ('Content', 'CodeContent', 'Replacement', 'ReplacementContent', 'ReplacementChunks',
                      'Target', 'TargetContent', 'Input', 'patchText', 'patch', 'diff',
                      'content', 'new_string', 'newString', 'old_string', 'oldString', 'new_source')
@@ -1245,7 +1241,8 @@ def run_hook(script, payload, cwd, deadline, cap=10, extra_env=None):
         return 'missing', {}
     if timeout < 0.5:
         return 'error', {}
-    env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE')}
+    env = {k: v for k, v in os.environ.items()
+           if k not in ('CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CCL_DEFER_HAZARD_COMMIT', 'CCL_HAZARD_CLAIM_MODE')}
     env['CLAUDE_PLUGIN_ROOT'] = str(PLUGIN_ROOT)
     if extra_env:
         env.update(extra_env)
@@ -1450,38 +1447,37 @@ def commit_multi_target_hazards(ctx, tool, targets, snippet, deadline):
     cards = HOOKS_DIR / 'hazard_cards.py'
     if not helper.is_file() or helper.is_symlink() or not cards.is_file() or cards.is_symlink():
         return []
-    source_targets = [t for t in targets if Path(t).suffix.lower() in HAZARD_SOURCE_EXTENSIONS]
-    if not source_targets:
+    timeout = deadline.left(5)
+    if timeout < 0.5:
         return []
-    env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE')}
-    env['CLAUDE_PLUGIN_ROOT'] = str(PLUGIN_ROOT)
-    env['CCL_HAZARD_CLAIM_MODE'] = 'commit_allow'
-    collected = []
-    for target in source_targets:
-        timeout = deadline.left(5)
-        if timeout < 0.5:
-            break
+    batch = []
+    for target in targets:
         hook_input = {'file_path': target, **({'notebook_path': target} if tool == 'NotebookEdit' else {})}
         if snippet:
             hook_input['edit_snippet'] = snippet
-        data = payload(ctx, 'PreToolUse', tool_name=tool, tool_input=hook_input)
-        try:
-            proc = subprocess.run([sys.executable or 'python3', str(helper)],
-                                  cwd=ctx['cwd'] if os.path.isdir(ctx['cwd']) else str(PLUGIN_ROOT),
-                                  env=env, input=json.dumps(data), capture_output=True,
-                                  text=True, timeout=timeout)
-        except (OSError, subprocess.SubprocessError):
-            continue
-        if proc.returncode != 0 or not proc.stdout.strip():
-            continue
-        try:
-            parsed = json.loads(proc.stdout.strip())
-        except ValueError:
-            continue
-        if isinstance(parsed, dict):
-            _, haz = split_hazard_notes([specific(parsed, 'additionalContext')])
-            collected.extend(haz)
-    return collected
+        batch.append(payload(ctx, 'PreToolUse', tool_name=tool, tool_input=hook_input))
+    if not batch:
+        return []
+    env = {k: v for k, v in os.environ.items()
+           if k not in ('CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CCL_DEFER_HAZARD_COMMIT', 'CCL_HAZARD_CLAIM_MODE')}
+    env['CLAUDE_PLUGIN_ROOT'] = str(PLUGIN_ROOT)
+    try:
+        proc = subprocess.run([sys.executable or 'python3', str(helper), '--commit-allow-hazards-batch'],
+                              cwd=ctx['cwd'] if os.path.isdir(ctx['cwd']) else str(PLUGIN_ROOT),
+                              env=env, input=json.dumps(batch), capture_output=True,
+                              text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return []
+    try:
+        parsed = json.loads(proc.stdout.strip())
+    except ValueError:
+        return []
+    if not isinstance(parsed, dict) or not isinstance(parsed.get('cards'), list):
+        return []
+    _, haz = split_hazard_notes([c for c in parsed['cards'] if isinstance(c, str)])
+    return haz
 
 
 def evaluate(scripts, data, cwd, deadline, closed=(), extra_env=None):
@@ -1524,7 +1520,7 @@ def pre_tool_use(agy, deadline):
         asked = None
         hazard_notes = []
         multi = len(targets) > 1
-        defer_env = {'CCL_HAZARD_CLAIM_MODE': 'defer_allow'} if multi else None
+        defer_env = {'CCL_DEFER_HAZARD_COMMIT': '1'} if multi else None
         snippet = '' if name == 'delete_file' else edit_snippet(args)
         for target in targets:
             shadow_input = {'file_path': target, **({'notebook_path': target} if tool == 'NotebookEdit' else {})}

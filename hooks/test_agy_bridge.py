@@ -1923,8 +1923,82 @@ class HotpathCacheTests(BridgeCase):
             'lastUserInput': 'implement payment', 'transcriptPath': tx_arg,
             'invocationNum': 2, 'initialNumSteps': 8,
         })
+        self.assertTrue(retry_step.get('injectSteps'),
+                        f'denied multi-target edit prematurely consumed hazard claim: {retry_step}')
         self.assertIn('[ccl-hazard-card:retry_idempotency]',
                       retry_step['injectSteps'][0]['systemMessage']['systemMessage'])
+
+        # 4b. Fully allowed multi-target apply_patch (including .mts and .cjs targets) commits
+        # in one batch subprocess without a duplicate bridge-local extension allowlist.
+        self.assertFalse(hasattr(bridge, 'HAZARD_SOURCE_EXTENSIONS'),
+                         'agy-bridge must delegate source-extension eligibility to skill-loading.py')
+        allowed_batch_patch = (
+            f'*** Begin Patch\n'
+            f'*** Add File: {work / "proto/ledger.proto"}\n'
+            f'+syntax = "proto3";\n'
+            f'*** Add File: {work / "adapter.mts"}\n'
+            f'+export const x = 1;\n'
+            f'*** Add File: {work / "helper.cjs"}\n'
+            f'+module.exports = {{}};\n'
+            f'*** End Patch'
+        )
+        batch_spawns = []
+        real_sub_run = bridge.subprocess.run
+
+        def spy_batch_sub_run(cmd, *a, **kw):
+            if isinstance(cmd, list) and any('skill-loading.py' in str(part) for part in cmd):
+                batch_spawns.append(cmd)
+            return real_sub_run(cmd, *a, **kw)
+
+        bridge.subprocess.run = spy_batch_sub_run
+        try:
+            allowed_batch_res = self.run_inprocess(bridge, 'PreToolUse', {
+                'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
+                'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
+                'toolCall': {'id': 'e4b', 'name': 'apply_patch', 'args': {'Input': allowed_batch_patch}},
+            })
+        finally:
+            bridge.subprocess.run = real_sub_run
+        self.assertEqual(allowed_batch_res, {'decision': 'allow'})
+        self.assertEqual(len(batch_spawns), 1, f'expected 1 batched commit subprocess, got {batch_spawns}')
+        allowed_batch_step = self.bridge('PreInvocation', {
+            'conversationId': 'agy-hazard', 'cwd': str(work),
+            'lastUserInput': 'implement payment', 'transcriptPath': tx_arg,
+            'invocationNum': 3, 'initialNumSteps': 10,
+        })
+        self.assertTrue(allowed_batch_step.get('injectSteps'),
+                        f'allowed multi-target batch failed to deliver hazard card: {allowed_batch_step}')
+        self.assertIn('[ccl-hazard-card:contract_schema]',
+                      allowed_batch_step['injectSteps'][0]['systemMessage']['systemMessage'])
+
+        # 4c. Allowed multi-target .mts batch on a fresh conversation also delivers .mts hazard cards.
+        mts_work = self.tmp / 'mts-work'
+        mts_work.mkdir()
+        mts_first = self.bridge('PreToolUse', {
+            'conversationId': 'agy-mts-conv', 'hookEventName': 'PreToolUse',
+            'cwd': str(mts_work), 'workspacePaths': [str(mts_work)],
+            'toolCall': {'id': 'm1', 'name': 'write_to_file',
+                         'args': {'TargetFile': str(mts_work / 'init.mts'), 'CodeContent': 'export const a = 1;\n'}},
+        })
+        self.assertEqual(mts_first['decision'], 'deny')
+        mts_batch = (
+            f'*** Begin Patch\n'
+            f'*** Update File: {mts_work / "init.mts"}\n'
+            f'@@\n+export const run = () => Promise.all([f(), g()]);\n'
+            f'*** Add File: {mts_work / "README.md"}\n'
+            f'+doc\n'
+            f'*** End Patch'
+        )
+        mts_allow = self.bridge('PreToolUse', {
+            'conversationId': 'agy-mts-conv', 'hookEventName': 'PreToolUse',
+            'cwd': str(mts_work), 'workspacePaths': [str(mts_work)],
+            'toolCall': {'id': 'm2', 'name': 'apply_patch', 'args': {'Input': mts_batch}},
+        })
+        self.assertEqual(mts_allow, {'decision': 'allow'})
+        mts_step = self.bridge('PreInvocation', {'conversationId': 'agy-mts-conv', 'cwd': str(mts_work)})
+        self.assertTrue(mts_step.get('injectSteps'), f'expected .mts batch hazard note: {mts_step}')
+        self.assertIn('[ccl-hazard-card:concurrency]',
+                      mts_step['injectSteps'][0]['systemMessage']['systemMessage'])
 
         # 5. Ordinary non-hazard advisories queued before a deny are preserved, and edit_snippet
         # bounds multibyte and nested structured inputs by UTF-8 bytes without full json.dumps.

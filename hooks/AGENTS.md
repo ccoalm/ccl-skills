@@ -22,8 +22,9 @@ Rules:
   on first-edit `deny` (`permissionDecisionReason`) and at most once per
   `(actor, epoch, hazard_tag)` on post-checkpoint `allow`
   (`hookSpecificOutput.additionalContext`, returning `{}` on plain hazard-free
-  retries, with `CCL_HAZARD_CLAIM_MODE=defer_allow|commit_allow` for multi-target
-  edit atomicity).
+  retries, with `--defer-allow-hazards` via `CCL_DEFER_HAZARD_COMMIT=1` and the
+  separate `--commit-allow-hazards-batch` CLI entrypoint for single-deadline
+  multi-target edit atomicity).
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a
