@@ -152,8 +152,24 @@ function additionalContext(run: HookRun) {
   return typeof value === "string" ? value.trim() : ""
 }
 
+// Mirrors hooks/hazard_cards.py: the four card classes and the 1,200-byte card budget.
+const HAZARD_CARD_LINE = /^\[ccl-hazard-card:(?:concurrency|tx_money_auth|retry_idempotency|contract_schema)\] /
+const MAX_HAZARD_CARD_BYTES = 1200
+
 function hazardCardBlocks(text: string) {
-  return text.split("\n").filter((line) => /^\[ccl-hazard-card:[a-z_]+\] /.test(line))
+  return text.split("\n").filter((line) => HAZARD_CARD_LINE.test(line))
+}
+
+function boundedHazardCards(lines: string[]) {
+  const kept: string[] = []
+  let used = 0
+  for (const line of new Set(lines)) {
+    const bytes = Buffer.byteLength(line, "utf8") + (kept.length ? 1 : 0)
+    if (used + bytes > MAX_HAZARD_CARD_BYTES) continue
+    kept.push(line)
+    used += bytes
+  }
+  return kept.join("\n")
 }
 
 function claudeToolName(tool: string) {
@@ -742,7 +758,7 @@ export const CclSkills = async (context: {
           enforce(dispatch, "ccl-skills owner-dispatch guard")
           hazardCards.push(...hazardCardBlocks(additionalContext(dispatch)))
         }
-        if (hazardCards.length) setPendingHazardCards(sessionID, callID, hazardCards.join("\n"))
+        if (hazardCards.length) setPendingHazardCards(sessionID, callID, boundedHazardCards(hazardCards))
 
         if (tool === "bash") {
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: args })

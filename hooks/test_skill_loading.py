@@ -769,6 +769,9 @@ class HazardHelperTests(unittest.TestCase):
         for tag, text in samples.items():
             with self.subTest(tag=tag):
                 self.assertEqual(self.cards.detect_hazards(['x.py'], {'content': text}), [tag])
+        # The bounded Redis NX forms still match their real shapes.
+        for text in ('r.set(key, val, nx=True, ex=30)', 'SET lock:order:1 token NX PX 3000'):
+            self.assertEqual(self.cards.detect_hazards(['x.py'], {'content': text}), ['retry_idempotency'])
         self.assertEqual(self.cards.detect_hazards(['db/migrations/001.py'], {}), ['contract_schema'])
         self.assertEqual(self.cards.detect_hazards(['x.py'], {'content': 'return a + b'}), [])
         self.assertEqual(self.cards.detect_hazards(['x.py'], 'not a dict'), [])

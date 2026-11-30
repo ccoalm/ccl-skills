@@ -31,6 +31,22 @@ Each mutant was applied to an isolated copy of the worktree, which was taken bef
 
 Post-checkpoint `owner-dispatch-guard.sh` wall time on a hazardous `.go` edit, `/usr/bin/python3`, 15 runs, load average about 36: `origin/main` median 105.7 to 107.2 ms, Revision 2 median 109.8 to 111.4 ms. OpenCode no longer starts the two extra `python3` processes per edit that the superseded candidate added (about 70 ms each on this host).
 
+### Review pass (Revision 2)
+
+- Reviewed commit: `0f9b2f5`, packet `f384752045fb`, client `codex`, receipt [reviews/r2-review.json](reviews/r2-review.json). The packet covered `hooks/`, `packages/`, `scripts/`, `plan.md` and the source register. The slimming paths were left out because they were reviewed at `eafc8df1e109` (`p2-*`) and are unchanged since.
+- An earlier attempt on `fd47bf7` stopped before egress (`egress_denied`, `secret_assignment`): a synthetic test variable named `secret`. It was renamed in `0f9b2f5`; no reviewer ran on `fd47bf7`.
+- Findings: 0 P0, 1 P1, 6 P2.
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| 1 | P1 `opencode-adapter.ts`: an override checkout without `hazard_cards.py` fails install | fixed: the helper is required only for the bundled artifact. `test("OpenCode installs an override checkout that predates the optional hazard-card helper")` fails on the old adapter with `ENOENT ... hazard_cards.py` and passes now |
+| 2 | P2 `hazard_cards.py`: the Redis `NX` patterns rescan a long line per near miss | fixed: gaps bounded to 200 characters. On 32 KiB near-miss lines the scan dropped from 948 / 563 / 827 ms to 19 / 14 / 17 ms; the real `nx=True` and `SET ... NX` forms still match (`test_each_class_matches_its_own_tokens_only`) |
+| 3 | P2 `ccl-skills.ts`: any card-shaped advisory line was surfaced | fixed: only the four known tags pass, and the stash is capped at 1,200 bytes; the OpenCode test now feeds a `[ccl-hazard-card:fake]` advisory line that must stay hidden |
+| 4 | P2 `test_agy_bridge.py`: the injected `jq` consumed the guard's stdin | fixed: a wrapper captures the shadow, pipes the full payload to the real guard, and the test asserts both guard runs exit `0` on a non-empty payload |
+| 5 | P2 `plan.md`: slimming claims without the slimming diff in the packet | source-refuted: a packet-scope artifact; the slimming diff and its preservation map were reviewed in `p2-review` and `p2-challenge` and are unchanged |
+| 6 | P2 `plan.md`: old results and no current receipts | partly refuted: the Revision 2 evidence lives in this file, which the packet left out; the challenge packet includes it. The superseded results stay as history under the Revision 2 note above |
+| 7 | P2 `plan.md`: kill switch does not restore pre-WP-1 behavior; card loss has more causes | fixed in Revision 2: the kill switch covers hints and cards only, and the loss causes now include OpenCode eviction and a missing `after` callback |
+
 ## 1. Pre-Fix RED Baseline Summary
 
 | Suite | Pre-Fix RED Result | Post-Fix GREEN Result |

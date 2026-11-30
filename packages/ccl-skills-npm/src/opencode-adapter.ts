@@ -110,7 +110,10 @@ function source(context: OpenCodeContext) {
 	if (!existsSync(skills) || !lstatSync(skills).isDirectory() || !existsSync(commands) || !lstatSync(commands).isDirectory() || !existsSync(hooks) || !lstatSync(hooks).isDirectory() || !existsSync(ownerDispatch) || !lstatSync(ownerDispatch).isDirectory() || !existsSync(agentContext) || !lstatSync(agentContext).isDirectory())
 		throw new Error("invalid CCL_SKILLS_REPO: skills, OpenCode commands, or hook runtime are missing");
 	regular(plugin); regular(bootstrap);
-	for (const helper of ["host-input.py", "skill-loading.py", "hazard_cards.py"]) regular(join(hooks, helper));
+	for (const helper of ["host-input.py", "skill-loading.py"]) regular(join(hooks, helper));
+	// Optional: skill-loading.py runs without it, and an override checkout may predate it.
+	const hazardCards = join(hooks, "hazard_cards.py");
+	if (existsSync(hazardCards) || !override) regular(hazardCards);
 	const skillNames = readdirSync(skills, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync(join(skills, entry.name, "SKILL.md"))).map((entry) => entry.name).sort();
 	if (!skillNames.length) throw new Error("invalid CCL_SKILLS_REPO: no skills found");
 	let entries = walk(skills, "skills", "skills", (rel) => !isSkillScriptRepoTest(rel));

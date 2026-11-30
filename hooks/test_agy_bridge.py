@@ -1803,9 +1803,15 @@ class HazardCardTests(BridgeCase):
         shutil.copytree(ROOT / 'agent-context', copy / 'agent-context')
         capture = self.tmp / 'mid-event-shadow'
         guard = copy / 'hooks/guard-edit-isolation.sh'
-        # Snapshot the shadow transcript while the edit event is still running.
-        guard.write_text(guard.read_text().replace(
-            '\n', f'\ncat "$(jq -r .transcript_path)" >> {shlex.quote(str(capture))} 2>/dev/null\n', 1))
+        real = guard.with_name('guard-edit-isolation.real.sh')
+        guard.rename(real)
+        # Snapshot the shadow transcript while the edit event is still running, then hand the
+        # real guard its full stdin and record that it ran on a non-empty payload.
+        guard.write_text(
+            '#!/bin/bash\nin=$(cat)\n'
+            f'cat "$(printf %s "$in" | jq -r .transcript_path)" >> {shlex.quote(str(capture))} 2>/dev/null\n'
+            f'printf %s "$in" | bash {shlex.quote(str(real))}\nrc=$?\n'
+            f'echo "rc=$rc bytes=${{#in}}" >> {shlex.quote(str(capture) + ".guard")}\nexit $rc\n')
         return copy, capture
 
     def test_edit_snippet_reaches_the_cards_but_never_the_shadow_or_cache(self):
@@ -1828,6 +1834,10 @@ class HazardCardTests(BridgeCase):
         self.assertTrue(delivered.startswith('[ccl-hazard-card:retry_idempotency]'), delivered)
         self.assertNotIn('concurrency', delivered)
         self.assertTrue(capture.read_text(), 'the guard must have seen a mid-event shadow')
+        runs = capture.with_name(capture.name + '.guard').read_text().split()
+        self.assertEqual(len(runs), 4, runs)
+        self.assertEqual({run for run in runs if run.startswith('rc=')}, {'rc=0'})
+        self.assertTrue(all(int(run[6:]) > 0 for run in runs if run.startswith('bytes=')), runs)
         state = next((self.tmp / 'state').glob('ccl-skills-agy-*'))
         for path in [capture, *state.iterdir()]:
             if path.is_file():

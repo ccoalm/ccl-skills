@@ -67,8 +67,9 @@ _TX_MONEY_AUTH_RE = re.compile(
 )
 _RETRY_IDEMPOTENCY_RE = re.compile(
     r'\.(?:SetNX|SetArgs|Eval|EvalSha|setnx)\s*\('
-    r'|\.set\s*\([^)\n]*\bnx\s*=\s*True\b'
-    r'|\bSET\s+\S+\s+[^\n]*\bNX\b'
+    # Bounded gaps keep a long line of near misses linear instead of quadratic.
+    r'|\.set\s*\([^)\n]{0,200}\bnx\s*=\s*True\b'
+    r'|\bSET\s+\S{1,200}\s+[^\n]{0,200}\bNX\b'
     r'|\bidempotenc[ye]\w*\b'
     r'|\bbackoff\b'
     r'|\bretry(?:_policy|able|Count|Attempts|Budget|_backoff)?\b'

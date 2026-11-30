@@ -391,6 +391,17 @@ test("OpenCode removes a failed per-file temp and permits an immediate retry", (
 	assert.equal(retry.status, "installed", retry.message);
 });
 
+test("OpenCode installs an override checkout that predates the optional hazard-card helper", (t) => {
+	const f = fixture(), override = join(f.root, "checkout");
+	t.after(() => rmSync(f.root, { recursive: true, force: true }));
+	cpSync(join(assets, "marketplace/plugins/ccl-skills"), override, { recursive: true });
+	rmSync(join(override, "hooks/hazard_cards.py"));
+	const result = runOpenCode("install", {}, { home: f.home, assets, env: { ...f.env, CCL_SKILLS_REPO: override } });
+	assert.equal(result.status, "installed", result.message);
+	assert.equal(existsSync(join(f.home, ".config/opencode/ccl-skills/runtime/hooks/hazard_cards.py")), false);
+	assert.equal(existsSync(join(f.home, ".config/opencode/ccl-skills/runtime/hooks/skill-loading.py")), true);
+});
+
 test("OpenCode update refuses a retired skill with a symlinked parent before deleting external files", (t) => {
 	const f = fixture(), override = join(f.root, "checkout"), outside = join(f.root, "outside");
 	t.after(() => rmSync(f.root, { recursive: true, force: true }));
