@@ -8,10 +8,24 @@ Revision 2 in `plan.md` replaces the hook delivery design. Sections 1 to 3 and t
 
 | Suite | Against `origin/main` hooks | Revision 2 candidate |
 | --- | --- | --- |
-| `python3 -B -W error hooks/test_skill_loading.py` | 15 of the 15 new cases fail (`HazardCardTests`, `HazardHelperTests`); the 34 existing cases pass | `OK`, 50 tests |
+| `python3 -B -W error hooks/test_skill_loading.py` | all 15 new cases fail (`HazardCardTests`, `HazardHelperTests`); the 34 existing cases pass | `OK`, 50 tests |
 | `python3 -B -W error hooks/test_agy_bridge.py` | both new `HazardCardTests` cases fail: no `edit_snippet`, so the first-edit `deny` has no card | `OK`, 70 tests |
 | `node --test --test-name-pattern="hazard cards" test/opencode-hooks.test.mjs` | fails: `output.output` stays `'Wrote file'` | passes |
 | `hooks/test_skill_loading.py::test_a_failed_claim_withholds_only_that_card` | fails while `claim_hazard` catches only `FileExistsError` (an `ENOSPC` claim empties the whole pack) | passes after `claim_hazard` catches `OSError` |
+
+### Applied mutation walk
+
+Each mutant was applied to an isolated copy of the worktree, which was taken before `claim_hazard` widened to `OSError` and before the `ENOSPC` test was added. The suite ran, the file was restored, and the unmutated suites passed as the control.
+
+| Mutant | Change | Killed by |
+| --- | --- | --- |
+| M1 | `claim_hazard` always returns `True` | `test_first_edit_deny_names_missing_owner_and_carries_matched_cards`, `test_post_checkpoint_edit_gets_only_unseen_cards_once`, `test_parallel_post_checkpoint_edits_emit_each_card_once` |
+| M2 | kill-switch check removed from `hazard_helper` | `test_kill_switch_and_broken_helper_leave_the_checkpoint_unchanged` |
+| M3 | `hazard_cards` catches only `KeyError` | `test_kill_switch_and_broken_helper_leave_the_checkpoint_unchanged` |
+| M4 | `pack_cards` claims before the budget check | `test_pack_fits_all_cards_and_claims_only_what_it_emits` and 7 `HazardCardTests` cases |
+| M5 | edit-text extraction ignores the byte budget | `test_edit_text_covers_host_shapes_and_stays_byte_bounded` |
+| M6 | bridge writes `edit_snippet` into the shadow transcript entry | `test_edit_snippet_reaches_the_cards_but_never_the_shadow_or_cache` |
+| M7 | bridge stops forwarding `edit_snippet` | `test_edit_snippet_reaches_the_cards_but_never_the_shadow_or_cache` |
 
 ### Latency
 
