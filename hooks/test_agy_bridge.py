@@ -1845,12 +1845,29 @@ class HazardCardTests(BridgeCase):
                 self.assertNotIn('balanceToken', text, path)
                 self.assertNotIn('SetNX', text, path)
 
+    def test_kill_switch_keeps_edit_text_out_of_the_hook_payload(self):
+        _, linked = self.protected_repo()
+        copy, capture = self.plugin_copy()
+        dump = self.tmp / 'payloads'
+        guard = copy / 'hooks/owner-dispatch-guard.sh'
+        read_stdin = 'IN=$(cat 2>/dev/null) || exit 0\n'
+        self.assertIn(read_stdin, guard.read_text())
+        guard.write_text(guard.read_text().replace(
+            read_stdin, read_stdin + f'printf %s "$IN" >> {shlex.quote(str(dump))}\n', 1))
+        self.env['CCL_DISABLE_HAZARD_CARDS'] = '1'
+        args = {'TargetFile': str(linked / 'svc.go'), 'CodeContent': 'go func() { workerToken() }()'}
+        self.bridge('PreToolUse', self.edit('write_to_file', args, linked), root=copy)
+        self.assertIn('svc.go', dump.read_text())
+        self.assertNotIn('workerToken', dump.read_text())
+
     def test_snippet_is_utf8_byte_bounded_and_skips_deletes(self):
         bridge = load_bridge()
         wide = '中' * 20000
         snippet = bridge.edit_snippet({'CodeContent': wide, 'ReplacementChunks': [{'ReplacementContent': 'x'}]})
         self.assertLessEqual(len(snippet.encode('utf-8')), bridge.MAX_EDIT_SNIPPET_BYTES)
         self.assertEqual(bridge.edit_snippet({'Path': '/a.go', 'Instruction': 'retry'}), '')
+        wide_dict = bridge.edit_snippet({'ReplacementChunks': {str(i): str(i) for i in range(10000)}})
+        self.assertEqual(len(wide_dict.split('\n')), 64)
         nested = bridge.edit_snippet({'ReplacementChunks': [{'TargetContent': 'old', 'ReplacementContent': 'new'}]})
         self.assertEqual(nested.split('\n'), ['old', 'new'])
 

@@ -10,7 +10,7 @@ Revision 2 in `plan.md` replaces the hook delivery design. Sections 1 to 3 and t
 | --- | --- | --- |
 | `python3 -B -W error hooks/test_skill_loading.py` | all 15 new cases fail (`HazardCardTests`, `HazardHelperTests`); the 34 existing cases pass | `OK`, 50 tests |
 | `python3 -B -W error hooks/test_agy_bridge.py` | both new `HazardCardTests` cases fail: no `edit_snippet`, so the first-edit `deny` has no card | `OK`, 70 tests |
-| `node --test --test-name-pattern="hazard cards" test/opencode-hooks.test.mjs` | fails: `output.output` stays `'Wrote file'` | passes |
+| `node --test --test-name-pattern="hazard cards" test/opencode-hooks.test.mjs` | `origin/main` plugin over this branch's hooks: the first-edit deny already carries the card (the Python side emits it), and the test fails at the post-checkpoint assertion, `output.output` staying `'Wrote file'` | passes |
 | `hooks/test_skill_loading.py::test_a_failed_claim_withholds_only_that_card` | fails while `claim_hazard` catches only `FileExistsError` (an `ENOSPC` claim empties the whole pack) | passes after `claim_hazard` catches `OSError` |
 
 ### Applied mutation walk
@@ -46,6 +46,21 @@ Post-checkpoint `owner-dispatch-guard.sh` wall time on a hazardous `.go` edit, `
 | 5 | P2 `plan.md`: slimming claims without the slimming diff in the packet | source-refuted: a packet-scope artifact; the slimming diff and its preservation map were reviewed in `p2-review` and `p2-challenge` and are unchanged |
 | 6 | P2 `plan.md`: old results and no current receipts | partly refuted: the Revision 2 evidence lives in this file, which the packet left out; the challenge packet includes it. The superseded results stay as history under the Revision 2 note above |
 | 7 | P2 `plan.md`: kill switch does not restore pre-WP-1 behavior; card loss has more causes | fixed in Revision 2: the kill switch covers hints and cards only, and the loss causes now include OpenCode eviction and a missing `after` callback |
+
+### Challenge pass (Revision 2)
+
+- Reviewed commit: `374427f`, packet `5bf805140f9b`, client `codex`, receipt [reviews/r2-challenge.json](reviews/r2-challenge.json); the packet added `validation.md` to the review packet's paths.
+- Findings: 0 P0, 1 P1, 6 P2.
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| 1 | P1 `host-adapters.test.mjs`: the invalid-override loop still expects a missing `hazard_cards.py` to fail | fixed: removed from that loop; the dedicated override test covers the accepted omission |
+| 2 | P2 `ccl-skills.ts`: an upstream advisory line with a known card tag would be forwarded, even with cards disabled | fixed in part: OpenCode now forwards nothing when `CCL_DISABLE_HAZARD_CARDS` is set. Not adopted: a dedicated output field. No edit hook or the owner-dispatch engine emits a `[ccl-hazard-card:` line (`grep -c` is 0 across `hooks/*.sh` and `scripts/owner-dispatch/owner-dispatch.sh`), so only repository-owned code could produce one |
+| 3 | P2 `hazard_cards.py`: `BaseModel ... Field(` rescans a long line | fixed: gap bounded to 200 characters; 32 KiB of `BaseModel` tokens dropped from 394 ms to 9 ms, and the positive form still matches. No unbounded gap remains in the patterns |
+| 4 | P2 `agy-bridge.py`: a wide dict is materialized before the 64-value cap; extraction runs with cards disabled | fixed: `itertools.islice` takes at most 64 values, and the bridge skips extraction under the kill switch. `test_kill_switch_keeps_edit_text_out_of_the_hook_payload` fails without the skip (`workerToken` reaches the hook payload) |
+| 5 | P2 `plan.md`: on a fresh checkpoint a racing `allow` can win the tag from the `deny` | fixed in Revision 2 wording; `test_fresh_checkpoint_race_emits_each_card_once_across_deny_and_allow` pins single emission across six unseeded parallel hooks |
+| 6 | P2 `validation.md`: the OpenCode RED row could fail earlier than the cited assertion | source-refuted: the baseline is the `origin/main` plugin over this branch's hooks, so the deny already carries the card; the recorded failing assertion was `output.output` (row now says so) |
+| 7 | P2 `plan.md`: no native Claude Code or Codex traces | scoped: Revision 2 now limits the claim to emitted hook JSON, and `test_codex_apply_patch_reaches_the_cards_through_normalization` runs a Codex `apply_patch` payload through `owner-dispatch-guard.sh` and path normalization |
 
 ## 1. Pre-Fix RED Baseline Summary
 

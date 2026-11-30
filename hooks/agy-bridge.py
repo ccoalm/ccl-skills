@@ -13,6 +13,7 @@ command; reminders fail open. Every handler prints exactly one JSON object.
 """
 import fcntl
 import hashlib
+import itertools
 import json
 import os
 from pathlib import Path
@@ -185,7 +186,7 @@ def edit_snippet(args):
         elif isinstance(value, list):
             stack.extend(reversed(value[:64]))
         elif isinstance(value, dict):
-            stack.extend(reversed(list(value.values())[:64]))
+            stack.extend(reversed(list(itertools.islice(value.values(), 64))))
     return '\n'.join(parts)
 
 
@@ -1424,7 +1425,8 @@ def pre_tool_use(agy, deadline):
                         'edit-isolation guard cannot check it. Name the target file explicitly.')
         tool = EDIT_TOOLS[name]
         asked = None
-        snippet = '' if name == 'delete_file' else edit_snippet(args)
+        hazards_off = os.environ.get('CCL_DISABLE_HAZARD_CARDS', '').strip().lower() in ('1', 'true', 'yes', 'on')
+        snippet = '' if name == 'delete_file' or hazards_off else edit_snippet(args)
         for target in targets:
             tool_input = {'file_path': target, **({'notebook_path': target} if tool == 'NotebookEdit' else {})}
             pending = {'type': 'assistant', 'message': {'role': 'assistant', 'content': [

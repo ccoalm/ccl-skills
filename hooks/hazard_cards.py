@@ -81,7 +81,7 @@ _CONTRACT_SCHEMA_TEXT_RE = re.compile(
     r'\b(?:ALTER\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|DROP\s+(?:COLUMN|TABLE|INDEX))\b'
     r'|\bop\.(?:add_column|drop_column|alter_column|create_index|create_table|drop_table)\b'
     r'|\bprotobuf\b|\bprotoc\b'
-    r'|\bBaseModel\b[^\n]*\bField\s*\('
+    r'|\bBaseModel\b[^\n]{0,200}\bField\s*\('
 )
 _CONTRACT_SCHEMA_PATH_RE = re.compile(
     r'(?:^|/)(?:migrations?|alembic|idl|proto)/|\.(?:proto|sql)$',

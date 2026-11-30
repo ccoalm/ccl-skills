@@ -715,6 +715,13 @@ class HazardCardTests(HookFixture):
 
     def test_parallel_post_checkpoint_edits_emit_each_card_once(self):
         self.run_hook(self.edit(text='plain'))
+        self.assert_parallel_single_emission()
+
+    def test_fresh_checkpoint_race_emits_each_card_once_across_deny_and_allow(self):
+        # Either the deny or a racing allow may win a tag; exactly one result carries it.
+        self.assert_parallel_single_emission()
+
+    def assert_parallel_single_emission(self):
         procs = [subprocess.Popen(['bash', str(ROOT / 'hooks/owner-dispatch-guard.sh')], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env,
                                   cwd=self.root) for _ in range(6)]
@@ -737,6 +744,16 @@ class HazardCardTests(HookFixture):
                 self.assertEqual(self.decision(result), 'deny')
                 reason = result['hookSpecificOutput']['permissionDecisionReason']
                 self.assertEqual('[ccl-hazard-card:contract_schema]' in reason, target.endswith('.proto'))
+
+    def test_codex_apply_patch_reaches_the_cards_through_normalization(self):
+        patch = '*** Begin Patch\n*** Add File: svc.go\n+go func() { work() }()\n*** End Patch'
+        result = self.run_hook(self.payload('apply_patch', tool_input={'command': patch}))
+        reason = result['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('ccl-skills:go-microservice-dev', reason)
+        self.assertIn('[ccl-hazard-card:concurrency]', reason)
+        later = '*** Begin Patch\n*** Update File: svc.go\n+backoff := next()\n*** End Patch'
+        self.assertTrue(self.context(self.run_hook(self.payload('apply_patch', tool_input={'command': later})))
+                        .startswith('[ccl-hazard-card:retry_idempotency]'))
 
     def test_shell_writes_get_no_cards(self):
         root = self.ccl_checkout()
@@ -764,7 +781,7 @@ class HazardHelperTests(unittest.TestCase):
             'concurrency': 'await asyncio.gather(a(), b())',
             'tx_money_auth': 'SELECT balance FROM wallet FOR UPDATE',
             'retry_idempotency': 'rdb.SetNX(ctx, key, token, ttl)',
-            'contract_schema': 'op.add_column("orders", sa.Column("note"))',
+            'contract_schema': 'class Order(BaseModel): amount: int = Field(gt=0)',
         }
         for tag, text in samples.items():
             with self.subTest(tag=tag):

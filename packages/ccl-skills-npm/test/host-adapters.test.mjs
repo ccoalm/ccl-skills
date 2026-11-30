@@ -581,7 +581,7 @@ test("OpenCode collision and invalid override fail before writes", () => {
 	assert.equal(existsSync(join(g.home, ".config/opencode")), false);
 	const source = join(g.root, "incomplete-source");
 	cpSync(join(assets, "marketplace/plugins/ccl-skills"), source, { recursive: true });
-	for (const omitted of ["hooks/hazard_cards.py", "hooks/host-input.py", "hooks/skill-loading.py", "agent-context/session-policy.md"]) {
+	for (const omitted of ["hooks/host-input.py", "hooks/skill-loading.py", "agent-context/session-policy.md"]) {
 		const path = join(source, omitted);
 		rmSync(path);
 		result = runOpenCode("install", {}, { home: g.home, assets, env: { ...g.env, CCL_SKILLS_REPO: source } });

@@ -157,6 +157,8 @@ const HAZARD_CARD_LINE = /^\[ccl-hazard-card:(?:concurrency|tx_money_auth|retry_
 const MAX_HAZARD_CARD_BYTES = 1200
 
 function hazardCardBlocks(text: string) {
+  const disabled = (process.env.CCL_DISABLE_HAZARD_CARDS ?? "").trim().toLowerCase()
+  if (["1", "true", "yes", "on"].includes(disabled)) return []
   return text.split("\n").filter((line) => HAZARD_CARD_LINE.test(line))
 }
 
