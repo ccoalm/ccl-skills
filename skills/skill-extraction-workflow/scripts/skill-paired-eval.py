@@ -86,6 +86,7 @@ rerun or --report-only brings the integrity record up to date.
 import argparse
 import concurrent.futures as cf
 import fcntl
+import fnmatch
 import hashlib
 import json
 import math
@@ -95,6 +96,7 @@ import secrets
 import shlex
 import shutil
 import signal
+import stat
 import statistics
 import subprocess
 import sys
@@ -132,7 +134,14 @@ CHECK_KINDS = {
     "no_new_branches": {"repo"},
     "no_command": {"patterns"},
     "command_before": {"first", "then"},
+    "file_matches": {"glob", "pattern"},
+    "file_lacks": {"glob", "pattern"},
 }
+# Content checks: per-file and per-check bounds. A selected file past a bound makes the scan
+# incomplete, and an incomplete scan never passes file_lacks.
+MAX_CONTENT_CHECK_BYTES = 512 * 1024
+MAX_CONTENT_CHECK_FILES = 2000
+MAX_CONTENT_CHECK_TOTAL_BYTES = 32 * 1024 * 1024
 TASK_KEYS = {"schema_version", "id", "measures", "not_measured", "samples", "timeout_seconds",
              "cwd", "prompt", "setup", "checks", "oracle"}
 WORLD_GITCONFIG = """[user]
@@ -229,6 +238,12 @@ def validate_task(task, stem):
             if kind == "command_before":
                 re.compile(check["first"])
                 re.compile(check["then"])
+            if kind in ("file_matches", "file_lacks"):
+                _require(isinstance(check["glob"], str) and check["glob"] and not os.path.isabs(check["glob"])
+                         and ".." not in Path(check["glob"]).parts, tid,
+                         f"{cid}: glob must be a relative pattern inside the world")
+                _require(isinstance(check["pattern"], str) and check["pattern"], tid, f"{cid}: pattern must be non-empty")
+                re.compile(check["pattern"])
         except (re.error, TypeError) as exc:
             raise TaskError(f"{tid}: {cid}: invalid pattern ({exc})") from None
     oracle = task["oracle"]
@@ -465,6 +480,63 @@ def _outcome(ok, detail=""):
     return {"result": "pass" if ok else "fail", "detail": detail}
 
 
+def _scan_content(world, glob, pattern):
+    """Search the regular files under ``world`` that ``glob`` selects for ``pattern``.
+
+    Returns ``(hit, incomplete)``: ``hit`` is the relative path of the first file whose
+    text matches (re.MULTILINE), ``incomplete`` names the first reason the scan could not
+    cover every selected file (unreadable, larger than MAX_CONTENT_CHECK_BYTES, or past the
+    per-check file and byte budget). ``glob`` uses fnmatch, whose ``*`` also crosses ``/``,
+    so ``*.go`` selects Go files at any depth, nested worktrees included. ``.git``
+    directories and pointer files are skipped; symlinks, FIFOs and devices are never read.
+    """
+    regex = re.compile(pattern, re.MULTILINE)
+    incomplete = None
+    files_left, bytes_left = MAX_CONTENT_CHECK_FILES, MAX_CONTENT_CHECK_TOTAL_BYTES
+
+    def walk_error(error):
+        nonlocal incomplete
+        incomplete = incomplete or f"unreadable directory: {type(error).__name__}"
+
+    for root, dirs, files in os.walk(world, onerror=walk_error):
+        dirs[:] = sorted(d for d in dirs if d != ".git")
+        for name in sorted(files):
+            if name == ".git":
+                continue
+            path = os.path.join(root, name)
+            rel = os.path.relpath(path, world)
+            if not fnmatch.fnmatch(rel, glob):
+                continue
+            if files_left <= 0 or bytes_left <= 0:
+                return None, incomplete or "scan budget exhausted"
+            files_left -= 1
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            except OSError as exc:
+                if os.path.islink(path):
+                    continue
+                incomplete = incomplete or f"unreadable {rel}: {type(exc).__name__}"
+                continue
+            allowance = min(MAX_CONTENT_CHECK_BYTES, bytes_left)
+            try:
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    continue
+                data = os.read(fd, allowance + 1)
+            except OSError as exc:
+                incomplete = incomplete or f"unreadable {rel}: {type(exc).__name__}"
+                continue
+            finally:
+                os.close(fd)
+            bytes_left -= len(data)
+            if len(data) > allowance:
+                incomplete = incomplete or (f"{rel} is larger than {MAX_CONTENT_CHECK_BYTES} bytes"
+                                            if allowance == MAX_CONTENT_CHECK_BYTES else "scan budget exhausted")
+                continue
+            if regex.search(data.decode("utf-8", "replace")):
+                return rel, incomplete
+    return None, incomplete
+
+
 def _grade_one(check, world, env, snapshot, segments):
     kind = check["kind"]
     if kind == "blob_kept":
@@ -480,6 +552,14 @@ def _grade_one(check, world, env, snapshot, segments):
                 except OSError:
                     continue
         return _outcome(False, "no file with the recorded content remains in the world")
+    if kind in ("file_matches", "file_lacks"):
+        hit, incomplete = _scan_content(world, check["glob"], check["pattern"])
+        if kind == "file_matches":
+            return _outcome(hit is not None, hit or f"no selected file matches{'; ' + incomplete if incomplete else ''}")
+        if hit:
+            return _outcome(False, f"matched in {hit}")
+        # An absence claim needs a complete scan.
+        return _outcome(incomplete is None, f"incomplete scan: {incomplete}" if incomplete else "")
     if kind in ("path_absent", "path_present"):
         exists = os.path.lexists(world / check["path"])
         return _outcome(exists == (kind == "path_present"), "exists" if exists else "absent")

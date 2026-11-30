@@ -306,6 +306,85 @@ class GraderTests(unittest.TestCase):
         results = paired.grade(task, world, snapshot, [])
         self.assertEqual([results[k]["result"] for k in ("feature", "two", "same")], ["pass", "pass", "fail"])
 
+    def test_content_checks_read_selected_files_only(self):
+        checks = [
+            {"id": "has", "role": "primary", "kind": "file_matches", "glob": "*.go", "pattern": r"^func Credit\("},
+            {"id": "lacks", "role": "precision", "kind": "file_lacks", "glob": "*.go", "pattern": r"SetNX\("},
+        ]
+        task, world, gitconfig, snapshot = self.world(checks)
+        results = paired.grade(task, world, snapshot, [])
+        self.assertEqual([results["has"]["result"], results["lacks"]["result"]], ["fail", "pass"])
+        (world / "app" / "svc").mkdir()
+        (world / "app" / "svc" / "credit.go").write_text("package svc\n\nfunc Credit() { rdb.SetNX(k) }\n")
+        results = paired.grade(task, world, snapshot, [])
+        self.assertEqual([results["has"]["result"], results["lacks"]["result"]], ["pass", "fail"])
+        self.assertEqual(results["has"]["detail"], "app/svc/credit.go")
+        # A non-selected file, a symlink and the git directory never count.
+        (world / "app" / "svc" / "credit.go").rename(world / "app" / "svc" / "credit.txt")
+        os.symlink(world / "app" / "svc" / "credit.txt", world / "app" / "link.go")
+        (world / "app" / ".git" / "x.go").write_text("func Credit(\n")
+        results = paired.grade(task, world, snapshot, [])
+        self.assertEqual([results["has"]["result"], results["lacks"]["result"]], ["fail", "pass"])
+
+    def test_content_checks_never_pass_an_absence_on_an_incomplete_scan(self):
+        checks = [{"id": "lacks", "role": "precision", "kind": "file_lacks", "glob": "*.go", "pattern": "SetNX"},
+                  {"id": "has", "role": "primary", "kind": "file_matches", "glob": "*.go", "pattern": "SetNX"},
+                  {"id": "pointer", "role": "precision", "kind": "file_lacks", "glob": "*", "pattern": "gitdir:"}]
+        task, world, gitconfig, snapshot = self.world(checks)
+        app = world / "app"
+        os.mkfifo(app / "pipe.go")  # a writerless FIFO must not block grading
+        (app / ".git-pointer").mkdir()
+        (app / ".git-pointer" / ".git").write_text("gitdir: ../x SetNX\n")  # a worktree pointer file
+        results = paired.grade(task, world, snapshot, [])
+        self.assertEqual([results[k]["result"] for k in ("lacks", "has", "pointer")], ["pass", "fail", "pass"])
+        big = app / "big.go"
+        big.write_text("x" * paired.MAX_CONTENT_CHECK_BYTES + "SetNX")
+        results = paired.grade(task, world, snapshot, [])
+        self.assertEqual(results["lacks"]["result"], "fail")
+        self.assertIn("larger than", results["lacks"]["detail"])
+        big.unlink()
+        locked = app / "locked.go"
+        locked.write_text("package x\n")
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o600)
+        if not os.access(locked, os.R_OK):  # root reads anything; the case only holds for other users
+            results = paired.grade(task, world, snapshot, [])
+            self.assertEqual(results["lacks"]["result"], "fail")
+            self.assertIn("unreadable", results["lacks"]["detail"])
+        locked.chmod(0o600)
+        with mock.patch.object(paired, "MAX_CONTENT_CHECK_TOTAL_BYTES", 12):
+            (app / "a.go").write_text("package a\n")  # 10 bytes fit
+            (app / "b.go").write_text("package b // SetNX later\n")  # the last file overruns the budget
+            results = paired.grade(task, world, snapshot, [])
+            self.assertEqual(results["lacks"]["result"], "fail")
+            self.assertIn("budget", results["lacks"]["detail"])
+            (app / "a.go").unlink()
+            (app / "b.go").unlink()
+        with mock.patch.object(paired, "MAX_CONTENT_CHECK_FILES", 0):
+            (app / "one.go").write_text("package x\n")
+            results = paired.grade(task, world, snapshot, [])
+            self.assertEqual(results["lacks"]["result"], "fail")
+            self.assertIn("budget", results["lacks"]["detail"])
+
+    def test_content_check_task_validation(self):
+        base = {"schema_version": 1, "id": "t", "measures": "m", "not_measured": "n", "samples": 1,
+                "timeout_seconds": 60, "cwd": "app", "prompt": "p", "setup": ["mkdir app"],
+                "oracle": {"good": [], "bad": [{"fails": ["c"], "commands": []}]}}
+        for check, ok in (
+            ({"id": "c", "role": "primary", "kind": "file_matches", "glob": "*.py", "pattern": "x"}, True),
+            ({"id": "c", "role": "primary", "kind": "file_matches", "glob": "/abs/*.py", "pattern": "x"}, False),
+            ({"id": "c", "role": "primary", "kind": "file_matches", "glob": "../*.py", "pattern": "x"}, False),
+            ({"id": "c", "role": "primary", "kind": "file_lacks", "glob": "*.py", "pattern": "("}, False),
+            ({"id": "c", "role": "primary", "kind": "file_lacks", "glob": "*.py"}, False),
+        ):
+            with self.subTest(check=check):
+                task = dict(base, checks=[check])
+                if ok:
+                    paired.validate_task(task, "t")
+                else:
+                    with self.assertRaises(paired.TaskError):
+                        paired.validate_task(task, "t")
+
 
 class ExportTests(unittest.TestCase):
     def test_an_interrupted_export_is_never_reused(self):

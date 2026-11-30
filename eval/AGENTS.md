@@ -69,6 +69,13 @@ Rules:
   every check must fail on at least one bad oracle trajectory and pass on the
   good one (`--check-oracles`), a world never references a real repository,
   and run output stays under a private `--out` outside every checkout.
+- **Content checks are text proxies.** `file_matches` and `file_lacks` match a
+  regular expression against working-tree files a glob selects (fnmatch, so
+  `*` crosses directories; `.git` and symlinks skipped). They see words, not
+  behavior: a mechanism named in a comment passes. Each task's `not_measured`
+  must say which wrong implementations still pass. Setup files must not already
+  satisfy a check that stands for new work; a check that guards something the
+  setup holds (for example a reservation that must stay) may match it.
 - **Design documents are judged against a calibrated rubric.** The
   `arch-design-*` paired tasks only check that a design document exists.
   `design-judge.py` reads the saved runs afterwards, excludes a run that changed
