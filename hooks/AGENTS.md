@@ -13,6 +13,18 @@ Rules:
 - Non-wording changes require deterministic validation plus independent review
   and adversarial challenge before landing.
 
+- `skill-loading.py` enforces bounded once-per-context-epoch replan checkpoints.
+  On non-shell source edits it also loads the optional `hazard_cards.py` helper
+  (skipped before import when `CCL_DISABLE_HAZARD_CARDS` is `1`/`true`/`yes`/`on`;
+  any helper failure leaves the checkpoint decision unchanged). The first-edit
+  `deny` names unloaded candidate stack owners from `FILE_TYPE_OWNERS` (kept
+  equal to `review_gate.py`'s map), and both that `deny` and later `allow`
+  results carry fixed-text hazard cards (`<= 1,200B`) for the classes the
+  payload's edit text or target path matches. The helper never reads the target
+  file. Each card is claimed when emitted, at most once per actor, context epoch
+  and class; a card the host then drops is not shown again in that epoch.
+  OpenCode appends the card lines of an edit's owner-dispatch result to that
+  edit's tool output.
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a
@@ -23,7 +35,9 @@ Rules:
   for `--bindings` parity with `hooks/hooks.json`, while the runtime loop skips
   spawning it unless `CLAUDE_CODE_ENTRYPOINT` matches `sdk` or `sdk-*`. Its
   shadow transcript (`{key}.jsonl`) holds content only during an
-  event and is truncated to zero at event end; its incremental parse cache
+  event and is truncated to zero at event end; in-memory `edit_snippet` text
+  forwarded on `PreToolUse:edit` never enters `{key}.jsonl` or `{key}.cache.json`,
+  and its incremental parse cache
   (`{key}.cache.json`) stores only structural tags and byte offsets into the
   host transcript (never user prompts, tool output, commands, paths or assistant
   prose) and is swept under `{key}.run.lock` when stale.

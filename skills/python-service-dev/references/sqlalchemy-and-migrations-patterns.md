@@ -97,3 +97,10 @@ Migrations are reviewable source artifacts and should fail CI when they drift fr
 
 - Use fake repositories for pure service tests.
 - Use real DB integration tests only when SQL semantics, constraints, transactions, or migrations are under test.
+
+## Unit-of-Work Helpers, Query Safety, and Outbox Transactions
+
+- When a reference stack exposes unit-of-work or session/transaction-bound repositories, reuse or add that shape instead of passing raw sessions through business code. Service logic should enter one transaction boundary, then call repositories bound to that session, transaction, or unit of work.
+- For DB-heavy services, prefer shared unit-of-work or transaction helpers that recover/rollback on exception, and add non-production query-safety checks where the repo has ORM hooks, query builders, migration metadata, or test infrastructure to support them. If the repo cannot mechanically check missing indexes or full scans yet, record the platform gap and cover changed high-risk queries with migration/repository review evidence, bounded pagination assertions, or focused tests. These checks should become framework or repository behavior, not reviewer folklore.
+- Keep migrations, model changes, repository changes, and rollback notes together.
+- Commit primary mutations with audit/outbox/governance evidence in one transaction when possible. If not possible, create a replayable repair record, surface stale/pending counts, and test the reconciliation gap.

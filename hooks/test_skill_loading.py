@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Bounded skill-loading checkpoints on synthetic host events and files."""
+import ast
 import importlib.util
 import json
 import os
@@ -13,7 +14,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class SkillLoadingTests(unittest.TestCase):
+class HookFixture(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -68,15 +69,6 @@ class SkillLoadingTests(unittest.TestCase):
     def attempts(self):
         return len(list(self.root.glob('ccl-skill-loading-*/*/attempt-*')))
 
-    def test_default_checkpoint_without_repo_opt_in_replans_once(self):
-        result = self.run_hook(self.payload())
-        self.assertEqual(self.decision(result), 'deny')
-        reason = result['hookSpecificOutput']['permissionDecisionReason']
-        self.assertIn('multi-agent-delegation', reason)
-        self.assertIn('implementation', reason.lower())
-        self.assertNotIn('permissionDecision":"ask', json.dumps(result))
-        self.assertEqual(self.run_hook(self.payload()), {})
-
     def ccl_checkout(self):
         root = self.root / 'ccl'
         (root / 'skills' / 'skill-extraction-workflow').mkdir(parents=True)
@@ -97,6 +89,17 @@ class SkillLoadingTests(unittest.TestCase):
             {'type': 'tool_use', 'id': ident, 'name': 'Skill', 'input': {'skill': name}}]}},
             {'type': 'user', 'message': {'content': [
                 {'type': 'tool_result', 'tool_use_id': ident, 'content': 'Loaded owner'}]}})
+
+
+class SkillLoadingTests(HookFixture):
+    def test_default_checkpoint_without_repo_opt_in_replans_once(self):
+        result = self.run_hook(self.payload())
+        self.assertEqual(self.decision(result), 'deny')
+        reason = result['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('multi-agent-delegation', reason)
+        self.assertIn('implementation', reason.lower())
+        self.assertNotIn('permissionDecision":"ask', json.dumps(result))
+        self.assertEqual(self.run_hook(self.payload()), {})
 
     def test_first_edit_with_the_product_workflow_loaded_names_its_stage_references(self):
         self.skill_loaded('ccl-skills:product-rd-workflow', 'rd')
@@ -606,6 +609,225 @@ class SkillLoadingTests(unittest.TestCase):
             self.assertTrue(targets, f'fixture must produce bash_write_targets: {write_cmd!r}')
             self.assertTrue(module.may_write_from_bash(write_cmd),
                             f'may_write_from_bash missed {write_cmd!r} -> {targets}')
+
+
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+GO_HAZARDS = 'go func() { defer wg.Done() }()\ntx, err := db.BeginTx(ctx, nil)\n'
+
+
+class HazardCardTests(HookFixture):
+    """Owner hints and hazard cards: claimed when emitted, at most once per actor, epoch and tag."""
+
+    def edit(self, target='svc.go', text=GO_HAZARDS, **extra):
+        return self.payload(tool_input={'file_path': str(self.root / target), 'new_string': text}, **extra)
+
+    def hazard_dirs(self):
+        return len(list(self.root.glob('ccl-skill-loading-*/*/hazard-*')))
+
+    def context(self, result):
+        return result.get('hookSpecificOutput', {}).get('additionalContext', '')
+
+    def test_first_edit_deny_names_missing_owner_and_carries_matched_cards(self):
+        result = self.run_hook(self.edit())
+        self.assertEqual(self.decision(result), 'deny')
+        reason = result['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('Candidate stack owner(s) from the target file extension: ccl-skills:go-microservice-dev.', reason)
+        self.assertIn('[ccl-hazard-card:concurrency]', reason)
+        self.assertIn('[ccl-hazard-card:tx_money_auth]', reason)
+        self.assertNotIn('[ccl-hazard-card:retry_idempotency]', reason)
+        # The cards were claimed with the deny, so the identical retry stays quiet.
+        self.assertEqual(self.run_hook(self.edit()), {})
+        self.assertEqual(self.hazard_dirs(), 2)
+
+    def test_loaded_owner_is_not_named_again(self):
+        self.skill_loaded('ccl-skills:go-microservice-dev', 'go')
+        reason = self.run_hook(self.edit())['hookSpecificOutput']['permissionDecisionReason']
+        self.assertNotIn('Candidate stack owner', reason)
+        self.assertIn('[ccl-hazard-card:concurrency]', reason)
+
+    def test_post_checkpoint_edit_gets_only_unseen_cards_once(self):
+        self.assertEqual(self.decision(self.run_hook(self.edit(text='plain := 1'))), 'deny')
+        self.assertEqual(self.run_hook(self.edit(text='plain := 2')), {})
+        first = self.context(self.run_hook(self.edit()))
+        self.assertEqual([line.split(']')[0] for line in first.splitlines()],
+                         ['[ccl-hazard-card:concurrency', '[ccl-hazard-card:tx_money_auth'])
+        retry = self.context(self.run_hook(self.edit(text=GO_HAZARDS + 'backoff := retryPolicy()')))
+        self.assertEqual([line.split(']')[0] for line in retry.splitlines()], ['[ccl-hazard-card:retry_idempotency'])
+        self.assertEqual(self.run_hook(self.edit()), {})
+
+    def test_cards_rearm_after_a_new_context_epoch(self):
+        self.run_hook(self.edit())
+        self.boundary()
+        self.assertEqual(self.compact(), {})
+        reason = self.run_hook(self.edit())['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('[ccl-hazard-card:concurrency]', reason)
+
+    def test_upstream_advisory_is_kept_before_the_cards(self):
+        engine = self.root / 'plugin/scripts/owner-dispatch/owner-dispatch.sh'
+        engine.parent.mkdir(parents=True)
+        self.env['CLAUDE_PLUGIN_ROOT'] = str(self.root / 'plugin')
+        advisory = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': 'existing advisory'}}
+        engine.write_text("#!/bin/sh\nprintf '%s\\n' '" + json.dumps(advisory) + "'\n")
+        self.run_hook(self.edit(text='plain'))
+        merged = self.context(self.run_hook(self.edit()))
+        self.assertTrue(merged.startswith('existing advisory\n\n[ccl-hazard-card:concurrency]'), merged)
+
+    def test_kill_switch_and_broken_helper_leave_the_checkpoint_unchanged(self):
+        self.env['CCL_DISABLE_HAZARD_CARDS'] = ' On '
+        baseline = self.run_hook(self.edit())['hookSpecificOutput']['permissionDecisionReason']
+        self.assertNotIn('Candidate stack owner', baseline)
+        self.assertNotIn('[ccl-hazard-card:', baseline)
+        self.assertEqual(self.run_hook(self.edit()), {})
+        self.assertEqual(self.hazard_dirs(), 0)
+        del self.env['CCL_DISABLE_HAZARD_CARDS']
+
+        module = load_module('hazard_isolation_test', ROOT / 'hooks/skill-loading.py')
+
+        def boom(*_args):
+            raise RuntimeError('helper failure')
+        broken = SimpleNamespace(detect_hazards=boom, candidate_owners=boom, pack_cards=boom)
+        with patch.dict(os.environ, self.env), patch.object(module, 'hazard_helper', return_value=broken):
+            denied = module.handle(self.edit(session_id='broken'), {})
+            self.assertEqual(denied['hookSpecificOutput']['permissionDecisionReason'], baseline)
+            self.assertEqual(module.handle(self.edit(session_id='broken'), {}), {})
+        with patch.object(module.importlib.util, 'spec_from_file_location', side_effect=ImportError('gone')):
+            self.assertIsNone(module.hazard_helper())
+
+    def test_a_failed_claim_withholds_only_that_card(self):
+        module = load_module('hazard_claim_failure_test', ROOT / 'hooks/skill-loading.py')
+        real_mkdir = os.mkdir
+
+        def mkdir(name, *args, **kwargs):
+            if name.startswith('hazard-') and not hasattr(mkdir, 'failed'):
+                mkdir.failed = True
+                raise OSError(28, 'No space left on device')
+            return real_mkdir(name, *args, **kwargs)
+        with patch.dict(os.environ, self.env), patch.object(module.os, 'mkdir', side_effect=mkdir):
+            reason = module.handle(self.edit(), {})['hookSpecificOutput']['permissionDecisionReason']
+        self.assertNotIn('[ccl-hazard-card:concurrency]', reason)
+        self.assertIn('[ccl-hazard-card:tx_money_auth]', reason)
+
+    def test_parallel_post_checkpoint_edits_emit_each_card_once(self):
+        self.run_hook(self.edit(text='plain'))
+        self.assert_parallel_single_emission()
+
+    def test_fresh_checkpoint_race_emits_each_card_once_across_deny_and_allow(self):
+        # Either the deny or a racing allow may win a tag; exactly one result carries it.
+        # The test pins single emission and a single deny; it does not force a specific interleaving.
+        self.assert_parallel_single_emission()
+        self.assertEqual(self.attempts(), 1)
+
+    def assert_parallel_single_emission(self):
+        procs = [subprocess.Popen(['bash', str(ROOT / 'hooks/owner-dispatch-guard.sh')], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env,
+                                  cwd=self.root) for _ in range(6)]
+        for proc in procs:
+            proc.stdin.write(json.dumps(self.edit()))
+            proc.stdin.close()
+        outputs = [proc.stdout.read() for proc in procs]
+        for proc in procs:
+            self.assertEqual(proc.wait(timeout=20), 0)
+            proc.stdout.close()
+            proc.stderr.close()
+        results = [json.loads(out) if out else {} for out in outputs]
+        self.assertLessEqual([self.decision(r) for r in results].count('deny'), 1)
+        joined = ''.join(outputs)
+        self.assertEqual(joined.count('[ccl-hazard-card:concurrency]'), 1)
+        self.assertEqual(joined.count('[ccl-hazard-card:tx_money_auth]'), 1)
+
+    def test_proto_and_module_extensions_reach_the_checkpoint(self):
+        for idx, target in enumerate(('api/v1/user.proto', 'a.mts', 'a.cts', 'a.cjs')):
+            with self.subTest(target=target):
+                result = self.run_hook(self.edit(target=target, text='plain', session_id=f'ext-{idx}'))
+                self.assertEqual(self.decision(result), 'deny')
+                reason = result['hookSpecificOutput']['permissionDecisionReason']
+                self.assertEqual('[ccl-hazard-card:contract_schema]' in reason, target.endswith('.proto'))
+
+    def test_codex_apply_patch_reaches_the_cards_through_normalization(self):
+        patch = '*** Begin Patch\n*** Add File: svc.go\n+go func() { work() }()\n*** End Patch'
+        result = self.run_hook(self.payload('apply_patch', tool_input={'command': patch}))
+        self.assertEqual(self.decision(result), 'deny')
+        reason = result['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('ccl-skills:go-microservice-dev', reason)
+        self.assertIn('[ccl-hazard-card:concurrency]', reason)
+        later = '*** Begin Patch\n*** Update File: svc.go\n+backoff := next()\n*** End Patch'
+        allowed = self.run_hook(self.payload('apply_patch', tool_input={'command': later}))
+        self.assertIsNone(self.decision(allowed))
+        self.assertTrue(self.context(allowed).startswith('[ccl-hazard-card:retry_idempotency]'))
+
+    def test_shell_writes_get_no_cards(self):
+        root = self.ccl_checkout()
+        target = root / 'skills' / 'sample-owner' / 'run.py'
+        result = self.run_hook(self.payload('Bash', cwd=str(root),
+                                            tool_input={'command': f"echo 'go func() {{}}()' > {target}"}))
+        self.assertEqual(self.decision(result), 'deny')
+        self.assertNotIn('[ccl-hazard-card:', result['hookSpecificOutput']['permissionDecisionReason'])
+
+
+class HazardHelperTests(unittest.TestCase):
+    def setUp(self):
+        self.cards = load_module('hazard_cards_test', ROOT / 'hooks/hazard_cards.py')
+
+    def test_owner_map_matches_the_review_gate(self):
+        source = (ROOT / 'skills/code-review/scripts/review_gate.py').read_text()
+        block = source[source.index('FILE_TYPE_OWNERS: dict'):]
+        block = block[block.index('{'):block.index('\n}\n') + 2]
+        self.assertEqual(ast.literal_eval(block), self.cards.FILE_TYPE_OWNERS)
+        self.assertEqual(self.cards.candidate_owners(['a.TSX', 'b.ts', None, 'c.md']),
+                         ['ccl-skills:typescript-dev', 'ccl-skills:web-react-dev'])
+
+    def test_each_class_matches_its_own_tokens_only(self):
+        samples = {
+            'concurrency': 'await asyncio.gather(a(), b())',
+            'tx_money_auth': 'SELECT balance FROM wallet FOR UPDATE',
+            'retry_idempotency': 'rdb.SetNX(ctx, key, token, ttl)',
+            'contract_schema': 'class Order(BaseModel): amount: int = Field(gt=0)',
+        }
+        for tag, text in samples.items():
+            with self.subTest(tag=tag):
+                self.assertEqual(self.cards.detect_hazards(['x.py'], {'content': text}), [tag])
+        long_annotation = 'class A(BaseModel): x: Annotated[' + 'int, ' * 60 + '] = Field(gt=0)'
+        self.assertEqual(self.cards.detect_hazards(['x.py'], {'content': long_annotation}), ['contract_schema'])
+        # The bounded Redis NX forms still match their real shapes.
+        for text in ('r.set(key, val, nx=True, ex=30)', 'SET lock:order:1 token NX PX 3000'):
+            self.assertEqual(self.cards.detect_hazards(['x.py'], {'content': text}), ['retry_idempotency'])
+        self.assertEqual(self.cards.detect_hazards(['db/migrations/001.py'], {}), ['contract_schema'])
+        self.assertEqual(self.cards.detect_hazards(['x.py'], {'content': 'return a + b'}), [])
+        self.assertEqual(self.cards.detect_hazards(['x.py'], 'not a dict'), [])
+
+    def test_edit_text_covers_host_shapes_and_stays_byte_bounded(self):
+        detect = self.cards.detect_hazards
+        self.assertEqual(detect(['x.go'], {'edits': [{'old_string': 'a', 'new_string': 'go run()'}]}), ['concurrency'])
+        self.assertEqual(detect(['x.go'], {'ReplacementChunks': json.dumps([{'ReplacementContent': 'errgroup'}])}),
+                         ['concurrency'])
+        self.assertEqual(detect(['x.go'], {'command': '*** Begin Patch\n+go func() {}()'}), ['concurrency'])
+        self.assertEqual(detect(['x.go'], {'edit_snippet': 'singleflight'}), ['retry_idempotency'])
+        wide = '中' * 40000
+        text = self.cards.extract_edit_text({'content': wide, 'new_string': 'errgroup'})
+        self.assertLessEqual(len(text.encode('utf-8')), self.cards.MAX_SCAN_BYTES)
+        self.assertNotIn('errgroup', text)
+        # An oversized chunk string is scanned as raw text, never parsed.
+        with patch.object(self.cards.json, 'loads', side_effect=AssertionError('parsed')):
+            self.assertEqual(self.cards.extract_edit_text({'edits': 'x' * 40000}), 'x' * 32768)
+
+    def test_pack_fits_all_cards_and_claims_only_what_it_emits(self):
+        tags = [tag for tag, _, _ in self.cards.HAZARD_SPECS]
+        packed = self.cards.pack_cards(tags)
+        self.assertLessEqual(len(packed.encode('utf-8')), self.cards.MAX_CARD_BYTES)
+        self.assertEqual([line.split(']')[0] for line in packed.splitlines()],
+                         ['[ccl-hazard-card:' + tag for tag in tags])
+        claimed = []
+        small = self.cards.pack_cards(tags, lambda tag: claimed.append(tag) or True, max_bytes=120)
+        self.assertEqual(claimed, ['concurrency'])
+        self.assertLessEqual(len(small.encode('utf-8')), 120)
+        self.assertTrue(small.startswith('[ccl-hazard-card:concurrency]'))
+        self.assertEqual(self.cards.pack_cards(['concurrency', 'unknown'], lambda tag: False), '')
 
 
 if __name__ == '__main__':

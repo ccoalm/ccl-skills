@@ -45,3 +45,8 @@ For generic async, consumer, scheduled-job, panic recovery, context timeout, and
 
 - Test illegal transition, duplicate event, concurrent processing, already terminal, retry threshold, cancellation, panic-to-failure, and completion event idempotency.
 - Test scheduled repair lock conflict, stale-window selection, per-task duplicate prevention, panic recovery, and repeated-run idempotency.
+
+## Scheduled Job Guards and Streaming State Persistence
+
+- For scheduled jobs, implement distributed lock, max execution time, retry/backoff, panic recovery, and clear retry-vs-skip behavior.
+- For streaming or long-running generated-content flows, persist explicit state transitions: waiting/running, partial output when useful, timeout, cancellation, provider error, success/EOF, cost/usage recorded, and repair/alert when persistence fails. Close stream readers and reject conflicting concurrent work when the product state machine requires single-flight behavior.

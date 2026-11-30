@@ -1794,5 +1794,91 @@ class HotpathCacheTests(BridgeCase):
                 os.environ['CLAUDE_CODE_ENTRYPOINT'] = old_entry
 
 
+class HazardCardTests(BridgeCase):
+    """Edit text reaches the hooks in memory only, and the cards ride the existing note queue."""
+
+    def plugin_copy(self):
+        copy = self.tmp / 'plugin'
+        shutil.copytree(ROOT / 'hooks', copy / 'hooks')
+        shutil.copytree(ROOT / 'agent-context', copy / 'agent-context')
+        capture = self.tmp / 'mid-event-shadow'
+        guard = copy / 'hooks/guard-edit-isolation.sh'
+        real = guard.with_name('guard-edit-isolation.real.sh')
+        guard.rename(real)
+        # Snapshot the shadow transcript while the edit event is still running, then hand the
+        # real guard its full stdin and record that it ran on a non-empty payload.
+        guard.write_text(
+            '#!/bin/bash\nin=$(cat)\n'
+            f'cat "$(printf %s "$in" | jq -r .transcript_path)" >> {shlex.quote(str(capture))} 2>/dev/null\n'
+            f'printf %s "$in" | bash {shlex.quote(str(real))}\nrc=$?\n'
+            f'echo "rc=$rc bytes=${{#in}}" >> {shlex.quote(str(capture) + ".guard")}\nexit $rc\n')
+        return copy, capture
+
+    def test_edit_snippet_reaches_the_cards_but_never_the_shadow_or_cache(self):
+        _, linked = self.protected_repo()
+        copy, capture = self.plugin_copy()
+        target = linked / 'svc.go'
+        edit_text = 'go func() { charge(balanceToken) }()'
+        first = self.bridge('PreToolUse', self.edit('write_to_file', {'TargetFile': str(target),
+                                                                     'CodeContent': edit_text}, linked), root=copy)
+        self.assertEqual(first['decision'], 'deny')
+        self.assertIn('ccl-skills:go-microservice-dev', first['reason'])
+        self.assertIn('[ccl-hazard-card:concurrency]', first['reason'])
+        chunks = [{'TargetContent': 'a', 'ReplacementContent': 'rdb.SetNX(ctx, key, token, ttl)'}]
+        second = self.bridge('PreToolUse', self.edit('multi_replace_file_content',
+                                                     {'TargetFile': str(target), 'ReplacementChunks': chunks},
+                                                     linked), root=copy)
+        self.assertEqual(second, {'decision': 'allow'})
+        note = self.bridge('PreInvocation', {'conversationId': 'conv-a', 'cwd': str(linked)}, root=copy)
+        delivered = note['injectSteps'][0]['systemMessage']['systemMessage']
+        self.assertTrue(delivered.startswith('[ccl-hazard-card:retry_idempotency]'), delivered)
+        self.assertNotIn('concurrency', delivered)
+        self.assertTrue(capture.read_text(), 'the guard must have seen a mid-event shadow')
+        runs = capture.with_name(capture.name + '.guard').read_text().split()
+        self.assertEqual(len(runs), 4, runs)
+        self.assertEqual({run for run in runs if run.startswith('rc=')}, {'rc=0'})
+        self.assertTrue(all(int(run[6:]) > 0 for run in runs if run.startswith('bytes=')), runs)
+        state = next((self.tmp / 'state').glob('ccl-skills-agy-*'))
+        for path in [capture, *state.iterdir()]:
+            if path.is_file():
+                text = path.read_text(errors='replace')
+                self.assertNotIn('balanceToken', text, path)
+                self.assertNotIn('SetNX', text, path)
+
+    def test_kill_switch_keeps_edit_text_out_of_the_hook_payload(self):
+        _, linked = self.protected_repo()
+        copy, capture = self.plugin_copy()
+        dump = self.tmp / 'payloads'
+        guard = copy / 'hooks/owner-dispatch-guard.sh'
+        read_stdin = 'IN=$(cat 2>/dev/null) || exit 0\n'
+        self.assertIn(read_stdin, guard.read_text())
+        guard.write_text(guard.read_text().replace(
+            read_stdin, read_stdin + f'printf %s "$IN" >> {shlex.quote(str(dump))}\n', 1))
+        self.env['CCL_DISABLE_HAZARD_CARDS'] = '1'
+        args = {'TargetFile': str(linked / 'svc.go'), 'CodeContent': 'go func() { workerToken() }()'}
+        self.bridge('PreToolUse', self.edit('write_to_file', args, linked), root=copy)
+        self.assertIn('svc.go', dump.read_text())
+        self.assertNotIn('workerToken', dump.read_text())
+
+    def test_snippet_is_utf8_byte_bounded_and_skips_deletes(self):
+        bridge = load_bridge()
+        wide = '中' * 20000
+        snippet = bridge.edit_snippet({'CodeContent': wide, 'ReplacementChunks': [{'ReplacementContent': 'x'}]})
+        self.assertLessEqual(len(snippet.encode('utf-8')), bridge.MAX_EDIT_SNIPPET_BYTES)
+        self.assertEqual(bridge.edit_snippet({'Path': '/a.go', 'Instruction': 'retry'}), '')
+        class CountingDict(dict):
+            reads = 0
+
+            def values(self):
+                for value in super().values():
+                    CountingDict.reads += 1
+                    yield value
+        wide = CountingDict((str(i), str(i)) for i in range(10000))
+        self.assertEqual(len(bridge.edit_snippet({'ReplacementChunks': wide}).split('\n')), 64)
+        self.assertLessEqual(CountingDict.reads, 65, 'the walk must stop after 64 values')
+        nested = bridge.edit_snippet({'ReplacementChunks': [{'TargetContent': 'old', 'ReplacementContent': 'new'}]})
+        self.assertEqual(nested.split('\n'), ['old', 'new'])
+
+
 if __name__ == '__main__':
     unittest.main()

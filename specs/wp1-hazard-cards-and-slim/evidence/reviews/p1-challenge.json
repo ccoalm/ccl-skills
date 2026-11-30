@@ -1,0 +1,447 @@
+{
+  "schema_version": 3,
+  "mode": "challenge",
+  "stage": "release",
+  "stage_source": "caller-declared",
+  "review_depth": "release",
+  "status": "findings",
+  "selected_client": "codex",
+  "selected_reviewer": "codex",
+  "selected_attempt_index": 0,
+  "findings": [
+    {
+      "severity": "P1",
+      "file": "hooks/skill-loading.py",
+      "line": 400,
+      "failure_path": "The first edit claims the checkpoint and begins scanning. A parallel edit sees the claimed checkpoint, claims the same hazard tag, and emits it on allow. The first edit then ignores its failed hazard claim and emits the same tag on deny.",
+      "smallest_fix": "Include only tags successfully claimed by the current invocation. Add a controlled interleaving test that asserts one emission across both responses."
+    },
+    {
+      "severity": "P1",
+      "file": "hooks/agy-bridge.py",
+      "line": 1435,
+      "failure_path": "On a multi-target edit after the checkpoint, the first target can claim a new hazard tag before a later target is denied. The bridge discards the note, but an allowed retry in the same epoch still sees the tag as claimed. OpenCode has the same ordering in its per-target loop.",
+      "smallest_fix": "Defer hazard claims until the whole edit passes its target checks. In both adapters, test that a rejected multi-target edit leaves the card available for an allowed retry."
+    },
+    {
+      "severity": "P1",
+      "file": "hooks/hazard_cards.py",
+      "line": 233,
+      "failure_path": "The helper resolves the workspace root and then reopens it by pathname without no-follow protection. If the root or one of its ancestors is replaced with a symlink in between, the remaining descriptor-relative walk can read a regular single-link file outside the validated workspace and reveal a content-derived hazard tag.",
+      "smallest_fix": "Pin the workspace root from a trusted directory descriptor using no-follow traversal and use that same descriptor for target reads. Add a root-replacement regression test."
+    },
+    {
+      "severity": "P1",
+      "file": "hooks/skill-loading.py",
+      "line": 351,
+      "failure_path": "The hook imports the optional helper before checking the kill switch. A missing or broken helper can interrupt the first-edit checkpoint even with the switch set. A scan failure after the attempt is claimed can also leave the checkpoint consumed without returning its denial.",
+      "smallest_fix": "Check the switch before importing the helper and isolate advisory failures so the checkpoint still returns its normal decision. Test a missing helper and a scanner failure."
+    },
+    {
+      "severity": "P1",
+      "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+      "line": 10,
+      "failure_path": "The frozen candidate contains neither backend SKILL.md change, their reference relocations, nor the cited obligation-preservation artifact. The reported sizes, reference limits, and 202 single-carrier rows therefore cannot establish the slimming acceptance criterion for this candidate.",
+      "smallest_fix": "Include the backend skill and reference changes in the frozen candidate and provide candidate-bound size, reference-line, and per-row carrier results."
+    },
+    {
+      "severity": "P2",
+      "file": "hooks/hazard_cards.py",
+      "line": 282,
+      "failure_path": "Each target read receives the full 32 KiB cap even when the shared disk budget has only a few bytes left. The helper then charges decoded characters against that budget, and edit snippets are also clipped by character count. Multi-file and multibyte inputs can exceed the declared byte limits.",
+      "smallest_fix": "Pass the remaining byte budget to each read, charge actual bytes before decoding, and bound extracted edit text by UTF-8 bytes. Cover multibyte text and multiple targets."
+    },
+    {
+      "severity": "P2",
+      "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+      "line": 9,
+      "failure_path": "The supplied tests show direct Python output and advisory delivery through the Antigravity and OpenCode adapters. The frozen packet contains no native Claude Code or Codex fixture or transcript showing that each host surfaces both the deny reason and the allow advisory. The aggregate test counts cannot establish that handoff.",
+      "smallest_fix": "Supply candidate-bound evidence from both native hosts showing a hazardous first-edit denial and a later allowed edit with a newly surfaced advisory."
+    }
+  ],
+  "client_order": [
+    "codex",
+    "claude"
+  ],
+  "skipped_clients": [],
+  "attempts": [
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "challenge",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "challenge_focus",
+          "conclusion": "Parallel edits can emit the same card twice. Antigravity and OpenCode can also claim a card before a later target rejects the edit, suppressing the card on retry. Both OpenCode install paths stage the helper. The frozen candidate omits the Go and Python slimming changes, and native Claude Code and Codex delivery remains unverified."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "The target walk checks child symlinks and the leaf link count, but opening the workspace root by path after resolving it leaves a replacement race. The scan also exceeds its declared byte bounds, and the kill switch still depends on importing the optional helper."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 400,
+          "failure_path": "The first edit claims the checkpoint and begins scanning. A parallel edit sees the claimed checkpoint, claims the same hazard tag, and emits it on allow. The first edit then ignores its failed hazard claim and emits the same tag on deny.",
+          "smallest_fix": "Include only tags successfully claimed by the current invocation. Add a controlled interleaving test that asserts one emission across both responses."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/agy-bridge.py",
+          "line": 1435,
+          "failure_path": "On a multi-target edit after the checkpoint, the first target can claim a new hazard tag before a later target is denied. The bridge discards the note, but an allowed retry in the same epoch still sees the tag as claimed. OpenCode has the same ordering in its per-target loop.",
+          "smallest_fix": "Defer hazard claims until the whole edit passes its target checks. In both adapters, test that a rejected multi-target edit leaves the card available for an allowed retry."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/hazard_cards.py",
+          "line": 233,
+          "failure_path": "The helper resolves the workspace root and then reopens it by pathname without no-follow protection. If the root or one of its ancestors is replaced with a symlink in between, the remaining descriptor-relative walk can read a regular single-link file outside the validated workspace and reveal a content-derived hazard tag.",
+          "smallest_fix": "Pin the workspace root from a trusted directory descriptor using no-follow traversal and use that same descriptor for target reads. Add a root-replacement regression test."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 351,
+          "failure_path": "The hook imports the optional helper before checking the kill switch. A missing or broken helper can interrupt the first-edit checkpoint even with the switch set. A scan failure after the attempt is claimed can also leave the checkpoint consumed without returning its denial.",
+          "smallest_fix": "Check the switch before importing the helper and isolate advisory failures so the checkpoint still returns its normal decision. Test a missing helper and a scanner failure."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 10,
+          "failure_path": "The frozen candidate contains neither backend SKILL.md change, their reference relocations, nor the cited obligation-preservation artifact. The reported sizes, reference limits, and 202 single-carrier rows therefore cannot establish the slimming acceptance criterion for this candidate.",
+          "smallest_fix": "Include the backend skill and reference changes in the frozen candidate and provide candidate-bound size, reference-line, and per-row carrier results."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/hazard_cards.py",
+          "line": 282,
+          "failure_path": "Each target read receives the full 32 KiB cap even when the shared disk budget has only a few bytes left. The helper then charges decoded characters against that budget, and edit snippets are also clipped by character count. Multi-file and multibyte inputs can exceed the declared byte limits.",
+          "smallest_fix": "Pass the remaining byte budget to each read, charge actual bytes before decoding, and bound extracted edit text by UTF-8 bytes. Cover multibyte text and multiple targets."
+        },
+        {
+          "severity": "P2",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 9,
+          "failure_path": "The supplied tests show direct Python output and advisory delivery through the Antigravity and OpenCode adapters. The frozen packet contains no native Claude Code or Codex fixture or transcript showing that each host surfaces both the deny reason and the allow advisory. The aggregate test counts cannot establish that handoff.",
+          "smallest_fix": "Supply candidate-bound evidence from both native hosts showing a hazardous first-edit denial and a later allowed edit with a newly surfaced advisory."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "48ec5740cec3eb5f42a072c6395788e1be82bd68c917a78c6405cb49eae3634d"
+    }
+  ],
+  "fallback_attempt_count": 0,
+  "packet_sha256": "48ec5740cec3eb5f42a072c6395788e1be82bd68c917a78c6405cb49eae3634d",
+  "candidate_sha256": "48ec5740cec3eb5f42a072c6395788e1be82bd68c917a78c6405cb49eae3634d",
+  "review_context_sha256": "d9214ad5be16efe52bb1e1ff97f12e8ee2b9e7ceeb8aaf460a496a2556cc4a05",
+  "review_controller_sha256": "301d515945f39236491d373a292264d55046a463cb6df849dc57bcae28c7b10a",
+  "review_profile_sha256": "90fb68121e1b6011fbab348d1e36cf6b89ba3b499c3e11ab80899f5e8fe73b77",
+  "wording_only_proof_sha256": null,
+  "wording_only_scope": null,
+  "owner_selection_source": "controller-derived+implementer-declared",
+  "owner_selection_evidence": [
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/agy-bridge.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/hazard_cards.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/skill-loading.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/test_agy_bridge.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/test_skill_loading.py"
+    },
+    {
+      "skill": "skill-extraction-workflow",
+      "source": "changed-skill-path",
+      "path": "skills/skill-extraction-workflow/references/source-register.md"
+    },
+    {
+      "skill": "terminal-cli-dev",
+      "source": "file-type:.sh",
+      "path": "scripts/install-opencode.sh"
+    },
+    {
+      "skill": "terminal-cli-dev",
+      "source": "file-type:.sh",
+      "path": "scripts/test_install_opencode_skill_migration.sh"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "hooks/test_agy_bridge.py"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "hooks/test_skill_loading.py"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "packages/ccl-skills-npm/test/basic.test.mjs"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "packages/ccl-skills-npm/test/host-adapters.test.mjs"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "packages/ccl-skills-npm/test/host-smoke.test.mjs"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "packages/ccl-skills-npm/test/opencode-hooks.test.mjs"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "scripts/test_install_opencode_skill_migration.sh"
+    },
+    {
+      "skill": "typescript-dev",
+      "source": "file-type:.ts",
+      "path": "packages/ccl-skills-npm/src/opencode-adapter.ts"
+    },
+    {
+      "skill": "typescript-dev",
+      "source": "file-type:.ts",
+      "path": "packages/opencode-plugin/ccl-skills.ts"
+    },
+    {
+      "skill": "web-react-dev",
+      "source": "file-type:.mjs",
+      "path": "packages/ccl-skills-npm/scripts/check-pack-suite.mjs"
+    },
+    {
+      "skill": "web-react-dev",
+      "source": "file-type:.mjs",
+      "path": "packages/ccl-skills-npm/test/basic.test.mjs"
+    },
+    {
+      "skill": "web-react-dev",
+      "source": "file-type:.mjs",
+      "path": "packages/ccl-skills-npm/test/host-adapters.test.mjs"
+    },
+    {
+      "skill": "web-react-dev",
+      "source": "file-type:.mjs",
+      "path": "packages/ccl-skills-npm/test/host-smoke.test.mjs"
+    },
+    {
+      "skill": "web-react-dev",
+      "source": "file-type:.mjs",
+      "path": "packages/ccl-skills-npm/test/opencode-hooks.test.mjs"
+    }
+  ],
+  "review_plan_source": "implementer-supplied",
+  "repository_contract": null,
+  "skill_delivery": "native-installed",
+  "skill_usage_evidence": {
+    "mode": "native-explicit-invocation",
+    "observed": false,
+    "source": "codex-wrapper"
+  },
+  "observed_skill_usage": [],
+  "selected_skills": [
+    "code-review",
+    "python-service-dev",
+    "skill-extraction-workflow",
+    "terminal-cli-dev",
+    "testing-strategy",
+    "typescript-dev",
+    "web-react-dev"
+  ],
+  "selected_skills_sha256": "c417ae87ed68faad4a8a0544aa177b172bc51b8e90f7709e199866f134c73b02",
+  "risk_tags": [
+    "shared-gate"
+  ],
+  "risk_tags_source": "caller-declared",
+  "challenge_budget": 1,
+  "challenge_index": 1,
+  "challenge_focus": "Find bypasses, race conditions, state corruption, privacy leaks, truncation bugs, or 4-host parity gaps across hazard_cards.py, skill-loading.py, agy-bridge.py, opencode-adapter.ts, ccl-skills.ts, and install-opencode.sh",
+  "prior_challenge_focuses": [],
+  "review_chain_tracked": false,
+  "review_chain_id": null,
+  "review_scope": {
+    "schema_version": 3,
+    "intent_sha256": "5e6d0e7e625c638d4435f55081b924fe999a8f2becf6dd7f45c6c2159b2c3508",
+    "acceptance_sha256": "502bd80b2026f5eb73db052b34fdf2ec83e8b4034d3fdf7069648984a8556d1f",
+    "stage": "release",
+    "review_depth": "release",
+    "risk_tags": [
+      "shared-gate"
+    ],
+    "challenge_budget": 1,
+    "wording_only_proof_sha256": null,
+    "wording_only_scope_sha256": null,
+    "review_lane": "extraction"
+  },
+  "review_scope_sha256": "211441758554832cada7f2377761a207c4691b75ced9df3e394af28e41fb4f43",
+  "prior_review_result_sha256": [],
+  "predecessor_challenge_focuses": [],
+  "predecessor_chain_id": null,
+  "predecessor_result_sha256": null,
+  "predecessor_candidate_sha256": null,
+  "challenge_rounds_remaining": 0,
+  "autonomous_review_budget": 2,
+  "autonomous_review_index": 2,
+  "autonomous_reviews_remaining": 0,
+  "autonomous_review_allowed": false,
+  "findings_require_implementer_self_review": true,
+  "human_decision_required": true,
+  "review_state": "post_review_budget",
+  "completion_gated": true,
+  "completion_review_result_sha256": null,
+  "self_review_gate": {
+    "required": true,
+    "required_triggers": [
+      "findings_returned",
+      "post_review_budget_checkpoint"
+    ],
+    "satisfied_triggers": [
+      "before_external_review",
+      "risk_or_scope_escalation"
+    ],
+    "blocks": [
+      "external_review",
+      "completion_claim"
+    ],
+    "allowed_next_actions": [
+      "deep_self_review",
+      "continue_implementation",
+      "continue_independent_work",
+      "resolve_review_findings"
+    ]
+  },
+  "concern_results": [
+    {
+      "concern": "challenge_focus",
+      "conclusion": "Parallel edits can emit the same card twice. Antigravity and OpenCode can also claim a card before a later target rejects the edit, suppressing the card on retry. Both OpenCode install paths stage the helper. The frozen candidate omits the Go and Python slimming changes, and native Claude Code and Codex delivery remains unverified."
+    },
+    {
+      "concern": "high_risk_boundary",
+      "conclusion": "The target walk checks child symlinks and the leaf link count, but opening the workspace root by path after resolving it leaves a replacement race. The scan also exceeds its declared byte bounds, and the kill switch still depends on importing the optional helper."
+    }
+  ],
+  "reviewed_concerns": [
+    "challenge_focus",
+    "high_risk_boundary"
+  ],
+  "reviewed_skills": [
+    "python-service-dev",
+    "skill-extraction-workflow",
+    "terminal-cli-dev",
+    "testing-strategy",
+    "typescript-dev",
+    "web-react-dev"
+  ],
+  "egress": {
+    "allowed": true,
+    "approval_flag": false,
+    "secret_scan": [],
+    "selection_source": "environment"
+  },
+  "primary": {
+    "client": "codex",
+    "reviewer": "codex",
+    "mode": "challenge",
+    "status": "findings",
+    "reviewer_family": "openai",
+    "provider": "openai",
+    "model": null,
+    "concern_results": [
+      {
+        "concern": "challenge_focus",
+        "conclusion": "Parallel edits can emit the same card twice. Antigravity and OpenCode can also claim a card before a later target rejects the edit, suppressing the card on retry. Both OpenCode install paths stage the helper. The frozen candidate omits the Go and Python slimming changes, and native Claude Code and Codex delivery remains unverified."
+      },
+      {
+        "concern": "high_risk_boundary",
+        "conclusion": "The target walk checks child symlinks and the leaf link count, but opening the workspace root by path after resolving it leaves a replacement race. The scan also exceeds its declared byte bounds, and the kill switch still depends on importing the optional helper."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "P1",
+        "file": "hooks/skill-loading.py",
+        "line": 400,
+        "failure_path": "The first edit claims the checkpoint and begins scanning. A parallel edit sees the claimed checkpoint, claims the same hazard tag, and emits it on allow. The first edit then ignores its failed hazard claim and emits the same tag on deny.",
+        "smallest_fix": "Include only tags successfully claimed by the current invocation. Add a controlled interleaving test that asserts one emission across both responses."
+      },
+      {
+        "severity": "P1",
+        "file": "hooks/agy-bridge.py",
+        "line": 1435,
+        "failure_path": "On a multi-target edit after the checkpoint, the first target can claim a new hazard tag before a later target is denied. The bridge discards the note, but an allowed retry in the same epoch still sees the tag as claimed. OpenCode has the same ordering in its per-target loop.",
+        "smallest_fix": "Defer hazard claims until the whole edit passes its target checks. In both adapters, test that a rejected multi-target edit leaves the card available for an allowed retry."
+      },
+      {
+        "severity": "P1",
+        "file": "hooks/hazard_cards.py",
+        "line": 233,
+        "failure_path": "The helper resolves the workspace root and then reopens it by pathname without no-follow protection. If the root or one of its ancestors is replaced with a symlink in between, the remaining descriptor-relative walk can read a regular single-link file outside the validated workspace and reveal a content-derived hazard tag.",
+        "smallest_fix": "Pin the workspace root from a trusted directory descriptor using no-follow traversal and use that same descriptor for target reads. Add a root-replacement regression test."
+      },
+      {
+        "severity": "P1",
+        "file": "hooks/skill-loading.py",
+        "line": 351,
+        "failure_path": "The hook imports the optional helper before checking the kill switch. A missing or broken helper can interrupt the first-edit checkpoint even with the switch set. A scan failure after the attempt is claimed can also leave the checkpoint consumed without returning its denial.",
+        "smallest_fix": "Check the switch before importing the helper and isolate advisory failures so the checkpoint still returns its normal decision. Test a missing helper and a scanner failure."
+      },
+      {
+        "severity": "P1",
+        "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+        "line": 10,
+        "failure_path": "The frozen candidate contains neither backend SKILL.md change, their reference relocations, nor the cited obligation-preservation artifact. The reported sizes, reference limits, and 202 single-carrier rows therefore cannot establish the slimming acceptance criterion for this candidate.",
+        "smallest_fix": "Include the backend skill and reference changes in the frozen candidate and provide candidate-bound size, reference-line, and per-row carrier results."
+      },
+      {
+        "severity": "P2",
+        "file": "hooks/hazard_cards.py",
+        "line": 282,
+        "failure_path": "Each target read receives the full 32 KiB cap even when the shared disk budget has only a few bytes left. The helper then charges decoded characters against that budget, and edit snippets are also clipped by character count. Multi-file and multibyte inputs can exceed the declared byte limits.",
+        "smallest_fix": "Pass the remaining byte budget to each read, charge actual bytes before decoding, and bound extracted edit text by UTF-8 bytes. Cover multibyte text and multiple targets."
+      },
+      {
+        "severity": "P2",
+        "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+        "line": 9,
+        "failure_path": "The supplied tests show direct Python output and advisory delivery through the Antigravity and OpenCode adapters. The frozen packet contains no native Claude Code or Codex fixture or transcript showing that each host surfaces both the deny reason and the allow advisory. The aggregate test counts cannot establish that handoff.",
+        "smallest_fix": "Supply candidate-bound evidence from both native hosts showing a hazardous first-edit denial and a later allowed edit with a newly surfaced advisory."
+      }
+    ],
+    "native_skill_binding": "established",
+    "wrapper_exit_code": 0,
+    "packet_sha256": "48ec5740cec3eb5f42a072c6395788e1be82bd68c917a78c6405cb49eae3634d"
+  },
+  "fallbacks": [],
+  "native_skill_binding": "established",
+  "next_action": "triage_findings_and_continue_independent_work"
+}

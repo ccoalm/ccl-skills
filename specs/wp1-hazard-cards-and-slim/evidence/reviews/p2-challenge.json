@@ -1,0 +1,410 @@
+{
+  "schema_version": 3,
+  "mode": "challenge",
+  "stage": "release",
+  "stage_source": "caller-declared",
+  "review_depth": "release",
+  "status": "findings",
+  "selected_client": "codex",
+  "selected_reviewer": "codex",
+  "selected_attempt_index": 0,
+  "findings": [
+    {
+      "severity": "P1",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 939,
+      "failure_path": "The register records the runtime feature as updated, but the landing candidate contains only skill and evidence changes. A passing review would leave the first-edit hints, hazard cards, and containment acceptance criteria unsupported by the frozen candidate.",
+      "smallest_fix": "Freeze a packet containing the hook, host adapter, installer, and focused test changes so the containment and delivery paths can be reviewed."
+    },
+    {
+      "severity": "P1",
+      "file": "skills/go-microservice-dev/references/protobuf-contract-patterns.md",
+      "line": 77,
+      "failure_path": "The moved `../platform-service-connectivity/` pointers resolve under the stack skill directory once read from its `references/` directory. The same error starts at line 28 of `skills/python-service-dev/references/schema-and-validation-patterns.md`. Readers following the paths cannot reach the canonical envelope, boundary-exposure, DTO population, or R7 checks.",
+      "smallest_fix": "Change the relocated pointers in both references to `../../platform-service-connectivity/` and resolve them from the files that contain them."
+    },
+    {
+      "severity": "P1",
+      "file": "skills/go-microservice-dev/references/release-ops-patterns.md",
+      "line": 119,
+      "failure_path": "An ordinary shared dependency bump can finish without loading the release-operations reference because its entrypoint trigger names deployment and operations work. The moved rule also governs the bump itself. A stale pin in another module can pass local tests through a sibling `replace` and later break external consumers.",
+      "smallest_fix": "Make shared dependency bumps and multi-module tagging explicit load triggers for `release-ops-patterns.md` in the Go entrypoint."
+    },
+    {
+      "severity": "P2",
+      "file": "skills/python-service-dev/references/ai-service-wiring-patterns.md",
+      "line": 28,
+      "failure_path": "The moved readiness rule covers ordinary worker bootstraps, but the entrypoint routes only LLM, RAG, and inference work to this reference. A queue worker that registers itself can follow the background-job route and miss readiness-before-registration and bounded shutdown.",
+      "smallest_fix": "Route service registration and worker bootstraps explicitly to the reference that holds the readiness rule."
+    },
+    {
+      "severity": "P2",
+      "file": "skills/go-microservice-dev/SKILL.md",
+      "line": 65,
+      "failure_path": "The replacement routes TC traceability and the deprecation cascade only for Bitable users. A repository that tracks TCs through `tc.Mark` and the local sidecar can skip the reference and remove a test or package without the previous import-graph checks.",
+      "smallest_fix": "Trigger the reference for repositories with established TC tracking, including local markers and sidecars."
+    },
+    {
+      "severity": "P2",
+      "file": "specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md",
+      "line": 5,
+      "failure_path": "The table gives 202 single-carrier verdicts, but the packet cannot establish that a visible carrier is unique across unchanged references. It also omits the sole claimed surviving carrier for six Python ORM and driver obligations at `sqlalchemy-and-migrations-patterns.md:10` and the consumer-side routing and UIUX anchor checks.",
+      "smallest_fix": "Provide the frozen before-and-after comparison inputs, checker, and routing and UIUX pin excerpts so the carrier counts and anchor resolutions can be checked independently."
+    }
+  ],
+  "client_order": [
+    "codex",
+    "claude"
+  ],
+  "skipped_clients": [],
+  "attempts": [
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "challenge",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "challenge_focus",
+          "conclusion": "Matched all 48 moved Go lines and 36 moved Python lines to their visible reference carriers and checked all 196 rehosted row locators. Found broken transport pointers, skipped load triggers, and a narrowed Go test guard. The supplied producer_record anchors sit outside the changed hunks. The packet omits the full reference corpus, governing checker, downstream anchor checks, and selected code-review skill text, leaving the global single-carrier and anchor-resolution claims unverified."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "The frozen candidate contains no hook, adapter, installer, or runtime-test hunks. The source-register row and profile assert containment, deduplication, kill-switch behavior, and four-host delivery, but the packet provides no implementation or test path to check those claims."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "skills/skill-extraction-workflow/references/source-register.md",
+          "line": 939,
+          "failure_path": "The register records the runtime feature as updated, but the landing candidate contains only skill and evidence changes. A passing review would leave the first-edit hints, hazard cards, and containment acceptance criteria unsupported by the frozen candidate.",
+          "smallest_fix": "Freeze a packet containing the hook, host adapter, installer, and focused test changes so the containment and delivery paths can be reviewed."
+        },
+        {
+          "severity": "P1",
+          "file": "skills/go-microservice-dev/references/protobuf-contract-patterns.md",
+          "line": 77,
+          "failure_path": "The moved `../platform-service-connectivity/` pointers resolve under the stack skill directory once read from its `references/` directory. The same error starts at line 28 of `skills/python-service-dev/references/schema-and-validation-patterns.md`. Readers following the paths cannot reach the canonical envelope, boundary-exposure, DTO population, or R7 checks.",
+          "smallest_fix": "Change the relocated pointers in both references to `../../platform-service-connectivity/` and resolve them from the files that contain them."
+        },
+        {
+          "severity": "P1",
+          "file": "skills/go-microservice-dev/references/release-ops-patterns.md",
+          "line": 119,
+          "failure_path": "An ordinary shared dependency bump can finish without loading the release-operations reference because its entrypoint trigger names deployment and operations work. The moved rule also governs the bump itself. A stale pin in another module can pass local tests through a sibling `replace` and later break external consumers.",
+          "smallest_fix": "Make shared dependency bumps and multi-module tagging explicit load triggers for `release-ops-patterns.md` in the Go entrypoint."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/python-service-dev/references/ai-service-wiring-patterns.md",
+          "line": 28,
+          "failure_path": "The moved readiness rule covers ordinary worker bootstraps, but the entrypoint routes only LLM, RAG, and inference work to this reference. A queue worker that registers itself can follow the background-job route and miss readiness-before-registration and bounded shutdown.",
+          "smallest_fix": "Route service registration and worker bootstraps explicitly to the reference that holds the readiness rule."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/go-microservice-dev/SKILL.md",
+          "line": 65,
+          "failure_path": "The replacement routes TC traceability and the deprecation cascade only for Bitable users. A repository that tracks TCs through `tc.Mark` and the local sidecar can skip the reference and remove a test or package without the previous import-graph checks.",
+          "smallest_fix": "Trigger the reference for repositories with established TC tracking, including local markers and sidecars."
+        },
+        {
+          "severity": "P2",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md",
+          "line": 5,
+          "failure_path": "The table gives 202 single-carrier verdicts, but the packet cannot establish that a visible carrier is unique across unchanged references. It also omits the sole claimed surviving carrier for six Python ORM and driver obligations at `sqlalchemy-and-migrations-patterns.md:10` and the consumer-side routing and UIUX anchor checks.",
+          "smallest_fix": "Provide the frozen before-and-after comparison inputs, checker, and routing and UIUX pin excerpts so the carrier counts and anchor resolutions can be checked independently."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "7e49f5494f4004c14ce42f5a530c71052bc23a4260c71899c089a2512d86b1d6"
+    }
+  ],
+  "fallback_attempt_count": 0,
+  "packet_sha256": "7e49f5494f4004c14ce42f5a530c71052bc23a4260c71899c089a2512d86b1d6",
+  "candidate_sha256": "7e49f5494f4004c14ce42f5a530c71052bc23a4260c71899c089a2512d86b1d6",
+  "review_context_sha256": "8826f5d7931bf4ff06b4500b95301d2b562ec74a7200eb8700a26f81a28d945f",
+  "review_controller_sha256": "301d515945f39236491d373a292264d55046a463cb6df849dc57bcae28c7b10a",
+  "review_profile_sha256": "616cb8b2472ac46f1a1808af8b8a46953f4ddf0eae4b8b290e657bc894863a90",
+  "wording_only_proof_sha256": null,
+  "wording_only_scope": null,
+  "owner_selection_source": "controller-derived+implementer-declared",
+  "owner_selection_evidence": [
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/SKILL.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/db-schema-and-dal-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/developer-tooling-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/mq-consumer-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/protobuf-contract-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/quality-and-testing-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/redis-cache-lock-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/release-ops-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/reliability-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/state-machine-task-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/SKILL.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/ai-service-wiring-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/background-job-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/project-structure-and-tooling.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/redis-cache-lock-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/schema-and-validation-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/sqlalchemy-and-migrations-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/state-machine-task-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/testing-and-quality-patterns.md"
+    },
+    {
+      "skill": "skill-extraction-workflow",
+      "source": "changed-skill-path",
+      "path": "skills/skill-extraction-workflow/references/source-register.md"
+    }
+  ],
+  "review_plan_source": "implementer-supplied",
+  "repository_contract": null,
+  "skill_delivery": "native-installed",
+  "skill_usage_evidence": {
+    "mode": "native-explicit-invocation",
+    "observed": false,
+    "source": "codex-wrapper"
+  },
+  "observed_skill_usage": [],
+  "selected_skills": [
+    "code-review",
+    "go-microservice-dev",
+    "python-service-dev",
+    "skill-extraction-workflow"
+  ],
+  "selected_skills_sha256": "5564aad2358ee60b9b0e0c5b780c4d1b3455fc776d3606f1721dd2d5c311b0a0",
+  "risk_tags": [
+    "shared-gate"
+  ],
+  "risk_tags_source": "caller-declared",
+  "challenge_budget": 1,
+  "challenge_index": 1,
+  "challenge_focus": "Recompute governing-chain-diff obligations and check for dropped guards, weakened qualifiers, duplicate carriers, broken routing or UIUX producer_record anchors, dangling links, or orphan references across go-microservice-dev and python-service-dev",
+  "prior_challenge_focuses": [],
+  "review_chain_tracked": false,
+  "review_chain_id": null,
+  "review_scope": {
+    "schema_version": 3,
+    "intent_sha256": "5e6d0e7e625c638d4435f55081b924fe999a8f2becf6dd7f45c6c2159b2c3508",
+    "acceptance_sha256": "502bd80b2026f5eb73db052b34fdf2ec83e8b4034d3fdf7069648984a8556d1f",
+    "stage": "release",
+    "review_depth": "release",
+    "risk_tags": [
+      "shared-gate"
+    ],
+    "challenge_budget": 1,
+    "wording_only_proof_sha256": null,
+    "wording_only_scope_sha256": null,
+    "review_lane": "extraction"
+  },
+  "review_scope_sha256": "211441758554832cada7f2377761a207c4691b75ced9df3e394af28e41fb4f43",
+  "prior_review_result_sha256": [],
+  "predecessor_challenge_focuses": [],
+  "predecessor_chain_id": null,
+  "predecessor_result_sha256": null,
+  "predecessor_candidate_sha256": null,
+  "challenge_rounds_remaining": 0,
+  "autonomous_review_budget": 2,
+  "autonomous_review_index": 2,
+  "autonomous_reviews_remaining": 0,
+  "autonomous_review_allowed": false,
+  "findings_require_implementer_self_review": true,
+  "human_decision_required": true,
+  "review_state": "post_review_budget",
+  "completion_gated": true,
+  "completion_review_result_sha256": null,
+  "self_review_gate": {
+    "required": true,
+    "required_triggers": [
+      "findings_returned",
+      "post_review_budget_checkpoint"
+    ],
+    "satisfied_triggers": [
+      "before_external_review",
+      "risk_or_scope_escalation"
+    ],
+    "blocks": [
+      "external_review",
+      "completion_claim"
+    ],
+    "allowed_next_actions": [
+      "deep_self_review",
+      "continue_implementation",
+      "continue_independent_work",
+      "resolve_review_findings"
+    ]
+  },
+  "concern_results": [
+    {
+      "concern": "challenge_focus",
+      "conclusion": "Matched all 48 moved Go lines and 36 moved Python lines to their visible reference carriers and checked all 196 rehosted row locators. Found broken transport pointers, skipped load triggers, and a narrowed Go test guard. The supplied producer_record anchors sit outside the changed hunks. The packet omits the full reference corpus, governing checker, downstream anchor checks, and selected code-review skill text, leaving the global single-carrier and anchor-resolution claims unverified."
+    },
+    {
+      "concern": "high_risk_boundary",
+      "conclusion": "The frozen candidate contains no hook, adapter, installer, or runtime-test hunks. The source-register row and profile assert containment, deduplication, kill-switch behavior, and four-host delivery, but the packet provides no implementation or test path to check those claims."
+    }
+  ],
+  "reviewed_concerns": [
+    "challenge_focus",
+    "high_risk_boundary"
+  ],
+  "reviewed_skills": [
+    "go-microservice-dev",
+    "python-service-dev",
+    "skill-extraction-workflow"
+  ],
+  "egress": {
+    "allowed": true,
+    "approval_flag": false,
+    "secret_scan": [],
+    "selection_source": "environment"
+  },
+  "primary": {
+    "client": "codex",
+    "reviewer": "codex",
+    "mode": "challenge",
+    "status": "findings",
+    "reviewer_family": "openai",
+    "provider": "openai",
+    "model": null,
+    "concern_results": [
+      {
+        "concern": "challenge_focus",
+        "conclusion": "Matched all 48 moved Go lines and 36 moved Python lines to their visible reference carriers and checked all 196 rehosted row locators. Found broken transport pointers, skipped load triggers, and a narrowed Go test guard. The supplied producer_record anchors sit outside the changed hunks. The packet omits the full reference corpus, governing checker, downstream anchor checks, and selected code-review skill text, leaving the global single-carrier and anchor-resolution claims unverified."
+      },
+      {
+        "concern": "high_risk_boundary",
+        "conclusion": "The frozen candidate contains no hook, adapter, installer, or runtime-test hunks. The source-register row and profile assert containment, deduplication, kill-switch behavior, and four-host delivery, but the packet provides no implementation or test path to check those claims."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "P1",
+        "file": "skills/skill-extraction-workflow/references/source-register.md",
+        "line": 939,
+        "failure_path": "The register records the runtime feature as updated, but the landing candidate contains only skill and evidence changes. A passing review would leave the first-edit hints, hazard cards, and containment acceptance criteria unsupported by the frozen candidate.",
+        "smallest_fix": "Freeze a packet containing the hook, host adapter, installer, and focused test changes so the containment and delivery paths can be reviewed."
+      },
+      {
+        "severity": "P1",
+        "file": "skills/go-microservice-dev/references/protobuf-contract-patterns.md",
+        "line": 77,
+        "failure_path": "The moved `../platform-service-connectivity/` pointers resolve under the stack skill directory once read from its `references/` directory. The same error starts at line 28 of `skills/python-service-dev/references/schema-and-validation-patterns.md`. Readers following the paths cannot reach the canonical envelope, boundary-exposure, DTO population, or R7 checks.",
+        "smallest_fix": "Change the relocated pointers in both references to `../../platform-service-connectivity/` and resolve them from the files that contain them."
+      },
+      {
+        "severity": "P1",
+        "file": "skills/go-microservice-dev/references/release-ops-patterns.md",
+        "line": 119,
+        "failure_path": "An ordinary shared dependency bump can finish without loading the release-operations reference because its entrypoint trigger names deployment and operations work. The moved rule also governs the bump itself. A stale pin in another module can pass local tests through a sibling `replace` and later break external consumers.",
+        "smallest_fix": "Make shared dependency bumps and multi-module tagging explicit load triggers for `release-ops-patterns.md` in the Go entrypoint."
+      },
+      {
+        "severity": "P2",
+        "file": "skills/python-service-dev/references/ai-service-wiring-patterns.md",
+        "line": 28,
+        "failure_path": "The moved readiness rule covers ordinary worker bootstraps, but the entrypoint routes only LLM, RAG, and inference work to this reference. A queue worker that registers itself can follow the background-job route and miss readiness-before-registration and bounded shutdown.",
+        "smallest_fix": "Route service registration and worker bootstraps explicitly to the reference that holds the readiness rule."
+      },
+      {
+        "severity": "P2",
+        "file": "skills/go-microservice-dev/SKILL.md",
+        "line": 65,
+        "failure_path": "The replacement routes TC traceability and the deprecation cascade only for Bitable users. A repository that tracks TCs through `tc.Mark` and the local sidecar can skip the reference and remove a test or package without the previous import-graph checks.",
+        "smallest_fix": "Trigger the reference for repositories with established TC tracking, including local markers and sidecars."
+      },
+      {
+        "severity": "P2",
+        "file": "specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md",
+        "line": 5,
+        "failure_path": "The table gives 202 single-carrier verdicts, but the packet cannot establish that a visible carrier is unique across unchanged references. It also omits the sole claimed surviving carrier for six Python ORM and driver obligations at `sqlalchemy-and-migrations-patterns.md:10` and the consumer-side routing and UIUX anchor checks.",
+        "smallest_fix": "Provide the frozen before-and-after comparison inputs, checker, and routing and UIUX pin excerpts so the carrier counts and anchor resolutions can be checked independently."
+      }
+    ],
+    "native_skill_binding": "established",
+    "wrapper_exit_code": 0,
+    "packet_sha256": "7e49f5494f4004c14ce42f5a530c71052bc23a4260c71899c089a2512d86b1d6"
+  },
+  "fallbacks": [],
+  "native_skill_binding": "established",
+  "next_action": "triage_findings_and_continue_independent_work"
+}

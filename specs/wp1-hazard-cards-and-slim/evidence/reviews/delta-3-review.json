@@ -1,0 +1,592 @@
+{
+  "schema_version": 3,
+  "mode": "review",
+  "stage": "release",
+  "stage_source": "caller-declared",
+  "review_depth": "release",
+  "status": "findings",
+  "selected_client": "codex",
+  "selected_reviewer": "codex",
+  "selected_attempt_index": 1,
+  "findings": [
+    {
+      "severity": "P1",
+      "file": "hooks/skill-loading.py",
+      "line": 469,
+      "failure_path": "The helper persists each deduplication claim before writing the pending receipt. If the helper is killed in that interval or the receipt write fails, the next edit sees the claim and suppresses a card that no host received.",
+      "smallest_fix": "Persist the pending cards and their deduplication state in one atomic update, or write a recoverable journal before creating claims. Add a fault test at the claim-to-receipt boundary."
+    },
+    {
+      "severity": "P1",
+      "file": "hooks/skill-loading.py",
+      "line": 478,
+      "failure_path": "Two batches for the same actor can read the same pending state, claim different tags, and replace the same receipt independently. Both also return the same acknowledgment path. An older acknowledgment can therefore delete a newer batch's unacknowledged cards while their claims remain.",
+      "smallest_fix": "Serialize receipt updates per actor and bind acknowledgment to an immutable delivery ID. Acknowledging one delivery must leave any later delivery intact. Test overlapping batches and a stale acknowledgment."
+    },
+    {
+      "severity": "P1",
+      "file": "hooks/skill-loading.py",
+      "line": 653,
+      "failure_path": "The next ordinary edit deletes the pending receipt through take_pending_delivery before scanning the new target or emitting a response. If the scan raises or the hook is terminated, the previously claimed cards become unrecoverable.",
+      "smallest_fix": "Keep recovered cards pending through the new scan and response handoff. Clear them only at the delivery boundary, using explicit acknowledgment where supported. Test an interruption after reading the receipt and before returning the cards."
+    },
+    {
+      "severity": "P1",
+      "file": "hooks/skill-loading.py",
+      "line": 436,
+      "failure_path": "The deadline is checked only before and after a synchronous scan. If a later target blocks past the host timeout, the helper never reaches the commit phase and the host discards every earlier match. The next unrelated edit has no receipt to recover. The test's short sleep returns control to the helper and does not exercise this path.",
+      "smallest_fix": "Make target scanning interruptible at the scan deadline and reserve time to persist and return completed results. Exercise the host subprocess boundary with a scan that outlasts the host timeout."
+    },
+    {
+      "severity": "P1",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 196,
+      "failure_path": "The budget uses JavaScript string length. A snippet of 32,768 three-byte characters passes that limit and sends 98,304 UTF-8 bytes of snippet text to the helper. Python's later truncation protects the scanner but leaves the advertised input boundary unenforced.",
+      "smallest_fix": "Budget and truncate the snippet by UTF-8 bytes at code-point boundaries. Assert the byte count of the snippet received by the helper with a multibyte fixture."
+    },
+    {
+      "severity": "P1",
+      "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+      "line": 32,
+      "failure_path": "The 16/16 record provides assertion excerpts without the isolated mutation patches or candidate-bound outputs. M15's reported assertion also appears in several phases of the same test, so the packet cannot verify which assertion failed or whether the deadline behavior killed the mutant.",
+      "smallest_fix": "Attach the candidate-bound mutation record with each applied change, exact test identifier, and failing assertion location. Include the output for the required validation lanes claimed for the final candidate."
+    },
+    {
+      "severity": "P1",
+      "file": "specs/wp1-hazard-cards-and-slim/plan.md",
+      "line": 23,
+      "failure_path": "The release criterion claims all relocated links resolve and all 203 Go and Python obligations have exactly one carrier. Context C has an empty 9/9 link inventory and supplies only carrier totals and entrypoint hashes. The verification-scope text cited by the profile is also absent from the frozen packet.",
+      "smallest_fix": "Supply the candidate-bound comparison and resolved-link inventory, or attach authoritative gate output that establishes those exact properties and the repository rule assigning those checks to that gate."
+    },
+    {
+      "severity": "P1",
+      "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+      "line": 114,
+      "failure_path": "The latest delta is recorded as pending. The included review receipt covers the predecessor and ends with six P1 findings. The packet does not establish the applicable independent challenge coverage or provide a passing review-evidence gate result for the release candidate.",
+      "smallest_fix": "Keep the release interim, attach the applicable independent review and challenge receipts with their reviewed scope, and record a conclusive delta and review-evidence gate result after resolving the blocking findings."
+    }
+  ],
+  "client_order": [
+    "claude",
+    "codex",
+    "kimi",
+    "opencode"
+  ],
+  "skipped_clients": [
+    {
+      "client": "claude",
+      "stage": "attempt",
+      "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+      "reason_code": "quota"
+    }
+  ],
+  "attempts": [
+    {
+      "client": "claude",
+      "mode": "review",
+      "status": "inconclusive",
+      "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+      "reason_code": "quota",
+      "fallback_eligible": true,
+      "next_action": "fallback",
+      "wrapper_exit_code": 2,
+      "packet_sha256": "0dbf796a22065c3da25d918289ebdd730da15e11683e7d36d4bc2e04b4bf1ae3"
+    },
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "review",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "correctness",
+          "conclusion": "The shell accepts deferral through its first argument and clears both inherited variables before dispatch. The Python excerpt explicitly routes manual generated-DTO population. The compact envelope removes the 64-target slice and uses canonical source eligibility, but a slow scan can still discard advisories from earlier targets."
+        },
+        {
+          "concern": "safety",
+          "conclusion": "The supplied containment code and tests support the lexical and canonical identity checks, descriptor traversal, and regular single-link leaf validation. Receipt acknowledgment checks file attributes, but it can delete a replacement receipt because it carries no delivery identity."
+        },
+        {
+          "concern": "failure_paths",
+          "conclusion": "Claims can survive a failed receipt write, concurrent batches can overwrite unacknowledged cards, and ordinary recovery deletes the receipt before a fallible scan. Each path can permanently suppress an advisory for the epoch."
+        },
+        {
+          "concern": "tests_evidence",
+          "conclusion": "The visible tests cover inherited environment variables, a match beyond target 64, Antigravity delivery after an allowed batch, and recovery after a completed batch goes unacknowledged. The stall test returns control before any host timeout and measures no deadline. The packet does not substantiate the complete candidate-bound mutation and validation record."
+        },
+        {
+          "concern": "compatibility",
+          "conclusion": "The prior OpenCode ordinary-note filtering and Antigravity early note queuing remain P2 advisory regressions. The Go traceability and deprecation triggers and the Python high-risk operation trigger address their prior P2 findings. Both shipped adapters use a single-actor envelope, while the retained multi-actor list path has no acknowledgment when multiple actors are present."
+        },
+        {
+          "concern": "rollout_rollback",
+          "conclusion": "Deferral and batch delivery require matching adapter and helper revisions. The legacy list parser does not bridge the old environment toggle and the new CLI flag. The release record correctly identifies public-fallback R0 as interim."
+        },
+        {
+          "concern": "observability_operations",
+          "conclusion": "Both adapters collapse helper timeout, invalid output, and an empty scan into the same advisory result. Receipt recovery is the only visible indication that the helper committed cards, and the current protocol can lose that receipt."
+        },
+        {
+          "concern": "claim_strength",
+          "conclusion": "The supplied excerpts establish the Go and Python trigger wording, and the latency result is scoped to an in-process workload. The link inventory is empty, the carrier comparison is summarized, and the plan's ordinary-note preservation claim conflicts with the visible adapter behavior."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "Scanner assembly accounts for decoded UTF-8 and separators, addressing the prior scanner-budget finding. OpenCode measures its batch snippet in UTF-16 code units, so its advertised 32 KiB UTF-8 input cap is not enforced at the host boundary."
+        },
+        {
+          "concern": "repository_contract",
+          "conclusion": "The nearest hook contract records the new entry points and requires independent review and adversarial challenge for non-wording changes. The packet includes the prior delta review with six P1 findings and marks the current delta pending. It does not supply the applicable challenge receipt or the review-evidence gate result."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 469,
+          "failure_path": "The helper persists each deduplication claim before writing the pending receipt. If the helper is killed in that interval or the receipt write fails, the next edit sees the claim and suppresses a card that no host received.",
+          "smallest_fix": "Persist the pending cards and their deduplication state in one atomic update, or write a recoverable journal before creating claims. Add a fault test at the claim-to-receipt boundary."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 478,
+          "failure_path": "Two batches for the same actor can read the same pending state, claim different tags, and replace the same receipt independently. Both also return the same acknowledgment path. An older acknowledgment can therefore delete a newer batch's unacknowledged cards while their claims remain.",
+          "smallest_fix": "Serialize receipt updates per actor and bind acknowledgment to an immutable delivery ID. Acknowledging one delivery must leave any later delivery intact. Test overlapping batches and a stale acknowledgment."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 653,
+          "failure_path": "The next ordinary edit deletes the pending receipt through take_pending_delivery before scanning the new target or emitting a response. If the scan raises or the hook is terminated, the previously claimed cards become unrecoverable.",
+          "smallest_fix": "Keep recovered cards pending through the new scan and response handoff. Clear them only at the delivery boundary, using explicit acknowledgment where supported. Test an interruption after reading the receipt and before returning the cards."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 436,
+          "failure_path": "The deadline is checked only before and after a synchronous scan. If a later target blocks past the host timeout, the helper never reaches the commit phase and the host discards every earlier match. The next unrelated edit has no receipt to recover. The test's short sleep returns control to the helper and does not exercise this path.",
+          "smallest_fix": "Make target scanning interruptible at the scan deadline and reserve time to persist and return completed results. Exercise the host subprocess boundary with a scan that outlasts the host timeout."
+        },
+        {
+          "severity": "P1",
+          "file": "packages/opencode-plugin/ccl-skills.ts",
+          "line": 196,
+          "failure_path": "The budget uses JavaScript string length. A snippet of 32,768 three-byte characters passes that limit and sends 98,304 UTF-8 bytes of snippet text to the helper. Python's later truncation protects the scanner but leaves the advertised input boundary unenforced.",
+          "smallest_fix": "Budget and truncate the snippet by UTF-8 bytes at code-point boundaries. Assert the byte count of the snippet received by the helper with a multibyte fixture."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 32,
+          "failure_path": "The 16/16 record provides assertion excerpts without the isolated mutation patches or candidate-bound outputs. M15's reported assertion also appears in several phases of the same test, so the packet cannot verify which assertion failed or whether the deadline behavior killed the mutant.",
+          "smallest_fix": "Attach the candidate-bound mutation record with each applied change, exact test identifier, and failing assertion location. Include the output for the required validation lanes claimed for the final candidate."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/plan.md",
+          "line": 23,
+          "failure_path": "The release criterion claims all relocated links resolve and all 203 Go and Python obligations have exactly one carrier. Context C has an empty 9/9 link inventory and supplies only carrier totals and entrypoint hashes. The verification-scope text cited by the profile is also absent from the frozen packet.",
+          "smallest_fix": "Supply the candidate-bound comparison and resolved-link inventory, or attach authoritative gate output that establishes those exact properties and the repository rule assigning those checks to that gate."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 114,
+          "failure_path": "The latest delta is recorded as pending. The included review receipt covers the predecessor and ends with six P1 findings. The packet does not establish the applicable independent challenge coverage or provide a passing review-evidence gate result for the release candidate.",
+          "smallest_fix": "Keep the release interim, attach the applicable independent review and challenge receipts with their reviewed scope, and record a conclusive delta and review-evidence gate result after resolving the blocking findings."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "0dbf796a22065c3da25d918289ebdd730da15e11683e7d36d4bc2e04b4bf1ae3"
+    }
+  ],
+  "fallback_attempt_count": 1,
+  "packet_sha256": "0dbf796a22065c3da25d918289ebdd730da15e11683e7d36d4bc2e04b4bf1ae3",
+  "candidate_sha256": "981c7d56dfc84406143dd3bcba02db006963b51cca38161aa480be48526e594c",
+  "review_context_sha256": "e6ac0803ce1bd5e226281f18cc0dfc04c03d3b287b1ba495304b245ff4f68d1f",
+  "review_controller_sha256": "301d515945f39236491d373a292264d55046a463cb6df849dc57bcae28c7b10a",
+  "review_profile_sha256": "3264593d3ad3c880ceb9a06ded46693652a2015efe1c691f243eb23337eced04",
+  "wording_only_proof_sha256": null,
+  "wording_only_scope": null,
+  "owner_selection_source": "controller-derived+implementer-declared",
+  "owner_selection_evidence": [
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/agy-bridge.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/hazard_cards.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/skill-loading.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/test_agy_bridge.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/test_skill_loading.py"
+    },
+    {
+      "skill": "skill-extraction-workflow",
+      "source": "changed-skill-path",
+      "path": "skills/skill-extraction-workflow/references/source-register.md"
+    },
+    {
+      "skill": "terminal-cli-dev",
+      "source": "file-type:.sh",
+      "path": "hooks/owner-dispatch-guard.sh"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "hooks/test_agy_bridge.py"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "hooks/test_skill_loading.py"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "packages/ccl-skills-npm/test/opencode-hooks.test.mjs"
+    },
+    {
+      "skill": "typescript-dev",
+      "source": "file-type:.ts",
+      "path": "packages/opencode-plugin/ccl-skills.ts"
+    },
+    {
+      "skill": "web-react-dev",
+      "source": "file-type:.mjs",
+      "path": "packages/ccl-skills-npm/test/opencode-hooks.test.mjs"
+    }
+  ],
+  "review_plan_source": "implementer-supplied",
+  "repository_contract": {
+    "coverage": "complete",
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "bytes": 8315,
+        "sha256": "4552887dcbf5de518b3ea2bac270bcab5727d092aade822fd527a9a3cc415bdb"
+      },
+      {
+        "path": "hooks/AGENTS.md",
+        "bytes": 4365,
+        "sha256": "7177e2170519ab79621b728945ca648133426db306575bb2498cb1fda544cb84"
+      },
+      {
+        "path": "packages/AGENTS.md",
+        "bytes": 1339,
+        "sha256": "f133984fd6df6c78b486f931284467d4bf5576ff2a34e2df6be5bdb689f686d8"
+      },
+      {
+        "path": "packages/opencode-plugin/AGENTS.md",
+        "bytes": 726,
+        "sha256": "ca57763f0b45ef17f9966c56efe2b177cee961d7d8f42518379a48e52f2619e0"
+      },
+      {
+        "path": "packages/ccl-skills-npm/test/AGENTS.md",
+        "bytes": 1052,
+        "sha256": "545aa167365976c23e6e95d77198027fb549e899a6aa78e71156ce746bd35f3b"
+      }
+    ],
+    "omitted": [],
+    "sources_not_read": [
+      "CLAUDE.local.md and untracked files",
+      "@path imports",
+      ".claude/rules",
+      "host-configured fallback filenames"
+    ]
+  },
+  "skill_delivery": "native-installed",
+  "skill_usage_evidence": {
+    "mode": "native-explicit-invocation",
+    "observed": false,
+    "source": "codex-wrapper"
+  },
+  "observed_skill_usage": [],
+  "selected_skills": [
+    "code-review",
+    "go-microservice-dev",
+    "python-service-dev",
+    "skill-extraction-workflow",
+    "terminal-cli-dev",
+    "testing-strategy",
+    "typescript-dev",
+    "web-react-dev"
+  ],
+  "selected_skills_sha256": "a3c3e7e553f1174913b82db95410c48217db66478f8afd13c83e23709935376c",
+  "risk_tags": [
+    "shared-gate"
+  ],
+  "risk_tags_source": "caller-declared",
+  "challenge_budget": 0,
+  "challenge_index": 0,
+  "challenge_focus": null,
+  "prior_challenge_focuses": [],
+  "review_chain_tracked": false,
+  "review_chain_id": null,
+  "review_scope": {
+    "schema_version": 3,
+    "intent_sha256": "544289bc310cf693fa7367ec5923bf460a66b2bb42216e476f00dd6d74e69c82",
+    "acceptance_sha256": "0acdc22e4e0e394d73cc7cb654b4f5f6b8a1d4c7a1d740504edecf9388f5efbf",
+    "stage": "release",
+    "review_depth": "release",
+    "risk_tags": [
+      "shared-gate"
+    ],
+    "challenge_budget": 0,
+    "wording_only_proof_sha256": null,
+    "wording_only_scope_sha256": null,
+    "review_lane": "extraction"
+  },
+  "review_scope_sha256": "c6030985225544b0e79d3803d0e84b0cf73d6e460af4becf5f79152fa62c6901",
+  "prior_review_result_sha256": [],
+  "predecessor_challenge_focuses": [],
+  "predecessor_chain_id": null,
+  "predecessor_result_sha256": null,
+  "predecessor_candidate_sha256": null,
+  "challenge_rounds_remaining": 0,
+  "autonomous_review_budget": 1,
+  "autonomous_review_index": 1,
+  "autonomous_reviews_remaining": 0,
+  "autonomous_review_allowed": false,
+  "findings_require_implementer_self_review": true,
+  "human_decision_required": true,
+  "review_state": "post_review_budget",
+  "completion_gated": true,
+  "completion_review_result_sha256": null,
+  "self_review_gate": {
+    "required": true,
+    "required_triggers": [
+      "findings_returned",
+      "post_review_budget_checkpoint"
+    ],
+    "satisfied_triggers": [
+      "before_external_review",
+      "risk_or_scope_escalation"
+    ],
+    "blocks": [
+      "external_review",
+      "completion_claim"
+    ],
+    "allowed_next_actions": [
+      "deep_self_review",
+      "continue_implementation",
+      "continue_independent_work",
+      "resolve_review_findings"
+    ]
+  },
+  "concern_results": [
+    {
+      "concern": "correctness",
+      "conclusion": "The shell accepts deferral through its first argument and clears both inherited variables before dispatch. The Python excerpt explicitly routes manual generated-DTO population. The compact envelope removes the 64-target slice and uses canonical source eligibility, but a slow scan can still discard advisories from earlier targets."
+    },
+    {
+      "concern": "safety",
+      "conclusion": "The supplied containment code and tests support the lexical and canonical identity checks, descriptor traversal, and regular single-link leaf validation. Receipt acknowledgment checks file attributes, but it can delete a replacement receipt because it carries no delivery identity."
+    },
+    {
+      "concern": "failure_paths",
+      "conclusion": "Claims can survive a failed receipt write, concurrent batches can overwrite unacknowledged cards, and ordinary recovery deletes the receipt before a fallible scan. Each path can permanently suppress an advisory for the epoch."
+    },
+    {
+      "concern": "tests_evidence",
+      "conclusion": "The visible tests cover inherited environment variables, a match beyond target 64, Antigravity delivery after an allowed batch, and recovery after a completed batch goes unacknowledged. The stall test returns control before any host timeout and measures no deadline. The packet does not substantiate the complete candidate-bound mutation and validation record."
+    },
+    {
+      "concern": "compatibility",
+      "conclusion": "The prior OpenCode ordinary-note filtering and Antigravity early note queuing remain P2 advisory regressions. The Go traceability and deprecation triggers and the Python high-risk operation trigger address their prior P2 findings. Both shipped adapters use a single-actor envelope, while the retained multi-actor list path has no acknowledgment when multiple actors are present."
+    },
+    {
+      "concern": "rollout_rollback",
+      "conclusion": "Deferral and batch delivery require matching adapter and helper revisions. The legacy list parser does not bridge the old environment toggle and the new CLI flag. The release record correctly identifies public-fallback R0 as interim."
+    },
+    {
+      "concern": "observability_operations",
+      "conclusion": "Both adapters collapse helper timeout, invalid output, and an empty scan into the same advisory result. Receipt recovery is the only visible indication that the helper committed cards, and the current protocol can lose that receipt."
+    },
+    {
+      "concern": "claim_strength",
+      "conclusion": "The supplied excerpts establish the Go and Python trigger wording, and the latency result is scoped to an in-process workload. The link inventory is empty, the carrier comparison is summarized, and the plan's ordinary-note preservation claim conflicts with the visible adapter behavior."
+    },
+    {
+      "concern": "high_risk_boundary",
+      "conclusion": "Scanner assembly accounts for decoded UTF-8 and separators, addressing the prior scanner-budget finding. OpenCode measures its batch snippet in UTF-16 code units, so its advertised 32 KiB UTF-8 input cap is not enforced at the host boundary."
+    },
+    {
+      "concern": "repository_contract",
+      "conclusion": "The nearest hook contract records the new entry points and requires independent review and adversarial challenge for non-wording changes. The packet includes the prior delta review with six P1 findings and marks the current delta pending. It does not supply the applicable challenge receipt or the review-evidence gate result."
+    }
+  ],
+  "reviewed_concerns": [
+    "correctness",
+    "safety",
+    "failure_paths",
+    "tests_evidence",
+    "compatibility",
+    "rollout_rollback",
+    "observability_operations",
+    "claim_strength",
+    "high_risk_boundary",
+    "repository_contract"
+  ],
+  "reviewed_skills": [
+    "go-microservice-dev",
+    "python-service-dev",
+    "skill-extraction-workflow",
+    "terminal-cli-dev",
+    "testing-strategy",
+    "typescript-dev",
+    "web-react-dev"
+  ],
+  "egress": {
+    "allowed": true,
+    "approval_flag": false,
+    "secret_scan": [],
+    "selection_source": "default"
+  },
+  "primary": {
+    "client": "claude",
+    "mode": "review",
+    "status": "inconclusive",
+    "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+    "reason_code": "quota",
+    "fallback_eligible": true,
+    "next_action": "fallback",
+    "wrapper_exit_code": 2,
+    "packet_sha256": "0dbf796a22065c3da25d918289ebdd730da15e11683e7d36d4bc2e04b4bf1ae3"
+  },
+  "fallbacks": [
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "review",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "correctness",
+          "conclusion": "The shell accepts deferral through its first argument and clears both inherited variables before dispatch. The Python excerpt explicitly routes manual generated-DTO population. The compact envelope removes the 64-target slice and uses canonical source eligibility, but a slow scan can still discard advisories from earlier targets."
+        },
+        {
+          "concern": "safety",
+          "conclusion": "The supplied containment code and tests support the lexical and canonical identity checks, descriptor traversal, and regular single-link leaf validation. Receipt acknowledgment checks file attributes, but it can delete a replacement receipt because it carries no delivery identity."
+        },
+        {
+          "concern": "failure_paths",
+          "conclusion": "Claims can survive a failed receipt write, concurrent batches can overwrite unacknowledged cards, and ordinary recovery deletes the receipt before a fallible scan. Each path can permanently suppress an advisory for the epoch."
+        },
+        {
+          "concern": "tests_evidence",
+          "conclusion": "The visible tests cover inherited environment variables, a match beyond target 64, Antigravity delivery after an allowed batch, and recovery after a completed batch goes unacknowledged. The stall test returns control before any host timeout and measures no deadline. The packet does not substantiate the complete candidate-bound mutation and validation record."
+        },
+        {
+          "concern": "compatibility",
+          "conclusion": "The prior OpenCode ordinary-note filtering and Antigravity early note queuing remain P2 advisory regressions. The Go traceability and deprecation triggers and the Python high-risk operation trigger address their prior P2 findings. Both shipped adapters use a single-actor envelope, while the retained multi-actor list path has no acknowledgment when multiple actors are present."
+        },
+        {
+          "concern": "rollout_rollback",
+          "conclusion": "Deferral and batch delivery require matching adapter and helper revisions. The legacy list parser does not bridge the old environment toggle and the new CLI flag. The release record correctly identifies public-fallback R0 as interim."
+        },
+        {
+          "concern": "observability_operations",
+          "conclusion": "Both adapters collapse helper timeout, invalid output, and an empty scan into the same advisory result. Receipt recovery is the only visible indication that the helper committed cards, and the current protocol can lose that receipt."
+        },
+        {
+          "concern": "claim_strength",
+          "conclusion": "The supplied excerpts establish the Go and Python trigger wording, and the latency result is scoped to an in-process workload. The link inventory is empty, the carrier comparison is summarized, and the plan's ordinary-note preservation claim conflicts with the visible adapter behavior."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "Scanner assembly accounts for decoded UTF-8 and separators, addressing the prior scanner-budget finding. OpenCode measures its batch snippet in UTF-16 code units, so its advertised 32 KiB UTF-8 input cap is not enforced at the host boundary."
+        },
+        {
+          "concern": "repository_contract",
+          "conclusion": "The nearest hook contract records the new entry points and requires independent review and adversarial challenge for non-wording changes. The packet includes the prior delta review with six P1 findings and marks the current delta pending. It does not supply the applicable challenge receipt or the review-evidence gate result."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 469,
+          "failure_path": "The helper persists each deduplication claim before writing the pending receipt. If the helper is killed in that interval or the receipt write fails, the next edit sees the claim and suppresses a card that no host received.",
+          "smallest_fix": "Persist the pending cards and their deduplication state in one atomic update, or write a recoverable journal before creating claims. Add a fault test at the claim-to-receipt boundary."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 478,
+          "failure_path": "Two batches for the same actor can read the same pending state, claim different tags, and replace the same receipt independently. Both also return the same acknowledgment path. An older acknowledgment can therefore delete a newer batch's unacknowledged cards while their claims remain.",
+          "smallest_fix": "Serialize receipt updates per actor and bind acknowledgment to an immutable delivery ID. Acknowledging one delivery must leave any later delivery intact. Test overlapping batches and a stale acknowledgment."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 653,
+          "failure_path": "The next ordinary edit deletes the pending receipt through take_pending_delivery before scanning the new target or emitting a response. If the scan raises or the hook is terminated, the previously claimed cards become unrecoverable.",
+          "smallest_fix": "Keep recovered cards pending through the new scan and response handoff. Clear them only at the delivery boundary, using explicit acknowledgment where supported. Test an interruption after reading the receipt and before returning the cards."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 436,
+          "failure_path": "The deadline is checked only before and after a synchronous scan. If a later target blocks past the host timeout, the helper never reaches the commit phase and the host discards every earlier match. The next unrelated edit has no receipt to recover. The test's short sleep returns control to the helper and does not exercise this path.",
+          "smallest_fix": "Make target scanning interruptible at the scan deadline and reserve time to persist and return completed results. Exercise the host subprocess boundary with a scan that outlasts the host timeout."
+        },
+        {
+          "severity": "P1",
+          "file": "packages/opencode-plugin/ccl-skills.ts",
+          "line": 196,
+          "failure_path": "The budget uses JavaScript string length. A snippet of 32,768 three-byte characters passes that limit and sends 98,304 UTF-8 bytes of snippet text to the helper. Python's later truncation protects the scanner but leaves the advertised input boundary unenforced.",
+          "smallest_fix": "Budget and truncate the snippet by UTF-8 bytes at code-point boundaries. Assert the byte count of the snippet received by the helper with a multibyte fixture."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 32,
+          "failure_path": "The 16/16 record provides assertion excerpts without the isolated mutation patches or candidate-bound outputs. M15's reported assertion also appears in several phases of the same test, so the packet cannot verify which assertion failed or whether the deadline behavior killed the mutant.",
+          "smallest_fix": "Attach the candidate-bound mutation record with each applied change, exact test identifier, and failing assertion location. Include the output for the required validation lanes claimed for the final candidate."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/plan.md",
+          "line": 23,
+          "failure_path": "The release criterion claims all relocated links resolve and all 203 Go and Python obligations have exactly one carrier. Context C has an empty 9/9 link inventory and supplies only carrier totals and entrypoint hashes. The verification-scope text cited by the profile is also absent from the frozen packet.",
+          "smallest_fix": "Supply the candidate-bound comparison and resolved-link inventory, or attach authoritative gate output that establishes those exact properties and the repository rule assigning those checks to that gate."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 114,
+          "failure_path": "The latest delta is recorded as pending. The included review receipt covers the predecessor and ends with six P1 findings. The packet does not establish the applicable independent challenge coverage or provide a passing review-evidence gate result for the release candidate.",
+          "smallest_fix": "Keep the release interim, attach the applicable independent review and challenge receipts with their reviewed scope, and record a conclusive delta and review-evidence gate result after resolving the blocking findings."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "0dbf796a22065c3da25d918289ebdd730da15e11683e7d36d4bc2e04b4bf1ae3"
+    }
+  ],
+  "native_skill_binding": "established",
+  "next_action": "triage_findings_and_continue_independent_work"
+}

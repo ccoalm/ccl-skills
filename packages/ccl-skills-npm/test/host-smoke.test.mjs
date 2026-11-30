@@ -29,6 +29,7 @@ function buildMiniSmokeRepo(sandbox) {
 		"skills/code-review/SKILL.md",
 		"hooks/hooks.json",
 		"hooks/agy-bridge.py",
+		"hooks/hazard_cards.py",
 		"hooks/host-input.py",
 		"hooks/skill-loading.py",
 		"hooks/guard-merge-authorization.sh",

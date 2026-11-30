@@ -111,6 +111,9 @@ function source(context: OpenCodeContext) {
 		throw new Error("invalid CCL_SKILLS_REPO: skills, OpenCode commands, or hook runtime are missing");
 	regular(plugin); regular(bootstrap);
 	for (const helper of ["host-input.py", "skill-loading.py"]) regular(join(hooks, helper));
+	// Optional: skill-loading.py runs without it, and an override checkout may predate it.
+	const hazardCards = join(hooks, "hazard_cards.py");
+	if (existsSync(hazardCards) || !override) regular(hazardCards);
 	const skillNames = readdirSync(skills, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync(join(skills, entry.name, "SKILL.md"))).map((entry) => entry.name).sort();
 	if (!skillNames.length) throw new Error("invalid CCL_SKILLS_REPO: no skills found");
 	let entries = walk(skills, "skills", "skills", (rel) => !isSkillScriptRepoTest(rel));
@@ -120,7 +123,7 @@ function source(context: OpenCodeContext) {
 	regular(policy);
 	entries.push({ source: "agent-context/session-policy.md", destination: "ccl-skills/session-policy.md", sha256: sha256(policy), mode: regular(policy).mode & 0o777 });
 	entries.push(...walk(commands, "packages/opencode-plugin/commands", "commands").filter((entry) => /^commands\/ccl-[^/]+\.md$/.test(entry.destination)));
-	entries.push(...walk(hooks, "hooks", "ccl-skills/runtime/hooks").filter((entry) => ["hooks/hooks.json", "hooks/host-input.py", "hooks/skill-loading.py"].includes(entry.source) || /^hooks\/(?!test_)[^/]+\.sh$/.test(entry.source)));
+	entries.push(...walk(hooks, "hooks", "ccl-skills/runtime/hooks").filter((entry) => ["hooks/hooks.json", "hooks/host-input.py", "hooks/skill-loading.py", "hooks/hazard_cards.py"].includes(entry.source) || /^hooks\/(?!test_)[^/]+\.sh$/.test(entry.source)));
 	entries.push(...walk(ownerDispatch, "scripts/owner-dispatch", "ccl-skills/runtime/scripts/owner-dispatch").filter((entry) => entry.source === "scripts/owner-dispatch/owner-dispatch.sh"));
 	entries.push(...walk(agentContext, "agent-context", "ccl-skills/runtime/agent-context").filter((entry) => /^agent-context\/(session-start|session-policy|subagent-start)\.md$/.test(entry.source)));
 	entries = entries.sort((a, b) => a.destination.localeCompare(b.destination));

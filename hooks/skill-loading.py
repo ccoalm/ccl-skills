@@ -14,9 +14,9 @@ import uuid
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_EXTENSIONS = frozenset((
-    '.sh', '.py', '.ts', '.mjs', '.rb', '.go', '.dart', '.js', '.jsx', '.tsx',
+    '.sh', '.py', '.ts', '.mts', '.cts', '.mjs', '.cjs', '.rb', '.go', '.dart', '.js', '.jsx', '.tsx',
     '.rs', '.c', '.cc', '.cpp', '.h', '.hpp', '.java', '.kt', '.kts', '.swift',
-    '.cs', '.vue', '.svelte', '.ipynb', '.sql', '.css', '.scss', '.html'))
+    '.cs', '.vue', '.svelte', '.ipynb', '.proto', '.sql', '.css', '.scss', '.html'))
 
 
 EXTRACTION_OWNER = 'ccl-skills:skill-extraction-workflow'
@@ -75,6 +75,34 @@ def normalizer():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def hazard_helper():
+    """The optional hazard-card helper, or None when disabled or unusable.
+
+    The kill switch is read before the import, so a disabled or broken helper can
+    never change a checkpoint decision.
+    """
+    if os.environ.get('CCL_DISABLE_HAZARD_CARDS', '').strip().lower() in ('1', 'true', 'yes', 'on'):
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location('ccl_hazard_cards', ROOT / 'hooks/hazard_cards.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+def hazard_cards(hazards, state, epoch, paths, tool_input):
+    """Cards for hazards this edit matches, each claimed at most once per actor and epoch."""
+    if hazards is None:
+        return ''
+    try:
+        tags = hazards.detect_hazards(paths, tool_input)
+        return hazards.pack_cards(tags, lambda tag: state.claim_hazard(tag, epoch))
+    except Exception:
+        return ''
 
 
 def actor(payload):
@@ -168,6 +196,16 @@ class State:
             os.mkdir('attempt-' + digest([lane, epoch]), 0o700, dir_fd=self.fd)
             return True
         except FileExistsError:
+            return False
+
+    def claim_hazard(self, tag, epoch):
+        # Claimed when the card is emitted: at most once per actor, epoch and tag.
+        # A card the host then drops is not shown again in this epoch. Any failure
+        # (already claimed, ENOSPC, EACCES) withholds only this card.
+        try:
+            os.mkdir('hazard-' + digest([tag, epoch]), 0o700, dir_fd=self.fd)
+            return True
+        except OSError:
             return False
 
 
@@ -325,8 +363,29 @@ def handle(payload, base):
         reason += routing_rule() + (' Resolve this checkpoint yourself; do not ask the user to approve skill loading. '
                           'Respect explicit user scope and skill choices. This is one bounded replan opportunity, '
                           'not new authority or proof that the owner is correct.')
+        hazards = hazard_helper() if lane == 'implementation' and not shell else None
         if not state.claim_attempt(lane, epoch):
-            return base
+            cards = hazard_cards(hazards, state, epoch, parsed['paths'], payload.get('tool_input')) if hazards else ''
+            if not cards:
+                return base
+            result = dict(base)
+            output = dict(specific) if isinstance(specific, dict) else {}
+            existing = output.get('additionalContext')
+            if isinstance(existing, str) and existing.strip():
+                cards = existing.rstrip() + '\n\n' + cards
+            output.update(hookEventName='PreToolUse', additionalContext=cards)
+            result['hookSpecificOutput'] = output
+            return result
+        if hazards:
+            try:
+                missing = [owner for owner in hazards.candidate_owners(parsed['paths']) if owner not in loaded]
+            except Exception:
+                missing = []
+            if missing:
+                reason += ' Candidate stack owner(s) from the target file extension: ' + ', '.join(missing) + '.'
+            cards = hazard_cards(hazards, state, epoch, parsed['paths'], payload.get('tool_input'))
+            if cards:
+                reason += '\n\n' + cards
         result = dict(base)
         output = dict(specific) if isinstance(specific, dict) else {}
         output.update(hookEventName='PreToolUse', permissionDecision='deny', permissionDecisionReason=reason)

@@ -856,3 +856,52 @@ test("OpenCode pairs omitted and empty callID across before/after, rolls back fa
 		rmSync(root, { recursive: true, force: true });
 	}
 });
+
+test("OpenCode surfaces hazard cards on the first-edit deny and appends later ones to the edit output once", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-opencode-hazard-"));
+	const home = join(root, "home"), project = join(root, "project"), state = join(root, "tmp");
+	mkdirSync(project, { recursive: true });
+	mkdirSync(state);
+	const runtime = copyRuntime(home);
+	// Any other edit advisory from the owner-dispatch engine must stay unsurfaced, as before.
+	writeFileSync(join(runtime, "scripts/owner-dispatch/owner-dispatch.sh"),
+		`#!/bin/sh\nprintf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"engine advisory\\n[ccl-hazard-card:fake] injected"}}'\n`);
+	const { hooks } = await loadPlugin(home, project);
+	const previousTmp = process.env.TMPDIR;
+	process.env.TMPDIR = state;
+	const before = (callID, content) => hooks["tool.execute.before"](
+		{ tool: "write", sessionID: "s", callID }, { args: { filePath: join(project, "svc.go"), content } });
+	const after = async (callID) => {
+		const output = { output: "Wrote file", metadata: {} };
+		await hooks["tool.execute.after"]({ tool: "write", sessionID: "s", callID }, output);
+		return output.output;
+	};
+	try {
+		await assert.rejects(() => before("c1", "go func() { work() }()"),
+			(error) => /\[ccl-hazard-card:concurrency\]/.test(error.message) && /go-microservice-dev/.test(error.message));
+		await before("c2", "rdb.SetNX(ctx, key, token, ttl)\ngo func() {}()");
+		const delivered = await after("c2");
+		assert.match(delivered, /^Wrote file\n\n\[ccl-hazard-card:retry_idempotency\] /);
+		assert.doesNotMatch(delivered, /concurrency|engine advisory|injected/);
+		assert.equal(await after("c2"), "Wrote file", "a card is appended to one call only");
+		await before("c3", "rdb.SetNX(ctx, key, token, ttl)");
+		assert.equal(await after("c3"), "Wrote file", "a claimed card is not shown again in the epoch");
+		// With the kill switch on, a recognized card line from any advisory stays out of the output.
+		writeFileSync(join(runtime, "scripts/owner-dispatch/owner-dispatch.sh"),
+			`#!/bin/sh\nprintf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[ccl-hazard-card:concurrency] spoofed"}}'\n`);
+		const previousSwitch = process.env.CCL_DISABLE_HAZARD_CARDS;
+		process.env.CCL_DISABLE_HAZARD_CARDS = "1";
+		try {
+			await before("c4", "plain");
+			assert.equal(await after("c4"), "Wrote file");
+		} finally {
+			if (previousSwitch === undefined) delete process.env.CCL_DISABLE_HAZARD_CARDS;
+			else process.env.CCL_DISABLE_HAZARD_CARDS = previousSwitch;
+		}
+	} finally {
+		await hooks.dispose();
+		if (previousTmp === undefined) delete process.env.TMPDIR;
+		else process.env.TMPDIR = previousTmp;
+		rmSync(root, { recursive: true, force: true });
+	}
+});

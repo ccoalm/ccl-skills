@@ -158,6 +158,7 @@ test("OpenCode installs bundled skills and preserves shared files on uninstall",
 	const runtime = join(f.home, ".config/opencode/ccl-skills/runtime");
 	const pluginAssets = join(assets, "marketplace/plugins/ccl-skills");
 	const expectedRuntimeFiles = [
+		"hooks/hazard_cards.py",
 		"hooks/hooks.json",
 		"hooks/host-input.py",
 		"hooks/skill-loading.py",
@@ -182,7 +183,7 @@ test("OpenCode installs bundled skills and preserves shared files on uninstall",
 	assert.match(readFileSync(join(data, "bootstrap.md"), "utf8"), /\[session-policy\.md\]\(session-policy\.md\)/);
 	assert.equal(readFileSync(join(data, "session-policy.md"), "utf8"), readFileSync(join(pluginAssets, "agent-context/session-policy.md"), "utf8"));
 	const manifest = JSON.parse(readFileSync(join(f.home, ".config/opencode/ccl-skills-npm/install-manifest.json"), "utf8"));
-	for (const destination of ["ccl-skills/session-policy.md", "ccl-skills/runtime/hooks/host-input.py", "ccl-skills/runtime/hooks/skill-loading.py", "ccl-skills/runtime/hooks/skill-context-compact.sh", "ccl-skills/runtime/agent-context/session-policy.md"]) {
+	for (const destination of ["ccl-skills/session-policy.md", "ccl-skills/runtime/hooks/hazard_cards.py", "ccl-skills/runtime/hooks/host-input.py", "ccl-skills/runtime/hooks/skill-loading.py", "ccl-skills/runtime/hooks/skill-context-compact.sh", "ccl-skills/runtime/agent-context/session-policy.md"]) {
 		assert.equal(manifest.entries.filter((entry) => entry.destination === destination).length, 1, `Missing owned runtime asset: ${destination}`);
 	}
 	assert.equal(runOpenCode("doctor", {}, context).status, "healthy");
@@ -205,6 +206,7 @@ test("OpenCode installs bundled skills and preserves shared files on uninstall",
 	assert.equal(result.status, "uninstalled-shared-retained", result.message);
 	assert.equal(existsSync(sample), true);
 	assert.equal(existsSync(join(runtime, "hooks/hooks.json")), true);
+	assert.equal(existsSync(join(runtime, "hooks/hazard_cards.py")), true);
 	assert.equal(existsSync(join(runtime, "hooks/host-input.py")), true);
 	assert.equal(existsSync(join(runtime, "hooks/skill-loading.py")), true);
 	assert.equal(existsSync(join(data, "session-policy.md")), true);
@@ -387,6 +389,17 @@ test("OpenCode removes a failed per-file temp and permits an immediate retry", (
 	assert.equal(failed.code, 5);
 	const retry = runOpenCode("install", {}, { home: f.home, assets, env: f.env });
 	assert.equal(retry.status, "installed", retry.message);
+});
+
+test("OpenCode installs an override checkout that predates the optional hazard-card helper", (t) => {
+	const f = fixture(), override = join(f.root, "checkout");
+	t.after(() => rmSync(f.root, { recursive: true, force: true }));
+	cpSync(join(assets, "marketplace/plugins/ccl-skills"), override, { recursive: true });
+	rmSync(join(override, "hooks/hazard_cards.py"));
+	const result = runOpenCode("install", {}, { home: f.home, assets, env: { ...f.env, CCL_SKILLS_REPO: override } });
+	assert.equal(result.status, "installed", result.message);
+	assert.equal(existsSync(join(f.home, ".config/opencode/ccl-skills/runtime/hooks/hazard_cards.py")), false);
+	assert.equal(existsSync(join(f.home, ".config/opencode/ccl-skills/runtime/hooks/skill-loading.py")), true);
 });
 
 test("OpenCode update refuses a retired skill with a symlinked parent before deleting external files", (t) => {

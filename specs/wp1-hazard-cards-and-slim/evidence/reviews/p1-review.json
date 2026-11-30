@@ -1,0 +1,695 @@
+{
+  "schema_version": 3,
+  "mode": "review",
+  "stage": "release",
+  "stage_source": "caller-declared",
+  "review_depth": "release",
+  "status": "findings",
+  "selected_client": "codex",
+  "selected_reviewer": "codex",
+  "selected_attempt_index": 1,
+  "findings": [
+    {
+      "severity": "P1",
+      "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+      "line": 10,
+      "failure_path": "The frozen diff changes neither Go nor Python SKILL.md and includes none of the claimed reference relocations or obligation-preservation rows. Applying it cannot deliver the slimming described in T4 or establish that every obligation has one carrier.",
+      "smallest_fix": "Include both entrypoint edits, the matching changes to existing references, and the per-row governing-chain output in the same frozen candidate."
+    },
+    {
+      "severity": "P1",
+      "file": "hooks/skill-loading.py",
+      "line": 351,
+      "failure_path": "The optional helper loads before the checkpoint attempt is claimed, including with CCL_DISABLE_HAZARD_CARDS=1. A missing helper can send the edit into the documented fail-open path before the original denial is built. A scan or hazard-state error after the attempt is claimed can also leave the epoch spent without returning its denial.",
+      "smallest_fix": "Check the kill-switch before importing the helper. Build the existing checkpoint decision independently and isolate advisory import, scan, and state errors so they preserve that decision. Test a missing helper and a failed hazard claim."
+    },
+    {
+      "severity": "P1",
+      "file": "hooks/hazard_cards.py",
+      "line": 233,
+      "failure_path": "The hook validates the target against a resolved cwd, then re-resolves and opens the root by pathname. Root acquisition follows symlinks. If the directory or an ancestor changes during that interval, the later O_NOFOLLOW checks can succeed beneath a directory outside the original workspace.",
+      "smallest_fix": "Acquire the workspace root once from a trusted directory descriptor and prevent symlink traversal during acquisition. Use that same root for target validation and the descriptor-relative walk, and test root replacement."
+    },
+    {
+      "severity": "P2",
+      "file": "hooks/skill-loading.py",
+      "line": 400,
+      "failure_path": "After the first edit claims the checkpoint attempt, a parallel edit can claim and emit the same tag through the allow path. The deny path ignores the failed tag claim and emits its prepacked card anyway. The mock-only fallback at line 232 also reports a successful claim without reserving a tag.",
+      "smallest_fix": "Use the same claim-and-pack path for deny and allow, and emit only cards whose claims succeeded. Give test doubles the State claim interface and add a parallel first-edit regression."
+    },
+    {
+      "severity": "P2",
+      "file": "hooks/agy-bridge.py",
+      "line": 1435,
+      "failure_path": "After the checkpoint, an earlier target in a multi-target edit can claim a hazard tag and produce a note. If a later target is denied, Antigravity discards the note and retains the claim. OpenCode has the same ordering. Retrying the permitted target in the same epoch then emits no card.",
+      "smallest_fix": "Tie hazard claims to the call and finalize them when the complete edit can publish its advisories. Release them on rejection, and extend the multi-target test to retry the permitted target and assert delivery."
+    },
+    {
+      "severity": "P2",
+      "file": "hooks/hazard_cards.py",
+      "line": 174,
+      "failure_path": "The hook parses an entire string-valued chunk before enforcing its scan budget. Antigravity similarly serializes complete lists or dictionaries before slicing. Both count characters, and the disk loop can issue a full-size read even when only a few bytes remain in its aggregate budget.",
+      "smallest_fix": "Bound structured extraction before parsing or serialization, count UTF-8 bytes including separators, and pass the remaining byte allowance to each disk read. Test oversized structured inputs, multibyte edits, and multiple targets."
+    },
+    {
+      "severity": "P2",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 742,
+      "failure_path": "An ordinary owner-dispatch additionalContext now changes OpenCode edit output with the feature disabled or with no hazard present. Antigravity's changed deny branch also suppresses ordinary advisories that the previous code queued before returning the denial.",
+      "smallest_fix": "Apply the new delivery and deferral rules only to hazard cards. Preserve the previous routing of ordinary advisories and test both hosts with an ordinary advisory and hazard cards disabled."
+    },
+    {
+      "severity": "P2",
+      "file": "hooks/test_agy_bridge.py",
+      "line": 1850,
+      "failure_path": "The shadow is inspected after the bridge truncates it. A regression that writes edit_snippet into the pending shadow record during evaluation can pass the empty-file assertion, so the test does not prove the claimed no-persistence boundary.",
+      "smallest_fix": "Assert the contents at the shadow write or during hook evaluation, before cleanup. Verify the assertion fails if the snippet is added to the pending shadow record."
+    },
+    {
+      "severity": "P2",
+      "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+      "line": 7,
+      "failure_path": "The validation report records 61 and 50 Python tests where the profile records 39 and 69. Its T1 and T2 case identifiers also differ from the staged tests. The M02 row reports unrelated failures without identifying a containment-specific assertion, so its nonzero exit does not establish differential sensitivity.",
+      "smallest_fix": "Attach candidate-bound run output with the actual test selectors and counts. Record precisely which containment predicate M02 changes and show the corresponding negative assertion failing against a passing control."
+    },
+    {
+      "severity": "P2",
+      "file": "specs/wp1-hazard-cards-and-slim/plan.md",
+      "line": 24,
+      "failure_path": "The release checklist names gates but the packet provides no exact-candidate results for make test, the hook field-read suites, or real host smoke. The smoke diff adds a fixture file but no native Claude Code or Codex assertion that the installed host displays both responses. The independent challenge record required for the hooks contract change is also absent.",
+      "smallest_fix": "Supply candidate-bound results for the required contract checks and independent challenge. Include installed Claude Code and Codex observations of the first denial, a post-checkpoint card, and the disabled path."
+    }
+  ],
+  "client_order": [
+    "claude",
+    "codex"
+  ],
+  "skipped_clients": [
+    {
+      "client": "claude",
+      "stage": "attempt",
+      "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+      "reason_code": "quota"
+    }
+  ],
+  "attempts": [
+    {
+      "client": "claude",
+      "mode": "review",
+      "status": "inconclusive",
+      "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+      "reason_code": "quota",
+      "fallback_eligible": true,
+      "next_action": "fallback",
+      "wrapper_exit_code": 2,
+      "packet_sha256": "4a913d54284247d69d6257a4caacce2b0f942c46f016969b80201964de2c81db"
+    },
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "review",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "correctness",
+          "conclusion": "The candidate contains the hook changes but omits both skill entrypoint edits and their reference relocations. The deny and allow paths can also emit the same tag during parallel edits."
+        },
+        {
+          "concern": "safety",
+          "conclusion": "The directory and file checks protect the target walk after the root opens. A race while opening the root can redirect the scan outside the workspace."
+        },
+        {
+          "concern": "failure_paths",
+          "conclusion": "An advisory failure can prevent the existing checkpoint denial. A later target rejection can also discard a card whose tag was already recorded as delivered."
+        },
+        {
+          "concern": "tests_evidence",
+          "conclusion": "The staged tests cover ordinary sequential delivery. The Antigravity privacy check observes the shadow only after cleanup, and the validation report disagrees with the profile on test counts and identifiers."
+        },
+        {
+          "concern": "compatibility",
+          "conclusion": "OpenCode now appends ordinary owner-dispatch advisories to edit results even when hazard cards are disabled. Antigravity now drops ordinary advisories on denied edits."
+        },
+        {
+          "concern": "rollout_rollback",
+          "conclusion": "Both OpenCode installers stage the helper. The kill-switch still depends on importing it, and the packet lacks an installed-host record demonstrating delivery and rollback across all four hosts."
+        },
+        {
+          "concern": "observability_operations",
+          "conclusion": "Card prefixes identify delivered tags. After a later target rejects an edit, the same-session retry can silently omit the discarded card."
+        },
+        {
+          "concern": "claim_strength",
+          "conclusion": "The fixed card text fits the 1,200-byte budget. The packet does not substantiate the claimed obligation counts, exact-candidate test totals, or 32 KiB ingestion bounds."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "The verified descriptor walk starts too late to protect root acquisition. Structured edit fields can also be parsed or serialized in full before clipping."
+        },
+        {
+          "concern": "repository_contract",
+          "conclusion": "The non-wording hook and contract changes owe independent review and adversarial challenge evidence before landing. The packet also omits candidate-bound results for the required full local, hook field-read, and host smoke checks."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 10,
+          "failure_path": "The frozen diff changes neither Go nor Python SKILL.md and includes none of the claimed reference relocations or obligation-preservation rows. Applying it cannot deliver the slimming described in T4 or establish that every obligation has one carrier.",
+          "smallest_fix": "Include both entrypoint edits, the matching changes to existing references, and the per-row governing-chain output in the same frozen candidate."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 351,
+          "failure_path": "The optional helper loads before the checkpoint attempt is claimed, including with CCL_DISABLE_HAZARD_CARDS=1. A missing helper can send the edit into the documented fail-open path before the original denial is built. A scan or hazard-state error after the attempt is claimed can also leave the epoch spent without returning its denial.",
+          "smallest_fix": "Check the kill-switch before importing the helper. Build the existing checkpoint decision independently and isolate advisory import, scan, and state errors so they preserve that decision. Test a missing helper and a failed hazard claim."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/hazard_cards.py",
+          "line": 233,
+          "failure_path": "The hook validates the target against a resolved cwd, then re-resolves and opens the root by pathname. Root acquisition follows symlinks. If the directory or an ancestor changes during that interval, the later O_NOFOLLOW checks can succeed beneath a directory outside the original workspace.",
+          "smallest_fix": "Acquire the workspace root once from a trusted directory descriptor and prevent symlink traversal during acquisition. Use that same root for target validation and the descriptor-relative walk, and test root replacement."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/skill-loading.py",
+          "line": 400,
+          "failure_path": "After the first edit claims the checkpoint attempt, a parallel edit can claim and emit the same tag through the allow path. The deny path ignores the failed tag claim and emits its prepacked card anyway. The mock-only fallback at line 232 also reports a successful claim without reserving a tag.",
+          "smallest_fix": "Use the same claim-and-pack path for deny and allow, and emit only cards whose claims succeeded. Give test doubles the State claim interface and add a parallel first-edit regression."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/agy-bridge.py",
+          "line": 1435,
+          "failure_path": "After the checkpoint, an earlier target in a multi-target edit can claim a hazard tag and produce a note. If a later target is denied, Antigravity discards the note and retains the claim. OpenCode has the same ordering. Retrying the permitted target in the same epoch then emits no card.",
+          "smallest_fix": "Tie hazard claims to the call and finalize them when the complete edit can publish its advisories. Release them on rejection, and extend the multi-target test to retry the permitted target and assert delivery."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/hazard_cards.py",
+          "line": 174,
+          "failure_path": "The hook parses an entire string-valued chunk before enforcing its scan budget. Antigravity similarly serializes complete lists or dictionaries before slicing. Both count characters, and the disk loop can issue a full-size read even when only a few bytes remain in its aggregate budget.",
+          "smallest_fix": "Bound structured extraction before parsing or serialization, count UTF-8 bytes including separators, and pass the remaining byte allowance to each disk read. Test oversized structured inputs, multibyte edits, and multiple targets."
+        },
+        {
+          "severity": "P2",
+          "file": "packages/opencode-plugin/ccl-skills.ts",
+          "line": 742,
+          "failure_path": "An ordinary owner-dispatch additionalContext now changes OpenCode edit output with the feature disabled or with no hazard present. Antigravity's changed deny branch also suppresses ordinary advisories that the previous code queued before returning the denial.",
+          "smallest_fix": "Apply the new delivery and deferral rules only to hazard cards. Preserve the previous routing of ordinary advisories and test both hosts with an ordinary advisory and hazard cards disabled."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/test_agy_bridge.py",
+          "line": 1850,
+          "failure_path": "The shadow is inspected after the bridge truncates it. A regression that writes edit_snippet into the pending shadow record during evaluation can pass the empty-file assertion, so the test does not prove the claimed no-persistence boundary.",
+          "smallest_fix": "Assert the contents at the shadow write or during hook evaluation, before cleanup. Verify the assertion fails if the snippet is added to the pending shadow record."
+        },
+        {
+          "severity": "P2",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 7,
+          "failure_path": "The validation report records 61 and 50 Python tests where the profile records 39 and 69. Its T1 and T2 case identifiers also differ from the staged tests. The M02 row reports unrelated failures without identifying a containment-specific assertion, so its nonzero exit does not establish differential sensitivity.",
+          "smallest_fix": "Attach candidate-bound run output with the actual test selectors and counts. Record precisely which containment predicate M02 changes and show the corresponding negative assertion failing against a passing control."
+        },
+        {
+          "severity": "P2",
+          "file": "specs/wp1-hazard-cards-and-slim/plan.md",
+          "line": 24,
+          "failure_path": "The release checklist names gates but the packet provides no exact-candidate results for make test, the hook field-read suites, or real host smoke. The smoke diff adds a fixture file but no native Claude Code or Codex assertion that the installed host displays both responses. The independent challenge record required for the hooks contract change is also absent.",
+          "smallest_fix": "Supply candidate-bound results for the required contract checks and independent challenge. Include installed Claude Code and Codex observations of the first denial, a post-checkpoint card, and the disabled path."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "4a913d54284247d69d6257a4caacce2b0f942c46f016969b80201964de2c81db"
+    }
+  ],
+  "fallback_attempt_count": 1,
+  "packet_sha256": "4a913d54284247d69d6257a4caacce2b0f942c46f016969b80201964de2c81db",
+  "candidate_sha256": "48ec5740cec3eb5f42a072c6395788e1be82bd68c917a78c6405cb49eae3634d",
+  "review_context_sha256": "a80ea2dd6d3a625c96ee6a2ffb637baf1ce14564e37b00e3cd0ecc1ee94feac7",
+  "review_controller_sha256": "301d515945f39236491d373a292264d55046a463cb6df849dc57bcae28c7b10a",
+  "review_profile_sha256": "49ca6ba1519a6ca4c775ef4540e0a7dd4c60b2b20f3127d7486a36b1dd8b5262",
+  "wording_only_proof_sha256": null,
+  "wording_only_scope": null,
+  "owner_selection_source": "controller-derived+implementer-declared",
+  "owner_selection_evidence": [
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/agy-bridge.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/hazard_cards.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/skill-loading.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/test_agy_bridge.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/test_skill_loading.py"
+    },
+    {
+      "skill": "skill-extraction-workflow",
+      "source": "changed-skill-path",
+      "path": "skills/skill-extraction-workflow/references/source-register.md"
+    },
+    {
+      "skill": "terminal-cli-dev",
+      "source": "file-type:.sh",
+      "path": "scripts/install-opencode.sh"
+    },
+    {
+      "skill": "terminal-cli-dev",
+      "source": "file-type:.sh",
+      "path": "scripts/test_install_opencode_skill_migration.sh"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "hooks/test_agy_bridge.py"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "hooks/test_skill_loading.py"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "packages/ccl-skills-npm/test/basic.test.mjs"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "packages/ccl-skills-npm/test/host-adapters.test.mjs"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "packages/ccl-skills-npm/test/host-smoke.test.mjs"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "packages/ccl-skills-npm/test/opencode-hooks.test.mjs"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "scripts/test_install_opencode_skill_migration.sh"
+    },
+    {
+      "skill": "typescript-dev",
+      "source": "file-type:.ts",
+      "path": "packages/ccl-skills-npm/src/opencode-adapter.ts"
+    },
+    {
+      "skill": "typescript-dev",
+      "source": "file-type:.ts",
+      "path": "packages/opencode-plugin/ccl-skills.ts"
+    },
+    {
+      "skill": "web-react-dev",
+      "source": "file-type:.mjs",
+      "path": "packages/ccl-skills-npm/scripts/check-pack-suite.mjs"
+    },
+    {
+      "skill": "web-react-dev",
+      "source": "file-type:.mjs",
+      "path": "packages/ccl-skills-npm/test/basic.test.mjs"
+    },
+    {
+      "skill": "web-react-dev",
+      "source": "file-type:.mjs",
+      "path": "packages/ccl-skills-npm/test/host-adapters.test.mjs"
+    },
+    {
+      "skill": "web-react-dev",
+      "source": "file-type:.mjs",
+      "path": "packages/ccl-skills-npm/test/host-smoke.test.mjs"
+    },
+    {
+      "skill": "web-react-dev",
+      "source": "file-type:.mjs",
+      "path": "packages/ccl-skills-npm/test/opencode-hooks.test.mjs"
+    }
+  ],
+  "review_plan_source": "implementer-supplied",
+  "repository_contract": {
+    "coverage": "complete",
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "bytes": 8315,
+        "sha256": "4552887dcbf5de518b3ea2bac270bcab5727d092aade822fd527a9a3cc415bdb"
+      },
+      {
+        "path": "hooks/AGENTS.md",
+        "bytes": 3976,
+        "sha256": "c629bbdc30204d0e66f3c10462fd85442949bfd8b0c3efb13a083d077dab2029"
+      },
+      {
+        "path": "packages/AGENTS.md",
+        "bytes": 1339,
+        "sha256": "f133984fd6df6c78b486f931284467d4bf5576ff2a34e2df6be5bdb689f686d8"
+      },
+      {
+        "path": "scripts/AGENTS.md",
+        "bytes": 603,
+        "sha256": "4ea3da90b175880f64d53de0845470c298af44aabd2898da0ba0628c4db7c89b"
+      },
+      {
+        "path": "packages/opencode-plugin/AGENTS.md",
+        "bytes": 726,
+        "sha256": "ca57763f0b45ef17f9966c56efe2b177cee961d7d8f42518379a48e52f2619e0"
+      },
+      {
+        "path": "packages/ccl-skills-npm/scripts/AGENTS.md",
+        "bytes": 1807,
+        "sha256": "4af92603346df1f15a0b6877a82caaa4fe2562004bcf8a7a33e1acd4503e9492"
+      },
+      {
+        "path": "packages/ccl-skills-npm/src/AGENTS.md",
+        "bytes": 1045,
+        "sha256": "d7a1bd1b2a2e7fcf1792521083ee0e1c35318bf460fd579389ac8c75bdfd3f98"
+      },
+      {
+        "path": "packages/ccl-skills-npm/test/AGENTS.md",
+        "bytes": 1052,
+        "sha256": "545aa167365976c23e6e95d77198027fb549e899a6aa78e71156ce746bd35f3b"
+      }
+    ],
+    "omitted": [],
+    "sources_not_read": [
+      "CLAUDE.local.md and untracked files",
+      "@path imports",
+      ".claude/rules",
+      "host-configured fallback filenames"
+    ]
+  },
+  "skill_delivery": "native-installed",
+  "skill_usage_evidence": {
+    "mode": "native-explicit-invocation",
+    "observed": false,
+    "source": "codex-wrapper"
+  },
+  "observed_skill_usage": [],
+  "selected_skills": [
+    "code-review",
+    "python-service-dev",
+    "skill-extraction-workflow",
+    "terminal-cli-dev",
+    "testing-strategy",
+    "typescript-dev",
+    "web-react-dev"
+  ],
+  "selected_skills_sha256": "c417ae87ed68faad4a8a0544aa177b172bc51b8e90f7709e199866f134c73b02",
+  "risk_tags": [
+    "shared-gate"
+  ],
+  "risk_tags_source": "caller-declared",
+  "challenge_budget": 0,
+  "challenge_index": 0,
+  "challenge_focus": null,
+  "prior_challenge_focuses": [],
+  "review_chain_tracked": false,
+  "review_chain_id": null,
+  "review_scope": {
+    "schema_version": 3,
+    "intent_sha256": "5e6d0e7e625c638d4435f55081b924fe999a8f2becf6dd7f45c6c2159b2c3508",
+    "acceptance_sha256": "502bd80b2026f5eb73db052b34fdf2ec83e8b4034d3fdf7069648984a8556d1f",
+    "stage": "release",
+    "review_depth": "release",
+    "risk_tags": [
+      "shared-gate"
+    ],
+    "challenge_budget": 0,
+    "wording_only_proof_sha256": null,
+    "wording_only_scope_sha256": null,
+    "review_lane": "extraction"
+  },
+  "review_scope_sha256": "7e115ae50a707ae1f38c111a44ca145d5bb83eac4788f200321a226f3b79b122",
+  "prior_review_result_sha256": [],
+  "predecessor_challenge_focuses": [],
+  "predecessor_chain_id": null,
+  "predecessor_result_sha256": null,
+  "predecessor_candidate_sha256": null,
+  "challenge_rounds_remaining": 0,
+  "autonomous_review_budget": 1,
+  "autonomous_review_index": 1,
+  "autonomous_reviews_remaining": 0,
+  "autonomous_review_allowed": false,
+  "findings_require_implementer_self_review": true,
+  "human_decision_required": true,
+  "review_state": "post_review_budget",
+  "completion_gated": true,
+  "completion_review_result_sha256": null,
+  "self_review_gate": {
+    "required": true,
+    "required_triggers": [
+      "findings_returned",
+      "post_review_budget_checkpoint"
+    ],
+    "satisfied_triggers": [
+      "before_external_review",
+      "risk_or_scope_escalation"
+    ],
+    "blocks": [
+      "external_review",
+      "completion_claim"
+    ],
+    "allowed_next_actions": [
+      "deep_self_review",
+      "continue_implementation",
+      "continue_independent_work",
+      "resolve_review_findings"
+    ]
+  },
+  "concern_results": [
+    {
+      "concern": "correctness",
+      "conclusion": "The candidate contains the hook changes but omits both skill entrypoint edits and their reference relocations. The deny and allow paths can also emit the same tag during parallel edits."
+    },
+    {
+      "concern": "safety",
+      "conclusion": "The directory and file checks protect the target walk after the root opens. A race while opening the root can redirect the scan outside the workspace."
+    },
+    {
+      "concern": "failure_paths",
+      "conclusion": "An advisory failure can prevent the existing checkpoint denial. A later target rejection can also discard a card whose tag was already recorded as delivered."
+    },
+    {
+      "concern": "tests_evidence",
+      "conclusion": "The staged tests cover ordinary sequential delivery. The Antigravity privacy check observes the shadow only after cleanup, and the validation report disagrees with the profile on test counts and identifiers."
+    },
+    {
+      "concern": "compatibility",
+      "conclusion": "OpenCode now appends ordinary owner-dispatch advisories to edit results even when hazard cards are disabled. Antigravity now drops ordinary advisories on denied edits."
+    },
+    {
+      "concern": "rollout_rollback",
+      "conclusion": "Both OpenCode installers stage the helper. The kill-switch still depends on importing it, and the packet lacks an installed-host record demonstrating delivery and rollback across all four hosts."
+    },
+    {
+      "concern": "observability_operations",
+      "conclusion": "Card prefixes identify delivered tags. After a later target rejects an edit, the same-session retry can silently omit the discarded card."
+    },
+    {
+      "concern": "claim_strength",
+      "conclusion": "The fixed card text fits the 1,200-byte budget. The packet does not substantiate the claimed obligation counts, exact-candidate test totals, or 32 KiB ingestion bounds."
+    },
+    {
+      "concern": "high_risk_boundary",
+      "conclusion": "The verified descriptor walk starts too late to protect root acquisition. Structured edit fields can also be parsed or serialized in full before clipping."
+    },
+    {
+      "concern": "repository_contract",
+      "conclusion": "The non-wording hook and contract changes owe independent review and adversarial challenge evidence before landing. The packet also omits candidate-bound results for the required full local, hook field-read, and host smoke checks."
+    }
+  ],
+  "reviewed_concerns": [
+    "correctness",
+    "safety",
+    "failure_paths",
+    "tests_evidence",
+    "compatibility",
+    "rollout_rollback",
+    "observability_operations",
+    "claim_strength",
+    "high_risk_boundary",
+    "repository_contract"
+  ],
+  "reviewed_skills": [
+    "python-service-dev",
+    "skill-extraction-workflow",
+    "terminal-cli-dev",
+    "testing-strategy",
+    "typescript-dev",
+    "web-react-dev"
+  ],
+  "egress": {
+    "allowed": true,
+    "approval_flag": false,
+    "secret_scan": [],
+    "selection_source": "environment"
+  },
+  "primary": {
+    "client": "claude",
+    "mode": "review",
+    "status": "inconclusive",
+    "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+    "reason_code": "quota",
+    "fallback_eligible": true,
+    "next_action": "fallback",
+    "wrapper_exit_code": 2,
+    "packet_sha256": "4a913d54284247d69d6257a4caacce2b0f942c46f016969b80201964de2c81db"
+  },
+  "fallbacks": [
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "review",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "correctness",
+          "conclusion": "The candidate contains the hook changes but omits both skill entrypoint edits and their reference relocations. The deny and allow paths can also emit the same tag during parallel edits."
+        },
+        {
+          "concern": "safety",
+          "conclusion": "The directory and file checks protect the target walk after the root opens. A race while opening the root can redirect the scan outside the workspace."
+        },
+        {
+          "concern": "failure_paths",
+          "conclusion": "An advisory failure can prevent the existing checkpoint denial. A later target rejection can also discard a card whose tag was already recorded as delivered."
+        },
+        {
+          "concern": "tests_evidence",
+          "conclusion": "The staged tests cover ordinary sequential delivery. The Antigravity privacy check observes the shadow only after cleanup, and the validation report disagrees with the profile on test counts and identifiers."
+        },
+        {
+          "concern": "compatibility",
+          "conclusion": "OpenCode now appends ordinary owner-dispatch advisories to edit results even when hazard cards are disabled. Antigravity now drops ordinary advisories on denied edits."
+        },
+        {
+          "concern": "rollout_rollback",
+          "conclusion": "Both OpenCode installers stage the helper. The kill-switch still depends on importing it, and the packet lacks an installed-host record demonstrating delivery and rollback across all four hosts."
+        },
+        {
+          "concern": "observability_operations",
+          "conclusion": "Card prefixes identify delivered tags. After a later target rejects an edit, the same-session retry can silently omit the discarded card."
+        },
+        {
+          "concern": "claim_strength",
+          "conclusion": "The fixed card text fits the 1,200-byte budget. The packet does not substantiate the claimed obligation counts, exact-candidate test totals, or 32 KiB ingestion bounds."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "The verified descriptor walk starts too late to protect root acquisition. Structured edit fields can also be parsed or serialized in full before clipping."
+        },
+        {
+          "concern": "repository_contract",
+          "conclusion": "The non-wording hook and contract changes owe independent review and adversarial challenge evidence before landing. The packet also omits candidate-bound results for the required full local, hook field-read, and host smoke checks."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 10,
+          "failure_path": "The frozen diff changes neither Go nor Python SKILL.md and includes none of the claimed reference relocations or obligation-preservation rows. Applying it cannot deliver the slimming described in T4 or establish that every obligation has one carrier.",
+          "smallest_fix": "Include both entrypoint edits, the matching changes to existing references, and the per-row governing-chain output in the same frozen candidate."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 351,
+          "failure_path": "The optional helper loads before the checkpoint attempt is claimed, including with CCL_DISABLE_HAZARD_CARDS=1. A missing helper can send the edit into the documented fail-open path before the original denial is built. A scan or hazard-state error after the attempt is claimed can also leave the epoch spent without returning its denial.",
+          "smallest_fix": "Check the kill-switch before importing the helper. Build the existing checkpoint decision independently and isolate advisory import, scan, and state errors so they preserve that decision. Test a missing helper and a failed hazard claim."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/hazard_cards.py",
+          "line": 233,
+          "failure_path": "The hook validates the target against a resolved cwd, then re-resolves and opens the root by pathname. Root acquisition follows symlinks. If the directory or an ancestor changes during that interval, the later O_NOFOLLOW checks can succeed beneath a directory outside the original workspace.",
+          "smallest_fix": "Acquire the workspace root once from a trusted directory descriptor and prevent symlink traversal during acquisition. Use that same root for target validation and the descriptor-relative walk, and test root replacement."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/skill-loading.py",
+          "line": 400,
+          "failure_path": "After the first edit claims the checkpoint attempt, a parallel edit can claim and emit the same tag through the allow path. The deny path ignores the failed tag claim and emits its prepacked card anyway. The mock-only fallback at line 232 also reports a successful claim without reserving a tag.",
+          "smallest_fix": "Use the same claim-and-pack path for deny and allow, and emit only cards whose claims succeeded. Give test doubles the State claim interface and add a parallel first-edit regression."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/agy-bridge.py",
+          "line": 1435,
+          "failure_path": "After the checkpoint, an earlier target in a multi-target edit can claim a hazard tag and produce a note. If a later target is denied, Antigravity discards the note and retains the claim. OpenCode has the same ordering. Retrying the permitted target in the same epoch then emits no card.",
+          "smallest_fix": "Tie hazard claims to the call and finalize them when the complete edit can publish its advisories. Release them on rejection, and extend the multi-target test to retry the permitted target and assert delivery."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/hazard_cards.py",
+          "line": 174,
+          "failure_path": "The hook parses an entire string-valued chunk before enforcing its scan budget. Antigravity similarly serializes complete lists or dictionaries before slicing. Both count characters, and the disk loop can issue a full-size read even when only a few bytes remain in its aggregate budget.",
+          "smallest_fix": "Bound structured extraction before parsing or serialization, count UTF-8 bytes including separators, and pass the remaining byte allowance to each disk read. Test oversized structured inputs, multibyte edits, and multiple targets."
+        },
+        {
+          "severity": "P2",
+          "file": "packages/opencode-plugin/ccl-skills.ts",
+          "line": 742,
+          "failure_path": "An ordinary owner-dispatch additionalContext now changes OpenCode edit output with the feature disabled or with no hazard present. Antigravity's changed deny branch also suppresses ordinary advisories that the previous code queued before returning the denial.",
+          "smallest_fix": "Apply the new delivery and deferral rules only to hazard cards. Preserve the previous routing of ordinary advisories and test both hosts with an ordinary advisory and hazard cards disabled."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/test_agy_bridge.py",
+          "line": 1850,
+          "failure_path": "The shadow is inspected after the bridge truncates it. A regression that writes edit_snippet into the pending shadow record during evaluation can pass the empty-file assertion, so the test does not prove the claimed no-persistence boundary.",
+          "smallest_fix": "Assert the contents at the shadow write or during hook evaluation, before cleanup. Verify the assertion fails if the snippet is added to the pending shadow record."
+        },
+        {
+          "severity": "P2",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 7,
+          "failure_path": "The validation report records 61 and 50 Python tests where the profile records 39 and 69. Its T1 and T2 case identifiers also differ from the staged tests. The M02 row reports unrelated failures without identifying a containment-specific assertion, so its nonzero exit does not establish differential sensitivity.",
+          "smallest_fix": "Attach candidate-bound run output with the actual test selectors and counts. Record precisely which containment predicate M02 changes and show the corresponding negative assertion failing against a passing control."
+        },
+        {
+          "severity": "P2",
+          "file": "specs/wp1-hazard-cards-and-slim/plan.md",
+          "line": 24,
+          "failure_path": "The release checklist names gates but the packet provides no exact-candidate results for make test, the hook field-read suites, or real host smoke. The smoke diff adds a fixture file but no native Claude Code or Codex assertion that the installed host displays both responses. The independent challenge record required for the hooks contract change is also absent.",
+          "smallest_fix": "Supply candidate-bound results for the required contract checks and independent challenge. Include installed Claude Code and Codex observations of the first denial, a post-checkpoint card, and the disabled path."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "4a913d54284247d69d6257a4caacce2b0f942c46f016969b80201964de2c81db"
+    }
+  ],
+  "native_skill_binding": "established",
+  "next_action": "triage_findings_and_continue_independent_work"
+}

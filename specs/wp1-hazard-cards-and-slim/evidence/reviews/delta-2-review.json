@@ -1,0 +1,573 @@
+{
+  "schema_version": 3,
+  "mode": "review",
+  "stage": "release",
+  "stage_source": "caller-declared",
+  "review_depth": "release",
+  "status": "findings",
+  "selected_client": "codex",
+  "selected_reviewer": "codex",
+  "selected_attempt_index": 1,
+  "findings": [
+    {
+      "severity": "P1",
+      "file": "hooks/skill-loading.py",
+      "line": 308,
+      "failure_path": "The batch persists each hazard claim while scanning. If a later target stalls beyond the deadline, both callers discard the subprocess result and deliver no cards. The next edit sees the earlier tags as already claimed even though neither host received them. The previous per-target loop retained results from subprocesses that had already completed.",
+      "smallest_fix": "Complete the bounded scan before persisting claims, reserve time for the final commit and response, and make the committed response recoverable if the host times out. Test a batch where one target yields a card and a later target stalls."
+    },
+    {
+      "severity": "P1",
+      "file": "hooks/skill-loading.py",
+      "line": 266,
+      "failure_path": "The helper silently ignores all targets after the first 64, so a qualifying source file late in an otherwise approved patch can lose its advisory. Antigravity also copies the same edit snippet into every target payload, so a batch can exceed the 2 MiB stdin limit and lose every card before scanning starts.",
+      "smallest_fix": "Send the common edit input once with the approved target list. Scan that list under the existing aggregate deadline and byte budgets, and test a hazard beyond the current target and serialization limits."
+    },
+    {
+      "severity": "P1",
+      "file": "hooks/owner-dispatch-guard.sh",
+      "line": 12,
+      "failure_path": "A normal native hook that inherits CCL_DEFER_HAZARD_COMMIT=1 converts it to the deferral flag before clearing the environment. First-edit denial still fires, but later edits defer their cards with no native adapter to commit them. The poisoned-environment test stops at the first denial and misses the suppression.",
+      "smallest_fix": "Accept deferral as an explicit argument supplied by the two multi-target adapters and clear both environment variables on normal entry. Test that a native post-checkpoint edit still delivers a card with both variables inherited."
+    },
+    {
+      "severity": "P1",
+      "file": "hooks/hazard_cards.py",
+      "line": 430,
+      "failure_path": "The packet shows the lexical replacement check and scan accounting, but omits the canonical pre-open checks, descriptor walk, and _read_from_pinned_root implementation. The required containment review cannot verify that intermediate components and leaves are checked before reads or that every read is charged against the raw budget.",
+      "smallest_fix": "Attach the omitted canonical walk and leaf-reader code as frozen review context, along with the assertions that exercise those checks."
+    },
+    {
+      "severity": "P1",
+      "file": "specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md",
+      "line": 5,
+      "failure_path": "The ledger adds output hashes and repairs three table cells, but the frozen packet still omits the machine-readable comparison and the destination reference bodies. A missing or duplicated obligation, or a broken relocated link, could leave the supplied excerpts and reported totals looking complete.",
+      "smallest_fix": "Attach the comparison output bound to the baseline and candidate, with the source and surviving reference text and the resolved-link inventory needed to check the stated totals."
+    },
+    {
+      "severity": "P1",
+      "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+      "line": 26,
+      "failure_path": "M08b and M13 name different tests from the scenarios visible in the frozen candidate, and the plan specifies M01–M15 while the validation table ends at M14 plus M08b. The packet reports green release lanes without exact-candidate execution records and omits the review and challenge receipts, including the prior P2 items that the profile requires this pass to reassess.",
+      "smallest_fix": "Attach exact-candidate run records and the omitted receipts. Reconcile the mutation IDs and failing assertions against the actual test output, and retain the explicit public-fallback R0 status."
+    }
+  ],
+  "client_order": [
+    "claude",
+    "codex"
+  ],
+  "skipped_clients": [
+    {
+      "client": "claude",
+      "stage": "attempt",
+      "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+      "reason_code": "quota"
+    }
+  ],
+  "attempts": [
+    {
+      "client": "claude",
+      "mode": "review",
+      "status": "inconclusive",
+      "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+      "reason_code": "quota",
+      "fallback_eligible": true,
+      "next_action": "fallback",
+      "wrapper_exit_code": 2,
+      "packet_sha256": "28efe9d522eec1c6fc19d23bf9aa5e8491d7dc47475cb728a0afa6846f891bf6"
+    },
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "review",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "correctness",
+          "conclusion": "The normal Python handler no longer reads the legacy claim mode, and the Go and Python load triggers cover the requested cases. The batch helper silently drops eligible targets or entire batches at its input limits."
+        },
+        {
+          "concern": "safety",
+          "conclusion": "The lexical checks reject the same-inode rename-and-symlink replacement shown in the regression test. The packet omits the canonical descriptor walk and leaf reader needed to verify end-to-end filesystem containment."
+        },
+        {
+          "concern": "failure_paths",
+          "conclusion": "Both hosts let an approved edit proceed when the batch helper times out. The helper can persist earlier hazard claims before timing out, so a retry can suppress cards the host never received."
+        },
+        {
+          "concern": "tests_evidence",
+          "conclusion": "The small-batch and inherited-environment tests exercise the intended entry points. They miss the batch overflow and partial-claim timeout paths, and two reported mutation failures cannot be reconciled with the supplied test changes."
+        },
+        {
+          "concern": "compatibility",
+          "conclusion": "OpenCode and Antigravity scrub inherited deferral values before adding a per-call override. The native shell entry point still interprets the inherited replacement variable, which can silently suppress post-checkpoint advice."
+        },
+        {
+          "concern": "rollout_rollback",
+          "conclusion": "The installer tests extend copy-failure and backup coverage to the Python helpers. Rollout needs matching adapter and hook versions for deferral to work, and the recorded public-fallback R0 result supports interim status."
+        },
+        {
+          "concern": "observability_operations",
+          "conclusion": "The callers have an explicit timeout, and the benchmark measures in-process scan and pack latency. An oversized, timed-out, or empty batch produces the same advisory outcome, leaving dropped cards undiagnosable from the host result."
+        },
+        {
+          "concern": "claim_strength",
+          "conclusion": "The visible changes establish the new load-trigger wording and repair the malformed ledger cells. The packet lacks the comparison output and reference bodies needed to substantiate the exact byte counts, resolved links, and one-carrier totals."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "The shown scanner assembly accounts for decoded UTF-8 and the edit-to-disk separator. The remaining boundary gaps are the omitted contained-read implementation and the host timeout after persistent hazard claims have been made."
+        },
+        {
+          "concern": "repository_contract",
+          "conclusion": "The hook contract records the changed entry points. The supplied release record leaves the required independent review and challenge unverified for the final delta, and the prior receipts needed for the requested P2 reassessment are absent."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 308,
+          "failure_path": "The batch persists each hazard claim while scanning. If a later target stalls beyond the deadline, both callers discard the subprocess result and deliver no cards. The next edit sees the earlier tags as already claimed even though neither host received them. The previous per-target loop retained results from subprocesses that had already completed.",
+          "smallest_fix": "Complete the bounded scan before persisting claims, reserve time for the final commit and response, and make the committed response recoverable if the host times out. Test a batch where one target yields a card and a later target stalls."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 266,
+          "failure_path": "The helper silently ignores all targets after the first 64, so a qualifying source file late in an otherwise approved patch can lose its advisory. Antigravity also copies the same edit snippet into every target payload, so a batch can exceed the 2 MiB stdin limit and lose every card before scanning starts.",
+          "smallest_fix": "Send the common edit input once with the approved target list. Scan that list under the existing aggregate deadline and byte budgets, and test a hazard beyond the current target and serialization limits."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/owner-dispatch-guard.sh",
+          "line": 12,
+          "failure_path": "A normal native hook that inherits CCL_DEFER_HAZARD_COMMIT=1 converts it to the deferral flag before clearing the environment. First-edit denial still fires, but later edits defer their cards with no native adapter to commit them. The poisoned-environment test stops at the first denial and misses the suppression.",
+          "smallest_fix": "Accept deferral as an explicit argument supplied by the two multi-target adapters and clear both environment variables on normal entry. Test that a native post-checkpoint edit still delivers a card with both variables inherited."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/hazard_cards.py",
+          "line": 430,
+          "failure_path": "The packet shows the lexical replacement check and scan accounting, but omits the canonical pre-open checks, descriptor walk, and _read_from_pinned_root implementation. The required containment review cannot verify that intermediate components and leaves are checked before reads or that every read is charged against the raw budget.",
+          "smallest_fix": "Attach the omitted canonical walk and leaf-reader code as frozen review context, along with the assertions that exercise those checks."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md",
+          "line": 5,
+          "failure_path": "The ledger adds output hashes and repairs three table cells, but the frozen packet still omits the machine-readable comparison and the destination reference bodies. A missing or duplicated obligation, or a broken relocated link, could leave the supplied excerpts and reported totals looking complete.",
+          "smallest_fix": "Attach the comparison output bound to the baseline and candidate, with the source and surviving reference text and the resolved-link inventory needed to check the stated totals."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 26,
+          "failure_path": "M08b and M13 name different tests from the scenarios visible in the frozen candidate, and the plan specifies M01–M15 while the validation table ends at M14 plus M08b. The packet reports green release lanes without exact-candidate execution records and omits the review and challenge receipts, including the prior P2 items that the profile requires this pass to reassess.",
+          "smallest_fix": "Attach exact-candidate run records and the omitted receipts. Reconcile the mutation IDs and failing assertions against the actual test output, and retain the explicit public-fallback R0 status."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "28efe9d522eec1c6fc19d23bf9aa5e8491d7dc47475cb728a0afa6846f891bf6"
+    }
+  ],
+  "fallback_attempt_count": 1,
+  "packet_sha256": "28efe9d522eec1c6fc19d23bf9aa5e8491d7dc47475cb728a0afa6846f891bf6",
+  "candidate_sha256": "01f48e6523af88cb948dd5760486dbd5b68f1b77a641094a998aac45bc94efe4",
+  "review_context_sha256": "ead80f03f6333eafa70fecf4bbce1cf1327a9d2a9b5e4caaa8edca4693e3a060",
+  "review_controller_sha256": "301d515945f39236491d373a292264d55046a463cb6df849dc57bcae28c7b10a",
+  "review_profile_sha256": "5eae8e14cb6c00afe3e69c3c3756ee0922b87ccb68e300d21812bae2d48404eb",
+  "wording_only_proof_sha256": null,
+  "wording_only_scope": null,
+  "owner_selection_source": "controller-derived+implementer-declared",
+  "owner_selection_evidence": [
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/SKILL.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/SKILL.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/agy-bridge.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/hazard_cards.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/skill-loading.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/test_agy_bridge.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/test_skill_loading.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "scripts/test_install_status.py"
+    },
+    {
+      "skill": "skill-extraction-workflow",
+      "source": "changed-skill-path",
+      "path": "skills/skill-extraction-workflow/references/source-register.md"
+    },
+    {
+      "skill": "terminal-cli-dev",
+      "source": "file-type:.sh",
+      "path": "hooks/owner-dispatch-guard.sh"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "hooks/test_agy_bridge.py"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "hooks/test_skill_loading.py"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "packages/ccl-skills-npm/test/opencode-hooks.test.mjs"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "scripts/test_install_status.py"
+    },
+    {
+      "skill": "typescript-dev",
+      "source": "file-type:.ts",
+      "path": "packages/opencode-plugin/ccl-skills.ts"
+    },
+    {
+      "skill": "web-react-dev",
+      "source": "file-type:.mjs",
+      "path": "packages/ccl-skills-npm/test/opencode-hooks.test.mjs"
+    }
+  ],
+  "review_plan_source": "implementer-supplied",
+  "repository_contract": {
+    "coverage": "complete",
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "bytes": 8315,
+        "sha256": "4552887dcbf5de518b3ea2bac270bcab5727d092aade822fd527a9a3cc415bdb"
+      },
+      {
+        "path": "hooks/AGENTS.md",
+        "bytes": 4240,
+        "sha256": "6d8d9ce45d2f49bd6d0b380320b2aef73f3d6ac4d3bee73296b5e653f8dfa980"
+      },
+      {
+        "path": "packages/AGENTS.md",
+        "bytes": 1339,
+        "sha256": "f133984fd6df6c78b486f931284467d4bf5576ff2a34e2df6be5bdb689f686d8"
+      },
+      {
+        "path": "scripts/AGENTS.md",
+        "bytes": 603,
+        "sha256": "4ea3da90b175880f64d53de0845470c298af44aabd2898da0ba0628c4db7c89b"
+      },
+      {
+        "path": "packages/opencode-plugin/AGENTS.md",
+        "bytes": 726,
+        "sha256": "ca57763f0b45ef17f9966c56efe2b177cee961d7d8f42518379a48e52f2619e0"
+      },
+      {
+        "path": "packages/ccl-skills-npm/test/AGENTS.md",
+        "bytes": 1052,
+        "sha256": "545aa167365976c23e6e95d77198027fb549e899a6aa78e71156ce746bd35f3b"
+      }
+    ],
+    "omitted": [],
+    "sources_not_read": [
+      "CLAUDE.local.md and untracked files",
+      "@path imports",
+      ".claude/rules",
+      "host-configured fallback filenames"
+    ]
+  },
+  "skill_delivery": "native-installed",
+  "skill_usage_evidence": {
+    "mode": "native-explicit-invocation",
+    "observed": false,
+    "source": "codex-wrapper"
+  },
+  "observed_skill_usage": [],
+  "selected_skills": [
+    "code-review",
+    "go-microservice-dev",
+    "python-service-dev",
+    "skill-extraction-workflow",
+    "terminal-cli-dev",
+    "testing-strategy",
+    "typescript-dev",
+    "web-react-dev"
+  ],
+  "selected_skills_sha256": "5d1515a7594b014a48c837cf8bb4f7c54a9381dbb9b6207cc6387a83010d16ce",
+  "risk_tags": [
+    "shared-gate"
+  ],
+  "risk_tags_source": "caller-declared",
+  "challenge_budget": 0,
+  "challenge_index": 0,
+  "challenge_focus": null,
+  "prior_challenge_focuses": [],
+  "review_chain_tracked": false,
+  "review_chain_id": null,
+  "review_scope": {
+    "schema_version": 3,
+    "intent_sha256": "a8308954b5cd098da5e74f8e4005927f077cbfcab8199746c039e63047436788",
+    "acceptance_sha256": "fa1cd4feff85edb60398c7250b49eb7a91b7853793a5b913b0459f2e12b2750d",
+    "stage": "release",
+    "review_depth": "release",
+    "risk_tags": [
+      "shared-gate"
+    ],
+    "challenge_budget": 0,
+    "wording_only_proof_sha256": null,
+    "wording_only_scope_sha256": null,
+    "review_lane": "extraction"
+  },
+  "review_scope_sha256": "1cca7273cfb30192c8a2d6ebe3802731e534c5210210e7a6c87ccc3df9686ac1",
+  "prior_review_result_sha256": [],
+  "predecessor_challenge_focuses": [],
+  "predecessor_chain_id": null,
+  "predecessor_result_sha256": null,
+  "predecessor_candidate_sha256": null,
+  "challenge_rounds_remaining": 0,
+  "autonomous_review_budget": 1,
+  "autonomous_review_index": 1,
+  "autonomous_reviews_remaining": 0,
+  "autonomous_review_allowed": false,
+  "findings_require_implementer_self_review": true,
+  "human_decision_required": true,
+  "review_state": "post_review_budget",
+  "completion_gated": true,
+  "completion_review_result_sha256": null,
+  "self_review_gate": {
+    "required": true,
+    "required_triggers": [
+      "findings_returned",
+      "post_review_budget_checkpoint"
+    ],
+    "satisfied_triggers": [
+      "before_external_review",
+      "risk_or_scope_escalation"
+    ],
+    "blocks": [
+      "external_review",
+      "completion_claim"
+    ],
+    "allowed_next_actions": [
+      "deep_self_review",
+      "continue_implementation",
+      "continue_independent_work",
+      "resolve_review_findings"
+    ]
+  },
+  "concern_results": [
+    {
+      "concern": "correctness",
+      "conclusion": "The normal Python handler no longer reads the legacy claim mode, and the Go and Python load triggers cover the requested cases. The batch helper silently drops eligible targets or entire batches at its input limits."
+    },
+    {
+      "concern": "safety",
+      "conclusion": "The lexical checks reject the same-inode rename-and-symlink replacement shown in the regression test. The packet omits the canonical descriptor walk and leaf reader needed to verify end-to-end filesystem containment."
+    },
+    {
+      "concern": "failure_paths",
+      "conclusion": "Both hosts let an approved edit proceed when the batch helper times out. The helper can persist earlier hazard claims before timing out, so a retry can suppress cards the host never received."
+    },
+    {
+      "concern": "tests_evidence",
+      "conclusion": "The small-batch and inherited-environment tests exercise the intended entry points. They miss the batch overflow and partial-claim timeout paths, and two reported mutation failures cannot be reconciled with the supplied test changes."
+    },
+    {
+      "concern": "compatibility",
+      "conclusion": "OpenCode and Antigravity scrub inherited deferral values before adding a per-call override. The native shell entry point still interprets the inherited replacement variable, which can silently suppress post-checkpoint advice."
+    },
+    {
+      "concern": "rollout_rollback",
+      "conclusion": "The installer tests extend copy-failure and backup coverage to the Python helpers. Rollout needs matching adapter and hook versions for deferral to work, and the recorded public-fallback R0 result supports interim status."
+    },
+    {
+      "concern": "observability_operations",
+      "conclusion": "The callers have an explicit timeout, and the benchmark measures in-process scan and pack latency. An oversized, timed-out, or empty batch produces the same advisory outcome, leaving dropped cards undiagnosable from the host result."
+    },
+    {
+      "concern": "claim_strength",
+      "conclusion": "The visible changes establish the new load-trigger wording and repair the malformed ledger cells. The packet lacks the comparison output and reference bodies needed to substantiate the exact byte counts, resolved links, and one-carrier totals."
+    },
+    {
+      "concern": "high_risk_boundary",
+      "conclusion": "The shown scanner assembly accounts for decoded UTF-8 and the edit-to-disk separator. The remaining boundary gaps are the omitted contained-read implementation and the host timeout after persistent hazard claims have been made."
+    },
+    {
+      "concern": "repository_contract",
+      "conclusion": "The hook contract records the changed entry points. The supplied release record leaves the required independent review and challenge unverified for the final delta, and the prior receipts needed for the requested P2 reassessment are absent."
+    }
+  ],
+  "reviewed_concerns": [
+    "correctness",
+    "safety",
+    "failure_paths",
+    "tests_evidence",
+    "compatibility",
+    "rollout_rollback",
+    "observability_operations",
+    "claim_strength",
+    "high_risk_boundary",
+    "repository_contract"
+  ],
+  "reviewed_skills": [
+    "go-microservice-dev",
+    "python-service-dev",
+    "skill-extraction-workflow",
+    "terminal-cli-dev",
+    "testing-strategy",
+    "typescript-dev",
+    "web-react-dev"
+  ],
+  "egress": {
+    "allowed": true,
+    "approval_flag": false,
+    "secret_scan": [],
+    "selection_source": "environment"
+  },
+  "primary": {
+    "client": "claude",
+    "mode": "review",
+    "status": "inconclusive",
+    "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+    "reason_code": "quota",
+    "fallback_eligible": true,
+    "next_action": "fallback",
+    "wrapper_exit_code": 2,
+    "packet_sha256": "28efe9d522eec1c6fc19d23bf9aa5e8491d7dc47475cb728a0afa6846f891bf6"
+  },
+  "fallbacks": [
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "review",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "correctness",
+          "conclusion": "The normal Python handler no longer reads the legacy claim mode, and the Go and Python load triggers cover the requested cases. The batch helper silently drops eligible targets or entire batches at its input limits."
+        },
+        {
+          "concern": "safety",
+          "conclusion": "The lexical checks reject the same-inode rename-and-symlink replacement shown in the regression test. The packet omits the canonical descriptor walk and leaf reader needed to verify end-to-end filesystem containment."
+        },
+        {
+          "concern": "failure_paths",
+          "conclusion": "Both hosts let an approved edit proceed when the batch helper times out. The helper can persist earlier hazard claims before timing out, so a retry can suppress cards the host never received."
+        },
+        {
+          "concern": "tests_evidence",
+          "conclusion": "The small-batch and inherited-environment tests exercise the intended entry points. They miss the batch overflow and partial-claim timeout paths, and two reported mutation failures cannot be reconciled with the supplied test changes."
+        },
+        {
+          "concern": "compatibility",
+          "conclusion": "OpenCode and Antigravity scrub inherited deferral values before adding a per-call override. The native shell entry point still interprets the inherited replacement variable, which can silently suppress post-checkpoint advice."
+        },
+        {
+          "concern": "rollout_rollback",
+          "conclusion": "The installer tests extend copy-failure and backup coverage to the Python helpers. Rollout needs matching adapter and hook versions for deferral to work, and the recorded public-fallback R0 result supports interim status."
+        },
+        {
+          "concern": "observability_operations",
+          "conclusion": "The callers have an explicit timeout, and the benchmark measures in-process scan and pack latency. An oversized, timed-out, or empty batch produces the same advisory outcome, leaving dropped cards undiagnosable from the host result."
+        },
+        {
+          "concern": "claim_strength",
+          "conclusion": "The visible changes establish the new load-trigger wording and repair the malformed ledger cells. The packet lacks the comparison output and reference bodies needed to substantiate the exact byte counts, resolved links, and one-carrier totals."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "The shown scanner assembly accounts for decoded UTF-8 and the edit-to-disk separator. The remaining boundary gaps are the omitted contained-read implementation and the host timeout after persistent hazard claims have been made."
+        },
+        {
+          "concern": "repository_contract",
+          "conclusion": "The hook contract records the changed entry points. The supplied release record leaves the required independent review and challenge unverified for the final delta, and the prior receipts needed for the requested P2 reassessment are absent."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 308,
+          "failure_path": "The batch persists each hazard claim while scanning. If a later target stalls beyond the deadline, both callers discard the subprocess result and deliver no cards. The next edit sees the earlier tags as already claimed even though neither host received them. The previous per-target loop retained results from subprocesses that had already completed.",
+          "smallest_fix": "Complete the bounded scan before persisting claims, reserve time for the final commit and response, and make the committed response recoverable if the host times out. Test a batch where one target yields a card and a later target stalls."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 266,
+          "failure_path": "The helper silently ignores all targets after the first 64, so a qualifying source file late in an otherwise approved patch can lose its advisory. Antigravity also copies the same edit snippet into every target payload, so a batch can exceed the 2 MiB stdin limit and lose every card before scanning starts.",
+          "smallest_fix": "Send the common edit input once with the approved target list. Scan that list under the existing aggregate deadline and byte budgets, and test a hazard beyond the current target and serialization limits."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/owner-dispatch-guard.sh",
+          "line": 12,
+          "failure_path": "A normal native hook that inherits CCL_DEFER_HAZARD_COMMIT=1 converts it to the deferral flag before clearing the environment. First-edit denial still fires, but later edits defer their cards with no native adapter to commit them. The poisoned-environment test stops at the first denial and misses the suppression.",
+          "smallest_fix": "Accept deferral as an explicit argument supplied by the two multi-target adapters and clear both environment variables on normal entry. Test that a native post-checkpoint edit still delivers a card with both variables inherited."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/hazard_cards.py",
+          "line": 430,
+          "failure_path": "The packet shows the lexical replacement check and scan accounting, but omits the canonical pre-open checks, descriptor walk, and _read_from_pinned_root implementation. The required containment review cannot verify that intermediate components and leaves are checked before reads or that every read is charged against the raw budget.",
+          "smallest_fix": "Attach the omitted canonical walk and leaf-reader code as frozen review context, along with the assertions that exercise those checks."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md",
+          "line": 5,
+          "failure_path": "The ledger adds output hashes and repairs three table cells, but the frozen packet still omits the machine-readable comparison and the destination reference bodies. A missing or duplicated obligation, or a broken relocated link, could leave the supplied excerpts and reported totals looking complete.",
+          "smallest_fix": "Attach the comparison output bound to the baseline and candidate, with the source and surviving reference text and the resolved-link inventory needed to check the stated totals."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 26,
+          "failure_path": "M08b and M13 name different tests from the scenarios visible in the frozen candidate, and the plan specifies M01–M15 while the validation table ends at M14 plus M08b. The packet reports green release lanes without exact-candidate execution records and omits the review and challenge receipts, including the prior P2 items that the profile requires this pass to reassess.",
+          "smallest_fix": "Attach exact-candidate run records and the omitted receipts. Reconcile the mutation IDs and failing assertions against the actual test output, and retain the explicit public-fallback R0 status."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "28efe9d522eec1c6fc19d23bf9aa5e8491d7dc47475cb728a0afa6846f891bf6"
+    }
+  ],
+  "native_skill_binding": "established",
+  "next_action": "triage_findings_and_continue_independent_work"
+}

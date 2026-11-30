@@ -53,3 +53,9 @@ Use this when implementing MQ consumers, producers, event handlers, delayed task
 - Unit-test decode failure, validation failure, skip/drop, retryable dependency error, idempotent duplicate, slow handler alert, and disabled startup.
 - Use fake queue clients and fake service logic by default.
 - Integration tests with real queue infrastructure should be opt-in and isolated from the fast test target.
+
+## MQ Wrapper Centralization and Context Propagation
+
+- Define MQ topics/events, retry behavior, and idempotency before consumers.
+- MQ producers and consumers should preserve request context where possible, define retry/drop/dead-letter/alert behavior explicitly, and not return success after business failure unless the drop policy is deliberate and observable.
+- MQ producer/consumer wrappers should centralize metadata propagation, topic/tag/filter config, worker sizing, retry/drop behavior, panic recovery, close/drain lifecycle, latency/error metrics, and replay or DLQ visibility. Business handlers should implement domain work and idempotency, not recreate consumer scaffolding.

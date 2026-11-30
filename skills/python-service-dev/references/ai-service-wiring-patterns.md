@@ -22,3 +22,8 @@ Use this for Python implementation around LLM/RAG/inference calls after `llm-inf
 ## Do Not
 
 - Encode prompt policy, retrieval strategy, evaluation rubric, or model routing here; route those decisions to `llm-inference-integration`.
+
+## Service Registration Readiness and Inference-Host Boundaries
+
+- For service registration, model serving, or worker bootstraps, verify readiness before registration, publish environment/version/routing metadata, and make shutdown/polling loops bounded and testable.
+- For Python-hosted inference or long-running service hosts, separate HTTP ingress, request routing, handler/model execution, SDK registration, and generated deployment config. Treat generated serving configs, model packages, debug downloads, and runtime outputs as artifacts, not source templates.

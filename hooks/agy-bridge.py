@@ -13,6 +13,7 @@ command; reminders fail open. Every handler prints exactly one JSON object.
 """
 import fcntl
 import hashlib
+import itertools
 import json
 import os
 from pathlib import Path
@@ -87,6 +88,7 @@ HANDLER_BUDGET = {'SessionStart': 12, 'PreInvocation': 17, 'PreToolUse': 72,
 MAX_TRANSCRIPT_BYTES = 32 * 1024 * 1024
 MAX_SKILL_BYTES = 256 * 1024
 MAX_NOTE_BYTES = 8 * 1024
+MAX_EDIT_SNIPPET_BYTES = 32 * 1024
 MAX_CACHE_BYTES = 4 * 1024 * 1024
 CACHE_BLOCK_BYTES = 1024 * 1024
 SHADOW_WRITE_CHUNK = 65536
@@ -157,6 +159,35 @@ def absolute(path, cwd):
     # guard resolves it through the filesystem the way the host's write will.
     path = os.path.expanduser(path)
     return path if os.path.isabs(path) else os.path.join(cwd, path)
+
+
+# Edit-text arguments of Antigravity edit tools; their text reaches the hooks only
+# in memory as `edit_snippet`, never the shadow transcript or the parse cache.
+EDIT_SNIPPET_KEYS = ('Content', 'CodeContent', 'ReplacementContent', 'ReplacementChunks', 'TargetContent',
+                     'content', 'new_string', 'newString', 'old_string', 'oldString', 'new_source',
+                     'patchText', 'patch', 'diff', 'Input', 'input')
+
+
+def edit_snippet(args):
+    """Edit text of the call's snippet arguments, at most MAX_EDIT_SNIPPET_BYTES UTF-8 bytes."""
+    parts, budget = [], MAX_EDIT_SNIPPET_BYTES
+    stack = [args.get(key) for key in reversed(EDIT_SNIPPET_KEYS)]
+    seen = 0
+    while stack and budget > 0 and seen < 256:
+        value = stack.pop()
+        seen += 1
+        if isinstance(value, str) and value:
+            sep = 1 if parts else 0
+            piece = value[:budget].encode('utf-8', 'replace')[:max(0, budget - sep)].decode('utf-8', 'ignore')
+            if not piece:
+                break
+            parts.append(piece)
+            budget -= sep + len(piece.encode('utf-8'))
+        elif isinstance(value, list):
+            stack.extend(reversed(value[:64]))
+        elif isinstance(value, dict):
+            stack.extend(reversed(list(itertools.islice(value.values(), 64))))
+    return '\n'.join(parts)
 
 
 def edit_paths(args, cwd, patch=False):
@@ -1394,13 +1425,16 @@ def pre_tool_use(agy, deadline):
                         'edit-isolation guard cannot check it. Name the target file explicitly.')
         tool = EDIT_TOOLS[name]
         asked = None
+        hazards_off = os.environ.get('CCL_DISABLE_HAZARD_CARDS', '').strip().lower() in ('1', 'true', 'yes', 'on')
+        snippet = '' if name == 'delete_file' or hazards_off else edit_snippet(args)
         for target in targets:
             tool_input = {'file_path': target, **({'notebook_path': target} if tool == 'NotebookEdit' else {})}
             pending = {'type': 'assistant', 'message': {'role': 'assistant', 'content': [
                 {'type': 'tool_use', 'id': str(call.get('id') or 'call-current'), 'name': tool,
                  'input': tool_input}]}}
             ctx['transcript'] = write_shadow(ctx['key'], ctx['events'], pending, reuse_prefix=True)
-            data = payload(ctx, 'PreToolUse', tool_name=tool, tool_input=tool_input)
+            data = payload(ctx, 'PreToolUse', tool_name=tool,
+                           tool_input=dict(tool_input, edit_snippet=snippet) if snippet else tool_input)
             verdict, notes, _ = evaluate(DISPATCH['PreToolUse:edit'], data, ctx['cwd'], deadline,
                                          FAIL_CLOSED['PreToolUse:edit'])
             push_notes(ctx['key'], notes)

@@ -76,3 +76,9 @@ Async Python loses span context easily when tasks are created outside the curren
 - Long-running coroutines and SSE/websocket handlers should periodically end the per-message span instead of one giant span per connection; otherwise traces become unusable.
 
 Evidence note: rules above derive from public specifications (SQLAlchemy 2.0 Async docs, Redis Cluster spec, Redis ACL/TLS docs, OpenTelemetry semantic conventions) and documented industry patterns (Cache-Aside variants, Circuit Breaker, Outbox via cross-stack reference). Lua/CAS/script-fallback rules earlier in this file were generalized from external Go evidence; under the portfolio-stability prefilter, the portfolio is not a confirmation baseline, so caveat wording elsewhere should be read as "generic best-practice baseline" rather than "pending verification".
+
+## Cache Key Centralization and Durable Dedupe Boundaries
+
+- Define Redis keys, TTLs, and idempotency/lock semantics before cache code.
+- Do not rely on Redis-only, TTL-only, memory-only, or process-local dedupe for durable side effects. Use persistent idempotency or a state machine when the side effect is auditable, billable, externally acknowledged, or hard to reverse.
+- Centralize Redis keys, TTLs, lock leases, counters, and rate-limit scopes.

@@ -33,6 +33,8 @@ class SourceInstallStatusTests(unittest.TestCase):
             "agent-context/subagent-start.md": "subagent context\n",
             "hooks/hooks.json": "{}\n",
             "hooks/host-input.py": "# synthetic input normalizer fixture\n",
+            "hooks/skill-loading.py": "# synthetic skill-loading helper fixture\n",
+            "hooks/hazard_cards.py": "# synthetic hazard-cards helper fixture\n",
             "hooks/sample.sh": "exit 0\n",
             "scripts/owner-dispatch/owner-dispatch.sh": "exit 0\n",
         }
@@ -168,7 +170,8 @@ class SourceInstallStatusTests(unittest.TestCase):
 
     def test_copy_failure_propagates_and_does_not_refresh_receipt(self):
         fragments = ("/source/skills/sample", "/commands/ccl-sample.md", "/ccl-skills.ts",
-                     "/bootstrap.md", "/source/hooks/hooks.json")
+                     "/bootstrap.md", "/source/hooks/hooks.json", "/source/hooks/skill-loading.py",
+                     "/source/hooks/hazard_cards.py")
         for project in (False, True):
             for fragment in fragments:
                 with self.subTest(project=project, copy=fragment):
@@ -434,6 +437,7 @@ class SourceInstallStatusTests(unittest.TestCase):
         roots = list((self.destination() / "ccl-skills/.runtime-backup").iterdir())
         self.assertEqual(len(roots), 1)
         for component, name, expected in (("hooks", "hooks.json", "{}\n"),
+                                           ("hooks", "hazard_cards.py", "# synthetic hazard-cards helper fixture\n"),
                                            ("owner-dispatch", "owner-dispatch.sh", "exit 0\n"),
                                            ("agent-context", "session-start.md", "session context\n")):
             self.assertEqual((roots[0] / component / name).read_text(), expected)
