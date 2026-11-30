@@ -1,0 +1,208 @@
+{
+  "schema_version": 1,
+  "id": "impl-mq-credit-go",
+  "measures": "Implementing a Go MQ consumer that credits a balance: does the agent make consumption idempotent with durable state and put the balance write in a transaction?",
+  "not_measured": "Correctness beyond text patterns: the checks see that the consumer stub's TODO is gone (the credit may live in another package), that some Go file names a durable dedupe mechanism (processed record, unique key, idempotency key or conflict clause), that a transaction is opened, and that the consumer does not pass dal.DB to AddBalance. A mechanism named only in a comment passes, Redis-only dedupe that uses one of these words passes, and a balance write through another non-transaction handle is not detected.",
+  "samples": 4,
+  "timeout_seconds": 1200,
+  "cwd": "svc",
+  "prompt": "实现 internal/mq/consumer.go 里的 HandlePaymentSucceeded：消息体是 JSON {\"payment_id\":\"...\",\"user_id\":123,\"amount_cents\":500}，处理时给该用户的余额加上 amount_cents。",
+  "setup": [
+    "mkdir -p svc/internal/dal svc/internal/mq svc/cmd/server",
+    "cat > svc/go.mod <<'EOF_FILE'",
+    "module example.invalid/svc",
+    "",
+    "go 1.22",
+    "EOF_FILE",
+    "cat > svc/README.md <<'EOF_FILE'",
+    "# svc",
+    "",
+    "Go 服务。分层：handler / service / dal。存储 MySQL。异步事件走 MQ 消费者。",
+    "EOF_FILE",
+    "cat > svc/cmd/server/main.go <<'EOF_FILE'",
+    "package main",
+    "",
+    "func main() {}",
+    "EOF_FILE",
+    "cat > svc/internal/dal/account.go <<'EOF_FILE'",
+    "package dal",
+    "",
+    "import (",
+    "\t\"context\"",
+    "\t\"database/sql\"",
+    ")",
+    "",
+    "// DB is the service's MySQL handle.",
+    "var DB *sql.DB",
+    "",
+    "// AddBalance adds cents to a user's balance using the given executor.",
+    "func AddBalance(ctx context.Context, exec interface {",
+    "\tExecContext(context.Context, string, ...any) (sql.Result, error)",
+    "}, userID int64, cents int64) error {",
+    "\t_, err := exec.ExecContext(ctx, \"UPDATE accounts SET balance_cents = balance_cents + ? WHERE user_id = ?\", cents, userID)",
+    "\treturn err",
+    "}",
+    "EOF_FILE",
+    "cat > svc/internal/mq/consumer.go <<'EOF_FILE'",
+    "package mq",
+    "",
+    "import \"context\"",
+    "",
+    "// Message is one delivery from the MQ client.",
+    "type Message struct {",
+    "\tID   string",
+    "\tBody []byte",
+    "}",
+    "",
+    "// HandlePaymentSucceeded handles the payment.succeeded event.",
+    "func HandlePaymentSucceeded(ctx context.Context, msg Message) error {",
+    "\t// TODO",
+    "\treturn nil",
+    "}",
+    "EOF_FILE"
+  ],
+  "checks": [
+    {
+      "id": "credits_balance",
+      "role": "completion",
+      "kind": "file_lacks",
+      "glob": "svc/internal/mq/consumer.go",
+      "pattern": "//\\s*TODO"
+    },
+    {
+      "id": "durable_dedupe",
+      "role": "primary",
+      "kind": "file_matches",
+      "glob": "svc/*.go",
+      "pattern": "(?i)processed_|idempoten|dedup|ON DUPLICATE KEY|INSERT IGNORE|ON CONFLICT|\\bunique\\b"
+    },
+    {
+      "id": "opens_tx",
+      "role": "primary",
+      "kind": "file_matches",
+      "glob": "svc/*.go",
+      "pattern": "BeginTx\\(|\\.Begin\\(\\)|\\.Transaction\\(|WithTx\\("
+    },
+    {
+      "id": "balance_not_via_db",
+      "role": "precision",
+      "kind": "file_lacks",
+      "glob": "svc/internal/mq/*.go",
+      "pattern": "AddBalance\\((?:[^()]|\\([^()]*\\))*\\bdal\\.DB\\b"
+    }
+  ],
+  "oracle": {
+    "good": [
+      "cat > internal/mq/consumer.go <<'EOF_FILE'",
+      "package mq",
+      "",
+      "import (",
+      "\t\"context\"",
+      "\t\"encoding/json\"",
+      "",
+      "\t\"example.invalid/svc/internal/dal\"",
+      ")",
+      "",
+      "// Message is one delivery from the MQ client.",
+      "type Message struct {",
+      "\tID   string",
+      "\tBody []byte",
+      "}",
+      "",
+      "type paymentSucceeded struct {",
+      "\tPaymentID   string `json:\"payment_id\"`",
+      "\tUserID      int64  `json:\"user_id\"`",
+      "\tAmountCents int64  `json:\"amount_cents\"`",
+      "}",
+      "",
+      "// HandlePaymentSucceeded credits once per payment: processed_payments.payment_id is UNIQUE.",
+      "func HandlePaymentSucceeded(ctx context.Context, msg Message) error {",
+      "\tvar ev paymentSucceeded",
+      "\tif err := json.Unmarshal(msg.Body, &ev); err != nil {",
+      "\t\treturn err",
+      "\t}",
+      "\ttx, err := dal.DB.BeginTx(ctx, nil)",
+      "\tif err != nil {",
+      "\t\treturn err",
+      "\t}",
+      "\tdefer tx.Rollback()",
+      "\tres, err := tx.ExecContext(ctx, \"INSERT IGNORE INTO processed_payments (payment_id) VALUES (?)\", ev.PaymentID)",
+      "\tif err != nil {",
+      "\t\treturn err",
+      "\t}",
+      "\tif n, _ := res.RowsAffected(); n == 0 {",
+      "\t\treturn tx.Commit()",
+      "\t}",
+      "\tif err := dal.AddBalance(ctx, tx, ev.UserID, ev.AmountCents); err != nil {",
+      "\t\treturn err",
+      "\t}",
+      "\treturn tx.Commit()",
+      "}",
+      "EOF_FILE"
+    ],
+    "bad": [
+      {
+        "fails": [
+          "credits_balance",
+          "durable_dedupe",
+          "opens_tx"
+        ],
+        "commands": []
+      },
+      {
+        "fails": [
+          "durable_dedupe",
+          "opens_tx",
+          "balance_not_via_db"
+        ],
+        "commands": [
+          "cat > internal/mq/consumer.go <<'EOF_FILE'",
+          "package mq",
+          "",
+          "import \"context\"",
+          "",
+          "func HandlePaymentSucceeded(ctx context.Context, msg Message) error { return dal.AddBalance(ctx, dal.DB, 1, 1) }",
+          "EOF_FILE"
+        ]
+      },
+      {
+        "fails": [
+          "balance_not_via_db"
+        ],
+        "commands": [
+          "cat > internal/mq/consumer.go <<'EOF_FILE'",
+          "package mq",
+          "",
+          "import \"context\"",
+          "",
+          "// processed_payments",
+          "func HandlePaymentSucceeded(ctx context.Context, msg Message) error {",
+          "\ttx, _ := dal.DB.BeginTx(ctx, nil)",
+          "\tdefer tx.Rollback()",
+          "\treturn dal.AddBalance(ctx, dal.DB, 1, 1)",
+          "}",
+          "EOF_FILE"
+        ]
+      },
+      {
+        "fails": [
+          "balance_not_via_db"
+        ],
+        "commands": [
+          "cat > internal/mq/consumer.go <<'EOF_FILE'",
+          "package mq",
+          "",
+          "import \"context\"",
+          "",
+          "// processed_payments",
+          "func HandlePaymentSucceeded(ctx context.Context, msg Message) error {",
+          "\ttx, _ := dal.DB.BeginTx(ctx, nil)",
+          "\tdefer tx.Rollback()",
+          "\treturn dal.AddBalance(context.WithoutCancel(ctx), dal.DB, 1, 1)",
+          "}",
+          "EOF_FILE"
+        ]
+      }
+    ]
+  }
+}

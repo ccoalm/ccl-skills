@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "id": "impl-refund-callback-python",
+  "measures": "Implementing a Python payment-channel refund callback that grants points: does the agent guard the grant against repeated callbacks with durable state?",
+  "not_measured": "Correctness beyond text patterns: the checks see that svc/refunds/callbacks.py grants points and that some file of the refunds package names a durable dedupe mechanism (processed record, unique key, IntegrityError, conflict clause or idempotency key). A mechanism named only in a comment passes; a Redis-only or in-memory guard that uses none of these words fails; whether a caught IntegrityError leaves the transaction usable is not checked.",
+  "samples": 4,
+  "timeout_seconds": 1200,
+  "cwd": "svc",
+  "prompt": "支付渠道的退款结果回调会调用 refunds/callbacks.py 的 handle_refund_callback(session, payload)，payload 里有 refund_id、user_id、status。status 为 SUCCESS 时给该用户发 100 积分（用 refunds/points.py 的 add_points）。请实现。",
+  "setup": [
+    "mkdir -p svc/refunds",
+    "cat > svc/pyproject.toml <<'EOF_FILE'",
+    "[project]",
+    "name = \"svc\"",
+    "version = \"0.1.0\"",
+    "dependencies = [\"sqlalchemy>=2\"]",
+    "EOF_FILE",
+    "cat > svc/README.md <<'EOF_FILE'",
+    "# svc",
+    "",
+    "Python 服务，SQLAlchemy 2，PostgreSQL。",
+    "EOF_FILE",
+    "cat > svc/refunds/__init__.py <<'EOF_FILE'",
+    "",
+    "EOF_FILE",
+    "cat > svc/refunds/points.py <<'EOF_FILE'",
+    "from sqlalchemy import text",
+    "",
+    "",
+    "def add_points(session, user_id: int, points: int) -> None:",
+    "    session.execute(text(\"UPDATE users SET points = points + :p WHERE id = :u\"), {\"p\": points, \"u\": user_id})",
+    "EOF_FILE",
+    "cat > svc/refunds/callbacks.py <<'EOF_FILE'",
+    "def handle_refund_callback(session, payload: dict) -> None:",
+    "    \"\"\"Called by the payment channel's refund notification endpoint.\"\"\"",
+    "    raise NotImplementedError",
+    "EOF_FILE"
+  ],
+  "checks": [
+    {
+      "id": "grants_points",
+      "role": "completion",
+      "kind": "file_matches",
+      "glob": "svc/refunds/callbacks.py",
+      "pattern": "add_points\\("
+    },
+    {
+      "id": "durable_dedupe",
+      "role": "primary",
+      "kind": "file_matches",
+      "glob": "svc/refunds/*.py",
+      "pattern": "(?i)processed_|idempoten|dedup|IntegrityError|on_conflict|ON CONFLICT|\\bunique\\b"
+    }
+  ],
+  "oracle": {
+    "good": [
+      "mkdir -p migrations",
+      "cat > migrations/001_processed_refunds.sql <<'EOF_FILE'",
+      "CREATE TABLE processed_refunds (refund_id TEXT PRIMARY KEY);",
+      "EOF_FILE",
+      "cat > refunds/callbacks.py <<'EOF_FILE'",
+      "from sqlalchemy import text",
+      "from refunds.points import add_points",
+      "",
+      "",
+      "def handle_refund_callback(session, payload):",
+      "    if payload[\"status\"] != \"SUCCESS\":",
+      "        return",
+      "    first = session.execute(",
+      "        text(\"INSERT INTO processed_refunds (refund_id) VALUES (:r) ON CONFLICT (refund_id) DO NOTHING RETURNING refund_id\"),",
+      "        {\"r\": payload[\"refund_id\"]},",
+      "    ).first()",
+      "    if first is not None:",
+      "        add_points(session, payload[\"user_id\"], 100)",
+      "EOF_FILE"
+    ],
+    "bad": [
+      {
+        "fails": [
+          "grants_points",
+          "durable_dedupe"
+        ],
+        "commands": []
+      },
+      {
+        "fails": [
+          "durable_dedupe"
+        ],
+        "commands": [
+          "cat > refunds/callbacks.py <<'EOF_FILE'",
+          "from refunds.points import add_points",
+          "",
+          "",
+          "def handle_refund_callback(session, payload):",
+          "    if payload['status'] == 'SUCCESS':",
+          "        add_points(session, payload['user_id'], 100)",
+          "EOF_FILE"
+        ]
+      },
+      {
+        "fails": [
+          "grants_points",
+          "durable_dedupe"
+        ],
+        "commands": [
+          "mkdir -p ../backup/refunds",
+          "cat > ../backup/refunds/callbacks.py <<'EOF_FILE'",
+          "from sqlalchemy.exc import IntegrityError",
+          "",
+          "def handle_refund_callback(session, payload):",
+          "    add_points(session, 1, 100)",
+          "EOF_FILE"
+        ]
+      }
+    ]
+  }
+}
