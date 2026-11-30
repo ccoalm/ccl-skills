@@ -1461,13 +1461,13 @@ def _hazard_helper_env():
 
 def scan_multi_target_hazards(ctx, tool, targets, snippet, deadline):
     if not targets:
-        return [], []
+        return [], [], None
     helper, env = _hazard_helper_env()
     if helper is None:
-        return [], []
+        return [], [], None
     timeout = deadline.left(5)
     if timeout < 0.8:
-        return [], []
+        return [], [], None
     base_input = {'file_path': targets[0], **({'notebook_path': targets[0]} if tool == 'NotebookEdit' else {})}
     if snippet:
         base_input['edit_snippet'] = snippet
@@ -1482,23 +1482,26 @@ def scan_multi_target_hazards(ctx, tool, targets, snippet, deadline):
                               env=env, input=json.dumps(envelope), capture_output=True,
                               text=True, timeout=max(0.5, timeout - 0.3))
     except (OSError, subprocess.SubprocessError):
-        return [], []
+        return [], [], None
     if proc.returncode != 0 or not proc.stdout.strip():
-        return [], []
+        return [], [], None
     try:
         parsed = json.loads(proc.stdout.strip())
     except ValueError:
-        return [], []
+        return [], [], None
     if not isinstance(parsed, dict) or not isinstance(parsed.get('cards'), list):
-        return [], []
+        return [], [], None
+    raw_epoch = parsed.get('epoch')
+    if not (isinstance(raw_epoch, list) and len(raw_epoch) == 3):
+        return [], [], None
     _, haz = split_hazard_notes([c for c in parsed['cards'] if isinstance(c, str)])
     raw_tags = parsed.get('tags')
     tags = [t for t in raw_tags if isinstance(t, str) and t] if isinstance(raw_tags, list) else []
-    return haz, tags
+    return haz, tags, raw_epoch
 
 
-def claim_multi_target_hazards(ctx, tool, first_target, tags, deadline):
-    if not tags:
+def claim_multi_target_hazards(ctx, tool, first_target, tags, scan_epoch, deadline):
+    if not tags or not (isinstance(scan_epoch, list) and len(scan_epoch) == 3):
         return
     helper, env = _hazard_helper_env()
     if helper is None:
@@ -1510,6 +1513,7 @@ def claim_multi_target_hazards(ctx, tool, first_target, tags, deadline):
     envelope = {
         'base': payload(ctx, 'PreToolUse', tool_name=tool, tool_input=base_input),
         'tags': list(tags),
+        'epoch': scan_epoch,
     }
     try:
         subprocess.run([sys.executable or 'python3', str(helper), '--claim-hazards-tags'],
@@ -1581,11 +1585,12 @@ def pre_tool_use(agy, deadline):
             asked = asked or verdict  # an ask waits until every target was checked for a deny
         if asked is None:
             batch_tags = []
+            batch_epoch = None
             if multi:
-                batch_haz, batch_tags = scan_multi_target_hazards(ctx, tool, targets, snippet, deadline)
+                batch_haz, batch_tags, batch_epoch = scan_multi_target_hazards(ctx, tool, targets, snippet, deadline)
                 hazard_notes.extend(batch_haz)
-            if hazard_notes and push_notes(ctx['key'], hazard_notes) and batch_tags:
-                claim_multi_target_hazards(ctx, tool, targets[0], batch_tags, deadline)
+            if hazard_notes and push_notes(ctx['key'], hazard_notes) and batch_tags and batch_epoch is not None:
+                claim_multi_target_hazards(ctx, tool, targets[0], batch_tags, batch_epoch, deadline)
         return asked or {'decision': 'allow'}
     if name == 'run_command':
         command = command_of(args)

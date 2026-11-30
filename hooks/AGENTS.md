@@ -24,9 +24,10 @@ Rules:
   (`hookSpecificOutput.additionalContext`, returning `{}` on plain hazard-free
   retries, with `--defer-allow-hazards` accepted solely as an explicit CLI flag
   while scrubbing inherited deferral environment variables, and multi-target
-  host edits split into read-only `--scan-hazards-batch` under a full-Phase-1
-  interruptible `ITIMER_REAL` timer followed by post-delivery `--claim-hazards-tags`
-  atomic `os.mkdir` reservation with zero intermediate journal files).
+  host edits split into epoch-returning read-only `--scan-hazards-batch` under a
+  full-Phase-1 interruptible `ITIMER_REAL` timer followed by post-delivery
+  epoch-verified `--claim-hazards-tags` atomic `os.mkdir` reservation with zero
+  intermediate journal files).
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a

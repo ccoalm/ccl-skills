@@ -1168,10 +1168,14 @@ class SkillLoadingTests(unittest.TestCase):
                          ['tx_money_auth', 'concurrency'],
                          'aborted edit prior to --claim-hazards-tags must not burn hazard tags')
 
-        # Phase 2 (--claim-hazards-tags) ignores unknown tag names and atomically claims valid tags once.
+        # Phase 2 (--claim-hazards-tags) requires matching epoch, ignores unknown tag names,
+        # and atomically claims valid tags once.
+        scan_epoch = scan_out.get('epoch')
+        self.assertIsInstance(scan_epoch, list)
+        self.assertEqual(len(scan_epoch), 3)
         claim_proc = subprocess.run(
             ['python3', str(ROOT / 'hooks/skill-loading.py'), '--claim-hazards-tags'],
-            input=json.dumps({'base': base_batch_payload, 'tags': ['forged_unknown_tag'] + tags}),
+            input=json.dumps({'base': base_batch_payload, 'tags': ['forged_unknown_tag'] + tags, 'epoch': scan_epoch}),
             text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10,
         )
         self.assertEqual(claim_proc.returncode, 0, claim_proc.stderr)
@@ -1181,7 +1185,7 @@ class SkillLoadingTests(unittest.TestCase):
 
         repeat_claim = subprocess.run(
             ['python3', str(ROOT / 'hooks/skill-loading.py'), '--claim-hazards-tags'],
-            input=json.dumps({'base': base_batch_payload, 'tags': tags}),
+            input=json.dumps({'base': base_batch_payload, 'tags': tags, 'epoch': scan_epoch}),
             text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10,
         )
         self.assertEqual(json.loads(repeat_claim.stdout or '{}'), {},
@@ -1193,48 +1197,19 @@ class SkillLoadingTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(repeat_scan.stdout or '{}'), {})
 
-    def test_whole_phase1_itimer_deadline_and_concurrent_tag_claim_race(self):
-        # 1. Concurrent Phase 2 (--claim-hazards-tags) race: only one caller wins os.mkdir.
-        race_go = self.root / 'race_worker.go'
-        race_go.write_text('package w\nfunc f() { go func() {}() }\n', encoding='utf-8')
-        self.assertEqual(self.decision(self.run_hook(
-            self.payload('Edit', session_id='claim-race',
-                         tool_input={'file_path': str(self.root / 'seed_r.go'), 'new_string': 'package w\n'})
-        )), 'deny')
-        race_base = self.payload('Edit', session_id='claim-race',
-                                 tool_input={'file_path': str(race_go), 'new_string': 'x := 1\n'})
-        claim_payload = json.dumps({'base': race_base, 'tags': ['concurrency']})
-        p1 = subprocess.Popen(
-            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--claim-hazards-tags'],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, env=self.env, cwd=self.root,
-        )
-        p2 = subprocess.Popen(
-            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--claim-hazards-tags'],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, env=self.env, cwd=self.root,
-        )
-        out1, err1 = p1.communicate(claim_payload, timeout=10)
-        out2, err2 = p2.communicate(claim_payload, timeout=10)
-        self.assertEqual(p1.returncode, 0, err1)
-        self.assertEqual(p2.returncode, 0, err2)
-        wins = [json.loads(o) for o in (out1, out2) if o.strip()]
-        self.assertEqual(len(wins), 1, f'expected exactly 1 atomic os.mkdir claim winner, got {wins}')
-        self.assertEqual(wins[0].get('claimed_tags'), ['concurrency'])
-
-        # 2. Real subprocess boundary: ITIMER_REAL wraps BOTH per-target eligibility
-        # (shared_skill_paths on .md targets) AND detect_hazards, preempting a 6.0s stall at
-        # scan_budget_sec=0.25s while preserving earlier target results and leaving unseen tags unclaimed.
-        sub_f1 = self.root / 'sub_fast.py'
+    def test_phase1_scan_budget_caps_slow_shared_skill_paths_and_tmpdir_unset_writes_nothing(self):
+        # 1. Real subprocess boundary for M15: scan_budget_sec caps slow shared_skill_paths
+        # target preparation while preserving earlier matched cards assembled in memory.
+        sub_f1 = self.root / 'sub_fast_prep.py'
         sub_md_hang = self.root / 'skills/slow/SKILL.md'
-        sub_f3 = self.root / 'sub_late.sql'
+        sub_f3 = self.root / 'sub_late_prep.sql'
         sub_f1.write_text('redis_client.set(k, v, nx=True, ex=30)\n', encoding='utf-8')
         sub_md_hang.parent.mkdir(parents=True, exist_ok=True)
         sub_md_hang.write_text('# slow\n', encoding='utf-8')
         sub_f3.write_text('ALTER TABLE orders ADD COLUMN v INT;\n', encoding='utf-8')
         self.assertEqual(self.decision(self.run_hook(
-            self.payload('Edit', session_id='sub-itimer',
-                         tool_input={'file_path': str(self.root / 'seed_it.py'), 'new_string': 'a = 1\n'})
+            self.payload('Edit', session_id='sub-prep-budget',
+                         tool_input={'file_path': str(self.root / 'seed_prep.py'), 'new_string': 'a = 1\n'})
         )), 'deny')
         prep_hang_code = (
             "import importlib.util, json, sys, time\n"
@@ -1250,28 +1225,181 @@ class SkillLoadingTests(unittest.TestCase):
             "sys.exit(sl.main())\n"
         )
         t0 = __import__('time').monotonic()
-        prep_proc = subprocess.run(
-            [__import__('sys').executable, '-c', prep_hang_code],
-            input=json.dumps({
-                'base': self.payload('Edit', session_id='sub-itimer',
-                                     tool_input={'file_path': str(sub_f1), 'new_string': 'x = 1\n'}),
-                'targets': [str(sub_f1), str(sub_md_hang), str(sub_f3)],
-                'scan_budget_sec': 0.25,
-            }),
-            text=True, capture_output=True, env=self.env, cwd=self.root, timeout=3.0,
-        )
+        try:
+            prep_proc = subprocess.run(
+                [__import__('sys').executable, '-c', prep_hang_code],
+                input=json.dumps({
+                    'base': self.payload('Edit', session_id='sub-prep-budget',
+                                         tool_input={'file_path': str(sub_f1), 'new_string': 'x = 1\n'}),
+                    'targets': [str(sub_f1), str(sub_md_hang), str(sub_f3)],
+                    'scan_budget_sec': 0.25,
+                }),
+                text=True, capture_output=True, env=self.env, cwd=self.root, timeout=2.5,
+            )
+        except subprocess.TimeoutExpired:
+            self.fail('M15: phase1 scan_budget_sec failed to cap slow shared_skill_paths within 2.5s')
         prep_elapsed = __import__('time').monotonic() - t0
         self.assertEqual(prep_proc.returncode, 0, prep_proc.stderr)
         self.assertLess(prep_elapsed, 2.0,
-                        'whole-Phase-1 ITIMER_REAL must preempt slow shared_skill_paths target preparation')
+                        'whole-Phase-1 scan_budget_sec must preempt slow shared_skill_paths target preparation')
         prep_out = json.loads(prep_proc.stdout or '{}')
         self.assertEqual(prep_out.get('tags'), ['retry_idempotency'],
                          'whole-Phase-1 deadline must preserve earlier target tag while skipping stalled later targets')
 
+        # 2. Fresh Python process with TMPDIR/TEMP/TMP unset must never invoke tempfile.gettempdir()
+        # (which probe-writes a file) during read-only State(create=False) / --scan-hazards-batch.
+        clean_env = {k: v for k, v in self.env.items() if k not in ('TMPDIR', 'TEMP', 'TMP')}
+        no_tmpdir_code = (
+            "import importlib.util, json, sys, tempfile\n"
+            "tempfile.gettempdir = lambda: (_ for _ in ()).throw(AssertionError('State(create=False) called gettempdir'))\n"
+            f"spec = importlib.util.spec_from_file_location('sl', {str(ROOT / 'hooks/skill-loading.py')!r})\n"
+            "sl = importlib.util.module_from_spec(spec); spec.loader.exec_module(sl)\n"
+            "sys.argv = ['skill-loading.py', '--scan-hazards-batch']\n"
+            "sys.exit(sl.main())\n"
+        )
+        no_tmp_proc = subprocess.run(
+            [__import__('sys').executable, '-c', no_tmpdir_code],
+            input=json.dumps({
+                'base': self.payload('Edit', session_id='fresh-unset-tmpdir',
+                                     tool_input={'file_path': str(sub_f1), 'new_string': 'x = 1\n'}),
+                'targets': [str(sub_f1)],
+                'scan_budget_sec': 0.5,
+            }),
+            text=True, capture_output=True, env=clean_env, cwd=self.root, timeout=5.0,
+        )
+        self.assertEqual(no_tmp_proc.returncode, 0, no_tmp_proc.stderr)
+        self.assertEqual(no_tmp_proc.stderr, '')
+
+    def test_whole_phase1_itimer_deadline_and_concurrent_tag_claim_race(self):
+        # 1. Barrier-synchronized concurrent Phase 2 (--claim-hazards-tags) race:
+        # synchronize two subprocesses immediately before State.claim_hazard so both contend at os.mkdir.
+        race_go = self.root / 'race_worker.go'
+        race_go.write_text('package w\nfunc f() { go func() {}() }\n', encoding='utf-8')
+        self.assertEqual(self.decision(self.run_hook(
+            self.payload('Edit', session_id='claim-race',
+                         tool_input={'file_path': str(self.root / 'seed_r.go'), 'new_string': 'package w\n'})
+        )), 'deny')
+        race_base = self.payload('Edit', session_id='claim-race',
+                                 tool_input={'file_path': str(race_go), 'new_string': 'x := 1\n'})
+        race_scan = subprocess.run(
+            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--scan-hazards-batch'],
+            input=json.dumps({'base': race_base, 'targets': [str(race_go)]}),
+            text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10,
+        )
+        race_epoch = json.loads(race_scan.stdout)['epoch']
+        barrier_dir = self.root / 'claim-barrier'
+        barrier_dir.mkdir()
+        contend_worker_code = (
+            "import importlib.util, os, pathlib, sys, time\n"
+            f"bdir = pathlib.Path({str(barrier_dir)!r})\n"
+            "wid = sys.argv[1]\n"
+            f"spec = importlib.util.spec_from_file_location('sl', {str(ROOT / 'hooks/skill-loading.py')!r})\n"
+            "sl = importlib.util.module_from_spec(spec); spec.loader.exec_module(sl)\n"
+            "real_mkdir = sl.os.mkdir\n"
+            "def synced_mkdir(name, *a, **kw):\n"
+            "    if isinstance(name, str) and name.startswith('hazard-'):\n"
+            "        (bdir / wid).write_text('1')\n"
+            "        deadline = time.monotonic() + 2.0\n"
+            "        while len(list(bdir.iterdir())) < 2 and time.monotonic() < deadline:\n"
+            "            time.sleep(0.001)\n"
+            "    return real_mkdir(name, *a, **kw)\n"
+            "sl.os.mkdir = synced_mkdir\n"
+            "sys.argv = ['skill-loading.py', '--claim-hazards-tags']\n"
+            "sys.exit(sl.main())\n"
+        )
+        claim_payload = json.dumps({'base': race_base, 'tags': ['concurrency'], 'epoch': race_epoch})
+        p1 = subprocess.Popen(
+            [__import__('sys').executable, '-c', contend_worker_code, 'w1'],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, env=self.env, cwd=self.root,
+        )
+        p2 = subprocess.Popen(
+            [__import__('sys').executable, '-c', contend_worker_code, 'w2'],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, env=self.env, cwd=self.root,
+        )
+        p1.stdin.write(claim_payload)
+        p1.stdin.close()
+        p2.stdin.write(claim_payload)
+        p2.stdin.close()
+        out1, err1 = p1.stdout.read(), p1.stderr.read()
+        out2, err2 = p2.stdout.read(), p2.stderr.read()
+        self.assertEqual(p1.wait(timeout=10), 0, err1)
+        self.assertEqual(p2.wait(timeout=10), 0, err2)
+        p1.stdout.close(); p1.stderr.close()
+        p2.stdout.close(); p2.stderr.close()
+        wins = [json.loads(o) for o in (out1, out2) if o.strip()]
+        self.assertEqual(len(wins), 1, f'expected exactly 1 atomic os.mkdir claim winner under contention, got {wins}')
+        self.assertEqual(wins[0].get('claimed_tags'), ['concurrency'])
+
+        # 2. Per-tag OSError (e.g. ENOSPC on tag 2) preserves earlier tag 1 winner, and delayed
+        # callback across an epoch advance rejects the stale scan epoch without polluting the new epoch.
+        sl_spec = importlib.util.spec_from_file_location('sl_enospc', ROOT / 'hooks/skill-loading.py')
+        sl_mod = importlib.util.module_from_spec(sl_spec)
+        sl_spec.loader.exec_module(sl_mod)
+        real_mkdir = sl_mod.os.mkdir
+        mkdir_calls = []
+
+        def enospc_second_hazard(name, *a, **kw):
+            if isinstance(name, str) and name.startswith('hazard-'):
+                mkdir_calls.append(name)
+                if len(mkdir_calls) == 2:
+                    raise OSError(28, 'No space left on device')
+            return real_mkdir(name, *a, **kw)
+
+        with patch.dict(os.environ, self.env), patch.object(sl_mod.os, 'mkdir', side_effect=enospc_second_hazard):
+            partial_res = sl_mod.claim_allow_hazards_tags({
+                'base': race_base,
+                'tags': ['tx_money_auth', 'retry_idempotency'],
+                'epoch': race_epoch,
+            })
+        self.assertEqual(partial_res.get('claimed_tags'), ['tx_money_auth'],
+                         'ENOSPC on later tag must preserve earlier won card instead of returning empty')
+
+        # Advance claim-race to a new epoch and spend its implementation attempt; stale race_epoch must fail.
+        self.append({'type': 'compacted', 'payload': {'message': 'epoch-advance'}})
+        self.assertEqual(self.decision(self.run_hook(
+            self.payload('Edit', session_id='claim-race',
+                         tool_input={'file_path': str(self.root / 'seed_r2.go'), 'new_string': 'package w\n'})
+        )), 'deny')
+        stale_epoch_claim = subprocess.run(
+            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--claim-hazards-tags'],
+            input=json.dumps({'base': race_base, 'tags': ['contract_schema'], 'epoch': race_epoch}),
+            text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10,
+        )
+        self.assertEqual(json.loads(stale_epoch_claim.stdout or '{}'), {},
+                         'delayed --claim-hazards-tags from prior epoch must not reserve tags in newer epoch')
+        fresh_new_epoch = self.run_hook(self.payload(
+            'Edit', session_id='claim-race',
+            tool_input={'file_path': str(self.root / 'migrations/009.sql'),
+                        'new_string': 'ALTER TABLE t ADD COLUMN c INT;\n'},
+        ))
+        self.assertIn('[ccl-hazard-card:contract_schema]',
+                      fresh_new_epoch.get('hookSpecificOutput', {}).get('additionalContext', ''))
+
+        # 3. Real subprocess boundary for M19 + single-State-handle invariant:
+        # ITIMER_REAL wraps helper init + single State(create=False) + incremental in-memory card
+        # packing, so alarm expiry on target 2 returns target 1's card from memory WITHOUT reopening State.
+        sub_f1 = self.root / 'sub_fast.py'
+        sub_f3 = self.root / 'sub_late.sql'
+        sub_f1.write_text('redis_client.set(k, v, nx=True, ex=30)\n', encoding='utf-8')
+        sub_f3.write_text('ALTER TABLE orders ADD COLUMN v INT;\n', encoding='utf-8')
+        self.assertEqual(self.decision(self.run_hook(
+            self.payload('Edit', session_id='sub-itimer',
+                         tool_input={'file_path': str(self.root / 'seed_it.py'), 'new_string': 'a = 1\n'})
+        )), 'deny')
         detect_hang_code = (
             "import importlib.util, json, sys, time\n"
             f"spec = importlib.util.spec_from_file_location('sl', {str(ROOT / 'hooks/skill-loading.py')!r})\n"
             "sl = importlib.util.module_from_spec(spec); spec.loader.exec_module(sl)\n"
+            "real_state = sl.State\n"
+            "state_opens = []\n"
+            "def count_state(*a, **kw):\n"
+            "    state_opens.append(1)\n"
+            "    if len(state_opens) > 1:\n"
+            "        raise AssertionError('scan_allow_hazards_batch reopened State after alarm')\n"
+            "    return real_state(*a, **kw)\n"
+            "sl.State = count_state\n"
             "hz = sl.hazard_helper(); real_det = hz.detect_hazards\n"
             "def hang_second(paths, *a):\n"
             "    if any(str(p).endswith('sub_late.sql') for p in paths):\n"
@@ -1283,21 +1411,25 @@ class SkillLoadingTests(unittest.TestCase):
             "sys.exit(sl.main())\n"
         )
         t1 = __import__('time').monotonic()
-        det_proc = subprocess.run(
-            [__import__('sys').executable, '-c', detect_hang_code],
-            input=json.dumps({
-                'base': self.payload('Edit', session_id='sub-itimer',
-                                     tool_input={'file_path': str(sub_f1), 'new_string': 'x = 1\n'}),
-                'targets': [str(sub_f1), str(sub_f3)],
-                'scan_budget_sec': 0.25,
-            }),
-            text=True, capture_output=True, env=self.env, cwd=self.root, timeout=3.0,
-        )
+        try:
+            det_proc = subprocess.run(
+                [__import__('sys').executable, '-c', detect_hang_code],
+                input=json.dumps({
+                    'base': self.payload('Edit', session_id='sub-itimer',
+                                         tool_input={'file_path': str(sub_f1), 'new_string': 'x = 1\n'}),
+                    'targets': [str(sub_f1), str(sub_f3)],
+                    'scan_budget_sec': 0.25,
+                }),
+                text=True, capture_output=True, env=self.env, cwd=self.root, timeout=2.5,
+            )
+        except subprocess.TimeoutExpired:
+            self.fail('M19: ITIMER_REAL failed to preempt blocking detect_hazards and return assembled in-memory card')
         det_elapsed = __import__('time').monotonic() - t1
         self.assertEqual(det_proc.returncode, 0, det_proc.stderr)
         self.assertLess(det_elapsed, 2.0, 'ITIMER_REAL must preempt blocking detect_hazards before host timeout')
         det_out = json.loads(det_proc.stdout or '{}')
         self.assertEqual(det_out.get('tags'), ['retry_idempotency'])
+        self.assertEqual(len(det_out.get('items', [])), 1)
 
         followup_late = self.run_hook(self.payload(
             'Edit', session_id='sub-itimer',
@@ -1306,6 +1438,46 @@ class SkillLoadingTests(unittest.TestCase):
         self.assertIn('[ccl-hazard-card:contract_schema]',
                       followup_late.get('hookSpecificOutput', {}).get('additionalContext', ''),
                       'unseen later target skipped by scan deadline must remain unclaimed for retry')
+
+        # 4. Upgrade compatibility verification:
+        # (a) Supported landing base origin/main (888c43ea) never wrote pending-delivery-*.json journals;
+        # (b) An existing actor directory carrying an inert journal-and-claim pair from an unpushed WIP
+        #     draft stays readable, delivers remaining unclaimed hazard classes, and re-delivers cleanly
+        #     after compaction advances the epoch.
+        rev_probe = subprocess.run(
+            ['git', 'rev-parse', '--verify', '--quiet', '888c43ea9c6cf37cf3bcd4c761a6a7f298e18bd9^{commit}'],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        if rev_probe.returncode == 0:
+            base_sl = subprocess.check_output(
+                ['git', 'show', '888c43ea9c6cf37cf3bcd4c761a6a7f298e18bd9:hooks/skill-loading.py'],
+                cwd=ROOT, text=True,
+            )
+            self.assertNotIn('pending-delivery', base_sl)
+            self.assertNotIn('pending-hazard-delivery', base_sl)
+
+        upg_payload = self.payload(
+            'Write', session_id='upgrade-pair',
+            tool_input={'file_path': str(self.root / 'upg.go'),
+                        'content': 'package u\nfunc f() { go func() {}() }\n'},
+        )
+        self.assertEqual(self.decision(self.run_hook(upg_payload)), 'deny')
+        with patch.dict(os.environ, self.env):
+            upg_key, _ = sl_mod.actor(upg_payload)
+        upg_actor_dir = Path(self.env['TMPDIR']) / f'ccl-skill-loading-{os.getuid()}' / upg_key
+        (upg_actor_dir / 'pending-delivery-legacy.json').write_text('{"cards":["stale"]}\n', encoding='utf-8')
+        upg_next = self.run_hook(self.payload(
+            'Edit', session_id='upgrade-pair',
+            tool_input={'file_path': str(self.root / 'upg.go'),
+                        'new_string': 'err := db.Transaction(func(tx *gorm.DB) error { return nil })\n'},
+        ))
+        self.assertIn('[ccl-hazard-card:tx_money_auth]',
+                      upg_next.get('hookSpecificOutput', {}).get('additionalContext', ''))
+        self.append({'type': 'compacted', 'payload': {'message': 'post-upgrade-compact'}})
+        upg_rearmed = self.run_hook(upg_payload)
+        self.assertEqual(self.decision(upg_rearmed), 'deny')
+        self.assertIn('[ccl-hazard-card:concurrency]',
+                      upg_rearmed['hookSpecificOutput']['permissionDecisionReason'])
 
 
 if __name__ == '__main__':

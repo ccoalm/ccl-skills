@@ -894,10 +894,19 @@ test("OpenCode surfaces candidate stack owner and hazard micro-cards on deny and
 			oldString: "func spawn()",
 			newString: "err := db.Transaction(func(tx *gorm.DB) error { return nil })",
 		};
+		const listHazardClaims = () => readdirSync(state)
+			.filter((name) => name.startsWith("ccl-skill-loading-"))
+			.flatMap((entry) => readdirSync(join(state, entry)).flatMap((actorDir) => readdirSync(join(state, entry, actorDir)).filter((f) => f.startsWith("hazard-"))));
+		const claimsAfterFirstDeny = listHazardClaims().sort();
 		await assert.doesNotReject(() => hooks["tool.execute.before"](
 			{ tool: "edit", sessionID: "haz-oc", callID: "e-2" },
 			{ args: editArgs },
 		));
+		assert.deepEqual(
+			listHazardClaims().sort(),
+			claimsAfterFirstDeny,
+			"M12: tool.execute.before must defer allow hazard claims until output.output accepts card",
+		);
 		assert.deepEqual(Object.keys(editArgs).sort(), ["filePath", "newString", "oldString"]);
 		const afterOut = { title: "edit", output: "Applied edit.", metadata: {} };
 		await hooks["tool.execute.after"](
@@ -905,7 +914,7 @@ test("OpenCode surfaces candidate stack owner and hazard micro-cards on deny and
 			afterOut,
 		);
 		assert.match(afterOut.output, /Applied edit\./);
-		assert.match(afterOut.output, /\[ccl-hazard-card:tx_money_auth\]/);
+		assert.match(afterOut.output, /\[ccl-hazard-card:tx_money_auth\]/, "M11: tool.execute.after must append hazard micro-card to output.output");
 
 		// Repeating the same hazard tag in the same epoch does not re-append the card.
 		await hooks["tool.execute.before"](
@@ -955,8 +964,8 @@ test("OpenCode surfaces candidate stack owner and hazard micro-cards on deny and
 		);
 		assert.match(retryAfterOut.output, /\[ccl-hazard-card:retry_idempotency\]/);
 
-		// Permitted multi-target apply_patch (including .mts / .cjs targets) commits and delivers
-		// unseen hazard card via a SINGLE batched Python helper invocation.
+		// Permitted multi-target apply_patch (including .mts / .cjs targets) scans read-only in
+		// tool.execute.before and claims once after output.output accepts the card in tool.execute.after.
 		const pyTrace = join(root, "py-commit-trace.log");
 		writeFileSync(pyTrace, "");
 		const pyShimDir = join(root, "py-shim");
@@ -982,9 +991,6 @@ exec '${realPython}' "$@"
 			"+notes",
 			"*** End Patch",
 		].join("\n");
-		const listHazardClaims = () => readdirSync(state)
-			.filter((name) => name.startsWith("ccl-skill-loading-"))
-			.flatMap((entry) => readdirSync(join(state, entry)).flatMap((actorDir) => readdirSync(join(state, entry, actorDir)).filter((f) => f.startsWith("hazard-"))));
 		const baselineHazardClaims = listHazardClaims().sort();
 		const prevPath = process.env.PATH;
 		process.env.PATH = `${pyShimDir}:${prevPath}`;
@@ -1041,7 +1047,7 @@ exec '${realPython}' "$@"
 		}
 		const pyCalls = readFileSync(pyTrace, "utf8").trim().split("\n").filter(Boolean);
 		assert.equal(pyCalls.filter((line) => line === "scan").length, 3, `expected 3 --scan-hazards-batch calls, got: ${pyCalls.join(", ")}`);
-		assert.equal(pyCalls.filter((line) => line === "claim").length, 2, `expected 2 --claim-hazards-tags calls, got: ${pyCalls.join(", ")}`);
+		assert.equal(pyCalls.filter((line) => line === "claim").length, 1, `expected 1 post-output --claim-hazards-tags call after host-boundary dedupe, got: ${pyCalls.join(", ")}`);
 		assert.equal(
 			listHazardClaims().length,
 			baselineHazardClaims.length + 1,
@@ -1057,6 +1063,134 @@ exec '${realPython}' "$@"
 			postBatchOut,
 		);
 		assert.equal(postBatchOut.output, "Updated client.mts.", "already-claimed hazard tag must not repeat on subsequent edit");
+
+		// Contingent post-output claim & helper interruption resilience on a fresh session:
+		// 1) If output.output rejects mutation (throwing setter), zero memory or disk claims are recorded;
+		// 2) If --claim-hazards-tags fails/interrupts after output.output accepted the card, output.output
+		//    keeps the card and host-side deduplication still suppresses duplicate emissions in that epoch.
+		await assert.rejects(() => hooks["tool.execute.before"](
+			{ tool: "write", sessionID: "haz-contingent", callID: "hc-seed" },
+			{ args: { filePath: join(project, "hc_seed.go"), content: "package order\n" } },
+		));
+		const contingentPatch = [
+			"*** Begin Patch",
+			`*** Add File: ${join(project, "hc_one.go")}`,
+			"+package order\n+func bg() { go func() {}() }",
+			`*** Add File: ${join(project, "hc_two.go")}`,
+			"+package order",
+			"*** End Patch",
+		].join("\n");
+		const beforeRejectClaims = listHazardClaims().sort();
+		await hooks["tool.execute.before"](
+			{ tool: "apply_patch", sessionID: "haz-contingent", callID: "hc-reject" },
+			{ args: { patchText: contingentPatch } },
+		);
+		const throwingOutput = {};
+		Object.defineProperty(throwingOutput, "output", {
+			get() { return "readonly"; },
+			set() { throw new Error("host rejected output mutation"); },
+		});
+		await hooks["tool.execute.after"](
+			{ tool: "apply_patch", sessionID: "haz-contingent", callID: "hc-reject", args: { patchText: contingentPatch } },
+			throwingOutput,
+		);
+		assert.deepEqual(
+			listHazardClaims().sort(),
+			beforeRejectClaims,
+			"rejected output.output mutation must not persist hazard-* claims on disk",
+		);
+		// Single-target edit with rejected output.output also leaves zero disk claims.
+		await hooks["tool.execute.before"](
+			{ tool: "write", sessionID: "haz-contingent", callID: "hc-single-reject" },
+			{ args: { filePath: join(project, "hc_single.go"), content: "package order\nfunc tx() { db.Transaction(fn) }\n" } },
+		);
+		await hooks["tool.execute.after"](
+			{ tool: "write", sessionID: "haz-contingent", callID: "hc-single-reject", args: {} },
+			throwingOutput,
+		);
+		assert.deepEqual(
+			listHazardClaims().sort(),
+			beforeRejectClaims,
+			"rejected single-target output.output mutation must not persist hazard-* claims on disk",
+		);
+
+		// Delayed after-callback across an epoch advance must not reserve old scan's tag in new epoch.
+		await hooks["tool.execute.before"](
+			{ tool: "write", sessionID: "haz-contingent", callID: "hc-delayed-epoch" },
+			{ args: { filePath: join(project, "hc_epoch.sql"), content: "ALTER TABLE orders ADD COLUMN note TEXT;\n" } },
+		);
+		const ocBridgeDir = readdirSync(state).find((entry) => entry.startsWith("ccl-skills-opencode-"));
+		assert.ok(ocBridgeDir);
+		const contingentKey = (await import("node:crypto")).createHash("sha256").update("haz-contingent").digest("hex");
+		const contingentJsonl = join(state, ocBridgeDir, `${contingentKey}.jsonl`);
+		writeFileSync(contingentJsonl, `${readFileSync(contingentJsonl, "utf8")}{"type":"system","subtype":"compact_boundary"}\n`);
+		await assert.rejects(() => hooks["tool.execute.before"](
+			{ tool: "write", sessionID: "haz-contingent", callID: "hc-new-epoch-seed" },
+			{ args: { filePath: join(project, "hc_seed2.go"), content: "package order\n" } },
+		));
+		const delayedEpochOut = { title: "write", output: "Delayed completion from old epoch.", metadata: {} };
+		await hooks["tool.execute.after"](
+			{ tool: "write", sessionID: "haz-contingent", callID: "hc-delayed-epoch", args: {} },
+			delayedEpochOut,
+		);
+		await hooks["tool.execute.before"](
+			{ tool: "write", sessionID: "haz-contingent", callID: "hc-new-epoch-fresh" },
+			{ args: { filePath: join(project, "hc_epoch2.sql"), content: "ALTER TABLE orders ADD COLUMN note2 TEXT;\n" } },
+		);
+		const freshNewEpochOut = { title: "write", output: "Fresh edit in new epoch.", metadata: {} };
+		await hooks["tool.execute.after"](
+			{ tool: "write", sessionID: "haz-contingent", callID: "hc-new-epoch-fresh", args: {} },
+			freshNewEpochOut,
+		);
+		assert.match(
+			freshNewEpochOut.output,
+			/\[ccl-hazard-card:contract_schema\]/,
+			"delayed after-callback from prior epoch must not suppress hazard card in newer epoch",
+		);
+
+		const failClaimShim = join(root, "py-fail-claim-shim");
+		mkdirSync(failClaimShim);
+		writeFileSync(join(failClaimShim, "python3"), `#!/bin/sh
+case "$*" in
+  *--claim-hazards-tags*) exit 1 ;;
+esac
+exec '${realPython}' "$@"
+`, { mode: 0o755 });
+		const prevFailPath = process.env.PATH;
+		process.env.PATH = `${failClaimShim}:${prevFailPath}`;
+		try {
+			await hooks["tool.execute.before"](
+				{ tool: "apply_patch", sessionID: "haz-contingent", callID: "hc-claim-fail-1" },
+				{ args: { patchText: contingentPatch } },
+			);
+			const acceptedDespiteClaimFail = { title: "apply_patch", output: "Applied contingent patch.", metadata: {} };
+			await hooks["tool.execute.after"](
+				{ tool: "apply_patch", sessionID: "haz-contingent", callID: "hc-claim-fail-1", args: { patchText: contingentPatch } },
+				acceptedDespiteClaimFail,
+			);
+			assert.match(
+				acceptedDespiteClaimFail.output,
+				/\[ccl-hazard-card:concurrency\]/,
+				"output.output must retain card even when post-append --claim-hazards-tags fails",
+			);
+
+			await hooks["tool.execute.before"](
+				{ tool: "apply_patch", sessionID: "haz-contingent", callID: "hc-claim-fail-2" },
+				{ args: { patchText: contingentPatch } },
+			);
+			const dedupedByHost = { title: "apply_patch", output: "Applied second contingent patch.", metadata: {} };
+			await hooks["tool.execute.after"](
+				{ tool: "apply_patch", sessionID: "haz-contingent", callID: "hc-claim-fail-2", args: { patchText: contingentPatch } },
+				dedupedByHost,
+			);
+			assert.equal(
+				dedupedByHost.output,
+				"Applied second contingent patch.",
+				"host-side epoch deduplication must suppress duplicate card even if disk claim failed",
+			);
+		} finally {
+			process.env.PATH = prevFailPath;
+		}
 
 		// Ordinary non-hazard additionalContext (and CCL_DISABLE_HAZARD_CARDS=1) never alters edit output.output.
 		const runtimeGuard = join(home, ".config/opencode/ccl-skills/runtime/hooks/owner-dispatch-guard.sh");

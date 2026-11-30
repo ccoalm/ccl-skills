@@ -10,7 +10,6 @@ import re
 import signal
 import stat
 import sys
-import tempfile
 import threading
 import time
 import uuid
@@ -163,9 +162,26 @@ def owned_directory(path=None, *, name=None, parent=None, create=True):
     return descriptor
 
 
+def _resolve_temp_root():
+    raw = os.environ.get('TMPDIR')
+    if raw:
+        return raw
+    for env_key in ('TEMP', 'TMP'):
+        alt = os.environ.get(env_key)
+        if alt and os.path.isdir(alt) and os.access(alt, os.W_OK | os.X_OK):
+            return alt
+    for candidate in ('/tmp', '/var/tmp', '/usr/tmp'):
+        if os.path.isdir(candidate) and os.access(candidate, os.W_OK | os.X_OK):
+            return candidate
+    for candidate in ('/tmp', '/var/tmp', '/usr/tmp'):
+        if os.path.isdir(candidate):
+            return candidate
+    raise FileNotFoundError('no temporary directory')
+
+
 class State:
     def __init__(self, key, *, create=True):
-        temporary = os.environ.get('TMPDIR') or tempfile.gettempdir()
+        temporary = _resolve_temp_root()
         parent = owned_directory(
             os.path.join(temporary, 'ccl-skill-loading-' + str(os.getuid())),
             create=create,
@@ -243,7 +259,7 @@ class State:
         try:
             os.mkdir('hazard-' + digest([tag, epoch]), 0o700, dir_fd=self.fd)
             return True
-        except FileExistsError:
+        except OSError:
             return False
 
 
@@ -363,9 +379,11 @@ def _pack_unclaimed_candidates(hazards, state, tags, epoch, remaining_bytes, *, 
 def scan_allow_hazards_batch(batch_input, *, scan_budget_sec=2.5):
     """Read-only Phase 1 scan for approved multi-target edits.
 
-    Arms `_interruptible_scan_deadline` across actor resolution, per-target
-    eligibility checks (`shared_skill_paths`), and `detect_hazards`, returning
-    unclaimed `{"cards": [...], "tags": [...]}` with zero hazard-claim writes.
+    Arms `_interruptible_scan_deadline` before helper/normalizer loading,
+    keeps a single read-only `State(key, create=False)` handle open, and
+    incrementally packs unclaimed candidate cards in memory inside the timed
+    region so alarm expiry returns already-assembled results without reopening
+    or statting disk state after the timer disarms.
     """
     if hazard_cards_disabled() or not isinstance(batch_input, dict):
         return {}
@@ -383,36 +401,29 @@ def scan_allow_hazards_batch(batch_input, *, scan_budget_sec=2.5):
         return {}
 
     scan_deadline = time.monotonic() + max(0.0, float(scan_budget_sec))
-    try:
-        hazards = hazard_helper()
-        if hazards.is_disabled():
-            return {}
-        norm = normalizer()
-    except Exception:
-        return {}
-
-    total_spec_tags = len(getattr(hazards, 'HAZARD_SPECS', ())) or 4
-    matched_tags = []
-    edit_cwd = base_payload.get('cwd') if isinstance(base_payload.get('cwd'), str) else os.getcwd()
-    tool_in = base_payload.get('tool_input')
-    state = None
-    key = None
+    ready_pairs = []
     epoch = None
+    state = None
     try:
         with _interruptible_scan_deadline(scan_deadline):
+            hazards = hazard_helper()
+            if hazards.is_disabled():
+                return {}
+            norm = normalizer()
+            total_spec_tags = len(getattr(hazards, 'HAZARD_SPECS', ())) or 4
+            edit_cwd = base_payload.get('cwd') if isinstance(base_payload.get('cwd'), str) else os.getcwd()
+            tool_in = base_payload.get('tool_input')
             key, path = actor(base_payload)
             info = regular_info(path)
             state = State(key, create=False)
-            try:
-                epoch = _resolve_batch_epoch(state, norm, path, info, edit_cwd)
-            finally:
-                state.close()
-                state = None
+            epoch = _resolve_batch_epoch(state, norm, path, info, edit_cwd)
             if epoch is None:
                 return {}
+            rem_bytes = hazards.MAX_CARD_BYTES
+            seen_tags = set()
             snippet_used = False
             for raw_target in raw_targets:
-                if len(matched_tags) >= total_spec_tags or time.monotonic() >= scan_deadline:
+                if len(seen_tags) >= total_spec_tags or rem_bytes <= 0 or time.monotonic() >= scan_deadline:
                     break
                 if not _is_eligible_batch_target(raw_target, edit_cwd):
                     continue
@@ -426,32 +437,34 @@ def scan_allow_hazards_batch(batch_input, *, scan_budget_sec=2.5):
                     continue
                 if time.monotonic() >= scan_deadline:
                     break
-                for tag in found:
-                    if tag not in matched_tags:
-                        matched_tags.append(tag)
+                new_tags = [t for t in found if t not in seen_tags]
+                for t in new_tags:
+                    seen_tags.add(t)
+                if new_tags and rem_bytes > 0:
+                    inc_tags, inc_cards, rem_bytes = _pack_unclaimed_candidates(
+                        hazards, state, new_tags, epoch, rem_bytes, has_prior=bool(ready_pairs),
+                    )
+                    for pair in zip(inc_tags, inc_cards):
+                        ready_pairs.append(pair)
     except _ScanDeadlineExceeded:
         pass
     except Exception:
         return {}
     finally:
         if state is not None:
-            state.close()
+            try:
+                state.close()
+            except OSError:
+                pass
 
-    if epoch is None or key is None or not matched_tags:
+    if epoch is None or not ready_pairs:
         return {}
-    try:
-        state = State(key, create=False)
-        try:
-            packed_tags, packed_cards, _ = _pack_unclaimed_candidates(
-                hazards, state, matched_tags, epoch, hazards.MAX_CARD_BYTES, has_prior=False,
-            )
-        finally:
-            state.close()
-    except Exception:
-        return {}
-    if not packed_cards:
-        return {}
-    return {'cards': packed_cards, 'tags': packed_tags}
+    return {
+        'epoch': epoch,
+        'cards': [c for _, c in ready_pairs],
+        'tags': [t for t, _ in ready_pairs],
+        'items': [{'tag': t, 'card': c} for t, c in ready_pairs],
+    }
 
 
 def claim_allow_hazards_tags(claim_input):
@@ -460,7 +473,9 @@ def claim_allow_hazards_tags(claim_input):
         return {}
     base_payload = claim_input.get('base')
     raw_tags = claim_input.get('tags')
-    if not isinstance(base_payload, dict) or not isinstance(raw_tags, list) or not raw_tags:
+    expected_epoch = claim_input.get('epoch')
+    if (not isinstance(base_payload, dict) or not isinstance(raw_tags, list) or not raw_tags
+            or not isinstance(expected_epoch, list) or len(expected_epoch) != 3):
         return {}
     if base_payload.get('hook_event_name') != 'PreToolUse':
         return {}
@@ -482,7 +497,7 @@ def claim_allow_hazards_tags(claim_input):
         state = State(key)
         try:
             epoch = _resolve_batch_epoch(state, norm, path, info, edit_cwd)
-            if epoch is None:
+            if epoch is None or epoch != expected_epoch:
                 return {}
             won_cards = []
             won_tags = []
