@@ -143,12 +143,33 @@ def candidate_owners(paths: list[str] | tuple[str, ...]) -> list[str]:
     return ordered
 
 
-def _append_bounded(parts: list[str], budget: int, text: str) -> int:
-    if budget <= 0 or not text:
+def _truncate_utf8(text: str, max_bytes: int, *, rstrip: bool = False) -> str:
+    if max_bytes <= 0 or not text:
+        return ''
+    # Upper-bound char slice first so multi-megabyte strings are never encoded whole.
+    sample = text[:max_bytes]
+    encoded = sample.encode('utf-8', 'replace')
+    if len(encoded) <= max_bytes:
+        return sample
+    cut = encoded[:max_bytes]
+    while cut and (cut[-1] & 0xC0) == 0x80:
+        cut = cut[:-1]
+    if cut and cut[-1] >= 0xC0:
+        cut = cut[:-1]
+    decoded = cut.decode('utf-8', 'ignore')
+    return decoded.rstrip() if rstrip else decoded
+
+
+def _append_bounded_bytes(parts: list[str], budget: int, text: str) -> int:
+    sep = 1 if parts else 0
+    if budget <= sep or not text:
         return budget
-    piece = text[:budget]
+    piece = _truncate_utf8(text, budget - sep)
+    if not piece:
+        return budget
+    used = len(piece.encode('utf-8', 'replace'))
     parts.append(piece)
-    return budget - len(piece)
+    return max(0, budget - sep - used)
 
 
 def extract_edit_text(tool_name: str | None, tool_input: object) -> str:
@@ -159,54 +180,136 @@ def extract_edit_text(tool_name: str | None, tool_input: object) -> str:
     for key in _TEXT_KEYS:
         value = tool_input.get(key)
         if isinstance(value, str) and value:
-            budget = _append_bounded(parts, budget, value)
+            budget = _append_bounded_bytes(parts, budget, value)
             if budget <= 0:
                 break
     if budget > 0 and tool_name == 'apply_patch':
         cmd = tool_input.get('command')
         if isinstance(cmd, str) and cmd:
-            budget = _append_bounded(parts, budget, cmd)
+            budget = _append_bounded_bytes(parts, budget, cmd)
     if budget > 0:
         for key in _CHUNK_KEYS:
+            if budget <= 0:
+                break
             chunks = tool_input.get(key)
             if isinstance(chunks, str) and chunks:
+                # Never json.loads an oversized string payload; treat oversized JSON strings as bounded raw text.
+                if len(chunks) > MAX_SCAN_BYTES or len(chunks.encode('utf-8', 'replace')) > MAX_SCAN_BYTES:
+                    budget = _append_bounded_bytes(parts, budget, chunks)
+                    continue
                 try:
                     parsed = json.loads(chunks)
                 except ValueError:
-                    budget = _append_bounded(parts, budget, chunks)
+                    budget = _append_bounded_bytes(parts, budget, chunks)
                     parsed = None
                 if parsed is not None:
                     chunks = parsed
             if isinstance(chunks, list):
-                for item in chunks:
+                for item in chunks[:64]:
                     if budget <= 0:
                         break
                     if isinstance(item, dict):
-                        for sub_key in ('new_string', 'newString', 'ReplacementContent', 'old_string', 'oldString', 'TargetContent', 'content'):
+                        for sub_key in (
+                            'new_string', 'newString', 'ReplacementContent',
+                            'old_string', 'oldString', 'TargetContent', 'content',
+                        ):
                             val = item.get(sub_key)
                             if isinstance(val, str) and val:
-                                budget = _append_bounded(parts, budget, val)
+                                budget = _append_bounded_bytes(parts, budget, val)
                                 if budget <= 0:
                                     break
     return '\n'.join(parts)
 
 
-def _relative_segments_inside_cwd(raw_path: str, cwd: str) -> list[str] | None:
-    if not raw_path or '\x00' in raw_path or not cwd or '\x00' in cwd:
+def open_workspace_root(cwd: str) -> tuple[int, str, str] | None:
+    """Acquire a symlink-free directory descriptor pinned to the resolved workspace root."""
+    if not cwd or '\x00' in cwd:
+        return None
+    if not all(hasattr(os, flag) for flag in ('O_NOFOLLOW', 'O_NONBLOCK', 'O_DIRECTORY')):
+        return None
+    try:
+        expected = os.stat(cwd)
+        if not stat.S_ISDIR(expected.st_mode):
+            return None
+        cwd_real = os.path.realpath(cwd)
+    except OSError:
+        return None
+    if not os.path.isabs(cwd_real):
+        return None
+    segs = [s for s in cwd_real.split('/') if s]
+    prefixes = ['/']
+    acc = ''
+    for seg in segs:
+        acc = f'{acc}/{seg}'
+        prefixes.append(acc)
+    try:
+        pre_ids = []
+        for pref in prefixes:
+            st = os.lstat(pref)
+            if not stat.S_ISDIR(st.st_mode):
+                return None
+            pre_ids.append((st.st_dev, st.st_ino))
+    except OSError:
+        return None
+    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    cur_fd = -1
+    idx = 0
+    try:
+        while idx < len(prefixes):
+            if cur_fd < 0:
+                try:
+                    cur_fd = os.open(prefixes[idx], dir_flags)
+                    idx += 1
+                except PermissionError:
+                    idx += 1
+                    continue
+            else:
+                try:
+                    nxt_fd = os.open(segs[idx - 1], dir_flags, dir_fd=cur_fd)
+                    os.close(cur_fd)
+                    cur_fd = nxt_fd
+                    idx += 1
+                except PermissionError:
+                    # macOS Seatbelt denies opening intermediate OS roots (/private, /Users)
+                    # while permitting deeper workspace/temp roots; drop cur_fd and step to
+                    # the first readable canonical prefix, re-verifying lstat inodes below.
+                    os.close(cur_fd)
+                    cur_fd = -1
+        if cur_fd < 0:
+            return None
+        opened = os.fstat(cur_fd)
+        if (not stat.S_ISDIR(opened.st_mode)
+                or (opened.st_dev, opened.st_ino) != (expected.st_dev, expected.st_ino)
+                or (opened.st_dev, opened.st_ino) != pre_ids[-1]):
+            os.close(cur_fd)
+            return None
+        for pref, want_id in zip(prefixes, pre_ids):
+            post_st = os.lstat(pref)
+            if not stat.S_ISDIR(post_st.st_mode) or (post_st.st_dev, post_st.st_ino) != want_id:
+                os.close(cur_fd)
+                return None
+    except OSError:
+        if cur_fd >= 0:
+            try:
+                os.close(cur_fd)
+            except OSError:
+                pass
+        return None
+    cwd_lex = Path(cwd).as_posix().rstrip('/')
+    return cur_fd, cwd_real.rstrip('/'), cwd_lex
+
+
+def _relative_segments_from_prefixes(raw_path: str, cwd_real: str, cwd_lex: str) -> list[str] | None:
+    if not raw_path or '\x00' in raw_path:
         return None
     if not os.path.isabs(raw_path):
         segs = [s for s in raw_path.split('/') if s and s != '.']
         return None if (not segs or '..' in segs) else segs
-    try:
-        cwd_real = Path(cwd).resolve(strict=True).as_posix().rstrip('/')
-    except (OSError, RuntimeError):
-        return None
-    cwd_lex = Path(cwd).as_posix().rstrip('/')
     raw_norm = raw_path.replace('\\', '/')
     for prefix in dict.fromkeys((cwd_real, cwd_lex)):
-        if not prefix:
+        if prefix is None:
             continue
-        marker = prefix + '/'
+        marker = '/' if prefix == '' else prefix + '/'
         if raw_norm.startswith(marker):
             tail = raw_norm[len(marker):]
             raw_segs = tail.split('/')
@@ -217,44 +320,60 @@ def _relative_segments_inside_cwd(raw_path: str, cwd: str) -> list[str] | None:
     return None
 
 
-def read_contained_regular_target(raw_path: str, cwd: str) -> str:
-    if not all(hasattr(os, flag) for flag in ('O_NOFOLLOW', 'O_NONBLOCK', 'O_DIRECTORY')):
-        return ''
-    segs = _relative_segments_inside_cwd(raw_path, cwd)
+def _read_from_pinned_root(
+    raw_path: str,
+    root_fd: int,
+    cwd_real: str,
+    cwd_lex: str,
+    max_bytes: int,
+) -> tuple[str, int]:
+    if max_bytes <= 0:
+        return '', 0
+    segs = _relative_segments_from_prefixes(raw_path, cwd_real, cwd_lex)
     if not segs:
-        return ''
-    try:
-        root_real = Path(cwd).resolve(strict=True)
-    except (OSError, RuntimeError):
-        return ''
+        return '', 0
     dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     file_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-    try:
-        cur_fd = os.open(root_real, os.O_RDONLY | os.O_DIRECTORY)
-    except OSError:
-        return ''
+    cur_fd = root_fd
     leaf_fd = -1
     try:
         for seg in segs[:-1]:
             nxt_fd = os.open(seg, dir_flags, dir_fd=cur_fd)
-            os.close(cur_fd)
+            if cur_fd != root_fd:
+                os.close(cur_fd)
             cur_fd = nxt_fd
         leaf_fd = os.open(segs[-1], file_flags, dir_fd=cur_fd)
         info = os.fstat(leaf_fd)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size <= 0:
-            return ''
-        data = os.read(leaf_fd, min(MAX_SCAN_BYTES, info.st_size))
-        return data.decode('utf-8', 'replace')
+            return '', 0
+        data = os.read(leaf_fd, min(max_bytes, info.st_size))
+        return data.decode('utf-8', 'replace'), len(data)
     except OSError:
-        return ''
+        return '', 0
     finally:
         if leaf_fd >= 0:
             try:
                 os.close(leaf_fd)
             except OSError:
                 pass
+        if cur_fd != root_fd:
+            try:
+                os.close(cur_fd)
+            except OSError:
+                pass
+
+
+def read_contained_regular_target(raw_path: str, cwd: str, max_bytes: int = MAX_SCAN_BYTES) -> str:
+    opened = open_workspace_root(cwd)
+    if opened is None:
+        return ''
+    root_fd, cwd_real, cwd_lex = opened
+    try:
+        text, _ = _read_from_pinned_root(raw_path, root_fd, cwd_real, cwd_lex, max_bytes)
+        return text
+    finally:
         try:
-            os.close(cur_fd)
+            os.close(root_fd)
         except OSError:
             pass
 
@@ -273,17 +392,30 @@ def detect_hazards(
         chunks.append(edit_text)
     disk_budget = MAX_SCAN_BYTES
     path_contract_hit = False
-    for raw in paths[:8]:
-        if not isinstance(raw, str) or not raw:
-            continue
-        if _CONTRACT_SCHEMA_PATH_RE.search(raw.replace('\\', '/')):
-            path_contract_hit = True
-        if disk_budget > 0:
-            content = read_contained_regular_target(raw, cwd)
-            if content:
-                piece = content[:disk_budget]
-                chunks.append(piece)
-                disk_budget -= len(piece)
+    opened = open_workspace_root(cwd)
+    try:
+        for raw in paths[:8]:
+            if not isinstance(raw, str) or not raw:
+                continue
+            if _CONTRACT_SCHEMA_PATH_RE.search(raw.replace('\\', '/')):
+                path_contract_hit = True
+            if opened is not None and disk_budget > 0:
+                sep = 1 if chunks and len(chunks) > (1 if edit_text else 0) else 0
+                allow = disk_budget - sep
+                if allow <= 0:
+                    disk_budget = 0
+                    continue
+                root_fd, cwd_real, cwd_lex = opened
+                content, raw_bytes = _read_from_pinned_root(raw, root_fd, cwd_real, cwd_lex, allow)
+                if content and raw_bytes > 0:
+                    chunks.append(content)
+                    disk_budget = max(0, disk_budget - sep - raw_bytes)
+    finally:
+        if opened is not None:
+            try:
+                os.close(opened[0])
+            except OSError:
+                pass
     combined = '\n'.join(chunks)
     matched: list[str] = []
     for tag, pattern, _ in HAZARD_SPECS:
@@ -293,18 +425,6 @@ def detect_hazards(
         if combined and pattern.search(combined):
             matched.append(tag)
     return matched
-
-
-def _truncate_utf8(text: str, max_bytes: int) -> str:
-    encoded = text.encode('utf-8')
-    if len(encoded) <= max_bytes:
-        return text
-    cut = encoded[:max_bytes]
-    while cut and (cut[-1] & 0xC0) == 0x80:
-        cut = cut[:-1]
-    if cut and cut[-1] >= 0xC0:
-        cut = cut[:-1]
-    return cut.decode('utf-8', 'ignore').rstrip()
 
 
 def pack_micro_cards(tags: list[str] | tuple[str, ...], max_bytes: int = MAX_CARD_BYTES) -> tuple[str, list[str]]:
@@ -322,8 +442,10 @@ def pack_micro_cards(tags: list[str] | tuple[str, ...], max_bytes: int = MAX_CAR
             delivered.append(tag)
             used += sep + card_bytes
         elif not packed_lines and max_bytes > 0:
-            packed_lines.append(_truncate_utf8(card, max_bytes))
-            delivered.append(tag)
+            trimmed = _truncate_utf8(card, max_bytes, rstrip=True)
+            if trimmed:
+                packed_lines.append(trimmed)
+                delivered.append(tag)
             break
     return '\n'.join(packed_lines), delivered
 

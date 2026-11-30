@@ -1854,8 +1854,41 @@ class HotpathCacheTests(BridgeCase):
             self.assertNotIn('SECRET_AGY_CODE_BODY', raw_cache)
             self.assertNotIn('SECRET_AGY_TX', raw_cache)
 
-        # 3. Multi-target apply_patch where a later target is denied by guard-edit-isolation.sh
-        # does not push notes from an earlier allowed target into {key}.notes.json.
+        # 3. Live shadow inspection BEFORE clear_shadow proves edit_snippet is never written into
+        # {key}.jsonl even transiently while PreToolUse hooks execute.
+        live_shadow_snapshots = []
+        real_run_hook = bridge.run_hook
+
+        def spy_live_shadow(script, data, cwd, deadline, *a, **kw):
+            s_path = state / f'{conv_key}.jsonl'
+            if s_path.exists():
+                live_shadow_snapshots.append(s_path.read_text(encoding='utf-8'))
+            return real_run_hook(script, data, cwd, deadline, *a, **kw)
+
+        bridge.run_hook = spy_live_shadow
+        try:
+            live_res = self.run_inprocess(bridge, 'PreToolUse', {
+                'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
+                'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
+                'toolCall': {
+                    'id': 'e-live', 'name': 'replace_file_content',
+                    'args': {
+                        'TargetFile': str(work / 'payout.go'),
+                        'ReplacementContent': '// SECRET_LIVE_SHADOW_SNIPPET\nx := 1\n',
+                    },
+                },
+            })
+        finally:
+            bridge.run_hook = real_run_hook
+        self.assertEqual(live_res, {'decision': 'allow'})
+        self.assertTrue(any(snap.strip() for snap in live_shadow_snapshots),
+                        'expected non-empty shadow snapshot during hook execution')
+        for snap in live_shadow_snapshots:
+            self.assertNotIn('SECRET_LIVE_SHADOW_SNIPPET', snap)
+            self.assertNotIn('edit_snippet', snap)
+
+        # 4. Multi-target apply_patch where a later target is denied neither pushes hazard notes
+        # nor consumes the earlier target's hazard claim: retrying the permitted target delivers the card.
         primary, _ = self.protected_repo()
         denied_patch = (
             f'*** Begin Patch\n'
@@ -1872,6 +1905,56 @@ class HotpathCacheTests(BridgeCase):
         })
         self.assertEqual(multi_denied['decision'], 'deny')
         self.assertFalse((state / f'{conv_key}.notes.json').exists())
+
+        retry_permitted = self.bridge('PreToolUse', {
+            'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
+            'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
+            'toolCall': {
+                'id': 'e4', 'name': 'write_to_file',
+                'args': {
+                    'TargetFile': str(work / 'retry_job.go'),
+                    'CodeContent': 'package pay\nfunc lock() { rdb.SetNX(ctx, k, v, ttl) }\n',
+                },
+            },
+        })
+        self.assertEqual(retry_permitted, {'decision': 'allow'})
+        retry_step = self.bridge('PreInvocation', {
+            'conversationId': 'agy-hazard', 'cwd': str(work),
+            'lastUserInput': 'implement payment', 'transcriptPath': tx_arg,
+            'invocationNum': 2, 'initialNumSteps': 8,
+        })
+        self.assertIn('[ccl-hazard-card:retry_idempotency]',
+                      retry_step['injectSteps'][0]['systemMessage']['systemMessage'])
+
+        # 5. Ordinary non-hazard advisories queued before a deny are preserved, and edit_snippet
+        # bounds multibyte and nested structured inputs by UTF-8 bytes without full json.dumps.
+        copy_plugin = self.tmp / 'ordinary-adv-plugin'
+        shutil.copytree(ROOT / 'hooks', copy_plugin / 'hooks')
+        (copy_plugin / 'hooks/guard-edit-isolation.sh').write_text(
+            '#!/bin/sh\nf=$(jq -r .tool_input.file_path)\n'
+            'case "$f" in *second*) printf \'{"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"blocked"}}\\n\' ;;\n'
+            '*) printf \'{"hookSpecificOutput":{"additionalContext":"ordinary-pre-deny-note"}}\\n\' ;; esac\n'
+        )
+        ord_patch = '*** Begin Patch\n*** Update File: first.go\n*** Update File: second.go\n*** End Patch'
+        old_dis = self.env.get('CCL_DISABLE_HAZARD_CARDS')
+        self.env['CCL_DISABLE_HAZARD_CARDS'] = '1'
+        try:
+            ord_res = self.bridge('PreToolUse', self.edit('apply_patch', {'Input': ord_patch}, work,
+                                                          conversation='ord-conv'), root=copy_plugin)
+        finally:
+            if old_dis is None:
+                self.env.pop('CCL_DISABLE_HAZARD_CARDS', None)
+            else:
+                self.env['CCL_DISABLE_HAZARD_CARDS'] = old_dis
+        self.assertEqual(ord_res['decision'], 'deny')
+        ord_step = self.bridge('PreInvocation', {'conversationId': 'ord-conv', 'cwd': str(work)})
+        self.assertIn('ordinary-pre-deny-note',
+                      ord_step['injectSteps'][0]['systemMessage']['systemMessage'])
+
+        snippet_mb = bridge.edit_snippet({
+            'ReplacementChunks': [{'ReplacementContent': '中' * 15000} for _ in range(200)],
+        })
+        self.assertLessEqual(len(snippet_mb.encode('utf-8')), bridge.MAX_EDIT_SNIPPET_BYTES)
 
 
 if __name__ == '__main__':

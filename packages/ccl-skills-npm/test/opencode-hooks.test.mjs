@@ -918,6 +918,85 @@ test("OpenCode surfaces candidate stack owner and hazard micro-cards on deny and
 			repeatOut,
 		);
 		assert.equal(repeatOut.output, "Applied second edit.");
+
+		// Multi-target apply_patch where target 2 is denied in a protected primary checkout
+		// does not consume target 1's hazard claim: retrying target 1 alone delivers its card.
+		const protectedPrimary = join(root, "protected-primary");
+		initProtectedRepo(protectedPrimary);
+		const rejectedPatch = [
+			"*** Begin Patch",
+			`*** Update File: ${join(project, "retry_worker.go")}`,
+			"@@",
+			"+rdb.SetNX(ctx, key, val, ttl)",
+			`*** Update File: ${join(protectedPrimary, "blocked.go")}`,
+			"@@",
+			"+package blocked",
+			"*** End Patch",
+		].join("\n");
+		await assert.rejects(
+			() => hooks["tool.execute.before"](
+				{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-denied" },
+				{ args: { patchText: rejectedPatch } },
+			),
+			/worktree guard blocked this edit/,
+		);
+		const retrySingleArgs = {
+			filePath: join(project, "retry_worker.go"),
+			content: "package order\nfunc lock() { rdb.SetNX(ctx, key, val, ttl) }\n",
+		};
+		await assert.doesNotReject(() => hooks["tool.execute.before"](
+			{ tool: "write", sessionID: "haz-oc", callID: "w-retry-ok" },
+			{ args: retrySingleArgs },
+		));
+		const retryAfterOut = { title: "write", output: "Wrote retry_worker.go.", metadata: {} };
+		await hooks["tool.execute.after"](
+			{ tool: "write", sessionID: "haz-oc", callID: "w-retry-ok", args: retrySingleArgs },
+			retryAfterOut,
+		);
+		assert.match(retryAfterOut.output, /\[ccl-hazard-card:retry_idempotency\]/);
+
+		// Permitted multi-target apply_patch commits and delivers unseen hazard card.
+		const allowedMultiPatch = [
+			"*** Begin Patch",
+			`*** Add File: ${join(project, "migrations/001_schema.sql")}`,
+			"+ALTER TABLE orders ADD COLUMN status VARCHAR(32);",
+			`*** Add File: ${join(project, "README.md")}`,
+			"+notes",
+			"*** End Patch",
+		].join("\n");
+		await assert.doesNotReject(() => hooks["tool.execute.before"](
+			{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-allowed" },
+			{ args: { patchText: allowedMultiPatch } },
+		));
+		const multiAfterOut = { title: "apply_patch", output: "Patched 2 files.", metadata: {} };
+		await hooks["tool.execute.after"](
+			{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-allowed", args: { patchText: allowedMultiPatch } },
+			multiAfterOut,
+		);
+		assert.match(multiAfterOut.output, /\[ccl-hazard-card:contract_schema\]/);
+
+		// Ordinary non-hazard additionalContext (and CCL_DISABLE_HAZARD_CARDS=1) never alters edit output.output.
+		const runtimeGuard = join(home, ".config/opencode/ccl-skills/runtime/hooks/owner-dispatch-guard.sh");
+		const originalGuard = readFileSync(runtimeGuard, "utf8");
+		writeFileSync(
+			runtimeGuard,
+			`#!/bin/sh\ncat >/dev/null\nprintf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"ordinary-owner-advisory"}}\\n'\n`,
+			{ mode: 0o755 },
+		);
+		try {
+			await hooks["tool.execute.before"](
+				{ tool: "edit", sessionID: "haz-oc", callID: "e-ord" },
+				{ args: { filePath: join(project, "plain.go"), oldString: "a", newString: "b" } },
+			);
+			const ordOut = { title: "edit", output: "Unchanged edit output.", metadata: {} };
+			await hooks["tool.execute.after"](
+				{ tool: "edit", sessionID: "haz-oc", callID: "e-ord", args: {} },
+				ordOut,
+			);
+			assert.equal(ordOut.output, "Unchanged edit output.");
+		} finally {
+			writeFileSync(runtimeGuard, originalGuard, { mode: 0o755 });
+		}
 	} finally {
 		await hooks.dispose();
 		if (previousTmp === undefined) delete process.env.TMPDIR;

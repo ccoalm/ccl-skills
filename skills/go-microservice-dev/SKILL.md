@@ -62,7 +62,7 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
    - Run focused unit tests for changed packages.
    - When writing the test code itself (structure, naming, smells, fixtures, behavior-vs-state, coverage, isolation, table-driven parameterization), pick the matching § from the decision table in `testing-strategy/references/test-code-authoring-patterns.md`; enable the per-stack lint executors for its machine-decidable smells (conditional logic / sleep / assertion-free tests) per `testing-strategy/references/fitness-functions.md` §4.1.4 (e.g. `forbidigo` for `time.Sleep` in tests).
    - Run integration-ish tests for DB/Redis/MQ wrappers only when environment is available.
-   - **TC traceability and the deprecation cascade** are mandatory when the repo tracks test cases in Bitable; read `references/quality-and-testing-patterns.md` for `tc.Mark` placement and `go list` import-graph verification.
+   - **TC traceability and import-graph deprecation checks** apply when the repo tracks TCs (Bitable, `tc.Mark`, or local sidecar) or removes tests/packages; read `references/quality-and-testing-patterns.md`.
    - Run codegen and formatting when generated inputs changed.
    - Keep fast tests deterministic; isolate tests that need live infrastructure, long sleeps, generated files, or external credentials.
 
@@ -83,6 +83,7 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
 - Use Redis locks with unique values and compare-and-delete unlock.
 - Keep config typed and environment-specific.
 - Keep generated code reproducible with documented commands.
+- When bumping shared dependencies or tagging multi-module repos that use local `replace`, read `references/release-ops-patterns.md`.
 
 ## Reference Loading
 

@@ -514,7 +514,8 @@ class SkillLoadingTests(unittest.TestCase):
         record = {'generation': 'a' * 32, 'offset': 100, 'device': 1, 'inode': 1,
                   'before_context': 'start:0'}
         state = SimpleNamespace(read=lambda: record, close=lambda: None,
-                                claim_attempt=lambda *args: True)
+                                claim_attempt=lambda *args: True,
+                                claim_hazard=lambda *args: True)
         snapshots = iter([
             {'context_complete': True, 'context_id': 'offset:100',
              'completed_skills': ['ccl-skills:multi-agent-delegation']},
@@ -805,6 +806,188 @@ class SkillLoadingTests(unittest.TestCase):
         )
         self.assertEqual(delivered, ['concurrency'])
         self.assertLessEqual(len(packed.encode('utf-8')), 500)
+
+        sl_spec = importlib.util.spec_from_file_location('skill_loading_budget_test', ROOT / 'hooks/skill-loading.py')
+        sl_mod = importlib.util.module_from_spec(sl_spec)
+        sl_spec.loader.exec_module(sl_mod)
+        claimed_under_cap = []
+        cap_state = SimpleNamespace(claim_hazard=lambda tag, ep: claimed_under_cap.append(tag) or True)
+        with patch.object(hz, 'MAX_CARD_BYTES', 500):
+            capped_text = sl_mod.claim_and_pack_cards(
+                hz, cap_state,
+                ('concurrency', 'tx_money_auth', 'retry_idempotency', 'contract_schema'),
+                ['ep', 1, 1],
+            )
+        self.assertLessEqual(len(capped_text.encode('utf-8')), 500)
+        self.assertEqual(claimed_under_cap, ['concurrency'])
+
+    def test_missing_or_failing_hazard_helper_preserves_checkpoint_and_kill_switch_skips_import(self):
+        # 1. Isolated runtime copy omitting hooks/hazard_cards.py still enforces first-edit deny.
+        minimal = self.root / 'minimal-plugin'
+        (minimal / 'hooks').mkdir(parents=True)
+        (minimal / 'agent-context').mkdir(parents=True)
+        for rel in ('hooks/owner-dispatch-guard.sh', 'hooks/host-input.py', 'hooks/skill-loading.py',
+                    'agent-context/session-start.md'):
+            src = ROOT / rel
+            dst = minimal / rel
+            dst.write_bytes(src.read_bytes())
+            dst.chmod(src.stat().st_mode & 0o777)
+        env_min = dict(self.env, CLAUDE_PLUGIN_ROOT=str(minimal))
+        proc = subprocess.run(
+            ['bash', str(minimal / 'hooks/owner-dispatch-guard.sh')],
+            input=json.dumps(self.payload('Write', session_id='no-helper',
+                                          tool_input={'file_path': str(self.root / 'svc.go'),
+                                                      'content': 'package s\nfunc f(){ go func(){}() }\n'})),
+            text=True, capture_output=True, env=env_min, cwd=self.root, timeout=10,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out_min = json.loads(proc.stdout)
+        self.assertEqual(self.decision(out_min), 'deny', out_min)
+        self.assertNotIn('unavailable', out_min.get('systemMessage', ''))
+
+        # 2. Scanner or hazard-state error after attempt is claimed still returns the core deny.
+        spec = importlib.util.spec_from_file_location('checkpoint_iso_test', ROOT / 'hooks/skill-loading.py')
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        broken_hazards = SimpleNamespace(
+            is_disabled=lambda: False,
+            candidate_owners=lambda p: ['ccl-skills:go-microservice-dev'],
+            detect_hazards=lambda *a: (_ for _ in ()).throw(RuntimeError('boom')),
+        )
+        with patch.dict(os.environ, self.env), patch.object(mod, 'hazard_helper', return_value=broken_hazards):
+            iso_res = mod.handle(
+                self.payload('Write', session_id='scan-err',
+                             tool_input={'file_path': str(self.root / 'svc.go'), 'content': 'package s\n'}),
+                {},
+            )
+        self.assertEqual(self.decision(iso_res), 'deny', iso_res)
+        self.assertIn('ccl-skills:go-microservice-dev',
+                      iso_res['hookSpecificOutput']['permissionDecisionReason'])
+
+        # 3. Kill-switch CCL_DISABLE_HAZARD_CARDS=1 skips importing hazard_cards.py completely.
+        import_calls = []
+        with patch.dict(os.environ, {**self.env, 'CCL_DISABLE_HAZARD_CARDS': '1'}), \
+                patch.object(mod, 'hazard_helper', side_effect=lambda: import_calls.append(1)):
+            ks_res = mod.handle(
+                self.payload('Write', session_id='ks-no-import',
+                             tool_input={'file_path': str(self.root / 'svc.go'), 'content': 'package s\n'}),
+                {},
+            )
+        self.assertEqual(self.decision(ks_res), 'deny')
+        self.assertEqual(import_calls, [])
+
+    def test_parallel_first_edit_and_allow_emit_contested_hazard_tag_once(self):
+        spec = importlib.util.spec_from_file_location('checkpoint_race_test', ROOT / 'hooks/skill-loading.py')
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        claimed_tags = set()
+        allow_res_holder = {}
+        real_state_cls = mod.State
+
+        class InterleavingState:
+            def __init__(self, key):
+                self._inner = real_state_cls(key)
+                self.fd = self._inner.fd
+
+            def close(self):
+                self._inner.close()
+
+            def read(self, name='context.json'):
+                return self._inner.read(name)
+
+            def save(self, name, info, before_context=None):
+                return self._inner.save(name, info, before_context)
+
+            def has_attempt(self, lane, epoch):
+                return self._inner.has_attempt(lane, epoch)
+
+            def claim_attempt(self, lane, epoch):
+                won = self._inner.claim_attempt(lane, epoch)
+                if won and 'allow' not in allow_res_holder:
+                    # Simulate a parallel sibling running right after attempt is claimed
+                    # and winning the hazard-tag reservation on the allow path first.
+                    with patch.object(mod, 'State', real_state_cls):
+                        allow_res_holder['allow'] = mod.handle(
+                            outer_payload,
+                            {},
+                        )
+                return won
+
+            def claim_hazard(self, tag, epoch):
+                res = self._inner.claim_hazard(tag, epoch)
+                if res:
+                    claimed_tags.add(tag)
+                return res
+
+        outer_payload = self.payload(
+            'Write', session_id='parallel-race',
+            tool_input={'file_path': str(self.root / 'race.go'),
+                        'content': 'package r\nfunc f() { go func() {}() }\n'},
+        )
+        with patch.dict(os.environ, self.env), patch.object(mod, 'State', InterleavingState):
+            deny_res = mod.handle(outer_payload, {})
+
+        self.assertEqual(self.decision(deny_res), 'deny')
+        allow_ctx = allow_res_holder['allow'].get('hookSpecificOutput', {}).get('additionalContext', '')
+        deny_reason = deny_res['hookSpecificOutput']['permissionDecisionReason']
+        emissions = int('[ccl-hazard-card:concurrency]' in allow_ctx) + int('[ccl-hazard-card:concurrency]' in deny_reason)
+        self.assertEqual(emissions, 1, f'expected exactly 1 emission across parallel deny+allow, got allow={allow_ctx!r} deny={deny_reason!r}')
+
+    def test_workspace_root_replacement_and_utf8_byte_budgets_hold(self):
+        spec = importlib.util.spec_from_file_location('hazard_bounds_test', ROOT / 'hooks/hazard_cards.py')
+        hz = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hz)
+
+        # 1. If workspace root is replaced with a symlink/other dir between stat/realpath and open,
+        # open_workspace_root rejects the swapped root and returns None.
+        ws = self.root / 'ws-real'
+        ws.mkdir()
+        (ws / 'target.py').write_text('with session.begin():\n    pass\n', encoding='utf-8')
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        outside_path = Path(outside.name)
+        (outside_path / 'target.py').write_text('asyncio.create_task(x())\n', encoding='utf-8')
+
+        swapped_link = self.root / 'ws-swapped-link'
+        swapped_link.symlink_to(outside_path)
+        with patch.object(hz.os.path, 'realpath', return_value=str(swapped_link)):
+            self.assertIsNone(hz.open_workspace_root(str(ws)))
+            self.assertEqual(hz.read_contained_regular_target('target.py', str(ws)), '')
+        with patch.object(hz.os.path, 'realpath', return_value=str(outside_path.resolve())):
+            self.assertIsNone(hz.open_workspace_root(str(ws)))
+            self.assertEqual(hz.read_contained_regular_target('target.py', str(ws)), '')
+
+        # 2. Multibyte edit text and oversized JSON chunk strings stay strictly <= MAX_SCAN_BYTES UTF-8 bytes
+        # without calling json.loads on oversized strings.
+        multibyte = '中' * 20000  # 60,000 UTF-8 bytes
+        extracted_mb = hz.extract_edit_text('Write', {'content': multibyte})
+        self.assertLessEqual(len(extracted_mb.encode('utf-8')), hz.MAX_SCAN_BYTES)
+
+        huge_chunks_str = '[' + ('"' + ('中' * 12000) + '",') * 2 + '"end"]'
+        self.assertGreater(len(huge_chunks_str.encode('utf-8')), hz.MAX_SCAN_BYTES)
+        with patch.object(hz.json, 'loads', side_effect=AssertionError('must not json.loads oversized chunk string')):
+            extracted_huge = hz.extract_edit_text('MultiEdit', {'ReplacementChunks': huge_chunks_str})
+        self.assertLessEqual(len(extracted_huge.encode('utf-8')), hz.MAX_SCAN_BYTES)
+
+        # 3. Multiple target disk reads pass remaining byte budget to os.read and never exceed MAX_SCAN_BYTES total.
+        multi_ws = self.root / 'multi-ws'
+        multi_ws.mkdir()
+        f1 = multi_ws / 'a.go'
+        f2 = multi_ws / 'b.go'
+        f1.write_bytes(b'x' * (hz.MAX_SCAN_BYTES - 10))
+        f2.write_bytes(b'y' * 4096)
+        read_Requests = []
+        real_os_read = hz.os.read
+
+        def spy_os_read(fd, n):
+            read_Requests.append(n)
+            return real_os_read(fd, n)
+
+        with patch.object(hz.os, 'read', side_effect=spy_os_read):
+            hz.detect_hazards([str(f1), str(f2)], 'apply_patch', {}, str(multi_ws))
+        self.assertEqual(read_Requests, [hz.MAX_SCAN_BYTES - 10, 9])
+        self.assertLessEqual(sum(read_Requests), hz.MAX_SCAN_BYTES)
 
 
 if __name__ == '__main__':

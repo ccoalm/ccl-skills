@@ -85,6 +85,9 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
 - Use Redis locks with unique values and compare-and-delete unlock.
 - Keep config typed and environment-specific.
 - Use pytest fakes/mocks for external clients by default; reserve live dependency tests for explicit integration gates.
+- For high-risk synchronous or async user-visible mutations needing stable support/request/task identifiers, read `references/state-machine-task-patterns.md`.
+- For service registration, model serving, or worker bootstraps (readiness-before-registration and bounded shutdown), read `references/ai-service-wiring-patterns.md`.
+- For release-facing runtime config, readiness, entrypoint, rollback controls, and live-infra release gates, read `references/testing-and-quality-patterns.md`.
 
 ## Reference Loading
 

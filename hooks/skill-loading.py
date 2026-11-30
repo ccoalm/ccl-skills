@@ -77,11 +77,48 @@ def normalizer():
     return module
 
 
+def hazard_cards_disabled():
+    return os.environ.get('CCL_DISABLE_HAZARD_CARDS', '').strip().lower() in ('1', 'true', 'yes', 'on')
+
+
 def hazard_helper():
-    spec = importlib.util.spec_from_file_location('ccl_hazard_cards', ROOT / 'hooks/hazard_cards.py')
+    helper_path = ROOT / 'hooks/hazard_cards.py'
+    spec = importlib.util.spec_from_file_location('ccl_hazard_cards', helper_path)
+    if spec is None or spec.loader is None:
+        raise ImportError('hazard_cards helper unavailable')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def claim_and_pack_cards(hazards, target_state, matched_tags, target_epoch):
+    """Claim and pack only cards whose per-epoch state reservation succeeds."""
+    claim = getattr(target_state, 'claim_hazard', None)
+    if not callable(claim):
+        return ''
+    packed_lines = []
+    seen = set()
+    used_bytes = 0
+    max_bytes = hazards.MAX_CARD_BYTES
+    for tag in matched_tags:
+        if tag in seen:
+            continue
+        seen.add(tag)
+        card = hazards.card_for_tag(tag)
+        if not card:
+            continue
+        sep = 1 if packed_lines else 0
+        card_bytes = len(card.encode('utf-8'))
+        if used_bytes + sep + card_bytes <= max_bytes:
+            if claim(tag, target_epoch):
+                packed_lines.append(card)
+                used_bytes += sep + card_bytes
+        elif not packed_lines and max_bytes > 0:
+            trimmed = hazards._truncate_utf8(card, max_bytes, rstrip=True)
+            if trimmed and claim(tag, target_epoch):
+                packed_lines.append(trimmed)
+                break
+    return '\n'.join(packed_lines)
 
 
 def actor(payload):
@@ -177,6 +214,13 @@ class State:
         except FileExistsError:
             return False
 
+    def has_attempt(self, lane, epoch):
+        try:
+            os.stat('attempt-' + digest([lane, epoch]), dir_fd=self.fd, follow_symlinks=False)
+            return True
+        except OSError:
+            return False
+
     def claim_hazard(self, tag, epoch):
         try:
             os.mkdir('hazard-' + digest([tag, epoch]), 0o700, dir_fd=self.fd)
@@ -212,6 +256,7 @@ def handle(payload, base):
         return base
     event = payload.get('hook_event_name')
     tool = payload.get('tool_name')
+    claim_mode = os.environ.get('CCL_HAZARD_CLAIM_MODE', '').strip().lower()
     _module = None
     _hazards = None
 
@@ -226,10 +271,6 @@ def handle(payload, base):
         if _hazards is None:
             _hazards = hazard_helper()
         return _hazards
-
-    def claim_hazard_tag(target_state, tag, target_epoch):
-        claim = getattr(target_state, 'claim_hazard', None)
-        return claim(tag, target_epoch) if callable(claim) else True
 
     shell = False
     if event in ('PreCompact', 'PostCompact'):
@@ -306,6 +347,30 @@ def handle(payload, base):
         # Explicit completion events take precedence over a delayed disk marker;
         # that marker must not spend another checkpoint in the same window.
         epoch = [record['generation'] if record else summary.get('context_id'), info.st_dev, info.st_ino]
+        if claim_mode == 'commit_allow':
+            if lane != 'implementation' or shell or hazard_cards_disabled():
+                return base
+            has_attempt_fn = getattr(state, 'has_attempt', None)
+            if callable(has_attempt_fn) and not has_attempt_fn(lane, epoch):
+                return base
+            try:
+                hazards = get_hazards()
+                if not hazards.is_disabled():
+                    matched_tags = hazards.detect_hazards(parsed['paths'], tool, payload.get('tool_input'), edit_cwd)
+                    card_text = claim_and_pack_cards(hazards, state, matched_tags, epoch)
+                    if card_text:
+                        result = dict(base)
+                        output = dict(specific) if isinstance(specific, dict) else {}
+                        existing_ctx = output.get('additionalContext')
+                        merged_ctx = (existing_ctx.rstrip() + '\n\n' + card_text
+                                      if isinstance(existing_ctx, str) and existing_ctx.strip() else card_text)
+                        output.update(hookEventName='PreToolUse', additionalContext=merged_ctx)
+                        result['hookSpecificOutput'] = output
+                        return result
+            except Exception:
+                return base
+            return base
+
         complete = summary.get('context_complete') is True
         if record:
             # Transcript writes can lag both callbacks. Even complete old reads
@@ -347,59 +412,49 @@ def handle(payload, base):
                 reason += (PRODUCT_WORKFLOW + ' is loaded in this context: before retrying, read its `'
                            + '` and `'.join(STAGE_REFERENCES) + '` in full. Its entry only summarizes the '
                            'plan, quality-gate and landing rules those files hold. ')
-            if not shell:
-                hazards = get_hazards()
-                if not hazards.is_disabled():
-                    missing_owners = [owner for owner in hazards.candidate_owners(parsed['paths'])
-                                      if owner not in loaded]
-                    if missing_owners:
-                        reason += ('Candidate stack owner(s) from target file extension: '
-                                   + ', '.join(missing_owners) + '. ')
+            if not shell and not hazard_cards_disabled():
+                try:
+                    hazards = get_hazards()
+                    if not hazards.is_disabled():
+                        missing_owners = [owner for owner in hazards.candidate_owners(parsed['paths'])
+                                          if owner not in loaded]
+                        if missing_owners:
+                            reason += ('Candidate stack owner(s) from target file extension: '
+                                       + ', '.join(missing_owners) + '. ')
+                except Exception:
+                    pass
         reason += routing_rule() + (' Resolve this checkpoint yourself; do not ask the user to approve skill loading. '
                           'Respect explicit user scope and skill choices. This is one bounded replan opportunity, '
                           'not new authority or proof that the owner is correct.')
         if not state.claim_attempt(lane, epoch):
-            if lane == 'implementation' and not shell:
+            if lane == 'implementation' and not shell and claim_mode != 'defer_allow' and not hazard_cards_disabled():
+                try:
+                    hazards = get_hazards()
+                    if not hazards.is_disabled():
+                        matched_tags = hazards.detect_hazards(parsed['paths'], tool, payload.get('tool_input'), edit_cwd)
+                        card_text = claim_and_pack_cards(hazards, state, matched_tags, epoch)
+                        if card_text:
+                            result = dict(base)
+                            output = dict(specific) if isinstance(specific, dict) else {}
+                            existing_ctx = output.get('additionalContext')
+                            merged_ctx = (existing_ctx.rstrip() + '\n\n' + card_text
+                                          if isinstance(existing_ctx, str) and existing_ctx.strip() else card_text)
+                            output.update(hookEventName='PreToolUse', additionalContext=merged_ctx)
+                            result['hookSpecificOutput'] = output
+                            return result
+                except Exception:
+                    return base
+            return base
+        if lane == 'implementation' and not shell and not hazard_cards_disabled():
+            try:
                 hazards = get_hazards()
                 if not hazards.is_disabled():
                     matched_tags = hazards.detect_hazards(parsed['paths'], tool, payload.get('tool_input'), edit_cwd)
-                    unseen_lines: list[str] = []
-                    used_bytes = 0
-                    for tag in matched_tags:
-                        card = hazards.card_for_tag(tag)
-                        if not card:
-                            continue
-                        sep = 1 if unseen_lines else 0
-                        card_bytes = len(card.encode('utf-8'))
-                        if used_bytes + sep + card_bytes > hazards.MAX_CARD_BYTES:
-                            if not unseen_lines:
-                                trimmed = hazards._truncate_utf8(card, hazards.MAX_CARD_BYTES)
-                                if trimmed and claim_hazard_tag(state, tag, epoch):
-                                    unseen_lines.append(trimmed)
-                            continue
-                        if claim_hazard_tag(state, tag, epoch):
-                            used_bytes += sep + card_bytes
-                            unseen_lines.append(card)
-                    card_text = '\n'.join(unseen_lines)
+                    card_text = claim_and_pack_cards(hazards, state, matched_tags, epoch)
                     if card_text:
-                        result = dict(base)
-                        output = dict(specific) if isinstance(specific, dict) else {}
-                        existing_ctx = output.get('additionalContext')
-                        merged_ctx = (existing_ctx.rstrip() + '\n\n' + card_text
-                                      if isinstance(existing_ctx, str) and existing_ctx.strip() else card_text)
-                        output.update(hookEventName='PreToolUse', additionalContext=merged_ctx)
-                        result['hookSpecificOutput'] = output
-                        return result
-            return base
-        if lane == 'implementation' and not shell:
-            hazards = get_hazards()
-            if not hazards.is_disabled():
-                matched_tags = hazards.detect_hazards(parsed['paths'], tool, payload.get('tool_input'), edit_cwd)
-                card_text, delivered_tags = hazards.pack_micro_cards(matched_tags)
-                for tag in delivered_tags:
-                    claim_hazard_tag(state, tag, epoch)
-                if card_text:
-                    reason += ' ' + card_text
+                        reason += ' ' + card_text
+            except Exception:
+                pass
         result = dict(base)
         output = dict(specific) if isinstance(specific, dict) else {}
         output.update(hookEventName='PreToolUse', permissionDecision='deny', permissionDecisionReason=reason)

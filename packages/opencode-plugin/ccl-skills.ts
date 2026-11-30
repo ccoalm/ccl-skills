@@ -101,7 +101,14 @@ function runtimeRoot() {
   return null
 }
 
-function runHook(root: string | null, script: keyof typeof OPENCODE_HOOK_BINDINGS, payload: object, cwd: string, timeout: number): HookRun {
+function runHook(
+  root: string | null,
+  script: keyof typeof OPENCODE_HOOK_BINDINGS,
+  payload: object,
+  cwd: string,
+  timeout: number,
+  extraEnv?: Record<string, string>,
+): HookRun {
   if (!root) return { status: "missing", message: "OpenCode hook runtime is not installed" }
   const path = join(root, "hooks", script)
   try {
@@ -114,7 +121,7 @@ function runHook(root: string | null, script: keyof typeof OPENCODE_HOOK_BINDING
     const result = spawnSync("bash", [path], {
       cwd,
       encoding: "utf8",
-      env: { ...inherited, CLAUDE_PLUGIN_ROOT: root },
+      env: { ...inherited, CLAUDE_PLUGIN_ROOT: root, ...(extraEnv ?? {}) },
       input: JSON.stringify(payload),
       maxBuffer: 256 * 1024,
       timeout,
@@ -150,6 +157,54 @@ function enforce(run: HookRun, label: string) {
 function additionalContext(run: HookRun) {
   const value = run.output?.hookSpecificOutput?.additionalContext
   return typeof value === "string" ? value.trim() : ""
+}
+
+function extractHazardCards(text: string) {
+  if (!text) return ""
+  return text
+    .split("\n\n")
+    .map((block) => block.trim())
+    .filter((block) => block.startsWith("[ccl-hazard-card:"))
+    .join("\n\n")
+}
+
+function commitMultiTargetHazardCards(root: string | null, payloads: object[], cwd: string) {
+  if (!root) return []
+  const disabled = (process.env.CCL_DISABLE_HAZARD_CARDS ?? "").trim().toLowerCase()
+  if (disabled === "1" || disabled === "true" || disabled === "yes" || disabled === "on") return []
+  const helper = join(root, "hooks", "skill-loading.py")
+  const cardsHelper = join(root, "hooks", "hazard_cards.py")
+  try {
+    if (
+      !existsSync(helper) || !lstatSync(helper).isFile() || lstatSync(helper).isSymbolicLink() ||
+      !existsSync(cardsHelper) || !lstatSync(cardsHelper).isFile() || lstatSync(cardsHelper).isSymbolicLink()
+    ) return []
+  } catch {
+    return []
+  }
+  const { CLAUDE_CODE_ENTRYPOINT: _inheritedEntrypoint, ...inherited } = process.env
+  const collected: string[] = []
+  for (const hookPayload of payloads) {
+    try {
+      const result = spawnSync("python3", [helper], {
+        cwd,
+        encoding: "utf8",
+        env: { ...inherited, CLAUDE_PLUGIN_ROOT: root, CCL_HAZARD_CLAIM_MODE: "commit_allow" },
+        input: JSON.stringify(hookPayload),
+        maxBuffer: 256 * 1024,
+        timeout: 5_000,
+      })
+      if (result.error || result.status !== 0) continue
+      const stdout = result.stdout.trim()
+      if (!stdout) continue
+      const parsed = JSON.parse(stdout) as HookJson
+      const cards = extractHazardCards(typeof parsed?.hookSpecificOutput?.additionalContext === "string" ? parsed.hookSpecificOutput.additionalContext : "")
+      if (cards && !collected.includes(cards)) collected.push(cards)
+    } catch {
+      // Optional advisory helper failure never blocks an already-approved edit.
+    }
+  }
+  return collected
 }
 
 function claudeToolName(tool: string) {
@@ -723,6 +778,8 @@ export const CclSkills = async (context: {
 
       try {
         const editAdvisories: string[] = []
+        const multiTarget = targets.length > 1
+        const deferredPayloads: object[] = []
         for (const filePath of targets) {
           const reason = blockReason(filePath)
           if (reason) {
@@ -737,10 +794,26 @@ export const CclSkills = async (context: {
           }
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { ...args, file_path: filePath } })
           enforce(runHook(hooksRoot, "guard-edit-isolation.sh", hookPayload, directory, 10_000), "ccl-skills edit-isolation guard")
-          const dispatchRun = runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, directory, 10_000)
+          const dispatchRun = runHook(
+            hooksRoot,
+            "owner-dispatch-guard.sh",
+            hookPayload,
+            directory,
+            10_000,
+            multiTarget ? { CCL_HAZARD_CLAIM_MODE: "defer_allow" } : undefined,
+          )
           enforce(dispatchRun, "ccl-skills owner-dispatch guard")
-          const editNote = additionalContext(dispatchRun)
-          if (editNote && !editAdvisories.includes(editNote)) editAdvisories.push(editNote)
+          if (multiTarget) {
+            deferredPayloads.push(hookPayload)
+          } else {
+            const editNote = extractHazardCards(additionalContext(dispatchRun))
+            if (editNote && !editAdvisories.includes(editNote)) editAdvisories.push(editNote)
+          }
+        }
+        if (multiTarget) {
+          for (const card of commitMultiTargetHazardCards(hooksRoot, deferredPayloads, directory)) {
+            if (!editAdvisories.includes(card)) editAdvisories.push(card)
+          }
         }
         if (editAdvisories.length) setBoundedPendingEditNote(sessionID, callID, editAdvisories.join("\n\n"))
 
