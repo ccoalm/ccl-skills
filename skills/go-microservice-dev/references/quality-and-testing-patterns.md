@@ -89,3 +89,17 @@ Use this when adding tests, fixing brittle tests, setting CI targets, validating
 ## Testing Time And Concurrency
 
 - **`testing/synctest` (Go stdlib, stable since Go 1.25) is the default-recommendation for testing time-sensitive or concurrent code** — replaces hand-rolled fake clocks (`github.com/benbjohnson/clock` and similar) and the "sprinkle `time.Sleep(50*time.Millisecond)` and hope" pattern. Per Go blog, `synctest.Test(t, func(t *testing.T) { ... })` runs the test in an isolated "bubble" where time is virtualized: `time.Sleep`, `time.NewTimer`, `time.AfterFunc`, `context.WithTimeout` advance instantaneously when all goroutines in the bubble are blocked. Use for: retry-backoff verification, timeout handling, periodic loop pacing, expiry / lease / TTL behavior, multi-goroutine choreography. Do NOT use for tests that genuinely need wall-clock interaction (real DB query latency, real network call cancellation timing — those stay in integration tests). For services on Go 1.24 or older, `synctest` is available behind `GOEXPERIMENT=synctest` in Go 1.24 only; do not depend on it cross-version without a build tag.
+
+## TC Traceability and Import-Graph Deprecation Cascade
+
+- **TC traceability**: link tests via `tc.Mark(t, "TC-XX-NNN")` (helper from `test-artifact-management/references/tc_helpers/tc.go`, installed under `internal/testkit/tc/`).
+  - **`tc.Mark` MUST be the first non-comment line in the test body, BEFORE any `t.Skip` / `t.Skipf` / setup that may call `t.Fatal`** — otherwise the sidecar entry won't be written for skipped tests.
+  - See `test-artifact-management/references/tc-marker-conventions.md`.
+  - Before adding tests, `grep -rn 'tc\.Mark.*"TC-[A-Z]' .` plus the sidecar `test/results/tc-map.jsonl` to check for existing coverage — extend rather than duplicate.
+  - When a TC is marked 废弃, grep both source and sidecar for that TC ID; follow deprecation cascade and orphan rules in `testing-strategy`.
+  - Tests without `tc.Mark` calls: prompt user only when the underlying code is also removed.
+- **废弃级联：业务代码是否仍在用** — Go 用 `go list` 拿真实导入图，不依赖手 grep：
+  1. 看测试文件导入的产品包：`go list -f '{{join .TestImports "\n"}}{{"\n"}}{{join .XTestImports "\n"}}' ./internal/foo/`
+  2. 对每个产品包，查谁还在 import：`go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./... | grep "<pkg-path>"`
+  3. 只剩本测试 import → 同 commit 删 pkg + 测试；其他产品代码仍 import → 测试目标在用，不删
+  4. 边界：`go:build` tag 受限的 import 默认看不到，用对应 tag 跑 `go list`；反射 / interface 实现注册（`init()` 注册到全局 map）grep 抓不到，得运行时验证或人工确认

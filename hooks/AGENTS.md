@@ -13,6 +13,14 @@ Rules:
 - Non-wording changes require deterministic validation plus independent review
   and adversarial challenge before landing.
 
+- `skill-loading.py` enforces bounded once-per-context-epoch replan checkpoints
+  and loads stdlib-only `hazard_cards.py` on source edits to surface missing
+  candidate stack owners (`FILE_TYPE_OWNERS`) and compact (`<= 1,200B`) P0/P1
+  stack hazard micro-cards (`concurrency`, `tx_money_auth`, `retry_idempotency`,
+  `contract_schema`) on first-edit `deny` (`permissionDecisionReason`) and at
+  most once per `(actor, epoch, hazard_tag)` on post-checkpoint `allow`
+  (`hookSpecificOutput.additionalContext`, returning `{}` on plain hazard-free
+  retries; kill-switch `CCL_DISABLE_HAZARD_CARDS=1`).
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a
@@ -23,7 +31,9 @@ Rules:
   for `--bindings` parity with `hooks/hooks.json`, while the runtime loop skips
   spawning it unless `CLAUDE_CODE_ENTRYPOINT` matches `sdk` or `sdk-*`. Its
   shadow transcript (`{key}.jsonl`) holds content only during an
-  event and is truncated to zero at event end; its incremental parse cache
+  event and is truncated to zero at event end; in-memory `edit_snippet` text
+  forwarded on `PreToolUse:edit` never enters `{key}.jsonl` or `{key}.cache.json`,
+  and its incremental parse cache
   (`{key}.cache.json`) stores only structural tags and byte offsets into the
   host transcript (never user prompts, tool output, commands, paths or assistant
   prose) and is swept under `{key}.run.lock` when stale.

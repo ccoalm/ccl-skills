@@ -1793,6 +1793,86 @@ class HotpathCacheTests(BridgeCase):
             else:
                 os.environ['CLAUDE_CODE_ENTRYPOINT'] = old_entry
 
+    def test_antigravity_edit_delivers_hazard_cards_on_deny_and_allow_without_shadow_leak(self):
+        self.with_state_env()
+        bridge = load_bridge()
+        state = bridge.state_dir()
+        _, conv_key = bridge.conversation({'conversationId': 'agy-hazard'})
+        work = self.tmp / 'agy-work'
+        work.mkdir()
+        transcript = self.tmp / 'agy-logs/transcript_full.jsonl'
+        transcript.parent.mkdir(parents=True)
+        transcript.write_text(json.dumps({
+            'type': 'USER_INPUT', 'source': 'USER_EXPLICIT', 'step_index': 0, 'content': 'implement payment',
+        }) + '\n', encoding='utf-8')
+        tx_arg = str(transcript.with_name('transcript.jsonl'))
+
+        # 1. First write_to_file on a brand-new .go file surfaces go-microservice-dev + concurrency card on deny.
+        first = self.bridge('PreToolUse', {
+            'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
+            'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
+            'toolCall': {
+                'id': 'w1', 'name': 'write_to_file',
+                'args': {
+                    'TargetFile': str(work / 'payout.go'),
+                    'CodeContent': 'package pay\n// SECRET_AGY_CODE_BODY\nfunc spawn() { go func() {}() }\n',
+                },
+            },
+        })
+        self.assertEqual(first['decision'], 'deny', first)
+        self.assertIn('ccl-skills:go-microservice-dev', first['reason'])
+        self.assertIn('[ccl-hazard-card:concurrency]', first['reason'])
+
+        # 2. Subsequent replace_file_content introducing a transaction hazard allows the edit and queues
+        # the tx_money_auth micro-card for the next PreInvocation step without persisting code in shadow/cache.
+        second = self.bridge('PreToolUse', {
+            'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
+            'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
+            'toolCall': {
+                'id': 'e2', 'name': 'replace_file_content',
+                'args': {
+                    'TargetFile': str(work / 'payout.go'),
+                    'ReplacementContent': 'err := db.Transaction(func(tx *gorm.DB) error { /* SECRET_AGY_TX */ return nil })',
+                },
+            },
+        })
+        self.assertEqual(second, {'decision': 'allow'})
+
+        next_step = self.bridge('PreInvocation', {
+            'conversationId': 'agy-hazard', 'cwd': str(work),
+            'lastUserInput': 'implement payment', 'transcriptPath': tx_arg,
+            'invocationNum': 1, 'initialNumSteps': 4,
+        })
+        injected = next_step['injectSteps'][0]['systemMessage']['systemMessage']
+        self.assertIn('[ccl-hazard-card:tx_money_auth]', injected)
+
+        shadow_file = state / f'{conv_key}.jsonl'
+        self.assertEqual(shadow_file.stat().st_size, 0)
+        cache_file = state / f'{conv_key}.cache.json'
+        if cache_file.exists():
+            raw_cache = cache_file.read_text(encoding='utf-8')
+            self.assertNotIn('SECRET_AGY_CODE_BODY', raw_cache)
+            self.assertNotIn('SECRET_AGY_TX', raw_cache)
+
+        # 3. Multi-target apply_patch where a later target is denied by guard-edit-isolation.sh
+        # does not push notes from an earlier allowed target into {key}.notes.json.
+        primary, _ = self.protected_repo()
+        denied_patch = (
+            f'*** Begin Patch\n'
+            f'*** Update File: {work / "retry_job.go"}\n'
+            f'@@\n+rdb.SetNX(ctx, k, v, ttl)\n'
+            f'*** Update File: {primary / "forbidden.go"}\n'
+            f'@@\n+package main\n'
+            f'*** End Patch'
+        )
+        multi_denied = self.bridge('PreToolUse', {
+            'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
+            'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
+            'toolCall': {'id': 'e3', 'name': 'apply_patch', 'args': {'Input': denied_patch}},
+        })
+        self.assertEqual(multi_denied['decision'], 'deny')
+        self.assertFalse((state / f'{conv_key}.notes.json').exists())
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -87,10 +87,14 @@ HANDLER_BUDGET = {'SessionStart': 12, 'PreInvocation': 17, 'PreToolUse': 72,
 MAX_TRANSCRIPT_BYTES = 32 * 1024 * 1024
 MAX_SKILL_BYTES = 256 * 1024
 MAX_NOTE_BYTES = 8 * 1024
+MAX_EDIT_SNIPPET_CHARS = 32 * 1024
 MAX_CACHE_BYTES = 4 * 1024 * 1024
 CACHE_BLOCK_BYTES = 1024 * 1024
 SHADOW_WRITE_CHUNK = 65536
 SHADOW_TTL = 24 * 3600
+EDIT_SNIPPET_KEYS = ('Content', 'CodeContent', 'Replacement', 'ReplacementContent', 'ReplacementChunks',
+                     'Target', 'TargetContent', 'Input', 'patchText', 'patch', 'diff',
+                     'content', 'new_string', 'newString', 'old_string', 'oldString', 'new_source')
 
 
 class BridgeError(Exception):
@@ -157,6 +161,28 @@ def absolute(path, cwd):
     # guard resolves it through the filesystem the way the host's write will.
     path = os.path.expanduser(path)
     return path if os.path.isabs(path) else os.path.join(cwd, path)
+
+
+def edit_snippet(args):
+    parts, budget = [], MAX_EDIT_SNIPPET_CHARS
+    for key in EDIT_SNIPPET_KEYS:
+        if budget <= 0:
+            break
+        val = args.get(key)
+        if isinstance(val, str) and val:
+            piece = val[:budget]
+            parts.append(piece)
+            budget -= len(piece)
+        elif isinstance(val, (list, dict)) and val:
+            try:
+                dumped = json.dumps(val, ensure_ascii=False)
+            except (TypeError, ValueError):
+                dumped = ''
+            if dumped:
+                piece = dumped[:budget]
+                parts.append(piece)
+                budget -= len(piece)
+    return '\n'.join(parts)
 
 
 def edit_paths(args, cwd, patch=False):
@@ -1394,19 +1420,23 @@ def pre_tool_use(agy, deadline):
                         'edit-isolation guard cannot check it. Name the target file explicitly.')
         tool = EDIT_TOOLS[name]
         asked = None
+        all_notes = []
+        snippet = '' if name == 'delete_file' else edit_snippet(args)
         for target in targets:
-            tool_input = {'file_path': target, **({'notebook_path': target} if tool == 'NotebookEdit' else {})}
+            shadow_input = {'file_path': target, **({'notebook_path': target} if tool == 'NotebookEdit' else {})}
             pending = {'type': 'assistant', 'message': {'role': 'assistant', 'content': [
                 {'type': 'tool_use', 'id': str(call.get('id') or 'call-current'), 'name': tool,
-                 'input': tool_input}]}}
+                 'input': shadow_input}]}}
             ctx['transcript'] = write_shadow(ctx['key'], ctx['events'], pending, reuse_prefix=True)
-            data = payload(ctx, 'PreToolUse', tool_name=tool, tool_input=tool_input)
+            hook_input = dict(shadow_input, **({'edit_snippet': snippet} if snippet else {}))
+            data = payload(ctx, 'PreToolUse', tool_name=tool, tool_input=hook_input)
             verdict, notes, _ = evaluate(DISPATCH['PreToolUse:edit'], data, ctx['cwd'], deadline,
                                          FAIL_CLOSED['PreToolUse:edit'])
-            push_notes(ctx['key'], notes)
             if verdict and verdict['decision'] == 'deny':
                 return verdict
+            all_notes.extend(notes)
             asked = asked or verdict  # an ask waits until every target was checked for a deny
+        push_notes(ctx['key'], all_notes)
         return asked or {'decision': 'allow'}
     if name == 'run_command':
         command = command_of(args)

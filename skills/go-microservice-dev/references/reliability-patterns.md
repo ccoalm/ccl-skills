@@ -81,3 +81,8 @@
 - Lock lease must exceed expected critical section time but remain bounded.
 - Idempotency records should include operation key, status, result pointer or summary, expiry, and last error if useful.
 - Choose TTL based on domain retry window, not arbitrary cache duration.
+
+## Timeout Separation and High-Risk Operation Identifiers
+
+- Separate short serving-path request timeouts from longer admin, migration, bootstrap, and repair-operation timeouts. Do not reuse a sub-second request timeout for synchronous dependency setup, index builds, resource activation, schema creation, or other startup administration.
+- For high-risk user-visible operations, persist or return a stable request/task/order/support identifier and keep logs, audit records, or metrics sufficient for support explanation and compensation.

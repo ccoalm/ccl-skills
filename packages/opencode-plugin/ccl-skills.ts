@@ -376,6 +376,7 @@ export const CclSkills = async (context: {
   const idleInFlight = new Set<string>()
   type SessionPending = {
     skills: Map<string, string>
+    editNotes: Map<string, string>
     syntheticQueues: Map<string, Array<{ callID: string; skillName?: string }>>
   }
   const pendingBySession = new Map<string, SessionPending>()
@@ -403,13 +404,13 @@ export const CclSkills = async (context: {
       if (oldestSession === undefined) break
       pendingBySession.delete(oldestSession)
     }
-    const created: SessionPending = { skills: new Map(), syntheticQueues: new Map() }
+    const created: SessionPending = { skills: new Map(), editNotes: new Map(), syntheticQueues: new Map() }
     pendingBySession.set(sessionID, created)
     return created
   }
 
   function pruneSessionPending(sessionID: string, state: SessionPending) {
-    if (state.skills.size === 0 && state.syntheticQueues.size === 0) {
+    if (state.skills.size === 0 && state.editNotes.size === 0 && state.syntheticQueues.size === 0) {
       pendingBySession.delete(sessionID)
     }
   }
@@ -429,6 +430,7 @@ export const CclSkills = async (context: {
     const state = pendingBySession.get(sessionID)
     if (!state) return
     state.skills.delete(callID)
+    state.editNotes.delete(callID)
     pruneSessionPending(sessionID, state)
   }
 
@@ -441,6 +443,27 @@ export const CclSkills = async (context: {
     return name
   }
 
+  function setBoundedPendingEditNote(sessionID: string, callID: string, note: string) {
+    if (!note) return
+    const state = getOrCreateSessionPending(sessionID)
+    if (state.editNotes.has(callID)) state.editNotes.delete(callID)
+    while (state.editNotes.size >= MAX_PENDING_CALLS) {
+      const oldest = state.editNotes.keys().next().value
+      if (oldest === undefined) break
+      state.editNotes.delete(oldest)
+    }
+    state.editNotes.set(callID, note)
+  }
+
+  function takePendingEditNote(sessionID: string, callID: string) {
+    const state = pendingBySession.get(sessionID)
+    if (!state) return ""
+    const note = state.editNotes.get(callID) ?? ""
+    state.editNotes.delete(callID)
+    pruneSessionPending(sessionID, state)
+    return note
+  }
+
   function enqueueSyntheticCall(sessionID: string, tool: string, callID: string, skillName?: string) {
     const state = getOrCreateSessionPending(sessionID)
     let queue = state.syntheticQueues.get(tool)
@@ -450,7 +473,10 @@ export const CclSkills = async (context: {
     }
     while (queue.length >= MAX_PENDING_CALLS) {
       const evicted = queue.shift()
-      if (evicted) state.skills.delete(evicted.callID)
+      if (evicted) {
+        state.skills.delete(evicted.callID)
+        state.editNotes.delete(evicted.callID)
+      }
     }
     queue.push({ callID, skillName })
   }
@@ -465,6 +491,7 @@ export const CclSkills = async (context: {
       if (!queue.length) state.syntheticQueues.delete(tool)
     }
     state.skills.delete(callID)
+    state.editNotes.delete(callID)
     pruneSessionPending(sessionID, state)
   }
 
@@ -695,6 +722,7 @@ export const CclSkills = async (context: {
       if (validSkillName) setBoundedPendingSkill(sessionID, callID, validSkillName)
 
       try {
+        const editAdvisories: string[] = []
         for (const filePath of targets) {
           const reason = blockReason(filePath)
           if (reason) {
@@ -709,8 +737,12 @@ export const CclSkills = async (context: {
           }
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { ...args, file_path: filePath } })
           enforce(runHook(hooksRoot, "guard-edit-isolation.sh", hookPayload, directory, 10_000), "ccl-skills edit-isolation guard")
-          enforce(runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, directory, 10_000), "ccl-skills owner-dispatch guard")
+          const dispatchRun = runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, directory, 10_000)
+          enforce(dispatchRun, "ccl-skills owner-dispatch guard")
+          const editNote = additionalContext(dispatchRun)
+          if (editNote && !editAdvisories.includes(editNote)) editAdvisories.push(editNote)
         }
+        if (editAdvisories.length) setBoundedPendingEditNote(sessionID, callID, editAdvisories.join("\n\n"))
 
         if (tool === "bash") {
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: args })
@@ -791,6 +823,8 @@ export const CclSkills = async (context: {
         type: "user",
         message: { content: [{ type: "tool_result", tool_use_id: callID, content: "" }] },
       })
+      const editNote = takePendingEditNote(sessionID, callID)
+      if (editNote) output.output = [typeof output.output === "string" ? output.output : "", editNote].filter(Boolean).join("\n\n")
       if (tool !== "bash") return
       const run = runHook(hooksRoot, "remind-post-merge-cleanup.sh", payload(sessionID, {
         tool_name: "Bash",

@@ -48,3 +48,7 @@ Sibling note: `go-microservice-dev/references/state-machine-task-patterns.md` ca
 - Test illegal transition, duplicate event, concurrent processing (two claimers, one winner), already-terminal, retry threshold, cancellation, exception-to-failed conversion, and completion-event idempotency.
 - Test lease expiry with a stale worker resuming after a new owner claimed the task: the stale worker's durable write and side effect must be rejected by the fencing check.
 - Test scheduled repair lock conflict, stale-window selection, per-task duplicate prevention, and repeated-run idempotency.
+
+## High-Risk Operation Identifiers and Support Traceability
+
+- For high-risk user-visible operations, persist or return a stable request/task/order/support identifier and keep logs, audit records, or metrics sufficient for support explanation and compensation.

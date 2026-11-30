@@ -856,3 +856,72 @@ test("OpenCode pairs omitted and empty callID across before/after, rolls back fa
 		rmSync(root, { recursive: true, force: true });
 	}
 });
+
+test("OpenCode surfaces candidate stack owner and hazard micro-cards on deny and post-checkpoint allow without mutating edit args", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-opencode-hazard-"));
+	const home = join(root, "home"), project = join(root, "project"), state = join(root, "tmp");
+	mkdirSync(home);
+	mkdirSync(project, { recursive: true });
+	mkdirSync(state);
+	copyRuntime(home);
+	const previousTmp = process.env.TMPDIR;
+	process.env.TMPDIR = state;
+	const { hooks } = await loadPlugin(home, project);
+	try {
+		const firstArgs = {
+			filePath: join(project, "order.go"),
+			content: "package order\nfunc spawn() { go func() {}() }\n",
+		};
+		await assert.rejects(
+			async () => {
+				await hooks["tool.execute.before"](
+					{ tool: "write", sessionID: "haz-oc", callID: "w-1" },
+					{ args: firstArgs },
+				);
+			},
+			(err) => {
+				assert.match(String(err), /ccl-skills:go-microservice-dev/);
+				assert.match(String(err), /\[ccl-hazard-card:concurrency\]/);
+				return true;
+			},
+		);
+		assert.deepEqual(Object.keys(firstArgs).sort(), ["content", "filePath"]);
+
+		// Post-checkpoint edit introducing a transaction hazard allows before, leaves args untouched,
+		// and appends the hazard micro-card once to tool.execute.after output.output.
+		const editArgs = {
+			filePath: join(project, "order.go"),
+			oldString: "func spawn()",
+			newString: "err := db.Transaction(func(tx *gorm.DB) error { return nil })",
+		};
+		await assert.doesNotReject(() => hooks["tool.execute.before"](
+			{ tool: "edit", sessionID: "haz-oc", callID: "e-2" },
+			{ args: editArgs },
+		));
+		assert.deepEqual(Object.keys(editArgs).sort(), ["filePath", "newString", "oldString"]);
+		const afterOut = { title: "edit", output: "Applied edit.", metadata: {} };
+		await hooks["tool.execute.after"](
+			{ tool: "edit", sessionID: "haz-oc", callID: "e-2", args: editArgs },
+			afterOut,
+		);
+		assert.match(afterOut.output, /Applied edit\./);
+		assert.match(afterOut.output, /\[ccl-hazard-card:tx_money_auth\]/);
+
+		// Repeating the same hazard tag in the same epoch does not re-append the card.
+		await hooks["tool.execute.before"](
+			{ tool: "edit", sessionID: "haz-oc", callID: "e-3" },
+			{ args: editArgs },
+		);
+		const repeatOut = { title: "edit", output: "Applied second edit.", metadata: {} };
+		await hooks["tool.execute.after"](
+			{ tool: "edit", sessionID: "haz-oc", callID: "e-3", args: editArgs },
+			repeatOut,
+		);
+		assert.equal(repeatOut.output, "Applied second edit.");
+	} finally {
+		await hooks.dispose();
+		if (previousTmp === undefined) delete process.env.TMPDIR;
+		else process.env.TMPDIR = previousTmp;
+		rmSync(root, { recursive: true, force: true });
+	}
+});

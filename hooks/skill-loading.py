@@ -77,6 +77,13 @@ def normalizer():
     return module
 
 
+def hazard_helper():
+    spec = importlib.util.spec_from_file_location('ccl_hazard_cards', ROOT / 'hooks/hazard_cards.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def actor(payload):
     session = payload.get('session_id')
     agent = payload.get('agent_id', '')
@@ -170,6 +177,13 @@ class State:
         except FileExistsError:
             return False
 
+    def claim_hazard(self, tag, epoch):
+        try:
+            os.mkdir('hazard-' + digest([tag, epoch]), 0o700, dir_fd=self.fd)
+            return True
+        except FileExistsError:
+            return False
+
 
 def regular_info(path):
     descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
@@ -199,12 +213,23 @@ def handle(payload, base):
     event = payload.get('hook_event_name')
     tool = payload.get('tool_name')
     _module = None
+    _hazards = None
 
     def get_normalizer():
         nonlocal _module
         if _module is None:
             _module = normalizer()
         return _module
+
+    def get_hazards():
+        nonlocal _hazards
+        if _hazards is None:
+            _hazards = hazard_helper()
+        return _hazards
+
+    def claim_hazard_tag(target_state, tag, target_epoch):
+        claim = getattr(target_state, 'claim_hazard', None)
+        return claim(tag, target_epoch) if callable(claim) else True
 
     shell = False
     if event in ('PreCompact', 'PostCompact'):
@@ -322,11 +347,59 @@ def handle(payload, base):
                 reason += (PRODUCT_WORKFLOW + ' is loaded in this context: before retrying, read its `'
                            + '` and `'.join(STAGE_REFERENCES) + '` in full. Its entry only summarizes the '
                            'plan, quality-gate and landing rules those files hold. ')
+            if not shell:
+                hazards = get_hazards()
+                if not hazards.is_disabled():
+                    missing_owners = [owner for owner in hazards.candidate_owners(parsed['paths'])
+                                      if owner not in loaded]
+                    if missing_owners:
+                        reason += ('Candidate stack owner(s) from target file extension: '
+                                   + ', '.join(missing_owners) + '. ')
         reason += routing_rule() + (' Resolve this checkpoint yourself; do not ask the user to approve skill loading. '
                           'Respect explicit user scope and skill choices. This is one bounded replan opportunity, '
                           'not new authority or proof that the owner is correct.')
         if not state.claim_attempt(lane, epoch):
+            if lane == 'implementation' and not shell:
+                hazards = get_hazards()
+                if not hazards.is_disabled():
+                    matched_tags = hazards.detect_hazards(parsed['paths'], tool, payload.get('tool_input'), edit_cwd)
+                    unseen_lines: list[str] = []
+                    used_bytes = 0
+                    for tag in matched_tags:
+                        card = hazards.card_for_tag(tag)
+                        if not card:
+                            continue
+                        sep = 1 if unseen_lines else 0
+                        card_bytes = len(card.encode('utf-8'))
+                        if used_bytes + sep + card_bytes > hazards.MAX_CARD_BYTES:
+                            if not unseen_lines:
+                                trimmed = hazards._truncate_utf8(card, hazards.MAX_CARD_BYTES)
+                                if trimmed and claim_hazard_tag(state, tag, epoch):
+                                    unseen_lines.append(trimmed)
+                            continue
+                        if claim_hazard_tag(state, tag, epoch):
+                            used_bytes += sep + card_bytes
+                            unseen_lines.append(card)
+                    card_text = '\n'.join(unseen_lines)
+                    if card_text:
+                        result = dict(base)
+                        output = dict(specific) if isinstance(specific, dict) else {}
+                        existing_ctx = output.get('additionalContext')
+                        merged_ctx = (existing_ctx.rstrip() + '\n\n' + card_text
+                                      if isinstance(existing_ctx, str) and existing_ctx.strip() else card_text)
+                        output.update(hookEventName='PreToolUse', additionalContext=merged_ctx)
+                        result['hookSpecificOutput'] = output
+                        return result
             return base
+        if lane == 'implementation' and not shell:
+            hazards = get_hazards()
+            if not hazards.is_disabled():
+                matched_tags = hazards.detect_hazards(parsed['paths'], tool, payload.get('tool_input'), edit_cwd)
+                card_text, delivered_tags = hazards.pack_micro_cards(matched_tags)
+                for tag in delivered_tags:
+                    claim_hazard_tag(state, tag, epoch)
+                if card_text:
+                    reason += ' ' + card_text
         result = dict(base)
         output = dict(specific) if isinstance(specific, dict) else {}
         output.update(hookEventName='PreToolUse', permissionDecision='deny', permissionDecisionReason=reason)

@@ -121,3 +121,9 @@ Use this when implementing Redis clients, key builders, local/distributed caches
 - Pair retry with a circuit breaker per upstream identity (cluster endpoint or sentinel set). Open after consecutive failures, half-open after cool-down, close on success. Do not retry inside an open circuit.
 - Coordinate with lock and idempotency: a retry against a lock you already hold uses compare-and-expire, not re-acquire; a retry against an idempotency store distinguishes `pending` (original attempt still in-flight; return in-progress/retry-later to the caller, do NOT execute again) from `completed` (return the recorded success/no-op). Treating duplicate `claimed`/`pending` as success acknowledges work that may still be running and risks double execution if the first attempt later fails or partially succeeds.
 - Surface retry count, breaker state, and budget exhaustion as metrics; sustained breaker-open is a paging condition.
+
+## Cache Key Centralization and Durable Dedupe Boundaries
+
+- Define Redis keys, TTLs, and idempotency/lock semantics before cache code.
+- Do not rely on Redis-only, TTL-only, memory-only, or process-local dedupe for durable side effects. Use persistent idempotency or a state machine when the side effect is auditable, billable, externally acknowledged, or hard to reverse.
+- Centralize Redis keys, TTLs, lock leases, counters, and rate-limit scopes in typed cache/coordination adapters.

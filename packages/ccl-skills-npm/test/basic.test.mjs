@@ -192,10 +192,16 @@ test("OpenCode CCL_SKILLS_REPO override excludes repo-only skill test scripts wh
 			},
 		);
 		assert.equal(res.code, 0, res.message);
+		assert.equal(existsSync(join(home, ".config/opencode/ccl-skills/runtime/hooks/hazard_cards.py")), true);
 		assert.equal(existsSync(join(home, ".config/opencode/skills/code-review/scripts/review_gate.sh")), true);
 		assert.equal(existsSync(join(home, ".config/opencode/skills/code-review/scripts/test_synthetic_override.sh")), false);
 		assert.equal(existsSync(join(home, ".config/opencode/skills/code-review/scripts/override.test.sh")), false);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
+});
+test("bundled release.json ships hooks/hazard_cards.py alongside skill-loading.py", () => {
+	const release = JSON.parse(readFileSync("dist/assets/release.json", "utf8"));
+	const paths = new Set(release.files.map((entry) => entry.path));
+	assert.equal(paths.has("marketplace/plugins/ccl-skills/hooks/hazard_cards.py"), true);
 });

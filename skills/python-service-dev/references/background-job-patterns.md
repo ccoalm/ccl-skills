@@ -32,3 +32,8 @@ Defaults shift across major versions; verify against the installed tool version'
 - Do not hide long work behind a synchronous request unless the timeout budget proves it is safe.
 - Return job IDs or status URLs for long-running work.
 - Make cancellation and duplicate submissions explicit.
+
+## Queue Payload Preconditions and Consumer Wrapper Rules
+
+- Define queue payloads, retry behavior, and idempotency before consumers.
+- Queue producer/consumer wrappers should centralize metadata propagation, topic/routing-key/filter config, worker sizing, retry/drop behavior, exception recovery, close/drain lifecycle, latency/error metrics, and replay or DLQ visibility. Business handlers should implement domain work and idempotency, not recreate consumer scaffolding.

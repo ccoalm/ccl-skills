@@ -607,6 +607,205 @@ class SkillLoadingTests(unittest.TestCase):
             self.assertTrue(module.may_write_from_bash(write_cmd),
                             f'may_write_from_bash missed {write_cmd!r} -> {targets}')
 
+    def test_first_edit_names_missing_candidate_stack_owner_and_omits_when_loaded(self):
+        go_file = self.root / 'order_service.go'
+        first = self.run_hook(self.payload('Write', session_id='cand-go',
+                                           tool_input={'file_path': str(go_file), 'content': 'package order\n'}))
+        self.assertEqual(self.decision(first), 'deny')
+        reason = first['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('ccl-skills:go-microservice-dev', reason)
+
+        # Dual-owner .tsx names both typescript-dev and web-react-dev when unloaded.
+        tsx_file = self.root / 'CheckoutPanel.tsx'
+        tsx_res = self.run_hook(self.payload('Write', session_id='cand-tsx',
+                                             tool_input={'file_path': str(tsx_file), 'content': 'export const X = 1;\n'}))
+        tsx_reason = tsx_res['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('ccl-skills:typescript-dev', tsx_reason)
+        self.assertIn('ccl-skills:web-react-dev', tsx_reason)
+
+        # Already-loaded candidate owner is not demanded again as missing.
+        self.skill_loaded('ccl-skills:python-service-dev', 'py-loaded')
+        py_res = self.run_hook(self.payload('Edit', session_id='cand-loaded'))
+        py_reason = py_res['hookSpecificOutput']['permissionDecisionReason']
+        self.assertNotIn('Candidate stack owner(s) from target file extension: ccl-skills:python-service-dev',
+                         py_reason)
+
+    def test_hazard_micro_card_injects_on_deny_and_once_per_epoch_on_allow(self):
+        # 1. First edit with concurrency hazard injects micro-card on deny and claims that tag for the epoch.
+        go_target = self.root / 'worker.go'
+        deny_res = self.run_hook(self.payload(
+            'Write', session_id='haz-epoch',
+            tool_input={'file_path': str(go_target), 'content': 'package w\nfunc run() { go func() {}() }\n'},
+        ))
+        self.assertEqual(self.decision(deny_res), 'deny')
+        deny_reason = deny_res['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('[ccl-hazard-card:concurrency]', deny_reason)
+        self.assertEqual(self.attempts(), 1)
+
+        # Retry of the SAME hazard tag in the same epoch returns {} without re-nagging or perturbing attempts().
+        retry_same = self.run_hook(self.payload(
+            'Write', session_id='haz-epoch',
+            tool_input={'file_path': str(go_target), 'content': 'package w\nfunc run() { go func() {}() }\n'},
+        ))
+        self.assertEqual(retry_same, {})
+        self.assertEqual(self.attempts(), 1)
+
+        # 2. Post-checkpoint edit introducing NEW hazard classes (tx_money_auth + retry_idempotency)
+        # injects bounded additionalContext (<= 1200 UTF-8 bytes) without denying, once per tag per epoch.
+        allow_tx = self.run_hook(self.payload(
+            'Edit', session_id='haz-epoch',
+            tool_input={
+                'file_path': str(go_target),
+                'new_string': 'err := db.Transaction(func(tx *gorm.DB) error { return redisClient.SetNX(ctx, k, v, ttl).Err() })',
+            },
+        ))
+        self.assertIsNone(self.decision(allow_tx))
+        ctx_text = allow_tx.get('hookSpecificOutput', {}).get('additionalContext', '')
+        self.assertIn('[ccl-hazard-card:tx_money_auth]', ctx_text)
+        self.assertIn('[ccl-hazard-card:retry_idempotency]', ctx_text)
+        self.assertLessEqual(len(ctx_text.encode('utf-8')), 1200)
+        self.assertEqual(self.attempts(), 1)
+
+        # Repeating those hazard tags in the same epoch produces {}.
+        repeat_tx = self.run_hook(self.payload(
+            'Edit', session_id='haz-epoch',
+            tool_input={'file_path': str(go_target), 'new_string': 'db.Transaction(fn)'},
+        ))
+        self.assertEqual(repeat_tx, {})
+
+        # A fourth unseen hazard class (contract_schema via apply_patch on .py/.ts) still fires once.
+        patch_text = (
+            '*** Begin Patch\n'
+            '*** Update File: migrations/001_init.py\n'
+            '@@\n'
+            '+op.add_column("orders", sa.Column("amount_cents", sa.BigInteger(), nullable=False))\n'
+            '*** End Patch'
+        )
+        allow_schema = self.run_hook(self.payload(
+            'apply_patch', session_id='haz-epoch',
+            tool_input={'command': patch_text},
+        ))
+        self.assertIsNone(self.decision(allow_schema))
+        schema_ctx = allow_schema.get('hookSpecificOutput', {}).get('additionalContext', '')
+        self.assertIn('[ccl-hazard-card:contract_schema]', schema_ctx)
+        self.assertLessEqual(len(schema_ctx.encode('utf-8')), 1200)
+
+        # Compaction resets the epoch so hazard tags re-arm cleanly in the new context window.
+        self.append({'type': 'compacted', 'payload': {'message': 'summary'}})
+        rearmed = self.run_hook(self.payload(
+            'Edit', session_id='haz-epoch',
+            tool_input={'file_path': str(go_target), 'new_string': 'db.Transaction(fn)'},
+        ))
+        self.assertEqual(self.decision(rearmed), 'deny')
+        self.assertIn('[ccl-hazard-card:tx_money_auth]',
+                      rearmed['hookSpecificOutput']['permissionDecisionReason'])
+
+    def test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds(self):
+        # 1. Existing regular file inside cwd triggers hazard detection even when new_string is benign,
+        # while symlinked files, symlinked parent dirs, hardlinks, and outside-cwd files are not read from disk.
+        regular = self.root / 'svc.py'
+        regular.write_text('async def handle():\n    asyncio.create_task(run_bg())\n', encoding='utf-8')
+        first_plain = self.run_hook(self.payload(
+            'Edit', session_id='disk-scan',
+            tool_input={'file_path': str(self.root / 'plain.py'), 'new_string': 'x = 1\n'},
+        ))
+        self.assertEqual(self.decision(first_plain), 'deny')
+        from_disk = self.run_hook(self.payload(
+            'Edit', session_id='disk-scan',
+            tool_input={'file_path': str(regular), 'new_string': 'x = 2\n'},
+        ))
+        self.assertIn('[ccl-hazard-card:concurrency]',
+                      from_disk.get('hookSpecificOutput', {}).get('additionalContext', ''))
+
+        outside_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(outside_dir.cleanup)
+        secret_py = Path(outside_dir.name) / 'secret_tx.py'
+        secret_py.write_text('with session.begin():\n    pass\n', encoding='utf-8')
+
+        sym_file = self.root / 'sym_tx.py'
+        sym_file.symlink_to(secret_py)
+        sym_dir = self.root / 'linked_dir'
+        sym_dir.symlink_to(Path(outside_dir.name))
+        hard_src = self.root / 'hard_src.py'
+        hard_src.write_text('with session.begin():\n    pass\n', encoding='utf-8')
+        hard_alias = self.root / 'hard_alias.py'
+        os.link(hard_src, hard_alias)
+
+        for unsafe_target in (sym_file, sym_dir / 'secret_tx.py', hard_alias, secret_py):
+            with self.subTest(unsafe_target=str(unsafe_target)):
+                res = self.run_hook(self.payload(
+                    'Edit', session_id='disk-scan',
+                    tool_input={'file_path': str(unsafe_target), 'new_string': 'y = 1\n'},
+                ))
+                self.assertEqual(res, {})
+
+        # 2. Upstream additionalContext is preserved alongside post-checkpoint hazard micro-cards.
+        plugin = self.root / 'plugin'
+        engine = plugin / 'scripts/owner-dispatch/owner-dispatch.sh'
+        engine.parent.mkdir(parents=True)
+        advisory = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': 'upstream-note'}}
+        engine.write_text("#!/bin/sh\nprintf '%s\\n' '" + json.dumps(advisory) + "'\n")
+        old_plugin_root = self.env['CLAUDE_PLUGIN_ROOT']
+        self.env['CLAUDE_PLUGIN_ROOT'] = str(plugin)
+        try:
+            self.assertEqual(self.decision(self.run_hook(self.payload(session_id='merge-adv'))), 'deny')
+            merged = self.run_hook(self.payload(
+                'Edit', session_id='merge-adv',
+                tool_input={'file_path': str(self.root / 'api.ts'),
+                            'new_string': 'await prisma.$transaction(async (tx) => {})'},
+            ))
+            merged_ctx = merged['hookSpecificOutput']['additionalContext']
+            self.assertIn('upstream-note', merged_ctx)
+            self.assertIn('[ccl-hazard-card:tx_money_auth]', merged_ctx)
+        finally:
+            self.env['CLAUDE_PLUGIN_ROOT'] = old_plugin_root
+
+        # 3. Kill-switch CCL_DISABLE_HAZARD_CARDS=1 suppresses candidate hints and hazard cards completely.
+        self.env['CCL_DISABLE_HAZARD_CARDS'] = '1'
+        try:
+            disabled_deny = self.run_hook(self.payload(
+                'Write', session_id='kill-switch',
+                tool_input={'file_path': str(self.root / 'pay.go'),
+                            'content': 'package p\nfunc f() { go func() {}() }\n'},
+            ))
+            self.assertEqual(self.decision(disabled_deny), 'deny')
+            disabled_reason = disabled_deny['hookSpecificOutput']['permissionDecisionReason']
+            self.assertNotIn('ccl-skills:go-microservice-dev', disabled_reason)
+            self.assertNotIn('[ccl-hazard-card:', disabled_reason)
+            disabled_allow = self.run_hook(self.payload(
+                'Edit', session_id='kill-switch',
+                tool_input={'file_path': str(self.root / 'pay.go'), 'new_string': 'db.Transaction(fn)'},
+            ))
+            self.assertEqual(disabled_allow, {})
+        finally:
+            self.env.pop('CCL_DISABLE_HAZARD_CARDS', None)
+
+        # 4. All 4 hazard classes pack intact (no mid-sentence truncation) under MAX_CARD_BYTES (1200B),
+        # and tight max_bytes budgets never claim undelivered tags prematurely.
+        self.assertEqual(self.decision(self.run_hook(self.payload(session_id='four-cards'))), 'deny')
+        all_four = self.run_hook(self.payload(
+            'Edit', session_id='four-cards',
+            tool_input={
+                'file_path': str(self.root / 'migrations' / '002_ledger.go'),
+                'new_string': 'go func() { db.Transaction(func(tx *gorm.DB) error { return rdb.SetNX(ctx, k, v, ttl).Err() }) }()',
+            },
+        ))
+        four_ctx = all_four['hookSpecificOutput']['additionalContext']
+        self.assertLessEqual(len(four_ctx.encode('utf-8')), 1200)
+        for tag in ('concurrency', 'tx_money_auth', 'retry_idempotency', 'contract_schema'):
+            self.assertIn(f'[ccl-hazard-card:{tag}]', four_ctx)
+        self.assertTrue(four_ctx.endswith('rollback notes.'), four_ctx)
+
+        spec = importlib.util.spec_from_file_location('hazard_budget_test', ROOT / 'hooks/hazard_cards.py')
+        hz = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hz)
+        packed, delivered = hz.pack_micro_cards(
+            ('concurrency', 'tx_money_auth', 'retry_idempotency', 'contract_schema'),
+            max_bytes=500,
+        )
+        self.assertEqual(delivered, ['concurrency'])
+        self.assertLessEqual(len(packed.encode('utf-8')), 500)
+
 
 if __name__ == '__main__':
     unittest.main()

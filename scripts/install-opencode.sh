@@ -237,7 +237,9 @@ sync_runtime() {
   stage=$(mktemp -d "$data_dir/.runtime-stage.XXXXXX") || return 1
   case "$stage" in "$data_dir"/.runtime-stage.*) ;; *) return 1 ;; esac
   mkdir -p "$stage/hooks" "$stage/scripts/owner-dispatch" "$stage/agent-context" || { rm -rf -- "$stage"; return 1; }
-  cp "$REPO_ROOT/hooks/hooks.json" "$REPO_ROOT/hooks/host-input.py" "$stage/hooks/" || { rm -rf -- "$stage"; return 1; }
+  cp "$REPO_ROOT/hooks/hooks.json" "$REPO_ROOT/hooks/host-input.py" \
+    "$REPO_ROOT/hooks/skill-loading.py" "$REPO_ROOT/hooks/hazard_cards.py" \
+    "$stage/hooks/" || { rm -rf -- "$stage"; return 1; }
   for src in "$REPO_ROOT"/hooks/*.sh; do
     case "$(basename "$src")" in test_*) continue ;; esac
     cp "$src" "$stage/hooks/" || { rm -rf -- "$stage"; return 1; }

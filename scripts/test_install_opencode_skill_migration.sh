@@ -77,8 +77,10 @@ test ! -e "$native_root/go-microservice-architecture"
 test -f "$compat_root/python-service-architecture/KEEP"
 
 runtime="$TEST_HOME/.config/opencode/ccl-skills/runtime"
-expected_hook_count=2
+expected_hook_count=4
 cmp "$REPO_ROOT/hooks/host-input.py" "$runtime/hooks/host-input.py"
+cmp "$REPO_ROOT/hooks/skill-loading.py" "$runtime/hooks/skill-loading.py"
+cmp "$REPO_ROOT/hooks/hazard_cards.py" "$runtime/hooks/hazard_cards.py"
 cmp "$REPO_ROOT/hooks/hooks.json" "$runtime/hooks/hooks.json"
 for src in "$REPO_ROOT"/hooks/*.sh; do
   case "$(basename "$src")" in test_*) continue ;; esac
