@@ -993,12 +993,20 @@ exec '${realPython}' "$@"
 		}
 		const pyCalls = readFileSync(pyTrace, "utf8").trim().split("\n").filter(Boolean);
 		assert.equal(pyCalls.filter((line) => line === "batch").length, 1, `expected 1 batched commit call, got: ${pyCalls.join(", ")}`);
+		const preAfterReceipts = readdirSync(state)
+			.filter((name) => name.startsWith("ccl-skill-loading-"))
+			.flatMap((entry) => readdirSync(join(state, entry)).flatMap((actorDir) => readdirSync(join(state, entry, actorDir)).filter((f) => f.startsWith("pending-delivery-"))));
+		assert.equal(preAfterReceipts.length, 1, "batch delivery receipt must remain on disk until tool.execute.after appends note");
 		const multiAfterOut = { title: "apply_patch", output: "Patched 4 files.", metadata: {} };
 		await hooks["tool.execute.after"](
 			{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-allowed", args: { patchText: allowedMultiPatch } },
 			multiAfterOut,
 		);
 		assert.match(multiAfterOut.output, /\[ccl-hazard-card:contract_schema\]/);
+		const postAfterReceipts = readdirSync(state)
+			.filter((name) => name.startsWith("ccl-skill-loading-"))
+			.flatMap((entry) => readdirSync(join(state, entry)).flatMap((actorDir) => readdirSync(join(state, entry, actorDir)).filter((f) => f.startsWith("pending-delivery-"))));
+		assert.deepEqual(postAfterReceipts, [], "batch delivery receipt must be cleaned up after tool.execute.after appends note");
 		await hooks["tool.execute.before"](
 			{ tool: "edit", sessionID: "haz-oc", callID: "e-post-batch" },
 			{ args: { filePath: join(project, "client.mts"), oldString: "k = 1", newString: "k = 2" } },
@@ -1031,6 +1039,50 @@ exec '${realPython}' "$@"
 			assert.equal(ordOut.output, "Unchanged edit output.");
 		} finally {
 			writeFileSync(runtimeGuard, originalGuard, { mode: 0o755 });
+		}
+
+		// Multibyte batch snippet (> 32,768 3-byte UTF-8 chars = 98,304 UTF-8 bytes) is truncated
+		// strictly by UTF-8 byte count (<= 32,768 UTF-8 bytes) at valid Unicode code-point boundaries,
+		// and acknowledged pending-delivery-*.json receipts are removed on completion.
+		const mbCaptureFile = join(root, "mb-batch-stdin.json");
+		const mbShimDir = join(root, "py-mb-shim");
+		mkdirSync(mbShimDir);
+		writeFileSync(join(mbShimDir, "python3"), `#!/bin/sh
+case "$*" in
+  *--commit-allow-hazards-batch*)
+    tee '${mbCaptureFile}' | exec '${realPython}' "$@"
+    ;;
+esac
+exec '${realPython}' "$@"
+`, { mode: 0o755 });
+		const mbPatch = [
+			"*** Begin Patch",
+			`*** Add File: ${join(project, "mb_one.go")}`,
+			`+// ${"中".repeat(32768)}`,
+			`*** Add File: ${join(project, "mb_two.go")}`,
+			"+package order",
+			"*** End Patch",
+		].join("\n");
+		assert.ok(Buffer.byteLength(mbPatch, "utf8") > 96 * 1024);
+		const prevMbPath = process.env.PATH;
+		process.env.PATH = `${mbShimDir}:${prevMbPath}`;
+		try {
+			await assert.doesNotReject(() => hooks["tool.execute.before"](
+				{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-mb-utf8" },
+				{ args: { patchText: mbPatch } },
+			));
+		} finally {
+			process.env.PATH = prevMbPath;
+		}
+		const receivedBatch = JSON.parse(readFileSync(mbCaptureFile, "utf8"));
+		const sentPatchBytes = Buffer.byteLength(receivedBatch.base.tool_input.patchText, "utf8");
+		assert.ok(sentPatchBytes <= 32 * 1024, `expected batch snippet <= 32768 UTF-8 bytes, got ${sentPatchBytes}`);
+		assert.equal(receivedBatch.base.tool_input.patchText.includes("\uFFFD"), false, "UTF-8 truncation must cut cleanly at code-point boundary");
+		for (const entry of readdirSync(state).filter((name) => name.startsWith("ccl-skill-loading-"))) {
+			for (const actorDir of readdirSync(join(state, entry))) {
+				const leftovers = readdirSync(join(state, entry, actorDir)).filter((f) => f.startsWith("pending-delivery-"));
+				assert.deepEqual(leftovers, [], "acknowledged batch delivery receipt must be cleaned up");
+			}
 		}
 	} finally {
 		await hooks.dispose();

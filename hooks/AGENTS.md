@@ -25,7 +25,10 @@ Rules:
   retries, with `--defer-allow-hazards` accepted solely as an explicit CLI flag
   while scrubbing inherited deferral environment variables, and the separate
   two-phase `--commit-allow-hazards-batch` CLI entrypoint scanning compact
-  target envelopes before claiming and persisting recoverable delivery receipts).
+  target envelopes under an interruptible timer before persisting write-ahead
+  immutable `pending-delivery-<id>.json` journals and `hazard-<digest>` claims
+  under per-actor `flock`, unlinked only after host acknowledgment or flushed
+  recovery output).
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a

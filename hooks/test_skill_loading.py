@@ -1086,7 +1086,8 @@ class SkillLoadingTests(unittest.TestCase):
         second_out = json.loads(second_native.stdout or '{}')
         self.assertIsNone(self.decision(second_out))
         self.assertIn('[ccl-hazard-card:tx_money_auth]',
-                      second_out.get('hookSpecificOutput', {}).get('additionalContext', ''))
+                      second_out.get('hookSpecificOutput', {}).get('additionalContext', ''),
+                      'poisoned ambient deferral env must not suppress native post-checkpoint hazard card')
 
         deleg = subprocess.run(
             ['bash', str(ROOT / 'hooks/guard-delegation-owner.sh')],
@@ -1193,8 +1194,10 @@ class SkillLoadingTests(unittest.TestCase):
                 'targets': [str(stall_f1), str(stall_f2)],
             }, scan_budget_sec=0.03)
         partial_cards = '\n\n'.join(partial.get('cards', []))
-        self.assertIn('[ccl-hazard-card:tx_money_auth]', partial_cards)
-        self.assertNotIn('[ccl-hazard-card:retry_idempotency]', partial_cards)
+        self.assertIn('[ccl-hazard-card:tx_money_auth]', partial_cards,
+                      'scan_budget_sec deadline must preserve earlier target card')
+        self.assertNotIn('[ccl-hazard-card:retry_idempotency]', partial_cards,
+                         'scan_budget_sec deadline must stop before slow later target')
         if partial.get('ack_path'):
             os.unlink(partial['ack_path'])
         followup_stall2 = self.run_hook(self.payload(
@@ -1202,7 +1205,139 @@ class SkillLoadingTests(unittest.TestCase):
             tool_input={'file_path': str(stall_f2), 'new_string': 'x = 2\n'},
         ))
         self.assertIn('[ccl-hazard-card:retry_idempotency]',
-                      followup_stall2.get('hookSpecificOutput', {}).get('additionalContext', ''))
+                      followup_stall2.get('hookSpecificOutput', {}).get('additionalContext', ''),
+                      'stalled scan deadline must leave unseen later target unclaimed for retry')
+
+    def test_batch_delivery_journal_faults_stale_acks_and_interruptible_deadline(self):
+        spec = importlib.util.spec_from_file_location('batch_journal_test', ROOT / 'hooks/skill-loading.py')
+        sl_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sl_mod)
+
+        # 1. Fault at journal write BEFORE claim_hazard: if save_delivery_journal raises OSError,
+        # zero hazard-<digest> claims are persisted so the next edit still emits the card.
+        f_fault = self.root / 'fault_worker.go'
+        f_fault.write_text('package w\nfunc f() { go func() {}() }\n', encoding='utf-8')
+        self.assertEqual(self.decision(self.run_hook(
+            self.payload('Edit', session_id='journal-fault',
+                         tool_input={'file_path': str(self.root / 'seed_f.go'), 'new_string': 'package w\n'})
+        )), 'deny')
+        with patch.dict(os.environ, self.env), \
+                patch.object(sl_mod.State, 'save_delivery_journal', side_effect=OSError('simulated disk full')):
+            fault_res = sl_mod.commit_allow_hazards_batch({
+                'base': self.payload('Edit', session_id='journal-fault',
+                                     tool_input={'file_path': str(f_fault), 'new_string': 'x := 1\n'}),
+                'targets': [str(f_fault)],
+            })
+        self.assertEqual(fault_res, {}, 'journal write failure must return empty batch result')
+        after_fault = self.run_hook(self.payload(
+            'Edit', session_id='journal-fault',
+            tool_input={'file_path': str(f_fault), 'new_string': 'x := 2\n'},
+        ))
+        self.assertIn('[ccl-hazard-card:concurrency]',
+                      after_fault.get('hookSpecificOutput', {}).get('additionalContext', ''),
+                      'receipt write failure must not persist hazard claim')
+
+        # 2. Overlapping/unacknowledged batches & stale ack: acknowledging Batch 1's immutable
+        # pending-delivery-<id1>.json leaves Batch 2's pending-delivery-<id2>.json intact.
+        b1_go = self.root / 'batch_one.go'
+        b2_go = self.root / 'batch_two.go'
+        b1_go.write_text('package b\nfunc g() { go func() {}() }\n', encoding='utf-8')
+        b2_go.write_text('package b\nfunc t() { db.Transaction(fn) }\n', encoding='utf-8')
+        self.assertEqual(self.decision(self.run_hook(
+            self.payload('Edit', session_id='stale-ack-actor',
+                         tool_input={'file_path': str(self.root / 'seed_b.go'), 'new_string': 'package b\n'})
+        )), 'deny')
+        with patch.dict(os.environ, self.env):
+            out1 = sl_mod.commit_allow_hazards_batch({
+                'base': self.payload('Edit', session_id='stale-ack-actor',
+                                     tool_input={'file_path': str(b1_go), 'new_string': 'a := 1\n'}),
+                'targets': [str(b1_go)],
+            })
+            out2 = sl_mod.commit_allow_hazards_batch({
+                'base': self.payload('Edit', session_id='stale-ack-actor',
+                                     tool_input={'file_path': str(b2_go), 'new_string': 'b := 2\n'}),
+                'targets': [str(b2_go)],
+            })
+        self.assertEqual(len(out1.get('ack_paths', [])), 1)
+        self.assertEqual(len(out2.get('ack_paths', [])), 1)
+        ack1, ack2 = out1['ack_paths'][0], out2['ack_paths'][0]
+        self.assertNotEqual(ack1, ack2, 'each batch delivery must have an immutable distinct receipt path')
+        self.assertNotIn('[ccl-hazard-card:concurrency]', '\n\n'.join(out2.get('cards', [])),
+                         'fresh in-flight sibling delivery must not be duplicated into concurrent batch')
+        sl_mod.unlink_acknowledged_deliveries([ack1])
+        self.assertFalse(Path(ack1).exists())
+        self.assertTrue(Path(ack2).is_file(), 'stale ack from batch 1 must leave batch 2 delivery intact')
+
+        # 3. Interrupted recovery edit: if detect_hazards raises or stdout flush fails during
+        # an ordinary post-checkpoint edit, pending-delivery-<id2>.json stays intact on disk.
+        broken_hz = SimpleNamespace(
+            is_disabled=lambda: False,
+            MAX_CARD_BYTES=1200,
+            detect_hazards=lambda *a: (_ for _ in ()).throw(RuntimeError('mid-recovery scan interrupted')),
+        )
+        with patch.dict(os.environ, self.env), patch.object(sl_mod, 'hazard_helper', return_value=broken_hz):
+            interrupted = sl_mod.handle(
+                self.payload('Edit', session_id='stale-ack-actor',
+                             tool_input={'file_path': str(self.root / 'plain_rec.go'), 'new_string': 'z := 1\n'}),
+                {},
+                committed_acks=[],
+            )
+        self.assertEqual(interrupted, {})
+        self.assertTrue(Path(ack2).is_file(), 'interrupted recovery edit must preserve pending delivery receipt')
+
+        rec_ok = self.run_hook(self.payload(
+            'Edit', session_id='stale-ack-actor',
+            tool_input={'file_path': str(self.root / 'plain_rec.go'), 'new_string': 'z := 2\n'},
+        ))
+        self.assertIn('[ccl-hazard-card:tx_money_auth]',
+                      rec_ok.get('hookSpecificOutput', {}).get('additionalContext', ''),
+                      'preserved pending delivery must recover cleanly on subsequent edit')
+        self.assertFalse(Path(ack2).exists())
+
+        # 4. Real subprocess boundary with blocking second target (> 5s host timeout):
+        # ITIMER_REAL interrupts the 6.0s block at scan_budget_sec=0.25s and returns Target 1's card.
+        sub_f1 = self.root / 'sub_fast.py'
+        sub_f2 = self.root / 'sub_hang.sql'
+        sub_f1.write_text('redis_client.set(k, v, nx=True, ex=30)\n', encoding='utf-8')
+        sub_f2.write_text('ALTER TABLE orders ADD COLUMN v INT;\n', encoding='utf-8')
+        self.assertEqual(self.decision(self.run_hook(
+            self.payload('Edit', session_id='sub-itimer',
+                         tool_input={'file_path': str(self.root / 'seed_it.py'), 'new_string': 'a = 1\n'})
+        )), 'deny')
+        harness_code = (
+            "import importlib.util, json, sys, time\n"
+            f"spec = importlib.util.spec_from_file_location('sl', {str(ROOT / 'hooks/skill-loading.py')!r})\n"
+            "sl = importlib.util.module_from_spec(spec); spec.loader.exec_module(sl)\n"
+            "hz = sl.hazard_helper(); real_det = hz.detect_hazards\n"
+            "def hang_second(paths, *a):\n"
+            "    if any(str(p).endswith('sub_hang.sql') for p in paths):\n"
+            "        time.sleep(6.0)\n"
+            "    return real_det(paths, *a)\n"
+            "hz.detect_hazards = hang_second\n"
+            "sl.hazard_helper = lambda: hz\n"
+            "sys.argv = ['skill-loading.py', '--commit-allow-hazards-batch']\n"
+            "sys.exit(sl.main())\n"
+        )
+        t0 = __import__('time').monotonic()
+        sub_proc = subprocess.run(
+            [__import__('sys').executable, '-c', harness_code],
+            input=json.dumps({
+                'base': self.payload('Edit', session_id='sub-itimer',
+                                     tool_input={'file_path': str(sub_f1), 'new_string': 'x = 1\n'}),
+                'targets': [str(sub_f1), str(sub_f2)],
+                'scan_budget_sec': 0.25,
+            }),
+            text=True, capture_output=True, env=self.env, cwd=self.root, timeout=3.0,
+        )
+        elapsed = __import__('time').monotonic() - t0
+        self.assertEqual(sub_proc.returncode, 0, sub_proc.stderr)
+        self.assertLess(elapsed, 2.0, 'interruptible scan deadline must preempt blocking target before host timeout')
+        sub_out = json.loads(sub_proc.stdout or '{}')
+        sub_cards = '\n\n'.join(sub_out.get('cards', []))
+        self.assertIn('[ccl-hazard-card:retry_idempotency]', sub_cards,
+                      'interruptible scan deadline must preserve earlier target card')
+        self.assertNotIn('[ccl-hazard-card:contract_schema]', sub_cards)
+        sl_mod.unlink_acknowledged_deliveries(sub_out.get('ack_paths', []))
 
 
 

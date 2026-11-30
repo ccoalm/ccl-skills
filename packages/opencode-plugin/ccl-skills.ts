@@ -186,6 +186,16 @@ const BATCH_SNIPPET_KEYS = [
   "edit_snippet",
 ] as const
 
+function truncateUtf8Bytes(text: string, maxBytes: number) {
+  if (maxBytes <= 0 || !text) return ""
+  const sample = text.slice(0, maxBytes)
+  const buf = Buffer.from(sample, "utf8")
+  if (buf.length <= maxBytes) return sample
+  let end = maxBytes
+  while (end > 0 && (buf[end] & 0xc0) === 0x80) end--
+  return buf.subarray(0, end).toString("utf8")
+}
+
 function boundedBatchEditInput(args: Record<string, unknown>, firstTarget: string) {
   const out: Record<string, unknown> = { file_path: firstTarget }
   let budget = 32 * 1024
@@ -193,31 +203,48 @@ function boundedBatchEditInput(args: Record<string, unknown>, firstTarget: strin
     if (budget <= 0) break
     const val = args[key]
     if (typeof val !== "string" || !val) continue
-    const slice = val.slice(0, budget)
+    const slice = truncateUtf8Bytes(val, budget)
+    if (!slice) continue
     out[key] = slice
-    budget = Math.max(0, budget - slice.length)
+    budget = Math.max(0, budget - Buffer.byteLength(slice, "utf8"))
   }
   return out
 }
 
-function ackHazardDelivery(ackPath: string | null) {
-  if (!ackPath || basename(ackPath) !== "pending-hazard-delivery.json") return
-  if (!basename(dirname(dirname(ackPath))).startsWith("ccl-skill-loading-")) return
-  try {
-    const st = lstatSync(ackPath)
-    if (st.isFile() && !st.isSymbolicLink() && st.nlink === 1 && (typeof process.getuid !== "function" || st.uid === process.getuid())) {
-      unlinkSync(ackPath)
+const PENDING_DELIVERY_NAME_RE = /^(?:pending-delivery-[0-9a-f]{32}\.json|pending-hazard-delivery\.json)$/
+const ACTOR_KEY_NAME_RE = /^[0-9a-f]{64}$/
+
+function ackHazardDeliveries(ackPaths: string[]) {
+  const uid = typeof process.getuid === "function" ? process.getuid() : null
+  for (const ackPath of ackPaths) {
+    if (!ackPath || !PENDING_DELIVERY_NAME_RE.test(basename(ackPath))) continue
+    const actorDir = dirname(ackPath)
+    const baseDir = dirname(actorDir)
+    if (!ACTOR_KEY_NAME_RE.test(basename(actorDir))) continue
+    if (uid !== null ? basename(baseDir) !== `ccl-skill-loading-${uid}` : !basename(baseDir).startsWith("ccl-skill-loading-")) continue
+    try {
+      const baseSt = lstatSync(baseDir)
+      const actorSt = lstatSync(actorDir)
+      const st = lstatSync(ackPath)
+      if (
+        baseSt.isDirectory() && !baseSt.isSymbolicLink() && (baseSt.mode & 0o022) === 0 &&
+        actorSt.isDirectory() && !actorSt.isSymbolicLink() && (actorSt.mode & 0o022) === 0 &&
+        st.isFile() && !st.isSymbolicLink() && st.nlink === 1 &&
+        (uid === null || (baseSt.uid === uid && actorSt.uid === uid && st.uid === uid))
+      ) {
+        unlinkSync(ackPath)
+      }
+    } catch {
+      // Best-effort acknowledgement; unacknowledged receipts recover on a later edit.
     }
-  } catch {
-    // Best-effort acknowledgement; unacknowledged receipts recover on the next edit.
   }
 }
 
 function commitMultiTargetHazardCards(root: string | null, basePayload: object, targets: string[], cwd: string) {
-  if (!root || !targets.length) return { cards: [] as string[], ackPath: null as string | null }
+  if (!root || !targets.length) return { cards: [] as string[], ackPaths: [] as string[] }
   const disabled = (process.env.CCL_DISABLE_HAZARD_CARDS ?? "").trim().toLowerCase()
   if (disabled === "1" || disabled === "true" || disabled === "yes" || disabled === "on") {
-    return { cards: [] as string[], ackPath: null as string | null }
+    return { cards: [] as string[], ackPaths: [] as string[] }
   }
   const helper = join(root, "hooks", "skill-loading.py")
   const cardsHelper = join(root, "hooks", "hazard_cards.py")
@@ -225,9 +252,9 @@ function commitMultiTargetHazardCards(root: string | null, basePayload: object, 
     if (
       !existsSync(helper) || !lstatSync(helper).isFile() || lstatSync(helper).isSymbolicLink() ||
       !existsSync(cardsHelper) || !lstatSync(cardsHelper).isFile() || lstatSync(cardsHelper).isSymbolicLink()
-    ) return { cards: [] as string[], ackPath: null as string | null }
+    ) return { cards: [] as string[], ackPaths: [] as string[] }
   } catch {
-    return { cards: [] as string[], ackPath: null as string | null }
+    return { cards: [] as string[], ackPaths: [] as string[] }
   }
   const {
     CLAUDE_CODE_ENTRYPOINT: _inheritedEntrypoint,
@@ -240,26 +267,30 @@ function commitMultiTargetHazardCards(root: string | null, basePayload: object, 
       cwd,
       encoding: "utf8",
       env: { ...inherited, CLAUDE_PLUGIN_ROOT: root },
-      input: JSON.stringify({ base: basePayload, targets }),
+      input: JSON.stringify({ base: basePayload, targets, scan_budget_sec: 2.5 }),
       maxBuffer: 256 * 1024,
       timeout: 5_000,
     })
-    if (result.error || result.status !== 0) return { cards: [] as string[], ackPath: null as string | null }
+    if (result.error || result.status !== 0) return { cards: [] as string[], ackPaths: [] as string[] }
     const stdout = result.stdout.trim()
-    if (!stdout) return { cards: [] as string[], ackPath: null as string | null }
-    const parsed = JSON.parse(stdout) as { cards?: unknown; ack_path?: unknown }
-    if (!Array.isArray(parsed?.cards)) return { cards: [] as string[], ackPath: null as string | null }
+    if (!stdout) return { cards: [] as string[], ackPaths: [] as string[] }
+    const parsed = JSON.parse(stdout) as { cards?: unknown; ack_paths?: unknown; ack_path?: unknown }
+    if (!Array.isArray(parsed?.cards)) return { cards: [] as string[], ackPaths: [] as string[] }
     const collected: string[] = []
     for (const raw of parsed.cards) {
       if (typeof raw !== "string") continue
       const cards = extractHazardCards(raw)
       if (cards && !collected.includes(cards)) collected.push(cards)
     }
-    const ackPath = typeof parsed.ack_path === "string" ? parsed.ack_path : null
-    return { cards: collected, ackPath }
+    const ackPaths = Array.isArray(parsed.ack_paths)
+      ? parsed.ack_paths.filter((item): item is string => typeof item === "string" && item.length > 0)
+      : typeof parsed.ack_path === "string" && parsed.ack_path
+        ? [parsed.ack_path]
+        : []
+    return { cards: collected, ackPaths }
   } catch {
     // Optional advisory helper failure never blocks an already-approved edit.
-    return { cards: [] as string[], ackPath: null as string | null }
+    return { cards: [] as string[], ackPaths: [] as string[] }
   }
 }
 
@@ -485,9 +516,10 @@ export const CclSkills = async (context: {
   let syntheticCallSeq = 0
   const parentSessions = new Map<string, string>()
   const idleInFlight = new Set<string>()
+  type PendingEditEntry = { note: string; ackPaths: string[] }
   type SessionPending = {
     skills: Map<string, string>
-    editNotes: Map<string, string>
+    editNotes: Map<string, PendingEditEntry>
     syntheticQueues: Map<string, Array<{ callID: string; skillName?: string }>>
   }
   const pendingBySession = new Map<string, SessionPending>()
@@ -554,7 +586,7 @@ export const CclSkills = async (context: {
     return name
   }
 
-  function setBoundedPendingEditNote(sessionID: string, callID: string, note: string) {
+  function setBoundedPendingEditNote(sessionID: string, callID: string, note: string, ackPaths: string[] = []) {
     if (!note) return
     const state = getOrCreateSessionPending(sessionID)
     if (state.editNotes.has(callID)) state.editNotes.delete(callID)
@@ -563,16 +595,16 @@ export const CclSkills = async (context: {
       if (oldest === undefined) break
       state.editNotes.delete(oldest)
     }
-    state.editNotes.set(callID, note)
+    state.editNotes.set(callID, { note, ackPaths })
   }
 
-  function takePendingEditNote(sessionID: string, callID: string) {
+  function takePendingEditNote(sessionID: string, callID: string): PendingEditEntry | null {
     const state = pendingBySession.get(sessionID)
-    if (!state) return ""
-    const note = state.editNotes.get(callID) ?? ""
+    if (!state) return null
+    const entry = state.editNotes.get(callID) ?? null
     state.editNotes.delete(callID)
     pruneSessionPending(sessionID, state)
-    return note
+    return entry
   }
 
   function enqueueSyntheticCall(sessionID: string, tool: string, callID: string, skillName?: string) {
@@ -863,7 +895,7 @@ export const CclSkills = async (context: {
             if (editNote && !editAdvisories.includes(editNote)) editAdvisories.push(editNote)
           }
         }
-        let batchAckPath: string | null = null
+        let batchAckPaths: string[] = []
         if (multiTarget) {
           const basePayload = payload(sessionID, {
             hook_event_name: "PreToolUse",
@@ -871,13 +903,12 @@ export const CclSkills = async (context: {
             tool_input: boundedBatchEditInput(args, targets[0]),
           })
           const committed = commitMultiTargetHazardCards(hooksRoot, basePayload, targets, directory)
-          batchAckPath = committed.ackPath
+          batchAckPaths = committed.ackPaths
           for (const card of committed.cards) {
             if (!editAdvisories.includes(card)) editAdvisories.push(card)
           }
         }
-        if (editAdvisories.length) setBoundedPendingEditNote(sessionID, callID, editAdvisories.join("\n\n"))
-        if (batchAckPath) ackHazardDelivery(batchAckPath)
+        if (editAdvisories.length) setBoundedPendingEditNote(sessionID, callID, editAdvisories.join("\n\n"), batchAckPaths)
 
         if (tool === "bash") {
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: args })
@@ -958,8 +989,11 @@ export const CclSkills = async (context: {
         type: "user",
         message: { content: [{ type: "tool_result", tool_use_id: callID, content: "" }] },
       })
-      const editNote = takePendingEditNote(sessionID, callID)
-      if (editNote) output.output = [typeof output.output === "string" ? output.output : "", editNote].filter(Boolean).join("\n\n")
+      const editEntry = takePendingEditNote(sessionID, callID)
+      if (editEntry) {
+        output.output = [typeof output.output === "string" ? output.output : "", editEntry.note].filter(Boolean).join("\n\n")
+        if (editEntry.ackPaths.length) ackHazardDeliveries(editEntry.ackPaths)
+      }
       if (tool !== "bash") return
       const run = runHook(hooksRoot, "remind-post-merge-cleanup.sh", payload(sessionID, {
         tool_name: "Bash",

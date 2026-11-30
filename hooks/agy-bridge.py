@@ -1439,39 +1439,67 @@ def split_hazard_notes(notes):
     return ordinary, hazards
 
 
-def ack_hazard_delivery(ack_path):
-    if not isinstance(ack_path, str) or not ack_path:
+PENDING_DELIVERY_RE = re.compile(r'^(?:pending-delivery-[0-9a-f]{32}\.json|pending-hazard-delivery\.json)\Z')
+ACTOR_KEY_RE = re.compile(r'^[0-9a-f]{64}\Z')
+
+
+def ack_hazard_deliveries(ack_paths):
+    if isinstance(ack_paths, str):
+        ack_paths = [ack_paths]
+    if not isinstance(ack_paths, list):
         return
-    p = Path(ack_path)
-    if p.name != 'pending-hazard-delivery.json' or not p.parent.parent.name.startswith('ccl-skill-loading-'):
-        return
-    try:
-        info = os.lstat(p)
-        if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1:
-            os.unlink(p)
-    except OSError:
-        pass
+    expected_base_name = f'ccl-skill-loading-{os.getuid()}'
+    for ack_path in ack_paths:
+        if not isinstance(ack_path, str) or not ack_path:
+            continue
+        p = Path(ack_path)
+        actor_key = p.parent.name
+        base_dir = p.parent.parent
+        if (not PENDING_DELIVERY_RE.match(p.name)
+                or not ACTOR_KEY_RE.match(actor_key)
+                or base_dir.name != expected_base_name):
+            continue
+        try:
+            base_fd = os.open(str(base_dir), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                base_info = os.fstat(base_fd)
+                if base_info.st_uid != os.getuid() or (base_info.st_mode & 0o022):
+                    continue
+                actor_fd = os.open(actor_key, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=base_fd)
+                try:
+                    actor_info = os.fstat(actor_fd)
+                    if actor_info.st_uid != os.getuid() or (actor_info.st_mode & 0o022):
+                        continue
+                    info = os.stat(p.name, dir_fd=actor_fd, follow_symlinks=False)
+                    if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1:
+                        os.unlink(p.name, dir_fd=actor_fd)
+                finally:
+                    os.close(actor_fd)
+            finally:
+                os.close(base_fd)
+        except OSError:
+            pass
 
 
 def commit_multi_target_hazards(ctx, tool, targets, snippet, deadline):
     if os.environ.get('CCL_DISABLE_HAZARD_CARDS', '').strip().lower() in ('1', 'true', 'yes', 'on'):
-        return [], None
+        return [], []
     if not targets:
-        return [], None
+        return [], []
     helper = HOOKS_DIR / 'skill-loading.py'
     cards = HOOKS_DIR / 'hazard_cards.py'
     if not helper.is_file() or helper.is_symlink() or not cards.is_file() or cards.is_symlink():
-        return [], None
+        return [], []
     timeout = deadline.left(5)
     if timeout < 0.5:
-        return [], None
+        return [], []
     base_input = {'file_path': targets[0], **({'notebook_path': targets[0]} if tool == 'NotebookEdit' else {})}
     if snippet:
         base_input['edit_snippet'] = snippet
     envelope = {
         'base': payload(ctx, 'PreToolUse', tool_name=tool, tool_input=base_input),
         'targets': list(targets),
-        'scan_budget_sec': round(max(0.2, min(3.5, timeout * 0.7)), 3),
+        'scan_budget_sec': round(max(0.2, min(2.5, timeout * 0.6)), 3),
     }
     env = {k: v for k, v in os.environ.items()
            if k not in ('CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CCL_DEFER_HAZARD_COMMIT', 'CCL_HAZARD_CLAIM_MODE')}
@@ -1482,18 +1510,24 @@ def commit_multi_target_hazards(ctx, tool, targets, snippet, deadline):
                               env=env, input=json.dumps(envelope), capture_output=True,
                               text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError):
-        return [], None
+        return [], []
     if proc.returncode != 0 or not proc.stdout.strip():
-        return [], None
+        return [], []
     try:
         parsed = json.loads(proc.stdout.strip())
     except ValueError:
-        return [], None
+        return [], []
     if not isinstance(parsed, dict) or not isinstance(parsed.get('cards'), list):
-        return [], None
+        return [], []
     _, haz = split_hazard_notes([c for c in parsed['cards'] if isinstance(c, str)])
-    ack_path = parsed.get('ack_path') if isinstance(parsed.get('ack_path'), str) else None
-    return haz, ack_path
+    raw_acks = parsed.get('ack_paths')
+    if isinstance(raw_acks, list):
+        ack_paths = [p for p in raw_acks if isinstance(p, str) and p]
+    elif isinstance(parsed.get('ack_path'), str) and parsed.get('ack_path'):
+        ack_paths = [parsed['ack_path']]
+    else:
+        ack_paths = []
+    return haz, ack_paths
 
 
 def evaluate(scripts, data, cwd, deadline, closed=(), hook_args=None):
@@ -1556,13 +1590,14 @@ def pre_tool_use(agy, deadline):
             hazard_notes.extend(target_hazards)
             asked = asked or verdict  # an ask waits until every target was checked for a deny
         if asked is None:
-            ack_path = None
+            ack_paths = []
+            batch_haz = []
             if multi:
-                batch_haz, ack_path = commit_multi_target_hazards(ctx, tool, targets, snippet, deadline)
+                batch_haz, ack_paths = commit_multi_target_hazards(ctx, tool, targets, snippet, deadline)
                 hazard_notes.extend(batch_haz)
             push_notes(ctx['key'], hazard_notes)
-            if ack_path:
-                ack_hazard_delivery(ack_path)
+            if batch_haz and ack_paths:
+                ack_hazard_deliveries(ack_paths)
         return asked or {'decision': 'allow'}
     if name == 'run_command':
         command = command_of(args)
