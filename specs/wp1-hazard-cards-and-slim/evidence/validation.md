@@ -8,8 +8,8 @@ Revision 2 in `plan.md` replaces the hook delivery design. Sections 1 to 3 and t
 
 | Suite | Against `origin/main` hooks | Revision 2 candidate |
 | --- | --- | --- |
-| `python3 -B -W error hooks/test_skill_loading.py` | all 15 new cases fail (`HazardCardTests`, `HazardHelperTests`); the 34 existing cases pass | `OK`, 50 tests |
-| `python3 -B -W error hooks/test_agy_bridge.py` | both new `HazardCardTests` cases fail: no `edit_snippet`, so the first-edit `deny` has no card | `OK`, 70 tests |
+| `python3 -B -W error hooks/test_skill_loading.py` | all 15 new cases fail (`HazardCardTests`, `HazardHelperTests`); the 34 existing cases pass | `OK`, 52 tests at `3870916` and after |
+| `python3 -B -W error hooks/test_agy_bridge.py` | both new `HazardCardTests` cases fail: no `edit_snippet`, so the first-edit `deny` has no card | `OK`, 71 tests at `3870916` and after |
 | `node --test --test-name-pattern="hazard cards" test/opencode-hooks.test.mjs` | `origin/main` plugin over this branch's hooks: the first-edit deny already carries the card (the Python side emits it), and the test fails at the post-checkpoint assertion, `output.output` staying `'Wrote file'` | passes |
 | `hooks/test_skill_loading.py::test_a_failed_claim_withholds_only_that_card` | fails while `claim_hazard` catches only `FileExistsError` (an `ENOSPC` claim empties the whole pack) | passes after `claim_hazard` catches `OSError` |
 
@@ -61,6 +61,23 @@ Post-checkpoint `owner-dispatch-guard.sh` wall time on a hazardous `.go` edit, `
 | 5 | P2 `plan.md`: on a fresh checkpoint a racing `allow` can win the tag from the `deny` | fixed in Revision 2 wording; `test_fresh_checkpoint_race_emits_each_card_once_across_deny_and_allow` pins single emission across six unseeded parallel hooks |
 | 6 | P2 `validation.md`: the OpenCode RED row could fail earlier than the cited assertion | source-refuted: the baseline is the `origin/main` plugin over this branch's hooks, so the deny already carries the card; the recorded failing assertion was `output.output` (row now says so) |
 | 7 | P2 `plan.md`: no native Claude Code or Codex traces | scoped: Revision 2 now limits the claim to emitted hook JSON, and `test_codex_apply_patch_reaches_the_cards_through_normalization` runs a Codex `apply_patch` payload through `owner-dispatch-guard.sh` and path normalization |
+
+### Delta pass (Revision 2, last external review)
+
+- Reviewed range: `374427f..3870916`, generic `review_diff.py` (the extraction lane refuses a delta with no extraction-owned file), client `codex`, receipt [reviews/r2-delta-review.json](reviews/r2-delta-review.json).
+- Findings: 0 P0, 0 P1, 2 P2, 7 P3. Each is dispositioned below with test or source evidence; no further external pass is run on these fixes.
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| 1 | P2 the 200-character `BaseModel ... Field(` bound drops long same-line annotations | fixed: the check is now one `BaseModel` search plus one `Field(` search per line, linear and unbounded within the line (worst case about 4 ms on 32 KiB); a 300+ character `Annotated[...]` line is pinned in `test_each_class_matches_its_own_tokens_only` |
+| 2 | P2 the fresh-checkpoint race test does not force both branches | narrowed: the test now also asserts at most one `deny` and a single spent checkpoint. It does not force a specific interleaving; single emission per class is the pinned property |
+| 3 | P3 a leading U+FEFF in `CCL_DISABLE_HAZARD_CARDS` parses differently in Python and JavaScript | not adopted: the mismatch only withholds a card, never changes a checkpoint, and needs a byte-order mark in an environment variable |
+| 4 | P3 the OpenCode kill-switch check had no distinguishing test | fixed: with the switch on, a recognized `[ccl-hazard-card:concurrency]` advisory line must stay out of `output.output` |
+| 5 | P3 the dict-walk test passes with full materialization | fixed: a counting `dict` asserts at most 65 value reads; restoring `list(value.values())[:64]` fails it (`10000 not less than or equal to 65`) |
+| 6 | P3 the bridge kill-switch test cannot see an extraction whose result is dropped | not adopted: the observable contract is that edit text stays out of the hook payload, which the test pins; the remaining cost is one bounded extraction |
+| 7 | P3 the Codex `apply_patch` test does not assert decisions | fixed: the first patch must be `deny` and the later one an `allow` carrying the card |
+| 8 | P3 the race wording overstates delivery | fixed: Revision 2 now says at most one result carries a class, and none when every claim fails |
+| 9 | P3 the GREEN counts match the base | fixed: counts updated to 52 and 71 |
 
 ## 1. Pre-Fix RED Baseline Summary
 

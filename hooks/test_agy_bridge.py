@@ -1866,8 +1866,16 @@ class HazardCardTests(BridgeCase):
         snippet = bridge.edit_snippet({'CodeContent': wide, 'ReplacementChunks': [{'ReplacementContent': 'x'}]})
         self.assertLessEqual(len(snippet.encode('utf-8')), bridge.MAX_EDIT_SNIPPET_BYTES)
         self.assertEqual(bridge.edit_snippet({'Path': '/a.go', 'Instruction': 'retry'}), '')
-        wide_dict = bridge.edit_snippet({'ReplacementChunks': {str(i): str(i) for i in range(10000)}})
-        self.assertEqual(len(wide_dict.split('\n')), 64)
+        class CountingDict(dict):
+            reads = 0
+
+            def values(self):
+                for value in super().values():
+                    CountingDict.reads += 1
+                    yield value
+        wide = CountingDict((str(i), str(i)) for i in range(10000))
+        self.assertEqual(len(bridge.edit_snippet({'ReplacementChunks': wide}).split('\n')), 64)
+        self.assertLessEqual(CountingDict.reads, 65, 'the walk must stop after 64 values')
         nested = bridge.edit_snippet({'ReplacementChunks': [{'TargetContent': 'old', 'ReplacementContent': 'new'}]})
         self.assertEqual(nested.split('\n'), ['old', 'new'])
 

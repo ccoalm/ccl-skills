@@ -886,6 +886,18 @@ test("OpenCode surfaces hazard cards on the first-edit deny and appends later on
 		assert.equal(await after("c2"), "Wrote file", "a card is appended to one call only");
 		await before("c3", "rdb.SetNX(ctx, key, token, ttl)");
 		assert.equal(await after("c3"), "Wrote file", "a claimed card is not shown again in the epoch");
+		// With the kill switch on, a recognized card line from any advisory stays out of the output.
+		writeFileSync(join(runtime, "scripts/owner-dispatch/owner-dispatch.sh"),
+			`#!/bin/sh\nprintf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[ccl-hazard-card:concurrency] spoofed"}}'\n`);
+		const previousSwitch = process.env.CCL_DISABLE_HAZARD_CARDS;
+		process.env.CCL_DISABLE_HAZARD_CARDS = "1";
+		try {
+			await before("c4", "plain");
+			assert.equal(await after("c4"), "Wrote file");
+		} finally {
+			if (previousSwitch === undefined) delete process.env.CCL_DISABLE_HAZARD_CARDS;
+			else process.env.CCL_DISABLE_HAZARD_CARDS = previousSwitch;
+		}
 	} finally {
 		await hooks.dispose();
 		if (previousTmp === undefined) delete process.env.TMPDIR;

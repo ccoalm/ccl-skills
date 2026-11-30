@@ -81,8 +81,9 @@ _CONTRACT_SCHEMA_TEXT_RE = re.compile(
     r'\b(?:ALTER\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|DROP\s+(?:COLUMN|TABLE|INDEX))\b'
     r'|\bop\.(?:add_column|drop_column|alter_column|create_index|create_table|drop_table)\b'
     r'|\bprotobuf\b|\bprotoc\b'
-    r'|\bBaseModel\b[^\n]{0,200}\bField\s*\('
 )
+_BASE_MODEL_RE = re.compile(r'\bBaseModel\b')
+_FIELD_CALL_RE = re.compile(r'\bField\s*\(')
 _CONTRACT_SCHEMA_PATH_RE = re.compile(
     r'(?:^|/)(?:migrations?|alembic|idl|proto)/|\.(?:proto|sql)$',
     re.IGNORECASE,
@@ -188,13 +189,23 @@ def extract_edit_text(tool_input) -> str:
     return '\n'.join(parts)
 
 
+def _pydantic_field_line(text: str) -> bool:
+    """A line where ``Field(`` follows ``BaseModel``: one search per line keeps it linear."""
+    for line in text.split('\n'):
+        found = _BASE_MODEL_RE.search(line)
+        if found and _FIELD_CALL_RE.search(line, found.end()):
+            return True
+    return False
+
+
 def detect_hazards(paths, tool_input) -> list[str]:
     """Hazard tags matched by the target paths or the payload's edit text, in spec order."""
     text = extract_edit_text(tool_input)
     path_hit = any(isinstance(p, str) and _CONTRACT_SCHEMA_PATH_RE.search(p.replace('\\', '/'))
                    for p in paths)
+    contract_hit = path_hit or bool(text) and _pydantic_field_line(text)
     return [tag for tag, pattern, _ in HAZARD_SPECS
-            if (tag == 'contract_schema' and path_hit) or (text and pattern.search(text))]
+            if (tag == 'contract_schema' and contract_hit) or (text and pattern.search(text))]
 
 
 def pack_cards(tags, claim=lambda _tag: True, max_bytes: int = MAX_CARD_BYTES) -> str:

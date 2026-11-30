@@ -719,7 +719,9 @@ class HazardCardTests(HookFixture):
 
     def test_fresh_checkpoint_race_emits_each_card_once_across_deny_and_allow(self):
         # Either the deny or a racing allow may win a tag; exactly one result carries it.
+        # The test pins single emission and a single deny; it does not force a specific interleaving.
         self.assert_parallel_single_emission()
+        self.assertEqual(self.attempts(), 1)
 
     def assert_parallel_single_emission(self):
         procs = [subprocess.Popen(['bash', str(ROOT / 'hooks/owner-dispatch-guard.sh')], stdin=subprocess.PIPE,
@@ -733,6 +735,8 @@ class HazardCardTests(HookFixture):
             self.assertEqual(proc.wait(timeout=20), 0)
             proc.stdout.close()
             proc.stderr.close()
+        results = [json.loads(out) if out else {} for out in outputs]
+        self.assertLessEqual([self.decision(r) for r in results].count('deny'), 1)
         joined = ''.join(outputs)
         self.assertEqual(joined.count('[ccl-hazard-card:concurrency]'), 1)
         self.assertEqual(joined.count('[ccl-hazard-card:tx_money_auth]'), 1)
@@ -748,12 +752,14 @@ class HazardCardTests(HookFixture):
     def test_codex_apply_patch_reaches_the_cards_through_normalization(self):
         patch = '*** Begin Patch\n*** Add File: svc.go\n+go func() { work() }()\n*** End Patch'
         result = self.run_hook(self.payload('apply_patch', tool_input={'command': patch}))
+        self.assertEqual(self.decision(result), 'deny')
         reason = result['hookSpecificOutput']['permissionDecisionReason']
         self.assertIn('ccl-skills:go-microservice-dev', reason)
         self.assertIn('[ccl-hazard-card:concurrency]', reason)
         later = '*** Begin Patch\n*** Update File: svc.go\n+backoff := next()\n*** End Patch'
-        self.assertTrue(self.context(self.run_hook(self.payload('apply_patch', tool_input={'command': later})))
-                        .startswith('[ccl-hazard-card:retry_idempotency]'))
+        allowed = self.run_hook(self.payload('apply_patch', tool_input={'command': later}))
+        self.assertIsNone(self.decision(allowed))
+        self.assertTrue(self.context(allowed).startswith('[ccl-hazard-card:retry_idempotency]'))
 
     def test_shell_writes_get_no_cards(self):
         root = self.ccl_checkout()
@@ -786,6 +792,8 @@ class HazardHelperTests(unittest.TestCase):
         for tag, text in samples.items():
             with self.subTest(tag=tag):
                 self.assertEqual(self.cards.detect_hazards(['x.py'], {'content': text}), [tag])
+        long_annotation = 'class A(BaseModel): x: Annotated[' + 'int, ' * 60 + '] = Field(gt=0)'
+        self.assertEqual(self.cards.detect_hazards(['x.py'], {'content': long_annotation}), ['contract_schema'])
         # The bounded Redis NX forms still match their real shapes.
         for text in ('r.set(key, val, nx=True, ex=30)', 'SET lock:order:1 token NX PX 3000'):
             self.assertEqual(self.cards.detect_hazards(['x.py'], {'content': text}), ['retry_idempotency'])
