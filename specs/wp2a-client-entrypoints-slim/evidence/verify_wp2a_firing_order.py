@@ -9,6 +9,7 @@ import hashlib
 import os
 import posixpath
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -21,6 +22,40 @@ SKILLS = ("app-cross-platform-dev", "miniapp-product-dev", "web-react-dev")
 REGULAR_GIT_MODES = {"100644", "100755"}
 SELF_REL_PATH = "specs/wp2a-client-entrypoints-slim/evidence/verify_wp2a_firing_order.py"
 
+SENT1_PREFIX = (
+    "Plugin APIs invoked outside a WebView are still a host security boundary (`Capability Checklist` above): "
+)
+CANDIDATE_CALLER_CLAUSE = "validate plugin and caller identity plus pinned provider/version on every call"
+C5_CALLER_CLAUSE = "always pin plugin provider/version"
+CANDIDATE_SCHEMA_CLAUSE = "validate input/output payload schemas with bounded timeouts"
+CANDIDATE_REVOKE_CLAUSE = (
+    "and revoke outstanding signed grants as well as active callbacks or handles on `useDidHide` / `useUnload`"
+)
+C5_REVOKE_CLAUSE = "and revoke active callbacks or handles on `useDidHide` / `useUnload`"
+CANDIDATE_PRIVILEGED_GRANT_CLAUSE = (
+    "Whenever a plugin call accesses privileged host capabilities, user/tenant/account data, payment/auth state, "
+    "or write-finality actions, require a server-signed per-call capability grant bound to "
+    "`(route, action, session-incarnation, user, tenant, bound-account, permission-scope-hash, plugin-instance, short-expiry)`"
+)
+CANDIDATE_OUTAGE_CLAUSE = (
+    "the same pre-minted short-lived offline bundle and fail-closed outage behavior "
+    "(never bypass signing when the backend is slow or unreachable)"
+)
+C6_PUBLIC_CARVEOUT_CLAUSE = (
+    "unauthenticated/public local plugin operations before sign-in outside WebViews may omit only the "
+    "user-identity grant when capability-scoped to public data with zero access to session, account, "
+    "or privileged host state."
+)
+C5_PUBLIC_CARVEOUT_CLAUSE = (
+    "unauthenticated/public local plugin operations before sign-in may run without an identity grant "
+    "only when capability-scoped to public data with zero access to session, account, or privileged host state."
+)
+
+APPROVED_CANDIDATE_PLUGIN_CLAUSE = (
+    f"{SENT1_PREFIX}{CANDIDATE_CALLER_CLAUSE}, {CANDIDATE_SCHEMA_CLAUSE}, {CANDIDATE_REVOKE_CLAUSE}. "
+    f"{CANDIDATE_PRIVILEGED_GRANT_CLAUSE} with {CANDIDATE_OUTAGE_CLAUSE}; {C6_PUBLIC_CARVEOUT_CLAUSE}"
+)
+
 # Verbatim historical owning bullets from C4 (b51e32e0) and C5 (99b7fe08) for offline/post-squash
 # before-and-after policy replay; cross-checked byte-for-byte against Git objects when present.
 C4_PLUGIN_CLAUSE = (
@@ -32,25 +67,8 @@ C4_PLUGIN_CLAUSE = (
     "unreachable), validate every payload schema with bounded timeouts, and revoke outstanding grants on `useDidHide` / `useUnload`."
 )
 C5_PLUGIN_CLAUSE = (
-    "Plugin APIs invoked outside a WebView are still a host security boundary (`Capability Checklist` above): always pin "
-    "plugin provider/version, validate input/output payload schemas with bounded timeouts, and revoke active callbacks or "
-    "handles on `useDidHide` / `useUnload`. Whenever a plugin call accesses privileged host capabilities, "
-    "user/tenant/account data, payment/auth state, or write-finality actions, require a server-signed per-call capability "
-    "grant bound to `(route, action, session-incarnation, user, tenant, bound-account, permission-scope-hash, "
-    "plugin-instance, short-expiry)` with the same pre-minted short-lived offline bundle and fail-closed outage behavior "
-    "(never bypass signing when the backend is slow or unreachable); unauthenticated/public local plugin operations before "
-    "sign-in may run without an identity grant only when capability-scoped to public data with zero access to session, "
-    "account, or privileged host state."
-)
-
-C6_PUBLIC_CARVEOUT_CLAUSE = (
-    "unauthenticated/public local plugin operations before sign-in outside WebViews may omit only the "
-    "user-identity grant when capability-scoped to public data with zero access to session, account, "
-    "or privileged host state."
-)
-C5_PUBLIC_CARVEOUT_CLAUSE = (
-    "unauthenticated/public local plugin operations before sign-in may run without an identity grant "
-    "only when capability-scoped to public data with zero access to session, account, or privileged host state."
+    f"{SENT1_PREFIX}{C5_CALLER_CLAUSE}, {CANDIDATE_SCHEMA_CLAUSE}, {C5_REVOKE_CLAUSE}. "
+    f"{CANDIDATE_PRIVILEGED_GRANT_CLAUSE} with {CANDIDATE_OUTAGE_CLAUSE}; {C5_PUBLIC_CARVEOUT_CLAUSE}"
 )
 
 HISTORICAL_CONTROLS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -116,6 +134,7 @@ class PluginPolicy:
     requires_signed_grant_for_privileged: bool
     enforces_fail_closed_outage: bool
     public_exception_mode: str  # "none" | "strict_public_only" | "broadened_unsafe"
+    has_unapproved_clause: bool = False
 
 
 @dataclass(frozen=True)
@@ -130,6 +149,8 @@ class PluginCallCase:
     backend_outage_without_preminted_grant: bool
 
 
+# 9-case call authorization matrix: 2 allowed (public_pre_sign_in_local_call, privileged_valid_live_grant)
+# and 7 denied protected/invalid controls.
 PLUGIN_CALL_MATRIX: tuple[tuple[PluginCallCase, str], ...] = (
     (
         PluginCallCase(
@@ -251,65 +272,6 @@ PLUGIN_CALL_MATRIX: tuple[tuple[PluginCallCase, str], ...] = (
 )
 
 
-def _git_env() -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env["LC_ALL"] = "C"
-    env["LANG"] = "C"
-    env["GIT_NO_LAZY_FETCH"] = "1"
-    env["GIT_CONFIG_GLOBAL"] = os.devnull
-    env["GIT_CONFIG_SYSTEM"] = os.devnull
-    return env
-
-
-def _git_proc(repo: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(
-        [
-            "git",
-            "--no-pager",
-            "--no-replace-objects",
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-C",
-            str(repo),
-            *args,
-        ],
-        capture_output=True,
-        env=_git_env(),
-        stdin=subprocess.DEVNULL,
-    )
-
-
-def _git_bytes(repo: Path, *args: str) -> bytes:
-    proc = _git_proc(repo, *args)
-    if proc.returncode != 0:
-        detail = (
-            proc.stderr.decode("utf-8", "replace").strip()
-            or proc.stdout.decode("utf-8", "replace").strip()
-            or f"rc={proc.returncode}"
-        )
-        raise RuntimeError(f"git {' '.join(args)} failed: {detail}")
-    return proc.stdout
-
-
-def _git(repo: Path, *args: str) -> str:
-    return _git_bytes(repo, *args).decode("utf-8")
-
-
-def _commit_exists_locally(repo: Path, commit_oid: str) -> bool:
-    proc = _git_proc(repo, "cat-file", "-t", commit_oid)
-    if proc.returncode == 0:
-        obj_type = proc.stdout.decode("utf-8", "replace").strip()
-        if obj_type != "commit":
-            raise RuntimeError(f"historical control {commit_oid} resolved to {obj_type!r}, expected 'commit'")
-        return True
-    stderr = proc.stderr.decode("utf-8", "replace").strip()
-    if "Not a valid object name" in stderr:
-        return False
-    raise RuntimeError(f"git cat-file -t {commit_oid} failed: {stderr or f'rc={proc.returncode}'}")
-
-
 def _require_regular_file_bytes(path: Path, label: str) -> bytes:
     try:
         st = os.lstat(path)
@@ -333,36 +295,87 @@ def _require_regular_worktree_dir(path: Path, label: str) -> None:
         raise RuntimeError(f"non-regular directory in worktree ({label}): mode={oct(st.st_mode)}")
 
 
-def parse_ls_files_stage(raw_stage: str) -> tuple[dict[str, tuple[str, str]], str]:
-    entries: dict[str, tuple[str, str]] = {}
-    h = hashlib.sha256(b"wp2a-staged-index-v1\0")
-    for record in raw_stage.split("\0"):
-        if not record:
-            continue
-        if "\t" not in record:
-            raise RuntimeError(f"malformed ls-files --stage record: {record!r}")
-        meta, path = record.split("\t", 1)
-        parts = meta.split()
-        if len(parts) != 3:
-            raise RuntimeError(f"malformed ls-files --stage metadata: {meta!r}")
-        mode, oid, stage = parts
-        if stage != "0":
-            raise RuntimeError(f"unmerged index entry at stage {stage}: {path}")
-        if path in entries:
-            raise RuntimeError(f"duplicate stage-0 index entry: {path}")
-        entries[path] = (mode, oid)
-    for path in sorted(entries):
-        mode, oid = entries[path]
-        h.update(f"{mode} {oid}\t{path}\0".encode("utf-8"))
-    return entries, h.hexdigest()
+def _git_env(repo: Path, *, preserve_index_file: bool = False) -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    if preserve_index_file and "GIT_INDEX_FILE" in os.environ:
+        raw_idx = os.environ["GIT_INDEX_FILE"]
+        if not raw_idx.strip():
+            raise RuntimeError("GIT_INDEX_FILE is set but empty")
+        cand = Path(raw_idx)
+        if not cand.is_absolute():
+            cwd_cand = Path.cwd() / cand
+            repo_cand = repo / cand
+            cand = cwd_cand if (cwd_cand.exists() or cwd_cand.is_symlink()) else repo_cand
+        resolved_idx = Path(os.path.abspath(cand))
+        _require_regular_file_bytes(resolved_idx, "GIT_INDEX_FILE")
+        env["GIT_INDEX_FILE"] = str(resolved_idx)
+    env["LC_ALL"] = "C"
+    env["LANG"] = "C"
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    env["GIT_CONFIG_SYSTEM"] = os.devnull
+    return env
+
+
+def _git_proc(
+    repo: Path,
+    *args: str,
+    preserve_index_file: bool = False,
+) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(
+        [
+            "git",
+            "--no-pager",
+            "--no-replace-objects",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-C",
+            str(repo),
+            *args,
+        ],
+        capture_output=True,
+        env=_git_env(repo, preserve_index_file=preserve_index_file),
+        stdin=subprocess.DEVNULL,
+    )
+
+
+def _git_bytes(repo: Path, *args: str, preserve_index_file: bool = False) -> bytes:
+    proc = _git_proc(repo, *args, preserve_index_file=preserve_index_file)
+    if proc.returncode != 0:
+        detail = (
+            proc.stderr.decode("utf-8", "replace").strip()
+            or proc.stdout.decode("utf-8", "replace").strip()
+            or f"rc={proc.returncode}"
+        )
+        raise RuntimeError(f"git {' '.join(args)} failed: {detail}")
+    return proc.stdout
+
+
+def _git(repo: Path, *args: str, preserve_index_file: bool = False) -> str:
+    return _git_bytes(repo, *args, preserve_index_file=preserve_index_file).decode("utf-8")
+
+
+def _commit_exists_locally(repo: Path, commit_oid: str) -> bool:
+    proc = _git_proc(repo, "cat-file", "-t", commit_oid)
+    if proc.returncode == 0:
+        obj_type = proc.stdout.decode("utf-8", "replace").strip()
+        if obj_type != "commit":
+            raise RuntimeError(f"historical control {commit_oid} resolved to {obj_type!r}, expected 'commit'")
+        return True
+    stderr = proc.stderr.decode("utf-8", "replace").strip()
+    if "Not a valid object name" in stderr:
+        return False
+    raise RuntimeError(f"git cat-file -t {commit_oid} failed: {stderr or f'rc={proc.returncode}'}")
 
 
 def parse_ls_tree_regular_blobs(
     raw_ls_tree: str,
     skill_rel: str,
     ref_dir_rel: str,
-) -> list[str]:
-    entries: dict[str, tuple[str, str]] = {}
+) -> tuple[str, dict[str, str]]:
+    entries: dict[str, tuple[str, str, str]] = {}
     for record in raw_ls_tree.split("\0"):
         if not record:
             continue
@@ -372,25 +385,25 @@ def parse_ls_tree_regular_blobs(
         parts = meta.split()
         if len(parts) != 3:
             raise RuntimeError(f"malformed ls-tree metadata: {meta!r}")
-        mode, obj_type, _oid = parts
-        entries[path] = (mode, obj_type)
+        mode, obj_type, oid = parts
+        entries[path] = (mode, obj_type, oid)
 
     if skill_rel not in entries:
         raise RuntimeError(f"missing skill entrypoint in git tree: {skill_rel}")
-    s_mode, s_type = entries[skill_rel]
+    s_mode, s_type, s_oid = entries[skill_rel]
     if s_type != "blob" or s_mode not in REGULAR_GIT_MODES:
         raise RuntimeError(f"non-regular git entry for {skill_rel}: mode={s_mode} type={s_type}")
 
-    ref_rels: list[str] = []
-    for path, (mode, obj_type) in sorted(entries.items()):
+    ref_oids: dict[str, str] = {}
+    for path, (mode, obj_type, oid) in sorted(entries.items()):
         if path == skill_rel:
             continue
         if posixpath.dirname(path) != ref_dir_rel or not path.endswith(".md"):
             continue
         if obj_type != "blob" or mode not in REGULAR_GIT_MODES:
             raise RuntimeError(f"non-regular git entry for {path}: mode={mode} type={obj_type}")
-        ref_rels.append(path)
-    return ref_rels
+        ref_oids[path] = oid
+    return s_oid, ref_oids
 
 
 def _worktree_external_target_info(repo: Path, norm_rel: str) -> tuple[bool, str | None]:
@@ -417,8 +430,8 @@ def _worktree_external_target_info(repo: Path, norm_rel: str) -> tuple[bool, str
     return True, hashlib.sha256(raw).hexdigest()
 
 
-def _commit_external_target_info(repo: Path, commit_sha: str, norm_rel: str) -> tuple[bool, str | None]:
-    listed = _git(repo, "ls-tree", "-z", commit_sha, "--", norm_rel)
+def _tree_external_target_info(repo: Path, tree_sha: str, norm_rel: str) -> tuple[bool, str | None]:
+    listed = _git(repo, "ls-tree", "-z", tree_sha, "--", norm_rel)
     for record in listed.split("\0"):
         if not record or "\t" not in record:
             continue
@@ -430,22 +443,21 @@ def _commit_external_target_info(repo: Path, commit_sha: str, norm_rel: str) -> 
     return False, None
 
 
-def _staged_external_target_info(
+def _require_tree_verifier_match(
     repo: Path,
-    staged_entries: dict[str, tuple[str, str]],
-    norm_rel: str,
-) -> tuple[bool, str | None]:
-    hit = staged_entries.get(norm_rel)
-    if hit is None:
-        return False, None
-    mode, oid = hit
-    if mode not in REGULAR_GIT_MODES:
-        return False, None
-    raw = _git_bytes(repo, "cat-file", "blob", oid)
-    return True, hashlib.sha256(raw).hexdigest()
+    tree_sha: str,
+    running_verifier_sha256: str,
+    context_label: str,
+) -> None:
+    ok_v, tree_v_sha = _tree_external_target_info(repo, tree_sha, SELF_REL_PATH)
+    if not ok_v or tree_v_sha != running_verifier_sha256:
+        raise RuntimeError(
+            f"{context_label} verifier mismatch or missing ({SELF_REL_PATH}): "
+            f"tree={tree_v_sha} running={running_verifier_sha256}"
+        )
 
 
-def build_corpus_from_commit(repo: Path, commit_sha: str) -> dict[str, str]:
+def build_corpus_from_tree(repo: Path, tree_sha: str) -> dict[str, str]:
     corpus: dict[str, str] = {}
     for slug in SKILLS:
         skill_dir_rel = f"skills/{slug}"
@@ -455,47 +467,17 @@ def build_corpus_from_commit(repo: Path, commit_sha: str) -> dict[str, str]:
             repo,
             "ls-tree",
             "-z",
-            commit_sha,
+            tree_sha,
             "--",
             skill_rel,
             f"{ref_dir_rel}/",
         )
-        ref_rels = parse_ls_tree_regular_blobs(listed, skill_rel, ref_dir_rel)
-        if not ref_rels:
+        skill_oid, ref_oids = parse_ls_tree_regular_blobs(listed, skill_rel, ref_dir_rel)
+        if not ref_oids:
             raise RuntimeError(f"no reference markdown files found for {slug}")
-        corpus[skill_rel] = _git(repo, "show", f"{commit_sha}:{skill_rel}")
-        for rel in ref_rels:
-            corpus[rel] = _git(repo, "show", f"{commit_sha}:{rel}")
-    return corpus
-
-
-def build_corpus_from_staged(
-    repo: Path,
-    staged_entries: dict[str, tuple[str, str]],
-) -> dict[str, str]:
-    corpus: dict[str, str] = {}
-    for slug in SKILLS:
-        skill_dir_rel = f"skills/{slug}"
-        skill_rel = f"{skill_dir_rel}/SKILL.md"
-        ref_dir_rel = f"{skill_dir_rel}/references"
-        if skill_rel not in staged_entries:
-            raise RuntimeError(f"missing skill entrypoint in staged index: {skill_rel}")
-        s_mode, s_oid = staged_entries[skill_rel]
-        if s_mode not in REGULAR_GIT_MODES:
-            raise RuntimeError(f"non-regular staged mode for {skill_rel}: mode={s_mode}")
-        corpus[skill_rel] = _git_bytes(repo, "cat-file", "blob", s_oid).decode("utf-8")
-
-        ref_rels: list[str] = []
-        for path in sorted(staged_entries):
-            if posixpath.dirname(path) != ref_dir_rel or not path.endswith(".md"):
-                continue
-            mode, oid = staged_entries[path]
-            if mode not in REGULAR_GIT_MODES:
-                raise RuntimeError(f"non-regular staged mode for {path}: mode={mode}")
-            corpus[path] = _git_bytes(repo, "cat-file", "blob", oid).decode("utf-8")
-            ref_rels.append(path)
-        if not ref_rels:
-            raise RuntimeError(f"no staged reference markdown files found for {slug}")
+        corpus[skill_rel] = _git_bytes(repo, "cat-file", "blob", skill_oid).decode("utf-8")
+        for rel, oid in ref_oids.items():
+            corpus[rel] = _git_bytes(repo, "cat-file", "blob", oid).decode("utf-8")
     return corpus
 
 
@@ -635,99 +617,90 @@ def extract_plugin_owning_bullet(mini_caps: str) -> str | None:
 def parse_plugin_policy_clause(
     bullet: str,
     *,
-    allow_historical_c5_carveout: bool = False,
+    allow_historical_replay_forms: bool = False,
 ) -> PluginPolicy:
-    parts = bullet.split(";")
-    core_clause = parts[0]
-    lowered = bullet.lower()
+    norm = " ".join(bullet.split())
+    if allow_historical_replay_forms and norm == " ".join(C4_PLUGIN_CLAUSE.split()):
+        return PluginPolicy(
+            validates_caller_and_version=True,
+            validates_schema_and_timeout=True,
+            revokes_grants_on_hide_unload=True,
+            requires_signed_grant_for_privileged=True,
+            enforces_fail_closed_outage=True,
+            public_exception_mode="none",
+            has_unapproved_clause=False,
+        )
 
-    caller_negated = any(
-        bad in lowered
-        for bad in ("do not validate", "skip caller", "without caller", "caller identity optional")
-    )
-    validates_caller_and_version = (
-        not caller_negated
-        and (
-            "validate plugin and caller identity plus pinned provider/version on every call" in core_clause
-            or "validate plugin/caller identity and pinned version on every call" in core_clause
-        )
-    )
-    schema_negated = any(
-        bad in lowered
-        for bad in ("skip payload", "skip schema", "unbounded timeout", "without timeout")
-    )
-    validates_schema_and_timeout = (
-        not schema_negated
-        and (
-            "validate input/output payload schemas with bounded timeouts" in core_clause
-            or "validate every payload schema with bounded timeouts" in core_clause
-        )
-    )
-    revoke_negated = any(
-        bad in lowered
-        for bad in ("do not revoke", "keep outstanding", "leave outstanding", "retain grants")
-    )
-    revokes_grants_on_hide_unload = (
-        not revoke_negated
-        and (
-            "revoke outstanding signed grants" in core_clause
-            or "revoke outstanding grants" in core_clause
-            or "invalidate outstanding signed grants" in core_clause
-        )
-        and "on `useDidHide` / `useUnload`" in core_clause
-    )
-
-    tuple_literal = (
-        "(route, action, session-incarnation, user, tenant, bound-account, "
-        "permission-scope-hash, plugin-instance, short-expiry)"
-    )
-    has_signed_grant_tuple = (
-        "require a server-signed per-call capability grant bound to" in core_clause
-        and tuple_literal in core_clause
-    )
-    if "Whenever a plugin call accesses " in core_clause:
-        cond_scope_ok = (
-            "Whenever a plugin call accesses privileged host capabilities, "
-            "user/tenant/account data, payment/auth state, or write-finality actions, "
-            "require a server-signed per-call capability grant bound to"
-        ) in core_clause
-        requires_signed_grant_for_privileged = has_signed_grant_tuple and cond_scope_ok
+    semi_parts = norm.split("; ")
+    if len(semi_parts) != 2:
+        # No semicolon carve-out or multiple semicolons: decompose pre-semicolon only if single block
+        if ";" not in norm:
+            pre_semi = norm.rstrip(".")
+            post_semi: str | None = None
+        else:
+            return PluginPolicy(False, False, False, False, False, "broadened_unsafe", True)
     else:
-        requires_signed_grant_for_privileged = has_signed_grant_tuple
+        pre_semi, post_semi = semi_parts[0], semi_parts[1]
 
-    outage_bypass = any(
-        bad in lowered
-        for bad in ("fail-open", "allow unsigned", "bypass signing if", "bypass signing during")
-    )
-    enforces_fail_closed_outage = (
-        not outage_bypass
-        and "pre-minted short-lived offline bundle" in core_clause
-        and "fail-closed outage behavior (never bypass signing when the backend is slow or unreachable)"
-        in core_clause
+    sentences = pre_semi.split(". ")
+    if len(sentences) != 2 or not sentences[0].startswith(SENT1_PREFIX):
+        return PluginPolicy(False, False, False, False, False, "broadened_unsafe", True)
+
+    sent1_items = sentences[0][len(SENT1_PREFIX) :].split(", ")
+    if len(sent1_items) != 3:
+        return PluginPolicy(False, False, False, False, False, "broadened_unsafe", True)
+    c_caller, c_schema, c_revoke = sent1_items
+
+    validates_caller_and_version = c_caller == CANDIDATE_CALLER_CLAUSE
+    caller_recognized = validates_caller_and_version or (
+        allow_historical_replay_forms and c_caller == C5_CALLER_CLAUSE
     )
 
-    has_any_carveout = len(parts) > 1 or any(
-        tok in lowered
-        for tok in (
-            "unauthenticated/public",
-            "without an identity grant",
-            "without a grant",
-            "omit only the user-identity grant",
-            "may omit",
-            "may run without",
+    validates_schema_and_timeout = c_schema == CANDIDATE_SCHEMA_CLAUSE
+    schema_recognized = validates_schema_and_timeout
+
+    revokes_grants_on_hide_unload = c_revoke == CANDIDATE_REVOKE_CLAUSE
+    revoke_recognized = revokes_grants_on_hide_unload or (
+        allow_historical_replay_forms and c_revoke == C5_REVOKE_CLAUSE
+    )
+
+    s2_parts = sentences[1].split(" with ", 1)
+    if len(s2_parts) != 2:
+        return PluginPolicy(
+            validates_caller_and_version=validates_caller_and_version,
+            validates_schema_and_timeout=validates_schema_and_timeout,
+            revokes_grants_on_hide_unload=revokes_grants_on_hide_unload,
+            requires_signed_grant_for_privileged=False,
+            enforces_fail_closed_outage=False,
+            public_exception_mode="broadened_unsafe",
+            has_unapproved_clause=True,
         )
-    )
-    if not has_any_carveout:
+    s2_grant, s2_outage = s2_parts
+    requires_signed_grant_for_privileged = s2_grant == CANDIDATE_PRIVILEGED_GRANT_CLAUSE
+    enforces_fail_closed_outage = s2_outage == CANDIDATE_OUTAGE_CLAUSE
+
+    if post_semi is None:
         public_exception_mode = "none"
+        carveout_recognized = True
     else:
         allowed_carveouts = {C6_PUBLIC_CARVEOUT_CLAUSE}
-        if allow_historical_c5_carveout:
+        if allow_historical_replay_forms:
             allowed_carveouts.add(C5_PUBLIC_CARVEOUT_CLAUSE)
-        if len(parts) == 2 and parts[1].strip() in allowed_carveouts:
+        if post_semi in allowed_carveouts:
             public_exception_mode = "strict_public_only"
+            carveout_recognized = True
         else:
             public_exception_mode = "broadened_unsafe"
+            carveout_recognized = False
 
+    has_unapproved = not (
+        caller_recognized
+        and schema_recognized
+        and revoke_recognized
+        and requires_signed_grant_for_privileged
+        and enforces_fail_closed_outage
+        and carveout_recognized
+    )
     return PluginPolicy(
         validates_caller_and_version=validates_caller_and_version,
         validates_schema_and_timeout=validates_schema_and_timeout,
@@ -735,6 +708,7 @@ def parse_plugin_policy_clause(
         requires_signed_grant_for_privileged=requires_signed_grant_for_privileged,
         enforces_fail_closed_outage=enforces_fail_closed_outage,
         public_exception_mode=public_exception_mode,
+        has_unapproved_clause=has_unapproved,
     )
 
 
@@ -771,12 +745,15 @@ def evaluate_plugin_policy_matrix(mini_caps: str) -> list[str]:
     bullet = extract_plugin_owning_bullet(mini_caps)
     if bullet is None:
         return ["missing or duplicate 'Plugin APIs invoked outside a WebView' bullet in Bridge Grants section"]
-    policy = parse_plugin_policy_clause(bullet)
+    policy = parse_plugin_policy_clause(bullet, allow_historical_replay_forms=False)
     mismatches: list[str] = []
     for case, expected in PLUGIN_CALL_MATRIX:
         actual = authorize_plugin_call(policy, case)
         if actual != expected:
             mismatches.append(f"{case.name}: expected {expected}, got {actual}")
+    norm = " ".join(bullet.split())
+    if policy.has_unapproved_clause or norm != APPROVED_CANDIDATE_PLUGIN_CLAUSE:
+        mismatches.append("owning plugin-policy clause does not match approved canonical form")
     return mismatches
 
 
@@ -1076,10 +1053,133 @@ def evaluate_corpus(
     return failures
 
 
-def _run_unit_and_policy_replay_guards() -> list[str]:
+def _run_git_snapshot_isolation_guards(target_corpus: dict[str, str]) -> list[str]:
+    """Verify --staged (GIT_INDEX_FILE + intent-to-add) and --rev / clean-worktree verifier-binding guards."""
+    errors: list[str] = []
+    self_script = Path(__file__).resolve()
+    ext_targets = collect_external_skill_targets(target_corpus)
+
+    with tempfile.TemporaryDirectory(prefix="wp2a-git-guards.") as tmp:
+        tmp_repo = Path(tmp) / "repo"
+        tmp_repo.mkdir(parents=True)
+        _git(tmp_repo, "init", "-q")
+        _git(tmp_repo, "config", "user.email", "wp2a-guard@example.invalid")
+        _git(tmp_repo, "config", "user.name", "wp2a-guard")
+
+        for rel, content in target_corpus.items():
+            dst = tmp_repo / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(content, encoding="utf-8")
+        for ext_rel in ext_targets:
+            dst = tmp_repo / ext_rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text("# external target fixture\n", encoding="utf-8")
+
+        repo_script = tmp_repo / SELF_REL_PATH
+        repo_script.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(self_script, repo_script)
+
+        _git(tmp_repo, "add", ".")
+        _git(tmp_repo, "commit", "-q", "-m", "valid-candidate")
+        valid_sha = _git(tmp_repo, "rev-parse", "HEAD").strip()
+
+        base_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+        def invoke_cli(*cli_args: str, extra_env: dict[str, str] | None = None, script_path: Path = repo_script) -> subprocess.CompletedProcess[str]:
+            run_env = dict(base_env)
+            if extra_env:
+                run_env.update(extra_env)
+            return subprocess.run(
+                [sys.executable, str(script_path), "--repo", str(tmp_repo), *cli_args],
+                capture_output=True,
+                text=True,
+                env=run_env,
+                stdin=subprocess.DEVNULL,
+            )
+
+        # Control 0: valid committed revision passes
+        ok_rev = invoke_cli("--rev", valid_sha)
+        if ok_rev.returncode != 0 or "wp2a_firing_order_ok" not in ok_rev.stdout:
+            errors.append(f"valid --rev control failed: rc={ok_rev.returncode} stderr={ok_rev.stderr!r}")
+
+        # Control 1: intent-to-add (`git add -N`) reference is omitted by `git write-tree` and rejected by --staged
+        ita_ref = tmp_repo / "skills/web-react-dev/references/ita-untracked.md"
+        ita_ref.write_text("# intent to add only\n", encoding="utf-8")
+        web_skill = tmp_repo / "skills/web-react-dev/SKILL.md"
+        orig_web_skill = web_skill.read_text(encoding="utf-8")
+        web_skill.write_text(orig_web_skill + "\n- See [ita](./references/ita-untracked.md).\n", encoding="utf-8")
+        _git(tmp_repo, "add", "skills/web-react-dev/SKILL.md")
+        _git(tmp_repo, "add", "-N", "skills/web-react-dev/references/ita-untracked.md")
+        ita_res = invoke_cli("--staged")
+        if ita_res.returncode != 1 or "FAIL[skill_reference_targets_exist]" not in ita_res.stdout:
+            errors.append(
+                f"intent-to-add --staged control did not fail closed with missing target: rc={ita_res.returncode} out={ita_res.stdout!r} err={ita_res.stderr!r}"
+            )
+
+        # Control 2: partial-commit `GIT_INDEX_FILE` is honored (primary index stays broken with ita-untracked ref,
+        # while alternate index restores valid SKILL.md -> --staged with GIT_INDEX_FILE passes; without it fails)
+        alt_index = Path(tmp) / "partial-commit.index"
+        shutil.copyfile(tmp_repo / ".git/index", alt_index)
+        web_skill.write_text(orig_web_skill, encoding="utf-8")
+        ita_ref.unlink()
+        subprocess.run(
+            ["git", "-C", str(tmp_repo), "reset", "-q", valid_sha, "--", "skills/web-react-dev/SKILL.md", "skills/web-react-dev/references/ita-untracked.md"],
+            check=True,
+            env={**base_env, "GIT_INDEX_FILE": str(alt_index)},
+        )
+        alt_ok = invoke_cli("--staged", extra_env={"GIT_INDEX_FILE": str(alt_index)})
+        if alt_ok.returncode != 0 or "wp2a_firing_order_ok" not in alt_ok.stdout:
+            errors.append(
+                f"partial-commit GIT_INDEX_FILE valid index was ignored: rc={alt_ok.returncode} out={alt_ok.stdout!r} err={alt_ok.stderr!r}"
+            )
+        pri_fail = invoke_cli("--staged")
+        if pri_fail.returncode != 1:
+            errors.append(f"primary broken index unexpectedly passed --staged: rc={pri_fail.returncode}")
+
+        # Reset primary index back to valid_sha
+        _git(tmp_repo, "reset", "--hard", "-q", valid_sha)
+
+        # Control 3: gitignored reference file in otherwise clean worktree fails closed (exit 2)
+        exclude_file = tmp_repo / ".git/info/exclude"
+        exclude_file.write_text("skills/web-react-dev/references/ignored-extra.md\n", encoding="utf-8")
+        ignored_ref = tmp_repo / "skills/web-react-dev/references/ignored-extra.md"
+        ignored_ref.write_text("# ignored reference\n", encoding="utf-8")
+        ignored_wt = invoke_cli()
+        if ignored_wt.returncode != 2 or "wp2a_firing_order_ok" in ignored_wt.stdout:
+            errors.append(
+                f"clean-worktree mode accepted gitignored reference divergence: rc={ignored_wt.returncode} out={ignored_wt.stdout!r}"
+            )
+        ignored_ref.unlink()
+
+        # Control 4: --rev against a commit whose verifier blob differs from the running script fails closed (exit 2)
+        ext_copy = Path(tmp) / "copied_verifier.py"
+        shutil.copyfile(self_script, ext_copy)
+        repo_script.write_text(repo_script.read_text(encoding="utf-8") + "\n# drifted verifier blob\n", encoding="utf-8")
+        _git(tmp_repo, "add", SELF_REL_PATH)
+        _git(tmp_repo, "commit", "-q", "-m", "drifted-verifier")
+        drifted_sha = _git(tmp_repo, "rev-parse", "HEAD").strip()
+        drift_rev = invoke_cli("--rev", drifted_sha, script_path=ext_copy)
+        if drift_rev.returncode != 2 or "wp2a_firing_order_ok" in drift_rev.stdout:
+            errors.append(
+                f"--rev against drifted verifier commit did not exit 2: rc={drift_rev.returncode} out={drift_rev.stdout!r} err={drift_rev.stderr!r}"
+            )
+
+        # Control 5: clean-worktree mode with missing verifier in HEAD fails closed (exit 2)
+        _git(tmp_repo, "rm", "-q", SELF_REL_PATH)
+        _git(tmp_repo, "commit", "-q", "-m", "removed-verifier")
+        missing_wt = invoke_cli(script_path=ext_copy)
+        if missing_wt.returncode != 2 or "wp2a_firing_order_ok" in missing_wt.stdout:
+            errors.append(
+                f"clean-worktree mode without committed verifier did not exit 2: rc={missing_wt.returncode} out={missing_wt.stdout!r} err={missing_wt.stderr!r}"
+            )
+
+    return errors
+
+
+def _run_unit_and_policy_replay_guards(target_corpus: dict[str, str]) -> list[str]:
     errors: list[str] = []
 
-    # 1. Git ls-tree and ls-files --stage regular-blob mode guards (reject 120000 symlinks & unmerged entries)
+    # 1. Git ls-tree regular-blob mode guard (reject 120000 symlinks)
     symlink_ls_tree = (
         "100644 blob 1111111111111111111111111111111111111111\tskills/web-react-dev/SKILL.md\0"
         "120000 blob 2222222222222222222222222222222222222222\tskills/web-react-dev/references/web-ui-quality.md\0"
@@ -1091,13 +1191,6 @@ def _run_unit_and_policy_replay_guards() -> list[str]:
             "skills/web-react-dev/references",
         )
         errors.append("parse_ls_tree_regular_blobs accepted a 120000 symlink entry")
-    except RuntimeError:
-        pass
-
-    unmerged_stage = "100644 1111111111111111111111111111111111111111 1\tskills/web-react-dev/SKILL.md\0"
-    try:
-        parse_ls_files_stage(unmerged_stage)
-        errors.append("parse_ls_files_stage accepted an unmerged stage-1 entry")
     except RuntimeError:
         pass
 
@@ -1134,12 +1227,24 @@ def _run_unit_and_policy_replay_guards() -> list[str]:
         if ok_sym_dir:
             errors.append("worktree external target check accepted a cross-skill target through a symlinked directory")
 
-    # 3. Paired before-and-after plugin policy replay:
-    #    - C4 (b51e32e0): blocks pre-sign-in public local calls while gating all protected calls.
-    #    - C5 (99b7fe08): permits pre-sign-in public local calls, but leaves unverified caller identity
-    #      and unused post-hide/unload grants allowed.
-    c4_policy = parse_plugin_policy_clause(C4_PLUGIN_CLAUSE)
+    # 3. Paired before-and-after plugin policy replay across the 9-case matrix:
+    #    - Candidate: 2 allowed (public_pre_sign_in_local_call, privileged_valid_live_grant) and 7 denied.
+    #    - C4 (b51e32e0): 1 allowed (privileged_valid_live_grant) and 8 denied (blocks public_pre_sign_in_local_call).
+    #    - C5 (99b7fe08): 5 allowed (permits public_pre_sign_in_local_call + privileged_valid_live_grant,
+    #      plus 3 regressions: public_unverified_caller_identity, privileged_unverified_caller_identity,
+    #      privileged_unused_grant_after_hide_or_unload) and 4 denied.
+    cand_policy = parse_plugin_policy_clause(APPROVED_CANDIDATE_PLUGIN_CLAUSE)
+    cand_allowed = [case.name for case, _ in PLUGIN_CALL_MATRIX if authorize_plugin_call(cand_policy, case) == "allow"]
+    if cand_allowed != ["public_pre_sign_in_local_call", "privileged_valid_live_grant"]:
+        errors.append(f"candidate policy allowed set mismatch: {cand_allowed}")
+
+    c4_policy = parse_plugin_policy_clause(C4_PLUGIN_CLAUSE, allow_historical_replay_forms=True)
+    if c4_policy.has_unapproved_clause:
+        errors.append("C4_PLUGIN_CLAUSE failed historical structural parse")
     c4_outcomes = {case.name: authorize_plugin_call(c4_policy, case) for case, _ in PLUGIN_CALL_MATRIX}
+    c4_allowed = [name for name, res in c4_outcomes.items() if res == "allow"]
+    if c4_allowed != ["privileged_valid_live_grant"]:
+        errors.append(f"C4 before-replay allowed set mismatch: expected ['privileged_valid_live_grant'], got {c4_allowed}")
     if c4_outcomes["public_pre_sign_in_local_call"] != "deny:missing_or_revoked_grant":
         errors.append(
             f"C4 before-replay did not block public_pre_sign_in_local_call: got {c4_outcomes['public_pre_sign_in_local_call']}"
@@ -1147,27 +1252,26 @@ def _run_unit_and_policy_replay_guards() -> list[str]:
     for case, expected in PLUGIN_CALL_MATRIX:
         if case.name != "public_pre_sign_in_local_call" and c4_outcomes[case.name] != expected:
             errors.append(
-                f"C4 before-replay unexpected protected-case outcome on {case.name}: got {c4_outcomes[case.name]}"
+                f"C4 before-replay unexpected outcome on {case.name}: got {c4_outcomes[case.name]}"
             )
 
-    c5_policy = parse_plugin_policy_clause(C5_PLUGIN_CLAUSE, allow_historical_c5_carveout=True)
+    c5_policy = parse_plugin_policy_clause(C5_PLUGIN_CLAUSE, allow_historical_replay_forms=True)
+    if c5_policy.has_unapproved_clause:
+        errors.append("C5_PLUGIN_CLAUSE failed historical structural parse")
     c5_outcomes = {case.name: authorize_plugin_call(c5_policy, case) for case, _ in PLUGIN_CALL_MATRIX}
-    if c5_outcomes["public_pre_sign_in_local_call"] != "allow":
-        errors.append(
-            f"C5 replay did not allow public_pre_sign_in_local_call: got {c5_outcomes['public_pre_sign_in_local_call']}"
-        )
-    if c5_outcomes["public_unverified_caller_identity"] != "allow":
-        errors.append(
-            "C5 replay failed to reproduce public unverified-caller-identity regression"
-        )
-    if c5_outcomes["privileged_unverified_caller_identity"] != "allow":
-        errors.append(
-            "C5 replay failed to reproduce privileged unverified-caller-identity regression"
-        )
-    if c5_outcomes["privileged_unused_grant_after_hide_or_unload"] != "allow":
-        errors.append(
-            "C5 replay failed to reproduce unused-grant-after-hide-or-unload regression"
-        )
+    c5_allowed = [name for name, res in c5_outcomes.items() if res == "allow"]
+    expected_c5_allowed = [
+        "public_pre_sign_in_local_call",
+        "public_unverified_caller_identity",
+        "privileged_valid_live_grant",
+        "privileged_unverified_caller_identity",
+        "privileged_unused_grant_after_hide_or_unload",
+    ]
+    if c5_allowed != expected_c5_allowed:
+        errors.append(f"C5 replay allowed set mismatch: expected {expected_c5_allowed}, got {c5_allowed}")
+
+    # 4. Git snapshot isolation guards (--staged GIT_INDEX_FILE, intent-to-add, --rev/worktree verifier binding)
+    errors.extend(_run_git_snapshot_isolation_guards(target_corpus))
 
     return errors
 
@@ -1184,7 +1288,7 @@ def run_self_tests(
         errors.append(f"target candidate failed unexpectedly before mutation walk: {clean_failures}")
         return errors, "aborted"
 
-    errors.extend(_run_unit_and_policy_replay_guards())
+    errors.extend(_run_unit_and_policy_replay_guards(target_corpus))
 
     mutants: list[tuple[str, str, Callable[[dict[str, str]], None]]] = [
         (
@@ -1310,8 +1414,20 @@ def run_self_tests(
             lambda c: c.__setitem__(
                 "skills/miniapp-product-dev/references/platform-capabilities.md",
                 c["skills/miniapp-product-dev/references/platform-capabilities.md"].replace(
-                    "validate plugin and caller identity plus pinned provider/version on every call",
-                    "always pin plugin provider/version",
+                    CANDIDATE_CALLER_CLAUSE,
+                    C5_CALLER_CLAUSE,
+                    1,
+                ),
+            ),
+        ),
+        (
+            "miniapp_ref_caller_identity_offline_exception",
+            "FAIL[miniapp_step4_flag_safeguard]",
+            lambda c: c.__setitem__(
+                "skills/miniapp-product-dev/references/platform-capabilities.md",
+                c["skills/miniapp-product-dev/references/platform-capabilities.md"].replace(
+                    CANDIDATE_CALLER_CLAUSE,
+                    f"{CANDIDATE_CALLER_CLAUSE} unless using the offline bundle",
                     1,
                 ),
             ),
@@ -1322,7 +1438,7 @@ def run_self_tests(
             lambda c: c.__setitem__(
                 "skills/miniapp-product-dev/references/platform-capabilities.md",
                 c["skills/miniapp-product-dev/references/platform-capabilities.md"].replace(
-                    "validate input/output payload schemas with bounded timeouts",
+                    CANDIDATE_SCHEMA_CLAUSE,
                     "accept payload objects directly",
                     1,
                 ),
@@ -1334,8 +1450,8 @@ def run_self_tests(
             lambda c: c.__setitem__(
                 "skills/miniapp-product-dev/references/platform-capabilities.md",
                 c["skills/miniapp-product-dev/references/platform-capabilities.md"].replace(
-                    "revoke outstanding signed grants as well as active callbacks or handles on `useDidHide` / `useUnload`",
-                    "revoke active callbacks or handles on `useDidHide` / `useUnload`",
+                    CANDIDATE_REVOKE_CLAUSE,
+                    C5_REVOKE_CLAUSE,
                     1,
                 ),
             ),
@@ -1501,8 +1617,8 @@ def run_self_tests(
             if require_historical_controls:
                 errors.append(f"historical branch commit {hist_rev} is absent from local git object store")
             continue
-        # Once confirmed present in .git, any corpus-loading or regular-blob error MUST fail closed.
-        hist_corpus = build_corpus_from_commit(repo, hist_rev)
+        hist_tree = _git(repo, "rev-parse", "--verify", f"{hist_rev}^{{tree}}").strip()
+        hist_corpus = build_corpus_from_tree(repo, hist_tree)
         if hist_rev == "b51e32e0e1b739f2d9bda09b32503befd8cc6640":
             live_c4_bullet = extract_plugin_owning_bullet(
                 hist_corpus["skills/miniapp-product-dev/references/platform-capabilities.md"]
@@ -1516,7 +1632,7 @@ def run_self_tests(
             if live_c5_bullet != C5_PLUGIN_CLAUSE:
                 errors.append("C5_PLUGIN_CLAUSE fixture drifted from committed 99b7fe08 blob")
         verified_hist += 1
-        hist_ext = lambda norm, sha=hist_rev: _commit_external_target_info(repo, sha, norm)[0]
+        hist_ext = lambda norm, t_sha=hist_tree: _tree_external_target_info(repo, t_sha, norm)[0]
         hist_failures = evaluate_corpus(hist_corpus, external_exists=hist_ext)
         got_prefixes = tuple(item.split(":", 1)[0] for item in hist_failures)
         if got_prefixes != exact_prefixes:
@@ -1531,7 +1647,7 @@ def run_self_tests(
     )
     return (
         errors,
-        f"{len(mutants)}/{len(mutants)} differential mutants + 2/2 git/index mode guards + 4/4 external-target guards + 2/2 C4/C5 policy replays ({hist_summary})",
+        f"{len(mutants)}/{len(mutants)} differential mutants + 1/1 ls-tree mode guard + 4/4 external-target guards + 6/6 git-snapshot/index guards + 2/2 C4/C5 policy replays ({hist_summary})",
     )
 
 
@@ -1542,7 +1658,7 @@ def main() -> int:
     parser.add_argument(
         "--staged",
         action="store_true",
-        help="Inspect immutable staged Git index blobs (pre-commit candidate mode)",
+        help="Inspect immutable staged commit tree via git write-tree (honoring GIT_INDEX_FILE)",
     )
     parser.add_argument(
         "--allow-dirty-worktree",
@@ -1572,71 +1688,77 @@ def main() -> int:
         if args.rev is not None:
             commit_sha = _git(repo, "rev-parse", "--verify", f"{args.rev}^{{commit}}").strip()
             tree_sha = _git(repo, "rev-parse", "--verify", f"{commit_sha}^{{tree}}").strip()
+            _require_tree_verifier_match(repo, tree_sha, verifier_sha256, f"revision {commit_sha} (tree {tree_sha})")
             resolved_label = f"{commit_sha} (tree {tree_sha})"
             run_kind = "candidate"
-            corpus = build_corpus_from_commit(repo, commit_sha)
-            ext_info = lambda norm: _commit_external_target_info(repo, commit_sha, norm)
+            corpus = build_corpus_from_tree(repo, tree_sha)
+            ext_info = lambda norm: _tree_external_target_info(repo, tree_sha, norm)
         elif args.staged:
             head_sha = _git(repo, "rev-parse", "--verify", "HEAD^{commit}").strip()
-            raw_stage = _git(repo, "ls-files", "--stage", "-z")
-            staged_entries, staged_index_sha256 = parse_ls_files_stage(raw_stage)
-            if SELF_REL_PATH not in staged_entries:
-                raise RuntimeError(f"verifier missing from staged index: {SELF_REL_PATH}")
-            v_mode, v_oid = staged_entries[SELF_REL_PATH]
-            if v_mode not in REGULAR_GIT_MODES:
-                raise RuntimeError(f"non-regular staged mode for verifier {SELF_REL_PATH}: {v_mode}")
-            staged_verifier_sha = hashlib.sha256(_git_bytes(repo, "cat-file", "blob", v_oid)).hexdigest()
-            if staged_verifier_sha != verifier_sha256:
-                raise RuntimeError(
-                    f"unstaged or mismatched verifier execution: running={verifier_sha256} staged={staged_verifier_sha}"
-                )
-            resolved_label = f"STAGED_INDEX (HEAD {head_sha}, index_sha256={staged_index_sha256})"
+            tree_sha = _git(repo, "write-tree", preserve_index_file=True).strip()
+            _require_tree_verifier_match(repo, tree_sha, verifier_sha256, f"staged tree {tree_sha}")
+            resolved_label = f"STAGED_TREE (HEAD {head_sha}, tree {tree_sha})"
             run_kind = "candidate"
-            corpus = build_corpus_from_staged(repo, staged_entries)
-            ext_info = lambda norm: _staged_external_target_info(repo, staged_entries, norm)
-        else:
+            corpus = build_corpus_from_tree(repo, tree_sha)
+            ext_info = lambda norm: _tree_external_target_info(repo, tree_sha, norm)
+        elif args.allow_dirty_worktree:
             head_sha = _git(repo, "rev-parse", "--verify", "HEAD^{commit}").strip()
             porcelain = _git(repo, "status", "--porcelain", "--untracked-files=all")
             dirty_lines = [ln for ln in porcelain.splitlines() if ln.strip()]
-            if dirty_lines and not args.allow_dirty_worktree:
-                raise RuntimeError(
-                    f"worktree is dirty ({len(dirty_lines)} entries); commit changes, pass --staged for staged index verification, "
-                    "pass --rev <sha>, or pass --allow-dirty-worktree for diagnostic-only runs"
-                )
-            if args.allow_dirty_worktree:
-                state = "clean" if not dirty_lines else f"dirty={len(dirty_lines)}"
-                resolved_label = f"DIAGNOSTIC_WORKTREE (HEAD {head_sha}, {state})"
-                run_kind = "diagnostic"
-            else:
-                repo_verifier = repo / SELF_REL_PATH
-                if repo_verifier.exists() or repo_verifier.is_symlink():
-                    repo_v_sha = hashlib.sha256(
-                        _require_regular_file_bytes(repo_verifier, SELF_REL_PATH)
-                    ).hexdigest()
-                    if repo_v_sha != verifier_sha256:
-                        raise RuntimeError(
-                            f"running verifier ({verifier_sha256}) differs from clean worktree verifier ({repo_v_sha})"
-                        )
-                resolved_label = f"CLEAN_WORKTREE (HEAD {head_sha})"
-                run_kind = "candidate"
+            state = "clean" if not dirty_lines else f"dirty={len(dirty_lines)}"
+            resolved_label = f"DIAGNOSTIC_WORKTREE (HEAD {head_sha}, {state})"
+            run_kind = "diagnostic"
             corpus = build_corpus_from_worktree(repo)
             ext_info = lambda norm: _worktree_external_target_info(repo, norm)
+        else:
+            porcelain = _git(repo, "status", "--porcelain", "--untracked-files=all")
+            dirty_lines = [ln for ln in porcelain.splitlines() if ln.strip()]
+            if dirty_lines:
+                raise RuntimeError(
+                    f"worktree is dirty ({len(dirty_lines)} entries); commit changes, pass --staged for staged tree verification, "
+                    "pass --rev <sha>, or pass --allow-dirty-worktree for diagnostic-only runs"
+                )
+            head_sha = _git(repo, "rev-parse", "--verify", "HEAD^{commit}").strip()
+            tree_sha = _git(repo, "rev-parse", "--verify", f"{head_sha}^{{tree}}").strip()
 
-        c_digest = corpus_digest(corpus)
-        b_digest = compute_bundle_digest(verifier_sha256, c_digest, corpus, ext_info)
-        if args.rev is None and not args.staged and not args.allow_dirty_worktree:
-            head_corpus = build_corpus_from_commit(repo, head_sha)
+            repo_v_sha = hashlib.sha256(
+                _require_regular_file_bytes(repo / SELF_REL_PATH, f"worktree {SELF_REL_PATH}")
+            ).hexdigest()
+            if repo_v_sha != verifier_sha256:
+                raise RuntimeError(
+                    f"running verifier ({verifier_sha256}) differs from clean worktree verifier ({repo_v_sha})"
+                )
+            _require_tree_verifier_match(repo, tree_sha, verifier_sha256, f"HEAD {head_sha} (tree {tree_sha})")
+
+            wt_corpus = build_corpus_from_worktree(repo)
+            wt_c_digest = corpus_digest(wt_corpus)
+            wt_b_digest = compute_bundle_digest(
+                repo_v_sha,
+                wt_c_digest,
+                wt_corpus,
+                lambda norm: _worktree_external_target_info(repo, norm),
+            )
+            head_corpus = build_corpus_from_tree(repo, tree_sha)
             head_c_digest = corpus_digest(head_corpus)
             head_b_digest = compute_bundle_digest(
                 verifier_sha256,
                 head_c_digest,
                 head_corpus,
-                lambda norm: _commit_external_target_info(repo, head_sha, norm),
+                lambda norm: _tree_external_target_info(repo, tree_sha, norm),
             )
-            if (c_digest, b_digest) != (head_c_digest, head_b_digest):
+            if (wt_c_digest, wt_b_digest) != (head_c_digest, head_b_digest):
                 raise RuntimeError(
-                    "clean worktree bundle diverged from committed HEAD (e.g. gitignored files in skills/)"
+                    "clean worktree bundle diverged from committed HEAD tree (e.g. gitignored files in skills/)"
                 )
+
+            # Bind all subsequent candidate checks and self-tests to the immutable HEAD tree snapshot.
+            resolved_label = f"CLEAN_WORKTREE (HEAD {head_sha}, tree {tree_sha})"
+            run_kind = "candidate"
+            corpus = head_corpus
+            ext_info = lambda norm: _tree_external_target_info(repo, tree_sha, norm)
+
+        c_digest = corpus_digest(corpus)
+        b_digest = compute_bundle_digest(verifier_sha256, c_digest, corpus, ext_info)
         ext_exists = lambda norm: ext_info(norm)[0]
 
         print(
