@@ -78,7 +78,7 @@ function traceRuntimeHooks(runtime) {
 	for (const script of commandHooks()) {
 		const installed = join(runtime, "hooks", script);
 		renameSync(installed, `${installed}.real`);
-		writeFileSync(installed, `#!/bin/sh\nprintf '%s\\n' '${script}' >> "$CCL_HOOK_TRACE"\nexec bash "$0.real"\n`, { mode: 0o755 });
+		writeFileSync(installed, `#!/bin/sh\nprintf '%s\\n' '${script}' >> "$CCL_HOOK_TRACE"\nexec bash "$0.real" "$@"\n`, { mode: 0o755 });
 	}
 }
 
@@ -999,6 +999,16 @@ exec '${realPython}' "$@"
 			multiAfterOut,
 		);
 		assert.match(multiAfterOut.output, /\[ccl-hazard-card:contract_schema\]/);
+		await hooks["tool.execute.before"](
+			{ tool: "edit", sessionID: "haz-oc", callID: "e-post-batch" },
+			{ args: { filePath: join(project, "client.mts"), oldString: "k = 1", newString: "k = 2" } },
+		);
+		const postBatchOut = { title: "edit", output: "Updated client.mts.", metadata: {} };
+		await hooks["tool.execute.after"](
+			{ tool: "edit", sessionID: "haz-oc", callID: "e-post-batch", args: {} },
+			postBatchOut,
+		);
+		assert.equal(postBatchOut.output, "Updated client.mts.");
 
 		// Ordinary non-hazard additionalContext (and CCL_DISABLE_HAZARD_CARDS=1) never alters edit output.output.
 		const runtimeGuard = join(home, ".config/opencode/ccl-skills/runtime/hooks/owner-dispatch-guard.sh");

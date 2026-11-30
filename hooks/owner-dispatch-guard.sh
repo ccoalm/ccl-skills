@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$_odg_dir" && pwd)"
 IN=$(cat 2>/dev/null) || exit 0
 ENGINE="${CLAUDE_PLUGIN_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}/scripts/owner-dispatch/owner-dispatch.sh"
 _defer_flag=""
-[ "${CCL_DEFER_HAZARD_COMMIT:-}" = "1" ] && _defer_flag="--defer-allow-hazards"
+[ "${1:-}" = "--defer-allow-hazards" ] && _defer_flag="--defer-allow-hazards"
 unset _odg_dir CCL_DEFER_HAZARD_COMMIT CCL_HAZARD_CLAIM_MODE
 out=""
 if [ -r "$ENGINE" ]; then

@@ -9,27 +9,28 @@
 | `T3`: `make npm-publish-dry` + `npm run smoke:host` (`packages/ccl-skills-npm`) | `fail 2` — `hooks/hazard_cards.py` missing from `dist/assets/release.json` and OpenCode `tool.execute.after` did not receive post-checkpoint hazard `additionalContext` | `PASS` (`npm test` `455` pass / `0` fail, `npm run test:pack` `11/11`, `npm pack --dry-run` `638` files, `npm run smoke:host` `four-host-smoke-passed`) |
 | `T4`: `check-size-budget.sh` + `governing-chain-diff.py` | `go-microservice-dev/SKILL.md` `30,535B` (`4,048` body words) and `python-service-dev/SKILL.md` `26,894B` (`3,456` body words), both exceeding `15,000B` and the `24,000B` single-read host truncation threshold | `go-microservice-dev/SKILL.md` `14,993B` (`-15,542B`, `1,827` body words, `113/113` `carrier_count=1`, `sha256=785f9ec21f25498d2865a9c664e1cb24a115b5ab71258afb3f833ab09033ad75`); `python-service-dev/SKILL.md` `14,642B` (`-12,252B`, `1,783` body words, `90/90` `carrier_count=1`, `sha256=f53a8c959b99c07e956f68f0daa7f977895b7b16fe6755faca7b6fe6e6f54dac`); `reference_line_over_limit_count_head=0` |
 
-## 2. Applied Differential Killing-Mutation Walk (`M01`–`M14`)
+## 2. Applied Differential Killing-Mutation Walk (`M01`–`M16`)
 
 Executed in isolated `tempfile.TemporaryDirectory` clones with SHA-256 verification of all tracked runtime files before and after (`WORKTREE_SHA256_UNCHANGED=True`, `-B -W error` unmutated controls `rc=0`):
 
 | Mutant | File & Applied Mutation | Unmutated Control | Mutant Verdict & Owning Failing Test |
 | --- | --- | --- | --- |
-| `M01` | `hooks/skill-loading.py` — Disable pre-import `CCL_DISABLE_HAZARD_CARDS` kill-switch | `rc=0` | `rc=1` — `FAIL: test_missing_or_failing_hazard_helper_preserves_checkpoint_and_kill_switch_skips_import (__main__.SkillLoadingTests.test_missing_or_failing_hazard_helper_preserves_checkpoint_and_kill_switch_skips_import)` |
-| `M02` | `hooks/hazard_cards.py` — Drop `O_NOFOLLOW` from `_read_from_pinned_root` flags | `rc=0` | `rc=1` — `FAIL: test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds (__main__.SkillLoadingTests.test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds)` |
-| `M03` | `hooks/hazard_cards.py` — Drop `st_nlink != 1` hardlink rejection | `rc=0` | `rc=1` — `FAIL: test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds (__main__.SkillLoadingTests.test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds)` |
-| `M04` | `hooks/skill-loading.py` — Disable `MAX_CARD_BYTES` budget cap in `claim_and_pack_cards` | `rc=0` | `rc=1` — `FAIL: test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds (__main__.SkillLoadingTests.test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds)` |
-| `M05` | `hooks/hazard_cards.py` — Drop `FILE_TYPE_OWNERS` candidate emission | `rc=0` | `rc=1` — `FAIL: test_first_edit_names_missing_candidate_stack_owner_and_omits_when_loaded (__main__.SkillLoadingTests.test_first_edit_names_missing_candidate_stack_owner_and_omits_when_loaded)` |
+| `M01` | `hooks/skill-loading.py` — Disable pre-import `CCL_DISABLE_HAZARD_CARDS` kill-switch | `rc=0` | `rc=1` — `FAIL: test_missing_or_failing_hazard_helper_preserves_checkpoint_and_kill_switch_skips_import (__main__.SkillLoadingTests.test_missing_or_failing_hazard_helper_preserves_checkpoint_and_kill_switch_skips_import); AssertionError: Lists differ: [1, 1] != []` |
+| `M02` | `hooks/hazard_cards.py` — Drop `O_NOFOLLOW` from `_read_from_pinned_root` flags | `rc=0` | `rc=1` — `FAIL: test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds (__main__.SkillLoadingTests.test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds) (unsafe_target='<tmp>/sym_tx.py')` |
+| `M03` | `hooks/hazard_cards.py` — Drop `st_nlink != 1` hardlink rejection | `rc=0` | `rc=1` — `FAIL: test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds (__main__.SkillLoadingTests.test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds) (unsafe_target='<tmp>/hard_alias.py')` |
+| `M04` | `hooks/skill-loading.py` — Disable `MAX_CARD_BYTES` budget cap in `claim_and_pack_cards` | `rc=0` | `rc=1` — `FAIL: test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds (__main__.SkillLoadingTests.test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds); AssertionError: 1113 not less than or equal to 500` |
+| `M05` | `hooks/hazard_cards.py` — Drop `FILE_TYPE_OWNERS` candidate emission | `rc=0` | `rc=1` — `FAIL: test_first_edit_names_missing_candidate_stack_owner_and_omits_when_loaded (__main__.SkillLoadingTests.test_first_edit_names_missing_candidate_stack_owner_and_omits_when_loaded); AssertionError: 'ccl-skills:go-microservice-dev' not found` |
 | `M06` | `hooks/skill-loading.py` — Disable atomic `hazard-<digest>` per-epoch dedupe | `rc=0` | `rc=1` — `FAIL: test_hazard_micro_card_injects_on_deny_and_once_per_epoch_on_allow; FAIL: test_parallel_first_edit_and_allow_emit_contested_hazard_tag_once` |
-| `M07` | `hooks/agy-bridge.py` — Drop in-memory `edit_snippet` forwarding on `PreToolUse:edit` | `rc=0` | `rc=1` — `FAIL: test_antigravity_edit_delivers_hazard_cards_on_deny_and_allow_without_shadow_leak (__main__.HotpathCacheTests.test_antigravity_edit_delivers_hazard_cards_on_deny_and_allow_without_shadow_leak)` |
-| `M08` | `hooks/agy-bridge.py` — Disable multi-target `CCL_DEFER_HAZARD_COMMIT` deferral in Antigravity bridge | `rc=0` | `rc=1` — `FAIL: test_antigravity_edit_delivers_hazard_cards_on_deny_and_allow_without_shadow_leak (__main__.HotpathCacheTests.test_antigravity_edit_delivers_hazard_cards_on_deny_and_allow_without_shadow_leak) — denied multi-target edit prematurely consumed hazard claim` |
-| `M08b` | `hooks/agy-bridge.py` — Disable `commit_multi_target_hazards` on allowed multi-target batch | `rc=0` | `rc=1` — `FAIL: test_antigravity_allowed_batch_covers_canonical_extensions_in_single_commit_and_preserves_ordinary_notes (__main__.HotpathCacheTests.test_antigravity_allowed_batch_covers_canonical_extensions_in_single_commit_and_preserves_ordinary_notes)` |
-| `M09` | `scripts/install-opencode.sh` — Omit `hazard_cards.py` from OpenCode source installer `sync_runtime` | `rc=0` | `rc=2` — `cmp: <tmp>/runtime/hooks/hazard_cards.py: No such file or directory` |
-| `M10` | `packages/opencode-plugin/ccl-skills.ts` — Drop `editNote` append in OpenCode `tool.execute.after` | `rc=0` | `rc=1` — `✖ OpenCode surfaces candidate stack owner and hazard micro-cards on deny and post-checkpoint allow without mutating edit args` |
-| `M11` | `packages/opencode-plugin/ccl-skills.ts` — Disable multi-target `CCL_DEFER_HAZARD_COMMIT` atomicity in OpenCode plugin | `rc=0` | `rc=1` — `✖ OpenCode surfaces candidate stack owner and hazard micro-cards on deny and post-checkpoint allow without mutating edit args` |
-| `M12` | `hooks/hazard_cards.py` — Bypass lexical `cwd` `lstat` replacement check in `open_workspace_root` | `rc=0` | `rc=1` — `FAIL: test_workspace_root_replacement_and_utf8_byte_budgets_hold (__main__.SkillLoadingTests.test_workspace_root_replacement_and_utf8_byte_budgets_hold)` |
-| `M13` | `hooks/skill-loading.py` — Allow ambient `CCL_HAZARD_CLAIM_MODE` to short-circuit normal checkpoint | `rc=0` | `rc=1` — `FAIL: test_ambient_claim_env_never_skips_first_edit_checkpoint_and_batch_commit_caps_bytes (__main__.SkillLoadingTests.test_ambient_claim_env_never_skips_first_edit_checkpoint_and_batch_commit_caps_bytes)` |
-| `M14` | `hooks/hazard_cards.py` — Drop decoded UTF-8 + separator `<= 64 KiB` cap on invalid-UTF-8 disk reads | `rc=0` | `rc=1` — `FAIL: test_workspace_root_replacement_and_utf8_byte_budgets_hold (__main__.SkillLoadingTests.test_workspace_root_replacement_and_utf8_byte_budgets_hold)` |
+| `M07` | `hooks/agy-bridge.py` — Drop in-memory `edit_snippet` forwarding on `PreToolUse:edit` | `rc=0` | `rc=1` — `FAIL: test_antigravity_edit_delivers_hazard_cards_on_deny_and_allow_without_shadow_leak (__main__.HotpathCacheTests.test_antigravity_edit_delivers_hazard_cards_on_deny_and_allow_without_shadow_leak); AssertionError: '[ccl-hazard-card:concurrency]' not found` |
+| `M08` | `hooks/agy-bridge.py` — Disable multi-target `--defer-allow-hazards` hook arg in Antigravity bridge | `rc=0` | `rc=1` — `FAIL: test_antigravity_edit_delivers_hazard_cards_on_deny_and_allow_without_shadow_leak (__main__.HotpathCacheTests.test_antigravity_edit_delivers_hazard_cards_on_deny_and_allow_without_shadow_leak); AssertionError: None is not true : denied multi-target edit prematurely consumed hazard claim` |
+| `M09` | `hooks/agy-bridge.py` — Disable `commit_multi_target_hazards` on allowed multi-target batch | `rc=0` | `rc=1` — `FAIL: test_antigravity_edit_delivers_hazard_cards_on_deny_and_allow_without_shadow_leak (__main__.HotpathCacheTests.test_antigravity_edit_delivers_hazard_cards_on_deny_and_allow_without_shadow_leak); AssertionError: 0 != 1 : expected 1 batched commit subprocess, got []` |
+| `M10` | `scripts/install-opencode.sh` — Omit `hazard_cards.py` from OpenCode source installer `sync_runtime` | `rc=0` | `rc=2` — `cmp: <tmp>/runtime/hooks/hazard_cards.py: No such file or directory` |
+| `M11` | `packages/opencode-plugin/ccl-skills.ts` — Drop `editNote` append in OpenCode `tool.execute.after` | `rc=0` | `rc=1` — `✖ OpenCode surfaces candidate stack owner and hazard micro-cards on deny and post-checkpoint allow without mutating edit args` |
+| `M12` | `packages/opencode-plugin/ccl-skills.ts` — Disable multi-target `--defer-allow-hazards` hook arg in OpenCode plugin | `rc=0` | `rc=1` — `✖ OpenCode surfaces candidate stack owner and hazard micro-cards on deny and post-checkpoint allow without mutating edit args` |
+| `M13` | `hooks/hazard_cards.py` — Bypass lexical `cwd` `lstat` replacement check in `open_workspace_root` | `rc=0` | `rc=1` — `FAIL: test_workspace_root_replacement_and_utf8_byte_budgets_hold (__main__.SkillLoadingTests.test_workspace_root_replacement_and_utf8_byte_budgets_hold); AssertionError: (3, '<tmp>/ws-moved-same-inode', '<tmp>/ws-live') is not None` |
+| `M14` | `hooks/owner-dispatch-guard.sh` — Re-accept inherited `CCL_DEFER_HAZARD_COMMIT=1` on native hook entry | `rc=0` | `rc=1` — `FAIL: test_ambient_claim_mode_never_skips_checkpoint_and_batch_commit_handles_mts_cts_cjs (__main__.SkillLoadingTests.test_ambient_claim_mode_never_skips_checkpoint_and_batch_commit_handles_mts_cts_cjs); AssertionError: '[ccl-hazard-card:tx_money_auth]' not found in ''` |
+| `M15` | `hooks/skill-loading.py` — Claim hazard tags during batch scan before checking `scan_deadline` | `rc=0` | `rc=1` — `FAIL: test_ambient_claim_mode_never_skips_checkpoint_and_batch_commit_handles_mts_cts_cjs (__main__.SkillLoadingTests.test_ambient_claim_mode_never_skips_checkpoint_and_batch_commit_handles_mts_cts_cjs); AssertionError: '[ccl-hazard-card:tx_money_auth]' not found in ''` |
+| `M16` | `hooks/hazard_cards.py` — Drop edit-plus-separator-plus-disk `<= 64 KiB` UTF-8 budget cap in `detect_hazards` | `rc=0` | `rc=1` — `FAIL: test_workspace_root_replacement_and_utf8_byte_budgets_hold (__main__.SkillLoadingTests.test_workspace_root_replacement_and_utf8_byte_budgets_hold); AssertionError: 65537 not less than or equal to 65536` |
 
 ## 3. Candidate-Bound Full Repository & Linux Verification Matrix
 
@@ -37,7 +38,7 @@ Executed in isolated `tempfile.TemporaryDirectory` clones with SHA-256 verificat
 - **In-Process Latency Benchmark (`hooks/hazard_cards.py` on Python 3.11)**: `detect_hazards` + `pack_micro_cards` over a `16 KiB` `.go` workspace file + `new_string` snippet matching 3 hazard tags (`n=100` warm iterations): `p50=0.690 ms`, `p95=0.760 ms`, `max=0.781 ms` (within `< 2 ms` target).
 - **Linux Full Repository Lanes (`Debian 6.1.180-1 x86_64`, `Python 3.12.13`, `Node.js v26.7.0`, `Ruby 3.1.2`)**:
   - `CCL_SKILL_DEFAULT_BASE_REF=origin/main make test-repo-gates`: `rc=0` (`check-ccl-skills.sh` `ccl_skill_check_interim_ok`, `shared_git_surface_gate_ok`, `agent contract coverage ok`, `markdown_link_check_ok`, `spec_reference_check_ok`, `release_version_ok: 0.18.18`, `public_sanitization_ok`, `repo_hygiene_ok`, `doc_structure_check_ok: 0 ERROR`, `38/38` `repo_gates` parallel suites including `hooks/test_skill_loading.py` `43/43`, `hooks/test_agy_bridge.py` `69/69`, `scripts/test_install_status.py` `32/32`, `scripts/test_select_affected_tests.py` `25/25`, `hooks/test_hook_field_reads.py` `576/576`, `hooks/test_hook_remaining_field_reads.py` `532/532`, `pytest` & `eval` unittest suites).
-  - `CCL_SKILL_DEFAULT_BASE_REF=origin/main make test-regressions-fast`: `rc=0` (all fast-lane regression suites passed).
+  - `make test-regressions-fast`: `rc=0` (all fast-lane regression suites passed).
   - `CCL_SKILL_DEFAULT_BASE_REF=origin/main bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`: `rc=0` (all heavy-lane impact-chain, catalog, and firing-path suites passed).
   - `CCL_SKILL_DEFAULT_BASE_REF=origin/main make test-code-review`: `rc=0` (`code_review_shard_1_ok: 10 suites`, `code_review_shard_2_ok: 9 suites`, and all `3` `test_review_gate_abort_leak.sh` legs passed).
   - `make npm-publish-dry` + `npm run smoke:host` (`packages/ccl-skills-npm`): `rc=0` (`npm test` `455` passed / `0` failed / `3` Darwin-only skipped on Linux, `npm run test:pack` `11/11` passed, `npm pack --dry-run` `ccoalm-ccl-skills-0.18.18.tgz` `638` files, `npm run smoke:host` `{"status":"four-host-smoke-passed","codexHooks":"native-plugin-registered","openCodeHooks":"plugin-registered","openCodeSharedFiles":"retained","antigravityPlugin":"native-plugin-registered"}`; Claude Code & Codex CLI protocol boundaries exercised via `PreToolUse` JSON contract tests, OpenCode via plugin callback harness + host smoke, Antigravity via `agy-bridge.py` protojson harness + host smoke).
@@ -81,14 +82,37 @@ Executed in isolated `tempfile.TemporaryDirectory` clones with SHA-256 verificat
   - `delta-p1 #1` (P1, `hooks/skill-loading.py:350`): open — ``
   - `delta-p1 #2` (P1, `hooks/hazard_cards.py:234`): open — ``
   - `delta-p1 #3` (P1, `specs/wp1-hazard-cards-and-slim/evidence/validation.md:10`): open — ``
+  - `delta-p1 #4` (P2, `packages/opencode-plugin/ccl-skills.ts:809`): open — ``
+  - `delta-p1 #5` (P2, `hooks/agy-bridge.py:1540`): open — ``
+  - `delta-p1 #6` (P2, `hooks/agy-bridge.py:1453`): open — ``
+  - `delta-p1 #7` (P2, `hooks/hazard_cards.py:350`): open — ``
+  - `delta-p1 #8` (P2, `packages/opencode-plugin/ccl-skills.ts:189`): open — ``
+  - `delta-p1 #9` (P2, `hooks/test_agy_bridge.py:1909`): open — ``
+  - `delta-p1 #10` (P2, `specs/wp1-hazard-cards-and-slim/evidence/validation.md:9`): open — ``
   - `delta-p2 #1` (P1, `skills/skill-extraction-workflow/references/source-register.md:940`): open — ``
   - `delta-p2 #2` (P1, `specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md:6`): open — ``
   - `delta-p2 #3` (P1, `skills/python-service-dev/SKILL.md:98`): open — ``
   - `delta-p2 #4` (P1, `specs/wp1-hazard-cards-and-slim/plan.md:24`): open — ``
+  - `delta-p2 #5` (P2, `skills/python-service-dev/SKILL.md:88`): open — ``
+  - `delta-p2 #6` (P2, `skills/go-microservice-dev/SKILL.md:65`): open — ``
+  - `delta-p2 #7` (P2, `specs/wp1-hazard-cards-and-slim/plan.md:57`): open — ``
+
+## Delta pass 2 (post-review delta `5052c4a8ab65..2ffc7b5c95c2`)
+- Reviewed commit: `2ffc7b5c95c2eea5be4fb2c6f6b5b23aaa2716a6`; packet: `reviews/delta-2-review.json` (`packet_sha256=28efe9d522eec1c6fc19d23bf9aa5e8491d7dc47475cb728a0afa6846f891bf6`, `candidate_sha256=01f48e6523af88cb948dd5760486dbd5b68f1b77a641094a998aac45bc94efe4`, unpartitioned `14/14` changed files)
+- Selected reviewer: `codex` (`status=findings`)
+- Findings: `6` total (`0` P0 / `6` P1 / `0` P2 / `0` P3)
+- R0 evidence: `generic_r0_leak_scan_ok` + `alias_audit_unavailable` (`r0_status=public-fallback` / `ccl_skill_check_interim_ok` — private R0 alias profile absent on both local host and review host; interim public-fallback only)
+- Dispositions:
+  - `delta-2 #1` (P1, `hooks/skill-loading.py:308`): open — ``
+  - `delta-2 #2` (P1, `hooks/skill-loading.py:266`): open — ``
+  - `delta-2 #3` (P1, `hooks/owner-dispatch-guard.sh:12`): open — ``
+  - `delta-2 #4` (P1, `hooks/hazard_cards.py:430`): open — ``
+  - `delta-2 #5` (P1, `specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md:5`): open — ``
+  - `delta-2 #6` (P1, `specs/wp1-hazard-cards-and-slim/evidence/validation.md:26`): open — ``
 
 ## Post-review delta
-- Pending unpartitioned Delta Pass 2 review over `5052c4a8ab65dddc903f1a28c42060375cda11a6..HEAD`.
+- Pending unpartitioned Delta Pass 3 review over `2ffc7b5c95c2eea5be4fb2c6f6b5b23aaa2716a6..HEAD`.
 
 ## Behavioral evidence
 - Status: `RED-baseline`
-- Artifact + outcome: `hooks/test_skill_loading.py`, `hooks/test_agy_bridge.py`, `packages/ccl-skills-npm/test/opencode-hooks.test.mjs`, `scripts/test_install_status.py`, `specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md`, and `M01`–`M14` differential mutation table above · Constructed scenarios run against unmodified baseline (`888c43ea`) and candidate · Without change: `T1` failed (`3` failures), `T2` failed (`1` failure), `T3` failed (`2` failures), and `T4` exceeded `24,000B` (`30,535B` Go / `26,894B` Python); with change: `T1` `43/43` OK, `T2` `69/69` OK, `T3` `455` pass + `11/11` `test:pack` + `four-host-smoke-passed`, `T4` `14,993B` Go (`113/113` `c=1`) & `14,642B` Python (`90/90` `c=1`), and `15/15` applied mutants (`M01`–`M14`, incl. `M08b`) killed.
+- Artifact + outcome: `hooks/test_skill_loading.py`, `hooks/test_agy_bridge.py`, `packages/ccl-skills-npm/test/opencode-hooks.test.mjs`, `scripts/test_install_status.py`, `specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md`, and `M01`–`M16` differential mutation table above · Constructed scenarios run against unmodified baseline (`888c43ea`) and candidate · Without change: `T1` failed (`3` failures), `T2` failed (`1` failure), `T3` failed (`2` failures), and `T4` exceeded `24,000B` (`30,535B` Go / `26,894B` Python); with change: `T1` `43/43` OK, `T2` `69/69` OK, `T3` `455` pass + `11/11` `test:pack` + `four-host-smoke-passed`, `T4` `14,993B` Go (`113/113` `c=1`) & `14,642B` Python (`90/90` `c=1`), and `16/16` applied mutants (`M01`–`M16`) killed.

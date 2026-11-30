@@ -9,6 +9,7 @@ import re
 import stat
 import sys
 import tempfile
+import time
 import uuid
 
 sys.dont_write_bytecode = True
@@ -91,7 +92,8 @@ def hazard_helper():
     return module
 
 
-def claim_and_pack_cards(hazards, target_state, matched_tags, target_epoch, max_bytes=None):
+def claim_and_pack_cards(hazards, target_state, matched_tags, target_epoch, max_bytes=None,
+                         *, allow_single_truncate=True):
     """Claim and pack only cards whose per-epoch state reservation succeeds."""
     claim = getattr(target_state, 'claim_hazard', None)
     if not callable(claim):
@@ -114,7 +116,7 @@ def claim_and_pack_cards(hazards, target_state, matched_tags, target_epoch, max_
             if claim(tag, target_epoch):
                 packed_lines.append(card)
                 used_bytes += sep + card_bytes
-        elif not packed_lines and max_bytes > 0:
+        elif not packed_lines and allow_single_truncate and max_bytes > 0:
             trimmed = hazards._truncate_utf8(card, max_bytes, rstrip=True)
             if trimmed and claim(tag, target_epoch):
                 packed_lines.append(trimmed)
@@ -156,12 +158,17 @@ def owned_directory(path=None, *, name=None, parent=None):
     return descriptor
 
 
+PENDING_HAZARD_DELIVERY = 'pending-hazard-delivery.json'
+
+
 class State:
     def __init__(self, key):
         temporary = os.environ.get('TMPDIR') or tempfile.gettempdir()
-        parent = owned_directory(os.path.join(temporary, 'ccl-skill-loading-' + str(os.getuid())))
+        base_dir = os.path.join(temporary, 'ccl-skill-loading-' + str(os.getuid()))
+        parent = owned_directory(base_dir)
         try:
             self.fd = owned_directory(name=key, parent=parent)
+            self.dir_path = os.path.join(base_dir, key)
         finally:
             os.close(parent)
 
@@ -229,6 +236,59 @@ class State:
         except FileExistsError:
             return False
 
+    def _unlink_pending_delivery(self):
+        try:
+            os.unlink(PENDING_HAZARD_DELIVERY, dir_fd=self.fd)
+        except FileNotFoundError:
+            pass
+
+    def peek_pending_delivery(self, epoch):
+        try:
+            descriptor = os.open(PENDING_HAZARD_DELIVERY, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW,
+                                 dir_fd=self.fd)
+        except FileNotFoundError:
+            return []
+        try:
+            with os.fdopen(descriptor, 'rb') as stream:
+                info = os.fstat(stream.fileno())
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                        or info.st_nlink != 1 or info.st_size > 8192):
+                    self._unlink_pending_delivery()
+                    return []
+                data = json.load(stream)
+        except (OSError, ValueError):
+            self._unlink_pending_delivery()
+            return []
+        if not isinstance(data, dict) or data.get('epoch') != epoch or not isinstance(data.get('cards'), list):
+            self._unlink_pending_delivery()
+            return []
+        return [c for c in data['cards'] if isinstance(c, str) and c]
+
+    def take_pending_delivery(self, epoch):
+        cards = self.peek_pending_delivery(epoch)
+        self._unlink_pending_delivery()
+        return cards
+
+    def save_pending_delivery(self, epoch, cards):
+        clean_cards = [c for c in cards if isinstance(c, str) and c]
+        if not clean_cards:
+            self._unlink_pending_delivery()
+            return None
+        value = {'epoch': epoch, 'cards': clean_cards}
+        temporary = 'pending-' + uuid.uuid4().hex
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                             0o600, dir_fd=self.fd)
+        try:
+            with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
+                json.dump(value, stream)
+            os.replace(temporary, PENDING_HAZARD_DELIVERY, src_dir_fd=self.fd, dst_dir_fd=self.fd)
+        finally:
+            try:
+                os.unlink(temporary, dir_fd=self.fd)
+            except FileNotFoundError:
+                pass
+        return os.path.join(self.dir_path, PENDING_HAZARD_DELIVERY)
+
 
 def regular_info(path):
     descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
@@ -250,9 +310,49 @@ def routing_rule():
     raise ValueError('canonical routing rule unavailable')
 
 
-def commit_allow_hazards_batch(payloads):
-    """Dedicated post-approval entrypoint for multi-target edit hazard card reservation."""
-    if hazard_cards_disabled() or not isinstance(payloads, list) or not payloads:
+def _eligible_batch_targets(raw_targets, edit_cwd):
+    md_candidates = [t for t in raw_targets if isinstance(t, str) and t and Path(t).suffix.lower() == '.md']
+    shared_md = set(shared_skill_paths(md_candidates, edit_cwd)) if md_candidates else set()
+    eligible = []
+    for raw in raw_targets:
+        if not isinstance(raw, str) or not raw:
+            continue
+        suffix = Path(raw).suffix.lower()
+        if suffix in SOURCE_EXTENSIONS:
+            eligible.append(raw)
+        elif suffix == '.md':
+            norm_path = (Path(raw) if os.path.isabs(raw) else Path(edit_cwd) / raw).as_posix()
+            if norm_path in shared_md:
+                eligible.append(raw)
+    return eligible
+
+
+def _resolve_batch_epoch(state, norm, path, info, edit_cwd):
+    record = state.read()
+    offset = 0
+    if record:
+        if ((record['device'], record['inode']) != (info.st_dev, info.st_ino)
+                or record['offset'] > info.st_size):
+            return None
+        offset = record['offset']
+    summary = norm.context_transcript(path, edit_cwd, start_offset=offset)
+    current_info = regular_info(path)
+    if ((info.st_dev, info.st_ino) != (current_info.st_dev, current_info.st_ino)
+            or current_info.st_size < info.st_size):
+        return None
+    epoch = [record['generation'] if record else summary.get('context_id'), info.st_dev, info.st_ino]
+    return epoch if state.has_attempt('implementation', epoch) else None
+
+
+def commit_allow_hazards_batch(batch_input, *, scan_budget_sec=3.5):
+    """Dedicated post-approval entrypoint for multi-target edit hazard card reservation.
+
+    Phase 1 scans approved targets inside `scan_budget_sec` without mutating hazard-claim state.
+    Phase 2 claims unseen matched tags, persists a recoverable pending-delivery receipt inside
+    the actor's 0700 state directory (`ack_path`), and returns `{"cards": [...], "ack_path": ...}`
+    so a caller timeout neither loses earlier cards nor strands claimed tags undelivered.
+    """
+    if hazard_cards_disabled() or not batch_input:
         return {}
     try:
         hazards = hazard_helper()
@@ -261,60 +361,135 @@ def commit_allow_hazards_batch(payloads):
         norm = normalizer()
     except Exception:
         return {}
-    packed_cards = []
-    remaining_bytes = hazards.MAX_CARD_BYTES
-    for payload in payloads[:64]:
-        if remaining_bytes <= 0 or not isinstance(payload, dict):
-            continue
+
+    groups = []
+    if isinstance(batch_input, dict):
+        base_payload = batch_input.get('base')
+        raw_targets = batch_input.get('targets')
+        raw_budget = batch_input.get('scan_budget_sec')
+        if isinstance(raw_budget, (int, float)) and not isinstance(raw_budget, bool) and raw_budget > 0:
+            scan_budget_sec = min(float(scan_budget_sec), float(raw_budget))
+        if not isinstance(base_payload, dict) or not isinstance(raw_targets, list) or not raw_targets:
+            return {}
+        groups.append((base_payload, [t for t in raw_targets if isinstance(t, str) and t]))
+    elif isinstance(batch_input, list):
+        for item in batch_input:
+            if not isinstance(item, dict):
+                continue
+            try:
+                parsed = norm.paths(item)
+            except Exception:
+                continue
+            if parsed['malformed_patch'] or not parsed['paths']:
+                continue
+            groups.append((item, parsed['paths']))
+    else:
+        return {}
+    if not groups:
+        return {}
+
+    scan_deadline = time.monotonic() + max(0.0, float(scan_budget_sec))
+    total_spec_tags = len(getattr(hazards, 'HAZARD_SPECS', ())) or 4
+    actor_plans = {}
+    actor_order = []
+
+    for payload, raw_targets in groups:
+        if time.monotonic() >= scan_deadline:
+            break
         if payload.get('hook_event_name') != 'PreToolUse':
             continue
         tool = payload.get('tool_name')
         if tool not in ('Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'apply_patch'):
             continue
-        try:
-            parsed = norm.paths(payload)
-        except Exception:
-            continue
-        if parsed['malformed_patch']:
-            continue
         edit_cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
-        shared = shared_skill_paths(parsed['paths'], edit_cwd)
-        if not (any(Path(p).suffix.lower() in SOURCE_EXTENSIONS for p in parsed['paths'])
-                or any(Path(p).suffix.lower() == '.md' for p in shared)):
+        eligible = _eligible_batch_targets(raw_targets, edit_cwd)
+        if not eligible:
             continue
         try:
             key, path = actor(payload)
             info = regular_info(path)
-            state = State(key)
         except (OSError, ValueError):
             continue
+        plan = actor_plans.get(key)
+        if plan is None:
+            state = None
+            try:
+                state = State(key)
+                epoch = _resolve_batch_epoch(state, norm, path, info, edit_cwd)
+            except Exception:
+                epoch = None
+            finally:
+                if state is not None:
+                    state.close()
+            if epoch is None:
+                continue
+            plan = {'key': key, 'epoch': epoch, 'tags': []}
+            actor_plans[key] = plan
+            actor_order.append(key)
+
+        tool_in = payload.get('tool_input')
+        for idx, target in enumerate(eligible):
+            if len(plan['tags']) >= total_spec_tags or time.monotonic() >= scan_deadline:
+                break
+            step_input = tool_in if idx == 0 else {}
+            try:
+                matched = hazards.detect_hazards([target], tool, step_input, edit_cwd)
+            except Exception:
+                continue
+            if time.monotonic() >= scan_deadline:
+                break
+            for tag in matched:
+                if tag not in plan['tags']:
+                    plan['tags'].append(tag)
+
+    all_cards = []
+    remaining_bytes = hazards.MAX_CARD_BYTES
+    last_ack_path = None
+    for key in actor_order:
+        plan = actor_plans[key]
+        state = None
         try:
-            record = state.read()
-            offset = 0
-            if record:
-                if ((record['device'], record['inode']) != (info.st_dev, info.st_ino)
-                        or record['offset'] > info.st_size):
-                    continue
-                offset = record['offset']
-            summary = norm.context_transcript(path, edit_cwd, start_offset=offset)
-            current_info = regular_info(path)
-            if ((info.st_dev, info.st_ino) != (current_info.st_dev, current_info.st_ino)
-                    or current_info.st_size < info.st_size):
-                continue
-            epoch = [record['generation'] if record else summary.get('context_id'), info.st_dev, info.st_ino]
-            if not state.has_attempt('implementation', epoch):
-                continue
-            matched_tags = hazards.detect_hazards(parsed['paths'], tool, payload.get('tool_input'), edit_cwd)
-            card_text = claim_and_pack_cards(hazards, state, matched_tags, epoch, max_bytes=remaining_bytes)
-            if card_text:
-                packed_cards.append(card_text)
-                sep = 1 if len(packed_cards) > 1 else 0
-                remaining_bytes = max(0, remaining_bytes - sep - len(card_text.encode('utf-8')))
+            state = State(key)
+            epoch = plan['epoch']
+            prior_cards = state.peek_pending_delivery(epoch)
+            actor_cards = []
+            for pcard in prior_cards:
+                sep = 2 if (all_cards or actor_cards) else 0
+                cbytes = len(pcard.encode('utf-8'))
+                if cbytes + sep <= remaining_bytes:
+                    actor_cards.append(pcard)
+                    remaining_bytes -= (sep + cbytes)
+            for tag in plan['tags']:
+                if remaining_bytes <= 0:
+                    break
+                sep = 2 if (all_cards or actor_cards) else 0
+                budget = remaining_bytes - sep
+                if budget <= 0:
+                    break
+                claimed = claim_and_pack_cards(
+                    hazards, state, [tag], epoch,
+                    max_bytes=budget,
+                    allow_single_truncate=not (all_cards or actor_cards),
+                )
+                if claimed:
+                    actor_cards.append(claimed)
+                    remaining_bytes = max(0, budget - len(claimed.encode('utf-8')))
+            if actor_cards:
+                ack = state.save_pending_delivery(epoch, actor_cards)
+                if ack:
+                    last_ack_path = ack
+                all_cards.extend(actor_cards)
         except Exception:
             continue
         finally:
-            state.close()
-    return {'cards': packed_cards} if packed_cards else {}
+            if state is not None:
+                state.close()
+    if not all_cards:
+        return {}
+    result = {'cards': all_cards}
+    if last_ack_path and len(actor_order) == 1:
+        result['ack_path'] = last_ack_path
+    return result
 
 
 def handle(payload, base, *, defer_allow_hazards=False):
@@ -474,8 +649,22 @@ def handle(payload, base, *, defer_allow_hazards=False):
                 try:
                     hazards = get_hazards()
                     if not hazards.is_disabled():
+                        take_pending = getattr(state, 'take_pending_delivery', None)
+                        recovered = take_pending(epoch) if callable(take_pending) else []
+                        recovered_text = '\n\n'.join(recovered) if recovered else ''
+                        used_bytes = len(recovered_text.encode('utf-8')) if recovered_text else 0
+                        sep_bytes = 2 if recovered_text else 0
+                        rem_bytes = max(0, hazards.MAX_CARD_BYTES - used_bytes - sep_bytes)
                         matched_tags = hazards.detect_hazards(parsed['paths'], tool, payload.get('tool_input'), edit_cwd)
-                        card_text = claim_and_pack_cards(hazards, state, matched_tags, epoch)
+                        fresh_text = (
+                            claim_and_pack_cards(
+                                hazards, state, matched_tags, epoch,
+                                max_bytes=rem_bytes,
+                                allow_single_truncate=not recovered_text,
+                            )
+                            if rem_bytes > 0 else ''
+                        )
+                        card_text = '\n\n'.join(part for part in (recovered_text, fresh_text) if part)
                         if card_text:
                             result = dict(base)
                             output = dict(specific) if isinstance(specific, dict) else {}

@@ -1970,6 +1970,7 @@ class HotpathCacheTests(BridgeCase):
                         f'allowed multi-target batch failed to deliver hazard card: {allowed_batch_step}')
         self.assertIn('[ccl-hazard-card:contract_schema]',
                       allowed_batch_step['injectSteps'][0]['systemMessage']['systemMessage'])
+        self.assertEqual(list((self.tmp / 'state').glob('ccl-skill-loading-*/*/pending-hazard-delivery.json')), [])
 
         # 4c. Allowed multi-target .mts batch on a fresh conversation also delivers .mts hazard cards.
         mts_work = self.tmp / 'mts-work'

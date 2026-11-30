@@ -1034,6 +1034,14 @@ class SkillLoadingTests(unittest.TestCase):
         self.assertEqual(len(seen_combined), 1)
         self.assertLessEqual(len(seen_combined[0].encode('utf-8')), 2 * hz.MAX_SCAN_BYTES)
 
+        ascii_full = malformed_ws / 'ascii_full.py'
+        ascii_full.write_bytes(b'b' * hz.MAX_SCAN_BYTES)
+        seen_combined.clear()
+        with patch.object(hz, 'HAZARD_SPECS', patched_specs):
+            hz.detect_hazards([str(ascii_full)], 'Write', {'content': 'a' * hz.MAX_SCAN_BYTES}, str(malformed_ws))
+        self.assertEqual(len(seen_combined), 1)
+        self.assertLessEqual(len(seen_combined[0].encode('utf-8')), 2 * hz.MAX_SCAN_BYTES)
+
         seen_combined.clear()
         with patch.object(hz, 'HAZARD_SPECS', patched_specs):
             hz.detect_hazards([str(bad_utf8), str(valid_mb_file)], 'apply_patch', {}, str(malformed_ws))
@@ -1063,6 +1071,23 @@ class SkillLoadingTests(unittest.TestCase):
         self.assertIn('ccl-skills:typescript-dev', first_out['hookSpecificOutput']['permissionDecisionReason'])
         self.assertIn('[ccl-hazard-card:concurrency]', first_out['hookSpecificOutput']['permissionDecisionReason'])
 
+        # Native post-checkpoint edit (no CLI deferral flag) with both variables inherited
+        # must still deliver its hazard micro-card rather than deferring into the void.
+        second_native = subprocess.run(
+            ['bash', str(ROOT / 'hooks/owner-dispatch-guard.sh')],
+            input=json.dumps(self.payload(
+                'Edit', session_id='poisoned-first-edit',
+                tool_input={'file_path': str(self.root / 'client.mts'),
+                            'new_string': 'await prisma.$transaction(async (tx) => {})'},
+            )),
+            text=True, capture_output=True, env=poisoned_env, cwd=self.root, timeout=10,
+        )
+        self.assertEqual(second_native.returncode, 0, second_native.stderr)
+        second_out = json.loads(second_native.stdout or '{}')
+        self.assertIsNone(self.decision(second_out))
+        self.assertIn('[ccl-hazard-card:tx_money_auth]',
+                      second_out.get('hookSpecificOutput', {}).get('additionalContext', ''))
+
         deleg = subprocess.run(
             ['bash', str(ROOT / 'hooks/guard-delegation-owner.sh')],
             input=json.dumps(self.payload('spawn_agent', session_id='poisoned-deleg', tool_input={'prompt': 'task'})),
@@ -1072,18 +1097,28 @@ class SkillLoadingTests(unittest.TestCase):
         self.assertEqual(self.decision(json.loads(deleg.stdout or '{}')), 'deny')
 
         # 2. Dedicated --commit-allow-hazards-batch CLI returns {} before an epoch attempt exists,
-        # and commits .mts / .cts / .cjs batch cards in one call once the epoch attempt exists.
-        batch_payloads = [
-            self.payload('Edit', session_id='batch-cli',
-                         tool_input={'file_path': str(self.root / 'a.cts'),
-                                     'new_string': 'await prisma.$transaction(async (tx) => {})'}),
-            self.payload('Edit', session_id='batch-cli',
-                         tool_input={'file_path': str(self.root / 'b.cjs'),
-                                     'new_string': 'const ac = new AbortController(); Promise.race([x, y]);'}),
-        ]
+        # supports compact {"base": ..., "targets": [...]} envelopes beyond 64 targets without
+        # duplicating large snippets per target, scans before claiming under a bounded deadline,
+        # and recovers unacknowledged responses if a caller times out before unlinking ack_path.
+        seventy_targets = [str(self.root / f'pkg/plain_{idx}.ts') for idx in range(69)]
+        late_go = self.root / 'pkg/late_70.go'
+        late_go.parent.mkdir(parents=True, exist_ok=True)
+        late_go.write_text('package pkg\nfunc bg() { go func() {}() }\n', encoding='utf-8')
+        seventy_targets.append(str(late_go))
+        compact_envelope = {
+            'base': self.payload(
+                'Edit', session_id='batch-cli',
+                tool_input={'file_path': seventy_targets[0],
+                            'edit_snippet': '// ' + ('x' * 28000) + '\nawait prisma.$transaction(async (tx) => {})\n'},
+            ),
+            'targets': seventy_targets,
+        }
+        serialized_envelope = json.dumps(compact_envelope)
+        self.assertLess(len(serialized_envelope.encode('utf-8')), 48 * 1024)
+
         pre_attempt_batch = subprocess.run(
             ['python3', str(ROOT / 'hooks/skill-loading.py'), '--commit-allow-hazards-batch'],
-            input=json.dumps(batch_payloads), text=True, capture_output=True,
+            input=serialized_envelope, text=True, capture_output=True,
             env=self.env, cwd=self.root, timeout=10,
         )
         self.assertEqual(pre_attempt_batch.returncode, 0, pre_attempt_batch.stderr)
@@ -1095,7 +1130,7 @@ class SkillLoadingTests(unittest.TestCase):
 
         post_attempt_batch = subprocess.run(
             ['python3', str(ROOT / 'hooks/skill-loading.py'), '--commit-allow-hazards-batch'],
-            input=json.dumps(batch_payloads), text=True, capture_output=True,
+            input=serialized_envelope, text=True, capture_output=True,
             env=self.env, cwd=self.root, timeout=10,
         )
         self.assertEqual(post_attempt_batch.returncode, 0, post_attempt_batch.stderr)
@@ -1105,13 +1140,70 @@ class SkillLoadingTests(unittest.TestCase):
         self.assertIn('[ccl-hazard-card:tx_money_auth]', joined_cards)
         self.assertIn('[ccl-hazard-card:concurrency]', joined_cards)
         self.assertLessEqual(len(joined_cards.encode('utf-8')), 1200)
+        ack_path = batch_out.get('ack_path')
+        self.assertTrue(isinstance(ack_path, str) and Path(ack_path).is_file(), batch_out)
+
+        # Simulate caller timing out BEFORE unlinking ack_path: the next post-checkpoint edit
+        # in the same epoch recovers the unacknowledged cards and clears ack_path.
+        recovered_edit = self.run_hook(self.payload(
+            'Edit', session_id='batch-cli',
+            tool_input={'file_path': str(self.root / 'plain_after_timeout.mts'), 'new_string': 'export const ok = 2;\n'},
+        ))
+        recovered_ctx = recovered_edit.get('hookSpecificOutput', {}).get('additionalContext', '')
+        self.assertIn('[ccl-hazard-card:tx_money_auth]', recovered_ctx)
+        self.assertIn('[ccl-hazard-card:concurrency]', recovered_ctx)
+        self.assertFalse(Path(ack_path).exists())
 
         repeat_batch = subprocess.run(
             ['python3', str(ROOT / 'hooks/skill-loading.py'), '--commit-allow-hazards-batch'],
-            input=json.dumps(batch_payloads), text=True, capture_output=True,
+            input=serialized_envelope, text=True, capture_output=True,
             env=self.env, cwd=self.root, timeout=10,
         )
         self.assertEqual(json.loads(repeat_batch.stdout or '{}'), {})
+
+        # 3. Scan-before-claim with bounded scan deadline: if a later target stalls beyond
+        # scan_budget_sec, earlier targets' cards are returned within deadline while the stalled
+        # target's unseen tag stays unclaimed for the next edit.
+        spec = importlib.util.spec_from_file_location('batch_stall_test', ROOT / 'hooks/skill-loading.py')
+        sl_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sl_mod)
+        stall_f1 = self.root / 'stall_1.py'
+        stall_f2 = self.root / 'stall_2.py'
+        stall_f1.write_text('with session.begin():\n    pass\n', encoding='utf-8')
+        stall_f2.write_text('redis_client.set(k, v, nx=True, ex=30)\n', encoding='utf-8')
+        self.assertEqual(self.decision(self.run_hook(
+            self.payload('Edit', session_id='stall-batch',
+                         tool_input={'file_path': str(self.root / 'seed.py'), 'new_string': 'a = 1\n'})
+        )), 'deny')
+        real_hz = sl_mod.hazard_helper()
+        real_detect = real_hz.detect_hazards
+
+        def slow_second_detect(paths, tool_name, tool_in, cwd_arg):
+            if any(str(p).endswith('stall_2.py') for p in paths):
+                import time as _t
+                _t.sleep(0.08)
+            return real_detect(paths, tool_name, tool_in, cwd_arg)
+
+        with patch.dict(os.environ, self.env), \
+                patch.object(real_hz, 'detect_hazards', side_effect=slow_second_detect), \
+                patch.object(sl_mod, 'hazard_helper', return_value=real_hz):
+            partial = sl_mod.commit_allow_hazards_batch({
+                'base': self.payload('Edit', session_id='stall-batch',
+                                     tool_input={'file_path': str(stall_f1), 'new_string': 'x = 1\n'}),
+                'targets': [str(stall_f1), str(stall_f2)],
+            }, scan_budget_sec=0.03)
+        partial_cards = '\n\n'.join(partial.get('cards', []))
+        self.assertIn('[ccl-hazard-card:tx_money_auth]', partial_cards)
+        self.assertNotIn('[ccl-hazard-card:retry_idempotency]', partial_cards)
+        if partial.get('ack_path'):
+            os.unlink(partial['ack_path'])
+        followup_stall2 = self.run_hook(self.payload(
+            'Edit', session_id='stall-batch',
+            tool_input={'file_path': str(stall_f2), 'new_string': 'x = 2\n'},
+        ))
+        self.assertIn('[ccl-hazard-card:retry_idempotency]',
+                      followup_stall2.get('hookSpecificOutput', {}).get('additionalContext', ''))
+
 
 
 if __name__ == '__main__':

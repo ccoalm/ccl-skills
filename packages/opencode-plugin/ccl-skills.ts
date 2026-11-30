@@ -10,9 +10,10 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs"
-import { dirname, join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -107,7 +108,7 @@ function runHook(
   payload: object,
   cwd: string,
   timeout: number,
-  extraEnv?: Record<string, string>,
+  extraArgs?: string[],
 ): HookRun {
   if (!root) return { status: "missing", message: "OpenCode hook runtime is not installed" }
   const path = join(root, "hooks", script)
@@ -123,10 +124,10 @@ function runHook(
       CCL_HAZARD_CLAIM_MODE: _inheritedClaimMode,
       ...inherited
     } = process.env
-    const result = spawnSync("bash", [path], {
+    const result = spawnSync("bash", [path, ...(extraArgs ?? [])], {
       cwd,
       encoding: "utf8",
-      env: { ...inherited, CLAUDE_PLUGIN_ROOT: root, ...(extraEnv ?? {}) },
+      env: { ...inherited, CLAUDE_PLUGIN_ROOT: root },
       input: JSON.stringify(payload),
       maxBuffer: 256 * 1024,
       timeout,
@@ -173,19 +174,60 @@ function extractHazardCards(text: string) {
     .join("\n\n")
 }
 
-function commitMultiTargetHazardCards(root: string | null, payloads: object[], cwd: string) {
-  if (!root || !payloads.length) return []
+const BATCH_SNIPPET_KEYS = [
+  "patchText",
+  "patch",
+  "diff",
+  "content",
+  "newString",
+  "new_string",
+  "oldString",
+  "old_string",
+  "edit_snippet",
+] as const
+
+function boundedBatchEditInput(args: Record<string, unknown>, firstTarget: string) {
+  const out: Record<string, unknown> = { file_path: firstTarget }
+  let budget = 32 * 1024
+  for (const key of BATCH_SNIPPET_KEYS) {
+    if (budget <= 0) break
+    const val = args[key]
+    if (typeof val !== "string" || !val) continue
+    const slice = val.slice(0, budget)
+    out[key] = slice
+    budget = Math.max(0, budget - slice.length)
+  }
+  return out
+}
+
+function ackHazardDelivery(ackPath: string | null) {
+  if (!ackPath || basename(ackPath) !== "pending-hazard-delivery.json") return
+  if (!basename(dirname(dirname(ackPath))).startsWith("ccl-skill-loading-")) return
+  try {
+    const st = lstatSync(ackPath)
+    if (st.isFile() && !st.isSymbolicLink() && st.nlink === 1 && (typeof process.getuid !== "function" || st.uid === process.getuid())) {
+      unlinkSync(ackPath)
+    }
+  } catch {
+    // Best-effort acknowledgement; unacknowledged receipts recover on the next edit.
+  }
+}
+
+function commitMultiTargetHazardCards(root: string | null, basePayload: object, targets: string[], cwd: string) {
+  if (!root || !targets.length) return { cards: [] as string[], ackPath: null as string | null }
   const disabled = (process.env.CCL_DISABLE_HAZARD_CARDS ?? "").trim().toLowerCase()
-  if (disabled === "1" || disabled === "true" || disabled === "yes" || disabled === "on") return []
+  if (disabled === "1" || disabled === "true" || disabled === "yes" || disabled === "on") {
+    return { cards: [] as string[], ackPath: null as string | null }
+  }
   const helper = join(root, "hooks", "skill-loading.py")
   const cardsHelper = join(root, "hooks", "hazard_cards.py")
   try {
     if (
       !existsSync(helper) || !lstatSync(helper).isFile() || lstatSync(helper).isSymbolicLink() ||
       !existsSync(cardsHelper) || !lstatSync(cardsHelper).isFile() || lstatSync(cardsHelper).isSymbolicLink()
-    ) return []
+    ) return { cards: [] as string[], ackPath: null as string | null }
   } catch {
-    return []
+    return { cards: [] as string[], ackPath: null as string | null }
   }
   const {
     CLAUDE_CODE_ENTRYPOINT: _inheritedEntrypoint,
@@ -198,25 +240,26 @@ function commitMultiTargetHazardCards(root: string | null, payloads: object[], c
       cwd,
       encoding: "utf8",
       env: { ...inherited, CLAUDE_PLUGIN_ROOT: root },
-      input: JSON.stringify(payloads),
+      input: JSON.stringify({ base: basePayload, targets }),
       maxBuffer: 256 * 1024,
       timeout: 5_000,
     })
-    if (result.error || result.status !== 0) return []
+    if (result.error || result.status !== 0) return { cards: [] as string[], ackPath: null as string | null }
     const stdout = result.stdout.trim()
-    if (!stdout) return []
-    const parsed = JSON.parse(stdout) as { cards?: unknown }
-    if (!Array.isArray(parsed?.cards)) return []
+    if (!stdout) return { cards: [] as string[], ackPath: null as string | null }
+    const parsed = JSON.parse(stdout) as { cards?: unknown; ack_path?: unknown }
+    if (!Array.isArray(parsed?.cards)) return { cards: [] as string[], ackPath: null as string | null }
     const collected: string[] = []
     for (const raw of parsed.cards) {
       if (typeof raw !== "string") continue
       const cards = extractHazardCards(raw)
       if (cards && !collected.includes(cards)) collected.push(cards)
     }
-    return collected
+    const ackPath = typeof parsed.ack_path === "string" ? parsed.ack_path : null
+    return { cards: collected, ackPath }
   } catch {
     // Optional advisory helper failure never blocks an already-approved edit.
-    return []
+    return { cards: [] as string[], ackPath: null as string | null }
   }
 }
 
@@ -792,7 +835,6 @@ export const CclSkills = async (context: {
       try {
         const editAdvisories: string[] = []
         const multiTarget = targets.length > 1
-        const deferredPayloads: object[] = []
         for (const filePath of targets) {
           const reason = blockReason(filePath)
           if (reason) {
@@ -813,22 +855,29 @@ export const CclSkills = async (context: {
             hookPayload,
             directory,
             10_000,
-            multiTarget ? { CCL_DEFER_HAZARD_COMMIT: "1" } : undefined,
+            multiTarget ? ["--defer-allow-hazards"] : undefined,
           )
           enforce(dispatchRun, "ccl-skills owner-dispatch guard")
-          if (multiTarget) {
-            deferredPayloads.push(hookPayload)
-          } else {
+          if (!multiTarget) {
             const editNote = extractHazardCards(additionalContext(dispatchRun))
             if (editNote && !editAdvisories.includes(editNote)) editAdvisories.push(editNote)
           }
         }
+        let batchAckPath: string | null = null
         if (multiTarget) {
-          for (const card of commitMultiTargetHazardCards(hooksRoot, deferredPayloads, directory)) {
+          const basePayload = payload(sessionID, {
+            hook_event_name: "PreToolUse",
+            tool_name: "Edit",
+            tool_input: boundedBatchEditInput(args, targets[0]),
+          })
+          const committed = commitMultiTargetHazardCards(hooksRoot, basePayload, targets, directory)
+          batchAckPath = committed.ackPath
+          for (const card of committed.cards) {
             if (!editAdvisories.includes(card)) editAdvisories.push(card)
           }
         }
         if (editAdvisories.length) setBoundedPendingEditNote(sessionID, callID, editAdvisories.join("\n\n"))
+        if (batchAckPath) ackHazardDelivery(batchAckPath)
 
         if (tool === "bash") {
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: args })

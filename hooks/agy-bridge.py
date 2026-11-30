@@ -1234,7 +1234,7 @@ class Deadline:
         return max(0.0, min(cap, self.end - time.monotonic()))
 
 
-def run_hook(script, payload, cwd, deadline, cap=10, extra_env=None):
+def run_hook(script, payload, cwd, deadline, cap=10, extra_args=None):
     path = HOOKS_DIR / script
     timeout = deadline.left(cap)
     if not path.is_file() or path.is_symlink():
@@ -1244,10 +1244,9 @@ def run_hook(script, payload, cwd, deadline, cap=10, extra_env=None):
     env = {k: v for k, v in os.environ.items()
            if k not in ('CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CCL_DEFER_HAZARD_COMMIT', 'CCL_HAZARD_CLAIM_MODE')}
     env['CLAUDE_PLUGIN_ROOT'] = str(PLUGIN_ROOT)
-    if extra_env:
-        env.update(extra_env)
+    cmd = ['bash', str(path)] + (list(extra_args) if extra_args else [])
     try:
-        proc = subprocess.run(['bash', str(path)], cwd=cwd if os.path.isdir(cwd) else str(PLUGIN_ROOT),
+        proc = subprocess.run(cmd, cwd=cwd if os.path.isdir(cwd) else str(PLUGIN_ROOT),
                               env=env, input=json.dumps(payload), capture_output=True, text=True,
                               timeout=timeout)
     except (OSError, subprocess.SubprocessError):
@@ -1440,52 +1439,70 @@ def split_hazard_notes(notes):
     return ordinary, hazards
 
 
+def ack_hazard_delivery(ack_path):
+    if not isinstance(ack_path, str) or not ack_path:
+        return
+    p = Path(ack_path)
+    if p.name != 'pending-hazard-delivery.json' or not p.parent.parent.name.startswith('ccl-skill-loading-'):
+        return
+    try:
+        info = os.lstat(p)
+        if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1:
+            os.unlink(p)
+    except OSError:
+        pass
+
+
 def commit_multi_target_hazards(ctx, tool, targets, snippet, deadline):
     if os.environ.get('CCL_DISABLE_HAZARD_CARDS', '').strip().lower() in ('1', 'true', 'yes', 'on'):
-        return []
+        return [], None
+    if not targets:
+        return [], None
     helper = HOOKS_DIR / 'skill-loading.py'
     cards = HOOKS_DIR / 'hazard_cards.py'
     if not helper.is_file() or helper.is_symlink() or not cards.is_file() or cards.is_symlink():
-        return []
+        return [], None
     timeout = deadline.left(5)
     if timeout < 0.5:
-        return []
-    batch = []
-    for target in targets:
-        hook_input = {'file_path': target, **({'notebook_path': target} if tool == 'NotebookEdit' else {})}
-        if snippet:
-            hook_input['edit_snippet'] = snippet
-        batch.append(payload(ctx, 'PreToolUse', tool_name=tool, tool_input=hook_input))
-    if not batch:
-        return []
+        return [], None
+    base_input = {'file_path': targets[0], **({'notebook_path': targets[0]} if tool == 'NotebookEdit' else {})}
+    if snippet:
+        base_input['edit_snippet'] = snippet
+    envelope = {
+        'base': payload(ctx, 'PreToolUse', tool_name=tool, tool_input=base_input),
+        'targets': list(targets),
+        'scan_budget_sec': round(max(0.2, min(3.5, timeout * 0.7)), 3),
+    }
     env = {k: v for k, v in os.environ.items()
            if k not in ('CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CCL_DEFER_HAZARD_COMMIT', 'CCL_HAZARD_CLAIM_MODE')}
     env['CLAUDE_PLUGIN_ROOT'] = str(PLUGIN_ROOT)
     try:
         proc = subprocess.run([sys.executable or 'python3', str(helper), '--commit-allow-hazards-batch'],
                               cwd=ctx['cwd'] if os.path.isdir(ctx['cwd']) else str(PLUGIN_ROOT),
-                              env=env, input=json.dumps(batch), capture_output=True,
+                              env=env, input=json.dumps(envelope), capture_output=True,
                               text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError):
-        return []
+        return [], None
     if proc.returncode != 0 or not proc.stdout.strip():
-        return []
+        return [], None
     try:
         parsed = json.loads(proc.stdout.strip())
     except ValueError:
-        return []
+        return [], None
     if not isinstance(parsed, dict) or not isinstance(parsed.get('cards'), list):
-        return []
+        return [], None
     _, haz = split_hazard_notes([c for c in parsed['cards'] if isinstance(c, str)])
-    return haz
+    ack_path = parsed.get('ack_path') if isinstance(parsed.get('ack_path'), str) else None
+    return haz, ack_path
 
 
-def evaluate(scripts, data, cwd, deadline, closed=(), extra_env=None):
+def evaluate(scripts, data, cwd, deadline, closed=(), hook_args=None):
     """Run scripts in hooks.json order; deny beats ask beats allow."""
     asked, notes, reasons = None, [], []
     for script in scripts:
-        status, out = (run_hook(script, data, cwd, deadline, extra_env=extra_env)
-                       if extra_env else run_hook(script, data, cwd, deadline))
+        extra = hook_args.get(script) if hook_args else None
+        status, out = (run_hook(script, data, cwd, deadline, extra_args=extra)
+                       if extra else run_hook(script, data, cwd, deadline))
         if status != 'ok':
             if script in closed:
                 return deny(f'ccl-skills: {script} could not run, so this operation is blocked. '
@@ -1520,7 +1537,7 @@ def pre_tool_use(agy, deadline):
         asked = None
         hazard_notes = []
         multi = len(targets) > 1
-        defer_env = {'CCL_DEFER_HAZARD_COMMIT': '1'} if multi else None
+        defer_args = {'owner-dispatch-guard.sh': ('--defer-allow-hazards',)} if multi else None
         snippet = '' if name == 'delete_file' else edit_snippet(args)
         for target in targets:
             shadow_input = {'file_path': target, **({'notebook_path': target} if tool == 'NotebookEdit' else {})}
@@ -1531,7 +1548,7 @@ def pre_tool_use(agy, deadline):
             hook_input = dict(shadow_input, **({'edit_snippet': snippet} if snippet else {}))
             data = payload(ctx, 'PreToolUse', tool_name=tool, tool_input=hook_input)
             verdict, notes, _ = evaluate(DISPATCH['PreToolUse:edit'], data, ctx['cwd'], deadline,
-                                         FAIL_CLOSED['PreToolUse:edit'], extra_env=defer_env)
+                                         FAIL_CLOSED['PreToolUse:edit'], hook_args=defer_args)
             ordinary_notes, target_hazards = split_hazard_notes(notes)
             push_notes(ctx['key'], ordinary_notes)
             if verdict and verdict['decision'] == 'deny':
@@ -1539,9 +1556,13 @@ def pre_tool_use(agy, deadline):
             hazard_notes.extend(target_hazards)
             asked = asked or verdict  # an ask waits until every target was checked for a deny
         if asked is None:
+            ack_path = None
             if multi:
-                hazard_notes.extend(commit_multi_target_hazards(ctx, tool, targets, snippet, deadline))
+                batch_haz, ack_path = commit_multi_target_hazards(ctx, tool, targets, snippet, deadline)
+                hazard_notes.extend(batch_haz)
             push_notes(ctx['key'], hazard_notes)
+            if ack_path:
+                ack_hazard_delivery(ack_path)
         return asked or {'decision': 'allow'}
     if name == 'run_command':
         command = command_of(args)

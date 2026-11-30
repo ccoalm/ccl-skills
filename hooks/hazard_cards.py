@@ -64,7 +64,8 @@ _TX_MONEY_AUTH_RE = re.compile(
     r'|\b(?:amount_cents|balance|ledger|payout|refund|charge_amount|quota|entitlement|tenant_id|authz|rbac|check_permission)\b'
 )
 _RETRY_IDEMPOTENCY_RE = re.compile(
-    r'\.(?:SetNX|SetArgs|Eval|EvalSha)\s*\('
+    r'\.(?:SetNX|SetArgs|Eval|EvalSha|setnx)\s*\('
+    r'|\.set\s*\([^)\n]*\bnx\s*=\s*True\b'
     r'|\bSET\s+\S+\s+[^\n]*\bNX\b'
     r'|\bidempotenc[ye]\w*\b'
     r'|\bbackoff\b'
