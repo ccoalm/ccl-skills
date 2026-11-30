@@ -1812,9 +1812,9 @@ class HazardCardTests(BridgeCase):
         _, linked = self.protected_repo()
         copy, capture = self.plugin_copy()
         target = linked / 'svc.go'
-        secret = 'go func() { charge(balanceToken) }()'
+        edit_text = 'go func() { charge(balanceToken) }()'
         first = self.bridge('PreToolUse', self.edit('write_to_file', {'TargetFile': str(target),
-                                                                     'CodeContent': secret}, linked), root=copy)
+                                                                     'CodeContent': edit_text}, linked), root=copy)
         self.assertEqual(first['decision'], 'deny')
         self.assertIn('ccl-skills:go-microservice-dev', first['reason'])
         self.assertIn('[ccl-hazard-card:concurrency]', first['reason'])
