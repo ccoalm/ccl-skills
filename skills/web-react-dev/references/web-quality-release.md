@@ -240,7 +240,7 @@ When checking a React project against team standards, split findings into determ
   2. 排除测试文件后还有 import → 产品代码在用，不删；只剩这个测试 → 同 commit 删模块 + 测试
   3. 路由级别另查：`grep -rn "<RouteComponent>" src/router src/routes`；运行时 lazy import (`React.lazy(() => import('...'))`) madge 能抓但要 `--include-npm` 等参数核对
   4. 边界：路径别名（`@/foo`）需 madge 的 `tsconfig` 配；动态 `import(name)` 字面值为变量时 grep 抓不到；CSS / 静态资源 import 的 dead-asset 由 build 报告
-- Reproduce with the smallest page, route, component test, browser trace, or network fixture that shows the failure.
+- Check performance when relevant: bundle impact, unnecessary renders, long lists, image loading, code splitting, hydration/runtime errors, and Core Web Vitals risk.
 - Classify the failure by layer: route, render/hydration, component state, effect/subscription, API contract, cache/revalidation, browser storage, permission/auth, build/env, or deployment/cache.
 - Inspect console errors, failed network requests, request/response payloads, React warnings, route params, cache state, feature flags, and environment variables before changing code.
 - Prove whether the issue is browser-only, data-contract, state ownership, styling/layout, or backend behavior; route backend fixes to backend skills.

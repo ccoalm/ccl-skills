@@ -34,7 +34,7 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
 1. Define the web surface.
    - Route/page, component boundary, URL params/query state, auth/permission state, responsive breakpoints, and browser support.
    - User-visible states: loading, skeleton, empty, partial, success, error, retry, disabled, permission denied, stale/offline, and optimistic update.
-   - Data boundary: API client, request cancellation, cache/revalidation, mutation invalidation, pagination, streaming/websocket if used, and typed error mapping.
+   - Data boundary: API client, request cancellation, cache/revalidation, mutation invalidation, pagination, streaming/websocket if used, and typed error mapping. Apply central-client API observability in `references/web-quality-release.md`.
 
 2. Analyze the existing web surface.
    - Locate the owning route/page, component tree, state owner, API client, data-fetching layer, styling system, tests, and build scripts before editing.
@@ -55,21 +55,20 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
 
 4. Implement browser behavior deliberately.
    - Apply form/navigation/table/long-task surface contracts in `references/react-architecture.md`, token provenance, shortcut/command-palette registry and IME/modal isolation, and chart/canvas/PDF/cross-tab lifecycle cleanup in `references/web-ui-quality.md`, and embedded/hosted web-shell ownership in `references/embedded-h5-in-host.md`.
-   - Complex workbench variants are reference-level material, not entrypoint material. If the surface is a dense review, report, assignment, resource, assistant, media/capture, or app-hosted workspace, load `references/complex-workspace-patterns.md` and apply only the relevant pattern family.
+   - Complex workbench and workspace patterns live in `references/complex-workspace-patterns.md`. Load it for every workbench or complex workspace (including standalone batch-operations workbenches and dense review, report, assignment, resource, assistant, media/capture, or app-hosted workspaces): apply the common workbench shell, permission-gated action, and restored-selection rules first, then select any relevant pattern family.
 
 5. Debug systematically when behavior is wrong.
-   - Reproduce with the smallest page, route, component test, browser trace, or network fixture that shows the failure, and classify layer/payload/ownership causes per `references/web-quality-release.md`.
+   - Reproduce with the smallest page, route, component test, browser trace, or network fixture that shows the failure. Classify layer, payload, and ownership causes per `references/web-quality-release.md`.
    - Add regression evidence at the lowest sufficient layer, then run browser smoke for visible flows.
 
 6. Verify in a real browser.
    - Run the repo's formatter, typecheck, lint, unit/component tests, and build or affected checks.
-   - Apply conformance checks, API observability, test-code authoring and smell lints, **TC traceability** (`createTcSuite` / local TC sidecar), and **`madge` import-graph deprecation checks** in `references/web-quality-release.md`, and UI/UX redesign stress-viewport and `N/A` rules in `references/web-ui-quality.md`.
+   - Apply conformance checks, API observability, performance/Core Web Vitals checks, test-code authoring and smell lints, **TC traceability** (`createTcSuite` / local TC sidecar), and **`madge` import-graph deprecation checks** in `references/web-quality-release.md`, and UI/UX redesign stress-viewport and `N/A` rules in `references/web-ui-quality.md`.
    - For API-backed UI, test component states, API client parsing/error translation, and at least one browser/E2E smoke path when feasible.
    - Inspect the rendered page in a browser for any visible UI change, responsive behavior, empty/error states, and console/network errors.
    - Return the complete canonical client-record member defined in `../product-ui-ux-design/references/delivery-contract.md` for testing Phase 1 and the design verdict. The member includes its applied rule/decision, affected files/components, preserved behavior, exact command, immutable candidate binding, producer member/version actually exercised, artifacts, tested route/server, viewport/container sizes, themes/input modes/states, criterion-mapped observations, console/network checks, coverage boundary, and gaps. The browser render proves only the captured content layer; it cannot close an embedded host or unbound producer member. `testing-strategy` records aggregate sufficiency before the design owner records the candidate-bound verdict.
    - For browser-runtime changes, browser smoke is a completion gate when lower layers cannot prove the behavior. This includes changes to routing, browser storage/session restore, streaming/fetch finality, visibility or foreground/background behavior, permission/capability prompts, WebView bridge callbacks, upload/media flows, and rendered loading/error/final states. If the browser or app server is missing, first attempt normal setup; if still unavailable, stop at `pre-runtime-test-ready` or `blocked` and name the owner, attempted commands, residual risk, and next unblock action. `pre-runtime-test-ready` is handoff-only, not merge-ready, release-ready, or complete.
    - Check accessibility names, labels, focus order, keyboard navigation, aria only when semantic HTML is insufficient, contrast, and text wrapping.
-   - Check performance when relevant: bundle impact, unnecessary renders, long lists, image loading, code splitting, hydration/runtime errors, and Core Web Vitals risk.
 
 ## Non-Negotiable Rules
 
@@ -77,7 +76,7 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
 - Do not add Effects for state that can be derived from props/state during render.
 - Do not ship user-visible UI without inspecting the rendered browser surface when layout or interaction changed.
 - Do not add hidden keyboard traps, icon-only controls without accessible names, or mouse-only critical actions.
-- Do not ship configurable shortcuts as scattered `keydown` handlers; centralize parsing, normalization, scope resolution, reserved-key enforcement, unbind/override behavior, and text-input or modal isolation.
+- Centralize configurable shortcut registries, reserved-key enforcement, override/unbind, and input/modal isolation per `references/web-ui-quality.md`.
 - Do not let server transport errors leak directly into user copy; map them to useful UI states.
 - Do not ship high-risk actions with only optimistic UI or generic success/error toasts; users must be able to tell whether the operation is pending, succeeded, failed, retryable, blocked, or needs support.
 - Do not treat a frontend API client as done until empty response, invalid JSON, non-2xx envelope, auth expiry, network failure, cancellation, and backend error message extraction are covered at the client or component boundary when relevant.
@@ -91,6 +90,6 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
 - For embedded H5 inside a host (mini-program `web-view` / native WebView / payment / vendor app WebView), read `references/embedded-h5-in-host.md` (host-side contracts stay in `miniapp-product-dev` and `app-cross-platform-dev`).
 - For joint extraction from Figma design source AND a React/web monorepo (with package class mapping, design-token cross-validation, deprecation-marker detection), read `../skill-extraction-workflow/references/two-source-extraction-pattern.md`. Use when both sources are available; produces aligned design + implementation rules with cross-source token validation.
 - For component decomposition, state ownership, effects, routing, forms, and data fetching, read `references/react-architecture.md`.
-- For dense review, report, assignment, resource, assistant, media/capture, or app-hosted workspace state-machine patterns, read `references/complex-workspace-patterns.md`.
+- For workbench shells (including standalone batch-operations workbenches) and dense review, report, assignment, resource, assistant, media/capture, or app-hosted workspace state-machine patterns, read `references/complex-workspace-patterns.md`.
 - For browser accessibility, keyboard/focus, responsive behavior, and visual verification, read `references/web-ui-quality.md`.
 - For API integration, caching, error handling, testing, performance, build, and deployment readiness, read `references/web-quality-release.md`.
