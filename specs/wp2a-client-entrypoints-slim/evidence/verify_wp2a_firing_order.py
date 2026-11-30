@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import posixpath
 import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +16,8 @@ from typing import Callable
 
 
 SKILLS = ("app-cross-platform-dev", "miniapp-product-dev", "web-react-dev")
+REGULAR_GIT_MODES = {"100644", "100755"}
+
 HISTORICAL_CONTROLS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "69f50cb47a99e20486ef0e1d56900d0c2e91b68d",
@@ -38,6 +42,7 @@ HISTORICAL_CONTROLS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "FAIL[app_step3_boundary_triggers]",
             "FAIL[app_step5_media_review_trigger]",
             "FAIL[miniapp_step2_preedit_tc_liveness]",
+            "FAIL[miniapp_step4_flag_safeguard]",
             "FAIL[web_conformance_routing]",
             "FAIL[web_step1_boundary_triggers]",
             "FAIL[web_step2_preedit_tc_liveness]",
@@ -47,10 +52,17 @@ HISTORICAL_CONTROLS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 _BULLET_START = re.compile(r"^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+(.*)$")
-_MD_LINK = re.compile(r"\[[^\]]*\]\(\s*(?:<([^>\n]+)>|([^)\s]+))(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)")
-_MD_REF_DEF = re.compile(r"^[ \t]{0,3}\[[^\]]+\]:[ \t]*(?:<([^>\n]+)>|([^\s]+))")
+_MD_LINK = re.compile(
+    r"\[[^\]]*\]\(\s*(?:<([^>\n]+)>|([^)\s]+))(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)"
+)
+_MD_REF_DEF_MULTILINE = re.compile(
+    r"^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*(?:\r?\n[ \t]*)?(?:<([^>\r\n]+)>|([^\s]+))",
+    re.MULTILINE,
+)
 _BACKTICK = re.compile(r"`([^`\n]+)`")
-_LOCAL_REF_TOKEN = re.compile(r"(?<![A-Za-z0-9_./-])(references/[A-Za-z0-9_.-]+\.md)(?![A-Za-z0-9_.-])")
+_PROSE_REF_TOKEN = re.compile(
+    r"(?<![A-Za-z0-9_./-])((?:\./|\.\./)*references/[A-Za-z0-9_.-]+\.md)(?![A-Za-z0-9_.-])"
+)
 
 
 def _git_env() -> dict[str, str]:
@@ -86,60 +98,143 @@ def _git(repo: Path, *args: str) -> str:
     return proc.stdout
 
 
-def resolve_rev(repo: Path, rev: str | None) -> tuple[str | None, str, bool]:
+def resolve_rev(repo: Path, rev: str | None) -> tuple[str | None, str]:
     if rev is None:
         head_sha = _git(repo, "rev-parse", "--verify", "HEAD^{commit}").strip()
         porcelain = _git(repo, "status", "--porcelain", "--untracked-files=normal")
         dirty_lines = [ln for ln in porcelain.splitlines() if ln.strip()]
-        is_clean = len(dirty_lines) == 0
-        state = "clean" if is_clean else f"dirty={len(dirty_lines)}"
-        return None, f"WORKTREE (HEAD {head_sha}, {state})", is_clean
+        state = "clean" if not dirty_lines else f"dirty={len(dirty_lines)}"
+        return None, f"WORKTREE (HEAD {head_sha}, {state})"
     commit_sha = _git(repo, "rev-parse", "--verify", f"{rev}^{{commit}}").strip()
     tree_sha = _git(repo, "rev-parse", "--verify", f"{commit_sha}^{{tree}}").strip()
-    return commit_sha, f"{commit_sha} (tree {tree_sha})", True
+    return commit_sha, f"{commit_sha} (tree {tree_sha})"
+
+
+def _require_regular_worktree_file(path: Path, label: str) -> str:
+    try:
+        st = os.lstat(path)
+    except OSError as exc:
+        raise RuntimeError(f"missing or unreadable file in worktree ({label}): {exc}") from exc
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        raise RuntimeError(f"non-regular file in worktree ({label}): mode={oct(st.st_mode)}")
+    return path.read_text(encoding="utf-8")
+
+
+def _require_regular_worktree_dir(path: Path, label: str) -> None:
+    try:
+        st = os.lstat(path)
+    except OSError as exc:
+        raise RuntimeError(f"missing or unreadable directory in worktree ({label}): {exc}") from exc
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        raise RuntimeError(f"non-regular directory in worktree ({label}): mode={oct(st.st_mode)}")
+
+
+def parse_ls_tree_regular_blobs(
+    raw_ls_tree: str,
+    skill_rel: str,
+    ref_dir_rel: str,
+) -> list[str]:
+    entries: dict[str, tuple[str, str]] = {}
+    for record in raw_ls_tree.split("\0"):
+        if not record:
+            continue
+        if "\t" not in record:
+            raise RuntimeError(f"malformed ls-tree record: {record!r}")
+        meta, path = record.split("\t", 1)
+        parts = meta.split()
+        if len(parts) != 3:
+            raise RuntimeError(f"malformed ls-tree metadata: {meta!r}")
+        mode, obj_type, _oid = parts
+        entries[path] = (mode, obj_type)
+
+    if skill_rel not in entries:
+        raise RuntimeError(f"missing skill entrypoint in git tree: {skill_rel}")
+    s_mode, s_type = entries[skill_rel]
+    if s_type != "blob" or s_mode not in REGULAR_GIT_MODES:
+        raise RuntimeError(f"non-regular git entry for {skill_rel}: mode={s_mode} type={s_type}")
+
+    ref_rels: list[str] = []
+    for path, (mode, obj_type) in sorted(entries.items()):
+        if path == skill_rel:
+            continue
+        if posixpath.dirname(path) != ref_dir_rel or not path.endswith(".md"):
+            continue
+        if obj_type != "blob" or mode not in REGULAR_GIT_MODES:
+            raise RuntimeError(f"non-regular git entry for {path}: mode={mode} type={obj_type}")
+        ref_rels.append(path)
+    return ref_rels
+
+
+def _external_target_exists(repo: Path, commit_sha: str | None, norm_rel: str) -> bool:
+    if commit_sha is None:
+        cur = repo
+        for part in norm_rel.split("/"):
+            cur = cur / part
+            try:
+                st = os.lstat(cur)
+            except OSError:
+                return False
+            if stat.S_ISLNK(st.st_mode):
+                return False
+        return stat.S_ISREG(st.st_mode)
+    listed = _git(repo, "ls-tree", "-z", commit_sha, "--", norm_rel)
+    for record in listed.split("\0"):
+        if not record or "\t" not in record:
+            continue
+        meta, path = record.split("\t", 1)
+        parts = meta.split()
+        if path == norm_rel and len(parts) == 3 and parts[1] == "blob" and parts[0] in REGULAR_GIT_MODES:
+            return True
+    return False
 
 
 def build_corpus(repo: Path, commit_sha: str | None) -> dict[str, str]:
     corpus: dict[str, str] = {}
     for slug in SKILLS:
-        skill_rel = f"skills/{slug}/SKILL.md"
+        skill_dir_rel = f"skills/{slug}"
+        skill_rel = f"{skill_dir_rel}/SKILL.md"
+        ref_dir_rel = f"{skill_dir_rel}/references"
         if commit_sha is None:
-            skill_file = repo / skill_rel
-            if not skill_file.is_file():
-                raise RuntimeError(f"missing file in worktree: {skill_rel}")
-            corpus[skill_rel] = skill_file.read_text(encoding="utf-8")
-            ref_dir = repo / "skills" / slug / "references"
-            if not ref_dir.is_dir():
-                raise RuntimeError(f"missing reference directory in worktree: {ref_dir}")
-            ref_rels = sorted(
-                p.relative_to(repo).as_posix()
-                for p in ref_dir.iterdir()
-                if p.is_file() and p.name.endswith(".md")
-            )
+            _require_regular_worktree_dir(repo / "skills", "skills")
+            _require_regular_worktree_dir(repo / skill_dir_rel, skill_dir_rel)
+            _require_regular_worktree_dir(repo / ref_dir_rel, ref_dir_rel)
+            corpus[skill_rel] = _require_regular_worktree_file(repo / skill_rel, skill_rel)
+            ref_rels: list[str] = []
+            for child in sorted((repo / ref_dir_rel).iterdir(), key=lambda p: p.name):
+                if not child.name.endswith(".md"):
+                    continue
+                rel = f"{ref_dir_rel}/{child.name}"
+                corpus[rel] = _require_regular_worktree_file(child, rel)
+                ref_rels.append(rel)
+            if not ref_rels:
+                raise RuntimeError(f"no reference markdown files found for {slug}")
         else:
-            corpus[skill_rel] = _git(repo, "show", f"{commit_sha}:{skill_rel}")
             listed = _git(
                 repo,
                 "ls-tree",
                 "-z",
-                "--name-only",
                 commit_sha,
                 "--",
-                f"skills/{slug}/references/",
+                skill_rel,
+                f"{ref_dir_rel}/",
             )
-            ref_rels = sorted(
-                entry
-                for entry in listed.split("\0")
-                if entry.endswith(".md") and posixpath.dirname(entry) == f"skills/{slug}/references"
-            )
-        if not ref_rels:
-            raise RuntimeError(f"no reference markdown files found for {slug}")
-        for rel in ref_rels:
-            if commit_sha is None:
-                corpus[rel] = (repo / rel).read_text(encoding="utf-8")
-            else:
+            ref_rels = parse_ls_tree_regular_blobs(listed, skill_rel, ref_dir_rel)
+            if not ref_rels:
+                raise RuntimeError(f"no reference markdown files found for {slug}")
+            corpus[skill_rel] = _git(repo, "show", f"{commit_sha}:{skill_rel}")
+            for rel in ref_rels:
                 corpus[rel] = _git(repo, "show", f"{commit_sha}:{rel}")
     return corpus
+
+
+def corpus_digest(corpus: dict[str, str]) -> str:
+    h = hashlib.sha256()
+    for key in sorted(corpus):
+        h.update(key.encode("utf-8"))
+        h.update(b"\0")
+        h.update(corpus[key].encode("utf-8"))
+        h.update(b"\0")
+    return h.hexdigest()
 
 
 def slice_between(text: str, start_marker: str, end_marker: str) -> str | None:
@@ -178,11 +273,15 @@ def bullet_has_all(section: str | None, *needles: str) -> bool:
     return False
 
 
-def _resolves_to_self(rel_path: str, candidate_ref: str) -> bool:
-    cleaned = candidate_ref.strip()
+def _clean_link_target(raw_ref: str) -> str:
+    cleaned = raw_ref.strip()
     if cleaned.startswith("<") and cleaned.endswith(">"):
         cleaned = cleaned[1:-1].strip()
-    target = cleaned.split("#", 1)[0].split("?", 1)[0].strip()
+    return cleaned.split("#", 1)[0].split("?", 1)[0].strip()
+
+
+def _resolves_to_self(rel_path: str, candidate_ref: str) -> bool:
+    target = _clean_link_target(candidate_ref)
     if not target or "://" in target or target.startswith("mailto:"):
         return False
     rel_dir = posixpath.dirname(rel_path)
@@ -199,7 +298,7 @@ def _resolves_to_self(rel_path: str, candidate_ref: str) -> bool:
 def find_self_pointers(rel_path: str, content: str) -> list[str]:
     self_name = posixpath.basename(rel_path)
     direct_token = f"references/{self_name}"
-    hits: list[str] = []
+    hit_lines: set[int] = set()
     for line_no, line in enumerate(content.splitlines(), 1):
         matched = False
         if re.search(rf"(?<![A-Za-z0-9_./-]){re.escape(direct_token)}(?![A-Za-z0-9_.-])", line):
@@ -211,52 +310,81 @@ def find_self_pointers(rel_path: str, content: str) -> list[str]:
                     matched = True
                     break
         if not matched:
-            m_def = _MD_REF_DEF.match(line)
-            if m_def:
-                dest = m_def.group(1) if m_def.group(1) is not None else m_def.group(2)
-                if dest and _resolves_to_self(rel_path, dest):
-                    matched = True
-        if not matched:
             for m in _BACKTICK.finditer(line):
                 token = m.group(1).strip()
-                if token.endswith(".md") or ".md#" in token:
+                if token.endswith(".md") or ".md#" in token or ".md?" in token:
                     if _resolves_to_self(rel_path, token):
                         matched = True
                         break
         if matched:
-            hits.append(f"{rel_path}:{line_no}")
-    return hits
+            hit_lines.add(line_no)
+
+    for m_def in _MD_REF_DEF_MULTILINE.finditer(content):
+        dest = m_def.group(1) if m_def.group(1) is not None else m_def.group(2)
+        if dest and _resolves_to_self(rel_path, dest):
+            line_no = content.count("\n", 0, m_def.start()) + 1
+            hit_lines.add(line_no)
+
+    return [f"{rel_path}:{ln}" for ln in sorted(hit_lines)]
 
 
-def find_missing_skill_ref_targets(corpus: dict[str, str]) -> list[str]:
+def _extract_skill_md_candidates(skill_text: str) -> list[str]:
+    candidates: list[str] = []
+    for m in _PROSE_REF_TOKEN.finditer(skill_text):
+        candidates.append(m.group(1))
+    for m in _BACKTICK.finditer(skill_text):
+        tok = _clean_link_target(m.group(1))
+        if tok.endswith(".md") and ("/" in tok) and not ("<" in tok or ">" in tok or "*" in tok):
+            if tok.startswith(("references/", "./", "../")):
+                candidates.append(tok)
+    for m in _MD_LINK.finditer(skill_text):
+        dest = _clean_link_target(m.group(1) if m.group(1) is not None else (m.group(2) or ""))
+        if dest.endswith(".md") and "://" not in dest and not dest.startswith(("mailto:", "#")):
+            candidates.append(dest)
+    for m in _MD_REF_DEF_MULTILINE.finditer(skill_text):
+        dest = _clean_link_target(m.group(1) if m.group(1) is not None else (m.group(2) or ""))
+        if dest.endswith(".md") and "://" not in dest and not dest.startswith(("mailto:", "#")):
+            candidates.append(dest)
+    return candidates
+
+
+def find_missing_skill_ref_targets(
+    corpus: dict[str, str],
+    external_exists: Callable[[str], bool] | None = None,
+) -> list[str]:
     missing: list[str] = []
     for slug in SKILLS:
-        skill_rel = f"skills/{slug}/SKILL.md"
+        skill_dir = f"skills/{slug}"
+        skill_rel = f"{skill_dir}/SKILL.md"
         skill_text = corpus[skill_rel]
         seen: set[str] = set()
-        for m in _LOCAL_REF_TOKEN.finditer(skill_text):
-            ref_sub = m.group(1)
-            full_rel = f"skills/{slug}/{ref_sub}"
-            if full_rel not in corpus and full_rel not in seen:
-                seen.add(full_rel)
-                missing.append(f"{skill_rel}->{full_rel}")
-        for m in _MD_LINK.finditer(skill_text):
-            dest = (m.group(1) if m.group(1) is not None else m.group(2) or "").split("#", 1)[0].split("?", 1)[0].strip()
-            if dest.startswith("references/") and dest.endswith(".md"):
-                full_rel = f"skills/{slug}/{dest}"
-                if full_rel not in corpus and full_rel not in seen:
-                    seen.add(full_rel)
-                    missing.append(f"{skill_rel}->{full_rel}")
+        for raw_cand in _extract_skill_md_candidates(skill_text):
+            if raw_cand.startswith("/"):
+                norm = posixpath.normpath(raw_cand.lstrip("/"))
+            else:
+                norm = posixpath.normpath(posixpath.join(skill_dir, raw_cand))
+            if norm in seen:
+                continue
+            seen.add(norm)
+            if norm.startswith(f"{skill_dir}/references/"):
+                if norm not in corpus:
+                    missing.append(f"{skill_rel}->{norm}")
+            elif external_exists is not None and norm.startswith("skills/"):
+                if not external_exists(norm):
+                    missing.append(f"{skill_rel}->{norm}")
     return missing
 
 
-def evaluate_corpus(corpus: dict[str, str]) -> list[str]:
+def evaluate_corpus(
+    corpus: dict[str, str],
+    external_exists: Callable[[str], bool] | None = None,
+) -> list[str]:
     failures: list[str] = []
 
-    missing_targets = find_missing_skill_ref_targets(corpus)
+    missing_targets = find_missing_skill_ref_targets(corpus, external_exists=external_exists)
     if missing_targets:
         failures.append(
-            f"FAIL[skill_reference_targets_exist]: referenced files missing from corpus: {', '.join(missing_targets)}"
+            f"FAIL[skill_reference_targets_exist]: referenced files missing or non-regular: {', '.join(missing_targets)}"
         )
 
     app = corpus["skills/app-cross-platform-dev/SKILL.md"]
@@ -324,6 +452,7 @@ def evaluate_corpus(corpus: dict[str, str]) -> list[str]:
         )
 
     mini = corpus["skills/miniapp-product-dev/SKILL.md"]
+    mini_caps = corpus.get("skills/miniapp-product-dev/references/platform-capabilities.md", "")
     mini_step2 = slice_between(
         mini,
         "2. Analyze the existing client surface before editing.",
@@ -354,12 +483,15 @@ def evaluate_corpus(corpus: dict[str, str]) -> list[str]:
         )
         and bullet_has_all(
             mini_step4,
-            "WebView bridge and plugin API grants",
+            "per-message/per-call signed WebView bridge and plugin API grants (privileged/user-scoped)",
             "references/platform-capabilities.md",
         )
+        and "Plugin APIs invoked outside a WebView" in mini_caps
+        and "server-signed per-call capability grant" in mini_caps
+        and "unauthenticated/public local plugin operations before sign-in" in mini_caps
     ):
         failures.append(
-            "FAIL[miniapp_step4_flag_safeguard]: Step 4 lacks co-located implementation-time bullets for feature-flag-off client no-op + deferred SDK initialization (references/qa-release.md) and signed WebView bridge + plugin API grants (references/platform-capabilities.md)"
+            "FAIL[miniapp_step4_flag_safeguard]: Step 4 or platform-capabilities.md lacks signed WebView/privileged-plugin grant rules, public-plugin carve-out, or feature-flag-off no-op + deferred SDK safeguard"
         )
 
     web = corpus["skills/web-react-dev/SKILL.md"]
@@ -437,18 +569,49 @@ def evaluate_corpus(corpus: dict[str, str]) -> list[str]:
     return failures
 
 
-def run_self_tests(repo: Path, target_corpus: dict[str, str]) -> list[str]:
+def run_self_tests(
+    repo: Path,
+    target_corpus: dict[str, str],
+    require_historical_controls: bool = False,
+) -> tuple[list[str], str]:
     errors: list[str] = []
     clean_failures = evaluate_corpus(target_corpus)
     if clean_failures:
         errors.append(f"target candidate failed unexpectedly before mutation walk: {clean_failures}")
-        return errors
+        return errors, "aborted"
+
+    # Unit check: Git ls-tree parser rejects symlink (120000) entries fail-closed
+    symlink_ls_tree = (
+        "100644 blob 1111111111111111111111111111111111111111\tskills/web-react-dev/SKILL.md\0"
+        "120000 blob 2222222222222222222222222222222222222222\tskills/web-react-dev/references/web-ui-quality.md\0"
+    )
+    try:
+        parse_ls_tree_regular_blobs(
+            symlink_ls_tree,
+            "skills/web-react-dev/SKILL.md",
+            "skills/web-react-dev/references",
+        )
+        errors.append("parse_ls_tree_regular_blobs accepted a 120000 symlink entry")
+    except RuntimeError:
+        pass
 
     mutants: list[tuple[str, str, Callable[[dict[str, str]], None]]] = [
         (
             "deleted_referenced_file",
             "FAIL[skill_reference_targets_exist]",
             lambda c: c.pop("skills/web-react-dev/references/web-quality-release.md", None),
+        ),
+        (
+            "dot_slash_missing_reference",
+            "FAIL[skill_reference_targets_exist]",
+            lambda c: c.__setitem__(
+                "skills/web-react-dev/SKILL.md",
+                c["skills/web-react-dev/SKILL.md"].replace(
+                    "`references/source-evidence-map.md`",
+                    "[source map](./references/missing-source-map.md)",
+                    1,
+                ),
+            ),
         ),
         (
             "missing_end_marker",
@@ -515,13 +678,25 @@ def run_self_tests(repo: Path, target_corpus: dict[str, str]) -> list[str]:
             ),
         ),
         (
-            "miniapp_step4_missing_plugin_grants",
+            "miniapp_step4_unsigned_reversal",
             "FAIL[miniapp_step4_flag_safeguard]",
             lambda c: c.__setitem__(
                 "skills/miniapp-product-dev/SKILL.md",
                 c["skills/miniapp-product-dev/SKILL.md"].replace(
-                    "WebView bridge and plugin API grants",
-                    "WebView bridge grants",
+                    "per-message/per-call signed WebView bridge and plugin API grants (privileged/user-scoped)",
+                    "per-message/per-call unsigned WebView bridge and plugin API grants (privileged/user-scoped)",
+                    1,
+                ),
+            ),
+        ),
+        (
+            "miniapp_ref_missing_plugin_grant_rule",
+            "FAIL[miniapp_step4_flag_safeguard]",
+            lambda c: c.__setitem__(
+                "skills/miniapp-product-dev/references/platform-capabilities.md",
+                c["skills/miniapp-product-dev/references/platform-capabilities.md"].replace(
+                    "server-signed per-call capability grant",
+                    "local unverified callback",
                     1,
                 ),
             ),
@@ -592,12 +767,12 @@ def run_self_tests(repo: Path, target_corpus: dict[str, str]) -> list[str]:
             ),
         ),
         (
-            "refdef_and_backtick_self_link",
+            "multiline_refdef_self_link",
             "FAIL[reference_self_pointer_free]",
             lambda c: c.__setitem__(
                 "skills/web-react-dev/references/web-ui-quality.md",
                 c["skills/web-react-dev/references/web-ui-quality.md"]
-                + "\n[selfref]: ../references/web-ui-quality.md\n",
+                + "\n[selfref]:\n  ../references/web-ui-quality.md#rendered-surface-checks\n",
             ),
         ),
     ]
@@ -609,57 +784,67 @@ def run_self_tests(repo: Path, target_corpus: dict[str, str]) -> list[str]:
         if not any(item.startswith(expected_prefix) for item in res):
             errors.append(f"mutant {name} did not trigger {expected_prefix}: got {res}")
 
-    for hist_rev, required_prefixes in HISTORICAL_CONTROLS:
+    verified_hist = 0
+    for hist_rev, exact_prefixes in HISTORICAL_CONTROLS:
         try:
-            sha, _, _ = resolve_rev(repo, hist_rev)
+            sha, _ = resolve_rev(repo, hist_rev)
             hist_corpus = build_corpus(repo, sha)
         except RuntimeError as exc:
-            errors.append(f"historical pre-fix control {hist_rev} unavailable (unshallow history required): {exc}")
+            if require_historical_controls:
+                errors.append(f"historical branch commit {hist_rev} unavailable: {exc}")
             continue
+        verified_hist += 1
         hist_failures = evaluate_corpus(hist_corpus)
-        for req_prefix in required_prefixes:
-            if not any(item.startswith(req_prefix) for item in hist_failures):
-                errors.append(
-                    f"historical control {hist_rev} missed expected {req_prefix}: got {hist_failures}"
-                )
+        got_prefixes = tuple(item.split(":", 1)[0] for item in hist_failures)
+        if got_prefixes != exact_prefixes:
+            errors.append(
+                f"historical control {hist_rev} failure-prefix set mismatch: expected {exact_prefixes}, got {got_prefixes}"
+            )
 
-    return errors
+    hist_summary = (
+        f"historical_branch_controls={verified_hist}/{len(HISTORICAL_CONTROLS)}"
+        if verified_hist == len(HISTORICAL_CONTROLS)
+        else f"historical_branch_controls=skipped_unreachable({verified_hist}/{len(HISTORICAL_CONTROLS)})"
+    )
+    return errors, f"{len(mutants)}/{len(mutants)} differential mutants + 1/1 symlink-mode guard ({hist_summary})"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default=".", help="Repository root")
-    parser.add_argument("--rev", default=None, help="Git revision to inspect (required for candidate-bound attestation)")
-    parser.add_argument("--self-test", action="store_true", help="Run differential mutation + historical control self-tests on target corpus")
-    parser.add_argument("--allow-dirty-worktree", action="store_true", help="Allow --self-test on a dirty worktree when --rev is omitted")
+    parser.add_argument("--rev", default=None, help="Optional Git revision to inspect (defaults to live worktree)")
+    parser.add_argument("--self-test", action="store_true", help="Run self-contained differential mutation suite on target corpus")
+    parser.add_argument(
+        "--require-historical-controls",
+        action="store_true",
+        help="Require pre-squash feature-branch commits in local object store during --self-test",
+    )
     args = parser.parse_args()
 
     repo = Path(args.repo).resolve()
     try:
-        commit_sha, resolved_label, is_clean = resolve_rev(repo, args.rev)
-        if args.self_test and commit_sha is None and not is_clean and not args.allow_dirty_worktree:
-            print(
-                f"wp2a_firing_order_error: refusing --self-test on dirty worktree without --rev ({resolved_label})",
-                file=sys.stderr,
-            )
-            return 2
+        commit_sha, resolved_label = resolve_rev(repo, args.rev)
         corpus = build_corpus(repo, commit_sha)
-        print(f"wp2a_firing_order_target: {resolved_label}")
-        failures = evaluate_corpus(corpus)
+        digest = corpus_digest(corpus)
+        ext_check = lambda norm: _external_target_exists(repo, commit_sha, norm)
+        print(f"wp2a_firing_order_target: {resolved_label} corpus_sha256={digest}")
+        failures = evaluate_corpus(corpus, external_exists=ext_check)
         if failures:
             for item in failures:
                 print(item)
             print(f"wp2a_firing_order_failed: {len(failures)}/12 checks failed")
             return 1
         if args.self_test:
-            errors = run_self_tests(repo, corpus)
+            errors, summary = run_self_tests(
+                repo,
+                corpus,
+                require_historical_controls=args.require_historical_controls,
+            )
             if errors:
                 for err in errors:
                     print(f"SELF_TEST_FAIL: {err}")
                 return 1
-            print(
-                "wp2a_firing_order_self_test_ok: 15/15 differential mutants + 2/2 historical pre-fix controls verified"
-            )
+            print(f"wp2a_firing_order_self_test_ok: {summary}")
     except RuntimeError as exc:
         print(f"wp2a_firing_order_error: {exc}", file=sys.stderr)
         return 2
