@@ -1114,6 +1114,95 @@ exec '${realPython}' "$@"
 			"rejected single-target output.output mutation must not persist hazard-* claims on disk",
 		);
 
+		// Partial retention: setter retains first card (concurrency) and truncates second card (tx_money_auth);
+		// OpenCode records and claims ONLY concurrency so tx_money_auth still fires on the next edit.
+		const twoCardArgs = {
+			filePath: join(project, "hc_partial.go"),
+			content: "package order\nfunc both() { go func() { db.Transaction(fn) }() }\n",
+		};
+		await hooks["tool.execute.before"](
+			{ tool: "write", sessionID: "haz-contingent", callID: "hc-partial-1" },
+			{ args: twoCardArgs },
+		);
+		let storedPartial = "Applied partial.";
+		const truncatingFirstOnly = {};
+		Object.defineProperty(truncatingFirstOnly, "output", {
+			get() { return storedPartial; },
+			set(val) {
+				const blocks = String(val).split("\n\n");
+				storedPartial = blocks.slice(0, 2).join("\n\n");
+			},
+		});
+		await hooks["tool.execute.after"](
+			{ tool: "write", sessionID: "haz-contingent", callID: "hc-partial-1", args: twoCardArgs },
+			truncatingFirstOnly,
+		);
+		assert.match(storedPartial, /\[ccl-hazard-card:concurrency\]/);
+		assert.doesNotMatch(storedPartial, /\[ccl-hazard-card:tx_money_auth\]/);
+		assert.equal(listHazardClaims().length, beforeRejectClaims.length + 1, "partial output must claim only the 1 retained card");
+
+		await hooks["tool.execute.before"](
+			{ tool: "write", sessionID: "haz-contingent", callID: "hc-partial-2" },
+			{ args: twoCardArgs },
+		);
+		const secondPartialOut = { title: "write", output: "Applied followup.", metadata: {} };
+		await hooks["tool.execute.after"](
+			{ tool: "write", sessionID: "haz-contingent", callID: "hc-partial-2", args: twoCardArgs },
+			secondPartialOut,
+		);
+		assert.doesNotMatch(secondPartialOut.output, /\[ccl-hazard-card:concurrency\]/, "retained card 1 must not repeat");
+		assert.match(secondPartialOut.output, /\[ccl-hazard-card:tx_money_auth\]/, "truncated card 2 must deliver on followup edit");
+
+		// 64-bit st_ino above Number.MAX_SAFE_INTEGER (9007199254740993 = 2^53 + 1) survives
+		// OpenCode JSON.parse / JSON.stringify wire-epoch round-trip and persists disk claim.
+		const bigInodeShim = join(root, "py-big-inode-shim");
+		mkdirSync(bigInodeShim);
+		const runtimeSl = join(home, ".config/opencode/ccl-skills/runtime/hooks/skill-loading.py");
+		writeFileSync(join(bigInodeShim, "python3"), `#!/bin/sh
+case "$*" in
+  *skill-loading.py*)
+    shift
+    exec '${realPython}' -c '
+import importlib.util, sys
+from types import SimpleNamespace
+spec = importlib.util.spec_from_file_location("sl", "'"${runtimeSl}"'")
+sl = importlib.util.module_from_spec(spec); spec.loader.exec_module(sl)
+real_reg = sl.regular_info
+sl.regular_info = lambda p: SimpleNamespace(st_dev=9007199254740995, st_ino=9007199254740993, st_size=real_reg(p).st_size)
+sys.argv = ["skill-loading.py"] + sys.argv[1:]
+sys.exit(sl.main())
+' "$@"
+    ;;
+esac
+exec '${realPython}' "$@"
+`, { mode: 0o755 });
+		const prevBigPath = process.env.PATH;
+		process.env.PATH = `${bigInodeShim}:${prevBigPath}`;
+		try {
+			await assert.rejects(() => hooks["tool.execute.before"](
+				{ tool: "write", sessionID: "haz-big-ino", callID: "bi-seed" },
+				{ args: { filePath: join(project, "bi_seed.go"), content: "package order\n" } },
+			));
+			const beforeBigClaims = listHazardClaims().length;
+			await hooks["tool.execute.before"](
+				{ tool: "write", sessionID: "haz-big-ino", callID: "bi-allow" },
+				{ args: { filePath: join(project, "bi_work.go"), content: "package order\nfunc r() { rdb.SetNX(ctx, k, v, ttl) }\n" } },
+			);
+			const bigOut = { title: "write", output: "Wrote bi_work.go.", metadata: {} };
+			await hooks["tool.execute.after"](
+				{ tool: "write", sessionID: "haz-big-ino", callID: "bi-allow", args: {} },
+				bigOut,
+			);
+			assert.match(bigOut.output, /\[ccl-hazard-card:retry_idempotency\]/);
+			assert.equal(
+				listHazardClaims().length,
+				beforeBigClaims + 1,
+				"M24: 64-bit st_ino above Number.MAX_SAFE_INTEGER must persist disk claim across OpenCode JSON round-trip",
+			);
+		} finally {
+			process.env.PATH = prevBigPath;
+		}
+
 		// Delayed after-callback across an epoch advance must not reserve old scan's tag in new epoch.
 		await hooks["tool.execute.before"](
 			{ tool: "write", sessionID: "haz-contingent", callID: "hc-delayed-epoch" },

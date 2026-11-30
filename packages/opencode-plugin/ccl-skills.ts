@@ -240,9 +240,23 @@ function hazardHelperEnv(root: string | null) {
   return { helper, env: { ...inherited, CLAUDE_PLUGIN_ROOT: root } }
 }
 
+type WireHazardEpoch = [string | null, string, string]
+
+function isWireHazardEpoch(value: unknown): value is WireHazardEpoch {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    (value[0] === null || typeof value[0] === "string") &&
+    typeof value[1] === "string" &&
+    /^-?\d{1,40}$/.test(value[1]) &&
+    typeof value[2] === "string" &&
+    /^-?\d{1,40}$/.test(value[2])
+  )
+}
+
 type BatchHazardScan = {
   basePayload: object
-  epoch: unknown[]
+  epoch: WireHazardEpoch
   epochKey: string
   items: Array<{ tag: string; card: string }>
 }
@@ -272,7 +286,7 @@ function scanMultiTargetHazardCards(
       epoch?: unknown
       items?: unknown
     }
-    if (!Array.isArray(parsed?.epoch) || parsed.epoch.length !== 3 || !Array.isArray(parsed?.items)) {
+    if (!isWireHazardEpoch(parsed?.epoch) || !Array.isArray(parsed?.items)) {
       return undefined
     }
     const items: Array<{ tag: string; card: string }> = []
@@ -302,10 +316,10 @@ function claimMultiTargetHazardCards(
   root: string | null,
   basePayload: object,
   tags: string[],
-  epoch: unknown[],
+  epoch: WireHazardEpoch,
   cwd: string,
 ) {
-  if (!tags.length || epoch.length !== 3) return
+  if (!tags.length || !isWireHazardEpoch(epoch)) return
   const runtime = hazardHelperEnv(root)
   if (!runtime) return
   try {
@@ -1054,33 +1068,40 @@ export const CclSkills = async (context: {
       if (editEntry) {
         const delivered = getOrCreateDeliveredHazards(sessionID)
         const epochSet = getOrCreateEpochSet(delivered, editEntry.batchScan.epochKey)
-        const postNotes: string[] = []
-        const wonBatchTags: string[] = []
+        const candidateItems: Array<{ tag: string; card: string }> = []
         for (const item of editEntry.batchScan.items) {
           if (epochSet.has(item.tag)) continue
-          if (!postNotes.includes(item.card)) postNotes.push(item.card)
-          if (!wonBatchTags.includes(item.tag)) wonBatchTags.push(item.tag)
+          if (!candidateItems.some((x) => x.tag === item.tag)) candidateItems.push(item)
         }
-        if (postNotes.length) {
-          let accepted = false
+        if (candidateItems.length) {
+          let retainedOutput = ""
           try {
-            const mergedOutput = [typeof output.output === "string" ? output.output : "", ...postNotes]
+            const mergedOutput = [
+              typeof output.output === "string" ? output.output : "",
+              ...candidateItems.map((x) => x.card),
+            ]
               .filter(Boolean)
               .join("\n\n")
             output.output = mergedOutput
-            accepted = typeof output.output === "string" && postNotes.every((note) => output.output!.includes(note))
+            const readback = output.output
+            if (typeof readback === "string") retainedOutput = readback
           } catch {
-            accepted = false
+            retainedOutput = ""
           }
-          if (accepted && wonBatchTags.length) {
-            for (const tag of wonBatchTags) epochSet.add(tag)
-            claimMultiTargetHazardCards(
-              hooksRoot,
-              editEntry.batchScan.basePayload,
-              wonBatchTags,
-              editEntry.batchScan.epoch,
-              directory,
-            )
+          if (retainedOutput) {
+            const survivedTags = candidateItems
+              .filter((item) => retainedOutput.includes(item.card))
+              .map((item) => item.tag)
+            if (survivedTags.length) {
+              for (const tag of survivedTags) epochSet.add(tag)
+              claimMultiTargetHazardCards(
+                hooksRoot,
+                editEntry.batchScan.basePayload,
+                survivedTags,
+                editEntry.batchScan.epoch,
+                directory,
+              )
+            }
           }
         }
       }

@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -1246,29 +1247,77 @@ class SkillLoadingTests(unittest.TestCase):
         self.assertEqual(prep_out.get('tags'), ['retry_idempotency'],
                          'whole-Phase-1 deadline must preserve earlier target tag while skipping stalled later targets')
 
-        # 2. Fresh Python process with TMPDIR/TEMP/TMP unset must never invoke tempfile.gettempdir()
-        # (which probe-writes a file) during read-only State(create=False) / --scan-hazards-batch.
+        # 2. Fresh Python process with TMPDIR/TEMP/TMP unset & standard temp dirs unavailable:
+        # falls back to writable cwd, seeds an eligible actor, returns its card on cold scan,
+        # and triggers an unswallowable sentinel file + os._exit(97) if tempfile.gettempdir() runs.
+        fallback_cwd = self.root / 'cwd-temp-fallback'
+        fallback_cwd.mkdir()
         clean_env = {k: v for k, v in self.env.items() if k not in ('TMPDIR', 'TEMP', 'TMP')}
-        no_tmpdir_code = (
-            "import importlib.util, json, sys, tempfile\n"
-            "tempfile.gettempdir = lambda: (_ for _ in ()).throw(AssertionError('State(create=False) called gettempdir'))\n"
+        sentinel_file = self.root / 'gettempdir-sentinel-hit'
+        cwd_fallback_code = (
+            "import importlib.util, json, os, pathlib, sys, tempfile\n"
+            f"sentinel = pathlib.Path({str(sentinel_file)!r})\n"
+            "def forbid_gettempdir():\n"
+            "    sentinel.write_text('called')\n"
+            "    os._exit(97)\n"
+            "tempfile.gettempdir = forbid_gettempdir\n"
+            "allowed_cwd = os.path.realpath(os.getcwd())\n"
+            "real_access = os.access\n"
+            "def allow_only_cwd(path, mode):\n"
+            "    if os.path.realpath(str(path)) != allowed_cwd:\n"
+            "        return False\n"
+            "    return real_access(path, mode)\n"
+            "os.access = allow_only_cwd\n"
             f"spec = importlib.util.spec_from_file_location('sl', {str(ROOT / 'hooks/skill-loading.py')!r})\n"
             "sl = importlib.util.module_from_spec(spec); spec.loader.exec_module(sl)\n"
-            "sys.argv = ['skill-loading.py', '--scan-hazards-batch']\n"
+            "mode = sys.argv[1]\n"
+            "if mode == 'seed':\n"
+            "    sys.argv = ['skill-loading.py']\n"
+            "else:\n"
+            "    sys.argv = ['skill-loading.py', mode]\n"
             "sys.exit(sl.main())\n"
         )
+        fb_haz_py = fallback_cwd / 'fb_redis.py'
+        fb_haz_py.write_text('redis_client.set(k, v, nx=True, ex=30)\n', encoding='utf-8')
+        fb_seed_payload = self.payload(
+            'Edit', session_id='fresh-unset-tmpdir', cwd=str(fallback_cwd),
+            tool_input={'file_path': str(fallback_cwd / 'seed_plain.py'), 'new_string': 'x = 1\n'},
+        )
+        fb_base = self.payload(
+            'Edit', session_id='fresh-unset-tmpdir', cwd=str(fallback_cwd),
+            tool_input={'file_path': str(fb_haz_py), 'new_string': 'x = 1\n'},
+        )
+        seed_fb = subprocess.run(
+            [__import__('sys').executable, '-c', cwd_fallback_code, 'seed'],
+            input=json.dumps(fb_seed_payload), text=True, capture_output=True,
+            env=clean_env, cwd=fallback_cwd, timeout=5.0,
+        )
+        self.assertEqual(seed_fb.returncode, 0, seed_fb.stderr)
+        self.assertEqual(self.decision(json.loads(seed_fb.stdout)), 'deny')
+        self.assertFalse(sentinel_file.exists(), 'seed write path must not call tempfile.gettempdir()')
+        self.assertTrue((fallback_cwd / f'ccl-skill-loading-{os.getuid()}').is_dir())
+
         no_tmp_proc = subprocess.run(
-            [__import__('sys').executable, '-c', no_tmpdir_code],
+            [__import__('sys').executable, '-c', cwd_fallback_code, '--scan-hazards-batch'],
             input=json.dumps({
-                'base': self.payload('Edit', session_id='fresh-unset-tmpdir',
-                                     tool_input={'file_path': str(sub_f1), 'new_string': 'x = 1\n'}),
-                'targets': [str(sub_f1)],
+                'base': fb_base,
+                'targets': [str(fb_haz_py)],
                 'scan_budget_sec': 0.5,
             }),
-            text=True, capture_output=True, env=clean_env, cwd=self.root, timeout=5.0,
+            text=True, capture_output=True, env=clean_env, cwd=fallback_cwd, timeout=5.0,
         )
         self.assertEqual(no_tmp_proc.returncode, 0, no_tmp_proc.stderr)
-        self.assertEqual(no_tmp_proc.stderr, '')
+        self.assertFalse(sentinel_file.exists(), 'cold scan must never invoke tempfile.gettempdir()')
+        no_tmp_out = json.loads(no_tmp_proc.stdout or '{}')
+        self.assertEqual(no_tmp_out.get('tags'), ['retry_idempotency'],
+                         'seeded cold scan in cwd fallback must return unclaimed hazard card')
+        claim_fb = subprocess.run(
+            [__import__('sys').executable, '-c', cwd_fallback_code, '--claim-hazards-tags'],
+            input=json.dumps({'base': fb_base, 'tags': ['retry_idempotency'], 'epoch': no_tmp_out['epoch']}),
+            text=True, capture_output=True, env=clean_env, cwd=fallback_cwd, timeout=5.0,
+        )
+        self.assertEqual(claim_fb.returncode, 0, claim_fb.stderr)
+        self.assertEqual(json.loads(claim_fb.stdout).get('claimed_tags'), ['retry_idempotency'])
 
     def test_whole_phase1_itimer_deadline_and_concurrent_tag_claim_race(self):
         # 1. Barrier-synchronized concurrent Phase 2 (--claim-hazards-tags) race:
@@ -1299,8 +1348,11 @@ class SkillLoadingTests(unittest.TestCase):
             "def synced_mkdir(name, *a, **kw):\n"
             "    if isinstance(name, str) and name.startswith('hazard-'):\n"
             "        (bdir / wid).write_text('1')\n"
-            "        deadline = time.monotonic() + 2.0\n"
-            "        while len(list(bdir.iterdir())) < 2 and time.monotonic() < deadline:\n"
+            "        deadline = time.monotonic() + 5.0\n"
+            "        while len(list(bdir.iterdir())) < 2:\n"
+            "            if time.monotonic() >= deadline:\n"
+            "                sys.stderr.write('barrier rendezvous missed\\n')\n"
+            "                os._exit(98)\n"
             "            time.sleep(0.001)\n"
             "    return real_mkdir(name, *a, **kw)\n"
             "sl.os.mkdir = synced_mkdir\n"
@@ -1318,16 +1370,19 @@ class SkillLoadingTests(unittest.TestCase):
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, env=self.env, cwd=self.root,
         )
-        p1.stdin.write(claim_payload)
-        p1.stdin.close()
-        p2.stdin.write(claim_payload)
-        p2.stdin.close()
-        out1, err1 = p1.stdout.read(), p1.stderr.read()
-        out2, err2 = p2.stdout.read(), p2.stderr.read()
-        self.assertEqual(p1.wait(timeout=10), 0, err1)
-        self.assertEqual(p2.wait(timeout=10), 0, err2)
-        p1.stdout.close(); p1.stderr.close()
-        p2.stdout.close(); p2.stderr.close()
+        try:
+            with __import__('concurrent.futures').futures.ThreadPoolExecutor(max_workers=2) as pool:
+                f1 = pool.submit(p1.communicate, claim_payload, 10)
+                f2 = pool.submit(p2.communicate, claim_payload, 10)
+                out1, err1 = f1.result(timeout=12)
+                out2, err2 = f2.result(timeout=12)
+        finally:
+            for proc in (p1, p2):
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+        self.assertEqual(p1.returncode, 0, err1)
+        self.assertEqual(p2.returncode, 0, err2)
         wins = [json.loads(o) for o in (out1, out2) if o.strip()]
         self.assertEqual(len(wins), 1, f'expected exactly 1 atomic os.mkdir claim winner under contention, got {wins}')
         self.assertEqual(wins[0].get('claimed_tags'), ['concurrency'])
@@ -1466,6 +1521,55 @@ class SkillLoadingTests(unittest.TestCase):
             upg_key, _ = sl_mod.actor(upg_payload)
         upg_actor_dir = Path(self.env['TMPDIR']) / f'ccl-skill-loading-{os.getuid()}' / upg_key
         (upg_actor_dir / 'pending-delivery-legacy.json').write_text('{"cards":["stale"]}\n', encoding='utf-8')
+        self.assertTrue((upg_actor_dir / 'pending-delivery-legacy.json').is_file())
+        self.assertEqual(len(list(upg_actor_dir.glob('hazard-*'))), 1,
+                         'upgrade fixture must hold both legacy journal and existing claim before scanning')
+        upg_scan = subprocess.run(
+            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--scan-hazards-batch'],
+            input=json.dumps({
+                'base': self.payload('Edit', session_id='upgrade-pair',
+                                     tool_input={'file_path': str(self.root / 'upg.go'),
+                                                 'new_string': 'err := db.Transaction(func(tx *gorm.DB) error { return nil })\n'}),
+                'targets': [str(self.root / 'upg.go')],
+            }),
+            text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10,
+        )
+        self.assertEqual(json.loads(upg_scan.stdout).get('tags'), ['tx_money_auth'])
+
+        # 5. Wire-epoch 64-bit integer (> Number.MAX_SAFE_INTEGER) round-trip & create=False Phase 2:
+        big_dev = 9007199254740995
+        big_ino = 9007199254740993  # 2^53 + 1 (rounds to ...992 if parsed as IEEE-754 float!)
+        big_info = SimpleNamespace(st_dev=big_dev, st_ino=big_ino, st_size=self.log.stat().st_size)
+        big_seed = self.payload(
+            'Edit', session_id='big-inode-64',
+            tool_input={'file_path': str(self.root / 'big_seed.go'), 'new_string': 'package p\n'},
+        )
+        big_base = self.payload(
+            'Edit', session_id='big-inode-64',
+            tool_input={'file_path': str(self.root / 'big.go'),
+                        'new_string': 'err := db.Transaction(func(tx *gorm.DB) error { return nil })\n'},
+        )
+        with patch.dict(os.environ, self.env), patch.object(sl_mod, 'regular_info', return_value=big_info):
+            self.assertEqual(self.decision(sl_mod.handle(big_seed, {}, defer_allow_hazards=True)), 'deny')
+            big_scan = sl_mod.scan_allow_hazards_batch({'base': big_base, 'targets': [str(self.root / 'big.go')]})
+            self.assertEqual(big_scan['epoch'][1:], [str(big_dev), str(big_ino)])
+            rounded_bad = [big_scan['epoch'][0], str(big_dev), str(big_ino - 1)]
+            self.assertEqual(sl_mod.claim_allow_hazards_tags({
+                'base': big_base, 'tags': ['tx_money_auth'], 'epoch': rounded_bad,
+            }), {}, 'IEEE-754 rounded inode must be rejected')
+            big_claim = sl_mod.claim_allow_hazards_tags({
+                'base': big_base, 'tags': ['tx_money_auth'], 'epoch': big_scan['epoch'],
+            })
+            self.assertEqual(big_claim.get('claimed_tags'), ['tx_money_auth'])
+            big_key, _ = sl_mod.actor(big_base)
+            big_actor_dir = Path(self.env['TMPDIR']) / f'ccl-skill-loading-{os.getuid()}' / big_key
+            shutil.rmtree(big_actor_dir)
+            self.assertEqual(sl_mod.claim_allow_hazards_tags({
+                'base': big_base, 'tags': ['concurrency'], 'epoch': big_scan['epoch'],
+            }), {})
+            self.assertFalse(big_actor_dir.exists(),
+                             'Phase 2 State(create=False) must not recreate vanished actor directory')
+
         upg_next = self.run_hook(self.payload(
             'Edit', session_id='upgrade-pair',
             tool_input={'file_path': str(self.root / 'upg.go'),

@@ -173,6 +173,12 @@ def _resolve_temp_root():
     for candidate in ('/tmp', '/var/tmp', '/usr/tmp'):
         if os.path.isdir(candidate) and os.access(candidate, os.W_OK | os.X_OK):
             return candidate
+    try:
+        cur = os.getcwd()
+        if os.path.isdir(cur) and os.access(cur, os.W_OK | os.X_OK):
+            return cur
+    except OSError:
+        pass
     for candidate in ('/tmp', '/var/tmp', '/usr/tmp'):
         if os.path.isdir(candidate):
             return candidate
@@ -460,11 +466,32 @@ def scan_allow_hazards_batch(batch_input, *, scan_budget_sec=2.5):
     if epoch is None or not ready_pairs:
         return {}
     return {
-        'epoch': epoch,
+        'epoch': _encode_wire_epoch(epoch),
         'cards': [c for _, c in ready_pairs],
         'tags': [t for t, _ in ready_pairs],
         'items': [{'tag': t, 'card': c} for t, c in ready_pairs],
     }
+
+
+def _encode_wire_epoch(epoch):
+    return [epoch[0], str(epoch[1]), str(epoch[2])]
+
+
+def _decode_wire_epoch(raw_epoch):
+    if not isinstance(raw_epoch, list) or len(raw_epoch) != 3:
+        return None
+    head, raw_dev, raw_ino = raw_epoch
+    if head is not None and not isinstance(head, str):
+        return None
+    decoded = [head]
+    for val in (raw_dev, raw_ino):
+        if isinstance(val, str) and re.fullmatch(r'-?[0-9]{1,40}', val):
+            decoded.append(int(val))
+        elif isinstance(val, int) and not isinstance(val, bool):
+            decoded.append(val)
+        else:
+            return None
+    return decoded
 
 
 def claim_allow_hazards_tags(claim_input):
@@ -473,9 +500,9 @@ def claim_allow_hazards_tags(claim_input):
         return {}
     base_payload = claim_input.get('base')
     raw_tags = claim_input.get('tags')
-    expected_epoch = claim_input.get('epoch')
+    expected_epoch = _decode_wire_epoch(claim_input.get('epoch'))
     if (not isinstance(base_payload, dict) or not isinstance(raw_tags, list) or not raw_tags
-            or not isinstance(expected_epoch, list) or len(expected_epoch) != 3):
+            or expected_epoch is None):
         return {}
     if base_payload.get('hook_event_name') != 'PreToolUse':
         return {}
@@ -494,7 +521,7 @@ def claim_allow_hazards_tags(claim_input):
         edit_cwd = base_payload.get('cwd') if isinstance(base_payload.get('cwd'), str) else os.getcwd()
         key, path = actor(base_payload)
         info = regular_info(path)
-        state = State(key)
+        state = State(key, create=False)
         try:
             epoch = _resolve_batch_epoch(state, norm, path, info, edit_cwd)
             if epoch is None or epoch != expected_epoch:
