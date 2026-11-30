@@ -10,10 +10,9 @@ import {
   realpathSync,
   rmSync,
   statSync,
-  unlinkSync,
   writeFileSync,
 } from "node:fs"
-import { basename, dirname, join, resolve } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -211,86 +210,81 @@ function boundedBatchEditInput(args: Record<string, unknown>, firstTarget: strin
   return out
 }
 
-const PENDING_DELIVERY_NAME_RE = /^(?:pending-delivery-[0-9a-f]{32}\.json|pending-hazard-delivery\.json)$/
-const ACTOR_KEY_NAME_RE = /^[0-9a-f]{64}$/
-
-function ackHazardDeliveries(ackPaths: string[]) {
-  const uid = typeof process.getuid === "function" ? process.getuid() : null
-  for (const ackPath of ackPaths) {
-    if (!ackPath || !PENDING_DELIVERY_NAME_RE.test(basename(ackPath))) continue
-    const actorDir = dirname(ackPath)
-    const baseDir = dirname(actorDir)
-    if (!ACTOR_KEY_NAME_RE.test(basename(actorDir))) continue
-    if (uid !== null ? basename(baseDir) !== `ccl-skill-loading-${uid}` : !basename(baseDir).startsWith("ccl-skill-loading-")) continue
-    try {
-      const baseSt = lstatSync(baseDir)
-      const actorSt = lstatSync(actorDir)
-      const st = lstatSync(ackPath)
-      if (
-        baseSt.isDirectory() && !baseSt.isSymbolicLink() && (baseSt.mode & 0o022) === 0 &&
-        actorSt.isDirectory() && !actorSt.isSymbolicLink() && (actorSt.mode & 0o022) === 0 &&
-        st.isFile() && !st.isSymbolicLink() && st.nlink === 1 &&
-        (uid === null || (baseSt.uid === uid && actorSt.uid === uid && st.uid === uid))
-      ) {
-        unlinkSync(ackPath)
-      }
-    } catch {
-      // Best-effort acknowledgement; unacknowledged receipts recover on a later edit.
-    }
-  }
-}
-
-function commitMultiTargetHazardCards(root: string | null, basePayload: object, targets: string[], cwd: string) {
-  if (!root || !targets.length) return { cards: [] as string[], ackPaths: [] as string[] }
+function hazardHelperEnv(root: string | null) {
+  if (!root) return null
   const disabled = (process.env.CCL_DISABLE_HAZARD_CARDS ?? "").trim().toLowerCase()
-  if (disabled === "1" || disabled === "true" || disabled === "yes" || disabled === "on") {
-    return { cards: [] as string[], ackPaths: [] as string[] }
-  }
+  if (disabled === "1" || disabled === "true" || disabled === "yes" || disabled === "on") return null
   const helper = join(root, "hooks", "skill-loading.py")
   const cardsHelper = join(root, "hooks", "hazard_cards.py")
   try {
     if (
       !existsSync(helper) || !lstatSync(helper).isFile() || lstatSync(helper).isSymbolicLink() ||
       !existsSync(cardsHelper) || !lstatSync(cardsHelper).isFile() || lstatSync(cardsHelper).isSymbolicLink()
-    ) return { cards: [] as string[], ackPaths: [] as string[] }
+    ) return null
   } catch {
-    return { cards: [] as string[], ackPaths: [] as string[] }
+    return null
   }
   const {
     CLAUDE_CODE_ENTRYPOINT: _inheritedEntrypoint,
+    CLAUDECODE: _inheritedClaudeCode,
     CCL_DEFER_HAZARD_COMMIT: _inheritedDefer,
     CCL_HAZARD_CLAIM_MODE: _inheritedClaimMode,
     ...inherited
   } = process.env
+  return { helper, env: { ...inherited, CLAUDE_PLUGIN_ROOT: root } }
+}
+
+function scanMultiTargetHazardCards(root: string | null, basePayload: object, targets: string[], cwd: string) {
+  if (!targets.length) return [] as string[]
+  const runtime = hazardHelperEnv(root)
+  if (!runtime) return [] as string[]
   try {
-    const result = spawnSync("python3", [helper, "--commit-allow-hazards-batch"], {
+    const result = spawnSync("python3", [runtime.helper, "--scan-hazards-batch"], {
       cwd,
       encoding: "utf8",
-      env: { ...inherited, CLAUDE_PLUGIN_ROOT: root },
+      env: runtime.env,
       input: JSON.stringify({ base: basePayload, targets, scan_budget_sec: 2.5 }),
       maxBuffer: 256 * 1024,
       timeout: 5_000,
     })
-    if (result.error || result.status !== 0) return { cards: [] as string[], ackPaths: [] as string[] }
+    if (result.error || result.status !== 0) return [] as string[]
     const stdout = result.stdout.trim()
-    if (!stdout) return { cards: [] as string[], ackPaths: [] as string[] }
-    const parsed = JSON.parse(stdout) as { cards?: unknown; ack_paths?: unknown; ack_path?: unknown }
-    if (!Array.isArray(parsed?.cards)) return { cards: [] as string[], ackPaths: [] as string[] }
+    if (!stdout) return [] as string[]
+    const parsed = JSON.parse(stdout) as { tags?: unknown }
+    if (!Array.isArray(parsed?.tags)) return [] as string[]
+    return parsed.tags.filter((item): item is string => typeof item === "string" && item.length > 0)
+  } catch {
+    return [] as string[]
+  }
+}
+
+function claimMultiTargetHazardCards(root: string | null, basePayload: object, tags: string[], cwd: string) {
+  if (!tags.length) return [] as string[]
+  const runtime = hazardHelperEnv(root)
+  if (!runtime) return [] as string[]
+  try {
+    const result = spawnSync("python3", [runtime.helper, "--claim-hazards-tags"], {
+      cwd,
+      encoding: "utf8",
+      env: runtime.env,
+      input: JSON.stringify({ base: basePayload, tags }),
+      maxBuffer: 256 * 1024,
+      timeout: 5_000,
+    })
+    if (result.error || result.status !== 0) return [] as string[]
+    const stdout = result.stdout.trim()
+    if (!stdout) return [] as string[]
+    const parsed = JSON.parse(stdout) as { cards?: unknown }
+    if (!Array.isArray(parsed?.cards)) return [] as string[]
     const collected: string[] = []
     for (const raw of parsed.cards) {
       if (typeof raw !== "string") continue
       const cards = extractHazardCards(raw)
       if (cards && !collected.includes(cards)) collected.push(cards)
     }
-    const ackPaths = Array.isArray(parsed.ack_paths)
-      ? parsed.ack_paths.filter((item): item is string => typeof item === "string" && item.length > 0)
-      : typeof parsed.ack_path === "string" && parsed.ack_path
-        ? [parsed.ack_path]
-        : []
-    return { cards: collected, ackPaths }
+    return collected
   } catch {
-    // Optional advisory helper failure never blocks an already-approved edit.
-    return { cards: [] as string[], ackPaths: [] as string[] }
+    return [] as string[]
   }
 }
 
@@ -516,7 +510,10 @@ export const CclSkills = async (context: {
   let syntheticCallSeq = 0
   const parentSessions = new Map<string, string>()
   const idleInFlight = new Set<string>()
-  type PendingEditEntry = { note: string; ackPaths: string[] }
+  type PendingEditEntry = {
+    note: string
+    batchClaim?: { basePayload: object; tags: string[] }
+  }
   type SessionPending = {
     skills: Map<string, string>
     editNotes: Map<string, PendingEditEntry>
@@ -586,8 +583,8 @@ export const CclSkills = async (context: {
     return name
   }
 
-  function setBoundedPendingEditNote(sessionID: string, callID: string, note: string, ackPaths: string[] = []) {
-    if (!note) return
+  function setBoundedPendingEditNote(sessionID: string, callID: string, entry: PendingEditEntry) {
+    if (!entry.note && !entry.batchClaim) return
     const state = getOrCreateSessionPending(sessionID)
     if (state.editNotes.has(callID)) state.editNotes.delete(callID)
     while (state.editNotes.size >= MAX_PENDING_CALLS) {
@@ -595,7 +592,7 @@ export const CclSkills = async (context: {
       if (oldest === undefined) break
       state.editNotes.delete(oldest)
     }
-    state.editNotes.set(callID, { note, ackPaths })
+    state.editNotes.set(callID, entry)
   }
 
   function takePendingEditNote(sessionID: string, callID: string): PendingEditEntry | null {
@@ -895,20 +892,19 @@ export const CclSkills = async (context: {
             if (editNote && !editAdvisories.includes(editNote)) editAdvisories.push(editNote)
           }
         }
-        let batchAckPaths: string[] = []
+        let batchClaim: { basePayload: object; tags: string[] } | undefined
         if (multiTarget) {
           const basePayload = payload(sessionID, {
             hook_event_name: "PreToolUse",
             tool_name: "Edit",
             tool_input: boundedBatchEditInput(args, targets[0]),
           })
-          const committed = commitMultiTargetHazardCards(hooksRoot, basePayload, targets, directory)
-          batchAckPaths = committed.ackPaths
-          for (const card of committed.cards) {
-            if (!editAdvisories.includes(card)) editAdvisories.push(card)
-          }
+          const batchTags = scanMultiTargetHazardCards(hooksRoot, basePayload, targets, directory)
+          if (batchTags.length) batchClaim = { basePayload, tags: batchTags }
         }
-        if (editAdvisories.length) setBoundedPendingEditNote(sessionID, callID, editAdvisories.join("\n\n"), batchAckPaths)
+        if (editAdvisories.length || batchClaim) {
+          setBoundedPendingEditNote(sessionID, callID, { note: editAdvisories.join("\n\n"), batchClaim })
+        }
 
         if (tool === "bash") {
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: args })
@@ -991,8 +987,21 @@ export const CclSkills = async (context: {
       })
       const editEntry = takePendingEditNote(sessionID, callID)
       if (editEntry) {
-        output.output = [typeof output.output === "string" ? output.output : "", editEntry.note].filter(Boolean).join("\n\n")
-        if (editEntry.ackPaths.length) ackHazardDeliveries(editEntry.ackPaths)
+        const postNotes: string[] = []
+        if (editEntry.note) postNotes.push(editEntry.note)
+        if (editEntry.batchClaim) {
+          for (const card of claimMultiTargetHazardCards(
+            hooksRoot,
+            editEntry.batchClaim.basePayload,
+            editEntry.batchClaim.tags,
+            directory,
+          )) {
+            if (!postNotes.includes(card)) postNotes.push(card)
+          }
+        }
+        if (postNotes.length) {
+          output.output = [typeof output.output === "string" ? output.output : "", ...postNotes].filter(Boolean).join("\n\n")
+        }
       }
       if (tool !== "bash") return
       const run = runHook(hooksRoot, "remind-post-merge-cleanup.sh", payload(sessionID, {

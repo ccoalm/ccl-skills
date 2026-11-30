@@ -23,12 +23,10 @@ Rules:
   `(actor, epoch, hazard_tag)` on post-checkpoint `allow`
   (`hookSpecificOutput.additionalContext`, returning `{}` on plain hazard-free
   retries, with `--defer-allow-hazards` accepted solely as an explicit CLI flag
-  while scrubbing inherited deferral environment variables, and the separate
-  two-phase `--commit-allow-hazards-batch` CLI entrypoint scanning compact
-  target envelopes under an interruptible timer before persisting write-ahead
-  immutable `pending-delivery-<id>.json` journals and `hazard-<digest>` claims
-  under per-actor `flock`, unlinked only after host acknowledgment or flushed
-  recovery output).
+  while scrubbing inherited deferral environment variables, and multi-target
+  host edits split into read-only `--scan-hazards-batch` under a full-Phase-1
+  interruptible `ITIMER_REAL` timer followed by post-delivery `--claim-hazards-tags`
+  atomic `os.mkdir` reservation with zero intermediate journal files).
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a

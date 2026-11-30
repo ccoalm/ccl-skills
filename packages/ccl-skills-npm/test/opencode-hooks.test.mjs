@@ -964,7 +964,8 @@ test("OpenCode surfaces candidate stack owner and hazard micro-cards on deny and
 		const realPython = spawnSync("sh", ["-c", "command -v python3"], { encoding: "utf8" }).stdout.trim();
 		writeFileSync(join(pyShimDir, "python3"), `#!/bin/sh
 case "$*" in
-  *--commit-allow-hazards-batch*) printf 'batch\\n' >> '${pyTrace}' ;;
+  *--scan-hazards-batch*) printf 'scan\\n' >> '${pyTrace}' ;;
+  *--claim-hazards-tags*) printf 'claim\\n' >> '${pyTrace}' ;;
   *skill-loading.py*) printf 'single:%s\\n' "$*" >> '${pyTrace}' ;;
 esac
 exec '${realPython}' "$@"
@@ -981,32 +982,71 @@ exec '${realPython}' "$@"
 			"+notes",
 			"*** End Patch",
 		].join("\n");
+		const listHazardClaims = () => readdirSync(state)
+			.filter((name) => name.startsWith("ccl-skill-loading-"))
+			.flatMap((entry) => readdirSync(join(state, entry)).flatMap((actorDir) => readdirSync(join(state, entry, actorDir)).filter((f) => f.startsWith("hazard-"))));
+		const baselineHazardClaims = listHazardClaims().sort();
 		const prevPath = process.env.PATH;
 		process.env.PATH = `${pyShimDir}:${prevPath}`;
 		try {
+			// Aborted multi-target call (tool.execute.before runs, tool.execute.after never runs)
+			// must leave zero new hazard-* claims on disk so subsequent edits still receive the card.
 			await assert.doesNotReject(() => hooks["tool.execute.before"](
-				{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-allowed" },
+				{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-aborted" },
 				{ args: { patchText: allowedMultiPatch } },
 			));
+			assert.deepEqual(
+				listHazardClaims().sort(),
+				baselineHazardClaims,
+				"aborted OpenCode multi-target before-hook must stay read-only with zero new hazard-* claims",
+			);
+
+			// Concurrent overlapping multi-target calls: both run tool.execute.before, then both run
+			// tool.execute.after; atomic --claim-hazards-tags emits contract_schema in exactly one output.
+			await assert.doesNotReject(() => hooks["tool.execute.before"](
+				{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-allowed-a" },
+				{ args: { patchText: allowedMultiPatch } },
+			));
+			await assert.doesNotReject(() => hooks["tool.execute.before"](
+				{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-allowed-b" },
+				{ args: { patchText: allowedMultiPatch } },
+			));
+			assert.deepEqual(
+				listHazardClaims().sort(),
+				baselineHazardClaims,
+				"tool.execute.before must not persist hazard-* claims prior to tool.execute.after delivery",
+			);
+			const multiAfterOutA = { title: "apply_patch", output: "Patched 4 files (A).", metadata: {} };
+			const multiAfterOutB = { title: "apply_patch", output: "Patched 4 files (B).", metadata: {} };
+			await Promise.all([
+				hooks["tool.execute.after"](
+					{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-allowed-a", args: { patchText: allowedMultiPatch } },
+					multiAfterOutA,
+				),
+				hooks["tool.execute.after"](
+					{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-allowed-b", args: { patchText: allowedMultiPatch } },
+					multiAfterOutB,
+				),
+			]);
+			const deliveredBatchOutputs = [multiAfterOutA.output, multiAfterOutB.output].filter((out) =>
+				/\[ccl-hazard-card:contract_schema\]/.test(out),
+			);
+			assert.equal(
+				deliveredBatchOutputs.length,
+				1,
+				`concurrent multi-target tool.execute.after must emit contract_schema card once, got ${deliveredBatchOutputs.length}`,
+			);
 		} finally {
 			process.env.PATH = prevPath;
 		}
 		const pyCalls = readFileSync(pyTrace, "utf8").trim().split("\n").filter(Boolean);
-		assert.equal(pyCalls.filter((line) => line === "batch").length, 1, `expected 1 batched commit call, got: ${pyCalls.join(", ")}`);
-		const preAfterReceipts = readdirSync(state)
-			.filter((name) => name.startsWith("ccl-skill-loading-"))
-			.flatMap((entry) => readdirSync(join(state, entry)).flatMap((actorDir) => readdirSync(join(state, entry, actorDir)).filter((f) => f.startsWith("pending-delivery-"))));
-		assert.equal(preAfterReceipts.length, 1, "batch delivery receipt must remain on disk until tool.execute.after appends note");
-		const multiAfterOut = { title: "apply_patch", output: "Patched 4 files.", metadata: {} };
-		await hooks["tool.execute.after"](
-			{ tool: "apply_patch", sessionID: "haz-oc", callID: "p-allowed", args: { patchText: allowedMultiPatch } },
-			multiAfterOut,
+		assert.equal(pyCalls.filter((line) => line === "scan").length, 3, `expected 3 --scan-hazards-batch calls, got: ${pyCalls.join(", ")}`);
+		assert.equal(pyCalls.filter((line) => line === "claim").length, 2, `expected 2 --claim-hazards-tags calls, got: ${pyCalls.join(", ")}`);
+		assert.equal(
+			listHazardClaims().length,
+			baselineHazardClaims.length + 1,
+			"completed multi-target tool.execute.after must persist exactly 1 new hazard-* directory",
 		);
-		assert.match(multiAfterOut.output, /\[ccl-hazard-card:contract_schema\]/);
-		const postAfterReceipts = readdirSync(state)
-			.filter((name) => name.startsWith("ccl-skill-loading-"))
-			.flatMap((entry) => readdirSync(join(state, entry)).flatMap((actorDir) => readdirSync(join(state, entry, actorDir)).filter((f) => f.startsWith("pending-delivery-"))));
-		assert.deepEqual(postAfterReceipts, [], "batch delivery receipt must be cleaned up after tool.execute.after appends note");
 		await hooks["tool.execute.before"](
 			{ tool: "edit", sessionID: "haz-oc", callID: "e-post-batch" },
 			{ args: { filePath: join(project, "client.mts"), oldString: "k = 1", newString: "k = 2" } },
@@ -1016,7 +1056,7 @@ exec '${realPython}' "$@"
 			{ tool: "edit", sessionID: "haz-oc", callID: "e-post-batch", args: {} },
 			postBatchOut,
 		);
-		assert.equal(postBatchOut.output, "Updated client.mts.");
+		assert.equal(postBatchOut.output, "Updated client.mts.", "already-claimed hazard tag must not repeat on subsequent edit");
 
 		// Ordinary non-hazard additionalContext (and CCL_DISABLE_HAZARD_CARDS=1) never alters edit output.output.
 		const runtimeGuard = join(home, ".config/opencode/ccl-skills/runtime/hooks/owner-dispatch-guard.sh");
@@ -1036,20 +1076,20 @@ exec '${realPython}' "$@"
 				{ tool: "edit", sessionID: "haz-oc", callID: "e-ord", args: {} },
 				ordOut,
 			);
-			assert.equal(ordOut.output, "Unchanged edit output.");
+			assert.equal(ordOut.output, "Unchanged edit output.", "non-hazard additionalContext must never pollute edit output.output");
 		} finally {
 			writeFileSync(runtimeGuard, originalGuard, { mode: 0o755 });
 		}
 
 		// Multibyte batch snippet (> 32,768 3-byte UTF-8 chars = 98,304 UTF-8 bytes) is truncated
 		// strictly by UTF-8 byte count (<= 32,768 UTF-8 bytes) at valid Unicode code-point boundaries,
-		// and acknowledged pending-delivery-*.json receipts are removed on completion.
+		// with zero pending-delivery-*.json files created at any point.
 		const mbCaptureFile = join(root, "mb-batch-stdin.json");
 		const mbShimDir = join(root, "py-mb-shim");
 		mkdirSync(mbShimDir);
 		writeFileSync(join(mbShimDir, "python3"), `#!/bin/sh
 case "$*" in
-  *--commit-allow-hazards-batch*)
+  *--scan-hazards-batch*)
     tee '${mbCaptureFile}' | exec '${realPython}' "$@"
     ;;
 esac
@@ -1076,12 +1116,12 @@ exec '${realPython}' "$@"
 		}
 		const receivedBatch = JSON.parse(readFileSync(mbCaptureFile, "utf8"));
 		const sentPatchBytes = Buffer.byteLength(receivedBatch.base.tool_input.patchText, "utf8");
-		assert.ok(sentPatchBytes <= 32 * 1024, `expected batch snippet <= 32768 UTF-8 bytes, got ${sentPatchBytes}`);
-		assert.equal(receivedBatch.base.tool_input.patchText.includes("\uFFFD"), false, "UTF-8 truncation must cut cleanly at code-point boundary");
+		assert.ok(sentPatchBytes <= 32 * 1024, `boundedBatchEditInput must cap multibyte patchText at <= 32768 UTF-8 bytes, got ${sentPatchBytes}`);
+		assert.equal(receivedBatch.base.tool_input.patchText.includes("\uFFFD"), false, "truncateUtf8Bytes must cut cleanly at valid UTF-8 code-point boundary");
 		for (const entry of readdirSync(state).filter((name) => name.startsWith("ccl-skill-loading-"))) {
 			for (const actorDir of readdirSync(join(state, entry))) {
-				const leftovers = readdirSync(join(state, entry, actorDir)).filter((f) => f.startsWith("pending-delivery-"));
-				assert.deepEqual(leftovers, [], "acknowledged batch delivery receipt must be cleaned up");
+				const leftovers = readdirSync(join(state, entry, actorDir)).filter((f) => f.startsWith("pending-"));
+				assert.deepEqual(leftovers, [], "two-phase scan/claim protocol must write zero pending-* journal files");
 			}
 		}
 	} finally {

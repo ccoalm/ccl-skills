@@ -1928,8 +1928,8 @@ class HotpathCacheTests(BridgeCase):
         self.assertIn('[ccl-hazard-card:retry_idempotency]',
                       retry_step['injectSteps'][0]['systemMessage']['systemMessage'])
 
-        # 4b. Fully allowed multi-target apply_patch (including .mts and .cjs targets) commits
-        # in one batch subprocess without a duplicate bridge-local extension allowlist.
+        # 4b. Fully allowed multi-target apply_patch (including .mts and .cjs targets) scans
+        # read-only first, queues notes.json via push_notes, and claims tags only after push_notes succeeds.
         self.assertFalse(hasattr(bridge, 'HAZARD_SOURCE_EXTENSIONS'),
                          'agy-bridge must delegate source-extension eligibility to skill-loading.py')
         allowed_batch_patch = (
@@ -1944,12 +1944,38 @@ class HotpathCacheTests(BridgeCase):
         )
         batch_spawns = []
         real_sub_run = bridge.subprocess.run
+        real_write_private = bridge.write_private
 
         def spy_batch_sub_run(cmd, *a, **kw):
             if isinstance(cmd, list) and any('skill-loading.py' in str(part) for part in cmd):
-                batch_spawns.append(cmd)
+                batch_spawns.append(list(cmd))
             return real_sub_run(cmd, *a, **kw)
 
+        # First simulate push_notes write failure: PreToolUse fails open for advisory notes and
+        # leaves contract_schema unclaimed so the next retry still delivers the card.
+        def fail_notes_write(path, text):
+            if str(path).endswith('.notes.json'):
+                raise OSError('simulated notes.json disk full')
+            return real_write_private(path, text)
+
+        bridge.subprocess.run = spy_batch_sub_run
+        bridge.write_private = fail_notes_write
+        try:
+            failed_push_res = self.run_inprocess(bridge, 'PreToolUse', {
+                'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
+                'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
+                'toolCall': {'id': 'e4b-fail', 'name': 'apply_patch', 'args': {'Input': allowed_batch_patch}},
+            })
+        finally:
+            bridge.write_private = real_write_private
+            bridge.subprocess.run = real_sub_run
+        self.assertEqual(failed_push_res, {'decision': 'allow'})
+        self.assertEqual(sum(1 for cmd in batch_spawns if '--scan-hazards-batch' in cmd), 1,
+                         f'expected 1 read-only scan subprocess, got {batch_spawns}')
+        self.assertEqual(sum(1 for cmd in batch_spawns if '--claim-hazards-tags' in cmd), 0,
+                         f'failed push_notes must not invoke --claim-hazards-tags: {batch_spawns}')
+
+        batch_spawns.clear()
         bridge.subprocess.run = spy_batch_sub_run
         try:
             allowed_batch_res = self.run_inprocess(bridge, 'PreToolUse', {
@@ -1960,7 +1986,10 @@ class HotpathCacheTests(BridgeCase):
         finally:
             bridge.subprocess.run = real_sub_run
         self.assertEqual(allowed_batch_res, {'decision': 'allow'})
-        self.assertEqual(len(batch_spawns), 1, f'expected 1 batched commit subprocess, got {batch_spawns}')
+        self.assertEqual(sum(1 for cmd in batch_spawns if '--scan-hazards-batch' in cmd), 1,
+                         f'expected 1 --scan-hazards-batch subprocess, got {batch_spawns}')
+        self.assertEqual(sum(1 for cmd in batch_spawns if '--claim-hazards-tags' in cmd), 1,
+                         f'expected 1 post-push_notes --claim-hazards-tags subprocess, got {batch_spawns}')
         allowed_batch_step = self.bridge('PreInvocation', {
             'conversationId': 'agy-hazard', 'cwd': str(work),
             'lastUserInput': 'implement payment', 'transcriptPath': tx_arg,
@@ -1970,8 +1999,7 @@ class HotpathCacheTests(BridgeCase):
                         f'allowed multi-target batch failed to deliver hazard card: {allowed_batch_step}')
         self.assertIn('[ccl-hazard-card:contract_schema]',
                       allowed_batch_step['injectSteps'][0]['systemMessage']['systemMessage'])
-        self.assertEqual(list((self.tmp / 'state').glob('ccl-skill-loading-*/*/pending-delivery-*.json')), [])
-        self.assertEqual(list((self.tmp / 'state').glob('ccl-skill-loading-*/*/pending-hazard-delivery.json')), [])
+        self.assertEqual(list((self.tmp / 'state').glob('ccl-skill-loading-*/*/pending-*')), [])
 
         # 4c. Allowed multi-target .mts batch on a fresh conversation also delivers .mts hazard cards.
         mts_work = self.tmp / 'mts-work'
