@@ -1,0 +1,623 @@
+{
+  "schema_version": 3,
+  "mode": "review",
+  "stage": "release",
+  "stage_source": "caller-declared",
+  "review_depth": "release",
+  "status": "findings",
+  "selected_client": "codex",
+  "selected_reviewer": "codex",
+  "selected_attempt_index": 1,
+  "findings": [
+    {
+      "severity": "P1",
+      "file": "hooks/skill-loading.py",
+      "line": 350,
+      "failure_path": "The normal checkpoint handler accepts CCL_HAZARD_CLAIM_MODE from the ambient environment. A first edit in a session that inherits commit_allow reaches the early return when no attempt exists, so the edit proceeds without the required checkpoint denial. The same branch can short-circuit other checkpoint lanes and still returns early when the advisory kill switch is set.",
+      "smallest_fix": "Keep advisory commit on a separate entry point and ensure the normal guard always runs checkpoint policy regardless of inherited mode. Add a first-edit regression through the normal entry point with the mode present."
+    },
+    {
+      "severity": "P1",
+      "file": "hooks/hazard_cards.py",
+      "line": 234,
+      "failure_path": "The helper checks ancestor identity only on the path returned by realpath. If the workspace directory is moved after stat and its original name becomes a symlink to the moved directory, the opened root still has the expected inode and both ancestor checks examine the new location. An edit addressed to the original workspace can then scan a file outside that location. The mocked test only substitutes paths with a different inode or a symlink in the already-canonical path.",
+      "smallest_fix": "Acquire the approved root from a trusted descriptor without following replacement links in the original path, then use it for target validation and reads. Exercise a real rename and symlink replacement between root lookup steps."
+    },
+    {
+      "severity": "P1",
+      "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+      "line": 10,
+      "failure_path": "T4 reports final sizes, reference limits, and 202 single-carrier results, but the frozen packet contains neither backend skill delta, the affected references, nor the obligation rows. The profile identifies a sibling partition without supplying its contents, so the prior missing-evidence findings cannot be closed here and relocated links or missing load triggers could pass unseen.",
+      "smallest_fix": "Supply the frozen sibling packet and bind it to the same commit. Include the before-and-after entrypoints and references, resolved load triggers, and all 202 carrier rows with their destination locations."
+    },
+    {
+      "severity": "P2",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 809,
+      "failure_path": "Previously, a successful edit queued the owner-dispatch hook's entire additionalContext for tool.execute.after. The single-target branch now strips ordinary text, and the multi-target branch ignores ordinary context altogether. An existing non-hazard advisory disappears even with hazard cards disabled. The new test explicitly expects that regression.",
+      "smallest_fix": "Preserve ordinary additionalContext through the existing after-hook path, and defer only hazard reservations. Assert that ordinary and mixed advisories remain visible on successful edits with the kill switch both enabled and disabled."
+    },
+    {
+      "severity": "P2",
+      "file": "hooks/agy-bridge.py",
+      "line": 1540,
+      "failure_path": "Ordinary notes are persisted before the overall verdict is known. An early target's advisory now appears in the next PreInvocation even if a later target causes the whole edit to be denied. Previously the deny returned before collected advisories were queued.",
+      "smallest_fix": "Buffer ordinary notes and preserve the prior verdict-dependent flush timing. Keep hazard claim deferral separate and assert that a denied multi-target edit leaves no ordinary note queued."
+    },
+    {
+      "severity": "P2",
+      "file": "hooks/agy-bridge.py",
+      "line": 1453,
+      "failure_path": "Antigravity defers hazard claims for every target but commits only targets on a second, bridge-local extension list. The list omits .mts, .cts, and .cjs, which the plan lists under the supported stack owners. A successful batch can silently lose cards for those paths, and the bridge duplicates a policy decision assigned to the scripts by hooks/AGENTS.md.",
+      "smallest_fix": "Use the hook's canonical source classifier during deferred commit and remove the bridge-local allowlist. Cover an allowed Antigravity batch using one of the omitted suffixes."
+    },
+    {
+      "severity": "P2",
+      "file": "hooks/hazard_cards.py",
+      "line": 350,
+      "failure_path": "The scanner charges raw bytes against the disk quota, then decodes invalid UTF-8 bytes into three-byte replacement characters. A 32 KiB raw read can therefore contribute close to 96 KiB of UTF-8 text before the edit snippet is added. The separator between the snippet and the first disk chunk is also excluded from the budgets. The test spies on os.read sizes and cannot detect either break in the advertised scan bound.",
+      "smallest_fix": "Keep the raw read cap and separately charge decoded UTF-8 bytes and every join separator before scanning. Assert the byte size of the final scanner input with malformed and valid multibyte fixtures."
+    },
+    {
+      "severity": "P2",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 189,
+      "failure_path": "After every target passes policy, the advisory phase starts a synchronous Python process per target, each with a fresh five-second timeout. A slow helper can hold the OpenCode callback for several multiples of that timeout after the edit is already approved.",
+      "smallest_fix": "Give advisory commit one deadline for the entire edit, preferably using a single bounded batch call. Verify that slow advisory work cannot hold the approved edit beyond that deadline."
+    },
+    {
+      "severity": "P2",
+      "file": "hooks/test_agy_bridge.py",
+      "line": 1909,
+      "failure_path": "The Antigravity regression rejects a batch and retries one file. That test still passes if the entire allowed-batch commit helper returns no cards. Its mutation receipt also reports only an ERROR, without the traceback or an explicit failed delivery assertion tying the error to the lost claim.",
+      "smallest_fix": "Assert delivery after a fully allowed Antigravity batch and make a missing retry note fail an explicit assertion. Record the differential result for disabling the allowed-batch commit and for disabling claim deferral."
+    },
+    {
+      "severity": "P2",
+      "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+      "line": 9,
+      "failure_path": "The listed focused suites and pack result do not establish the full validation required by the quoted contracts. The packet supplies no candidate-bound results for make test, the heavy lane, the full npm lane, real-host smoke, the package publish dry run, or the required review-evidence gate. The prior challenge findings also do not establish challenge coverage for the changed hook contract.",
+      "smallest_fix": "Attach candidate-bound results for the applicable validation lanes and independent review and challenge receipts. Identify the installed host and exercised protocol for each host smoke, and mark any outstanding gate explicitly."
+    }
+  ],
+  "client_order": [
+    "claude",
+    "codex"
+  ],
+  "skipped_clients": [
+    {
+      "client": "claude",
+      "stage": "attempt",
+      "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+      "reason_code": "quota"
+    }
+  ],
+  "attempts": [
+    {
+      "client": "claude",
+      "mode": "review",
+      "status": "inconclusive",
+      "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+      "reason_code": "quota",
+      "fallback_eligible": true,
+      "next_action": "fallback",
+      "wrapper_exit_code": 2,
+      "packet_sha256": "9c5a3760613158af9947e8a223a2217dec43b8019dcc75c193e9019714dd2b5b"
+    },
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "review",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "correctness",
+          "conclusion": "The new commit mode can skip first-edit checkpoint enforcement. The packet lacks the sibling changes needed to verify Go and Python reference links, load triggers, and single-carrier preservation."
+        },
+        {
+          "concern": "safety",
+          "conclusion": "Root acquisition can follow a replacement symlink to a relocated workspace while all inode checks pass. The Antigravity edit path keeps the forwarded snippet out of the shadow input."
+        },
+        {
+          "concern": "failure_paths",
+          "conclusion": "The normal checkpoint path isolates helper import and scan failures, and the shared reservation prevents duplicate per-tag emission in the tested interleaving. The separate commit path returns before checkpoint enforcement when its mode is inherited."
+        },
+        {
+          "concern": "tests_evidence",
+          "conclusion": "The denied-batch retry tests exercise deferred claims. Antigravity lacks an allowed-batch delivery assertion, and M08 records an error without identifying the failing assertion. The supplied test results were reviewed as claims without executing commands."
+        },
+        {
+          "concern": "compatibility",
+          "conclusion": "OpenCode drops ordinary edit advisories that previously reached the tool output. Antigravity queues ordinary advisories from edits subsequently denied, and its new extension filter diverges from the declared source coverage."
+        },
+        {
+          "concern": "rollout_rollback",
+          "conclusion": "The advisory kill switch is checked before import. Checkpoint rollback remains unreliable when the new commit mode leaks into the hook environment, and the packet lacks release-gate results tied to the candidate."
+        },
+        {
+          "concern": "observability_operations",
+          "conclusion": "OpenCode can spend five seconds per target in synchronous advisory commit work after guard approval. The path has no aggregate deadline."
+        },
+        {
+          "concern": "claim_strength",
+          "conclusion": "The 113 Go and 89 Python single-carrier counts lack their underlying rows in this packet. The combined UTF-8 scan bound is contradicted by replacement decoding, and the packet supplies no measurement supporting the latency figure."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "The raw disk-read quota and regular single-link leaf checks are present. They leave the workspace identity race and decoded UTF-8 budget unresolved. The supplied host evidence covers a narrower boundary than four-host closure."
+        },
+        {
+          "concern": "repository_contract",
+          "conclusion": "Antigravity duplicates source eligibility policy that the hook contract assigns to the scripts. The packet does not establish the required full validation lanes or independent challenge coverage for the changed hook contract."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 350,
+          "failure_path": "The normal checkpoint handler accepts CCL_HAZARD_CLAIM_MODE from the ambient environment. A first edit in a session that inherits commit_allow reaches the early return when no attempt exists, so the edit proceeds without the required checkpoint denial. The same branch can short-circuit other checkpoint lanes and still returns early when the advisory kill switch is set.",
+          "smallest_fix": "Keep advisory commit on a separate entry point and ensure the normal guard always runs checkpoint policy regardless of inherited mode. Add a first-edit regression through the normal entry point with the mode present."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/hazard_cards.py",
+          "line": 234,
+          "failure_path": "The helper checks ancestor identity only on the path returned by realpath. If the workspace directory is moved after stat and its original name becomes a symlink to the moved directory, the opened root still has the expected inode and both ancestor checks examine the new location. An edit addressed to the original workspace can then scan a file outside that location. The mocked test only substitutes paths with a different inode or a symlink in the already-canonical path.",
+          "smallest_fix": "Acquire the approved root from a trusted descriptor without following replacement links in the original path, then use it for target validation and reads. Exercise a real rename and symlink replacement between root lookup steps."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 10,
+          "failure_path": "T4 reports final sizes, reference limits, and 202 single-carrier results, but the frozen packet contains neither backend skill delta, the affected references, nor the obligation rows. The profile identifies a sibling partition without supplying its contents, so the prior missing-evidence findings cannot be closed here and relocated links or missing load triggers could pass unseen.",
+          "smallest_fix": "Supply the frozen sibling packet and bind it to the same commit. Include the before-and-after entrypoints and references, resolved load triggers, and all 202 carrier rows with their destination locations."
+        },
+        {
+          "severity": "P2",
+          "file": "packages/opencode-plugin/ccl-skills.ts",
+          "line": 809,
+          "failure_path": "Previously, a successful edit queued the owner-dispatch hook's entire additionalContext for tool.execute.after. The single-target branch now strips ordinary text, and the multi-target branch ignores ordinary context altogether. An existing non-hazard advisory disappears even with hazard cards disabled. The new test explicitly expects that regression.",
+          "smallest_fix": "Preserve ordinary additionalContext through the existing after-hook path, and defer only hazard reservations. Assert that ordinary and mixed advisories remain visible on successful edits with the kill switch both enabled and disabled."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/agy-bridge.py",
+          "line": 1540,
+          "failure_path": "Ordinary notes are persisted before the overall verdict is known. An early target's advisory now appears in the next PreInvocation even if a later target causes the whole edit to be denied. Previously the deny returned before collected advisories were queued.",
+          "smallest_fix": "Buffer ordinary notes and preserve the prior verdict-dependent flush timing. Keep hazard claim deferral separate and assert that a denied multi-target edit leaves no ordinary note queued."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/agy-bridge.py",
+          "line": 1453,
+          "failure_path": "Antigravity defers hazard claims for every target but commits only targets on a second, bridge-local extension list. The list omits .mts, .cts, and .cjs, which the plan lists under the supported stack owners. A successful batch can silently lose cards for those paths, and the bridge duplicates a policy decision assigned to the scripts by hooks/AGENTS.md.",
+          "smallest_fix": "Use the hook's canonical source classifier during deferred commit and remove the bridge-local allowlist. Cover an allowed Antigravity batch using one of the omitted suffixes."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/hazard_cards.py",
+          "line": 350,
+          "failure_path": "The scanner charges raw bytes against the disk quota, then decodes invalid UTF-8 bytes into three-byte replacement characters. A 32 KiB raw read can therefore contribute close to 96 KiB of UTF-8 text before the edit snippet is added. The separator between the snippet and the first disk chunk is also excluded from the budgets. The test spies on os.read sizes and cannot detect either break in the advertised scan bound.",
+          "smallest_fix": "Keep the raw read cap and separately charge decoded UTF-8 bytes and every join separator before scanning. Assert the byte size of the final scanner input with malformed and valid multibyte fixtures."
+        },
+        {
+          "severity": "P2",
+          "file": "packages/opencode-plugin/ccl-skills.ts",
+          "line": 189,
+          "failure_path": "After every target passes policy, the advisory phase starts a synchronous Python process per target, each with a fresh five-second timeout. A slow helper can hold the OpenCode callback for several multiples of that timeout after the edit is already approved.",
+          "smallest_fix": "Give advisory commit one deadline for the entire edit, preferably using a single bounded batch call. Verify that slow advisory work cannot hold the approved edit beyond that deadline."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/test_agy_bridge.py",
+          "line": 1909,
+          "failure_path": "The Antigravity regression rejects a batch and retries one file. That test still passes if the entire allowed-batch commit helper returns no cards. Its mutation receipt also reports only an ERROR, without the traceback or an explicit failed delivery assertion tying the error to the lost claim.",
+          "smallest_fix": "Assert delivery after a fully allowed Antigravity batch and make a missing retry note fail an explicit assertion. Record the differential result for disabling the allowed-batch commit and for disabling claim deferral."
+        },
+        {
+          "severity": "P2",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 9,
+          "failure_path": "The listed focused suites and pack result do not establish the full validation required by the quoted contracts. The packet supplies no candidate-bound results for make test, the heavy lane, the full npm lane, real-host smoke, the package publish dry run, or the required review-evidence gate. The prior challenge findings also do not establish challenge coverage for the changed hook contract.",
+          "smallest_fix": "Attach candidate-bound results for the applicable validation lanes and independent review and challenge receipts. Identify the installed host and exercised protocol for each host smoke, and mark any outstanding gate explicitly."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "9c5a3760613158af9947e8a223a2217dec43b8019dcc75c193e9019714dd2b5b"
+    }
+  ],
+  "fallback_attempt_count": 1,
+  "packet_sha256": "9c5a3760613158af9947e8a223a2217dec43b8019dcc75c193e9019714dd2b5b",
+  "candidate_sha256": "90a830bf70892ab5c0c46d38481c7d36cdc0f472c82de78de9e66821baefb04b",
+  "review_context_sha256": "d9c333c102f9a2e1d2ba5134b3c81a5bd6484a49936e41ee92323c60459737f2",
+  "review_controller_sha256": "301d515945f39236491d373a292264d55046a463cb6df849dc57bcae28c7b10a",
+  "review_profile_sha256": "f3cf419a818b109f3b4f09bd161a97ea12f33dd1e12c4a0984b4f94bd70e9ed6",
+  "wording_only_proof_sha256": null,
+  "wording_only_scope": null,
+  "owner_selection_source": "controller-derived+implementer-declared",
+  "owner_selection_evidence": [
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/agy-bridge.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/hazard_cards.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/skill-loading.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/test_agy_bridge.py"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "file-type:.py",
+      "path": "hooks/test_skill_loading.py"
+    },
+    {
+      "skill": "skill-extraction-workflow",
+      "source": "changed-skill-path",
+      "path": "skills/skill-extraction-workflow/references/source-register.md"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "hooks/test_agy_bridge.py"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "hooks/test_skill_loading.py"
+    },
+    {
+      "skill": "testing-strategy",
+      "source": "test-path",
+      "path": "packages/ccl-skills-npm/test/opencode-hooks.test.mjs"
+    },
+    {
+      "skill": "typescript-dev",
+      "source": "file-type:.ts",
+      "path": "packages/opencode-plugin/ccl-skills.ts"
+    },
+    {
+      "skill": "web-react-dev",
+      "source": "file-type:.mjs",
+      "path": "packages/ccl-skills-npm/test/opencode-hooks.test.mjs"
+    }
+  ],
+  "review_plan_source": "implementer-supplied",
+  "repository_contract": {
+    "coverage": "complete",
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "bytes": 8315,
+        "sha256": "4552887dcbf5de518b3ea2bac270bcab5727d092aade822fd527a9a3cc415bdb"
+      },
+      {
+        "path": "hooks/AGENTS.md",
+        "bytes": 4152,
+        "sha256": "68c636f3dde07590faad3ad05b603fa0e60f4cbbc8eebded27a8331e193f1aca"
+      },
+      {
+        "path": "packages/AGENTS.md",
+        "bytes": 1339,
+        "sha256": "f133984fd6df6c78b486f931284467d4bf5576ff2a34e2df6be5bdb689f686d8"
+      },
+      {
+        "path": "packages/opencode-plugin/AGENTS.md",
+        "bytes": 726,
+        "sha256": "ca57763f0b45ef17f9966c56efe2b177cee961d7d8f42518379a48e52f2619e0"
+      },
+      {
+        "path": "packages/ccl-skills-npm/test/AGENTS.md",
+        "bytes": 1052,
+        "sha256": "545aa167365976c23e6e95d77198027fb549e899a6aa78e71156ce746bd35f3b"
+      }
+    ],
+    "omitted": [],
+    "sources_not_read": [
+      "CLAUDE.local.md and untracked files",
+      "@path imports",
+      ".claude/rules",
+      "host-configured fallback filenames"
+    ]
+  },
+  "skill_delivery": "native-installed",
+  "skill_usage_evidence": {
+    "mode": "native-explicit-invocation",
+    "observed": false,
+    "source": "codex-wrapper"
+  },
+  "observed_skill_usage": [],
+  "selected_skills": [
+    "code-review",
+    "python-service-dev",
+    "skill-extraction-workflow",
+    "testing-strategy",
+    "typescript-dev",
+    "web-react-dev"
+  ],
+  "selected_skills_sha256": "4df97f9a5b624c1210cd14e2edf9b10e60719ce79921e83bdf27fc97348345bd",
+  "risk_tags": [
+    "shared-gate"
+  ],
+  "risk_tags_source": "caller-declared",
+  "challenge_budget": 0,
+  "challenge_index": 0,
+  "challenge_focus": null,
+  "prior_challenge_focuses": [],
+  "review_chain_tracked": false,
+  "review_chain_id": null,
+  "review_scope": {
+    "schema_version": 3,
+    "intent_sha256": "078cc4d2c4291a33cd9a9c9edcd8e3a95cd51b060b2dd92e133c9e02b8bc6850",
+    "acceptance_sha256": "c2e3c60898b9555afb208076ffb4403675960b8819ac5f6303908dfaef9fc987",
+    "stage": "release",
+    "review_depth": "release",
+    "risk_tags": [
+      "shared-gate"
+    ],
+    "challenge_budget": 0,
+    "wording_only_proof_sha256": null,
+    "wording_only_scope_sha256": null,
+    "review_lane": "extraction"
+  },
+  "review_scope_sha256": "4265a089f487e76ebf40ba165c51eda31c723afd985d4720e8352c76ae4d6508",
+  "prior_review_result_sha256": [],
+  "predecessor_challenge_focuses": [],
+  "predecessor_chain_id": null,
+  "predecessor_result_sha256": null,
+  "predecessor_candidate_sha256": null,
+  "challenge_rounds_remaining": 0,
+  "autonomous_review_budget": 1,
+  "autonomous_review_index": 1,
+  "autonomous_reviews_remaining": 0,
+  "autonomous_review_allowed": false,
+  "findings_require_implementer_self_review": true,
+  "human_decision_required": true,
+  "review_state": "post_review_budget",
+  "completion_gated": true,
+  "completion_review_result_sha256": null,
+  "self_review_gate": {
+    "required": true,
+    "required_triggers": [
+      "findings_returned",
+      "post_review_budget_checkpoint"
+    ],
+    "satisfied_triggers": [
+      "before_external_review",
+      "risk_or_scope_escalation"
+    ],
+    "blocks": [
+      "external_review",
+      "completion_claim"
+    ],
+    "allowed_next_actions": [
+      "deep_self_review",
+      "continue_implementation",
+      "continue_independent_work",
+      "resolve_review_findings"
+    ]
+  },
+  "concern_results": [
+    {
+      "concern": "correctness",
+      "conclusion": "The new commit mode can skip first-edit checkpoint enforcement. The packet lacks the sibling changes needed to verify Go and Python reference links, load triggers, and single-carrier preservation."
+    },
+    {
+      "concern": "safety",
+      "conclusion": "Root acquisition can follow a replacement symlink to a relocated workspace while all inode checks pass. The Antigravity edit path keeps the forwarded snippet out of the shadow input."
+    },
+    {
+      "concern": "failure_paths",
+      "conclusion": "The normal checkpoint path isolates helper import and scan failures, and the shared reservation prevents duplicate per-tag emission in the tested interleaving. The separate commit path returns before checkpoint enforcement when its mode is inherited."
+    },
+    {
+      "concern": "tests_evidence",
+      "conclusion": "The denied-batch retry tests exercise deferred claims. Antigravity lacks an allowed-batch delivery assertion, and M08 records an error without identifying the failing assertion. The supplied test results were reviewed as claims without executing commands."
+    },
+    {
+      "concern": "compatibility",
+      "conclusion": "OpenCode drops ordinary edit advisories that previously reached the tool output. Antigravity queues ordinary advisories from edits subsequently denied, and its new extension filter diverges from the declared source coverage."
+    },
+    {
+      "concern": "rollout_rollback",
+      "conclusion": "The advisory kill switch is checked before import. Checkpoint rollback remains unreliable when the new commit mode leaks into the hook environment, and the packet lacks release-gate results tied to the candidate."
+    },
+    {
+      "concern": "observability_operations",
+      "conclusion": "OpenCode can spend five seconds per target in synchronous advisory commit work after guard approval. The path has no aggregate deadline."
+    },
+    {
+      "concern": "claim_strength",
+      "conclusion": "The 113 Go and 89 Python single-carrier counts lack their underlying rows in this packet. The combined UTF-8 scan bound is contradicted by replacement decoding, and the packet supplies no measurement supporting the latency figure."
+    },
+    {
+      "concern": "high_risk_boundary",
+      "conclusion": "The raw disk-read quota and regular single-link leaf checks are present. They leave the workspace identity race and decoded UTF-8 budget unresolved. The supplied host evidence covers a narrower boundary than four-host closure."
+    },
+    {
+      "concern": "repository_contract",
+      "conclusion": "Antigravity duplicates source eligibility policy that the hook contract assigns to the scripts. The packet does not establish the required full validation lanes or independent challenge coverage for the changed hook contract."
+    }
+  ],
+  "reviewed_concerns": [
+    "correctness",
+    "safety",
+    "failure_paths",
+    "tests_evidence",
+    "compatibility",
+    "rollout_rollback",
+    "observability_operations",
+    "claim_strength",
+    "high_risk_boundary",
+    "repository_contract"
+  ],
+  "reviewed_skills": [
+    "python-service-dev",
+    "skill-extraction-workflow",
+    "testing-strategy",
+    "typescript-dev",
+    "web-react-dev"
+  ],
+  "egress": {
+    "allowed": true,
+    "approval_flag": false,
+    "secret_scan": [],
+    "selection_source": "environment"
+  },
+  "primary": {
+    "client": "claude",
+    "mode": "review",
+    "status": "inconclusive",
+    "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+    "reason_code": "quota",
+    "fallback_eligible": true,
+    "next_action": "fallback",
+    "wrapper_exit_code": 2,
+    "packet_sha256": "9c5a3760613158af9947e8a223a2217dec43b8019dcc75c193e9019714dd2b5b"
+  },
+  "fallbacks": [
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "review",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "correctness",
+          "conclusion": "The new commit mode can skip first-edit checkpoint enforcement. The packet lacks the sibling changes needed to verify Go and Python reference links, load triggers, and single-carrier preservation."
+        },
+        {
+          "concern": "safety",
+          "conclusion": "Root acquisition can follow a replacement symlink to a relocated workspace while all inode checks pass. The Antigravity edit path keeps the forwarded snippet out of the shadow input."
+        },
+        {
+          "concern": "failure_paths",
+          "conclusion": "The normal checkpoint path isolates helper import and scan failures, and the shared reservation prevents duplicate per-tag emission in the tested interleaving. The separate commit path returns before checkpoint enforcement when its mode is inherited."
+        },
+        {
+          "concern": "tests_evidence",
+          "conclusion": "The denied-batch retry tests exercise deferred claims. Antigravity lacks an allowed-batch delivery assertion, and M08 records an error without identifying the failing assertion. The supplied test results were reviewed as claims without executing commands."
+        },
+        {
+          "concern": "compatibility",
+          "conclusion": "OpenCode drops ordinary edit advisories that previously reached the tool output. Antigravity queues ordinary advisories from edits subsequently denied, and its new extension filter diverges from the declared source coverage."
+        },
+        {
+          "concern": "rollout_rollback",
+          "conclusion": "The advisory kill switch is checked before import. Checkpoint rollback remains unreliable when the new commit mode leaks into the hook environment, and the packet lacks release-gate results tied to the candidate."
+        },
+        {
+          "concern": "observability_operations",
+          "conclusion": "OpenCode can spend five seconds per target in synchronous advisory commit work after guard approval. The path has no aggregate deadline."
+        },
+        {
+          "concern": "claim_strength",
+          "conclusion": "The 113 Go and 89 Python single-carrier counts lack their underlying rows in this packet. The combined UTF-8 scan bound is contradicted by replacement decoding, and the packet supplies no measurement supporting the latency figure."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "The raw disk-read quota and regular single-link leaf checks are present. They leave the workspace identity race and decoded UTF-8 budget unresolved. The supplied host evidence covers a narrower boundary than four-host closure."
+        },
+        {
+          "concern": "repository_contract",
+          "conclusion": "Antigravity duplicates source eligibility policy that the hook contract assigns to the scripts. The packet does not establish the required full validation lanes or independent challenge coverage for the changed hook contract."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "hooks/skill-loading.py",
+          "line": 350,
+          "failure_path": "The normal checkpoint handler accepts CCL_HAZARD_CLAIM_MODE from the ambient environment. A first edit in a session that inherits commit_allow reaches the early return when no attempt exists, so the edit proceeds without the required checkpoint denial. The same branch can short-circuit other checkpoint lanes and still returns early when the advisory kill switch is set.",
+          "smallest_fix": "Keep advisory commit on a separate entry point and ensure the normal guard always runs checkpoint policy regardless of inherited mode. Add a first-edit regression through the normal entry point with the mode present."
+        },
+        {
+          "severity": "P1",
+          "file": "hooks/hazard_cards.py",
+          "line": 234,
+          "failure_path": "The helper checks ancestor identity only on the path returned by realpath. If the workspace directory is moved after stat and its original name becomes a symlink to the moved directory, the opened root still has the expected inode and both ancestor checks examine the new location. An edit addressed to the original workspace can then scan a file outside that location. The mocked test only substitutes paths with a different inode or a symlink in the already-canonical path.",
+          "smallest_fix": "Acquire the approved root from a trusted descriptor without following replacement links in the original path, then use it for target validation and reads. Exercise a real rename and symlink replacement between root lookup steps."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 10,
+          "failure_path": "T4 reports final sizes, reference limits, and 202 single-carrier results, but the frozen packet contains neither backend skill delta, the affected references, nor the obligation rows. The profile identifies a sibling partition without supplying its contents, so the prior missing-evidence findings cannot be closed here and relocated links or missing load triggers could pass unseen.",
+          "smallest_fix": "Supply the frozen sibling packet and bind it to the same commit. Include the before-and-after entrypoints and references, resolved load triggers, and all 202 carrier rows with their destination locations."
+        },
+        {
+          "severity": "P2",
+          "file": "packages/opencode-plugin/ccl-skills.ts",
+          "line": 809,
+          "failure_path": "Previously, a successful edit queued the owner-dispatch hook's entire additionalContext for tool.execute.after. The single-target branch now strips ordinary text, and the multi-target branch ignores ordinary context altogether. An existing non-hazard advisory disappears even with hazard cards disabled. The new test explicitly expects that regression.",
+          "smallest_fix": "Preserve ordinary additionalContext through the existing after-hook path, and defer only hazard reservations. Assert that ordinary and mixed advisories remain visible on successful edits with the kill switch both enabled and disabled."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/agy-bridge.py",
+          "line": 1540,
+          "failure_path": "Ordinary notes are persisted before the overall verdict is known. An early target's advisory now appears in the next PreInvocation even if a later target causes the whole edit to be denied. Previously the deny returned before collected advisories were queued.",
+          "smallest_fix": "Buffer ordinary notes and preserve the prior verdict-dependent flush timing. Keep hazard claim deferral separate and assert that a denied multi-target edit leaves no ordinary note queued."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/agy-bridge.py",
+          "line": 1453,
+          "failure_path": "Antigravity defers hazard claims for every target but commits only targets on a second, bridge-local extension list. The list omits .mts, .cts, and .cjs, which the plan lists under the supported stack owners. A successful batch can silently lose cards for those paths, and the bridge duplicates a policy decision assigned to the scripts by hooks/AGENTS.md.",
+          "smallest_fix": "Use the hook's canonical source classifier during deferred commit and remove the bridge-local allowlist. Cover an allowed Antigravity batch using one of the omitted suffixes."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/hazard_cards.py",
+          "line": 350,
+          "failure_path": "The scanner charges raw bytes against the disk quota, then decodes invalid UTF-8 bytes into three-byte replacement characters. A 32 KiB raw read can therefore contribute close to 96 KiB of UTF-8 text before the edit snippet is added. The separator between the snippet and the first disk chunk is also excluded from the budgets. The test spies on os.read sizes and cannot detect either break in the advertised scan bound.",
+          "smallest_fix": "Keep the raw read cap and separately charge decoded UTF-8 bytes and every join separator before scanning. Assert the byte size of the final scanner input with malformed and valid multibyte fixtures."
+        },
+        {
+          "severity": "P2",
+          "file": "packages/opencode-plugin/ccl-skills.ts",
+          "line": 189,
+          "failure_path": "After every target passes policy, the advisory phase starts a synchronous Python process per target, each with a fresh five-second timeout. A slow helper can hold the OpenCode callback for several multiples of that timeout after the edit is already approved.",
+          "smallest_fix": "Give advisory commit one deadline for the entire edit, preferably using a single bounded batch call. Verify that slow advisory work cannot hold the approved edit beyond that deadline."
+        },
+        {
+          "severity": "P2",
+          "file": "hooks/test_agy_bridge.py",
+          "line": 1909,
+          "failure_path": "The Antigravity regression rejects a batch and retries one file. That test still passes if the entire allowed-batch commit helper returns no cards. Its mutation receipt also reports only an ERROR, without the traceback or an explicit failed delivery assertion tying the error to the lost claim.",
+          "smallest_fix": "Assert delivery after a fully allowed Antigravity batch and make a missing retry note fail an explicit assertion. Record the differential result for disabling the allowed-batch commit and for disabling claim deferral."
+        },
+        {
+          "severity": "P2",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/validation.md",
+          "line": 9,
+          "failure_path": "The listed focused suites and pack result do not establish the full validation required by the quoted contracts. The packet supplies no candidate-bound results for make test, the heavy lane, the full npm lane, real-host smoke, the package publish dry run, or the required review-evidence gate. The prior challenge findings also do not establish challenge coverage for the changed hook contract.",
+          "smallest_fix": "Attach candidate-bound results for the applicable validation lanes and independent review and challenge receipts. Identify the installed host and exercised protocol for each host smoke, and mark any outstanding gate explicitly."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "9c5a3760613158af9947e8a223a2217dec43b8019dcc75c193e9019714dd2b5b"
+    }
+  ],
+  "native_skill_binding": "established",
+  "next_action": "triage_findings_and_continue_independent_work"
+}

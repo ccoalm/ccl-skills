@@ -1,0 +1,581 @@
+{
+  "schema_version": 3,
+  "mode": "review",
+  "stage": "release",
+  "stage_source": "caller-declared",
+  "review_depth": "release",
+  "status": "findings",
+  "selected_client": "codex",
+  "selected_reviewer": "codex",
+  "selected_attempt_index": 1,
+  "findings": [
+    {
+      "severity": "P1",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 939,
+      "failure_path": "The register marks the runtime surface updated, but the frozen candidate contains no hook, host adapter, packaging, installer, or test changes. Landing it cannot add owner hints on first-edit denial, deliver bounded cards once per actor, epoch, and tag, or implement the kill-switch and containment guarantees.",
+      "smallest_fix": "Stage the WP-1 hook, host integration, packaging, installer, and regression tests in the same candidate. Bind the release evidence to the resulting candidate."
+    },
+    {
+      "severity": "P1",
+      "file": "skills/go-microservice-dev/references/protobuf-contract-patterns.md",
+      "line": 77,
+      "failure_path": "After relocation into references/, ../platform-service-connectivity resolves inside the Go skill directory. The same error starts at line 28 of Python's schema-and-validation-patterns.md. Following these paths to classify a boundary change or check caller identity and DTO population misses the canonical gates.",
+      "smallest_fix": "Change the relocated sibling paths in both references to ../../platform-service-connectivity and verify them relative to the files that contain them."
+    },
+    {
+      "severity": "P2",
+      "file": "skills/go-microservice-dev/SKILL.md",
+      "line": 87,
+      "failure_path": "The shared-dependency and external-consumer build obligations move to release-ops-patterns.md, whose advertised trigger is release-facing code. An ordinary dependency bump can follow the entrypoint without loading that reference, leaving sibling pins stale or allowing local replace directives to hide a broken published dependency.",
+      "smallest_fix": "Add an explicit load trigger for shared-dependency bumps and multi-module tagging to the existing reference pointer."
+    },
+    {
+      "severity": "P2",
+      "file": "skills/go-microservice-dev/SKILL.md",
+      "line": 65,
+      "failure_path": "The replacement ties TC traceability and the import-graph deprecation checks to Bitable. A repository using tc.Mark and a local TC sidecar can now add duplicate coverage or remove a test without checking whether product code still imports the package.",
+      "smallest_fix": "Trigger traceability for repositories using TC IDs or sidecars, and preserve the import-graph check for test deprecation regardless of the tracking backend."
+    },
+    {
+      "severity": "P2",
+      "file": "skills/python-service-dev/SKILL.md",
+      "line": 89,
+      "failure_path": "The stable support-ID rule moves behind a reference advertised for durable tasks, so a synchronous quota or billing mutation can miss it. Release prerequisites likewise move behind a testing reference whose advertised triggers omit release-facing configuration and startup changes.",
+      "smallest_fix": "Add explicit pointers for high-risk synchronous operations and for release-facing configuration, readiness, entrypoint, and rollback work."
+    },
+    {
+      "severity": "P2",
+      "file": "specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md",
+      "line": 15,
+      "failure_path": "The proof uses an unescaped pipe before new_gains in a five-column table, so table renderers drop that part of the proof. The claimed single-carrier results also rely on unchanged text outside the packet, including the ORM and driver rules at PY_SAM:10.",
+      "smallest_fix": "Give new_gains its own column or escape the separator and literal source pipes. Include candidate-bound scanner output for the full comparison domain, with the unchanged carriers and reference-size inventory."
+    },
+    {
+      "severity": "P2",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 939,
+      "failure_path": "The release record cites validation.md and a RED baseline without supplying that artifact, a candidate-bound make test result, or the observations behind the 24,000-byte threshold. The focused pass totals do not establish those claims or satisfy the quoted completion contract.",
+      "smallest_fix": "Attach the exact-candidate validation record with full-lane results and attributed RED and GREEN observations. Cite the measured host and read path for the threshold or remove the threshold claim."
+    }
+  ],
+  "client_order": [
+    "claude",
+    "codex"
+  ],
+  "skipped_clients": [
+    {
+      "client": "claude",
+      "stage": "attempt",
+      "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+      "reason_code": "quota"
+    }
+  ],
+  "attempts": [
+    {
+      "client": "claude",
+      "mode": "review",
+      "status": "inconclusive",
+      "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+      "reason_code": "quota",
+      "fallback_eligible": true,
+      "next_action": "fallback",
+      "wrapper_exit_code": 2,
+      "packet_sha256": "4990659dc9ba0648b4b7b935468f0072adce5f0fb251f307a657399854b6add0"
+    },
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "review",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "correctness",
+          "conclusion": "The frozen candidate contains 21 Markdown changes and no runtime changes. It delivers neither first-edit owner hints nor hazard cards. The skill size reductions match the reported sizes given the stated baseline sizes."
+        },
+        {
+          "concern": "safety",
+          "conclusion": "The packet has no target-reader implementation to verify symlink and hard-link refusal or snippet handling. Relocated transport rules also point to the wrong directory for canonical authorization and contract guidance."
+        },
+        {
+          "concern": "failure_paths",
+          "conclusion": "The candidate supplies no executable path to check concurrent deduplication, failed reads, retry behavior, or an Antigravity batch in which a later target is denied."
+        },
+        {
+          "concern": "tests_evidence",
+          "conclusion": "The reported host tests and mutation results lack corresponding staged tests or candidate-bound execution records. The preservation table lists 202 rows, but its rendered proof cells lose destination details and the packet omits the full comparison domain."
+        },
+        {
+          "concern": "compatibility",
+          "conclusion": "The candidate introduces no runtime switches or compatibility layers. The skill rewrite narrows when existing Go test and dependency checks and Python release and support obligations are loaded."
+        },
+        {
+          "concern": "rollout_rollback",
+          "conclusion": "The staged candidate has no installer or package changes and no kill-switch implementation. Helper availability on upgrade and checkpoint enforcement with cards disabled remain unverified."
+        },
+        {
+          "concern": "observability_operations",
+          "conclusion": "The source register describes hazard tags and host delivery without a staged hook or adapter that emits them. The Python rewrite also makes a stable support identifier easy to miss for synchronous high-risk operations."
+        },
+        {
+          "concern": "claim_strength",
+          "conclusion": "No Go or Python reference files are added, and every changed stack reference is within 500 lines. The packet does not substantiate four-host parity, complete single-carrier coverage across unchanged references, or the stated 24,000-byte host truncation threshold."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "The shared pre-edit hook and host adapters are absent from the frozen candidate. Filesystem containment, bounded scanning, snippet retention, and preservation of existing denials cannot be verified."
+        },
+        {
+          "concern": "repository_contract",
+          "conclusion": "The quoted AGENTS.md requires the full local test lane and a report tied to the current candidate. The supplied summaries omit that lane and provide no candidate-bound RED evidence for the runtime behavior recorded as updated."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "skills/skill-extraction-workflow/references/source-register.md",
+          "line": 939,
+          "failure_path": "The register marks the runtime surface updated, but the frozen candidate contains no hook, host adapter, packaging, installer, or test changes. Landing it cannot add owner hints on first-edit denial, deliver bounded cards once per actor, epoch, and tag, or implement the kill-switch and containment guarantees.",
+          "smallest_fix": "Stage the WP-1 hook, host integration, packaging, installer, and regression tests in the same candidate. Bind the release evidence to the resulting candidate."
+        },
+        {
+          "severity": "P1",
+          "file": "skills/go-microservice-dev/references/protobuf-contract-patterns.md",
+          "line": 77,
+          "failure_path": "After relocation into references/, ../platform-service-connectivity resolves inside the Go skill directory. The same error starts at line 28 of Python's schema-and-validation-patterns.md. Following these paths to classify a boundary change or check caller identity and DTO population misses the canonical gates.",
+          "smallest_fix": "Change the relocated sibling paths in both references to ../../platform-service-connectivity and verify them relative to the files that contain them."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/go-microservice-dev/SKILL.md",
+          "line": 87,
+          "failure_path": "The shared-dependency and external-consumer build obligations move to release-ops-patterns.md, whose advertised trigger is release-facing code. An ordinary dependency bump can follow the entrypoint without loading that reference, leaving sibling pins stale or allowing local replace directives to hide a broken published dependency.",
+          "smallest_fix": "Add an explicit load trigger for shared-dependency bumps and multi-module tagging to the existing reference pointer."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/go-microservice-dev/SKILL.md",
+          "line": 65,
+          "failure_path": "The replacement ties TC traceability and the import-graph deprecation checks to Bitable. A repository using tc.Mark and a local TC sidecar can now add duplicate coverage or remove a test without checking whether product code still imports the package.",
+          "smallest_fix": "Trigger traceability for repositories using TC IDs or sidecars, and preserve the import-graph check for test deprecation regardless of the tracking backend."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/python-service-dev/SKILL.md",
+          "line": 89,
+          "failure_path": "The stable support-ID rule moves behind a reference advertised for durable tasks, so a synchronous quota or billing mutation can miss it. Release prerequisites likewise move behind a testing reference whose advertised triggers omit release-facing configuration and startup changes.",
+          "smallest_fix": "Add explicit pointers for high-risk synchronous operations and for release-facing configuration, readiness, entrypoint, and rollback work."
+        },
+        {
+          "severity": "P2",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md",
+          "line": 15,
+          "failure_path": "The proof uses an unescaped pipe before new_gains in a five-column table, so table renderers drop that part of the proof. The claimed single-carrier results also rely on unchanged text outside the packet, including the ORM and driver rules at PY_SAM:10.",
+          "smallest_fix": "Give new_gains its own column or escape the separator and literal source pipes. Include candidate-bound scanner output for the full comparison domain, with the unchanged carriers and reference-size inventory."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/skill-extraction-workflow/references/source-register.md",
+          "line": 939,
+          "failure_path": "The release record cites validation.md and a RED baseline without supplying that artifact, a candidate-bound make test result, or the observations behind the 24,000-byte threshold. The focused pass totals do not establish those claims or satisfy the quoted completion contract.",
+          "smallest_fix": "Attach the exact-candidate validation record with full-lane results and attributed RED and GREEN observations. Cite the measured host and read path for the threshold or remove the threshold claim."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "4990659dc9ba0648b4b7b935468f0072adce5f0fb251f307a657399854b6add0"
+    }
+  ],
+  "fallback_attempt_count": 1,
+  "packet_sha256": "4990659dc9ba0648b4b7b935468f0072adce5f0fb251f307a657399854b6add0",
+  "candidate_sha256": "7e49f5494f4004c14ce42f5a530c71052bc23a4260c71899c089a2512d86b1d6",
+  "review_context_sha256": "c1fa673225c70dcd0f9c3aa9084bd5f5ba78e3953d16866e498dd571a772ddc5",
+  "review_controller_sha256": "301d515945f39236491d373a292264d55046a463cb6df849dc57bcae28c7b10a",
+  "review_profile_sha256": "7702ce3f4b7db85dc4928012e3c1c1353e3ea56a16a4d58b3855c10a3c4a4418",
+  "wording_only_proof_sha256": null,
+  "wording_only_scope": null,
+  "owner_selection_source": "controller-derived+implementer-declared",
+  "owner_selection_evidence": [
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/SKILL.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/db-schema-and-dal-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/developer-tooling-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/mq-consumer-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/protobuf-contract-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/quality-and-testing-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/redis-cache-lock-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/release-ops-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/reliability-patterns.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/state-machine-task-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/SKILL.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/ai-service-wiring-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/background-job-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/project-structure-and-tooling.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/redis-cache-lock-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/schema-and-validation-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/sqlalchemy-and-migrations-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/state-machine-task-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/testing-and-quality-patterns.md"
+    },
+    {
+      "skill": "skill-extraction-workflow",
+      "source": "changed-skill-path",
+      "path": "skills/skill-extraction-workflow/references/source-register.md"
+    }
+  ],
+  "review_plan_source": "implementer-supplied",
+  "repository_contract": {
+    "coverage": "complete",
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "bytes": 8315,
+        "sha256": "4552887dcbf5de518b3ea2bac270bcab5727d092aade822fd527a9a3cc415bdb"
+      }
+    ],
+    "omitted": [],
+    "sources_not_read": [
+      "CLAUDE.local.md and untracked files",
+      "@path imports",
+      ".claude/rules",
+      "host-configured fallback filenames"
+    ]
+  },
+  "skill_delivery": "native-installed",
+  "skill_usage_evidence": {
+    "mode": "native-explicit-invocation",
+    "observed": false,
+    "source": "codex-wrapper"
+  },
+  "observed_skill_usage": [],
+  "selected_skills": [
+    "code-review",
+    "go-microservice-dev",
+    "python-service-dev",
+    "skill-extraction-workflow"
+  ],
+  "selected_skills_sha256": "5564aad2358ee60b9b0e0c5b780c4d1b3455fc776d3606f1721dd2d5c311b0a0",
+  "risk_tags": [
+    "shared-gate"
+  ],
+  "risk_tags_source": "caller-declared",
+  "challenge_budget": 0,
+  "challenge_index": 0,
+  "challenge_focus": null,
+  "prior_challenge_focuses": [],
+  "review_chain_tracked": false,
+  "review_chain_id": null,
+  "review_scope": {
+    "schema_version": 3,
+    "intent_sha256": "5e6d0e7e625c638d4435f55081b924fe999a8f2becf6dd7f45c6c2159b2c3508",
+    "acceptance_sha256": "502bd80b2026f5eb73db052b34fdf2ec83e8b4034d3fdf7069648984a8556d1f",
+    "stage": "release",
+    "review_depth": "release",
+    "risk_tags": [
+      "shared-gate"
+    ],
+    "challenge_budget": 0,
+    "wording_only_proof_sha256": null,
+    "wording_only_scope_sha256": null,
+    "review_lane": "extraction"
+  },
+  "review_scope_sha256": "7e115ae50a707ae1f38c111a44ca145d5bb83eac4788f200321a226f3b79b122",
+  "prior_review_result_sha256": [],
+  "predecessor_challenge_focuses": [],
+  "predecessor_chain_id": null,
+  "predecessor_result_sha256": null,
+  "predecessor_candidate_sha256": null,
+  "challenge_rounds_remaining": 0,
+  "autonomous_review_budget": 1,
+  "autonomous_review_index": 1,
+  "autonomous_reviews_remaining": 0,
+  "autonomous_review_allowed": false,
+  "findings_require_implementer_self_review": true,
+  "human_decision_required": true,
+  "review_state": "post_review_budget",
+  "completion_gated": true,
+  "completion_review_result_sha256": null,
+  "self_review_gate": {
+    "required": true,
+    "required_triggers": [
+      "findings_returned",
+      "post_review_budget_checkpoint"
+    ],
+    "satisfied_triggers": [
+      "before_external_review",
+      "risk_or_scope_escalation"
+    ],
+    "blocks": [
+      "external_review",
+      "completion_claim"
+    ],
+    "allowed_next_actions": [
+      "deep_self_review",
+      "continue_implementation",
+      "continue_independent_work",
+      "resolve_review_findings"
+    ]
+  },
+  "concern_results": [
+    {
+      "concern": "correctness",
+      "conclusion": "The frozen candidate contains 21 Markdown changes and no runtime changes. It delivers neither first-edit owner hints nor hazard cards. The skill size reductions match the reported sizes given the stated baseline sizes."
+    },
+    {
+      "concern": "safety",
+      "conclusion": "The packet has no target-reader implementation to verify symlink and hard-link refusal or snippet handling. Relocated transport rules also point to the wrong directory for canonical authorization and contract guidance."
+    },
+    {
+      "concern": "failure_paths",
+      "conclusion": "The candidate supplies no executable path to check concurrent deduplication, failed reads, retry behavior, or an Antigravity batch in which a later target is denied."
+    },
+    {
+      "concern": "tests_evidence",
+      "conclusion": "The reported host tests and mutation results lack corresponding staged tests or candidate-bound execution records. The preservation table lists 202 rows, but its rendered proof cells lose destination details and the packet omits the full comparison domain."
+    },
+    {
+      "concern": "compatibility",
+      "conclusion": "The candidate introduces no runtime switches or compatibility layers. The skill rewrite narrows when existing Go test and dependency checks and Python release and support obligations are loaded."
+    },
+    {
+      "concern": "rollout_rollback",
+      "conclusion": "The staged candidate has no installer or package changes and no kill-switch implementation. Helper availability on upgrade and checkpoint enforcement with cards disabled remain unverified."
+    },
+    {
+      "concern": "observability_operations",
+      "conclusion": "The source register describes hazard tags and host delivery without a staged hook or adapter that emits them. The Python rewrite also makes a stable support identifier easy to miss for synchronous high-risk operations."
+    },
+    {
+      "concern": "claim_strength",
+      "conclusion": "No Go or Python reference files are added, and every changed stack reference is within 500 lines. The packet does not substantiate four-host parity, complete single-carrier coverage across unchanged references, or the stated 24,000-byte host truncation threshold."
+    },
+    {
+      "concern": "high_risk_boundary",
+      "conclusion": "The shared pre-edit hook and host adapters are absent from the frozen candidate. Filesystem containment, bounded scanning, snippet retention, and preservation of existing denials cannot be verified."
+    },
+    {
+      "concern": "repository_contract",
+      "conclusion": "The quoted AGENTS.md requires the full local test lane and a report tied to the current candidate. The supplied summaries omit that lane and provide no candidate-bound RED evidence for the runtime behavior recorded as updated."
+    }
+  ],
+  "reviewed_concerns": [
+    "correctness",
+    "safety",
+    "failure_paths",
+    "tests_evidence",
+    "compatibility",
+    "rollout_rollback",
+    "observability_operations",
+    "claim_strength",
+    "high_risk_boundary",
+    "repository_contract"
+  ],
+  "reviewed_skills": [
+    "go-microservice-dev",
+    "python-service-dev",
+    "skill-extraction-workflow"
+  ],
+  "egress": {
+    "allowed": true,
+    "approval_flag": false,
+    "secret_scan": [],
+    "selection_source": "environment"
+  },
+  "primary": {
+    "client": "claude",
+    "mode": "review",
+    "status": "inconclusive",
+    "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+    "reason_code": "quota",
+    "fallback_eligible": true,
+    "next_action": "fallback",
+    "wrapper_exit_code": 2,
+    "packet_sha256": "4990659dc9ba0648b4b7b935468f0072adce5f0fb251f307a657399854b6add0"
+  },
+  "fallbacks": [
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "review",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "correctness",
+          "conclusion": "The frozen candidate contains 21 Markdown changes and no runtime changes. It delivers neither first-edit owner hints nor hazard cards. The skill size reductions match the reported sizes given the stated baseline sizes."
+        },
+        {
+          "concern": "safety",
+          "conclusion": "The packet has no target-reader implementation to verify symlink and hard-link refusal or snippet handling. Relocated transport rules also point to the wrong directory for canonical authorization and contract guidance."
+        },
+        {
+          "concern": "failure_paths",
+          "conclusion": "The candidate supplies no executable path to check concurrent deduplication, failed reads, retry behavior, or an Antigravity batch in which a later target is denied."
+        },
+        {
+          "concern": "tests_evidence",
+          "conclusion": "The reported host tests and mutation results lack corresponding staged tests or candidate-bound execution records. The preservation table lists 202 rows, but its rendered proof cells lose destination details and the packet omits the full comparison domain."
+        },
+        {
+          "concern": "compatibility",
+          "conclusion": "The candidate introduces no runtime switches or compatibility layers. The skill rewrite narrows when existing Go test and dependency checks and Python release and support obligations are loaded."
+        },
+        {
+          "concern": "rollout_rollback",
+          "conclusion": "The staged candidate has no installer or package changes and no kill-switch implementation. Helper availability on upgrade and checkpoint enforcement with cards disabled remain unverified."
+        },
+        {
+          "concern": "observability_operations",
+          "conclusion": "The source register describes hazard tags and host delivery without a staged hook or adapter that emits them. The Python rewrite also makes a stable support identifier easy to miss for synchronous high-risk operations."
+        },
+        {
+          "concern": "claim_strength",
+          "conclusion": "No Go or Python reference files are added, and every changed stack reference is within 500 lines. The packet does not substantiate four-host parity, complete single-carrier coverage across unchanged references, or the stated 24,000-byte host truncation threshold."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "The shared pre-edit hook and host adapters are absent from the frozen candidate. Filesystem containment, bounded scanning, snippet retention, and preservation of existing denials cannot be verified."
+        },
+        {
+          "concern": "repository_contract",
+          "conclusion": "The quoted AGENTS.md requires the full local test lane and a report tied to the current candidate. The supplied summaries omit that lane and provide no candidate-bound RED evidence for the runtime behavior recorded as updated."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "skills/skill-extraction-workflow/references/source-register.md",
+          "line": 939,
+          "failure_path": "The register marks the runtime surface updated, but the frozen candidate contains no hook, host adapter, packaging, installer, or test changes. Landing it cannot add owner hints on first-edit denial, deliver bounded cards once per actor, epoch, and tag, or implement the kill-switch and containment guarantees.",
+          "smallest_fix": "Stage the WP-1 hook, host integration, packaging, installer, and regression tests in the same candidate. Bind the release evidence to the resulting candidate."
+        },
+        {
+          "severity": "P1",
+          "file": "skills/go-microservice-dev/references/protobuf-contract-patterns.md",
+          "line": 77,
+          "failure_path": "After relocation into references/, ../platform-service-connectivity resolves inside the Go skill directory. The same error starts at line 28 of Python's schema-and-validation-patterns.md. Following these paths to classify a boundary change or check caller identity and DTO population misses the canonical gates.",
+          "smallest_fix": "Change the relocated sibling paths in both references to ../../platform-service-connectivity and verify them relative to the files that contain them."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/go-microservice-dev/SKILL.md",
+          "line": 87,
+          "failure_path": "The shared-dependency and external-consumer build obligations move to release-ops-patterns.md, whose advertised trigger is release-facing code. An ordinary dependency bump can follow the entrypoint without loading that reference, leaving sibling pins stale or allowing local replace directives to hide a broken published dependency.",
+          "smallest_fix": "Add an explicit load trigger for shared-dependency bumps and multi-module tagging to the existing reference pointer."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/go-microservice-dev/SKILL.md",
+          "line": 65,
+          "failure_path": "The replacement ties TC traceability and the import-graph deprecation checks to Bitable. A repository using tc.Mark and a local TC sidecar can now add duplicate coverage or remove a test without checking whether product code still imports the package.",
+          "smallest_fix": "Trigger traceability for repositories using TC IDs or sidecars, and preserve the import-graph check for test deprecation regardless of the tracking backend."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/python-service-dev/SKILL.md",
+          "line": 89,
+          "failure_path": "The stable support-ID rule moves behind a reference advertised for durable tasks, so a synchronous quota or billing mutation can miss it. Release prerequisites likewise move behind a testing reference whose advertised triggers omit release-facing configuration and startup changes.",
+          "smallest_fix": "Add explicit pointers for high-risk synchronous operations and for release-facing configuration, readiness, entrypoint, and rollback work."
+        },
+        {
+          "severity": "P2",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md",
+          "line": 15,
+          "failure_path": "The proof uses an unescaped pipe before new_gains in a five-column table, so table renderers drop that part of the proof. The claimed single-carrier results also rely on unchanged text outside the packet, including the ORM and driver rules at PY_SAM:10.",
+          "smallest_fix": "Give new_gains its own column or escape the separator and literal source pipes. Include candidate-bound scanner output for the full comparison domain, with the unchanged carriers and reference-size inventory."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/skill-extraction-workflow/references/source-register.md",
+          "line": 939,
+          "failure_path": "The release record cites validation.md and a RED baseline without supplying that artifact, a candidate-bound make test result, or the observations behind the 24,000-byte threshold. The focused pass totals do not establish those claims or satisfy the quoted completion contract.",
+          "smallest_fix": "Attach the exact-candidate validation record with full-lane results and attributed RED and GREEN observations. Cite the measured host and read path for the threshold or remove the threshold claim."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "4990659dc9ba0648b4b7b935468f0072adce5f0fb251f307a657399854b6add0"
+    }
+  ],
+  "native_skill_binding": "established",
+  "next_action": "triage_findings_and_continue_independent_work"
+}

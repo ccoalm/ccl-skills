@@ -1,0 +1,508 @@
+{
+  "schema_version": 3,
+  "mode": "review",
+  "stage": "release",
+  "stage_source": "caller-declared",
+  "review_depth": "release",
+  "status": "findings",
+  "selected_client": "codex",
+  "selected_reviewer": "codex",
+  "selected_attempt_index": 1,
+  "findings": [
+    {
+      "severity": "P1",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 940,
+      "failure_path": "The register marks runtime behavior updated, but this partition contains only skill and evidence changes. The profile locates the hook, adapter, packaging, tests, and validation changes in delta-p1. Without that packet, the release review cannot verify checkpoint enforcement, UTF-8 bounds, workspace containment, transcript privacy, or multi-target claim atomicity. The source-installer path is also outside both stated partition inventories.",
+      "smallest_fix": "Supply the same-commit delta-p1 packet with its validation artifact, plus the source-installer diff and focused result or evidence that the reviewed base already contains the installer change."
+    },
+    {
+      "severity": "P1",
+      "file": "specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md",
+      "line": 6,
+      "failure_path": "The ledger enumerates 113 Go and 89 Python rows, but truncated source previews and destination locators alone cannot establish that each rule has exactly one surviving carrier. Most destination bodies are outside the packet. The rendered table also drops the destination proof for GO_SKILL#051, #079, and #105 because those rows still put it after an extra column delimiter.",
+      "smallest_fix": "Attach the candidate-bound comparison output with verifiable source and destination spans or digests, state the exact path normalization used, and keep both halves of the proof in one cell on the three remaining rows."
+    },
+    {
+      "severity": "P1",
+      "file": "skills/python-service-dev/SKILL.md",
+      "line": 98,
+      "failure_path": "The schema reference is routed from schema validation and generated-client work. A server-side gRPC adapter that changes how it populates an existing generated DTO can leave both untouched and skip the reference, even though its carrier-neutral population check explicitly applies to that edit.",
+      "smallest_fix": "Add protobuf/gRPC handler and adapter work, including manual population of generated DTOs, to the schema reference load trigger."
+    },
+    {
+      "severity": "P1",
+      "file": "specs/wp1-hazard-cards-and-slim/plan.md",
+      "line": 24,
+      "failure_path": "The release criteria require the full repository suite, heavy regressions, and review-evidence and shared Git gates. The supplied results list focused suites and static checks, with no candidate-bound outcomes for those required lanes. The plan's acceptance list cannot establish that the root contract was satisfied.",
+      "smallest_fix": "Supply the required lane results bound to the candidate, with actual commands, outcomes, skips, and any remaining release gaps."
+    },
+    {
+      "severity": "P2",
+      "file": "skills/python-service-dev/SKILL.md",
+      "line": 88,
+      "failure_path": "The preservation ledger describes the relocated rule as applying to high-risk user-visible operations. The new load trigger covers mutations only and assumes the need for a stable identifier has already been recognized. A sensitive synchronous export can therefore skip the reference even when support needs to correlate the operation with an incident.",
+      "smallest_fix": "Trigger the reference for high-risk user-visible operations and let the reference determine which identifiers are required."
+    },
+    {
+      "severity": "P2",
+      "file": "skills/go-microservice-dev/SKILL.md",
+      "line": 65,
+      "failure_path": "The shared condition makes TC traceability apply when an untracked repository removes a test, while a production symbol or method removal with tests and packages left in place misses the deprecation trigger promised by the plan.",
+      "smallest_fix": "State separate conditions for TC traceability and deprecation checks. Include symbol and method removal in the latter if it is part of the intended contract."
+    },
+    {
+      "severity": "P2",
+      "file": "specs/wp1-hazard-cards-and-slim/plan.md",
+      "line": 57,
+      "failure_path": "The plan says the added latency is under 2 ms per edit. Byte caps bound the amount of data, while directory traversal, disk reads, and multi-target dispatch still affect elapsed time. The packet provides no latency measurement or workload scope.",
+      "smallest_fix": "Label 2 ms as a target, or cite a candidate-bound benchmark with the measured workload, host path, and percentile."
+    }
+  ],
+  "client_order": [
+    "claude",
+    "codex"
+  ],
+  "skipped_clients": [
+    {
+      "client": "claude",
+      "stage": "attempt",
+      "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+      "reason_code": "quota"
+    }
+  ],
+  "attempts": [
+    {
+      "client": "claude",
+      "mode": "review",
+      "status": "inconclusive",
+      "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+      "reason_code": "quota",
+      "fallback_eligible": true,
+      "next_action": "fallback",
+      "wrapper_exit_code": 2,
+      "packet_sha256": "ff4dfb86d52b7881f716cff5de451329fde144b20eceaa5864f8370041ef4141"
+    },
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "review",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "correctness",
+          "conclusion": "Both relocated platform-service-connectivity paths now resolve to the intended sibling directory, and Go explicitly routes shared dependency bumps to release guidance. Python still has reachable tasks that can skip the relocated protobuf and support-identifier rules."
+        },
+        {
+          "concern": "safety",
+          "conclusion": "The plan specifies workspace containment and transcript privacy. The hook and bridge implementations needed to verify those guarantees are in the unsupplied sibling partition."
+        },
+        {
+          "concern": "failure_paths",
+          "conclusion": "The defer and commit design addresses multi-target denial in principle. The packet leaves checkpoint preservation after helper failures, claim behavior under concurrency, and retry behavior after partial failure unverified."
+        },
+        {
+          "concern": "tests_evidence",
+          "conclusion": "The reported suite totals and 12 mutation kills identify claimed runs. The packet omits the assertions, baseline failures, and mutation-to-assertion results needed to verify that the tests detect the named regressions."
+        },
+        {
+          "concern": "compatibility",
+          "conclusion": "The entrypoint changes add 117 bytes to Go and 486 bytes to Python, matching the reported totals. The Go test trigger conflates traceability with deprecation and omits some removals claimed by the plan. The visible requirements justify the kill switch and deferred claims."
+        },
+        {
+          "concern": "rollout_rollback",
+          "conclusion": "The plan describes a pre-import kill switch and helper-absent fallback. The packet leaves their behavior in installed runtimes and the OpenCode source-installer path unverified."
+        },
+        {
+          "concern": "observability_operations",
+          "conclusion": "The documented output channels distinguish denial reasons from post-checkpoint advisories. The packet leaves deterministic emission, OpenCode call correlation, and Antigravity note delivery unverified."
+        },
+        {
+          "concern": "claim_strength",
+          "conclusion": "The stated byte deltas and ledger row counts reconcile. The single-carrier claims lack complete comparison evidence, and the per-edit latency claim has no measurement in the packet."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "The stated 32 KiB input and disk bounds, 1,200-byte card bound, and pinned-descriptor access rules are specific enough to review. The relevant implementation and negative assertions are outside the supplied partition."
+        },
+        {
+          "concern": "repository_contract",
+          "conclusion": "The quoted root contract remains unchanged. The focused results leave the required full repository lane, heavy regressions, and candidate-bound review evidence unverified."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "skills/skill-extraction-workflow/references/source-register.md",
+          "line": 940,
+          "failure_path": "The register marks runtime behavior updated, but this partition contains only skill and evidence changes. The profile locates the hook, adapter, packaging, tests, and validation changes in delta-p1. Without that packet, the release review cannot verify checkpoint enforcement, UTF-8 bounds, workspace containment, transcript privacy, or multi-target claim atomicity. The source-installer path is also outside both stated partition inventories.",
+          "smallest_fix": "Supply the same-commit delta-p1 packet with its validation artifact, plus the source-installer diff and focused result or evidence that the reviewed base already contains the installer change."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md",
+          "line": 6,
+          "failure_path": "The ledger enumerates 113 Go and 89 Python rows, but truncated source previews and destination locators alone cannot establish that each rule has exactly one surviving carrier. Most destination bodies are outside the packet. The rendered table also drops the destination proof for GO_SKILL#051, #079, and #105 because those rows still put it after an extra column delimiter.",
+          "smallest_fix": "Attach the candidate-bound comparison output with verifiable source and destination spans or digests, state the exact path normalization used, and keep both halves of the proof in one cell on the three remaining rows."
+        },
+        {
+          "severity": "P1",
+          "file": "skills/python-service-dev/SKILL.md",
+          "line": 98,
+          "failure_path": "The schema reference is routed from schema validation and generated-client work. A server-side gRPC adapter that changes how it populates an existing generated DTO can leave both untouched and skip the reference, even though its carrier-neutral population check explicitly applies to that edit.",
+          "smallest_fix": "Add protobuf/gRPC handler and adapter work, including manual population of generated DTOs, to the schema reference load trigger."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/plan.md",
+          "line": 24,
+          "failure_path": "The release criteria require the full repository suite, heavy regressions, and review-evidence and shared Git gates. The supplied results list focused suites and static checks, with no candidate-bound outcomes for those required lanes. The plan's acceptance list cannot establish that the root contract was satisfied.",
+          "smallest_fix": "Supply the required lane results bound to the candidate, with actual commands, outcomes, skips, and any remaining release gaps."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/python-service-dev/SKILL.md",
+          "line": 88,
+          "failure_path": "The preservation ledger describes the relocated rule as applying to high-risk user-visible operations. The new load trigger covers mutations only and assumes the need for a stable identifier has already been recognized. A sensitive synchronous export can therefore skip the reference even when support needs to correlate the operation with an incident.",
+          "smallest_fix": "Trigger the reference for high-risk user-visible operations and let the reference determine which identifiers are required."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/go-microservice-dev/SKILL.md",
+          "line": 65,
+          "failure_path": "The shared condition makes TC traceability apply when an untracked repository removes a test, while a production symbol or method removal with tests and packages left in place misses the deprecation trigger promised by the plan.",
+          "smallest_fix": "State separate conditions for TC traceability and deprecation checks. Include symbol and method removal in the latter if it is part of the intended contract."
+        },
+        {
+          "severity": "P2",
+          "file": "specs/wp1-hazard-cards-and-slim/plan.md",
+          "line": 57,
+          "failure_path": "The plan says the added latency is under 2 ms per edit. Byte caps bound the amount of data, while directory traversal, disk reads, and multi-target dispatch still affect elapsed time. The packet provides no latency measurement or workload scope.",
+          "smallest_fix": "Label 2 ms as a target, or cite a candidate-bound benchmark with the measured workload, host path, and percentile."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "ff4dfb86d52b7881f716cff5de451329fde144b20eceaa5864f8370041ef4141"
+    }
+  ],
+  "fallback_attempt_count": 1,
+  "packet_sha256": "ff4dfb86d52b7881f716cff5de451329fde144b20eceaa5864f8370041ef4141",
+  "candidate_sha256": "8afe7d29150a1ddc1c94476f527659d522bf779f274bf696c0690953c8ab9a85",
+  "review_context_sha256": "4843a06f48dc88288aa47a267b61f440996ff4ffa2c76c756a385da8e9be3827",
+  "review_controller_sha256": "301d515945f39236491d373a292264d55046a463cb6df849dc57bcae28c7b10a",
+  "review_profile_sha256": "65a47439368d6b6cc085961ac4fac71aa770bb34eb47b08262daad6d9cf4b703",
+  "wording_only_proof_sha256": null,
+  "wording_only_scope": null,
+  "owner_selection_source": "controller-derived+implementer-declared",
+  "owner_selection_evidence": [
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/SKILL.md"
+    },
+    {
+      "skill": "go-microservice-dev",
+      "source": "changed-skill-path",
+      "path": "skills/go-microservice-dev/references/protobuf-contract-patterns.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/SKILL.md"
+    },
+    {
+      "skill": "python-service-dev",
+      "source": "changed-skill-path",
+      "path": "skills/python-service-dev/references/schema-and-validation-patterns.md"
+    },
+    {
+      "skill": "skill-extraction-workflow",
+      "source": "changed-skill-path",
+      "path": "skills/skill-extraction-workflow/references/source-register.md"
+    }
+  ],
+  "review_plan_source": "implementer-supplied",
+  "repository_contract": {
+    "coverage": "complete",
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "bytes": 8315,
+        "sha256": "4552887dcbf5de518b3ea2bac270bcab5727d092aade822fd527a9a3cc415bdb"
+      }
+    ],
+    "omitted": [],
+    "sources_not_read": [
+      "CLAUDE.local.md and untracked files",
+      "@path imports",
+      ".claude/rules",
+      "host-configured fallback filenames"
+    ]
+  },
+  "skill_delivery": "native-installed",
+  "skill_usage_evidence": {
+    "mode": "native-explicit-invocation",
+    "observed": false,
+    "source": "codex-wrapper"
+  },
+  "observed_skill_usage": [],
+  "selected_skills": [
+    "code-review",
+    "go-microservice-dev",
+    "python-service-dev",
+    "skill-extraction-workflow",
+    "testing-strategy"
+  ],
+  "selected_skills_sha256": "b22225133b8d950c2dece6432aca342e2e6c844df427bcf9f394c145928fdf5e",
+  "risk_tags": [
+    "shared-gate"
+  ],
+  "risk_tags_source": "caller-declared",
+  "challenge_budget": 0,
+  "challenge_index": 0,
+  "challenge_focus": null,
+  "prior_challenge_focuses": [],
+  "review_chain_tracked": false,
+  "review_chain_id": null,
+  "review_scope": {
+    "schema_version": 3,
+    "intent_sha256": "2d346084de94d34d9dcd935a84d229e56028756cc97294374cc5dc91200bedb0",
+    "acceptance_sha256": "c2e3c60898b9555afb208076ffb4403675960b8819ac5f6303908dfaef9fc987",
+    "stage": "release",
+    "review_depth": "release",
+    "risk_tags": [
+      "shared-gate"
+    ],
+    "challenge_budget": 0,
+    "wording_only_proof_sha256": null,
+    "wording_only_scope_sha256": null,
+    "review_lane": "extraction"
+  },
+  "review_scope_sha256": "05028964e6533c08bcc950265977c50e4a72712d465539fcc63691e78d5f17b4",
+  "prior_review_result_sha256": [],
+  "predecessor_challenge_focuses": [],
+  "predecessor_chain_id": null,
+  "predecessor_result_sha256": null,
+  "predecessor_candidate_sha256": null,
+  "challenge_rounds_remaining": 0,
+  "autonomous_review_budget": 1,
+  "autonomous_review_index": 1,
+  "autonomous_reviews_remaining": 0,
+  "autonomous_review_allowed": false,
+  "findings_require_implementer_self_review": true,
+  "human_decision_required": true,
+  "review_state": "post_review_budget",
+  "completion_gated": true,
+  "completion_review_result_sha256": null,
+  "self_review_gate": {
+    "required": true,
+    "required_triggers": [
+      "findings_returned",
+      "post_review_budget_checkpoint"
+    ],
+    "satisfied_triggers": [
+      "before_external_review",
+      "risk_or_scope_escalation"
+    ],
+    "blocks": [
+      "external_review",
+      "completion_claim"
+    ],
+    "allowed_next_actions": [
+      "deep_self_review",
+      "continue_implementation",
+      "continue_independent_work",
+      "resolve_review_findings"
+    ]
+  },
+  "concern_results": [
+    {
+      "concern": "correctness",
+      "conclusion": "Both relocated platform-service-connectivity paths now resolve to the intended sibling directory, and Go explicitly routes shared dependency bumps to release guidance. Python still has reachable tasks that can skip the relocated protobuf and support-identifier rules."
+    },
+    {
+      "concern": "safety",
+      "conclusion": "The plan specifies workspace containment and transcript privacy. The hook and bridge implementations needed to verify those guarantees are in the unsupplied sibling partition."
+    },
+    {
+      "concern": "failure_paths",
+      "conclusion": "The defer and commit design addresses multi-target denial in principle. The packet leaves checkpoint preservation after helper failures, claim behavior under concurrency, and retry behavior after partial failure unverified."
+    },
+    {
+      "concern": "tests_evidence",
+      "conclusion": "The reported suite totals and 12 mutation kills identify claimed runs. The packet omits the assertions, baseline failures, and mutation-to-assertion results needed to verify that the tests detect the named regressions."
+    },
+    {
+      "concern": "compatibility",
+      "conclusion": "The entrypoint changes add 117 bytes to Go and 486 bytes to Python, matching the reported totals. The Go test trigger conflates traceability with deprecation and omits some removals claimed by the plan. The visible requirements justify the kill switch and deferred claims."
+    },
+    {
+      "concern": "rollout_rollback",
+      "conclusion": "The plan describes a pre-import kill switch and helper-absent fallback. The packet leaves their behavior in installed runtimes and the OpenCode source-installer path unverified."
+    },
+    {
+      "concern": "observability_operations",
+      "conclusion": "The documented output channels distinguish denial reasons from post-checkpoint advisories. The packet leaves deterministic emission, OpenCode call correlation, and Antigravity note delivery unverified."
+    },
+    {
+      "concern": "claim_strength",
+      "conclusion": "The stated byte deltas and ledger row counts reconcile. The single-carrier claims lack complete comparison evidence, and the per-edit latency claim has no measurement in the packet."
+    },
+    {
+      "concern": "high_risk_boundary",
+      "conclusion": "The stated 32 KiB input and disk bounds, 1,200-byte card bound, and pinned-descriptor access rules are specific enough to review. The relevant implementation and negative assertions are outside the supplied partition."
+    },
+    {
+      "concern": "repository_contract",
+      "conclusion": "The quoted root contract remains unchanged. The focused results leave the required full repository lane, heavy regressions, and candidate-bound review evidence unverified."
+    }
+  ],
+  "reviewed_concerns": [
+    "correctness",
+    "safety",
+    "failure_paths",
+    "tests_evidence",
+    "compatibility",
+    "rollout_rollback",
+    "observability_operations",
+    "claim_strength",
+    "high_risk_boundary",
+    "repository_contract"
+  ],
+  "reviewed_skills": [
+    "go-microservice-dev",
+    "python-service-dev",
+    "skill-extraction-workflow",
+    "testing-strategy"
+  ],
+  "egress": {
+    "allowed": true,
+    "approval_flag": false,
+    "secret_scan": [],
+    "selection_source": "environment"
+  },
+  "primary": {
+    "client": "claude",
+    "mode": "review",
+    "status": "inconclusive",
+    "reason": "Claude quota/rate limit: You've hit your weekly limit · resets Dec 2, 12am (America/New_York)",
+    "reason_code": "quota",
+    "fallback_eligible": true,
+    "next_action": "fallback",
+    "wrapper_exit_code": 2,
+    "packet_sha256": "ff4dfb86d52b7881f716cff5de451329fde144b20eceaa5864f8370041ef4141"
+  },
+  "fallbacks": [
+    {
+      "client": "codex",
+      "reviewer": "codex",
+      "mode": "review",
+      "status": "findings",
+      "reviewer_family": "openai",
+      "provider": "openai",
+      "model": null,
+      "concern_results": [
+        {
+          "concern": "correctness",
+          "conclusion": "Both relocated platform-service-connectivity paths now resolve to the intended sibling directory, and Go explicitly routes shared dependency bumps to release guidance. Python still has reachable tasks that can skip the relocated protobuf and support-identifier rules."
+        },
+        {
+          "concern": "safety",
+          "conclusion": "The plan specifies workspace containment and transcript privacy. The hook and bridge implementations needed to verify those guarantees are in the unsupplied sibling partition."
+        },
+        {
+          "concern": "failure_paths",
+          "conclusion": "The defer and commit design addresses multi-target denial in principle. The packet leaves checkpoint preservation after helper failures, claim behavior under concurrency, and retry behavior after partial failure unverified."
+        },
+        {
+          "concern": "tests_evidence",
+          "conclusion": "The reported suite totals and 12 mutation kills identify claimed runs. The packet omits the assertions, baseline failures, and mutation-to-assertion results needed to verify that the tests detect the named regressions."
+        },
+        {
+          "concern": "compatibility",
+          "conclusion": "The entrypoint changes add 117 bytes to Go and 486 bytes to Python, matching the reported totals. The Go test trigger conflates traceability with deprecation and omits some removals claimed by the plan. The visible requirements justify the kill switch and deferred claims."
+        },
+        {
+          "concern": "rollout_rollback",
+          "conclusion": "The plan describes a pre-import kill switch and helper-absent fallback. The packet leaves their behavior in installed runtimes and the OpenCode source-installer path unverified."
+        },
+        {
+          "concern": "observability_operations",
+          "conclusion": "The documented output channels distinguish denial reasons from post-checkpoint advisories. The packet leaves deterministic emission, OpenCode call correlation, and Antigravity note delivery unverified."
+        },
+        {
+          "concern": "claim_strength",
+          "conclusion": "The stated byte deltas and ledger row counts reconcile. The single-carrier claims lack complete comparison evidence, and the per-edit latency claim has no measurement in the packet."
+        },
+        {
+          "concern": "high_risk_boundary",
+          "conclusion": "The stated 32 KiB input and disk bounds, 1,200-byte card bound, and pinned-descriptor access rules are specific enough to review. The relevant implementation and negative assertions are outside the supplied partition."
+        },
+        {
+          "concern": "repository_contract",
+          "conclusion": "The quoted root contract remains unchanged. The focused results leave the required full repository lane, heavy regressions, and candidate-bound review evidence unverified."
+        }
+      ],
+      "findings": [
+        {
+          "severity": "P1",
+          "file": "skills/skill-extraction-workflow/references/source-register.md",
+          "line": 940,
+          "failure_path": "The register marks runtime behavior updated, but this partition contains only skill and evidence changes. The profile locates the hook, adapter, packaging, tests, and validation changes in delta-p1. Without that packet, the release review cannot verify checkpoint enforcement, UTF-8 bounds, workspace containment, transcript privacy, or multi-target claim atomicity. The source-installer path is also outside both stated partition inventories.",
+          "smallest_fix": "Supply the same-commit delta-p1 packet with its validation artifact, plus the source-installer diff and focused result or evidence that the reviewed base already contains the installer change."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/evidence/obligation-preservation.md",
+          "line": 6,
+          "failure_path": "The ledger enumerates 113 Go and 89 Python rows, but truncated source previews and destination locators alone cannot establish that each rule has exactly one surviving carrier. Most destination bodies are outside the packet. The rendered table also drops the destination proof for GO_SKILL#051, #079, and #105 because those rows still put it after an extra column delimiter.",
+          "smallest_fix": "Attach the candidate-bound comparison output with verifiable source and destination spans or digests, state the exact path normalization used, and keep both halves of the proof in one cell on the three remaining rows."
+        },
+        {
+          "severity": "P1",
+          "file": "skills/python-service-dev/SKILL.md",
+          "line": 98,
+          "failure_path": "The schema reference is routed from schema validation and generated-client work. A server-side gRPC adapter that changes how it populates an existing generated DTO can leave both untouched and skip the reference, even though its carrier-neutral population check explicitly applies to that edit.",
+          "smallest_fix": "Add protobuf/gRPC handler and adapter work, including manual population of generated DTOs, to the schema reference load trigger."
+        },
+        {
+          "severity": "P1",
+          "file": "specs/wp1-hazard-cards-and-slim/plan.md",
+          "line": 24,
+          "failure_path": "The release criteria require the full repository suite, heavy regressions, and review-evidence and shared Git gates. The supplied results list focused suites and static checks, with no candidate-bound outcomes for those required lanes. The plan's acceptance list cannot establish that the root contract was satisfied.",
+          "smallest_fix": "Supply the required lane results bound to the candidate, with actual commands, outcomes, skips, and any remaining release gaps."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/python-service-dev/SKILL.md",
+          "line": 88,
+          "failure_path": "The preservation ledger describes the relocated rule as applying to high-risk user-visible operations. The new load trigger covers mutations only and assumes the need for a stable identifier has already been recognized. A sensitive synchronous export can therefore skip the reference even when support needs to correlate the operation with an incident.",
+          "smallest_fix": "Trigger the reference for high-risk user-visible operations and let the reference determine which identifiers are required."
+        },
+        {
+          "severity": "P2",
+          "file": "skills/go-microservice-dev/SKILL.md",
+          "line": 65,
+          "failure_path": "The shared condition makes TC traceability apply when an untracked repository removes a test, while a production symbol or method removal with tests and packages left in place misses the deprecation trigger promised by the plan.",
+          "smallest_fix": "State separate conditions for TC traceability and deprecation checks. Include symbol and method removal in the latter if it is part of the intended contract."
+        },
+        {
+          "severity": "P2",
+          "file": "specs/wp1-hazard-cards-and-slim/plan.md",
+          "line": 57,
+          "failure_path": "The plan says the added latency is under 2 ms per edit. Byte caps bound the amount of data, while directory traversal, disk reads, and multi-target dispatch still affect elapsed time. The packet provides no latency measurement or workload scope.",
+          "smallest_fix": "Label 2 ms as a target, or cite a candidate-bound benchmark with the measured workload, host path, and percentile."
+        }
+      ],
+      "native_skill_binding": "established",
+      "wrapper_exit_code": 0,
+      "packet_sha256": "ff4dfb86d52b7881f716cff5de451329fde144b20eceaa5864f8370041ef4141"
+    }
+  ],
+  "native_skill_binding": "established",
+  "next_action": "triage_findings_and_continue_independent_work"
+}
