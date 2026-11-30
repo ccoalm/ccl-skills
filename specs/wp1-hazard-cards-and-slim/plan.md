@@ -127,3 +127,37 @@
 | `specs/product-rd-usage-audit/proposal.md` empirical P0/P1 distribution (`2,062` review findings across failure path, concurrency, money/auth/tx, contract, retry/idempotency, lifecycle) | Internal repository evidence | Four deterministic stack-aware pre-edit hazard micro-card classes (`concurrency`, `tx_money_auth`, `retry_idempotency`, `contract_schema`) capped at `<= 1,200B`. |
 | `skills/code-review/scripts/review_gate.py` `FILE_TYPE_OWNERS` | Internal repository contract | Canonical extension-to-owner candidate hint on first source edit. |
 | Public agent-harness context-engineering literature (tool-boundary context injection, bounded entrypoint attention budgets) | Public engineering practice | Bounded edit-boundary micro-card injection (`PreToolUse`) + `< 15,000B` single-read entrypoint consolidation with mechanical `governing-chain-diff.py` zero-loss verification. |
+
+## Revision 2: Claim-at-Emit Delivery (supersedes the delivery design above)
+
+This section supersedes every statement above about disk reads, `--defer-allow-hazards`, `--scan-hazards-batch`, `--claim-hazards-tags`, wire epochs, `ITIMER_REAL`, `State(..., create=False)`, host-side delivered-tag maps and the scrubbed deferral variables. The skill slimming (Root Cause 2, acceptance criterion 4, `T4`) is unchanged.
+
+### Charter
+
+| Field | Answer |
+| --- | --- |
+| Purpose | Keep the edit-time owner hint and hazard cards, and remove the delivery machinery whose same-class review findings never converged. |
+| Scope | `hooks/hazard_cards.py`, `hooks/skill-loading.py`, `hooks/owner-dispatch-guard.sh`, `hooks/agy-bridge.py`, `packages/opencode-plugin/ccl-skills.ts`, their tests, `hooks/AGENTS.md`, this spec's evidence. Out of scope: the Go/Python `SKILL.md` slimming, the card text and regexes, `FILE_TYPE_OWNERS`. |
+| Depth | Generator/tooling change (hook runtime behavior). |
+| Result classification | Failure/correction: seven review rounds (`delta-2` to `delta-7`, `delta-p1`, `p1-*`) kept finding new instances of two classes, delivery/claim atomicity and target-file read TOCTOU. |
+| Matching analysis | Widened RCA. (1) Over-specified guarantee: the design promised that a card is claimed only after the host accepted it, which needs two subprocess phases, an epoch handshake and host-side dedupe; every fix re-instantiated the same predicate on a new path. (2) Misjudged threat model: cards are fixed text, so reading the target file cannot leak content; the pinned-root/`O_NOFOLLOW`/hardlink walk protected nothing an attacker could use. (3) Missing feedback: in-process scan latency (`p95=0.76 ms`) was measured, but the two extra `python3` spawns per OpenCode edit (about 70 ms each on this host) were not. Counterfactual: with claim-at-emit and no disk read, none of the recurring findings has a code path to land on. |
+| Failure mode or success boundary | At-most-once delivery: a card claimed for a call the host then drops is not shown again in that epoch. Accepted because cards are advisory, the first-edit `deny` still carries them, and the drop needs a mixed multi-target edit where a later target is denied. |
+| Lifecycle impact | Implementation (edit-time hint), testing (hook suites), iteration (host latency). No design/UX, release or onboarding change. |
+| Evidence plan | Prior review receipts in `evidence/reviews/` (hypothesis-grade, re-checked against the current code), `origin/main` host adapters (OpenCode already passes full edit args to `owner-dispatch-guard.sh`; Antigravity already queues `additionalContext` as notes), measured helper spawn latency. |
+| Completion standard | Focused hook suites and npm tests green with RED-first cases for the new contract, `make test` lanes, dual-track `extraction_review_gate.sh` review + challenge on the new candidate. |
+
+### Decision record (`keep / delete / narrow / replace`)
+
+| Capability | Decision | Reason |
+| --- | --- | --- |
+| Owner hint on first-edit `deny`, hazard cards on `deny` and post-checkpoint `allow`, `CCL_DISABLE_HAZARD_CARDS` | keep | The need the usage audit names: hazard checks at the moment code is written, independent of the agent choosing the stack skill. |
+| Post-delivery claim (`--scan-hazards-batch`, `--claim-hazards-tags`, wire epoch, `--defer-allow-hazards`, `ITIMER_REAL`, host-side delivered-tag maps) | replace | Claim inside `handle()` when the card is emitted (`os.mkdir` per actor, epoch and tag), at most once. Removes two `python3` spawns per OpenCode edit. |
+| Target-file read (pinned workspace root, lexical/canonical `lstat` walk, hardlink and FIFO checks) | delete | Scan the edit text the host already put in the payload. Precision improves: editing an unrelated line of a file that mentions `balance` no longer raises a card. Path-based `contract_schema` stays. |
+| Scrubbing `CCL_DEFER_HAZARD_COMMIT` / `CCL_HAZARD_CLAIM_MODE` | delete | No reader remains. |
+| `_resolve_temp_root` re-implementation of `tempfile.gettempdir` | delete | Only needed by the read-only `create=False` scan path. |
+
+### Host delivery
+
+- Claude Code and Codex: unchanged JSON contract (`permissionDecisionReason` on `deny`, `hookSpecificOutput.additionalContext` on `allow`).
+- OpenCode: `owner-dispatch-guard.sh` already receives the full edit args per target; the plugin keeps only the `[ccl-hazard-card:` blocks of each target's `additionalContext` and appends them to `output.output` in `tool.execute.after`. Other `additionalContext` stays unsurfaced, as on `origin/main`.
+- Antigravity: the bridge adds a byte-bounded in-memory `edit_snippet` to the hook payload (never to the shadow transcript or cache); the existing per-target note queue delivers the cards.

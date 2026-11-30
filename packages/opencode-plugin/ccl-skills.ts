@@ -101,14 +101,7 @@ function runtimeRoot() {
   return null
 }
 
-function runHook(
-  root: string | null,
-  script: keyof typeof OPENCODE_HOOK_BINDINGS,
-  payload: object,
-  cwd: string,
-  timeout: number,
-  extraArgs?: string[],
-): HookRun {
+function runHook(root: string | null, script: keyof typeof OPENCODE_HOOK_BINDINGS, payload: object, cwd: string, timeout: number): HookRun {
   if (!root) return { status: "missing", message: "OpenCode hook runtime is not installed" }
   const path = join(root, "hooks", script)
   try {
@@ -117,13 +110,8 @@ function runHook(
     }
     // A Claude Code entrypoint inherited from a parent process does not describe this OpenCode
     // session, so no hook here may act on it.
-    const {
-      CLAUDE_CODE_ENTRYPOINT: _inheritedEntrypoint,
-      CCL_DEFER_HAZARD_COMMIT: _inheritedDefer,
-      CCL_HAZARD_CLAIM_MODE: _inheritedClaimMode,
-      ...inherited
-    } = process.env
-    const result = spawnSync("bash", [path, ...(extraArgs ?? [])], {
+    const { CLAUDE_CODE_ENTRYPOINT: _inheritedEntrypoint, ...inherited } = process.env
+    const result = spawnSync("bash", [path], {
       cwd,
       encoding: "utf8",
       env: { ...inherited, CLAUDE_PLUGIN_ROOT: root },
@@ -164,176 +152,8 @@ function additionalContext(run: HookRun) {
   return typeof value === "string" ? value.trim() : ""
 }
 
-function extractHazardBlocks(text: string) {
-  if (!text) return [] as Array<{ tag: string; card: string }>
-  const out: Array<{ tag: string; card: string }> = []
-  for (const raw of text.split("\n\n")) {
-    const block = raw.trim()
-    const match = block.match(/^\[ccl-hazard-card:([a-z0-9_]+)\]/)
-    if (match) out.push({ tag: match[1], card: block })
-  }
-  return out
-}
-
-function extractHazardCards(text: string) {
-  return extractHazardBlocks(text).map((item) => item.card).join("\n\n")
-}
-
-const BATCH_SNIPPET_KEYS = [
-  "patchText",
-  "patch",
-  "diff",
-  "content",
-  "newString",
-  "new_string",
-  "oldString",
-  "old_string",
-  "edit_snippet",
-] as const
-
-function truncateUtf8Bytes(text: string, maxBytes: number) {
-  if (maxBytes <= 0 || !text) return ""
-  const sample = text.slice(0, maxBytes)
-  const buf = Buffer.from(sample, "utf8")
-  if (buf.length <= maxBytes) return sample
-  let end = maxBytes
-  while (end > 0 && (buf[end] & 0xc0) === 0x80) end--
-  return buf.subarray(0, end).toString("utf8")
-}
-
-function boundedBatchEditInput(args: Record<string, unknown>, firstTarget: string) {
-  const out: Record<string, unknown> = { file_path: firstTarget }
-  let budget = 32 * 1024
-  for (const key of BATCH_SNIPPET_KEYS) {
-    if (budget <= 0) break
-    const val = args[key]
-    if (typeof val !== "string" || !val) continue
-    const slice = truncateUtf8Bytes(val, budget)
-    if (!slice) continue
-    out[key] = slice
-    budget = Math.max(0, budget - Buffer.byteLength(slice, "utf8"))
-  }
-  return out
-}
-
-function hazardHelperEnv(root: string | null) {
-  if (!root) return null
-  const disabled = (process.env.CCL_DISABLE_HAZARD_CARDS ?? "").trim().toLowerCase()
-  if (disabled === "1" || disabled === "true" || disabled === "yes" || disabled === "on") return null
-  const helper = join(root, "hooks", "skill-loading.py")
-  const cardsHelper = join(root, "hooks", "hazard_cards.py")
-  try {
-    if (
-      !existsSync(helper) || !lstatSync(helper).isFile() || lstatSync(helper).isSymbolicLink() ||
-      !existsSync(cardsHelper) || !lstatSync(cardsHelper).isFile() || lstatSync(cardsHelper).isSymbolicLink()
-    ) return null
-  } catch {
-    return null
-  }
-  const {
-    CLAUDE_CODE_ENTRYPOINT: _inheritedEntrypoint,
-    CLAUDECODE: _inheritedClaudeCode,
-    CCL_DEFER_HAZARD_COMMIT: _inheritedDefer,
-    CCL_HAZARD_CLAIM_MODE: _inheritedClaimMode,
-    ...inherited
-  } = process.env
-  return { helper, env: { ...inherited, CLAUDE_PLUGIN_ROOT: root } }
-}
-
-type WireHazardEpoch = [string | null, string, string]
-
-function isWireHazardEpoch(value: unknown): value is WireHazardEpoch {
-  return (
-    Array.isArray(value) &&
-    value.length === 3 &&
-    (value[0] === null || typeof value[0] === "string") &&
-    typeof value[1] === "string" &&
-    /^-?\d{1,40}$/.test(value[1]) &&
-    typeof value[2] === "string" &&
-    /^-?\d{1,40}$/.test(value[2])
-  )
-}
-
-type BatchHazardScan = {
-  basePayload: object
-  epoch: WireHazardEpoch
-  epochKey: string
-  items: Array<{ tag: string; card: string }>
-}
-
-function scanMultiTargetHazardCards(
-  root: string | null,
-  basePayload: object,
-  targets: string[],
-  cwd: string,
-): BatchHazardScan | undefined {
-  if (!targets.length) return undefined
-  const runtime = hazardHelperEnv(root)
-  if (!runtime) return undefined
-  try {
-    const result = spawnSync("python3", [runtime.helper, "--scan-hazards-batch"], {
-      cwd,
-      encoding: "utf8",
-      env: runtime.env,
-      input: JSON.stringify({ base: basePayload, targets, scan_budget_sec: 2.5 }),
-      maxBuffer: 256 * 1024,
-      timeout: 5_000,
-    })
-    if (result.error || result.status !== 0) return undefined
-    const stdout = result.stdout.trim()
-    if (!stdout) return undefined
-    const parsed = JSON.parse(stdout) as {
-      epoch?: unknown
-      items?: unknown
-    }
-    if (!isWireHazardEpoch(parsed?.epoch) || !Array.isArray(parsed?.items)) {
-      return undefined
-    }
-    const items: Array<{ tag: string; card: string }> = []
-    const seen = new Set<string>()
-    for (const rawItem of parsed.items) {
-      if (!rawItem || typeof rawItem !== "object") continue
-      const rec = rawItem as { tag?: unknown; card?: unknown }
-      if (typeof rec.tag !== "string" || !rec.tag || seen.has(rec.tag) || typeof rec.card !== "string") continue
-      const cleanCard = extractHazardCards(rec.card)
-      if (!cleanCard) continue
-      seen.add(rec.tag)
-      items.push({ tag: rec.tag, card: cleanCard })
-    }
-    if (!items.length) return undefined
-    return {
-      basePayload,
-      epoch: parsed.epoch,
-      epochKey: JSON.stringify(parsed.epoch),
-      items,
-    }
-  } catch {
-    return undefined
-  }
-}
-
-function claimMultiTargetHazardCards(
-  root: string | null,
-  basePayload: object,
-  tags: string[],
-  epoch: WireHazardEpoch,
-  cwd: string,
-) {
-  if (!tags.length || !isWireHazardEpoch(epoch)) return
-  const runtime = hazardHelperEnv(root)
-  if (!runtime) return
-  try {
-    spawnSync("python3", [runtime.helper, "--claim-hazards-tags"], {
-      cwd,
-      encoding: "utf8",
-      env: runtime.env,
-      input: JSON.stringify({ base: basePayload, tags, epoch }),
-      maxBuffer: 256 * 1024,
-      timeout: 5_000,
-    })
-  } catch {
-    // Host output already accepted the card; host-side deduplication still guards this epoch.
-  }
+function hazardCardBlocks(text: string) {
+  return text.split("\n").filter((line) => /^\[ccl-hazard-card:[a-z_]+\] /.test(line))
 }
 
 function claudeToolName(tool: string) {
@@ -558,55 +378,13 @@ export const CclSkills = async (context: {
   let syntheticCallSeq = 0
   const parentSessions = new Map<string, string>()
   const idleInFlight = new Set<string>()
-  type PendingEditEntry = {
-    batchScan: BatchHazardScan
-  }
   type SessionPending = {
     skills: Map<string, string>
-    editNotes: Map<string, PendingEditEntry>
+    hazardCards: Map<string, string>
     syntheticQueues: Map<string, Array<{ callID: string; skillName?: string }>>
   }
-  type SessionDeliveredHazards = {
-    byEpoch: Map<string, Set<string>>
-  }
-  const MAX_TRACKED_EPOCHS = 16
   const pendingBySession = new Map<string, SessionPending>()
-  const deliveredHazardsBySession = new Map<string, SessionDeliveredHazards>()
   let stateRoot: string | null = null
-
-  function getOrCreateDeliveredHazards(sessionID: string): SessionDeliveredHazards {
-    const existing = deliveredHazardsBySession.get(sessionID)
-    if (existing) {
-      deliveredHazardsBySession.delete(sessionID)
-      deliveredHazardsBySession.set(sessionID, existing)
-      return existing
-    }
-    while (deliveredHazardsBySession.size >= MAX_PENDING_SESSIONS) {
-      const oldest = deliveredHazardsBySession.keys().next().value
-      if (oldest === undefined) break
-      deliveredHazardsBySession.delete(oldest)
-    }
-    const created: SessionDeliveredHazards = { byEpoch: new Map() }
-    deliveredHazardsBySession.set(sessionID, created)
-    return created
-  }
-
-  function getOrCreateEpochSet(delivered: SessionDeliveredHazards, epochKey: string): Set<string> {
-    const existing = delivered.byEpoch.get(epochKey)
-    if (existing) {
-      delivered.byEpoch.delete(epochKey)
-      delivered.byEpoch.set(epochKey, existing)
-      return existing
-    }
-    while (delivered.byEpoch.size >= MAX_TRACKED_EPOCHS) {
-      const oldest = delivered.byEpoch.keys().next().value
-      if (oldest === undefined) break
-      delivered.byEpoch.delete(oldest)
-    }
-    const created = new Set<string>()
-    delivered.byEpoch.set(epochKey, created)
-    return created
-  }
 
   function normalizeCallID(raw?: string) {
     return typeof raw === "string" && raw.length > 0 ? raw : null
@@ -630,33 +408,49 @@ export const CclSkills = async (context: {
       if (oldestSession === undefined) break
       pendingBySession.delete(oldestSession)
     }
-    const created: SessionPending = { skills: new Map(), editNotes: new Map(), syntheticQueues: new Map() }
+    const created: SessionPending = { skills: new Map(), hazardCards: new Map(), syntheticQueues: new Map() }
     pendingBySession.set(sessionID, created)
     return created
   }
 
   function pruneSessionPending(sessionID: string, state: SessionPending) {
-    if (state.skills.size === 0 && state.editNotes.size === 0 && state.syntheticQueues.size === 0) {
+    if (state.skills.size === 0 && state.hazardCards.size === 0 && state.syntheticQueues.size === 0) {
       pendingBySession.delete(sessionID)
     }
   }
 
-  function setBoundedPendingSkill(sessionID: string, callID: string, name: string) {
-    const state = getOrCreateSessionPending(sessionID)
-    if (state.skills.has(callID)) state.skills.delete(callID)
-    while (state.skills.size >= MAX_PENDING_CALLS) {
-      const oldest = state.skills.keys().next().value
+  function setBounded(map: Map<string, string>, callID: string, value: string) {
+    if (map.has(callID)) map.delete(callID)
+    while (map.size >= MAX_PENDING_CALLS) {
+      const oldest = map.keys().next().value
       if (oldest === undefined) break
-      state.skills.delete(oldest)
+      map.delete(oldest)
     }
-    state.skills.set(callID, name)
+    map.set(callID, value)
+  }
+
+  function setBoundedPendingSkill(sessionID: string, callID: string, name: string) {
+    setBounded(getOrCreateSessionPending(sessionID).skills, callID, name)
+  }
+
+  function setPendingHazardCards(sessionID: string, callID: string, cards: string) {
+    setBounded(getOrCreateSessionPending(sessionID).hazardCards, callID, cards)
+  }
+
+  function takePendingHazardCards(sessionID: string, callID: string) {
+    const state = pendingBySession.get(sessionID)
+    if (!state) return ""
+    const cards = state.hazardCards.get(callID) ?? ""
+    state.hazardCards.delete(callID)
+    pruneSessionPending(sessionID, state)
+    return cards
   }
 
   function deletePendingSkill(sessionID: string, callID: string) {
     const state = pendingBySession.get(sessionID)
     if (!state) return
     state.skills.delete(callID)
-    state.editNotes.delete(callID)
+    state.hazardCards.delete(callID)
     pruneSessionPending(sessionID, state)
   }
 
@@ -667,27 +461,6 @@ export const CclSkills = async (context: {
     state.skills.delete(callID)
     pruneSessionPending(sessionID, state)
     return name
-  }
-
-  function setBoundedPendingEditNote(sessionID: string, callID: string, entry: PendingEditEntry) {
-    if (!entry.batchScan) return
-    const state = getOrCreateSessionPending(sessionID)
-    if (state.editNotes.has(callID)) state.editNotes.delete(callID)
-    while (state.editNotes.size >= MAX_PENDING_CALLS) {
-      const oldest = state.editNotes.keys().next().value
-      if (oldest === undefined) break
-      state.editNotes.delete(oldest)
-    }
-    state.editNotes.set(callID, entry)
-  }
-
-  function takePendingEditNote(sessionID: string, callID: string): PendingEditEntry | null {
-    const state = pendingBySession.get(sessionID)
-    if (!state) return null
-    const entry = state.editNotes.get(callID) ?? null
-    state.editNotes.delete(callID)
-    pruneSessionPending(sessionID, state)
-    return entry
   }
 
   function enqueueSyntheticCall(sessionID: string, tool: string, callID: string, skillName?: string) {
@@ -701,7 +474,7 @@ export const CclSkills = async (context: {
       const evicted = queue.shift()
       if (evicted) {
         state.skills.delete(evicted.callID)
-        state.editNotes.delete(evicted.callID)
+        state.hazardCards.delete(evicted.callID)
       }
     }
     queue.push({ callID, skillName })
@@ -717,7 +490,7 @@ export const CclSkills = async (context: {
       if (!queue.length) state.syntheticQueues.delete(tool)
     }
     state.skills.delete(callID)
-    state.editNotes.delete(callID)
+    state.hazardCards.delete(callID)
     pruneSessionPending(sessionID, state)
   }
 
@@ -948,6 +721,9 @@ export const CclSkills = async (context: {
       if (validSkillName) setBoundedPendingSkill(sessionID, callID, validSkillName)
 
       try {
+        // Only hazard cards from an edit's owner-dispatch advisory reach the model; other edit
+        // advisories stay unsurfaced as before. Cards are claimed when emitted (at most once).
+        const hazardCards: string[] = []
         for (const filePath of targets) {
           const reason = blockReason(filePath)
           if (reason) {
@@ -962,28 +738,11 @@ export const CclSkills = async (context: {
           }
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { ...args, file_path: filePath } })
           enforce(runHook(hooksRoot, "guard-edit-isolation.sh", hookPayload, directory, 10_000), "ccl-skills edit-isolation guard")
-          const dispatchRun = runHook(
-            hooksRoot,
-            "owner-dispatch-guard.sh",
-            hookPayload,
-            directory,
-            10_000,
-            targets.length ? ["--defer-allow-hazards"] : undefined,
-          )
-          enforce(dispatchRun, "ccl-skills owner-dispatch guard")
+          const dispatch = runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, directory, 10_000)
+          enforce(dispatch, "ccl-skills owner-dispatch guard")
+          hazardCards.push(...hazardCardBlocks(additionalContext(dispatch)))
         }
-        let batchScan: BatchHazardScan | undefined
-        if (targets.length) {
-          const basePayload = payload(sessionID, {
-            hook_event_name: "PreToolUse",
-            tool_name: "Edit",
-            tool_input: boundedBatchEditInput(args, targets[0]),
-          })
-          batchScan = scanMultiTargetHazardCards(hooksRoot, basePayload, targets, directory)
-        }
-        if (batchScan) {
-          setBoundedPendingEditNote(sessionID, callID, { batchScan })
-        }
+        if (hazardCards.length) setPendingHazardCards(sessionID, callID, hazardCards.join("\n"))
 
         if (tool === "bash") {
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: args })
@@ -1064,47 +823,8 @@ export const CclSkills = async (context: {
         type: "user",
         message: { content: [{ type: "tool_result", tool_use_id: callID, content: "" }] },
       })
-      const editEntry = takePendingEditNote(sessionID, callID)
-      if (editEntry) {
-        const delivered = getOrCreateDeliveredHazards(sessionID)
-        const epochSet = getOrCreateEpochSet(delivered, editEntry.batchScan.epochKey)
-        const candidateItems: Array<{ tag: string; card: string }> = []
-        for (const item of editEntry.batchScan.items) {
-          if (epochSet.has(item.tag)) continue
-          if (!candidateItems.some((x) => x.tag === item.tag)) candidateItems.push(item)
-        }
-        if (candidateItems.length) {
-          let retainedOutput = ""
-          try {
-            const mergedOutput = [
-              typeof output.output === "string" ? output.output : "",
-              ...candidateItems.map((x) => x.card),
-            ]
-              .filter(Boolean)
-              .join("\n\n")
-            output.output = mergedOutput
-            const readback = output.output
-            if (typeof readback === "string") retainedOutput = readback
-          } catch {
-            retainedOutput = ""
-          }
-          if (retainedOutput) {
-            const survivedTags = candidateItems
-              .filter((item) => retainedOutput.includes(item.card))
-              .map((item) => item.tag)
-            if (survivedTags.length) {
-              for (const tag of survivedTags) epochSet.add(tag)
-              claimMultiTargetHazardCards(
-                hooksRoot,
-                editEntry.batchScan.basePayload,
-                survivedTags,
-                editEntry.batchScan.epoch,
-                directory,
-              )
-            }
-          }
-        }
-      }
+      const cards = takePendingHazardCards(sessionID, callID)
+      if (cards) output.output = [typeof output.output === "string" ? output.output : "", cards].filter(Boolean).join("\n\n")
       if (tool !== "bash") return
       const run = runHook(hooksRoot, "remind-post-merge-cleanup.sh", payload(sessionID, {
         tool_name: "Bash",
@@ -1135,7 +855,6 @@ export const CclSkills = async (context: {
         clearSessionPending(sessionID)
       }
       if (event.type === "session.compacted") {
-        deliveredHazardsBySession.delete(sessionID)
         // OpenCode emits this only after successful compaction, with sessionID.
         // Preserve actor identity: the shared hook selects agent_transcript_path
         // for children, so a child's reset cannot invalidate its parent's reads.
@@ -1147,7 +866,6 @@ export const CclSkills = async (context: {
         return
       }
       if (event.type === "session.deleted") {
-        deliveredHazardsBySession.delete(sessionID)
         const path = transcriptPath(sessionID)
         if (path) rmSync(path, { force: true })
         parentSessions.delete(sessionID)
@@ -1179,7 +897,6 @@ export const CclSkills = async (context: {
 
     dispose: async () => {
       pendingBySession.clear()
-      deliveredHazardsBySession.clear()
       if (stateRoot) rmSync(stateRoot, { recursive: true, force: true })
       stateRoot = null
     },

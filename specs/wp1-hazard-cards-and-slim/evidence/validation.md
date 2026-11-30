@@ -1,5 +1,22 @@
 # WP-1 Validation & Mutation Evidence (`wp1-hazard-cards-and-slim`)
 
+## Revision 2 (claim-at-emit delivery)
+
+Revision 2 in `plan.md` replaces the hook delivery design. Sections 1 to 3 and the review, challenge and delta passes below record the superseded candidate (through `1cdd7100ca5f`); their hook-runtime findings, tests and mutations refer to code that no longer exists. The skill-slimming evidence in those sections (`T4`, `obligation-preservation.md`, the `p2-*` passes) still applies, because Revision 2 does not touch `skills/go-microservice-dev/` or `skills/python-service-dev/`.
+
+### RED and GREEN
+
+| Suite | Against `origin/main` hooks | Revision 2 candidate |
+| --- | --- | --- |
+| `python3 -B -W error hooks/test_skill_loading.py` | 15 of the 15 new cases fail (`HazardCardTests`, `HazardHelperTests`); the 34 existing cases pass | `OK`, 50 tests |
+| `python3 -B -W error hooks/test_agy_bridge.py` | both new `HazardCardTests` cases fail: no `edit_snippet`, so the first-edit `deny` has no card | `OK`, 70 tests |
+| `node --test --test-name-pattern="hazard cards" test/opencode-hooks.test.mjs` | fails: `output.output` stays `'Wrote file'` | passes |
+| `hooks/test_skill_loading.py::test_a_failed_claim_withholds_only_that_card` | fails while `claim_hazard` catches only `FileExistsError` (an `ENOSPC` claim empties the whole pack) | passes after `claim_hazard` catches `OSError` |
+
+### Latency
+
+Post-checkpoint `owner-dispatch-guard.sh` wall time on a hazardous `.go` edit, `/usr/bin/python3`, 15 runs, load average about 36: `origin/main` median 105.7 to 107.2 ms, Revision 2 median 109.8 to 111.4 ms. OpenCode no longer starts the two extra `python3` processes per edit that the superseded candidate added (about 70 ms each on this host).
+
 ## 1. Pre-Fix RED Baseline Summary
 
 | Suite | Pre-Fix RED Result | Post-Fix GREEN Result |

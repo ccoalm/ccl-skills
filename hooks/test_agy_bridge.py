@@ -1793,272 +1793,56 @@ class HotpathCacheTests(BridgeCase):
             else:
                 os.environ['CLAUDE_CODE_ENTRYPOINT'] = old_entry
 
-    def test_antigravity_edit_delivers_hazard_cards_on_deny_and_allow_without_shadow_leak(self):
-        self.with_state_env()
-        bridge = load_bridge()
-        state = bridge.state_dir()
-        _, conv_key = bridge.conversation({'conversationId': 'agy-hazard'})
-        work = self.tmp / 'agy-work'
-        work.mkdir()
-        transcript = self.tmp / 'agy-logs/transcript_full.jsonl'
-        transcript.parent.mkdir(parents=True)
-        transcript.write_text(json.dumps({
-            'type': 'USER_INPUT', 'source': 'USER_EXPLICIT', 'step_index': 0, 'content': 'implement payment',
-        }) + '\n', encoding='utf-8')
-        tx_arg = str(transcript.with_name('transcript.jsonl'))
 
-        # 1. First write_to_file on a brand-new .go file surfaces go-microservice-dev + concurrency card on deny.
-        first = self.bridge('PreToolUse', {
-            'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
-            'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
-            'toolCall': {
-                'id': 'w1', 'name': 'write_to_file',
-                'args': {
-                    'TargetFile': str(work / 'payout.go'),
-                    'CodeContent': 'package pay\n// SECRET_AGY_CODE_BODY\nfunc spawn() { go func() {}() }\n',
-                },
-            },
-        })
-        self.assertEqual(first['decision'], 'deny', first)
+class HazardCardTests(BridgeCase):
+    """Edit text reaches the hooks in memory only, and the cards ride the existing note queue."""
+
+    def plugin_copy(self):
+        copy = self.tmp / 'plugin'
+        shutil.copytree(ROOT / 'hooks', copy / 'hooks')
+        shutil.copytree(ROOT / 'agent-context', copy / 'agent-context')
+        capture = self.tmp / 'mid-event-shadow'
+        guard = copy / 'hooks/guard-edit-isolation.sh'
+        # Snapshot the shadow transcript while the edit event is still running.
+        guard.write_text(guard.read_text().replace(
+            '\n', f'\ncat "$(jq -r .transcript_path)" >> {shlex.quote(str(capture))} 2>/dev/null\n', 1))
+        return copy, capture
+
+    def test_edit_snippet_reaches_the_cards_but_never_the_shadow_or_cache(self):
+        _, linked = self.protected_repo()
+        copy, capture = self.plugin_copy()
+        target = linked / 'svc.go'
+        secret = 'go func() { charge(balanceToken) }()'
+        first = self.bridge('PreToolUse', self.edit('write_to_file', {'TargetFile': str(target),
+                                                                     'CodeContent': secret}, linked), root=copy)
+        self.assertEqual(first['decision'], 'deny')
         self.assertIn('ccl-skills:go-microservice-dev', first['reason'])
         self.assertIn('[ccl-hazard-card:concurrency]', first['reason'])
-
-        # 2. Subsequent replace_file_content introducing a transaction hazard allows the edit and queues
-        # the tx_money_auth micro-card for the next PreInvocation step without persisting code in shadow/cache.
-        second = self.bridge('PreToolUse', {
-            'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
-            'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
-            'toolCall': {
-                'id': 'e2', 'name': 'replace_file_content',
-                'args': {
-                    'TargetFile': str(work / 'payout.go'),
-                    'ReplacementContent': 'err := db.Transaction(func(tx *gorm.DB) error { /* SECRET_AGY_TX */ return nil })',
-                },
-            },
-        })
+        chunks = [{'TargetContent': 'a', 'ReplacementContent': 'rdb.SetNX(ctx, key, token, ttl)'}]
+        second = self.bridge('PreToolUse', self.edit('multi_replace_file_content',
+                                                     {'TargetFile': str(target), 'ReplacementChunks': chunks},
+                                                     linked), root=copy)
         self.assertEqual(second, {'decision': 'allow'})
+        note = self.bridge('PreInvocation', {'conversationId': 'conv-a', 'cwd': str(linked)}, root=copy)
+        delivered = note['injectSteps'][0]['systemMessage']['systemMessage']
+        self.assertTrue(delivered.startswith('[ccl-hazard-card:retry_idempotency]'), delivered)
+        self.assertNotIn('concurrency', delivered)
+        self.assertTrue(capture.read_text(), 'the guard must have seen a mid-event shadow')
+        state = next((self.tmp / 'state').glob('ccl-skills-agy-*'))
+        for path in [capture, *state.iterdir()]:
+            if path.is_file():
+                text = path.read_text(errors='replace')
+                self.assertNotIn('balanceToken', text, path)
+                self.assertNotIn('SetNX', text, path)
 
-        next_step = self.bridge('PreInvocation', {
-            'conversationId': 'agy-hazard', 'cwd': str(work),
-            'lastUserInput': 'implement payment', 'transcriptPath': tx_arg,
-            'invocationNum': 1, 'initialNumSteps': 4,
-        })
-        injected = next_step['injectSteps'][0]['systemMessage']['systemMessage']
-        self.assertIn('[ccl-hazard-card:tx_money_auth]', injected)
-
-        shadow_file = state / f'{conv_key}.jsonl'
-        self.assertEqual(shadow_file.stat().st_size, 0)
-        cache_file = state / f'{conv_key}.cache.json'
-        if cache_file.exists():
-            raw_cache = cache_file.read_text(encoding='utf-8')
-            self.assertNotIn('SECRET_AGY_CODE_BODY', raw_cache)
-            self.assertNotIn('SECRET_AGY_TX', raw_cache)
-
-        # 3. Live shadow inspection BEFORE clear_shadow proves edit_snippet is never written into
-        # {key}.jsonl even transiently while PreToolUse hooks execute.
-        live_shadow_snapshots = []
-        real_run_hook = bridge.run_hook
-
-        def spy_live_shadow(script, data, cwd, deadline, *a, **kw):
-            s_path = state / f'{conv_key}.jsonl'
-            if s_path.exists():
-                live_shadow_snapshots.append(s_path.read_text(encoding='utf-8'))
-            return real_run_hook(script, data, cwd, deadline, *a, **kw)
-
-        bridge.run_hook = spy_live_shadow
-        try:
-            live_res = self.run_inprocess(bridge, 'PreToolUse', {
-                'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
-                'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
-                'toolCall': {
-                    'id': 'e-live', 'name': 'replace_file_content',
-                    'args': {
-                        'TargetFile': str(work / 'payout.go'),
-                        'ReplacementContent': '// SECRET_LIVE_SHADOW_SNIPPET\nx := 1\n',
-                    },
-                },
-            })
-        finally:
-            bridge.run_hook = real_run_hook
-        self.assertEqual(live_res, {'decision': 'allow'})
-        self.assertTrue(any(snap.strip() for snap in live_shadow_snapshots),
-                        'expected non-empty shadow snapshot during hook execution')
-        for snap in live_shadow_snapshots:
-            self.assertNotIn('SECRET_LIVE_SHADOW_SNIPPET', snap)
-            self.assertNotIn('edit_snippet', snap)
-
-        # 4. Multi-target apply_patch where a later target is denied neither pushes hazard notes
-        # nor consumes the earlier target's hazard claim: retrying the permitted target delivers the card.
-        primary, _ = self.protected_repo()
-        denied_patch = (
-            f'*** Begin Patch\n'
-            f'*** Update File: {work / "retry_job.go"}\n'
-            f'@@\n+rdb.SetNX(ctx, k, v, ttl)\n'
-            f'*** Update File: {primary / "forbidden.go"}\n'
-            f'@@\n+package main\n'
-            f'*** End Patch'
-        )
-        multi_denied = self.bridge('PreToolUse', {
-            'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
-            'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
-            'toolCall': {'id': 'e3', 'name': 'apply_patch', 'args': {'Input': denied_patch}},
-        })
-        self.assertEqual(multi_denied['decision'], 'deny')
-        self.assertFalse((state / f'{conv_key}.notes.json').exists())
-
-        retry_permitted = self.bridge('PreToolUse', {
-            'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
-            'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
-            'toolCall': {
-                'id': 'e4', 'name': 'write_to_file',
-                'args': {
-                    'TargetFile': str(work / 'retry_job.go'),
-                    'CodeContent': 'package pay\nfunc lock() { rdb.SetNX(ctx, k, v, ttl) }\n',
-                },
-            },
-        })
-        self.assertEqual(retry_permitted, {'decision': 'allow'})
-        retry_step = self.bridge('PreInvocation', {
-            'conversationId': 'agy-hazard', 'cwd': str(work),
-            'lastUserInput': 'implement payment', 'transcriptPath': tx_arg,
-            'invocationNum': 2, 'initialNumSteps': 8,
-        })
-        self.assertTrue(retry_step.get('injectSteps'),
-                        f'denied multi-target edit prematurely consumed hazard claim: {retry_step}')
-        self.assertIn('[ccl-hazard-card:retry_idempotency]',
-                      retry_step['injectSteps'][0]['systemMessage']['systemMessage'])
-
-        # 4b. Fully allowed multi-target apply_patch (including .mts and .cjs targets) scans
-        # read-only first, queues notes.json via push_notes, and claims tags only after push_notes succeeds.
-        self.assertFalse(hasattr(bridge, 'HAZARD_SOURCE_EXTENSIONS'),
-                         'agy-bridge must delegate source-extension eligibility to skill-loading.py')
-        allowed_batch_patch = (
-            f'*** Begin Patch\n'
-            f'*** Add File: {work / "proto/ledger.proto"}\n'
-            f'+syntax = "proto3";\n'
-            f'*** Add File: {work / "adapter.mts"}\n'
-            f'+export const x = 1;\n'
-            f'*** Add File: {work / "helper.cjs"}\n'
-            f'+module.exports = {{}};\n'
-            f'*** End Patch'
-        )
-        batch_spawns = []
-        real_sub_run = bridge.subprocess.run
-        real_write_private = bridge.write_private
-
-        def spy_batch_sub_run(cmd, *a, **kw):
-            if isinstance(cmd, list) and any('skill-loading.py' in str(part) for part in cmd):
-                batch_spawns.append(list(cmd))
-            return real_sub_run(cmd, *a, **kw)
-
-        # First simulate push_notes write failure: PreToolUse fails open for advisory notes and
-        # leaves contract_schema unclaimed so the next retry still delivers the card.
-        def fail_notes_write(path, text):
-            if str(path).endswith('.notes.json'):
-                raise OSError('simulated notes.json disk full')
-            return real_write_private(path, text)
-
-        bridge.subprocess.run = spy_batch_sub_run
-        bridge.write_private = fail_notes_write
-        try:
-            failed_push_res = self.run_inprocess(bridge, 'PreToolUse', {
-                'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
-                'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
-                'toolCall': {'id': 'e4b-fail', 'name': 'apply_patch', 'args': {'Input': allowed_batch_patch}},
-            })
-        finally:
-            bridge.write_private = real_write_private
-            bridge.subprocess.run = real_sub_run
-        self.assertEqual(failed_push_res, {'decision': 'allow'})
-        self.assertEqual(sum(1 for cmd in batch_spawns if '--scan-hazards-batch' in cmd), 1,
-                         f'expected 1 read-only scan subprocess, got {batch_spawns}')
-        self.assertEqual(sum(1 for cmd in batch_spawns if '--claim-hazards-tags' in cmd), 0,
-                         f'failed push_notes must not invoke --claim-hazards-tags: {batch_spawns}')
-
-        batch_spawns.clear()
-        bridge.subprocess.run = spy_batch_sub_run
-        try:
-            allowed_batch_res = self.run_inprocess(bridge, 'PreToolUse', {
-                'conversationId': 'agy-hazard', 'hookEventName': 'PreToolUse',
-                'cwd': str(work), 'workspacePaths': [str(work)], 'transcriptPath': tx_arg,
-                'toolCall': {'id': 'e4b', 'name': 'apply_patch', 'args': {'Input': allowed_batch_patch}},
-            })
-        finally:
-            bridge.subprocess.run = real_sub_run
-        self.assertEqual(allowed_batch_res, {'decision': 'allow'})
-        self.assertEqual(sum(1 for cmd in batch_spawns if '--scan-hazards-batch' in cmd), 1,
-                         f'expected 1 --scan-hazards-batch subprocess, got {batch_spawns}')
-        self.assertEqual(sum(1 for cmd in batch_spawns if '--claim-hazards-tags' in cmd), 1,
-                         f'expected 1 post-push_notes --claim-hazards-tags subprocess, got {batch_spawns}')
-        allowed_batch_step = self.bridge('PreInvocation', {
-            'conversationId': 'agy-hazard', 'cwd': str(work),
-            'lastUserInput': 'implement payment', 'transcriptPath': tx_arg,
-            'invocationNum': 3, 'initialNumSteps': 10,
-        })
-        self.assertTrue(allowed_batch_step.get('injectSteps'),
-                        f'allowed multi-target batch failed to deliver hazard card: {allowed_batch_step}')
-        self.assertIn('[ccl-hazard-card:contract_schema]',
-                      allowed_batch_step['injectSteps'][0]['systemMessage']['systemMessage'])
-        self.assertEqual(list((self.tmp / 'state').glob('ccl-skill-loading-*/*/pending-*')), [])
-
-        # 4c. Allowed multi-target .mts batch on a fresh conversation also delivers .mts hazard cards.
-        mts_work = self.tmp / 'mts-work'
-        mts_work.mkdir()
-        mts_first = self.bridge('PreToolUse', {
-            'conversationId': 'agy-mts-conv', 'hookEventName': 'PreToolUse',
-            'cwd': str(mts_work), 'workspacePaths': [str(mts_work)],
-            'toolCall': {'id': 'm1', 'name': 'write_to_file',
-                         'args': {'TargetFile': str(mts_work / 'init.mts'), 'CodeContent': 'export const a = 1;\n'}},
-        })
-        self.assertEqual(mts_first['decision'], 'deny')
-        mts_batch = (
-            f'*** Begin Patch\n'
-            f'*** Update File: {mts_work / "init.mts"}\n'
-            f'@@\n+export const run = () => Promise.all([f(), g()]);\n'
-            f'*** Add File: {mts_work / "README.md"}\n'
-            f'+doc\n'
-            f'*** End Patch'
-        )
-        mts_allow = self.bridge('PreToolUse', {
-            'conversationId': 'agy-mts-conv', 'hookEventName': 'PreToolUse',
-            'cwd': str(mts_work), 'workspacePaths': [str(mts_work)],
-            'toolCall': {'id': 'm2', 'name': 'apply_patch', 'args': {'Input': mts_batch}},
-        })
-        self.assertEqual(mts_allow, {'decision': 'allow'})
-        mts_step = self.bridge('PreInvocation', {'conversationId': 'agy-mts-conv', 'cwd': str(mts_work)})
-        self.assertTrue(mts_step.get('injectSteps'), f'expected .mts batch hazard note: {mts_step}')
-        self.assertIn('[ccl-hazard-card:concurrency]',
-                      mts_step['injectSteps'][0]['systemMessage']['systemMessage'])
-
-        # 5. Ordinary non-hazard advisories queued before a deny are preserved, and edit_snippet
-        # bounds multibyte and nested structured inputs by UTF-8 bytes without full json.dumps.
-        copy_plugin = self.tmp / 'ordinary-adv-plugin'
-        shutil.copytree(ROOT / 'hooks', copy_plugin / 'hooks')
-        (copy_plugin / 'hooks/guard-edit-isolation.sh').write_text(
-            '#!/bin/sh\nf=$(jq -r .tool_input.file_path)\n'
-            'case "$f" in *second*) printf \'{"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"blocked"}}\\n\' ;;\n'
-            '*) printf \'{"hookSpecificOutput":{"additionalContext":"ordinary-pre-deny-note"}}\\n\' ;; esac\n'
-        )
-        ord_patch = '*** Begin Patch\n*** Update File: first.go\n*** Update File: second.go\n*** End Patch'
-        old_dis = self.env.get('CCL_DISABLE_HAZARD_CARDS')
-        self.env['CCL_DISABLE_HAZARD_CARDS'] = '1'
-        try:
-            ord_res = self.bridge('PreToolUse', self.edit('apply_patch', {'Input': ord_patch}, work,
-                                                          conversation='ord-conv'), root=copy_plugin)
-        finally:
-            if old_dis is None:
-                self.env.pop('CCL_DISABLE_HAZARD_CARDS', None)
-            else:
-                self.env['CCL_DISABLE_HAZARD_CARDS'] = old_dis
-        self.assertEqual(ord_res['decision'], 'deny')
-        ord_step = self.bridge('PreInvocation', {'conversationId': 'ord-conv', 'cwd': str(work)})
-        self.assertIn('ordinary-pre-deny-note',
-                      ord_step['injectSteps'][0]['systemMessage']['systemMessage'])
-
-        snippet_mb = bridge.edit_snippet({
-            'ReplacementChunks': [{'ReplacementContent': '中' * 15000} for _ in range(200)],
-        })
-        self.assertLessEqual(len(snippet_mb.encode('utf-8')), bridge.MAX_EDIT_SNIPPET_BYTES)
+    def test_snippet_is_utf8_byte_bounded_and_skips_deletes(self):
+        bridge = load_bridge()
+        wide = '中' * 20000
+        snippet = bridge.edit_snippet({'CodeContent': wide, 'ReplacementChunks': [{'ReplacementContent': 'x'}]})
+        self.assertLessEqual(len(snippet.encode('utf-8')), bridge.MAX_EDIT_SNIPPET_BYTES)
+        self.assertEqual(bridge.edit_snippet({'Path': '/a.go', 'Instruction': 'retry'}), '')
+        nested = bridge.edit_snippet({'ReplacementChunks': [{'TargetContent': 'old', 'ReplacementContent': 'new'}]})
+        self.assertEqual(nested.split('\n'), ['old', 'new'])
 
 
 if __name__ == '__main__':

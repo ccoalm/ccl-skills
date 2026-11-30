@@ -92,9 +92,6 @@ MAX_CACHE_BYTES = 4 * 1024 * 1024
 CACHE_BLOCK_BYTES = 1024 * 1024
 SHADOW_WRITE_CHUNK = 65536
 SHADOW_TTL = 24 * 3600
-EDIT_SNIPPET_KEYS = ('Content', 'CodeContent', 'Replacement', 'ReplacementContent', 'ReplacementChunks',
-                     'Target', 'TargetContent', 'Input', 'patchText', 'patch', 'diff',
-                     'content', 'new_string', 'newString', 'old_string', 'oldString', 'new_source')
 
 
 class BridgeError(Exception):
@@ -163,58 +160,32 @@ def absolute(path, cwd):
     return path if os.path.isabs(path) else os.path.join(cwd, path)
 
 
-def _truncate_utf8_bytes(text, max_bytes):
-    if max_bytes <= 0 or not text:
-        return ''
-    sample = text[:max_bytes]
-    encoded = sample.encode('utf-8', 'replace')
-    if len(encoded) <= max_bytes:
-        return sample
-    cut = encoded[:max_bytes]
-    while cut and (cut[-1] & 0xC0) == 0x80:
-        cut = cut[:-1]
-    if cut and cut[-1] >= 0xC0:
-        cut = cut[:-1]
-    return cut.decode('utf-8', 'ignore')
-
-
-def _append_snippet_bytes(parts, budget, text):
-    sep = 1 if parts else 0
-    if budget <= sep or not text:
-        return budget
-    piece = _truncate_utf8_bytes(text, budget - sep)
-    if not piece:
-        return budget
-    parts.append(piece)
-    return max(0, budget - sep - len(piece.encode('utf-8', 'replace')))
-
-
-def _collect_snippet_value(val, parts, budget, depth=0):
-    if budget <= 0 or depth > 4 or val is None:
-        return budget
-    if isinstance(val, str):
-        return _append_snippet_bytes(parts, budget, val)
-    if isinstance(val, list):
-        for item in val[:64]:
-            budget = _collect_snippet_value(item, parts, budget, depth + 1)
-            if budget <= 0:
-                break
-        return budget
-    if isinstance(val, dict):
-        for idx, sub_val in enumerate(val.values()):
-            if idx >= 64 or budget <= 0:
-                break
-            budget = _collect_snippet_value(sub_val, parts, budget, depth + 1)
-        return budget
-    return budget
+# Edit-text arguments of Antigravity edit tools; their text reaches the hooks only
+# in memory as `edit_snippet`, never the shadow transcript or the parse cache.
+EDIT_SNIPPET_KEYS = ('Content', 'CodeContent', 'ReplacementContent', 'ReplacementChunks', 'TargetContent',
+                     'content', 'new_string', 'newString', 'old_string', 'oldString', 'new_source',
+                     'patchText', 'patch', 'diff', 'Input', 'input')
 
 
 def edit_snippet(args):
+    """Edit text of the call's snippet arguments, at most MAX_EDIT_SNIPPET_BYTES UTF-8 bytes."""
     parts, budget = [], MAX_EDIT_SNIPPET_BYTES
-    for key in EDIT_SNIPPET_KEYS:
-        if budget <= 0:
-            break
-        budget = _collect_snippet_value(args.get(key), parts, budget)
+    stack = [args.get(key) for key in reversed(EDIT_SNIPPET_KEYS)]
+    seen = 0
+    while stack and budget > 0 and seen < 256:
+        value = stack.pop()
+        seen += 1
+        if isinstance(value, str) and value:
+            sep = 1 if parts else 0
+            piece = value[:budget].encode('utf-8', 'replace')[:max(0, budget - sep)].decode('utf-8', 'ignore')
+            if not piece:
+                break
+            parts.append(piece)
+            budget -= sep + len(piece.encode('utf-8'))
+        elif isinstance(value, list):
+            stack.extend(reversed(value[:64]))
+        elif isinstance(value, dict):
+            stack.extend(reversed(list(value.values())[:64]))
     return '\n'.join(parts)
 
 
@@ -1234,19 +1205,17 @@ class Deadline:
         return max(0.0, min(cap, self.end - time.monotonic()))
 
 
-def run_hook(script, payload, cwd, deadline, cap=10, extra_args=None):
+def run_hook(script, payload, cwd, deadline, cap=10):
     path = HOOKS_DIR / script
     timeout = deadline.left(cap)
     if not path.is_file() or path.is_symlink():
         return 'missing', {}
     if timeout < 0.5:
         return 'error', {}
-    env = {k: v for k, v in os.environ.items()
-           if k not in ('CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CCL_DEFER_HAZARD_COMMIT', 'CCL_HAZARD_CLAIM_MODE')}
+    env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE')}
     env['CLAUDE_PLUGIN_ROOT'] = str(PLUGIN_ROOT)
-    cmd = ['bash', str(path)] + (list(extra_args) if extra_args else [])
     try:
-        proc = subprocess.run(cmd, cwd=cwd if os.path.isdir(cwd) else str(PLUGIN_ROOT),
+        proc = subprocess.run(['bash', str(path)], cwd=cwd if os.path.isdir(cwd) else str(PLUGIN_ROOT),
                               env=env, input=json.dumps(payload), capture_output=True, text=True,
                               timeout=timeout)
     except (OSError, subprocess.SubprocessError):
@@ -1304,21 +1273,14 @@ def read_queue(path):
 def push_notes(key, notes):
     notes = [n[:MAX_NOTE_BYTES] for n in notes if n]
     if not notes:
-        return True
+        return
     path = state_dir() / f'{key}.notes.json'
 
     def action():
         queued = read_queue(path)
-        for n in notes:
-            if n not in queued:
-                queued.append(n)
-        retained = queued[-8:]
-        write_private(path, json.dumps(retained))
-        return all(n in retained for n in notes)
-    try:
-        return bool(with_lock(key, action))
-    except OSError:
-        return False
+        queued.extend(n for n in notes if n not in queued)
+        write_private(path, json.dumps(queued[-8:]))
+    with_lock(key, action)
 
 
 def pop_notes(key):
@@ -1425,112 +1387,11 @@ def deny(reason):
     return {'decision': 'deny', 'reason': reason}
 
 
-def split_hazard_notes(notes):
-    ordinary, hazards = [], []
-    for note in notes:
-        if not note:
-            continue
-        ord_blocks, haz_blocks = [], []
-        for block in note.split('\n\n'):
-            trimmed = block.strip()
-            if not trimmed:
-                continue
-            if trimmed.startswith('[ccl-hazard-card:'):
-                haz_blocks.append(trimmed)
-            else:
-                ord_blocks.append(trimmed)
-        if ord_blocks:
-            ordinary.append('\n\n'.join(ord_blocks))
-        if haz_blocks:
-            hazards.append('\n\n'.join(haz_blocks))
-    return ordinary, hazards
-
-
-def _hazard_helper_env():
-    if os.environ.get('CCL_DISABLE_HAZARD_CARDS', '').strip().lower() in ('1', 'true', 'yes', 'on'):
-        return None, None
-    helper = HOOKS_DIR / 'skill-loading.py'
-    cards = HOOKS_DIR / 'hazard_cards.py'
-    if not helper.is_file() or helper.is_symlink() or not cards.is_file() or cards.is_symlink():
-        return None, None
-    env = {k: v for k, v in os.environ.items()
-           if k not in ('CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CCL_DEFER_HAZARD_COMMIT', 'CCL_HAZARD_CLAIM_MODE')}
-    env['CLAUDE_PLUGIN_ROOT'] = str(PLUGIN_ROOT)
-    return helper, env
-
-
-def scan_multi_target_hazards(ctx, tool, targets, snippet, deadline):
-    if not targets:
-        return [], [], None
-    helper, env = _hazard_helper_env()
-    if helper is None:
-        return [], [], None
-    timeout = deadline.left(5)
-    if timeout < 0.8:
-        return [], [], None
-    base_input = {'file_path': targets[0], **({'notebook_path': targets[0]} if tool == 'NotebookEdit' else {})}
-    if snippet:
-        base_input['edit_snippet'] = snippet
-    envelope = {
-        'base': payload(ctx, 'PreToolUse', tool_name=tool, tool_input=base_input),
-        'targets': list(targets),
-        'scan_budget_sec': round(max(0.2, min(2.0, (timeout - 0.5) * 0.6)), 3),
-    }
-    try:
-        proc = subprocess.run([sys.executable or 'python3', str(helper), '--scan-hazards-batch'],
-                              cwd=ctx['cwd'] if os.path.isdir(ctx['cwd']) else str(PLUGIN_ROOT),
-                              env=env, input=json.dumps(envelope), capture_output=True,
-                              text=True, timeout=max(0.5, timeout - 0.3))
-    except (OSError, subprocess.SubprocessError):
-        return [], [], None
-    if proc.returncode != 0 or not proc.stdout.strip():
-        return [], [], None
-    try:
-        parsed = json.loads(proc.stdout.strip())
-    except ValueError:
-        return [], [], None
-    if not isinstance(parsed, dict) or not isinstance(parsed.get('cards'), list):
-        return [], [], None
-    raw_epoch = parsed.get('epoch')
-    if not (isinstance(raw_epoch, list) and len(raw_epoch) == 3):
-        return [], [], None
-    _, haz = split_hazard_notes([c for c in parsed['cards'] if isinstance(c, str)])
-    raw_tags = parsed.get('tags')
-    tags = [t for t in raw_tags if isinstance(t, str) and t] if isinstance(raw_tags, list) else []
-    return haz, tags, raw_epoch
-
-
-def claim_multi_target_hazards(ctx, tool, first_target, tags, scan_epoch, deadline):
-    if not tags or not (isinstance(scan_epoch, list) and len(scan_epoch) == 3):
-        return
-    helper, env = _hazard_helper_env()
-    if helper is None:
-        return
-    timeout = deadline.left(5)
-    if timeout < 0.2:
-        return
-    base_input = {'file_path': first_target, **({'notebook_path': first_target} if tool == 'NotebookEdit' else {})}
-    envelope = {
-        'base': payload(ctx, 'PreToolUse', tool_name=tool, tool_input=base_input),
-        'tags': list(tags),
-        'epoch': scan_epoch,
-    }
-    try:
-        subprocess.run([sys.executable or 'python3', str(helper), '--claim-hazards-tags'],
-                       cwd=ctx['cwd'] if os.path.isdir(ctx['cwd']) else str(PLUGIN_ROOT),
-                       env=env, input=json.dumps(envelope), capture_output=True,
-                       text=True, timeout=timeout)
-    except (OSError, subprocess.SubprocessError):
-        return
-
-
-def evaluate(scripts, data, cwd, deadline, closed=(), hook_args=None):
+def evaluate(scripts, data, cwd, deadline, closed=()):
     """Run scripts in hooks.json order; deny beats ask beats allow."""
     asked, notes, reasons = None, [], []
     for script in scripts:
-        extra = hook_args.get(script) if hook_args else None
-        status, out = (run_hook(script, data, cwd, deadline, extra_args=extra)
-                       if extra else run_hook(script, data, cwd, deadline))
+        status, out = run_hook(script, data, cwd, deadline)
         if status != 'ok':
             if script in closed:
                 return deny(f'ccl-skills: {script} could not run, so this operation is blocked. '
@@ -1563,34 +1424,21 @@ def pre_tool_use(agy, deadline):
                         'edit-isolation guard cannot check it. Name the target file explicitly.')
         tool = EDIT_TOOLS[name]
         asked = None
-        hazard_notes = []
-        multi = len(targets) > 1
-        defer_args = {'owner-dispatch-guard.sh': ('--defer-allow-hazards',)} if multi else None
         snippet = '' if name == 'delete_file' else edit_snippet(args)
         for target in targets:
-            shadow_input = {'file_path': target, **({'notebook_path': target} if tool == 'NotebookEdit' else {})}
+            tool_input = {'file_path': target, **({'notebook_path': target} if tool == 'NotebookEdit' else {})}
             pending = {'type': 'assistant', 'message': {'role': 'assistant', 'content': [
                 {'type': 'tool_use', 'id': str(call.get('id') or 'call-current'), 'name': tool,
-                 'input': shadow_input}]}}
+                 'input': tool_input}]}}
             ctx['transcript'] = write_shadow(ctx['key'], ctx['events'], pending, reuse_prefix=True)
-            hook_input = dict(shadow_input, **({'edit_snippet': snippet} if snippet else {}))
-            data = payload(ctx, 'PreToolUse', tool_name=tool, tool_input=hook_input)
+            data = payload(ctx, 'PreToolUse', tool_name=tool,
+                           tool_input=dict(tool_input, edit_snippet=snippet) if snippet else tool_input)
             verdict, notes, _ = evaluate(DISPATCH['PreToolUse:edit'], data, ctx['cwd'], deadline,
-                                         FAIL_CLOSED['PreToolUse:edit'], hook_args=defer_args)
-            ordinary_notes, target_hazards = split_hazard_notes(notes)
-            push_notes(ctx['key'], ordinary_notes)
+                                         FAIL_CLOSED['PreToolUse:edit'])
+            push_notes(ctx['key'], notes)
             if verdict and verdict['decision'] == 'deny':
                 return verdict
-            hazard_notes.extend(target_hazards)
             asked = asked or verdict  # an ask waits until every target was checked for a deny
-        if asked is None:
-            batch_tags = []
-            batch_epoch = None
-            if multi:
-                batch_haz, batch_tags, batch_epoch = scan_multi_target_hazards(ctx, tool, targets, snippet, deadline)
-                hazard_notes.extend(batch_haz)
-            if hazard_notes and push_notes(ctx['key'], hazard_notes) and batch_tags and batch_epoch is not None:
-                claim_multi_target_hazards(ctx, tool, targets[0], batch_tags, batch_epoch, deadline)
         return asked or {'decision': 'allow'}
     if name == 'run_command':
         command = command_of(args)

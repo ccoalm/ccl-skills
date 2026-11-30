@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Bounded skill-loading checkpoints on synthetic host events and files."""
+import ast
 import importlib.util
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -14,7 +14,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class SkillLoadingTests(unittest.TestCase):
+class HookFixture(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -69,15 +69,6 @@ class SkillLoadingTests(unittest.TestCase):
     def attempts(self):
         return len(list(self.root.glob('ccl-skill-loading-*/*/attempt-*')))
 
-    def test_default_checkpoint_without_repo_opt_in_replans_once(self):
-        result = self.run_hook(self.payload())
-        self.assertEqual(self.decision(result), 'deny')
-        reason = result['hookSpecificOutput']['permissionDecisionReason']
-        self.assertIn('multi-agent-delegation', reason)
-        self.assertIn('implementation', reason.lower())
-        self.assertNotIn('permissionDecision":"ask', json.dumps(result))
-        self.assertEqual(self.run_hook(self.payload()), {})
-
     def ccl_checkout(self):
         root = self.root / 'ccl'
         (root / 'skills' / 'skill-extraction-workflow').mkdir(parents=True)
@@ -98,6 +89,17 @@ class SkillLoadingTests(unittest.TestCase):
             {'type': 'tool_use', 'id': ident, 'name': 'Skill', 'input': {'skill': name}}]}},
             {'type': 'user', 'message': {'content': [
                 {'type': 'tool_result', 'tool_use_id': ident, 'content': 'Loaded owner'}]}})
+
+
+class SkillLoadingTests(HookFixture):
+    def test_default_checkpoint_without_repo_opt_in_replans_once(self):
+        result = self.run_hook(self.payload())
+        self.assertEqual(self.decision(result), 'deny')
+        reason = result['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('multi-agent-delegation', reason)
+        self.assertIn('implementation', reason.lower())
+        self.assertNotIn('permissionDecision":"ask', json.dumps(result))
+        self.assertEqual(self.run_hook(self.payload()), {})
 
     def test_first_edit_with_the_product_workflow_loaded_names_its_stage_references(self):
         self.skill_loaded('ccl-skills:product-rd-workflow', 'rd')
@@ -515,8 +517,7 @@ class SkillLoadingTests(unittest.TestCase):
         record = {'generation': 'a' * 32, 'offset': 100, 'device': 1, 'inode': 1,
                   'before_context': 'start:0'}
         state = SimpleNamespace(read=lambda: record, close=lambda: None,
-                                claim_attempt=lambda *args: True,
-                                claim_hazard=lambda *args: True)
+                                claim_attempt=lambda *args: True)
         snapshots = iter([
             {'context_complete': True, 'context_id': 'offset:100',
              'completed_skills': ['ccl-skills:multi-agent-delegation']},
@@ -609,979 +610,196 @@ class SkillLoadingTests(unittest.TestCase):
             self.assertTrue(module.may_write_from_bash(write_cmd),
                             f'may_write_from_bash missed {write_cmd!r} -> {targets}')
 
-    def test_first_edit_names_missing_candidate_stack_owner_and_omits_when_loaded(self):
-        go_file = self.root / 'order_service.go'
-        first = self.run_hook(self.payload('Write', session_id='cand-go',
-                                           tool_input={'file_path': str(go_file), 'content': 'package order\n'}))
-        self.assertEqual(self.decision(first), 'deny')
-        reason = first['hookSpecificOutput']['permissionDecisionReason']
-        self.assertIn('ccl-skills:go-microservice-dev', reason)
 
-        # Dual-owner .tsx names both typescript-dev and web-react-dev when unloaded.
-        tsx_file = self.root / 'CheckoutPanel.tsx'
-        tsx_res = self.run_hook(self.payload('Write', session_id='cand-tsx',
-                                             tool_input={'file_path': str(tsx_file), 'content': 'export const X = 1;\n'}))
-        tsx_reason = tsx_res['hookSpecificOutput']['permissionDecisionReason']
-        self.assertIn('ccl-skills:typescript-dev', tsx_reason)
-        self.assertIn('ccl-skills:web-react-dev', tsx_reason)
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
-        # Already-loaded candidate owner is not demanded again as missing.
-        self.skill_loaded('ccl-skills:python-service-dev', 'py-loaded')
-        py_res = self.run_hook(self.payload('Edit', session_id='cand-loaded'))
-        py_reason = py_res['hookSpecificOutput']['permissionDecisionReason']
-        self.assertNotIn('Candidate stack owner(s) from target file extension: ccl-skills:python-service-dev',
-                         py_reason)
 
-    def test_hazard_micro_card_injects_on_deny_and_once_per_epoch_on_allow(self):
-        # 1. First edit with concurrency hazard injects micro-card on deny and claims that tag for the epoch.
-        go_target = self.root / 'worker.go'
-        deny_res = self.run_hook(self.payload(
-            'Write', session_id='haz-epoch',
-            tool_input={'file_path': str(go_target), 'content': 'package w\nfunc run() { go func() {}() }\n'},
-        ))
-        self.assertEqual(self.decision(deny_res), 'deny')
-        deny_reason = deny_res['hookSpecificOutput']['permissionDecisionReason']
-        self.assertIn('[ccl-hazard-card:concurrency]', deny_reason)
-        self.assertEqual(self.attempts(), 1)
+GO_HAZARDS = 'go func() { defer wg.Done() }()\ntx, err := db.BeginTx(ctx, nil)\n'
 
-        # Retry of the SAME hazard tag in the same epoch returns {} without re-nagging or perturbing attempts().
-        retry_same = self.run_hook(self.payload(
-            'Write', session_id='haz-epoch',
-            tool_input={'file_path': str(go_target), 'content': 'package w\nfunc run() { go func() {}() }\n'},
-        ))
-        self.assertEqual(retry_same, {})
-        self.assertEqual(self.attempts(), 1)
 
-        # 2. Post-checkpoint edit introducing NEW hazard classes (tx_money_auth + retry_idempotency)
-        # injects bounded additionalContext (<= 1200 UTF-8 bytes) without denying, once per tag per epoch.
-        allow_tx = self.run_hook(self.payload(
-            'Edit', session_id='haz-epoch',
-            tool_input={
-                'file_path': str(go_target),
-                'new_string': 'err := db.Transaction(func(tx *gorm.DB) error { return redisClient.SetNX(ctx, k, v, ttl).Err() })',
-            },
-        ))
-        self.assertIsNone(self.decision(allow_tx))
-        ctx_text = allow_tx.get('hookSpecificOutput', {}).get('additionalContext', '')
-        self.assertIn('[ccl-hazard-card:tx_money_auth]', ctx_text)
-        self.assertIn('[ccl-hazard-card:retry_idempotency]', ctx_text)
-        self.assertLessEqual(len(ctx_text.encode('utf-8')), 1200)
-        self.assertEqual(self.attempts(), 1)
+class HazardCardTests(HookFixture):
+    """Owner hints and hazard cards: claimed when emitted, at most once per actor, epoch and tag."""
 
-        # Repeating those hazard tags in the same epoch produces {}.
-        repeat_tx = self.run_hook(self.payload(
-            'Edit', session_id='haz-epoch',
-            tool_input={'file_path': str(go_target), 'new_string': 'db.Transaction(fn)'},
-        ))
-        self.assertEqual(repeat_tx, {})
+    def edit(self, target='svc.go', text=GO_HAZARDS, **extra):
+        return self.payload(tool_input={'file_path': str(self.root / target), 'new_string': text}, **extra)
 
-        # A fourth unseen hazard class (contract_schema via apply_patch on .py/.ts) still fires once.
-        patch_text = (
-            '*** Begin Patch\n'
-            '*** Update File: migrations/001_init.py\n'
-            '@@\n'
-            '+op.add_column("orders", sa.Column("amount_cents", sa.BigInteger(), nullable=False))\n'
-            '*** End Patch'
-        )
-        allow_schema = self.run_hook(self.payload(
-            'apply_patch', session_id='haz-epoch',
-            tool_input={'command': patch_text},
-        ))
-        self.assertIsNone(self.decision(allow_schema))
-        schema_ctx = allow_schema.get('hookSpecificOutput', {}).get('additionalContext', '')
-        self.assertIn('[ccl-hazard-card:contract_schema]', schema_ctx)
-        self.assertLessEqual(len(schema_ctx.encode('utf-8')), 1200)
+    def hazard_dirs(self):
+        return len(list(self.root.glob('ccl-skill-loading-*/*/hazard-*')))
 
-        # Compaction resets the epoch so hazard tags re-arm cleanly in the new context window.
-        self.append({'type': 'compacted', 'payload': {'message': 'summary'}})
-        rearmed = self.run_hook(self.payload(
-            'Edit', session_id='haz-epoch',
-            tool_input={'file_path': str(go_target), 'new_string': 'db.Transaction(fn)'},
-        ))
-        self.assertEqual(self.decision(rearmed), 'deny')
-        self.assertIn('[ccl-hazard-card:tx_money_auth]',
-                      rearmed['hookSpecificOutput']['permissionDecisionReason'])
+    def context(self, result):
+        return result.get('hookSpecificOutput', {}).get('additionalContext', '')
 
-    def test_hazard_card_preserves_upstream_advisory_and_honors_kill_switch_and_symlink_bounds(self):
-        # 1. Existing regular file inside cwd triggers hazard detection even when new_string is benign,
-        # while symlinked files, symlinked parent dirs, hardlinks, and outside-cwd files are not read from disk.
-        regular = self.root / 'svc.py'
-        regular.write_text('async def handle():\n    asyncio.create_task(run_bg())\n', encoding='utf-8')
-        first_plain = self.run_hook(self.payload(
-            'Edit', session_id='disk-scan',
-            tool_input={'file_path': str(self.root / 'plain.py'), 'new_string': 'x = 1\n'},
-        ))
-        self.assertEqual(self.decision(first_plain), 'deny')
-        from_disk = self.run_hook(self.payload(
-            'Edit', session_id='disk-scan',
-            tool_input={'file_path': str(regular), 'new_string': 'x = 2\n'},
-        ))
-        self.assertIn('[ccl-hazard-card:concurrency]',
-                      from_disk.get('hookSpecificOutput', {}).get('additionalContext', ''))
+    def test_first_edit_deny_names_missing_owner_and_carries_matched_cards(self):
+        result = self.run_hook(self.edit())
+        self.assertEqual(self.decision(result), 'deny')
+        reason = result['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('Candidate stack owner(s) from the target file extension: ccl-skills:go-microservice-dev.', reason)
+        self.assertIn('[ccl-hazard-card:concurrency]', reason)
+        self.assertIn('[ccl-hazard-card:tx_money_auth]', reason)
+        self.assertNotIn('[ccl-hazard-card:retry_idempotency]', reason)
+        # The cards were claimed with the deny, so the identical retry stays quiet.
+        self.assertEqual(self.run_hook(self.edit()), {})
+        self.assertEqual(self.hazard_dirs(), 2)
 
-        outside_dir = tempfile.TemporaryDirectory()
-        self.addCleanup(outside_dir.cleanup)
-        secret_py = Path(outside_dir.name) / 'secret_tx.py'
-        secret_py.write_text('with session.begin():\n    pass\n', encoding='utf-8')
+    def test_loaded_owner_is_not_named_again(self):
+        self.skill_loaded('ccl-skills:go-microservice-dev', 'go')
+        reason = self.run_hook(self.edit())['hookSpecificOutput']['permissionDecisionReason']
+        self.assertNotIn('Candidate stack owner', reason)
+        self.assertIn('[ccl-hazard-card:concurrency]', reason)
 
-        sym_file = self.root / 'sym_tx.py'
-        sym_file.symlink_to(secret_py)
-        sym_dir = self.root / 'linked_dir'
-        sym_dir.symlink_to(Path(outside_dir.name))
-        hard_src = self.root / 'hard_src.py'
-        hard_src.write_text('with session.begin():\n    pass\n', encoding='utf-8')
-        hard_alias = self.root / 'hard_alias.py'
-        os.link(hard_src, hard_alias)
+    def test_post_checkpoint_edit_gets_only_unseen_cards_once(self):
+        self.assertEqual(self.decision(self.run_hook(self.edit(text='plain := 1'))), 'deny')
+        self.assertEqual(self.run_hook(self.edit(text='plain := 2')), {})
+        first = self.context(self.run_hook(self.edit()))
+        self.assertEqual([line.split(']')[0] for line in first.splitlines()],
+                         ['[ccl-hazard-card:concurrency', '[ccl-hazard-card:tx_money_auth'])
+        retry = self.context(self.run_hook(self.edit(text=GO_HAZARDS + 'backoff := retryPolicy()')))
+        self.assertEqual([line.split(']')[0] for line in retry.splitlines()], ['[ccl-hazard-card:retry_idempotency'])
+        self.assertEqual(self.run_hook(self.edit()), {})
 
-        for unsafe_target in (sym_file, sym_dir / 'secret_tx.py', hard_alias, secret_py):
-            with self.subTest(unsafe_target=str(unsafe_target)):
-                res = self.run_hook(self.payload(
-                    'Edit', session_id='disk-scan',
-                    tool_input={'file_path': str(unsafe_target), 'new_string': 'y = 1\n'},
-                ))
-                self.assertEqual(res, {})
+    def test_cards_rearm_after_a_new_context_epoch(self):
+        self.run_hook(self.edit())
+        self.boundary()
+        self.assertEqual(self.compact(), {})
+        reason = self.run_hook(self.edit())['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('[ccl-hazard-card:concurrency]', reason)
 
-        # 2. Upstream additionalContext is preserved alongside post-checkpoint hazard micro-cards.
-        plugin = self.root / 'plugin'
-        engine = plugin / 'scripts/owner-dispatch/owner-dispatch.sh'
+    def test_upstream_advisory_is_kept_before_the_cards(self):
+        engine = self.root / 'plugin/scripts/owner-dispatch/owner-dispatch.sh'
         engine.parent.mkdir(parents=True)
-        advisory = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': 'upstream-note'}}
+        self.env['CLAUDE_PLUGIN_ROOT'] = str(self.root / 'plugin')
+        advisory = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': 'existing advisory'}}
         engine.write_text("#!/bin/sh\nprintf '%s\\n' '" + json.dumps(advisory) + "'\n")
-        old_plugin_root = self.env['CLAUDE_PLUGIN_ROOT']
-        self.env['CLAUDE_PLUGIN_ROOT'] = str(plugin)
-        try:
-            self.assertEqual(self.decision(self.run_hook(self.payload(session_id='merge-adv'))), 'deny')
-            merged = self.run_hook(self.payload(
-                'Edit', session_id='merge-adv',
-                tool_input={'file_path': str(self.root / 'api.ts'),
-                            'new_string': 'await prisma.$transaction(async (tx) => {})'},
-            ))
-            merged_ctx = merged['hookSpecificOutput']['additionalContext']
-            self.assertIn('upstream-note', merged_ctx)
-            self.assertIn('[ccl-hazard-card:tx_money_auth]', merged_ctx)
-        finally:
-            self.env['CLAUDE_PLUGIN_ROOT'] = old_plugin_root
+        self.run_hook(self.edit(text='plain'))
+        merged = self.context(self.run_hook(self.edit()))
+        self.assertTrue(merged.startswith('existing advisory\n\n[ccl-hazard-card:concurrency]'), merged)
 
-        # 3. Kill-switch CCL_DISABLE_HAZARD_CARDS=1 suppresses candidate hints and hazard cards completely.
-        self.env['CCL_DISABLE_HAZARD_CARDS'] = '1'
-        try:
-            disabled_deny = self.run_hook(self.payload(
-                'Write', session_id='kill-switch',
-                tool_input={'file_path': str(self.root / 'pay.go'),
-                            'content': 'package p\nfunc f() { go func() {}() }\n'},
-            ))
-            self.assertEqual(self.decision(disabled_deny), 'deny')
-            disabled_reason = disabled_deny['hookSpecificOutput']['permissionDecisionReason']
-            self.assertNotIn('ccl-skills:go-microservice-dev', disabled_reason)
-            self.assertNotIn('[ccl-hazard-card:', disabled_reason)
-            disabled_allow = self.run_hook(self.payload(
-                'Edit', session_id='kill-switch',
-                tool_input={'file_path': str(self.root / 'pay.go'), 'new_string': 'db.Transaction(fn)'},
-            ))
-            self.assertEqual(disabled_allow, {})
-        finally:
-            self.env.pop('CCL_DISABLE_HAZARD_CARDS', None)
+    def test_kill_switch_and_broken_helper_leave_the_checkpoint_unchanged(self):
+        self.env['CCL_DISABLE_HAZARD_CARDS'] = ' On '
+        baseline = self.run_hook(self.edit())['hookSpecificOutput']['permissionDecisionReason']
+        self.assertNotIn('Candidate stack owner', baseline)
+        self.assertNotIn('[ccl-hazard-card:', baseline)
+        self.assertEqual(self.run_hook(self.edit()), {})
+        self.assertEqual(self.hazard_dirs(), 0)
+        del self.env['CCL_DISABLE_HAZARD_CARDS']
 
-        # 4. All 4 hazard classes pack intact (no mid-sentence truncation) under MAX_CARD_BYTES (1200B),
-        # and tight max_bytes budgets never claim undelivered tags prematurely.
-        self.assertEqual(self.decision(self.run_hook(self.payload(session_id='four-cards'))), 'deny')
-        all_four = self.run_hook(self.payload(
-            'Edit', session_id='four-cards',
-            tool_input={
-                'file_path': str(self.root / 'migrations' / '002_ledger.go'),
-                'new_string': 'go func() { db.Transaction(func(tx *gorm.DB) error { return rdb.SetNX(ctx, k, v, ttl).Err() }) }()',
-            },
-        ))
-        four_ctx = all_four['hookSpecificOutput']['additionalContext']
-        self.assertLessEqual(len(four_ctx.encode('utf-8')), 1200)
-        for tag in ('concurrency', 'tx_money_auth', 'retry_idempotency', 'contract_schema'):
-            self.assertIn(f'[ccl-hazard-card:{tag}]', four_ctx)
-        self.assertTrue(four_ctx.endswith('rollback notes.'), four_ctx)
+        module = load_module('hazard_isolation_test', ROOT / 'hooks/skill-loading.py')
 
-        spec = importlib.util.spec_from_file_location('hazard_budget_test', ROOT / 'hooks/hazard_cards.py')
-        hz = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(hz)
-        packed, delivered = hz.pack_micro_cards(
-            ('concurrency', 'tx_money_auth', 'retry_idempotency', 'contract_schema'),
-            max_bytes=500,
-        )
-        self.assertEqual(delivered, ['concurrency'])
-        self.assertLessEqual(len(packed.encode('utf-8')), 500)
+        def boom(*_args):
+            raise RuntimeError('helper failure')
+        broken = SimpleNamespace(detect_hazards=boom, candidate_owners=boom, pack_cards=boom)
+        with patch.dict(os.environ, self.env), patch.object(module, 'hazard_helper', return_value=broken):
+            denied = module.handle(self.edit(session_id='broken'), {})
+            self.assertEqual(denied['hookSpecificOutput']['permissionDecisionReason'], baseline)
+            self.assertEqual(module.handle(self.edit(session_id='broken'), {}), {})
+        with patch.object(module.importlib.util, 'spec_from_file_location', side_effect=ImportError('gone')):
+            self.assertIsNone(module.hazard_helper())
 
-        sl_spec = importlib.util.spec_from_file_location('skill_loading_budget_test', ROOT / 'hooks/skill-loading.py')
-        sl_mod = importlib.util.module_from_spec(sl_spec)
-        sl_spec.loader.exec_module(sl_mod)
-        claimed_under_cap = []
-        cap_state = SimpleNamespace(claim_hazard=lambda tag, ep: claimed_under_cap.append(tag) or True)
-        with patch.object(hz, 'MAX_CARD_BYTES', 500):
-            capped_text = sl_mod.claim_and_pack_cards(
-                hz, cap_state,
-                ('concurrency', 'tx_money_auth', 'retry_idempotency', 'contract_schema'),
-                ['ep', 1, 1],
-            )
-        self.assertLessEqual(len(capped_text.encode('utf-8')), 500)
-        self.assertEqual(claimed_under_cap, ['concurrency'])
+    def test_a_failed_claim_withholds_only_that_card(self):
+        module = load_module('hazard_claim_failure_test', ROOT / 'hooks/skill-loading.py')
+        real_mkdir = os.mkdir
 
-    def test_missing_or_failing_hazard_helper_preserves_checkpoint_and_kill_switch_skips_import(self):
-        # 1. Isolated runtime copy omitting hooks/hazard_cards.py still enforces first-edit deny.
-        minimal = self.root / 'minimal-plugin'
-        (minimal / 'hooks').mkdir(parents=True)
-        (minimal / 'agent-context').mkdir(parents=True)
-        for rel in ('hooks/owner-dispatch-guard.sh', 'hooks/host-input.py', 'hooks/skill-loading.py',
-                    'agent-context/session-start.md'):
-            src = ROOT / rel
-            dst = minimal / rel
-            dst.write_bytes(src.read_bytes())
-            dst.chmod(src.stat().st_mode & 0o777)
-        env_min = dict(self.env, CLAUDE_PLUGIN_ROOT=str(minimal))
-        proc = subprocess.run(
-            ['bash', str(minimal / 'hooks/owner-dispatch-guard.sh')],
-            input=json.dumps(self.payload('Write', session_id='no-helper',
-                                          tool_input={'file_path': str(self.root / 'svc.go'),
-                                                      'content': 'package s\nfunc f(){ go func(){}() }\n'})),
-            text=True, capture_output=True, env=env_min, cwd=self.root, timeout=10,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        out_min = json.loads(proc.stdout)
-        self.assertEqual(self.decision(out_min), 'deny', out_min)
-        self.assertNotIn('unavailable', out_min.get('systemMessage', ''))
+        def mkdir(name, *args, **kwargs):
+            if name.startswith('hazard-') and not hasattr(mkdir, 'failed'):
+                mkdir.failed = True
+                raise OSError(28, 'No space left on device')
+            return real_mkdir(name, *args, **kwargs)
+        with patch.dict(os.environ, self.env), patch.object(module.os, 'mkdir', side_effect=mkdir):
+            reason = module.handle(self.edit(), {})['hookSpecificOutput']['permissionDecisionReason']
+        self.assertNotIn('[ccl-hazard-card:concurrency]', reason)
+        self.assertIn('[ccl-hazard-card:tx_money_auth]', reason)
 
-        # 2. Scanner or hazard-state error after attempt is claimed still returns the core deny.
-        spec = importlib.util.spec_from_file_location('checkpoint_iso_test', ROOT / 'hooks/skill-loading.py')
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        broken_hazards = SimpleNamespace(
-            is_disabled=lambda: False,
-            candidate_owners=lambda p: ['ccl-skills:go-microservice-dev'],
-            detect_hazards=lambda *a: (_ for _ in ()).throw(RuntimeError('boom')),
-        )
-        with patch.dict(os.environ, self.env), patch.object(mod, 'hazard_helper', return_value=broken_hazards):
-            iso_res = mod.handle(
-                self.payload('Write', session_id='scan-err',
-                             tool_input={'file_path': str(self.root / 'svc.go'), 'content': 'package s\n'}),
-                {},
-            )
-        self.assertEqual(self.decision(iso_res), 'deny', iso_res)
-        self.assertIn('ccl-skills:go-microservice-dev',
-                      iso_res['hookSpecificOutput']['permissionDecisionReason'])
+    def test_parallel_post_checkpoint_edits_emit_each_card_once(self):
+        self.run_hook(self.edit(text='plain'))
+        procs = [subprocess.Popen(['bash', str(ROOT / 'hooks/owner-dispatch-guard.sh')], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env,
+                                  cwd=self.root) for _ in range(6)]
+        for proc in procs:
+            proc.stdin.write(json.dumps(self.edit()))
+            proc.stdin.close()
+        outputs = [proc.stdout.read() for proc in procs]
+        for proc in procs:
+            self.assertEqual(proc.wait(timeout=20), 0)
+            proc.stdout.close()
+            proc.stderr.close()
+        joined = ''.join(outputs)
+        self.assertEqual(joined.count('[ccl-hazard-card:concurrency]'), 1)
+        self.assertEqual(joined.count('[ccl-hazard-card:tx_money_auth]'), 1)
 
-        # 3. Kill-switch CCL_DISABLE_HAZARD_CARDS=1 skips importing hazard_cards.py completely.
-        import_calls = []
-        with patch.dict(os.environ, {**self.env, 'CCL_DISABLE_HAZARD_CARDS': '1'}), \
-                patch.object(mod, 'hazard_helper', side_effect=lambda: import_calls.append(1)):
-            ks_res = mod.handle(
-                self.payload('Write', session_id='ks-no-import',
-                             tool_input={'file_path': str(self.root / 'svc.go'), 'content': 'package s\n'}),
-                {},
-            )
-        self.assertEqual(self.decision(ks_res), 'deny')
-        self.assertEqual(import_calls, [])
+    def test_proto_and_module_extensions_reach_the_checkpoint(self):
+        for idx, target in enumerate(('api/v1/user.proto', 'a.mts', 'a.cts', 'a.cjs')):
+            with self.subTest(target=target):
+                result = self.run_hook(self.edit(target=target, text='plain', session_id=f'ext-{idx}'))
+                self.assertEqual(self.decision(result), 'deny')
+                reason = result['hookSpecificOutput']['permissionDecisionReason']
+                self.assertEqual('[ccl-hazard-card:contract_schema]' in reason, target.endswith('.proto'))
 
-    def test_parallel_first_edit_and_allow_emit_contested_hazard_tag_once(self):
-        spec = importlib.util.spec_from_file_location('checkpoint_race_test', ROOT / 'hooks/skill-loading.py')
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+    def test_shell_writes_get_no_cards(self):
+        root = self.ccl_checkout()
+        target = root / 'skills' / 'sample-owner' / 'run.py'
+        result = self.run_hook(self.payload('Bash', cwd=str(root),
+                                            tool_input={'command': f"echo 'go func() {{}}()' > {target}"}))
+        self.assertEqual(self.decision(result), 'deny')
+        self.assertNotIn('[ccl-hazard-card:', result['hookSpecificOutput']['permissionDecisionReason'])
 
-        claimed_tags = set()
-        allow_res_holder = {}
-        real_state_cls = mod.State
 
-        class InterleavingState:
-            def __init__(self, key):
-                self._inner = real_state_cls(key)
-                self.fd = self._inner.fd
+class HazardHelperTests(unittest.TestCase):
+    def setUp(self):
+        self.cards = load_module('hazard_cards_test', ROOT / 'hooks/hazard_cards.py')
 
-            def close(self):
-                self._inner.close()
+    def test_owner_map_matches_the_review_gate(self):
+        source = (ROOT / 'skills/code-review/scripts/review_gate.py').read_text()
+        block = source[source.index('FILE_TYPE_OWNERS: dict'):]
+        block = block[block.index('{'):block.index('\n}\n') + 2]
+        self.assertEqual(ast.literal_eval(block), self.cards.FILE_TYPE_OWNERS)
+        self.assertEqual(self.cards.candidate_owners(['a.TSX', 'b.ts', None, 'c.md']),
+                         ['ccl-skills:typescript-dev', 'ccl-skills:web-react-dev'])
 
-            def read(self, name='context.json'):
-                return self._inner.read(name)
-
-            def save(self, name, info, before_context=None):
-                return self._inner.save(name, info, before_context)
-
-            def has_attempt(self, lane, epoch):
-                return self._inner.has_attempt(lane, epoch)
-
-            def claim_attempt(self, lane, epoch):
-                won = self._inner.claim_attempt(lane, epoch)
-                if won and 'allow' not in allow_res_holder:
-                    # Simulate a parallel sibling running right after attempt is claimed
-                    # and winning the hazard-tag reservation on the allow path first.
-                    with patch.object(mod, 'State', real_state_cls):
-                        allow_res_holder['allow'] = mod.handle(
-                            outer_payload,
-                            {},
-                        )
-                return won
-
-            def claim_hazard(self, tag, epoch):
-                res = self._inner.claim_hazard(tag, epoch)
-                if res:
-                    claimed_tags.add(tag)
-                return res
-
-        outer_payload = self.payload(
-            'Write', session_id='parallel-race',
-            tool_input={'file_path': str(self.root / 'race.go'),
-                        'content': 'package r\nfunc f() { go func() {}() }\n'},
-        )
-        with patch.dict(os.environ, self.env), patch.object(mod, 'State', InterleavingState):
-            deny_res = mod.handle(outer_payload, {})
-
-        self.assertEqual(self.decision(deny_res), 'deny')
-        allow_ctx = allow_res_holder['allow'].get('hookSpecificOutput', {}).get('additionalContext', '')
-        deny_reason = deny_res['hookSpecificOutput']['permissionDecisionReason']
-        emissions = int('[ccl-hazard-card:concurrency]' in allow_ctx) + int('[ccl-hazard-card:concurrency]' in deny_reason)
-        self.assertEqual(emissions, 1, f'expected exactly 1 emission across parallel deny+allow, got allow={allow_ctx!r} deny={deny_reason!r}')
-
-    def test_workspace_root_replacement_and_utf8_byte_budgets_hold(self):
-        spec = importlib.util.spec_from_file_location('hazard_bounds_test', ROOT / 'hooks/hazard_cards.py')
-        hz = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(hz)
-
-        # 1. If workspace root is replaced with a symlink/other dir between stat/realpath and open,
-        # open_workspace_root rejects the swapped root and returns None.
-        ws = self.root / 'ws-real'
-        ws.mkdir()
-        (ws / 'target.py').write_text('with session.begin():\n    pass\n', encoding='utf-8')
-        outside = tempfile.TemporaryDirectory()
-        self.addCleanup(outside.cleanup)
-        outside_path = Path(outside.name)
-        (outside_path / 'target.py').write_text('asyncio.create_task(x())\n', encoding='utf-8')
-
-        swapped_link = self.root / 'ws-swapped-link'
-        swapped_link.symlink_to(outside_path)
-        with patch.object(hz.os.path, 'realpath', return_value=str(swapped_link)):
-            self.assertIsNone(hz.open_workspace_root(str(ws)))
-            self.assertEqual(hz.read_contained_regular_target('target.py', str(ws)), '')
-        with patch.object(hz.os.path, 'realpath', return_value=str(outside_path.resolve())):
-            self.assertIsNone(hz.open_workspace_root(str(ws)))
-            self.assertEqual(hz.read_contained_regular_target('target.py', str(ws)), '')
-
-        # 1b. Real filesystem rename + symlink replacement at the lexical workspace path:
-        # if `ws_live` is moved to `moved_ws` (preserving inode) and `ws_live` becomes a symlink
-        # to `moved_ws` mid-lookup, open_workspace_root must reject the replacement symlink.
-        ws_live = self.root / 'ws-live'
-        ws_live.mkdir()
-        (ws_live / 'target.py').write_text('with session.begin():\n    pass\n', encoding='utf-8')
-        moved_ws = self.root / 'ws-moved-same-inode'
-        real_realpath = hz.os.path.realpath
-
-        def race_rename_and_symlink(target_arg):
-            if Path(target_arg) == ws_live and not ws_live.is_symlink():
-                ws_live.rename(moved_ws)
-                ws_live.symlink_to(moved_ws)
-            return real_realpath(target_arg)
-
-        with patch.object(hz.os.path, 'realpath', side_effect=race_rename_and_symlink):
-            self.assertIsNone(hz.open_workspace_root(str(ws_live)))
-        self.assertTrue(ws_live.is_symlink())
-        self.assertIsNone(hz.open_workspace_root(str(ws_live)))
-        self.assertEqual(hz.read_contained_regular_target('target.py', str(ws_live)), '')
-
-        # 2. Multibyte edit text, malformed UTF-8 disk bytes (0xFF -> U+FFFD 3B expansion),
-        # join separators, and oversized JSON chunk strings stay strictly within UTF-8 scan bounds.
-        multibyte = '中' * 20000  # 60,000 UTF-8 bytes
-        extracted_mb = hz.extract_edit_text('Write', {'content': multibyte})
-        self.assertLessEqual(len(extracted_mb.encode('utf-8')), hz.MAX_SCAN_BYTES)
-
-        huge_chunks_str = '[' + ('"' + ('中' * 12000) + '",') * 2 + '"end"]'
-        self.assertGreater(len(huge_chunks_str.encode('utf-8')), hz.MAX_SCAN_BYTES)
-        with patch.object(hz.json, 'loads', side_effect=AssertionError('must not json.loads oversized chunk string')):
-            extracted_huge = hz.extract_edit_text('MultiEdit', {'ReplacementChunks': huge_chunks_str})
-        self.assertLessEqual(len(extracted_huge.encode('utf-8')), hz.MAX_SCAN_BYTES)
-
-        # 3. Multiple target disk reads bound BOTH raw os.read bytes (<= MAX_SCAN_BYTES) AND final
-        # decoded UTF-8 scanner input including separators (<= 2 * MAX_SCAN_BYTES = 65,536B).
-        multi_ws = self.root / 'multi-ws'
-        multi_ws.mkdir()
-        f1 = multi_ws / 'a.go'
-        f2 = multi_ws / 'b.go'
-        f1.write_bytes(b'x' * (hz.MAX_SCAN_BYTES - 10))
-        f2.write_bytes(b'y' * 4096)
-        read_requests = []
-        real_os_read = hz.os.read
-
-        def spy_os_read(fd, n):
-            read_requests.append(n)
-            return real_os_read(fd, n)
-
-        with patch.object(hz.os, 'read', side_effect=spy_os_read):
-            hz.detect_hazards([str(f1), str(f2)], 'apply_patch', {}, str(multi_ws))
-        self.assertEqual(read_requests, [hz.MAX_SCAN_BYTES - 10, 9])
-        self.assertLessEqual(sum(read_requests), hz.MAX_SCAN_BYTES)
-
-        malformed_ws = self.root / 'malformed-ws'
-        malformed_ws.mkdir()
-        bad_utf8 = malformed_ws / 'bad.py'
-        bad_utf8.write_bytes(b'\xff' * hz.MAX_SCAN_BYTES)
-        valid_mb_file = malformed_ws / 'mb.py'
-        valid_mb_file.write_text('中' * 15000 + '\nasyncio.create_task(run())\n', encoding='utf-8')
-        seen_combined = []
-        real_spec_zero = hz.HAZARD_SPECS[0][1]
-
-        class SearchSpy:
-            def __init__(self, inner):
-                self._inner = inner
-
-            def search(self, text):
-                seen_combined.append(text)
-                return self._inner.search(text)
-
-        patched_specs = ((hz.HAZARD_SPECS[0][0], SearchSpy(real_spec_zero), hz.HAZARD_SPECS[0][2]),) + hz.HAZARD_SPECS[1:]
-        with patch.object(hz, 'HAZARD_SPECS', patched_specs):
-            hz.detect_hazards([str(bad_utf8), str(valid_mb_file)], 'Write', {'content': multibyte}, str(malformed_ws))
-        self.assertEqual(len(seen_combined), 1)
-        self.assertLessEqual(len(seen_combined[0].encode('utf-8')), 2 * hz.MAX_SCAN_BYTES)
-
-        ascii_full = malformed_ws / 'ascii_full.py'
-        ascii_full.write_bytes(b'b' * hz.MAX_SCAN_BYTES)
-        seen_combined.clear()
-        with patch.object(hz, 'HAZARD_SPECS', patched_specs):
-            hz.detect_hazards([str(ascii_full)], 'Write', {'content': 'a' * hz.MAX_SCAN_BYTES}, str(malformed_ws))
-        self.assertEqual(len(seen_combined), 1)
-        self.assertLessEqual(len(seen_combined[0].encode('utf-8')), 2 * hz.MAX_SCAN_BYTES)
-
-        seen_combined.clear()
-        with patch.object(hz, 'HAZARD_SPECS', patched_specs):
-            hz.detect_hazards([str(bad_utf8), str(valid_mb_file)], 'apply_patch', {}, str(malformed_ws))
-        self.assertEqual(len(seen_combined), 1)
-        self.assertLessEqual(len(seen_combined[0].encode('utf-8')), hz.MAX_SCAN_BYTES)
-
-    def test_ambient_claim_mode_never_skips_checkpoint_and_batch_commit_handles_mts_cts_cjs(self):
-        # 1. Ambient CCL_HAZARD_CLAIM_MODE=commit_allow or CCL_DEFER_HAZARD_COMMIT=1 must never
-        # bypass first-edit or delegation checkpoint enforcement.
-        poisoned_env = dict(
-            self.env,
-            CCL_HAZARD_CLAIM_MODE='commit_allow',
-            CCL_DEFER_HAZARD_COMMIT='1',
-        )
-        first_edit = subprocess.run(
-            ['bash', str(ROOT / 'hooks/owner-dispatch-guard.sh')],
-            input=json.dumps(self.payload(
-                'Write', session_id='poisoned-first-edit',
-                tool_input={'file_path': str(self.root / 'client.mts'),
-                            'content': 'export const run = () => Promise.all([a(), b()]);\n'},
-            )),
-            text=True, capture_output=True, env=poisoned_env, cwd=self.root, timeout=10,
-        )
-        self.assertEqual(first_edit.returncode, 0, first_edit.stderr)
-        first_out = json.loads(first_edit.stdout or '{}')
-        self.assertEqual(self.decision(first_out), 'deny', first_out)
-        self.assertIn('ccl-skills:typescript-dev', first_out['hookSpecificOutput']['permissionDecisionReason'])
-        self.assertIn('[ccl-hazard-card:concurrency]', first_out['hookSpecificOutput']['permissionDecisionReason'])
-
-        # Native post-checkpoint edit (no CLI deferral flag) with both variables inherited
-        # must still deliver its hazard micro-card rather than deferring into the void.
-        second_native = subprocess.run(
-            ['bash', str(ROOT / 'hooks/owner-dispatch-guard.sh')],
-            input=json.dumps(self.payload(
-                'Edit', session_id='poisoned-first-edit',
-                tool_input={'file_path': str(self.root / 'client.mts'),
-                            'new_string': 'await prisma.$transaction(async (tx) => {})'},
-            )),
-            text=True, capture_output=True, env=poisoned_env, cwd=self.root, timeout=10,
-        )
-        self.assertEqual(second_native.returncode, 0, second_native.stderr)
-        second_out = json.loads(second_native.stdout or '{}')
-        self.assertIsNone(self.decision(second_out))
-        self.assertIn('[ccl-hazard-card:tx_money_auth]',
-                      second_out.get('hookSpecificOutput', {}).get('additionalContext', ''),
-                      'poisoned ambient deferral env must not suppress native post-checkpoint hazard card')
-
-        deleg = subprocess.run(
-            ['bash', str(ROOT / 'hooks/guard-delegation-owner.sh')],
-            input=json.dumps(self.payload('spawn_agent', session_id='poisoned-deleg', tool_input={'prompt': 'task'})),
-            text=True, capture_output=True, env=poisoned_env, cwd=self.root, timeout=10,
-        )
-        self.assertEqual(deleg.returncode, 0, deleg.stderr)
-        self.assertEqual(self.decision(json.loads(deleg.stdout or '{}')), 'deny')
-
-        # 2. Dedicated --scan-hazards-batch + --claim-hazards-tags CLIs:
-        # Phase 1 (--scan-hazards-batch) is 100% read-only (zero State/hazard-* creation before
-        # host delivery), supports compact {"base": ..., "targets": [...]} envelopes beyond 64
-        # targets without duplicating snippets, and Phase 2 (--claim-hazards-tags) atomically
-        # claims hazard-<digest> via os.mkdir only after host delivery succeeds.
-        seventy_targets = [str(self.root / f'pkg/plain_{idx}.ts') for idx in range(69)]
-        late_go = self.root / 'pkg/late_70.go'
-        late_go.parent.mkdir(parents=True, exist_ok=True)
-        late_go.write_text('package pkg\nfunc bg() { go func() {}() }\n', encoding='utf-8')
-        seventy_targets.append(str(late_go))
-        base_batch_payload = self.payload(
-            'Edit', session_id='batch-cli',
-            tool_input={'file_path': seventy_targets[0],
-                        'edit_snippet': '// ' + ('x' * 28000) + '\nawait prisma.$transaction(async (tx) => {})\n'},
-        )
-        compact_envelope = {
-            'base': base_batch_payload,
-            'targets': seventy_targets,
+    def test_each_class_matches_its_own_tokens_only(self):
+        samples = {
+            'concurrency': 'await asyncio.gather(a(), b())',
+            'tx_money_auth': 'SELECT balance FROM wallet FOR UPDATE',
+            'retry_idempotency': 'rdb.SetNX(ctx, key, token, ttl)',
+            'contract_schema': 'op.add_column("orders", sa.Column("note"))',
         }
-        serialized_envelope = json.dumps(compact_envelope)
-        self.assertLess(len(serialized_envelope.encode('utf-8')), 48 * 1024)
+        for tag, text in samples.items():
+            with self.subTest(tag=tag):
+                self.assertEqual(self.cards.detect_hazards(['x.py'], {'content': text}), [tag])
+        self.assertEqual(self.cards.detect_hazards(['db/migrations/001.py'], {}), ['contract_schema'])
+        self.assertEqual(self.cards.detect_hazards(['x.py'], {'content': 'return a + b'}), [])
+        self.assertEqual(self.cards.detect_hazards(['x.py'], 'not a dict'), [])
 
-        pre_attempt_scan = subprocess.run(
-            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--scan-hazards-batch'],
-            input=serialized_envelope, text=True, capture_output=True,
-            env=self.env, cwd=self.root, timeout=10,
-        )
-        self.assertEqual(pre_attempt_scan.returncode, 0, pre_attempt_scan.stderr)
-        self.assertEqual(json.loads(pre_attempt_scan.stdout or '{}'), {})
+    def test_edit_text_covers_host_shapes_and_stays_byte_bounded(self):
+        detect = self.cards.detect_hazards
+        self.assertEqual(detect(['x.go'], {'edits': [{'old_string': 'a', 'new_string': 'go run()'}]}), ['concurrency'])
+        self.assertEqual(detect(['x.go'], {'ReplacementChunks': json.dumps([{'ReplacementContent': 'errgroup'}])}),
+                         ['concurrency'])
+        self.assertEqual(detect(['x.go'], {'command': '*** Begin Patch\n+go func() {}()'}), ['concurrency'])
+        self.assertEqual(detect(['x.go'], {'edit_snippet': 'singleflight'}), ['retry_idempotency'])
+        wide = '中' * 40000
+        text = self.cards.extract_edit_text({'content': wide, 'new_string': 'errgroup'})
+        self.assertLessEqual(len(text.encode('utf-8')), self.cards.MAX_SCAN_BYTES)
+        self.assertNotIn('errgroup', text)
+        # An oversized chunk string is scanned as raw text, never parsed.
+        with patch.object(self.cards.json, 'loads', side_effect=AssertionError('parsed')):
+            self.assertEqual(self.cards.extract_edit_text({'edits': 'x' * 40000}), 'x' * 32768)
 
-        spent = self.run_hook(self.payload('Edit', session_id='batch-cli',
-                                           tool_input={'file_path': str(self.root / 'init.mts'), 'new_string': 'export const v = 1;'}))
-        self.assertEqual(self.decision(spent), 'deny')
-
-        post_attempt_scan = subprocess.run(
-            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--scan-hazards-batch'],
-            input=serialized_envelope, text=True, capture_output=True,
-            env=self.env, cwd=self.root, timeout=10,
-        )
-        self.assertEqual(post_attempt_scan.returncode, 0, post_attempt_scan.stderr)
-        scan_out = json.loads(post_attempt_scan.stdout or '{}')
-        cards = scan_out.get('cards', [])
-        tags = scan_out.get('tags', [])
-        joined_cards = '\n\n'.join(cards)
-        self.assertIn('[ccl-hazard-card:tx_money_auth]', joined_cards)
-        self.assertIn('[ccl-hazard-card:concurrency]', joined_cards)
-        self.assertEqual(tags, ['tx_money_auth', 'concurrency'])
-        self.assertLessEqual(len(joined_cards.encode('utf-8')), 1200)
-        # Phase 1 scan must leave zero hazard-* directories and zero pending-* files for this actor.
-        spec_check = importlib.util.spec_from_file_location('sl_check', ROOT / 'hooks/skill-loading.py')
-        sl_mod = importlib.util.module_from_spec(spec_check)
-        spec_check.loader.exec_module(sl_mod)
-        with patch.dict(os.environ, self.env):
-            batch_key, _ = sl_mod.actor(base_batch_payload)
-        batch_actor_dir = Path(self.env['TMPDIR']) / f'ccl-skill-loading-{os.getuid()}' / batch_key
-        self.assertEqual(list(batch_actor_dir.glob('hazard-*')), [],
-                         '--scan-hazards-batch must stay read-only with zero hazard-* claims before delivery')
-        self.assertEqual(list(batch_actor_dir.glob('pending-*')), [],
-                         '--scan-hazards-batch must never write intermediate journal files')
-
-        # Simulate aborted host edit before Phase 2 (--claim-hazards-tags never called):
-        # a subsequent edit in the same epoch still emits the unclaimed hazard cards.
-        retry_after_abort = subprocess.run(
-            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--scan-hazards-batch'],
-            input=serialized_envelope, text=True, capture_output=True,
-            env=self.env, cwd=self.root, timeout=10,
-        )
-        self.assertEqual(json.loads(retry_after_abort.stdout or '{}').get('tags'),
-                         ['tx_money_auth', 'concurrency'],
-                         'aborted edit prior to --claim-hazards-tags must not burn hazard tags')
-
-        # Phase 2 (--claim-hazards-tags) requires matching epoch, ignores unknown tag names,
-        # and atomically claims valid tags once.
-        scan_epoch = scan_out.get('epoch')
-        self.assertIsInstance(scan_epoch, list)
-        self.assertEqual(len(scan_epoch), 3)
-        claim_proc = subprocess.run(
-            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--claim-hazards-tags'],
-            input=json.dumps({'base': base_batch_payload, 'tags': ['forged_unknown_tag'] + tags, 'epoch': scan_epoch}),
-            text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10,
-        )
-        self.assertEqual(claim_proc.returncode, 0, claim_proc.stderr)
-        claim_out = json.loads(claim_proc.stdout or '{}')
-        self.assertEqual(claim_out.get('claimed_tags'), ['tx_money_auth', 'concurrency'])
-        self.assertEqual(len(list(batch_actor_dir.glob('hazard-*'))), 2)
-
-        repeat_claim = subprocess.run(
-            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--claim-hazards-tags'],
-            input=json.dumps({'base': base_batch_payload, 'tags': tags, 'epoch': scan_epoch}),
-            text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10,
-        )
-        self.assertEqual(json.loads(repeat_claim.stdout or '{}'), {},
-                         'duplicate --claim-hazards-tags in same epoch must return empty')
-        repeat_scan = subprocess.run(
-            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--scan-hazards-batch'],
-            input=serialized_envelope, text=True, capture_output=True,
-            env=self.env, cwd=self.root, timeout=10,
-        )
-        self.assertEqual(json.loads(repeat_scan.stdout or '{}'), {})
-
-    def test_phase1_scan_budget_caps_slow_shared_skill_paths_and_tmpdir_unset_writes_nothing(self):
-        # 1. Real subprocess boundary for M15: scan_budget_sec caps slow shared_skill_paths
-        # target preparation while preserving earlier matched cards assembled in memory.
-        sub_f1 = self.root / 'sub_fast_prep.py'
-        sub_md_hang = self.root / 'skills/slow/SKILL.md'
-        sub_f3 = self.root / 'sub_late_prep.sql'
-        sub_f1.write_text('redis_client.set(k, v, nx=True, ex=30)\n', encoding='utf-8')
-        sub_md_hang.parent.mkdir(parents=True, exist_ok=True)
-        sub_md_hang.write_text('# slow\n', encoding='utf-8')
-        sub_f3.write_text('ALTER TABLE orders ADD COLUMN v INT;\n', encoding='utf-8')
-        self.assertEqual(self.decision(self.run_hook(
-            self.payload('Edit', session_id='sub-prep-budget',
-                         tool_input={'file_path': str(self.root / 'seed_prep.py'), 'new_string': 'a = 1\n'})
-        )), 'deny')
-        prep_hang_code = (
-            "import importlib.util, json, sys, time\n"
-            f"spec = importlib.util.spec_from_file_location('sl', {str(ROOT / 'hooks/skill-loading.py')!r})\n"
-            "sl = importlib.util.module_from_spec(spec); spec.loader.exec_module(sl)\n"
-            "real_shared = sl.shared_skill_paths\n"
-            "def hang_shared(paths, cwd):\n"
-            "    if any(str(p).endswith('SKILL.md') for p in paths):\n"
-            "        time.sleep(6.0)\n"
-            "    return real_shared(paths, cwd)\n"
-            "sl.shared_skill_paths = hang_shared\n"
-            "sys.argv = ['skill-loading.py', '--scan-hazards-batch']\n"
-            "sys.exit(sl.main())\n"
-        )
-        t0 = __import__('time').monotonic()
-        try:
-            prep_proc = subprocess.run(
-                [__import__('sys').executable, '-c', prep_hang_code],
-                input=json.dumps({
-                    'base': self.payload('Edit', session_id='sub-prep-budget',
-                                         tool_input={'file_path': str(sub_f1), 'new_string': 'x = 1\n'}),
-                    'targets': [str(sub_f1), str(sub_md_hang), str(sub_f3)],
-                    'scan_budget_sec': 0.25,
-                }),
-                text=True, capture_output=True, env=self.env, cwd=self.root, timeout=2.5,
-            )
-        except subprocess.TimeoutExpired:
-            self.fail('M15: phase1 scan_budget_sec failed to cap slow shared_skill_paths within 2.5s')
-        prep_elapsed = __import__('time').monotonic() - t0
-        self.assertEqual(prep_proc.returncode, 0, prep_proc.stderr)
-        self.assertLess(prep_elapsed, 2.0,
-                        'whole-Phase-1 scan_budget_sec must preempt slow shared_skill_paths target preparation')
-        prep_out = json.loads(prep_proc.stdout or '{}')
-        self.assertEqual(prep_out.get('tags'), ['retry_idempotency'],
-                         'whole-Phase-1 deadline must preserve earlier target tag while skipping stalled later targets')
-
-        # 2. Fresh Python process with TMPDIR/TEMP/TMP unset & standard temp dirs unavailable:
-        # falls back to writable cwd, seeds an eligible actor, returns its card on cold scan,
-        # and triggers an unswallowable sentinel file + os._exit(97) if tempfile.gettempdir() runs.
-        fallback_cwd = self.root / 'cwd-temp-fallback'
-        fallback_cwd.mkdir()
-        clean_env = {k: v for k, v in self.env.items() if k not in ('TMPDIR', 'TEMP', 'TMP')}
-        sentinel_file = self.root / 'gettempdir-sentinel-hit'
-        cwd_fallback_code = (
-            "import importlib.util, json, os, pathlib, sys, tempfile\n"
-            f"sentinel = pathlib.Path({str(sentinel_file)!r})\n"
-            "def forbid_gettempdir():\n"
-            "    sentinel.write_text('called')\n"
-            "    os._exit(97)\n"
-            "tempfile.gettempdir = forbid_gettempdir\n"
-            "allowed_cwd = os.path.realpath(os.getcwd())\n"
-            "real_access = os.access\n"
-            "def allow_only_cwd(path, mode):\n"
-            "    if os.path.realpath(str(path)) != allowed_cwd:\n"
-            "        return False\n"
-            "    return real_access(path, mode)\n"
-            "os.access = allow_only_cwd\n"
-            f"spec = importlib.util.spec_from_file_location('sl', {str(ROOT / 'hooks/skill-loading.py')!r})\n"
-            "sl = importlib.util.module_from_spec(spec); spec.loader.exec_module(sl)\n"
-            "mode = sys.argv[1]\n"
-            "if mode == 'seed':\n"
-            "    sys.argv = ['skill-loading.py']\n"
-            "else:\n"
-            "    sys.argv = ['skill-loading.py', mode]\n"
-            "sys.exit(sl.main())\n"
-        )
-        fb_haz_py = fallback_cwd / 'fb_redis.py'
-        fb_haz_py.write_text('redis_client.set(k, v, nx=True, ex=30)\n', encoding='utf-8')
-        fb_seed_payload = self.payload(
-            'Edit', session_id='fresh-unset-tmpdir', cwd=str(fallback_cwd),
-            tool_input={'file_path': str(fallback_cwd / 'seed_plain.py'), 'new_string': 'x = 1\n'},
-        )
-        fb_base = self.payload(
-            'Edit', session_id='fresh-unset-tmpdir', cwd=str(fallback_cwd),
-            tool_input={'file_path': str(fb_haz_py), 'new_string': 'x = 1\n'},
-        )
-        seed_fb = subprocess.run(
-            [__import__('sys').executable, '-c', cwd_fallback_code, 'seed'],
-            input=json.dumps(fb_seed_payload), text=True, capture_output=True,
-            env=clean_env, cwd=fallback_cwd, timeout=5.0,
-        )
-        self.assertEqual(seed_fb.returncode, 0, seed_fb.stderr)
-        self.assertEqual(self.decision(json.loads(seed_fb.stdout)), 'deny')
-        self.assertFalse(sentinel_file.exists(), 'seed write path must not call tempfile.gettempdir()')
-        self.assertTrue((fallback_cwd / f'ccl-skill-loading-{os.getuid()}').is_dir())
-
-        no_tmp_proc = subprocess.run(
-            [__import__('sys').executable, '-c', cwd_fallback_code, '--scan-hazards-batch'],
-            input=json.dumps({
-                'base': fb_base,
-                'targets': [str(fb_haz_py)],
-                'scan_budget_sec': 0.5,
-            }),
-            text=True, capture_output=True, env=clean_env, cwd=fallback_cwd, timeout=5.0,
-        )
-        self.assertEqual(no_tmp_proc.returncode, 0, no_tmp_proc.stderr)
-        self.assertFalse(sentinel_file.exists(), 'cold scan must never invoke tempfile.gettempdir()')
-        no_tmp_out = json.loads(no_tmp_proc.stdout or '{}')
-        self.assertEqual(no_tmp_out.get('tags'), ['retry_idempotency'],
-                         'seeded cold scan in cwd fallback must return unclaimed hazard card')
-        claim_fb = subprocess.run(
-            [__import__('sys').executable, '-c', cwd_fallback_code, '--claim-hazards-tags'],
-            input=json.dumps({'base': fb_base, 'tags': ['retry_idempotency'], 'epoch': no_tmp_out['epoch']}),
-            text=True, capture_output=True, env=clean_env, cwd=fallback_cwd, timeout=5.0,
-        )
-        self.assertEqual(claim_fb.returncode, 0, claim_fb.stderr)
-        self.assertEqual(json.loads(claim_fb.stdout).get('claimed_tags'), ['retry_idempotency'])
-
-    def test_whole_phase1_itimer_deadline_and_concurrent_tag_claim_race(self):
-        # 1. Barrier-synchronized concurrent Phase 2 (--claim-hazards-tags) race:
-        # synchronize two subprocesses immediately before State.claim_hazard so both contend at os.mkdir.
-        race_go = self.root / 'race_worker.go'
-        race_go.write_text('package w\nfunc f() { go func() {}() }\n', encoding='utf-8')
-        self.assertEqual(self.decision(self.run_hook(
-            self.payload('Edit', session_id='claim-race',
-                         tool_input={'file_path': str(self.root / 'seed_r.go'), 'new_string': 'package w\n'})
-        )), 'deny')
-        race_base = self.payload('Edit', session_id='claim-race',
-                                 tool_input={'file_path': str(race_go), 'new_string': 'x := 1\n'})
-        race_scan = subprocess.run(
-            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--scan-hazards-batch'],
-            input=json.dumps({'base': race_base, 'targets': [str(race_go)]}),
-            text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10,
-        )
-        race_epoch = json.loads(race_scan.stdout)['epoch']
-        barrier_dir = self.root / 'claim-barrier'
-        barrier_dir.mkdir()
-        contend_worker_code = (
-            "import importlib.util, os, pathlib, sys, time\n"
-            f"bdir = pathlib.Path({str(barrier_dir)!r})\n"
-            "wid = sys.argv[1]\n"
-            f"spec = importlib.util.spec_from_file_location('sl', {str(ROOT / 'hooks/skill-loading.py')!r})\n"
-            "sl = importlib.util.module_from_spec(spec); spec.loader.exec_module(sl)\n"
-            "real_mkdir = sl.os.mkdir\n"
-            "def synced_mkdir(name, *a, **kw):\n"
-            "    if isinstance(name, str) and name.startswith('hazard-'):\n"
-            "        (bdir / wid).write_text('1')\n"
-            "        deadline = time.monotonic() + 5.0\n"
-            "        while len(list(bdir.iterdir())) < 2:\n"
-            "            if time.monotonic() >= deadline:\n"
-            "                sys.stderr.write('barrier rendezvous missed\\n')\n"
-            "                os._exit(98)\n"
-            "            time.sleep(0.001)\n"
-            "    return real_mkdir(name, *a, **kw)\n"
-            "sl.os.mkdir = synced_mkdir\n"
-            "sys.argv = ['skill-loading.py', '--claim-hazards-tags']\n"
-            "sys.exit(sl.main())\n"
-        )
-        claim_payload = json.dumps({'base': race_base, 'tags': ['concurrency'], 'epoch': race_epoch})
-        p1 = subprocess.Popen(
-            [__import__('sys').executable, '-c', contend_worker_code, 'w1'],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, env=self.env, cwd=self.root,
-        )
-        p2 = subprocess.Popen(
-            [__import__('sys').executable, '-c', contend_worker_code, 'w2'],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, env=self.env, cwd=self.root,
-        )
-        try:
-            with __import__('concurrent.futures').futures.ThreadPoolExecutor(max_workers=2) as pool:
-                f1 = pool.submit(p1.communicate, claim_payload, 10)
-                f2 = pool.submit(p2.communicate, claim_payload, 10)
-                out1, err1 = f1.result(timeout=12)
-                out2, err2 = f2.result(timeout=12)
-        finally:
-            for proc in (p1, p2):
-                if proc.poll() is None:
-                    proc.kill()
-                    proc.wait()
-        self.assertEqual(p1.returncode, 0, err1)
-        self.assertEqual(p2.returncode, 0, err2)
-        wins = [json.loads(o) for o in (out1, out2) if o.strip()]
-        self.assertEqual(len(wins), 1, f'expected exactly 1 atomic os.mkdir claim winner under contention, got {wins}')
-        self.assertEqual(wins[0].get('claimed_tags'), ['concurrency'])
-
-        # 2. Per-tag OSError (e.g. ENOSPC on tag 2) preserves earlier tag 1 winner, and delayed
-        # callback across an epoch advance rejects the stale scan epoch without polluting the new epoch.
-        sl_spec = importlib.util.spec_from_file_location('sl_enospc', ROOT / 'hooks/skill-loading.py')
-        sl_mod = importlib.util.module_from_spec(sl_spec)
-        sl_spec.loader.exec_module(sl_mod)
-        real_mkdir = sl_mod.os.mkdir
-        mkdir_calls = []
-
-        def enospc_second_hazard(name, *a, **kw):
-            if isinstance(name, str) and name.startswith('hazard-'):
-                mkdir_calls.append(name)
-                if len(mkdir_calls) == 2:
-                    raise OSError(28, 'No space left on device')
-            return real_mkdir(name, *a, **kw)
-
-        with patch.dict(os.environ, self.env), patch.object(sl_mod.os, 'mkdir', side_effect=enospc_second_hazard):
-            partial_res = sl_mod.claim_allow_hazards_tags({
-                'base': race_base,
-                'tags': ['tx_money_auth', 'retry_idempotency'],
-                'epoch': race_epoch,
-            })
-        self.assertEqual(partial_res.get('claimed_tags'), ['tx_money_auth'],
-                         'ENOSPC on later tag must preserve earlier won card instead of returning empty')
-
-        # Advance claim-race to a new epoch and spend its implementation attempt; stale race_epoch must fail.
-        self.append({'type': 'compacted', 'payload': {'message': 'epoch-advance'}})
-        self.assertEqual(self.decision(self.run_hook(
-            self.payload('Edit', session_id='claim-race',
-                         tool_input={'file_path': str(self.root / 'seed_r2.go'), 'new_string': 'package w\n'})
-        )), 'deny')
-        stale_epoch_claim = subprocess.run(
-            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--claim-hazards-tags'],
-            input=json.dumps({'base': race_base, 'tags': ['contract_schema'], 'epoch': race_epoch}),
-            text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10,
-        )
-        self.assertEqual(json.loads(stale_epoch_claim.stdout or '{}'), {},
-                         'delayed --claim-hazards-tags from prior epoch must not reserve tags in newer epoch')
-        fresh_new_epoch = self.run_hook(self.payload(
-            'Edit', session_id='claim-race',
-            tool_input={'file_path': str(self.root / 'migrations/009.sql'),
-                        'new_string': 'ALTER TABLE t ADD COLUMN c INT;\n'},
-        ))
-        self.assertIn('[ccl-hazard-card:contract_schema]',
-                      fresh_new_epoch.get('hookSpecificOutput', {}).get('additionalContext', ''))
-
-        # 3. Real subprocess boundary for M19 + single-State-handle invariant:
-        # ITIMER_REAL wraps helper init + single State(create=False) + incremental in-memory card
-        # packing, so alarm expiry on target 2 returns target 1's card from memory WITHOUT reopening State.
-        sub_f1 = self.root / 'sub_fast.py'
-        sub_f3 = self.root / 'sub_late.sql'
-        sub_f1.write_text('redis_client.set(k, v, nx=True, ex=30)\n', encoding='utf-8')
-        sub_f3.write_text('ALTER TABLE orders ADD COLUMN v INT;\n', encoding='utf-8')
-        self.assertEqual(self.decision(self.run_hook(
-            self.payload('Edit', session_id='sub-itimer',
-                         tool_input={'file_path': str(self.root / 'seed_it.py'), 'new_string': 'a = 1\n'})
-        )), 'deny')
-        detect_hang_code = (
-            "import importlib.util, json, sys, time\n"
-            f"spec = importlib.util.spec_from_file_location('sl', {str(ROOT / 'hooks/skill-loading.py')!r})\n"
-            "sl = importlib.util.module_from_spec(spec); spec.loader.exec_module(sl)\n"
-            "real_state = sl.State\n"
-            "state_opens = []\n"
-            "def count_state(*a, **kw):\n"
-            "    state_opens.append(1)\n"
-            "    if len(state_opens) > 1:\n"
-            "        raise AssertionError('scan_allow_hazards_batch reopened State after alarm')\n"
-            "    return real_state(*a, **kw)\n"
-            "sl.State = count_state\n"
-            "hz = sl.hazard_helper(); real_det = hz.detect_hazards\n"
-            "def hang_second(paths, *a):\n"
-            "    if any(str(p).endswith('sub_late.sql') for p in paths):\n"
-            "        time.sleep(6.0)\n"
-            "    return real_det(paths, *a)\n"
-            "hz.detect_hazards = hang_second\n"
-            "sl.hazard_helper = lambda: hz\n"
-            "sys.argv = ['skill-loading.py', '--scan-hazards-batch']\n"
-            "sys.exit(sl.main())\n"
-        )
-        t1 = __import__('time').monotonic()
-        try:
-            det_proc = subprocess.run(
-                [__import__('sys').executable, '-c', detect_hang_code],
-                input=json.dumps({
-                    'base': self.payload('Edit', session_id='sub-itimer',
-                                         tool_input={'file_path': str(sub_f1), 'new_string': 'x = 1\n'}),
-                    'targets': [str(sub_f1), str(sub_f3)],
-                    'scan_budget_sec': 0.25,
-                }),
-                text=True, capture_output=True, env=self.env, cwd=self.root, timeout=2.5,
-            )
-        except subprocess.TimeoutExpired:
-            self.fail('M19: ITIMER_REAL failed to preempt blocking detect_hazards and return assembled in-memory card')
-        det_elapsed = __import__('time').monotonic() - t1
-        self.assertEqual(det_proc.returncode, 0, det_proc.stderr)
-        self.assertLess(det_elapsed, 2.0, 'ITIMER_REAL must preempt blocking detect_hazards before host timeout')
-        det_out = json.loads(det_proc.stdout or '{}')
-        self.assertEqual(det_out.get('tags'), ['retry_idempotency'])
-        self.assertEqual(len(det_out.get('items', [])), 1)
-
-        followup_late = self.run_hook(self.payload(
-            'Edit', session_id='sub-itimer',
-            tool_input={'file_path': str(sub_f3), 'new_string': 'ALTER TABLE orders ADD COLUMN v2 INT;\n'},
-        ))
-        self.assertIn('[ccl-hazard-card:contract_schema]',
-                      followup_late.get('hookSpecificOutput', {}).get('additionalContext', ''),
-                      'unseen later target skipped by scan deadline must remain unclaimed for retry')
-
-        # 4. Upgrade compatibility verification:
-        # (a) Supported landing base origin/main (888c43ea) never wrote pending-delivery-*.json journals;
-        # (b) An existing actor directory carrying an inert journal-and-claim pair from an unpushed WIP
-        #     draft stays readable, delivers remaining unclaimed hazard classes, and re-delivers cleanly
-        #     after compaction advances the epoch.
-        rev_probe = subprocess.run(
-            ['git', 'rev-parse', '--verify', '--quiet', '888c43ea9c6cf37cf3bcd4c761a6a7f298e18bd9^{commit}'],
-            cwd=ROOT, capture_output=True, text=True,
-        )
-        if rev_probe.returncode == 0:
-            base_sl = subprocess.check_output(
-                ['git', 'show', '888c43ea9c6cf37cf3bcd4c761a6a7f298e18bd9:hooks/skill-loading.py'],
-                cwd=ROOT, text=True,
-            )
-            self.assertNotIn('pending-delivery', base_sl)
-            self.assertNotIn('pending-hazard-delivery', base_sl)
-
-        upg_payload = self.payload(
-            'Write', session_id='upgrade-pair',
-            tool_input={'file_path': str(self.root / 'upg.go'),
-                        'content': 'package u\nfunc f() { go func() {}() }\n'},
-        )
-        self.assertEqual(self.decision(self.run_hook(upg_payload)), 'deny')
-        with patch.dict(os.environ, self.env):
-            upg_key, _ = sl_mod.actor(upg_payload)
-        upg_actor_dir = Path(self.env['TMPDIR']) / f'ccl-skill-loading-{os.getuid()}' / upg_key
-        (upg_actor_dir / 'pending-delivery-legacy.json').write_text('{"cards":["stale"]}\n', encoding='utf-8')
-        self.assertTrue((upg_actor_dir / 'pending-delivery-legacy.json').is_file())
-        self.assertEqual(len(list(upg_actor_dir.glob('hazard-*'))), 1,
-                         'upgrade fixture must hold both legacy journal and existing claim before scanning')
-        upg_scan = subprocess.run(
-            ['python3', str(ROOT / 'hooks/skill-loading.py'), '--scan-hazards-batch'],
-            input=json.dumps({
-                'base': self.payload('Edit', session_id='upgrade-pair',
-                                     tool_input={'file_path': str(self.root / 'upg.go'),
-                                                 'new_string': 'err := db.Transaction(func(tx *gorm.DB) error { return nil })\n'}),
-                'targets': [str(self.root / 'upg.go')],
-            }),
-            text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10,
-        )
-        self.assertEqual(json.loads(upg_scan.stdout).get('tags'), ['tx_money_auth'])
-
-        # 5. Wire-epoch 64-bit integer (> Number.MAX_SAFE_INTEGER) round-trip & create=False Phase 2:
-        big_dev = 9007199254740995
-        big_ino = 9007199254740993  # 2^53 + 1 (rounds to ...992 if parsed as IEEE-754 float!)
-        big_info = SimpleNamespace(st_dev=big_dev, st_ino=big_ino, st_size=self.log.stat().st_size)
-        big_seed = self.payload(
-            'Edit', session_id='big-inode-64',
-            tool_input={'file_path': str(self.root / 'big_seed.go'), 'new_string': 'package p\n'},
-        )
-        big_base = self.payload(
-            'Edit', session_id='big-inode-64',
-            tool_input={'file_path': str(self.root / 'big.go'),
-                        'new_string': 'err := db.Transaction(func(tx *gorm.DB) error { return nil })\n'},
-        )
-        with patch.dict(os.environ, self.env), patch.object(sl_mod, 'regular_info', return_value=big_info):
-            self.assertEqual(self.decision(sl_mod.handle(big_seed, {}, defer_allow_hazards=True)), 'deny')
-            big_scan = sl_mod.scan_allow_hazards_batch({'base': big_base, 'targets': [str(self.root / 'big.go')]})
-            self.assertEqual(big_scan['epoch'][1:], [str(big_dev), str(big_ino)])
-            rounded_bad = [big_scan['epoch'][0], str(big_dev), str(big_ino - 1)]
-            self.assertEqual(sl_mod.claim_allow_hazards_tags({
-                'base': big_base, 'tags': ['tx_money_auth'], 'epoch': rounded_bad,
-            }), {}, 'IEEE-754 rounded inode must be rejected')
-            big_claim = sl_mod.claim_allow_hazards_tags({
-                'base': big_base, 'tags': ['tx_money_auth'], 'epoch': big_scan['epoch'],
-            })
-            self.assertEqual(big_claim.get('claimed_tags'), ['tx_money_auth'])
-            big_key, _ = sl_mod.actor(big_base)
-            big_actor_dir = Path(self.env['TMPDIR']) / f'ccl-skill-loading-{os.getuid()}' / big_key
-            shutil.rmtree(big_actor_dir)
-            self.assertEqual(sl_mod.claim_allow_hazards_tags({
-                'base': big_base, 'tags': ['concurrency'], 'epoch': big_scan['epoch'],
-            }), {})
-            self.assertFalse(big_actor_dir.exists(),
-                             'Phase 2 State(create=False) must not recreate vanished actor directory')
-
-        upg_next = self.run_hook(self.payload(
-            'Edit', session_id='upgrade-pair',
-            tool_input={'file_path': str(self.root / 'upg.go'),
-                        'new_string': 'err := db.Transaction(func(tx *gorm.DB) error { return nil })\n'},
-        ))
-        self.assertIn('[ccl-hazard-card:tx_money_auth]',
-                      upg_next.get('hookSpecificOutput', {}).get('additionalContext', ''))
-        self.append({'type': 'compacted', 'payload': {'message': 'post-upgrade-compact'}})
-        upg_rearmed = self.run_hook(upg_payload)
-        self.assertEqual(self.decision(upg_rearmed), 'deny')
-        self.assertIn('[ccl-hazard-card:concurrency]',
-                      upg_rearmed['hookSpecificOutput']['permissionDecisionReason'])
+    def test_pack_fits_all_cards_and_claims_only_what_it_emits(self):
+        tags = [tag for tag, _, _ in self.cards.HAZARD_SPECS]
+        packed = self.cards.pack_cards(tags)
+        self.assertLessEqual(len(packed.encode('utf-8')), self.cards.MAX_CARD_BYTES)
+        self.assertEqual([line.split(']')[0] for line in packed.splitlines()],
+                         ['[ccl-hazard-card:' + tag for tag in tags])
+        claimed = []
+        small = self.cards.pack_cards(tags, lambda tag: claimed.append(tag) or True, max_bytes=120)
+        self.assertEqual(claimed, ['concurrency'])
+        self.assertLessEqual(len(small.encode('utf-8')), 120)
+        self.assertTrue(small.startswith('[ccl-hazard-card:concurrency]'))
+        self.assertEqual(self.cards.pack_cards(['concurrency', 'unknown'], lambda tag: False), '')
 
 
 if __name__ == '__main__':

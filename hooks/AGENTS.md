@@ -13,22 +13,18 @@ Rules:
 - Non-wording changes require deterministic validation plus independent review
   and adversarial challenge before landing.
 
-- `skill-loading.py` enforces bounded once-per-context-epoch replan checkpoints
-  and (when `CCL_DISABLE_HAZARD_CARDS=1` is not set) loads stdlib-only
-  `hazard_cards.py` inside an isolated optional boundary on source edits to
-  surface missing candidate stack owners (`FILE_TYPE_OWNERS`) and compact
-  (`<= 1,200B`) P0/P1 stack hazard micro-cards (`concurrency`, `tx_money_auth`,
-  `retry_idempotency`, `contract_schema`) via shared atomic `claim_and_pack_cards`
-  on first-edit `deny` (`permissionDecisionReason`) and at most once per
-  `(actor, epoch, hazard_tag)` on post-checkpoint `allow`
-  (`hookSpecificOutput.additionalContext`, returning `{}` on plain hazard-free
-  retries, with `--defer-allow-hazards` accepted solely as an explicit CLI flag
-  while scrubbing inherited deferral environment variables, and multi-target
-  host edits split into decimal-string wire-epoch-returning read-only
-  `--scan-hazards-batch` under a full-Phase-1 interruptible `ITIMER_REAL` timer
-  followed by post-delivery epoch-verified `--claim-hazards-tags` atomic
-  `os.mkdir` reservation on `State(..., create=False)` with zero intermediate
-  journal files).
+- `skill-loading.py` enforces bounded once-per-context-epoch replan checkpoints.
+  On non-shell source edits it also loads the optional `hazard_cards.py` helper
+  (skipped before import when `CCL_DISABLE_HAZARD_CARDS` is `1`/`true`/`yes`/`on`;
+  any helper failure leaves the checkpoint decision unchanged). The first-edit
+  `deny` names unloaded candidate stack owners from `FILE_TYPE_OWNERS` (kept
+  equal to `review_gate.py`'s map), and both that `deny` and later `allow`
+  results carry fixed-text hazard cards (`<= 1,200B`) for the classes the
+  payload's edit text or target path matches. The helper never reads the target
+  file. Each card is claimed when emitted, at most once per actor, context epoch
+  and class; a card the host then drops is not shown again in that epoch.
+  OpenCode appends the card lines of an edit's owner-dispatch result to that
+  edit's tool output.
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a
