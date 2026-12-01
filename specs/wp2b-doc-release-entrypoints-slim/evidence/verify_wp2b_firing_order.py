@@ -292,19 +292,37 @@ def check_compile_recipe(doc: str) -> str | None:
                     return f"compile.sh packed a ./output symlinked to the {label} ({attempt})"
                 if "not a symlink" not in proc_link.stderr:
                     return f"compile.sh failed on a ./output symlinked to the {label} without its symlink guard: {proc_link.stderr.strip()}"
+                if (ws / "output.tar.gz").exists() or (ws / ".output.tar.gz.tmp").exists():
+                    return f"compile.sh left an archive behind after refusing a ./output symlinked to the {label}"
                 if not (linked / "bootstrap.sh").is_file():
                     return f"compile.sh cleanup emptied the directory a leftover ./output link pointed to ({label}, {attempt})"
+
+        # A missing workspace is created, as the base recipe's mkdir -p did.
+        fresh = Path(tmp) / "fresh" / "ws"
+        proc_fresh = subprocess.run(["/bin/bash", str(compile_sh)], capture_output=True, text=True,
+                                    env={**os.environ, "CP_WORKSPACE": str(fresh), "BUILD_SCRIPT": str(build_ok)})
+        if proc_fresh.returncode != 0 or not (fresh / "output.tar.gz").is_file():
+            return f"compile.sh did not create a missing workspace (rc={proc_fresh.returncode}): {proc_fresh.stderr.strip()}"
 
         # A relative CP_WORKSPACE must not resolve through CDPATH to a same-named directory.
         decoy_root = Path(tmp) / "cdpath_decoy"
         (decoy_root / "ws" / "output").mkdir(parents=True)
         (decoy_root / "ws" / "output" / "keep.txt").write_text("decoy\n", encoding="utf-8")
         env_rel = {**os.environ, "CP_WORKSPACE": "ws", "BUILD_SCRIPT": str(build_ok), "CDPATH": str(decoy_root)}
+        # BUILD_SCRIPT must still see the caller's CDPATH.
+        cdpath_probe = Path(tmp) / "cdpath_seen.txt"
+        build_rel = ws / "rel_build.sh"
+        build_rel.write_text(build_ok.read_text(encoding="utf-8") + f"printf '%s' \"$CDPATH\" > {str(cdpath_probe)!r}\n", encoding="utf-8")
+        env_rel["BUILD_SCRIPT"] = str(build_rel)
         proc_rel = subprocess.run(["/bin/bash", str(compile_sh)], capture_output=True, text=True, env=env_rel, cwd=tmp)
         if not (decoy_root / "ws" / "output" / "keep.txt").is_file():
             return "compile.sh followed CDPATH and cleaned a decoy workspace"
         if proc_rel.returncode != 0:
             return f"compile.sh failed on a relative CP_WORKSPACE (rc={proc_rel.returncode}): {proc_rel.stderr.strip()}"
+        if not cdpath_probe.is_file() or cdpath_probe.read_text(encoding="utf-8") != str(decoy_root):
+            return "compile.sh changed the CDPATH that BUILD_SCRIPT sees"
+        if not (ws / ".gomod").is_dir():
+            return "compile.sh did not create .gomod inside the workspace it entered"
     return None
 
 
@@ -507,8 +525,14 @@ def self_test(corpus: dict[str, str], external_exists: Callable[[str], bool]) ->
         COMPILE_RECIPE_CHECK,
     )
     expect(
+        "compile.sh no longer creates a missing workspace",
+        {**corpus, RECIPE_REL: recipe_doc.replace('mkdir -p -- "$CP_WORKSPACE"       # create the workspace if missing, as the base recipe did\n', "")},
+        external_exists,
+        COMPILE_RECIPE_CHECK,
+    )
+    expect(
         "compile.sh keeps CDPATH",
-        {**corpus, RECIPE_REL: recipe_doc.replace("unset CDPATH                     # a relative CP_WORKSPACE must not resolve through CDPATH\n", "")},
+        {**corpus, RECIPE_REL: recipe_doc.replace('CDPATH= cd -- "$CP_WORKSPACE"', 'cd -- "$CP_WORKSPACE"')},
         external_exists,
         COMPILE_RECIPE_CHECK,
     )

@@ -110,7 +110,7 @@ The delta pass over every commit after the handoff is recorded in 8.4.
 | Challenge P2: scrub test covers four variables only | Fixed: a prefix-scrub test over fourteen `GIT_*` variables | Applied allowlist mutant fails only the new test |
 | Challenge P2: external-baseline citing half has no load condition | Fixed: the FORM bullet triggers the read for citing and self-evaluation | Obligation map closeout-delta table |
 | Challenge P2: release pitfalls loaded only when auditing | Fixed: the trigger names authoring a CI bootstrap, runner config or deploy script | Verifier RED on `39bdde5`, GREEN after |
-| Challenge P2 ×2: mutant counts differ across rows | Reconciled here: `48` at `20bdc074`, `49` after the first delta, `51` after the review fixes, `57` after the challenge fixes, `58` after the first delta fixes, `57` after the symlink decision (8.6) | This table |
+| Challenge P2 ×2: mutant counts differ across rows | Reconciled here: `48` at `20bdc074`, `49` after the first delta, `51` after the review fixes, `57` after the challenge fixes, `58` after the first delta fixes, `57` after the symlink decision (8.6), `58` after the fourth delta fixes (8.7) | This table |
 
 ### 8.3 Other checks in this delta
 
@@ -129,8 +129,8 @@ The delta pass over every commit after the handoff is recorded in 8.4.
 | P1: `./output` linked to the workspace or an ancestor packs the workspace | Fixed: `compile.sh` refuses an `output` whose `pwd -P` is the workspace or an ancestor | Verifier RED on `7ce9391` (`packed a ./output symlinked to the ancestor`), GREEN after; mutant removing the check is killed |
 | P1: release pitfalls trigger misses changes to an existing bootstrap | Fixed: the trigger reads "authoring or changing" | Verifier RED on `7ce9391`, GREEN after |
 | P1: boilerplate-strip guard sits under the card-only heading | Fixed: moved to WORKFLOW, where every bulk edit passes | Verifier RED on `7ce9391`, GREEN after; obligation map updated |
-| P1: section 8.4 absent; no receipts or current `make test` record in the packet | Evidence-record gap, closed by this section, the receipts under `reviews/` and 8.7. Receipts were kept out of the packet on purpose (size) | This file |
-| P2: final gate-word counts and differential outputs not in the packet | Packet limit; the deterministic gates in 8.7 rerun them on the full tree | 8.7 |
+| P1: section 8.4 absent; no receipts or current `make test` record in the packet | Evidence-record gap, closed by this section, the receipts under `reviews/` and 8.8. Receipts were kept out of the packet on purpose (size) | This file |
+| P2: final gate-word counts and differential outputs not in the packet | Packet limit; the deterministic gates in 8.8 rerun them on the full tree | 8.8 |
 | P2: scrub test would pass if the forced overrides were dropped | Fixed: the test also requires all four forced overrides | Applied mutant deleting `GIT_CONFIG_GLOBAL` fails only that test |
 | P2: plan promised authentication and no log exposure | Fixed: the plan now claims byte-exact stdin delivery and no argv exposure, and names shell tracing as a remaining exposure the recipe does not enable | `plan.md` pre-cover axis 1 |
 
@@ -142,9 +142,9 @@ The delta pass over every commit after the handoff is recorded in 8.4.
 | --- | --- | --- |
 | P1: `cd output` honours `CDPATH`, command substitution strips trailing newlines, and the link can be retargeted before `tar` | Fixed for the first two: `compile.sh` enters the workspace with `cd -P` and walks its physical path and ancestors with `[ ./output -ef "$d" ]`, with no `cd` into `output` and no command substitution. The retarget race is outside the recipe's threat model: `BUILD_SCRIPT` is trusted, has exited, and nothing else writes the workspace during `compile.sh` | Verifier probe with a `CDPATH` decoy: on `a846144` the guard is bypassed and `tar` fails only on `file changed as we read it`; GREEN now, and the probe requires the guard's own message |
 | P1: the bulk-strip guard comes after step 5 while step 2 applies DELETE | Fixed: the guard sits before the numbered steps; the verifier checks it in the slice that ends at step 0 | New `tighten_workflow_bulk_guard_before_steps` check RED on `a846144`, GREEN now |
-| P1: no current-candidate full test record; delta receipt is Claude-family | Evidence gap, closed in 8.7. The partitioned review and challenge used `--implementer-family gemini` as the handoff asked (8.1); the delta passes cover Claude-authored commits, so they use `--implementer-family claude`, which routes to Codex | 8.1, 8.4, 8.7 |
+| P1: no current-candidate full test record; delta receipt is Claude-family | Evidence gap, closed in 8.8. The partitioned review and challenge used `--implementer-family gemini` as the handoff asked (8.1); the delta passes cover Claude-authored commits, so they use `--implementer-family claude`, which routes to Codex | 8.1, 8.4, 8.8 |
 | P2: negative symlink probes accept any nonzero exit | Fixed: the probes require the guard's message | As above |
-| P2: packet defers gate words, carriers and differentials | Packet limit; 8.7 records them from the full tree | 8.7 |
+| P2: packet defers gate words, carriers and differentials | Packet limit; 8.8 records them from the full tree | 8.8 |
 | P2: `echo` summary said only exact `-n` / `-e` are swallowed | Fixed: bash also swallows `-E` and combinations such as `-ne` (probed); recipe, plan and 8.3 say so | `bash -c 'echo "$a"'` for `-E`, `-ne`, `-nE` printed nothing |
 | P2: `tighten-doc/scripts/AGENTS.md` example command word-splits `find` output | Deferred: pre-existing text outside this branch's diff; not changed here | `git diff origin/main -- skills/tighten-doc/scripts/AGENTS.md` is empty |
 
@@ -159,8 +159,22 @@ Three of its four P1s were again about a followed symlinked `./output`: `cd -P` 
 | P1: `cd -P` exports a physical `PWD` to `BUILD_SCRIPT` | Removed with the ancestor walk; plain `cd "$CP_WORKSPACE"` as in the base recipe | Recipe diff |
 | P1: `CDPATH` redirects a relative `CP_WORKSPACE` | Fixed: `unset CDPATH`; archive paths are relative to the workspace entered, so a relative workspace now works at all | Verifier relative-workspace probe with a `CDPATH` decoy; mutant keeping `CDPATH` is killed |
 | P1: link retarget between the checks and `tar` | Closed by the decision: no link is followed | Verifier: sibling, workspace and ancestor links each refused with the symlink message, on a first run and a rerun, with the link target left intact |
-| P1: section 8.6 cited but absent | Closed: 8.6 and 8.7 | This file |
+| P1: section 8.6 cited but absent | Closed: 8.6 and 8.8 | This file |
 | P2: negative probes covered only two levels | Moot after the decision: every link target is refused before any path is resolved | As above |
 
 RED on `8c21922`: `compile.sh packed a ./output symlinked to the sibling`. GREEN after: verifier `17/17`, `57/57` mutants, including ones that drop the symlink check, restore the trailing-slash cleanup or keep `CDPATH`.
+
+### 8.7 Fourth delta pass
+
+`--mode review --base 8c21922`, `--implementer-family claude`, Codex reviewer (`native_skill_binding=established`), packet SHA-256 prefix `95086a0e3098`, receipt `reviews/delta4-review.json`, covering `b14d539`. The full local lane on `b14d539` was green (same set as 8.6, plus the doc-lint corpus differential: identical, `2,586` lines).
+
+| Finding | Disposition | Evidence |
+| --- | --- | --- |
+| P1: a build descendant can replace a real `output` after the checks | Not a defect in the recipe's trust model: `BUILD_SCRIPT` is the user's trusted build, has returned, and a descendant that keeps writing the workspace could as easily write the files into `output` itself; no boundary separates the two | Recipe threat model (`BUILD_SCRIPT` owns `./output`) |
+| P1: refusing a symlinked `output` regresses a layout the base recipe accepted | Kept: deliberate `delete` decision (8.6). The acceptance line in the review plan still said "follows a symlinked output"; it was stale and now matches the decision | 8.6; review plan for the next pass |
+| P1: `mkdir` and logical `cd` can disagree for a `CP_WORKSPACE` with a symlink followed by `..` | Fixed: `.gomod` is created after `cd`, so creation and cleanup act on one directory; the workspace itself is still created first, as in the base recipe | Verifier: missing-workspace probe and its mutant |
+| P2: `unset CDPATH` changes the environment `BUILD_SCRIPT` sees | Fixed: `CDPATH= cd -- "$CP_WORKSPACE"` clears it for that `cd` only | Verifier RED on `b14d539` (`changed the CDPATH that BUILD_SCRIPT sees`), GREEN after |
+| P2: symlink mutant dies on the message; a refused run could still leave an archive | Fixed the second half: refused runs must leave no `output.tar.gz` or temp archive. The first half is accepted as stated: the emptiness check also refuses a stable link, so the mutant is killed by its message, and the no-archive assertion covers the outcome | Verifier |
+| P1: 8.7 cited but absent; no full `make test`, `code-review` lane, archive commit or acceptance details in the packet | Closed in 8.8. The `code-review` lane is not run: no `code-review` file changed on this branch | 8.8 |
+| P2: `source-register.md` exceeds 500 lines | Not a defect: the line budget covers skill references, and the append-only ledger is outside it; `reference_line_budget_blocking_ok` | `check-size-budget.sh` |
 
