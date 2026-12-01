@@ -267,7 +267,7 @@ _WRITE_MODE = r"""\(\s*(?:mode\s*=\s*)?['"][rbt]*[wxa+]"""
 # read in the same code (or the same statement) never is.
 WRITE_CALLS = tuple(re.compile(pattern) for pattern in (
     r"""\bopen\(""" + _LITERAL + r"""\s*,\s*(?:mode\s*=\s*)?['"][rbt]*[wxa+]""",
-    r"""\bPath\(""" + _LITERAL + r"""\s*\)\s*\.(?:write_text|write_bytes|touch|unlink|open""" + _WRITE_MODE + ')',
+    r"""\bPath\(""" + _LITERAL + r"""\s*\)\s*\.(?:(?:write_text|write_bytes|touch|unlink)\s*\(|open""" + _WRITE_MODE + ')',
     r"""\b(?:writeFile|appendFile|unlink|rm)(?:Sync)?\(""" + _LITERAL,
     r"""\bFile\.write\(""" + _LITERAL,
     r"""\bos\.(?:remove|unlink)\(""" + _LITERAL,
@@ -432,16 +432,18 @@ def _bindings(code, live):
 
 
 def _resolve(name, position, bindings, code, need_path=False):
-    """The literal path the nearest binding before `position` gives `name`, or None.
+    """The literal path `name` holds at `position`, or None when that is not certain.
 
-    A binding indented deeper than the call sits in a body (a function, a
-    branch) that may never run before it, so it does not reach the call.
+    The nearest binding before the call decides, but only in straight-line
+    code: when any binding of the name sits deeper than the call (a branch, a
+    function or loop body), its value at the call depends on control flow this
+    scan does not follow, so the name stays unknown.
     """
-    nearest, depth = None, _indent(code, position)
+    depth, nearest = _indent(code, position), None
     for start, indent, literal, through_path in bindings.get(name, ()):
-        if start >= position:
-            break
-        if indent <= depth:
+        if indent > depth:
+            return None
+        if start < position:
             nearest = (literal, through_path)
     if nearest is None or nearest[0] is None or need_path and not nearest[1]:
         return None
@@ -528,6 +530,8 @@ def _segment(words, cwd, bodies, depth, variables=None):
         return targets, cwd
     name, rest = os.path.basename(args[0]), args[1:]
     if name == 'cd':
+        while rest and re.fullmatch(r'-[LPe@]+', rest[0]):
+            rest = rest[1:]  # -P/-L choose how symlinks resolve, not where
         rest = rest[1:] if rest[:1] == ['--'] else rest
         if not rest:
             return targets, os.path.realpath(os.path.expanduser('~'))
@@ -618,6 +622,8 @@ def bash_write_targets(command, cwd, depth=0):
             if token and set(token) <= set(_METACHARACTERS) else []
         split += parts if parts and ''.join(parts) == token else [token]
     tokens = split
+    # Shell variables follow the same scoping: a pipeline member or a `( ... )`
+    # group sets them in a subshell, which the rest of the line never sees.
     found, segment, saved, piped, variables = [], [], [], False, {}
     for token in tokens + [';']:
         if len(found) >= MAX_TARGETS:
@@ -626,16 +632,17 @@ def bash_write_targets(command, cwd, depth=0):
             segment.append(token)
             continue
         pipe = '|' in token.replace('||', '')
-        targets, moved = _segment(segment, cwd, bodies, depth, variables)
+        subshell = piped or pipe
+        targets, moved = _segment(segment, cwd, bodies, depth, dict(variables) if subshell else variables)
         found += targets
-        if not (piped or pipe):
+        if not subshell:
             cwd = moved
         piped, segment = pipe, []
         for char in token:
             if char == '(':
-                saved.append(cwd)
+                saved.append((cwd, dict(variables)))
             elif char == ')' and saved:
-                cwd = saved.pop()
+                cwd, variables = saved.pop()
     return list(dict.fromkeys(path for path in found if path))[:MAX_TARGETS]
 
 

@@ -21,6 +21,10 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+
+# Loading another checkout's hooks must not write bytecode into it (an exported
+# eval arm is compared byte for byte).
+sys.dont_write_bytecode = True
 import tempfile
 
 

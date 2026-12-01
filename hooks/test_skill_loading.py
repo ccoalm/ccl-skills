@@ -234,6 +234,7 @@ class SkillLoadingTests(HookFixture):
             'git mv /tmp/draft.py hooks/',
             "python3 - <<'EOF'\nwith open(\n        'hooks/gate.py', 'w') as out:\n    out.write('x')\nEOF",
             'D=.; cd "$D"; touch hooks/gate.py',
+            'cd -P . && touch hooks/gate.py',
         ]
         for index, command in enumerate(commands):
             with self.subTest(command=command):
@@ -657,8 +658,11 @@ class GeneralShellLaneTests(HookFixture):
             "python3 - <<'EOF'\nfrom pathlib import Path\np = 'src/x.tsx'\nPath(p).open('w').write('x')\nEOF":
                 [self.source()],
             "node -e \"const p = 'src/x.tsx'; require('fs').writeFileSync(p, 'x')\"": [self.source()],
-            # The nearest binding decides; an earlier project binding is not the target.
+            # In straight-line code the nearest binding decides; an earlier one is not the target.
             "python3 - <<'EOF'\np = 'src/x.tsx'\np = '/tmp/y.tsx'\nopen(p, 'w')\nEOF": [tmp + '/y.tsx'],
+            "python3 - <<'EOF'\np = '/tmp/y.tsx'\np = 'src/x.tsx'\nopen(p, 'w')\nEOF": [self.source()],
+            # Any binding deeper than the call (a branch, a body) leaves the name unknown.
+            "python3 - <<'EOF'\np = 'src/x.tsx'\nif True:\n    p = '/tmp/y.tsx'\nopen(p, 'w')\nEOF": [],
             "python3 - <<'EOF'\np = 'src/x.tsx'\np = make()\nopen(p, 'w')\nEOF": [],
             "python3 - <<'EOF'\np = 'src/x.tsx'\np += '.bak'\nopen(p, 'w')\nEOF": [],
             "python3 - <<'EOF'\np = 'src/x.tsx'\nfor p in names:\n    open(p, 'w')\nEOF": [],
@@ -671,9 +675,9 @@ class GeneralShellLaneTests(HookFixture):
             # The name must be the whole argument, and a method must be called.
             "node -e \"const p = 'src/x.tsx'; require('fs').writeFileSync(p + '.bak', 'x')\"": [],
             "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('src/x.tsx')\nprint(p.write_text)\nEOF": [],
+            "python3 - <<'EOF'\nfrom pathlib import Path\np = 'src/x.tsx'\nprint(Path(p).write_text)\nEOF": [],
             # A binding inside a body that may never run does not reach a shallower call.
-            "python3 - <<'EOF'\np = '/tmp/y.tsx'\ndef later():\n    p = 'src/x.tsx'\nopen(p, 'w')\nEOF":
-                [tmp + '/y.tsx'],
+            "python3 - <<'EOF'\np = '/tmp/y.tsx'\ndef later():\n    p = 'src/x.tsx'\nopen(p, 'w')\nEOF": [],
             "python3 - <<'EOF'\nif ready:\n    p = 'src/x.tsx'\nopen(p, 'w')\nEOF": [],
             "python3 - <<'EOF'\np = 'src/x.tsx'\nfor n in names:\n    open(p, 'w')\nEOF": [self.source()],
         }
@@ -699,6 +703,11 @@ class GeneralShellLaneTests(HookFixture):
             'D=/tmp; cd ${D} && touch y.ts': [tmp + '/y.ts'],
             'D=$(mktemp -d); cd "$D" && touch y.ts': [],
             'D=src cd "$D" && touch y.ts': [],
+            # A pipeline member or a ( ) group sets variables in a subshell.
+            'D=/tmp; D=src | cat; cd "$D" && touch y.ts': [tmp + '/y.ts'],
+            'D=/tmp; (D=src); cd "$D" && touch y.ts': [tmp + '/y.ts'],
+            'cd -P src && touch y.ts': [str(self.project / 'src' / 'y.ts')],
+            'cd -L -- /tmp && touch y.ts': [tmp + '/y.ts'],
         }
         for command, expected in cases.items():
             with self.subTest(command=command):
