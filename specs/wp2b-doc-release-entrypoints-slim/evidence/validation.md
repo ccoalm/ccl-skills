@@ -110,14 +110,14 @@ The delta pass over every commit after the handoff is recorded in 8.4.
 | Challenge P2: scrub test covers four variables only | Fixed: a prefix-scrub test over fourteen `GIT_*` variables | Applied allowlist mutant fails only the new test |
 | Challenge P2: external-baseline citing half has no load condition | Fixed: the FORM bullet triggers the read for citing and self-evaluation | Obligation map closeout-delta table |
 | Challenge P2: release pitfalls loaded only when auditing | Fixed: the trigger names authoring a CI bootstrap, runner config or deploy script | Verifier RED on `39bdde5`, GREEN after |
-| Challenge P2 ×2: mutant counts differ across rows | Reconciled here: `48` at `20bdc074`, `49` after the first delta, `51` after the review fixes, `57` after the challenge fixes, `58` after the delta fixes | This table |
+| Challenge P2 ×2: mutant counts differ across rows | Reconciled here: `48` at `20bdc074`, `49` after the first delta, `51` after the review fixes, `57` after the challenge fixes, `58` after the first delta fixes, `57` after the symlink decision (8.6) | This table |
 
 ### 8.3 Other checks in this delta
 
 - The bash `echo` probe: `-nfoo`, `a\nb` and `-e\tx` print unchanged; an argument made only of echo options (`-n`, `-e`, `-E`, or a combination such as `-ne`) is swallowed. The recipe rule states that.
 - Docker `ADD` probe (local Docker 20.10, legacy builder): the `./` root entry from `tar -C output .` left the `WORKDIR` mode unchanged (`drwxr-xr-x root/root` for both archive forms), so the archive form stays.
 - Entrypoint sizes now: `tighten-doc/SKILL.md` `23,946B`, `platform-release-engineering/SKILL.md` `23,991B`. `governing-chain-diff` for `platform-release-engineering` is unchanged (`990b45c6…`); for `tighten-doc` it derives `218` rows, accounted in the obligation map's closeout-delta table.
-- Verifier on a `git archive` export of the candidate: `16/16` checks, `58/58` mutants isolated. `mutation_probe.sh`: `mutation_probe_ok`.
+- Verifier on a `git archive` export of the candidate: `17/17` checks, `57/57` mutants isolated. `mutation_probe.sh`: `mutation_probe_ok`.
 
 ### 8.4 Delta pass
 
@@ -129,22 +129,38 @@ The delta pass over every commit after the handoff is recorded in 8.4.
 | P1: `./output` linked to the workspace or an ancestor packs the workspace | Fixed: `compile.sh` refuses an `output` whose `pwd -P` is the workspace or an ancestor | Verifier RED on `7ce9391` (`packed a ./output symlinked to the ancestor`), GREEN after; mutant removing the check is killed |
 | P1: release pitfalls trigger misses changes to an existing bootstrap | Fixed: the trigger reads "authoring or changing" | Verifier RED on `7ce9391`, GREEN after |
 | P1: boilerplate-strip guard sits under the card-only heading | Fixed: moved to WORKFLOW, where every bulk edit passes | Verifier RED on `7ce9391`, GREEN after; obligation map updated |
-| P1: section 8.4 absent; no receipts or current `make test` record in the packet | Evidence-record gap, closed by this section, the receipts under `reviews/` and 8.6. Receipts were kept out of the packet on purpose (size) | This file |
-| P2: final gate-word counts and differential outputs not in the packet | Packet limit; the deterministic gates in 8.6 rerun them on the full tree | 8.6 |
+| P1: section 8.4 absent; no receipts or current `make test` record in the packet | Evidence-record gap, closed by this section, the receipts under `reviews/` and 8.7. Receipts were kept out of the packet on purpose (size) | This file |
+| P2: final gate-word counts and differential outputs not in the packet | Packet limit; the deterministic gates in 8.7 rerun them on the full tree | 8.7 |
 | P2: scrub test would pass if the forced overrides were dropped | Fixed: the test also requires all four forced overrides | Applied mutant deleting `GIT_CONFIG_GLOBAL` fails only that test |
 | P2: plan promised authentication and no log exposure | Fixed: the plan now claims byte-exact stdin delivery and no argv exposure, and names shell tracing as a remaining exposure the recipe does not enable | `plan.md` pre-cover axis 1 |
 
 ### 8.5 Second delta pass
 
-`--mode review --base 7ce9391`, `--implementer-family claude`, Codex reviewer (`native_skill_binding=established`), packet SHA-256 prefix `e6605e6ffeb3`, receipt `reviews/delta2-review.json`. It covered commit `a846144`; that commit was unpushed and was amended with the fixes below so each source-register row stays in the round that changed its owner. The third delta pass (8.6) covers the amendment against `a846144`.
+`--mode review --base 7ce9391`, `--implementer-family claude`, Codex reviewer (`native_skill_binding=established`), packet SHA-256 prefix `e6605e6ffeb3`, receipt `reviews/delta2-review.json`. It covered commit `a846144`; that commit was unpushed and was amended with the fixes below so each source-register row stays in the round that changed its owner. The third delta pass (8.6) covers the amendment against `a846144`; the original is kept on the local branch `backup/wp2b-pre-amend-a846144`.
 
 | Finding | Disposition | Evidence |
 | --- | --- | --- |
 | P1: `cd output` honours `CDPATH`, command substitution strips trailing newlines, and the link can be retargeted before `tar` | Fixed for the first two: `compile.sh` enters the workspace with `cd -P` and walks its physical path and ancestors with `[ ./output -ef "$d" ]`, with no `cd` into `output` and no command substitution. The retarget race is outside the recipe's threat model: `BUILD_SCRIPT` is trusted, has exited, and nothing else writes the workspace during `compile.sh` | Verifier probe with a `CDPATH` decoy: on `a846144` the guard is bypassed and `tar` fails only on `file changed as we read it`; GREEN now, and the probe requires the guard's own message |
 | P1: the bulk-strip guard comes after step 5 while step 2 applies DELETE | Fixed: the guard sits before the numbered steps; the verifier checks it in the slice that ends at step 0 | New `tighten_workflow_bulk_guard_before_steps` check RED on `a846144`, GREEN now |
-| P1: no current-candidate full test record; delta receipt is Claude-family | Evidence gap, closed in 8.6. The partitioned review and challenge used `--implementer-family gemini` as the handoff asked (8.1); the delta passes cover Claude-authored commits, so they use `--implementer-family claude`, which routes to Codex | 8.1, 8.4, 8.6 |
+| P1: no current-candidate full test record; delta receipt is Claude-family | Evidence gap, closed in 8.7. The partitioned review and challenge used `--implementer-family gemini` as the handoff asked (8.1); the delta passes cover Claude-authored commits, so they use `--implementer-family claude`, which routes to Codex | 8.1, 8.4, 8.7 |
 | P2: negative symlink probes accept any nonzero exit | Fixed: the probes require the guard's message | As above |
-| P2: packet defers gate words, carriers and differentials | Packet limit; 8.6 records them from the full tree | 8.6 |
+| P2: packet defers gate words, carriers and differentials | Packet limit; 8.7 records them from the full tree | 8.7 |
 | P2: `echo` summary said only exact `-n` / `-e` are swallowed | Fixed: bash also swallows `-E` and combinations such as `-ne` (probed); recipe, plan and 8.3 say so | `bash -c 'echo "$a"'` for `-E`, `-ne`, `-nE` printed nothing |
 | P2: `tighten-doc/scripts/AGENTS.md` example command word-splits `find` output | Deferred: pre-existing text outside this branch's diff; not changed here | `git diff origin/main -- skills/tighten-doc/scripts/AGENTS.md` is empty |
+
+### 8.6 Third delta pass and the symlink decision
+
+`--mode review --base a846144`, `--implementer-family claude`, Codex reviewer (`native_skill_binding=established`), packet SHA-256 prefix `54d9020f7253`, receipt `reviews/delta3-review.json`, covering `8c21922`. The full local lane on `8c21922` was green (`ccl_skill_check_clean_ok`, `make test-repo-gates`, `make test-regressions-fast`, `--heavy-only`, `mutation_probe_ok`, verifier `17/17`, `58/58`).
+
+Three of its four P1s were again about a followed symlinked `./output`: `cd -P` changes the `PWD` a build sees, `CDPATH` still applies to a relative `CP_WORKSPACE`, and a background child can retarget the link between the check and `tar`. That makes four consecutive passes (review P2, delta 1, delta 2, delta 3) that each found a new escape through the same capability. Following the link was not in the handed-off candidate; it was restored in this closeout only for compatibility with the base example. Decision under the repeated-findings rule: **delete**. `compile.sh` refuses a symlinked `./output` (as `20bdc074` did) with its own message, keeps the no-slash cleanup so a leftover link is removed without touching its target, unsets `CDPATH`, and enters the workspace once and writes the archive relative to it. To restore symlink support later, start from the four findings above.
+
+| Finding | Disposition | Evidence |
+| --- | --- | --- |
+| P1: `cd -P` exports a physical `PWD` to `BUILD_SCRIPT` | Removed with the ancestor walk; plain `cd "$CP_WORKSPACE"` as in the base recipe | Recipe diff |
+| P1: `CDPATH` redirects a relative `CP_WORKSPACE` | Fixed: `unset CDPATH`; archive paths are relative to the workspace entered, so a relative workspace now works at all | Verifier relative-workspace probe with a `CDPATH` decoy; mutant keeping `CDPATH` is killed |
+| P1: link retarget between the checks and `tar` | Closed by the decision: no link is followed | Verifier: sibling, workspace and ancestor links each refused with the symlink message, on a first run and a rerun, with the link target left intact |
+| P1: section 8.6 cited but absent | Closed: 8.6 and 8.7 | This file |
+| P2: negative probes covered only two levels | Moot after the decision: every link target is refused before any path is resolved | As above |
+
+RED on `8c21922`: `compile.sh packed a ./output symlinked to the sibling`. GREEN after: verifier `17/17`, `57/57` mutants, including ones that drop the symlink check, restore the trailing-slash cleanup or keep `CDPATH`.
 

@@ -277,41 +277,34 @@ def check_compile_recipe(doc: str) -> str | None:
         if proc_empty.returncode == 0:
             return "compile.sh succeeded on empty ./output directory"
 
-        # The base recipe packed a symlinked ./output (a build that links ./output
-        # to its build directory); the hardened recipe must keep that layout working.
+        # A symlinked ./output is refused for any target (sibling, workspace, ancestor),
+        # and a rerun's cleanup removes the leftover link without emptying its target.
         linked = Path(tmp) / "linked_build_dir"
         linked.mkdir()
         (linked / "bootstrap.sh").write_text("ok\n", encoding="utf-8")
-        build_symlink = ws / "symlink_build.sh"
-        build_symlink.write_text(f"#!/bin/sh\nln -s {str(linked)!r} output\n", encoding="utf-8")
-        env_symlink = {**os.environ, "CP_WORKSPACE": str(ws), "BUILD_SCRIPT": str(build_symlink)}
-        proc_symlink = subprocess.run(["/bin/bash", str(compile_sh)], capture_output=True, text=True, env=env_symlink)
-        if proc_symlink.returncode != 0:
-            return f"compile.sh rejected a symlinked ./output directory (rc={proc_symlink.returncode}): {proc_symlink.stderr.strip()}"
-        with tarfile.open(tar_path, "r:gz") as tf:
-            linked_names = {posixpath.normpath(n) for n in tf.getnames()} - {"."}
-        if linked_names != {"bootstrap.sh"}:
-            return f"compile.sh symlinked ./output archive members {sorted(linked_names)} != ['bootstrap.sh']"
-        # A rerun starts with the cleanup step; it must drop the link, never empty its target.
-        proc_rerun = subprocess.run(["/bin/bash", str(compile_sh)], capture_output=True, text=True, env=env_symlink)
-        if not (linked / "bootstrap.sh").is_file():
-            return "compile.sh rerun emptied the directory a symlinked ./output pointed to"
-        if proc_rerun.returncode != 0:
-            return f"compile.sh rerun on a symlinked ./output failed (rc={proc_rerun.returncode}): {proc_rerun.stderr.strip()}"
-        # A link back to the workspace or an ancestor would pack the workspace itself.
-        # CDPATH names a directory holding a decoy `output`, so a guard that resolves
-        # the link with a bare `cd output` inspects the decoy instead of the link.
-        cdpath_dir = Path(tmp) / "cdpath_decoy"
-        (cdpath_dir / "output").mkdir(parents=True)
-        for label, target in (("workspace", "."), ("ancestor", "..")):
-            build_loop = ws / f"loop_{label}_build.sh"
-            build_loop.write_text(f"#!/bin/sh\nln -s {target} output\n", encoding="utf-8")
-            env_loop = {**os.environ, "CP_WORKSPACE": str(ws), "BUILD_SCRIPT": str(build_loop), "CDPATH": str(cdpath_dir)}
-            proc_loop = subprocess.run(["/bin/bash", str(compile_sh)], capture_output=True, text=True, env=env_loop)
-            if proc_loop.returncode == 0:
-                return f"compile.sh packed a ./output symlinked to the {label}"
-            if "resolves to the workspace or one of its ancestors" not in proc_loop.stderr:
-                return f"compile.sh failed on a ./output symlinked to the {label} without its workspace guard: {proc_loop.stderr.strip()}"
+        for label, target in (("sibling", str(linked)), ("workspace", "."), ("ancestor", "..")):
+            build_link = ws / f"link_{label}_build.sh"
+            build_link.write_text(f"#!/bin/sh\nln -s {target!r} output\n", encoding="utf-8")
+            env_link = {**os.environ, "CP_WORKSPACE": str(ws), "BUILD_SCRIPT": str(build_link)}
+            for attempt in ("first run", "rerun"):
+                proc_link = subprocess.run(["/bin/bash", str(compile_sh)], capture_output=True, text=True, env=env_link)
+                if proc_link.returncode == 0:
+                    return f"compile.sh packed a ./output symlinked to the {label} ({attempt})"
+                if "not a symlink" not in proc_link.stderr:
+                    return f"compile.sh failed on a ./output symlinked to the {label} without its symlink guard: {proc_link.stderr.strip()}"
+                if not (linked / "bootstrap.sh").is_file():
+                    return f"compile.sh cleanup emptied the directory a leftover ./output link pointed to ({label}, {attempt})"
+
+        # A relative CP_WORKSPACE must not resolve through CDPATH to a same-named directory.
+        decoy_root = Path(tmp) / "cdpath_decoy"
+        (decoy_root / "ws" / "output").mkdir(parents=True)
+        (decoy_root / "ws" / "output" / "keep.txt").write_text("decoy\n", encoding="utf-8")
+        env_rel = {**os.environ, "CP_WORKSPACE": "ws", "BUILD_SCRIPT": str(build_ok), "CDPATH": str(decoy_root)}
+        proc_rel = subprocess.run(["/bin/bash", str(compile_sh)], capture_output=True, text=True, env=env_rel, cwd=tmp)
+        if not (decoy_root / "ws" / "output" / "keep.txt").is_file():
+            return "compile.sh followed CDPATH and cleaned a decoy workspace"
+        if proc_rel.returncode != 0:
+            return f"compile.sh failed on a relative CP_WORKSPACE (rc={proc_rel.returncode}): {proc_rel.stderr.strip()}"
     return None
 
 
@@ -488,27 +481,21 @@ def self_test(corpus: dict[str, str], external_exists: Callable[[str], bool]) ->
         {
             **corpus,
             RECIPE_REL: recipe_doc.replace(
-                'COPYFILE_DISABLE=1 tar -czf "$CP_WORKSPACE/.output.tar.gz.tmp" -C output .',
-                'cd output && shopt -s dotglob && tar cvzf "$CP_WORKSPACE/.output.tar.gz.tmp" *',
+                'COPYFILE_DISABLE=1 tar -czf .output.tar.gz.tmp -C output .',
+                'cd output && shopt -s dotglob && tar cvzf ../.output.tar.gz.tmp * && cd ..',
             ),
         },
         external_exists,
         COMPILE_RECIPE_CHECK,
     )
     expect(
-        "compile.sh rejects symlinked output",
-        {
-            **corpus,
-            RECIPE_REL: recipe_doc.replace(
-                'if [ ! -d output ] || [ -z "$(find output/ -mindepth 1 -maxdepth 1 -print -quit)" ]; then',
-                'if [ ! -d output ] || [ -L output ] || [ -z "$(find output/ -mindepth 1 -maxdepth 1 -print -quit)" ]; then',
-            ),
-        },
+        "compile.sh accepts symlinked output",
+        {**corpus, RECIPE_REL: recipe_doc.replace("if [ -L output ]; then", "if false; then")},
         external_exists,
         COMPILE_RECIPE_CHECK,
     )
     expect(
-        "compile.sh cleanup follows symlinked output",
+        "compile.sh cleanup follows a leftover output link",
         {
             **corpus,
             RECIPE_REL: recipe_doc.replace(
@@ -520,26 +507,8 @@ def self_test(corpus: dict[str, str], external_exists: Callable[[str], bool]) ->
         COMPILE_RECIPE_CHECK,
     )
     expect(
-        "compile.sh packs a workspace-or-ancestor symlink",
-        {
-            **corpus,
-            RECIPE_REL: recipe_doc.replace(
-                '  [ ! ./output -ef "$d" ] || { echo "compile error: ./output resolves to the workspace or one of its ancestors" >&2; exit 1; }\n',
-                "",
-            ),
-        },
-        external_exists,
-        COMPILE_RECIPE_CHECK,
-    )
-    expect(
-        "compile.sh empty check skips symlinked output",
-        {
-            **corpus,
-            RECIPE_REL: recipe_doc.replace(
-                '[ -z "$(find output/ -mindepth 1',
-                '[ -z "$(find output -mindepth 1',
-            ),
-        },
+        "compile.sh keeps CDPATH",
+        {**corpus, RECIPE_REL: recipe_doc.replace("unset CDPATH                     # a relative CP_WORKSPACE must not resolve through CDPATH\n", "")},
         external_exists,
         COMPILE_RECIPE_CHECK,
     )
