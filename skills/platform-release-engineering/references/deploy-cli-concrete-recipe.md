@@ -80,16 +80,21 @@ Embedded compile.sh:
 
 ```sh
 #!/bin/bash
-set -e
-mkdir -p "$CP_WORKSPACE/.gomod"
-cd "$CP_WORKSPACE"
-rm -rf output/
+set -euo pipefail
+CDPATH= cd -- "$CP_WORKSPACE"    # the checked-out workspace must exist; CDPATH is cleared for this cd only
+mkdir -p .gomod                  # after cd, so mkdir and cd agree on the workspace
+rm -rf output output.tar.gz .output.tar.gz.tmp   # no trailing slash: a leftover output link is removed, never its target
 sh "$BUILD_SCRIPT"               # user's build script writes to ./output
-cd output
-shopt -s dotglob
-tar cvzf output.tar.gz *
-shopt -u dotglob
-mv output.tar.gz "$CP_WORKSPACE"
+if [ -L output ]; then
+  echo "compile error: ./output must be a real directory, not a symlink" >&2
+  exit 1
+fi
+if [ ! -d output ] || [ -z "$(find output -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+  echo "compile error: BUILD_SCRIPT must populate a non-empty ./output directory" >&2
+  exit 1
+fi
+COPYFILE_DISABLE=1 tar -czf .output.tar.gz.tmp -C output .   # already in the workspace, outside ./output
+mv .output.tar.gz.tmp output.tar.gz
 ```
 
 The user's `build.sh` (in the service repo) is responsible for writing the actual artifact to `./output`. Compile orchestrates: cache setup, output packing, Dockerfile generation.
@@ -116,15 +121,16 @@ Embedded build.sh:
 
 ```sh
 #!/bin/bash
-set -e
-# Use --password-stdin to keep password out of process args / CI command logs.
-echo "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USERNAME" --password-stdin "$REGISTRY_HOST"
+set -euo pipefail
+# Use printf '%s\n' with --password-stdin so passwords remain out of argv/logs without echo flag/escape mangling.
+printf '%s\n' "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USERNAME" --password-stdin "$REGISTRY_HOST"
 docker build -t "$IMAGE" -f Dockerfile .
 docker push "$IMAGE"
 docker rmi "$IMAGE"
 ```
 
 **Never pass passwords with `-p` / `--password` flags** — they appear in `ps`, `/proc/<pid>/cmdline`, container event logs, and CI build output. `--password-stdin` is the universal correct form. Pair with:
+- You must stream stdin secrets with `printf '%s\n'` under `set -euo pipefail`, and never archive from inside `output/` with wildcard expansion — stage `tar -C output .` outside `output/` after checking `output/` is non-empty. In bash, `echo "$REGISTRY_PASSWORD"` swallows or alters a password that is exactly an echo option such as `-n`, `-e`, `-E` or a combination like `-ne`, and under `sh` or `xpg_echo` it also expands backslash escapes; `cd output && tar ... output.tar.gz *` lets a `-`-prefixed artifact name be parsed as a tar option, and reports an empty `output/` only as a confusing `tar: *: Cannot stat`. Clean up with `rm -rf output` and never `rm -rf output/`: with the trailing slash a symlinked `output` keeps its link and loses its target's contents. Refuse a symlinked `output` outright and never follow it into the archive: a link can point at the workspace, an ancestor or anything else the build can reach. Enter the workspace with `CDPATH= cd` so the caller's `CDPATH` still reaches the build, never create the workspace (it holds the checkout and its build script, so a missing one is an error; do not fall back to "create the workspace only when `cd` cannot enter it", because in `cd || { mkdir && cd; }` a failed `mkdir` slips past `errexit`), and create `.gomod` only after entering it.
 - CI secret masking (most CI platforms scrub matching strings from logs).
 - Short-lived registry tokens (rotate per CI run if the registry supports it).
 - Image registry RBAC: build-time tokens have push-only scope to the target namespace, not org-wide.

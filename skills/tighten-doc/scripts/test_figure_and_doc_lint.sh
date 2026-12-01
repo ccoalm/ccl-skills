@@ -377,6 +377,132 @@ per = {os.path.basename(k): sorted({x["code"] for x in v["findings"]}) for k, v 
 sys.exit(0 if per.get("bad.md") == ["READ"] and per.get("good.md") == [] else 1)
 ' 2>/dev/null || bad "doc-lint 坏文件未被隔离：期望 bad.md=[READ] 且 good.md 干净，实得 ${dmixed}"
 
+# ---- CommonMark §4.5 围栏状态机、外层 mermaid 计数与 -- 参数终结符 ----
+note "== doc-lint CommonMark 围栏与 -- 参数边界 =="
+tfence="$(mktemp -d)"
+cat >"${tfence}/four-tick.md" <<'MDEOF'
+# 四反引号外层示例块
+
+````markdown
+示例：
+```mermaid
+graph LR
+  A --> B
+```
+```mermaid
+graph LR
+  B --> C
+```
+```mermaid
+graph LR
+  C --> D
+```
+```
+内层普通围栏
+```
+````
+
+|  |  |
+|---|---|
+| a | 1 |
+MDEOF
+out_ft="$(python3 "${here}/doc-lint.py" "${tfence}/four-tick.md" --json 2>/dev/null)"; rc_ft=$?
+[ "${rc_ft}" -eq 1 ] || bad "四反引号外层块后紧跟无表头表应报 ERROR(rc=1)，实得 rc=${rc_ft}"
+printf '%s' "${out_ft}" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+v = next(iter(d.values()))
+codes = sorted({x["code"] for x in v["findings"]})
+sys.exit(0 if codes == ["WCAG-131-TABLE"] and v["stats"]["figures"] == 0 else 1)
+' 2>/dev/null || bad "四反引号示例块失步或误计示例 mermaid：实得 ${out_ft}"
+
+cat >"${tfence}/tilde-inside-bt.md" <<'MDEOF'
+# 反引号围栏内含波浪线
+
+```text
+~~~
+still inside fence
+```
+
+|  |  |
+|---|---|
+| a | 1 |
+MDEOF
+assert_rc 1 "反引号围栏内含 ~~~ 后仍应检出无表头表" python3 "${here}/doc-lint.py" "${tfence}/tilde-inside-bt.md"
+
+cat >"${tfence}/inline-bt.md" <<'MDEOF'
+# 行首行内三反引号代码段
+
+```foo``` 是行内代码段，不是未闭合围栏。
+
+|  |  |
+|---|---|
+| a | 1 |
+MDEOF
+assert_rc 1 "行首行内三反引号不得吞没后续表格 ERROR" python3 "${here}/doc-lint.py" "${tfence}/inline-bt.md"
+
+cat >"${tfence}/root-indented-code.md" <<'MDEOF'
+# 根级 4 空格缩进代码行不是围栏起点
+
+    ```not-a-fence
+
+|  |  |
+|---|---|
+| a | 1 |
+MDEOF
+assert_rc 1 "根级 4 空格缩进反引号不得开启未闭合围栏" python3 "${here}/doc-lint.py" "${tfence}/root-indented-code.md"
+
+cat >"${tfence}/list-nested-fence.md" <<'MDEOF'
+# 列表项内缩进围栏代码块应正常剥离
+
+- 外层步骤
+  - 内层子步骤：
+    ```markdown
+    |  |  |
+    |---|---|
+    | a | 1 |
+    ```
+MDEOF
+assert_rc 0 "列表项内合法缩进围栏中的示例坏表应被剥离" python3 "${here}/doc-lint.py" "${tfence}/list-nested-fence.md"
+
+cat >"${tfence}/lazy-continuation-fence.md" <<'MDEOF'
+# 惰性续行不结束列表项
+
+- 外层步骤的第一行
+顶格惰性续行仍属上面的列表项
+
+    ```markdown
+    |  |  |
+    |---|---|
+    | a | 1 |
+    ```
+
+列表之后的正文。
+MDEOF
+assert_rc 0 "惰性续行后的列表内围栏中的示例坏表应被剥离" python3 "${here}/doc-lint.py" "${tfence}/lazy-continuation-fence.md"
+
+cat >"${tfence}/heading-ends-list.md" <<'MDEOF'
+# 标题打断列表
+
+- 列表项
+## 紧跟的标题结束列表
+    ```not-a-fence
+
+|  |  |
+|---|---|
+| a | 1 |
+MDEOF
+assert_rc 1 "标题之后的根级 4 空格反引号不得借残留列表缩进开启围栏" python3 "${here}/doc-lint.py" "${tfence}/heading-ends-list.md"
+
+cp "${here}/tests/doc/empty-header.md" "${tfence}/--dash-bad.md"
+(
+  cd "${tfence}" && python3 "${here}/doc-lint.py" --json -- --dash-bad.md >/dev/null 2>&1
+)
+rc_dash=$?
+[ "${rc_dash}" -eq 1 ] || bad "退出码契约：doc-lint -- 之后相对路径 --dash-bad.md 应正常扫描 期望 1 实得 ${rc_dash}"
+assert_rc 2 "doc-lint 未知 -- 选项应显式判用法错误(rc=2)" python3 "${here}/doc-lint.py" --unknown-flag "${here}/tests/doc/control.md"
+rm -rf "${tfence}"
+
 if [ "${fail}" -eq 0 ]; then
   note "OK: figure-lint / doc-lint 逐谓词差分与契约五态全部符合预期"
 fi

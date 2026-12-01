@@ -4,6 +4,10 @@ The two cross-repo version decision-cliffs the `## Decision Points` one-liners
 route here. `product-rd-workflow`'s spec/repo-contract sync gate cross-refs this;
 this skill owns the layered version model and the rollout-timing decision.
 
+## Cross-repo integration layer: deploy repo vs dedicated integration repo
+
+- **"Cross-repo integration layer: deploy repo vs dedicated integration repo"** → keep ONE authoritative source of version combinations per system (it may encode scoped combinations — per env/region/channel/ring, e.g. during canary/blue-green/staged rollback — but not duplicated per-env/region/branch manifest copies), and a cross-stack e2e gate that **resolves versions from that manifest** (hand-written or CI-overridden test versions make the manifest's authority fake). Default home: co-locate both with the rollout owner — usually the deploy repo; the contract/spec repo stays free of manifest churn (a read-only contract→combination pointer is fine). Roll the manifest back **in lockstep** with deploy config, or later e2e/audit validates a phantom combination. Split out a dedicated integration/meta repo when ANY trigger fires: the e2e combination matrix (old↔new, N-1) gets heavy, integration cadence diverges from deploy, the manifest needs independent versioning, co-location would force cross-stack contributors into the deploy repo's sensitive access scope, external consumers (SDK / downstream / customer deploys / audit) must read the combination authority, or audit / cross-org / supply-chain governance needs an isolated owner. Even co-located, keep version-manifest and env/deploy config in separate areas — different truths.
+
 ## "Where the version number lives across repos" (version-authority layering)
 
 Version management is layered, each layer one owner + one change-mode: contract version (tag — immutable, accumulate) → version combination (manifest — current-state, update-in-place) → consumer pin (dependency declaration — current-state) → repo-local **agent contract** (`AGENTS.md`: version-independent rules + a pointer to the authority; **must not copy the authoritative current pin**, which drifts on the next bump).
