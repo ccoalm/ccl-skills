@@ -51,7 +51,7 @@ owner · 硬规则 · 完成标准/DoD · 里程碑 · 数值阈值 · the real 
 - Named hyperlinks, never bare URLs: `[真实文档名](url)`. Verify the real title before naming a reference; don't fabricate version prefixes.
 - Collaborative docs that support rich structure (Feishu/Lark Docx/wiki, Confluence-like pages) should use the platform's rich-text structure when creating or materially rewriting a document: headings, tables, bullets, and named hyperlinks should be real document nodes, not plain Markdown pasted as body text. Use Markdown only when the target surface is Markdown-native or the user explicitly asks for it.
 - In Feishu/Lark standards families, document references must be named hyperlinks, not quoted plain titles such as `《测试规范》`. If a sibling doc is referenced more than once, verify the title once and reuse the same named link across the family.
-- **断言写到证据等级为止。** 交付结论严格区分「来源明确陈述 / 有证据支持的推论 / 作者判断」三态，且处理代码块边界、枚举多行拆解、表格列语义对齐、读者向内部引用消解、标题高度与文档族结构前，必须读 `references/writing-judgments.md`（`## 交付形态与结构细则`）。
+- **断言写到证据等级为止。** 交付结论严格区分「来源明确陈述 / 有证据支持的推论 / 作者判断」三态。改写任何断言的口气、措辞或主张状态前，以及处理代码块边界、枚举多行拆解、表格列语义对齐、读者向内部引用消解、标题高度与文档族结构前，必须读 `references/writing-judgments.md`（`## 交付形态与结构细则`）。
 - **外部基线 / 标准值入文档 = 独立标注 + 命名来源 + 内部门（若有）仍权威。** **评自己的稿是这条的另一半**：**评自己产出的文档的可实测呈现属性（加粗密度、句长、结构层级）时，或为可发现性词汇（包 / 仓库的 `description`、`keywords`、tags / topics、搜索面标题词、产品定位名词）选词时**，先按事先冻结的抽样框取同体裁公开样本建实测基准，再下判断 / 选词——**这两类只是已知实例：其他属性只要问的是「相对同类如何」且有同体裁公开样本，同样适用，不得因没被点名就放过；但内部验收门、硬限额与对错 / 安全的直接核验照门判、不记「未对标」；**门里若含「同类怎么做」的前提，它仍欠本条****；**触发本条即先读 `references/self-benchmark-baseline.md` 并照它执行**——外部基线与内部门的边界、抽样框冻结与纳排、不得挑样、中英分开、阈值核源、词频读法、frontmatter 归属都在那。
 - No inline `｜` / pipe-delimited lists (RACI / 分工) — break into bullets or a table.
 - Short sentences, one point per line, enumerations as tables.

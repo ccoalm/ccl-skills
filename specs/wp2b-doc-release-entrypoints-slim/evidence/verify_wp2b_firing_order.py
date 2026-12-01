@@ -49,7 +49,7 @@ TRIGGER_CHECKS: dict[str, tuple[str, str, str, tuple[tuple[str, ...], ...]]] = {
         "## RESTRAINT",
         (
             ("门里若含「同类怎么做」的前提，它仍欠本条", "references/self-benchmark-baseline.md"),
-            ("断言写到证据等级为止", "references/writing-judgments.md"),
+            ("断言写到证据等级为止", "改写任何断言的口气", "references/writing-judgments.md"),
             ("图种由主张形态定", "references/figure-and-table-craft.md"),
         ),
     ),
@@ -282,6 +282,12 @@ def check_compile_recipe(doc: str) -> str | None:
             linked_names = {posixpath.normpath(n) for n in tf.getnames()} - {"."}
         if linked_names != {"bootstrap.sh"}:
             return f"compile.sh symlinked ./output archive members {sorted(linked_names)} != ['bootstrap.sh']"
+        # A rerun starts with the cleanup step; it must drop the link, never empty its target.
+        proc_rerun = subprocess.run(["/bin/bash", str(compile_sh)], capture_output=True, text=True, env=env_symlink)
+        if not (linked / "bootstrap.sh").is_file():
+            return "compile.sh rerun emptied the directory a symlinked ./output pointed to"
+        if proc_rerun.returncode != 0:
+            return f"compile.sh rerun on a symlinked ./output failed (rc={proc_rerun.returncode}): {proc_rerun.stderr.strip()}"
     return None
 
 
@@ -472,6 +478,18 @@ def self_test(corpus: dict[str, str], external_exists: Callable[[str], bool]) ->
             RECIPE_REL: recipe_doc.replace(
                 'if [ ! -d output ] || [ -z "$(find output/ -mindepth 1 -maxdepth 1 -print -quit)" ]; then',
                 'if [ ! -d output ] || [ -L output ] || [ -z "$(find output/ -mindepth 1 -maxdepth 1 -print -quit)" ]; then',
+            ),
+        },
+        external_exists,
+        COMPILE_RECIPE_CHECK,
+    )
+    expect(
+        "compile.sh cleanup follows symlinked output",
+        {
+            **corpus,
+            RECIPE_REL: recipe_doc.replace(
+                "rm -rf output output.tar.gz .output.tar.gz.tmp",
+                "rm -rf output/ output.tar.gz .output.tar.gz.tmp",
             ),
         },
         external_exists,
