@@ -481,6 +481,19 @@ cat >"${tfence}/lazy-continuation-fence.md" <<'MDEOF'
 MDEOF
 assert_rc 0 "惰性续行后的列表内围栏中的示例坏表应被剥离" python3 "${here}/doc-lint.py" "${tfence}/lazy-continuation-fence.md"
 
+cat >"${tfence}/heading-ends-list.md" <<'MDEOF'
+# 标题打断列表
+
+- 列表项
+## 紧跟的标题结束列表
+    ```not-a-fence
+
+|  |  |
+|---|---|
+| a | 1 |
+MDEOF
+assert_rc 1 "标题之后的根级 4 空格反引号不得借残留列表缩进开启围栏" python3 "${here}/doc-lint.py" "${tfence}/heading-ends-list.md"
+
 cp "${here}/tests/doc/empty-header.md" "${tfence}/--dash-bad.md"
 (
   cd "${tfence}" && python3 "${here}/doc-lint.py" --json -- --dash-bad.md >/dev/null 2>&1

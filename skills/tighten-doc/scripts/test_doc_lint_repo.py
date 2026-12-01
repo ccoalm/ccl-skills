@@ -399,6 +399,8 @@ class Coverage(unittest.TestCase):
                     os.environ[k] = v
         leaked = {k: v for k, v in clean.items() if k.startswith("GIT_") and forced.get(k) != v}
         self.assertEqual(leaked, {}, "inherited GIT_* variables survived the scrub")
+        for key, value in forced.items():
+            self.assertEqual(clean.get(key), value, f"scrub dropped the required {key} override")
 
 
 class ContradictoryLinter(unittest.TestCase):

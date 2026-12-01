@@ -60,7 +60,6 @@ TRIGGER_CHECKS: dict[str, tuple[str, str, str, tuple[tuple[str, ...], ...]]] = {
         (
             ("执行卡／域卡", "references/execution-card-patterns.md"),
             ("Applicability guard — this 范式 is ONLY for 执行/域卡",),
-            ("Global boilerplate-strip + retitle = per-card guarded",),
         ),
     ),
     "tighten_sentence_craft_trigger": (
@@ -92,6 +91,12 @@ TRIGGER_CHECKS: dict[str, tuple[str, str, str, tuple[tuple[str, ...], ...]]] = {
                 "references/delivery-face-closeout.md",
             ),
         ),
+    ),
+    "tighten_workflow_bulk_guard_before_steps": (
+        "tighten-doc",
+        "## WORKFLOW",
+        "0. 读者批注：判根因类、全文修同类",
+        (("Global boilerplate-strip + retitle = per-card guarded",),),
     ),
     "release_r2_tag_provenance_trigger": (
         "platform-release-engineering",
@@ -127,7 +132,7 @@ TRIGGER_CHECKS: dict[str, tuple[str, str, str, tuple[tuple[str, ...], ...]]] = {
         "platform-release-engineering",
         "## Common Pitfalls (observed, not blanket-prescribed)",
         "## Sanitization and Provenance",
-        (("When authoring a new CI bootstrap, runner config or deploy script", "external", "runner", "references/deploy-pipeline.md"),),
+        (("When authoring a new CI bootstrap, runner config or deploy script, changing one", "external", "runner", "references/deploy-pipeline.md"),),
     ),
 }
 TARGETS_CHECK = "skill_reference_targets_exist"
@@ -293,6 +298,20 @@ def check_compile_recipe(doc: str) -> str | None:
             return "compile.sh rerun emptied the directory a symlinked ./output pointed to"
         if proc_rerun.returncode != 0:
             return f"compile.sh rerun on a symlinked ./output failed (rc={proc_rerun.returncode}): {proc_rerun.stderr.strip()}"
+        # A link back to the workspace or an ancestor would pack the workspace itself.
+        # CDPATH names a directory holding a decoy `output`, so a guard that resolves
+        # the link with a bare `cd output` inspects the decoy instead of the link.
+        cdpath_dir = Path(tmp) / "cdpath_decoy"
+        (cdpath_dir / "output").mkdir(parents=True)
+        for label, target in (("workspace", "."), ("ancestor", "..")):
+            build_loop = ws / f"loop_{label}_build.sh"
+            build_loop.write_text(f"#!/bin/sh\nln -s {target} output\n", encoding="utf-8")
+            env_loop = {**os.environ, "CP_WORKSPACE": str(ws), "BUILD_SCRIPT": str(build_loop), "CDPATH": str(cdpath_dir)}
+            proc_loop = subprocess.run(["/bin/bash", str(compile_sh)], capture_output=True, text=True, env=env_loop)
+            if proc_loop.returncode == 0:
+                return f"compile.sh packed a ./output symlinked to the {label}"
+            if "resolves to the workspace or one of its ancestors" not in proc_loop.stderr:
+                return f"compile.sh failed on a ./output symlinked to the {label} without its workspace guard: {proc_loop.stderr.strip()}"
     return None
 
 
@@ -495,6 +514,18 @@ def self_test(corpus: dict[str, str], external_exists: Callable[[str], bool]) ->
             RECIPE_REL: recipe_doc.replace(
                 "rm -rf output output.tar.gz .output.tar.gz.tmp",
                 "rm -rf output/ output.tar.gz .output.tar.gz.tmp",
+            ),
+        },
+        external_exists,
+        COMPILE_RECIPE_CHECK,
+    )
+    expect(
+        "compile.sh packs a workspace-or-ancestor symlink",
+        {
+            **corpus,
+            RECIPE_REL: recipe_doc.replace(
+                '  [ ! ./output -ef "$d" ] || { echo "compile error: ./output resolves to the workspace or one of its ancestors" >&2; exit 1; }\n',
+                "",
             ),
         },
         external_exists,

@@ -70,7 +70,6 @@ owner · 硬规则 · 完成标准/DoD · 里程碑 · 数值阈值 · the real 
 ## 执行卡精简范式 (domain/execution cards only)
 
 - 生成、修改或审阅执行卡／域卡前，必须先读[执行卡精简范式](references/execution-card-patterns.md)，按其中的骨架与前提被拒重推流程执行。
-- **Global boilerplate-strip + retitle = per-card guarded, never a blanket `replace` fallback.** When deleting a globally-duplicated line and retitling its section across N docs: (1) check the line isn't that doc's *substance* — a line that is boilerplate in most docs may be the entire point of one doc; stripping there destroys content. (2) the new header must name **all** sub-blocks still in the section, not just the first — a blanket `replace` fallback will mis-title a doc whose section held more than the stripped part. Per-doc compute the remaining content and title to it; exclude any doc the user flagged as do-not-touch.
 - **Applicability guard — this 范式 is ONLY for 执行/域卡.** Do NOT apply it to: a **spec** (the detail IS the deliverable), an **ops runbook/playbook** (steps are the value), a **strategy doc** (WHAT/WHY/WHEN, different purpose), or an **index doc** (rule there is define-once + cross-section dedup, not altitude-strip). Blanket-applying the strip to those destroys them — stop and ask scope instead of auto-processing a different doc kind.
 
 ## 句子层（吸收 Strunk 与 Google Tech Writing，仅取中文交付文档适用项）
@@ -99,6 +98,7 @@ Never destroy collaborative comments. Before editing a collaborative doc, fetch 
 ## WORKFLOW
 
 - **每次调用都必须先读两份细则，不按场景挑**：动笔前读 `references/writing-judgments.md`（DELETE / FORM / 句子层 / 中文自然表达的细则与词表）；报完成、发布、同步、commit 或 push 前读 `references/closeout-reread.md`（7 项 closeout checklist 与全量清扫）；正文各条只指向其中小节。
+- **Global boilerplate-strip + retitle = per-card guarded, never a blanket `replace` fallback.** When deleting a globally-duplicated line and retitling its section across N docs: (1) check the line isn't that doc's *substance* — a line that is boilerplate in most docs may be the entire point of one doc; stripping there destroys content. (2) the new header must name **all** sub-blocks still in the section, not just the first — a blanket `replace` fallback will mis-title a doc whose section held more than the stripped part. Per-doc compute the remaining content and title to it; exclude any doc the user flagged as do-not-touch.
 
 0. 读者批注：判根因类、全文修同类（`references/annotation-driven-revision.md`）。
 1. Extract the decided-points checklist from the current text.

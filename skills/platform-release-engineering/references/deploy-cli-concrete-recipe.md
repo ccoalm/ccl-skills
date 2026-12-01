@@ -82,13 +82,19 @@ Embedded compile.sh:
 #!/bin/bash
 set -euo pipefail
 mkdir -p "$CP_WORKSPACE/.gomod"
-cd "$CP_WORKSPACE"
+cd -P -- "$CP_WORKSPACE"          # physical path, so the ancestor walk below sees real parents
 rm -rf output output.tar.gz .output.tar.gz.tmp   # no trailing slash: removes a symlinked output, not its target
 sh "$BUILD_SCRIPT"               # user's build script writes to ./output
 if [ ! -d output ] || [ -z "$(find output/ -mindepth 1 -maxdepth 1 -print -quit)" ]; then
   echo "compile error: BUILD_SCRIPT must populate a non-empty ./output directory" >&2
   exit 1
 fi
+d="$PWD"                         # refuse an output that is the workspace or an ancestor (inode compare, no cd/CDPATH)
+while :; do
+  [ ! ./output -ef "$d" ] || { echo "compile error: ./output resolves to the workspace or one of its ancestors" >&2; exit 1; }
+  [ "$d" != / ] || break
+  d="${d%/*}"; d="${d:-/}"
+done
 COPYFILE_DISABLE=1 tar -czf "$CP_WORKSPACE/.output.tar.gz.tmp" -C output .
 mv "$CP_WORKSPACE/.output.tar.gz.tmp" "$CP_WORKSPACE/output.tar.gz"
 ```
@@ -126,7 +132,7 @@ docker rmi "$IMAGE"
 ```
 
 **Never pass passwords with `-p` / `--password` flags** — they appear in `ps`, `/proc/<pid>/cmdline`, container event logs, and CI build output. `--password-stdin` is the universal correct form. Pair with:
-- You must stream stdin secrets with `printf '%s\n'` under `set -euo pipefail`, and never archive from inside `output/` with wildcard expansion — stage `tar -C output .` outside `output/` after checking `output/` is non-empty. In bash, `echo "$REGISTRY_PASSWORD"` swallows or alters a password that is exactly an echo option such as `-n` or `-e`, and under `sh` or `xpg_echo` it also expands backslash escapes; `cd output && tar ... output.tar.gz *` lets a `-`-prefixed artifact name be parsed as a tar option, and reports an empty `output/` only as a confusing `tar: *: Cannot stat`. Clean up with `rm -rf output` and never `rm -rf output/`: with the trailing slash a symlinked `output` keeps its link and loses its target's contents.
+- You must stream stdin secrets with `printf '%s\n'` under `set -euo pipefail`, and never archive from inside `output/` with wildcard expansion — stage `tar -C output .` outside `output/` after checking `output/` is non-empty. In bash, `echo "$REGISTRY_PASSWORD"` swallows or alters a password that is exactly an echo option such as `-n`, `-e`, `-E` or a combination like `-ne`, and under `sh` or `xpg_echo` it also expands backslash escapes; `cd output && tar ... output.tar.gz *` lets a `-`-prefixed artifact name be parsed as a tar option, and reports an empty `output/` only as a confusing `tar: *: Cannot stat`. Clean up with `rm -rf output` and never `rm -rf output/`: with the trailing slash a symlinked `output` keeps its link and loses its target's contents.
 - CI secret masking (most CI platforms scrub matching strings from logs).
 - Short-lived registry tokens (rotate per CI run if the registry supports it).
 - Image registry RBAC: build-time tokens have push-only scope to the target namespace, not org-wide.
