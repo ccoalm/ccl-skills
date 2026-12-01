@@ -233,6 +233,8 @@ class SkillLoadingTests(HookFixture):
             "sed -i -e's/a/b/' hooks/gate.sh",
             'git mv /tmp/draft.py hooks/',
             "python3 - <<'EOF'\nwith open(\n        'hooks/gate.py', 'w') as out:\n    out.write('x')\nEOF",
+            'D=.; cd "$D"; touch hooks/gate.py',
+            'cd -P . && touch hooks/gate.py',
         ]
         for index, command in enumerate(commands):
             with self.subTest(command=command):
@@ -616,6 +618,207 @@ def load_module(name, path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+BOUND_HEREDOC = ("python3 - <<'EOF'\np='src/x.tsx'\ns=open(p).read()\n"
+                 "s=s.replace('a', 'b')\nopen(p,'w').write(s)\nEOF")
+
+
+class GeneralShellLaneTests(HookFixture):
+    """A Bash write to a project source file reaches the checkpoint when no ccl-skills skill is loaded."""
+
+    def setUp(self):
+        super().setUp()
+        self.project = self.root / 'proj'
+        (self.project / '.git').mkdir(parents=True)
+        (self.project / 'src').mkdir()
+        (self.project / 'src' / 'x.tsx').write_text('a\n')
+        self.scratch = self.root / 'scratch'
+        self.scratch.mkdir()
+        self.parser = load_module('ccl_host_input_general', ROOT / 'hooks/host-input.py')
+
+    def bash(self, command, cwd=None, session='synthetic', **tool_input):
+        cwd = self.project if cwd is None else cwd
+        command = command.replace('SCRATCH', str(self.scratch))
+        return self.payload('Bash', tool_input={'command': command, **tool_input}, cwd=str(cwd),
+                            session_id=session)
+
+    def targets(self, command, cwd=None):
+        # SCRATCH stands for this test's own scratch directory, outside the project.
+        command = command.replace('SCRATCH', str(self.scratch))
+        return self.parser.bash_write_targets(command, str(self.project if cwd is None else cwd))
+
+    def source(self):
+        return str(self.project / 'src' / 'x.tsx')
+
+    def test_parser_resolves_paths_bound_in_interpreter_code(self):
+        tmp = str(self.scratch)
+        cases = {
+            BOUND_HEREDOC: [self.source()],
+            "python3 - <<'EOF'\np = 'src/x.tsx'\nopen(p, mode='w').write('x')\nEOF": [self.source()],
+            "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('src/x.tsx')\np.write_text('x')\nEOF":
+                [self.source()],
+            "python3 - <<'EOF'\nfrom pathlib import Path\np = 'src/x.tsx'\nPath(p).open('w').write('x')\nEOF":
+                [self.source()],
+            "node -e \"const p = 'src/x.tsx'; require('fs').writeFileSync(p, 'x')\"": [self.source()],
+            # In straight-line code the nearest binding decides; an earlier one is not the target.
+            "python3 - <<'EOF'\np = 'src/x.tsx'\np = 'SCRATCH/y.tsx'\nopen(p, 'w')\nEOF": [tmp + '/y.tsx'],
+            "python3 - <<'EOF'\np = 'SCRATCH/y.tsx'\np = 'src/x.tsx'\nopen(p, 'w')\nEOF": [self.source()],
+            # A binding deeper than the call (a branch, a body) before it leaves the name unknown,
+            # unless a later straight-line binding settles it; bindings after the call do not count.
+            "python3 - <<'EOF'\np = 'src/x.tsx'\nif True:\n    p = 'SCRATCH/y.tsx'\nopen(p, 'w')\nEOF": [],
+            "python3 - <<'EOF'\nif ready:\n    p = 'SCRATCH/y.tsx'\np = 'src/x.tsx'\nopen(p, 'w')\nEOF": [self.source()],
+            "python3 - <<'EOF'\np = 'src/x.tsx'\nopen(p, 'w')\nif later:\n    p = 'SCRATCH/y.tsx'\nEOF": [self.source()],
+            "python3 - <<'EOF'\nfrom pathlib import Path\nprint(Path('src/x.tsx').write_text)\nEOF": [],
+            "python3 - <<'EOF'\nfrom pathlib import Path\nPath('src/x.tsx').write_text \\\n    ('x')\nEOF": [self.source()],
+            "python3 - <<'EOF'\np = 'src/x.tsx'\np = make()\nopen(p, 'w')\nEOF": [],
+            "python3 - <<'EOF'\np = 'src/x.tsx'\np += '.bak'\nopen(p, 'w')\nEOF": [],
+            "python3 - <<'EOF'\np = 'src/x.tsx'\nfor p in names:\n    open(p, 'w')\nEOF": [],
+            "python3 - <<'EOF'\nopen(p, 'w')\nEOF": [],
+            "python3 - <<'EOF'\n# p = 'src/x.tsx'\nopen(p, 'w')\nEOF": [],
+            "python3 - <<'EOF'\nprint(\"p = 'src/x.tsx'\")\nopen(p, 'w')\nEOF": [],
+            "python3 - <<'EOF'\np = 'src/x.tsx'\nprint(open(p).read())\nEOF": [],
+            # A str has no write_text: only a Path binding makes the method a write.
+            "python3 - <<'EOF'\np = 'src/x.tsx'\np.write_text('x')\nEOF": [],
+            # The name must be the whole argument, and a method must be called.
+            "node -e \"const p = 'src/x.tsx'; require('fs').writeFileSync(p + '.bak', 'x')\"": [],
+            "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('src/x.tsx')\nprint(p.write_text)\nEOF": [],
+            "python3 - <<'EOF'\nfrom pathlib import Path\np = 'src/x.tsx'\nprint(Path(p).write_text)\nEOF": [],
+            # A binding inside a body that may never run does not reach a shallower call.
+            "python3 - <<'EOF'\np = 'SCRATCH/y.tsx'\ndef later():\n    p = 'src/x.tsx'\nopen(p, 'w')\nEOF": [],
+            "python3 - <<'EOF'\nif ready:\n    p = 'src/x.tsx'\nopen(p, 'w')\nEOF": [],
+            "python3 - <<'EOF'\np = 'src/x.tsx'\nfor n in names:\n    open(p, 'w')\nEOF": [self.source()],
+        }
+        for command, expected in cases.items():
+            with self.subTest(command=command):
+                self.assertEqual(self.targets(command), expected)
+
+    def test_parser_tracks_the_directory_only_when_it_is_known(self):
+        tmp = str(self.scratch)
+        cases = {
+            "D=$(mktemp -d); cd $D; cat > a.ts <<'EOF'\nx\nEOF": [],
+            'cd "$(mktemp -d)" && touch a.ts': [],
+            'cd - && touch a.ts': [],
+            'cd $T && touch a.ts; cd SCRATCH && touch b.ts': [tmp + '/b.ts'],
+            'cd -- SCRATCH && touch x.ts': [tmp + '/x.ts'],
+            'cd -- src && touch y.ts': [str(self.project / 'src' / 'y.ts')],
+            'cd && touch z.ts': [os.path.realpath(os.path.expanduser('~/z.ts'))],
+            'command -v rm src/x.tsx': [],
+            'command -V touch src/x.tsx': [],
+            'command touch src/x.tsx': [self.source()],
+            # A variable an earlier command set to a literal word is followed.
+            'D=src; cd "$D" && touch y.ts': [str(self.project / 'src' / 'y.ts')],
+            'D=SCRATCH; cd ${D} && touch y.ts': [tmp + '/y.ts'],
+            'D=$(mktemp -d); cd "$D" && touch y.ts': [],
+            'D=src cd "$D" && touch y.ts': [],
+            # A pipeline member or a ( ) group sets variables in a subshell.
+            'D=SCRATCH; D=src | cat; cd "$D" && touch y.ts': [tmp + '/y.ts'],
+            'D=SCRATCH; (D=src); cd "$D" && touch y.ts': [tmp + '/y.ts'],
+            'cd -P src && touch y.ts': [str(self.project / 'src' / 'y.ts')],
+            'cd -L -- SCRATCH && touch y.ts': [tmp + '/y.ts'],
+            # An option bash may reject (-@ on Linux) leaves the directory unknown.
+            'cd -@ src && touch y.ts': [],
+            # Tracked variables are bounded; past the bound a variable is unknown.
+            ''.join('V%d=src; ' % index for index in range(200)) + 'cd "$V199" && touch y.ts': [],
+            ''.join('V%d=src; ' % index for index in range(200)) + 'cd "$V0" && touch y.ts':
+                [str(self.project / 'src' / 'y.ts')],
+        }
+        for command, expected in cases.items():
+            with self.subTest(command=command):
+                self.assertEqual(self.targets(command), expected)
+
+    def test_project_source_write_reaches_the_checkpoint_once(self):
+        commands = [
+            "sed -i 's/a/b/' src/x.tsx",
+            'printf x > src/x.tsx',
+            'printf x | tee src/x.tsx',
+            BOUND_HEREDOC,
+            "cd -- src && sed -i 's/a/b/' x.tsx",
+            'echo x > ' + self.source(),
+        ]
+        for index, command in enumerate(commands):
+            with self.subTest(command=command):
+                result = self.run_hook(self.bash(command, session='general-%d' % index))
+                self.assertEqual(self.decision(result), 'deny')
+                reason = result['hookSpecificOutput']['permissionDecisionReason']
+                self.assertIn('shell command writes a file', reason)
+                self.assertIn('ccl-skills:typescript-dev', reason)
+                self.assertNotIn('charter', reason.lower())
+                # One replan per context: the same write is not denied again.
+                self.assertEqual(self.run_hook(self.bash(command, session='general-%d' % index)), {})
+
+    def test_reads_scratch_and_non_source_writes_keep_the_attempt(self):
+        commands = [
+            'cat src/x.tsx',
+            'grep -n a src/x.tsx > /dev/null',
+            'sed -n 1,5p src/x.tsx',
+            'git diff -- src',
+            'ls src 2>/dev/null',
+            'npx tsc --noEmit -p . 2>&1 | tail -5',
+            'printf x > SCRATCH/ccl-scratch/a.ts',
+            'printf x > ' + str(self.scratch / 'a.ts'),
+            "D=$(mktemp -d); cd $D; cat > a.ts <<'EOF'\nx\nEOF",
+            'T=$(mktemp -d) && cp -r src package.json "$T"/ && cd "$T" && sed -i s/a/b/ src/x.tsx',
+            'printf x > out.log',
+            'echo {} > package.json',
+            'printf x > README.md',
+            "python3 -c \"s = open('src/x.tsx').read(); open('SCRATCH/y.ts', 'w').write(s)\"",
+            "python3 - <<'EOF'\np = 'src/x.tsx'\np = 'SCRATCH/y.tsx'\nopen(p, 'w')\nEOF",
+            'command -v rm src/x.tsx',
+            'cd -- SCRATCH && touch x.ts',
+            'echo "printf x > src/x.tsx"',
+        ]
+        for index, command in enumerate(commands):
+            with self.subTest(command=command):
+                self.assertEqual(self.run_hook(self.bash(command, session='quiet-%d' % index)), {})
+        self.assertEqual(self.attempts(), 0)
+        self.assertEqual(self.decision(self.run_hook(self.bash('printf x > src/x.tsx', session='quiet-0'))), 'deny')
+
+    def test_command_directory_from_the_host_decides_relative_targets(self):
+        # OpenCode passes the shell call's workdir in the tool input.
+        self.assertEqual(self.run_hook(self.bash('touch a.ts', workdir=str(self.scratch))), {})
+        self.assertEqual(self.run_hook(self.bash('touch a.ts', workdir='src', session='w2'))
+                         .get('hookSpecificOutput', {}).get('permissionDecision'), 'deny')
+        # Antigravity passes a scratch command directory as cwd: without .git it is not a project.
+        self.assertEqual(self.run_hook(self.bash('cp ' + self.source() + ' ./x.tsx', cwd=self.scratch,
+                                                 session='agy')), {})
+        self.assertEqual(self.attempts(), 1)
+
+    def test_filesystem_root_without_git_is_not_a_project(self):
+        self.assertEqual(self.run_hook(self.bash('touch /ccl-nonexistent-x.ts', cwd='/')), {})
+        self.assertEqual(self.attempts(), 0)
+
+    def test_a_loaded_ccl_skill_keeps_the_shell_write_unchecked(self):
+        for name, ident in (('ccl-skills:web-react-dev', 'q'), ('web-react-dev', 'b')):
+            with self.subTest(name=name):
+                self.log.write_text('')
+                self.skill_loaded(name, ident)
+                self.assertEqual(self.run_hook(self.bash('printf x > src/x.tsx', session='loaded-' + ident)), {})
+        self.assertEqual(self.attempts(), 0)
+
+    def test_a_loaded_non_ccl_skill_does_not_count(self):
+        self.skill_loaded('other-pack:web-helper', 'o')
+        self.assertEqual(self.decision(self.run_hook(self.bash('printf x > src/x.tsx'))), 'deny')
+
+    def test_incomplete_transcript_evidence_keeps_the_shell_write_unchecked(self):
+        self.log.write_text('not json\n')
+        self.assertEqual(self.run_hook(self.bash('printf x > src/x.tsx')), {})
+        self.assertEqual(self.attempts(), 0)
+
+    def test_shared_surface_keeps_its_owner_rule_when_another_ccl_skill_is_loaded(self):
+        root = self.ccl_checkout()
+        (root / 'hooks' / 'gate.sh').write_text('a\n')
+        self.skill_loaded('ccl-skills:web-react-dev', 'w')
+        result = self.run_hook(self.bash('echo x > hooks/gate.sh', cwd=root))
+        self.assertEqual(self.decision(result), 'deny')
+        self.assertIn('charter', result['hookSpecificOutput']['permissionDecisionReason'].lower())
+
+    def test_codex_and_antigravity_shell_payload_shapes_reach_the_lane(self):
+        # Both hosts deliver the shell call as tool_name Bash with tool_input.command.
+        payload = {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+                   'tool_input': {'command': BOUND_HEREDOC}, 'session_id': 'codex',
+                   'transcript_path': str(self.log), 'cwd': str(self.project)}
+        self.assertEqual(self.decision(self.run_hook(payload)), 'deny')
 
 
 GO_HAZARDS = 'go func() { defer wg.Done() }()\ntx, err := db.BeginTx(ctx, nil)\n'

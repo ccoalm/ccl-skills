@@ -66,6 +66,68 @@ def shared_skill_paths(paths, cwd):
     return shared
 
 
+def _under(path, directory):
+    return path == directory or path.startswith(directory.rstrip('/') + '/')
+
+
+def project_root(cwd):
+    """(root, found through .git) for the session directory, or None for no project.
+
+    The nearest ancestor holding `.git` (a directory or a worktree file) is the
+    project; without one the directory itself is. The filesystem root never is.
+    """
+    start = os.path.realpath(cwd)
+    current = start
+    while True:
+        if os.path.lexists(os.path.join(current, '.git')):
+            return (None if current == '/' else current), True
+        parent = os.path.dirname(current)
+        if parent == current:
+            return (None if start == '/' else start), False
+        current = parent
+
+
+def temporary_directories():
+    """Scratch roots from the environment and platform defaults.
+
+    Not `tempfile.gettempdir()`: its first call probes candidates by writing files.
+    """
+    names = ['/tmp', '/var/tmp'] + [os.environ.get(key) for key in ('TMPDIR', 'TEMP', 'TMP')]
+    return {os.path.realpath(name) for name in names if name and os.path.isabs(name)}
+
+
+def project_source_paths(paths, cwd):
+    """Source-extension write targets inside the session's project.
+
+    Scratch never counts: a target outside the project root, and, when no `.git`
+    marks the project, a target under a temporary directory (a host may pass a
+    scratch command directory as the session directory).
+    """
+    root, through_git = project_root(cwd)
+    if root is None:
+        return []
+    scratch = () if through_git else temporary_directories()
+    return [path for path in paths
+            if Path(path).suffix.lower() in SOURCE_EXTENSIONS and _under(path, root)
+            and not any(_under(path, directory) for directory in scratch)]
+
+
+def ccl_skill_loaded(loaded):
+    """Whether a completed load names a skill of this plugin.
+
+    `ccl-skills:<name>` always counts; a bare `<name>` counts when this plugin
+    ships it, because some hosts (OpenCode) load CCL skills under bare names.
+    """
+    for name in loaded:
+        if not isinstance(name, str):
+            continue
+        prefix, _, bare = name.rpartition(':')
+        if prefix == 'ccl-skills' or not prefix and re.fullmatch(r'[a-z0-9][a-z0-9-]*', bare) and (
+                ROOT / 'skills' / bare / 'SKILL.md').is_file():
+            return True
+    return False
+
+
 def digest(value):
     return hashlib.sha256(json.dumps(value, ensure_ascii=True, sort_keys=True).encode()).hexdigest()
 
@@ -245,6 +307,7 @@ def handle(payload, base):
         return _module
 
     shell = False
+    shared, project, parsed = [], [], {'paths': []}
     if event in ('PreCompact', 'PostCompact'):
         lane = 'compact'
     elif event == 'PreToolUse' and tool in ('Task', 'Agent', 'spawn_agent'):
@@ -261,17 +324,26 @@ def handle(payload, base):
             return base
         lane = 'implementation'
     elif event == 'PreToolUse' and tool == 'Bash':
-        # Shell writes reach this checkpoint only for the shared surface and only
-        # to carry the extraction owner; other shell writes stay unchecked here,
-        # because a false positive would spend the context's single attempt.
+        # A shell write reaches this checkpoint in two cases. On the ccl-skills
+        # shared surface it carries the extraction owner, as an edit tool does.
+        # Elsewhere it counts only for a source file inside the session's
+        # project, and only while the context has loaded no ccl-skills skill:
+        # a false positive spends the context's single attempt, and runs that
+        # skip every skill are the observed failure.
         args = payload.get('tool_input')
         command = args.get('command') if isinstance(args, dict) else None
         if not may_write_from_bash(command):
             return base
         edit_cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
-        shared = [path for path in shared_skill_paths(get_normalizer().bash_write_targets(command, edit_cwd), edit_cwd)
+        # The shell call's own directory, when the host passes one (OpenCode `workdir`).
+        workdir = next((args[key] for key in ('workdir', 'cwd', 'Cwd')
+                        if isinstance(args.get(key), str) and args[key]), None)
+        command_cwd = os.path.join(edit_cwd, workdir) if workdir else edit_cwd
+        written = get_normalizer().bash_write_targets(command, command_cwd)
+        shared = [path for path in shared_skill_paths(written, edit_cwd)
                   if Path(path).suffix.lower() in SOURCE_EXTENSIONS or Path(path).suffix.lower() == '.md']
-        if not shared:
+        project = [] if shared else project_source_paths(written, edit_cwd)
+        if not shared and not project:
             return base
         lane, shell = 'implementation', True
     else:
@@ -336,8 +408,10 @@ def handle(payload, base):
         loaded = summary.get('completed_skills', []) if complete else []
         if lane == 'delegation' and 'ccl-skills:multi-agent-delegation' in loaded:
             return base
-        if shell and EXTRACTION_OWNER in loaded:
+        if shell and shared and EXTRACTION_OWNER in loaded:
             return base
+        if shell and not shared and (not complete or ccl_skill_loaded(loaded)):
+            return base  # unknown load state, or an owner is already in context
         if lane == 'delegation':
             reason = ('Delegation skill checkpoint: load ccl-skills:multi-agent-delegation in this actor\'s '
                       'current context before dispatch. A prior-context read, a name, or a partial read is '
@@ -363,9 +437,12 @@ def handle(payload, base):
         reason += routing_rule() + (' Resolve this checkpoint yourself; do not ask the user to approve skill loading. '
                           'Respect explicit user scope and skill choices. This is one bounded replan opportunity, '
                           'not new authority or proof that the owner is correct.')
+        # Hazard cards read edit text, so a shell command gets only the owner
+        # hint, and loads the helper only when its denial is actually emitted.
         hazards = hazard_helper() if lane == 'implementation' and not shell else None
+        targets = (shared or project) if shell else parsed['paths']
         if not state.claim_attempt(lane, epoch):
-            cards = hazard_cards(hazards, state, epoch, parsed['paths'], payload.get('tool_input')) if hazards else ''
+            cards = hazard_cards(hazards, state, epoch, targets, payload.get('tool_input')) if hazards else ''
             if not cards:
                 return base
             result = dict(base)
@@ -376,14 +453,16 @@ def handle(payload, base):
             output.update(hookEventName='PreToolUse', additionalContext=cards)
             result['hookSpecificOutput'] = output
             return result
-        if hazards:
+        owners = hazard_helper() if shell else hazards
+        if owners:
             try:
-                missing = [owner for owner in hazards.candidate_owners(parsed['paths']) if owner not in loaded]
+                missing = [owner for owner in owners.candidate_owners(targets) if owner not in loaded]
             except Exception:
                 missing = []
             if missing:
                 reason += ' Candidate stack owner(s) from the target file extension: ' + ', '.join(missing) + '.'
-            cards = hazard_cards(hazards, state, epoch, parsed['paths'], payload.get('tool_input'))
+        if hazards:
+            cards = hazard_cards(hazards, state, epoch, targets, payload.get('tool_input'))
             if cards:
                 reason += '\n\n' + cards
         result = dict(base)
