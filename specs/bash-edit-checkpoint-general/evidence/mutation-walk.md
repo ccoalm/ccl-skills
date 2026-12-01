@@ -60,3 +60,23 @@ unmutated control passes.
 | M27 no backslash line continuation before a method's call parenthesis | parser bound paths |
 | M28 `cd` strips `-@` as well | parser directory tracking |
 | M29 tracked shell variables unbounded | parser directory tracking |
+
+## Final re-walk
+
+All 29 mutants were applied again to a copy of the final candidate (`fe1383a`,
+after the fixtures moved to a scratch placeholder). M1–M6, M9–M14, M16, M18,
+M19, M21, M22 and M25–M29 failed the same owning tests as above. Seven no
+longer apply as written because later fixes rewrote their target text; each
+was re-expressed against the final code and fails its owning tests:
+
+| Mutation (final-code form) | Tests that turn red |
+| --- | --- |
+| M8′ the identifier itself becomes the target | parser bound paths; project write; Codex/Antigravity payload shape |
+| M17′ a bound name's write method need not be called | parser bound paths |
+| M20′ a deeper binding is skipped instead of making the name unknown | parser bound paths |
+| M23′ `cd` options read as the directory | parser directory tracking; shared-surface write list |
+| M24′ a `Path(literal)` write method need not be called | parser bound paths |
+
+M7 (earliest literal) and M15 (`0c33845` depth filter) target rules the final
+code no longer has; M20′, M25 and M26 pin their successors. The unmutated
+control passes.

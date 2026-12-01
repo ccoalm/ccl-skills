@@ -1,6 +1,6 @@
 # Bash Edit Checkpoint Evidence Agent Contract
 
-Evidence directory for `specs/bash-edit-checkpoint-general`: the RED baselines (`red-baseline.txt`, `red-review-fixes.txt`, `red-delta-fixes.txt`), the applied mutation walk (`mutation-walk.md`), the corpus replay script and its readout (`replay_corpus.py`, `replay.md`), the per-run event-order script (`event_order.py`), live-smoke and paired-eval readouts, and review and challenge records (`reviews/`).
+Evidence directory for `specs/bash-edit-checkpoint-general`: the RED baselines (`red-baseline.txt`, `red-review-fixes.txt`, `red-delta-fixes.txt`), the applied mutation walk (`mutation-walk.md`), the corpus replay script and its readout (`replay_corpus.py`, `replay.md`), the per-run event-order script (`event_order.py`), live-smoke and paired-eval readouts, the validation log (`validation.md`), and review and challenge records (`reviews/`).
 
 Rules:
 
