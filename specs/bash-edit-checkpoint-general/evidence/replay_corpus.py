@@ -50,6 +50,12 @@ def replay(repo, stream, parser, lane):
     label = '/'.join(stream.parts[-6:-1])
     row = dict(run=label, bash=0, denies=0, first_deny=None, first_skill=None,
                deny_without_project_write=0, edit_tool=False)
+    # A Skill counts for the cohort only when its result is not an error and the
+    # hook itself would count the name as a ccl-skills skill.
+    failed = {item.get('tool_use_id'): item.get('is_error') is True
+              for _, event in events(stream) if event.get('type') == 'user'
+              for item in (event.get('message', {}).get('content') or [])
+              if isinstance(item, dict) and item.get('type') == 'tool_result'}
     with tempfile.TemporaryDirectory() as state:
         transcript = Path(state) / 'transcript.jsonl'
         cwd, index = None, 0
@@ -67,7 +73,8 @@ def replay(repo, stream, parser, lane):
                     if item.get('type') != 'tool_use':
                         continue
                     name, args = item.get('name'), item.get('input', {})
-                    if name == 'Skill' and row['first_skill'] is None:
+                    if (name == 'Skill' and row['first_skill'] is None and failed.get(item.get('id')) is False
+                            and lane.ccl_skill_loaded([str(args.get('skill', '')).lower()])):
                         row['first_skill'] = index
                     row['edit_tool'] |= name in ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')
                     if name == 'Bash':

@@ -35,7 +35,7 @@ Same procedure on fresh copies of commits `0c33845` (M15–M19) and `c9ff1c0`
 
 | Mutation | Tests that turn red |
 | --- | --- |
-| M15 bindings at any depth reach the call (`0c33845` rule) | parser bound paths |
+| M15 on `0c33845`: drop its deeper-binding filter (`if indent <= depth` → `if True`), so a binding at any depth reaches the call | parser bound paths |
 | M16 a bare name need not be the whole argument | parser bound paths |
 | M17 a write method need not be called (`p.write_text`) | parser bound paths |
 | M18 `cd` ignores shell variables | parser directory tracking; shared-surface write list (`D=.; cd "$D"`) |
@@ -47,3 +47,16 @@ Same procedure on fresh copies of commits `0c33845` (M15–M19) and `c9ff1c0`
 | M24 `Path(...)` write methods need not be called | parser bound paths |
 
 M15's rule was replaced at `c9ff1c0` by the straight-line rule M20 pins.
+
+## After the delta-pass fixes
+
+Same procedure on a fresh copy of the candidate with the delta-pass fixes; the
+unmutated control passes.
+
+| Mutation | Tests that turn red |
+| --- | --- |
+| M25 bindings after the call count | parser bound paths |
+| M26 a deeper binding stays sticky (a later straight-line binding does not settle it) | parser bound paths |
+| M27 no backslash line continuation before a method's call parenthesis | parser bound paths |
+| M28 `cd` strips `-@` as well | parser directory tracking |
+| M29 tracked shell variables unbounded | parser directory tracking |

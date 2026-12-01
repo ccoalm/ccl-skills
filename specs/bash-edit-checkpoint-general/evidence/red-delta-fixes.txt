@@ -1,0 +1,9 @@
+# Delta-pass cases against the parser at commit 60dd087 (before the delta fixes)
+
+FAIL: test_parser_resolves_paths_bound_in_interpreter_code (hooks.test_skill_loading.GeneralShellLaneTests.test_parser_resolves_paths_bound_in_interpreter_code) (command="python3 - <<'EOF'\nif ready:\n    p = '/tmp/y.tsx'\np = 'src/x.tsx'\nopen(p, 'w')\nEOF")
+FAIL: test_parser_resolves_paths_bound_in_interpreter_code (hooks.test_skill_loading.GeneralShellLaneTests.test_parser_resolves_paths_bound_in_interpreter_code) (command="python3 - <<'EOF'\np = 'src/x.tsx'\nopen(p, 'w')\nif later:\n    p = '/tmp/y.tsx'\nEOF")
+FAIL: test_parser_resolves_paths_bound_in_interpreter_code (hooks.test_skill_loading.GeneralShellLaneTests.test_parser_resolves_paths_bound_in_interpreter_code) (command="python3 - <<'EOF'\nfrom pathlib import Path\nPath('src/x.tsx').write_text \\\n    ('x')\nEOF")
+FAIL: test_parser_tracks_the_directory_only_when_it_is_known (hooks.test_skill_loading.GeneralShellLaneTests.test_parser_tracks_the_directory_only_when_it_is_known) (command='cd -@ src && touch y.ts')
+FAIL: test_parser_tracks_the_directory_only_when_it_is_known (hooks.test_skill_loading.GeneralShellLaneTests.test_parser_tracks_the_directory_only_when_it_is_known) (command='V0=src; ... V198=src; cd "$V199" && touch y.ts')
+Ran 2 tests in 0.036s
+FAILED (failures=5)

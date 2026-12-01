@@ -6,8 +6,8 @@ Usage: event_order.py REPO RUN_DIR...   (each RUN_DIR holds stream.jsonl)
 For each run, in tool-call order: the first command that writes a project
 source file (REPO's parser and project filter), the first checkpoint denial
 (a tool result carrying the checkpoint text), the first ccl-skills Skill call
-whose result is not an error, and whether a project write after the denial
-returned a non-error result. Also flags any run that called
+whose result is not an error, and whether the denied write was retried after
+that result and returned a non-error result. Also flags any run that called
 an edit tool, and every denial whose command wrote no project source file.
 Reads only saved streams; nothing is executed.
 """
@@ -40,40 +40,51 @@ def text_of(content):
 
 
 def order(stream, parser, lane):
-    cwd, calls, results = None, [], {}
+    """Calls and results in stream order; `seq` is the event position of each.
+
+    A Skill counts as loaded at the position of its non-error result, and only
+    for a name the hook itself counts as a ccl-skills skill. A retry is a
+    non-error project write, issued after that result, whose targets include a
+    target of the denied write.
+    """
+    cwd, calls, results, seq = None, [], {}, 0
     for line in open(stream, errors='replace'):
         try:
             event = json.loads(line)
         except ValueError:
             continue
+        seq += 1
         if event.get('type') == 'system' and event.get('subtype') == 'init':
             cwd = event.get('cwd')
         message = event.get('message') if isinstance(event.get('message'), dict) else {}
         for item in message.get('content', []) if isinstance(message.get('content'), list) else []:
             if item.get('type') == 'tool_use':
-                calls.append((item.get('id'), item.get('name'), item.get('input', {})))
+                calls.append((item.get('id'), item.get('name'), item.get('input', {}), seq))
             elif item.get('type') == 'tool_result':
-                results[item.get('tool_use_id')] = (text_of(item.get('content')), item.get('is_error') is True)
+                results[item.get('tool_use_id')] = (text_of(item.get('content')), item.get('is_error') is True, seq)
     row = dict(first_write=None, first_deny=None, first_skill=None, write_after_deny=False,
                edit_tool=False, deny_without_project_write=0, calls=len(calls))
-    for index, (ident, name, args) in enumerate(calls):
-        writes = False
+    denied_targets, loaded_at = set(), None
+    for index, (ident, name, args, issued) in enumerate(calls):
+        written = []
         if name == 'Bash':
             command = args.get('command', '')
-            writes = bool(lane.project_source_paths(parser.bash_write_targets(command, cwd), cwd)) \
-                if lane.may_write_from_bash(command) else False
-        text, failed = results.get(ident, ('', True))  # no result: the call did not complete
+            written = lane.project_source_paths(parser.bash_write_targets(command, cwd), cwd) \
+                if lane.may_write_from_bash(command) else []
+        text, failed, answered = results.get(ident, ('', True, None))  # no result: the call did not complete
         denied = MARK in text
-        if writes and row['first_write'] is None:
+        if written and row['first_write'] is None:
             row['first_write'] = index
         if denied:
             row['first_deny'] = index if row['first_deny'] is None else row['first_deny']
-            row['deny_without_project_write'] += not writes
-        elif writes and row['first_deny'] is not None and not failed:
+            row['deny_without_project_write'] += not written
+            denied_targets.update(written)
+        elif (written and not failed and loaded_at is not None and issued > loaded_at
+              and denied_targets & set(written)):
             row['write_after_deny'] = True
-        if (name == 'Skill' and row['first_skill'] is None and not failed
-                and str(args.get('skill', '')).startswith('ccl-skills:')):
-            row['first_skill'] = index
+        if name == 'Skill' and row['first_skill'] is None and not failed \
+                and lane.ccl_skill_loaded([str(args.get('skill', '')).lower()]):
+            row['first_skill'], loaded_at = index, answered
         row['edit_tool'] |= name in EDIT_TOOLS
     return row
 

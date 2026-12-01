@@ -263,11 +263,13 @@ INTERPRETER = re.compile(r'(?:python[0-9.]*|node|ruby)\Z')
 # the whole argument: `p + '.bak'` names another file.
 _LITERAL = r"""\s*(?:(['"])([^'"\n]+)\1|([A-Za-z_]\w*)\b(?=\s*[,)]))"""
 _WRITE_MODE = r"""\(\s*(?:mode\s*=\s*)?['"][rbt]*[wxa+]"""
+# The call parenthesis may follow whitespace or a backslash line continuation.
+_CALL = r"""(?:\s|\\\n)*\("""
 # Only the path a write call writes to is a target: a path that is merely
 # read in the same code (or the same statement) never is.
 WRITE_CALLS = tuple(re.compile(pattern) for pattern in (
     r"""\bopen\(""" + _LITERAL + r"""\s*,\s*(?:mode\s*=\s*)?['"][rbt]*[wxa+]""",
-    r"""\bPath\(""" + _LITERAL + r"""\s*\)\s*\.(?:(?:write_text|write_bytes|touch|unlink)\s*\(|open""" + _WRITE_MODE + ')',
+    r"""\bPath\(""" + _LITERAL + r"""\s*\)\s*\.(?:(?:write_text|write_bytes|touch|unlink)""" + _CALL + r"""|open""" + _WRITE_MODE + ')',
     r"""\b(?:writeFile|appendFile|unlink|rm)(?:Sync)?\(""" + _LITERAL,
     r"""\bFile\.write\(""" + _LITERAL,
     r"""\bos\.(?:remove|unlink)\(""" + _LITERAL,
@@ -275,7 +277,7 @@ WRITE_CALLS = tuple(re.compile(pattern) for pattern in (
 ))
 # `p.write_text(...)` writes the path only when `p` is bound to `Path(literal)`.
 PATH_METHOD_CALL = re.compile(
-    r"""(?<![\w.])([A-Za-z_]\w*)\s*\.(?:(?:write_text|write_bytes|touch|unlink)\s*\(|open""" + _WRITE_MODE + ')')
+    r"""(?<![\w.])([A-Za-z_]\w*)\s*\.(?:(?:write_text|write_bytes|touch|unlink)""" + _CALL + r"""|open""" + _WRITE_MODE + ')')
 # Every binding of a name, literal or not; the nearest one before a call decides.
 _BINDING = re.compile(
     r"""(?:^|(?<=[\n;]))[ \t]*(?:(?:const|let|var)[ \t]+)?([A-Za-z_]\w*)[ \t]*"""
@@ -434,17 +436,17 @@ def _bindings(code, live):
 def _resolve(name, position, bindings, code, need_path=False):
     """The literal path `name` holds at `position`, or None when that is not certain.
 
-    The nearest binding before the call decides, but only in straight-line
-    code: when any binding of the name sits deeper than the call (a branch, a
-    function or loop body), its value at the call depends on control flow this
-    scan does not follow, so the name stays unknown.
+    The nearest straight-line binding before the call decides. A binding
+    deeper than the call (a branch, a function or loop body) before it makes
+    the value depend on control flow this scan does not follow, so the name is
+    unknown until a later binding at the call's depth or shallower settles it.
+    Bindings after the call do not change its value.
     """
     depth, nearest = _indent(code, position), None
     for start, indent, literal, through_path in bindings.get(name, ()):
-        if indent > depth:
-            return None
-        if start < position:
-            nearest = (literal, through_path)
+        if start >= position:
+            break
+        nearest = None if indent > depth else (literal, through_path)
     if nearest is None or nearest[0] is None or need_path and not nearest[1]:
         return None
     return nearest[0]
@@ -478,6 +480,7 @@ def _code_targets(code, cwd, comment):
 
 
 MAX_TARGETS = 256  # bounds the path work one command can cause
+MAX_VARIABLES = 64  # shell variables followed for `cd`; later ones stay unknown
 DRY_RUN = re.compile(r'--dry-run\Z|-[a-zA-Z]*n[a-zA-Z]*\Z')
 
 
@@ -513,7 +516,8 @@ def _segment(words, cwd, bodies, depth, variables=None):
     if not args:
         # Assignment-only command: the values persist for later commands.
         for name, _, value in assignments:
-            variables[name] = value if value and not set(value) & set('$`\x00') else None
+            if name in variables or len(variables) < MAX_VARIABLES:  # bounds the copies groups keep
+                variables[name] = value if value and not set(value) & set('$`\x00') else None
     while args and os.path.basename(args[0]) in SHELL_WRAPPERS:
         wrapper = os.path.basename(args.pop(0))
         while args and (args[0].startswith('-') or re.fullmatch(r'[A-Za-z_]\w*=.*', args[0], re.S)):
@@ -530,8 +534,8 @@ def _segment(words, cwd, bodies, depth, variables=None):
         return targets, cwd
     name, rest = os.path.basename(args[0]), args[1:]
     if name == 'cd':
-        while rest and re.fullmatch(r'-[LPe@]+', rest[0]):
-            rest = rest[1:]  # -P/-L choose how symlinks resolve, not where
+        while rest and re.fullmatch(r'-[LPe]+', rest[0]):
+            rest = rest[1:]  # -P/-L choose how symlinks resolve, not where (-@ may fail: unknown)
         rest = rest[1:] if rest[:1] == ['--'] else rest
         if not rest:
             return targets, os.path.realpath(os.path.expanduser('~'))

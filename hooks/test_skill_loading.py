@@ -661,8 +661,13 @@ class GeneralShellLaneTests(HookFixture):
             # In straight-line code the nearest binding decides; an earlier one is not the target.
             "python3 - <<'EOF'\np = 'src/x.tsx'\np = '/tmp/y.tsx'\nopen(p, 'w')\nEOF": [tmp + '/y.tsx'],
             "python3 - <<'EOF'\np = '/tmp/y.tsx'\np = 'src/x.tsx'\nopen(p, 'w')\nEOF": [self.source()],
-            # Any binding deeper than the call (a branch, a body) leaves the name unknown.
+            # A binding deeper than the call (a branch, a body) before it leaves the name unknown,
+            # unless a later straight-line binding settles it; bindings after the call do not count.
             "python3 - <<'EOF'\np = 'src/x.tsx'\nif True:\n    p = '/tmp/y.tsx'\nopen(p, 'w')\nEOF": [],
+            "python3 - <<'EOF'\nif ready:\n    p = '/tmp/y.tsx'\np = 'src/x.tsx'\nopen(p, 'w')\nEOF": [self.source()],
+            "python3 - <<'EOF'\np = 'src/x.tsx'\nopen(p, 'w')\nif later:\n    p = '/tmp/y.tsx'\nEOF": [self.source()],
+            "python3 - <<'EOF'\nfrom pathlib import Path\nprint(Path('src/x.tsx').write_text)\nEOF": [],
+            "python3 - <<'EOF'\nfrom pathlib import Path\nPath('src/x.tsx').write_text \\\n    ('x')\nEOF": [self.source()],
             "python3 - <<'EOF'\np = 'src/x.tsx'\np = make()\nopen(p, 'w')\nEOF": [],
             "python3 - <<'EOF'\np = 'src/x.tsx'\np += '.bak'\nopen(p, 'w')\nEOF": [],
             "python3 - <<'EOF'\np = 'src/x.tsx'\nfor p in names:\n    open(p, 'w')\nEOF": [],
@@ -708,6 +713,12 @@ class GeneralShellLaneTests(HookFixture):
             'D=/tmp; (D=src); cd "$D" && touch y.ts': [tmp + '/y.ts'],
             'cd -P src && touch y.ts': [str(self.project / 'src' / 'y.ts')],
             'cd -L -- /tmp && touch y.ts': [tmp + '/y.ts'],
+            # An option bash may reject (-@ on Linux) leaves the directory unknown.
+            'cd -@ src && touch y.ts': [],
+            # Tracked variables are bounded; past the bound a variable is unknown.
+            ''.join('V%d=src; ' % index for index in range(200)) + 'cd "$V199" && touch y.ts': [],
+            ''.join('V%d=src; ' % index for index in range(200)) + 'cd "$V0" && touch y.ts':
+                [str(self.project / 'src' / 'y.ts')],
         }
         for command, expected in cases.items():
             with self.subTest(command=command):

@@ -124,9 +124,13 @@ unavailable" with no deny; that is unchanged.
 A miss leaves the pre-change behavior. Not parsed, by measurement or cost:
 shell-variable write targets (`printf x > "$p"`; 147 corpus commands, almost
 all scratch `$T/...`), `git apply`/`patch`, scripts that write internally, a
-`cd` that a failing `&&` skips, `cd $_`, moves whose source is a symlink to
-outside the project, and paths bound by loops, function arguments or a
-sibling body at the same indentation.
+`cd` that a failing `&&` skips, `cd $_`, `cd -L` through a symlink and
+`CDPATH` (every `cd` resolves physically against the current directory, as
+before this round), assignments under `shopt -s lastpipe`, `((...))` and
+`case` patterns read as group delimiters, a comment between a write method
+and its parenthesis, moves whose source is a symlink to outside the project,
+and paths bound by loops, function arguments or a sibling body at the same
+indentation. At most 64 shell variables are followed for `cd`.
 
 Residual false fires, one replan per context at most: on Codex a shell call
 that sets `workdir` (absent from the hook input) and writes a relative path;
