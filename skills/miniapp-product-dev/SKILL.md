@@ -97,7 +97,8 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
    - Model permission denial, permanent denial, settings handoff (`Taro.openSetting` / native equivalent), capability unavailable, offline/weak network, background/foreground restore, and host-version incompatibility.
    - Keep copy and UI states review-safe for platform policy: privacy prompts, user authorization, payments, ads, medical/financial/legal-sensitive wording, generated content, and UGC moderation where relevant.
    - Keep risky client flows no-op when their server-side feature flag is off, defer third-party SDK loading/initialization until the flag is explicitly enabled, and review submitted host-config changes for no-resubmission disablement before approval (kill-switch runbook in `references/qa-release.md`).
-   - Apply H5-only DOM isolation, subpackage/preload and static route-API (`switchTab` vs `navigateTo`) rules, `setData` payload/frequency discipline, and per-message/per-call signed WebView bridge and plugin API grants (privileged/user-scoped) in `references/platform-capabilities.md`, and durable store vs `Taro.eventCenter` plus per-page async epoch controllers in `references/contracts-and-state.md`.
+   - Treat webview bridges and plugin APIs as security boundaries, not just contracts (`Capability Checklist` in `references/platform-capabilities.md`).
+   - Apply H5-only DOM isolation, subpackage/preload and static route-API (`switchTab` vs `navigateTo`) rules, and `setData` payload/frequency discipline in `references/platform-capabilities.md`, and durable store vs `Taro.eventCenter` plus per-page async epoch controllers in `references/contracts-and-state.md`.
 
 5. Verify in the right environment.
    - Run repo formatter, typecheck/build, focused tests, and platform compile commands. For Taro, run `taro build --type <target>` for every target the change touches; one target's success is not the others' success.

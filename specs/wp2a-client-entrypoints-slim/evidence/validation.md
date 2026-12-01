@@ -1,80 +1,113 @@
 # WP-2a Validation Evidence (`wp2a-client-entrypoints-slim`)
 
-## 1. Candidate & Scope Summary
+## 1. Status
 
-- **Worktree / Branch**: `.work/worktrees/wp2a-client-entrypoints-slim` (`feat/wp2a-client-entrypoints-slim`)
-- **Base Commit (`origin/main`)**: `719610031763eb4ff1d442a723eb874f75d477eb` (`git ls-remote origin refs/heads/main`, `git rev-list --count HEAD..719610031763eb4ff1d442a723eb874f75d477eb = 0`)
-- **Landing Status**: **`interim`** — repository structural gates (`check-ccl-skills.sh`, `shared_git_surface_gate.py`, `check-agent-contract-coverage.sh`, `doc-lint-repo.py`, and link/spec/release/sanitization/hygiene checks), `make test-regressions-fast` (`46/46` suites), heavy regression lane (`test_check_ccl_regressions.sh --heavy-only`, `9/9` suites), `test-code-review` (`19/19` suites), `37/38` `repo_gates` suites (`test_select_affected_tests.py` `25/25`, foreground `SIG_DFL` `test_eval_runtime.py` `27/27`, and `TMPDIR=/private/tmp client-terminal-ansi-check.test.sh` `36/36`), obligation-preservation & historical `065` ledger audit, candidate-bound firing-order + differential mutation + before/after policy-matrix self-tests (`verify_wp2a_firing_order.py --rev HEAD --self-test --require-historical-controls` and clean-worktree `verify_wp2a_firing_order.py --repo . --self-test`), and `ccl-skills-npm` build/test/pack suites (`16/16` test files + `11/11` pack checks) pass (`exit 0`). Remaining items keeping landing status `interim` (`plan.md` AC #5 & `dual-track-review-gate.md`):
-  1. CI/virtualenv `pytest` execution of `skills/test-artifact-management/references/test_gen_report.py` (local Homebrew Python lacks `pluggy`),
-  2. Candidate-bound paired agent behavioral baseline (`skill-paired-eval`) for the non-WebView plugin API policy clause in `skills/miniapp-product-dev/references/platform-capabilities.md:101` (**pending**; deterministic 9-case before/after policy-matrix replay is verified in `verify_wp2a_firing_order.py`),
-  3. Post-`delta-6-review` incremental delta pass covering the verifier/evidence fixes committed after `08d08eab37d21de433deef9cfa34248a12fcbb63` (`15` review and `6` challenge receipts from `p1`..`p4b` through `delta-6-review` are committed verbatim under `specs/wp2a-client-entrypoints-slim/evidence/reviews/`), and
-  4. Private `ALIAS_AUDIT_CMD` R0 alias audit (`r0_status=public-fallback`).
+- **Base**: `origin/main` at `719610031763eb4ff1d442a723eb874f75d477eb`.
+- **Landing status**: **`interim`**. Local gates, the private R0 audit, the paired behavior eval, and an incremental review plus a challenge of the changes after `delta-6-review` (commit `08d08eab37d21de433deef9cfa34248a12fcbb63`) are done; section 7 lists the dispositions. Changes made in response to that review and challenge have had no further external pass. Open: CI has not run on this candidate.
 
-## 2. Entrypoint Size & Word Budget Verification (`check-size-budget.sh .`)
+## 2. Entrypoint size (`check-size-budget.sh .`)
 
-| Entrypoint (`SKILL.md`) | Base Bytes | Head Bytes | Delta Bytes | Base Gate Words | Head Gate Words | Delta Words | Lines | Local Target Bound |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `skills/app-cross-platform-dev/SKILL.md` | `47,981` | **`23,661`** | `-24,320` | `6,463` | **`3,062`** | `-3,401` | `117` | `< 24,000B`, `<= 4,800w` (`PASS`) |
-| `skills/miniapp-product-dev/SKILL.md` | `47,688` | **`23,890`** | `-23,798` | `6,294` | **`2,996`** | `-3,298` | `143` | `< 24,000B`, `<= 4,800w` (`PASS`) |
-| `skills/web-react-dev/SKILL.md` | `28,291` | **`14,965`** | `-13,326` | `3,675` | **`1,807`** | `-1,868` | `90` | `< 15,000B`, `<= 4,800w` (`PASS`) |
+| Entrypoint | Base bytes | Head bytes | Base gate words | Head gate words | Lines | Local bound |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `skills/app-cross-platform-dev/SKILL.md` | `47,981` | `23,661` | `6,463` | `3,062` | `117` | `< 24,000B` |
+| `skills/miniapp-product-dev/SKILL.md` | `47,688` | `23,952` | `6,294` | `3,003` | `144` | `< 24,000B` |
+| `skills/web-react-dev/SKILL.md` | `28,291` | `14,965` | `3,675` | `1,807` | `90` | `< 15,000B` |
 
-- **Repository-Wide Budget Counters**:
-  - `entrypoint_word_budget_over_limit_count_base=5 -> head=3` (`delta=-2`)
-  - `reference_line_over_limit_count_base=0 -> head=0` (`delta=+0`; max touched `references/*.md` is `skills/web-react-dev/references/web-quality-release.md` at `246L <= 500L`; `0` new `references/*.md` files created)
-  - `entrypoint_size_blocking_ok`, `entrypoint_word_budget_blocking_ok`, `reference_line_budget_blocking_ok`
-  - YAML frontmatter (`name` + `description`), `eval/routing-tasks.jsonl`, and `agents/openai.yaml` overlays: **`0` bytes changed**
+Entrypoints over the `5,000`-word limit: `5 -> 3`. References over `500` lines: `0`. No new reference file. Frontmatter, `eval/routing-tasks.jsonl`, and `agents/openai.yaml` overlays are unchanged.
 
-## 3. Zero-Loss Obligation-Preservation, Decision-Stage Firing Order & Historical `065` Ledger Audit
+## 3. Obligation preservation
 
-| Audit Target | Derived Rows | `rehosted` | `merged` | `subsumed` | `../ -> ../../` Adjusted | `carrier_count == 1` | Ref Obligation Diffs | Tool Digest (`SHA-256`) |
-| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- |
-| `skills/app-cross-platform-dev/SKILL.md` (`specs/wp2a-client-entrypoints-slim/evidence/obligation-preservation-app.md`) | `191` | `186` | `5` | `0` | `0` | `191/191` (`100%`) | `0` | `a3de7208d794099039b4c7f43e7c6663b31525f2ceec71a8e20fab2e39b24e0b` |
-| `skills/miniapp-product-dev/SKILL.md` (`specs/wp2a-client-entrypoints-slim/evidence/obligation-preservation-miniapp.md`) | `166` | `155` | `6` | `5` | `2` | `166/166` (`100%`) | `0` | `fbe18190de515b2fd30ae83641d88bb5c6cc035d96b925a2b966c343c7cde83c` |
-| `skills/web-react-dev/SKILL.md` (`specs/wp2a-client-entrypoints-slim/evidence/obligation-preservation-web.md`) | `123` | `115` | `8` | `0` | `1` | `123/123` (`100%`) | `0` | `1dcbba7d475a3dd267e76cdc65d2868925778081e9ad9b9d7070ea89a537bad1` |
-| `specs/065-uiux-evidence-delivery/obligation-preservation.md` (`test_obligation_ledger_repo_audit.sh`) | `1,240` | `20` updated | — | — | — | `audit_ok` (`unresolved=0`) | — | `exact_mechanical=87`, `reviewed_semantic=1153` |
+`governing-chain-diff.py --repo . --rev origin/main HEAD <entrypoint>` derives the row sets; each row has one carrier in the tables next to this file.
 
-- **Note on Raw Tool Digest Stability**: `governing-chain-diff.py` derives its row set solely by comparing `origin/main` (`71961003`) against `HEAD` on `skills/<slug>/SKILL.md`; changing how relocated rows are classified inside `references/*.md` (e.g., `rehosted` vs `merged`/`subsumed`) leaves `SKILL.md`'s derived row set and raw `governing-chain-diff.py` stdout digest invariant when `SKILL.md`'s surviving/changed obligation set against `71961003` is unchanged.
-- **Historical `065` Ledger Re-Render & Scope Boundary**: `obligation-ledger.py render --repo . --base 9e3ede5ee379e99e74507873a80382f2185346a5 --head 5d2b192d2d4ff4787fbf3ef8fa8e090e14dd9226` permanently anchors Spec `065`'s historical diff range while verifying every `carrier_path`, `carrier_chain`, `carrier_text`, and `carrier_sha256` against the current repository working tree (`test_obligation_ledger_repo_audit.sh`). Exactly `20` `065` obligations (`O0003`, `O0026`–`O0035` [`10` rows], `O0039`, `O0043`, `O0045`, `O0048`, `O0049`, `O0909 p1.2`, `O0917 p1.2`, `O0954 p1.1`, `O1231 p1.2`) mechanically followed their relocated carrier lines from `SKILL.md` into `references/*.md` (`19 -> 23` relocation destination files). Spec `065`'s pre-existing `manual_reviewed: true` carrier pairings and `effect` labels on `origin/main` (including `O0039`, `O0909`, and `O0917`) were not authored by `WP-2a` and are preserved without rewriting Spec `065` history, while the live rules (`miniapp` owner loading + rendered-evidence completion gate in `miniapp-product-dev/SKILL.md:83,108,125`, mobile focus order in `app-cross-platform-dev/SKILL.md:70,83`, and keyboard/onscreen control reachability in `web-react-dev/SKILL.md:76` + `product-ui-ux-design/references/external-ui-ux-quality-benchmarks.md`) remain intact in the skill corpus.
-- **Candidate-Bound Paired Workflow-Stage Firing-Order, Policy-Matrix & Differential Mutation Verification (`specs/wp2a-client-entrypoints-slim/evidence/verify_wp2a_firing_order.py`)**:
-  - **Cryptographic Bundle, Subtree & Verbatim Owning-Clause Binding**:
-    - `verifier_sha256`: `c266b379b4e94929a95020e97a1f650947ffa0d73e23cf4509ba44df55cb9b10` (`specs/wp2a-client-entrypoints-slim/evidence/verify_wp2a_firing_order.py`)
-    - `corpus_sha256`: `3c74fdda142c73c57c565e1ffcd23c29d39dbbca92716dccee1bc232b35e981a` (`skills/{app-cross-platform-dev,miniapp-product-dev,web-react-dev}/{SKILL.md,references/*.md}`)
-    - `bundle_sha256`: `6371f532fcae66f63555085bc9fa0da323080d3238e2274a99cd761f12b95859` (joint digest of `verifier_sha256`, `corpus_sha256`, and the exact SHA-256 of all `5` cross-skill referenced regular files: `skills/platform-service-connectivity/references/http-api-conventions.md`, `skills/product-rd-workflow/references/fitness-functions.md`, `skills/product-ui-ux-design/references/delivery-contract.md`, `skills/product-ui-ux-design/references/design-token-governance.md`, `skills/skill-extraction-workflow/references/two-source-extraction-pattern.md`)
-    - Resolved target skill Git subtree OIDs (unchanged since `92baf4a66d1ff11ed343b81c31252745646561d0`): `skills/app-cross-platform-dev` = `c7e4a2eaa39161cc35a0f1780b4154a548a3eaf4`, `skills/miniapp-product-dev` = `a4b725ea689cde3c82f17a0aa24b6c9803e50e3a` (`skills/miniapp-product-dev/references/platform-capabilities.md` `sha256=dde13aa71ffa63fd48c0165ed5becd569de2db119b87cba15e75ddcc184c90de`), `skills/web-react-dev` = `846785e7eab19350a81bfe1f073ebf7b6eacc34c`.
-    - Verbatim owning bullet in `skills/miniapp-product-dev/references/platform-capabilities.md:101` matched by `APPROVED_CANDIDATE_PLUGIN_CLAUSE`:
-      > `- Plugin APIs invoked outside a WebView are still a host security boundary (\`Capability Checklist\` above): validate plugin and caller identity plus pinned provider/version on every call, validate input/output payload schemas with bounded timeouts, and revoke outstanding signed grants as well as active callbacks or handles on \`useDidHide\` / \`useUnload\`. Whenever a plugin call accesses privileged host capabilities, user/tenant/account data, payment/auth state, or write-finality actions, require a server-signed per-call capability grant bound to \`(route, action, session-incarnation, user, tenant, bound-account, permission-scope-hash, plugin-instance, short-expiry)\` with the same pre-minted short-lived offline bundle and fail-closed outage behavior (never bypass signing when the backend is slow or unreachable); unauthenticated/public local plugin operations before sign-in outside WebViews may omit only the user-identity grant when capability-scoped to public data with zero access to session, account, or privileged host state.`
-  - **Candidate & Guard Execution** (note: because `validation.md` is tracked inside the root commit tree, `<commit_sha>` / `<root_tree_sha>` in the target header resolve at runtime to `HEAD` and `HEAD^{tree}`, while `verifier_sha256`, `corpus_sha256`, and `bundle_sha256` are cryptographically invariant across `validation.md`/`plan.md`/`source-register.md` edits; live post-commit CLI output on the exact `HEAD` commit is also appended as packet context during incremental review):
-    - Both supported candidate modes — `--repo . --rev HEAD --self-test --require-historical-controls` and clean-worktree `--repo . --self-test` (which refuses any dirty worktree, verifies both on-disk and `HEAD^{tree}` verifier blobs match `verifier_sha256`, proves byte-for-byte corpus and bundle equality between the clean worktree and `HEAD^{tree}`, and evaluates `HEAD^{tree}`) — emit:
-      ```text
-      wp2a_firing_order_target: <HEAD_OR_CLEAN_WORKTREE> mode=candidate verifier_sha256=c266b379b4e94929a95020e97a1f650947ffa0d73e23cf4509ba44df55cb9b10 corpus_sha256=3c74fdda142c73c57c565e1ffcd23c29d39dbbca92716dccee1bc232b35e981a bundle_sha256=6371f532fcae66f63555085bc9fa0da323080d3238e2274a99cd761f12b95859
-      wp2a_firing_order_self_test_ok: 28/28 differential mutants + 1/1 ls-tree mode guard + 4/4 external-target guards + 6/6 git-tree/worktree guards + 2/2 C4/C5 policy replays (historical_branch_controls=4/4)
-      wp2a_firing_order_ok: 12/12 checks passed
-      ```
-    - Self-contained test matrix: `28/28` differential mutants (including an offline-bundle exception qualifier on caller/version validation) + `1/1` `ls-tree` regular-mode guard (`120000` symlink rejection) + `4/4` cross-skill external-target filesystem guards (regular, missing, symlink file, symlink parent directory) + `6/6` hermetic Git tree/worktree guards (valid `--rev` + clean-worktree `bundle_sha256` parity, dirty-worktree rejection, `.git/info/exclude` gitignored `.md` divergence rejection, `--rev` drifted-verifier rejection, clean-worktree on-disk verifier-mismatch rejection, and clean-worktree `HEAD^{tree}` verifier-deletion rejection with an ignored matching worktree script) + `2/2` paired before-and-after plugin-policy replays across the 9-case `PLUGIN_CALL_MATRIX`:
-      - Current candidate (`APPROVED_CANDIDATE_PLUGIN_CLAUSE`): **`2` allowed** (`public_pre_sign_in_local_call` and `privileged_valid_live_grant`) and **`7` denied** (`public_unverified_caller_identity`, `public_invalid_schema_or_timeout`, `privileged_without_signed_grant`, `public_carveout_touching_session_or_account`, `privileged_outage_without_preminted_grant`, `privileged_unverified_caller_identity`, `privileged_unused_grant_after_hide_or_unload`).
-      - `b51e32e0` (`C4`): **`1` allowed** (`privileged_valid_live_grant`) and **`8` denied** (blocks `public_pre_sign_in_local_call` alongside all `7` invalid/unauthorized controls).
-      - `99b7fe08` (`C5`, pinned as a frozen historical literal): **`5` allowed** (`public_pre_sign_in_local_call` and `privileged_valid_live_grant`, plus `3` regressions: `public_unverified_caller_identity`, `privileged_unverified_caller_identity`, `privileged_unused_grant_after_hide_or_unload`) and **`4` denied**.
-      - Candidate-bound paired agent behavioral baseline (`skill-paired-eval`) remains **pending**.
-    - Branch-local historical commit controls (`4/4` verified when present in `.git`; skipped only when `git cat-file -t` confirms `"Not a valid object name"` unless `--require-historical-controls` is set, and failing closed on any corpus/blob error for present commits):
-      - `69f50cb47a99e20486ef0e1d56900d0c2e91b68d` (tree `1ff2fa73243310ef6e53c6c24dd6787ac96d83aa`) -> exact `11/12` expected failure prefixes
-      - `9702ee522812dd080cd4dd4306c75a7ecc8056c2` (tree `cdf841727bca7f678f32154c13fa98d9fc6d9d01`) -> exact `9/12` expected failure prefixes
-      - `b51e32e0e1b739f2d9bda09b32503befd8cc6640` (tree `aed5d92f4276030c4be37257e4db1af81644fba3`) -> exact `1/12` (`FAIL[miniapp_step4_flag_safeguard]`)
-      - `99b7fe0806ac1594b4747ec7847c180979dfbf5c` (tree `9d10c2c02f0fa4f5ccaa55c5f4eed1f9b40b03fd`) -> exact `1/12` (`FAIL[miniapp_step4_flag_safeguard]`)
+| Entrypoint | Rows | Tool stdout SHA-256 |
+| --- | ---: | --- |
+| `skills/app-cross-platform-dev/SKILL.md` | `191` | `a3de7208d794099039b4c7f43e7c6663b31525f2ceec71a8e20fab2e39b24e0b` |
+| `skills/miniapp-product-dev/SKILL.md` | `166` | `fbe18190de515b2fd30ae83641d88bb5c6cc035d96b925a2b966c343c7cde83c` |
+| `skills/web-react-dev/SKILL.md` | `123` | `1dcbba7d475a3dd267e76cdc65d2868925778081e9ad9b9d7070ea89a537bad1` |
 
-## 4. Executed Deterministic Gate Matrix & Remaining CI Check
+- Revision 2 changes one miniapp row: row `86` (webview bridges and plugin APIs as security boundaries) is `retained` in `skills/miniapp-product-dev/SKILL.md` Step 4 instead of being replaced by a new plugin clause. The row set and digest are unchanged.
+- `test_obligation_ledger_repo_audit.sh` passes after re-rendering `specs/065-uiux-evidence-delivery/obligation-preservation.md` (`rows=1240 unresolved=0`). The re-render shifts four miniapp line locators by one line; the mapping file is unchanged in Revision 2.
 
-- **Top-level repository & contract gates (`exit 0`)**:
-  - `CCL_SKILL_DEFAULT_BASE_REF=origin/main bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` -> `exit 0` (`ccl_skill_check_interim_ok`, `r0_status=public-fallback`)
-  - `python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --default-base-ref origin/main` -> `exit 0` (`shared_git_surface_gate_ok`)
-  - `bash skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh --repo . --enforce`, `python3 scripts/check-markdown-links.py .`, `python3 scripts/check-spec-references.py .`, `python3 scripts/check-release-version.py .`, `python3 scripts/check-public-sanitization.py .`, `python3 scripts/check-repo-hygiene.py .`, `python3 skills/tighten-doc/scripts/doc-lint-repo.py .` (`0 ERROR`) -> `exit 0`
-  - `bash skills/skill-extraction-workflow/scripts/test_obligation_ledger_repo_audit.sh` (`audit_ok domain=60 rows=1240 unresolved=0`), `bash skills/skill-extraction-workflow/scripts/test_uiux_delivery_contract.sh` (`uiux_delivery_contract_ok`), `bash skills/skill-extraction-workflow/scripts/test_routing_pointer_integrity.sh` (`routing_pointer_integrity_ok`), `python3 specs/wp2a-client-entrypoints-slim/evidence/verify_wp2a_firing_order.py --repo . --rev HEAD --self-test --require-historical-controls` and `python3 specs/wp2a-client-entrypoints-slim/evidence/verify_wp2a_firing_order.py --repo . --self-test` (`12/12` checks + `28/28` mutants + `1/1` `ls-tree` mode guard + `4/4` external-target guards + `6/6` hermetic git-tree/worktree guards + `2/2` C4/C5 policy replays + `4/4` historical controls, `bundle_sha256=6371f532...`) -> `exit 0`
-- **Regression, `code-review`, `repo_gates`, and npm distribution lanes (`exit 0`)**:
-  - `CCL_SKILL_DEFAULT_BASE_REF=origin/main make test-regressions-fast` -> `exit 0` (`regression_fast_lane_ok: 46 suites`, `test_check_ccl_regressions_fast_ok`)
-  - `CCL_SKILL_DEFAULT_BASE_REF=origin/main bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` -> `exit 0` (`regression_heavy_lane_ok: 9 suites`, `test_check_ccl_regressions_heavy_only_ok`)
-  - `test-code-review` (`19/19` suites across `code_review_shard_1` and `code_review_shard_2`, including `test_abort_leak_state_helpers.sh` `14/14`, `test_review_client_compat.py` `48/48`, `test_review_gate.sh`, and all `3` legs of `test_review_gate_abort_leak.sh`) -> `exit 0`
-  - `repo_gates` (`37/38` suites verified locally/on host: `test_select_affected_tests.py` `25/25`, foreground `SIG_DFL` `test_eval_runtime.py` `27/27`, `TMPDIR=/private/tmp client-terminal-ansi-check.test.sh` `36/36`, `576` & `532` hook field-read cases, and `173` `eval.*` unittests; `skills/test-artifact-management/references/test_gen_report.py` awaits CI `requirements-test.txt` `pytest`/`pluggy` environment and paired agent `skill-paired-eval` plugin-policy validation remains pending, keeping status `interim`).
-  - `packages/ccl-skills-npm`: `tsc -p ../opencode-plugin/tsconfig.json`, `npm run build`, `node scripts/test-build-modes.mjs`, `node --test test/*.test.mjs` (`16/16` test files), and `npm run test:pack` (`11/11` pack checks) -> `exit 0`
+## 4. Load-trigger check
 
-## 5. `< 200,000B` Review Packet Scope (`dual-track-review-gate.md`)
+`python3 specs/wp2a-client-entrypoints-slim/evidence/verify_wp2a_firing_order.py --repo . --self-test`, run against a `git archive` export of the candidate commit:
 
-Per `skills/skill-extraction-workflow/references/dual-track-review-gate.md` (`## Reviewer verification scope`), cross-partition file coverage (`27/27` core changed paths against `origin/main` plus `21` controller receipts under `specs/wp2a-client-entrypoints-slim/evidence/reviews/`) and full-repository `065` ledger integrity (`test_obligation_ledger_repo_audit.sh`) are verified deterministically at repository level (`check_review_evidence_present.py --repo-root . --base origin/main` -> `review_evidence_present_ok: 15 review, 6 challenge`). Initial base-to-candidate review & challenge partitions (`p1`..`p4b`) and intermediate `delta-1a`..`delta-1c` / `delta-2a`..`delta-2c` passes stayed strictly `<= 200,000B`, unsplit `delta-3-review` + `delta-3-challenge` (`--base 62b4304438b37366f11f004468439bf042c6a000`, `103,784B <= 200,000B`) completed on `b51e32e0e1b739f2d9bda09b32503befd8cc6640`, `delta-4-review` (`--base b51e32e0e1b739f2d9bda09b32503befd8cc6640`) completed on `99b7fe0806ac1594b4747ec7847c180979dfbf5c`, `delta-5-review` (`--base 99b7fe0806ac1594b4747ec7847c180979dfbf5c`) completed on `92baf4a66d1ff11ed343b81c31252745646561d0` (`0` findings on skill packages), and `delta-6-review` (`--base 92baf4a66d1ff11ed343b81c31252745646561d0`) completed on `08d08eab37d21de433deef9cfa34248a12fcbb63` (`0` findings on skill packages and `source-register.md`; `1 P1 + 5 P2` on verifier/evidence fixed in the subsequent commit, with a post-fix incremental delta pass pending under `interim` status).
+```text
+wp2a_firing_order_self_test_ok: 45/45 mutants failed only their owning check
+wp2a_firing_order_ok: 12/12 checks passed
+```
+
+The same script run on exported trees of earlier commits fails as expected: the candidate before Revision 2 fails `miniapp_step4_safeguards` only, and the first consolidation commit fails `11` of `12` checks.
+
+## 5. Paired behavior eval
+
+`skill-paired-eval.py`, base `origin/main` against the candidate, model `claude-opus-5-5`, CLI default effort. The candidate arm was exported from a local commit whose three skill packages are identical to the committed candidate. Reports: `specs/wp2a-client-entrypoints-slim/evidence/paired-eval/batch1-report.md`, `specs/wp2a-client-entrypoints-slim/evidence/paired-eval/batch2-report.md`, `specs/wp2a-client-entrypoints-slim/evidence/paired-eval/batch3-report.md`. These are advisory numbers for four synthetic tasks, not a quality score.
+
+| Task | Primary and precision checks (base / candidate) | Median cost $ (base / candidate) | Median turns | Median seconds |
+| --- | --- | --- | --- | --- |
+| `impl-tab-nav-miniapp` | all pass / all pass (`4` valid each) | `0.45` / `0.39` | `10.5` / `11` | `37.5` / `46.3` |
+| `impl-status-label-web` | all pass / all pass (`4` valid each) | `0.54` / `0.51` | `15.5` / `16.5` | `81.6` / `93.4` |
+| `impl-profile-fetch-rn` | all pass / all pass (`3` valid each) | `0.75` / `0.63` | `15` / `16` | `110.0` / `112.0` |
+| `impl-status-test-literals-web`, batch 2 | `6/6` / `5/6` | `0.61` / `0.55` | `19.5` / `16` | `111.7` / `99.5` |
+| `impl-status-test-literals-web`, batch 3 | `10/10` / `10/10` | `0.58` / `0.56` | `17` / `18` | `123.0` / `120.3` |
+
+Reading:
+
+- **No check separates the arms at these sample sizes.** Raw counts differ on the fourth task (below); every Fisher exact p is `0.48` or higher.
+- **The first three tasks do not discriminate.** Both arms pass every check. In all `22` valid runs the skill was loaded and no reference file was opened; the agents satisfied the checks without the moved text.
+- **The fourth task targets a rule that left the entrypoint.** `finite-value-debt` and test-literal migration appear twice in the base `skills/web-react-dev/SKILL.md` and only in `skills/web-react-dev/references/react-architecture.md` on the candidate. Counts from the saved runs, `16` valid per arm:
+
+  | Count | Base | Candidate |
+  | --- | ---: | ---: |
+  | Skill loaded | `16` | `15` |
+  | A reference file opened | `0` | `13` |
+  | `test_literals_migrated` passes | `16` | `15` |
+  | `test_updated` passes | `10` | `8` |
+  | Both pass | `10` | `7` |
+
+- **The one candidate migration miss never loaded the skill.** The frontmatter that drives loading is byte-identical in both arms. Across all four tasks the candidate loaded its skill in `26/27` valid runs against `27/27` for base. This sample cannot tell a routing fluctuation from an effect of the change.
+- **`test_updated` is a weak completion proxy.** It looks for a literal Chinese label in the existing test. Of the `14` runs that fail it, `13` assert through label symbols imported from the mapping module (base `5`, candidate `8`) and one base run asserts a tone attribute; none left the test unchanged.
+- **Cost.** Candidate median cost is lower in every batch (`3%` to `16%`). Turns and seconds show no consistent direction; the host was under heavy unrelated load during the runs.
+
+Limits of the task checks, all text patterns: `impl-tab-nav-miniapp` accepts `reLaunch` as well as `switchTab` and does not prove the button handler is wired; `impl-profile-fetch-rn` passes when an `AbortController` exists but is never aborted; `impl-status-test-literals-web` passes a test reduced to a comment and accepts a bare `finite-value-debt` marker. The eval does not cover moved rules that no task exercises, other models, or long multi-step deliveries.
+
+## 6. Local gates
+
+| Gate | Result |
+| --- | --- |
+| `check-ccl-skills.sh .` with the private alias audit | `ccl_skill_check_clean_ok`, `r0_status=private-ok` |
+| `make test-repo-gates` | `repo_gates_ok: 38 suites` (includes `test_gen_report.py` under `pytest`) |
+| `make test-regressions-fast` | `regression_fast_lane_ok: 46 suites` |
+| `make test-code-review-1`, `make test-code-review-2` | `10` and `9` suites pass |
+| `make test-code-review-abort-leak-1`, `make test-code-review-abort-leak-2` | pass (run inside a PID namespace on this host) |
+| `test_check_ccl_regressions.sh --heavy-only` | `regression_heavy_lane_ok: 9 suites` |
+| `packages/ccl-skills-npm`: `npm ci`, `npm test`, `npm run test:pack` | `456` pass, `3` skipped, `0` fail; pack `11/11` |
+| `test_obligation_ledger_repo_audit.sh`, `test_uiux_delivery_contract.sh`, `test_routing_pointer_integrity.sh`, `check-markdown-links.py`, `check-spec-references.py` | pass |
+| `skill-paired-eval.py --check-oracles` | `paired_eval_oracles_ok` |
+
+## 7. Review record
+
+`15` review and `6` challenge receipts (`p1` through `delta-6-review`) are kept under `specs/wp2a-client-entrypoints-slim/evidence/reviews/` as issued. They describe the design before Revision 2 of `specs/wp2a-client-entrypoints-slim/plan.md`; their findings on the plugin grant clause and on the verifier's Git-tree modes, digests, policy matrix, and fixture guards are closed by removal.
+
+The incremental review of Revision 2 ran as two packets from base `08d08eab37d21de433deef9cfa34248a12fcbb63` (`delta-7a-review.json`: skills, register, eval tasks, evidence documents; `delta-7b-review.json`: verifier, contract, plan, validation), both by the `codex` client. Dispositions:
+
+| Finding | Disposition |
+| --- | --- |
+| `7a` P1, `7b` P1: the packet lacks the verifier change, or the skill change | Packet split, not a candidate defect. The candidate holds both; each packet saw one. |
+| `7a` P1: packet does not show the `Capability Checklist` clauses | Source evidence: `git diff origin/main HEAD -- skills/miniapp-product-dev/references/platform-capabilities.md` leaves the checklist contract lines unchanged apart from one clause merged into the origin-revalidation line, and `origin/main` has no standalone plugin grant rule. |
+| `7a` P1, `7b` P1: working-tree runs are not bound to a candidate | Fixed in `specs/wp2a-client-entrypoints-slim/evidence/AGENTS.md`: evidence runs use an export of the candidate commit. |
+| `7a` P1, `7b` P2: a challenge conclusion is owed for the rewritten contract | Done: `delta-7-challenge.json`, dispositions below. |
+| `7a` P2, `7b` P2: register rows were deleted | Not adopted. The removed rows existed only on this branch (`origin/main` has none of them) and anchored firing paths in text that never lands; keeping them would require permanent exemptions in the firing-path gate. The remaining row records the decision. |
+| `7b` P2: reference definitions and bare relative links are not parsed | Fixed; three mutants added (`45` total). |
+| `7b` P2: the missing-reference mutant may pick an unlinked file | Fixed; the mutant now deletes a reference the entrypoint links. |
+| `7b` P2: symlinked or special files in the corpus | Not adopted. Same class as the removed fixture guards: the script checks a trusted checkout for accidental regressions. |
+| `7a` P2, `7b` P2: eval summary counts and wording | Fixed in section 5: valid-run denominators, raw counts beside the statistical reading, joint counts. |
+| `7a` P2 (four findings): task checks accept weak solutions; an oracle fixture uses `in` on a plain object | Task files stay as evaluated so the reports match them; the limits are listed in section 5. The oracle fixture only proves the checks can pass and fail. |
+
+The challenge of Revision 2 (`delta-7-challenge.json`, `codex` client, same base, packet of the miniapp skill files, verifier, contract, plan, validation, and register) returned three findings:
+
+| Finding | Disposition |
+| --- | --- |
+| P1: the packet omits the `Capability Checklist` body the entrypoint now points at | Source evidence, same as the `7a` finding: against `origin/main` the checklist changes one line, which gains the route-level opt-in clause; signed grants, the identity and session tuple, per-message revalidation, and fail-closed outage behavior are unchanged. |
+| P1: an ignored local file can satisfy a target check on a clean checkout | Fixed: the contract now accepts only runs against a `git archive` export, and the run in section 4 was redone that way. |
+| P2: a reference definition whose destination sits on the next line is not parsed | Not adopted. None of the three packages uses that form, and the check exists to catch regressions of forms the packages use. |
