@@ -48,24 +48,129 @@ PLACEHOLDER = {'-', '—', '–', 'N/A', 'n/a', 'TBD', 'TODO', '待定', '待补
 NUMRE = re.compile(r'^[¥$€]?\s*-?[\d,]+(\.\d+)?\s*[%‰]?$')
 UNIT_HINT = re.compile(r'[%‰]|元|美元|万|亿|GB|TB|MB|ms|s\b|次|人|天|月|年|条|个|倍|Ki?B|/')
 
-FENCE = re.compile(r'^\s*(```|~~~)')
+_HEADING = re.compile(r'^(#{1,6})\s+\S')
+_THEMATIC_BREAK = re.compile(r'^([ \t]*)(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})\r?$')
+_LIST_ITEM = re.compile(r'^([ \t]*)(?:[-*+]|\d+[.)])(?:[ \t]+(.*\S))?[ \t]*\r?$')
+_FENCE_OPEN = re.compile(r'^([ \t]*)(`{3,}|~{3,})([^\r\n]*)$')
+_MERMAID_INFO = re.compile(r'^[ \t]*mermaid(?:\s|$)', re.I)
 
-def strip_fences(lines):
-    """把围栏代码块内的行替换成空行（保留行号）。
 
-    代码块里的内容不是文档结构：ASCII 分隔线、缩进的示例标题、
-    示例表格都会被结构谓词误判。全仓试跑时 `── Report ──` 这类
-    分隔线被当成标题，就是漏了这一层。
+def _is_blank(raw):
+    return not raw.strip(' \t\r')
+
+
+def strip_fences_and_count_mermaid(lines):
+    """按 CommonMark §4.5/§5.2 剥离围栏代码块（保留行号），并仅统计外层真实 mermaid 围栏。
+
+    代码块里的内容不是文档结构：ASCII 分隔线、缩进的示例标题、示例表格与外层 4 反引号
+    示例中的 ```mermaid 片段都不参与正文结构与图计数。
     """
     out = []
-    in_fence = False
-    for ln in lines:
-        if FENCE.match(ln):
-            in_fence = not in_fence
-            out.append('')
+    n_mermaid = 0
+    list_stack = []  # [(marker_indent, content_indent)]
+    fence_closer = None
+    fence_container_indent = 0
+    fence_max_indent = 3
+
+    for raw in lines:
+        if fence_closer is not None:
+            if not _is_blank(raw):
+                raw_lead = len(raw[:len(raw) - len(raw.lstrip(' \t'))].expandtabs(4))
+                if raw_lead < fence_container_indent:
+                    fence_closer = None
+            if fence_closer is not None:
+                m_close = fence_closer.match(raw)
+                if m_close and len(m_close.group(1).expandtabs(4)) <= fence_max_indent:
+                    fence_closer = None
+                out.append('')
+                continue
+
+        fence_open = _FENCE_OPEN.match(raw)
+        if fence_open and not (fence_open.group(2)[0] == '`' and '`' in fence_open.group(3)):
+            lead_cols = len(fence_open.group(1).expandtabs(4))
+            container_indent = 0
+            for _m_ind, c_ind in reversed(list_stack):
+                if lead_cols >= c_ind:
+                    container_indent = c_ind
+                    break
+            if lead_cols <= container_indent + 3:
+                while list_stack and lead_cols < list_stack[-1][1]:
+                    list_stack.pop()
+                ch = fence_open.group(2)[0]
+                min_len = len(fence_open.group(2))
+                if _MERMAID_INFO.match(fence_open.group(3)):
+                    n_mermaid += 1
+                fence_container_indent = container_indent
+                fence_max_indent = container_indent + 3
+                fence_closer = re.compile(rf'^([ \t]*){re.escape(ch)}{{{min_len},}}[ \t]*\r?$')
+                out.append('')
+                continue
+
+        if _is_blank(raw):
+            out.append(raw)
             continue
-        out.append('' if in_fence else ln)
-    return out
+
+        if _HEADING.match(raw):
+            list_stack.clear()
+            out.append(raw)
+            continue
+
+        tbreak = _THEMATIC_BREAK.match(raw)
+        if tbreak:
+            lead_cols = len(tbreak.group(1).expandtabs(4))
+            container_indent = 0
+            for _m_ind, c_ind in reversed(list_stack):
+                if lead_cols >= c_ind:
+                    container_indent = c_ind
+                    break
+            if lead_cols <= container_indent + 3:
+                while list_stack and lead_cols < list_stack[-1][1]:
+                    list_stack.pop()
+                out.append(raw)
+                continue
+
+        item = _LIST_ITEM.match(raw)
+        if item:
+            indent = len(item.group(1).expandtabs(4))
+            body = item.group(2)
+            marker_prefix = raw.rstrip(' \t\r') if body is None else raw[:item.start(2)].rstrip(' \t')
+            marker_base = len(marker_prefix.expandtabs(4)) + 1
+            while list_stack and list_stack[-1][0] >= indent:
+                list_stack.pop()
+            if body is None:
+                list_stack.append((indent, marker_base))
+                out.append(raw)
+                continue
+            first_col = len(raw[:item.start(2)].expandtabs(4))
+            content_indent = marker_base if (first_col - marker_base > 3) else first_col
+            inline_fence = _FENCE_OPEN.match(body)
+            if first_col - marker_base <= 3 and inline_fence and not (
+                inline_fence.group(2)[0] == '`' and '`' in inline_fence.group(3)
+            ):
+                list_stack.append((indent, content_indent))
+                ch = inline_fence.group(2)[0]
+                min_len = len(inline_fence.group(2))
+                if _MERMAID_INFO.match(inline_fence.group(3)):
+                    n_mermaid += 1
+                fence_container_indent = content_indent
+                fence_max_indent = content_indent + 3
+                fence_closer = re.compile(rf'^([ \t]*){re.escape(ch)}{{{min_len},}}[ \t]*\r?$')
+                out.append('')
+                continue
+            list_stack.append((indent, content_indent))
+            out.append(raw)
+            continue
+
+        if not raw[:len(raw) - len(raw.lstrip(' \t'))]:
+            list_stack.clear()
+        out.append(raw)
+
+    return out, n_mermaid
+
+
+def strip_fences(lines):
+    return strip_fences_and_count_mermaid(lines)[0]
+
 
 def lint(path):
     # 非 UTF-8 文本（图片等）不是本检查器的对象：跳过而不是崩——
@@ -79,10 +184,8 @@ def lint(path):
                   'msg': f'无法读取: {type(e).__name__}: {e}', 'line': None}],
                 {'tables': 0, 'figures': 0, 'lines': 0})
     raw_lines = src.split('\n')
-    # mermaid 图是**图**不是代码：必须在剥离围栏前数，否则恒为 0，
-    # 既会制造 CARRIER-IMBALANCE 假报，又让图文引用检查漏检。
-    n_mermaid = sum(1 for ln in raw_lines if re.match(r'^\s*(```|~~~)\s*mermaid\b', ln))
-    lines = strip_fences(raw_lines)
+    # mermaid 图是**图**不是代码：仅在外层真实围栏开启时计数，外层 4 反引号示例内的 ```mermaid 不计入。
+    lines, n_mermaid = strip_fences_and_count_mermaid(raw_lines)
     src = '\n'.join(lines)   # 后续按剥离围栏后的正文分析
     F = []
     def add(level, code, msg, line=None):
@@ -210,10 +313,23 @@ def lint(path):
 
 
 def main(argv):
-    as_json = '--json' in argv
-    files = [a for a in argv[1:] if not a.startswith('--')]
+    as_json = False
+    files = []
+    end_of_opts = False
+    for a in argv[1:]:
+        if end_of_opts:
+            files.append(a)
+        elif a == '--':
+            end_of_opts = True
+        elif a == '--json':
+            as_json = True
+        elif a.startswith('--'):
+            print(f'未知选项: {a}\n用法: doc-lint.py [--json] [--] <file.md>...', file=sys.stderr)
+            return 2
+        else:
+            files.append(a)
     if not files:
-        print('用法: doc-lint.py <file.md>... [--json]', file=sys.stderr)
+        print('用法: doc-lint.py [--json] [--] <file.md>...', file=sys.stderr)
         return 2
     out = {}
     n_err = n_warn = 0

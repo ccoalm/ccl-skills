@@ -313,6 +313,50 @@ class Coverage(unittest.TestCase):
             self.assertEqual(proc.returncode, 1, "an uppercase-extension doc was skipped")
             self.assertIn("WCAG-131-TABLE", proc.stderr)
 
+    def test_leading_double_dash_markdown_filename_is_scanned(self):
+        """A tracked `--*.md` path must not be swallowed as a CLI option flag."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(
+                Path(tmp),
+                {"README.md": CLEAN_DOC, "--headerless.md": HEADERLESS_DOC},
+            )
+            proc = run([str(root)], cwd=str(root))
+            self.assertEqual(proc.returncode, 1, "a --*.md tracked doc was dropped")
+            self.assertIn("2 tracked doc(s)", proc.stderr)
+            self.assertIn("WCAG-131-TABLE", proc.stderr)
+
+    def test_poisoned_git_env_does_not_redirect_enumeration(self):
+        """Ambient hook GIT_DIR / GIT_INDEX_FILE must not redirect `git -C root ls-files`."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            decoy_parent = tmp_path / "decoy-wrap"
+            decoy_parent.mkdir()
+            decoy = make_repo(decoy_parent, {"docs/clean-decoy.md": CLEAN_DOC})
+            target_parent = tmp_path / "target-wrap"
+            target_parent.mkdir()
+            target = make_repo(target_parent, {"docs/target-only-broken.md": HEADERLESS_DOC})
+            # Untracked decoy mirror inside target: if git ls-files reads decoy's index,
+            # linting target/docs/clean-decoy.md sees 0 ERROR and returns rc=0 (false green).
+            (target / "docs/clean-decoy.md").write_text(CLEAN_DOC, encoding="utf8")
+            env = os.environ.copy()
+            env["GIT_DIR"] = str(decoy / ".git")
+            env["GIT_WORK_TREE"] = str(decoy)
+            env["GIT_INDEX_FILE"] = str(decoy / ".git" / "index")
+            env["GIT_CONFIG_PARAMETERS"] = f"'core.worktree={decoy}'"
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), str(target)],
+                capture_output=True,
+                text=True,
+                cwd=str(target),
+                env=env,
+            )
+            self.assertEqual(
+                proc.returncode,
+                1,
+                "poisoned GIT_* env redirected doc-lint-repo away from target repo",
+            )
+            self.assertIn("WCAG-131-TABLE", proc.stderr)
+
 
 class ContradictoryLinter(unittest.TestCase):
     """The exit code and the summary must agree, or neither is a verdict.

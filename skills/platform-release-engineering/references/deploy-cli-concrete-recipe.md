@@ -80,16 +80,17 @@ Embedded compile.sh:
 
 ```sh
 #!/bin/bash
-set -e
+set -euo pipefail
 mkdir -p "$CP_WORKSPACE/.gomod"
 cd "$CP_WORKSPACE"
-rm -rf output/
+rm -rf output/ output.tar.gz .output.tar.gz.tmp
 sh "$BUILD_SCRIPT"               # user's build script writes to ./output
-cd output
-shopt -s dotglob
-tar cvzf output.tar.gz *
-shopt -u dotglob
-mv output.tar.gz "$CP_WORKSPACE"
+if [ ! -d output ] || [ -L output ] || [ -z "$(find output -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+  echo "compile error: BUILD_SCRIPT must populate a non-symlink ./output directory" >&2
+  exit 1
+fi
+COPYFILE_DISABLE=1 tar -czf "$CP_WORKSPACE/.output.tar.gz.tmp" -C output .
+mv "$CP_WORKSPACE/.output.tar.gz.tmp" "$CP_WORKSPACE/output.tar.gz"
 ```
 
 The user's `build.sh` (in the service repo) is responsible for writing the actual artifact to `./output`. Compile orchestrates: cache setup, output packing, Dockerfile generation.
@@ -116,15 +117,16 @@ Embedded build.sh:
 
 ```sh
 #!/bin/bash
-set -e
-# Use --password-stdin to keep password out of process args / CI command logs.
-echo "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USERNAME" --password-stdin "$REGISTRY_HOST"
+set -euo pipefail
+# Use printf '%s\n' with --password-stdin so passwords remain out of argv/logs without echo flag/escape mangling.
+printf '%s\n' "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USERNAME" --password-stdin "$REGISTRY_HOST"
 docker build -t "$IMAGE" -f Dockerfile .
 docker push "$IMAGE"
 docker rmi "$IMAGE"
 ```
 
 **Never pass passwords with `-p` / `--password` flags** — they appear in `ps`, `/proc/<pid>/cmdline`, container event logs, and CI build output. `--password-stdin` is the universal correct form. Pair with:
+- You must stream stdin secrets with `printf '%s\n'` under `set -euo pipefail`, and never archive from inside `output/` with wildcard expansion — stage `tar -C output .` outside `output/` after checking `output/` is non-empty, because `echo "$REGISTRY_PASSWORD"` mangles passwords starting with `-n`/`-e`/`-E` or backslash escapes while `cd output && tar ... output.tar.gz *` breaks on `-`-prefixed artifact names, empty directories, or self-inclusion.
 - CI secret masking (most CI platforms scrub matching strings from logs).
 - Short-lived registry tokens (rotate per CI run if the registry supports it).
 - Image registry RBAC: build-time tokens have push-only scope to the target namespace, not org-wide.

@@ -72,6 +72,15 @@ def fixture_prefix(root: Path) -> str | None:
     return f"{rel.as_posix()}/"
 
 
+def _git_clean_env() -> dict[str, str]:
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    clean["GIT_NO_LAZY_FETCH"] = "1"
+    clean["GIT_CONFIG_NOSYSTEM"] = "1"
+    clean["GIT_CONFIG_GLOBAL"] = os.devnull
+    clean["GIT_CONFIG_SYSTEM"] = os.devnull
+    return clean
+
+
 def tracked_markdown(root: Path) -> list[str]:
     """Tracked Markdown paths, fixtures removed. Fails closed on a git error.
 
@@ -82,9 +91,23 @@ def tracked_markdown(root: Path) -> list[str]:
     script exists to provide.
     """
     proc = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "-z"],
+        [
+            "git",
+            "--no-pager",
+            "--no-optional-locks",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-C",
+            str(root),
+            "ls-files",
+            "-z",
+        ],
         capture_output=True,
         text=True,
+        env=_git_clean_env(),
+        stdin=subprocess.DEVNULL,
     )
     if proc.returncode != 0:
         raise RuntimeError(f"git ls-files exited {proc.returncode}: {proc.stderr.strip()}")
@@ -126,7 +149,7 @@ def main(argv: list[str]) -> int:
         return 1
 
     proc = subprocess.run(
-        [sys.executable, str(linter), *files],
+        [sys.executable, str(linter), "--", *files],
         capture_output=True,
         text=True,
         cwd=str(root),
