@@ -539,8 +539,8 @@ class ProposedNextTests(unittest.TestCase):
                     self.assertIn('failure or diagnosis goal includes the verified fix', result['reason'])
                     # Closing the terms must not widen past an explicit user
                     # limit: a "fix locally, do not push" instruction still binds.
-                    self.assertIn('unless an explicit user limit says otherwise (diagnosis only, no push)',
-                                  result['reason'])
+                    self.assertIn('unless an explicit user limit says otherwise (diagnosis only, or no push at '
+                                  'all for this task)', result['reason'])
                     self.assertIn('clarifying question is not a status-only request', result['reason'])
                     self.assertIn('outward-facing" — a feature branch and its MR/PR are routine', result['reason'])
                     self.assertIn('stop bar you proposed yourself', result['reason'])
@@ -1016,6 +1016,173 @@ class ProposedNextTests(unittest.TestCase):
             docs,
             [os.path.realpath(in_cwd_walkthrough), os.path.realpath(ext_walkthrough), os.path.realpath(repo_doc)],
         )
+
+
+class CodexCodeModeTests(unittest.TestCase):
+    """Codex code mode wraps tools in an `exec` script; finished actions are
+    recorded as `event_msg` `item_completed` records (synthetic shapes)."""
+
+    events = ProposedNextTests.events
+    run_hook = ProposedNextTests.run_hook
+    assert_block = ProposedNextTests.assert_block
+
+    def setUp(self):
+        ProposedNextTests.setUp(self)
+        self.owner = self.root / 'skills/defect-diagnosis/SKILL.md'
+        self.owner.parent.mkdir(parents=True)
+        self.ids = 0
+        self.owner.write_text('---\nname: defect-diagnosis\n---\n\n' + ''.join(
+            f'Synthetic diagnosis rule {n}.\n' for n in range(1, 31)))
+
+    @staticmethod
+    def exec_call(script, call_id='c1'):
+        return {'type': 'response_item', 'payload': {'type': 'custom_tool_call', 'name': 'exec',
+                'call_id': call_id, 'status': 'completed', 'input': script}}
+
+    @staticmethod
+    def completed(item):
+        return {'type': 'event_msg', 'payload': {'type': 'item_completed', 'turn_id': 't', 'item': item}}
+
+    def command(self, cmd, output, exit_code=0, status='completed', argv=None, cwd=None):
+        self.ids += 1
+        return self.completed({'type': 'CommandExecution', 'id': f'cmd-{self.ids}',
+                               'command': argv or ['/bin/bash', '-lc', cmd],
+                               'cwd': cwd or 'file://' + str(self.root), 'aggregated_output': output,
+                               'exit_code': exit_code, 'status': status})
+
+    def file_change(self, *targets, status='completed'):
+        changes = {str(t): {'type': 'update', 'unified_diff': '@@ -1 +1 @@\n-a\n+b\n', 'move_path': None}
+                   for t in targets}
+        self.ids += 1
+        return self.completed({'type': 'FileChange', 'id': f'patch-{self.ids}', 'changes': changes,
+                               'status': status})
+
+    def owner_read(self, chunks=((1, 20), (21, 40))):
+        lines = self.owner.read_text().split('\n')
+        events = [self.exec_call('text(await tools.exec_command({cmd: "sed"}))')]
+        for first, last in chunks:
+            events.append(self.command(f"sed -n '{first},{last}p' {self.owner}",
+                                       '\n'.join(lines[first - 1:last]) + '\n'))
+        return events
+
+    def patch(self, target=None, status='completed'):
+        target = target or self.root / 'src/app.ts'
+        return [self.exec_call('text(await tools.apply_patch("*** Begin Patch\\n*** Update File: '
+                               + str(target) + '\\n@@\\n-a\\n+b\\n*** End Patch"))', 'c2'),
+                self.file_change(target, status=status)]
+
+    def summary(self):
+        result = subprocess.run(['python3', str(self.hooks / 'host-input.py'), 'transcript',
+                                 str(self.path), str(self.root)], capture_output=True, text=True, check=True)
+        return json.loads(result.stdout)
+
+    def stop(self, final):
+        return self.run_hook(dict(self.payload, last_assistant_message=final))
+
+    def test_structured_events_supply_edits_and_a_proven_chunked_owner_read(self):
+        self.events(self.owner_read() + self.patch())
+        summary = self.summary()
+        self.assertEqual(summary['completed_skills'], ['ccl-skills:defect-diagnosis'])
+        self.assertEqual(summary['edit_paths'], [str(self.root / 'src/app.ts')])
+        self.assertFalse(summary['unverifiable_reads'])
+
+    def test_unlabelled_repair_report_after_code_mode_edits_blocks(self):
+        self.events(self.owner_read() + self.patch())
+        for final in ('Fixed the type error; typecheck and tests pass. Changes stay in the worktree.',
+                      '已修复并本地提交，提交尚未推送。'):
+            with self.subTest(final=final):
+                result = self.stop(final)
+                self.assert_block(result)
+                self.assertIn('Delivery handoff reminder', result['reason'])
+
+    def test_push_permission_ask_after_code_mode_edits_rechecks_the_decision(self):
+        for events in (self.owner_read() + self.patch(), self.patch()):
+            self.events(events)
+            for final in ('Fixed locally. Should I push the branch and open the MR now?',
+                          '本地已修好。现在推送并开 MR 吗？'):
+                with self.subTest(final=final, owner=len(events) > 2):
+                    result = self.stop(final)
+                    self.assert_block(result)
+                    self.assertIn('Decision recheck', result['reason'])
+                    self.assertIn('a bare "don\'t push yet" means push once local checks and required reviews pass',
+                                  result['reason'])
+                    self.assertIn('a condition the user names, such as their own review first, still binds',
+                                  result['reason'])
+                    self.assertIn('keep the worktree, so neither is a no-push limit', result['reason'])
+
+    def test_finished_push_status_question_is_not_a_permission_ask(self):
+        self.events(self.patch())
+        for final in ('已推送，你能看到结果吗？', '已经推送并开了 MR，CI 跑完了吗？'):
+            with self.subTest(final=final):
+                self.assertEqual(self.stop(final), {})
+
+    def test_answers_without_project_edits_stay_quiet(self):
+        outside = Path(os.path.realpath(self.root)).parent / 'outside-project' / 'app.ts'
+        for label, events in (('read-only', self.owner_read()),
+                              ('edit-outside-cwd', self.owner_read() + self.patch(outside)),
+                              ('edit-without-owner', self.patch())):
+            self.events(events)
+            with self.subTest(label=label):
+                self.assertEqual(self.stop('The root cause is a stale generated type file.'), {})
+
+    def test_labelled_stops_keep_their_behavior(self):
+        self.events(self.owner_read() + self.patch())
+        self.assertEqual(self.stop('Done.\nproposed-next: none — status only'), {})
+        result = self.stop('Fixed.\nproposed-next: push the branch and open the MR')
+        self.assert_block(result)
+        self.assertIn('Delivery continuation reminder', result['reason'])
+        self.assertIn('neither is a no-push limit', result['reason'])
+
+    def test_unapplied_patches_and_unproven_reads_never_count(self):
+        body = self.owner.read_text()
+        copy = self.root / 'copy/skills/defect-diagnosis/SKILL.md'
+        copy.parent.mkdir(parents=True)
+        copy.write_text(body.replace('rule 7.', 'rule seven.'))
+        cases = {
+            'patch-denied': self.owner_read() + self.patch()[:1],
+            'patch-failed': self.owner_read() + self.patch(status='failed'),
+            'read-partial': self.owner_read(((1, 20),)) + self.patch(),
+            'read-mismatch': [self.command(f'cat {self.owner}', 'forged body\n')] + self.patch(),
+            'read-exit-1': [self.command(f'cat {self.owner}', body, exit_code=1)] + self.patch(),
+            'read-running': [self.command(f'cat {self.owner}', body, status='inProgress')] + self.patch(),
+            'read-piped': [self.command(f'cat {self.owner} | head -40', body)] + self.patch(),
+            'read-other-argv': [self.command('', body, argv=['/usr/bin/python3', '-c', f'cat {self.owner}'])]
+            + self.patch(),
+            'read-changed-copy': [self.command(f'cat {copy}', copy.read_text())] + self.patch(),
+            'read-truncated': [self.command(f'cat {self.owner}', 'Warning: truncated output\n' + body)]
+            + self.patch(),
+            'read-no-output': [self.command(f'cat {self.owner}', None)] + self.patch(),
+            'read-remote-cwd': [self.command('cat skills/defect-diagnosis/SKILL.md', body,
+                                             cwd='file://elsewhere' + str(self.root))] + self.patch(),
+            'read-nul-cwd': [self.command('cat skills/defect-diagnosis/SKILL.md', body,
+                                          cwd='file://' + str(self.root) + '%00x')] + self.patch(),
+            'read-nul-query': [self.command(f'cat {self.owner}', body,
+                                            cwd='file://' + str(self.root) + '?q=\x00')] + self.patch(),
+            'patch-null-entry': self.owner_read() + [self.completed({
+                'type': 'FileChange', 'id': 'patch-null', 'status': 'completed',
+                'changes': {str(self.root / 'src/app.ts'): None}})],
+        }
+        for label, events in cases.items():
+            with self.subTest(label=label):
+                self.events(events)
+                summary = self.summary()
+                if label.startswith('patch-'):
+                    self.assertEqual(summary['edit_paths'], [])
+                else:
+                    self.assertNotIn('ccl-skills:defect-diagnosis', summary['completed_skills'])
+                # A read the parser cannot prove is reported, not treated as unrelated.
+                self.assertEqual(summary['unverifiable_reads'], label in (
+                    'read-mismatch', 'read-piped', 'read-other-argv', 'read-changed-copy', 'read-truncated',
+                    'read-no-output', 'read-remote-cwd', 'read-nul-cwd', 'read-nul-query'))
+                self.assertEqual(self.stop('Fixed; tests pass.'), {})
+
+    def test_malformed_directory_leaves_later_records_usable(self):
+        self.events([self.command(f'cat {self.owner}', self.owner.read_text(), cwd='file://[broken/dir')]
+                    + self.owner_read() + self.patch())
+        summary = self.summary()
+        self.assertTrue(summary['unverifiable_reads'])
+        self.assertEqual(summary['completed_skills'], ['ccl-skills:defect-diagnosis'])
+        self.assert_block(self.stop('Fixed; tests pass.'))
 
 
 if __name__ == '__main__':

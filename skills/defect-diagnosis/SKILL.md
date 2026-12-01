@@ -95,7 +95,7 @@ The hypothesize → instrument → verify loop must not run forever, and escalat
 
 A failure or diagnosis goal carries this phase. Once the cause is verified, fix, test, review, push the branch and open or update the MR/PR to the repository's development target in the same delivery. "You only asked me to investigate" is not missing authority, and a "read-only" note on one step of a handoff binds that step only.
 
-- Every explicit user limit and existing gate must still stop the step it covers, for example diagnosis only (只查 / 先别改), no push, a cost or run cap, a repository's confirm-first areas, the shared-gate route below, destructive actions, purchases, and merge, deploy or production steps.
+- Every explicit user limit and existing gate must still stop the step it covers (per session-policy), for example diagnosis only (只查 / 先别改), no push at all, cost or run caps, repository confirm-first areas, the shared-gate route, destructive actions, purchases, merge, deploy or production steps.
 
 1. Fix minimally.
    - Address the proven cause with the smallest correct change.
