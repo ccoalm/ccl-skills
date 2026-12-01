@@ -304,6 +304,20 @@ def check_compile_recipe(doc: str) -> str | None:
         if proc_fresh.returncode != 0 or not (fresh / "output.tar.gz").is_file():
             return f"compile.sh did not create a missing workspace (rc={proc_fresh.returncode}): {proc_fresh.stderr.strip()}"
 
+        # An existing workspace reached through `link/..` must not make mkdir create the
+        # physical sibling path that cd never enters.
+        checkout = Path(tmp) / "checkout"
+        other_sub = Path(tmp) / "other" / "subdir"
+        other_sub.mkdir(parents=True)
+        (checkout / "ws").mkdir(parents=True)
+        (checkout / "link").symlink_to(other_sub)
+        proc_split = subprocess.run(["/bin/bash", str(compile_sh)], capture_output=True, text=True,
+                                    env={**os.environ, "CP_WORKSPACE": str(checkout / "link" / ".." / "ws"), "BUILD_SCRIPT": str(build_ok)})
+        if (Path(tmp) / "other" / "ws").exists():
+            return "compile.sh created a workspace at a path cd never entered (link/.. split)"
+        if proc_split.returncode != 0 or not (checkout / "ws" / "output.tar.gz").is_file():
+            return f"compile.sh failed on an existing workspace reached through link/.. (rc={proc_split.returncode}): {proc_split.stderr.strip()}"
+
         # A relative CP_WORKSPACE must not resolve through CDPATH to a same-named directory.
         decoy_root = Path(tmp) / "cdpath_decoy"
         (decoy_root / "ws" / "output").mkdir(parents=True)
@@ -526,13 +540,19 @@ def self_test(corpus: dict[str, str], external_exists: Callable[[str], bool]) ->
     )
     expect(
         "compile.sh no longer creates a missing workspace",
-        {**corpus, RECIPE_REL: recipe_doc.replace('mkdir -p -- "$CP_WORKSPACE"       # create the workspace if missing, as the base recipe did\n', "")},
+        {**corpus, RECIPE_REL: recipe_doc.replace('|| { mkdir -p -- "$CP_WORKSPACE" && CDPATH= cd -- "$CP_WORKSPACE"; }', "")},
+        external_exists,
+        COMPILE_RECIPE_CHECK,
+    )
+    expect(
+        "compile.sh creates the workspace before trying cd",
+        {**corpus, RECIPE_REL: recipe_doc.replace('CDPATH= cd -- "$CP_WORKSPACE" 2>/dev/null || {', 'mkdir -p -- "$CP_WORKSPACE"; CDPATH= cd -- "$CP_WORKSPACE" 2>/dev/null || {')},
         external_exists,
         COMPILE_RECIPE_CHECK,
     )
     expect(
         "compile.sh keeps CDPATH",
-        {**corpus, RECIPE_REL: recipe_doc.replace('CDPATH= cd -- "$CP_WORKSPACE"', 'cd -- "$CP_WORKSPACE"')},
+        {**corpus, RECIPE_REL: recipe_doc.replace('CDPATH= cd -- "$CP_WORKSPACE" 2>/dev/null', 'cd -- "$CP_WORKSPACE" 2>/dev/null')},
         external_exists,
         COMPILE_RECIPE_CHECK,
     )

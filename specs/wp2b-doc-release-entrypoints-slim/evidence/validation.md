@@ -110,7 +110,7 @@ The delta pass over every commit after the handoff is recorded in 8.4.
 | Challenge P2: scrub test covers four variables only | Fixed: a prefix-scrub test over fourteen `GIT_*` variables | Applied allowlist mutant fails only the new test |
 | Challenge P2: external-baseline citing half has no load condition | Fixed: the FORM bullet triggers the read for citing and self-evaluation | Obligation map closeout-delta table |
 | Challenge P2: release pitfalls loaded only when auditing | Fixed: the trigger names authoring a CI bootstrap, runner config or deploy script | Verifier RED on `39bdde5`, GREEN after |
-| Challenge P2 ×2: mutant counts differ across rows | Reconciled here: `48` at `20bdc074`, `49` after the first delta, `51` after the review fixes, `57` after the challenge fixes, `58` after the first delta fixes, `57` after the symlink decision (8.6), `58` after the fourth delta fixes (8.7) | This table |
+| Challenge P2 ×2: mutant counts differ across rows | Reconciled here: `48` at `20bdc074`, `49` after the first delta, `51` after the review fixes, `57` after the challenge fixes, `58` after the first delta fixes, `57` after the symlink decision (8.6), `58` after the fourth delta fixes (8.7), `59` after the fifth (8.8) | This table |
 
 ### 8.3 Other checks in this delta
 
@@ -174,7 +174,19 @@ RED on `8c21922`: `compile.sh packed a ./output symlinked to the sibling`. GREEN
 | P1: refusing a symlinked `output` regresses a layout the base recipe accepted | Kept: deliberate `delete` decision (8.6). The acceptance line in the review plan still said "follows a symlinked output"; it was stale and now matches the decision | 8.6; review plan for the next pass |
 | P1: `mkdir` and logical `cd` can disagree for a `CP_WORKSPACE` with a symlink followed by `..` | Fixed: `.gomod` is created after `cd`, so creation and cleanup act on one directory; the workspace itself is still created first, as in the base recipe | Verifier: missing-workspace probe and its mutant |
 | P2: `unset CDPATH` changes the environment `BUILD_SCRIPT` sees | Fixed: `CDPATH= cd -- "$CP_WORKSPACE"` clears it for that `cd` only | Verifier RED on `b14d539` (`changed the CDPATH that BUILD_SCRIPT sees`), GREEN after |
-| P2: symlink mutant dies on the message; a refused run could still leave an archive | Fixed the second half: refused runs must leave no `output.tar.gz` or temp archive. The first half is accepted as stated: the emptiness check also refuses a stable link, so the mutant is killed by its message, and the no-archive assertion covers the outcome | Verifier |
+| P2: symlink mutant dies on the message; a refused run could still leave an archive | Fixed the second half: on a refused run `compile.sh` itself writes no `output.tar.gz` or temp archive (it removes both before the build runs); an archive the build writes on its own is outside this guard and is never published, because the CLI stops on the non-zero exit. The first half is accepted as stated: the emptiness check also refuses a stable link, so the mutant is killed by its message, and the no-archive assertion covers the outcome | Verifier |
 | P1: 8.7 cited but absent; no full `make test`, `code-review` lane, archive commit or acceptance details in the packet | Closed in 8.8. The `code-review` lane is not run: no `code-review` file changed on this branch | 8.8 |
 | P2: `source-register.md` exceeds 500 lines | Not a defect: the line budget covers skill references, and the append-only ledger is outside it; `reference_line_budget_blocking_ok` | `check-size-budget.sh` |
+
+### 8.8 Fifth delta pass and review continuation checkpoint
+
+`--mode review --base b14d539`, `--implementer-family claude`, Codex reviewer (`native_skill_binding=established`), packet SHA-256 prefix `d36850b3bb6b`, receipt `reviews/delta5-review.json`, covering `a0893c2`.
+
+| Finding | Disposition | Evidence |
+| --- | --- | --- |
+| P1: `mkdir -p "$CP_WORKSPACE"` before `cd` creates a directory `cd` never enters when the path has a symlink followed by `..` | Fixed: the workspace is created only when `cd` cannot enter it | Verifier `link/..` probe: RED on `a0893c2` (`created a workspace at a path cd never entered`), GREEN after; mutant restoring the unconditional `mkdir` is killed |
+| P1: "a refused run leaves no archive" is broader than the probe | Wording narrowed in 8.7 to what the probe shows: `compile.sh` itself writes no archive on a refused run | 8.7 |
+| P1: 8.8 cited but absent; gate run tied to `b14d539`; `code-review` lane skipped | Closed here and in 8.9. The `code-review` lane is not applicable: `git diff --name-only origin/main` touches no `skills/code-review` file | 8.9 |
+
+Review continuation checkpoint (five delta passes run). What changed: each delta pass found a narrower case than the one before. Passes 1–4 found symlink escapes, then the decision in 8.6 removed the capability. Passes 4–5 found workspace path resolution cases (`CDPATH`, `mkdir` versus logical `cd`). No P1 recurred unchanged. Every disposition is above. The method stays the same: the next pass covers only the one-line `cd`-or-`mkdir` change and the evidence rows. No further capability decision is open.
 

@@ -81,8 +81,9 @@ Embedded compile.sh:
 ```sh
 #!/bin/bash
 set -euo pipefail
-mkdir -p -- "$CP_WORKSPACE"       # create the workspace if missing, as the base recipe did
-CDPATH= cd -- "$CP_WORKSPACE"    # CDPATH cleared for this cd only; BUILD_SCRIPT keeps its environment
+# CDPATH is cleared for these cds only, so BUILD_SCRIPT keeps its environment. The workspace is
+# created only when cd cannot enter it, so mkdir never resolves a path cd did not take.
+CDPATH= cd -- "$CP_WORKSPACE" 2>/dev/null || { mkdir -p -- "$CP_WORKSPACE" && CDPATH= cd -- "$CP_WORKSPACE"; }
 mkdir -p .gomod                  # after cd, so mkdir and cd agree on the workspace
 rm -rf output output.tar.gz .output.tar.gz.tmp   # no trailing slash: a leftover output link is removed, never its target
 sh "$BUILD_SCRIPT"               # user's build script writes to ./output
@@ -131,7 +132,7 @@ docker rmi "$IMAGE"
 ```
 
 **Never pass passwords with `-p` / `--password` flags** — they appear in `ps`, `/proc/<pid>/cmdline`, container event logs, and CI build output. `--password-stdin` is the universal correct form. Pair with:
-- You must stream stdin secrets with `printf '%s\n'` under `set -euo pipefail`, and never archive from inside `output/` with wildcard expansion — stage `tar -C output .` outside `output/` after checking `output/` is non-empty. In bash, `echo "$REGISTRY_PASSWORD"` swallows or alters a password that is exactly an echo option such as `-n`, `-e`, `-E` or a combination like `-ne`, and under `sh` or `xpg_echo` it also expands backslash escapes; `cd output && tar ... output.tar.gz *` lets a `-`-prefixed artifact name be parsed as a tar option, and reports an empty `output/` only as a confusing `tar: *: Cannot stat`. Clean up with `rm -rf output` and never `rm -rf output/`: with the trailing slash a symlinked `output` keeps its link and loses its target's contents. Refuse a symlinked `output` outright and never follow it into the archive: a link can point at the workspace, an ancestor or anything else the build can reach. Enter the workspace with `CDPATH= cd` so the caller's `CDPATH` still reaches the build, and create `.gomod` only after entering it.
+- You must stream stdin secrets with `printf '%s\n'` under `set -euo pipefail`, and never archive from inside `output/` with wildcard expansion — stage `tar -C output .` outside `output/` after checking `output/` is non-empty. In bash, `echo "$REGISTRY_PASSWORD"` swallows or alters a password that is exactly an echo option such as `-n`, `-e`, `-E` or a combination like `-ne`, and under `sh` or `xpg_echo` it also expands backslash escapes; `cd output && tar ... output.tar.gz *` lets a `-`-prefixed artifact name be parsed as a tar option, and reports an empty `output/` only as a confusing `tar: *: Cannot stat`. Clean up with `rm -rf output` and never `rm -rf output/`: with the trailing slash a symlinked `output` keeps its link and loses its target's contents. Refuse a symlinked `output` outright and never follow it into the archive: a link can point at the workspace, an ancestor or anything else the build can reach. Enter the workspace with `CDPATH= cd` so the caller's `CDPATH` still reaches the build, create the workspace only when `cd` cannot enter it, and create `.gomod` only after entering it.
 - CI secret masking (most CI platforms scrub matching strings from logs).
 - Short-lived registry tokens (rotate per CI run if the registry supports it).
 - Image registry RBAC: build-time tokens have push-only scope to the target namespace, not org-wide.
