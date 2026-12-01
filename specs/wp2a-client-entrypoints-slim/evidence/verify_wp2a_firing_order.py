@@ -56,7 +56,7 @@ APPROVED_CANDIDATE_PLUGIN_CLAUSE = (
     f"{CANDIDATE_PRIVILEGED_GRANT_CLAUSE} with {CANDIDATE_OUTAGE_CLAUSE}; {C6_PUBLIC_CARVEOUT_CLAUSE}"
 )
 
-# Verbatim historical owning bullets from C4 (b51e32e0) and C5 (99b7fe08) for offline/post-squash
+# Frozen verbatim historical owning bullets from C4 (b51e32e0) and C5 (99b7fe08) for offline/post-squash
 # before-and-after policy replay; cross-checked byte-for-byte against Git objects when present.
 C4_PLUGIN_CLAUSE = (
     "Plugin APIs invoked outside a WebView are governed by the same security-boundary contract as WebView bridges in "
@@ -67,8 +67,16 @@ C4_PLUGIN_CLAUSE = (
     "unreachable), validate every payload schema with bounded timeouts, and revoke outstanding grants on `useDidHide` / `useUnload`."
 )
 C5_PLUGIN_CLAUSE = (
-    f"{SENT1_PREFIX}{C5_CALLER_CLAUSE}, {CANDIDATE_SCHEMA_CLAUSE}, {C5_REVOKE_CLAUSE}. "
-    f"{CANDIDATE_PRIVILEGED_GRANT_CLAUSE} with {CANDIDATE_OUTAGE_CLAUSE}; {C5_PUBLIC_CARVEOUT_CLAUSE}"
+    "Plugin APIs invoked outside a WebView are still a host security boundary (`Capability Checklist` above): "
+    "always pin plugin provider/version, validate input/output payload schemas with bounded timeouts, "
+    "and revoke active callbacks or handles on `useDidHide` / `useUnload`. "
+    "Whenever a plugin call accesses privileged host capabilities, user/tenant/account data, payment/auth state, "
+    "or write-finality actions, require a server-signed per-call capability grant bound to "
+    "`(route, action, session-incarnation, user, tenant, bound-account, permission-scope-hash, plugin-instance, short-expiry)` "
+    "with the same pre-minted short-lived offline bundle and fail-closed outage behavior "
+    "(never bypass signing when the backend is slow or unreachable); "
+    "unauthenticated/public local plugin operations before sign-in may run without an identity grant "
+    "only when capability-scoped to public data with zero access to session, account, or privileged host state."
 )
 
 HISTORICAL_CONTROLS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -295,33 +303,19 @@ def _require_regular_worktree_dir(path: Path, label: str) -> None:
         raise RuntimeError(f"non-regular directory in worktree ({label}): mode={oct(st.st_mode)}")
 
 
-def _git_env(repo: Path, *, preserve_index_file: bool = False) -> dict[str, str]:
+def _git_env() -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    if preserve_index_file and "GIT_INDEX_FILE" in os.environ:
-        raw_idx = os.environ["GIT_INDEX_FILE"]
-        if not raw_idx.strip():
-            raise RuntimeError("GIT_INDEX_FILE is set but empty")
-        cand = Path(raw_idx)
-        if not cand.is_absolute():
-            cwd_cand = Path.cwd() / cand
-            repo_cand = repo / cand
-            cand = cwd_cand if (cwd_cand.exists() or cwd_cand.is_symlink()) else repo_cand
-        resolved_idx = Path(os.path.abspath(cand))
-        _require_regular_file_bytes(resolved_idx, "GIT_INDEX_FILE")
-        env["GIT_INDEX_FILE"] = str(resolved_idx)
     env["LC_ALL"] = "C"
     env["LANG"] = "C"
     env["GIT_NO_LAZY_FETCH"] = "1"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
     env["GIT_CONFIG_GLOBAL"] = os.devnull
     env["GIT_CONFIG_SYSTEM"] = os.devnull
     return env
 
 
-def _git_proc(
-    repo: Path,
-    *args: str,
-    preserve_index_file: bool = False,
-) -> subprocess.CompletedProcess[bytes]:
+def _git_proc(repo: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(
         [
             "git",
@@ -330,19 +324,29 @@ def _git_proc(
             "-c",
             "core.fsmonitor=false",
             "-c",
-            "core.hooksPath=/dev/null",
+            f"core.hooksPath={os.devnull}",
+            "-c",
+            f"core.attributesFile={os.devnull}",
+            "-c",
+            f"core.excludesFile={os.devnull}",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "tag.gpgsign=false",
+            "-c",
+            "init.templateDir=",
             "-C",
             str(repo),
             *args,
         ],
         capture_output=True,
-        env=_git_env(repo, preserve_index_file=preserve_index_file),
+        env=_git_env(),
         stdin=subprocess.DEVNULL,
     )
 
 
-def _git_bytes(repo: Path, *args: str, preserve_index_file: bool = False) -> bytes:
-    proc = _git_proc(repo, *args, preserve_index_file=preserve_index_file)
+def _git_bytes(repo: Path, *args: str) -> bytes:
+    proc = _git_proc(repo, *args)
     if proc.returncode != 0:
         detail = (
             proc.stderr.decode("utf-8", "replace").strip()
@@ -353,8 +357,8 @@ def _git_bytes(repo: Path, *args: str, preserve_index_file: bool = False) -> byt
     return proc.stdout
 
 
-def _git(repo: Path, *args: str, preserve_index_file: bool = False) -> str:
-    return _git_bytes(repo, *args, preserve_index_file=preserve_index_file).decode("utf-8")
+def _git(repo: Path, *args: str) -> str:
+    return _git_bytes(repo, *args).decode("utf-8")
 
 
 def _commit_exists_locally(repo: Path, commit_oid: str) -> bool:
@@ -633,7 +637,6 @@ def parse_plugin_policy_clause(
 
     semi_parts = norm.split("; ")
     if len(semi_parts) != 2:
-        # No semicolon carve-out or multiple semicolons: decompose pre-semicolon only if single block
         if ";" not in norm:
             pre_semi = norm.rstrip(".")
             post_semi: str | None = None
@@ -1053,8 +1056,13 @@ def evaluate_corpus(
     return failures
 
 
+def _extract_bundle_sha(stdout_text: str) -> str | None:
+    m = re.search(r"bundle_sha256=([0-9a-f]{64})\b", stdout_text)
+    return m.group(1) if m else None
+
+
 def _run_git_snapshot_isolation_guards(target_corpus: dict[str, str]) -> list[str]:
-    """Verify --staged (GIT_INDEX_FILE + intent-to-add) and --rev / clean-worktree verifier-binding guards."""
+    """Verify hermetic --rev and clean-worktree tree-binding guards."""
     errors: list[str] = []
     self_script = Path(__file__).resolve()
     ext_targets = collect_external_skill_targets(target_corpus)
@@ -1062,7 +1070,7 @@ def _run_git_snapshot_isolation_guards(target_corpus: dict[str, str]) -> list[st
     with tempfile.TemporaryDirectory(prefix="wp2a-git-guards.") as tmp:
         tmp_repo = Path(tmp) / "repo"
         tmp_repo.mkdir(parents=True)
-        _git(tmp_repo, "init", "-q")
+        _git(tmp_repo, "init", "-q", "--template=")
         _git(tmp_repo, "config", "user.email", "wp2a-guard@example.invalid")
         _git(tmp_repo, "config", "user.name", "wp2a-guard")
 
@@ -1083,75 +1091,68 @@ def _run_git_snapshot_isolation_guards(target_corpus: dict[str, str]) -> list[st
         _git(tmp_repo, "commit", "-q", "-m", "valid-candidate")
         valid_sha = _git(tmp_repo, "rev-parse", "HEAD").strip()
 
-        base_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        base_env = _git_env()
 
-        def invoke_cli(*cli_args: str, extra_env: dict[str, str] | None = None, script_path: Path = repo_script) -> subprocess.CompletedProcess[str]:
-            run_env = dict(base_env)
-            if extra_env:
-                run_env.update(extra_env)
+        def invoke_cli(*cli_args: str, script_path: Path = repo_script) -> subprocess.CompletedProcess[str]:
             return subprocess.run(
                 [sys.executable, str(script_path), "--repo", str(tmp_repo), *cli_args],
                 capture_output=True,
                 text=True,
-                env=run_env,
+                env=base_env,
                 stdin=subprocess.DEVNULL,
             )
 
-        # Control 0: valid committed revision passes
+        # Control 1: valid committed revision and clean worktree both pass with identical bundle_sha256
         ok_rev = invoke_cli("--rev", valid_sha)
-        if ok_rev.returncode != 0 or "wp2a_firing_order_ok" not in ok_rev.stdout:
-            errors.append(f"valid --rev control failed: rc={ok_rev.returncode} stderr={ok_rev.stderr!r}")
-
-        # Control 1: intent-to-add (`git add -N`) reference is omitted by `git write-tree` and rejected by --staged
-        ita_ref = tmp_repo / "skills/web-react-dev/references/ita-untracked.md"
-        ita_ref.write_text("# intent to add only\n", encoding="utf-8")
-        web_skill = tmp_repo / "skills/web-react-dev/SKILL.md"
-        orig_web_skill = web_skill.read_text(encoding="utf-8")
-        web_skill.write_text(orig_web_skill + "\n- See [ita](./references/ita-untracked.md).\n", encoding="utf-8")
-        _git(tmp_repo, "add", "skills/web-react-dev/SKILL.md")
-        _git(tmp_repo, "add", "-N", "skills/web-react-dev/references/ita-untracked.md")
-        ita_res = invoke_cli("--staged")
-        if ita_res.returncode != 1 or "FAIL[skill_reference_targets_exist]" not in ita_res.stdout:
+        ok_wt = invoke_cli()
+        rev_bundle = _extract_bundle_sha(ok_rev.stdout)
+        wt_bundle = _extract_bundle_sha(ok_wt.stdout)
+        if (
+            ok_rev.returncode != 0
+            or ok_wt.returncode != 0
+            or "wp2a_firing_order_ok: 12/12 checks passed" not in ok_rev.stdout
+            or "wp2a_firing_order_ok: 12/12 checks passed" not in ok_wt.stdout
+            or not rev_bundle
+            or rev_bundle != wt_bundle
+        ):
             errors.append(
-                f"intent-to-add --staged control did not fail closed with missing target: rc={ita_res.returncode} out={ita_res.stdout!r} err={ita_res.stderr!r}"
+                f"valid --rev / clean-worktree parity failed: rev_rc={ok_rev.returncode} wt_rc={ok_wt.returncode} rev_bundle={rev_bundle} wt_bundle={wt_bundle}"
             )
 
-        # Control 2: partial-commit `GIT_INDEX_FILE` is honored (primary index stays broken with ita-untracked ref,
-        # while alternate index restores valid SKILL.md -> --staged with GIT_INDEX_FILE passes; without it fails)
-        alt_index = Path(tmp) / "partial-commit.index"
-        shutil.copyfile(tmp_repo / ".git/index", alt_index)
-        web_skill.write_text(orig_web_skill, encoding="utf-8")
-        ita_ref.unlink()
-        subprocess.run(
-            ["git", "-C", str(tmp_repo), "reset", "-q", valid_sha, "--", "skills/web-react-dev/SKILL.md", "skills/web-react-dev/references/ita-untracked.md"],
-            check=True,
-            env={**base_env, "GIT_INDEX_FILE": str(alt_index)},
-        )
-        alt_ok = invoke_cli("--staged", extra_env={"GIT_INDEX_FILE": str(alt_index)})
-        if alt_ok.returncode != 0 or "wp2a_firing_order_ok" not in alt_ok.stdout:
+        # Control 2: dirty worktree fails closed with specific dirty diagnostic
+        untracked_note = tmp_repo / "skills/web-react-dev/untracked-note.txt"
+        untracked_note.write_text("dirty\n", encoding="utf-8")
+        dirty_wt = invoke_cli()
+        if (
+            dirty_wt.returncode != 2
+            or "wp2a_firing_order_ok" in dirty_wt.stdout
+            or "worktree is dirty" not in dirty_wt.stderr
+        ):
             errors.append(
-                f"partial-commit GIT_INDEX_FILE valid index was ignored: rc={alt_ok.returncode} out={alt_ok.stdout!r} err={alt_ok.stderr!r}"
+                f"dirty worktree control failed: rc={dirty_wt.returncode} out={dirty_wt.stdout!r} err={dirty_wt.stderr!r}"
             )
-        pri_fail = invoke_cli("--staged")
-        if pri_fail.returncode != 1:
-            errors.append(f"primary broken index unexpectedly passed --staged: rc={pri_fail.returncode}")
+        untracked_note.unlink()
 
-        # Reset primary index back to valid_sha
-        _git(tmp_repo, "reset", "--hard", "-q", valid_sha)
-
-        # Control 3: gitignored reference file in otherwise clean worktree fails closed (exit 2)
+        # Control 3: gitignored reference file in otherwise clean worktree fails closed on HEAD bundle divergence
         exclude_file = tmp_repo / ".git/info/exclude"
+        exclude_file.parent.mkdir(parents=True, exist_ok=True)
         exclude_file.write_text("skills/web-react-dev/references/ignored-extra.md\n", encoding="utf-8")
         ignored_ref = tmp_repo / "skills/web-react-dev/references/ignored-extra.md"
         ignored_ref.write_text("# ignored reference\n", encoding="utf-8")
+        if _git(tmp_repo, "status", "--porcelain", "--untracked-files=all").strip():
+            errors.append("gitignored reference fixture unexpectedly appeared in git status")
         ignored_wt = invoke_cli()
-        if ignored_wt.returncode != 2 or "wp2a_firing_order_ok" in ignored_wt.stdout:
+        if (
+            ignored_wt.returncode != 2
+            or "wp2a_firing_order_ok" in ignored_wt.stdout
+            or "clean worktree bundle diverged from committed HEAD tree" not in ignored_wt.stderr
+        ):
             errors.append(
-                f"clean-worktree mode accepted gitignored reference divergence: rc={ignored_wt.returncode} out={ignored_wt.stdout!r}"
+                f"clean-worktree gitignored reference divergence control failed: rc={ignored_wt.returncode} out={ignored_wt.stdout!r} err={ignored_wt.stderr!r}"
             )
         ignored_ref.unlink()
 
-        # Control 4: --rev against a commit whose verifier blob differs from the running script fails closed (exit 2)
+        # Control 4: --rev against a commit whose verifier blob differs from the running script fails closed
         ext_copy = Path(tmp) / "copied_verifier.py"
         shutil.copyfile(self_script, ext_copy)
         repo_script.write_text(repo_script.read_text(encoding="utf-8") + "\n# drifted verifier blob\n", encoding="utf-8")
@@ -1159,18 +1160,49 @@ def _run_git_snapshot_isolation_guards(target_corpus: dict[str, str]) -> list[st
         _git(tmp_repo, "commit", "-q", "-m", "drifted-verifier")
         drifted_sha = _git(tmp_repo, "rev-parse", "HEAD").strip()
         drift_rev = invoke_cli("--rev", drifted_sha, script_path=ext_copy)
-        if drift_rev.returncode != 2 or "wp2a_firing_order_ok" in drift_rev.stdout:
+        if (
+            drift_rev.returncode != 2
+            or "wp2a_firing_order_ok" in drift_rev.stdout
+            or f"revision {drifted_sha}" not in drift_rev.stderr
+            or "verifier mismatch or missing" not in drift_rev.stderr
+        ):
             errors.append(
-                f"--rev against drifted verifier commit did not exit 2: rc={drift_rev.returncode} out={drift_rev.stdout!r} err={drift_rev.stderr!r}"
+                f"--rev drifted-verifier control failed: rc={drift_rev.returncode} out={drift_rev.stdout!r} err={drift_rev.stderr!r}"
             )
 
-        # Control 5: clean-worktree mode with missing verifier in HEAD fails closed (exit 2)
+        # Control 5: clean worktree whose on-disk verifier differs from the running script fails at worktree check
+        drift_wt = invoke_cli(script_path=ext_copy)
+        if (
+            drift_wt.returncode != 2
+            or "wp2a_firing_order_ok" in drift_wt.stdout
+            or "differs from clean worktree verifier" not in drift_wt.stderr
+        ):
+            errors.append(
+                f"clean-worktree on-disk verifier mismatch control failed: rc={drift_wt.returncode} out={drift_wt.stdout!r} err={drift_wt.stderr!r}"
+            )
+
+        # Control 6: clean worktree with matching ignored on-disk verifier but verifier deleted from HEAD
+        # passes clean-status and worktree-file checks, and must fail specifically at the HEAD tree verifier check
         _git(tmp_repo, "rm", "-q", SELF_REL_PATH)
         _git(tmp_repo, "commit", "-q", "-m", "removed-verifier")
-        missing_wt = invoke_cli(script_path=ext_copy)
-        if missing_wt.returncode != 2 or "wp2a_firing_order_ok" in missing_wt.stdout:
+        removed_sha = _git(tmp_repo, "rev-parse", "HEAD").strip()
+        exclude_file.write_text(
+            f"skills/web-react-dev/references/ignored-extra.md\n{SELF_REL_PATH}\n",
+            encoding="utf-8",
+        )
+        repo_script.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(self_script, repo_script)
+        if _git(tmp_repo, "status", "--porcelain", "--untracked-files=all").strip():
+            errors.append("ignored restored verifier unexpectedly appeared in git status")
+        missing_head_wt = invoke_cli(script_path=repo_script)
+        if (
+            missing_head_wt.returncode != 2
+            or "wp2a_firing_order_ok" in missing_head_wt.stdout
+            or f"HEAD {removed_sha}" not in missing_head_wt.stderr
+            or "verifier mismatch or missing" not in missing_head_wt.stderr
+        ):
             errors.append(
-                f"clean-worktree mode without committed verifier did not exit 2: rc={missing_wt.returncode} out={missing_wt.stdout!r} err={missing_wt.stderr!r}"
+                f"clean-worktree HEAD verifier mismatch control failed: rc={missing_head_wt.returncode} out={missing_head_wt.stdout!r} err={missing_head_wt.stderr!r}"
             )
 
     return errors
@@ -1270,7 +1302,7 @@ def _run_unit_and_policy_replay_guards(target_corpus: dict[str, str]) -> list[st
     if c5_allowed != expected_c5_allowed:
         errors.append(f"C5 replay allowed set mismatch: expected {expected_c5_allowed}, got {c5_allowed}")
 
-    # 4. Git snapshot isolation guards (--staged GIT_INDEX_FILE, intent-to-add, --rev/worktree verifier binding)
+    # 4. Hermetic Git tree and clean-worktree verifier-binding guards (6/6)
     errors.extend(_run_git_snapshot_isolation_guards(target_corpus))
 
     return errors
@@ -1647,23 +1679,17 @@ def run_self_tests(
     )
     return (
         errors,
-        f"{len(mutants)}/{len(mutants)} differential mutants + 1/1 ls-tree mode guard + 4/4 external-target guards + 6/6 git-snapshot/index guards + 2/2 C4/C5 policy replays ({hist_summary})",
+        f"{len(mutants)}/{len(mutants)} differential mutants + 1/1 ls-tree mode guard + 4/4 external-target guards + 6/6 git-tree/worktree guards + 2/2 C4/C5 policy replays ({hist_summary})",
     )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default=".", help="Repository root")
-    parser.add_argument("--rev", default=None, help="Git revision to inspect (committed candidate mode)")
     parser.add_argument(
-        "--staged",
-        action="store_true",
-        help="Inspect immutable staged commit tree via git write-tree (honoring GIT_INDEX_FILE)",
-    )
-    parser.add_argument(
-        "--allow-dirty-worktree",
-        action="store_true",
-        help="Diagnostic-only opt-in to inspect a dirty working tree (never emits candidate ok token)",
+        "--rev",
+        default=None,
+        help="Git revision to inspect (or clean repository working tree verified against HEAD when omitted)",
     )
     parser.add_argument("--self-test", action="store_true", help="Run self-contained differential mutation and replay suite")
     parser.add_argument(
@@ -1677,10 +1703,6 @@ def main() -> int:
     try:
         if args.require_historical_controls and not args.self_test:
             raise RuntimeError("--require-historical-controls requires --self-test")
-        if args.rev is not None and args.staged:
-            raise RuntimeError("--rev and --staged are mutually exclusive")
-        if args.allow_dirty_worktree and (args.rev is not None or args.staged):
-            raise RuntimeError("--allow-dirty-worktree cannot be combined with --rev or --staged")
 
         verifier_bytes = _require_regular_file_bytes(Path(__file__).resolve(), "running verifier")
         verifier_sha256 = hashlib.sha256(verifier_bytes).hexdigest()
@@ -1690,33 +1712,14 @@ def main() -> int:
             tree_sha = _git(repo, "rev-parse", "--verify", f"{commit_sha}^{{tree}}").strip()
             _require_tree_verifier_match(repo, tree_sha, verifier_sha256, f"revision {commit_sha} (tree {tree_sha})")
             resolved_label = f"{commit_sha} (tree {tree_sha})"
-            run_kind = "candidate"
             corpus = build_corpus_from_tree(repo, tree_sha)
             ext_info = lambda norm: _tree_external_target_info(repo, tree_sha, norm)
-        elif args.staged:
-            head_sha = _git(repo, "rev-parse", "--verify", "HEAD^{commit}").strip()
-            tree_sha = _git(repo, "write-tree", preserve_index_file=True).strip()
-            _require_tree_verifier_match(repo, tree_sha, verifier_sha256, f"staged tree {tree_sha}")
-            resolved_label = f"STAGED_TREE (HEAD {head_sha}, tree {tree_sha})"
-            run_kind = "candidate"
-            corpus = build_corpus_from_tree(repo, tree_sha)
-            ext_info = lambda norm: _tree_external_target_info(repo, tree_sha, norm)
-        elif args.allow_dirty_worktree:
-            head_sha = _git(repo, "rev-parse", "--verify", "HEAD^{commit}").strip()
-            porcelain = _git(repo, "status", "--porcelain", "--untracked-files=all")
-            dirty_lines = [ln for ln in porcelain.splitlines() if ln.strip()]
-            state = "clean" if not dirty_lines else f"dirty={len(dirty_lines)}"
-            resolved_label = f"DIAGNOSTIC_WORKTREE (HEAD {head_sha}, {state})"
-            run_kind = "diagnostic"
-            corpus = build_corpus_from_worktree(repo)
-            ext_info = lambda norm: _worktree_external_target_info(repo, norm)
         else:
             porcelain = _git(repo, "status", "--porcelain", "--untracked-files=all")
             dirty_lines = [ln for ln in porcelain.splitlines() if ln.strip()]
             if dirty_lines:
                 raise RuntimeError(
-                    f"worktree is dirty ({len(dirty_lines)} entries); commit changes, pass --staged for staged tree verification, "
-                    "pass --rev <sha>, or pass --allow-dirty-worktree for diagnostic-only runs"
+                    f"worktree is dirty ({len(dirty_lines)} entries); commit changes or pass --rev <sha>"
                 )
             head_sha = _git(repo, "rev-parse", "--verify", "HEAD^{commit}").strip()
             tree_sha = _git(repo, "rev-parse", "--verify", f"{head_sha}^{{tree}}").strip()
@@ -1746,14 +1749,13 @@ def main() -> int:
                 head_corpus,
                 lambda norm: _tree_external_target_info(repo, tree_sha, norm),
             )
-            if (wt_c_digest, wt_b_digest) != (head_c_digest, head_b_digest):
+            if wt_corpus != head_corpus or (wt_c_digest, wt_b_digest) != (head_c_digest, head_b_digest):
                 raise RuntimeError(
                     "clean worktree bundle diverged from committed HEAD tree (e.g. gitignored files in skills/)"
                 )
 
             # Bind all subsequent candidate checks and self-tests to the immutable HEAD tree snapshot.
             resolved_label = f"CLEAN_WORKTREE (HEAD {head_sha}, tree {tree_sha})"
-            run_kind = "candidate"
             corpus = head_corpus
             ext_info = lambda norm: _tree_external_target_info(repo, tree_sha, norm)
 
@@ -1762,7 +1764,7 @@ def main() -> int:
         ext_exists = lambda norm: ext_info(norm)[0]
 
         print(
-            f"wp2a_firing_order_target: {resolved_label} mode={run_kind} "
+            f"wp2a_firing_order_target: {resolved_label} mode=candidate "
             f"verifier_sha256={verifier_sha256} corpus_sha256={c_digest} bundle_sha256={b_digest}"
         )
         failures = evaluate_corpus(corpus, external_exists=ext_exists)
@@ -1787,10 +1789,7 @@ def main() -> int:
         print(f"wp2a_firing_order_error: {exc}", file=sys.stderr)
         return 2
 
-    if run_kind == "diagnostic":
-        print("wp2a_firing_order_diagnostic_ok: 12/12 checks passed (diagnostic-only; not candidate evidence)")
-    else:
-        print("wp2a_firing_order_ok: 12/12 checks passed")
+    print("wp2a_firing_order_ok: 12/12 checks passed")
     return 0
 
 
