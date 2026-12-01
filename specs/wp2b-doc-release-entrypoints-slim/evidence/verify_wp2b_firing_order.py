@@ -297,12 +297,34 @@ def check_compile_recipe(doc: str) -> str | None:
                 if not (linked / "bootstrap.sh").is_file():
                     return f"compile.sh cleanup emptied the directory a leftover ./output link pointed to ({label}, {attempt})"
 
-        # A missing workspace is created, as the base recipe's mkdir -p did.
-        fresh = Path(tmp) / "fresh" / "ws"
-        proc_fresh = subprocess.run(["/bin/bash", str(compile_sh)], capture_output=True, text=True,
-                                    env={**os.environ, "CP_WORKSPACE": str(fresh), "BUILD_SCRIPT": str(build_ok)})
-        if proc_fresh.returncode != 0 or not (fresh / "output.tar.gz").is_file():
-            return f"compile.sh did not create a missing workspace (rc={proc_fresh.returncode}): {proc_fresh.stderr.strip()}"
+        # A missing workspace is an error: compile.sh must stop before cleanup or build,
+        # create nothing, and leave the directory it was launched from untouched.
+        launch = Path(tmp) / "launch"
+        (launch / "output").mkdir(parents=True)
+        (launch / "output" / "keep.txt").write_text("launch\n", encoding="utf-8")
+        not_dir = Path(tmp) / "not_a_dir"
+        not_dir.write_text("file\n", encoding="utf-8")
+        # Cases run most-specific first, so a fallback limited to one path shape still meets its own case.
+        split_root = Path(tmp) / "split"
+        (split_root / "checkout" / "ws").mkdir(parents=True)
+        (split_root / "other" / "subdir").mkdir(parents=True)
+        (split_root / "checkout" / "link").symlink_to(split_root / "other" / "subdir")
+        cases = (
+            ("regular file", not_dir, ()),
+            ("missing component before ..", split_root / "checkout" / "link" / "missing" / ".." / ".." / "ws",
+             (split_root / "other" / "subdir" / "missing", split_root / "other" / "ws")),
+            ("missing", Path(tmp) / "fresh" / "ws", (Path(tmp) / "fresh",)),
+        )
+        for label, missing, must_not_exist in cases:
+            proc_missing = subprocess.run(["/bin/bash", str(compile_sh)], capture_output=True, text=True, cwd=launch,
+                                          env={**os.environ, "CP_WORKSPACE": str(missing), "BUILD_SCRIPT": str(build_ok)})
+            if not (launch / "output" / "keep.txt").is_file() or (launch / ".gomod").exists():
+                return f"compile.sh acted on its launch directory after a {label} workspace"
+            for stray in must_not_exist:
+                if stray.exists():
+                    return f"compile.sh created {stray.name} for a {label} workspace"
+            if proc_missing.returncode == 0:
+                return f"compile.sh succeeded with a {label} workspace"
 
         # An existing workspace reached through `link/..` must not make mkdir create the
         # physical sibling path that cd never enters.
@@ -539,20 +561,20 @@ def self_test(corpus: dict[str, str], external_exists: Callable[[str], bool]) ->
         COMPILE_RECIPE_CHECK,
     )
     expect(
-        "compile.sh no longer creates a missing workspace",
-        {**corpus, RECIPE_REL: recipe_doc.replace('|| { mkdir -p -- "$CP_WORKSPACE" && CDPATH= cd -- "$CP_WORKSPACE"; }', "")},
+        "compile.sh falls back to creating the workspace",
+        {**corpus, RECIPE_REL: recipe_doc.replace('CDPATH= cd -- "$CP_WORKSPACE"    #', 'CDPATH= cd -- "$CP_WORKSPACE" 2>/dev/null || { mkdir -p -- "$CP_WORKSPACE" && CDPATH= cd -- "$CP_WORKSPACE"; }    #')},
         external_exists,
         COMPILE_RECIPE_CHECK,
     )
     expect(
-        "compile.sh creates the workspace before trying cd",
-        {**corpus, RECIPE_REL: recipe_doc.replace('CDPATH= cd -- "$CP_WORKSPACE" 2>/dev/null || {', 'mkdir -p -- "$CP_WORKSPACE"; CDPATH= cd -- "$CP_WORKSPACE" 2>/dev/null || {')},
+        "compile.sh falls back to creating the workspace for .. paths",
+        {**corpus, RECIPE_REL: recipe_doc.replace('CDPATH= cd -- "$CP_WORKSPACE"    #', 'case "$CP_WORKSPACE" in *..*) CDPATH= cd -- "$CP_WORKSPACE" 2>/dev/null || { mkdir -p -- "$CP_WORKSPACE"; CDPATH= cd -- "$CP_WORKSPACE"; } ;; esac; CDPATH= cd -- "$CP_WORKSPACE"    #')},
         external_exists,
         COMPILE_RECIPE_CHECK,
     )
     expect(
         "compile.sh keeps CDPATH",
-        {**corpus, RECIPE_REL: recipe_doc.replace('CDPATH= cd -- "$CP_WORKSPACE" 2>/dev/null', 'cd -- "$CP_WORKSPACE" 2>/dev/null')},
+        {**corpus, RECIPE_REL: recipe_doc.replace('CDPATH= cd -- "$CP_WORKSPACE"    #', 'cd -- "$CP_WORKSPACE"    #')},
         external_exists,
         COMPILE_RECIPE_CHECK,
     )
