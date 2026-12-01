@@ -639,17 +639,20 @@ class GeneralShellLaneTests(HookFixture):
 
     def bash(self, command, cwd=None, session='synthetic', **tool_input):
         cwd = self.project if cwd is None else cwd
+        command = command.replace('SCRATCH', str(self.scratch))
         return self.payload('Bash', tool_input={'command': command, **tool_input}, cwd=str(cwd),
                             session_id=session)
 
     def targets(self, command, cwd=None):
+        # SCRATCH stands for this test's own scratch directory, outside the project.
+        command = command.replace('SCRATCH', str(self.scratch))
         return self.parser.bash_write_targets(command, str(self.project if cwd is None else cwd))
 
     def source(self):
         return str(self.project / 'src' / 'x.tsx')
 
     def test_parser_resolves_paths_bound_in_interpreter_code(self):
-        tmp = os.path.realpath('/tmp')
+        tmp = str(self.scratch)
         cases = {
             BOUND_HEREDOC: [self.source()],
             "python3 - <<'EOF'\np = 'src/x.tsx'\nopen(p, mode='w').write('x')\nEOF": [self.source()],
@@ -659,13 +662,13 @@ class GeneralShellLaneTests(HookFixture):
                 [self.source()],
             "node -e \"const p = 'src/x.tsx'; require('fs').writeFileSync(p, 'x')\"": [self.source()],
             # In straight-line code the nearest binding decides; an earlier one is not the target.
-            "python3 - <<'EOF'\np = 'src/x.tsx'\np = '/tmp/y.tsx'\nopen(p, 'w')\nEOF": [tmp + '/y.tsx'],
-            "python3 - <<'EOF'\np = '/tmp/y.tsx'\np = 'src/x.tsx'\nopen(p, 'w')\nEOF": [self.source()],
+            "python3 - <<'EOF'\np = 'src/x.tsx'\np = 'SCRATCH/y.tsx'\nopen(p, 'w')\nEOF": [tmp + '/y.tsx'],
+            "python3 - <<'EOF'\np = 'SCRATCH/y.tsx'\np = 'src/x.tsx'\nopen(p, 'w')\nEOF": [self.source()],
             # A binding deeper than the call (a branch, a body) before it leaves the name unknown,
             # unless a later straight-line binding settles it; bindings after the call do not count.
-            "python3 - <<'EOF'\np = 'src/x.tsx'\nif True:\n    p = '/tmp/y.tsx'\nopen(p, 'w')\nEOF": [],
-            "python3 - <<'EOF'\nif ready:\n    p = '/tmp/y.tsx'\np = 'src/x.tsx'\nopen(p, 'w')\nEOF": [self.source()],
-            "python3 - <<'EOF'\np = 'src/x.tsx'\nopen(p, 'w')\nif later:\n    p = '/tmp/y.tsx'\nEOF": [self.source()],
+            "python3 - <<'EOF'\np = 'src/x.tsx'\nif True:\n    p = 'SCRATCH/y.tsx'\nopen(p, 'w')\nEOF": [],
+            "python3 - <<'EOF'\nif ready:\n    p = 'SCRATCH/y.tsx'\np = 'src/x.tsx'\nopen(p, 'w')\nEOF": [self.source()],
+            "python3 - <<'EOF'\np = 'src/x.tsx'\nopen(p, 'w')\nif later:\n    p = 'SCRATCH/y.tsx'\nEOF": [self.source()],
             "python3 - <<'EOF'\nfrom pathlib import Path\nprint(Path('src/x.tsx').write_text)\nEOF": [],
             "python3 - <<'EOF'\nfrom pathlib import Path\nPath('src/x.tsx').write_text \\\n    ('x')\nEOF": [self.source()],
             "python3 - <<'EOF'\np = 'src/x.tsx'\np = make()\nopen(p, 'w')\nEOF": [],
@@ -682,7 +685,7 @@ class GeneralShellLaneTests(HookFixture):
             "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('src/x.tsx')\nprint(p.write_text)\nEOF": [],
             "python3 - <<'EOF'\nfrom pathlib import Path\np = 'src/x.tsx'\nprint(Path(p).write_text)\nEOF": [],
             # A binding inside a body that may never run does not reach a shallower call.
-            "python3 - <<'EOF'\np = '/tmp/y.tsx'\ndef later():\n    p = 'src/x.tsx'\nopen(p, 'w')\nEOF": [],
+            "python3 - <<'EOF'\np = 'SCRATCH/y.tsx'\ndef later():\n    p = 'src/x.tsx'\nopen(p, 'w')\nEOF": [],
             "python3 - <<'EOF'\nif ready:\n    p = 'src/x.tsx'\nopen(p, 'w')\nEOF": [],
             "python3 - <<'EOF'\np = 'src/x.tsx'\nfor n in names:\n    open(p, 'w')\nEOF": [self.source()],
         }
@@ -691,13 +694,13 @@ class GeneralShellLaneTests(HookFixture):
                 self.assertEqual(self.targets(command), expected)
 
     def test_parser_tracks_the_directory_only_when_it_is_known(self):
-        tmp = os.path.realpath('/tmp')
+        tmp = str(self.scratch)
         cases = {
             "D=$(mktemp -d); cd $D; cat > a.ts <<'EOF'\nx\nEOF": [],
             'cd "$(mktemp -d)" && touch a.ts': [],
             'cd - && touch a.ts': [],
-            'cd $T && touch a.ts; cd /tmp && touch b.ts': [tmp + '/b.ts'],
-            'cd -- /tmp && touch x.ts': [tmp + '/x.ts'],
+            'cd $T && touch a.ts; cd SCRATCH && touch b.ts': [tmp + '/b.ts'],
+            'cd -- SCRATCH && touch x.ts': [tmp + '/x.ts'],
             'cd -- src && touch y.ts': [str(self.project / 'src' / 'y.ts')],
             'cd && touch z.ts': [os.path.realpath(os.path.expanduser('~/z.ts'))],
             'command -v rm src/x.tsx': [],
@@ -705,14 +708,14 @@ class GeneralShellLaneTests(HookFixture):
             'command touch src/x.tsx': [self.source()],
             # A variable an earlier command set to a literal word is followed.
             'D=src; cd "$D" && touch y.ts': [str(self.project / 'src' / 'y.ts')],
-            'D=/tmp; cd ${D} && touch y.ts': [tmp + '/y.ts'],
+            'D=SCRATCH; cd ${D} && touch y.ts': [tmp + '/y.ts'],
             'D=$(mktemp -d); cd "$D" && touch y.ts': [],
             'D=src cd "$D" && touch y.ts': [],
             # A pipeline member or a ( ) group sets variables in a subshell.
-            'D=/tmp; D=src | cat; cd "$D" && touch y.ts': [tmp + '/y.ts'],
-            'D=/tmp; (D=src); cd "$D" && touch y.ts': [tmp + '/y.ts'],
+            'D=SCRATCH; D=src | cat; cd "$D" && touch y.ts': [tmp + '/y.ts'],
+            'D=SCRATCH; (D=src); cd "$D" && touch y.ts': [tmp + '/y.ts'],
             'cd -P src && touch y.ts': [str(self.project / 'src' / 'y.ts')],
-            'cd -L -- /tmp && touch y.ts': [tmp + '/y.ts'],
+            'cd -L -- SCRATCH && touch y.ts': [tmp + '/y.ts'],
             # An option bash may reject (-@ on Linux) leaves the directory unknown.
             'cd -@ src && touch y.ts': [],
             # Tracked variables are bounded; past the bound a variable is unknown.
@@ -752,17 +755,17 @@ class GeneralShellLaneTests(HookFixture):
             'git diff -- src',
             'ls src 2>/dev/null',
             'npx tsc --noEmit -p . 2>&1 | tail -5',
-            'printf x > /tmp/ccl-scratch/a.ts',
+            'printf x > SCRATCH/ccl-scratch/a.ts',
             'printf x > ' + str(self.scratch / 'a.ts'),
             "D=$(mktemp -d); cd $D; cat > a.ts <<'EOF'\nx\nEOF",
             'T=$(mktemp -d) && cp -r src package.json "$T"/ && cd "$T" && sed -i s/a/b/ src/x.tsx',
             'printf x > out.log',
             'echo {} > package.json',
             'printf x > README.md',
-            "python3 -c \"s = open('src/x.tsx').read(); open('/tmp/y.ts', 'w').write(s)\"",
-            "python3 - <<'EOF'\np = 'src/x.tsx'\np = '/tmp/y.tsx'\nopen(p, 'w')\nEOF",
+            "python3 -c \"s = open('src/x.tsx').read(); open('SCRATCH/y.ts', 'w').write(s)\"",
+            "python3 - <<'EOF'\np = 'src/x.tsx'\np = 'SCRATCH/y.tsx'\nopen(p, 'w')\nEOF",
             'command -v rm src/x.tsx',
-            'cd -- /tmp && touch x.ts',
+            'cd -- SCRATCH && touch x.ts',
             'echo "printf x > src/x.tsx"',
         ]
         for index, command in enumerate(commands):
