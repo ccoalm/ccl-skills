@@ -433,12 +433,12 @@ def handle(payload, base):
         reason += routing_rule() + (' Resolve this checkpoint yourself; do not ask the user to approve skill loading. '
                           'Respect explicit user scope and skill choices. This is one bounded replan opportunity, '
                           'not new authority or proof that the owner is correct.')
-        hazards = hazard_helper() if lane == 'implementation' else None
-        # Hazard cards read edit text; a shell command gets only the owner hint.
-        cards_on = hazards is not None and not shell
+        # Hazard cards read edit text, so a shell command gets only the owner
+        # hint, and loads the helper only when its denial is actually emitted.
+        hazards = hazard_helper() if lane == 'implementation' and not shell else None
         targets = (shared or project) if shell else parsed['paths']
         if not state.claim_attempt(lane, epoch):
-            cards = hazard_cards(hazards, state, epoch, targets, payload.get('tool_input')) if cards_on else ''
+            cards = hazard_cards(hazards, state, epoch, targets, payload.get('tool_input')) if hazards else ''
             if not cards:
                 return base
             result = dict(base)
@@ -449,14 +449,16 @@ def handle(payload, base):
             output.update(hookEventName='PreToolUse', additionalContext=cards)
             result['hookSpecificOutput'] = output
             return result
-        if hazards:
+        owners = hazard_helper() if shell else hazards
+        if owners:
             try:
-                missing = [owner for owner in hazards.candidate_owners(targets) if owner not in loaded]
+                missing = [owner for owner in owners.candidate_owners(targets) if owner not in loaded]
             except Exception:
                 missing = []
             if missing:
                 reason += ' Candidate stack owner(s) from the target file extension: ' + ', '.join(missing) + '.'
-            cards = hazard_cards(hazards, state, epoch, targets, payload.get('tool_input')) if cards_on else ''
+        if hazards:
+            cards = hazard_cards(hazards, state, epoch, targets, payload.get('tool_input'))
             if cards:
                 reason += '\n\n' + cards
         result = dict(base)
