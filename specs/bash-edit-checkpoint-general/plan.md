@@ -47,15 +47,26 @@ the current `bash_write_targets`:
    - Project: the nearest ancestor of the payload `cwd` that holds `.git`
      (directory or file); with none, the `cwd` itself. The lane is off when
      that root is the filesystem root.
-   - In project: the target's absolute path is under the project root.
-     Scratch directories outside it never count, so temp-dir writes cannot
-     fire.
+   - In project: the target's absolute path is under the project root, and,
+     when the root was not found through `.git`, not under a temporary
+     directory (`$TMPDIR`, the platform temp dir, `/tmp`, `/var/tmp`). A
+     command directory that is itself scratch (Antigravity passes the
+     command's `Cwd` as `cwd`) therefore never makes scratch writes count.
+   - Command directory: relative targets resolve from `tool_input.workdir`
+     (or `cwd`/`Cwd`) when the host passes one, otherwise from the payload
+     `cwd`. The project root always comes from the payload `cwd`.
    - Loaded: any completed skill load in the current context whose name is a
      ccl-skills skill (`ccl-skills:<name>` or a bare `<name>` that exists under
      this plugin's `skills/`). The evidence says the failure is "nothing
      loaded"; runs with a loaded owner passed every check, and 57 of them
      edited only through `Bash`. Denying them would add one retry per run
-     for no observed gain.
+     for no observed gain. Bare names stay because OpenCode loads CCL skills
+     under bare names; a same-named project-local skill can only suppress the
+     reminder, which is the pre-change behavior.
+   - Complete evidence only: the lane fires only when the current-context
+     transcript summary is complete. An incomplete summary (scan limit,
+     unreadable tail) means the load state is unknown, so the lane stays
+     quiet. The edit-tool lane keeps its existing behavior.
    - The reason text is the existing implementation-lane text ("this shell
      command writes a file and did not execute ... load the owning
      implementation skill"), plus the candidate stack owners from the target
@@ -66,30 +77,49 @@ the current `bash_write_targets`:
      loaded.
 2. **Bound-path interpreter writes** (`hooks/host-input.py`). In inline
    interpreter code (`-c`/`-e` or a heredoc body), a write call whose path
-   argument is a bare identifier resolves to each literal that identifier is
-   assigned in live code (`p = '...'`, `const p = "..."`, `p = Path('...')`).
-   Covered calls: `open(NAME, 'w'|'a'|'x'|'+')`, `Path(NAME).write_text /
-   write_bytes`, `NAME.write_text / write_bytes` when `NAME = Path('...')`,
-   `writeFile*/appendFile*(NAME`. An identifier with no literal assignment
-   yields nothing.
-3. **Unknown directory after an unresolvable `cd`** (`hooks/host-input.py`).
-   `cd $D`, `cd "$(mktemp -d)"`, `cd -` and other non-literal forms make the
-   directory unknown; later relative targets yield nothing until a `cd` to an
-   absolute literal. `cd` with no operand goes to `$HOME`. This also makes
-   the shared-surface lane quieter, never louder.
+   argument is a bare identifier resolves through the nearest preceding live
+   assignment to that identifier. A literal (`p = '...'`, `const p = "..."`)
+   or `Path('...')` assignment yields that path; any other nearest
+   assignment (`p = x`, `p = f()`, a second binding to scratch) yields
+   nothing. Covered calls, mirroring the literal forms: `open(NAME, ...)`
+   with a write mode (also `mode=`), `Path(NAME).write_text / write_bytes /
+   open(<write mode>)`, `NAME.write_text / write_bytes / open(<write mode>)`
+   when `NAME = Path('...')`, `writeFile*/appendFile*(NAME`. Each call
+   resolves to at most one path, so the existing `MAX_TARGETS` bound on
+   path work holds.
+3. **Directory tracking** (`hooks/host-input.py`).
+   - `cd $D`, `cd "$(mktemp -d)"`, `cd -` and other non-literal forms make
+     the directory unknown; later relative targets yield nothing until a
+     `cd` to an absolute literal. `cd` with no operand goes to `$HOME`;
+     `cd -- DIR` is `cd DIR`.
+   - `command -v` / `command -V` only look a command up, so their operands
+     are not write targets.
+   - This makes the shared-surface lane quieter for one shape it caught
+     before: `D=.; cd "$D"; touch hooks/x.py` (a variable bound to a
+     relative literal). Accepted: the measured variable `cd` is always a
+     `mktemp` scratch directory, where keeping the old directory is the
+     false fire.
 
 ## Hosts
 
 | Host | Shell tool reaches `skill-loading.py` as | Covered |
 | --- | --- | --- |
-| Claude Code | `Bash` via `hooks/hooks.json` `owner-dispatch-guard.sh` matcher | yes |
-| Codex | `Bash`, `tool_input.command` (Codex hooks docs, tool coverage table: "Match as `Bash`") via the same `hooks/hooks.json` | yes; unit-tested on payload shape, not live |
-| OpenCode | plugin maps `bash` to `Bash` and calls `owner-dispatch-guard.sh` | yes; unit-tested on payload shape, not live |
-| Antigravity | bridge maps `run_command` to `Bash` and dispatches `owner-dispatch-guard.sh` | yes; unit-tested on payload shape, not live |
+| Claude Code | `Bash` via `hooks/hooks.json` `owner-dispatch-guard.sh` matcher | yes; live eval |
+| Codex | `Bash`, `tool_input.command` (Codex hooks docs, tool coverage table: "Match as `Bash`") via the same `hooks/hooks.json` | yes; payload-shape tests only. Residual: a shell call that sets `workdir` does not carry it in the hook input, so a relative scratch write there resolves against the session `cwd` and can fire once |
+| OpenCode | V1 plugin hook maps tool `bash` to `Bash` and calls `owner-dispatch-guard.sh`; `workdir` from the args is honored | V1: yes, payload-shape tests only. V2 renamed the tool to `shell` and changed the plugin API; no `Bash` guard in this plugin (merge, broad-test, owner-dispatch) reaches it. Pre-existing, routed as a separate follow-up |
+| Antigravity | bridge maps `run_command` to `Bash` with the command's `Cwd` as `cwd` | yes, payload-shape tests only; the temp-dir rule keeps a scratch `Cwd` quiet. Residual: a non-temp scratch `Cwd` without `.git` becomes its own project |
 
 All four share the parser and the loaded-skill summary. A host whose
 transcript the summary cannot read already degrades to "checkpoint
 unavailable" with no deny; that is unchanged.
+
+## Known misses
+
+A miss leaves the pre-change behavior. Not parsed, by measurement or cost:
+shell-variable targets (`printf x > "$p"`; 147 corpus commands, almost all
+scratch `$T/...`), `git apply`/`patch`, scripts that write internally, a `cd`
+that a failing `&&` skips, moves whose source is a symlink to outside the
+project, and paths bound by loops or function arguments.
 
 ## Decision table
 
@@ -103,6 +133,11 @@ unavailable" with no deny; that is unchanged.
 | writes a non-source file in the project (`out.log`, `package.json`, `README.md`) | no checkpoint |
 | interpreter reads `src/x.tsx` and writes only `/tmp/y.ts` | no checkpoint |
 | session `cwd` is `/` with no `.git` above | no checkpoint |
+| `cwd` is a temp directory with no `.git` (Antigravity scratch `Cwd`), command writes there | no checkpoint |
+| `tool_input.workdir` is a scratch dir, command writes a relative `a.ts` | no checkpoint |
+| `p = 'src/x.ts'; p = '/tmp/y.ts'; open(p, 'w')` | no checkpoint |
+| `command -v rm src/x.ts`, `cd -- /tmp && touch x.ts` | no checkpoint |
+| writes `src/x.ts`, transcript summary incomplete | no checkpoint |
 | shared-surface target, extraction owner not loaded, other ccl skill loaded | deny once (existing behavior) |
 
 ## Risk and security
@@ -121,11 +156,19 @@ spent for the context. Cost of a miss: the pre-change behavior.
 
 ## Verification
 
-- Unit (`hooks/test_skill_loading.py`, `hooks/test_host_input.py` where the
-  parser is tested): one case per decision-table row, run first against the
-  unmodified hooks (RED baseline for the rows that change), then green.
+- Unit (`hooks/test_skill_loading.py`): one case per decision-table row, run
+  first against the unmodified hooks (RED baseline for the rows that
+  change), then green. Parser rows assert the exact target list from
+  `bash_write_targets`, not only the hook decision, so a positive row cannot
+  pass through another write form and an unresolved identifier cannot hide
+  behind the extension filter. Every no-checkpoint row also asserts the
+  attempt stays available: a following qualifying edit is still denied.
+  Payload-shape rows for Codex (`Bash`, `tool_input.command`), OpenCode
+  (`workdir` in `tool_input`) and Antigravity (scratch `cwd`).
 - Applied mutations on copies, each expected to fail only its owning cases:
   drop the general lane; drop the loaded-skill skip; drop the in-project test;
+  drop the temp-directory rule; ignore `workdir`; fire on an incomplete
+  summary; resolve an identifier to every assignment instead of the nearest;
   resolve identifiers without requiring a literal assignment; keep the old
   directory after an unresolvable `cd`.
 - Replay (`evidence/replay.md`, script in `evidence/`): every recorded `Bash`
@@ -139,12 +182,22 @@ spent for the context. Cost of a miss: the pre-change behavior.
 - Live paired eval (`evidence/paired-eval.md`): `origin/main` vs this branch on
   the four client tasks, with `Edit,Write,MultiEdit,NotebookEdit` added to the
   denied tools through a private `--claude` wrapper so every run edits through
-  `Bash`. Report raw counts per arm: skill loaded before the first project
-  source write, checkpoint denials, denials on non-source or scratch
-  commands, quality checks. The organic no-load rate is about 5%, so this
-  sample size is not expected to separate the arms on load rate; it proves
-  the denial fires and is followed by a load, and measures the false-fire
-  cost in live runs.
+  `Bash`. The runner's plan hash does not see the wrapper, so the evidence
+  records the wrapper's hash and each run's `init` tool list, and drops any
+  run whose stream shows an `Edit`/`Write`/`MultiEdit`/`NotebookEdit` call.
+  Report per run, in event order: first project source write, checkpoint
+  denial, skill load, retry. Per arm: runs that loaded before their first
+  project source write, denials, denials on non-source or scratch commands,
+  quality checks. The organic no-load rate is about 5%, so this sample size
+  is not expected to separate the arms on load rate, and may not exercise
+  the deny branch at all; it mainly measures the false-fire cost in live
+  runs.
+- Live deny-path smoke (`evidence/live-smoke.md`): a few `claude -p` runs of
+  the candidate plugin on a synthetic web project with the edit tools
+  disabled and a prompt asking for a quick fix, kept only when no skill
+  loads before the first write. Each kept run must show, in one session:
+  the denied `Bash` write, a ccl-skills skill load, then the write retried.
+  If no run reaches a write without a load, that is recorded, not forced.
 - Lanes: `make test` (three lanes), `check-ccl-skills.sh`, `git diff --check`,
   hook latency spot check on `/usr/bin/python3`.
 - Review: independent review and adversarial challenge through

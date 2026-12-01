@@ -258,17 +258,29 @@ SHELL_WRAPPERS = frozenset(('sudo', 'env', 'command', 'nohup', 'time', 'exec', '
 SHELL_SEPARATORS = frozenset(';&|()')
 SHELL_REDIRECTS = frozenset('<>&|')
 INTERPRETER = re.compile(r'(?:python[0-9.]*|node|ruby)\Z')
-_LITERAL = r"""\s*(['"])([^'"\n]+)\1"""
-# Only the literal a write call writes to is a target: a path that is merely
+# A path argument is a string literal (groups 1-2) or a bare identifier
+# (group 3) that the code bound to a literal earlier.
+_LITERAL = r"""\s*(?:(['"])([^'"\n]+)\1|([A-Za-z_]\w*)\b(?![\w.(\[]))"""
+_WRITE_MODE = r"""\(\s*(?:mode\s*=\s*)?['"][rbt]*[wxa+]"""
+# Only the path a write call writes to is a target: a path that is merely
 # read in the same code (or the same statement) never is.
 WRITE_CALLS = tuple(re.compile(pattern) for pattern in (
     r"""\bopen\(""" + _LITERAL + r"""\s*,\s*(?:mode\s*=\s*)?['"][rbt]*[wxa+]""",
-    r"""\bPath\(""" + _LITERAL + r"""\s*\)\s*\.(?:write_text|write_bytes|touch|unlink|open\(\s*(?:mode\s*=\s*)?['"][rbt]*[wxa+])""",
+    r"""\bPath\(""" + _LITERAL + r"""\s*\)\s*\.(?:write_text|write_bytes|touch|unlink|open""" + _WRITE_MODE + ')',
     r"""\b(?:writeFile|appendFile|unlink|rm)(?:Sync)?\(""" + _LITERAL,
     r"""\bFile\.write\(""" + _LITERAL,
     r"""\bos\.(?:remove|unlink)\(""" + _LITERAL,
     r"""\b(?:shutil\.(?:copy\w*|move)|os\.(?:replace|rename))\([^,()]+,""" + _LITERAL,
 ))
+# `p.write_text(...)` writes the path only when `p` is bound to `Path(literal)`.
+PATH_METHOD_CALL = re.compile(
+    r"""(?<![\w.])([A-Za-z_]\w*)\s*\.(?:write_text|write_bytes|touch|unlink|open""" + _WRITE_MODE + ')')
+# Every binding of a name, literal or not; the nearest one before a call decides.
+_BINDING = re.compile(
+    r"""(?:^|(?<=[\n;]))[ \t]*(?:(?:const|let|var)[ \t]+)?([A-Za-z_]\w*)[ \t]*"""
+    r"""(?:(?://|\*\*|>>|<<|[-+*/%&|^@])=|=(?!=))[ \t]*([^\n;]*)"""
+    r"""|\bfor[ \t]+([A-Za-z_]\w*)[ \t]+in\b|\bas[ \t]+([A-Za-z_]\w*)\b""")
+_BOUND_LITERAL = re.compile(r"""(Path\(\s*)?(['"])([^'"\n]+)\2(?(1)\s*\))\s*(?:#.*|//.*)?""")
 HEREDOC = re.compile(r"""<<(-?)[ \t]*(['"]?)([A-Za-z_][\w.-]*)\2""")
 # Shell metacharacters inside quotes are word characters. They are swapped for
 # private-use stand-ins before tokenizing, so a quoted '>' never reads as a
@@ -373,9 +385,14 @@ def _shell_text(text):
 
 
 def _target(word, cwd):
+    """Absolute path of a literal word; None when it is not literal, or relative
+    to a directory the parser could not follow (cwd None)."""
     if not word or '$' in word or '`' in word or '\x00' in word or word == '/dev/null':
         return None
-    return absolute(os.path.expanduser(word), cwd)
+    word = os.path.expanduser(word)
+    if cwd is None and not os.path.isabs(word):
+        return None
+    return absolute(word, cwd or '/')
 
 
 def _operands(args, takes_value=()):
@@ -390,12 +407,60 @@ def _operands(args, takes_value=()):
     return found[:MAX_TARGETS]
 
 
+def _bindings(code, live):
+    """name -> [(position, literal path or None, bound through Path())] in code order."""
+    found = {}
+    for match in _BINDING.finditer(code):
+        if match[1]:
+            name, start = match[1], match.start(1)
+            # Only a plain `=` keeps a literal; `+=` and the like rebind to an unknown value.
+            plain = code[match.end(1):match.start(2)].strip() == '='
+            literal = _BOUND_LITERAL.fullmatch(match[2].strip()) if plain else None
+        else:
+            name, start, literal = match[3] or match[4], match.start(), None
+        if live[start]:
+            found.setdefault(name, []).append((start, literal[3] if literal else None,
+                                               bool(literal and literal[1])))
+    return found
+
+
+def _resolve(name, position, bindings, need_path=False):
+    """The literal path the nearest binding before `position` gives `name`, or None."""
+    nearest = None
+    for start, literal, through_path in bindings.get(name, ()):
+        if start >= position:
+            break
+        nearest = (literal, through_path)
+    if nearest is None or nearest[0] is None or need_path and not nearest[1]:
+        return None
+    return nearest[0]
+
+
 def _code_targets(code, cwd, comment):
     """Write-call targets in inline code. A call counts only where it is live
-    code: one inside a comment or a string literal is text."""
+    code: one inside a comment or a string literal is text. A bare identifier
+    resolves through its nearest preceding binding, and only to a literal."""
     live = _live_syntax(code, comment)[0]
-    words = (match[2] for pattern in WRITE_CALLS for match in pattern.finditer(code) if live[match.start()])
-    return [_target(word, cwd) for word in itertools.islice(words, MAX_TARGETS)]
+    bindings = None
+
+    def words():
+        nonlocal bindings
+        for pattern in WRITE_CALLS:
+            for match in pattern.finditer(code):
+                if not live[match.start()]:
+                    continue
+                if match[2]:
+                    yield match[2]
+                    continue
+                if bindings is None:
+                    bindings = _bindings(code, live)
+                yield _resolve(match[3], match.start(), bindings)
+        for match in PATH_METHOD_CALL.finditer(code):
+            if live[match.start()]:
+                if bindings is None:
+                    bindings = _bindings(code, live)
+                yield _resolve(match[1], match.start(), bindings, need_path=True)
+    return [_target(word, cwd) for word in itertools.islice(words(), MAX_TARGETS) if word]
 
 
 MAX_TARGETS = 256  # bounds the path work one command can cause
@@ -432,14 +497,21 @@ def _segment(words, cwd, bodies, depth):
                 # The wrapped command runs from a directory this parser does not
                 # track; its operands could resolve anywhere, so none counts.
                 return targets, cwd
+            if wrapper == 'command' and re.fullmatch(r'-[pvV]*[vV][pvV]*', option):
+                return targets, cwd  # `command -v/-V` looks the name up; nothing runs
             if option in ('-u', '-g', '-C', '-h', '-p', '-U', '-D'):
                 args = args[1:]  # wrapper option value, e.g. sudo -u root
     if not args:
         return targets, cwd
     name, rest = os.path.basename(args[0]), args[1:]
     if name == 'cd':
-        moved = _target(rest[0], cwd) if len(rest) == 1 else None
-        return targets, moved or cwd
+        rest = rest[1:] if rest[:1] == ['--'] else rest
+        if not rest:
+            return targets, os.path.realpath(os.path.expanduser('~'))
+        # A directory this parser cannot follow (a variable, `-`, a command
+        # substitution) is unknown, not unchanged: later relative words then
+        # name no target rather than one in the old directory.
+        return targets, (_target(rest[0], cwd) if len(rest) == 1 and rest[0] != '-' else None)
     if name == 'git' and rest[:1] in (['mv'], ['rm']):
         if not any(DRY_RUN.match(arg) for arg in rest[1:] if not arg.startswith('--') or arg == '--dry-run'):
             operands = _operands(rest[1:])

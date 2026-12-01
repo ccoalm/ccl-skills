@@ -14,14 +14,19 @@ Rules:
   and adversarial challenge before landing.
 
 - `skill-loading.py` enforces bounded once-per-context-epoch replan checkpoints.
-  On non-shell source edits it also loads the optional `hazard_cards.py` helper
+  A `Bash` command reaches the first-edit checkpoint when its parsed write
+  targets include a ccl-skills shared-surface file (extraction owner not
+  loaded), or a source file inside the session's project (nearest `.git`
+  ancestor of `cwd`, else `cwd`; temp directories count only under a `.git`
+  root) while the complete current-context summary shows no ccl-skills skill
+  loaded. On source edits it also loads the optional `hazard_cards.py` helper
   (skipped before import when `CCL_DISABLE_HAZARD_CARDS` is `1`/`true`/`yes`/`on`;
   any helper failure leaves the checkpoint decision unchanged). The first-edit
   `deny` names unloaded candidate stack owners from `FILE_TYPE_OWNERS` (kept
-  equal to `review_gate.py`'s map), and both that `deny` and later `allow`
-  results carry fixed-text hazard cards (`<= 1,200B`) for the classes the
-  payload's edit text or target path matches. The helper never reads the target
-  file. Each card is claimed when emitted, at most once per actor, context epoch
+  equal to `review_gate.py`'s map), and for edit tools both that `deny` and
+  later `allow` results carry fixed-text hazard cards (`<= 1,200B`) for the
+  classes the payload's edit text or target path matches; shell commands get
+  no cards. The helper never reads the target file. Each card is claimed when emitted, at most once per actor, context epoch
   and class; a card the host then drops is not shown again in that epoch.
   OpenCode appends the card lines of an edit's owner-dispatch result to that
   edit's tool output.
