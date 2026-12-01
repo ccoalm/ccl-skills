@@ -88,8 +88,12 @@ def project_root(cwd):
 
 
 def temporary_directories():
-    names = {tempfile.gettempdir(), '/tmp', '/var/tmp', os.environ.get('TMPDIR') or '/tmp'}
-    return {os.path.realpath(name) for name in names if name}
+    """Scratch roots from the environment and platform defaults.
+
+    Not `tempfile.gettempdir()`: its first call probes candidates by writing files.
+    """
+    names = ['/tmp', '/var/tmp'] + [os.environ.get(key) for key in ('TMPDIR', 'TEMP', 'TMP')]
+    return {os.path.realpath(name) for name in names if name and os.path.isabs(name)}
 
 
 def project_source_paths(paths, cwd):

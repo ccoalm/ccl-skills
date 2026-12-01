@@ -1,53 +1,52 @@
 # Replay of the saved paired-eval runs
 
-Deterministic check of the general shell lane against real agent commands.
-`replay_corpus.py` feeds every `Bash` command of the 100 saved runs from the
-previous round's paired eval (four client tasks, both arms, five batches) in
-order through this branch's `bash_write_targets` and `project_source_paths`,
-the same calls `hooks/skill-loading.py` makes. Each run's session directory is
-its `init` cwd (the task's project directory inside the run's world; no
-`.git`). Nothing is executed. The runs are private local data; only counts and
-run labels appear here.
+Deterministic check of the checkpoint decision against real agent commands.
+`replay_corpus.py` rebuilds each of the 100 saved runs from the previous
+round's paired eval (four client tasks, both arms, five batches) event by
+event. At every `Bash` call it runs the hook's `skill-loading.py` on a
+PreToolUse payload whose transcript holds the events recorded up to that
+call, with a fresh checkpoint state directory per run. The decision therefore
+uses the hook's own completed-skill evidence, project detection and
+once-per-context attempt. Each run's session directory is its `init` cwd (the
+task's project directory; no `.git`). Saved commands are parsed, never
+executed. The runs are private local data, so this readout carries only counts
+and run labels.
 
 Command: `python3 -I evidence/replay_corpus.py <repo> <batch1..5>`
 
-## Results
+## Decision replay
 
-| Measure | Value |
-| --- | --- |
-| runs | 100 |
-| `Bash` commands | 1,047 |
-| runs that loaded no skill | 3 |
-| of those, flagged at their first project source write | 3 (command index 2 in each) |
-| runs where the lane would fire before the run's first skill load | 3 (exactly the no-load runs) |
-| runs with a skill loaded before any flagged command | 69 of the 72 runs with a flagged command: zero new denials |
-| commands flagged if nothing were loaded | 120, in 72 runs |
+| Measure | Candidate hooks | Base hooks (`origin/main` export, control) |
+| --- | --- | --- |
+| runs / `Bash` calls | 100 / 1,047 | 100 / 1,047 |
+| runs that edited only through `Bash` | 60 | 60 |
+| runs with a denial | 3 | 0 |
+| denials | 3 | 0 |
+| runs that called no skill | 3 | 3 |
+| of those, denied | 3, each at its first project source write (call index 2) | 0 |
+| denials in a run after a Skill call | 0 | 0 |
+| denials on a call with no project source write | 0 | 0 |
 
-The three no-load runs: `wp2a-batch3/.../impl-status-test-literals-web/candidate/3`,
+The denied runs: `wp2a-batch3/.../impl-status-test-literals-web/candidate/3`,
 `wp2a-batch5/.../impl-status-label-web/base/2`,
 `wp2a-batch5/.../impl-status-test-literals-web/candidate/1`. Their first
-project write is a Python heredoc that binds the path first
-(`p='src/pages/OrderList.tsx'` ... `open(p,'w')`). The pre-change parser
-returned no target for it; this branch returns the project file.
+project write is an inline Python script that binds the path to a name before
+writing through it; the pre-change parser returned no target for that form.
 
-## Hand classification of the 120 flagged commands
+The 97 runs that called a skill all did so before any project source write,
+so the lane stayed quiet in every one of them. The replay cannot show what a
+denied run would have done next; the live smoke and the paired eval cover
+that.
 
-Every flagged command writes a source-extension file inside the project
-(`.tsx` 164 targets, `.ts` 124, `.html` 8, `.mjs` 3): `src/` edits and new
-modules, test files, `vite.config.ts`/`vitest.config.ts`, and 8 commands that
-create an in-project `.smoke/` page (`index.html`, `main.tsx`) for a browser
-check. Two of those start with `cd /tmp/pwrun` and write a scratch script
-there first; their flagged targets are only the `.smoke/` files written after
-`cd` back into the project, and the scratch script is not flagged.
+## Parser-level view
 
-Zero flagged commands are read-only, and zero are flagged for a scratch
-target. 154 source-extension targets the parser finds are under `/tmp` or a
-`mktemp` directory (type-check copies, test shims); none is flagged.
+Treating every run as if nothing were loaded, the parser and project filter
+flag 120 of the 1,047 calls, in 72 runs. Each flagged call writes a
+source-extension file inside the project (`.tsx` 164 targets, `.ts` 124,
+`.html` 8, `.mjs` 3): source and test files, bundler or test-runner config,
+and 8 calls that build an in-project page for a browser check. 198
+source-extension targets under `/tmp` or a `mktemp` directory (type-check
+copies, test shims) are not flagged, and no read-only call is.
 
-## Remaining misses seen in the corpus
-
-- `mkdir -p <abs>/src/domain && cd $_ && cat > orderStatus.ts` (bash `$_`):
-  the directory is unknown, so the write is not flagged. One run; its next
-  write is flagged.
-- All other commands a broad write heuristic marks as writes, but the lane
-  does not flag, write under `/tmp` or a `mktemp` directory.
+One project write in the corpus is not seen: a `cd` to bash's `$_` before a
+heredoc write. Its run's next write is flagged.

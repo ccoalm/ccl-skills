@@ -28,15 +28,16 @@ did. All three edited only through `Bash`, so no checkpoint fired.
 Two parser facts from replaying every recorded `Bash` command (1,047) through
 the current `bash_write_targets`:
 
-- The dominant missed write is a Python heredoc that binds the path first:
-  `p='src/pages/OrderList.tsx'` then `open(p,'w').write(s)`. 13 commands use
-  it, including the first write of two of the three no-load runs. Today only
-  a literal path inside the call counts.
+- The dominant missed write is a Python heredoc that binds the path first
+  (shape: `p='src/a.tsx'` then `open(p,'w').write(s)`). 13 commands use it,
+  including the first write of all three no-load runs; today only a literal
+  path inside the call counts, so the parser saw one of those three writes,
+  and only through a second, literal path in the same script.
 - 157 of the source-extension targets found are scratch writes outside the
-  project (`/tmp/tmp.X/tsconfig.json`, a copied component under `/tmp/tc`),
-  made for type-checking. They must not fire. A `cd $D` whose directory comes
-  from a variable currently keeps the old directory, so a later relative
-  scratch write would resolve into the project.
+  project (copies under a `mktemp` or `/tmp` directory), made for
+  type-checking. They must not fire. A `cd $D` whose directory comes from a
+  variable currently keeps the old directory, so a later relative scratch
+  write would resolve into the project.
 
 ## Change
 
@@ -86,19 +87,22 @@ the current `bash_write_targets`:
    open(<write mode>)`, `NAME.write_text / write_bytes / open(<write mode>)`
    when `NAME = Path('...')`, `writeFile*/appendFile*(NAME`. Each call
    resolves to at most one path, so the existing `MAX_TARGETS` bound on
-   path work holds.
+   path work holds. The name must be the whole argument (`p + '.bak'` is
+   another file), a method must be called (`print(p.write_text)` writes
+   nothing), and a binding indented deeper than the call (a function or
+   branch body that may never run first) does not reach it.
 3. **Directory tracking** (`hooks/host-input.py`).
-   - `cd $D`, `cd "$(mktemp -d)"`, `cd -` and other non-literal forms make
-     the directory unknown; later relative targets yield nothing until a
-     `cd` to an absolute literal. `cd` with no operand goes to `$HOME`;
-     `cd -- DIR` is `cd DIR`.
+   - `cd "$(mktemp -d)"`, `cd -`, `cd $_` and other forms the parser cannot
+     follow make the directory unknown; later relative targets yield nothing
+     until a `cd` to an absolute literal. `cd` with no operand goes to
+     `$HOME`; `cd -- DIR` is `cd DIR`.
+   - `cd $D` / `cd "${D}"` follows `D` when an earlier assignment-only
+     command in the same command line set it to a literal word (`D=src;`);
+     `D=$(mktemp -d)` leaves it unknown, and a prefix assignment
+     (`D=x cd "$D"`) does not count. This keeps `D=.; cd "$D"; touch
+     hooks/x.py` on the shared-surface checkpoint.
    - `command -v` / `command -V` only look a command up, so their operands
      are not write targets.
-   - This makes the shared-surface lane quieter for one shape it caught
-     before: `D=.; cd "$D"; touch hooks/x.py` (a variable bound to a
-     relative literal). Accepted: the measured variable `cd` is always a
-     `mktemp` scratch directory, where keeping the old directory is the
-     false fire.
 
 ## Hosts
 
@@ -116,10 +120,17 @@ unavailable" with no deny; that is unchanged.
 ## Known misses
 
 A miss leaves the pre-change behavior. Not parsed, by measurement or cost:
-shell-variable targets (`printf x > "$p"`; 147 corpus commands, almost all
-scratch `$T/...`), `git apply`/`patch`, scripts that write internally, a `cd`
-that a failing `&&` skips, moves whose source is a symlink to outside the
-project, and paths bound by loops or function arguments.
+shell-variable write targets (`printf x > "$p"`; 147 corpus commands, almost
+all scratch `$T/...`), `git apply`/`patch`, scripts that write internally, a
+`cd` that a failing `&&` skips, `cd $_`, moves whose source is a symlink to
+outside the project, and paths bound by loops, function arguments or a
+sibling body at the same indentation.
+
+Residual false fires, one replan per context at most: on Codex a shell call
+that sets `workdir` (absent from the hook input) and writes a relative path;
+on Antigravity a non-temporary command directory without `.git`. Keeping the
+session and command directories apart needs a host-protocol change in the
+bridge and is routed with the OpenCode V2 tool-name gap as a follow-up.
 
 ## Decision table
 

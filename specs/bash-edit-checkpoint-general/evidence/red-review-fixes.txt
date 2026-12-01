@@ -1,0 +1,11 @@
+# Review-fix cases against the parser before the review fixes (disposable copy of the d04ef88 hooks; host-input.py is unchanged through c12e6b7)
+
+FAIL: test_parser_resolves_paths_bound_in_interpreter_code (hooks.test_skill_loading.GeneralShellLaneTests.test_parser_resolves_paths_bound_in_interpreter_code) (command='node -e "const p = \'src/x.tsx\'; require(\'fs\').writeFileSync(p + \'.bak\', \'x\')"')
+FAIL: test_parser_resolves_paths_bound_in_interpreter_code (hooks.test_skill_loading.GeneralShellLaneTests.test_parser_resolves_paths_bound_in_interpreter_code) (command="python3 - <<'EOF'\nfrom pathlib import Path\np = Path('src/x.tsx')\nprint(p.write_text)\nEOF")
+FAIL: test_parser_resolves_paths_bound_in_interpreter_code (hooks.test_skill_loading.GeneralShellLaneTests.test_parser_resolves_paths_bound_in_interpreter_code) (command="python3 - <<'EOF'\np = '/tmp/y.tsx'\ndef later():\n    p = 'src/x.tsx'\nopen(p, 'w')\nEOF")
+FAIL: test_parser_resolves_paths_bound_in_interpreter_code (hooks.test_skill_loading.GeneralShellLaneTests.test_parser_resolves_paths_bound_in_interpreter_code) (command="python3 - <<'EOF'\nif ready:\n    p = 'src/x.tsx'\nopen(p, 'w')\nEOF")
+FAIL: test_parser_tracks_the_directory_only_when_it_is_known (hooks.test_skill_loading.GeneralShellLaneTests.test_parser_tracks_the_directory_only_when_it_is_known) (command='D=src; cd "$D" && touch y.ts')
+FAIL: test_parser_tracks_the_directory_only_when_it_is_known (hooks.test_skill_loading.GeneralShellLaneTests.test_parser_tracks_the_directory_only_when_it_is_known) (command='D=/tmp; cd ${D} && touch y.ts')
+FAIL: test_bash_write_to_the_shared_surface_reaches_the_checkpoint (hooks.test_skill_loading.SkillLoadingTests.test_bash_write_to_the_shared_surface_reaches_the_checkpoint) (command='D=.; cd "$D"; touch hooks/gate.py')
+Ran 4 tests in 9.782s
+FAILED (failures=7)

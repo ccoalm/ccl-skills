@@ -259,8 +259,9 @@ SHELL_SEPARATORS = frozenset(';&|()')
 SHELL_REDIRECTS = frozenset('<>&|')
 INTERPRETER = re.compile(r'(?:python[0-9.]*|node|ruby)\Z')
 # A path argument is a string literal (groups 1-2) or a bare identifier
-# (group 3) that the code bound to a literal earlier.
-_LITERAL = r"""\s*(?:(['"])([^'"\n]+)\1|([A-Za-z_]\w*)\b(?![\w.(\[]))"""
+# (group 3) that the code bound to a literal earlier. The identifier must be
+# the whole argument: `p + '.bak'` names another file.
+_LITERAL = r"""\s*(?:(['"])([^'"\n]+)\1|([A-Za-z_]\w*)\b(?=\s*[,)]))"""
 _WRITE_MODE = r"""\(\s*(?:mode\s*=\s*)?['"][rbt]*[wxa+]"""
 # Only the path a write call writes to is a target: a path that is merely
 # read in the same code (or the same statement) never is.
@@ -274,7 +275,7 @@ WRITE_CALLS = tuple(re.compile(pattern) for pattern in (
 ))
 # `p.write_text(...)` writes the path only when `p` is bound to `Path(literal)`.
 PATH_METHOD_CALL = re.compile(
-    r"""(?<![\w.])([A-Za-z_]\w*)\s*\.(?:write_text|write_bytes|touch|unlink|open""" + _WRITE_MODE + ')')
+    r"""(?<![\w.])([A-Za-z_]\w*)\s*\.(?:(?:write_text|write_bytes|touch|unlink)\s*\(|open""" + _WRITE_MODE + ')')
 # Every binding of a name, literal or not; the nearest one before a call decides.
 _BINDING = re.compile(
     r"""(?:^|(?<=[\n;]))[ \t]*(?:(?:const|let|var)[ \t]+)?([A-Za-z_]\w*)[ \t]*"""
@@ -407,8 +408,14 @@ def _operands(args, takes_value=()):
     return found[:MAX_TARGETS]
 
 
+def _indent(code, position):
+    """Leading-whitespace width of the line holding `position`."""
+    line = code[code.rfind('\n', 0, position) + 1:position]
+    return len(line) - len(line.lstrip(' \t'))
+
+
 def _bindings(code, live):
-    """name -> [(position, literal path or None, bound through Path())] in code order."""
+    """name -> [(position, indent, literal path or None, bound through Path())] in code order."""
     found = {}
     for match in _BINDING.finditer(code):
         if match[1]:
@@ -419,18 +426,23 @@ def _bindings(code, live):
         else:
             name, start, literal = match[3] or match[4], match.start(), None
         if live[start]:
-            found.setdefault(name, []).append((start, literal[3] if literal else None,
+            found.setdefault(name, []).append((start, _indent(code, start), literal[3] if literal else None,
                                                bool(literal and literal[1])))
     return found
 
 
-def _resolve(name, position, bindings, need_path=False):
-    """The literal path the nearest binding before `position` gives `name`, or None."""
-    nearest = None
-    for start, literal, through_path in bindings.get(name, ()):
+def _resolve(name, position, bindings, code, need_path=False):
+    """The literal path the nearest binding before `position` gives `name`, or None.
+
+    A binding indented deeper than the call sits in a body (a function, a
+    branch) that may never run before it, so it does not reach the call.
+    """
+    nearest, depth = None, _indent(code, position)
+    for start, indent, literal, through_path in bindings.get(name, ()):
         if start >= position:
             break
-        nearest = (literal, through_path)
+        if indent <= depth:
+            nearest = (literal, through_path)
     if nearest is None or nearest[0] is None or need_path and not nearest[1]:
         return None
     return nearest[0]
@@ -454,12 +466,12 @@ def _code_targets(code, cwd, comment):
                     continue
                 if bindings is None:
                     bindings = _bindings(code, live)
-                yield _resolve(match[3], match.start(), bindings)
+                yield _resolve(match[3], match.start(), bindings, code)
         for match in PATH_METHOD_CALL.finditer(code):
             if live[match.start()]:
                 if bindings is None:
                     bindings = _bindings(code, live)
-                yield _resolve(match[1], match.start(), bindings, need_path=True)
+                yield _resolve(match[1], match.start(), bindings, code, need_path=True)
     return [_target(word, cwd) for word in itertools.islice(words(), MAX_TARGETS) if word]
 
 
@@ -467,8 +479,14 @@ MAX_TARGETS = 256  # bounds the path work one command can cause
 DRY_RUN = re.compile(r'--dry-run\Z|-[a-zA-Z]*n[a-zA-Z]*\Z')
 
 
-def _segment(words, cwd, bodies, depth):
-    """Write targets of one simple command; returns (targets, cwd for later segments)."""
+def _segment(words, cwd, bodies, depth, variables=None):
+    """Write targets of one simple command; returns (targets, cwd for later segments).
+
+    `variables` holds shell variables an earlier assignment-only command in the
+    same command line set to a literal word (None when not literal); only `cd`
+    reads them.
+    """
+    variables = {} if variables is None else variables
     args, targets, heredoc, index = [], [], None, 0
     while index < len(words):
         word = words[index]
@@ -487,8 +505,13 @@ def _segment(words, cwd, bodies, depth):
             continue
         args.append(word.translate(_SHOW))
         index += 1
+    assignments = []
     while args and re.fullmatch(r'[A-Za-z_]\w*=.*', args[0], re.S):
-        args.pop(0)
+        assignments.append(args.pop(0).partition('='))
+    if not args:
+        # Assignment-only command: the values persist for later commands.
+        for name, _, value in assignments:
+            variables[name] = value if value and not set(value) & set('$`\x00') else None
     while args and os.path.basename(args[0]) in SHELL_WRAPPERS:
         wrapper = os.path.basename(args.pop(0))
         while args and (args[0].startswith('-') or re.fullmatch(r'[A-Za-z_]\w*=.*', args[0], re.S)):
@@ -508,6 +531,9 @@ def _segment(words, cwd, bodies, depth):
         rest = rest[1:] if rest[:1] == ['--'] else rest
         if not rest:
             return targets, os.path.realpath(os.path.expanduser('~'))
+        bound = re.fullmatch(r'\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})', rest[0])
+        if bound and len(rest) == 1:
+            rest = [variables.get(bound[1] or bound[2]) or '$']  # an unknown value stays unknown
         # A directory this parser cannot follow (a variable, `-`, a command
         # substitution) is unknown, not unchanged: later relative words then
         # name no target rather than one in the old directory.
@@ -592,7 +618,7 @@ def bash_write_targets(command, cwd, depth=0):
             if token and set(token) <= set(_METACHARACTERS) else []
         split += parts if parts and ''.join(parts) == token else [token]
     tokens = split
-    found, segment, saved, piped = [], [], [], False
+    found, segment, saved, piped, variables = [], [], [], False, {}
     for token in tokens + [';']:
         if len(found) >= MAX_TARGETS:
             break
@@ -600,7 +626,7 @@ def bash_write_targets(command, cwd, depth=0):
             segment.append(token)
             continue
         pipe = '|' in token.replace('||', '')
-        targets, moved = _segment(segment, cwd, bodies, depth)
+        targets, moved = _segment(segment, cwd, bodies, depth, variables)
         found += targets
         if not (piped or pipe):
             cwd = moved

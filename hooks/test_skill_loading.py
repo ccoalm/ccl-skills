@@ -233,6 +233,7 @@ class SkillLoadingTests(HookFixture):
             "sed -i -e's/a/b/' hooks/gate.sh",
             'git mv /tmp/draft.py hooks/',
             "python3 - <<'EOF'\nwith open(\n        'hooks/gate.py', 'w') as out:\n    out.write('x')\nEOF",
+            'D=.; cd "$D"; touch hooks/gate.py',
         ]
         for index, command in enumerate(commands):
             with self.subTest(command=command):
@@ -667,6 +668,14 @@ class GeneralShellLaneTests(HookFixture):
             "python3 - <<'EOF'\np = 'src/x.tsx'\nprint(open(p).read())\nEOF": [],
             # A str has no write_text: only a Path binding makes the method a write.
             "python3 - <<'EOF'\np = 'src/x.tsx'\np.write_text('x')\nEOF": [],
+            # The name must be the whole argument, and a method must be called.
+            "node -e \"const p = 'src/x.tsx'; require('fs').writeFileSync(p + '.bak', 'x')\"": [],
+            "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('src/x.tsx')\nprint(p.write_text)\nEOF": [],
+            # A binding inside a body that may never run does not reach a shallower call.
+            "python3 - <<'EOF'\np = '/tmp/y.tsx'\ndef later():\n    p = 'src/x.tsx'\nopen(p, 'w')\nEOF":
+                [tmp + '/y.tsx'],
+            "python3 - <<'EOF'\nif ready:\n    p = 'src/x.tsx'\nopen(p, 'w')\nEOF": [],
+            "python3 - <<'EOF'\np = 'src/x.tsx'\nfor n in names:\n    open(p, 'w')\nEOF": [self.source()],
         }
         for command, expected in cases.items():
             with self.subTest(command=command):
@@ -685,6 +694,11 @@ class GeneralShellLaneTests(HookFixture):
             'command -v rm src/x.tsx': [],
             'command -V touch src/x.tsx': [],
             'command touch src/x.tsx': [self.source()],
+            # A variable an earlier command set to a literal word is followed.
+            'D=src; cd "$D" && touch y.ts': [str(self.project / 'src' / 'y.ts')],
+            'D=/tmp; cd ${D} && touch y.ts': [tmp + '/y.ts'],
+            'D=$(mktemp -d); cd "$D" && touch y.ts': [],
+            'D=src cd "$D" && touch y.ts': [],
         }
         for command, expected in cases.items():
             with self.subTest(command=command):
