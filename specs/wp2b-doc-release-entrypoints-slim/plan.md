@@ -120,3 +120,19 @@ Initial base-to-candidate review and challenge runs use three skill-aligned `--p
 ## Out-of-Scope Known Work Disposition
 
 - Remaining `1` repository-wide `> 5,000`-word and `severe_debt` entrypoint (`skills/skill-extraction-workflow/SKILL.md`) is already owned by existing roadmap record `specs/ci-gate-npm-slimming/plan.md` (`Batch 2c` / `WP-3`, accepted by maintainer in `specs/ci-gate-npm-slimming/plan.md`), and multi-thousand-line script modularization / CI tail optimizations are owned by `Batch 3` / `Batch 4` in `specs/ci-gate-npm-slimming/plan.md`.
+
+## Closeout Delta Charter (handoff review of `20bdc074`)
+
+| Field | Answer |
+| --- | --- |
+| Purpose | Before the external passes, correct two defects found while re-verifying the handed-off candidate: the `deploy-cli-concrete-recipe.md` rule overstated what `echo` and the old `tar *` form break, and `compile.sh` started rejecting a symlinked `./output` that the base recipe accepted. |
+| Scope | In: `skills/platform-release-engineering/references/deploy-cli-concrete-recipe.md` (`compile.sh` guard and the `--password-stdin` rule bullet), `specs/wp2b-doc-release-entrypoints-slim/evidence/verify_wp2b_firing_order.py` (compile check and its mutant), this plan and `evidence/validation.md`. Out: every other WP-2b file, the source-register row (append-only; its firing-path anchor is unchanged), `tighten-doc`. No `covered-through` watermark applies. |
+| Depth | Targeted check. |
+| Result classification | Failure/correction, observed first-hand: in bash, `echo "$1"` printed `-nfoo`, `a\nb` and `-e\tx` unchanged and dropped only the exact `-n` / `-e`; the base recipe ran `rm -rf output/` first and failed on an empty `./output` with `tar: *: Cannot stat`. The `-L` rejection has no counterpart in the base recipe. |
+| Matching analysis | The rule text was written from the generic `sh`/`xpg_echo` behavior and applied to a `#!/bin/bash` script; nothing ran the claim in bash. The symlink guard was added as hardening, but `BUILD_SCRIPT` is trusted code that can already write anything into `./output`, so the guard removes a working layout without closing a boundary. Prevention: state the claim at the precision the shell shows, and keep the verifier asserting that a symlinked `./output` packs its target. |
+| Failure mode | A teammate copies the recipe and a build that symlinks `./output` (for example to a build directory) starts failing; or a reader believes ordinary passwords with backslashes were being corrupted. |
+| Lifecycle impact | Release / deploy recipe and its verifier only. Product intent, design, testing strategy, observability: not affected. |
+| Evidence plan | Re-run the bash `echo` probe; a Docker `ADD` probe of `tar -C output .` (the `./` root entry did not change `WORKDIR` mode: both forms gave `drwxr-xr-x root/root`, so the archive form stays); `verify_wp2b_firing_order.py --self-test` on a `git archive` export; `check-ccl-skills.sh`. |
+| Completion standard | Verifier green with the symlink case now positive and its mutant killed; dual-track review and challenge over the partitions after this commit; private R0 `ccl_skill_check_clean_ok`. |
+
+Target-output map for this delta: `platform-release-engineering` `updated` (recipe); `skill-extraction-workflow` `unchanged` (register row anchor still holds; no new failure class beyond the recipe); `tighten-doc` `unchanged`; `testing-strategy` / `code-review` `unchanged` (verifier stays in this round's `evidence/`).

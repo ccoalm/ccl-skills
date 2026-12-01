@@ -85,8 +85,8 @@ mkdir -p "$CP_WORKSPACE/.gomod"
 cd "$CP_WORKSPACE"
 rm -rf output/ output.tar.gz .output.tar.gz.tmp
 sh "$BUILD_SCRIPT"               # user's build script writes to ./output
-if [ ! -d output ] || [ -L output ] || [ -z "$(find output -mindepth 1 -maxdepth 1 -print -quit)" ]; then
-  echo "compile error: BUILD_SCRIPT must populate a non-symlink ./output directory" >&2
+if [ ! -d output ] || [ -z "$(find output/ -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+  echo "compile error: BUILD_SCRIPT must populate a non-empty ./output directory" >&2
   exit 1
 fi
 COPYFILE_DISABLE=1 tar -czf "$CP_WORKSPACE/.output.tar.gz.tmp" -C output .
@@ -126,7 +126,7 @@ docker rmi "$IMAGE"
 ```
 
 **Never pass passwords with `-p` / `--password` flags** — they appear in `ps`, `/proc/<pid>/cmdline`, container event logs, and CI build output. `--password-stdin` is the universal correct form. Pair with:
-- You must stream stdin secrets with `printf '%s\n'` under `set -euo pipefail`, and never archive from inside `output/` with wildcard expansion — stage `tar -C output .` outside `output/` after checking `output/` is non-empty, because `echo "$REGISTRY_PASSWORD"` mangles passwords starting with `-n`/`-e`/`-E` or backslash escapes while `cd output && tar ... output.tar.gz *` breaks on `-`-prefixed artifact names, empty directories, or self-inclusion.
+- You must stream stdin secrets with `printf '%s\n'` under `set -euo pipefail`, and never archive from inside `output/` with wildcard expansion — stage `tar -C output .` outside `output/` after checking `output/` is non-empty. In bash, `echo "$REGISTRY_PASSWORD"` swallows or alters a password that is exactly an echo option such as `-n` or `-e`, and under `sh` or `xpg_echo` it also expands backslash escapes; `cd output && tar ... output.tar.gz *` lets a `-`-prefixed artifact name be parsed as a tar option, and reports an empty `output/` only as a confusing `tar: *: Cannot stat`.
 - CI secret masking (most CI platforms scrub matching strings from logs).
 - Short-lived registry tokens (rotate per CI run if the registry supports it).
 - Image registry RBAC: build-time tokens have push-only scope to the target namespace, not org-wide.

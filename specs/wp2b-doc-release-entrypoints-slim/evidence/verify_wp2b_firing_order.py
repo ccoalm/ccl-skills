@@ -267,15 +267,21 @@ def check_compile_recipe(doc: str) -> str | None:
         if proc_empty.returncode == 0:
             return "compile.sh succeeded on empty ./output directory"
 
-        outside = Path(tmp) / "outside_dir"
-        outside.mkdir()
-        (outside / "bootstrap.sh").write_text("leak\n", encoding="utf-8")
+        # The base recipe packed a symlinked ./output (a build that links ./output
+        # to its build directory); the hardened recipe must keep that layout working.
+        linked = Path(tmp) / "linked_build_dir"
+        linked.mkdir()
+        (linked / "bootstrap.sh").write_text("ok\n", encoding="utf-8")
         build_symlink = ws / "symlink_build.sh"
-        build_symlink.write_text(f"#!/bin/sh\nln -s {str(outside)!r} output\n", encoding="utf-8")
+        build_symlink.write_text(f"#!/bin/sh\nln -s {str(linked)!r} output\n", encoding="utf-8")
         env_symlink = {**os.environ, "CP_WORKSPACE": str(ws), "BUILD_SCRIPT": str(build_symlink)}
         proc_symlink = subprocess.run(["/bin/bash", str(compile_sh)], capture_output=True, text=True, env=env_symlink)
-        if proc_symlink.returncode == 0:
-            return "compile.sh succeeded on symlinked ./output directory"
+        if proc_symlink.returncode != 0:
+            return f"compile.sh rejected a symlinked ./output directory (rc={proc_symlink.returncode}): {proc_symlink.stderr.strip()}"
+        with tarfile.open(tar_path, "r:gz") as tf:
+            linked_names = {posixpath.normpath(n) for n in tf.getnames()} - {"."}
+        if linked_names != {"bootstrap.sh"}:
+            return f"compile.sh symlinked ./output archive members {sorted(linked_names)} != ['bootstrap.sh']"
     return None
 
 
@@ -460,12 +466,24 @@ def self_test(corpus: dict[str, str], external_exists: Callable[[str], bool]) ->
         COMPILE_RECIPE_CHECK,
     )
     expect(
-        "compile.sh allows symlinked output",
+        "compile.sh rejects symlinked output",
         {
             **corpus,
             RECIPE_REL: recipe_doc.replace(
-                'if [ ! -d output ] || [ -L output ] || [ -z "$(find output -mindepth 1 -maxdepth 1 -print -quit)" ]; then',
-                'if [ ! -d output ]; then',
+                'if [ ! -d output ] || [ -z "$(find output/ -mindepth 1 -maxdepth 1 -print -quit)" ]; then',
+                'if [ ! -d output ] || [ -L output ] || [ -z "$(find output/ -mindepth 1 -maxdepth 1 -print -quit)" ]; then',
+            ),
+        },
+        external_exists,
+        COMPILE_RECIPE_CHECK,
+    )
+    expect(
+        "compile.sh empty check skips symlinked output",
+        {
+            **corpus,
+            RECIPE_REL: recipe_doc.replace(
+                '[ -z "$(find output/ -mindepth 1',
+                '[ -z "$(find output -mindepth 1',
             ),
         },
         external_exists,
