@@ -69,6 +69,12 @@ Reading:
 - **`test_updated` is a weak completion proxy.** It looks for a literal Chinese label in the existing test. Of the `14` runs that fail it, `13` assert through label symbols imported from the mapping module (base `5`, candidate `8`) and one base run asserts a tone attribute; none left the test unchanged.
 - **Cost.** Candidate median cost is lower in every batch (`3%` to `16%`). Turns and seconds show no consistent direction; the host was under heavy unrelated load during the runs.
 
+A follow-up batch tested one more change and that change was withdrawn. The batch (`specs/wp2a-client-entrypoints-slim/evidence/paired-eval/batch4-report.md`, base `origin/main`, `43` valid runs) used a candidate that added one sentence to each entrypoint telling the agent to read a named reference before doing a step. The candidate in this pull request does not contain that sentence.
+
+- **The sentence did not change reading.** On the first three tasks a reference was opened in `1` of `12` candidate runs, against `0` of `11` without the sentence. On the fourth task every run that loaded the skill opened the reference (`8/8`), as most did before (`13/15`).
+- **Skill loading fails in both arms.** One base run and one candidate run did not load the skill. The base run then failed `codes_out_of_page` (`3/4`); the candidate run failed `test_literals_migrated` (`8/9` against `10/10`).
+- **Across all batches, every run that loaded its skill passed every primary and precision check, in both arms.** The failures in both arms are the runs that did not load a skill: `1` of `49` valid base runs and `2` of `48` valid candidate runs, the second of these on the withdrawn variant. Loading is decided by frontmatter that this change does not touch.
+
 Limits of the task checks, all text patterns: `impl-tab-nav-miniapp` accepts `reLaunch` as well as `switchTab` and does not prove the button handler is wired; `impl-profile-fetch-rn` passes when an `AbortController` exists but is never aborted; `impl-status-test-literals-web` passes a test reduced to a comment and accepts a bare `finite-value-debt` marker. The eval does not cover moved rules that no task exercises, other models, or long multi-step deliveries.
 
 ## 6. Local gates
