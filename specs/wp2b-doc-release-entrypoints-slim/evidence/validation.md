@@ -210,5 +210,28 @@ Commit history: the commits reviewed as `0c4498b` (seventh pass) and `c585680` (
 | delta 7 (`reviews/delta7-review.json`, packet `32cb47b9947d`) | `0c4498b` | Codex | P1 evidence: final-candidate gate results absent, closed by this section. P1 verifier blind spot: the restored-fallback mutant died on the plain missing case before the regular-file case ran, and no case covered a missing component before `..`. Fixed: cases run most-specific first, each checks its own stray paths, and a mutant that falls back only for `..` paths is killed at the intended case (`created missing for a missing component before .. workspace`, observed on a `git archive` export with only that mutation applied) |
 | delta 8 (`reviews/delta8-review.json`, packet `2869f52c74a4`; generic controller, because the delta held only the verifier, which this skill does not own) | `c585680` | Codex | P1: a fallback limited to a regular-file workspace that tries `mkdir` and then exits would pass every assertion. Not a defect: that behavior is safe (non-zero exit, nothing created, launch directory untouched), which is exactly what the verifier protects. P1 evidence: the `..` mutant's attribution and the full test record, closed by the row above and the lanes below |
 
-Final candidate lanes (run on the squashed commit; see the commit history above): recorded in the pull request description after the rerun, together with the `code-review` lane (`make test-code-review-1`, `-2`, `-abort-leak-1`, `-abort-leak-2`, the latter two inside a PID namespace so orphaned processes reparent to PID 1 as the probe requires).
+### 8.11 Ninth and tenth delta passes and the final candidate
+
+The squashed commit picked up one more change before landing: the recipe rule now names the rejected fallback ("create the workspace only when `cd` cannot enter it") and why, so the superseded register row's anchor resolves (`register_firing_path_unresolved` on the first squash). Final candidate: `4687204`.
+
+| Pass | Covers | Reviewer | Findings and dispositions |
+| --- | --- | --- | --- |
+| delta 9 (`reviews/delta9-review.json`, packet `923d7da1a48b`) | the `\|\|` escape in one register row | Codex | P1: no checker output showing the escaped row parses. Closed: `check-ccl-skills.sh` on `4687204` reports no `impact_chain_row_malformed` and ends `ccl_skill_check_clean_ok`. P1: required lanes not shown. Closed by the lanes below |
+| delta 10 (`reviews/delta10-review.json`, packet `33fbb6158e21`; generic controller, because the delta held only the recipe reference) | the added recipe clause | Codex | P1: no anchor-resolution result. Closed: `register_firing_path_resolution_ok` inside `ccl_skill_check_clean_ok` on `4687204`. P1: `make test` and heavy lanes not shown. Closed by the lanes below |
+
+Lanes on `4687204`:
+
+| Lane | Result |
+| --- | --- |
+| `check-ccl-skills.sh` with the private alias audit | `ccl_skill_check_clean_ok` (`r0_status=private-ok`) |
+| `make test-repo-gates` / `make test-regressions-fast` / `test_check_ccl_regressions.sh --heavy-only` | exit `0` / `0` / `0` |
+| `make test-code-review-1`, `-2`, `-abort-leak-1`, `-abort-leak-2` (abort-leak in a PID namespace) | exit `0` each, run on the working tree during the sixth to eighth passes; no `skills/code-review` file changes on this branch |
+| `verify_wp2b_firing_order.py --self-test` on a `git archive` export of `4687204` | `17/17` checks, `59/59` mutants isolated |
+| `mutation_probe.sh`, `test_doc_lint_repo.py`, `test_figure_and_doc_lint.sh` | `mutation_probe_ok`, `OK`, `OK` |
+| `doc-lint.py` base vs head on all tracked Markdown | byte-identical, `2,586` lines |
+| `governing-chain-diff.py` | `tighten-doc` `7a591e6e…` (`218` rows, closeout-delta table in the obligation map); `platform-release-engineering` `990b45c6…` (unchanged) |
+| Entrypoints | `tighten-doc/SKILL.md` `23,946B`, `4,478` gate words; `platform-release-engineering/SKILL.md` `23,987B`, `3,064` gate words; frontmatter byte-identical to `origin/main`; word-budget debt `3 → 1` |
+| CI repository-gates steps | `skill_count_ok`, `spec_reference_check_ok`, `markdown_link_check_ok`, `public_sanitization_ok`, `repo_hygiene_ok`, `release_version_ok`, `shared_git_surface_gate_ok` |
+
+Open items: none blocking. Deferred: `tighten-doc/scripts/AGENTS.md` example command (pre-existing, outside this diff; 8.5). GitHub Actions CI on the pull request remains the authoritative rerun.
 
