@@ -27,3 +27,23 @@ Every failure is in a test that owns the mutated rule; no existing shell-lane
 test failed under any mutant. M12 survived the first walk; the parser case
 `p = 'src/x.tsx'; p.write_text('x')` → `[]` was added and M12 then failed only
 that test.
+
+## After the review and challenge fixes
+
+Same procedure on fresh copies of commits `0c33845` (M15–M19) and `c9ff1c0`
+(M20–M24); the unmutated control passes on both.
+
+| Mutation | Tests that turn red |
+| --- | --- |
+| M15 bindings at any depth reach the call (`0c33845` rule) | parser bound paths |
+| M16 a bare name need not be the whole argument | parser bound paths |
+| M17 a write method need not be called (`p.write_text`) | parser bound paths |
+| M18 `cd` ignores shell variables | parser directory tracking; shared-surface write list (`D=.; cd "$D"`) |
+| M19 prefix assignments (`D=x cd "$D"`) persist | parser directory tracking |
+| M20 a deeper binding is skipped instead of making the name unknown | parser bound paths |
+| M21 pipeline members share variables with the parent | parser directory tracking |
+| M22 `( ... )` groups do not restore variables | parser directory tracking |
+| M23 `cd -P`/`-L` options read as the directory | parser directory tracking; shared-surface write list (`cd -P .`) |
+| M24 `Path(...)` write methods need not be called | parser bound paths |
+
+M15's rule was replaced at `c9ff1c0` by the straight-line rule M20 pins.

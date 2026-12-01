@@ -33,6 +33,12 @@ The denied runs: `wp2a-batch3/.../impl-status-test-literals-web/candidate/3`,
 project write is an inline Python script that binds the path to a name before
 writing through it; the pre-change parser returned no target for that form.
 
+Hand labels, made by reading the saved calls rather than through the parser:
+in each of the three runs, calls 0 and 1 only list and read files
+(`ls`, `cat`, `find`), and call 2 is an inline Python script that writes a
+source file under the project's `src/` through a name bound to its path. So
+each denial falls on that run's first write, and no earlier write was missed.
+
 The 97 runs that called a skill all did so before any project source write,
 so the lane stayed quiet in every one of them. The replay cannot show what a
 denied run would have done next; the live smoke and the paired eval cover

@@ -89,8 +89,10 @@ the current `bash_write_targets`:
    resolves to at most one path, so the existing `MAX_TARGETS` bound on
    path work holds. The name must be the whole argument (`p + '.bak'` is
    another file), a method must be called (`print(p.write_text)` writes
-   nothing), and a binding indented deeper than the call (a function or
-   branch body that may never run first) does not reach it.
+   nothing), and the name resolves only in straight-line code: when any
+   binding of it sits deeper than the call (a function, branch or loop
+   body), its value at the call depends on control flow, so it stays
+   unknown.
 3. **Directory tracking** (`hooks/host-input.py`).
    - `cd "$(mktemp -d)"`, `cd -`, `cd $_` and other forms the parser cannot
      follow make the directory unknown; later relative targets yield nothing
