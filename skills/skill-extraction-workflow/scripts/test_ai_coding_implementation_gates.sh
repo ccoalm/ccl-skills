@@ -888,6 +888,21 @@ assert_contains "$DELEGATION_SKILL" 'method/evidence checkpoint, not renewed tas
 assert_contains "$DELEGATION_SKILL" 'unknown completion state or missing authority remains after bounded remediation' "delegation preserves unresolved blockers"
 assert_contains "$DELEGATION_SKILL" 'respecting explicit user limits' "delegation preserves user limits"
 
+# 8b. What counts as a push limit: one canonical definition, pointers elsewhere.
+POLICY_DOC="$REPO_ROOT/agent-context/session-policy.md"
+BOOTSTRAP_DOC="$REPO_ROOT/agent-context/session-start.md"
+DIAGNOSIS_SKILL="$REPO_ROOT/skills/defect-diagnosis/SKILL.md"
+COMPLETION_REF="$REPO_ROOT/skills/code-review/references/development-completion.md"
+assert_contains "$POLICY_DOC" '推送的唯一前置是本地验证通过' "push precondition is local verification"
+assert_contains "$POLICY_DOC" '本地验证通过（必需的评审已有结论性结果、' "local verification includes conclusive required reviews"
+assert_contains "$POLICY_DOC" '单说「先别推」指等本地验证通过（用户说了具体条件' "bare don't-push-yet waits for local checks; a named condition binds"
+assert_contains "$POLICY_DOC" '「保留本地结果」「留给我看」指不清理 worktree，都不算推送限制' "keep-local wording keeps the worktree"
+assert_contains "$BOOTSTRAP_DOC" 'Preparation-only, explicit limits, stops' "bootstrap binds explicit limits only"
+assert_contains "$DIAGNOSIS_SKILL" 'must still stop the step it covers (per session-policy)' "diagnosis limit points to session-policy"
+assert_contains "$PRE_FINAL_REF" '"no push" means none at all for this task' "continuation gate reads no push as the whole task"
+assert_contains "$COMPLETION_REF" 'Review alone does not meet the push precondition' "review is not the push precondition"
+assert_contains "$DELEGATION_SKILL" '`push_scope` in plain words' "implementing briefs state push scope"
+
 # 9. Worktree teardown guard on every surface that restates removal (round 162).
 # `git worktree remove` without --force deletes gitignored files and exits 0, so
 # the pre-removal scan is the only guard for costly outputs. Each surface that

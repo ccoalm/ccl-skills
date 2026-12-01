@@ -30,6 +30,14 @@ Rules:
   and class; a card the host then drops is not shown again in that epoch.
   OpenCode appends the card lines of an edit's owner-dispatch result to that
   edit's tool output.
+- `host-input.py` reads a Codex code-mode turn (tools wrapped in an `exec`
+  script) only through its completed `event_msg` `item_completed` records,
+  never the script text: a `FileChange` adds its paths to the edit paths, and a
+  `<shell> -c|-lc` `CommandExecution` that exited 0 goes through the same
+  byte-compared `SKILL.md` read check as a top-level `exec_command`. Any other
+  command shape naming `SKILL.md` stays unverifiable. For the `proposed-next`
+  Stop recheck, a completed `defect-diagnosis` read plus an edit inside the
+  session `cwd` counts as a delivery, like a `product-rd-workflow` load.
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a

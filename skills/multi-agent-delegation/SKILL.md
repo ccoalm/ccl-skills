@@ -79,7 +79,7 @@ This skill is about **using AI agents / subagents to execute work** — delegati
    - Include only needed files, requirements, commands, and constraints.
    - For code edits, define ownership and tell agents they are not alone in the codebase.
    - Large or load-bearing outputs go to a durable artifact the worker names; the return carries the locator plus a compact summary, and step 4 verifies from the artifact, never from the relayed summary.
-   - Put the machine-readable `required_skills` list, the `model_tier` field (`<tier>` or `host-default (<reason>)`, per the model-tier Core Rule), and the `effort_budget` field (fan-out gate) in the brief and require the worker to load the skills first (see Core Rules); the dispatch shell does not inherit them.
+   - Put `required_skills`, `model_tier` (`<tier>` or `host-default (<reason>)`, per the model-tier Core Rule), `effort_budget` (fan-out gate) and, for implementing briefs, `push_scope` in plain words (push + MR/PR, push only or no push; "keep it local" keeps the worktree) in the brief; require loading skills first; dispatch shells don't inherit them.
    - Before any delegated follow-up that moves the engagement to a new lifecycle stage (review → optimize/implement, design → build), re-charter the owner set for the new stage per the Core Rules stage-switch clause and re-verify invocation; the initial dispatch's charter does not ride.
 
 4. Review each return.

@@ -1,0 +1,14 @@
+......F.
+======================================================================
+FAIL: test_unapplied_patches_and_unproven_reads_never_count (hooks.test_proposed_next.CodexCodeModeTests.test_unapplied_patches_and_unproven_reads_never_count) (label='read-nul-query')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<prev-checkout>/hooks/test_proposed_next.py", line 1172, in test_unapplied_patches_and_unproven_reads_never_count
+    self.assertNotIn('ccl-skills:defect-diagnosis', summary['completed_skills'])
+AssertionError: 'ccl-skills:defect-diagnosis' unexpectedly found in ['ccl-skills:defect-diagnosis']
+
+----------------------------------------------------------------------
+Ran 8 tests in 6.797s
+
+FAILED (failures=1)
+FAIL: local verification includes conclusive required reviews: missing semantic anchor: 本地验证通过（必需的评审已有结论性结果、

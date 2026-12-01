@@ -2,7 +2,9 @@
 """Normalize host hook inputs and transcript evidence, without executing tool text.
 
 Codex shapes: openai/codex rust-v0.154.0 protocol/models.rs and
-core/src/tools/context.rs. Unsupported evidence remains unverifiable.
+core/src/tools/context.rs. Code mode (an `exec` script wrapping tool calls) is
+read only through its `event_msg` `item_completed` records, never the script
+text. Unsupported evidence remains unverifiable.
 """
 import hashlib
 import importlib.util
@@ -15,6 +17,7 @@ import shlex
 import stat
 import sys
 import tempfile
+from urllib.parse import unquote, urlparse
 
 # Hook assets may be installed read-only; importing the optional state helper
 # must not create bytecode beside them.
@@ -84,7 +87,8 @@ PERMISSION_QUESTION = re.compile(
     r'|\bok(?:ay)? to (?:merge|push|proceed|continue|go ahead|start|deploy)\b'
     r'|^(?:proceed|continue|go ahead)\b|\bgo ahead(?: and [^?？]{0,40})?(?=[?？])'
     r'|是否(?:继续|需要我|要我|合并|推送|提交|执行|开始)|需要我|请确认|你决定|您决定|由你决定|(?:^|我|[。，！；.!;,]\s*)继续'
-    r'|继续吗|接着做|要不要我|可以吗|行吗)', re.IGNORECASE)
+    r'|继续吗|接着做|要不要我|可以吗|行吗'
+    r'|(?<!已)(?<!已经)(?:推送|开\s*(?:MR|PR))[^。？?！!已]{0,40}吗)', re.IGNORECASE)
 PERMISSION_REQUEST = re.compile(
     r'\blet me know if you(?:\'d| would)? (?:like|want) me to (?:continue|proceed|go ahead|push|merge)\b'
     r'|^要不要我[^。]*$', re.IGNORECASE)
@@ -747,6 +751,45 @@ def successful_output(value):
                 and 'Warning: truncated output' not in value)
 
 
+def codex_completed_item(event):
+    """A finished Codex action (`event_msg` `item_completed`), or None.
+
+    Code mode records the call itself as an `exec` script, which can name calls
+    that never ran; this record carries only what the host executed.
+    """
+    payload = event.get('payload') if event.get('type') == 'event_msg' else None
+    if not isinstance(payload, dict) or payload.get('type') != 'item_completed':
+        return None
+    item = payload.get('item')
+    return item if isinstance(item, dict) and item.get('status') == 'completed' else None
+
+
+def codex_shell_command(argv):
+    """The command string of a `<shell> -c|-lc <command>` argv, else None."""
+    if (isinstance(argv, list) and len(argv) == 3 and all(isinstance(part, str) for part in argv)
+            and os.path.basename(argv[0]) in ('bash', 'sh', 'zsh') and argv[1] in ('-c', '-lc')):
+        return argv[2]
+    return None
+
+
+def codex_directory(value, fallback):
+    """The command's directory; None when the record names one that is unusable."""
+    if value is None:
+        return fallback
+    if isinstance(value, str) and '\x00' in value:
+        return None
+    if isinstance(value, str) and value.startswith('file://'):
+        try:
+            parsed = urlparse(value)
+        except ValueError:
+            return None
+        if parsed.netloc in ('', 'localhost') and parsed.path.startswith('/'):
+            value = unquote(parsed.path)
+    if isinstance(value, str) and value.startswith('/') and '\x00' not in value:
+        return value
+    return None
+
+
 def compact_boundary(event):
     """Only native top-level records identify a context reset."""
     return (not event.get('isSidechain') and
@@ -811,6 +854,26 @@ def summarize(lines, cwd, current=False):
     verifiable = current
     invalid = False
     unverifiable_reads = False
+
+    def credit(reads, body):
+        """Mark proven lines; False when the output is not exactly the bytes read."""
+        expected = ''.join(''.join(read['lines'][read['first'] - 1:read['last']]) for read in reads)
+        if body.rstrip('\n') != expected.rstrip('\n'):
+            return False
+        for read in reads:
+            if read['path'] not in coverage:
+                coverage[read['path']] = [bytearray(read['total']), 0]
+            covered = coverage[read['path']]
+            first, last = read['first'] - 1, read['last']
+            covered[1] += last - first - covered[0][first:last].count(1)
+            covered[0][first:last] = b'\x01' * (last - first)
+            if covered[1] == read['total']:
+                completed.add(read['skill'])
+                # Codex has no Skill request; only a completed full read
+                # is invocation evidence, including proven line chunks.
+                requested.add(read['skill'])
+        return True
+
     for line in lines:
         try:
             event = json.loads(line)
@@ -875,6 +938,33 @@ def summarize(lines, cwd, current=False):
                     skills = pending.pop(tool_id, []) if isinstance(tool_id, str) else []
                     if not item.get('is_error'):
                         completed.update(skills)
+        finished = codex_completed_item(event)
+        if finished is not None and finished.get('type') == 'FileChange':
+            changes = finished.get('changes')
+            for target, change in changes.items() if isinstance(changes, dict) else ():
+                if not isinstance(change, dict):
+                    continue
+                for path in (target, change.get('move_path')):
+                    if isinstance(path, str) and path and '\x00' not in path:
+                        edited.update(candidate_paths(path, cwd))
+        elif finished is not None and finished.get('type') == 'CommandExecution':
+            verifiable = True
+            argv, output = finished.get('command'), finished.get('aggregated_output')
+            command = codex_shell_command(argv)
+            succeeded = (finished.get('exit_code') == 0 and isinstance(output, str)
+                         and 'Warning: truncated output' not in output)
+            if command is None or (not succeeded and finished.get('exit_code') == 0):
+                # Another argv shape, or a successful command whose output is
+                # missing or truncated, cannot prove a skill read it names.
+                unverifiable_reads = unverifiable_reads or 'SKILL.md' in json.dumps(argv)
+            elif succeeded:
+                contract_visible = contract_visible or visible_contract(output, contract)
+                reads = skill_reads('exec_command', {
+                    'cmd': command, 'workdir': codex_directory(finished.get('cwd'), cwd)}, cwd, sources)
+                if reads is None:
+                    unverifiable_reads = True
+                elif reads and not credit(reads, output):
+                    unverifiable_reads = True
         if event.get('type') != 'response_item' or not isinstance(event.get('payload'), dict):
             continue
         item = event['payload']
@@ -913,24 +1003,7 @@ def summarize(lines, cwd, current=False):
                     contract_visible = contract_visible or visible_contract(body, contract)
             reads = pending_reads.pop(call_id, []) if isinstance(call_id, str) else []
             if reads and successful_output(item.get('output')):
-                body = item['output'].partition('\nOutput:\n')[2]
-                expected = ''.join(''.join(read['lines'][read['first'] - 1:read['last']])
-                                   for read in reads)
-                if body.rstrip('\n') != expected.rstrip('\n'):
-                    unverifiable_reads = True
-                    continue
-                for read in reads:
-                    if read['path'] not in coverage:
-                        coverage[read['path']] = [bytearray(read['total']), 0]
-                    covered = coverage[read['path']]
-                    first, last = read['first'] - 1, read['last']
-                    covered[1] += last - first - covered[0][first:last].count(1)
-                    covered[0][first:last] = b'\x01' * (last - first)
-                    if covered[1] == read['total']:
-                        completed.add(read['skill'])
-                        # Codex has no Skill request; only a completed full read
-                        # is invocation evidence, including proven line chunks.
-                        requested.add(read['skill'])
+                unverifiable_reads = not credit(reads, item['output'].partition('\nOutput:\n')[2]) or unverifiable_reads
     return {'requested_skills': sorted(requested), 'completed_skills': sorted(completed),
             'edit_paths': sorted(edited), 'verifiable': verifiable and not invalid and not unverifiable_reads,
             'unverifiable_reads': unverifiable_reads, 'silent_midtask': silent,
@@ -1145,10 +1218,23 @@ def extraction_overflow(payload):
                        'The check is incomplete; this does not block your task.')
 
 
-def delivery_eligible(summary):
-    return (any(skill in ('product-rd-workflow', 'ccl-skills:product-rd-workflow')
-                for skill in summary['completed_skills']) or summary['prior_handoff']
-            or summary['continuation_contract_visible'])
+def project_edits(edit_paths, cwd):
+    base = os.path.realpath(cwd) if isinstance(cwd, str) and cwd else None
+    if not base or base == os.sep:
+        return False
+    return any(isinstance(path, str) and os.path.realpath(path).startswith(base + os.sep)
+               for path in edit_paths)
+
+
+def delivery_eligible(summary, cwd=None):
+    # A failure or diagnosis goal carries its verified fix through branch push
+    # and MR/PR, so a defect-diagnosis repair that changed the project is a
+    # delivery even when no product-rd handoff was ever written.
+    completed = summary['completed_skills']
+    return (any(skill in ('product-rd-workflow', 'ccl-skills:product-rd-workflow') for skill in completed)
+            or summary['prior_handoff'] or summary['continuation_contract_visible']
+            or (any(skill in ('defect-diagnosis', 'ccl-skills:defect-diagnosis') for skill in completed)
+                and project_edits(summary['edit_paths'], cwd)))
 
 
 # Stops kept surviving the recheck by restating the blocker in a new term, so
@@ -1162,7 +1248,10 @@ NOT_BLOCKERS = (
     'leaving it in Draft, waiting on a CI run you can poll, a rerun or retry of a failed, timed-out or '
     'inconclusive check, or a lookup. Restatements observed to fail this test: "you only asked me to investigate" — a failure or '
     'diagnosis goal includes the verified fix, tests, review, branch push and MR/PR to the development target '
-    'unless an explicit user limit says otherwise (diagnosis only, no push); "pushing or opening an MR is outward-facing" — a feature branch '
+    'unless an explicit user limit says otherwise (diagnosis only, or no push at all for this task); '
+    'a bare "don\'t push yet" means push once local checks and required reviews pass (a condition the '
+    'user names, such as their own review first, still binds), and keeping the results local or leaving them for '
+    'review means keep the worktree, so neither is a no-push limit; "pushing or opening an MR is outward-facing" — a feature branch '
     'and its MR/PR are routine; a count, round or stop bar you proposed yourself, unless the user adopted it as '
     'a limit; "the check can only restart '
     'from scratch"; and facts, logs, test data or access you can find or reuse yourself. A clarifying question '
@@ -1554,16 +1643,16 @@ def delivery_reminder(payload):
         summary = transcript(path, cwd)
     except TranscriptTruncated:
         summary = context_transcript(path, cwd)
-        if not delivery_eligible(summary):
+        if not delivery_eligible(summary, cwd):
             if summary['edit_paths'] and (asks_permission(final) or announces_steps(final)):
                 return DECISION_RECHECK
             # A complete recent context can establish eligibility, but cannot
             # disprove evidence in the omitted session prefix.
             raise
     if ((asks_permission(final) or announces_steps(final))
-            and (delivery_eligible(summary) or summary['edit_paths'])):
+            and (delivery_eligible(summary, cwd) or summary['edit_paths'])):
         return DECISION_RECHECK
-    if not delivery_eligible(summary):
+    if not delivery_eligible(summary, cwd):
         return None
     return {'decision': 'block', 'reason': (
         'Delivery handoff reminder: repair one proposed-next: line with the next action and scope, '
