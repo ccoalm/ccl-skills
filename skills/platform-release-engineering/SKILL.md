@@ -216,7 +216,7 @@ Before marking the release done:
 
 ## Common Pitfalls (observed, not blanket-prescribed)
 
-- When auditing an existing platform for rough edges — secrets in git/ConfigMaps, commented-out bootstrap steps, hardcoded build IPs/hostnames, ad-hoc `kubectl apply` deploy scripts, post-deploy approvals, time-only canary promotion, overlapping orchestration spines, missing DR drills, unbounded external CI bootstrap fetches, or perpetually pending jobs on a self-hosted runner fleet — load `references/deploy-pipeline.md` (`## Observed pipeline, bootstrap, and runner pitfalls`).
+- When authoring a new CI bootstrap, runner config or deploy script, or auditing an existing platform for rough edges — secrets in git/ConfigMaps, commented-out bootstrap steps, hardcoded build IPs/hostnames, ad-hoc `kubectl apply` deploy scripts, post-deploy approvals, time-only canary promotion, overlapping orchestration spines, missing DR drills, unbounded external CI bootstrap fetches, or perpetually pending jobs on a self-hosted runner fleet — you must load `references/deploy-pipeline.md` (`## Observed pipeline, bootstrap, and runner pitfalls`).
 
 ## Sanitization and Provenance
 

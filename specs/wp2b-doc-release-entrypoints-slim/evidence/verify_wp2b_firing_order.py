@@ -57,7 +57,11 @@ TRIGGER_CHECKS: dict[str, tuple[str, str, str, tuple[tuple[str, ...], ...]]] = {
         "tighten-doc",
         "## 执行卡精简范式 (domain/execution cards only)",
         "## 句子层（吸收 Strunk 与 Google Tech Writing，仅取中文交付文档适用项）",
-        (("执行卡／域卡", "references/execution-card-patterns.md"),),
+        (
+            ("执行卡／域卡", "references/execution-card-patterns.md"),
+            ("Applicability guard — this 范式 is ONLY for 执行/域卡",),
+            ("Global boilerplate-strip + retitle = per-card guarded",),
+        ),
     ),
     "tighten_sentence_craft_trigger": (
         "tighten-doc",
@@ -80,7 +84,8 @@ TRIGGER_CHECKS: dict[str, tuple[str, str, str, tuple[tuple[str, ...], ...]]] = {
         "## WORKFLOW",
         "## Reference Loading",
         (
-            ("收尾前必过 closeout 闸", "references/closeout-reread.md"),
+            ("每次调用都必须先读两份细则，不按场景挑", "references/writing-judgments.md", "references/closeout-reread.md"),
+            ("收尾前必过 closeout 闸", "发布、同步、commit、push", "references/closeout-reread.md"),
             (
                 "逐面判定，未判定不得报「已更新 / 已同步」：**①投放与定位都要回读远端",
                 "旧版退役只用可逆做法，本条不授权删除",
@@ -122,7 +127,7 @@ TRIGGER_CHECKS: dict[str, tuple[str, str, str, tuple[tuple[str, ...], ...]]] = {
         "platform-release-engineering",
         "## Common Pitfalls (observed, not blanket-prescribed)",
         "## Sanitization and Provenance",
-        (("external", "runner", "references/deploy-pipeline.md"),),
+        (("When authoring a new CI bootstrap, runner config or deploy script", "external", "runner", "references/deploy-pipeline.md"),),
     ),
 }
 TARGETS_CHECK = "skill_reference_targets_exist"

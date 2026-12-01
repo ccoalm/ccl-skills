@@ -161,7 +161,9 @@ def strip_fences_and_count_mermaid(lines):
             out.append(raw)
             continue
 
-        if not raw[:len(raw) - len(raw.lstrip(' \t'))]:
+        # 顶格行只有在空行之后才结束列表；紧跟正文行的顶格行是段落惰性续行（CommonMark §5.2），
+        # 仍属当前列表项，清栈会把其后的列表内围栏误判成根级缩进代码。
+        if not raw[:len(raw) - len(raw.lstrip(' \t'))] and (not out or _is_blank(out[-1])):
             list_stack.clear()
         out.append(raw)
 

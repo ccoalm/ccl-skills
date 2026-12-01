@@ -231,3 +231,18 @@
 | 220 | `WORKFLOW` | 涉承重内容的登记回工作版处置完再派生，其余按 comment-safe 红线保留锚点，防… | `rehosted` | `references/closeout-reread.md:70` (`终版修订零损核对与读者版/工作版分离`) | 1 · verbatim (`c=1`) |
 | 221 | `WORKFLOW` | 上面 regen 条删的过程自述在有工作版时不是丢弃——移过去。 | `rehosted` | `references/closeout-reread.md:70` (`终版修订零损核对与读者版/工作版分离`) | 1 · verbatim (`c=1`) |
 | 222 | `WORKFLOW` | （调研类交付物侧的同款纪律由 `multi-perspective-research` … | `rehosted` | `references/closeout-reread.md:70` (`终版修订零损核对与读者版/工作版分离`) | 1 · verbatim (`c=1`) |
+
+## Closeout delta: unconditional rubric loads
+
+The table above maps the handed-off candidate. The closeout delta (`specs/wp2b-doc-release-entrypoints-slim/evidence/validation.md` section 8) changes these rows; the tool now derives `218` rows (stdout SHA-256 `cebc3773eb27ac0f9c4d58ca42c1bf04c67bdfb281e6191ac452fec334d1cf25`).
+
+| Rows | Change | Carrier now |
+| --- | --- | --- |
+| 93–98 (boilerplate-strip guard), 99–101 (applicability guard) | Moved back into the entrypoint verbatim and removed from `references/execution-card-patterns.md`; the tool no longer derives them because they are byte-identical to the base | `SKILL.md:73`, `SKILL.md:74` (`c=1`) |
+| 102–107 (premise-rejection guard) | Unchanged text; line numbers moved by the removal above | `references/execution-card-patterns.md:9–13` |
+| New: base pointer 「遇缩写、列表、首句、示例说明或语态，读 `references/writing-judgments.md` 判条件。」 | `merged` into the unconditional WORKFLOW load, which reads that reference on every invocation | `SKILL.md:101` |
+| New: base pointer 「这一遍的证据标准、扫描范围与语域漂移查法见 `references/closeout-reread.md`。」 | `merged`: shortened to 「查法见」, and the reference is loaded unconditionally before reporting done | `SKILL.md:26`, `SKILL.md:101` |
+| New: base Reference Loading line 「收尾回读（触发点、证据标准、语域漂移查法）在 `references/closeout-reread.md`。」 | `merged` into the unconditional WORKFLOW load | `SKILL.md:101` |
+| New: base Reference Loading line 「「外部基线」条一触发就必读 …：抽样、分布定位输出、可发现性语料与词频读法、两条边界。」 (two derived rows) | `merged`: the trigger stays at `SKILL.md:118` without the content list; the FORM bullet now triggers the read for both citing and self-evaluation | `SKILL.md:55`, `SKILL.md:118` |
+
+No obligation reaches `c=0`: every merged row is a load pointer whose target is now read on every invocation or by a wider trigger, and the reference files carry the detail unchanged.

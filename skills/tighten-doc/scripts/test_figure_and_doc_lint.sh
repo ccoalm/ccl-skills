@@ -465,6 +465,22 @@ cat >"${tfence}/list-nested-fence.md" <<'MDEOF'
 MDEOF
 assert_rc 0 "列表项内合法缩进围栏中的示例坏表应被剥离" python3 "${here}/doc-lint.py" "${tfence}/list-nested-fence.md"
 
+cat >"${tfence}/lazy-continuation-fence.md" <<'MDEOF'
+# 惰性续行不结束列表项
+
+- 外层步骤的第一行
+顶格惰性续行仍属上面的列表项
+
+    ```markdown
+    |  |  |
+    |---|---|
+    | a | 1 |
+    ```
+
+列表之后的正文。
+MDEOF
+assert_rc 0 "惰性续行后的列表内围栏中的示例坏表应被剥离" python3 "${here}/doc-lint.py" "${tfence}/lazy-continuation-fence.md"
+
 cp "${here}/tests/doc/empty-header.md" "${tfence}/--dash-bad.md"
 (
   cd "${tfence}" && python3 "${here}/doc-lint.py" --json -- --dash-bad.md >/dev/null 2>&1

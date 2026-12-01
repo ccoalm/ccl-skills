@@ -3,10 +3,7 @@
 ## 1. Status
 
 - **Base**: `origin/main` at `1aa7241f4441b17437361f8242e6205f31ca94ea` (confirmed against remote via `git ls-remote origin refs/heads/main`, `git rev-list --count HEAD..1aa7241f4441b17437361f8242e6205f31ca94ea == 0`).
-- **Landing status**: **`interim`**. All local deterministic repository gates, regression fast/heavy lanes, `governing-chain-diff.py` obligation preservation (`c=1` on `222/222` and `149/149`, `0` reference obligation diffs), `verify_wp2b_firing_order.py --self-test` against a fresh `git archive` export (`16/16` checks, `48/48` isolated mutants), `5/5` applied differential killing-mutation probes on `doc-lint.py` / `doc-lint-repo.py`, and `@ccoalm/ccl-skills` pack verification (`11/11`) have passed. Open before PR merge:
-  1. Private R0 alias audit (`ALIAS_AUDIT_CMD`) on an authenticated maintainer shell (`check-ccl-skills.sh` currently runs public fallback `r0_status=public-fallback` -> `ccl_skill_check_interim_ok`).
-  2. Dual-track external `extraction_review_gate.sh` (`--mode review` and `--mode challenge` over the three `< 160,000B` partitions `p1a-tighten-skill`, `p1b-tighten-ledger`, `p2-release`) from an authenticated host shell (`claude`/`codex`/`kimi`/`opencode` credentials are isolated outside this sandbox; section 7 records the full cascade attempt).
-  3. GitHub Actions pull-request CI (`check_review_evidence_present.py` requires the committed host review JSON receipts from item 2).
+- **Landing status**: sections 2–6 record the handed-off candidate (`20bdc074`); section 8 records the closeout delta, the external review, challenge and delta passes with their dispositions, and the final gate runs. Private R0 ran on the host (`ccl_skill_check_clean_ok`, `r0_status=private-ok`). GitHub Actions CI on the pull request remains the authoritative rerun.
 
 ## 2. Entrypoint size & reference line budgets (`check-size-budget.sh .`)
 
@@ -63,7 +60,7 @@ Executed in a disposable `/tmp` copy outside the worktree (worktree files verifi
 | `hooks/test_hook_field_reads.py` + `hooks/test_hook_remaining_field_reads.py` + `eval.*` unittests | `576 cases, 0 failures`; `532 remaining-hook differential cases match baseline`; `173` `eval.*` unit tests pass |
 | `packages/ccl-skills-npm`: `npm ci`, `npm test`, `npm run test:pack` | `npm run test:pack`: `11/11` pass (`596` packed files verified, including shipped `tighten-doc` scanner suite `5/5` pass); `npm test`: `458/459` pass (`1` sandbox-only Seatbelt process-group `setpgid` failure in untouched `test/auto-update.test.mjs:357`) |
 
-## 7. Dual-track review & challenge status (`interim` — sandbox credential boundary)
+## 7. Dual-track review & challenge status at handoff (superseded by section 8)
 
 - **Sandbox remediation ladder executed** (`dual-track-review-gate.md` §`Primary Reviewer Unavailable`):
   - Packet partitions verified strictly `<= 200,000B` against `1aa7241f4441b17437361f8242e6205f31ca94ea` (`p1a-tighten-skill`: `150,873B`; `p1b-tighten-ledger`: `159,745B`; `p2-release`: `158,708B`; `23/23` changed files covered).
@@ -78,11 +75,46 @@ Executed in a disposable `/tmp` copy outside the worktree (worktree files verifi
   - **Challenge pass**: `pending` (`Gate-fireability applicability: yes` — consolidates normative `SKILL.md` rules/load-triggers and hardens `doc-lint.py` / `doc-lint-repo.py`; `Item 9 exercised`: required on host `--mode challenge` runs across `p1a-tighten-skill`, `p1b-tighten-ledger`, and `p2-release`).
   - **R0 evidence**: `generic_r0_leak_scan_ok` / `alias_audit_unavailable` (`r0_status=public-fallback` -> `interim`; run private `ALIAS_AUDIT_CMD` on host for `ccl_skill_check_clean_ok`).
 
-## 8. Closeout delta before the external passes
+## 8. Closeout delta and external passes
 
-Charter: `specs/wp2b-doc-release-entrypoints-slim/plan.md` (`Closeout Delta Charter`). Changes on top of `20bdc074`, in `deploy-cli-concrete-recipe.md` and the verifier only:
+Charter: `specs/wp2b-doc-release-entrypoints-slim/plan.md` (`Closeout Delta Charter`). Receipts: `specs/wp2b-doc-release-entrypoints-slim/evidence/reviews/`.
 
-- The rule bullet now states the bash behavior that was observed: `bash -c 'echo "$1"'` printed `-nfoo`, `a\nb` and `-e\tx` unchanged and emitted nothing for the exact strings `-n` / `-e`; backslash expansion applies under `sh` or `xpg_echo`. The old `tar *` form failed on an empty `./output` with `tar: *: Cannot stat` rather than packing silently, and could not self-include because `rm -rf output/` ran first; the bullet no longer claims either.
-- `compile.sh` drops the `[ -L output ]` rejection and checks emptiness through `find output/` so a symlinked `./output` is followed. The verifier's symlink case now requires success with the target's members in the archive; mutants re-adding the rejection or dropping the trailing slash are each killed (`49/49`).
-- Hypothesis checked and refuted: the `./` root entry produced by `tar -C output .` does not alter the `WORKDIR` mode under Docker `ADD` (local Docker 20.10, legacy builder; `tar -C output .` and `./*` both gave `drwxr-xr-x root/root` for the destination), so the archive form is kept.
-- Behavior-neutral confirmation for the `doc-lint.py` change: base and head scanners over all tracked Markdown produced byte-identical output (`2,586` lines each), runtime within `430–550 ms` for both.
+### 8.1 Passes
+
+All passes ran `extraction_review_gate.sh` from the host with `--stage build --review-harness`, `--base origin/main` (`1aa7241f`) and the plan-section `--paths` partitions. Reviewer: Claude, `native_skill_binding=established`, implementer family `gemini` as the handoff requested.
+
+| Pass | Commit covered | Partition | Packet SHA-256 (prefix) | Findings |
+| --- | --- | --- | --- | --- |
+| review | `80d29b3` | `p1a-tighten-skill` | `bf088c27b669` | 2 × P2 |
+| review | `80d29b3` | `p1b-tighten-ledger` | `b72618f3e3f5` | 1 × P1, 2 × P2 |
+| review | `80d29b3` | `p2-release` | `f71316c25beb` | 2 × P2 |
+| challenge | `39bdde5` | `p1a-tighten-skill` | `2d2fe1dd6d7f` | 2 × P1, 2 × P2 |
+| challenge | `39bdde5` | `p1b-tighten-ledger` | `b8c5dd73df29` | 3 × P1, 2 × P2 |
+| challenge | `39bdde5` | `p2-release` | `5c5c86ddf123` | 2 × P2 |
+
+The delta pass over every commit after the handoff is recorded in 8.4.
+
+### 8.2 Dispositions
+
+| Finding | Disposition | Evidence |
+| --- | --- | --- |
+| Review P1: evidence-level trigger fired only on structural edits, not on claim rewording | Fixed (trigger widened, then superseded by the unconditional load) | Verifier RED on `80d29b3`, GREEN after |
+| Challenge P1 ×3 (`p1b`): three-state detail, closeout checklist and execution-card guards unloaded on paths their triggers did not name | Same class as the review P1 (five instances across two passes). Design decision by the requester: replace per-scenario triggers with unconditional loads of `writing-judgments.md` and `closeout-reread.md`; the applicability and boilerplate-strip guards return verbatim to `SKILL.md`; the closeout trigger names publish/sync/commit/push | New verifier checks RED on `39bdde5`, GREEN after; obligation map closeout-delta table |
+| Challenge P1 (`p1a`): AI-tone token lists not loaded on a routine dirty scan | Fixed by the same unconditional load | As above |
+| Challenge P1 (`p1a`): verifier proves string co-occurrence, not trigger coverage | Accepted as a limit and stated: the register row and this file no longer claim more than co-occurrence; the unconditional load removes the dependence on per-scenario coverage | Register row for the unconditional load |
+| Review P2: `rm -rf output/` empties a symlinked target on rerun | Fixed: `rm -rf output` | Verifier RED on `80d29b3` (`rerun emptied the directory`), GREEN after; applied mutant restoring the slash is killed |
+| Review P2 ×2: register mutant count `46/46` contradicts the evidence | Superseded by an appended register row (the run at `20bdc074` generated `48`); counts below are current | Register rows |
+| Review P2: plan overstated the `echo` hazard | Fixed in the plan's root-cause table and pre-cover axis 1 | `plan.md` |
+| Review P2 ×2: packet lacked the files needed to check a claim | Packet-input limit, not a candidate defect: the files are in a sibling partition reviewed in the same pass | Partition list in `plan.md` |
+| Challenge P2: lazy continuation line clears the list stack | Fixed in `doc-lint.py`; new case in `test_figure_and_doc_lint.sh` | Case fails on the previous `doc-lint.py`, passes after; base and head scanners give byte-identical output on all tracked Markdown (`2,586` lines) |
+| Challenge P2: scrub test covers four variables only | Fixed: a prefix-scrub test over fourteen `GIT_*` variables | Applied allowlist mutant fails only the new test |
+| Challenge P2: external-baseline citing half has no load condition | Fixed: the FORM bullet triggers the read for citing and self-evaluation | Obligation map closeout-delta table |
+| Challenge P2: release pitfalls loaded only when auditing | Fixed: the trigger names authoring a CI bootstrap, runner config or deploy script | Verifier RED on `39bdde5`, GREEN after |
+| Challenge P2 ×2: mutant counts differ across rows | Reconciled here: `48` at `20bdc074`, `49` after the first delta, `51` after the review fixes, `57` now | This table |
+
+### 8.3 Other checks in this delta
+
+- The bash `echo` probe: `-nfoo`, `a\nb` and `-e\tx` print unchanged; only the exact `-n` / `-e` are swallowed. The recipe rule states that.
+- Docker `ADD` probe (local Docker 20.10, legacy builder): the `./` root entry from `tar -C output .` left the `WORKDIR` mode unchanged (`drwxr-xr-x root/root` for both archive forms), so the archive form stays.
+- Entrypoint sizes now: `tighten-doc/SKILL.md` `23,946B`, `platform-release-engineering/SKILL.md` `23,983B`. `governing-chain-diff` for `platform-release-engineering` is unchanged (`990b45c6…`); for `tighten-doc` it derives `218` rows, accounted in the obligation map's closeout-delta table.
+- Verifier on a `git archive` export of the candidate: `16/16` checks, `57/57` mutants isolated. `mutation_probe.sh`: `mutation_probe_ok`.
