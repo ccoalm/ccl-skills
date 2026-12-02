@@ -2,8 +2,10 @@
 # frozen_string_literal: true
 
 # Reports whether the current diff adds a pending/interim source-register row.
-# stdout is exactly 0 or 1; diagnostics go to stderr. The full checker consumes
-# this result when choosing its final clean/interim token.
+# stdout is exactly 0 or 1 on success; diagnostics go to stderr. A failed
+# `git diff` exits 2 with empty stdout, which the full checker treats as a hard
+# failure. An unresolvable merge base prints 0: the impact-chain gate in the
+# same checker already fails that run (`impact_chain_merge_base_missing`).
 
 require "open3"
 

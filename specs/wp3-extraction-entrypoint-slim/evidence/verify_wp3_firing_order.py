@@ -196,7 +196,17 @@ REF_LINES_CHECK = "reference_files_line_budget"
 PINS_CHECK = "pinned_phrases_and_exact_once_anchor"
 TARGETS_CHECK = "skill_reference_targets_exist"
 SELF_POINTER_CHECK = "reference_self_pointer_free"
-CHECK_COUNT = len(TRIGGER_CHECKS) + 6
+RELOCATED_POSITIONAL_CHECK = "relocated_sections_resolve_without_entrypoint_order"
+CHECK_COUNT = len(TRIGGER_CHECKS) + 7
+
+# Text moved out of SKILL.md keeps its wording, so a pointer written against the
+# entrypoint's order ("bullet B", "the next ladder", "the anchor rule") or naming
+# the entrypoint's view of a file ("this reference") loses its target.
+_RELOCATED_HEADING = re.compile(r"^## .*\(Relocated Detail\)\s*$", re.MULTILINE)
+_ENTRYPOINT_ORDER = re.compile(
+    r"\bbullet [A-Z]\b|\bthe next (?:rule|ladder|bullet)\b|\bthe anchor rule\b|\bthis reference\b",
+    re.IGNORECASE,
+)
 
 _FENCE_OPEN = re.compile(r"^([ \t]*)(`{3,}|~{3,})([^\r\n]*)$")
 _BULLET_START = re.compile(r"^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+(.*)$")
@@ -439,6 +449,20 @@ def evaluate(corpus: dict[str, str], external_exists: Callable[[str], bool]) -> 
     if self_hits:
         failures.append(f"FAIL[{SELF_POINTER_CHECK}]: {', '.join(sorted(set(self_hits)))}")
 
+    order_hits: list[str] = []
+    for rel_path, text in sorted(corpus.items()):
+        if "/references/" not in rel_path or rel_path == LEDGER_REL:
+            continue
+        un_fenced = strip_fenced_blocks(text)
+        for head in _RELOCATED_HEADING.finditer(un_fenced):
+            nxt = un_fenced.find("\n## ", head.end())
+            section = un_fenced[head.end() : nxt if nxt != -1 else len(un_fenced)]
+            for m in _ENTRYPOINT_ORDER.finditer(section):
+                line_no = un_fenced[: head.end() + m.start()].count("\n") + 1
+                order_hits.append(f"{rel_path}:{line_no}:{m.group(0)}")
+    if order_hits:
+        failures.append(f"FAIL[{RELOCATED_POSITIONAL_CHECK}]: {', '.join(order_hits)}")
+
     return failures
 
 
@@ -535,6 +559,23 @@ def self_test(corpus: dict[str, str], external_exists: Callable[[str], bool]) ->
         "bare self link",
         {**corpus, sample_ref: corpus[sample_ref] + f"\n- See [this]({name}#top).\n"},
         SELF_POINTER_CHECK,
+    )
+    relocated_ref = next(
+        k for k in sorted(corpus) if "/references/" in k and k != LEDGER_REL and _RELOCATED_HEADING.search(corpus[k])
+    )
+    relocated_text = corpus[relocated_ref]
+    section_start = _RELOCATED_HEADING.search(relocated_text).end()
+    next_heading = relocated_text.find("\n## ", section_start)
+    insert_at = next_heading if next_heading != -1 else len(relocated_text)
+    expect(
+        "entrypoint-order pointer in a relocated section",
+        {
+            **corpus,
+            relocated_ref: relocated_text[:insert_at]
+            + "\n- Stays available per bullet A step 3.\n"
+            + relocated_text[insert_at:],
+        },
+        RELOCATED_POSITIONAL_CHECK,
     )
     expect(
         "dangling reference target",

@@ -103,7 +103,6 @@ The Core Rule states the two gates; this is the detail the entrypoint no longer 
 - If the default branch only contains a template, README, or obvious placeholder, inspect local and remote branches, tags, and `git ls-tree`/`git show` for candidate feature/dev branches before marking the source unavailable or routing around it.
 - When the user asks for full, complete, deep, final, whole-codebase, all-Figma, all-docs, or broad extraction for a task, workflow, product, source set, or multi-skill suite, representative sampling is not an acceptable substitute. Build a source register first, define the minimum read depth for each source class, and do not land a final/complete claim until the register is closed or explicitly downscoped by the user.
 - Conflicts require a keep/merge/discard decision. Do not append incompatible rules side by side.
-- Never fabricate evidence, source links, quotes, validation output, or install status to satisfy a gate. Record the gap honestly and state what would close it.
 - Invoke `skill-extraction-workflow` and set the charter BEFORE the first findings/gap-report turn, not after accumulating findings.
 - Boundary (avoid over-fire): a casual "看一下 / 这写得怎么样", a one-off opinion, or a pure code/doc PR review stays ordinary review; it becomes extraction once the output is meant to change reusable skill behavior.
 - A multi-turn review that lands a change-plan without an upfront extraction charter is `interim` — rebuild charter + target-output map and pass the dual-track before claiming landed.

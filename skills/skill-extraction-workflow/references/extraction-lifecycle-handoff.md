@@ -66,7 +66,7 @@ After landing, the change reaches every install through the normal update path (
 
 ## Entrypoint R0, Domain Pre-Selection & Provenance Gates (Relocated Detail)
 
-- Existing in-skill registers with real provenance are `known_debt` and MUST migrate to the private alias before any new provenance is added. For per-phase content lists, migration workflow, R0 jurisdiction boundary, the shared-history sanitization rule, the generic-methodology (shape-vs-content) carve-out, `known_debt` grandfather cleanup, and authoring-from-a-plugin-install, read this reference.
+- Existing in-skill registers with real provenance are `known_debt` and MUST migrate to the private alias before any new provenance is added. For per-phase content lists, migration workflow, R0 jurisdiction boundary, the shared-history sanitization rule, the generic-methodology (shape-vs-content) carve-out, `known_debt` grandfather cleanup, and authoring-from-a-plugin-install, see the rest of this file.
 - Keep source names only as provenance in source maps or reference metadata.
 - Preserve provenance during analysis, but strip provenance from executable guidance unless source identity is needed for auditing.
 - For private or domain-sensitive sources, strip identifiable source names from shared skills, shared source registers, and shared source maps. Keep the duplicate-extraction lookup in a local private alias map outside the shared skill tree, mapping original source names to sanitized capability labels.

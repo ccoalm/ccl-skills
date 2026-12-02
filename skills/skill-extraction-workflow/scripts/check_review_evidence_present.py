@@ -150,10 +150,21 @@ def load_result(root: Path, path: str) -> dict | None:
     if target is None:
         return None
     try:
-        st = os.lstat(target)
-        if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_EVIDENCE_BYTES:
+        # Reject a non-regular leaf (FIFO, device) before opening, so the open
+        # cannot block. O_NOFOLLOW/O_NONBLOCK, where the platform has them, cover
+        # a swap between this check and the open; fstat and the bounded read
+        # judge the file actually opened.
+        if not stat.S_ISREG(os.lstat(target).st_mode):
             return None
-        value = json.loads(target.read_text(encoding="utf-8"))
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        fd = os.open(target, flags)
+        with os.fdopen(fd, "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                return None
+            data = handle.read(MAX_EVIDENCE_BYTES + 1)
+        if len(data) > MAX_EVIDENCE_BYTES:
+            return None
+        value = json.loads(data.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return None
     if not isinstance(value, dict) or value.get("schema_version") != 3:

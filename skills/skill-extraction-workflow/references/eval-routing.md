@@ -123,4 +123,4 @@ pass/fail 之外,路由失败有可命名的形态;每个形态有不同的检�
 - **Blocking** = dangling backticked redirect (target not an installed skill), or an exact trigger collision claimed by ≥2 skills with no mutual skip disambiguation.
 - **Advisory** (report, never block) = fuzzy collision / possible-dangling bare redirect.
 - Body-only, typo, or non-routing reference/doc edits run only the existing structural validation, not the routing gate as a landing blocker.
-- For the analyzer contract, finding classes, blocking-vs-advisory policy, and the staged Tier-2/Tier-3 plan, read this reference.
+- For the analyzer contract, finding classes, blocking-vs-advisory policy, and the staged Tier-2/Tier-3 plan, see the rest of this file.

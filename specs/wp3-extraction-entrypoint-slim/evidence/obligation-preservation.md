@@ -3,6 +3,7 @@
 - Base revision: `16bcb6d7c8172b7bff027e05dbd975f282f1eba3` (`origin/main`)
 - Tool: `python3 skills/skill-extraction-workflow/scripts/governing-chain-diff.py --repo . --rev 16bcb6d7c8172b7bff027e05dbd975f282f1eba3 HEAD skills/skill-extraction-workflow/SKILL.md`
 - Raw tool stdout SHA-256: `aa6a7c997d262923a636b879fd4620cd6aaa5b93d74f3480e63a5efcd1bca4e4`
+- Closeout note: rerunning the tool command above at `14335366` gives `606` rows and stdout SHA-256 `f602c513ce7273d8c8e043e72c674d9d6d0a803eabd8e4ea30bce104c92672fb`, not the SHA recorded above, and no repository tool renders the carrier column below. This table is kept as the handoff's record of the `14335366` candidate; the reproducible carrier count for the final candidate is `count_obligation_carriers.py`, recorded in `validation.md` section 7.
 - Derived rows: **`606`** (`rehosted=576`, `retained=18`, `relpath_adjusted=12`, `carrier_count_all_equal_1=True`, `reference_obligation_diffs=0`)
 
 ## `skills/skill-extraction-workflow` (`606/606` rows at `carrier_count == 1`)
