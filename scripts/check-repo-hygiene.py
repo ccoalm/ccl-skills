@@ -47,6 +47,7 @@ GIT_ENV_TARGETS = (
     ("skills/code-review/scripts/review_diff.py", "git_environment"),
     ("skills/code-review/scripts/review_diff_clients.py", "git_environment"),
     ("skills/skill-extraction-workflow/scripts/check_review_evidence_present.py", "git_environment"),
+    ("skills/skill-extraction-workflow/scripts/check_evidence_claims.py", "git_environment"),
     ("skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py", "git_environment"),
 )
 
