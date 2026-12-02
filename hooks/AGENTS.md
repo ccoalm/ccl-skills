@@ -37,7 +37,12 @@ Rules:
   byte-compared `SKILL.md` read check as a top-level `exec_command`. Any other
   command shape naming `SKILL.md` stays unverifiable. For the `proposed-next`
   Stop recheck, a completed `defect-diagnosis` read plus an edit inside the
-  session `cwd` counts as a delivery, like a `product-rd-workflow` load.
+  session `cwd` counts as a delivery, like a `product-rd-workflow`,
+  `release-coordination` or `platform-release-engineering` load. A final that
+  hands an input or go-ahead back (`hands_back`, last three prose blocks) is
+  rechecked after any completed skill load or edit; permission questions and
+  announced steps keep the narrower delivery-or-edit evidence. A handoff label wrapped in
+  one inline-code pair is still a label.
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a

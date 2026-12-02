@@ -49,13 +49,21 @@ def prose_lines(text):
 
 
 HANDOFF = re.compile(r'(?:[-*] )?(?:\*\*)?proposed-next:(?:\*\*)?\s*(.+)')
+# One inline-code pair around the whole label, list marker and bold outside it.
+CODE_WRAPPED = re.compile(r'((?:[-*] )?(?:\*\*)?)`(proposed-next:[^`]*)`((?:\*\*)?)')
+
+
+def handoff_line(line):
+    """Match a whole prose line as a handoff label, unwrapping inline code."""
+    wrapped = CODE_WRAPPED.fullmatch(line)
+    return HANDOFF.fullmatch(''.join(wrapped.groups()) if wrapped else line)
 
 
 def handoff_values(text):
     """Return assistant handoff values, never quoted examples or fenced output."""
     values = []
     for stripped in prose_lines(text):
-        match = HANDOFF.fullmatch(stripped)
+        match = handoff_line(stripped)
         if match and match[1].strip() and not match[1].strip().startswith('<'):
             values.append(match[1].strip())
     return values
@@ -92,6 +100,19 @@ PERMISSION_QUESTION = re.compile(
 PERMISSION_REQUEST = re.compile(
     r'\blet me know if you(?:\'d| would)? (?:like|want) me to (?:continue|proceed|go ahead|push|merge)\b'
     r'|^要不要我[^。]*$', re.IGNORECASE)
+# Requests that hand an input or a go-ahead back without a question mark:
+# "please provide/specify X", "reply X and I will", "once you confirm, I'll".
+HAND_BACK = re.compile(
+    r'请(?:你|您)?(?:提供|给我|发我|告诉我|指定|明确|授权|注入|补充)'
+    r'|(?:你|您)(?:回复|确认|同意|授权|批准|提供|指定)[^。！？!?]{0,40}(?:我就|我会|我再|我马上|即可|就能|就可以)'
+    r'|(?:给我|发我)[^。！？!?]{0,60}(?:我就|就能|我马上|即可)|把[^。！？!?]{0,60}即可继续'
+    r'|等(?:你|您)的?(?:确认|同意|授权|批准|回复|决定|指示)'
+    r'|只需要?(?:你|您)?(?:确认|提供|指定|授权)'
+    r'|\bplease (?:provide|send|share|specify|grant|authori[sz]e|confirm|approve)\b'
+    r'|\b(?:once|after|when) you (?:confirm|approve|reply|send|provide|share|grant)\b[^.;!?]{0,80}'
+    r'\bI(?:\'ll| will)\b'
+    r'|^\W*(?:please )?(?:reply|respond|send me|give me|tell me)\b[^.;!?]{0,80}\band I(?:\'ll| will)\b',
+    re.IGNORECASE)
 
 
 # A final message that announces the agent's own next steps, or parks one on a
@@ -109,7 +130,7 @@ CONDITIONAL_OFFER = re.compile(r'\bif you\b|\blet me know\b|如果你|如需|如
 
 
 def announces_steps(text):
-    lines = [line for line in prose_lines(text) if line and not HANDOFF.fullmatch(line)]
+    lines = [line for line in prose_lines(text) if line and not handoff_line(line)]
     # Conditions qualify their own sentence/semicolon clause. A separate
     # optional offer must not hide an unconditional step elsewhere on the line.
     clauses = (clause.strip('*_ ') for line in lines[-3:]
@@ -123,8 +144,60 @@ def waits_on_user(values):
                if not re.fullmatch(r'none\s*[—–-]\s*status only\.?', value, re.IGNORECASE))
 
 
+INLINE_CODE = re.compile(r'`[^`]*`')
+LIST_ITEM = re.compile(r'(?:[-*+]|\d+[.)])\s')
+CJK = re.compile(r'[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]')
+
+
+def _prose_blocks(text):
+    """(block, is_list_item) pairs: soft-wrapped lines join once per block; blank
+    lines, handoff labels, headings and list markers start new blocks, and list
+    markers are dropped ("1." must not end a clause, "1)" must not hide one)."""
+    blocks, parts, item = [], [], False
+
+    def flush():
+        if parts:
+            pieces = [parts[0]]
+            for previous, line in zip(parts, parts[1:]):
+                # A wrap between two CJK characters carries no space in the source.
+                pieces += ['' if CJK.match(previous[-1:]) and CJK.match(line[:1]) else ' ', line]
+            blocks.append((''.join(pieces), item))
+
+    for line in prose_lines(text):
+        starts = not line or handoff_line(line) or line.startswith('#') or LIST_ITEM.match(line)
+        if not starts and parts:
+            parts.append(line)
+            continue
+        flush()
+        keep = bool(line) and not handoff_line(line)
+        marker = LIST_ITEM.match(line) if keep else None
+        parts, item = ([line[marker.end():] if marker else line] if keep else []), bool(marker)
+    flush()
+    return blocks
+
+
+def hands_back(text):
+    """True when the last three prose blocks hand an input or go-ahead back."""
+    tagged, conditional = [], False
+    for block, item in _prose_blocks(text):
+        if item:
+            # Items under a conditional introduction ending in a colon are optional.
+            tagged.append((block, conditional))
+            continue
+        tagged.append((block, False))
+        intro = block.rstrip('*_ ')
+        # Only the clause that introduces the list decides whether its items are optional.
+        conditional = bool(intro.endswith((':', '：'))
+                           and CONDITIONAL_OFFER.search(re.split(r'[.;!?。；！？]', intro)[-1]))
+    # Optional offers ("如需排查，请提供日志") qualify only their own clause, and
+    # inline code is quoted text, not the agent's own request.
+    return any(HAND_BACK.search(clause) and not CONDITIONAL_OFFER.search(clause)
+               for block, optional in tagged[-3:] if not optional
+               for clause in (part.strip() for part in re.split(r'[.;!?。；！？]', INLINE_CODE.sub(' ', block))))
+
+
 def asks_permission(text):
-    lines = [line for line in prose_lines(text) if line and not HANDOFF.fullmatch(line)]
+    lines = [line for line in prose_lines(text) if line and not handoff_line(line)]
     if not lines:
         return False
     line = lines[-1]
@@ -1226,15 +1299,35 @@ def project_edits(edit_paths, cwd):
                for path in edit_paths)
 
 
+# Owners whose deliverable is an outward operation (a release, rollout or
+# environment change) rather than a file edit.
+OPERATION_OWNERS = ('release-coordination', 'platform-release-engineering')
+
+
+def _completed(summary, names):
+    return any(skill in names or skill in tuple('ccl-skills:' + name for name in names)
+               for skill in summary['completed_skills'])
+
+
 def delivery_eligible(summary, cwd=None):
     # A failure or diagnosis goal carries its verified fix through branch push
     # and MR/PR, so a defect-diagnosis repair that changed the project is a
-    # delivery even when no product-rd handoff was ever written.
-    completed = summary['completed_skills']
-    return (any(skill in ('product-rd-workflow', 'ccl-skills:product-rd-workflow') for skill in completed)
+    # delivery even when no product-rd handoff was ever written. Operations
+    # turns change no project file, so their owner load is the evidence.
+    return (_completed(summary, ('product-rd-workflow',) + OPERATION_OWNERS)
             or summary['prior_handoff'] or summary['continuation_contract_visible']
-            or (any(skill in ('defect-diagnosis', 'ccl-skills:defect-diagnosis') for skill in completed)
+            or (_completed(summary, ('defect-diagnosis',))
                 and project_edits(summary['edit_paths'], cwd)))
+
+
+def decision_due(final, summary, cwd=None):
+    """An unlabelled stop that hands work back after observable work."""
+    worked = delivery_eligible(summary, cwd) or bool(summary['edit_paths'])
+    # Hand-back requests also count after any completed skill load: operations
+    # turns change no file. Permission questions and announced steps keep the
+    # narrower evidence, so a plain answer after a skill load stays quiet.
+    return bool(((asks_permission(final) or announces_steps(final)) and worked)
+                or (hands_back(final) and (worked or summary['completed_skills'])))
 
 
 # Stops kept surviving the recheck by restating the blocker in a new term, so
@@ -1254,7 +1347,10 @@ NOT_BLOCKERS = (
     'review means keep the worktree, so neither is a no-push limit; "pushing or opening an MR is outward-facing" — a feature branch '
     'and its MR/PR are routine; a count, round or stop bar you proposed yourself, unless the user adopted it as '
     'a limit; "the check can only restart '
-    'from scratch"; and facts, logs, test data or access you can find or reuse yourself. A clarifying question '
+    'from scratch"; "what is missing now is X" or "please provide/specify X" when X is a choice you are already '
+    'authorized to make and the evidence settles (such as a channel or tool the task already uses) or a record, '
+    'identifier or path you can look up, while a choice that needs approval, access or a material tradeoff stays '
+    'a blocker; and facts, logs, test data or access you can find or reuse yourself. A clarifying question '
     'is not a status-only request: answer it, then continue. ')
 
 # Design-only and document-only requests kept ending on "blocked: implement —
@@ -1617,10 +1713,11 @@ def delivery_reminder(payload):
     if values and not actionable:
         if waits_on_user(values) or asks_permission(final):
             return DECISION_RECHECK
-        if not announces_steps(final):
+        if not (announces_steps(final) or hands_back(final)):
             return None
-        # An announcement beside a status handoff still needs the work evidence
-        # used below; a status-only explanation cannot create a delivery task.
+        # An announcement or hand-back request beside a status handoff still
+        # needs the work evidence used below; a status-only explanation cannot
+        # create a delivery task.
     # A declared next action triggers a recheck, never inferred authorization.
     # proposed_next applies the host retry guard and an owned per-user-turn claim.
     if actionable:
@@ -1644,13 +1741,12 @@ def delivery_reminder(payload):
     except TranscriptTruncated:
         summary = context_transcript(path, cwd)
         if not delivery_eligible(summary, cwd):
-            if summary['edit_paths'] and (asks_permission(final) or announces_steps(final)):
+            if decision_due(final, summary, cwd):
                 return DECISION_RECHECK
             # A complete recent context can establish eligibility, but cannot
             # disprove evidence in the omitted session prefix.
             raise
-    if ((asks_permission(final) or announces_steps(final))
-            and (delivery_eligible(summary, cwd) or summary['edit_paths'])):
+    if decision_due(final, summary, cwd):
         return DECISION_RECHECK
     if not delivery_eligible(summary, cwd):
         return None
@@ -1660,6 +1756,8 @@ def delivery_reminder(payload):
         'Preserve the active original goal, current user stop and requested output format. '
         'Do not invent work or authority, and do not ask the user to repair formatting. '
         'If already-authorized work remains and can be completed now, finish it instead of ending prematurely. '
+        'An input you can look up yourself, or a choice you are already authorized to make and the evidence '
+        'settles, is not a blocker; approval, access or a material tradeoff still is. '
         'This reminder supplies no new goal or authorization.')}
 
 

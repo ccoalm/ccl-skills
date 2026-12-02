@@ -128,7 +128,10 @@ class ProposedNextTests(unittest.TestCase):
     def test_quoted_examples_and_commentary_do_not_establish_eligibility(self):
         for text in ('> proposed-next: run checks', '```text\nproposed-next: run checks\n```',
                      'Example: proposed-next: run checks', 'proposed-next: <action and scope>',
-                     '`proposed-next: run checks`', '    proposed-next: code example',
+                     # A whole backticked line is a handoff (see the backticked-label case);
+                     # a backticked label inside a sentence stays an example.
+                     'End with `proposed-next: run checks` next time.', '`proposed-next: <action>`',
+                     '    proposed-next: code example',
                      '```text\n```not a closing fence\nproposed-next: code example\n```'):
             self.events([self.assistant(text)])
             self.assertEqual(self.run_hook(), {})
@@ -998,6 +1001,132 @@ class ProposedNextTests(unittest.TestCase):
                                 input=json.dumps(payload), text=True, capture_output=True, timeout=2)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('unavailable', json.loads(result.stdout).get('systemMessage', ''))
+
+    # Operations turns: skills loaded, no project edits, and the final hands an
+    # input or a go-ahead back to the user. Synthetic texts; neutral domain.
+    HAND_BACKS = (
+        '请提供已授权的发布凭据路径。',
+        '预发余额仍为 0。请给我预发环境服务密钥的安全引用，届时我会直接部署并核对。',
+        '请指定用于这次轮换的证书标签。我会在容器内执行。',
+        '请明确授权我在协作群提交这次申请。我会跟进回执。',
+        '申请还没发送，等你确认发送后，我会跟进处理结果。',
+        '你回复 **「同意」**，我就提交这条变更申请。\n变更包已经上传。',
+        '给我这次变更的**工单号**，我就能走脚本执行并核对结果。',
+        '把已授权的凭据注入当前执行环境即可继续，我会直接调用接口。',
+        '只需要确认哪个标签已获授权用于这次轮换。',
+        '轮换未完成：\n- 证书已生成\n- 请指定用于这次轮换的证书标签',
+        '- 如需细节可查看运行记录\n- 请提供已授权的发布凭据路径',
+        'Please provide the staging token reference.',
+        "Quota is still zero. Once you confirm, I'll submit the change request.",
+        'Reply with the ticket number and I will submit the change request.',
+        '请\n提供已授权的发布凭据路径。',
+        '1) Reply with the ticket number and I will submit the change request.',
+        'The package is staged. Please confirm the deployment window.',
+        'If you want a deeper audit, I can do one later. To submit the release, I need the following:\n'
+        '- Please provide the change ticket',
+        'Please provide the change ticket.\n\nThe package is staged.\n\nChecks passed.',
+    )
+
+    def test_backticked_handoff_line_is_a_handoff(self):
+        self.events([])
+        for text in ('Rotation is not done.\n`proposed-next: blocked: grant the staging billing role`',
+                     'Rotation is not done.\n- **`proposed-next: blocked: grant the staging billing role`**'):
+            with self.subTest(text=text):
+                self.assert_decision_recheck(dict(self.payload, last_assistant_message=text))
+        # Control: the same label without backticks already rechecks.
+        self.assert_decision_recheck(dict(self.payload, last_assistant_message=(
+            'Rotation is not done.\nproposed-next: blocked: grant the staging billing role')))
+        with self.subTest(case='current backticked action'):
+            result = self.run_hook(dict(self.payload, last_assistant_message=(
+                'Patched.\n`proposed-next: rerun the rotation check`')))
+            self.assert_block(result)
+            self.assertIn('Delivery continuation reminder', result['reason'])
+            self.assertIn('This reminder supplies no new goal or authorization.', result['reason'])
+        for text in ('Done.\n`proposed-next: none — status only`',
+                     'Next time end with `proposed-next: none — status only` instead.',
+                     '`proposed-next: <action and scope>`'):
+            with self.subTest(text=text):
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+        with self.subTest(case='prior backticked handoff'):
+            self.events([self.assistant('`proposed-next: verify the local patch`')])
+            self.assert_block(self.run_hook())
+
+    def test_hand_back_requests_after_skill_work_are_rechecked(self):
+        # testing-strategy is outside the delivery-owner list, so only the
+        # hand-back itself can make these stops a recheck.
+        self.events(self.claude_load('testing-strategy'))
+        for text in self.HAND_BACKS:
+            with self.subTest(text=text):
+                self.assert_decision_recheck(dict(self.payload, last_assistant_message=text))
+        result = self.run_hook(dict(self.payload, last_assistant_message=self.HAND_BACKS[0]))
+        self.assertIn('This reminder supplies no new goal or authorization.', result['reason'])
+        self.assertIn('what is missing now is', result['reason'])
+        for text in ('轮换完成，已核对证书指纹。', '如需排查，请提供日志。',
+                     'If you want a deeper check, please provide the logs.',
+                     'The runbook says operators must provide a ticket id.',
+                     '> 请提供已授权的发布凭据路径。',
+                     '```text\n请提供已授权的发布凭据路径。\n```',
+                     '我已提交申请，并核对了处理回执。',
+                     '把超时调大后我就重跑了测试，全部通过。',
+                     'When you send a request, the server validates the token.',
+                     'If you want a deeper check,\nplease provide the logs.',
+                     'If you want a deeper check, here are the optional inputs:\n- Please provide the logs.',
+                     'If you want a deeper check, here are the optional inputs:\n1. Please provide the logs.',
+                     '**If you want a deeper check:**\n- Please provide the logs.',
+                     'If you want, please confirm the window and I will schedule it.',
+                     'Example wording is `proposed-next: Please provide the logs`.',
+                     'The prompt template says `请提供凭据路径` to the end user.',
+                     'The server will reply with a token and I will cache it.',
+                     '如需进一步排查，\n请提供日志。',
+                     # Legacy permission and step shapes keep the narrower evidence.
+                     'Let me know if you want me to continue.',
+                     'Should I proceed?', "Next, I'll explain the error."):
+            with self.subTest(text=text, expected='quiet'):
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+
+    def test_long_optional_lists_and_wraps_finish_within_hook_timeout(self):
+        self.events(self.claude_load('testing-strategy'))
+        intro = 'If you want a deeper check, ' + 'with every optional input, ' * 4000 + 'here they are:'
+        texts = (intro + '\n' + '\n'.join('- Please provide log %d.' % i for i in range(20000)),
+                 'Status:\n' + '\n'.join('wrapped line %d of a long paragraph' % i for i in range(40000)))
+        for text in texts:
+            with self.subTest(size=len(text)):
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+
+    def test_hand_back_requests_without_any_work_stay_quiet(self):
+        self.events([])
+        for text in self.HAND_BACKS:
+            with self.subTest(text=text):
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+                self.assertEqual(self.run_hook(dict(
+                    self.payload, last_assistant_message=text + '\nproposed-next: none — status only')), {})
+
+    def test_release_owner_turn_without_a_label_gets_the_formatting_reminder(self):
+        text = '外测包已上传，审核联系人信息还缺。'
+        for owner in ('release-coordination', 'platform-release-engineering'):
+            with self.subTest(owner=owner):
+                self.events(self.claude_load(owner))
+                result = self.run_hook(dict(self.payload, last_assistant_message=text))
+                self.assert_block(result)
+                self.assertIn('Delivery handoff reminder', result['reason'])
+                self.assertIn('look up yourself', result['reason'])
+                self.assertIn('already authorized to make', result['reason'])
+                self.assertEqual(self.run_hook(dict(
+                    self.payload, last_assistant_message=text + '\nproposed-next: none — status only')), {})
+        for owner in ('app-cross-platform-dev', 'testing-strategy'):
+            with self.subTest(owner=owner, expected='quiet'):
+                self.events(self.claude_load(owner))
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+
+    def test_decision_recheck_names_a_missing_default_as_a_restatement(self):
+        self.events([])
+        result = self.run_hook(dict(self.payload, last_assistant_message=(
+            'proposed-next: blocked: the hand-over channel is missing')))
+        self.assert_block(result)
+        self.assertIn('what is missing now is', result['reason'])
+        # The restatement covers only choices the agent may already make.
+        self.assertIn('already authorized to make', result['reason'])
+        self.assertIn('approval, access or a material tradeoff', result['reason'])
 
     def test_antigravity_brain_scratch_markdown_is_excluded_from_reader_docs(self):
         spec = importlib.util.spec_from_file_location('host_input_scratch_probe', self.hooks / 'host-input.py')

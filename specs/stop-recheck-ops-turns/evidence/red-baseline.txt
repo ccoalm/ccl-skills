@@ -1,0 +1,33 @@
+# RED baseline: new cases against base f9026d3 implementation
+# command: python3 hooks/test_proposed_next.py (rc=1)
+FAIL: test_backticked_handoff_line_is_a_handoff (text='Rotation is not done.\n`proposed-next: blocked: grant the staging billing role`')
+FAIL: test_backticked_handoff_line_is_a_handoff (text='Rotation is not done.\n- **`proposed-next: blocked: grant the staging billing role`**')
+FAIL: test_backticked_handoff_line_is_a_handoff
+FAIL: test_decision_recheck_names_a_missing_default_as_a_restatement
+FAIL: test_hand_back_requests_after_skill_work_are_rechecked (text='请提供已授权的发布凭据路径。')
+FAIL: test_hand_back_requests_after_skill_work_are_rechecked (text='预发余额仍为 0。请给我预发环境服务密钥的安全引用，届时我会直接部署并核对。')
+FAIL: test_hand_back_requests_after_skill_work_are_rechecked (text='请指定用于这次轮换的证书标签。我会在容器内执行。')
+FAIL: test_hand_back_requests_after_skill_work_are_rechecked (text='请明确授权我在协作群提交这次申请。我会跟进回执。')
+FAIL: test_hand_back_requests_after_skill_work_are_rechecked (text='申请还没发送，等你确认发送后，我会跟进处理结果。')
+FAIL: test_hand_back_requests_after_skill_work_are_rechecked (text='你回复 **「同意」**，我就提交这条变更申请。\n变更包已经上传。')
+FAIL: test_hand_back_requests_after_skill_work_are_rechecked (text='给我这次变更的**工单号**，我就能走脚本执行并核对结果。')
+FAIL: test_hand_back_requests_after_skill_work_are_rechecked (text='把已授权的凭据注入当前执行环境即可继续，我会直接调用接口。')
+FAIL: test_hand_back_requests_after_skill_work_are_rechecked (text='只需要确认哪个标签已获授权用于这次轮换。')
+FAIL: test_hand_back_requests_after_skill_work_are_rechecked (text='Please provide the staging token reference.')
+FAIL: test_hand_back_requests_after_skill_work_are_rechecked (text="Quota is still zero. Once you confirm, I'll submit the change request.")
+FAIL: test_release_owner_turn_without_a_label_gets_the_formatting_reminder (owner='release-coordination')
+FAIL: test_release_owner_turn_without_a_label_gets_the_formatting_reminder (owner='platform-release-engineering')
+Ran 86 tests in 97.843s
+FAILED (failures=17)
+
+# command: bash scripts/owner-dispatch/test.sh (rc=1)
+  ok   ff: read-only turn captured a baseline (sentinel only)
+  FAIL ff: upstream commits counted as the session's gated change
+  FAIL ff: chained upstream fast-forwards blocked
+  ok   ff: gated edit after an upstream fast-forward => block
+  ok   ff: session's own commit => block
+  ok   ff: fixture fast-forwarded onto the session's pushed commit
+  ok   ff: commit-push-reset-fast-forward => still block
+  ok   ff: fast-forward from an unpushed local branch => block
+  FAIL ff: subagent blamed for an upstream commit
+PASS=104 FAIL=3
