@@ -122,7 +122,7 @@ All passes: `--base origin/main` (`16bcb6d7`), `--stage build --review-harness`,
 | challenge | `ada19d6` | P3 | `24962d52d2e4` | 3 × P1, 1 × P2 |
 | challenge | `09be9a8` | P4 + `source-register.md` | `6053e7028f53` | passed |
 
-The fix checkpoints `ada19d6`, `a6f43df` and `09be9a8` were squashed into `f63f7f8` before push so that one commit carries the round's register row; `f63f7f8` differs from `09be9a8` only in that row's last sentence. The delta pass over everything after `14335366` is in 7.4.
+The fix checkpoints `ada19d6`, `a6f43df` and `09be9a8` were squashed into `30af219` before push so that one commit carries the round's register row; `30af219` differs from `09be9a8` only in that row's last sentence and one restored pointer in `external-practice-controls.md` (7.3). The delta pass over everything after `14335366` is in 7.4.
 
 ### 7.2 Dispositions
 
@@ -152,7 +152,7 @@ The fix checkpoints `ada19d6`, `a6f43df` and `09be9a8` were squashed into `f63f7
 
 `python3 specs/wp3-extraction-entrypoint-slim/evidence/count_obligation_carriers.py` on the final tree: `rows=614 carriers={0: 22, 1: 587, 2: 4, 3: 1}`.
 
-- The 22 rows with no verbatim carrier are all pointer wording: 9 pointers that named their own file from `SKILL.md`'s view now say "this file" or "the rest of this file", or name a section; 9 positional references were rewritten to name their target (7.2); 1 relative path was adjusted; the routing-miss bullet is split between `SKILL.md` (axis (b)) and `description-authoring.md` (axes (a) and (c), verbatim); the class-wide bullet's neighbor-scan pointer and the delivery-state bullet's restored target account for the rest. No rule text is missing.
+- The 22 rows with no verbatim carrier were each read against the current text. All are pointer wording, not rule text: pointers that named their own file from `SKILL.md`'s view now say "this file" or name a section; positional references now name their target (7.2); one relative path changed; the routing-miss bullet is split between `SKILL.md` (axis (b)) and `description-authoring.md` (axes (a) and (c), verbatim). This reading found one real loss, fixed in `30af219`: the named-convention bullet in `external-practice-controls.md` had dropped its failure-shape pointer.
 - The 5 rows with more than one carrier are short fragments that already appeared in a reference at base (for example `"when X, do Y, verify Z".` and the `artifact/status axis` clause), not duplicated rules.
 - The handoff ledger (`obligation-preservation.md`) is kept as the record of `14335366`. Its stdout SHA does not reproduce (rerun: `f602c513…`), and no repository tool renders its carrier column; its header says so.
 
