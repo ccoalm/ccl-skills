@@ -189,5 +189,14 @@ The fast regression lane also found `specs/065-uiux-evidence-delivery/obligation
 
 ### 7.5 Final gates
 
-- Private R0: `ALIAS_AUDIT_CMD` set, `check-ccl-skills.sh .` → `ccl_skill_check_clean_ok` (run on `14335366`; rerun on the final candidate in 7.4).
-- npm: `npm --prefix packages/ccl-skills-npm ci && … test && … run test:pack` → `rc=0` (`pass 11, fail 0` in the pack smoke).
+Run on `6af63fe` (code identical to `d665786`), with `PATH` led by the test virtualenv and `umask 022`:
+
+- `make test-repo-gates` -> `rc=0`; `make test-regressions-fast` -> `rc=0`; `test_check_ccl_regressions.sh --heavy-only` -> `rc=0`.
+- `make test-code-review-1`, `-2`, and `test-code-review-abort-leak-1`, `-2` (the abort-leak shards under `unshare --user --pid` so orphans reparent to PID 1) -> all `rc=0`. These ran during the delta pass; no file under `skills/code-review/` changed after it.
+- Private R0: `ALIAS_AUDIT_CMD` set, `R0_BASE=origin/main`, `check-ccl-skills.sh .` -> `ccl_skill_check_clean_ok`.
+- `python3 scripts/check-skill-count.py .` -> `skill_count_ok (33)`.
+- `check_review_evidence_present.py --repo-root . --base $(git merge-base origin/main HEAD)` -> `review_evidence_present_ok: 5 review, 4 challenge`.
+- npm: `npm --prefix packages/ccl-skills-npm ci && … test && … run test:pack` -> `rc=0` (`pass 11, fail 0` in the pack smoke). `packages/` is unchanged by this round.
+- Focused: `test_check_review_evidence_present.sh` (18 assertions), `verify_wp3_firing_order.py --self-test` (`15/15`, `38/38`), `test_obligation_ledger_repo_audit.sh` (`audit_ok`).
+
+After this record was written, the documentation checks were rerun on the final commit (7.6 lists them in the PR description).
