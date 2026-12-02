@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Verify that skipped files contain bytecode from the owned source",
+      "file": "scripts/install-antigravity.sh",
+      "line": 75,
+      "body": "A user who saves a diagnostic dump as `__pycache__/review_gate.cpython-312.pyc` loses it on refresh. The ownership check skips the file without reading it, then `agy plugin install` replaces the directory. The positive test writes plain text to its cache fixture, so it passes with this defect."
+    },
+    {
+      "severity": "P2",
+      "title": "Require the cache tag before the `.pyc` suffix",
+      "file": "scripts/install-antigravity.sh",
+      "line": 63,
+      "body": "With `review_gate.py` in the receipt, a user-created `__pycache__/review_gate.pyc` passes the ownership check and is deleted on refresh. The filename lacks the tag required by the documented `<stem>.*.pyc` pattern. Neither negative test covers a malformed name that shares an owned stem."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve dots in the source stem when matching cache files",
+      "file": "scripts/install-antigravity.sh",
+      "line": 65,
+      "body": "If a checkout ships `review_gate.local.py` and loads it through Python’s `SourceFileLoader`, Python writes `review_gate.local.cpython-312.pyc`. The check looks for `review_gate.py` in the receipt, so a refresh exits 3 when the receipt owns only `review_gate.local.py`."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "f9026d37502083c8144ad8860e834d82c6d67ca9",
+  "head": "50a44c318ea192ae57e3f2da7c569dbfaa793a2c",
+  "candidate_digest": "30c021591150fc09e379d371a8bdb7a3054b7836353c66024f828bd102633869",
+  "worktree_clean": false,
+  "untracked_files": [
+    "specs/agy-installer-bytecode-ownership/evidence/review.json"
+  ],
+  "intent_sha256": "de69281599ccffd69cb45e7b11f5ae56c48dab8e1b0f54bd1457bceed7925502",
+  "elapsed_seconds": 101.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 101.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-02T17:13:49+00:00",
+  "diagnostics_path": "/home/liumo/work/code/src/github.com/ccoalm/ccl-skills/.git/worktrees/agy-installer-pycache/ccl-code-review/diagnostics/2026-12-02T171349Z-review.txt"
+}

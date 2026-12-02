@@ -45,7 +45,7 @@ trap 'rm -f "$LOCK"; [ -z "$STAGE" ] || rm -rf "$STAGE"' EXIT
 # (bytecode caches of owned sources aside: Python regenerates them, they are not user content).
 if [ -e "$TARGET" ] || [ -L "$TARGET" ]; then
   if ! python3 -I -c '
-import hashlib, json, os, stat, sys
+import hashlib, json, os, re, stat, sys
 target, marker, installer = sys.argv[1], sys.argv[2], sys.argv[3]
 info = os.lstat(target)
 if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
@@ -57,12 +57,26 @@ except Exception:
 if receipt.get("installer") != installer or not isinstance(receipt.get("files"), dict):
     sys.exit(1)
 owned = receipt["files"]
-def owned_bytecode(rel):
+# A timestamp cache Python wrote for an owned <stem>.py: <pkg>/__pycache__/<stem>.<tag>[.opt-N].pyc
+# whose header carries the CRLF magic tail, flags 0, and that source file current mtime and size.
+def owned_bytecode(rel, full):
     parent, name = os.path.split(rel)
     pkg, cache = os.path.split(parent)
-    if cache != "__pycache__" or not name.endswith(".pyc"):
+    match = re.fullmatch(r"(.+)\.[A-Za-z]+-?[0-9]+(?:\.opt-[0-9]+)?\.pyc", name)
+    if cache != "__pycache__" or not match:
         return False
-    return os.path.join(pkg, name.split(".", 1)[0] + ".py") in owned
+    source = os.path.join(pkg, match.group(1) + ".py")
+    if source not in owned:
+        return False
+    try:
+        with open(full, "rb") as handle:
+            header = handle.read(16)
+        src = os.lstat(os.path.join(target, source))
+    except OSError:
+        return False
+    return (len(header) == 16 and header[2:4] == b"\r\n" and header[4:8] == bytes(4)
+            and int.from_bytes(header[8:12], "little") == int(src.st_mtime) & 0xFFFFFFFF
+            and int.from_bytes(header[12:16], "little") == src.st_size & 0xFFFFFFFF)
 seen = {}
 for base, dirs, files in os.walk(target):
     for name in files + [d for d in dirs if os.path.islink(os.path.join(base, d))]:
@@ -72,7 +86,7 @@ for base, dirs, files in os.walk(target):
             continue
         if os.path.islink(full) or not os.path.isfile(full):
             sys.exit(1)
-        if rel not in owned and owned_bytecode(rel):
+        if rel not in owned and owned_bytecode(rel, full):
             continue
         seen[rel] = hashlib.sha256(open(full, "rb").read()).hexdigest()
 sys.exit(0 if seen == owned else 1)

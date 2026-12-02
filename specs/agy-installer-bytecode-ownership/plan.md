@@ -24,7 +24,27 @@
 
 ## Fix
 
-The ownership predicate skips a regular file `<dir>/__pycache__/<stem>.<anything>.pyc` only when the receipt owns `<dir>/<stem>.py`. Any other extra file, including other `__pycache__` content, still blocks the refresh.
+The ownership predicate skips an extra regular file only when all of these hold:
+
+- its path is `<dir>/__pycache__/<stem>.<tag>[.opt-N].pyc` (`<tag>` such as `cpython-312`);
+- the receipt owns `<dir>/<stem>.py`;
+- its 16-byte header is a timestamp-mode cache of that source: CRLF magic tail, flags 0, and the source's current mtime and size.
+
+Any other extra file, including other `__pycache__` content, still blocks the refresh.
+
+## Review
+
+Independent review (codex, `evidence/review.json`) on `50a44c3` raised three findings; all fixed in the next commit:
+
+- P2: a non-bytecode file under an owned cache name was skipped and then deleted. Fixed by the header check; the test now writes real `py_compile` output and adds a text file under a valid cache name as a negative case.
+- P2: an untagged `<stem>.pyc` was skipped. Fixed by requiring the tag; added as a negative case.
+- P3: dotted stems (`a.b.cpython-312.pyc` for `a.b.py`) were matched as `a.py`. Fixed by taking the stem up to the tag.
+
+## Verification
+
+- `bash scripts/test_install_antigravity.sh`: the bytecode case failed before the fix with the user's message and passes after; all 18 cases pass.
+- Local refresh: the fixed installer replaced `~/.gemini/config/plugins/ccl-skills` with the current checkout (`f9026d3`).
+- `make test` (sandboxed): two suites failed outside this change. `test_skill_paired_eval.py` needs `tarfile` extraction filters, missing from the local Python 3.11.2; `hooks/test_remind_unverified_cli_flag.sh` failed in the sandbox and passes unsandboxed (0 failures).
 
 ## Follow-ups (not in this change)
 
