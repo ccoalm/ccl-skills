@@ -55,6 +55,29 @@ run_installer "$ROOT/scripts/install-antigravity.sh" "$H1"
 [ $? -eq 3 ] && [ -f "$H1/.gemini/config/plugins/ccl-skills/LOCAL_ADDITION" ] && [ ! -s "$H1.log" ] \
   && pass "owned install changed after install is left untouched" || fail "edited owned install: $(cat "$H1.out")"
 
+# 2b. Bytecode Python wrote next to an installed script is not a local change, but only
+#     a __pycache__/<stem>.*.pyc whose <stem>.py the receipt owns; anything else still blocks.
+H10="$WORK/h10"; mkdir -p "$H10"
+P10="$H10/.gemini/config/plugins/ccl-skills"
+run_installer "$ROOT/scripts/install-antigravity.sh" "$H10" || fail "h10 initial install: $(cat "$H10.out")"
+src10=$(cd "$P10" && find skills -name '*.py' -type f | sort | head -n 1)
+cache10="$P10/$(dirname "$src10")/__pycache__"
+mkdir -p "$cache10"; echo bytecode >"$cache10/$(basename "$src10" .py).cpython-312.pyc"
+: >"$H10.log"
+if run_installer "$ROOT/scripts/install-antigravity.sh" "$H10" && grep -q "plugin install" "$H10.log" && [ ! -e "$cache10" ]; then
+  pass "bytecode cache of an owned script does not block the refresh"
+else
+  fail "bytecode cache blocked the refresh: $(cat "$H10.out")"
+fi
+for stray in "__pycache__/no_such_source.cpython-312.pyc" "__pycache__/notes.txt"; do
+  mkdir -p "$cache10"; echo keep >"$(dirname "$cache10")/$stray"
+  : >"$H10.log"
+  run_installer "$ROOT/scripts/install-antigravity.sh" "$H10"
+  [ $? -eq 3 ] && [ -f "$(dirname "$cache10")/$stray" ] && [ ! -s "$H10.log" ] \
+    && pass "unowned $stray still blocks the refresh" || fail "unowned $stray: $(cat "$H10.out")"
+  rm -f "$(dirname "$cache10")/$stray"
+done
+
 # 3. Must not touch: an unmarked plugin directory (hand-made clone, npm copy).
 unowned_case() {  # <installer> <home> -> 0 when the unowned directory survived byte-for-byte and agy was not called
   local installer=$1 home=$2 dir="$2/.gemini/config/plugins/ccl-skills"

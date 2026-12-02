@@ -11,7 +11,9 @@
 # install` replaces the whole plugin directory, so an existing ccl-skills plugin
 # is replaced only when it still matches the file inventory this installer
 # recorded; anything else (an npm-managed copy, a hand-made clone, an installed
-# copy someone edited) is left untouched. The npm adapter takes the same lock.
+# copy someone edited) is left untouched. The one tolerated extra is bytecode
+# Python writes when an installed script runs: __pycache__/<stem>.*.pyc next to
+# an owned <stem>.py. The npm adapter takes the same lock.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -39,7 +41,8 @@ fi
 STAGE=""
 trap 'rm -f "$LOCK"; [ -z "$STAGE" ] || rm -rf "$STAGE"' EXIT
 
-# An existing plugin is ours only if it matches, file for file, the inventory we recorded.
+# An existing plugin is ours only if it matches, file for file, the inventory we recorded
+# (bytecode caches of owned sources aside: Python regenerates them, they are not user content).
 if [ -e "$TARGET" ] || [ -L "$TARGET" ]; then
   if ! python3 -I -c '
 import hashlib, json, os, stat, sys
@@ -53,6 +56,13 @@ except Exception:
     sys.exit(1)
 if receipt.get("installer") != installer or not isinstance(receipt.get("files"), dict):
     sys.exit(1)
+owned = receipt["files"]
+def owned_bytecode(rel):
+    parent, name = os.path.split(rel)
+    pkg, cache = os.path.split(parent)
+    if cache != "__pycache__" or not name.endswith(".pyc"):
+        return False
+    return os.path.join(pkg, name.split(".", 1)[0] + ".py") in owned
 seen = {}
 for base, dirs, files in os.walk(target):
     for name in files + [d for d in dirs if os.path.islink(os.path.join(base, d))]:
@@ -62,8 +72,10 @@ for base, dirs, files in os.walk(target):
             continue
         if os.path.islink(full) or not os.path.isfile(full):
             sys.exit(1)
+        if rel not in owned and owned_bytecode(rel):
+            continue
         seen[rel] = hashlib.sha256(open(full, "rb").read()).hexdigest()
-sys.exit(0 if seen == receipt["files"] else 1)
+sys.exit(0 if seen == owned else 1)
 ' "$TARGET" "$MARKER" "$INSTALLER"; then
     echo "[Antigravity] $TARGET was not installed by $INSTALLER, or was changed after install; leaving it untouched." >&2
     echo "  Inspect it, keep anything you need, then run: agy plugin uninstall $NAME  (and rerun this script)" >&2
