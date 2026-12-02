@@ -67,3 +67,7 @@ Three resolution paths:
 3. **Finalize as `interim`** — keep the attribution unverified, mark the commit interim, queue the verification for a follow-up commit.
 
 Memory-grade attribution is not evidence. A claim landed on the assumption "I'm pretty sure X said this" without a citation is the failure mode this rule prevents.
+
+## Entrypoint Attribution Trigger & Generic-Framing Boundary (Relocated Detail)
+
+- any claim naming origin, chronology, standard version, authority, or named methodology lineage — including *implicit* forms (section/header placement, "based on X-style", `see also` lists, uncaptioned block quotes, single-author ref links; cannot be bypassed by moving to a header/bibliography). Generic framing ("业内常用" / "industry practice") is acceptable ONLY when the guidance stands without any authority claim. For the source-quality bar, the full implicit-attribution surface list, the failure shapes, and the pending-row resolution paths, read this reference.

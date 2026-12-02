@@ -45,3 +45,7 @@ Replay succeeds only if the workflow also keeps the four outputs separate:
 - Reusing a one-off evidence bundle as durable skill content.
 - Collapsing parse/decompose back into analysis.
 - Declaring the lesson landed before replay confirms the workflow still produces the expected outputs.
+
+## Five-Stage Analysis-Parse-Fix-Test-Challenge-Replay Separation (Relocated Detail)
+
+- Add a replay step when validating reusable lessons: rerun the same task shape or a close analog through the proposed workflow and check whether the required outputs and gates still appear in order. Keep four outputs explicit: the project-level fix, the test/verification evidence, the challenge findings, and the reusable workflow lesson. If the same pattern can recur across different domains, lift only the workflow lesson into `skill-extraction-workflow`; keep domain-specific implementation details in the owning project or target skill.

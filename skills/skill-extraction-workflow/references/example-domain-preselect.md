@@ -77,3 +77,7 @@ Pre-draft selection reduces the rework cycle; it does NOT replace the safety net
 - Codex / adversarial review remains the safety net per the R0 rule.
 - Pre-selection is *input* to adversarial review, not a substitute for it.
 - Passing pre-selection does not authorize skipping the dual-track gate.
+
+## Entrypoint R0, Domain Pre-Selection & Provenance Gates (Relocated Detail)
+
+- **Trigger**: pre-selection is REQUIRED whenever the changed unit has an example *set* — ≥2 new/edited examples across the changed files, OR any multi-line / code-fence example (ONE single-line example may use canonical placeholders `Acme*`/`Foo*`/`sample*` without pre-selection; agents cannot bypass by splitting examples). Record a durable closeout **validation row** (commit body / source map / per-host scratch, NOT chat-only) naming the selected domains, the rejected source domain *abstractly* — record THAT a domain was rejected, never WHICH industry — and the changed examples checked. Pre-selection feeds adversarial review, never replaces it — codex/adversarial review stays the R0 safety net. For the worked two-axis example, the neutral-domain selection method (source-artifact-relative, not workspace-wide), the exact row format, and row-accuracy rules, read this reference.
