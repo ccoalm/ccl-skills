@@ -46,6 +46,8 @@ Adversarial challenge (codex, `evidence/challenge.json`) on `19f87bc`:
 - P2, rejected: a user file that copies a genuine cache header for the owned source and appends other bytes is still skipped. Python treats such a path as its own cache too, and reading the bytecode would tie the check to the interpreter version that wrote it; a cache-named file carrying the source's exact mtime and size header is accepted as a cache.
 - P3, rejected: a file renamed over a cache between the header read and `agy plugin install` is not detected. Any file added after the check has the same window, and this change does not widen it.
 
+Delta review (codex, `evidence/delta.json`) on `1c21d65` against `19f87bc` reported one P0: a dump saved as `<stem>.cpython-312.opt-1.pyc` with a copied genuine header is skipped and deleted. Rejected as the same class as the challenge's first P2, now at the `-O` path; the delta adds no new way to reach it. Payload checks were considered and dropped: comparing against a fresh `marshal.dumps` of the source is not byte-stable across processes, and unmarshalling the file means parsing untrusted data with an interpreter-version-specific format.
+
 ## Verification
 
 - `bash scripts/test_install_antigravity.sh`: the bytecode case failed before the fix with the user's message and passes after; all 18 cases pass.
