@@ -139,6 +139,7 @@ test-code-review-2: ## code-review 分片 2（CI code-review-regressions-2 job�
 	  skills/code-review/scripts/test_claude_review_probe.sh \
 	  skills/code-review/scripts/test_opencode_review_concurrency.sh \
 	  skills/code-review/scripts/test_review_gate.sh \
+	  skills/code-review/scripts/test_review_gate_fixture_reuse.sh \
 	  skills/code-review/scripts/test_update_review_plan_intent.sh \
 	  skills/code-review/scripts/test_review_client_order.sh \
 	  skills/code-review/scripts/test_cli_review_wrappers.sh \
