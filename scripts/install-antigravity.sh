@@ -11,7 +11,9 @@
 # install` replaces the whole plugin directory, so an existing ccl-skills plugin
 # is replaced only when it still matches the file inventory this installer
 # recorded; anything else (an npm-managed copy, a hand-made clone, an installed
-# copy someone edited) is left untouched. The npm adapter takes the same lock.
+# copy someone edited) is left untouched. The one tolerated extra is bytecode
+# Python writes when an installed script runs: __pycache__/<stem>.*.pyc next to
+# an owned <stem>.py. The npm adapter takes the same lock.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -39,10 +41,11 @@ fi
 STAGE=""
 trap 'rm -f "$LOCK"; [ -z "$STAGE" ] || rm -rf "$STAGE"' EXIT
 
-# An existing plugin is ours only if it matches, file for file, the inventory we recorded.
+# An existing plugin is ours only if it matches, file for file, the inventory we recorded
+# (bytecode caches of owned sources aside: Python regenerates them, they are not user content).
 if [ -e "$TARGET" ] || [ -L "$TARGET" ]; then
   if ! python3 -I -c '
-import hashlib, json, os, stat, sys
+import hashlib, json, os, re, stat, sys
 target, marker, installer = sys.argv[1], sys.argv[2], sys.argv[3]
 info = os.lstat(target)
 if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
@@ -53,6 +56,27 @@ except Exception:
     sys.exit(1)
 if receipt.get("installer") != installer or not isinstance(receipt.get("files"), dict):
     sys.exit(1)
+owned = receipt["files"]
+# A timestamp cache Python wrote for an owned <stem>.py: <pkg>/__pycache__/<stem>.<tag>[.opt-N].pyc
+# whose header carries the CRLF magic tail, flags 0, and that source file current mtime and size.
+def owned_bytecode(rel, full):
+    parent, name = os.path.split(rel)
+    pkg, cache = os.path.split(parent)
+    match = re.fullmatch(r"(.+)\.(?!opt-)[A-Za-z]+-?[0-9]+(?:\.opt-[0-9]+)?\.pyc", name)
+    if cache != "__pycache__" or not match:
+        return False
+    source = os.path.join(pkg, match.group(1) + ".py")
+    if source not in owned:
+        return False
+    try:
+        with open(full, "rb") as handle:
+            header = handle.read(16)
+        src = os.lstat(os.path.join(target, source))
+    except OSError:
+        return False
+    return (len(header) == 16 and header[2:4] == b"\r\n" and header[4:8] == bytes(4)
+            and int.from_bytes(header[8:12], "little") == int(src.st_mtime) & 0xFFFFFFFF
+            and int.from_bytes(header[12:16], "little") == src.st_size & 0xFFFFFFFF)
 seen = {}
 for base, dirs, files in os.walk(target):
     for name in files + [d for d in dirs if os.path.islink(os.path.join(base, d))]:
@@ -62,8 +86,10 @@ for base, dirs, files in os.walk(target):
             continue
         if os.path.islink(full) or not os.path.isfile(full):
             sys.exit(1)
+        if rel not in owned and owned_bytecode(rel, full):
+            continue
         seen[rel] = hashlib.sha256(open(full, "rb").read()).hexdigest()
-sys.exit(0 if seen == receipt["files"] else 1)
+sys.exit(0 if seen == owned else 1)
 ' "$TARGET" "$MARKER" "$INSTALLER"; then
     echo "[Antigravity] $TARGET was not installed by $INSTALLER, or was changed after install; leaving it untouched." >&2
     echo "  Inspect it, keep anything you need, then run: agy plugin uninstall $NAME  (and rerun this script)" >&2

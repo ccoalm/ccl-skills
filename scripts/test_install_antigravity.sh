@@ -55,6 +55,38 @@ run_installer "$ROOT/scripts/install-antigravity.sh" "$H1"
 [ $? -eq 3 ] && [ -f "$H1/.gemini/config/plugins/ccl-skills/LOCAL_ADDITION" ] && [ ! -s "$H1.log" ] \
   && pass "owned install changed after install is left untouched" || fail "edited owned install: $(cat "$H1.out")"
 
+# 2b. Bytecode Python wrote next to an installed script is not a local change, but only a
+#     __pycache__/<stem>.<tag>.pyc whose header matches the owned <stem>.py; anything else still blocks.
+H10="$WORK/h10"; mkdir -p "$H10"
+P10="$H10/.gemini/config/plugins/ccl-skills"
+run_installer "$ROOT/scripts/install-antigravity.sh" "$H10" || fail "h10 initial install: $(cat "$H10.out")"
+src10=$(cd "$P10" && find skills -name '*.py' -type f | sort | head -n 1)
+cache10="$P10/$(dirname "$src10")/__pycache__"
+stem10=$(basename "$src10" .py)
+compile10() {  # <cfile>: a real timestamp-mode cache of the owned source
+  python3 -I -c 'import py_compile,sys; py_compile.compile(sys.argv[1], cfile=sys.argv[2], doraise=True, invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)' "$P10/$src10" "$1"
+}
+mkdir -p "$cache10"; compile10 "$cache10/$stem10.cpython-312.pyc"; compile10 "$cache10/$stem10.cpython-312.opt-1.pyc"
+: >"$H10.log"
+if run_installer "$ROOT/scripts/install-antigravity.sh" "$H10" && grep -q "plugin install" "$H10.log" && [ ! -e "$cache10" ]; then
+  pass "bytecode caches (plain and -O) of an owned script do not block the refresh"
+else
+  fail "bytecode cache blocked the refresh: $(cat "$H10.out")"
+fi
+for stray in "__pycache__/no_such_source.cpython-312.pyc" "__pycache__/notes.txt" \
+             "__pycache__/$stem10.pyc" "__pycache__/$stem10.cpython-312.pyc:text"; do
+  mkdir -p "$cache10"
+  case "$stray" in
+    *:text) stray=${stray%:text}; echo keep >"$(dirname "$cache10")/$stray" ;;
+    *) compile10 "$(dirname "$cache10")/$stray" ;;
+  esac
+  : >"$H10.log"
+  run_installer "$ROOT/scripts/install-antigravity.sh" "$H10"
+  [ $? -eq 3 ] && [ -f "$(dirname "$cache10")/$stray" ] && [ ! -s "$H10.log" ] \
+    && pass "unowned $stray still blocks the refresh" || fail "unowned $stray: $(cat "$H10.out")"
+  rm -f "$(dirname "$cache10")/$stray"
+done
+
 # 3. Must not touch: an unmarked plugin directory (hand-made clone, npm copy).
 unowned_case() {  # <installer> <home> -> 0 when the unowned directory survived byte-for-byte and agy was not called
   local installer=$1 home=$2 dir="$2/.gemini/config/plugins/ccl-skills"

@@ -1,0 +1,45 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P0",
+      "title": "Preserve diagnostic files at optimized cache paths",
+      "file": "scripts/install-antigravity.sh",
+      "line": 65,
+      "body": "If a developer saves the only copy of a diagnostic dump as `__pycache__/review_gate.cpython-312.opt-1.pyc` and preserves the original cache’s 16-byte header, the base installer blocks the refresh. The new matcher resolves the path to the owned `review_gate.py`, and the ownership check skips the dump without validating its payload. `agy plugin install` then replaces the directory and permanently deletes the dump."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "19f87bcd3a509aee4012798c559064f684a66183",
+  "head": "1c21d6575c15eb0d6d0dc75ae10172856895938f",
+  "candidate_digest": "4b662140ba74e1d67953ec8061cb39e8e038d17eeb062d2ab5949561cef33b9d",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "5485e69bdb4cb9f41900c3b2e8690fe3a021f731cc251df0a824016e23f1b4a0",
+  "elapsed_seconds": 65.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 65.3,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-02T17:21:11+00:00",
+  "diagnostics_path": "/home/liumo/work/code/src/github.com/ccoalm/ccl-skills/.git/worktrees/agy-installer-pycache/ccl-code-review/diagnostics/2026-12-02T172111Z-review.txt"
+}
