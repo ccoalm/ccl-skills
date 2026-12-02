@@ -616,6 +616,170 @@ baseline_unchanged() { # $1 basepaths-file  $2 root  $3 rel
   return 1
 }
 
+# Echo the epoch mtime of <file>, or nothing (GNU, then BSD stat).
+file_mtime() { # $1 file
+  stat -c %Y -- "$1" 2>/dev/null || stat -f %m -- "$1" 2>/dev/null
+}
+
+# Reflog messages of entries that only move HEAD to an existing commit, anchored at the start
+# so a commit subject cannot imitate one: checkout/switch, reset, a fast-forward merge or pull
+# (including a pull from a URL, and `pull --rebase` with nothing to replay), and a rebase's
+# start/finish/abort. No fast-forward argument may start with `(`: a replay entry such as
+# `pull --rebase (pick): <subject>` is a creation even when the subject is "Fast-forward", while
+# a ref name containing parentheses (`origin/release(v2)`) is still an argument.
+HEAD_MOVE_ONLY='^(checkout: moving from |reset: moving to |(pull|merge)( [^ (][^ ]*)*: Fast-forward$|(rebase|pull)( [^:() ]+)* \((start|finish|abort)\): (checkout|returning to) )'
+
+# Read `git config --type=expiry-date --get-regexp` lines of gc.*reflogExpire* keys on stdin and
+# echo "<kind> <epoch>" for each that applies to HEAD: kind `all` for gc.reflogExpire, `unreach`
+# for gc.reflogExpireUnreachable, `pattern` for a gc.<pattern>.* key whose pattern matches HEAD.
+# "now" (a value past 64-bit signed range) becomes <now>. Fails on an invalid value.
+retention_values() { # $1 now
+  local key val pat
+  while read -r key val; do
+    [ -n "$key" ] || continue
+    case "$val" in ''|*[!0-9]*) return 1 ;; esac
+    [ "${#val}" -le 18 ] || val="$1"
+    case "$key" in
+      gc.reflogexpire) printf 'all %s\n' "$val" ;;
+      gc.reflogexpireunreachable) printf 'unreach %s\n' "$val" ;;
+      *)
+        pat="${key#gc.}"; pat="${pat%.reflogexpireunreachable}"; pat="${pat%.reflogexpire}"
+        # shellcheck disable=SC2053  # the pattern is a glob on purpose
+        if [[ HEAD == $pat ]]; then printf 'pattern %s\n' "$val"; fi ;;
+    esac
+  done
+  return 0
+}
+
+# Echo the epoch second up to which reflog retention may already have pruned this worktree's
+# HEAD reflog: the latest of gc.reflogExpire (default 90 days), gc.reflogExpireUnreachable
+# (default 30 days) and any gc.<pattern>.* key whose pattern matches HEAD, as this worktree reads
+# them. With extensions.worktreeConfig, any worktree's `git reflog expire --all` or gc applies
+# its own values to this HEAD log, so the shared config, every config.worktree (both with their
+# include.path files) and git's defaults also count. Fails on an unreadable or invalid value.
+reflog_retention_cutoff() { # $1 root
+  local root="$1" now out rc vals kind val cut=0 all unreach common f re
+  re='^gc\..*reflogexpire(unreachable)?$'
+  now=$(date +%s) || return 1
+  case "$now" in ''|*[!0-9]*) return 1 ;; esac
+  all=$((now - 90 * 86400)); unreach=$((now - 30 * 86400))
+  out=$(git -C "$root" config --type=expiry-date --get-regexp "$re" 2>/dev/null); rc=$?
+  [ "$rc" = 0 ] || [ "$rc" = 1 ] || return 1
+  vals=$(printf '%s\n' "$out" | retention_values "$now") || return 1
+  out=$(git -C "$root" config --bool --get extensions.worktreeConfig 2>/dev/null); rc=$?
+  [ "$rc" = 0 ] || [ "$rc" = 1 ] || return 1
+  if [ "$out" = true ]; then
+    common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+    [ -n "$common" ] || return 1
+    # Another worktree may inherit what this one overrides, or set nothing and use the default.
+    vals="$vals"$'\n'"pattern $unreach"
+    for f in "$common/config" "$common/config.worktree" "$common"/worktrees/*/config.worktree; do
+      [ -f "$f" ] || continue
+      out=$(git config --file "$f" --includes --type=expiry-date --get-regexp "$re" 2>/dev/null); rc=$?
+      [ "$rc" = 0 ] || [ "$rc" = 1 ] || return 1
+      # Another worktree's values can only make the cutoff later: count them as patterns.
+      out=$(printf '%s\n' "$out" | retention_values "$now") || return 1
+      vals="$vals"$'\n'"$(printf '%s\n' "$out" | sed 's/^[a-z]* /pattern /')"
+    done
+  fi
+  while read -r kind val; do
+    case "$kind" in
+      all) all="$val" ;;
+      unreach) unreach="$val" ;;
+      pattern) [ "$val" -le "$cut" ] || cut="$val" ;;
+    esac
+  done <<< "$vals"
+  [ "$all" -le "$cut" ] || cut="$all"
+  [ "$unreach" -le "$cut" ] || cut="$unreach"
+  printf '%s' "$cut"
+}
+
+# Echo the baseline to diff against: HEAD when every commit between the first-touch baseline
+# and HEAD is published work this worktree did not create since the first touch, else the
+# baseline. A checkout synced mid-session (`git pull`, `git merge --ff-only @{u}`) moves HEAD
+# past the baseline, and those commits are not this session's change. Attribution is by
+# authorship in THIS worktree: the first touch is the mtime of the .basehead file
+# capture_baseline writes once; a HEAD reflog entry at or after that second creates its commit
+# unless its message is HEAD_MOVE_ONLY (commit, merge, cherry-pick, rebase pick, am, or anything
+# unrecognised counts as a creation). Committer identity is not used: the same person's other
+# sessions push under the same identity and reach this checkout through the same syncs.
+# Advancing requires:
+# - the baseline is an ancestor of HEAD and every commit in baseline..HEAD is on some
+#   refs/remotes/* ref;
+# - the first touch is later than the reflog retention cutoff, so no entry written since then
+#   can have been expired (unreachable-entry expiry also prunes the entry that created a
+#   reachable commit when its other end, such as an amended commit, became unreachable);
+# - one reflog read (at most 1000 entries) succeeds, its newest entry is HEAD, and it reaches
+#   the first touch: some entry is at or before the first-touch second, the read was not cut
+#   off by its limit while still inside the session, and no entry older than the first one
+#   before the first touch is dated at or after it (a clock that went back would hide it);
+# - none of the commits created since the first touch is reachable from HEAD unless it is
+#   already in the baseline (made in the first-touch second); a created commit that was later
+#   discarded does not count; at most 200 distinct ones are checked.
+# Any failure keeps the baseline (block side).
+# Accepted residuals of authorship semantics: a commit the session created in ANOTHER worktree
+# and fast-forwarded here, and a forward reset onto someone else's published commits, are not
+# counted. Rewriting or deleting reflog entries, changing the retention configuration
+# mid-session, or moving HEAD with plumbing is deliberate evasion, out of scope (the actor can
+# touch a waiver); conditional includes that give another context stricter retention are
+# environment, out of scope per the trust boundary. On the blocking side, a commit made just
+# before the first touch in the same second, and not part of the baseline, counts as the
+# session's (no state records the order within that second).
+effective_base() { # $1 root  $2 basehead  $3 the .basehead file (its mtime is the first touch)
+  local root="$1" base="$2" t cut head log sha sel msg ts created="" entries=0 \
+    reached_older=0 covered=0 n=0 rc
+  [ "$base" = "UNBORN" ] && { printf '%s' "$base"; return 0; }
+  t=$(file_mtime "$3") || t=""
+  case "$t" in ''|*[!0-9]*) printf '%s' "$base"; return 0 ;; esac
+  head=$(git -C "$root" rev-parse --verify -q HEAD 2>/dev/null) || { printf '%s' "$base"; return 0; }
+  [ "$head" != "$base" ] || { printf '%s' "$base"; return 0; }
+  GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null \
+    git -C "$root" merge-base --is-ancestor "$base" "$head" 2>/dev/null || { printf '%s' "$base"; return 0; }
+  # Every new commit must already be on a remote-tracking ref (the walk stops at published ones).
+  [ "$(GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null \
+    git -C "$root" rev-list --count "$head" "^$base" --not --remotes 2>/dev/null)" = 0 ] \
+    || { printf '%s' "$base"; return 0; }
+  cut=$(reflog_retention_cutoff "$root") || { printf '%s' "$base"; return 0; }
+  [ "$t" -gt "$cut" ] || { printf '%s' "$base"; return 0; }
+  log=$(git -C "$root" log -g -n 1000 --date=unix --format='%H %gd %gs' HEAD 2>/dev/null) \
+    || { printf '%s' "$base"; return 0; }
+  [ "${log%% *}" = "$head" ] || { printf '%s' "$base"; return 0; }
+  while IFS=' ' read -r sha sel msg; do
+    ts="${sel##*@\{}"; ts="${ts%\}}"
+    case "$ts" in ''|*[!0-9]*) printf '%s' "$base"; return 0 ;; esac
+    entries=$((entries + 1))
+    [ "$ts" -le "$t" ] && covered=1
+    if [ "$reached_older" = 1 ]; then
+      # Past the first touch every entry must be older; a later one means the clock went back.
+      [ "$ts" -lt "$t" ] || { printf '%s' "$base"; return 0; }
+      continue
+    fi
+    [ "$ts" -ge "$t" ] || { reached_older=1; continue; }
+    [[ "$msg" =~ $HEAD_MOVE_ONLY ]] || created="$created$sha"$'\n'
+  done <<< "$log"
+  # The read must reach the first touch: an entry at or before it, and not cut off by the
+  # read limit while still inside the session (same-second entries may lie beyond the cut).
+  [ "$covered" = 1 ] || { printf '%s' "$base"; return 0; }
+  [ "$reached_older" = 1 ] || [ "$entries" -lt 1000 ] || { printf '%s' "$base"; return 0; }
+  while IFS= read -r sha; do
+    [ -n "$sha" ] || continue
+    n=$((n + 1))
+    [ "$n" -le 200 ] || { printf '%s' "$base"; return 0; }
+    # Already in the baseline: an entry in the first-touch second that made the baseline itself.
+    GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null \
+      git -C "$root" merge-base --is-ancestor "$sha" "$base" 2>/dev/null
+    rc=$?
+    [ "$rc" = 0 ] && continue
+    [ "$rc" = 1 ] || { printf '%s' "$base"; return 0; }
+    # Reachable from HEAD (or unreadable) => the session's commit is part of HEAD.
+    GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null \
+      git -C "$root" merge-base --is-ancestor "$sha" "$head" 2>/dev/null
+    rc=$?
+    [ "$rc" = 1 ] || { printf '%s' "$base"; return 0; }
+  done < <(printf '%s' "$created" | sort -u)
+  printf '%s' "$head"
+}
+
 # True (0) iff this session changed a gated path that was NOT already changed (same
 # content) at the baseline — i.e. real new gated work, committed or in the worktree.
 # Read-only, rejected, reverted/stashed-to-baseline, and untouched-pre-existing-dirty
@@ -625,7 +789,7 @@ baseline_unchanged() { # $1 basepaths-file  $2 root  $3 rel
 session_gated_changed() { # $1 root  $2 state-dir  $3 sidf
   local root="$1" sd="$2" sidf="$3" head rel
   [ -r "$sd/s.$sidf.basehead" ] || { gated_dirty "$root"; return; }
-  head=$(cat "$sd/s.$sidf.basehead" 2>/dev/null)
+  head=$(effective_base "$root" "$(cat "$sd/s.$sidf.basehead" 2>/dev/null)" "$sd/s.$sidf.basehead")
   load_globs "$root"
   load_base_globs "$sd/s.$sidf.baseglobs" "$sd/s.$sidf.baseexcl"
   while IFS= read -r -d '' rel; do
@@ -658,7 +822,7 @@ agent_gated_changed() { # $1 root  $2 state-dir  $3 sidf  $4 per-agent-touched-f
   local root="$1" sd="$2" sidf="$3" tf="$4" head rel
   [ -r "$sd/s.$sidf.basehead" ] || return 1   # no baseline => not attributable => allow
   [ -r "$tf" ] || return 1   # only a .bashwrite sentinel (or nothing) => not attributable
-  head=$(cat "$sd/s.$sidf.basehead" 2>/dev/null)
+  head=$(effective_base "$root" "$(cat "$sd/s.$sidf.basehead" 2>/dev/null)" "$sd/s.$sidf.basehead")
   load_globs "$root"
   load_base_globs "$sd/s.$sidf.baseglobs" "$sd/s.$sidf.baseexcl"
   while IFS= read -r -d '' rel; do

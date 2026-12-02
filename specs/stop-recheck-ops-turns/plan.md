@@ -74,6 +74,8 @@ Both stay bounded by the existing per-user-turn claim and the host retry flag.
 
 ### Owner-dispatch baseline (defect 4) — deferred
 
+Follow-up: resolved with authorship semantics in `specs/owner-dispatch-upstream-sync/`.
+
 Not in this change. Four designs went through five review rounds, and the last round still had two P1 findings on the same function. Per the root contract, the line stopped there and this section records the state for a follow-up.
 
 The defect is reproduced: a checkout synced to its upstream after the session's first touch counts the upstream commits as the session's gated change, so a read-only turn is blocked once.

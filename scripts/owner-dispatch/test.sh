@@ -775,4 +775,523 @@ else
   bad "W0: could not create a linked worktree — the worktree dimension went untested" "git worktree add failed"
 fi
 
+# ---- 12. A fast-forward to the upstream is not the session's work. ----
+# A checkout synced to its upstream mid-session (`git pull`, `git merge --ff-only @{u}`)
+# moved HEAD past the first-touch baseline, so upstream commits read as this session's
+# gated changes and a read-only turn was blocked. The baseline now advances across
+# fast-forwards onto remote-tracking history; the session's own commits still block.
+FFB="$WORK/ff.git"; FFW="$WORK/ff-writer"; FF="$WORK/ff"
+git init -q --bare "$FFB"
+git clone -q "$FFB" "$FFW" 2>/dev/null
+git -C "$FFW" config user.email upstream@t; git -C "$FFW" config user.name upstream
+mkdir -p "$FFW/src"; echo "package x" > "$FFW/src/foo.go"
+printf '%s' '{ "enabled": true, "strict": false, "gate_bash": true, "product_globs": ["src/**"] }' > "$FFW/.owner-dispatch.json"
+git -C "$FFW" add -A; git -C "$FFW" commit -qm init; git -C "$FFW" push -q origin HEAD 2>/dev/null
+git clone -q "$FFB" "$FF"
+git -C "$FF" config user.email t@t; git -C "$FF" config user.name t
+FFD="$(git -C "$FF" rev-parse --absolute-git-dir)/owner-dispatch"
+ffstop() { ( cd "$FF" && stopj "$1" | bash "$ENGINE" stop | sdecision ); }
+# Publish one upstream gated commit and fetch it; each case starts at a fresh HEAD.
+upstream() { echo "// upstream $1" >> "$FFW/src/foo.go"; git -C "$FFW" commit -qam "upstream $1"
+  git -C "$FFW" push -q origin HEAD 2>/dev/null; git -C "$FF" fetch -q; }
+sync_ff() { git -C "$FF" merge -q --ff-only '@{u}' >/dev/null; }
+readonly_touch() { ( cd "$FF" && bashjs "cat src/foo.go | python3 -c 'print(1)'" "$1" | bash "$ENGINE" pretool ) >/dev/null 2>&1; }
+
+# 12a. RED: read-only turn (Bash heuristic sentinel), then a merge fast-forward.
+upstream a0; sync_ff
+readonly_touch F1
+[ -r "$FFD/s.F1.basehead" ] && [ ! -e "$FFD/s.F1.touched" ] \
+  && ok "ff: read-only turn captured a baseline (sentinel only)" || bad "ff: fixture lost its baseline"
+upstream a1; sync_ff
+[ "$(ffstop F1)" = stop ] && ok "ff: upstream merge fast-forward after the baseline => allow" \
+  || bad "ff: upstream commits counted as the session's gated change"
+# 12b. Edit-touched session; two upstream syncs, `git pull --ff-only` then merge form.
+upstream b0; sync_ff
+edit "$FF/src/foo.go" F2 | bash "$ENGINE" pretool >/dev/null
+upstream b1; git -C "$FF" pull -q --ff-only >/dev/null 2>&1
+upstream b2; sync_ff
+[ "$(ffstop F2)" = stop ] && ok "ff: pull and merge fast-forwards in a row => allow" \
+  || bad "ff: chained upstream fast-forwards blocked"
+# 12c. Upstream fast-forward, then the session dirties a gated file => block.
+upstream c0; sync_ff
+edit "$FF/src/foo.go" F3 | bash "$ENGINE" pretool >/dev/null
+upstream c1; sync_ff
+echo "// session edit" >> "$FF/src/foo.go"
+[ "$(ffstop F3)" = block ] && ok "ff: gated edit after an upstream fast-forward => block" \
+  || bad "ff: dirty gated edit excused by the fast-forward"
+git -C "$FF" checkout -q -- .
+# 12d. The session commits its gated change => block (control for 12a).
+upstream d0; sync_ff
+edit "$FF/src/foo.go" F4 | bash "$ENGINE" pretool >/dev/null
+echo "// session commit" >> "$FF/src/foo.go"; git -C "$FF" commit -qam "session commit"
+[ "$(ffstop F4)" = block ] && ok "ff: session's own commit => block" || bad "ff: own commit excused"
+git -C "$FF" reset -q --hard '@{u}'
+# 12e. Commit, push, reset back to the baseline, fast-forward onto the pushed commit => block.
+upstream e0; sync_ff
+edit "$FF/src/foo.go" F5 | bash "$ENGINE" pretool >/dev/null
+e_base=$(git -C "$FF" rev-parse HEAD)
+echo "// pushed session commit" >> "$FF/src/foo.go"; git -C "$FF" commit -qam "pushed session commit"
+git -C "$FF" push -q origin HEAD 2>/dev/null
+git -C "$FF" reset -q --hard "$e_base"; sync_ff
+[ "$(git -C "$FF" log -1 --format=%s)" = "pushed session commit" ] \
+  && ok "ff: fixture fast-forwarded onto the session's pushed commit" || bad "ff: 12e fixture did not reach its commit"
+[ "$(ffstop F5)" = block ] && ok "ff: commit-push-reset-fast-forward => still block" \
+  || bad "ff: own pushed commit laundered through a reset and fast-forward"
+git -C "$FFW" pull -q --ff-only >/dev/null 2>&1
+# 12f. Fast-forward from a local branch that no remote-tracking ref contains => block.
+upstream f0; sync_ff
+edit "$FF/src/foo.go" F6 | bash "$ENGINE" pretool >/dev/null
+git -C "$FF" branch -q od-local
+git -C "$FF" worktree add -q "$WORK/ff-side" od-local >/dev/null 2>&1
+echo "// local branch work" >> "$WORK/ff-side/src/foo.go"; git -C "$WORK/ff-side" commit -qam "local work"
+git -C "$FF" merge -q --ff-only od-local >/dev/null
+[ "$(ffstop F6)" = block ] && ok "ff: fast-forward from an unpushed local branch => block" \
+  || bad "ff: local-branch fast-forward excused"
+git -C "$FF" worktree remove --force "$WORK/ff-side"; git -C "$FF" reset -q --hard '@{u}'
+# 12g. SubagentStop: the agent touched the same file (no change kept); upstream changed it.
+upstream g0; sync_ff
+edita "$FF/src/foo.go" F7 G1 | bash "$ENGINE" pretool >/dev/null
+upstream g1; sync_ff
+[ "$( cd "$FF" && stopa F7 G1 | bash "$ENGINE" stop | sdecision )" = stop ] \
+  && ok "ff: SubagentStop ignores an upstream change to a file the agent touched" \
+  || bad "ff: subagent blamed for an upstream commit"
+# 12h. The baseline SHA appeared in the reflog before the session: fast-forward A->B, reset
+#      back to A, then a clean read-only session at A must not be judged against B.
+upstream h0; sync_ff; h_base=$(git -C "$FF" rev-parse HEAD)
+upstream h1; sync_ff; git -C "$FF" reset -q --hard "$h_base"
+readonly_touch F8
+[ "$(ffstop F8)" = stop ] && ok "ff: repeated baseline SHA before the session => allow" \
+  || bad "ff: walk started at a reflog position older than the session"
+sync_ff
+# 12i. A session commit made in this checkout on a local branch, pushed, then merged here
+#      => block (this worktree's reflog shows the commit was created here).
+upstream i0; sync_ff
+edit "$FF/src/foo.go" F9 | bash "$ENGINE" pretool >/dev/null
+git -C "$FF" branch -q od-pushed
+git -C "$FF" checkout -q od-pushed
+echo "// pushed local branch work" >> "$FF/src/foo.go"
+git -C "$FF" commit -qam "pushed local work"; git -C "$FF" push -q origin od-pushed 2>/dev/null; git -C "$FF" checkout -q -
+[ -n "$(git -C "$FF" for-each-ref --contains od-pushed --format=x refs/remotes)" ] \
+  && ok "ff: fixture pushed the local branch tip" || bad "ff: 12i fixture tip not on a remote-tracking ref"
+git -C "$FF" merge -q --ff-only od-pushed >/dev/null
+[ "$(ffstop F9)" = block ] && ok "ff: merge of a pushed local branch => block" \
+  || bad "ff: local-branch merge excused because its tip was pushed"
+git -C "$FF" reset -q --hard '@{u}'
+# 12i-2. `git pull . <local-branch>` of a pushed session commit => block.
+edit "$FF/src/foo.go" F11 | bash "$ENGINE" pretool >/dev/null
+git -C "$FF" checkout -q od-pushed
+echo "// pushed local branch work 2" >> "$FF/src/foo.go"
+git -C "$FF" commit -qam "pushed local work 2"; git -C "$FF" push -q origin od-pushed 2>/dev/null; git -C "$FF" checkout -q -
+git -C "$FF" -c pull.ff=only pull -q . od-pushed >/dev/null 2>&1
+[ "$(git -C "$FF" log -g -1 --format=%gs HEAD)" = "pull -q . od-pushed: Fast-forward" ] \
+  && ok "ff: fixture pulled the local branch from ." || bad "ff: 12i-2 fixture did not pull from ."
+[ "$(ffstop F11)" = block ] && ok "ff: pull from . of a pushed local branch => block" \
+  || bad "ff: pull from . excused"
+git -C "$FF" reset -q --hard '@{u}'
+# 12k. 12e after the two oldest reflog entries were dropped => still block (the session's
+#      creation entry is newer than the dropped ones and still read).
+upstream k0; sync_ff
+edit "$FF/src/foo.go" F12 | bash "$ENGINE" pretool >/dev/null
+k_base=$(git -C "$FF" rev-parse HEAD)
+echo "// pushed session commit k" >> "$FF/src/foo.go"; git -C "$FF" commit -qam "pushed session commit k"
+git -C "$FF" push -q origin HEAD 2>/dev/null
+git -C "$FF" reset -q --hard "$k_base"; sync_ff
+k_n=$(git -C "$FF" log -g --format=%H HEAD | wc -l | tr -d ' ')
+git -C "$FF" reflog delete "HEAD@{$((k_n - 1))}"; git -C "$FF" reflog delete "HEAD@{$((k_n - 2))}"
+[ "$(ffstop F12)" = block ] && ok "ff: commit-push-reset-ff after reflog expiry => still block" \
+  || bad "ff: expired reflog entries shifted the walk window"
+git -C "$FFW" pull -q --ff-only >/dev/null 2>&1
+# 12l. Implicit pull whose configured upstream is a local branch (remote `.`) of a pushed
+#      session commit => block.
+upstream l0; sync_ff
+l_branch=$(git -C "$FF" symbolic-ref --short HEAD)
+edit "$FF/src/foo.go" F13 | bash "$ENGINE" pretool >/dev/null
+git -C "$FF" branch -q od-local-up
+git -C "$FF" checkout -q od-local-up
+echo "// local upstream work" >> "$FF/src/foo.go"
+git -C "$FF" commit -qam "local upstream work"; git -C "$FF" push -q origin od-local-up 2>/dev/null; git -C "$FF" checkout -q -
+git -C "$FF" config "branch.$l_branch.remote" .
+git -C "$FF" config "branch.$l_branch.merge" refs/heads/od-local-up
+git -C "$FF" -c pull.ff=only pull -q >/dev/null 2>&1
+[ "$(git -C "$FF" log -1 --format=%s)" = "local upstream work" ] \
+  && ok "ff: fixture pulled from a configured local upstream" || bad "ff: 12l fixture did not pull"
+[ "$(ffstop F13)" = block ] && ok "ff: implicit pull from a local upstream => block" \
+  || bad "ff: implicit pull from a local upstream excused"
+git -C "$FF" config "branch.$l_branch.remote" origin
+git -C "$FF" config "branch.$l_branch.merge" "refs/heads/$l_branch"
+git -C "$FF" reset -q --hard '@{u}'
+# 12m. Explicit pull from the same repository by path, of a pushed local commit => block.
+upstream m0; sync_ff
+edit "$FF/src/foo.go" F14 | bash "$ENGINE" pretool >/dev/null
+git -C "$FF" branch -q od-path
+git -C "$FF" checkout -q od-path
+echo "// path pull work" >> "$FF/src/foo.go"
+git -C "$FF" commit -qam "path pull work"; git -C "$FF" push -q origin od-path 2>/dev/null; git -C "$FF" checkout -q -
+git -C "$FF" -c pull.ff=only pull -q "$FF" od-path >/dev/null 2>&1
+[ "$(git -C "$FF" log -1 --format=%s)" = "path pull work" ] \
+  && ok "ff: fixture pulled from the same repository by path" || bad "ff: 12m fixture did not pull"
+[ "$(ffstop F14)" = block ] && ok "ff: pull from the same repository by path => block" \
+  || bad "ff: same-repository path pull excused"
+git -C "$FF" branch -q -D od-path
+git -C "$FF" reset -q --hard '@{u}'
+# 12m-2. Merge of a pushed local branch that is deleted before Stop => block.
+upstream m1; sync_ff
+edit "$FF/src/foo.go" F15 | bash "$ENGINE" pretool >/dev/null
+git -C "$FF" branch -q od-gone
+git -C "$FF" checkout -q od-gone
+echo "// deleted branch work" >> "$FF/src/foo.go"
+git -C "$FF" commit -qam "deleted branch work"; git -C "$FF" push -q origin od-gone 2>/dev/null; git -C "$FF" checkout -q -
+git -C "$FF" merge -q --ff-only od-gone >/dev/null
+git -C "$FF" branch -q -D od-gone
+[ "$(ffstop F15)" = block ] && ok "ff: merged local branch deleted before Stop => block" \
+  || bad "ff: deleted local branch merge excused"
+git -C "$FF" reset -q --hard '@{u}'
+# 12n. Explicit pull on a branch with no configured upstream => allow.
+upstream n0; sync_ff
+n_branch=$(git -C "$FF" symbolic-ref --short HEAD)
+git -C "$FF" branch -q --unset-upstream
+readonly_touch F16
+upstream n1
+git -C "$FF" -c pull.ff=only pull -q origin "$n_branch" >/dev/null 2>&1
+[ "$(ffstop F16)" = stop ] && ok "ff: explicit pull without a configured upstream => allow" \
+  || bad "ff: explicit upstream pull blocked"
+git -C "$FF" branch -q --set-upstream-to="origin/$n_branch"
+# 12o. An upstream commit under the local identity made after the first touch by another
+#      session of the same person => allow (it was not created in this checkout).
+upstream o0; sync_ff
+readonly_touch F17
+git -C "$FFW" config user.email t@t
+upstream o1; sync_ff
+git -C "$FFW" config user.email upstream@t
+[ "$(ffstop F17)" = stop ] && ok "ff: same-identity upstream commit from another session => allow" \
+  || bad "ff: another session's commit blamed on this one"
+
+# 12p. A teammate's commit that no remote-tracking ref contains (pulled straight from
+#      their clone) => block: unpublished code is not an upstream sync.
+upstream p0; sync_ff
+readonly_touch F18
+echo "// unpublished teammate work" >> "$FFW/src/foo.go"; git -C "$FFW" commit -qam "unpublished teammate work"
+git -C "$FF" -c pull.ff=only pull -q "$FFW" HEAD >/dev/null 2>&1
+[ "$(git -C "$FF" log -1 --format=%s)" = "unpublished teammate work" ] \
+  && ok "ff: fixture pulled an unpublished commit" || bad "ff: 12p fixture did not pull"
+[ "$(ffstop F18)" = block ] && ok "ff: commit on no remote-tracking ref => block" \
+  || bad "ff: unpublished commit excused"
+git -C "$FF" reset -q --hard '@{u}'; git -C "$FFW" reset -q --hard '@{u}'
+# 12q. The local identity's own commit, pushed before the session and synced during it => allow.
+upstream q0; sync_ff; q_base=$(git -C "$FF" rev-parse HEAD)
+echo "// earlier own work" >> "$FF/src/foo.go"; git -C "$FF" commit -qam "earlier own work"
+git -C "$FF" push -q origin HEAD 2>/dev/null; git -C "$FF" reset -q --hard "$q_base"
+sleep 1
+readonly_touch F19
+sync_ff
+[ "$(git -C "$FF" log -1 --format=%s)" = "earlier own work" ] \
+  && ok "ff: fixture synced an own commit made before the session" || bad "ff: 12q fixture did not sync"
+[ "$(ffstop F19)" = stop ] && ok "ff: own commit from before the first touch, synced => allow" \
+  || bad "ff: pre-session own commit blamed on the session"
+git -C "$FFW" pull -q --ff-only >/dev/null 2>&1
+# 12s. Reset onto a published teammate branch that does not descend from the baseline =>
+#      block: only forward syncs move the baseline.
+upstream s0; sync_ff
+git -C "$FFW" checkout -q -b od-diverged HEAD~1
+echo "// diverged teammate work" >> "$FFW/src/foo.go"; git -C "$FFW" commit -qam "diverged teammate work"
+git -C "$FFW" push -q origin od-diverged 2>/dev/null; git -C "$FFW" checkout -q -
+git -C "$FF" fetch -q
+readonly_touch F21
+git -C "$FF" reset -q --hard origin/od-diverged
+[ "$(ffstop F21)" = block ] && ok "ff: reset onto a diverged published branch => block" \
+  || bad "ff: diverged published branch excused"
+git -C "$FF" reset -q --hard '@{u}'
+
+# 12t. Reset forward onto a teammate's published commit => allow: someone else's published
+#      work is not this session's change, however HEAD reached it.
+upstream t0; sync_ff
+readonly_touch F22
+upstream t1
+git -C "$FF" reset -q --hard origin/HEAD
+[ "$(ffstop F22)" = stop ] && ok "ff: reset forward onto a published teammate commit => allow" \
+  || bad "ff: published teammate commit blamed on the session"
+# 12v. The reflog read returns its newest entry (a sync) and its oldest (before the first
+#      touch), hiding the session commit in between, and then fails => block (a short read must
+#      not look like "nothing was created here"). Control: the same output with a zero exit, in
+#      a session touched at the same point, is excused — only the exit status differs.
+upstream v0; sync_ff
+edit "$FF/src/foo.go" F24 | bash "$ENGINE" pretool >/dev/null
+readonly_touch F33
+echo "// own work v" >> "$FF/src/foo.go"; git -C "$FF" commit -qam "own work v"
+git -C "$FF" push -q origin HEAD 2>/dev/null; git -C "$FFW" pull -q --ff-only >/dev/null 2>&1
+upstream v1; sync_ff
+SHIM="$WORK/git-shim"; mkdir -p "$SHIM"; REAL_GIT=$(command -v git)
+cat > "$SHIM/git" <<SHIMEOF
+#!/usr/bin/env bash
+for a in "\$@"; do
+  if [ "\$a" = "--format=%H %gd %gs" ]; then
+    out=\$("$REAL_GIT" "\$@"); printf '%s\\n' "\$out" | head -n 1; printf '%s\\n' "\$out" | tail -n 1
+    exit "\${SHIM_RC:-1}"
+  fi
+done
+exec "$REAL_GIT" "\$@"
+SHIMEOF
+chmod +x "$SHIM/git"
+[ "$( cd "$FF" && stopj F24 | PATH="$SHIM:$PATH" bash "$ENGINE" stop | sdecision )" = block ] \
+  && ok "ff: failed reflog read => block" || bad "ff: failed reflog read excused the commit"
+[ "$( cd "$FF" && stopj F33 | SHIM_RC=0 PATH="$SHIM:$PATH" bash "$ENGINE" stop | sdecision )" = stop ] \
+  && ok "ff: the same short output with a zero exit is excused (12v control)" \
+  || bad "ff: 12v control blocked — the shim output does not isolate the exit-status check"
+git -C "$FFW" pull -q --ff-only >/dev/null 2>&1
+# 12w. Residual: a commit created in ANOTHER worktree, pushed, then fast-forwarded here =>
+#      allow (cross-worktree work is outside this Stop; that worktree's own gate sees it).
+upstream w0; sync_ff
+readonly_touch F25
+git -C "$FF" branch -q od-elsewhere
+git -C "$FF" worktree add -q "$WORK/ff-elsewhere" od-elsewhere >/dev/null 2>&1
+echo "// other worktree work" >> "$WORK/ff-elsewhere/src/foo.go"
+git -C "$WORK/ff-elsewhere" commit -qam "other worktree work"; git -C "$WORK/ff-elsewhere" push -q origin od-elsewhere 2>/dev/null
+git -C "$FF" merge -q --ff-only od-elsewhere >/dev/null
+[ "$(ffstop F25)" = stop ] && ok "ff: commit from another worktree, fast-forwarded here => allow (residual)" \
+  || bad "ff: other-worktree commit blamed on this checkout"
+git -C "$FF" worktree remove --force "$WORK/ff-elsewhere"; git -C "$FF" reset -q --hard '@{u}'
+# 12x. `git pull --rebase` with nothing local to replay => allow; with a session commit
+#      replayed on top => block.
+upstream x0; sync_ff
+readonly_touch F26
+upstream x1; git -C "$FF" pull -q --rebase >/dev/null 2>&1
+[ "$(ffstop F26)" = stop ] && ok "ff: pull --rebase with nothing to replay => allow" \
+  || bad "ff: pull --rebase sync blamed on the session"
+upstream x2; sync_ff
+edit "$FF/src/foo.go" F27 | bash "$ENGINE" pretool >/dev/null
+echo "package x // rebased session work" > "$FF/src/session.go"; git -C "$FF" add src/session.go
+git -C "$FF" commit -qm "rebased session work"
+upstream x3; git -C "$FF" pull -q --rebase >/dev/null 2>&1; git -C "$FF" push -q origin HEAD 2>/dev/null
+[ "$(git -C "$FF" log -1 --format=%s)" = "rebased session work" ] \
+  && ok "ff: fixture replayed and pushed the session commit" || bad "ff: 12x fixture did not rebase"
+[ "$(ffstop F27)" = block ] && ok "ff: pull --rebase replaying a session commit => block" \
+  || bad "ff: rebased session commit excused"
+git -C "$FFW" pull -q --ff-only >/dev/null 2>&1
+# 12y. HEAD moved without a reflog entry (written directly) => block: the reflog no longer
+#      describes HEAD.
+upstream y0; sync_ff
+readonly_touch F28
+upstream y1; git -C "$FF" fetch -q
+y_ref=$(git -C "$FF" symbolic-ref HEAD)
+printf '%s\n' "$(git -C "$FF" rev-parse '@{u}')" > "$(git -C "$FF" rev-parse --absolute-git-dir)/$y_ref"
+git -C "$FF" read-tree --reset -u HEAD
+[ "$(ffstop F28)" = block ] && ok "ff: HEAD moved without a reflog entry => block" \
+  || bad "ff: unlogged HEAD move excused"
+# 12z. A session commit whose subject imitates a fast-forward message => block (the move-only
+#      messages are anchored at the start of the reflog entry).
+upstream z0; sync_ff
+edit "$FF/src/foo.go" F29 | bash "$ENGINE" pretool >/dev/null
+echo "// imitation" >> "$FF/src/foo.go"; git -C "$FF" commit -qam "merge sync: Fast-forward"
+git -C "$FF" push -q origin HEAD 2>/dev/null
+[ "$(ffstop F29)" = block ] && ok "ff: commit subject imitating a fast-forward => block" \
+  || bad "ff: imitation subject read as a HEAD move"
+git -C "$FFW" pull -q --ff-only >/dev/null 2>&1
+# 12aa. First-touch time unreadable (stat fails) => block: without it nothing is attributable.
+upstream aa0; sync_ff
+readonly_touch F30; readonly_touch F32
+upstream aa1; sync_ff
+STATSHIM="$WORK/stat-shim"; mkdir -p "$STATSHIM"
+printf '#!/bin/sh\nexit 1\n' > "$STATSHIM/stat"; chmod +x "$STATSHIM/stat"
+[ "$( cd "$FF" && stopj F30 | PATH="$STATSHIM:$PATH" bash "$ENGINE" stop | sdecision )" = block ] \
+  && ok "ff: unreadable first-touch time => block" || bad "ff: advanced without a first-touch time"
+# Control in its own session: a Stop that already blocked once would allow on repeat.
+[ "$(ffstop F32)" = stop ] && ok "ff: same sync with a readable first-touch time => allow" \
+  || bad "ff: 12aa control blocked"
+
+# 12ab. Reflog retention dropped every entry up to and including the session's commit, and
+#       the later reset and fast-forward are still there => block: the reflog no longer
+#       reaches the first touch, so it cannot show what was created here.
+upstream ab0; sync_ff
+edit "$FF/src/foo.go" F31 | bash "$ENGINE" pretool >/dev/null
+sleep 1
+ab_base=$(git -C "$FF" rev-parse HEAD)
+echo "// pushed session commit ab" >> "$FF/src/foo.go"; git -C "$FF" commit -qam "pushed session commit ab"
+git -C "$FF" push -q origin HEAD 2>/dev/null
+git -C "$FF" reset -q --hard "$ab_base"; sync_ff
+while [ "$(git -C "$FF" log -g --format=%H HEAD | wc -l | tr -d ' ')" -gt 2 ]; do
+  git -C "$FF" reflog delete 'HEAD@{2}'
+done
+[ "$(git -C "$FF" log -g --format=%gs HEAD | sed 's/:.*//' | tr '\n' '|')" = "merge @{u}|reset|" ] \
+  && ok "ff: fixture kept only the reset and fast-forward entries" || bad "ff: 12ab fixture reflog unexpected"
+[ "$(ffstop F31)" = block ] && ok "ff: creation entry expired, fast-forward still visible => block" \
+  || bad "ff: reflog that starts after the first touch excused the session's commit"
+git -C "$FFW" pull -q --ff-only >/dev/null 2>&1
+
+# 12ac. Unreachable-entry expiry dropped the entry that created a published commit: commit,
+#       amend, push the amended commit, commit on top, reset to the baseline, fast-forward to the
+#       published commit, then `git reflog expire` with gc.reflogExpireUnreachable=now. Every
+#       entry with an unreachable end is gone, an entry from before the first touch survives =>
+#       block: the first touch is not later than the retention cutoff.
+upstream ac0; sync_ff
+edit "$FF/src/foo.go" F34 | bash "$ENGINE" pretool >/dev/null
+ac_base=$(git -C "$FF" rev-parse HEAD)
+echo "// amended session work" >> "$FF/src/foo.go"; git -C "$FF" commit -qam "session work ac"
+echo "// amended" >> "$FF/src/foo.go"; git -C "$FF" commit -qa --amend -m "amended session work ac"
+git -C "$FF" push -q origin HEAD 2>/dev/null
+echo "// unpublished on top" >> "$FF/src/foo.go"; git -C "$FF" commit -qam "unpublished on top"
+git -C "$FF" reset -q --hard "$ac_base"; sync_ff
+git -C "$FF" config gc.reflogExpireUnreachable now
+git -C "$FF" reflog expire --all
+[ "$(git -C "$FF" log -1 --format=%s)" = "amended session work ac" ] \
+  && [ -z "$(git -C "$FF" log -g --format=%gs HEAD | grep -E '^commit')" ] \
+  && [ "$(git -C "$FF" log -g -1 --format=%gs HEAD)" = "merge @{u}: Fast-forward" ] \
+  && ok "ff: fixture expired every creation entry and kept the fast-forward" \
+  || bad "ff: 12ac fixture reflog unexpected"
+[ "$(ffstop F34)" = block ] && ok "ff: creation entry pruned by unreachable expiry => block" \
+  || bad "ff: retention-pruned creation entry excused the session's commit"
+git -C "$FF" config --unset gc.reflogExpireUnreachable
+git -C "$FFW" pull -q --ff-only >/dev/null 2>&1
+# 12ad. Pull from the remote by URL (the reflog message carries the URL's colon) => allow.
+upstream ad0; sync_ff
+ad_branch=$(git -C "$FF" symbolic-ref --short HEAD)
+readonly_touch F35
+upstream ad1
+git -C "$FF" -c pull.ff=only pull -q "file://$FFB" "$ad_branch" >/dev/null 2>&1
+[ "$(git -C "$FF" log -g -1 --format=%gs HEAD)" = "pull -q file://$FFB $ad_branch: Fast-forward" ] \
+  && ok "ff: fixture pulled by URL" || bad "ff: 12ad fixture did not pull by URL"
+[ "$(ffstop F35)" = stop ] && ok "ff: fast-forward pull from a URL => allow" \
+  || bad "ff: URL pull read as a creation"
+# 12ae. A sync across 501 published commits => allow (no size cap on the synced range).
+upstream ae0; sync_ff
+readonly_touch F36
+for i in $(seq 1 500); do git -C "$FFW" commit -q --allow-empty -m "bulk $i"; done
+upstream ae1
+sync_ff
+[ "$(git -C "$FF" rev-list --count "HEAD@{1}..HEAD")" = 501 ] \
+  && ok "ff: fixture synced 501 commits" || bad "ff: 12ae fixture did not sync 501 commits"
+[ "$(ffstop F36)" = stop ] && ok "ff: sync across 501 published commits => allow" \
+  || bad "ff: large published sync blamed on the session"
+
+# 12ag. A commit made and then discarded in the session, followed by a sync => allow: the
+#       created commit is not reachable from HEAD, and the gated change is gone.
+upstream ag0; sync_ff
+edit "$FF/src/foo.go" F37 | bash "$ENGINE" pretool >/dev/null
+echo "// discarded session work" >> "$FF/src/foo.go"; git -C "$FF" commit -qam "discarded session work"
+git -C "$FF" reset -q --hard '@{u}'
+upstream ag1; sync_ff
+[ "$(ffstop F37)" = stop ] && ok "ff: discarded session commit, then a sync => allow" \
+  || bad "ff: a discarded commit still blocked the sync"
+# 12ah. The commit that became the baseline was made in the first-touch second => allow after
+#       a sync: it is already in the baseline. The first-touch time is set to that entry's second
+#       so the case does not depend on timing.
+upstream ah0; sync_ff
+echo "// pre-touch work" >> "$FF/src/foo.go"; git -C "$FF" commit -qam "pre-touch work"
+git -C "$FF" push -q origin HEAD 2>/dev/null; git -C "$FFW" pull -q --ff-only >/dev/null 2>&1
+readonly_touch F38
+ah_ts=$(git -C "$FF" log -g -1 --date=unix --format=%gd HEAD); ah_ts=${ah_ts##*@\{}; ah_ts=${ah_ts%\}}
+touch -d "@$ah_ts" "$FFD/s.F38.basehead"
+upstream ah1; sync_ff
+[ "$(ffstop F38)" = stop ] && ok "ff: baseline commit made in the first-touch second, then a sync => allow" \
+  || bad "ff: the baseline's own creation entry counted as the session's"
+# 12aj. A session commit whose subject is "Fast-forward", replayed by `pull --rebase` and
+#       pushed => block: the replay entry is a creation, not a fast-forward.
+upstream aj0; sync_ff
+edit "$FF/src/foo.go" F40 | bash "$ENGINE" pretool >/dev/null
+echo "package x // fast-forward subject" > "$FF/src/subject.go"; git -C "$FF" add src/subject.go
+git -C "$FF" commit -qm "Fast-forward"
+upstream aj1; git -C "$FF" pull -q --rebase >/dev/null 2>&1; git -C "$FF" push -q origin HEAD 2>/dev/null
+git -C "$FF" log -g --format=%gs HEAD | grep -qx 'pull -q --rebase (pick): Fast-forward' \
+  && ok "ff: fixture replayed a commit titled Fast-forward" || bad "ff: 12aj fixture did not replay"
+[ "$(ffstop F40)" = block ] && ok "ff: replayed commit titled Fast-forward => block" \
+  || bad "ff: replay entry read as a fast-forward"
+git -C "$FFW" pull -q --ff-only >/dev/null 2>&1
+# 12ak. Residual on the blocking side: an own published commit created in the first-touch second
+#       before the touch, then synced => block (the order within that second is not recorded).
+upstream ak0; sync_ff; ak_base=$(git -C "$FF" rev-parse HEAD)
+echo "// same-second own work" >> "$FF/src/foo.go"; git -C "$FF" commit -qam "same-second own work"
+ak_ts=$(git -C "$FF" log -g -1 --date=unix --format=%gd HEAD); ak_ts=${ak_ts##*@\{}; ak_ts=${ak_ts%\}}
+git -C "$FF" push -q origin HEAD 2>/dev/null; git -C "$FF" reset -q --hard "$ak_base"
+readonly_touch F41
+touch -d "@$ak_ts" "$FFD/s.F41.basehead"
+sync_ff
+[ "$(ffstop F41)" = block ] && ok "ff: own commit in the first-touch second before the touch => block (residual)" \
+  || bad "ff: same-second creation no longer counted — update the residual record"
+git -C "$FFW" pull -q --ff-only >/dev/null 2>&1
+# 12al. The clock went back after a session commit: the reset and the fast-forward are dated
+#       before the first touch, the creation after it => block.
+upstream al0; sync_ff; al_base=$(git -C "$FF" rev-parse HEAD)
+edit "$FF/src/foo.go" F42 | bash "$ENGINE" pretool >/dev/null
+al_t=$(stat -c %Y "$FFD/s.F42.basehead")
+echo "// before the clock jump" >> "$FF/src/foo.go"; git -C "$FF" commit -qam "before the clock jump"
+git -C "$FF" push -q origin HEAD 2>/dev/null
+GIT_COMMITTER_DATE="@$((al_t - 100)) +0000" git -C "$FF" reset -q --hard "$al_base"
+GIT_COMMITTER_DATE="@$((al_t - 100)) +0000" git -C "$FF" merge -q --ff-only '@{u}' >/dev/null
+[ "$(git -C "$FF" log -1 --format=%s)" = "before the clock jump" ] \
+  && ok "ff: fixture fast-forwarded with a clock set back" || bad "ff: 12al fixture did not reach its commit"
+[ "$(ffstop F42)" = block ] && ok "ff: clock set back after a session commit => block" \
+  || bad "ff: entries dated before the first touch hid a session commit"
+git -C "$FFW" pull -q --ff-only >/dev/null 2>&1
+# The backdated entries stay in the reflog: later sessions must start in a later second than
+# 12al's commit, or the clock check would (correctly) see that commit dated at their touch.
+sleep 1
+# 12am. Fast-forward to a published branch whose name has parentheses => allow.
+upstream am0; sync_ff
+readonly_touch F43
+git -C "$FFW" checkout -q -b 'release(v2)'
+echo "// release work" >> "$FFW/src/foo.go"; git -C "$FFW" commit -qam "release work"
+git -C "$FFW" push -q origin 'release(v2)' 2>/dev/null; git -C "$FFW" checkout -q -
+git -C "$FF" fetch -q
+git -C "$FF" merge -q --ff-only 'origin/release(v2)' >/dev/null
+[ "$(git -C "$FF" log -g -1 --format=%gs HEAD)" = "merge origin/release(v2): Fast-forward" ] \
+  && ok "ff: fixture fast-forwarded to a parenthesized branch" || bad "ff: 12am fixture did not fast-forward"
+[ "$(ffstop F43)" = stop ] && ok "ff: fast-forward to a parenthesized branch name => allow" \
+  || bad "ff: parentheses in a ref name read as a replay"
+git -C "$FF" reset -q --hard '@{u}'
+# 12af. Retention cutoff: git's 30-day default, explicit values, "never", a HEAD-matching
+#       pattern, a pattern for another ref, "now", and an invalid value.
+RCR="$WORK/rc"; git init -q "$RCR"
+eval "$(sed -n '/^retention_values() {/,/^}/p; /^reflog_retention_cutoff() {/,/^}/p' "$ENGINE")"
+near() { [ -n "$1" ] && [ $(( $1 - $2 )) -le 5 ] && [ $(( $2 - $1 )) -le 5 ]; }
+rc_now=$(date +%s)
+near "$(reflog_retention_cutoff "$RCR")" $((rc_now - 30 * 86400)) \
+  && ok "retention: unset keys use the 30-day unreachable default" || bad "retention: default cutoff wrong"
+git -C "$RCR" config gc.reflogExpire never; git -C "$RCR" config gc.reflogExpireUnreachable never
+[ "$(reflog_retention_cutoff "$RCR")" = 0 ] && ok "retention: never => nothing expires" \
+  || bad "retention: never not honoured"
+git -C "$RCR" config gc.reflogExpire 1.day.ago
+near "$(reflog_retention_cutoff "$RCR")" $((rc_now - 86400)) \
+  && ok "retention: explicit gc.reflogExpire" || bad "retention: explicit value ignored"
+git -C "$RCR" config gc.refs/stash.reflogExpireUnreachable now
+near "$(reflog_retention_cutoff "$RCR")" $((rc_now - 86400)) \
+  && ok "retention: a pattern for another ref is ignored" || bad "retention: refs/stash pattern applied to HEAD"
+git -C "$RCR" config 'gc.*.reflogExpireUnreachable' now
+near "$(reflog_retention_cutoff "$RCR")" "$(date +%s)" \
+  && ok "retention: a pattern matching HEAD set to now => cutoff is now" \
+  || bad "retention: HEAD-matching pattern or now ignored"
+git -C "$RCR" config --unset 'gc.*.reflogExpireUnreachable'
+git -C "$RCR" config --unset gc.refs/stash.reflogExpireUnreachable
+git -C "$RCR" config user.email t@t; git -C "$RCR" config user.name t
+git -C "$RCR" commit -q --allow-empty -m init
+git -C "$RCR" worktree add -q "$WORK/rc-linked" -b rc-linked >/dev/null 2>&1
+git -C "$RCR" config extensions.worktreeConfig true
+git -C "$RCR" config --worktree gc.reflogExpireUnreachable now
+near "$(reflog_retention_cutoff "$WORK/rc-linked")" "$(date +%s)" \
+  && ok "retention: another worktree's config.worktree counts" \
+  || bad "retention: another worktree's stricter retention ignored"
+git -C "$RCR" config --worktree --unset gc.reflogExpireUnreachable
+git -C "$RCR" config gc.reflogExpireUnreachable now
+git -C "$WORK/rc-linked" config --worktree gc.reflogExpireUnreachable never
+near "$(reflog_retention_cutoff "$WORK/rc-linked")" "$(date +%s)" \
+  && ok "retention: a shared value overridden only in this worktree still counts" \
+  || bad "retention: this worktree's override hid the value other worktrees inherit"
+git -C "$WORK/rc-linked" config --worktree --unset gc.reflogExpireUnreachable
+git -C "$RCR" config --unset gc.reflogExpireUnreachable
+git -C "$RCR" config --unset gc.reflogExpire
+git -C "$WORK/rc-linked" config --worktree gc.reflogExpireUnreachable never
+git -C "$WORK/rc-linked" config --worktree gc.reflogExpire never
+near "$(reflog_retention_cutoff "$WORK/rc-linked")" $(( $(date +%s) - 30 * 86400 )) \
+  && ok "retention: other worktrees' 30-day default still counts over this worktree's never" \
+  || bad "retention: this worktree's never hid the default other worktrees use"
+git -C "$WORK/rc-linked" config --worktree --unset gc.reflogExpireUnreachable
+git -C "$WORK/rc-linked" config --worktree --unset gc.reflogExpire
+printf '[gc]\n\treflogExpireUnreachable = now\n' > "$WORK/rc-included"
+git -C "$RCR" config --worktree include.path "$WORK/rc-included"
+near "$(reflog_retention_cutoff "$WORK/rc-linked")" "$(date +%s)" \
+  && ok "retention: another worktree's included file counts" \
+  || bad "retention: an include in another worktree's config was not followed"
+git -C "$RCR" config --worktree --unset include.path
+git -C "$RCR" config gc.reflogExpire bogus
+reflog_retention_cutoff "$RCR" >/dev/null && bad "retention: invalid value accepted" \
+  || ok "retention: invalid value => failure (baseline kept)"
+
 echo "---"; echo "PASS=$PASS FAIL=$FAIL"; [ "$FAIL" -eq 0 ]
