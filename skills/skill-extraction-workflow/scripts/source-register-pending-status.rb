@@ -2,16 +2,82 @@
 # frozen_string_literal: true
 
 # Reports whether the current diff adds a pending/interim source-register row.
-# stdout is exactly 0 or 1; diagnostics go to stderr. The full checker consumes
-# this result when choosing its final clean/interim token.
+# stdout is exactly 0 or 1 on success; diagnostics go to stderr. A failed
+# `git diff` exits 2 with empty stdout, which the full checker treats as a hard
+# failure. An unresolvable merge base prints 0: the impact-chain gate in the
+# same checker already fails that run (`impact_chain_merge_base_missing`).
+
+require "open3"
+
+GIT_SCRUB_KEYS = %w[
+  GIT_DIR
+  GIT_WORK_TREE
+  GIT_IMPLICIT_WORK_TREE
+  GIT_INDEX_FILE
+  GIT_COMMON_DIR
+  GIT_NAMESPACE
+  GIT_OBJECT_DIRECTORY
+  GIT_ALTERNATE_OBJECT_DIRECTORIES
+  GIT_CEILING_DIRECTORIES
+  GIT_DISCOVERY_ACROSS_FILESYSTEM
+  GIT_GRAFT_FILE
+  GIT_SHALLOW_FILE
+  GIT_NO_REPLACE_OBJECTS
+  GIT_REPLACE_REF_BASE
+  GIT_PREFIX
+  GIT_INTERNAL_SUPER_PREFIX
+  GIT_QUARANTINE_PATH
+  GIT_GLOB_PATHSPECS
+  GIT_NOGLOB_PATHSPECS
+  GIT_LITERAL_PATHSPECS
+  GIT_ICASE_PATHSPECS
+  GIT_EXTERNAL_DIFF
+  GIT_DIFF_OPTS
+  GIT_TEMPLATE_DIR
+  GIT_CONFIG
+  GIT_CONFIG_COUNT
+  GIT_CONFIG_GLOBAL
+  GIT_CONFIG_SYSTEM
+  GIT_CONFIG_NOSYSTEM
+  GIT_CONFIG_PARAMETERS
+].freeze
+GIT_SCRUB_PREFIXES = %w[GIT_CONFIG_KEY_ GIT_CONFIG_VALUE_].freeze
+
+def clean_git_env
+  env = ENV.to_h
+  env.keys.each do |key|
+    if GIT_SCRUB_KEYS.include?(key) || GIT_SCRUB_PREFIXES.any? { |p| key.start_with?(p) }
+      env.delete(key)
+    end
+  end
+  env
+end
+
+def run_git(env, root, *args)
+  Open3.capture3(
+    env,
+    "git",
+    "--no-pager",
+    "--no-replace-objects",
+    "-c", "core.fsmonitor=false",
+    "-c", "core.hooksPath=/dev/null",
+    "-C", root,
+    *args,
+    unsetenv_others: true
+  )
+end
 
 root = ARGV.fetch(0)
+env = clean_git_env
 base = ENV["CCL_SKILL_BASE_REF"].to_s.strip
 if base.empty?
-  upstream_ref = IO.popen(["git", "-C", root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}", err: File::NULL], &:read).strip
+  up_out, _up_err, up_st = run_git(env, root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
+  upstream_ref = up_st.success? ? up_out.strip : ""
   base = upstream_ref.empty? ? "origin/main" : upstream_ref
 end
-merge_base = IO.popen(["git", "-C", root, "merge-base", base, "HEAD"], &:read).strip
+
+mb_out, _mb_err, mb_st = run_git(env, root, "merge-base", "--end-of-options", base, "HEAD")
+merge_base = mb_st.success? ? mb_out.strip : ""
 
 # The impact-chain gate owns the missing-merge-base failure. This helper stays
 # neutral so it cannot independently upgrade or downgrade the final token.
@@ -20,7 +86,20 @@ if merge_base.empty?
   exit 0
 end
 
-diff = IO.popen(["git", "-C", root, "diff", merge_base, "HEAD", "--", "skills/skill-extraction-workflow/references/source-register.md"], &:read)
+diff, diff_err, diff_st = run_git(
+  env,
+  root,
+  "diff",
+  "--end-of-options",
+  merge_base,
+  "--",
+  "skills/skill-extraction-workflow/references/source-register.md"
+)
+unless diff_st.success?
+  warn "register_pending_status_diff_failed: #{diff_err.to_s.lines.first.to_s.strip}"
+  exit 2
+end
+
 hits = []
 diff.lines.each do |line|
   next unless line.start_with?("+")

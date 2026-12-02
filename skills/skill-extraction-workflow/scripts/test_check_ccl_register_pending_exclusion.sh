@@ -133,7 +133,71 @@ run_gate
 assert_contains "register_nonterminal_status_added" "$out" "a malformed pending row must still fire (fail safe)"
 assert_last_line "1" "$out" "a malformed pending row must request the downgrade"
 
+# Case 8 (T2a): hostile ambient GIT_DIR/GIT_WORK_TREE pointing at a clean decoy repo
+# must NOT suppress detection of a pending register row in the target repo.
+DECOY="$TMP/decoy"
+git init -q "$DECOY"
+git -C "$DECOY" config user.email test@example.invalid
+git -C "$DECOY" config user.name "Test User"
+echo "decoy" > "$DECOY/a.txt"
+git -C "$DECOY" add -A && git -C "$DECOY" commit -qm "decoy"
+new_case case-poisoned-git-dir
+printf '| Fixture poisoned git dir | `some-owner` | not landed | `pending` | fixture evidence |\n' >> "$REGISTER"
+commit_case "add pending row tested under poisoned GIT_DIR"
+gate_runs=$((gate_runs + 1))
+set +e
+out="$(GIT_DIR="$DECOY/.git" GIT_WORK_TREE="$DECOY" env -u CCL_SKILL_BASE_REF ruby "$PENDING_GATE" "$REPO" 2>&1)"
+rc=$?
+set -e
+assert_rc "$rc" 0 "pending row under poisoned GIT_DIR still downgrades cleanly"
+assert_contains "register_nonterminal_status_added" "$out" "poisoned GIT_DIR must not hide pending register row"
+assert_last_line "1" "$out" "poisoned GIT_DIR case must still emit 1"
+
+# Case 9 (T2b): an UNCOMMITTED working-tree `pending` row in source-register.md must
+# also fire so pre-commit runs of check-ccl-skills.sh cannot emit clean_ok over a dirty pending row.
+new_case case-uncommitted-worktree-pending
+printf '| Fixture uncommitted pending | `some-owner` | not yet committed | `pending` | fixture evidence |\n' >> "$REGISTER"
+run_gate
+assert_rc "$rc" 0 "uncommitted pending row must downgrade cleanly"
+assert_contains "register_nonterminal_status_added" "$out" "uncommitted working-tree pending row must fire"
+assert_last_line "1" "$out" "uncommitted working-tree pending row must emit 1"
+git -C "$REPO" checkout -q -- "$REGISTER"
+
+# Case 10 (T2c): a flag-shaped CCL_SKILL_BASE_REF must not inject git merge-base/diff options,
+# and a failed git diff (e.g. missing object store on resolved merge_base) must exit non-zero (rc=2)
+# rather than silently printing 0.
+new_case case-flag-base-ref
+printf '| Fixture flag base | `some-owner` | not landed | `pending` | fixture evidence |\n' >> "$REGISTER"
+commit_case "add pending row for flag base check"
+gate_runs=$((gate_runs + 1))
+set +e
+out="$(CCL_SKILL_BASE_REF='--is-ancestor' ruby "$PENDING_GATE" "$REPO" 2>&1)"
+rc=$?
+set -e
+assert_rc "$rc" 0 "unresolvable flag-shaped base stays neutral for impact-chain-gate to reject"
+assert_last_line "0" "$out" "flag-shaped base must not inject options or crash"
+
+BROKEN_REPO="$TMP/broken"
+git init -q "$BROKEN_REPO"
+git -C "$BROKEN_REPO" config user.email test@example.invalid
+git -C "$BROKEN_REPO" config user.name "Test User"
+mkdir -p "$BROKEN_REPO/skills/skill-extraction-workflow/references"
+echo "# reg" > "$BROKEN_REPO/skills/skill-extraction-workflow/references/source-register.md"
+git -C "$BROKEN_REPO" add -A && git -C "$BROKEN_REPO" commit -qm "base"
+B_BASE="$(git -C "$BROKEN_REPO" rev-parse HEAD)"
+echo "| r | o | b | pending | e |" >> "$BROKEN_REPO/skills/skill-extraction-workflow/references/source-register.md"
+git -C "$BROKEN_REPO" add -A && git -C "$BROKEN_REPO" commit -qm "head"
+# Corrupt the base commit's tree/blob object while leaving commit graph readable or break diff
+B_TREE="$(git -C "$BROKEN_REPO" rev-parse "$B_BASE^{tree}")"
+rm -f "$BROKEN_REPO/.git/objects/${B_TREE:0:2}/${B_TREE:2}"
+gate_runs=$((gate_runs + 1))
+set +e
+out="$(CCL_SKILL_BASE_REF="$B_BASE" ruby "$PENDING_GATE" "$BROKEN_REPO" 2>&1)"
+rc=$?
+set -e
+[ "$rc" = 2 ] || fail "corrupt object store during pending-status diff must fail closed with rc=2, got rc=$rc: $out"
+
 assert_rc "$full_check_runs" 1 "pending suite must retain exactly one full checker wiring case"
-assert_rc "$gate_runs" 6 "remaining pending parser cases must run the standalone gate"
+assert_rc "$gate_runs" 10 "remaining pending parser cases must run the standalone gate"
 
 echo "test_check_ccl_register_pending_exclusion: ok"

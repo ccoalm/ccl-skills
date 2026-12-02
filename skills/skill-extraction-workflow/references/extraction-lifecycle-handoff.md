@@ -63,3 +63,12 @@ When the workflow is consumed as a plugin (or any read-only install mechanism), 
 - **Accumulation is consumption-side, not authoring.** Plugin caches on some hosts keep one directory per installed version, so old version dirs can linger after updates — unrelated to authoring. Prune them with the host's plugin prune command if disk matters.
 
 After landing, the change reaches every install through the normal update path (marketplace refresh + plugin update); the exact update command lives in the consuming project's README, not in the shared skill tree.
+
+## Entrypoint R0, Domain Pre-Selection & Provenance Gates (Relocated Detail)
+
+- Existing in-skill registers with real provenance are `known_debt` and MUST migrate to the private alias before any new provenance is added. For per-phase content lists, migration workflow, R0 jurisdiction boundary, the shared-history sanitization rule, the generic-methodology (shape-vs-content) carve-out, `known_debt` grandfather cleanup, and authoring-from-a-plugin-install, see the rest of this file.
+- Keep source names only as provenance in source maps or reference metadata.
+- Preserve provenance during analysis, but strip provenance from executable guidance unless source identity is needed for auditing.
+- For private or domain-sensitive sources, strip identifiable source names from shared skills, shared source registers, and shared source maps. Keep the duplicate-extraction lookup in a local private alias map outside the shared skill tree, mapping original source names to sanitized capability labels.
+- Renaming a source-derived skill or reference is not complete until the executable wording is generalized too. Search for old source names, old scenario labels, and old capability labels; update them to the new reusable concept or keep them only in explicit provenance.
+- Do not preserve long verbatim source text in skills. Keep structured summaries, short necessary excerpts, and source status instead of copied dumps.

@@ -198,3 +198,62 @@ If in doubt, the charter step is cheap (20-30 min); doing it for borderline work
 ## One-line summary
 
 **Charter → register → batch (read, draft, sibling, sanitize, dual-track, fix, commit) → closeout → migrate provenance → patch workflow if applicable.**
+
+## Trigger, Re-Invocation, Isolation & Path-Resolution Gates (Relocated Detail)
+
+- Before method, testing, implementation, or product-specific advice, run correction RCA, classify the miss, create the target-output row for this workflow plus the owning target, record sibling/no-sibling or owner-generalization, and invoke or update the owning skill/project doc. A one-line routing note followed by method details is only `interim`, not a landed fix.
+- Earlier invocations do not carry over — each round has its own charter, target-output map, sibling-generalization mini-map, and dual-track gate.
+- The agent cannot self-authorize to skip invocation by "running the pattern from memory" because prior rounds followed the same shape; doing so produces extractions that drift from the durable rule set without ever crossing the gate.
+- Failure shape: agent runs grep + drafts codex consult + lands diff, all without an in-session Skill invocation for this round → no charter, no RCA, no recorded target-output map → quality degrades silently round-over-round.
+- **Closeout gate**: for any commit touching a target skill, THIS round must have started with a `skill-extraction-workflow` invocation, evidenced by something checkable: a visible Skill invocation in the transcript when the host lets the agent (or reviewer) inspect it, otherwise the round's durable charter + target-output record (source-register row or session work note) that only the invoked workflow produces. Neither present ⇒ the commit is `interim` and the work cannot be reported as landed. (Most hosts do not let the agent read its own transcript — do not claim transcript evidence you cannot inspect; produce the durable record instead.)
+- So when any other session/agent/work-line may touch the repo, isolate (dedicated worktree/clone; `multi-agent-delegation` for parallel workers) before the first edit; if isolation was skipped, do NOT commit unreviewed shared-skill edits to dodge clobber — move the patch to a private worktree/scratch, commit only after the dual-track gate passes, and re-verify files on disk after any concurrent activity. This routes to that rule, not a second copy.
+- A path from memory, a prior-round plan, a compacted summary, shell history, handoff notes, or another agent's report must first be re-resolved against the current workspace (reopen the owning skill/reference or inspect the current repository), then probed for existence and executability before running it or reporting it missing. Prefer repo-local or skill-relative scripts only when they resolve inside the loaded skill package or trusted ccl-skills repository root, pass containment and no-symlink/hardlink trust checks, and are not merely same-named scripts in an arbitrary product repo or fork; otherwise fall back to a trusted installed-skill path or manual checklist. If the remembered path fails but a current-context trusted path succeeds, record the failed path source, fallback probe, resolved path class, trust check, and whether shared-file content validation was affected; do not classify shared skill content as broken only because a stale tool path failed.
+
+## Extraction Workflow Steps 0–5 Procedure Checklist (Relocated Detail)
+
+- Trivial wording cleanup still records Depth explicitly.
+- Result baseline: classify first, then use `#result-learning-baseline-for-every-extraction`; failure RCA depth comes from `#deep-rca-for-extraction`.
+- Task/session incidents: use `#task-retrospective-extraction` and its delivery-chain RCA prompts before deciding whether the lesson lands in this workflow, a sibling skill, validator, memory, project artifact, or final-response only.
+- Full/complete/deep asks require the source-register shape before reads: source groups, inclusion/exclusion, minimum artifact depth, owner skill, completion evidence, and batch-progress status tracking (`pending`/`read`/`deep-read`/`excluded`/`unavailable`/`routed`) from `#full-coverage-source-register-protocol`; close or explicitly downscope every required batch before saying "complete".
+- Target-output map derives from Lifecycle impact: every affected stage gets an owner target or explicit no-update reason before source-derived editing starts (`#target-output-map`).
+- Blocked verification/source-read rows require remediation attempt before declaring unavailable; use `#blocked-verification-and-source-read-remediation`.
+- Classify a source portfolio's stability before using it as a confirmation baseline; use `#portfolio-stability-prefilter`.
+- State the previous wrong behavior in one sentence.
+- Classify the contributing cause(s) — a correction often spans more than one category (widen per the Deep RCA moves, then classify each that applies, don't force a single pick): source coverage gap, post-hoc evidence fitting, evidence-depth overstatement, source-quality misread, domain leakage, execution gap, routing gap, validation gap, or landing/reporting gap.
+- Decide whether the fix belongs in the target skill, this extraction workflow, a sibling skill, validation tooling, or only the final response.
+- If the user has corrected the same failure class more than once, use `references/source-to-skill-extraction.md#repeated-correction-escalation` before resuming extraction.
+- Do not start or resume extraction until the prevention rule or explicit non-skill reason is recorded, even when the correction arrives in a later request.
+- If the correction reveals that no automatic trigger existed, add the trigger before continuing the target extraction. A process fix that still depends on the user remembering to ask for沉淀 has not fixed the workflow.
+- Skill name or existing skill to update.
+- Target-output map: every possibly affected skill/reference/workflow, why it is in scope, what kind of lesson it owns, and whether it is expected to be updated, unchanged, routed, or pending.
+- The map must include every plausible owner per affected lifecycle stage, including sibling skills in the same stage. If no skill owns a stage, write the no-output reason; do not silently omit the stage.
+- For any extraction beyond wording-only cleanup, include the provenance-to-target diff shape before editing: source mechanism, provenance row, target file, executable landing, test or acceptance owner, and status.
+- Trigger situations and users/tasks it should serve.
+- What future failure or drift it should prevent, or which evidenced success mechanism it should preserve and reuse.
+- For UI/UX or client-facing skills, the pressure scenario must ask whether a person without source access can produce a good-looking and behaviorally sound screen: clear visual hierarchy, fitting density, risk-matched feedback, recoverable state transitions, responsive/device adaptation, and rendered acceptance evidence.
+- Code: architecture, package layout, contracts, tests, CI, scripts, runtime wiring, docs.
+- Code branch coverage: record the checked branch, remote candidate branches, and any branch selected by `git ls-tree`/`git show` when the default branch is empty, stale, or only a scaffold.
+- Sessions: repeated user corrections, review findings, bug fixes, implementation friction, accepted decisions.
+- External sources: official docs, skill specifications, high-quality public skill examples, quality/security reports.
+- Existing skills: overlapping responsibilities, trigger conflicts, routing opportunities.
+- Maintain a source coverage matrix so "complete extraction" means every relevant source category was used, routed, discarded, or marked unavailable with a reason.
+- For full-coverage work, maintain a durable source register before extraction, not only a temporary note. Each row must include: source id or path, source class, status (`pending`, `read`, `deep-read`, `excluded`, `unavailable`, `routed`), minimum read depth, actual read depth, extracted mechanisms, discarded domain details, target skill/reference, and evidence link or command.
+- Do not convert a broad source register into a representative sample without saying so before editing. If time or tool limits force sampling, label the work as representative and keep final/complete wording out of the source map, commit message, and final response.
+- Before extracting rules from broad or mixed sources, summarize coverage, contradictions, thin areas, and source-quality gaps.
+- For tool failures during source reading, keep a retry ledger: failed method, observed error, fallback method, source rows recovered, source rows still missing, and whether the fallback evidence is strong enough for the target rule. Do not report a pressure test, re-read, or extraction as complete when the only successful step was rephrasing existing notes.
+- When changing a source-derived skill's conceptual layer, refresh the relevant source classes before editing. If the source was not refreshed, label the change as wording/routing cleanup, not source extraction.
+- Record coverage using one of the depth labels defined under `references/source-to-skill-extraction.md#extraction-charter`; invent none outside that full set.
+- If evidence is thin, constrain the output: fewer rules, explicit low-confidence notes, wider "do not use when" boundaries, and a clear list of evidence that would improve the skill.
+- Convert observations into reusable rules: "when X, do Y, verify Z".
+- Separate invariant rules from stack-specific examples.
+- Before editing any stack-specific skill, build the sibling-generalization mini-map the Core Rules owner-generalization group defines; route a language-agnostic candidate to the shared owner first, then add stack-specific implementation notes only where needed.
+- Mark each candidate as keep, merge, discard, or route to another skill.
+- Map each kept or routed candidate to its owning target in the target-output map before editing. Do not finish a design/client extraction until implementation, testing, product workflow, and sibling-client implications have been checked and either updated or explicitly marked unchanged. For mini-program surfaces, include `miniapp-product-dev` in that owner check.
+- Place content by the Core Rules content-placement rule (entrypoint owns trigger, routing, core workflow, and non-negotiables; direct reference files own the detail, within their budget).
+- Generalize from the evidence ledger, not from a polished rule draft. Do not search for examples to justify a rule that has already been written.
+- Turn source lessons into execution recipes: analyze first, implement with ownership boundaries, debug by layer, test at the right level, and verify on the real rendered/runtime surface.
+- For design and client skills, place the four judgment layers explicitly (aesthetics / interaction logic / behavioral logic / psychology — per-layer semantics and decision fields: `references/uiux-judgment-extraction.md`); do not hide them inside generic "UI polish" wording.
+- Write each judgment layer's delta per the Core Rules judgment-delta rule (new / confirmed / narrowed / routed / no new evidence — a restatement of existing principles is not newly extracted knowledge). For visual direction/tokens, use the token provenance fields in `references/uiux-judgment-extraction.md` and state what they mean for design, implementation, and testing; otherwise it is only a static source note.
+- If two target users would run different tools or verify differently, treat that as evidence for the "clearly different workflow" exception before creating or splitting skills.
+- Add scripts only for deterministic, repeated operations that documentation cannot reliably enforce.
+- Avoid root-level clutter such as README, changelog, install notes, raw reports, or copied source dumps.

@@ -77,5 +77,96 @@ set -e
 case "$out" in *review_evidence_unevaluated*) : ;; *) fail "unresolvable base reason: $out" ;; esac
 ok "an unresolvable base is unevaluated, never a pass"
 
-[ "$pass" = 11 ] || fail "expected 11 assertions, saw $pass"
+# T1a: hostile ambient GIT_DIR/GIT_WORK_TREE pointing at a clean decoy clone at $BASE
+# must NOT let an unreviewed skills/ change pass as review_evidence_not_required (rc=0).
+DECOY="$TMP/decoy"
+git clone -q "$REPO" "$DECOY"
+git -C "$DECOY" checkout -q --detach "$BASE"
+
+git -C "$REPO" checkout -q --detach "$BASE"
+git -C "$REPO" clean -qfdx
+skill_change
+git -C "$REPO" add -A && git -C "$REPO" commit -qm unreviewed-skill
+set +e
+out="$(GIT_DIR="$DECOY/.git" GIT_WORK_TREE="$DECOY" python3 "$GATE" --repo-root "$REPO" --base "$BASE" 2>&1)"
+rc=$?
+set -e
+[ "$rc" = 1 ] || fail "poisoned GIT_DIR must still refuse unreviewed skill change (rc=1), got rc=$rc: $out"
+case "$out" in *review_evidence_missing*) : ;; *) fail "poisoned GIT_DIR reason: $out" ;; esac
+ok "ambient GIT_DIR/GIT_WORK_TREE cannot bypass review evidence check"
+
+# T1b: flag-shaped --base must be rejected as unevaluated (rc=2) via --end-of-options,
+# never interpreted as a git diff option.
+set +e
+out="$(python3 "$GATE" --repo-root "$REPO" --base=--numstat 2>&1)"
+rc=$?
+set -e
+[ "$rc" = 2 ] || fail "flag-shaped --base=--numstat must be unevaluated (rc=2), got rc=$rc: $out"
+case "$out" in *review_evidence_unevaluated*) : ;; *) fail "flag-shaped --base reason: $out" ;; esac
+ok "flag-shaped --base is rejected via --end-of-options"
+
+# T1c: a symlinked evidence JSON (file symlink or parent directory symlink) must NOT count
+# as a conclusive review result.
+OUTSIDE_JSON="$TMP/outside-review.json"
+printf '{"schema_version":3,"mode":"review","status":"passed","selected_client":"codex"}\n' > "$OUTSIDE_JSON"
+run_case "a symlinked review evidence JSON does not count" 1 review_evidence_missing \
+  bash -c "mkdir -p '$REPO/specs/r1/evidence'; ln -s '$OUTSIDE_JSON' '$REPO/specs/r1/evidence/round1-review.json'; echo rule >> '$REPO/skills/demo/SKILL.md'"
+
+OUTSIDE_DIR="$TMP/outside-evidence-dir"
+mkdir -p "$OUTSIDE_DIR"
+cp "$OUTSIDE_JSON" "$OUTSIDE_DIR/round1-review.json"
+run_case "a symlinked evidence directory does not count" 1 review_evidence_missing \
+  bash -c "mkdir -p '$REPO/specs/r1'; ln -s '$OUTSIDE_DIR' '$REPO/specs/r1/evidence'; echo rule >> '$REPO/skills/demo/SKILL.md'"
+
+# A committed evidence directory replaced in the working tree by a symlink to an
+# outside directory: git still lists the committed receipt path, so only the
+# ancestor walk stops the outside receipt from being read.
+git -C "$REPO" checkout -q --detach "$BASE"
+git -C "$REPO" clean -qfdx
+skill_change
+mkdir -p "$REPO/specs/r1/evidence"
+printf '{"schema_version":3,"mode":"review","status":"inconclusive","selected_client":"codex"}\n' \
+  > "$REPO/specs/r1/evidence/round1-review.json"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm committed-evidence-dir
+rm -rf "$REPO/specs/r1/evidence"
+ln -s "$OUTSIDE_DIR" "$REPO/specs/r1/evidence"
+set +e
+out="$(python3 "$GATE" --repo-root "$REPO" --base "$BASE" 2>&1)"
+rc=$?
+set -e
+[ "$rc" = 1 ] || fail "a working-tree symlinked ancestor must not count (rc=1), got rc=$rc: $out"
+case "$out" in *review_evidence_missing*) : ;; *) fail "symlinked ancestor reason: $out" ;; esac
+ok "a working-tree symlinked evidence ancestor does not count"
+rm -f "$REPO/specs/r1/evidence"
+
+# A committed receipt replaced in the working tree by a FIFO with no writer is
+# rejected without blocking.
+git -C "$REPO" checkout -q --detach "$BASE"
+git -C "$REPO" clean -qfdx
+skill_change
+result specs/r1/evidence/round1-review.json review passed
+git -C "$REPO" add -A && git -C "$REPO" commit -qm committed-receipt
+rm -f "$REPO/specs/r1/evidence/round1-review.json"
+mkfifo "$REPO/specs/r1/evidence/round1-review.json"
+set +e
+out="$(timeout 20 python3 "$GATE" --repo-root "$REPO" --base "$BASE" 2>&1)"
+rc=$?
+set -e
+[ "$rc" = 1 ] || fail "a FIFO receipt must be refused without blocking (rc=1), got rc=$rc: $out"
+case "$out" in *review_evidence_missing*) : ;; *) fail "FIFO receipt reason: $out" ;; esac
+ok "a FIFO receipt is refused without blocking"
+rm -f "$REPO/specs/r1/evidence/round1-review.json"
+
+# A conclusive receipt padded past MAX_EVIDENCE_BYTES (2,000,000) with trailing
+# whitespace is still valid JSON, so only the size bound keeps it from counting;
+# the same receipt without padding does count (cases above).
+oversized() {
+  mkdir -p "$REPO/specs/r1/evidence"
+  python3 -c 'import sys; open(sys.argv[1],"w").write("{\"schema_version\":3,\"mode\":\"review\",\"status\":\"passed\",\"selected_client\":\"codex\"}" + " " * 2000001)' \
+    "$REPO/specs/r1/evidence/round1-review.json"
+  echo rule >> "$REPO/skills/demo/SKILL.md"
+}
+run_case "an oversized review receipt does not count" 1 review_evidence_missing oversized
+
+[ "$pass" = 18 ] || fail "expected 18 assertions, saw $pass"
 echo "test_check_review_evidence_present_ok ($pass assertions)"
