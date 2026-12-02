@@ -45,18 +45,18 @@ Near-cap references `references/source-to-skill-extraction.md` (`492L`) and `ref
 
 ## 2. Pre-Fix RED -> Post-Fix GREEN Evidence (`T1`–`T3`)
 
-The handoff version of this section cited identifiers that are not in the code (`SAFE_GIT_ENV`, `Open3.capture2`, `--base=--no-index`) and a size case the suite did not contain. It was replaced at closeout with the runs below. RED: the candidate's test suites run against the base (`16bcb6d7`) copies of the three gate scripts, in a fresh clone of `09be9a8`.
+The handoff version of this section cited identifiers that are not in the code (`SAFE_GIT_ENV`, `Open3.capture2`, `--base=--no-index`) and a size case the suite did not contain. It was replaced at closeout with the runs below. RED: the candidate's test suites run against the base (`16bcb6d7`) copies of the three gate scripts, in a fresh clone of `d665786`.
 
-| Suite | Base scripts (RED) | Candidate `09be9a8` (GREEN) |
+| Suite | Base scripts (RED) | Candidate `d665786` (GREEN) |
 | --- | --- | --- |
-| `skills/skill-extraction-workflow/scripts/test_check_review_evidence_present.sh` | `rc=1`; first failure: `poisoned GIT_DIR must still refuse unreviewed skill change (rc=1), got rc=0: review_evidence_not_required` | `test_check_review_evidence_present_ok (17 assertions)`; the new cases are the decoy `GIT_DIR`/`GIT_WORK_TREE`, a flag-shaped `--base=--numstat`, a symlinked receipt, a symlinked evidence directory, a committed evidence directory replaced by a symlink in the working tree, and a receipt padded past `MAX_EVIDENCE_BYTES` with trailing whitespace |
+| `skills/skill-extraction-workflow/scripts/test_check_review_evidence_present.sh` | `rc=1`; first failure: `poisoned GIT_DIR must still refuse unreviewed skill change (rc=1), got rc=0: review_evidence_not_required` | `test_check_review_evidence_present_ok (18 assertions)`; the new cases are the decoy `GIT_DIR`/`GIT_WORK_TREE`, a flag-shaped `--base=--numstat`, a symlinked receipt, a symlinked evidence directory, a committed evidence directory replaced by a symlink in the working tree, a receipt padded past `MAX_EVIDENCE_BYTES` with trailing whitespace, and a committed receipt replaced by a FIFO (run under `timeout 20`; on the previous loader it hung, `rc=124`) |
 | `skills/skill-extraction-workflow/scripts/test_check_ccl_register_pending_exclusion.sh` | `rc=1`; first failure: `expected output to contain: register_nonterminal_status_added (poisoned GIT_DIR must not hide pending register row)` | `rc=0`; Case 9 decoy `GIT_DIR`, Case 10 uncommitted `pending` row, Case 11 failed `git diff` exits `2`. A merge base that cannot be resolved still prints `0` by design; the same `check-ccl-skills.sh` run then fails with `impact_chain_merge_base_missing` (probed: `CCL_SKILL_BASE_REF=does-not-exist` and `--no-index` both give `rc=1`) |
 | `scripts/test_check_repo_hygiene.py` | `rc=1` (`check_review_evidence_present.py` absent from `GIT_ENV_TARGETS`) | `rc=0`, six targets |
 | `specs/wp3-extraction-entrypoint-slim/evidence/verify_wp3_firing_order.py` | On the handoff commit `14335366`: `FAIL[relocated_sections_resolve_without_entrypoint_order]` with 15 hits (pointers such as `bullet A`, `the next ladder`, `this reference` inside relocated sections). On base: `SKILL.md` over the byte and word caps | `wp3_firing_order_ok: 15/15 checks passed`; `--self-test`: `38/38 mutants failed only their owning check` |
 
 ## 3. Differential Mutation Walk (`M1`–`M9`)
 
-Each mutant was applied to its own fresh clone of `09be9a8`; the five suites ran on an unmutated control (all `rc=0`) and on each mutant. Script: the closeout session's scratch `mutwalk.py` (not committed); the mutant edits are listed in full here.
+Each mutant was applied to its own fresh clone of `d665786`; the five suites ran on an unmutated control (all `rc=0`) and on each mutant. Script: the closeout session's scratch `mutwalk.py` (not committed); the mutant edits are listed in full here.
 
 | Mutant | Applied change | Suites that turned red | Attribution |
 | --- | --- | --- | --- |
@@ -70,7 +70,7 @@ Each mutant was applied to its own fresh clone of `09be9a8`; the five suites ran
 | `M8` | `source-register-pending-status.rb`: print `0` and exit `0` when `git diff` fails | pending suite (Case 11) | isolated |
 | `M9` | `SKILL.md`: `within the 800-char cap` -> `within the cap` | `verify_wp3_firing_order.py` (pinned phrases) | isolated |
 
-Not covered by a test: `O_NOFOLLOW` on the receipt open and the `S_ISREG` check after it. Both guard a swap between the walk and the open, which a single-process test cannot stage; removing either leaves every suite green.
+Not covered by a single-mutant kill: the `lstat` regular-file check before the open and `O_NONBLOCK` on the open each stop the FIFO case alone, so the FIFO case fails only when both are removed (as on the previous loader). `O_NOFOLLOW` and the `fstat` check guard a swap between the walk and the open, which these suites do not stage; removing either leaves every suite green.
 
 ## 4. Obligation Preservation & Cross-Spec Sync
 
@@ -120,9 +120,9 @@ All passes: `--base origin/main` (`16bcb6d7`), `--stage build --review-harness`,
 | challenge | `ada19d6` (first fix checkpoint) | P1 | `1b560d5b3868` | 4 × P1, 1 × P2 |
 | challenge | `ada19d6` | P2 | `2c3d0ecf6809` | 3 × P1, 2 × P2 |
 | challenge | `ada19d6` | P3 | `24962d52d2e4` | 3 × P1, 1 × P2 |
-| challenge | `09be9a8` | P4 + `source-register.md` | `6053e7028f53` | passed |
+| challenge | `d665786` | P4 + `source-register.md` | `6053e7028f53` | passed |
 
-The fix checkpoints `ada19d6`, `a6f43df` and `09be9a8` were squashed into `30af219` before push so that one commit carries the round's register row; `30af219` differs from `09be9a8` only in that row's last sentence and one restored pointer in `external-practice-controls.md` (7.3). The delta pass over everything after `14335366` is in 7.4.
+The fix checkpoints `ada19d6`, `a6f43df` and `d665786` and the delta-pass fixes (7.4) were squashed into `d665786` before push, so that one commit carries the round's register row. The delta pass over everything after `14335366` is in 7.4.
 
 ### 7.2 Dispositions
 
@@ -150,15 +150,42 @@ The fix checkpoints `ada19d6`, `a6f43df` and `09be9a8` were squashed into `30af2
 
 ### 7.3 Obligation carriers (reproducible)
 
-`python3 specs/wp3-extraction-entrypoint-slim/evidence/count_obligation_carriers.py` on the final tree: `rows=614 carriers={0: 22, 1: 587, 2: 4, 3: 1}`.
+`python3 specs/wp3-extraction-entrypoint-slim/evidence/count_obligation_carriers.py` on the final tree: `rows=614 carriers={0: 23, 1: 586, 2: 4, 3: 1}`. For each row with no verbatim carrier the tool prints where its longest surviving prefix sits; four rows changed at their start, so their location was found by hand.
 
-- The 22 rows with no verbatim carrier were each read against the current text. All are pointer wording, not rule text: pointers that named their own file from `SKILL.md`'s view now say "this file" or name a section; positional references now name their target (7.2); one relative path changed; the routing-miss bullet is split between `SKILL.md` (axis (b)) and `description-authoring.md` (axes (a) and (c), verbatim). This reading found one real loss, fixed in `30af219`: the named-convention bullet in `external-practice-controls.md` had dropped its failure-shape pointer.
-- The 5 rows with more than one carrier are short fragments that already appeared in a reference at base (for example `"when X, do Y, verify Z".` and the `artifact/status axis` clause), not duplicated rules.
-- The handoff ledger (`obligation-preservation.md`) is kept as the record of `14335366`. Its stdout SHA does not reproduce (rerun: `f602c513…`), and no repository tool renders its carrier column; its header says so.
+| Rows (`ZERO#`) | Now at | What changed |
+| --- | --- | --- |
+| 01–03, 07, 08 | `r0-leakage-audit.md:199`, `example-domain-preselect.md:83`, `extraction-lifecycle-handoff.md:69`, `attribution-verification.md:73`, `eval-routing.md:126` | "read `references/<this file>`" -> "see the rest of this file" |
+| 04 | `SKILL.md:33` | pointer now names §Result Classification and §Success reviews and is read before the class is recorded |
+| 05, 06 | `external-practice-controls.md:180`, `:181` (found by hand) | "Failure shape 见 `references/external-practice-controls.md`" -> a named section of the same file. Row 06's pointer had been dropped in `14335366`; restored |
+| 09 | `SKILL.md:54` + `description-authoring.md` | axis (b) inline, axes (a) and (c) verbatim in the reference, all three named inline |
+| 10, 13 | `l0-l1-l2-routing.md:121`, `:129` (13 found by hand) | "the anchor rule", "the next rule" -> named rules |
+| 11 | `SKILL.md:64` | neighbor-scan pointer names `l0-l1-l2-routing.md` |
+| 12 | `l0-l1-l2-routing.md:128` (found by hand) | "For such a change" -> "For a class-wide routing or trigger change" (delta P2) |
+| 14–16 | `correction-routing-map.md:29`, `:30`, `:34` | "bullet B", "below", "bullet A step 3" -> named targets |
+| 17, 18 | `firing-point-placement.md:124`, `validation-and-landing.md:200` | "above" -> named file or anchor |
+| 19 | `validation-and-landing.md:220` | `../code-review/SKILL.md` -> `code-review/SKILL.md`, the skill-name form other references use |
+| 20, 22, 23 | `validation-and-landing.md:220`, `external-practice-controls.md:188`, `validation-and-landing.md:255` | "`references/<this file>`" -> "this file" |
+| 21 | `external-practice-controls.md:188` | "step 6" -> "`SKILL.md` Extraction Workflow step 6" |
+
+Every row was read against its new text; all are pointer wording, and the only real loss found (row 06) is fixed. The 5 rows with more than one carrier are short fragments that already appeared in a reference at base (for example `"when X, do Y, verify Z".`), not duplicated rules.
+
+The handoff ledger (`obligation-preservation.md`) is kept as the record of `14335366`. Its stdout SHA does not reproduce (rerun: `f602c513…`), and its carrier column was not produced by `obligation-ledger.py` (this round has no mapping file), so it cannot be regenerated from repository inputs.
 
 ### 7.4 Delta pass
 
-Pending at the time of this commit; recorded below when run.
+`extraction_review_gate.sh --mode review --base 14335366` over every file changed after the handoff except `evidence/reviews/` (22 paths, `129,666B` diff), `--implementer-family claude`, so Claude was skipped as same-family and Codex reviewed. Commit covered: `4350bf6` (pre-squash; its fix content is in `d665786`). Packet SHA-256 prefix `ea3041523697`. Receipt: `reviews/delta1-review.json`. This is the last external pass; the findings below are closed by tests or source.
+
+| Finding | Disposition | Evidence |
+| --- | --- | --- |
+| P1: a FIFO receipt blocks the new `os.open` | Fixed: `lstat` regular-file check before the open, `O_NONBLOCK` on it | FIFO case: `rc=124` (hang) on the previous loader, passes now |
+| P1: closeout still `pending`, final-candidate lanes and R0 not recorded | Fixed by 7.5 | 7.5 |
+| P2: "For such a change" reads as following the single-miss rule | Fixed | `l0-l1-l2-routing.md:128` |
+| P2: `os.O_NOFOLLOW` missing on Windows raises `AttributeError` | Fixed: `getattr(os, "O_NOFOLLOW", 0)` and the same for `O_NONBLOCK` | `check_review_evidence_present.py` |
+| P2: the open-boundary swap guards are untested | Accepted as stated in section 3: the swap needs write access to the checkout during the CI step, and the `lstat`/walk checks still run first | Section 3 |
+| P2: zero-carrier rows reported only by category | Fixed: per-row table above, from the tool's per-row output | 7.3 |
+| P2: the verifier's self-test mutant is appended at end of file, outside a later section's scope | Fixed: the mutant is inserted inside the matched relocated section | `--self-test`: `38/38` |
+
+The fast regression lane also found `specs/065-uiux-evidence-delivery/obligation-preservation.md` stale (its carrier lines shifted with this round's edits); regenerated with the command the audit prints, `audit_ok domain=60 rows=1240 unresolved=0`.
 
 ### 7.5 Final gates
 
