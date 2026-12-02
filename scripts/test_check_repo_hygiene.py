@@ -77,6 +77,9 @@ def _minimal_clean_repo_files() -> dict[str, str | bytes]:
         "skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py": _canonical_git_env_file(
             "git_environment"
         ),
+        "skills/skill-extraction-workflow/scripts/check_evidence_claims.py": _canonical_git_env_file(
+            "git_environment"
+        ),
         "scripts/_repo_text.py": (
             "def display(text: str) -> str:\n"
             "    escaped = text.replace('\\\\', '\\\\\\\\')\n"
@@ -158,6 +161,10 @@ class RepoHygieneTest(unittest.TestCase):
         )
         self.assertIn(
             ("skills/skill-extraction-workflow/scripts/check_review_evidence_present.py", "git_environment"),
+            MODULE.GIT_ENV_TARGETS,
+        )
+        self.assertIn(
+            ("skills/skill-extraction-workflow/scripts/check_evidence_claims.py", "git_environment"),
             MODULE.GIT_ENV_TARGETS,
         )
         proc = subprocess.run(

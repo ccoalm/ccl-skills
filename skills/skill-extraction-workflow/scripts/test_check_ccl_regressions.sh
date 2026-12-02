@@ -21,6 +21,7 @@
 #   - test_shared_git_surface_gate.sh
 #   - test_extraction_review_gate.sh
 #   - test_check_review_evidence_present.sh
+#   - test_check_evidence_claims.sh
 #   - test_check_ccl_route_drift.sh
 #   - test_check_sync_pointers.sh
 #   - test_check_ccl_register_pending_exclusion.sh
@@ -133,6 +134,8 @@ fast_tests=(
   test_extraction_review_gate.sh
   # Review-evidence presence gate: own throwaway git repo, seconds.
   test_check_review_evidence_present.sh
+  # Evidence-record claim gate: own throwaway git repo, seconds.
+  test_check_evidence_claims.sh
   # Candidate-SHA-bound gate receipts (mint/verify): own throwaway git repo,
   # no clone, seconds — belongs in the lane every run exercises.
   test_gate_receipt.sh

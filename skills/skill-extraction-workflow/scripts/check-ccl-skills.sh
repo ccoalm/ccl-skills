@@ -1672,6 +1672,41 @@ if [ -n "$root_worktree_toplevel" ]; then
       ;;
   esac
 
+  # Evidence-record claims. The prose rules that a blocked verification step is
+  # not closed by naming the blockage, and that a recorded result comes from a
+  # run, had no firing point: a handoff closed three steps as "unrunnable" with
+  # no attempt and cited identifiers absent from the code, and every gate the
+  # executor ran stayed green. This reads only the lines the change adds under
+  # a round's evidence/ Markdown and blocks: an unable-to-run line with no
+  # `attempted: `<command>` -> rc=<n>` record, and identifiers, repository
+  # scripts or script flags found at neither the merge base nor the working
+  # tree. It never executes text from the records.
+  evidence_claims_gate="$checker_scripts_dir/check_evidence_claims.py"
+  if [[ -L "$evidence_claims_gate" || ! -f "$evidence_claims_gate" ]]; then
+    echo "missing_evidence_claims_gate: $evidence_claims_gate (must be a regular file beside the checker, not a symlink)" >&2
+    exit 2
+  fi
+  evidence_claims_rc=0
+  evidence_claims_out="$(python3 "$evidence_claims_gate" --repo "$root")" || evidence_claims_rc=$?
+  case "$evidence_claims_rc" in
+    0)
+      if ! grep -qE '^evidence_claims_(ok \([0-9]+ lines checked\)|skipped: .+)$' <<<"$evidence_claims_out"; then
+        echo "evidence_claims_terminal_missing: gate exited 0 without its terminal line (gate malfunction, not a clean run)" >&2
+        exit 2
+      fi
+      echo "$evidence_claims_out"
+      ;;
+    1)
+      echo "$evidence_claims_out"
+      echo "evidence_claims_blocking_failed: added evidence lines above cite what the repository does not contain, or close a step as unable to run without an attempt record; record the attempted command and its rc=, fix the identifier/path/flag to what the run used, or mark the code span \`X\` (external) for a third-party name, (absent) for a name quoted as missing, or (not committed) for a scratch script" >&2
+      exit 1
+      ;;
+    *)
+      echo "evidence_claims_gate_failed: $evidence_claims_gate exited $evidence_claims_rc" >&2
+      exit 2
+      ;;
+  esac
+
   git -C "$root" diff --check
   echo "diff_check_ok"
 else

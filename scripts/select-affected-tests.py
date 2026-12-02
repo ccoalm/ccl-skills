@@ -1944,6 +1944,8 @@ def build_test_plan(
                         builder.add_suite(
                             "skills/skill-extraction-workflow/scripts/test_check_review_evidence_present.sh"
                         )
+                    elif fname == "check_evidence_claims.py":
+                        builder.add_suite("skills/skill-extraction-workflow/scripts/test_check_evidence_claims.sh")
                     else:
                         builder.add_suite("skills/skill-extraction-workflow/scripts/test_eval_runtime.py")
                         builder.add_suite("skills/skill-extraction-workflow/scripts/test_skill_paired_eval.py")
