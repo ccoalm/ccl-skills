@@ -62,7 +62,7 @@ owned = receipt["files"]
 def owned_bytecode(rel, full):
     parent, name = os.path.split(rel)
     pkg, cache = os.path.split(parent)
-    match = re.fullmatch(r"(.+)\.[A-Za-z]+-?[0-9]+(?:\.opt-[0-9]+)?\.pyc", name)
+    match = re.fullmatch(r"(.+)\.(?!opt-)[A-Za-z]+-?[0-9]+(?:\.opt-[0-9]+)?\.pyc", name)
     if cache != "__pycache__" or not match:
         return False
     source = os.path.join(pkg, match.group(1) + ".py")

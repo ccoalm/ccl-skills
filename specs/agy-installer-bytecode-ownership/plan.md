@@ -40,6 +40,12 @@ Independent review (codex, `evidence/review.json`) on `50a44c3` raised three fin
 - P2: an untagged `<stem>.pyc` was skipped. Fixed by requiring the tag; added as a negative case.
 - P3: dotted stems (`a.b.cpython-312.pyc` for `a.b.py`) were matched as `a.py`. Fixed by taking the stem up to the tag.
 
+Adversarial challenge (codex, `evidence/challenge.json`) on `19f87bc`:
+
+- P2, fixed: `<stem>.cpython-312.opt-1.pyc` (written under `python3 -O`) matched `opt-1` as the tag and blocked the refresh. The tag may no longer start with `opt-`; the positive test now includes an `-O` cache. The previous pattern resolved that name to stem `<stem>.cpython-312`.
+- P2, rejected: a user file that copies a genuine cache header for the owned source and appends other bytes is still skipped. Python treats such a path as its own cache too, and reading the bytecode would tie the check to the interpreter version that wrote it; a cache-named file carrying the source's exact mtime and size header is accepted as a cache.
+- P3, rejected: a file renamed over a cache between the header read and `agy plugin install` is not detected. Any file added after the check has the same window, and this change does not widen it.
+
 ## Verification
 
 - `bash scripts/test_install_antigravity.sh`: the bytecode case failed before the fix with the user's message and passes after; all 18 cases pass.

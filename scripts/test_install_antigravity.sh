@@ -66,10 +66,10 @@ stem10=$(basename "$src10" .py)
 compile10() {  # <cfile>: a real timestamp-mode cache of the owned source
   python3 -I -c 'import py_compile,sys; py_compile.compile(sys.argv[1], cfile=sys.argv[2], doraise=True, invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)' "$P10/$src10" "$1"
 }
-mkdir -p "$cache10"; compile10 "$cache10/$stem10.cpython-312.pyc"
+mkdir -p "$cache10"; compile10 "$cache10/$stem10.cpython-312.pyc"; compile10 "$cache10/$stem10.cpython-312.opt-1.pyc"
 : >"$H10.log"
 if run_installer "$ROOT/scripts/install-antigravity.sh" "$H10" && grep -q "plugin install" "$H10.log" && [ ! -e "$cache10" ]; then
-  pass "bytecode cache of an owned script does not block the refresh"
+  pass "bytecode caches (plain and -O) of an owned script do not block the refresh"
 else
   fail "bytecode cache blocked the refresh: $(cat "$H10.out")"
 fi
