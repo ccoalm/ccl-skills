@@ -95,7 +95,16 @@ below describes this subsystem, not that bounded recovery checkpoint.
   is among that changed set, so a sibling's change never blames it, and a Bash-only subagent
   (sentinel, no path list) is not attributable and is not blocked here. Read-only/dispatch-only,
   rejected/undone, reverted/stashed-to-baseline, and untouched-pre-existing-dirty actors produce
-  no new gated change and never block. No baseline (write failed) ⇒ the **main Stop** falls
+  no new gated change and never block. Syncing the checkout to its upstream is not the
+  session's change: the baseline moves to HEAD when it is an ancestor of HEAD, every commit
+  between them is on a remote-tracking ref, the first touch is newer than the repository's
+  reflog retention (`gc.reflogExpire`, `gc.reflogExpireUnreachable`; 90 and 30 days by
+  default; with `extensions.worktreeConfig` the shared config and every worktree's
+  `config.worktree` count too),
+  and this worktree's HEAD reflog, read back to at least the first touch, shows none of them
+  created here since then. Attribution is by
+  authorship in this worktree, so a commit the session made in another worktree and
+  fast-forwarded here, or a forward reset onto published commits, is not counted. No baseline (write failed) ⇒ the **main Stop** falls
   back to a conservative dirty-only check, while **SubagentStop cannot attribute and therefore
   allows** (the missing per-actor evidence must not become a sibling-blaming session-wide block;
   the session Stop remains the check). Stop

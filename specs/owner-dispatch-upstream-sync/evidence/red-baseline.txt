@@ -1,0 +1,29 @@
+# RED baseline: candidate scripts/owner-dispatch/test.sh against the origin/main engine (90749dd)
+# command: bash scripts/owner-dispatch/test.sh with owner-dispatch.sh taken from origin/main
+# rc=1
+FAIL ff: upstream commits counted as the session's gated change
+FAIL ff: chained upstream fast-forwards blocked
+FAIL ff: subagent blamed for an upstream commit
+FAIL ff: explicit upstream pull blocked
+FAIL ff: another session's commit blamed on this one
+FAIL ff: pre-session own commit blamed on the session
+FAIL ff: published teammate commit blamed on the session
+FAIL ff: 12v control blocked — the shim output does not isolate the exit-status check
+FAIL ff: other-worktree commit blamed on this checkout
+FAIL ff: pull --rebase sync blamed on the session
+FAIL ff: 12aa control blocked
+FAIL ff: URL pull read as a creation
+FAIL ff: large published sync blamed on the session
+FAIL ff: a discarded commit still blocked the sync
+FAIL ff: the baseline's own creation entry counted as the session's
+FAIL ff: parentheses in a ref name read as a replay
+FAIL retention: default cutoff wrong
+FAIL retention: never not honoured
+FAIL retention: explicit value ignored
+FAIL retention: refs/stash pattern applied to HEAD
+FAIL retention: HEAD-matching pattern or now ignored
+FAIL retention: another worktree's stricter retention ignored
+FAIL retention: this worktree's override hid the value other worktrees inherit
+FAIL retention: this worktree's never hid the default other worktrees use
+FAIL retention: an include in another worktree's config was not followed
+PASS=138 FAIL=25
