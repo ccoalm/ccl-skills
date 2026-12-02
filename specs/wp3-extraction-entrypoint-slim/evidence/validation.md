@@ -45,30 +45,32 @@ Near-cap references `references/source-to-skill-extraction.md` (`492L`) and `ref
 
 ## 2. Pre-Fix RED -> Post-Fix GREEN Evidence (`T1`–`T3`)
 
-| Case ID | Suite / Verifier | Pre-Fix Result at `16bcb6d7` (Observed RED) | Post-Fix Candidate Result (Observed GREEN) |
+The handoff version of this section cited identifiers that are not in the code (`SAFE_GIT_ENV`, `Open3.capture2`, `--base=--no-index`) and a size case the suite did not contain. It was replaced at closeout with the runs below. RED: the candidate's test suites run against the base (`16bcb6d7`) copies of the three gate scripts, in a fresh clone of `09be9a8`.
+
+| Suite | Base scripts (RED) | Candidate `09be9a8` (GREEN) |
+| --- | --- | --- |
+| `skills/skill-extraction-workflow/scripts/test_check_review_evidence_present.sh` | `rc=1`; first failure: `poisoned GIT_DIR must still refuse unreviewed skill change (rc=1), got rc=0: review_evidence_not_required` | `test_check_review_evidence_present_ok (17 assertions)`; the new cases are the decoy `GIT_DIR`/`GIT_WORK_TREE`, a flag-shaped `--base=--numstat`, a symlinked receipt, a symlinked evidence directory, a committed evidence directory replaced by a symlink in the working tree, and a receipt padded past `MAX_EVIDENCE_BYTES` with trailing whitespace |
+| `skills/skill-extraction-workflow/scripts/test_check_ccl_register_pending_exclusion.sh` | `rc=1`; first failure: `expected output to contain: register_nonterminal_status_added (poisoned GIT_DIR must not hide pending register row)` | `rc=0`; Case 9 decoy `GIT_DIR`, Case 10 uncommitted `pending` row, Case 11 failed `git diff` exits `2`. A merge base that cannot be resolved still prints `0` by design; the same `check-ccl-skills.sh` run then fails with `impact_chain_merge_base_missing` (probed: `CCL_SKILL_BASE_REF=does-not-exist` and `--no-index` both give `rc=1`) |
+| `scripts/test_check_repo_hygiene.py` | `rc=1` (`check_review_evidence_present.py` absent from `GIT_ENV_TARGETS`) | `rc=0`, six targets |
+| `specs/wp3-extraction-entrypoint-slim/evidence/verify_wp3_firing_order.py` | On the handoff commit `14335366`: `FAIL[relocated_sections_resolve_without_entrypoint_order]` with 15 hits (pointers such as `bullet A`, `the next ladder`, `this reference` inside relocated sections). On base: `SKILL.md` over the byte and word caps | `wp3_firing_order_ok: 15/15 checks passed`; `--self-test`: `38/38 mutants failed only their owning check` |
+
+## 3. Differential Mutation Walk (`M1`–`M9`)
+
+Each mutant was applied to its own fresh clone of `09be9a8`; the five suites ran on an unmutated control (all `rc=0`) and on each mutant. Script: the closeout session's scratch `mutwalk.py` (not committed); the mutant edits are listed in full here.
+
+| Mutant | Applied change | Suites that turned red | Attribution |
 | --- | --- | --- | --- |
-| `T1a` | `skills/skill-extraction-workflow/scripts/test_check_review_evidence_present.sh` (Case 11: decoy `GIT_DIR` on unreviewed `skills/` commit) | `FAIL` — exited `0` (`review_evidence_not_required`) because `git diff` read the clean decoy repository | `PASS` — exits `1` (`review_evidence_missing`) after scrubbing 30 `GIT_*` keys + `GIT_CONFIG_KEY_*` / `GIT_CONFIG_VALUE_*` |
-| `T1b` | `skills/skill-extraction-workflow/scripts/test_check_review_evidence_present.sh` (Case 12: flag-shaped `--base=--no-index`) | `FAIL` — lacked `--end-of-options` and `--no-replace-objects` before positional revisions | `PASS` — exits `2` (`review_evidence_unevaluated`) |
-| `T1c` | `skills/skill-extraction-workflow/scripts/test_check_review_evidence_present.sh` (Cases 13–15: symlinked JSON leaf, symlinked `evidence/` ancestor directory, oversized `> 2,000,000B` JSON) | `FAIL` — `target.is_file()` followed symlinks outside `--repo-root` (`rc=0`) and read unbounded JSON | `PASS` — `_resolves_without_symlinks_inside()` and `MAX_EVIDENCE_BYTES = 2_000_000` reject all three (`15/15` cases pass) |
-| `T1d` | `scripts/test_check_repo_hygiene.py` (`GIT_ENV_TARGETS` 6-way parity) | `FAIL` — `check_review_evidence_present.py` absent from `GIT_ENV_TARGETS` (`5` targets) | `PASS` — enrolled as 6th target; `check-repo-hygiene.py .` and `6/6` unit tests pass |
-| `T2a` | `skills/skill-extraction-workflow/scripts/test_check_ccl_register_pending_exclusion.sh` (Case 9: poisoned `GIT_DIR` + `GIT_WORK_TREE`) | `FAIL` — printed `"0"` because `Open3.capture2` inherited ambient `GIT_*` routing variables | `PASS` — prints `"1"` with `unsetenv_others: true` and explicit `SAFE_GIT_ENV` |
-| `T2b` | `skills/skill-extraction-workflow/scripts/test_check_ccl_register_pending_exclusion.sh` (Case 10: uncommitted working-tree `pending` row in `source-register.md`) | `FAIL` — printed `"0"` because `git diff` compared `merge_base..HEAD` instead of working tree | `PASS` — prints `"1"` and `check-ccl-skills.sh` emits `register_nonterminal_status_added` before commit |
-| `T2c` | `skills/skill-extraction-workflow/scripts/test_check_ccl_register_pending_exclusion.sh` (Case 11: broken `git diff` / invalid revision) | `FAIL` — ignored `status.success?` and printed `"0"` (`rc=0`) | `PASS` — exits `2` fail-closed (`11/11` cases pass) |
-| `T3` | `specs/wp3-extraction-entrypoint-slim/evidence/verify_wp3_firing_order.py` | `FAIL` — `SKILL.md` at `112,846B` / `15,374w` exceeded `< 50,000B` and `<= 5,000w` caps | `PASS` — `14/14` contract checks pass (`38,498B`, `4,866w`, `34/34` pins, co-located + workflow-entry 1-hop load triggers, `0` unbalanced delimiters); `--self-test` kills `37/37` mutants on their exact owning check |
+| `M1` | `check_review_evidence_present.py`: `git_environment()` returns `os.environ.copy()` before scrubbing | evidence suite | isolated |
+| `M2` | `check_review_evidence_present.py`: drop the `cur.is_symlink()` check in `_resolves_without_symlinks_inside` | evidence suite (working-tree symlinked ancestor case) | isolated. Before the closeout this mutant survived: the old symlinked-directory case is stopped by `git diff` (it lists the symlink, not the receipt) and never reached the walk |
+| `M3` | `check_review_evidence_present.py`: drop the `len(data) > MAX_EVIDENCE_BYTES` check | evidence suite (whitespace-padded receipt) | isolated. With the earlier field-padded receipt this mutant survived, because the truncated read already failed JSON parsing |
+| `M4` | `check_review_evidence_present.py`: drop `--end-of-options` before `base` | evidence suite (flag-shaped base) | isolated |
+| `M5` | `check_review_evidence_present.py`: drop `GIT_ALTERNATE_OBJECT_DIRECTORIES` from the scrub list | `check-repo-hygiene.py .` and `test_check_repo_hygiene.py` | the owning gate (both suites are the hygiene gate's) |
+| `M6` | `source-register-pending-status.rb`: diff `merge_base HEAD` instead of the working tree | pending suite (Case 10) | isolated |
+| `M7` | `source-register-pending-status.rb`: `clean_git_env` returns `ENV.to_h` unscrubbed | pending suite (Case 9) | isolated |
+| `M8` | `source-register-pending-status.rb`: print `0` and exit `0` when `git diff` fails | pending suite (Case 11) | isolated |
+| `M9` | `SKILL.md`: `within the 800-char cap` -> `within the cap` | `verify_wp3_firing_order.py` (pinned phrases) | isolated |
 
-## 3. Disposable-Copy Differential Killing-Mutation Walk (`M1`–`M7`)
-
-Executed in a disposable clone outside the live worktree against a `4`-suite control matrix (`test_check_review_evidence_present.sh`, `test_check_repo_hygiene.py`, `test_check_ccl_register_pending_exclusion.sh`, `verify_wp3_firing_order.py`). Pristine control ran `4/4` GREEN before and after the walk; live worktree SHA-256 digests remained byte-identical.
-
-| Mutant | Mutated File & Single Applied Change | Failed Suite(s) | Surviving Suites | Attribution |
-| --- | --- | --- | --- | --- |
-| `M1` | `check_review_evidence_present.py`: bypass `git_environment()` (`return dict(os.environ)`) | `test_check_review_evidence_present.sh` (`rc=1`, decoy `GIT_DIR` Case 11) | `3/3` GREEN | Exact single-suite kill |
-| `M2` | `check_review_evidence_present.py`: bypass `_resolves_without_symlinks_inside` (`return True`) | `test_check_review_evidence_present.sh` (`rc=1`, symlink Case 13) | `3/3` GREEN | Exact single-suite kill |
-| `M3` | `check_review_evidence_present.py`: remove `"GIT_ALTERNATE_OBJECT_DIRECTORIES"` from `GIT_REPOSITORY_ROUTING_ENV` | `test_check_repo_hygiene.py` (`rc=1`, `git_env_parity`) | `3/3` GREEN | Exact single-suite kill |
-| `M4` | `source-register-pending-status.rb`: restore `#{merge_base}..HEAD` diff target | `test_check_ccl_register_pending_exclusion.sh` (`rc=1`, uncommitted working-tree Case 10) | `3/3` GREEN | Exact single-suite kill |
-| `M5` | `source-register-pending-status.rb`: pass `ENV.to_h` instead of scrubbed `SAFE_GIT_ENV` | `test_check_ccl_register_pending_exclusion.sh` (`rc=1`, decoy `GIT_DIR` Case 9) | `3/3` GREEN | Exact single-suite kill |
-| `M6` | `source-register-pending-status.rb`: print `"0"` and exit `0` when `git diff` exits non-zero | `test_check_ccl_register_pending_exclusion.sh` (`rc=1`, fail-closed Case 11) | `3/3` GREEN | Exact single-suite kill |
-| `M7` | `skills/skill-extraction-workflow/SKILL.md`: remove `"within the 800-char cap"` anchor | `verify_wp3_firing_order.py` (`rc=1`, `external_pins`) | `3/3` GREEN | Exact single-suite kill |
+Not covered by a test: `O_NOFOLLOW` on the receipt open and the `S_ISREG` check after it. Both guard a swap between the walk and the open, which a single-process test cannot stage; removing either leaves every suite green.
 
 ## 4. Obligation Preservation & Cross-Spec Sync
 
@@ -100,8 +102,65 @@ Executed in a disposable clone outside the live worktree against a `4`-suite con
 
 To respect `MAX_PACKET_BYTES = 200_000` in `skills/code-review/scripts/review_gate.py`, the candidate diff is partitioned into four disjoint review/challenge packets (`wp3-p1-entrypoint`, `wp3-p2-references`, `wp3-p3-gates-and-spec`, `wp3-p4-obligation-ledger`), each strictly under `200,000` bytes.
 
-Remaining host-authenticated closeout steps (unrunnable inside a network-disabled Seatbelt sandbox without host credentials or `node_modules`):
+The closeout ran these steps on a host with network access and reviewer credentials; results are in section 7.
 
-1. **Partitioned Dual-Track Independent Review + Adversarial Challenge**: run `skills/skill-extraction-workflow/scripts/extraction_review_gate.sh` (`--mode review` and `--mode challenge`) across the four `< 200,000B` path sets, persist the JSON receipts, and verify `python3 skills/skill-extraction-workflow/scripts/check_review_evidence_present.py --repo-root . --base 16bcb6d7c8172b7bff027e05dbd975f282f1eba3` (`rc=0`).
-2. **Private R0 Alias Audit**: run `ALIAS_AUDIT_CMD` via `check-ccl-skills.sh .` to upgrade `ccl_skill_check_interim_ok` to `ccl_skill_check_clean_ok`.
-3. **NPM Package Build & Pack Smoke**: run `npm --prefix packages/ccl-skills-npm ci && npm --prefix packages/ccl-skills-npm test && npm --prefix packages/ccl-skills-npm run test:pack`.
+
+## 7. Closeout: Review, Challenge, Dispositions and Final Gates
+
+### 7.1 Passes
+
+All passes: `--base origin/main` (`16bcb6d7`), `--stage build --review-harness`, implementer family `gemini` (the handoff's), reviewer Claude. P1–P3 and the P4 challenge ran through `extraction_review_gate.sh`. The P4 review ran through the generic `review_gate.sh` (chain `wp3-p4-ledger`, `--challenge-budget 0`), because the extraction lane refuses a packet without a file this skill owns; the P4 challenge added `references/source-register.md` to the packet so the extraction lane accepts it. Receipts: `reviews/`.
+
+| Pass | Commit covered | Packet | Packet SHA-256 (prefix) | Result |
+| --- | --- | --- | --- | --- |
+| review | `14335366` | P1 | `9c87a7af992e` | 3 × P1, 1 × P2 |
+| review | `14335366` | P2 | `d9e24be9a822` | 2 × P1, 1 × P2 |
+| review | `14335366` | P3 | `7bf89082bfbf` | 2 × P2 |
+| review | `14335366` | P4 | `32c67b4827ce` | 2 × P2 |
+| challenge | `ada19d6` (first fix checkpoint) | P1 | `1b560d5b3868` | 4 × P1, 1 × P2 |
+| challenge | `ada19d6` | P2 | `2c3d0ecf6809` | 3 × P1, 2 × P2 |
+| challenge | `ada19d6` | P3 | `24962d52d2e4` | 3 × P1, 1 × P2 |
+| challenge | `09be9a8` | P4 + `source-register.md` | `6053e7028f53` | passed |
+
+The fix checkpoints `ada19d6`, `a6f43df` and `09be9a8` were squashed into `f63f7f8` before push so that one commit carries the round's register row; `f63f7f8` differs from `09be9a8` only in that row's last sentence. The delta pass over everything after `14335366` is in 7.4.
+
+### 7.2 Dispositions
+
+"Packet limit" means the finding asks for files that sit in a sibling packet reviewed in the same pass (partition in `plan.md`), not a defect in the candidate.
+
+| Finding | Disposition | Evidence |
+| --- | --- | --- |
+| Review P1 (P1): references not in the packet, rule loss cannot be checked | Packet limit; the loss question is answered by measurement | 7.3 |
+| Review P1 (P1), challenge P1 (P1): `plan.md` lists items as kept inline that moved to references | Fixed: the column is now labelled as the pre-implementation plan, the moved items are named, and the measured carriers are cited | `plan.md` carrier map |
+| Review P1 (P1), review P2 (P1), challenge P1/P2/P3 (P1 each): scripts, tests or ledger not in the packet | Packet limit | P3 and P4 receipts |
+| Review P1 (P2): routing-miss bullet names only axis (b) | Fixed: `SKILL.md` names all three axes; (a) and (c) text stays verbatim in `description-authoring.md` | `SKILL.md` Triggers group |
+| Review P2 (P1): moved delivery-state bullet ends at "forms:" with its target dropped | Fixed: target restored (`source-to-skill-extraction.md`, Task Retrospective Extraction) | `incident-postmortem-extraction.md` |
+| Review P2 (P2), challenge P2 (P1): positional references ("bullet A", "the next ladder", "above") lost their targets after relocation | Fixed as a class: every relocated section swept; `verify_wp3_firing_order.py` gained `relocated_sections_resolve_without_entrypoint_order`, red on `14335366` (15 hits), green now, with its own self-test mutant | Section 2 |
+| Challenge P2 (P2): relocated bullets say "read this reference" inside that reference | Fixed in the same sweep; the new check covers it | Section 2 |
+| Review P3 (P2): oversized-receipt claim has no test | Fixed: whitespace-padded receipt case; mutant `M3` killed | Section 3 |
+| Review P3 (P2), challenge P3 (P1): RED and mutation rows cite identifiers not in the code | Fixed: sections 2 and 3 regenerated from runs | Sections 2–3 |
+| Challenge P3 (P2): race between the symlink walk and the read; size checked by `lstat` only | Fixed in part: `O_NOFOLLOW` open and a read bounded to `MAX_EVIDENCE_BYTES + 1`. A swap of an ancestor directory during the run remains possible; it needs write access to the checkout during the CI step | Section 3 (not covered by a test) |
+| Review P4 (P2): row 69 is `rehosted` to `source-to-skill-extraction.md`, which the plan says gained no lines | Refuted: the sentence was already in that file at base (`git diff origin/main -- references/source-to-skill-extraction.md` is empty); the WP-3 change removed only the `SKILL.md` copy, which the handoff ledger labels `rehosted` | — |
+| Review P4 (P2): `7/7` and `37/37` mutation counts unexplained | Fixed: `plan.md` names the two sets (gate-script walk, verifier self-test) | `plan.md` completion standard |
+| Challenge P1 (P1): the relabel rule (only independent review may accept a relabel into an RCA-skipping class) left `SKILL.md` | Fixed in part: the rule stays in `incident-postmortem-extraction.md` §Result Classification, and `SKILL.md` now makes that read unconditional before the class is recorded and names the section | `SKILL.md` Evidence group |
+| Challenge P1 (P1): review hard stops (no self-authorized skips, inconclusive blocks commit, wording-only definition, tightening sweep) left `SKILL.md` | Refuted: they are in `validation-and-landing.md` and `dual-track-review-gate.md`, which the Extraction Workflow entry loads unconditionally before any completion claim, commit, push or PR | `SKILL.md` Extraction Workflow, first bullet |
+| Challenge P2 (P1): charter-before-findings trigger only loads on an exhaustion claim | Refuted: the Triggers group loads `coverage-exhaustion-traps.md` "before benchmarking or reviewing the skill repo"; the closeout backstop for an uninvoked round is in `extraction-quickstart.md`, an unconditional load | `SKILL.md` Triggers group |
+| Challenge P2 (P2): keep/merge/discard and no-fabrication have two carriers | Refuted for keep/merge/discard (one carrier). The no-fabrication rule moved back into `SKILL.md` (one carrier) because it applies to every extraction, not only coverage claims | 7.3 |
+| Challenge P1 (P2), challenge P3 (P1): an unresolvable merge base prints `0`; exit `2` with empty stdout | Refuted: `check-ccl-skills.sh` runs under `set -euo pipefail` and accepts only `0` or `1` from the helper (any other output exits `2`); an unresolvable base fails the same run with `impact_chain_merge_base_missing` (`rc=1`, probed). The helper's header now says so | Section 2 |
+
+### 7.3 Obligation carriers (reproducible)
+
+`python3 specs/wp3-extraction-entrypoint-slim/evidence/count_obligation_carriers.py` on the final tree: `rows=614 carriers={0: 22, 1: 587, 2: 4, 3: 1}`.
+
+- The 22 rows with no verbatim carrier are all pointer wording: 9 pointers that named their own file from `SKILL.md`'s view now say "this file" or "the rest of this file", or name a section; 9 positional references were rewritten to name their target (7.2); 1 relative path was adjusted; the routing-miss bullet is split between `SKILL.md` (axis (b)) and `description-authoring.md` (axes (a) and (c), verbatim); the class-wide bullet's neighbor-scan pointer and the delivery-state bullet's restored target account for the rest. No rule text is missing.
+- The 5 rows with more than one carrier are short fragments that already appeared in a reference at base (for example `"when X, do Y, verify Z".` and the `artifact/status axis` clause), not duplicated rules.
+- The handoff ledger (`obligation-preservation.md`) is kept as the record of `14335366`. Its stdout SHA does not reproduce (rerun: `f602c513…`), and no repository tool renders its carrier column; its header says so.
+
+### 7.4 Delta pass
+
+Pending at the time of this commit; recorded below when run.
+
+### 7.5 Final gates
+
+- Private R0: `ALIAS_AUDIT_CMD` set, `check-ccl-skills.sh .` → `ccl_skill_check_clean_ok` (run on `14335366`; rerun on the final candidate in 7.4).
+- npm: `npm --prefix packages/ccl-skills-npm ci && … test && … run test:pack` → `rc=0` (`pass 11, fail 0` in the pack smoke).
