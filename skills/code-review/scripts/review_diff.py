@@ -24,7 +24,6 @@ import importlib.util
 import json
 import os
 import re
-import shlex
 import shutil
 import signal
 import subprocess
@@ -430,8 +429,9 @@ def new_transcript(setup: Setup, client: str) -> str:
 def open_pane(path: str) -> Optional[str]:
     """A detached tmux pane following the transcript; its id, or None."""
     try:
+        # Separate arguments: tmux runs them directly, not through the user's shell.
         proc = subprocess.run(["tmux", "split-window", "-d", "-P", "-F", "#{pane_id}",
-                               "tail -n +1 -F " + shlex.quote(path)],
+                               "tail", "-n", "+1", "-F", path],
                               capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -475,14 +475,15 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
                 # Its answer may describe files it changed, not the candidate.
                 return clients.Run("ran", 1, stderr="the reviewer modified its copy of the candidate",
                                    family=run.family)
-            for prefix in {copy, os.path.realpath(copy)}:  # findings name repository paths
+            # Findings name repository paths. Longest first: one prefix can end the other.
+            for prefix in sorted({copy, os.path.realpath(copy)}, key=len, reverse=True):
                 run.answer = run.answer.replace(prefix + os.sep, "")
         return run
     finally:
         with clients.shielded():
             close_pane(pane)
             if copy:
-                shutil.rmtree(copy, ignore_errors=True)
+                clients.remove_tree(copy)
 
 
 def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,

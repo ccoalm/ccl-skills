@@ -82,12 +82,11 @@ agent at all:
    Antigravity runs as `agy acp --sandbox` (shell restricted) and the session
    is switched to `plan` mode.
 3. **Permission answers.** The client advertises no `fs` or `terminal`
-   capability, allows permission requests whose tool kind is `read`, `search`
-   or `think` (the kind looked up by tool-call id when a request omits it),
-   and rejects every other one with the agent's `reject_once` option, or
-   cancels when it offers none (never `reject_always`, which the agent may
-   remember). A `fetch` is rejected. Nothing is granted to, and no answer
-   taken from, a session the client did not open.
+   capability and refuses every permission request with the agent's
+   `reject_once` option, or cancels when it offers none (never
+   `reject_always`, which the agent may remember). No answer is taken from a
+   session the client did not open, nor from any session before `session/new`
+   names the review's own.
 4. **Post-run checks.** The copy is digested before and after the run; a
    reviewer that changed it is `reviewer_failed`, because its answer may
    describe the files it changed rather than the candidate. The existing
@@ -102,6 +101,17 @@ it is: the copy keeps writes away from the user's files, plan mode stopped
 every write in the live probes, and the two digests detect a write that
 reaches the copy or the candidate and void the attempt. A write elsewhere is
 neither prevented nor detected by the runner.
+
+Round 4 decision (`simplify`): the challenge on the round-3 head again found
+permission findings (a request before the session id was known, and a kind
+changed by `tool_call_update`), the third round in a row on that layer. In the
+live transcripts both agents read files in their working directory without a
+permission request; the only reads they asked for were outside the copy, and
+the other requests were shell commands and edits. Granting read kinds bought
+nothing the copy needs, so the client now refuses every request and keeps no
+tool-call kinds. The remaining findings of that round were point fixes to the
+copy limit, the digest framing, the cleanup, the model checks and the Orca
+lifecycle; the boundary and its layers are unchanged.
 
 Accepted trade-off, recorded in `scripts/AGENTS.md`: the ACP agents load
 their own user configuration (credentials and model settings live there, and
@@ -208,7 +218,7 @@ earlier ones are absent, of the implementer's family, or fail.
 | --- | --- | --- |
 | A1 | ACP answer `No findings.` with `end_turn` → `passed`, exit 0 | fake agent, unittest |
 | A2 | ACP finding lines → `findings`, exit 1; narration before the last tool call ignored | fake agent |
-| A3 | Write permission rejected with the agent's reject option; read allowed | fake agent records the chosen option |
+| A3 | Every permission request refused with the agent's reject option | fake agent records the chosen option |
 | A4 | Agent writes into its cwd → user's repository unchanged, verdict stands, copy deleted | fake agent writes a file |
 | A5 | Timeout → `session/cancel` sent, process group killed, `reviewer_timeout`, next client runs | fake agent hangs |
 | A6 | Unrequested `cancelled`, other stop reasons, crash, non-JSON line, protocol version mismatch → not a verdict | fake agent variants |

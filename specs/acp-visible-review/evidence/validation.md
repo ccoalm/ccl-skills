@@ -142,7 +142,7 @@ assertion:
 | overlong answer not refused | `test_overlong_answer_is_not_cut_into_a_verdict` |
 | `RecursionError` not caught | `test_deeply_nested_message_fails_only_the_attempt` (no result file) |
 | unoffered request not counted | `test_unoffered_request_that_ends_the_turn_gets_one_follow_up` |
-| announced kind not looked up | `test_permission_by_tool_call_id_uses_the_announced_kind` |
+| announced kind not looked up | `test_permission_by_tool_call_id_uses_the_announced_kind` (absent): removed in round 4 with the kind lookup |
 | copy paths kept | `test_copy_paths_in_findings_are_made_relative` |
 | `PWD` inherited | `test_reviewer_environment_names_the_copy_not_the_repository` |
 | signal exit kept as a failure | `test_reviewer_killed_by_a_signal_ends_the_run_as_an_interrupt` |
@@ -158,12 +158,52 @@ red on the unfixed module (for example `'passed' != 'same_family'` for a
 requested model of the implementer's family, and a helper process outliving a
 killed call) and green after.
 
+## Challenge on the round-3 head (round 4)
+
+An unprimed challenge (`--mode challenge --client-order gemini,codex`) ran on
+head `c62b3e2` through the new ACP path: Gemini answered in 8m30s with 12
+findings (5 P1, 5 P2, 2 P3). It is the fourth review round on this change, so
+before fixing, the rounds were reread for a repeating class: permission
+answers drew findings in rounds 2, 3 and 4. The live transcripts show both
+agents reading files in their working directory without a permission request;
+the reads they did ask for were outside the copy (the reviewer's own skill
+files), and the rest were shell commands and edits. Granting reads therefore
+bought nothing the copy needs, and the client now refuses every request (the
+`simplify` decision in `plan.md`).
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| G1 | P1 Orca: an unknown receipt model fell back to the requested family; an unknown requested model started a worker | fixed: an unknown requested model is refused before start for a client without a fixed family; a receipt model with no family voids the attempt as `reviewer_family_unknown` |
+| G2 | P1 a permission request or update arriving before `session/new` answered was taken as the review's | fixed: nothing is the review's until the session id is known; requests are refused regardless |
+| G3 | P1 a kind changed by `tool_call_update` left a stale kind for an id-only request | fixed by removal: every request is refused and no kinds are kept |
+| G4 | P1 the copy limit was checked after a whole file was copied | fixed: the size is checked from `fstat` first and each file is copied in bounded blocks against what is left |
+| G5 | P1 the copy digest did not frame entries, and opened files through a path | fixed: each entry is `path NUL mode NUL sha256`; the walk is `os.fwalk` with directory fds, leaves opened `O_NOFOLLOW` and `O_NONBLOCK` |
+| G6 | P2 the Orca close warning used `print` to a possibly closed stderr | fixed: a warning that cannot fail the run or reach stdout |
+| G7 | P2 copy path prefixes were stripped in set order | fixed: longest first |
+| G8 | P2 a large prompt against a full reader queue can stall the write | not changed: `send` waits with `select` and gives up at the attempt deadline (`Expired`), so the worst case is `reviewer_timeout`, and it needs an agent that writes over 32 messages and a full pipe before reading its prompt |
+| G9 | P2 an empty model option hid a switch; a switched model got the follow-up prompt | fixed: empty values are skipped; switched models are checked after each turn, before any follow-up |
+| G10 | P2 a directory locked by the reviewer kept the copy on disk | fixed: `remove_tree` restores owner bits on directories (not through links) before deleting |
+| G11 | P3 the tmux follower ran through the user's shell | fixed: `tail` and its arguments are passed as separate arguments, which tmux runs directly; checked on tmux 3.3a with `default-shell /bin/false` and a path holding a quote |
+| G12 | P3 an Orca start killed at the deadline was a launch failure; pipes of an escaped helper stayed open | fixed: classified as `reviewer_timeout`; the pipes are closed after the reap |
+
+Each fix was test-first: the 16 new or changed tests were run against the
+round-3 implementation files with the new tests (`red4`, a scratch copy) and
+all 16 failed there, then passed on the fix. A FIFO in the copy is a guard
+test that already passed; the swap race it stands for is covered by the code
+above, not by a test.
+
 ## Local checks
 
-- `python3 skills/code-review/scripts/test_review_diff_acp.py`: 29 tests OK.
+- `python3 skills/code-review/scripts/test_review_diff_acp.py`: 68 tests OK (round 4).
 - `bash skills/code-review/scripts/test_review_diff.sh`: `test_review_diff: ok`.
 - `python3 scripts/test_lane_isolation.py`: `lane_isolation_ok`.
 - `python3 scripts/check-repo-hygiene.py`: `repo_hygiene_ok`.
 - `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`:
   `ccl_skill_check_interim_ok`, `r0_status=public-fallback`: the private R0
   alias audit is not configured here, so R0 stays pending maintainer audit.
+- `make test` (Python 3.12, `make -k`): every suite passes except
+  `hooks/test_hook_field_reads.py`, whose peak-memory probe measures 2.50x and
+  2.44x against limits of 2.46x and 2.39x for `jq-1.6 python-3.12`. This
+  branch does not touch `hooks/`, and the same test fails with the same
+  numbers on the base commit `72306ff` on this host, so it is a host
+  calibration gap of that gate, left to it.

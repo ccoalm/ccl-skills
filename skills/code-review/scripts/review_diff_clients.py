@@ -460,11 +460,13 @@ def copy_candidate(root: str, git, limit: int) -> str:
     through such a link would land in the user's files. Every path is opened one
     component at a time from the tree's own directory with O_NOFOLLOW, so a link
     swapped in while the copy runs is refused too. The diff shows what links
-    point to. Raises OSError when the files exceed `limit` bytes."""
+    point to. Raises OSError, before writing past it, when the files exceed
+    `limit` bytes."""
     listed = git.raw("ls-files", "-z", "--cached", "--others", "--exclude-standard")
     paths = list(dict.fromkeys(p for p in listed.decode("utf-8", "surrogateescape").split("\0") if p))
     copy = scratch_dir("acp-copy-")
-    total = 0
+    left = limit
+    too_large = f"the candidate's files exceed {limit} bytes; too large to copy for a reviewer"
     root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
         for rel in paths:
@@ -472,17 +474,24 @@ def copy_candidate(root: str, git, limit: int) -> str:
             if source is None:
                 continue  # gone, a link on the way, or not a regular file
             with source:
-                mode = 0o700 if os.fstat(source.fileno()).st_mode & 0o100 else 0o600
+                info = os.fstat(source.fileno())
+                if info.st_size > left:
+                    raise OSError(too_large)
+                mode = 0o700 if info.st_mode & 0o100 else 0o600
                 target = os.path.join(copy, rel)
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
                 with os.fdopen(os.open(target, flags, mode), "wb") as out:
-                    shutil.copyfileobj(source, out)
-                    total += out.tell()
-            if total > limit:
-                raise OSError(f"the candidate's files exceed {limit} bytes; too large to copy for a reviewer")
+                    while True:  # bounded again: the file may grow after fstat
+                        block = source.read(min(1 << 20, left + 1))
+                        if not block:
+                            break
+                        if len(block) > left:
+                            raise OSError(too_large)
+                        out.write(block)
+                        left -= len(block)
     except BaseException:
-        shutil.rmtree(copy, ignore_errors=True)
+        remove_tree(copy)
         raise
     finally:
         os.close(root_fd)
@@ -515,21 +524,61 @@ def open_beneath(root_fd: int, rel: str):
 
 
 def tree_digest(top: str) -> str:
-    """A digest of every entry under `top`: paths, types, modes and file contents."""
+    """A digest of every entry under `top`: paths, types, modes and file contents.
+
+    Each entry is `path NUL mode NUL sha256(content or link target)`, so no
+    change can move bytes from one entry into another. The walk holds directory
+    fds and opens nothing through a link, and a fifo swapped in for a file is
+    opened without blocking, so whatever runs in the copy cannot hang or steer
+    it."""
     digest = hashlib.sha256()
-    for here, dirs, files in os.walk(top):
+    for here, dirs, files, dir_fd in os.fwalk(top):
         dirs.sort()
         for name in sorted(dirs + files):
-            path = os.path.join(here, name)
-            info = os.lstat(path)
-            digest.update(f"{os.path.relpath(path, top)}\0{info.st_mode}\0".encode("utf-8", "surrogateescape"))
-            if stat.S_ISREG(info.st_mode):
-                with open(path, "rb") as fh:
-                    for block in iter(lambda: fh.read(1 << 20), b""):
-                        digest.update(block)
-            elif stat.S_ISLNK(info.st_mode):
-                digest.update(os.readlink(path).encode("utf-8", "surrogateescape"))
+            rel = os.path.relpath(os.path.join(here, name), top)
+            try:
+                info = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+                content = entry_digest(name, dir_fd, info.st_mode)
+            except OSError as exc:  # changed under the walk: record that, not a crash
+                info, content = None, f"error {exc.errno}"
+            mode = info.st_mode if info else -1
+            digest.update(f"{rel}\0{mode}\0{content}\n".encode("utf-8", "surrogateescape"))
     return digest.hexdigest()
+
+
+def entry_digest(name: str, dir_fd: int, mode: int) -> str:
+    """sha256 of a regular file's content or a link's target; '' for the rest."""
+    if stat.S_ISLNK(mode):
+        return hashlib.sha256(os.readlink(name, dir_fd=dir_fd).encode("utf-8", "surrogateescape")).hexdigest()
+    if not stat.S_ISREG(mode):
+        return ""
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+    with os.fdopen(fd, "rb") as fh:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return "not a regular file"
+        os.set_blocking(fd, True)
+        content = hashlib.sha256()
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            content.update(block)
+        return content.hexdigest()
+
+
+def remove_tree(top: str) -> None:
+    """Delete a scratch tree, first giving its directories back the owner bits
+    a reviewer may have taken away, so a locked directory cannot leave it behind."""
+    try:
+        os.chmod(top, 0o700)
+    except OSError:
+        return  # already gone
+    for here, dirs, _ in os.walk(top):
+        for name in dirs:
+            path = os.path.join(here, name)
+            if not os.path.islink(path):
+                try:
+                    os.chmod(path, 0o700)
+                except OSError:
+                    pass
+    shutil.rmtree(top, ignore_errors=True)
 
 
 # Private homes and the config subsets carried into them.

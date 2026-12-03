@@ -206,11 +206,12 @@ fields `hooks/remind-review-covers-head.sh` reads.
   --permission-mode dontAsk agent --no-leader stdio`, whose command-line
   permission mode outranks the user's config, so every write asks first, and
   whose sandbox blocks writes outside Grok's own home and temp dirs. The ACP
-  client offers no file-system or terminal capability, allows permission
-  requests only for reading, searching and thinking (looked up by tool-call
-  id when a request omits the kind), refuses the rest (a web fetch
-  included) once and never with a remembered refusal, and answers nothing
-  for a session it did not open. That is not enough on its own: live probes showed
+  client offers no file-system or terminal capability and refuses every
+  permission request, once and never with a remembered refusal. Agents read
+  their working directory without asking, so a refusal stops only a shell,
+  an edit, a fetch or a read outside the copy. Until `session/new` names the
+  session, no update is taken as the review's. A model the agent switches to
+  is checked after each turn, before any follow-up prompt reaches it. That is not enough on its own: live probes showed
   Antigravity editing workspace files without asking
   (`specs/acp-visible-review/evidence/acp-write-probes.md`). So both run in a
   private scratch copy of the candidate's tracked and untracked, not-ignored
