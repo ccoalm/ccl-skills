@@ -159,3 +159,23 @@ changed:
 | a later rate rise charged to slices 4 and 4b | adopted: their cost is counted by their own reason codes |
 | tool-boundary failures attributed to Codex without checking | adopted: all 14 trace to Codex, 2 by the envelope and 12 as the first eligible client |
 | runner revisions in the window | adopted: 16 installed plugin revisions plus checkout copies, ending before the ACP and Orca clients merged |
+
+## Measurement challenge
+
+Runner: `review_diff.py --mode challenge --implementer-family claude --base origin/main`
+on candidate `a63bce06` (the review's fixes). Reviewer: Codex, 3m35s.
+Result: `measurement-challenge.json`, 11 findings (9 P2, 2 P3), its
+diagnostics path rewritten as above.
+
+| Findings | Disposition |
+| --- | --- |
+| attempt counts that exceed the runs | adopted: the count double-read runs whose output was captured twice; attempts are now read only up to each run's first summary line (11 of 1,072 failed) |
+| a file outcome taken from a path an earlier run also wrote | adopted: a file counts only when no other run names its path; 25 outcomes became not recovered |
+| tool-boundary failures credited to Codex by order alone | adopted: 2 are Codex's by the envelope; the other 12 are reported as unattributed |
+| extraction calls with `--risk-tag` | refuted from the analysis: extraction is assigned by script before any flag rule; the text now says so |
+| a 5-second cut that could drop real reviewer attempts | adopted: wall time leaves out only runs whose recovered outcome is a pre-reviewer refusal |
+| no timing or pass counts for risk-tagged and harness calls; tracked chains grouped only by worktree | adopted: each caller has its own row, and tracked chains are also grouped by chain id |
+| 83% stated for all traffic | adopted: the share is of the runs analyzed |
+| new reason codes counted as cost | adopted: the cost is the runs a new code turns from a verdict into an inconclusive result |
+| runs from the ACP branch before it merged | adopted: those 9 runs are left out |
+| the plan's missing-outcome claim applied to every caller | adopted: the plan gives the recovered share per runner |

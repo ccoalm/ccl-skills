@@ -220,14 +220,13 @@ after creating a worker must still leave that worker found and stopped.
 6. **Measure before moving.** The two-week measurement that
    `specs/diff-first-review/plan.md` scheduled for 2026-11-17 ran on the month
    to 2026-12-03 (`evidence/measurement.md`). The diff-first runner carries
-   83% of runs. Of runs whose outcome was recovered, it ends inconclusive on
-   3%, mostly because the candidate changed during the review, and the
-   tracked chain on 23%, mostly from the controller's input and chain checks
-   and the Codex packet tool boundary. A quarter or more of each caller's
-   runs have no recovered outcome, so the rates are bounded, not exact.
-   `WP-4b` PR 4
-   waits for the shared result and receipt code, so it does not move
-   controller code that the layering replaces.
+   83% of the runs analyzed. Of runs whose outcome was recovered, it ends
+   inconclusive on 3%, mostly because the candidate changed during the
+   review, and the tracked chain on 23%, mostly from the controller's input
+   and chain checks and the packet tool boundary. Outcomes were recovered
+   for 75% of diff-first runs and 35–65% of packet runs, so the rates are
+   bounded, not exact. `WP-4b` PR 4 waits for the shared result and receipt
+   code, so it does not move controller code that the layering replaces.
 
 Rejected alternatives:
 
