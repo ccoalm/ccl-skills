@@ -1,0 +1,178 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "把 ACP 发送纳入超时控制",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 200,
+      "body": "候选有大量未跟踪文件时，提示词可以超过管道容量。代理在握手后卡住且仍持有 stdin，阻塞的 os.write 会卡在 receive 的超时检查之前，无法取消、清理或尝试下一位评审。现有超时测试的替身持续读取 stdin，覆盖不到这个场景。"
+    },
+    {
+      "severity": "P1",
+      "title": "用文件描述符固定复制过程中的路径与权限操作",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 438,
+      "body": "并发切换分支时，源路径可能在 realpath 或 lstat 检查后被替换为符号链接。如果末级文件在 lstat 后变成链接，copyfile(..., follow_symlinks=False) 可以把该链接复制到副本，随后的 chmod 会跟随目标链接修改副本外文件的权限。中间目录在检查后变成链接，还可能让复制读取目录外文件。现有测试只检查复制前已存在的链接。"
+    },
+    {
+      "severity": "P1",
+      "title": "拒绝基于已被改写副本的结论",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 470,
+      "body": "Antigravity 能改写工作目录里的文件。如果它把缺陷修在副本里，随后根据修完的文件回答 No findings.，运行器只复核原工作树的摘要，仍会为带缺陷的候选写入通过回执。当前写入测试只创建无关文件并期待通过，覆盖不到候选源码或已保存 diff 被改写的情况。"
+    },
+    {
+      "severity": "P1",
+      "title": "阻止 ACP 加载候选仓库里的可执行配置",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 450,
+      "body": "副本保留所有普通文件，包括 Antigravity 识别的项目级配置和 hook，随后直接作为代理的工作目录。评审修改 hook 的仓库时，项目命令一旦在初始化期间被加载，就可能在任何 ACP 权限请求之前运行，违反脚本契约。当前证据未确认无 .git 的副本里 Antigravity 会加载哪些项目 hook，也未验证这些 hook 受到 shell sandbox 约束。写入测试的替身不识别项目配置。"
+    },
+    {
+      "severity": "P1",
+      "title": "对 ACP 编辑器实施工作目录之外的写入限制",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 333,
+      "body": "agy 的 --sandbox 在这份补丁中只被验证会限制 shell，内建编辑仍可绕过 ACP 权限询问，并且切换 plan 模式失败后会继续。评审材料含真实工作树的绝对路径时，若内建编辑器接受该路径，副本和事后摘要都无法防止对原文件的写入。现有探针只验证工作目录内的写入，副本外的路径约束尚未证实。"
+    },
+    {
+      "severity": "P1",
+      "title": "在发送 Orca 评审任务前完成同族筛选",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 130,
+      "body": "worker-start 接收完整任务并交付给 worker 后，运行器才查看回执中的模型。若 Orca 默认把 Antigravity 配成与实现者同族的模型，worker 在被停止前已有机会读取原工作树并提交给该模型。替身甚至在 worker-start 返回前就写答卷，现有同族测试只检查稍后调用了 worker-stop。"
+    },
+    {
+      "severity": "P1",
+      "title": "保留启动结果不明的 Orca dispatch 以便清理",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 130,
+      "body": "Orca 可以先创建 worker，再返回失败或 outcome_unknown，帮助文本明确说明此时回执可能含残留资源。call 在任何非零退出时扔掉结构化回执。本地 subprocess 超时也会丢失已提交的启动请求。两条路径都让 dispatch 保持为空，运行器删除答卷目录并尝试下一位，已启动的 worker 可能继续读写工作树。"
+    },
+    {
+      "severity": "P1",
+      "title": "在接受 ACP 结论前复核模型变更",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 276,
+      "body": "独立模型可以在限流后切到实现者同族的模型，并按 ACP 发出 config_option_update。当前只采信 session/new 的模型，忽略此事件，最终会把同族模型的答案记成独立评审通过。现有替身的模型在整轮评审中固定。 [ACP 会话配置](https://agentclientprotocol.com/protocol/v1/session-config-options#From-the-Agent)"
+    },
+    {
+      "severity": "P1",
+      "title": "只从当前 ACP 会话收集回答并处理权限",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 253,
+      "body": "代理若把其他会话的回答误发到这条流，当前会话即使没有正文，只要返回 end_turn，也能借用另一会话的 No findings. 通过。已用内存用例确认该通知会进入判定。权限请求同样没有检查 sessionId，其他会话的 read 请求也可得到批准。"
+    },
+    {
+      "severity": "P2",
+      "title": "给 ACP 消息队列设置总内存上限",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 173,
+      "body": "代理连续发送低于 8 MiB 单行上限的消息时，读线程能比 JSON 解析和逐事件刷盘更快地填满无界队列。进程可能被系统终止，无法记录评审失败或切换下一位。现有测试只限制单条消息和最终日志大小。"
+    },
+    {
+      "severity": "P2",
+      "title": "拒绝把截断的答案交给判定器",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 110,
+      "body": "超过上限的内容被静默丢弃。已用内存用例确认，以 No findings. 加大量空白开头、随后附有其他内容的超长回答会被截成可通过的 sentinel。Orca 的 fh.read(ANSWER_LIMIT) 有相同问题，多条发现也可能在靠后的发现被截掉后仍被判成完整结果。"
+    },
+    {
+      "severity": "P2",
+      "title": "将畸形 ACP 数据限制在当前评审尝试",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 245,
+      "body": "低于单行上限的深层嵌套 JSON 会让 json.loads 抛出 RecursionError，已用内存用例确认异常逃出 receive。_turn 与尝试循环均未捕获它，整个 runner 只报 internal error，后续客户端和正常结果文件都会丢失。现有非 JSON 测试只覆盖 ValueError。"
+    },
+    {
+      "severity": "P2",
+      "title": "统计对未提供能力的拒绝以触发一次补问",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 274,
+      "body": "如果代理直接请求 terminal/create 或 fs/write_text_file，收到 method not found 后以空 end_turn 或 cancelled 结束，conn.denied 仍为零，运行器不会按文档补问一次。现有 fs 替身在收到拒绝后主动回答，补问测试则只发送 session/request_permission。"
+    },
+    {
+      "severity": "P2",
+      "title": "从当前工具调用补齐权限请求省略的 kind",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 262,
+      "body": "ACP 允许权限请求只携带 toolCallId。如果此前同一会话已公告该工具是 read，而请求只引用其 ID，代码仍把它当作未知工具拒绝，评审者可能因此在未读取 diff 的情况下结束。现有许可测试在请求里重复填了 kind。 [ACP 工具调用](https://agentclientprotocol.com/protocol/v1/tool-calls#Requesting-permission)"
+    },
+    {
+      "severity": "P2",
+      "title": "避免在临时 ACP 评审中写入持久拒绝策略",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 37,
+      "body": "代理只提供 reject_always 时，运行器会代用户选择一个可被记住的权限决定。若代理把决定持久化到这条评审沿用的真实用户配置，普通交互会话里的同类操作随后也会被拒绝。协议允许持久化，当前未证实这两个 CLI 的保存范围。单测还把永久拒绝当作预期。 [ACP 权限选项](https://agentclientprotocol.com/protocol/v1/tool-calls#Permission-options)"
+    },
+    {
+      "severity": "P2",
+      "title": "在未确认 Orca worker 已停时保留恢复信息",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 173,
+      "body": "超时后 worker-stop 可能返回 stop_unknown，已完成的 worker-release 也可能以退出码 0 返回 release_pending。代码抹掉错误且忽略成功回执里的状态，仍删除答卷目录并继续。调用者无法区分已清理与 worker 仍存活。替身只验证发出命令，从不模拟不确定回执。"
+    },
+    {
+      "severity": "P2",
+      "title": "固定 Orca worker 的执行主机",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 122,
+      "body": "当 Orca CLI 继承配对服务器选择时，不带 --environment local 的 worker-start 会走该服务器。任务只提供本机的 diff 和答卷路径，远端 worker 无法通过这些路径完成同一评审，且任务意图和路径已被发送到另一主机。当前替身不模拟 Orca 的环境选择。"
+    },
+    {
+      "severity": "P2",
+      "title": "回收逃离 ACP 进程组且仍持有管道的子进程",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 334,
+      "body": "后台进程另建会话后，killpg 无法命中它，stdout 和 stderr 读线程也会在 join 超时后继续保存文件描述符。原进程随后可被判为通过，后台进程仍然运行。新增测试本身让子进程在组外睡 40 秒，只断言 runner 在 35 秒内完成，未检查后台进程退出。"
+    },
+    {
+      "severity": "P2",
+      "title": "把 ACP 发现路径映射回被审查的工作树",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 464,
+      "body": "如果评审者在发现里写的是提示词提供的副本绝对路径，答案格式仍合法。运行器删除副本后原样保存该路径，用户无法打开对应源码，后续工具也无法匹配仓库内位置。现有发现测试只返回相对路径。"
+    },
+    {
+      "severity": "P2",
+      "title": "为 OpenCode 拒绝 Orca 不支持的 effort 覆盖",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 125,
+      "body": "--model opencode=<模型>:high 会被解释为合法覆盖并传出 --effort，但当前 Orca worker-start 明确不支持为 OpenCode 设置 effort。运行器把启动失败当成普通客户端失败并可能换模型完成。现有参数测试验证了解析结果，未检查目标 agent 接受这些参数。"
+    },
+    {
+      "severity": "P3",
+      "title": "按实际编码后的字节数限制 ACP 日志",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 141,
+      "body": "日志上限声明按字节计算，代码却用 len(str) 累加。大段中文或 emoji 可让 8 MiB 上限实际写出约 24 至 32 MiB，截断标记还额外超出上限。现有日志测试只检查短 ASCII 内容及文件模式。"
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "72306ff3d61281c33bdb4409054d44d099f9dd70",
+  "head": "a09695ef3a09764a8fbf610bb296664846707492",
+  "candidate_digest": "7f75186713678ec19a8a79636ebd8dca2944f48c89e78a5b46a9e0697dcf9805",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "1c7e31e03df1856c3fea946e11f3da3e2e624480ee209fbf304ed3cd384611c2",
+  "elapsed_seconds": 189.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 189.8,
+      "model": "gpt-6.2-sol"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-03T03:32:00+00:00",
+  "diagnostics_path": "<git-dir>/ccl-code-review/diagnostics/2026-12-03T033200Z-review.txt"
+}

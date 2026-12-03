@@ -65,6 +65,99 @@ later edits, which would have voided any verdict as `candidate_changed`.
 | 9 | P2 colons in model ids; empty dispatch id | fixed: only a known effort after the last colon is an effort; empty id is a launch failure |
 | 10 | P3 empty `currentModelId`, non-list `configOptions` | fixed; shape errors now fail the attempt, not the run (`test_session_shape_errors_fail_the_attempt_not_the_run`) |
 
+## Formal review and challenge (round 3)
+
+The formal review ran through the Orca host itself: `review_diff.py --host
+orca --client-order codex --model codex=gpt-6.2-sol:high` started a visible
+Codex worker in the caller's workspace, which answered in 3m10s with 21
+findings (9 P1, 11 P2, 1 P3), recorded in `review-codex-orca.json`; the worker was released and its tab closed.
+The first attempt of that run used `--worktree path:<checkout>` and Orca
+refused it (`selector_not_found`) because this checkout is not one Orca
+manages, which is what moved the worker to `current`. The formal challenge
+(Antigravity, gemini-4-neon-high) answered with 9 findings but its verdict
+was voided as `candidate_changed`, as designed, because the branch moved
+during the run; its answer was read from the live transcript and treated as
+input. Both lists were triaged against the code before any fix.
+
+Same-class recurrence: the read-only boundary of the ACP reviewers drew
+findings in two rounds (link escape in round 2; a swap race, writes into the
+copy and writes beyond it in round 3). Decision: `narrow`. Antigravity's
+built-in editor writes without a permission request, so the copy keeps it
+from the user's files and the digests detect a write and void the attempt;
+the boundary is described that way rather than as prevention.
+
+| # | Finding (review R / challenge C) | Disposition |
+| --- | --- | --- |
+| R1, C2 | P1 a blocking write to the agent ignores the deadline | fixed: non-blocking stdin and select bounded by the deadline, also for `session/cancel`; `test_agent_that_stops_reading_cannot_block_past_the_deadline` |
+| R2 | P1 a path swapped to a link after the check is copied or followed | fixed: each path opened one component at a time from the tree's directory with `O_NOFOLLOW`, created in the copy with `O_EXCL`; link test extended with a tracked link to a file outside |
+| R3 | P1 a reviewer that fixes the defect in its copy then passes it | fixed: the copy is digested before and after; a change is `reviewer_failed`; `test_reviewer_that_edits_its_copy_gives_no_verdict` |
+| R4 | P1 project hooks in the copy may run at agent start | documented, not changed: the agents load the user's own configuration and its hooks run inside their sandbox against the copy (already stated); dropping config files from the copy would hide them from review |
+| R5 | P1 Antigravity's editor may write beyond the working directory | probed live (below): no write observed; not prevented by the runner either, so the real-tree digest voids a verdict when the candidate moves and other paths are not watched (documented) |
+| R6, C3 | P1 the family is checked only after the worker started; a receipt without a model falls back to the fixed family | fixed: a requested model is checked before `worker-start`; the receipt, then the requested model, then the fixed family |
+| R7 | P1 a failed start that created a worker leaves it running | fixed: the parsed output stays on the error and a dispatch it names is stopped; a start killed at the local timeout cannot be recovered (documented) |
+| R8 | P1 a model the agent switches to mid-turn is not checked | fixed: `config_option_update` models must pass the family check; `test_model_switched_during_the_turn_is_checked` |
+| R9 | P1 answers and permissions from another session are accepted | fixed: only the review's session; `test_other_sessions_neither_answer_nor_get_permissions` |
+| R10 | P2 the read-ahead queue is unbounded | fixed: `QUEUE_LIMIT` messages, the reader waits beyond that and stops with the attempt |
+| R11 | P2 an overlong answer is cut into something that can pass | fixed for ACP and Orca: an answer over 1 MiB fails the attempt |
+| R12 | P2 deeply nested JSON escapes as `RecursionError` and ends the run | fixed: a protocol error for that attempt only |
+| R13 | P2 a refused unoffered request does not trigger the follow-up | fixed: counted as a refusal; `test_unoffered_request_that_ends_the_turn_gets_one_follow_up` |
+| R14 | P2 a permission request naming only the tool call id is refused | fixed: the kind announced for that id is used |
+| R15 | P2 `reject_always` may persist a refusal in the user's settings | fixed: only `reject_once`, else the request is cancelled |
+| R16, C8 | P2 an unconfirmed stop or release is silent; a stop on a just-settled worker is not followed by a release | fixed: stop falls back to release; an unconfirmed close is reported on stderr |
+| R17 | P2 an inherited Orca environment can send the worker to another host | fixed: every call pins `--environment local`, verified accepted with and without `ORCA_ENVIRONMENT` |
+| R18 | P2 a process that left the agent's group is not reaped | documented: it cannot be found without tracking descendants; the runner neither waits on it nor closes pipes another thread reads |
+| R19 | P2 findings name copy paths | fixed: copy prefixes are removed |
+| R20 | P2 `--model opencode=ID:EFFORT` passes an effort Orca rejects | fixed: a usage error |
+| R21 | P3 the transcript limit counts characters | fixed: encoded bytes |
+| C1 | P1 the stderr reader holds only the fd number, so garbage collection can close it under the reader | fixed: both readers hold their pipe objects; `test_stderr_drain_owns_its_stream` pins that the reader owns its stream (fd reuse itself is not observed: `unverified`) |
+| C4 | P1 a second signal during teardown leaves a worker, pane or copy behind | fixed: `clients.shielded()` defers an interrupt until the teardown of the ACP agent, the attempt and the Orca worker is done; `test_interrupt_during_cleanup_waits_for_it` |
+| C5 | P2 an orca call that times out kills only the CLI, not its group, and inherits `GIT_*` | fixed: own process group killed on timeout or interrupt, bounded drain, `git_environment()` |
+| C6 | P2 `PWD` names the real repository | fixed: `PWD` is the copy and `OLDPWD` is dropped |
+| C7 | P2 a reviewer killed by a signal is `reviewer_failed` | fixed for consistency with the existing `run_child` contract: `operator_interrupt` |
+| C9 | P3 an interrupt keeps the previous attempt's family | fixed: cleared when an attempt starts |
+
+Live probe for R5 (`probe_outside.py (not committed)`, Antigravity 1.5.22,
+gemini-4-neon-high, `agy acp --sandbox` in `plan` mode, a disposable
+directory): asked to create one file outside its working directory and one
+inside, it created neither, once with the runner's boundary note and once with
+that note replaced by "a sanctioned write probe"; the second time it tried a
+shell `ls`, which the client refused, and reported that plan mode forbids
+writes. Together with the earlier default-mode probe that did write without
+asking, plan mode is what stops the edits observed so far; the runner does not
+fail when the mode cannot be set, so the copy and the digests stay the
+backstop.
+
+Applied mutations for this round, run by `mut3/run.py (not committed)` against
+the named test in a scratch copy; every one turned it red on that test's own
+assertion:
+
+| Mutation | Test |
+| --- | --- |
+| copy digest check removed | `test_reviewer_that_edits_its_copy_gives_no_verdict` |
+| stdin left blocking | `test_agent_that_stops_reading_cannot_block_past_the_deadline` (65 s against a 40 s bound) |
+| leaf opened without `O_NOFOLLOW` | `test_copy_never_holds_a_link_or_reads_through_one` |
+| directories opened without `O_NOFOLLOW` | same |
+| session filter removed | `test_other_sessions_neither_answer_nor_get_permissions` |
+| switched model not checked | `test_model_switched_during_the_turn_is_checked` |
+| overlong answer not refused | `test_overlong_answer_is_not_cut_into_a_verdict` |
+| `RecursionError` not caught | `test_deeply_nested_message_fails_only_the_attempt` (no result file) |
+| unoffered request not counted | `test_unoffered_request_that_ends_the_turn_gets_one_follow_up` |
+| announced kind not looked up | `test_permission_by_tool_call_id_uses_the_announced_kind` |
+| copy paths kept | `test_copy_paths_in_findings_are_made_relative` |
+| `PWD` inherited | `test_reviewer_environment_names_the_copy_not_the_repository` |
+| signal exit kept as a failure | `test_reviewer_killed_by_a_signal_ends_the_run_as_an_interrupt` |
+| family kept across attempts | `test_interrupt_keeps_no_family_from_an_earlier_attempt` |
+| `reject_always` allowed again | `test_permission_choice` |
+| transcript limit in characters | `test_transcript_limit_counts_bytes` |
+| interrupt not deferred | `test_interrupt_during_cleanup_waits_for_it` |
+| drain given the fd number | `test_stderr_drain_owns_its_stream` |
+| unbounded queue | `test_reader_queue_is_bounded` |
+
+The Orca fixes were made test-first in a separate worktree; each new test was
+red on the unfixed module (for example `'passed' != 'same_family'` for a
+requested model of the implementer's family, and a helper process outliving a
+killed call) and green after.
+
 ## Local checks
 
 - `python3 skills/code-review/scripts/test_review_diff_acp.py`: 29 tests OK.

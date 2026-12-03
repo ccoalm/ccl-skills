@@ -223,11 +223,12 @@ class Worker:
                 return clients.Run("ran", 1, stderr=f"answer longer than {ANSWER_LIMIT} characters", family=family)
             return clients.Run("ran", 0, text, family=family)
         finally:
-            if dispatch:
-                # Released once settled (its tab closes now); otherwise stopped,
-                # including on timeout, a refused model or an interrupt.
-                self.close(dispatch, settled)
-            shutil.rmtree(box, ignore_errors=True)
+            with clients.shielded():  # a second interrupt must not leave the worker running
+                if dispatch:
+                    # Released once settled (its tab closes now); otherwise stopped,
+                    # including on timeout, a refused model or an interrupt.
+                    self.close(dispatch, settled)
+                shutil.rmtree(box, ignore_errors=True)
 
     def close(self, dispatch: str, settled: bool) -> None:
         """Release a settled worker; stop any other, then try a release in case
