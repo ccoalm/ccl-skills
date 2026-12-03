@@ -18,23 +18,28 @@ import json
 import os
 import queue
 import re
+import select
 import signal
 import subprocess
 import threading
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Callable, Optional
 
 PROTOCOL_VERSION = 1
 LINE_LIMIT = 8 * 1024 * 1024  # one JSON-RPC message; a longer line voids the stream
-ANSWER_LIMIT = 1024 * 1024  # characters of answer kept
+QUEUE_LIMIT = 32  # messages read ahead of the client; the reader waits beyond that
+ANSWER_LIMIT = 1024 * 1024  # characters of answer; a longer answer voids the turn
 TRANSCRIPT_LIMIT = 8 * 1024 * 1024  # bytes written to the live transcript
 STDERR_LIMIT = 20000  # bytes of the agent's stderr kept for diagnostics (the tail)
 CANCEL_GRACE = 5  # seconds an agent gets to wind down after session/cancel
 # Tool kinds a reviewer may be granted. `fetch` is left out on purpose: it can
 # send repository content to an arbitrary host.
 ALLOWED_KINDS = ("read", "search", "think")
-REJECT_KINDS = ("reject_once", "reject_always")
+# Never `reject_always`: a remembered refusal would outlive the review in the
+# agent's own settings. Without `reject_once` the request is cancelled instead.
+REJECT_KINDS = ("reject_once",)
 ALLOW_KINDS = ("allow_once",)
 METHOD_NOT_FOUND = -32601
 BOUNDARY_NOTE = ("This review has no shell, no command execution, no file edits and no network: "
@@ -102,15 +107,17 @@ class AnswerState:
     message after the last tool call is the answer."""
 
     def __init__(self):
-        self.parts, self.size = [], 0
+        self.tool_call()
 
     def tool_call(self) -> None:
-        self.parts, self.size = [], 0
+        self.parts, self.size, self.overflow = [], 0, False
 
     def message(self, text: str) -> None:
-        if self.size < ANSWER_LIMIT:
-            self.parts.append(text[: ANSWER_LIMIT - self.size])
-            self.size += len(self.parts[-1])
+        if self.size + len(text) > ANSWER_LIMIT:
+            self.overflow = True  # never cut: a cut answer could read as a verdict
+            return
+        self.parts.append(text)
+        self.size += len(text)
 
     def answer(self) -> str:
         return "".join(self.parts)
@@ -137,12 +144,12 @@ class Transcript:
         if block and block != self.last:
             text = f"\n\n**{block}**\n\n" + text
         self.last = block
-        text = clean(text)
-        if self.written + len(text) >= TRANSCRIPT_LIMIT:
-            text = text[: TRANSCRIPT_LIMIT - self.written] + "\n\n[transcript truncated]\n"
-        self.written += len(text)
+        data = clean(text).encode("utf-8", "replace")
+        if self.written + len(data) >= TRANSCRIPT_LIMIT:
+            data = data[: TRANSCRIPT_LIMIT - self.written] + b"\n\n[transcript truncated]\n"
+        self.written += len(data)
         try:
-            self.fh.write(text)
+            self.fh.write(data.decode("utf-8", "ignore"))
             self.fh.flush()
         except (OSError, ValueError):
             self.fh = None  # a full disk ends the transcript, never the review
@@ -161,61 +168,92 @@ class Transcript:
 
 
 class Connection:
-    """JSON-RPC over the agent's stdio. Reads arrive through a thread-fed queue
-    so every wait honors the attempt's deadline.
+    """JSON-RPC over the agent's stdio. Reads arrive through a bounded,
+    thread-fed queue and writes wait on select, so every wait honors the
+    attempt's deadline.
 
     The pipes are unbuffered and read with os.read: a buffered reader holds a
     lock across its blocking read, so closing it while a child the agent left
-    behind still holds the pipe would hang the run."""
+    behind still holds the pipe would hang the run. Each reader thread holds its
+    pipe object, so the pipe cannot be closed under it by garbage collection."""
 
     def __init__(self, proc, transcript: Transcript, answer: AnswerState):
         self.proc, self.transcript, self.answer = proc, transcript, answer
-        self.lines = queue.Queue()
+        self.lines = queue.Queue(maxsize=QUEUE_LIMIT)
+        self.stopping = threading.Event()
         self.next_id = 0
         self.denied = 0
-        self.reader = threading.Thread(target=self._read, args=(proc.stdout.fileno(),), daemon=True)
+        self.deadline = time.monotonic()
+        self.session = None  # requests and updates for other sessions are not ours
+        self.kinds = {}  # toolCallId -> kind, as the agent announced it
+        self.models = []  # models the agent switched to during the turn
+        os.set_blocking(proc.stdin.fileno(), False)
+        self.reader = threading.Thread(target=self._read, args=(proc.stdout,), daemon=True)
         self.reader.start()
 
-    def _read(self, fd: int) -> None:
+    def _put(self, item) -> bool:
+        while not self.stopping.is_set():
+            try:
+                self.lines.put(item, timeout=0.5)
+                return True
+            except queue.Full:
+                continue
+        return False
+
+    def _read(self, pipe) -> None:
         pending = b""
         try:
             while True:
-                chunk = os.read(fd, 65536)
+                chunk = os.read(pipe.fileno(), 65536)
                 if not chunk:
                     break
                 pending += chunk
                 *lines, pending = pending.split(b"\n")
                 for line in lines + [pending]:
                     if len(line) > LINE_LIMIT:
-                        self.lines.put(("too_long", None))
+                        self._put(("too_long", None))
                         return
                 for line in lines:
-                    self.lines.put(("line", line))
-        except OSError:
+                    if not self._put(("line", line)):
+                        return
+        except (OSError, ValueError):
             pass
         if pending.strip():
-            self.lines.put(("line", pending))
-        self.lines.put(("eof", None))
+            self._put(("line", pending))
+        self._put(("eof", None))
 
-    def send(self, message: dict) -> None:
+    def send(self, message: dict, deadline: Optional[float] = None) -> None:
+        """Write one message, giving up (Expired) at the deadline: an agent that
+        stops reading its stdin must not hold the run past its timeout."""
+        deadline = self.deadline if deadline is None else deadline
         message["jsonrpc"] = "2.0"
         data = memoryview((json.dumps(message) + "\n").encode("utf-8"))
         try:
+            fd = self.proc.stdin.fileno()
             while data:
-                data = data[os.write(self.proc.stdin.fileno(), data):]
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise Expired()
+                if not select.select([], [fd], [], min(left, 1.0))[1]:
+                    continue
+                try:
+                    data = data[os.write(fd, data):]
+                except BlockingIOError:
+                    continue
         except (OSError, ValueError) as exc:
             raise AgentGone(f"agent stdin closed: {exc}") from exc
 
-    def notify(self, method: str, params: dict) -> None:
-        self.send({"method": method, "params": params})
+    def notify(self, method: str, params: dict, deadline: Optional[float] = None) -> None:
+        self.send({"method": method, "params": params}, deadline)
 
     def request(self, method: str, params: dict, deadline: float) -> dict:
+        self.deadline = deadline
         self.next_id += 1
         wanted = self.next_id
         self.send({"id": wanted, "method": method, "params": params})
         while True:
             message = self.receive(deadline)
-            if "method" in message:
+            if message.get("method") is not None:
                 self.handle(message)
             elif message.get("id") == wanted:
                 if message.get("error") is not None:
@@ -244,33 +282,40 @@ class Connection:
                 continue
             try:
                 message = json.loads(line.decode("utf-8"))
-            except (UnicodeDecodeError, ValueError):
+            except (UnicodeDecodeError, ValueError, RecursionError):
                 raise ProtocolError("a line that is not JSON") from None
             if not isinstance(message, dict):
                 raise ProtocolError("a JSON-RPC message that is not an object")
             return message
+
+    def ours(self, params: dict) -> bool:
+        return self.session is None or params.get("sessionId") == self.session
 
     def handle(self, message: dict) -> None:
         """A notification or a request from the agent."""
         method, params = message.get("method"), message.get("params")
         params = params if isinstance(params, dict) else {}
         if message.get("id") is None:  # a notification
-            if method == "session/update" and isinstance(params.get("update"), dict):
+            if method == "session/update" and isinstance(params.get("update"), dict) and self.ours(params):
                 self.update(params["update"])
             return
         if method == "session/request_permission":
             tool_call = params.get("toolCall") if isinstance(params.get("toolCall"), dict) else {}
             options = params.get("options") if isinstance(params.get("options"), list) else []
-            outcome = permission_outcome(tool_call, options)
-            granted = outcome.get("optionId") and tool_call.get("kind") in ALLOWED_KINDS
-            if not granted:
+            kind = tool_call.get("kind") or self.kinds.get(tool_call.get("toolCallId"))
+            if not self.ours(params):
+                kind = None  # nothing is granted to a session this review did not open
+            outcome = permission_outcome({"kind": kind}, options)
+            granted = outcome.get("optionId") and kind in ALLOWED_KINDS
+            if not granted and self.ours(params):
                 self.denied += 1
             title = str(tool_call.get("title") or tool_call.get("toolCallId") or "")
-            self.transcript.line(f"- permission for {tool_call.get('kind') or 'unknown'} `{title}`: "
+            self.transcript.line(f"- permission for {kind or 'unknown'} `{title}`: "
                                  f"{'allowed' if granted else 'refused'}")
             self.send({"id": message["id"], "result": {"outcome": outcome}})
             return
         # File system, terminal and anything else: this client offers none of it.
+        self.denied += 1
         self.send({"id": message["id"], "error": {"code": METHOD_NOT_FOUND, "message": f"{method} is not offered"}})
 
     def update(self, update: dict) -> None:
@@ -283,11 +328,18 @@ class Connection:
         elif kind == "agent_thought_chunk":
             self.transcript.write(text, "thinking")
         elif kind == "tool_call":
+            if isinstance(update.get("toolCallId"), str) and isinstance(update.get("kind"), str):
+                self.kinds[update["toolCallId"]] = update["kind"]
             self.answer.tool_call()
             self.transcript.line(f"- tool: {update.get('title') or update.get('toolCallId') or ''}"
                                  f" ({update.get('kind') or 'other'}) {update.get('status') or ''}".rstrip())
         elif kind == "tool_call_update" and update.get("status"):
             self.transcript.line(f"  - {update.get('title') or update.get('toolCallId') or ''}: {update['status']}")
+        elif kind == "config_option_update":
+            model = session_model({"configOptions": update.get("configOptions")})
+            if model:
+                self.models.append(model)
+                self.transcript.line(f"model switched to {model}")
         elif kind == "plan" and isinstance(update.get("entries"), list):
             entries = [e for e in update["entries"] if isinstance(e, dict)]
             self.transcript.line("**plan**\n" + "\n".join(
@@ -309,10 +361,12 @@ def session_model(result: dict) -> str:
 
 
 def run(cmd: list, prompt: str, cwd: str, env: dict, timeout: int, transcript_path: Optional[str],
-        accept_model: Callable[[str], Optional[str]], mode: Optional[str] = None) -> Outcome:
+        accept_model: Callable[[str], Optional[str]], mode: Optional[str] = None,
+        shield: Callable = nullcontext) -> Outcome:
     """Run one review turn. accept_model(model) returns None to go ahead or the
     reason the session's model may not review. An interrupt propagates after the
-    agent's process group is killed."""
+    agent's process group is killed; `shield()` wraps that teardown so a second
+    interrupt cannot cut it short."""
     deadline = time.monotonic() + timeout
     transcript = Transcript(transcript_path)
     try:
@@ -322,7 +376,7 @@ def run(cmd: list, prompt: str, cwd: str, env: dict, timeout: int, transcript_pa
         transcript.close()
         return Outcome("missing", stderr=str(exc))
     errors = Tail()  # only the tail is kept, however much the agent writes
-    drain = threading.Thread(target=errors.drain, args=(proc.stderr.fileno(),), daemon=True)
+    drain = threading.Thread(target=errors.drain, args=(proc.stderr,), daemon=True)
     drain.start()
     conn = Connection(proc, transcript, AnswerState())
     outcome = None
@@ -330,19 +384,21 @@ def run(cmd: list, prompt: str, cwd: str, env: dict, timeout: int, transcript_pa
         outcome = _turn(conn, prompt, cwd, deadline, accept_model, mode)
         return outcome
     finally:
-        stop_agent(proc)
-        # EOF arrives once the group is dead, unless a child that left the
-        # group still holds a pipe; then its reader is left to finish on its
-        # own and its pipe stays open, since closing an fd another thread is
-        # reading could hand that number to an unrelated file.
-        for thread, pipe in ((conn.reader, proc.stdout), (drain, proc.stderr)):
-            thread.join(timeout=5)
-            if not thread.is_alive():
-                pipe.close()
-        transcript.close()
-        tail = errors.text()
-        if outcome is not None and tail:  # still the object being returned
-            outcome.stderr = f"{outcome.stderr}\n{tail}".strip()
+        with shield():
+            conn.stopping.set()
+            stop_agent(proc)
+            # EOF arrives once the group is dead, unless a child that left the
+            # group still holds a pipe; then its reader is left to finish on its
+            # own and keeps its pipe open, since closing an fd another thread is
+            # reading could hand that number to an unrelated file.
+            for thread, pipe in ((conn.reader, proc.stdout), (drain, proc.stderr)):
+                thread.join(timeout=5)
+                if not thread.is_alive():
+                    pipe.close()
+            transcript.close()
+            tail = errors.text()
+            if outcome is not None and tail:  # still the object being returned
+                outcome.stderr = f"{outcome.stderr}\n{tail}".strip()
 
 
 def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
@@ -362,6 +418,7 @@ def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
         session = new.get("sessionId")
         if not isinstance(session, str):
             raise ProtocolError("session/new returned no sessionId")
+        conn.session = session
         model = session_model(new)
         refused = accept_model(model)
         if refused:
@@ -387,6 +444,13 @@ def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
                 break
             transcript.line("a refused request ended the turn; asking once for the final answer")
             text = FOLLOW_UP
+        for switched in conn.models:  # a model the agent moved to mid-turn must qualify too
+            refused = accept_model(switched)
+            if refused:
+                transcript.line(f"model {switched}: not used ({refused})")
+                return Outcome("ineligible", model=switched, reason=refused)
+        if stop == "end_turn" and answer.overflow:
+            return Outcome("ran", 1, stderr=f"answer longer than {ANSWER_LIMIT} characters", model=model)
         if stop == "end_turn":
             return Outcome("ran", 0, answer.answer(), model=model)
         # cancelled without our session/cancel, refusal, max_tokens, max_turn_requests
@@ -395,9 +459,9 @@ def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
         transcript.line("---\nstop: timed out")
         if session:
             try:
-                conn.notify("session/cancel", {"sessionId": session})
+                conn.notify("session/cancel", {"sessionId": session}, time.monotonic() + CANCEL_GRACE)
                 proc.wait(timeout=CANCEL_GRACE)
-            except (AgentGone, subprocess.TimeoutExpired):
+            except (AgentGone, Expired, subprocess.TimeoutExpired):
                 pass
         return Outcome("timeout")
     except RpcError as exc:
@@ -424,16 +488,17 @@ class Tail:
     def __init__(self):
         self.data, self.lock = bytearray(), threading.Lock()
 
-    def drain(self, fd: int) -> None:
+    def drain(self, pipe) -> None:
+        """Read `pipe` to its end; holding the pipe object keeps its fd open."""
         try:
             while True:
-                chunk = os.read(fd, 65536)
+                chunk = os.read(pipe.fileno(), 65536)
                 if not chunk:
                     return
                 with self.lock:
                     self.data += chunk
                     del self.data[:-STDERR_LIMIT]
-        except OSError:
+        except (OSError, ValueError):
             pass
 
     def text(self) -> str:

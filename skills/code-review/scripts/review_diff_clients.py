@@ -14,6 +14,7 @@ the model the session reports, checked before the prompt is sent.
 """
 # Loaded by path and never registered in sys.modules, so no string annotations
 # (and no `from __future__ import annotations`) in dataclasses here.
+import hashlib
 import json
 import os
 import re
@@ -24,6 +25,7 @@ import subprocess
 import tempfile
 import importlib.util
 import urllib.parse
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -94,6 +96,32 @@ def git_environment(base_env: Optional[dict] = None) -> dict:
 
 class Interrupted(Exception):
     """The runner was told to stop; the reviewer in flight is killed."""
+
+
+_cleanup = {"depth": 0, "pending": False}
+
+
+def interrupt() -> None:
+    """What the runner's SIGINT/SIGTERM handler does: stop now, or, inside
+    cleanup, once the cleanup is done, so a second signal cannot leave a
+    worker, pane or scratch copy behind."""
+    if _cleanup["depth"]:
+        _cleanup["pending"] = True
+        return
+    raise Interrupted()
+
+
+@contextmanager
+def shielded():
+    """Defer interrupts until the enclosed cleanup has run."""
+    _cleanup["depth"] += 1
+    try:
+        yield
+    finally:
+        _cleanup["depth"] -= 1
+        if not _cleanup["depth"] and _cleanup["pending"]:
+            _cleanup["pending"] = False
+            raise Interrupted()
 
 
 @dataclass
@@ -294,9 +322,15 @@ class AcpClient(Client):
                 return "reviewer_family_unknown"
             return "same_family" if family == context.implementer else None
 
-        out = acp.run([self.binary, *self.args], prompt, cwd, git_environment(), timeout,
-                      context.transcript, accept, self.session_mode)
-        return Run(out.outcome, out.returncode, out.answer, out.stderr, out.reason, found.get("family") or "")
+        env = git_environment()
+        env["PWD"] = cwd  # the copy; Popen changes directory without telling the agent
+        env.pop("OLDPWD", None)
+        out = acp.run([self.binary, *self.args], prompt, cwd, env, timeout,
+                      context.transcript, accept, self.session_mode, shielded)
+        outcome, code = out.outcome, out.returncode
+        if outcome == "ran" and code is not None and (code in INTERRUPT_CODES or code < 0):
+            outcome = "interrupted"  # as for the other clients: a signal ends the run
+        return Run(outcome, code, out.answer, out.stderr, out.reason, found.get("family") or "")
 
 
 class Gemini(AcpClient):
@@ -395,36 +429,79 @@ def copy_candidate(root: str, git, limit: int) -> str:
 
     No symlink is copied or followed, at any depth: a link in the copy, or a
     path read through a link in the tree, could reach outside it, and a write
-    through such a link would land in the user's files. The diff shows what
-    links point to. Raises OSError when the files exceed `limit` bytes."""
+    through such a link would land in the user's files. Every path is opened one
+    component at a time from the tree's own directory with O_NOFOLLOW, so a link
+    swapped in while the copy runs is refused too. The diff shows what links
+    point to. Raises OSError when the files exceed `limit` bytes."""
     listed = git.raw("ls-files", "-z", "--cached", "--others", "--exclude-standard")
     paths = list(dict.fromkeys(p for p in listed.decode("utf-8", "surrogateescape").split("\0") if p))
-    real_root = os.path.realpath(root)
     copy = scratch_dir("acp-copy-")
     total = 0
+    root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
         for rel in paths:
-            source = os.path.join(root, rel)
-            # Every directory on the way must be a real one inside the tree.
-            if os.path.realpath(os.path.dirname(source)) != os.path.join(real_root, os.path.dirname(rel)).rstrip(os.sep):
-                continue
-            try:
-                info = os.lstat(source)
-            except (FileNotFoundError, NotADirectoryError):
-                continue  # deleted, or its directory replaced, in the working tree
-            if not stat.S_ISREG(info.st_mode):
-                continue  # a link, submodule, fifo or other non-file entry
-            total += info.st_size
+            source = open_beneath(root_fd, rel)
+            if source is None:
+                continue  # gone, a link on the way, or not a regular file
+            with source:
+                mode = 0o700 if os.fstat(source.fileno()).st_mode & 0o100 else 0o600
+                target = os.path.join(copy, rel)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+                with os.fdopen(os.open(target, flags, mode), "wb") as out:
+                    shutil.copyfileobj(source, out)
+                    total += out.tell()
             if total > limit:
                 raise OSError(f"the candidate's files exceed {limit} bytes; too large to copy for a reviewer")
-            target = os.path.join(copy, rel)
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            shutil.copyfile(source, target, follow_symlinks=False)
-            os.chmod(target, 0o700 if info.st_mode & 0o100 else 0o600)
     except BaseException:
         shutil.rmtree(copy, ignore_errors=True)
         raise
+    finally:
+        os.close(root_fd)
     return copy
+
+
+def open_beneath(root_fd: int, rel: str):
+    """Open the regular file `rel` below the directory `root_fd` without
+    following a link anywhere on the way; None when there is no such file."""
+    parts = rel.split("/")
+    fd = root_fd
+    try:
+        for part in parts[:-1]:
+            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            if fd != root_fd:
+                os.close(fd)
+            fd = nxt
+        # O_NONBLOCK: opening a fifo that replaced a file must not wait for a writer.
+        leaf = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+    except OSError:
+        return None  # missing, a link (ELOOP), or a file where a directory was (ENOTDIR)
+    finally:
+        if fd != root_fd:
+            os.close(fd)
+    if not stat.S_ISREG(os.fstat(leaf).st_mode):
+        os.close(leaf)
+        return None  # a fifo, device or other non-file entry
+    os.set_blocking(leaf, True)
+    return os.fdopen(leaf, "rb")
+
+
+def tree_digest(top: str) -> str:
+    """A digest of every entry under `top`: paths, types, modes and file contents."""
+    digest = hashlib.sha256()
+    for here, dirs, files in os.walk(top):
+        dirs.sort()
+        for name in sorted(dirs + files):
+            path = os.path.join(here, name)
+            info = os.lstat(path)
+            digest.update(f"{os.path.relpath(path, top)}\0{info.st_mode}\0".encode("utf-8", "surrogateescape"))
+            if stat.S_ISREG(info.st_mode):
+                with open(path, "rb") as fh:
+                    for block in iter(lambda: fh.read(1 << 20), b""):
+                        digest.update(block)
+            elif stat.S_ISLNK(info.st_mode):
+                digest.update(os.readlink(path).encode("utf-8", "surrogateescape"))
+    return digest.hexdigest()
 
 
 # Private homes and the config subsets carried into them.
