@@ -116,9 +116,9 @@ class Git:
                               check=True, capture_output=True,
                               stdin=subprocess.DEVNULL, env=git_environment()).stdout
 
-    def raw_ok(self, codes, *args: str, need_output: bool = False) -> bytes:
+    def raw_ok(self, codes, *args: str, need_output: bool = False, timeout: Optional[float] = None) -> bytes:
         proc = subprocess.run(["git", "-C", self.cwd, *self.safety, *args], capture_output=True,
-                              stdin=subprocess.DEVNULL, env=git_environment())
+                              stdin=subprocess.DEVNULL, env=git_environment(), timeout=timeout)
         # need_output: git diff --no-index exits 1 both on a difference and on
         # an operand it cannot access; only the first prints a patch.
         if proc.returncode not in codes or (need_output and not proc.stdout):
@@ -253,11 +253,17 @@ class Candidate:
         for rel in self.untracked:
             if rel in skipped:
                 continue
-            if time.monotonic() > deadline:
+            left = deadline - time.monotonic()
+            if left <= 0:
                 raise DiffExpired()
-            # git reads stdin for an operand `-`, even after `--`.
-            data += self.git.raw_ok({0, 1}, "diff", "--no-index", "--no-ext-diff", "--no-textconv",
-                                    "--", "/dev/null", "./-" if rel == "-" else rel, need_output=True)
+            # git reads stdin for an operand `-`, even after `--`. A file on a
+            # stalled filesystem must not hold the run past its deadline.
+            try:
+                data += self.git.raw_ok({0, 1}, "diff", "--no-index", "--no-ext-diff", "--no-textconv",
+                                        "--", "/dev/null", "./-" if rel == "-" else rel, need_output=True,
+                                        timeout=None if left == float("inf") else left)
+            except subprocess.TimeoutExpired:
+                raise DiffExpired() from None
         Path(path).write_bytes(data)
         return sum(1 for line in data.splitlines() if line.startswith(b"diff --git "))
 
@@ -409,6 +415,7 @@ class Attempt:
     meta: dict = field(default_factory=dict)  # model and provider, as the client recorded them
     answer: str = ""  # kept out of the result: it can quote repository content
     stderr: str = ""
+    coverage: str = ""  # how much of the diff its reads returned, when that decided the attempt
     finished: bool = False
 
     def record(self) -> dict:
@@ -582,6 +589,8 @@ def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,
             if review.reason == "reviewer_timeout" and used["budget"] < timeout:
                 review.reason = "total_timeout"  # cut short by the total deadline, not by --timeout
             attempt.status = review.status or review.reason
+            if review.reason == "diff_not_read":
+                attempt.coverage = run.coverage
             known = reviewer.family if reviewer.family != clients.RUNTIME_FAMILY else ""
             review.family = run.family or known
             malformed = (review.reason in {"unparseable_answer"} | UNVERIFIED
@@ -757,12 +766,13 @@ def record(args, candidate: Candidate, review: Review, implementer: str, skipped
     store = candidate.git_dir / "ccl-code-review"
     # The answer and stderr can quote repository content or credentials, so they
     # go to a private file under the git dir, never into the shareable result.
-    noisy = [a for a in review.attempts if a.answer or a.stderr]
+    noisy = [a for a in review.attempts if a.answer or a.stderr or a.coverage]
     if noisy:
         diag = store / "diagnostics" / f"{stamp}-{args.mode}-{os.getpid()}.txt"
         diag.parent.mkdir(parents=True, exist_ok=True)
         clients.write_private(str(diag), "".join(
             f"## {a.client} answer\n{a.answer[:DIAG_LIMIT]}\n## {a.client} stderr (tail)\n{a.stderr[-DIAG_LIMIT:]}\n"
+            + (f"## {a.client} {a.coverage}\n" if a.coverage else "")
             for a in noisy))
         # Relative to the git dir: result files are committed as evidence, and an
         # absolute path would carry the developer's home directory into them.

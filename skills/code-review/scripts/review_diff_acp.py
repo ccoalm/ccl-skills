@@ -34,6 +34,7 @@ LINE_LIMIT = 8 * 1024 * 1024  # one JSON-RPC message; a longer line voids the st
 QUEUE_LIMIT = 32  # messages read ahead of the client; the reader waits beyond that
 TOOL_LIMIT = 10000  # tool calls tracked for read evidence; calls beyond that are not tracked
 READ_LIMIT = 16 * 1024 * 1024  # characters of read output kept per call; a longer one is not kept
+READ_TOTAL = 64 * 1024 * 1024  # characters of read output kept per prompt; beyond that nothing more is kept
 ANSWER_LIMIT = 1024 * 1024  # characters of answer; a longer answer voids the turn
 TRANSCRIPT_LIMIT = 8 * 1024 * 1024  # bytes written to the live transcript
 STDERR_LIMIT = 20000  # bytes of the agent's stderr kept for diagnostics (the tail)
@@ -186,6 +187,7 @@ class Connection:
         self.early = []  # (sessionId, update) of model updates sent before session/new answered
         self.models = []  # models the agent switched to during the turn
         self.tools = {}  # toolCallId -> {"kind", "paths", "status", "content", "raw"}, read evidence
+        self.kept = 0  # characters of read output held in self.tools
         os.set_blocking(proc.stdin.fileno(), False)
         self.reader = threading.Thread(target=self._read, args=(proc.stdout,), daemon=True)
         self.reader.start()
@@ -363,14 +365,21 @@ class Connection:
         if isinstance(raw, dict):  # only fields named as a path: a description is not a target
             call["paths"].update(v for k, v in raw.items()
                                  if isinstance(k, str) and "path" in k.lower() and isinstance(v, str) and len(v) < 4096)
+        if call["kind"] != "read":
+            return  # only a read's output is evidence; nothing else is held
         if isinstance(update.get("content"), list):
             texts = [item["content"]["text"] for item in update["content"]
                      if isinstance(item, dict) and isinstance(item.get("content"), dict)
                      and isinstance(item["content"].get("text"), str)]
-            text = "\n".join(texts)
-            call["content"] = text if len(text) <= READ_LIMIT else ""
+            self.keep(call, "content", "\n".join(texts))
         if isinstance(update.get("rawOutput"), str):
-            call["raw"] = update["rawOutput"] if len(update["rawOutput"]) <= READ_LIMIT else ""
+            self.keep(call, "raw", update["rawOutput"])
+
+    def keep(self, call: dict, slot: str, text: str) -> None:
+        """Replace a call's output, within the per-call and per-prompt bounds."""
+        self.kept -= len(call[slot])
+        call[slot] = text if len(text) <= READ_LIMIT and self.kept + len(text) <= READ_TOTAL else ""
+        self.kept += len(call[slot])
 
     def completed_reads(self) -> list:
         return [{"paths": sorted(call["paths"]), "output": f"{call['content']}\n{call['raw']}"}
@@ -473,6 +482,7 @@ def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
         for turn in (1, 2):
             conn.denied = 0
             conn.tools.clear()  # read evidence counts only from the prompt that answers
+            conn.kept = 0
             answer.tool_call()  # nothing said in an earlier turn is the answer
             done = conn.request("session/prompt", {
                 "sessionId": session, "prompt": [{"type": "text", "text": text}]}, deadline)

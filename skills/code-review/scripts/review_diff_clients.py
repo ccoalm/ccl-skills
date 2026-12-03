@@ -132,6 +132,7 @@ class Run:
     family: str = ""
     completed: bool = False
     read_diff: Optional[bool] = False
+    coverage: str = ""  # how much of the diff the reads returned, for the private diagnostics
 
 
 @dataclass
@@ -231,10 +232,14 @@ class Codex(Client):
         answer = os.path.join(home, "answer.txt")
         env = git_environment()
         env["CODEX_HOME"] = home
-        cmd = ["codex", "exec", "--json", "-C", cwd, "-s", "read-only", "--ephemeral", "-o", answer, "-"]
+        # project_doc_max_bytes=0: the candidate's AGENTS.md is material to
+        # review, never loaded as the reviewer's own instructions.
+        cmd = ["codex", "exec", "--json", "-c", "project_doc_max_bytes=0", "-C", cwd, "-s", "read-only",
+               "--ephemeral", "-o", answer, "-"]
         try:
             run = run_child(cmd, prompt, cwd, env, timeout)
-            run.completed, run.read_diff = codex_turn(run.answer, (context or Context("")).diff_file)
+            run.completed, seen = codex_turn(run.answer, (context or Context("")).diff_file)
+            run.read_diff, run.coverage = seen.complete(), seen.summary()
             run.answer = ""  # the answer is the -o file, never stdout
             if run.outcome == "ran" and os.path.exists(answer):
                 run.answer = Path(answer).read_text(encoding="utf-8", errors="replace")
@@ -263,8 +268,8 @@ class Claude(Client):
             cmd += ["--model", snapshot]
             meta.update(model=snapshot)
         run = run_child(cmd, prompt, cwd, git_environment(), timeout)
-        run.completed, run.read_diff, run.answer = claude_turn(
-            run.answer, (context or Context("")).diff_file, cwd)
+        run.completed, seen, run.answer = claude_turn(run.answer, (context or Context("")).diff_file, cwd)
+        run.read_diff, run.coverage = seen.complete(), seen.summary()
         return run
 
 
@@ -293,8 +298,8 @@ class OpenCode(Client):
             run = run_child(cmd, "", project, env, timeout)
         finally:
             shutil.rmtree(root, ignore_errors=True)
-        run.completed, run.read_diff, run.answer = opencode_turn(
-            run.answer, (context or Context("")).diff_file, cwd)
+        run.completed, seen, run.answer = opencode_turn(run.answer, (context or Context("")).diff_file, cwd)
+        run.read_diff, run.coverage = seen.complete(), seen.summary()
         return run
 
 
@@ -320,7 +325,8 @@ class Kimi(Client):
             run = run_child(cmd, "", cwd, env, timeout)
         finally:
             shutil.rmtree(home, ignore_errors=True)
-        run.completed, run.read_diff = kimi_turn(run.answer, (context or Context("")).diff_file, cwd)
+        run.completed, seen = kimi_turn(run.answer, (context or Context("")).diff_file, cwd)
+        run.read_diff, run.coverage = seen.complete(), seen.summary()
         run.answer = final_message(run.answer)
         return run
 
@@ -360,7 +366,7 @@ class AcpClient(Client):
                 seen.add(call["output"])
         read = seen.complete()
         return Run(outcome, code, out.answer, out.stderr, out.reason, found.get("family") or "",
-                   completed=outcome == "ran" and code == 0, read_diff=read)
+                   completed=outcome == "ran" and code == 0, read_diff=read, coverage=seen.summary())
 
 
 class Gemini(AcpClient):
@@ -380,8 +386,12 @@ class Grok(AcpClient):
 
 # What each CLI's event stream says about the answering turn.
 
-NUMBERED = re.compile(r"^\s*\d+(?:\t|→|:\s?|\|\s?)")  # `12<tab>`, `12: `, `12| `, `12→`
+# The prefixes read and search tools put before a line they return:
+# `12<tab>`, `12: `, `12| `, `12→`, `Line 12: ` and `path:12:` (`path-12-` for context).
+NUMBERED = re.compile(r"^\s*(?:Line\s+)?\d+(?:\t|→|:\s?|\|\s?)")
+LOCATED = re.compile(r"^.*?[:-]\d+[:-]")
 LINE_CAP = 1000  # characters of a line compared; read tools cut long lines
+MISSING_SHOWN = 5  # missing diff lines named in the private diagnostics
 
 
 def _events(stream: str):
@@ -409,28 +419,57 @@ class Coverage:
 
     A read counts by the diff text in its output, so a `stat` of the file or
     an error message counts for nothing, and the turn read the diff only when
-    every line came back, across as many pages as it took. Read tools number
-    the lines they return, so a line matches with or without that prefix."""
+    every distinct line came back, across as many pages as it took. Read tools
+    number the lines they return, so a line matches with or without that
+    prefix; a line that is not UTF-8 also matches as Latin-1."""
 
     def __init__(self, diff_file: str):
-        try:
-            text = Path(diff_file).read_bytes().decode("utf-8", "replace") if diff_file else ""
-        except OSError:
-            text = ""
-        self.missing = {key for key in (_key(line) for line in text.split("\n")) if key}
-        self.wanted = bool(self.missing)
+        self.wanted = {}  # the forms a diff line may come back as -> the line
+        for raw in _regular_bytes(diff_file).split(b"\n"):
+            forms = frozenset({_key(raw.decode("utf-8", "replace")), _key(raw.decode("latin-1"))} - {""})
+            if forms:
+                self.wanted.setdefault(forms, raw.decode("utf-8", "replace"))
+        self.seen = set()
 
     def add(self, output) -> None:
         if not isinstance(output, str):
             return
         for line in output.split("\n"):
-            if not self.missing:
-                return
-            self.missing.discard(_key(line))
-            self.missing.discard(_key(NUMBERED.sub("", line, count=1)))
+            for form in (line, NUMBERED.sub("", line, count=1), LOCATED.sub("", line, count=1)):
+                self.seen.add(_key(form))
+                if form.endswith("\\r"):  # a carriage return shown as the two characters \r
+                    self.seen.add(_key(form[:-2]))
+
+    def missing(self) -> list:
+        return [line for forms, line in self.wanted.items() if not forms & self.seen]
 
     def complete(self) -> bool:
-        return self.wanted and not self.missing
+        return bool(self.wanted) and not self.missing()
+
+    def summary(self) -> str:
+        """For the private diagnostics: how much of the diff came back."""
+        missing = self.missing()
+        text = f"read coverage: {len(self.wanted) - len(missing)} of {len(self.wanted)} distinct diff lines returned"
+        return "\n".join([text] + [f"  missing: {line[:120]}" for line in missing[:MISSING_SHOWN]])
+
+
+def _regular_bytes(path: str) -> bytes:
+    """The bytes of a regular file, never blocking on a FIFO or following a link."""
+    if not path:
+        return b""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    except OSError:
+        return b""
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return b""
+        with os.fdopen(fd, "rb", closefd=False) as fh:
+            return fh.read()
+    except OSError:
+        return b""
+    finally:
+        os.close(fd)
 
 
 def _text(content) -> str:
@@ -475,7 +514,7 @@ def codex_turn(stream: str, diff_file: str):
             if (item.get("type") == "command_execution" and item.get("exit_code") == 0
                     and mentions_file(item.get("command"), diff_file)):
                 seen.add(item.get("aggregated_output"))
-    return completed, seen.complete()
+    return completed, seen
 
 
 def claude_turn(stream: str, diff_file: str, cwd: str):
@@ -507,7 +546,7 @@ def claude_turn(stream: str, diff_file: str, cwd: str):
         elif kind == "result":
             completed = event.get("subtype") == "success" and event.get("is_error") is False
             answer = event.get("result") if isinstance(event.get("result"), str) else ""
-    return completed, seen.complete(), answer if answer is not None else "\n".join(said)
+    return completed, seen, answer if answer is not None else "\n".join(said)
 
 
 def opencode_turn(stream: str, diff_file: str, cwd: str):
@@ -533,7 +572,7 @@ def opencode_turn(stream: str, diff_file: str, cwd: str):
             last_reason = part.get("reason")
         elif kind == "error":
             last_reason = "error"
-    return last_reason == "stop", seen.complete(), "".join(step_text)
+    return last_reason == "stop", seen, "".join(step_text)
 
 
 def kimi_turn(stream: str, diff_file: str, cwd: str):
@@ -558,7 +597,7 @@ def kimi_turn(stream: str, diff_file: str, cwd: str):
                     calls.add(call.get("id"))
         elif event.get("role") == "tool" and event.get("tool_call_id") in calls:
             seen.add(_text(event.get("content")))
-    return completed, seen.complete()
+    return completed, seen
 
 
 CLIENTS = {client.name: client for client in (Codex(), Claude(), OpenCode(), Kimi(), Gemini(), Grok())}

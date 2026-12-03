@@ -146,8 +146,10 @@ client with; without it Orca uses its own default. OpenCode takes no effort
 there, so `opencode=<id>:<effort>` is a usage error. Run one runner per
 reviewer, each with its own `--out`, to review in parallel. The runner cannot
 see an Orca worker's turn, so it cannot check that the reviewer read the
-saved diff: the result and receipt record `host: orca`, and neither the CI
-evidence check nor the pull-request reminder counts such a result as a pass.
+saved diff: the result and receipt record `host: orca`. The CI evidence
+check and the pull-request reminder count a diff-first result as a pass only
+with `host: local`, so neither an Orca result nor one recorded before the
+host field existed counts.
 
 ## Outcomes
 
@@ -200,10 +202,15 @@ was written.
   (`--format json`); Kimi's `session.resume_hint` line, printed only after a
   completed turn, and `Read` or `Grep` results on the diff; for Gemini and
   Grok, `end_turn` and completed tool calls of kind `read` in the answering
-  prompt whose location or path field names the copy's diff. Every line of
-  the diff must come back across those reads, matched with or without the
-  line number the tool prefixes, so one page of a long diff, a `stat` or an
-  error message is not a read. Otherwise the attempt is `turn_incomplete` or
+  prompt whose location or path field names the copy's diff. Every distinct
+  line of the diff must come back across those reads, matched with or without
+  the prefix a read or search tool puts before it (`12<tab>`, `12: `,
+  `Line 12: `, `path:12:`), a carriage return shown as `\r`, and as Latin-1
+  for a line that is not UTF-8, so one page of a long diff, a `stat` or an
+  error message is not a read. Only the first 1000 characters of a line are
+  compared, since read tools cut long lines, and a line that occurs twice
+  counts once. The private diagnostics of a `diff_not_read` attempt say how
+  many distinct lines came back and name the first missing ones. Otherwise the attempt is `turn_incomplete` or
   `diff_not_read` and the next client runs, unless its answer, or what it
   said in a turn that did not finish, carries a finding-like line, which
   ends the run as an unparseable one does. For Codex the check sees what a
@@ -245,7 +252,9 @@ process id, so two runs in the same second do not share them.
 
 - Codex runs `exec -s read-only --ephemeral` under a private `CODEX_HOME` that
   holds a link to `auth.json` and the user's top-level model keys plus the
-  selected provider's table. MCP servers, hooks and plugins never load. The
+  selected provider's table. MCP servers, hooks and plugins never load, and
+  `project_doc_max_bytes=0` keeps the candidate's `AGENTS.md` out of its
+  instructions (it stays readable as a file under review). The
   home lives under `$XDG_CACHE_HOME/ccl-code-review/` (default `~/.cache`),
   not the system temp dir, because Codex refuses to create its sandbox helper
   there.

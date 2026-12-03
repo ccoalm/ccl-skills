@@ -1516,7 +1516,54 @@ if command -v jq >/dev/null 2>&1; then
   python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v["host"]="orca"; json.dump(v, open(p, "w"))' "$receipt"
   said="$(printf '{"tool_name":"Bash","tool_input":{"command":"gh pr create --fill"},"cwd":"%s"}' "$repo" | bash "$hook" 2>&1 || true)"
   [ -n "$said" ] || note_fail host-orca-hook "the reminder stayed quiet for an Orca-host pass"
+  # A diff-first receipt with no host (written before the host was recorded)
+  # is not a formal pass either, on the merged read and on the per-field
+  # fallback that a numeric mode forces.
+  python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v.pop("host"); json.dump(v, open(p, "w"))' "$receipt"
+  said="$(printf '{"tool_name":"Bash","tool_input":{"command":"gh pr create --fill"},"cwd":"%s"}' "$repo" | bash "$hook" 2>&1 || true)"
+  [ -n "$said" ] || note_fail host-missing-hook "the reminder stayed quiet for a diff-first pass with no host"
+  python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v["mode"]=5; json.dump(v, open(p, "w"))' "$receipt"
+  said="$(printf '{"tool_name":"Bash","tool_input":{"command":"gh pr create --fill"},"cwd":"%s"}' "$repo" | bash "$hook" 2>&1 || true)"
+  [ -n "$said" ] || note_fail host-missing-hook-fallback "the fallback read stayed quiet for a diff-first pass with no host"
 fi
+python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v.pop("host"); json.dump(v, open(p, "w"))' "$out"
+accepted="$(python3 -c 'import importlib.util,sys
+from pathlib import Path
+s=importlib.util.spec_from_file_location("c", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
+p=Path(sys.argv[2]); print("yes" if m.load_result(p.parent, p.name) else "no")' "$evidence_check" "$out")"
+expect_eq host-missing-evidence "$accepted" no
+
+# 16f. Codex never loads the candidate's AGENTS.md as its own instructions.
+grep -q -- '-c project_doc_max_bytes=0' "$FAKE_LOG.codex" || note_fail codex-no-project-doc "codex may load the candidate's AGENTS.md as instructions"
+
+# 16g. The read check matches the forms real tools return a line in, opens
+# the diff without blocking, and the diagnostics say how much came back.
+coverage="$(python3 - "$script_dir/review_diff_clients.py" "$work" <<'PYEOF'
+import importlib.util, os, sys, threading
+s = importlib.util.spec_from_file_location("c", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+diff = os.path.join(sys.argv[2], "coverage.diff")
+with open(diff, "wb") as fh:
+    fh.write(b"diff --git a/x.py b/x.py\n+caf\xe9 = 1\n+text = 'a'\r\n+value = compute(items)\n")
+seen = m.Coverage(diff)
+seen.add("Line 1: diff --git a/x.py b/x.py\n")            # OpenCode Grep
+seen.add("x.diff:4:+value = compute(items)\n")            # Kimi content-mode Grep
+seen.add("3\t+text = 'a'\\r\n")                           # Kimi shows a CR as \r
+seen.add("2\t+caf\xe9 = 1\n")                              # read as Latin-1
+out = ["whole" if seen.complete() else "missing:" + seen.summary()]
+fifo = os.path.join(sys.argv[2], "coverage.fifo")
+os.mkfifo(fifo)
+done = []
+worker = threading.Thread(target=lambda: done.append(m.Coverage(fifo).complete()), daemon=True)
+worker.start(); worker.join(5)
+out.append("fifo-" + ("refused" if done == [False] else "blocked"))
+print(" ".join(out))
+PYEOF
+)"
+expect_eq coverage-forms "$coverage" "whole fifo-refused"
+repo="$(new_repo coveragediag)"
+FAKE_EVENTS=partial run_runner coveragediag "$repo" --implementer-family claude --client-order codex
+diag="$(git -C "$repo" rev-parse --absolute-git-dir)/$(field "$out" diagnostics_path)"
+grep -q 'read coverage: 1 of ' "$diag" 2>/dev/null || note_fail coverage-diag "the diagnostics do not say how much of the diff came back"
 
 if [ "$fail" -ne 0 ]; then
   exit 1

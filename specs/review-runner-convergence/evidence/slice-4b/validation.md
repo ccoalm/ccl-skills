@@ -123,3 +123,33 @@ the first ran under the user's config, where an MCP tool answered and no
 command ran; the second ran under a private home in `/tmp`, where the
 sandbox helper refused to start and no command ran
 (attempted: `codex exec --json -s read-only --ephemeral --skip-git-repo-check` (external), rc=0).
+
+## Challenge, first run
+
+`challenge.json`: `review_diff.py --mode challenge` on `df78a237` against
+`e160d1da`, Codex. Inconclusive, `diff_not_read`: the new coverage check
+refused the answer, and the diagnostics did not say how much of the diff
+the reads returned, so a reviewer skipping hunks could not be told from a
+format the matcher missed. It is not a challenge pass. Its answer (14
+findings, kept in the private diagnostics) was still read as input; the
+fixes below are covered by a second challenge run on the fixed candidate.
+
+| # | Adopted | Test that failed before the fix (`df78a237`) |
+| --- | --- | --- |
+| 2 | Codex runs with `-c project_doc_max_bytes=0`, so the candidate's `AGENTS.md` is never its instructions; live check: without it Codex quoted a canary `AGENTS.md` as its project instructions, with it Codex reported none | 16f `codex-no-project-doc` |
+| 5 | the coverage check opens the diff with `O_NONBLOCK \| O_NOFOLLOW` and reads only a regular file | 16g `coverage-forms` (`fifo-refused`) |
+| 6 | ACP keeps output only for calls of kind `read`, within 64 Mi characters per prompt | source: `Connection.track` and `Connection.keep` in `review_diff_acp.py` |
+| 7 | each untracked `git diff --no-index` runs with the time left as its timeout, and a timeout records `total_timeout` | source: `Candidate.save_diff` in `review_diff.py` |
+| 8, 9, 10 | lines match after an OpenCode `Line 12: ` or a `path:12:` search prefix, with a carriage return shown as `\r`, and as Latin-1 for a line that is not UTF-8 | 16g `coverage-forms` (fails on `df78a237`: the forms are not matched, and the summary call that follows does not exist there) |
+| 12, 13 | the evidence checker and the PR reminder count a diff-first result only with `host: local`, so a receipt or result without a host does not count; the hook decides it inside the merged and the fallback `jq` reads alike | 16e `host-missing-hook`, `host-missing-hook-fallback`, `host-missing-evidence`; `hooks/test_hook_remaining_field_reads.py` keeps its exact `jq` counts |
+| — | a `diff_not_read` attempt's private diagnostics say how many distinct diff lines came back and name the first missing ones | 16g `coverage-diag` |
+
+Refuted or recorded:
+
+| # | Finding | Evidence |
+| --- | --- | --- |
+| 0 | a line longer than 1000 characters is compared by its first 1000; a line repeated in the diff counts once | read tools cut long lines (Claude Code and OpenCode at 2000 characters), so requiring the whole line would reject every review of such a diff through those tools; the reviewer cannot see past the cut either way. A page made only of lines that also occur elsewhere is the one gap the set leaves. Both are written in `diff-first-runner.md`. |
+| 1 | Codex may show the model less than `aggregated_output` | not reproduced: in a paired run under a private home, Codex at default settings quoted line 2000 of a 4000-line, 106,893-character `cat` correctly; with `tool_output_token_limit=400000` it answered UNKNOWN, one run each, so the setting is not adopted. Recorded as a residual in `diff-first-runner.md`. |
+| 3 | a generator swapping an untracked directory for a symlink during the git call | an attacker racing the runner on the developer's own machine is outside the plan's threat model (daily development, local tooling); the digest and the irregular-entry check cover honest changes. |
+| 4 | an ACP agent answering before its read completes | the reviewer ordering its own events to defeat the check is outside the threat model; the check targets honest cut or partial reads. |
+| 11 | `--host orca` exits 0 with `passed` | by design (validation "Design", C12): the runner reports the Orca worker's answer to the operator who chose that host, and `host: orca` keeps it out of the formal gates; plan row 5 pins the extraction lane to `--host local`. |
