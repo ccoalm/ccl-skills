@@ -1,38 +1,69 @@
 #!/usr/bin/env python3
 """Synthetic native Stop payloads; no real host state or conversations."""
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+_HOOK_NAMES = ('host-input.py', 'skill-loading.py', 'proposed-next-stop.sh')
+_HOOK_BYTES = {
+    name: (ROOT / 'hooks' / name).read_bytes()
+    for name in _HOOK_NAMES
+    if (ROOT / 'hooks' / name).exists()
+}
+_CANONICAL_CONTRACT = next(
+    p for p in (ROOT / 'skills/product-rd-workflow/SKILL.md').read_text(encoding='utf-8').split('\n\n')
+    if p.startswith('**Continuation-proposal output contract (session-wide for product delivery).**')
+)
+_DEFAULT_SKILL_BYTES = ('---\nname: product-rd-workflow\n---\n\n' + _CANONICAL_CONTRACT + '\n').encode('utf-8')
+_DEFAULT_OWNER_BYTES = (
+    '---\nname: defect-diagnosis\n---\n\n' + ''.join(f'Synthetic diagnosis rule {n}.\n' for n in range(1, 31))
+).encode('utf-8')
+_IGNORED_EVENT = {'type': 'ignored'}
+_IGNORED_LINE_BYTES = b'{"type": "ignored"}\n'
+_IGNORED_20000_BYTES = _IGNORED_LINE_BYTES * 20000
+_IGNORED_20001_BYTES = _IGNORED_LINE_BYTES * 20001
+_INPROC_HOST_INPUT = None
+
+
+def _get_inproc_host_input():
+    global _INPROC_HOST_INPUT
+    if _INPROC_HOST_INPUT is None:
+        spec = importlib.util.spec_from_file_location('ccl_inproc_host_input', ROOT / 'hooks/host-input.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _INPROC_HOST_INPUT = module
+    return _INPROC_HOST_INPUT
 
 
 class ProposedNextTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.root = Path(os.path.realpath(self.tmp.name))
         self.hooks = self.root / 'hooks'
         self.hooks.mkdir()
-        for name in ('host-input.py', 'skill-loading.py', 'proposed-next-stop.sh'):
-            source = ROOT / 'hooks' / name
-            if source.exists():
-                shutil.copyfile(source, self.hooks / name)
+        for name, content in _HOOK_BYTES.items():
+            target = self.hooks / name
+            target.write_bytes(content)
+            if name.endswith('.sh'):
+                target.chmod(0o755)
         self.skill = self.root / 'skills/product-rd-workflow/SKILL.md'
         self.skill.parent.mkdir(parents=True)
-        source = (ROOT / 'skills/product-rd-workflow/SKILL.md').read_text()
-        self.contract = next(p for p in source.split('\n\n') if p.startswith(
-            '**Continuation-proposal output contract (session-wide for product delivery).**'))
-        self.skill.write_text('---\nname: product-rd-workflow\n---\n\n' + self.contract + '\n')
+        self.contract = _CANONICAL_CONTRACT
+        self.skill.write_text('---\nname: product-rd-workflow\n---\n\n' + self.contract + '\n', encoding='utf-8')
         self.path = self.root / 'synthetic.jsonl'
-        self.path.write_text('')
+        self.path.write_text('', encoding='utf-8')
         self.payload = {'session_id': 'synthetic', 'cwd': str(self.root),
                         'transcript_path': str(self.path), 'hook_event_name': 'Stop',
                         'stop_hook_active': False, 'last_assistant_message': 'Checks passed.'}
@@ -40,22 +71,104 @@ class ProposedNextTests(unittest.TestCase):
         self.env = dict(os.environ, TMPDIR=str(self.root))
 
     def events(self, events):
-        self.path.write_text(''.join(json.dumps(e) + '\n' for e in events))
+        count = len(events)
+        if count >= 20000 and events[0] == _IGNORED_EVENT and events[19999] == _IGNORED_EVENT:
+            if count > 20000 and events[20000] == _IGNORED_EVENT and all(e == _IGNORED_EVENT for e in events[:20001]):
+                tail = ''.join(json.dumps(e) + '\n' for e in events[20001:]).encode('utf-8')
+                self.path.write_bytes(_IGNORED_20001_BYTES + tail)
+                return
+            if all(e == _IGNORED_EVENT for e in events[:20000]):
+                tail = ''.join(json.dumps(e) + '\n' for e in events[20000:]).encode('utf-8')
+                self.path.write_bytes(_IGNORED_20000_BYTES + tail)
+                return
+        self.path.write_text(''.join(json.dumps(e) + '\n' for e in events), encoding='utf-8')
 
-    def run_hook(self, payload=None, *, fresh_turn=True):
+    def _prepare_raw_payload(self, payload, fresh_turn):
         value = self.payload if payload is None else payload
         self.hook_calls += 1
         # Classifier subcases represent separate first stops. Lifecycle tests
         # supply a fixed host ID or use genuine transcript user records.
         if fresh_turn and isinstance(value, dict) and 'turn_id' not in value:
             value = dict(value, turn_id='synthetic-turn-' + str(self.hook_calls))
-        raw = value if isinstance(value, str) else json.dumps(value)
+        return value if isinstance(value, str) else json.dumps(value)
+
+    def _fixture_is_clean(self):
+        if threading.current_thread() is not threading.main_thread():
+            return False
+        try:
+            if not self.root.is_dir() or self.root.is_symlink():
+                return False
+            if not self.hooks.is_dir() or self.hooks.is_symlink():
+                return False
+            if {entry.name for entry in self.hooks.iterdir()} != set(_HOOK_BYTES):
+                return False
+            for name, expected in _HOOK_BYTES.items():
+                candidate = self.hooks / name
+                if not candidate.is_file() or candidate.is_symlink() or candidate.read_bytes() != expected:
+                    return False
+            skills_dir = self.root / 'skills'
+            expected_skills = {'product-rd-workflow': _DEFAULT_SKILL_BYTES}
+            if hasattr(self, 'owner'):
+                expected_skills['defect-diagnosis'] = _DEFAULT_OWNER_BYTES
+            if not skills_dir.is_dir() or skills_dir.is_symlink():
+                return False
+            present = {entry.name for entry in skills_dir.iterdir()}
+            if present != set(expected_skills):
+                return False
+            for slug, expected_bytes in expected_skills.items():
+                skill_dir = skills_dir / slug
+                if not skill_dir.is_dir() or skill_dir.is_symlink():
+                    return False
+                skill_md = skill_dir / 'SKILL.md'
+                if not skill_md.is_file() or skill_md.is_symlink() or skill_md.read_bytes() != expected_bytes:
+                    return False
+        except OSError:
+            return False
+        return True
+
+    def run_shell_hook(self, payload=None, *, fresh_turn=True):
+        raw = self._prepare_raw_payload(payload, fresh_turn)
         result = subprocess.run(['bash', str(self.hooks / 'proposed-next-stop.sh')],
                                 input=raw, text=True, capture_output=True, cwd=self.root,
                                 env=self.env, timeout=5)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, '')
         return json.loads(result.stdout) if result.stdout else {}
+
+    def run_hook(self, payload=None, *, fresh_turn=True):
+        if not self._fixture_is_clean():
+            return self.run_shell_hook(payload, fresh_turn=fresh_turn)
+        raw = self._prepare_raw_payload(payload, fresh_turn)
+        module = _get_inproc_host_input()
+        old_file = module.__file__
+        old_argv, old_stdin, old_stdout, old_stderr = sys.argv, sys.stdin, sys.stdout, sys.stderr
+        old_cwd = os.getcwd()
+        old_tempdir = tempfile.tempdir
+        buf_out, buf_err = io.StringIO(), io.StringIO()
+        try:
+            module.__file__ = str(self.hooks / 'host-input.py')
+            sys.argv = [str(self.hooks / 'host-input.py'), 'proposed-next']
+            sys.stdin = io.StringIO(raw)
+            sys.stdout = buf_out
+            sys.stderr = buf_err
+            os.chdir(self.root)
+            with patch.dict(os.environ, self.env, clear=True):
+                tempfile.tempdir = None
+                try:
+                    rc = module.main()
+                except SystemExit as exc:
+                    rc = 0 if exc.code in (None, 0) else 1
+                # Unexpected exceptions propagate: the shell wrapper's failure mapping is
+                # covered by run_shell_hook cases, and must not hide classifier crashes here.
+        finally:
+            tempfile.tempdir = old_tempdir
+            os.chdir(old_cwd)
+            module.__file__ = old_file
+            sys.argv, sys.stdin, sys.stdout, sys.stderr = old_argv, old_stdin, old_stdout, old_stderr
+        if rc != 0:
+            return {'systemMessage': 'Delivery handoff reminder unavailable: input normalizer failed.'}
+        out = buf_out.getvalue()
+        return json.loads(out) if out else {}
 
     def claude_load(self, name='product-rd-workflow', error=False):
         return [
@@ -892,15 +1005,15 @@ class ProposedNextTests(unittest.TestCase):
     def test_internal_errors_warn_without_leaking_inputs(self):
         self.events(self.claude_load())
         self.payload['last_assistant_message'] = 'Private synthetic payload, never echo this.'
-        first = self.run_hook()
+        first = self.run_shell_hook()
         self.payload['last_assistant_message'] = 'Another synthetic payload.'
-        self.assertEqual(self.run_hook(), first)
+        self.assertEqual(self.run_shell_hook(), first)
         self.assertNotIn('synthetic', json.dumps(first))
-        result = self.run_hook('{invalid secret fixture')
+        result = self.run_shell_hook('{invalid secret fixture')
         self.assertIn('unavailable', result.get('systemMessage', ''))
         self.assertNotIn('secret', json.dumps(result))
         (self.hooks / 'host-input.py').unlink()
-        self.assertIn('unavailable', self.run_hook().get('systemMessage', ''))
+        self.assertIn('unavailable', self.run_shell_hook().get('systemMessage', ''))
 
     def usage_event(self, context, cache_read=None, model='claude-opus-5-5'):
         read = context - 2000 if cache_read is None else cache_read
@@ -982,14 +1095,14 @@ class ProposedNextTests(unittest.TestCase):
 
     def test_oversized_or_malformed_input_fails_soft_without_transcript_echo(self):
         self.path.write_text(json.dumps({'type': 'ignored', 'text': 'x' * (1024 * 1024)}) + '\n')
-        self.assertIn('unverified', self.run_hook().get('systemMessage', '').lower())
+        self.assertIn('unverified', self.run_shell_hook().get('systemMessage', '').lower())
         oversized = dict(self.payload, last_assistant_message='x' * (2 * 1024 * 1024))
-        self.assertIn('unavailable', self.run_hook(oversized).get('systemMessage', ''))
+        self.assertIn('unavailable', self.run_shell_hook(oversized).get('systemMessage', ''))
         malformed = self.claude_load()
         malformed[0]['message']['content'][0]['id'] = ['synthetic-private']
         malformed[1]['message']['content'][0]['tool_use_id'] = ['synthetic-private']
         self.events(malformed)
-        result = self.run_hook()
+        result = self.run_shell_hook()
         self.assertIn('unavailable', result.get('systemMessage', ''))
         self.assertNotIn('synthetic-private', json.dumps(result))
 
@@ -1091,7 +1204,7 @@ class ProposedNextTests(unittest.TestCase):
                  'Status:\n' + '\n'.join('wrapped line %d of a long paragraph' % i for i in range(40000)))
         for text in texts:
             with self.subTest(size=len(text)):
-                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+                self.assertEqual(self.run_shell_hook(dict(self.payload, last_assistant_message=text)), {})
 
     def test_hand_back_requests_without_any_work_stay_quiet(self):
         self.events([])
@@ -1152,16 +1265,21 @@ class CodexCodeModeTests(unittest.TestCase):
     recorded as `event_msg` `item_completed` records (synthetic shapes)."""
 
     events = ProposedNextTests.events
+    _prepare_raw_payload = ProposedNextTests._prepare_raw_payload
+    _fixture_is_clean = ProposedNextTests._fixture_is_clean
+    run_shell_hook = ProposedNextTests.run_shell_hook
     run_hook = ProposedNextTests.run_hook
     assert_block = ProposedNextTests.assert_block
+    _OWNER_BODY = '---\nname: defect-diagnosis\n---\n\n' + ''.join(
+        f'Synthetic diagnosis rule {n}.\n' for n in range(1, 31)
+    )
 
     def setUp(self):
         ProposedNextTests.setUp(self)
         self.owner = self.root / 'skills/defect-diagnosis/SKILL.md'
         self.owner.parent.mkdir(parents=True)
         self.ids = 0
-        self.owner.write_text('---\nname: defect-diagnosis\n---\n\n' + ''.join(
-            f'Synthetic diagnosis rule {n}.\n' for n in range(1, 31)))
+        self.owner.write_text(self._OWNER_BODY, encoding='utf-8')
 
     @staticmethod
     def exec_call(script, call_id='c1'):
@@ -1201,6 +1319,14 @@ class CodexCodeModeTests(unittest.TestCase):
                 self.file_change(target, status=status)]
 
     def summary(self):
+        if self._fixture_is_clean() and self.path.is_file():
+            module = _get_inproc_host_input()
+            old_file = module.__file__
+            try:
+                module.__file__ = str(self.hooks / 'host-input.py')
+                return module.transcript(str(self.path), str(self.root))
+            finally:
+                module.__file__ = old_file
         result = subprocess.run(['python3', str(self.hooks / 'host-input.py'), 'transcript',
                                  str(self.path), str(self.root)], capture_output=True, text=True, check=True)
         return json.loads(result.stdout)
@@ -1312,6 +1438,77 @@ class CodexCodeModeTests(unittest.TestCase):
         self.assertTrue(summary['unverifiable_reads'])
         self.assertEqual(summary['completed_skills'], ['ccl-skills:defect-diagnosis'])
         self.assert_block(self.stop('Fixed; tests pass.'))
+
+
+class FixtureReuseAndParityTests(unittest.TestCase):
+    def test_symlinked_tmpdir_canonicalizes_root_for_codex_code_mode(self):
+        with tempfile.TemporaryDirectory() as outer:
+            real_base = Path(os.path.realpath(outer)) / 'real-tmp'
+            real_base.mkdir()
+            alias_base = Path(outer) / 'alias-tmp'
+            alias_base.symlink_to(real_base)
+            old_tempdir = tempfile.tempdir
+            try:
+                with patch.dict(os.environ, {'TMPDIR': str(alias_base)}):
+                    tempfile.tempdir = None
+                    case = CodexCodeModeTests('test_structured_events_supply_edits_and_a_proven_chunked_owner_read')
+                    result = unittest.TestResult()
+                    case.run(result)
+                    self.assertEqual(result.failures, [], result.failures)
+                    self.assertEqual(result.errors, [], result.errors)
+                    self.assertTrue(str(case.root).startswith(str(real_base) + os.sep), case.root)
+            finally:
+                tempfile.tempdir = old_tempdir
+
+    def test_clean_classifier_batch_runs_in_process_with_shell_parity_and_dirty_fallback(self):
+        probe = ProposedNextTests('test_plain_answers_and_unrelated_owner_do_not_trigger')
+        probe.setUp()
+        self.addCleanup(probe.doCleanups)
+        self.assertTrue(hasattr(probe, 'run_shell_hook'), 'ProposedNextTests must expose run_shell_hook for shell parity')
+        probe.events(probe.claude_load())
+        spawn_calls = []
+        real_run = subprocess.run
+
+        def counting_run(*args, **kwargs):
+            spawn_calls.append(args[0])
+            return real_run(*args, **kwargs)
+
+        samples = [
+            dict(probe.payload, turn_id='p-block', last_assistant_message='Checks passed.'),
+            dict(probe.payload, turn_id='p-allow', last_assistant_message='proposed-next: none — status only'),
+            dict(probe.payload, turn_id='p-action', last_assistant_message='proposed-next: run local suite'),
+            '{malformed-json',
+        ]
+        with patch('subprocess.run', side_effect=counting_run):
+            inproc_outputs = [probe.run_hook(item) for item in samples]
+        self.assertEqual(spawn_calls, [], f'clean classifier calls should run in-process, spawned: {spawn_calls}')
+
+        for idx, item in enumerate(samples):
+            shell_item = dict(item, turn_id=item['turn_id'] + '-sh') if isinstance(item, dict) else item
+            self.assertEqual(inproc_outputs[idx], probe.run_shell_hook(shell_item))
+
+        # A skill directory swapped for a symlink to byte-identical content is not a clean fixture.
+        real_skill = probe.root / 'skills' / 'product-rd-workflow'
+        moved = probe.root / 'moved-product-rd-workflow'
+        real_skill.rename(moved)
+        real_skill.symlink_to(moved, target_is_directory=True)
+        self.assertFalse(probe._fixture_is_clean())
+        real_skill.unlink()
+        moved.rename(real_skill)
+        self.assertTrue(probe._fixture_is_clean())
+
+        # An unexpected classifier crash propagates instead of becoming a reminder result.
+        module = _get_inproc_host_input()
+        with patch.object(module, 'main', side_effect=RuntimeError('classifier crash')):
+            with self.assertRaises(RuntimeError):
+                probe.run_hook(samples[0])
+
+        # Mutating hooks/proposed-next-stop.sh must automatically fall back to the shell script.
+        (probe.hooks / 'proposed-next-stop.sh').write_text(
+            '#!/usr/bin/env bash\nprintf \'{"systemMessage":"custom-shell-override"}\\n\'\n',
+            encoding='utf-8',
+        )
+        self.assertEqual(probe.run_hook(), {'systemMessage': 'custom-shell-override'})
 
 
 if __name__ == '__main__':

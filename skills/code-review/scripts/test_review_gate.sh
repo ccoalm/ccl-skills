@@ -58,12 +58,18 @@ cleanup_escaped_descendant() {
 # Zombies are excluded: an unreaped corpse still appears in ps, and whether its parent
 # has gotten around to reaping it is the OS's business, not this suite's.
 prune_dead_pgid_records() {
-  local pgid
-  for pgid in $(review_owned_pgids); do
-    # Here-string, not a pipe: under pipefail `grep -q` exits on its match while `tr`
-    # still writes the process table, `tr` takes SIGPIPE, and a live group's record
-    # would be dropped as dead.
-    grep -qx "$pgid" <<<"$(ps -eo pgid= 2>/dev/null | tr -d ' ')" && continue
+  local pgids live_pgids pgid
+  pgids="$(review_owned_pgids)"
+  [ -n "$pgids" ] || return 0
+  # Here-string, not a pipe: under pipefail `grep -q` exits on its match while `tr`
+  # still writes the process table, `tr` takes SIGPIPE, and a live group's record
+  # would be dropped as dead. Snapshot once per prune instead of once per PGID.
+  # A failed or empty snapshot proves nothing dead (ps always lists this shell's own
+  # group), so keep every record rather than dropping live groups before abort cleanup.
+  live_pgids="$(ps -eo pgid= 2>/dev/null | tr -d ' ')" || return 0
+  [ -n "$live_pgids" ] || return 0
+  for pgid in $pgids; do
+    grep -qx "$pgid" <<<"$live_pgids" && continue
     rm -f "$WORK/state/pgids/$pgid" 2>/dev/null || true
   done
 }
@@ -191,7 +197,20 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 fails=0
 
-mkdir -p "$WORK/harness/scripts" "$WORK/state" "$WORK/repo" "$WORK/empty-registry"
+mkdir -p "$WORK/harness/scripts" "$WORK/state" "$WORK/repo" "$WORK/empty-registry" "$WORK/git-template-repo"
+env -u GIT_DIR -u GIT_WORK_TREE -u GIT_IMPLICIT_WORK_TREE -u GIT_INDEX_FILE \
+  -u GIT_COMMON_DIR -u GIT_NAMESPACE -u GIT_OBJECT_DIRECTORY \
+  -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_TEMPLATE_DIR \
+  git -C "$WORK/git-template-repo" init -q
+env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
+  git -C "$WORK/git-template-repo" config user.name 'Review Gate Test'
+env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
+  git -C "$WORK/git-template-repo" config user.email 'review-gate@example.invalid'
+init_git_from_template() {
+  mkdir -p "$1"
+  rm -rf "$1/.git"
+  cp -R "$WORK/git-template-repo/.git" "$1/.git"
+}
 cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$WORK/harness/scripts/"
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 mkdir -p "$WORK/testing-strategy/references" "$WORK/python-service-dev" "$WORK/terminal-cli-dev" \
@@ -692,33 +711,19 @@ printf '%s\n' "$skill_registry_root" >"$state/claude_skill_registry_root"
 printf '%s\n' "$review_skills" >"$state/claude_review_skills"
 printf '%s\n' claude >>"$state/client_sequence"
 printf '%s\n' "$mode" >"$state/claude_mode"
-shasum -a 256 "$diff_file" | awk '{print $1}' >"$state/claude_hash"
+hash_out="$(shasum -a 256 "$diff_file")"
+printf '%s\n' "${hash_out%% *}" >"$state/claude_hash"
 cp "$diff_file" "$state/claude_packet"
-shasum -a 256 "$profile_file" | awk '{print $1}' >"$state/claude_profile_hash"
+hash_out="$(shasum -a 256 "$profile_file")"
+printf '%s\n' "${hash_out%% *}" >"$state/claude_profile_hash"
 cp "$profile_file" "$state/claude_profile"
 behavior="$(cat "$state/claude_behavior")"
-concern_results="$(python3 - "$profile_file" "$behavior" <<'PY'
-import json
-import sys
-
-profile = json.load(open(sys.argv[1], encoding="utf-8"))
-print(json.dumps([
-    {
-        "concern": item["id"],
-        "conclusion": (
-            "no issues were found here"
-            if sys.argv[2] == "placeholder_coverage"
-            else f"Checked {item['id']} against the frozen candidate."
-        ),
-    }
-    for item in profile["required_concerns"]
-    if not (
-        sys.argv[2] == "missing_wording_boundary"
-        and item["id"] == "wording_only_boundary"
-    )
-], separators=(",", ":")))
-PY
-)"
+concern_results='[]'
+case "$behavior" in
+  passed|missing_wording_boundary|missing_binding|passed_slow|placeholder_coverage|extra_coverage|findings)
+    concern_results="$(jq -cr --arg b "$behavior" '[.required_concerns[] | select(($b == "missing_wording_boundary" and .id == "wording_only_boundary") | not) | {concern: .id, conclusion: (if $b == "placeholder_coverage" then "no issues were found here" else ("Checked " + .id + " against the frozen candidate.") end)}]' "$profile_file")"
+    ;;
+esac
 native_skill_binding="not_requested"
 [ -z "$review_skills" ] || native_skill_binding="established"
 case "$behavior" in
@@ -735,7 +740,8 @@ case "$behavior" in
   partial_coverage) printf '{"mode":"%s","concern_results":[{"concern":"correctness","conclusion":"Only one concern was checked."}],"findings":[]}\n' "$mode"; exit 0 ;;
   renamed_concern) printf '{"mode":"%s","native_skill_binding":"%s","concern_results":[{"concern":"a_focus_shaped_slug","conclusion":"The release path drops an outcome when the caller is cancelled."}],"findings":[]}\n' "$mode" "$native_skill_binding"; exit 0 ;;
   oversized_concern_id)
-    long_id="$(python3 -c 'print("x" * 600)')"
+    printf -v long_id '%600s' ''
+    long_id="${long_id// /x}"
     printf '{"mode":"%s","native_skill_binding":"%s","concern_results":[{"concern":"%s","conclusion":"The release path drops an outcome when the caller is cancelled."}],"findings":[]}\n' "$mode" "$native_skill_binding" "$long_id"
     exit 0 ;;
   extra_coverage)
@@ -891,20 +897,17 @@ printf '%s\n' "$skill_registry_root" >"$state/${client}_skill_registry_root"
 printf '%s\n' "$review_skills" >"$state/${client}_review_skills"
 printf '%s\n' "$client" >>"$state/client_sequence"
 printf '%s\n' "$mode" >"$state/${client}_mode"
-shasum -a 256 "$diff_file" | awk '{print $1}' >"$state/${client}_hash"
-shasum -a 256 "$profile_file" | awk '{print $1}' >"$state/${client}_profile_hash"
-concern_results="$(python3 - "$profile_file" <<'PY'
-import json
-import sys
-
-profile = json.load(open(sys.argv[1], encoding="utf-8"))
-print(json.dumps([
-    {"concern": item["id"], "conclusion": f"Checked {item['id']} against the frozen candidate."}
-    for item in profile["required_concerns"]
-], separators=(",", ":")))
-PY
-)"
+hash_out="$(shasum -a 256 "$diff_file")"
+printf '%s\n' "${hash_out%% *}" >"$state/${client}_hash"
+hash_out="$(shasum -a 256 "$profile_file")"
+printf '%s\n' "${hash_out%% *}" >"$state/${client}_profile_hash"
 behavior="$(cat "$state/${client}_behavior")"
+concern_results='[]'
+case "$behavior" in
+  passed|findings|spoof_controller)
+    concern_results="$(jq -cr '[.required_concerns[] | {concern: .id, conclusion: ("Checked " + .id + " against the frozen candidate.")}]' "$profile_file")"
+    ;;
+esac
 native_skill_binding="not_requested"
 [ -z "$review_skills" ] || native_skill_binding="established"
 case "$client" in
@@ -1123,7 +1126,12 @@ reset_case() {
   # Files only: the process-group record is a directory and must survive case resets —
   # a wrapper still running from the previous case would otherwise lose the only handle
   # the suite has on its group.
-  find "$WORK/state" -maxdepth 1 -type f -exec rm -f {} +
+  local state_entry
+  for state_entry in "$WORK/state"/*; do
+    if [ -f "$state_entry" ] || [ -L "$state_entry" ]; then
+      rm -f "$state_entry"
+    fi
+  done
   # Drop records whose group has no live member. A group id is a recycled number, so a
   # record kept past its group's life can eventually name a stranger's group — and this
   # suite signals groups. Pruning between cases bounds that staleness to a single case,
@@ -1174,25 +1182,41 @@ check() {
 json_fields() {
   local payload="$1"
   shift
-  JSON_PAYLOAD="$payload" python3 - "$@" <<'PY' 2>/dev/null
-import json, os, sys
-payload = json.loads(os.environ["JSON_PAYLOAD"])
-for expected in sys.argv[1:]:
-    path, wanted = expected.split("=", 1)
-    value = payload
-    for part in path.split("."):
-        value = value[int(part)] if isinstance(value, list) else value[part]
-    assert str(value).lower() == wanted.lower(), (path, value, wanted)
-PY
+  # -s plus the length check keeps json.loads parity: stdout must hold exactly
+  # one JSON document, so a trailing second verdict cannot satisfy the check.
+  jq -s -e '
+    if length != 1 then false else
+    .[0] as $root |
+    reduce $ARGS.positional[] as $spec (true;
+      . and (
+        ($spec | index("=")) as $eq |
+        if $eq == null then false else
+        ($spec[0:$eq]) as $path |
+        ($spec[($eq + 1):] | ascii_downcase) as $want |
+        (reduce ($path | split("."))[] as $seg (
+          {ok: true, val: $root};
+          if (.ok | not) then .
+          elif (.val | type) == "array" then
+            if ($seg | test("^[0-9]+$")) and (($seg | tonumber) < (.val | length)) then
+              {ok: true, val: .val[($seg | tonumber)]}
+            else {ok: false, val: null} end
+          elif (.val | type) == "object" and (.val | has($seg)) then
+            {ok: true, val: .val[$seg]}
+          else {ok: false, val: null} end
+        )) as $res |
+        $res.ok and (
+          (if $res.val == null then "none" else ($res.val | tostring | ascii_downcase) end) == $want
+        )
+        end
+      )
+    )
+    end
+  ' --args "$@" <<<"$payload" >/dev/null 2>&1
 }
 
 json_lacks() {
   local payload="$1" field="$2"
-  JSON_PAYLOAD="$payload" python3 - "$field" <<'PY' 2>/dev/null
-import json, os, sys
-payload = json.loads(os.environ["JSON_PAYLOAD"])
-assert sys.argv[1] not in payload, (sys.argv[1], payload.get(sys.argv[1]))
-PY
+  jq -s -e --arg f "$field" 'length == 1 and (.[0] | (type == "object") and (has($f) | not))' <<<"$payload" >/dev/null 2>&1
 }
 
 # Direct unit coverage for the egress secret-scan tripwire: precision (no false
@@ -2007,6 +2031,7 @@ check "diff, prior, and completion inputs are read once from a bounded opened de
 subject_packet_probe="$(
 PYTHONPATH="$WORK/harness/scripts" python3 - "$WORK" <<'PY'
 import hashlib
+import shutil
 import subprocess
 import sys
 import time
@@ -2033,9 +2058,7 @@ def git(*args):
     )
 
 
-git("init", "-q")
-git("config", "user.email", "fixture@example.invalid")
-git("config", "user.name", "fixture")
+shutil.copytree(Path(sys.argv[1]) / "git-template-repo" / ".git", root / ".git")
 (root / "landing.txt").write_text("old\n", encoding="utf-8")
 (root / "context.txt").write_text("context-base\n", encoding="utf-8")
 git("add", "landing.txt", "context.txt")
@@ -2184,14 +2207,7 @@ result[0].unlink()
 # satisfying the prefix check, which every packet does for empty bytes.
 empty_repo = Path(sys.argv[1]) / "empty-candidate"
 empty_repo.mkdir()
-subprocess.run(["git", "-C", str(empty_repo), "init", "-q"], check=True)
-subprocess.run(
-    ["git", "-C", str(empty_repo), "config", "user.email", "fixture@example.invalid"],
-    check=True,
-)
-subprocess.run(
-    ["git", "-C", str(empty_repo), "config", "user.name", "fixture"], check=True
-)
+shutil.copytree(Path(sys.argv[1]) / "git-template-repo" / ".git", empty_repo / ".git")
 (empty_repo / "kept.txt").write_text("unchanged\n", encoding="utf-8")
 subprocess.run(
     ["git", "-C", str(empty_repo), "add", "kept.txt"],
@@ -3141,116 +3157,8 @@ for slug, old_line, new_line in (
     )
 PY
 
-write_wording_proof() { # <packet> <proof> <kind> [old new count]
-  python3 - "$@" <<'PY'
-import hashlib
-import json
-from pathlib import Path
-import sys
-
-packet_path, proof_path, kind, *replacement = sys.argv[1:]
-packet = Path(packet_path).read_bytes()
-candidate_sha = hashlib.sha256(packet).hexdigest()
-if kind == "markdown-punctuation-only":
-    check = {"kind": kind}
-elif kind == "markdown-token-replacement":
-    old, new, count_text = replacement
-    check = {
-        "kind": kind,
-        "old_token": old,
-        "new_token": new,
-        "expected_count": int(count_text),
-    }
-else:
-    raise AssertionError(kind)
-proof = {
-    "schema_version": 1,
-    "candidate_sha256": candidate_sha,
-    "check": check,
-}
-Path(proof_path).write_text(
-    json.dumps(proof, sort_keys=True, separators=(",", ":")), encoding="utf-8"
-)
-PY
-}
-
-write_wording_proof "$WORK/wording-punctuation.patch" \
-  "$WORK/wording-punctuation-proof.json" markdown-punctuation-only
-write_wording_proof "$WORK/repo-only-wording.patch" \
-  "$WORK/repo-only-wording-proof.json" markdown-punctuation-only
-for fenced_scope in \
-  fenced-backtick \
-  fenced-tilde \
-  fenced-unclosed \
-  fenced-list-bullet \
-  fenced-list-ordered \
-  fenced-list-indented; do
-  write_wording_proof "$WORK/$fenced_scope-wording.patch" \
-    "$WORK/$fenced_scope-wording-proof.json" markdown-punctuation-only
-done
-for rejected_punctuation_scope in \
-  indented-space \
-  indented-tab \
-  indented-list \
-  html-pre \
-  html-code \
-  inline-code \
-  link-destination \
-  heading-structure \
-  list-structure \
-  table-structure \
-  ordinary-list-punctuation \
-  numeric-merge \
-  question-mark; do
-  write_wording_proof "$WORK/$rejected_punctuation_scope-wording.patch" \
-    "$WORK/$rejected_punctuation_scope-wording-proof.json" \
-    markdown-punctuation-only
-done
-write_wording_proof "$WORK/fenced-token-wording.patch" \
-  "$WORK/fenced-token-wording-proof.json" markdown-token-replacement teh the 1
-for eligible_scope in \
-  after-closed-fence \
-  after-closed-list-fence; do
-  write_wording_proof "$WORK/$eligible_scope-wording.patch" \
-    "$WORK/$eligible_scope-wording-proof.json" markdown-punctuation-only
-done
-write_wording_proof "$WORK/wording-token.patch" \
-  "$WORK/wording-token-proof.json" markdown-token-replacement teh the 1
-write_wording_proof "$WORK/wording-normative-token.patch" \
-  "$WORK/wording-normative-token-proof.json" markdown-token-replacement must may 1
-write_wording_proof "$WORK/quoted-unicode-wording.patch" \
-  "$WORK/quoted-unicode-wording-proof.json" markdown-punctuation-only
-write_wording_proof "$WORK/non-wording-punctuation.patch" \
-  "$WORK/non-wording-proof.json" markdown-punctuation-only
-write_wording_proof "$WORK/multi-skill-wording.patch" \
-  "$WORK/multi-skill-wording-proof.json" markdown-punctuation-only
-write_wording_proof "$WORK/truncated-context-wording.patch" \
-  "$WORK/truncated-context-wording-proof.json" markdown-token-replacement teh the 1
-write_wording_proof "$WORK/symlink-mode-wording.patch" \
-  "$WORK/symlink-mode-wording-proof.json" markdown-token-replacement teh the 1
-write_wording_proof "$WORK/frontmatter-shift-insert-wording.patch" \
-  "$WORK/frontmatter-shift-insert-wording-proof.json" markdown-punctuation-only
-write_wording_proof "$WORK/frontmatter-shift-delete-wording.patch" \
-  "$WORK/frontmatter-shift-delete-wording-proof.json" markdown-punctuation-only
-write_wording_proof "$WORK/no-final-newline-wording.patch" \
-  "$WORK/no-final-newline-wording-proof.json" markdown-token-replacement teh the 1
-write_wording_proof "$WORK/invalid-octal-wording.patch" \
-  "$WORK/invalid-octal-wording-proof.json" markdown-punctuation-only
-write_wording_proof "$WORK/huge-hunk-number-wording.patch" \
-  "$WORK/huge-hunk-number-wording-proof.json" markdown-punctuation-only
-for rejected_character in zero-width bidi-control emoji-symbol currency-symbol; do
-  write_wording_proof "$WORK/$rejected_character-wording.patch" \
-    "$WORK/$rejected_character-wording-proof.json" markdown-punctuation-only
-done
-write_wording_proof "$WORK/decomposed-boundary-wording.patch" \
-  "$WORK/decomposed-boundary-wording-proof.json" markdown-token-replacement cafe coffee 1
-write_wording_proof "$WORK/zwj-boundary-wording.patch" \
-  "$WORK/zwj-boundary-wording-proof.json" markdown-token-replacement admin root 1
-
+init_git_from_template "$WORK/wording-base-repo"
 mkdir -p "$WORK/wording-base-repo/skills/code-review/references"
-git -C "$WORK/wording-base-repo" init -q
-git -C "$WORK/wording-base-repo" config user.name 'Review Gate Test'
-git -C "$WORK/wording-base-repo" config user.email 'review-gate@example.invalid'
 printf '%s\n' '# Code Review' \
   >"$WORK/wording-base-repo/skills/code-review/SKILL.md"
 cat >"$WORK/wording-base-repo/skills/code-review/references/long.md" <<'MARKDOWN'
@@ -3267,17 +3175,108 @@ Context line four.
 MARKDOWN
 git -C "$WORK/wording-base-repo" add skills/code-review
 git -C "$WORK/wording-base-repo" commit -q -m base
-python3 - "$WORK/wording-base-repo/skills/code-review/references/long.md" <<'PY'
+cat >"$WORK/wording-base-repo/skills/code-review/references/long.md" <<'MARKDOWN'
+---
+title: Bounded example
+---
+# Review contract
+
+Context line one.
+Context line two.
+Context line three.
+This the token is below frontmatter and ordinary context.
+Context line four.
+MARKDOWN
+git -C "$WORK/wording-base-repo" diff --no-color --no-ext-diff --no-textconv \
+  --unified=1000000 HEAD >"$WORK/wording-base.patch"
+
+write_wording_proof_batch() { # stdin lines: <packet>|<proof>|<kind>[|<old>|<new>|<count>]
+  python3 -c '
+import hashlib
+import json
 from pathlib import Path
 import sys
 
-path = Path(sys.argv[1])
-path.write_text(path.read_text().replace("This teh token", "This the token"))
-PY
-git -C "$WORK/wording-base-repo" diff --no-color --no-ext-diff --no-textconv \
-  --unified=1000000 HEAD >"$WORK/wording-base.patch"
-write_wording_proof "$WORK/wording-base.patch" \
-  "$WORK/wording-base-proof.json" markdown-token-replacement teh the 1
+work = Path(sys.argv[1])
+written = 0
+for raw in sys.stdin:
+    line = raw.strip()
+    if not line:
+        continue
+    parts = line.split("|")
+    packet_name, proof_name, kind = parts[0], parts[1], parts[2]
+    packet = (work / packet_name).read_bytes()
+    candidate_sha = hashlib.sha256(packet).hexdigest()
+    if kind == "markdown-punctuation-only":
+        check = {"kind": kind}
+    elif kind == "markdown-token-replacement":
+        old, new, count_text = parts[3], parts[4], parts[5]
+        check = {
+            "kind": kind,
+            "old_token": old,
+            "new_token": new,
+            "expected_count": int(count_text),
+        }
+    else:
+        raise AssertionError(kind)
+    proof = {
+        "schema_version": 1,
+        "candidate_sha256": candidate_sha,
+        "check": check,
+    }
+    (work / proof_name).write_text(
+        json.dumps(proof, sort_keys=True, separators=(",", ":")), encoding="utf-8"
+    )
+    written += 1
+assert written > 0, "write_wording_proof_batch received no proof specs"
+' "$WORK"
+}
+
+write_wording_proof_batch <<'PROOF_SPECS'
+wording-punctuation.patch|wording-punctuation-proof.json|markdown-punctuation-only
+repo-only-wording.patch|repo-only-wording-proof.json|markdown-punctuation-only
+fenced-backtick-wording.patch|fenced-backtick-wording-proof.json|markdown-punctuation-only
+fenced-tilde-wording.patch|fenced-tilde-wording-proof.json|markdown-punctuation-only
+fenced-unclosed-wording.patch|fenced-unclosed-wording-proof.json|markdown-punctuation-only
+fenced-list-bullet-wording.patch|fenced-list-bullet-wording-proof.json|markdown-punctuation-only
+fenced-list-ordered-wording.patch|fenced-list-ordered-wording-proof.json|markdown-punctuation-only
+fenced-list-indented-wording.patch|fenced-list-indented-wording-proof.json|markdown-punctuation-only
+indented-space-wording.patch|indented-space-wording-proof.json|markdown-punctuation-only
+indented-tab-wording.patch|indented-tab-wording-proof.json|markdown-punctuation-only
+indented-list-wording.patch|indented-list-wording-proof.json|markdown-punctuation-only
+html-pre-wording.patch|html-pre-wording-proof.json|markdown-punctuation-only
+html-code-wording.patch|html-code-wording-proof.json|markdown-punctuation-only
+inline-code-wording.patch|inline-code-wording-proof.json|markdown-punctuation-only
+link-destination-wording.patch|link-destination-wording-proof.json|markdown-punctuation-only
+heading-structure-wording.patch|heading-structure-wording-proof.json|markdown-punctuation-only
+list-structure-wording.patch|list-structure-wording-proof.json|markdown-punctuation-only
+table-structure-wording.patch|table-structure-wording-proof.json|markdown-punctuation-only
+ordinary-list-punctuation-wording.patch|ordinary-list-punctuation-wording-proof.json|markdown-punctuation-only
+numeric-merge-wording.patch|numeric-merge-wording-proof.json|markdown-punctuation-only
+question-mark-wording.patch|question-mark-wording-proof.json|markdown-punctuation-only
+fenced-token-wording.patch|fenced-token-wording-proof.json|markdown-token-replacement|teh|the|1
+after-closed-fence-wording.patch|after-closed-fence-wording-proof.json|markdown-punctuation-only
+after-closed-list-fence-wording.patch|after-closed-list-fence-wording-proof.json|markdown-punctuation-only
+wording-token.patch|wording-token-proof.json|markdown-token-replacement|teh|the|1
+wording-normative-token.patch|wording-normative-token-proof.json|markdown-token-replacement|must|may|1
+quoted-unicode-wording.patch|quoted-unicode-wording-proof.json|markdown-punctuation-only
+non-wording-punctuation.patch|non-wording-proof.json|markdown-punctuation-only
+multi-skill-wording.patch|multi-skill-wording-proof.json|markdown-punctuation-only
+truncated-context-wording.patch|truncated-context-wording-proof.json|markdown-token-replacement|teh|the|1
+symlink-mode-wording.patch|symlink-mode-wording-proof.json|markdown-token-replacement|teh|the|1
+frontmatter-shift-insert-wording.patch|frontmatter-shift-insert-wording-proof.json|markdown-punctuation-only
+frontmatter-shift-delete-wording.patch|frontmatter-shift-delete-wording-proof.json|markdown-punctuation-only
+no-final-newline-wording.patch|no-final-newline-wording-proof.json|markdown-token-replacement|teh|the|1
+invalid-octal-wording.patch|invalid-octal-wording-proof.json|markdown-punctuation-only
+huge-hunk-number-wording.patch|huge-hunk-number-wording-proof.json|markdown-punctuation-only
+zero-width-wording.patch|zero-width-wording-proof.json|markdown-punctuation-only
+bidi-control-wording.patch|bidi-control-wording-proof.json|markdown-punctuation-only
+emoji-symbol-wording.patch|emoji-symbol-wording-proof.json|markdown-punctuation-only
+currency-symbol-wording.patch|currency-symbol-wording-proof.json|markdown-punctuation-only
+decomposed-boundary-wording.patch|decomposed-boundary-wording-proof.json|markdown-token-replacement|cafe|coffee|1
+zwj-boundary-wording.patch|zwj-boundary-wording-proof.json|markdown-token-replacement|admin|root|1
+wording-base.patch|wording-base-proof.json|markdown-token-replacement|teh|the|1
+PROOF_SPECS
 
 reset_case passed unavailable unavailable
 out="$(REVIEW_GATE_TEST_STATE="$WORK/state" "$WORK/harness/scripts/review_gate.sh" \
@@ -3378,10 +3377,7 @@ check "token replacement inside a code container cannot use the wording-only sco
 
 # An in-tree .gitattributes `-diff` entry must not collapse a changed file to a
 # binary marker: the frozen packet has to carry the exact changed lines.
-mkdir -p "$WORK/attr-diff-repo"
-git -C "$WORK/attr-diff-repo" init -q
-git -C "$WORK/attr-diff-repo" config user.name 'Review Gate Test'
-git -C "$WORK/attr-diff-repo" config user.email 'review-gate@example.invalid'
+init_git_from_template "$WORK/attr-diff-repo"
 printf 'notes.md -diff\n' >"$WORK/attr-diff-repo/.gitattributes"
 printf 'stable baseline line\n' >"$WORK/attr-diff-repo/notes.md"
 git -C "$WORK/attr-diff-repo" add .gitattributes notes.md
@@ -4870,11 +4866,9 @@ check "reviewer cannot self-report controller-owned stage or coverage fields" \
   '[ "$rc" = 0 ] && json_fields "$out" stage=build review_depth=build owner_selection_source=implementer-declared selected_skills.0=code-review self_review_gate.required=true self_review_gate.required_triggers.0=before_completion_claim && [ "$(printf "%s" "$out" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get(\"reviewed_skills\", [])))")" = 0 ] && ! grep -q spoofed <<<"$out"'
 
 rm -rf "$WORK/repo/skills"
+init_git_from_template "$WORK/repo"
 (
   cd "$WORK/repo"
-  git init -q
-  git config user.email test@example.invalid
-  git config user.name 'Test User'
   printf 'before\n' >tracked.txt
   git add tracked.txt
   git commit -q -m initial
@@ -4893,13 +4887,11 @@ check "base packet freezes tracked and untracked changes once" \
 # changed path is not quoted; a linked file is omitted, not followed.
 contract_repo="$WORK/contract-repo"
 rm -rf "$contract_repo"
+init_git_from_template "$contract_repo"
 mkdir -p "$contract_repo/sub/deep" "$contract_repo/other" "$contract_repo/.claude" \
   "$contract_repo/linked" "$contract_repo/big"
 (
   cd "$contract_repo"
-  git init -q
-  git config user.email test@example.invalid
-  git config user.name 'Test User'
   printf 'root agents rule\n' >AGENTS.md
   printf 'root claude rule\n' >.claude/CLAUDE.md
   printf 'personal note must not egress\n' >CLAUDE.local.md

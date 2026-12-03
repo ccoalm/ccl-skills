@@ -4,6 +4,7 @@
 Every case runs against synthetic repositories in a private TMPDIR; nothing
 touches a real Antigravity installation.
 """
+import atexit
 import importlib.util
 import json
 import os
@@ -19,6 +20,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BRIDGE = ROOT / 'hooks/agy-bridge.py'
+_PROTECTED_REPO_TEMPLATE = None
+_RUNTIME_HOOKS_TEMPLATE = None
+_CACHED_BRIDGE_MODULE = None
 
 
 def load_bridge():
@@ -28,15 +32,89 @@ def load_bridge():
     return module
 
 
+_GIT_SCRUB_KEYS = frozenset({
+    'GIT_DIR', 'GIT_WORK_TREE', 'GIT_IMPLICIT_WORK_TREE', 'GIT_INDEX_FILE',
+    'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_OBJECT_DIRECTORY',
+    'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CEILING_DIRECTORIES',
+    'GIT_DISCOVERY_ACROSS_FILESYSTEM', 'GIT_GRAFT_FILE', 'GIT_SHALLOW_FILE',
+    'GIT_NO_REPLACE_OBJECTS', 'GIT_REPLACE_REF_BASE', 'GIT_PREFIX',
+    'GIT_INTERNAL_SUPER_PREFIX', 'GIT_QUARANTINE_PATH', 'GIT_GLOB_PATHSPECS',
+    'GIT_NOGLOB_PATHSPECS', 'GIT_LITERAL_PATHSPECS', 'GIT_ICASE_PATHSPECS',
+    'GIT_EXTERNAL_DIFF', 'GIT_DIFF_OPTS', 'GIT_TEMPLATE_DIR', 'GIT_CONFIG',
+    'GIT_CONFIG_COUNT', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM',
+    'GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_PARAMETERS',
+})
+
+
+def _scrubbed_git_env(**extra):
+    env = {
+        k: v for k, v in os.environ.items()
+        if k not in _GIT_SCRUB_KEYS
+        and not k.startswith(('GIT_CONFIG_KEY_', 'GIT_CONFIG_VALUE_'))
+    }
+    env.update(extra)
+    return env
+
+
 def git(*args, cwd):
-    subprocess.run(['git', *args], cwd=cwd, check=True, capture_output=True,
-                   env={**os.environ, 'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@example.invalid',
-                        'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@example.invalid'})
+    # Fixture Git never reads host or system config (signing, hooks, templates), whatever
+    # isolation the caller already set: the scrub below would otherwise re-enable it.
+    subprocess.run(
+        ['git', '-c', 'core.hooksPath=' + os.devnull, *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        env=_scrubbed_git_env(
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_CONFIG_NOSYSTEM='1',
+            GIT_AUTHOR_NAME='t',
+            GIT_AUTHOR_EMAIL='t@example.invalid',
+            GIT_COMMITTER_NAME='t',
+            GIT_COMMITTER_EMAIL='t@example.invalid',
+        ),
+    )
+
+
+def _ensure_protected_repo_template():
+    global _PROTECTED_REPO_TEMPLATE
+    if (
+        _PROTECTED_REPO_TEMPLATE is None
+        or not _PROTECTED_REPO_TEMPLATE[0].is_dir()
+        or not _PROTECTED_REPO_TEMPLATE[1].is_dir()
+    ):
+        tpl_root = Path(os.path.realpath(tempfile.mkdtemp(prefix='ccl-agy-repo-tpl-')))
+        atexit.register(shutil.rmtree, tpl_root, True)
+        repo = tpl_root / 'protected'
+        repo.mkdir()
+        git('init', '-q', '-b', 'main', cwd=repo)
+        (repo / '.worktree-only').write_text('\n', encoding='utf-8')
+        (repo / 'notes.md').write_text('a\n', encoding='utf-8')
+        git('add', '.', cwd=repo)
+        git('commit', '-q', '-m', 'init', cwd=repo)
+        linked = tpl_root / 'linked'
+        git('worktree', 'add', '-q', '-b', 'feature', str(linked), cwd=repo)
+        _PROTECTED_REPO_TEMPLATE = (repo, linked)
+    return _PROTECTED_REPO_TEMPLATE
+
+
+def _ensure_runtime_hooks_template():
+    global _RUNTIME_HOOKS_TEMPLATE
+    if _RUNTIME_HOOKS_TEMPLATE is None or not _RUNTIME_HOOKS_TEMPLATE.is_dir():
+        tpl_root = Path(os.path.realpath(tempfile.mkdtemp(prefix='ccl-agy-hooks-tpl-')))
+        atexit.register(shutil.rmtree, tpl_root, True)
+        hooks_tpl = tpl_root / 'hooks'
+        shutil.copytree(
+            ROOT / 'hooks',
+            hooks_tpl,
+            ignore=lambda _src, names: [n for n in names if n.startswith('test_') or n == '__pycache__'],
+        )
+        _RUNTIME_HOOKS_TEMPLATE = hooks_tpl
+    return _RUNTIME_HOOKS_TEMPLATE
 
 
 class BridgeCase(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix='ccl-agy-bridge-'))
+        self.tmp = Path(os.path.realpath(tempfile.mkdtemp(prefix='ccl-agy-bridge-')))
         self.env = {**os.environ, 'TMPDIR': str(self.tmp / 'state')}
         for key in ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_PLUGIN_ROOT'):
             self.env.pop(key, None)
@@ -54,16 +132,21 @@ class BridgeCase(unittest.TestCase):
         self.assertEqual(len(lines), 1, result.stdout)
         return json.loads(lines[0])
 
+    def copy_runtime_hooks(self, dest):
+        dest = Path(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(_ensure_runtime_hooks_template(), dest)
+
     def protected_repo(self):
-        repo = self.tmp / 'protected'
-        repo.mkdir()
-        git('init', '-q', '-b', 'main', cwd=repo)
-        (repo / '.worktree-only').write_text('\n')
-        (repo / 'notes.md').write_text('a\n')
-        git('add', '.', cwd=repo)
-        git('commit', '-q', '-m', 'init', cwd=repo)
-        linked = self.tmp / 'linked'
-        git('worktree', 'add', '-q', '-b', 'feature', str(linked), cwd=repo)
+        tpl_repo, tpl_linked = _ensure_protected_repo_template()
+        base = Path(os.path.realpath(self.tmp))
+        repo = base / 'protected'
+        linked = base / 'linked'
+        shutil.copytree(tpl_repo, repo)
+        shutil.copytree(tpl_linked, linked)
+        wt_admin = repo / '.git/worktrees/linked'
+        (linked / '.git').write_text(f'gitdir: {wt_admin}\n', encoding='utf-8')
+        (wt_admin / 'gitdir').write_text(f'{linked / ".git"}\n', encoding='utf-8')
         return repo, linked
 
     def edit(self, name, args, cwd, conversation='conv-a'):
@@ -160,7 +243,7 @@ class GuardParityTests(BridgeCase):
 
     def test_guard_that_cannot_run_fails_closed(self):
         copy = self.tmp / 'plugin'
-        shutil.copytree(ROOT / 'hooks', copy / 'hooks')
+        self.copy_runtime_hooks(copy / 'hooks')
         (copy / 'hooks/guard-edit-isolation.sh').write_text('#!/bin/sh\nexit 3\n')
         _, linked = self.protected_repo()
         result = self.bridge('PreToolUse', self.edit('write_file', {'Path': str(linked / 'notes.md')}, linked),
@@ -196,7 +279,7 @@ class GuardParityTests(BridgeCase):
 
     def test_a_later_denied_target_beats_an_earlier_ask(self):
         copy = self.tmp / 'plugin'
-        shutil.copytree(ROOT / 'hooks', copy / 'hooks')
+        self.copy_runtime_hooks(copy / 'hooks')
         (copy / 'hooks/guard-edit-isolation.sh').write_text(
             '#!/bin/sh\nf=$(jq -r .tool_input.file_path)\ncase "$f" in *second*) d=deny ;; *) d=ask ;; esac\n'
             'printf \'{"hookSpecificOutput":{"permissionDecision":"%s","permissionDecisionReason":"%s"}}\\n\' "$d" "$d"\n')
@@ -224,7 +307,7 @@ class CommandTests(BridgeCase):
 
     def test_every_command_fails_closed_when_merge_guard_cannot_run(self):
         copy = self.tmp / 'plugin'
-        shutil.copytree(ROOT / 'hooks', copy / 'hooks')
+        self.copy_runtime_hooks(copy / 'hooks')
         (copy / 'hooks/guard-merge-authorization.sh').write_text('#!/bin/sh\nexit 3\n')
         for line in ('git push origin feature', 'git -C repo push origin feature', 'git "push" origin', "g'i't push",
                      'echo Z2l0IHB1c2g= | base64 -d | sh', 'ls -la'):
@@ -393,7 +476,7 @@ class EventShapeTests(BridgeCase):
 
     def test_failed_task_entry_is_retried_in_the_same_turn(self):
         copy = self.tmp / 'plugin'
-        shutil.copytree(ROOT / 'hooks', copy / 'hooks')
+        self.copy_runtime_hooks(copy / 'hooks')
         shutil.copytree(ROOT / 'agent-context', copy / 'agent-context')
         real = (copy / 'hooks/task-entry.sh').read_text()
         (copy / 'hooks/task-entry.sh').write_text('#!/bin/sh\nexit 1\n')
@@ -425,7 +508,7 @@ class EventShapeTests(BridgeCase):
 
     def test_stop_maps_a_blocking_hook_to_continue(self):
         copy = self.tmp / 'plugin'
-        shutil.copytree(ROOT / 'hooks', copy / 'hooks')
+        self.copy_runtime_hooks(copy / 'hooks')
         (copy / 'hooks/proposed-next-stop.sh').write_text(
             '#!/bin/sh\necho \'{"decision":"block","reason":"finish the named step"}\'\n')
         base = {'conversationId': 'stop', 'cwd': str(self.tmp), 'terminationReason': 'NO_TOOL_CALL'}
@@ -530,7 +613,7 @@ class EvidenceTests(BridgeCase):
         transcript.write_text(json.dumps({'type': 'USER_INPUT', 'source': 'USER_EXPLICIT', 'step_index': 0,
                                           'content': 'secret-user-text'}) + '\n')
         copy = self.tmp / 'plugin'
-        shutil.copytree(ROOT / 'hooks', copy / 'hooks')
+        self.copy_runtime_hooks(copy / 'hooks')
         capture = self.tmp / 'captured'
         (copy / 'hooks/proposed-next-stop.sh').write_text(
             '#!/bin/sh\nt=$(jq -r .transcript_path)\npython3 -c "import os,stat,sys; s=os.stat(sys.argv[1]); '
@@ -588,6 +671,7 @@ class PartialReadTests(BridgeCase):
     A synthetic bundled skill in a private plugin copy keeps the byte layout under test control.
     """
     LIMIT = 46080
+    _SKILL_STREAM_CACHE = {}
 
     def setUp(self):
         super().setUp()
@@ -599,14 +683,21 @@ class PartialReadTests(BridgeCase):
         self.assertLess(len(self.stream), 3 * self.LIMIT)
 
     def make(self, slug, filler, extra=()):
-        lines = ['---', f'name: {slug}', 'description: synthetic fixture', '---']
-        lines += [f'Rule {i}: ' + '中文' * (i % 7) + filler * (20 + i % 50) for i in range(1500)]
-        lines[900:900] = list(extra)
+        key = (slug, filler, tuple(extra))
+        cached = self._SKILL_STREAM_CACHE.get(key)
+        if cached is None:
+            lines = ['---', f'name: {slug}', 'description: synthetic fixture', '---']
+            lines += [f'Rule {i}: ' + '中文' * (i % 7) + filler * (20 + i % 50) for i in range(1500)]
+            lines[900:900] = list(extra)
+            text_bytes = ('\n'.join(lines) + '\n').encode('utf-8')
+            stream = '\n'.join(f'{n}: {line}' for n, line in enumerate(lines, start=1)).encode('utf-8')
+            cached = (tuple(lines), text_bytes, stream)
+            self._SKILL_STREAM_CACHE[key] = cached
+        lines_tuple, text_bytes, stream = cached
         path = self.plugin / 'skills' / slug / 'SKILL.md'
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('\n'.join(lines) + '\n')
-        stream = '\n'.join(f'{n}: {line}' for n, line in enumerate(lines, start=1)).encode()
-        return path, lines, stream
+        path.write_bytes(text_bytes)
+        return path, list(lines_tuple), stream
 
     def cut(self, start, stream=None):
         stream = self.stream if stream is None else stream
@@ -649,9 +740,7 @@ class PartialReadTests(BridgeCase):
             for call, outcome in zip(calls, done):
                 steps += [{'type': 'PLANNER_RESPONSE', 'tool_calls': [call]}, outcome]
         steps = [dict(step, step_index=index) for index, step in enumerate(steps)]
-        spec = importlib.util.spec_from_file_location('agy_bridge_copy', self.plugin / 'hooks/agy-bridge.py')
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = self.module()
         events, _, _ = module.shadow_events(steps, str(self.tmp))
         return [item['input']['skill'] for event in events
                 for item in event['message']['content'] if item.get('name') == 'Skill']
@@ -719,9 +808,7 @@ class PartialReadTests(BridgeCase):
         self.assertEqual(sorted(self.loaded(both)), ['ccl-skills:sample-other', 'ccl-skills:sample-skill'])
 
     def test_many_claimed_ranges_keep_one_canonical_copy(self):
-        spec = importlib.util.spec_from_file_location('agy_bridge_copy', self.plugin / 'hooks/agy-bridge.py')
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = self.module()
         spans, total = {}, len(self.lines)
         for first in range(1, 401):
             content = (f'Partial read (lines {first}-{total} of {total}). Showing bytes 0-1 of 1 in this line range.'
@@ -732,10 +819,21 @@ class PartialReadTests(BridgeCase):
         self.assertEqual(len(stored[0][0]), len(self.stream))
 
     def module(self):
-        spec = importlib.util.spec_from_file_location('agy_bridge_copy', self.plugin / 'hooks/agy-bridge.py')
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
+        global _CACHED_BRIDGE_MODULE
+        if _CACHED_BRIDGE_MODULE is None:
+            spec = importlib.util.spec_from_file_location('agy_bridge_copy', BRIDGE)
+            _CACHED_BRIDGE_MODULE = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(_CACHED_BRIDGE_MODULE)
+        mod = _CACHED_BRIDGE_MODULE
+        root = self.plugin.resolve()
+        mod.__file__ = str(root / 'hooks/agy-bridge.py')
+        mod.PLUGIN_ROOT = root
+        mod.HOOKS_DIR = root / 'hooks'
+        mod.SKILLS_DIR = root / 'skills'
+        mod.SKILL_CACHE.clear()
+        mod.OPEN_SHADOWS.clear()
+        mod.SHADOW_BASES.clear()
+        return mod
 
     def ranged(self, first, last, start, end):
         """A result for an explicit StartLine/EndLine read; offsets are relative to that range."""
@@ -928,7 +1026,7 @@ class ShadowIdentityTests(BridgeCase):
 
     def test_event_end_empties_the_inode_it_wrote_even_after_a_rename(self):
         copy = self.tmp / 'plugin'
-        shutil.copytree(ROOT / 'hooks', copy / 'hooks')
+        self.copy_runtime_hooks(copy / 'hooks')
         (copy / 'hooks/proposed-next-stop.sh').write_text(
             '#!/bin/sh\nt=$(jq -r .transcript_path)\nmv "$t" "$t.moved"\nprintf replacement > "$t"\n'
             'chmod 600 "$t"\n')
@@ -945,7 +1043,7 @@ class ShadowIdentityTests(BridgeCase):
 
     def test_a_replacement_between_two_writes_of_one_event_fails_closed(self):
         copy = self.tmp / 'plugin'
-        shutil.copytree(ROOT / 'hooks', copy / 'hooks')
+        self.copy_runtime_hooks(copy / 'hooks')
         (copy / 'hooks/guard-edit-isolation.sh').write_text(
             '#!/bin/sh\nt=$(jq -r .transcript_path)\n[ -e "$t.moved" ] || { mv "$t" "$t.moved"; printf replacement > "$t"; '
             'chmod 600 "$t"; }\n')
@@ -979,7 +1077,7 @@ class ShadowIdentityTests(BridgeCase):
 
     def test_a_hardlink_added_between_two_writes_of_one_event_fails_closed(self):
         copy = self.tmp / 'plugin'
-        shutil.copytree(ROOT / 'hooks', copy / 'hooks')
+        self.copy_runtime_hooks(copy / 'hooks')
         twin = self.tmp / 'twin.jsonl'
         quoted = shlex.quote(str(twin))
         (copy / 'hooks/guard-edit-isolation.sh').write_text(
@@ -1128,7 +1226,7 @@ class ScopeExemptionTests(BridgeCase):
 class LockTests(BridgeCase):
     def test_an_event_queued_behind_a_slow_one_still_answers_in_budget(self):
         copy = self.tmp / 'plugin'
-        shutil.copytree(ROOT / 'hooks', copy / 'hooks')
+        self.copy_runtime_hooks(copy / 'hooks')
         bridge = load_bridge()
         os.environ['TMPDIR'] = self.env['TMPDIR']
         try:
@@ -1799,7 +1897,7 @@ class HazardCardTests(BridgeCase):
 
     def plugin_copy(self):
         copy = self.tmp / 'plugin'
-        shutil.copytree(ROOT / 'hooks', copy / 'hooks')
+        self.copy_runtime_hooks(copy / 'hooks')
         shutil.copytree(ROOT / 'agent-context', copy / 'agent-context')
         capture = self.tmp / 'mid-event-shadow'
         guard = copy / 'hooks/guard-edit-isolation.sh'
@@ -1878,6 +1976,56 @@ class HazardCardTests(BridgeCase):
         self.assertLessEqual(CountingDict.reads, 65, 'the walk must stop after 64 values')
         nested = bridge.edit_snippet({'ReplacementChunks': [{'TargetContent': 'old', 'ReplacementContent': 'new'}]})
         self.assertEqual(nested.split('\n'), ['old', 'new'])
+
+
+class FixtureReuseTests(BridgeCase):
+    def test_protected_repo_clones_cached_template_with_zero_per_call_git_spawns(self):
+        # Warm module-level template once, then verify subsequent calls spawn zero git subprocesses.
+        self.protected_repo()
+        git_spawns = []
+        real_run = subprocess.run
+
+        def spy_run(cmd, *args, **kwargs):
+            if isinstance(cmd, (list, tuple)) and cmd and Path(str(cmd[0])).name == 'git':
+                git_spawns.append(list(cmd))
+            return real_run(cmd, *args, **kwargs)
+
+        other_tmp = Path(tempfile.mkdtemp(prefix='ccl-agy-bridge-tpl-'))
+        self.addCleanup(shutil.rmtree, other_tmp, True)
+        original_tmp = self.tmp
+        try:
+            self.tmp = other_tmp
+            subprocess.run = spy_run
+            try:
+                repo, linked = self.protected_repo()
+            finally:
+                subprocess.run = real_run
+        finally:
+            self.tmp = original_tmp
+
+        self.assertEqual(git_spawns, [], f'protected_repo() spawned git after warm-up: {git_spawns}')
+        clean_env = _scrubbed_git_env()
+        status_repo = subprocess.run(['git', 'status', '--porcelain'], cwd=repo, env=clean_env, capture_output=True, text=True, check=True)
+        status_linked = subprocess.run(['git', 'status', '--porcelain'], cwd=linked, env=clean_env, capture_output=True, text=True, check=True)
+        self.assertEqual(status_repo.stdout, '')
+        self.assertEqual(status_linked.stdout, '')
+        common_dir = subprocess.run(['git', 'rev-parse', '--git-common-dir'], cwd=linked, env=clean_env, capture_output=True, text=True, check=True)
+        self.assertEqual(Path(common_dir.stdout.strip()).resolve(), (repo / '.git').resolve())
+        worktrees = subprocess.run(['git', 'worktree', 'list', '--porcelain'], cwd=repo, env=clean_env, capture_output=True, text=True, check=True)
+        listed = {Path(line[len('worktree '):]).resolve() for line in worktrees.stdout.splitlines() if line.startswith('worktree ')}
+        self.assertEqual(listed, {repo.resolve(), linked.resolve()}, 'clone must enumerate its own linked checkout, not the template')
+
+    def test_copy_runtime_hooks_excludes_test_suites_and_replaces_full_copytree(self):
+        self.assertTrue(hasattr(self, 'copy_runtime_hooks'), 'BridgeCase must provide copy_runtime_hooks')
+        dest = self.tmp / 'runtime-only/hooks'
+        self.copy_runtime_hooks(dest)
+        self.assertTrue((dest / 'agy-bridge.py').is_file())
+        self.assertTrue((dest / 'guard-edit-isolation.sh').is_file())
+        self.assertTrue((dest / 'proposed-next-stop.sh').is_file())
+        self.assertEqual(list(dest.glob('test_*')), [])
+        suite_src = Path(__file__).read_text(encoding='utf-8')
+        forbidden_prefix = 'shutil.copytree(' + "ROOT / 'hooks',"
+        self.assertNotIn(forbidden_prefix, suite_src)
 
 
 if __name__ == '__main__':
