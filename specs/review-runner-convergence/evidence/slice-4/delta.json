@@ -1,0 +1,126 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Reject reviewer answers that arrive after the total deadline",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 451,
+      "body": "With 0.55 seconds left, the runner gives the reviewer a full second. An answer arriving 0.8 seconds later is accepted as `passed` because the runner never checks the deadline before judging it. The deadline test permits nearly five seconds for a three-second limit and uses a reviewer that never answers."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply the total deadline during setup and teardown",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 448,
+      "body": "With `--total-timeout 3`, an ACP attempt can spend ten seconds opening its tmux pane before it checks the clock. OpenCode also initializes its private Git project after the last deadline check, and receipt recording can wait another 30 seconds. A host timeout set just above the documented total can terminate the runner before it emits a verdict."
+    },
+    {
+      "severity": "P2",
+      "title": "Classify timeouts using the budget passed to the reviewer",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 494,
+      "body": "With `--timeout 5` and six seconds remaining, the runner sets `cut` to false. If setup then takes two seconds, it gives the reviewer only four seconds but records a timeout as `reviewer_timeout`. When this is the only reviewer, the final result points the developer to the wrong timeout setting."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize common Markdown bold finding headers",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 64,
+      "body": "If a reviewer writes `- __[P1]__ Fix the guard`, the runner treats the answer as ordinary unparseable prose. A fallback reviewer can then return `No findings.` and pass the change. A line starting with `[**P1**]` has the same problem, and the new formatting test exercises only a plain bullet."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the result referenced by a retained receipt",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 695,
+      "body": "Run a successful review with `--out evidence/review.json`, then retry with the same path and have the reviewer time out. The retry overwrites the JSON with `inconclusive` while preserving the receipt with status `passed`. The receipt now points to a different verdict. The test uses a fresh output path for each run."
+    },
+    {
+      "severity": "P2",
+      "title": "Give concurrent results distinct diagnostics files",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 692,
+      "body": "Two reviews of the same mode that finish in the same second now keep separate default result files, but both results point to the same diagnostics file. If one reviewer reports an authentication failure and the other returns a malformed finding, the second write truncates the first run’s evidence."
+    },
+    {
+      "severity": "P3",
+      "title": "Validate prior receipt metadata before copying it",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 769,
+      "body": "A prior receipt containing an escaped lone surrogate in `first_recorded_at` parses successfully. Copying that field into the new receipt makes the UTF-8 write raise `UnicodeEncodeError`. The runner exits 2 without emitting a new verdict even though it already wrote the conclusive result file."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the verdict when the receipt lock cannot be opened",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 704,
+      "body": "If the receipt directory allows the owner to create files but denies directory reads, the runner can save the result and could previously replace the receipt. The new read-only directory open fails, so the command exits 2 without emitting the result it has already saved."
+    },
+    {
+      "severity": "P3",
+      "title": "Stop polling the receipt lock when its deadline expires",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 723,
+      "body": "If the lock stays held for 30.1 seconds, a polling wakeup at 30.2 seconds can still acquire it and replace the receipt. The code tries the lock before checking the deadline, so a holder that outlasts the documented limit can still cause an update."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve prior coverage when a delta is empty",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 891,
+      "body": "After a conclusive review, running a delta against the current `HEAD` on the unchanged tree replaces the valid receipt with `empty_candidate`. The PR hook then warns about the prior review even though the same candidate remains covered. I could not confirm whether an empty delta was intended to invalidate earlier coverage."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify that malformed answers export an empty findings array",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1136,
+      "body": "The mixed-answer test would still pass if the runner set `inconclusive`, stopped fallback, and left the earlier parsed finding in the output JSON. It checks status and reviewer launches, leaving the requirement to discard parsed findings untested."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the total deadline across multiple attempts",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1142,
+      "body": "Both new timeout cases give the first reviewer a per-attempt budget larger than the entire run budget, so neither reaches a second attempt. An implementation that resets the total budget on each fallback would pass both tests and let a second slow reviewer exceed the original deadline."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "bbb8514440e7a67bd276748a2aad251f15209d59",
+  "head": "6cceb32eeb4b3da4ab2896124c3d19c6cfe2fef6",
+  "candidate_digest": "9c023ffcf6635d347f15543683da48d27990893e994a1879d8c76a211732a91e",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "30b7c88d0c9212cd9a329795b933c0504cbf1c8c09079f3725d2bacb470f6762",
+  "elapsed_seconds": 240.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 240.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T15:43:32+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T154332Z-review.txt"
+}

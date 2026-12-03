@@ -1,0 +1,168 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Enforce the deadline through reviewer launch and completion",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 481,
+      "body": "The runner calculates the budget before building the scratch copy and opening the tmux pane, then gives the reviewer that full budget. With two seconds left, a slow pane setup can push the actual launch past the deadline. A clean answer from that late launch still records `passed` because the runner never checks the deadline before judging it. Orca teardown can also add up to two 60-second calls outside the budget."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound candidate preparation and verification by the total deadline",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 784,
+      "body": "With `--total-timeout 3`, a slow `git status` or a large untracked file on a slow mount can keep `Candidate.bind` running indefinitely because the Git subprocesses and file reads have no deadline. The same issue applies to the candidate digest check after an answer. The host can kill the runner before it records a result or explains that the total budget expired."
+    },
+    {
+      "severity": "P2",
+      "title": "Measure the total budget with a monotonic clock",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 774,
+      "body": "If the laptop clock steps backward during the first attempt, the next attempt receives extra time and can start after the requested elapsed limit. A forward clock correction can prematurely end the run. The transport clocks are already monotonic, but the outer deadline uses wall time."
+    },
+    {
+      "severity": "P2",
+      "title": "Use the remaining fractional second for a reviewer attempt",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 468,
+      "body": "`--total-timeout 1` is accepted, but any positive setup time leaves less than one second. Converting the remainder to an integer makes the runner report `total_timeout` without launching even an immediately responsive reviewer."
+    },
+    {
+      "severity": "P2",
+      "title": "Identify timeouts caused by the total budget on the last attempt",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 502,
+      "body": "With one slow reviewer, `--timeout 20 --total-timeout 3` cuts the attempt to roughly two seconds but returns `reviewer_timeout` and tells the user to increase `--timeout`. With the same slow reviewer first in a two-client list, the runner returns `total_timeout`. Adding a client that never runs should not change the reported cause."
+    },
+    {
+      "severity": "P2",
+      "title": "Stop fallback when a recognizable finding header fails strict parsing",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 499,
+      "body": "A zero-exit answer containing only `[P1] Reject an invalid event — src/with spaces.py:12` visibly names a finding, but the strict header regex rejects the space in the path. The runner then accepts the next client’s `No findings.` and records a pass."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the header that caused a terminal stop",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 663,
+      "body": "If a reviewer emits more than 20,000 characters of commentary and ends with a finding header without its scenario, the runner stops on that header. The result gives only `unparseable_answer`, and the private diagnostics keep only the answer prefix, so the operator loses the finding that prevented fallback."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep genuine binary data from making the whole saved patch unreadable",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 202,
+      "body": "A commit that updates a large binary asset alongside a Python file previously produced a compact binary marker and a readable source hunk. Unconditional `--text` now inserts raw binary bytes into the same patch and buffers the expanded output in memory. I confirmed that Git emits NUL bytes in this case. I could not confirm which reviewer read tools reject the resulting patch, but the memory and disk expansion occurs before any reviewer runs."
+    },
+    {
+      "severity": "P2",
+      "title": "Read the prior receipt through a bounded regular-file check",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 675,
+      "body": "If `last-review.json` is a FIFO, the new `read_text` blocks waiting for a writer after the reviewer has finished, preventing the runner from emitting its verdict. The previous atomic replacement did not open the old file. The packet controller already checks that the receipt is a regular file and bounds the read."
+    },
+    {
+      "severity": "P2",
+      "title": "Serialize receipt preservation and replacement",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 681,
+      "body": "An inconclusive run can read an absent receipt, pause, and then overwrite a conclusive receipt published by a second run. The same race lets a conclusive diff-first run read a count of five and restore it after the packet controller has incremented it to six. Atomic replacement does not serialize the read and decision that precede it."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the result file referenced by the retained receipt",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 669,
+      "body": "A passed run writes `evidence/review.json`, then a timed-out rerun uses the same documented `--out` path. The rerun overwrites the passed result before deciding to retain its receipt. The receipt still says `passed`, but its `result_path` now points to the inconclusive run and the original evidence is gone."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep a newer unresolved finding visible to the PR reminder",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 681,
+      "body": "A narrow delta review passes on a clean HEAD. A subsequent review against the full branch base reaches a finding header and stops as inconclusive. The retained pass has the same HEAD, so the PR reminder stays quiet even though the wider review raised an unresolved concern. Before the preservation change, the inconclusive receipt triggered a reminder."
+    },
+    {
+      "severity": "P3",
+      "title": "Carry forward the original timestamp with the conclusive count",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 683,
+      "body": "After five packet reviews, a conclusive diff-first run carries forward the count but drops `first_recorded_at`. The sixth packet review triggers the continuation checkpoint and substitutes the diff-first run’s timestamp for the start of the review chain."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the deadline test measure the configured limit",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1137,
+      "body": "Case 15d sets a three-second deadline but accepts a first attempt that runs for almost ten seconds. A regression that gives Codex eight seconds and then correctly skips Claude still passes every assertion. The test also leaves setup and result recording outside its timing assertion."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify the retained receipt’s contents after an inconclusive run",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1149,
+      "body": "Case 15e checks the counter before the inconclusive run and checks only `status` afterward. An implementation that rewrites the receipt with `status: passed` while changing its candidate, result path, or count still passes this test."
+    },
+    {
+      "severity": "P3",
+      "title": "Fail the timeout leak test when its diagnostics path cannot be read",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 366,
+      "body": "If only the timed-out path accidentally records an absolute diagnostics filename and keeps partial reviewer output there, the test prepends the Git directory and searches a nonexistent file. That read error is treated as absence of leaked text, while the separate stderr-path test can still pass."
+    },
+    {
+      "severity": "P3",
+      "title": "Announce a fallback only when it will run",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 492,
+      "body": "When Codex returns a scenario-less finding header, stderr says `trying claude` even though the runner immediately stops. The same false progress message appears when the total budget has expired and the next client is skipped."
+    },
+    {
+      "severity": "P3",
+      "title": "Assign verification to the slice that implements each control",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 253,
+      "body": "The new slice 4b owns exact-base handling, completed-turn evidence, and unsupported untracked entries, but the verification table still assigns those checks to slice 4. Someone following the split can require unfinished features before landing slice 4 or land slice 4b without a matching verification row."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "bf32d6063c0ebcafaefcc4f4222ef6a1f4ccf175",
+  "head": "0879839cc3b915345a82905e371cea8525d5853a",
+  "candidate_digest": "f06ffb8718ec0defff6d5ace75f9bc01ad3d14450f77641fc4c822ea5fba2aff",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "998dd1af9fe355d00021a25a824dedcbf13d660bd8645d9fa0f0938b6b8aefca",
+  "elapsed_seconds": 265.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 265.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T14:39:25+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T143925Z-review.txt"
+}
