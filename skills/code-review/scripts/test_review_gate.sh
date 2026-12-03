@@ -211,7 +211,8 @@ init_git_from_template() {
   rm -rf "$1/.git"
   cp -R "$WORK/git-template-repo/.git" "$1/.git"
 }
-cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/git_env.py" "$WORK/harness/scripts/"
+cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DIR/review_gate_packet.py" \
+  "$DIR/git_env.py" "$WORK/harness/scripts/"
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 mkdir -p "$WORK/testing-strategy/references" "$WORK/python-service-dev" "$WORK/terminal-cli-dev" \
   "$WORK/app-cross-platform-dev" "$WORK/go-microservice-dev" "$WORK/web-react-dev" \
@@ -1928,15 +1929,26 @@ with replace_after_first_fstat(swap_source, swap_alternate):
 # Frozen packet/profile verification and owner/controller hashing used to
 # reopen by pathname as well. Keep a structural assertion beside the live race
 # probes so a new Path.read_bytes() call cannot silently recreate that class.
-tree = ast.parse(Path(review_gate.__file__).read_text(encoding="utf-8"))
-path_reads = [
-    node
-    for node in ast.walk(tree)
-    if isinstance(node, ast.Call)
-    and isinstance(node.func, ast.Attribute)
-    and node.func.attr in {"read_bytes", "read_text"}
-]
-assert not path_reads, [(node.func.attr, node.lineno) for node in path_reads]
+# The controller parts run in the controller's namespace, so they are held to
+# the same rule.
+controller_dir = Path(review_gate.__file__).parent
+for controller_file in (
+    Path(review_gate.__file__),
+    controller_dir / "review_gate_egress.py",
+    controller_dir / "review_gate_packet.py",
+):
+    tree = ast.parse(controller_file.read_text(encoding="utf-8"))
+    path_reads = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in {"read_bytes", "read_text"}
+    ]
+    assert not path_reads, (
+        controller_file.name,
+        [(node.func.attr, node.lineno) for node in path_reads],
+    )
 
 # Resource bounds are checked from fstat before reading. A sparse oversized
 # owner file must fail closed instead of allocating its declared size, and an
@@ -2020,6 +2032,206 @@ PY
 file_input_race_rc=$?
 check "diff, prior, and completion inputs are read once from a bounded opened descriptor" \
   '[ "$file_input_race_rc" = 0 ] && [ "$file_input_race_probe" = open_once_file_inputs_ok ]'
+
+# The controller is split into parts that run in its own namespace
+# (specs/wp4b-script-modularization/plan.md). Each moved name lives only
+# in its part: a copy pasted back into review_gate.py would shadow the part, or
+# be shadowed by it, and every behavior test would still pass.
+controller_parts_probe="$(PYTHONPATH="$WORK/harness/scripts" python3 - <<'PY' 2>&1
+import ast
+from pathlib import Path
+
+import review_gate
+
+EXPECTED_PARTS = {
+    "review_gate_egress.py": {
+        "EGRESS_SECRET_PATTERNS",
+        "_SECRET_ASSIGNMENT",
+        "_SECRET_ASSIGNMENT_PLACEHOLDER_PREFIXES",
+        "_SECRET_ASSIGNMENT_PLACEHOLDERS",
+        "scan_egress_secrets",
+    },
+    "review_gate_packet.py": {
+        "decode_git_c_path",
+        "candidate_paths_from_packet",
+        "_validate_untracked_path_text",
+        "render_untracked_file",
+        "untracked_packet",
+        "base_derived_candidate",
+        "repository_contract_section",
+        "freeze_packet",
+        "verify_packet",
+    },
+}
+moved = set().union(*EXPECTED_PARTS.values())
+
+
+def store_names(node):
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return {node.name}
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return {(alias.asname or alias.name).split(".")[0] for alias in node.names}
+    found = set()
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+        found.add(node.id)
+    if isinstance(node, ast.Lambda):
+        return found
+    for child in ast.iter_child_nodes(node):
+        found |= store_names(child)
+    return found
+
+
+def bound_names(path):
+    """Every name a file binds in module scope, including through `global`."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    names = set()
+    for node in tree.body:
+        names |= store_names(node)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Global):
+            names.update(node.names)
+    return tree, names
+
+
+controller = Path(review_gate.__file__)
+assert {name: set(names) for name, names in review_gate.CONTROLLER_PARTS.items()} == EXPECTED_PARTS, (
+    review_gate.CONTROLLER_PARTS
+)
+controller_tree, controller_names = bound_names(controller)
+assert not controller_names & moved, sorted(controller_names & moved)
+# The parts run in the controller's namespace, so a part docstring would
+# replace the controller's own, which is the --help description.
+assert review_gate.__doc__ == ast.get_docstring(controller_tree, clean=False), review_gate.__doc__
+assert review_gate.build_parser().description == review_gate.__doc__
+for part_name, expected in EXPECTED_PARTS.items():
+    assert not part_name.startswith("test_"), part_name
+    tree, part_names = bound_names(controller.parent / part_name)
+    assert ast.get_docstring(tree) is None, part_name
+    # The one import a part may have is the annotations future import, and it
+    # is the only thing allowed to bind `annotations`.
+    imports = [node for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))]
+    assert [ast.dump(node) for node in imports] == [
+        ast.dump(ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0))
+    ], (part_name, [ast.dump(node) for node in imports])
+    assigned = set().union(
+        *(store_names(node) for node in tree.body if node not in imports)
+    ) | {name for node in ast.walk(tree) if isinstance(node, ast.Global) for name in node.names}
+    assert assigned == expected, (part_name, sorted(assigned ^ expected))
+    assert part_names == expected | {"annotations"}, (part_name, sorted(part_names))
+    for name in expected:
+        value = getattr(review_gate, name)
+        code = getattr(value, "__code__", None)
+        if code is not None:
+            assert Path(code.co_filename).name == part_name, (name, code.co_filename)
+            assert value.__globals__ is vars(review_gate), name
+print("controller_parts_ok")
+PY
+)"
+controller_parts_rc=$?
+check "each moved controller name is defined only in its part and bound from there" \
+  '[ "$controller_parts_rc" = 0 ] && [ "$controller_parts_probe" = controller_parts_ok ]'
+
+# A partial or broken install fails the gate as a structured result, never a
+# traceback (exit 1) or a run without the moved code. A part that binds a name
+# it does not own (a docstring replaces __doc__) is broken too. review_diff.py
+# reads the egress patterns from review_gate.py, so it must fail, not redact
+# nothing.
+controller_part_install_probe="$(python3 - "$WORK/harness/scripts" "$DIR" "$WORK" <<'PY' 2>&1
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+harness, source_dir, work = (Path(value) for value in sys.argv[1:])
+for part in ("review_gate_egress.py", "review_gate_packet.py"):
+    faults = (
+        "missing", "empty", "fifo", "symlink", "docstring", "foreign-name",
+        "system-exit", "gate-error", "shadow-system-exit", "oversized",
+    )
+    for fault in faults:
+        copy = work / f"partial-install-{part}-{fault}"
+        shutil.rmtree(copy, ignore_errors=True)
+        shutil.copytree(harness, copy)
+        target = copy / part
+        original = target.read_bytes()
+        target.unlink()
+        if fault == "empty":
+            target.write_bytes(b"")
+        elif fault == "docstring":
+            target.write_bytes(b'"""A part docstring."""\n' + original)
+        elif fault == "foreign-name":
+            target.write_bytes(original + b"\nMAX_PACKET_BYTES = 1\n")
+        elif fault == "system-exit":
+            # A part run as __main__ would take a direct-execution guard.
+            target.write_bytes(original + b'\nif __name__ == "__main__":\n    raise SystemExit(1)\n')
+        elif fault == "gate-error":
+            target.write_bytes(original + b'\nraise GateError("refused", "binding_mismatch")\n')
+        elif fault == "shadow-system-exit":
+            # The loader's handlers must not look the name up after the part ran.
+            target.write_bytes(original + b"\nSystemExit = 1\n")
+        elif fault == "oversized":
+            target.write_bytes(original)
+            os.truncate(target, 1_048_576 + 1)
+        elif fault == "fifo":
+            os.mkfifo(target)
+        elif fault == "symlink":
+            shutil.copy(harness / part, copy / f"{part}.real")
+            target.symlink_to(copy / f"{part}.real")
+        proc = subprocess.run(
+            [sys.executable, "-I", str(copy / "review_gate.py"), "--mode", "review"],
+            capture_output=True, text=True, timeout=60,
+        )
+        assert proc.returncode == 2, (part, fault, proc.returncode, proc.stdout, proc.stderr)
+        result = json.loads(proc.stdout)
+        assert result["reason_code"] == "local_tool_failure", (part, fault, result)
+        assert part in result["reason"], (part, fault, result["reason"])
+        assert "Traceback" not in proc.stderr, (part, fault, proc.stderr)
+
+driver = (
+    "import importlib.util, sys\n"
+    "spec = importlib.util.spec_from_file_location('review_diff_under_test', sys.argv[1])\n"
+    "module = importlib.util.module_from_spec(spec)\n"
+    "spec.loader.exec_module(module)\n"
+    "try:\n"
+    "    text, changed = module.redact('password = \"hunter2hunter2\"')\n"
+    "except AttributeError as exc:\n"
+    "    print('redact_failed', exc)\n"
+    "else:\n"
+    "    print('redacted' if changed else 'passed_through', text)\n"
+)
+# Loading is all or nothing. A rejected egress part has already defined its
+# patterns before the ownership check refuses it, and a good egress part loads
+# before the packet part is found missing or fails while running; the
+# controller keeps none of them.
+for fault in ("missing", "foreign-name", "packet-missing", "packet-raises"):
+    copy = work / f"partial-install-review-diff-{fault}"
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(harness, copy)
+    for name in ("review_diff.py", "review_diff_clients.py"):
+        shutil.copy(source_dir / name, copy / name)
+    egress = copy / "review_gate_egress.py"
+    if fault == "missing":
+        egress.unlink()
+    elif fault == "foreign-name":
+        egress.write_bytes(egress.read_bytes() + b"\nMAX_PACKET_BYTES = 1\n")
+    elif fault == "packet-missing":
+        (copy / "review_gate_packet.py").unlink()
+    else:
+        packet = copy / "review_gate_packet.py"
+        packet.write_bytes(packet.read_bytes() + b'\nraise GateError("refused", "binding_mismatch")\n')
+    proc = subprocess.run(
+        [sys.executable, "-I", "-c", driver, str(copy / "review_diff.py")],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert proc.stdout.startswith("redact_failed"), (fault, proc.returncode, proc.stdout, proc.stderr)
+print("controller_part_install_ok")
+PY
+)"
+controller_part_install_rc=$?
+check "a missing, empty, FIFO, symlinked or foreign-binding controller part is a local_tool_failure result" \
+  '[ "$controller_part_install_rc" = 0 ] && [ "$controller_part_install_probe" = controller_part_install_ok ]'
 
 # The reviewer's packet and the landing candidate are two objects. A widened
 # packet exists so a reviewer can judge a claim against code outside the diff;

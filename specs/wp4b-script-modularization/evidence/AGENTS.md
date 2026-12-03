@@ -1,6 +1,6 @@
 # WP-4b (Batch 3): Evidence Agent Contract
 
-This directory holds the evidence for `specs/wp4b-script-modularization`: the validation log (`validation.md`), plus the receipts from review, challenge and delta passes once they are issued (`reviews/*.json`).
+This directory holds the evidence for `specs/wp4b-script-modularization`: one validation log per PR (`validation.md` for PR 1, `pr2-validation.md` for PR 2), plus the receipts from review, challenge and delta passes once they are issued (`reviews/*.json`, prefixed `pr2-` from PR 2 on).
 
 Rules:
 

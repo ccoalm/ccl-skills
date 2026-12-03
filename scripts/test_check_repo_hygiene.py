@@ -204,7 +204,10 @@ def _polluted_env() -> dict[str, str]:
     return env
 
 
-_SIBLINGS = {"skills/code-review/scripts/review_diff.py": ("review_diff_clients.py",)}
+_SIBLINGS = {
+    "skills/code-review/scripts/review_diff.py": ("review_diff_clients.py",),
+    "skills/code-review/scripts/review_gate.py": ("review_gate_egress.py", "review_gate_packet.py"),
+}
 # An extra key only the sandbox copy of the helper lists: a target strips it
 # only if it really scrubs through the git_env.py at its expected path.
 _SENTINEL_KEY = "GIT_SCRUB_SENTINEL"

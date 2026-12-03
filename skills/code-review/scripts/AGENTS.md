@@ -47,6 +47,18 @@ Rules:
   `local_tool_failure` result from `review_gate.py`), never exit 1. A new
   script that runs Git against one named repository joins `GIT_ENV_TARGETS`
   rather than copying the list.
+- **`review_gate_*.py` files are parts of `review_gate.py`, not modules.**
+  `CONTROLLER_PARTS` in `review_gate.py` names each part and every name it must
+  define. The controller reads each part through `read_bounded_regular_file`
+  and runs it in its own namespace, so moved code still calls the controller's
+  helpers, and a test that replaces one of them on `review_gate` reaches the
+  moved code. A part binds exactly its listed names and has no module
+  docstring, which would replace the controller's `--help` text; the loader
+  rejects anything else. Edit a moved function in its part, never by redefining it in
+  `review_gate.py`; the structural probe in `test_review_gate.sh` rejects that,
+  and holds the parts to the same no-`read_bytes`/`read_text` rule. A fixture
+  that copies `review_gate.py` copies its parts too. A missing or broken part
+  is a `local_tool_failure` result, never exit 1.
 - **Never pin a lane to a CLI version's vocabulary — reading it or writing it.**
   `parse_probe_result.py`
   gates on *shape*, not on field/value names: the isolation proof is the exact
