@@ -1,0 +1,69 @@
+# Validation
+
+## Plan review
+
+Runner: `review_diff.py --mode review --implementer-family claude --base HEAD~1`
+on candidate `270cd93d` (the first draft). Reviewer: Codex, 5m12s. Result:
+`plan-review.json`, 23 findings (8 P1, 12 P2, 3 P3).
+
+Each finding was checked against the code before it changed the plan. Spot
+checks run on `acab10ca`:
+
+| Finding | Check | Observed |
+| --- | --- | --- |
+| client allowlist ignored | `grep -n CODE_REVIEW_CLIENT_ORDER` over both runners | only `review_gate.py` reads it |
+| inherited Orca host | `review_diff.py` argument defaults | `args.host` falls back to `CODE_REVIEW_HOST` |
+| `AGENTS.md` read in candidate | `review_diff.py` prompt text | the prompt names `AGENTS.md` files |
+| diff without `--text` | `Candidate.save_diff` git call; `review_gate_packet.py` | `--text` only in the packet builder |
+| merge base replaces `--base` | `Candidate` construction | `merge-base HEAD <base>` |
+| exit contract | `entry()` docstring | exit 1 means recorded findings |
+| total deadline | `review_gate.py` `--total-timeout` | default 2400, range 5–3600 |
+
+Disposition: every finding's fact was confirmed and recorded in the plan
+(controls C1–C11, the identity table). What each one requires depends on the
+threat model, which the requester set as daily development on the developer's
+own machine and accounts:
+
+| Findings | Disposition |
+| --- | --- |
+| diff without `--text`, merge base replacing `--base`, empty candidate, dropped malformed answer, no total deadline, per-client prompt limits (C4–C7, C9) | adopted: slice 4, for every caller |
+| wrapper parsers, explicit family set, reviewer family from its model, declared-implementer trust, parity test scope | adopted: slice 3 and the security questions |
+| measurement before moving, baselines, historical Kimi record, process-bound cleanup, challenge mode checked directly, no whole-candidate confidential path | adopted |
+| provider allowlist, ignored files and inherited host, candidate text addressing the reviewer, ownership and risk-profile checks, old flags and exit contract, receipt counter (C1–C3, C8, C10, C11) | recorded, not preconditions: they defend against a hostile candidate, environment or provider; C3 keeps one prompt line, C10 becomes a caller update in slice 5 |
+
+## Plan challenge
+
+Runner: `review_diff.py --mode challenge --implementer-family claude --base acab10ca`
+on candidate `3758294e` (the plan revised for the threat model, the renamed
+ACP tests and the register row). Reviewer: Codex. Result:
+`plan-challenge.json`, 11 findings.
+
+| Findings | Disposition |
+| --- | --- |
+| Kimi answer without proof the whole input arrived; OpenCode answer from a turn cut off at `length` | adopted as C12, slice 4 |
+| unstaged new symlink listed but invisible to the reviewer | adopted as C13, slice 4 |
+| inconclusive run overwriting the conclusive receipt | adopted as the receipt part of C11, slice 4 |
+| absolute diagnostics path in committed result files | adopted: both result files here carry the path relative to the Git directory; the runner fix is in slice 4 |
+| explicit `CODE_REVIEW_CLIENT_ORDER` ignored; inherited `CODE_REVIEW_HOST` | adopted cheaply: the variable is honored as the developer's own choice and the wrapper passes `--host local` (slice 5) |
+| identity table compared the controller's implementer path with the diff-first reviewer path | adopted: the table separates implementer and reviewer rows, and the slice 3 test covers every entry point |
+| this record covered only the first draft | adopted: this section records the challenge on the revised candidate |
+| high-risk boundary conclusion; extra context through `--diff-file` | recorded, not preconditions: what a pass must cover stays in the skill text and `--focus`, and extra context goes in `--intent`, `--focus` or a checkout file |
+
+## Delta review
+
+Runner: `review_diff.py --mode review --implementer-family claude --base 3758294e`
+on candidate `84823ed9` (the challenge fixes). Reviewer: Codex, 3m35s, 12
+findings. This was the last external pass; its findings were settled against
+the code and the plan text, not sent for another review.
+
+| Findings | Disposition |
+| --- | --- |
+| C12 named only Kimi and OpenCode; OpenCode rejecting `length` but accepting a missing finish | adopted: C12 applies to every client, requires that client's success event and a read of the saved diff, and OpenCode needs a positive `stop` |
+| C13 named only symlinks | adopted: every non-regular untracked entry, nested repositories included |
+| a later `--ho=orca` overriding the fixed host | adopted: `--host local` goes after the caller's arguments and `--ho*` is refused |
+| an explicit client list falling back to other clients | adopted: no fallback outside the list, with a test |
+| a conclusive diff-first run resetting `conclusive_runs` | adopted: the count is carried forward |
+| the OpenCode packet parser missing from the identity table | adopted: added to the reviewer row |
+| a `<git-dir>` placeholder that does not resolve | adopted: the paths are relative to the Git directory and resolve when joined to it |
+| an absolute path in earlier branch commits | adopted: the branch's commits after `acab10ca` are one commit, so no published blob carries it |
+| extra context through ignored files; the high-risk concern reaching the prompt; the PR hook not checking a receipt's base | recorded, not preconditions: under the threat model extra context may live in the candidate and coverage stays in `--focus` and the skill text; the hook's base check is outside this plan |

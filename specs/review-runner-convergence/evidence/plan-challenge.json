@@ -1,0 +1,119 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require evidence that the reviewer received the full diff",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 105,
+      "body": "When a large diff is reviewed by Kimi, the packet parser verifies that the tool delivered every byte before accepting a verdict. The diff-first parser accepts a zero-exit `No findings.` even when Kimi’s stream contains no successful file read. A capped read that misses the final hunk can therefore produce a pass after migration. C4 makes the hunk available on disk but does not verify delivery."
+    },
+    {
+      "severity": "P1",
+      "title": "Require positive evidence that the reviewer finished its turn",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 174,
+      "body": "The packet OpenCode parser rejects an answer whose final reason is `length`. The diff-first adapter reads plain stdout and accepts `No findings.` on exit zero. If OpenCode prints that text before a turn is cut off, the migrated lane can record a pass even though the turn never reached `stop`. The total deadline and malformed-answer check do not catch this case."
+    },
+    {
+      "severity": "P1",
+      "title": "Honor the developer’s explicit reviewer allowlist",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 67,
+      "body": "A developer can own both Claude and Codex accounts while setting `CODE_REVIEW_CLIENT_ORDER=claude` to authorize only Claude for extraction reviews. The proposed migration ignores that setting and can send the first prompt to Codex. Owning the account does not make it eligible for this candidate."
+    },
+    {
+      "severity": "P1",
+      "title": "Pin formal extraction to a verified read-only host",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 68,
+      "body": "A developer who exports `CODE_REVIEW_HOST=orca` for visible daily reviews can inherit it on an extraction run. An Orca reviewer with ordinary write approvals can run a check that rewrites an ignored local configuration file. The candidate digest skips that file, so the review can pass after modifying the developer’s working state."
+    },
+    {
+      "severity": "P2",
+      "title": "Account for untracked entries omitted from ACP copies",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 70,
+      "body": "An unstaged new symlink is listed in the prompt but absent from both `git diff` and the ACP scratch copy. The reviewer cannot inspect its target, and the unchanged digest still allows a pass. The packet controller rejects that input. Adding `--text` only affects tracked diffs and leaves the omission intact."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve required risk conclusions in extraction verdicts",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 74,
+      "body": "A shared-gate challenge can inspect its supplied focus, skip the high-risk boundary, and return `No findings.` The packet controller requires a separate `high_risk_boundary` conclusion and rejects the incomplete response. Keeping the rule about when review is owed in skill text does not preserve the check on what the reviewer covered."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep a route for caller-supplied review context",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 76,
+      "body": "An extraction caller can use `--base` plus `--diff-file` to append the actual gate output and proposed PR wording after the verified candidate bytes. Those artifacts may exist only in the supplied packet. Updating the invocation to use a checkout diff can silently drop them, allowing a review to miss a gate result or cross-carrier contradiction that the existing pass was meant to examine."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep failed attempts from overwriting conclusive receipts",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 77,
+      "body": "After five conclusive packet passes, a timed-out diff-first extraction attempt overwrites their shared `last-review.json` without the counter. The next retained packet pass reconstructs one prior run and misses the continuation checkpoint. The PR hook also loses the last conclusive record despite there being no new verdict."
+    },
+    {
+      "severity": "P2",
+      "title": "Record review evidence for the revised candidate",
+      "file": "specs/review-runner-convergence/evidence/validation.md",
+      "line": 5,
+      "body": "The only new result covers `270cd93d`, whose diff contains only the first plan draft. The current candidate adds the revised migration decisions and changes executable-test files. The evidence checker reports one review and zero challenges because it checks for a conclusive envelope without checking its candidate. This artifact can make the current change appear reviewed even though the recorded pass never saw it."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish implementer input from reviewer model attribution",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 94,
+      "body": "At `acab10ca`, `model_family(\"openai/claude-opus\")` returns `claude`, but passing that value to `review_diff.py --implementer-family` is refused because that path uses `canonical_family`. The table compares the controller’s implementer normalizer with the diff-first reviewer classifier, so its parity cases can pass while the real CLI entry points still disagree."
+    },
+    {
+      "severity": "P3",
+      "title": "Remove the workstation path from the shared review artifact",
+      "file": "specs/review-runner-convergence/evidence/plan-review.json",
+      "line": 202,
+      "body": "Publishing this JSON exposes the developer’s local account name and checkout layout through `diagnostics_path`. The path points to a private file that readers of the shared artifact cannot access."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "acab10cad92e7269125736534ba42c3263ac225b",
+  "head": "3758294e4e14746c15b5d5fa9df3907bbcb77001",
+  "candidate_digest": "dd810816fd46993b524464cf922cbb4451cdca106668661d6bfb5a0549383b7f",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "a5ceaf4fcab54dfbd3709965c5ccb9d032a1c5380f46cc0d7a36888558f4d80a",
+  "elapsed_seconds": 367.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 366.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T14:10:38+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T141038Z-challenge.txt"
+}

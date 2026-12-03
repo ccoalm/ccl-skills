@@ -298,7 +298,7 @@ class AcpRunnerTests(unittest.TestCase):
     def tearDown(self):
         self.fx.close()
 
-    def test_no_findings_passes_through_acp(self):  # A1
+    def test_no_findings_pass_through_acp(self):  # A1
         proc, result = self.fx.run("--client-order", "gemini")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(result["status"], "passed")
@@ -446,7 +446,7 @@ class AcpRunnerTests(unittest.TestCase):
         self.assertNotIn(str(path), json.dumps(result))
         self.assertNotIn("live", proc.stdout)
 
-    def test_watch_tmux_opens_and_closes_a_pane(self):  # A9
+    def test_watch_tmux_pane_is_opened_and_closed(self):  # A9
         tmux_log = self.fx.root / "tmux.log"
         write_exe(self.fx.bin / "tmux", textwrap.dedent(f'''
             import os, sys

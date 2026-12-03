@@ -26,8 +26,8 @@ assertion unless noted:
 | no `session/cancel` on timeout | `test_timeout_cancels_kills_and_moves_on` | red |
 | `fs/*` requests answered with a result | `test_client_requests_for_fs_are_refused` | red |
 | narration before the last tool call kept in the answer | `test_findings_ignore_narration_before_last_tool_call` | red |
-| tmux pane never closed | `test_watch_tmux_opens_and_closes_a_pane` | red |
-| transcript not created before the pane opens | `test_watch_tmux_opens_and_closes_a_pane` | red |
+| tmux pane never closed | `test_watch_tmux_pane_is_opened_and_closed` | red |
+| transcript not created before the pane opens | `test_watch_tmux_pane_is_opened_and_closed` | red |
 | Orca worker released instead of stopped on timeout | `test_timeout_stops_the_worker` | red |
 | Orca worker spec not naming the reviewed checkout | `test_worker_answers_and_is_released` | red |
 | symlinks copied into the copy | `test_copy_never_holds_a_link_or_reads_through_one` | red |
