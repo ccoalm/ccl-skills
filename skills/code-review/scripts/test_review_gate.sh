@@ -212,7 +212,7 @@ init_git_from_template() {
   cp -R "$WORK/git-template-repo/.git" "$1/.git"
 }
 cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DIR/review_gate_packet.py" \
-  "$DIR/git_env.py" "$WORK/harness/scripts/"
+  "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/git_env.py" "$WORK/harness/scripts/"
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 mkdir -p "$WORK/testing-strategy/references" "$WORK/python-service-dev" "$WORK/terminal-cli-dev" \
   "$WORK/app-cross-platform-dev" "$WORK/go-microservice-dev" "$WORK/web-react-dev" \
@@ -1931,11 +1931,11 @@ with replace_after_first_fstat(swap_source, swap_alternate):
 # probes so a new Path.read_bytes() call cannot silently recreate that class.
 # The controller parts run in the controller's namespace, so they are held to
 # the same rule.
+# The part list comes from CONTROLLER_PARTS, so a new part cannot escape it.
 controller_dir = Path(review_gate.__file__).parent
 for controller_file in (
     Path(review_gate.__file__),
-    controller_dir / "review_gate_egress.py",
-    controller_dir / "review_gate_packet.py",
+    *(controller_dir / part for part in review_gate.CONTROLLER_PARTS),
 ):
     tree = ast.parse(controller_file.read_text(encoding="utf-8"))
     path_reads = [
@@ -2062,6 +2062,35 @@ EXPECTED_PARTS = {
         "freeze_packet",
         "verify_packet",
     },
+    "review_gate_clients.py": {
+        "SUPPORTED_CLIENTS",
+        "STATIC_CLIENT_FAMILIES",
+        "FAMILY_ALIASES",
+        "CANDIDATE_LOCAL_CODES",
+        "CONTROLLER_OWNED_FIELDS",
+        "MAX_CONCERN_ID_LENGTH",
+        "ALPHANUMERIC_UNICODE_CATEGORIES",
+        "NON_TEXT_UNICODE_CATEGORIES",
+        "normalize_family",
+        "client_order",
+        "decode_wrapper",
+        "claude_status",
+        "normalize_concern_results",
+        "record_attempt",
+        "record_skip",
+        "wrapper_command",
+    },
+    "review_gate_process.py": {
+        "signal_reviewer_process_group",
+        "run",
+        "remaining_gate_seconds",
+        "invocation_timeout_seconds",
+        "invocation_count_for_mode",
+        "reviewer_lane_timeout_seconds",
+        "remaining_preflight_seconds",
+        "apply_gate_timeout",
+        "emit_with_gate_deadline",
+    },
 }
 moved = set().union(*EXPECTED_PARTS.values())
 
@@ -2137,6 +2166,7 @@ check "each moved controller name is defined only in its part and bound from the
 # reads the egress patterns from review_gate.py, so it must fail, not redact
 # nothing.
 controller_part_install_probe="$(python3 - "$WORK/harness/scripts" "$DIR" "$WORK" <<'PY' 2>&1
+import ast
 import json
 import os
 from pathlib import Path
@@ -2145,7 +2175,18 @@ import subprocess
 import sys
 
 harness, source_dir, work = (Path(value) for value in sys.argv[1:])
-for part in ("review_gate_egress.py", "review_gate_packet.py"):
+# Every part in CONTROLLER_PARTS, read without running the controller; the
+# split-boundary probe pins that table to its own literal list.
+controller_tree = ast.parse((harness / "review_gate.py").read_text(encoding="utf-8"))
+(controller_parts,) = [
+    ast.literal_eval(node.value)
+    for node in controller_tree.body
+    if isinstance(node, ast.AnnAssign)
+    and isinstance(node.target, ast.Name)
+    and node.target.id == "CONTROLLER_PARTS"
+]
+assert controller_parts, controller_tree
+for part in controller_parts:
     faults = (
         "missing", "empty", "fifo", "symlink", "docstring", "foreign-name",
         "system-exit", "gate-error", "shadow-system-exit", "oversized",
@@ -2226,6 +2267,49 @@ for fault in ("missing", "foreign-name", "packet-missing", "packet-raises"):
         capture_output=True, text=True, timeout=60,
     )
     assert proc.stdout.startswith("redact_failed"), (fault, proc.returncode, proc.stdout, proc.stderr)
+
+# The last part to load fails while running: an importer must find none of the
+# names any part defines, not only the egress patterns, and the stored failure
+# must name that part. The marker proves the part's body ran after every earlier
+# part had bound its names, so a loader that refuses the part before running it
+# cannot pass this check.
+last_part = list(controller_parts)[-1]
+earlier_names = sorted(
+    {name for part, names in controller_parts.items() if part != last_part for name in names}
+)
+copy = work / "partial-install-last-part-raises"
+shutil.rmtree(copy, ignore_errors=True)
+shutil.copytree(harness, copy)
+target = copy / last_part
+target.write_bytes(
+    target.read_bytes()
+    + f"\nif all(name in globals() for name in {earlier_names!r}):\n".encode()
+    + b'    print("last_part_ran_after_earlier_parts")\n'
+    + b'raise GateError("refused", "binding_mismatch")\n'
+)
+moved_names = sorted({name for names in controller_parts.values() for name in names})
+namespace_check = (
+    "import importlib.util, json, sys\n"
+    "spec = importlib.util.spec_from_file_location('review_gate_under_test', sys.argv[1])\n"
+    "module = importlib.util.module_from_spec(spec)\n"
+    "spec.loader.exec_module(module)\n"
+    "error = module._CONTROLLER_PART_ERROR\n"
+    "print(json.dumps({\n"
+    "    'bound': [name for name in json.loads(sys.argv[2]) if hasattr(module, name)],\n"
+    "    'error': None if error is None else [error.reason_code, error.reason],\n"
+    "}))\n"
+)
+proc = subprocess.run(
+    [sys.executable, "-I", "-B", "-c", namespace_check, str(copy / "review_gate.py"), json.dumps(moved_names)],
+    capture_output=True, text=True, timeout=60,
+)
+assert proc.returncode == 0, (last_part, proc.returncode, proc.stdout, proc.stderr)
+lines = proc.stdout.splitlines()
+assert lines[:1] == ["last_part_ran_after_earlier_parts"] and len(lines) == 2, (last_part, proc.stdout)
+loaded = json.loads(lines[1])
+assert loaded["bound"] == [], (last_part, loaded)
+assert loaded["error"] is not None and loaded["error"][0] == "local_tool_failure", (last_part, loaded)
+assert last_part in loaded["error"][1], (last_part, loaded)
 print("controller_part_install_ok")
 PY
 )"

@@ -236,3 +236,102 @@ An independent read-only reviewer (a Claude subagent with `code-review` and `pyt
 | P3 | The digest rereads the parts rather than hashing the bytes that ran. | Recorded as the existing gap shared with every controller file; not closed here. |
 | P3 | `AGENTS.md` was missing from the gates. | Accepted. |
 | P3 | The egress part could be an ordinary module. | Recorded as a rejected alternative with the reason. |
+
+## PR 3: `review_gate.py` part 2 (client order, transport and process supervision)
+
+### Measurement (on `4f72ccf`)
+
+`review_gate.py` is 4,729 lines and 198,162 bytes. An AST walk over its top-level names (scratch script, not committed) gave these ranges for the concern this PR moves:
+
+| Concern | Lines on `4f72ccf` | Bytes |
+| --- | --- | --- |
+| Client tables: `SUPPORTED_CLIENTS`, `STATIC_CLIENT_FAMILIES`, `FAMILY_ALIASES` | 55–76 | 493 |
+| Fallback codes: `CANDIDATE_LOCAL_CODES` | 229–239 | 269 |
+| Reply bounds: `CONTROLLER_OWNED_FIELDS`, the concern-id comment, `MAX_CONCERN_ID_LENGTH`, `ALPHANUMERIC_UNICODE_CATEGORIES`, `NON_TEXT_UNICODE_CATEGORIES` | 335–435 | 4,659 |
+| Client order and wrapper replies: `normalize_family`, `client_order`, `decode_wrapper`, `claude_status` | 3319–3381 | 2,536 |
+| `normalize_concern_results` | 3398–3494 | 4,910 |
+| `record_attempt` | 3596–3606 | 378 |
+| `record_skip`, `wrapper_command` | 3905–3981 | 2,283 |
+| Process supervision: `signal_reviewer_process_group`, `run` | 496–595 | 3,123 |
+| Deadline budget: `remaining_gate_seconds` to `emit_with_gate_deadline` | 661–730 | 2,390 |
+
+About 21 KB moves, so the diff stays near 45 KB plus tests. These names stay, each for a stated reason:
+
+- `GateError`, `emit`, `load_git_env`, `git_environment`, `read_bounded_regular_file` and the loader: `main()` uses them before it raises a stored part failure, or to report it. If a part held one of them, a missing part would crash instead of emitting a result.
+- `git_command`, `git_output`: Git access beside the `git_env.py` loader, used by the controller and both existing parts.
+- `self_review_gate`, `composite_base`, `PLACEHOLDER_TEXT`, `builds_synthetic_slot`, `CHALLENGE_SLOT_ID`: plan and profile validation and result building (part 3, PR 4). `PLACEHOLDER_TEXT` also guards the plan's self-review text.
+- `CONTROLLER_HEADROOM_SECONDS`: one line in the limits block beside `MAX_*`, as PR 2 kept `MAX_PACKET_BYTES`.
+- `main()`: its client loop is the fallback state machine, but it returns and continues from inside the loop over `main()`'s own locals. Moving it would mean rewriting it as a function, not a byte-for-byte move. It stays for part 3 (PR 4).
+
+### Module boundaries
+
+| New file | Holds |
+| --- | --- |
+| `skills/code-review/scripts/review_gate_clients.py` | `SUPPORTED_CLIENTS`, `STATIC_CLIENT_FAMILIES`, `FAMILY_ALIASES`, `CANDIDATE_LOCAL_CODES`, `CONTROLLER_OWNED_FIELDS`, `MAX_CONCERN_ID_LENGTH`, `ALPHANUMERIC_UNICODE_CATEGORIES`, `NON_TEXT_UNICODE_CATEGORIES`, `normalize_family`, `client_order`, `decode_wrapper`, `claude_status`, `normalize_concern_results`, `record_attempt`, `record_skip`, `wrapper_command` |
+| `skills/code-review/scripts/review_gate_process.py` | `signal_reviewer_process_group`, `run`, `remaining_gate_seconds`, `invocation_timeout_seconds`, `invocation_count_for_mode`, `reviewer_lane_timeout_seconds`, `remaining_preflight_seconds`, `apply_gate_timeout`, `emit_with_gate_deadline` |
+
+The bodies move byte for byte, in their original order, with the comments that sit directly above them. Neither name starts with `test_`.
+
+### Loading
+
+Both parts join the existing `CONTROLLER_PARTS` table, after the PR 2 parts. Nothing else in the loader changes: same path loading, same reader, same namespace, all or nothing, the same exact-binding check. No top-level statement in either part calls a controller function, and no controller code that runs at import time reads a moved name, so the load order does not matter.
+
+Tests already replace `review_gate.run` and `review_gate.client_order` (`test_review_client_compat.py`) and expect `main()` to see the replacement. The packet part calls `run` and `remaining_preflight_seconds` through `git_output`. Since every part runs in the controller's namespace, all of these still resolve at call time to the controller's attribute.
+
+`review_diff.py` reads only the egress names and `review_diff_clients.py` keeps its own family table, so neither changes. Both new parts join the controller digest, as intended.
+
+Rejected alternatives:
+
+- **One part for the whole concern.** Process supervision (subprocess groups, deadlines) and the client contract (which wrappers run, what their replies may say) change for different reasons; one file per concern matches PR 2.
+- **Extracting `main()`'s client loop into a function in the process part.** This changes code rather than moving it, and the loop's `return emit(...)` and `continue` paths would need new plumbing.
+
+### Acceptance (decision table)
+
+| ID | Input | Verdict / observable |
+| --- | --- | --- |
+| D1 | Every existing suite under the test layers, on the candidate | the same exit status and `ok` count as on `4f72ccf`. `test_review_gate.sh` gains no new check; its existing probes widen to the new parts. |
+| D2 | `review_gate.py` defines or assigns any name listed for a new part at top level | the split-boundary probe fails |
+| D3 | A new part defines an unlisted top-level name or misses a listed one, or the table differs from the probe's list | the same probe fails |
+| D4 | `read_bytes`/`read_text` appears in either new part | the open-once probe fails |
+| D5 | A new part is missing, empty, a FIFO, a symlink, oversized, has a docstring, binds a foreign name, raises `SystemExit` or `GateError`, or shadows `SystemExit` | `review_gate.py` emits a `local_tool_failure` result naming the file, exit 2, no traceback. When the last part to load fails while running, after every earlier part bound its names, an importer finds no name from any part, and `_CONTROLLER_PART_ERROR` names that part. |
+| D6 | A replaced `review_gate.run`, `review_gate.client_order` or `review_gate.signal_reviewer_process_group` | `main()` calls the replacement (`test_review_client_compat.py`), and so does moved code: `git_output` reaches a replaced `run`, and `run` a replaced `signal_reviewer_process_group` (existing `test_review_gate.sh` probes); every moved function's `__globals__` is the controller's namespace (split-boundary probe) |
+| D7 | `npm pack` | both new parts are in the tarball, and the extracted `review_gate.py` loads all four parts |
+| D8 | `review_gate.py --help` under Python 3.12 and 3.14 | the controller's own description, and no foreign binding (`__conditional_annotations__` is the only exempt name) |
+
+### Test-layer decision
+
+| Layer | Decision | Command / reason |
+| --- | --- | --- |
+| unit / structural | add (widen) | In `test_review_gate.sh`: `EXPECTED_PARTS` gains the two new parts, the open-once and partial-install probes take their part lists from `CONTROLLER_PARTS` instead of a literal list, and the partial-install probe checks the imported namespace after the last part fails. The split-boundary probe runs RED on the unchanged code, where the names are still in `review_gate.py`, then GREEN after the move. |
+| integration/contract | run | Baseline (`git archive` of `4f72ccf`) and candidate: `test_review_gate.sh`, `test_review_client_order.sh`, `test_review_diff.sh`, `test_review_gate_fixture_reuse.sh`, `test_update_review_plan_intent.sh`, `test_code_review_identity.sh`, `test_review_client_compat.py`, `test_abort_leak_readiness.py`, `hooks/test_skill_loading.py -k HazardHelper`, `test_extraction_review_gate.sh`, `scripts/test_check_repo_hygiene.py`. The fixtures that copy `review_gate.py` (`test_review_gate.sh`, `test_review_client_order.sh`, `_SIBLINGS` in `scripts/test_check_repo_hygiene.py`) copy the new parts. |
+| E2E/host smoke | run | `make test` lanes, regression-heavy and the CI `repository-gates` steps under Python 3.12, plus the lanes affected by the loader (fast, code-review 1/2, abort-leak 1/2) under Python 3.14. `npm pack` for D7. |
+| manual/exploratory | not applicable | no user-visible surface; `visible surface: no` |
+
+Killing mutations (disposable copies): `run` copied back into `review_gate.py`; `client_order` copied back; the clients part gains an unlisted name; `read_text` added to the process part; `emit` moved into the process part (the missing-part case must then fail); the process part dropped from `CONTROLLER_PARTS`; the loader rolling back only the failing part, alone and behind an early rejection of the last part. Each must turn a named probe RED.
+
+### Implementation boundary
+
+- Baseline: this section, on branch `ccoalm/wp4b-pr3-review-gate-part2` from `4f72ccf`.
+- Owners loaded in this session: `product-rd-workflow`, `python-service-dev` (implementation), `testing-strategy` (layers), `feature-risk-router`, `skill-extraction-workflow` (charter and register row), `multi-agent-delegation` (the plan reviewer), `tighten-doc` (readback).
+- Risk tags: `shared-gate` (`review_gate.py` is the review gate). `security-review`, change-triggered arm: the code that strips controller-owned fields from reviewer replies and the process-group signaling move into parts, so the independent challenge carries the adversarial pass (`security-first-pass-only`). No new loading path is added.
+- Delegation: `local`. One slice: both parts come out of one file and share the loader and the probes.
+- Test-case-first: the split-boundary probe runs RED before the move.
+- Gates: review and challenge through `extraction_review_gate.sh` (`--implementer-family claude --stage build --risk-tag shared-gate --review-harness`), then one delta pass through `review_gate.sh` if fixes follow; local lanes as listed; one `source-register.md` row; the Batch 3 row; a Ready PR, with no merge or npm release without the user's instruction.
+
+### Plan review (before implementation)
+
+An independent read-only reviewer (a Claude subagent with `code-review` and `python-service-dev` loaded) reviewed this section against `4f72ccf`. It also simulated the move in a scratch copy under Python 3.12 and 3.14: the parts loaded with no foreign binding, `--help` kept the controller's description, and a deleted part gave a `local_tool_failure` result. It found nothing wrong with load order, the failure path, other readers, the cut points or the fixtures.
+
+| Sev | Finding | Disposition |
+| --- | --- | --- |
+| P2 | The open-once probe listed the parts by hand, so the planned mutation "drop a part from that list" could not turn anything RED; it would only weaken the probe silently. | Accepted. The open-once probe now takes its list from `CONTROLLER_PARTS`. The mutation was replaced by "the process part dropped from `CONTROLLER_PARTS`", which the split-boundary probe catches. |
+| P3 | The partial-install probe's part list was also hand-written. | Accepted. It reads `CONTROLLER_PARTS` from the controller's source without running it; the split-boundary probe pins that table. |
+| P3 | D6 cited only tests where `main()`, which stays, sees a replaced helper. | Accepted. D6 also cites the existing probes where moved code sees one. |
+
+### Follow-ups (not in this PR)
+
+Handed over after PR #256 merged, and checked against the code on `c5cb781`:
+
+- **A part may bind a listed name to a non-callable.** Reproduced: a packet part that ends with `freeze_packet = None` passes the loader, and `review_gate.py --mode review` then exits 1 with a `TypeError` traceback and no result. The new parts inherit the same gap (`run = None`). Closing it needs a per-name kind rule in `CONTROLLER_PARTS` (function or constant), which changes the loader contract that PR 2 landed; it is left for a separate change.
+- Already recorded in the PR 2 section: the digest re-reads the part files rather than hashing the bytes that ran; a stripped docstring under `-OO` and a same-object rebinding pass the ownership check; a missing packet part also drops the egress names, by the all-or-nothing rule.
+- `specs/review-runner-convergence/plan.md` replaces the packet wrappers with diff-first client adapters. Before PR 4 moves more controller code, re-check that plan's slices 2 and 6 so PR 4 does not move code the layering replaces.
