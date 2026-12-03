@@ -41,8 +41,11 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   it ran.
 - `--client-order` defaults to `codex,claude,opencode,kimi,gemini,grok`. Installed clients
   of another family run in that order until one answers: a timeout, failed
-  exit, empty or unparseable answer moves on to the next. An interrupt or a
-  changed candidate ends the run; an interrupt that arrives while an attempt
+  exit, empty or unparseable answer moves on to the next. An interrupt, a
+  changed candidate, the total deadline, or an answer with a line that opens
+  like a finding (`[P0]` to `[P3]`, also as a list item or in bold) but does
+  not parse ends the run: a later clean answer must not replace a likely
+  finding, and one such line voids findings that did parse; an interrupt that arrives while an attempt
   is being torn down (its pane, scratch copy or Orca worker) takes effect once
   that teardown is done. OpenCode's family comes only from the model
   part of `provider/model` in the user's OpenCode config: `openai/deepseek-chat`
@@ -63,9 +66,14 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   implementer's or an unknown family ends that attempt as `same_family` or
   `reviewer_family_unknown`, and the next client runs, as if it had been
   skipped; `attempts[].model` shows the model it reported.
-- `--timeout` is per reviewer attempt (default 900 s), so a run that tries all
-  six can take six times that. Set the host's own command timeout above it,
-  or pass a shorter `--client-order`.
+- `--timeout` is per reviewer attempt (default 900 s). `--total-timeout`
+  (default 2400 s) bounds the reviewer attempts: an attempt is cut to what is
+  left of it, and none starts once it has passed (`total_timeout`). Setup and
+  teardown around an attempt and the receipt lock wait (up to 30 s) are not
+  cut, so set the host's own command timeout at least 60 s above
+  `--total-timeout`.
+- An empty candidate (an empty diff against the base and no untracked file)
+  is refused before any reviewer runs (`empty_candidate`).
 - `--out` names the result file, for example under the round's `evidence/`
   directory; the default is under `<git-dir>/ccl-code-review/results/`.
 - `--watch auto|tmux|none` (default `auto`) and `--host local|orca` (default
@@ -148,14 +156,16 @@ was written.
   `reviewer_launch_failed`, `reviewer_failed` (non-zero exit), `empty_answer`
   or `unparseable_answer` when every reviewer failed, `operator_interrupt`
   (exit 130, 137 or 143, or a signal to the runner), or `no_eligible_reviewer`
-  (also when every attempt that ran was passed over for its run-time model).
+  (also when every attempt that ran was passed over for its run-time model),
+  `total_timeout`, or `empty_candidate`.
   Each attempt's own status is in `attempts`. A failed attempt's text is never
   a verdict and never reaches the next one, and a timed-out answer is never
   read.
 - `unparseable_answer` means the answer was neither findings nor exactly
   `No findings.`; a finding line without its scenario counts too. It often
   says why the reviewer could not finish.
-- For any of these, read `diagnostics_path`: a mode-600 file under
+- For any of these, read `diagnostics_path`, relative to the git dir so a
+  committed result carries no home directory: a mode-600 file under
   `<git-dir>/ccl-code-review/diagnostics/` with each attempt's answer and
   stderr tail. They stay out of the result because they can quote repository content
   or credentials. Fix the cause and rerun; never read inconclusive as a pass.
@@ -170,7 +180,18 @@ elapsed time, every attempt (with the model it ran, and Codex's provider) and
 the skipped clients.
 Finding text is passed through the controller's secret patterns; a match is
 replaced by `[REDACTED]` and the finding carries `redacted: true`. The receipt `<git-dir>/ccl-code-review/last-review.json` carries the
-fields `hooks/remind-review-covers-head.sh` reads.
+fields `hooks/remind-review-covers-head.sh` reads. An inconclusive run whose
+every attempt failed for reasons unrelated to the change (a timeout, a failed
+launch or exit, an interrupt, an empty answer, an empty candidate) does not
+replace a conclusive receipt, unless it overwrote that receipt's own result
+file through the same `--out`; a run with any answer that may hide a finding
+does. The
+`conclusive_runs` count and `first_recorded_at` the packet controller writes
+are carried forward, under the same directory lock that controller takes; if
+that lock stays held for 30 s the receipt is left as it is and stderr says
+so, as it does when the receipt directory cannot be opened; the verdict is
+emitted either way. The default result and diagnostics file names carry the
+process id, so two runs in the same second do not share them.
 
 ## Boundary
 

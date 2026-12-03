@@ -18,6 +18,7 @@ to stderr. Exit codes: 0 passed, 1 findings, 2 inconclusive or not run.
 # string annotations.
 import argparse
 import datetime
+import fcntl
 import functools
 import hashlib
 import importlib.util
@@ -26,6 +27,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -57,6 +59,16 @@ except Exception as exc:  # a partial install; entry() reports it rather than ex
 
 SCHEMA_VERSION = 3  # the envelope check_review_evidence_present.py accepts
 FINDING = re.compile(r"^\s*\[(P[0-3])\]\s+(.+?)\s+[—–-]{1,2}\s+(\S+?):(\d+)\s*$")
+# Any line that opens like a finding, even one the strict form rejects: an
+# answer carrying one is never replaced by a later clean answer.
+FINDING_LIKE = re.compile(r"^\s*(?:[-*+]|\d+[.)])?\s*(?:\*\*|__)?\[(?:\*\*|__)?P[0-3]")
+# Inconclusive outcomes that say nothing about the change; only these leave a
+# conclusive receipt in place.
+TRANSIENT = {"reviewer_timeout", "total_timeout", "reviewer_launch_failed", "reviewer_failed",
+             "operator_interrupt", "no_eligible_reviewer", "empty_answer", "empty_candidate"}
+RECEIPT_LIMIT = 1024 * 1024
+LOCK_WAIT = 30  # seconds to wait for the packet controller's receipt lock
+PASSED_OVER = {"same_family", "reviewer_family_unknown"}
 DIAG_LIMIT = 20000  # bytes of answer and of stderr kept in the private diagnostics file
 
 def git_environment(base_env: Optional[dict] = None) -> dict:
@@ -242,6 +254,10 @@ def parse_answer(text: str):
     findings, current = [], None
     for line in text.splitlines():
         m = FINDING.match(line)
+        if not m and FINDING_LIKE.match(line):
+            # A finding the strict form rejects must not hide inside the body
+            # of the one before it.
+            return None, findings
         if m:
             current = {"severity": m.group(1), "title": m.group(2), "file": m.group(3),
                        "line": int(m.group(4)), "body": ""}
@@ -405,7 +421,8 @@ def close_pane(pane: Optional[str]) -> None:
             pass
 
 
-def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict, progress: "Progress"):
+def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict, progress: "Progress",
+                 deadline: float = float("inf"), used: Optional[dict] = None):
     """One reviewer run, with its scratch copy, transcript and pane set up and torn down."""
     client = reviewer.client
     copy, pane = None, None
@@ -426,7 +443,15 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
             if setup.watch == "tmux":
                 pane = open_pane(transcript)
         context = clients.Context(setup.implementer, setup.mode, transcript)
-        run = client.run(reviewer.snapshot, prompt, cwd, diff_dir, timeout, meta, context)
+        # The budget is taken after the copy and pane are set up, so their time
+        # comes out of the total deadline too.
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return clients.Run("timeout")
+        budget = min(timeout, max(1, int(left)))
+        if used is not None:
+            used["budget"] = budget
+        run = client.run(reviewer.snapshot, prompt, cwd, diff_dir, budget, meta, context)
         if copy and run.outcome == "ran":
             try:
                 changed = clients.tree_digest(copy) != before
@@ -451,42 +476,57 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
 
 
 def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,
-                 reason: Optional[str], progress: "Progress") -> Review:
+                 reason: Optional[str], progress: "Progress", deadline: float = float("inf")) -> Review:
     """Run each reviewer in turn until one answers.
 
     Every attempt has its own private home or scratch copy and its answer is
     read only after a clean finish, so nothing from a failed attempt reaches
     the verdict. A reviewer whose run-time model may not review is passed over
-    like a skipped client. An interrupt ends the chain. `reason` stands when no
-    reviewer runs."""
+    like a skipped client. An interrupt ends the chain, and so does an answer
+    that names a finding without its scenario: a later clean answer must not
+    replace a likely finding. Every attempt ends by `deadline`, and none starts
+    after it. `reason` stands when no reviewer runs."""
     review = Review(reason=reason)
     try:
         for index, reviewer in enumerate(reviewers):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                review.status, review.findings, review.reason = None, [], "total_timeout"
+                break
+            budget = min(timeout, max(1, int(remaining)))
+            used = {"budget": budget}
             name = reviewer.client.name
             earlier = (review.reason, review.selected, review.family)
             review.selected, review.family = name, ""  # an interrupt must not keep the last one's
             attempt = Attempt(name)
             review.attempts.append(attempt)
-            progress.attempt_started(name, reviewer.model, timeout)
+            progress.attempt_started(name, reviewer.model, budget)
             t0 = time.time()
             try:
-                run = attempt_once(reviewer, setup, diff_dir, timeout, attempt.meta, progress)
+                run = attempt_once(reviewer, setup, diff_dir, budget, attempt.meta, progress, deadline, used)
             except (OSError, subprocess.CalledProcessError) as exc:
                 # Its private home or copy could not be built; the next reviewer still runs.
                 run = clients.Run("missing", stderr=str(exc))
             attempt.returncode, attempt.elapsed_seconds = run.returncode, round(time.time() - t0, 1)
             attempt.answer, attempt.stderr, attempt.finished = run.answer, run.stderr, True
             review.status, review.findings, review.reason = judge(run)
+            # The budget the reviewer actually got: below --timeout means the
+            # total deadline, not --timeout, bounded it.
+            if review.reason == "reviewer_timeout" and used["budget"] < timeout:
+                review.reason = "total_timeout"  # cut short by the total deadline, not by --timeout
             attempt.status = review.status or review.reason
             known = reviewer.family if reviewer.family != clients.RUNTIME_FAMILY else ""
             review.family = run.family or known
-            following = reviewers[index + 1].client.name if index + 1 < len(reviewers) else None
+            malformed = (review.reason == "unparseable_answer"
+                         and any(FINDING_LIKE.match(line) for line in run.answer.splitlines()))
+            ends = bool(review.status) or review.reason in ("operator_interrupt", "total_timeout") or malformed
+            following = reviewers[index + 1].client.name if index + 1 < len(reviewers) and not ends else None
             progress.attempt_finished(attempt, review.reason, following)
             if run.outcome == "ineligible":
                 # Passed over, like a client skipped before the run: it is not the
                 # reviewer of record, and its family may be the implementer's.
                 review.reason, review.selected, review.family = earlier
-            if review.status or review.reason == "operator_interrupt":
+            if ends:
                 break
         else:
             review.reason = review.reason or "no_eligible_reviewer"
@@ -505,7 +545,7 @@ FAILURE_TEXT = {"reviewer_timeout": "timed out", "reviewer_launch_failed": "coul
                 "reviewer_family_unknown": "runs a model of unknown family, passed over",
                 "reviewer_failed": "exited with an error", "empty_answer": "gave an empty answer",
                 "unparseable_answer": "gave an answer not in the required form",
-                "operator_interrupt": "was interrupted"}
+                "operator_interrupt": "was interrupted", "total_timeout": "ran out of the total deadline"}
 INCONCLUSIVE_TEXT = {
     "no_eligible_reviewer": ("no installed reviewer of another model family",
                              "install a reviewer CLI of another family, or name one in --client-order"),
@@ -514,6 +554,9 @@ INCONCLUSIVE_TEXT = {
     "operator_interrupt": ("interrupted", "rerun when ready; nothing was recorded as reviewed"),
     "candidate_changed": ("the working tree changed during the review", "let the working tree settle and rerun"),
     "reviewer_timeout": (None, "rerun with a larger --timeout, or review a smaller change"),
+    "total_timeout": ("the total deadline ran out before a reviewer answered",
+                      "rerun with a larger --total-timeout, or a shorter --client-order"),
+    "empty_candidate": ("there is no change against the base", "check --base and that the edits are saved"),
 }
 READ_DIAGNOSTICS = "read the diagnostics file, fix the cause (often login, quota or config) and rerun"
 NO_DIAGNOSTICS = "the reviewer printed nothing; check its login, quota and model config, then rerun"
@@ -597,8 +640,8 @@ class Progress:
             self.say(f"inconclusive: {what}")
             self.say(f"next: {action}", detail=True)
         self.say(f"result: {result['result_path']}", detail=True)
-        if result.get("diagnostics_path"):
-            self.say(f"diagnostics: {result['diagnostics_path']} (private)", detail=True)
+        if result.get("diagnostics_file"):
+            self.say(f"diagnostics: {result['diagnostics_file']} (private)", detail=True)
 
 
 # Recording the result.
@@ -644,19 +687,113 @@ def record(args, candidate: Candidate, review: Review, implementer: str, skipped
     # go to a private file under the git dir, never into the shareable result.
     noisy = [a for a in review.attempts if a.answer or a.stderr]
     if noisy:
-        diag = store / "diagnostics" / f"{stamp}-{args.mode}.txt"
+        diag = store / "diagnostics" / f"{stamp}-{args.mode}-{os.getpid()}.txt"
         diag.parent.mkdir(parents=True, exist_ok=True)
         clients.write_private(str(diag), "".join(
             f"## {a.client} answer\n{a.answer[:DIAG_LIMIT]}\n## {a.client} stderr (tail)\n{a.stderr[-DIAG_LIMIT:]}\n"
             for a in noisy))
-        result["diagnostics_path"] = str(diag)
-    out = Path(args.out) if args.out else store / "results" / f"{stamp}-{args.mode}.json"
+        # Relative to the git dir: result files are committed as evidence, and an
+        # absolute path would carry the developer's home directory into them.
+        result["diagnostics_path"] = str(diag.relative_to(candidate.git_dir))
+    # The process id keeps two runs that finish in the same second apart.
+    out = Path(args.out) if args.out else store / "results" / f"{stamp}-{args.mode}-{os.getpid()}.json"
     write_json(out, result)
     receipt = {k: result[k] for k in ("head", "worktree_clean", "mode", "status", "recorded_at",
                                        "candidate_digest", "selected_client", "runner")}
     receipt["result_path"] = str(out)
-    write_json(store / "last-review.json", receipt)
-    return dict(result, result_path=str(out))
+    last = store / "last-review.json"
+    store.mkdir(parents=True, exist_ok=True)
+    # The packet controller locks this directory around its read-increment-
+    # replace; the same lock keeps a run finishing alongside it from losing
+    # its count or replacing a receipt it was about to keep.
+    # The result is already saved; a receipt that cannot be updated costs a
+    # warning, never the verdict.
+    try:
+        lock_fd = os.open(store, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError as exc:
+        to_stderr(f"review_diff: the receipt was not updated: {exc}")
+    else:
+        try:
+            if lock_receipts(lock_fd):
+                write_receipt(last, receipt, final, review)
+            else:
+                to_stderr(f"review_diff: the receipt lock stayed held for {LOCK_WAIT}s; the receipt was not updated")
+        except (OSError, UnicodeError) as exc:
+            to_stderr(f"review_diff: the receipt was not updated: {exc}")
+        finally:
+            os.close(lock_fd)
+    shown = dict(result, result_path=str(out))
+    if noisy:
+        shown["diagnostics_file"] = str(diag)
+    return shown
+
+
+def lock_receipts(fd: int) -> bool:
+    """Take the receipt directory's lock, waiting at most LOCK_WAIT seconds."""
+    end = time.monotonic() + LOCK_WAIT
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            pass
+        left = end - time.monotonic()
+        if left <= 0:
+            return False
+        time.sleep(min(0.2, left))
+
+
+def read_receipt(last: Path) -> dict:
+    """The current receipt, or {} when it is missing, not a regular file, too
+    large or unreadable. Opened without blocking, then checked, then read with
+    a byte limit, so a FIFO or a growing file cannot hold the verdict back."""
+    try:
+        fd = os.open(last, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
+    except OSError:
+        return {}
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return {}
+        data = os.read(fd, RECEIPT_LIMIT + 1)
+    except OSError:
+        return {}
+    finally:
+        os.close(fd)
+    if len(data) > RECEIPT_LIMIT:
+        return {}
+    try:
+        loaded = json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def write_receipt(last: Path, receipt: dict, final: str, review: Review) -> None:
+    """Replace the receipt unless only transient failures would overwrite a verdict.
+
+    The caller holds the receipt directory's lock."""
+    previous = read_receipt(last)
+    # A run that failed for reasons unrelated to the change is no verdict, so it
+    # never replaces one; an answer that may hide a finding still does. The
+    # count and chain start the packet controller keeps are carried, not reset.
+    # Every attempt must have failed transiently (or been passed over for its
+    # model): an earlier answer that may hide a finding still counts.
+    transient = all(a.status in TRANSIENT or a.status in PASSED_OVER for a in review.attempts)
+    # A kept receipt must still point at its own result, not one this run
+    # just overwrote through the same --out.
+    if not (final == "inconclusive" and review.reason in TRANSIENT and transient
+            and previous.get("status") in ("passed", "findings")
+            and previous.get("result_path") != receipt["result_path"]):
+        if isinstance(previous.get("conclusive_runs"), int):
+            receipt["conclusive_runs"] = previous["conclusive_runs"]
+        first = previous.get("first_recorded_at")
+        if isinstance(first, str) and first.isprintable():
+            try:
+                first.encode("utf-8")
+                receipt["first_recorded_at"] = first
+            except UnicodeEncodeError:
+                pass
+        write_json(last, receipt)
 
 
 def emit(result: dict) -> None:
@@ -695,6 +832,8 @@ def parse_args(argv):
     ap.add_argument("--client-order", default=",".join(clients.CLIENT_ORDER),
                     help="reviewers to try in turn until one answers (default: %(default)s)")
     ap.add_argument("--timeout", type=int, default=900, help="seconds per reviewer attempt")
+    ap.add_argument("--total-timeout", type=int, default=2400,
+                    help="seconds for the whole run; no attempt starts or runs past it (default: %(default)s)")
     ap.add_argument("--out", help="result JSON path (default: under <git-dir>/ccl-code-review/)")
     ap.add_argument("--watch", choices=WATCH_CHOICES, default="auto",
                     help="follow a streaming reviewer's live transcript in a tmux pane: auto (when inside "
@@ -704,6 +843,8 @@ def parse_args(argv):
     ap.add_argument("--model", action="append", default=[], metavar="NAME=ID[:EFFORT]",
                     help="--host orca: the model (and effort) Orca starts that client with; repeatable")
     args = ap.parse_args(argv)
+    if args.total_timeout < 1:
+        ap.error("--total-timeout must be at least 1 second")
     args.host = (args.host or os.environ.get("CODE_REVIEW_HOST") or "local").strip()
     if args.host not in HOST_CHOICES:
         ap.error(f"--host must be one of {', '.join(HOST_CHOICES)}, not {args.host!r}")
@@ -738,6 +879,7 @@ def watch_mode(watch: str, progress: "Progress") -> Optional[str]:
 
 def main(argv=None) -> int:
     args = parse_args(argv)
+    deadline = time.monotonic() + args.total_timeout
     progress = Progress(args.mode)
     command = None
     if args.host == "orca":
@@ -769,13 +911,15 @@ def main(argv=None) -> int:
         else:
             reviewers, skipped = clients.select_reviewers(args.client_order, implementer)
         reason = None if implementer in clients.KNOWN_FAMILIES else "implementer_family_ambiguous"
+        if os.path.getsize(diff_file) == 0 and not candidate.untracked:
+            reviewers, reason = [], "empty_candidate"
         setup = Setup(args.mode, candidate, args.intent, args.focus, diff_file, implementer,
                       watch_mode(args.watch, progress))
         progress.started(candidate, files)
         progress.skipped(skipped)
         handlers = {sig: signal.signal(sig, on_signal) for sig in (signal.SIGINT, signal.SIGTERM)}
         try:
-            review = run_attempts(reviewers, setup, diff_dir, args.timeout, reason, progress)
+            review = run_attempts(reviewers, setup, diff_dir, args.timeout, reason, progress, deadline)
         finally:
             for sig, handler in handlers.items():
                 signal.signal(sig, handler)

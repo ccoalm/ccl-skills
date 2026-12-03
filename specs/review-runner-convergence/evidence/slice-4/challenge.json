@@ -1,0 +1,126 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reject answers that arrive after the total deadline",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 501,
+      "body": "With `--total-timeout 1`, setup can consume 250 ms and the reviewer still gets a full second. A reviewer that returns `No findings.` 900 ms later finishes at 1.15 seconds and records a pass. The deadline test only exercises a reviewer that times out."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject mixed valid and malformed findings",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 507,
+      "body": "If a reviewer reports a valid P3 and then a P1 against `src/with spaces.py`, the parser folds the P1 into the P3’s body. The stop check never runs because the answer already has `findings` status. The result records only a P3, and the tests only exercise malformed headers in isolation."
+    },
+    {
+      "severity": "P1",
+      "title": "Recognize Markdown-prefixed findings before falling back",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 63,
+      "body": "A reviewer that returns a P1 as a Markdown bullet beginning `- [P1]` exits cleanly with an unparseable answer. The finding detector misses the bullet, so a second reviewer’s `No findings.` becomes the verdict. Both stop tests use headers that begin directly with the severity marker."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve non-transient failures across fallback attempts",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 723,
+      "body": "Start with a passed receipt for the current HEAD. If the first reviewer describes a regression in prose and the fallback times out, the final `reviewer_timeout` masks the earlier `unparseable_answer`. The old pass remains and the PR reminder stays silent. The receipt test covers a timeout and a malformed answer in separate runs."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep retained receipts pointing to the original result",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 723,
+      "body": "Two runs in the same mode that finish in the same second share the default result filename. If a pass finishes first and a launch failure finishes second, the failure overwrites the pass JSON before receipt retention runs. The retained receipt still says `passed` but points to an inconclusive result. The tests give each run a distinct `--out`."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply the deadline to blocking setup",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 438,
+      "body": "With `--total-timeout 1`, a stalled tmux `split-window` can still use its full 10-second timeout before the runner checks how much time remains. Candidate binding also invokes Git without a timeout. The deadline test starts with fast setup and measures only the reviewer attempt."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish the per-reviewer timeout from the total deadline",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 502,
+      "body": "With `--timeout 4 --total-timeout 5` and 250 ms of setup, the reviewer can exhaust its own four seconds while 750 ms remain overall. The one-second heuristic reports `total_timeout` and suppresses fallback even though the total deadline is still open. The tests only use a per-reviewer timeout longer than the total budget."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound the wait for the receipt lock",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 697,
+      "body": "If a packet controller is suspended while holding the directory lock, a completed diff-first review waits indefinitely in `flock`. The runner has already written the result JSON, but it emits no verdict and leaves the receipt unchanged. The receipt test never holds the lock from another process."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate and bound the opened receipt",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 715,
+      "body": "If a cleanup or restore process replaces `last-review.json` with a FIFO after the size check, `read_text()` blocks while the runner holds the controller lock. If the process grows the file instead, the read has no byte limit. The directory lock only coordinates writers that acquire it."
+    },
+    {
+      "severity": "P2",
+      "title": "Recover from deeply nested receipt JSON",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 718,
+      "body": "A receipt well below 1 MiB can contain enough nested arrays for `json.loads()` to raise `RecursionError`. The exception escapes the recovery path, so a completed review exits 2 without emitting its verdict or updating the receipt."
+    },
+    {
+      "severity": "P2",
+      "title": "Detect empty candidates independently of diff formatting",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 846,
+      "body": "With `diff.submodule=log`, a gitlink-only change can produce a nonempty `Submodule …` summary with no `diff --git` header. With no untracked files, the count is zero and the runner refuses the real change as `empty_candidate`. The empty-candidate test only exercises a genuinely empty diff."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve the finding line that triggered the stop",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 508,
+      "body": "A reviewer can put a malformed P1 after more than 20,000 characters of preamble. The detector sees the P1 and stops fallback, but the private diagnostics keep only the beginning of the answer. The operator cannot see the finding that caused the stop."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "bbb8514440e7a67bd276748a2aad251f15209d59",
+  "head": "dbb8cb56870bac7634dbe571a15d495975da60d5",
+  "candidate_digest": "0a895482ef53d618832839870095c1844b9b18f86480487a04494f084e0cac6f",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "74640a8baf48de26520efd116bbe9b0e2ecc74daf974e25a97c7e906cd719cc7",
+  "elapsed_seconds": 297.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 297.5,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T15:08:36+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T150836Z-challenge.txt"
+}
