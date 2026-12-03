@@ -62,6 +62,9 @@ for line in sys.stdin:
             send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1", "models": {"currentModelId": ""},
                   "configOptions": [{"id": "model", "currentValue": model}]}})
         else:
+            if mode == "early_switch":  # a switch for the session about to be answered
+                update("s1", sessionUpdate="config_option_update",
+                       configOptions=[{"id": "model", "currentValue": "claude-opus-5-5"}])
             if mode == "early_other":  # before the session id is known
                 update("other", sessionUpdate="config_option_update",
                        configOptions=[{"id": "model", "currentValue": "claude-opus-5-5"}])
@@ -545,11 +548,19 @@ class AcpRunnerTests(unittest.TestCase):
         self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
         self.assertEqual(sum(1 for e in self.fx.agent_events() if e.get("method") == "session/prompt"), 1)
 
-    def test_locked_directory_does_not_keep_the_copy(self):
+    def test_locked_directory_fails_the_attempt_and_names_the_copy(self):
         proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="lock_copy")
         self.assertEqual(result["attempts"][0]["status"], "reviewer_failed", proc.stderr)
-        cache = self.fx.root / "cache" / "ccl-code-review"
-        self.assertEqual([p.name for p in cache.glob("acp-copy-*")], [])
+        left = list((self.fx.root / "cache" / "ccl-code-review").glob("acp-copy-*"))
+        self.assertTrue(left)
+        self.assertIn(f"the reviewer's copy could not be removed: {left[0]}", proc.stderr)
+        for copy in left:
+            os.chmod(copy / "locked" / "inner", 0o700)
+
+    def test_model_switch_announced_before_the_session_answer_is_checked(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="early_switch")
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
+        self.assertEqual(sum(1 for e in self.fx.agent_events() if e.get("method") == "session/prompt"), 0)
 
     def test_copy_prefix_inside_its_real_path_is_stripped_whole(self):
         # The cache path is a link whose target ends with the link's own path.
@@ -857,8 +868,29 @@ class CopyBoundaryTests(unittest.TestCase):
             kept.append(real_scratch(prefix))
             return kept[-1]
         keep = lambda *a, **k: None  # leave the partial copy in place to measure it
-        with mock.patch.object(self.clients, "scratch_dir", scratch), \
-                mock.patch.object(self.clients, "remove_tree", keep, create=True), \
+        with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(self.fx.root / "cache")}), \
+                mock.patch.object(self.clients, "scratch_dir", scratch), \
+                mock.patch.object(self.clients.shutil, "rmtree", keep):
+            with self.assertRaises(OSError):
+                self.clients.copy_candidate(candidate.root, candidate.git, 1000)
+        written = sum(p.stat().st_size for p in Path(kept[0]).rglob("*") if p.is_file())
+        self.assertLessEqual(written, 1000)
+
+    def test_copy_stays_bounded_when_a_file_grows_after_its_size_is_read(self):
+        (self.fx.repo / "big.bin").write_bytes(b"x" * 100000)
+        candidate = self.review_diff.Candidate.bind(str(self.fx.repo), self.fx.base)
+        kept = []
+        real_scratch, real_fstat = self.clients.scratch_dir, os.fstat
+        def scratch(prefix):
+            kept.append(real_scratch(prefix))
+            return kept[-1]
+        def small_fstat(fd):  # the size as it was before the file grew
+            info = real_fstat(fd)
+            return os.stat_result((*info[:6], 0, *info[7:]))
+        keep = lambda *a, **k: None
+        with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(self.fx.root / "cache")}), \
+                mock.patch.object(self.clients, "scratch_dir", scratch), \
+                mock.patch.object(self.clients.os, "fstat", small_fstat), \
                 mock.patch.object(self.clients.shutil, "rmtree", keep):
             with self.assertRaises(OSError):
                 self.clients.copy_candidate(candidate.root, candidate.git, 1000)
@@ -883,6 +915,39 @@ class CopyBoundaryTests(unittest.TestCase):
         top.mkdir()
         os.mkfifo(top / "pipe")
         self.assertTrue(self.clients.tree_digest(str(top)))
+
+    def run_digest(self, top: Path, files: int = 1024) -> subprocess.CompletedProcess:
+        """tree_digest in a child with at most `files` descriptors, killed after 20 s."""
+        code = ("import resource, sys; sys.path.insert(0, sys.argv[1]); import review_diff; "
+                "resource.setrlimit(resource.RLIMIT_NOFILE, (int(sys.argv[3]), int(sys.argv[3]))); "
+                "print(review_diff.clients.tree_digest(sys.argv[2]))")
+        return subprocess.run([sys.executable, "-c", code, str(HERE), str(top), str(files)],
+                              capture_output=True, text=True, timeout=20)
+
+    def test_digest_of_a_fifo_in_place_of_the_copy_fails_without_blocking(self):
+        top = self.fx.root / "t"
+        os.mkfifo(top)
+        proc = self.run_digest(top)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("NotADirectoryError", proc.stderr)
+
+    def test_digest_of_a_deep_tree_needs_few_descriptors(self):
+        top = self.fx.root / "t"
+        deep = top.joinpath(*["d"] * 80)
+        deep.mkdir(parents=True)
+        (deep / "f").write_text("x")
+        proc = self.run_digest(top, files=40)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_digest_read_error_is_raised_not_recorded(self):
+        top = self.fx.root / "t"
+        (top / "locked").mkdir(parents=True)
+        os.chmod(top / "locked", 0)
+        try:
+            with self.assertRaises(OSError):
+                self.clients.tree_digest(str(top))
+        finally:
+            os.chmod(top / "locked", 0o700)
 
 
 if __name__ == "__main__":

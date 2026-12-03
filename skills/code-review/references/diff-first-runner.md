@@ -217,9 +217,11 @@ fields `hooks/remind-review-covers-head.sh` reads.
   private scratch copy of the candidate's tracked and untracked, not-ignored
   files, with no `.git`, holding the saved diff as
   `.ccl-code-review-change.diff`, and the agent's `PWD` names the copy. A
-  write lands in the copy, which is deleted after the attempt; the copy is
-  digested before and after, and a reviewer that changed it is
-  `reviewer_failed`, since its answer may describe files it changed. The
+  write lands in the copy, which is deleted after the attempt (one a
+  reviewer locked against deletion is named on stderr); the copy is
+  digested before and after without following any link, and a reviewer
+  that changed it, or left it unreadable, is `reviewer_failed`, since its
+  answer may describe files it changed. The
   candidate digest check still voids a verdict if the real tree moved. Only
   regular files are copied, each opened one path component at a time with
   `O_NOFOLLOW`: no symlink is copied and no file is read through a symlinked

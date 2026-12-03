@@ -177,12 +177,12 @@ bought nothing the copy needs, and the client now refuses every request (the
 | G2 | P1 a permission request or update arriving before `session/new` answered was taken as the review's | fixed: nothing is the review's until the session id is known; requests are refused regardless |
 | G3 | P1 a kind changed by `tool_call_update` left a stale kind for an id-only request | fixed by removal: every request is refused and no kinds are kept |
 | G4 | P1 the copy limit was checked after a whole file was copied | fixed: the size is checked from `fstat` first and each file is copied in bounded blocks against what is left |
-| G5 | P1 the copy digest did not frame entries, and opened files through a path | fixed: each entry is `path NUL mode NUL sha256`; the walk is `os.fwalk` with directory fds, leaves opened `O_NOFOLLOW` and `O_NONBLOCK` |
+| G5 | P1 the copy digest did not frame entries, and opened files through a path | fixed: each entry is `path NUL mode NUL sha256`; leaves are opened `O_NOFOLLOW` and `O_NONBLOCK` (the walk itself was replaced after the delta review, D2) |
 | G6 | P2 the Orca close warning used `print` to a possibly closed stderr | fixed: a warning that cannot fail the run or reach stdout |
 | G7 | P2 copy path prefixes were stripped in set order | fixed: longest first |
 | G8 | P2 a large prompt against a full reader queue can stall the write | not changed: `send` waits with `select` and gives up at the attempt deadline (`Expired`), so the worst case is `reviewer_timeout`, and it needs an agent that writes over 32 messages and a full pipe before reading its prompt |
 | G9 | P2 an empty model option hid a switch; a switched model got the follow-up prompt | fixed: empty values are skipped; switched models are checked after each turn, before any follow-up |
-| G10 | P2 a directory locked by the reviewer kept the copy on disk | fixed: `remove_tree` restores owner bits on directories (not through links) before deleting |
+| G10 | P2 a directory locked by the reviewer kept the copy on disk | first fixed by restoring owner bits before deleting; withdrawn after the delta review (D1): the copy is now named on stderr when it cannot be deleted |
 | G11 | P3 the tmux follower ran through the user's shell | fixed: `tail` and its arguments are passed as separate arguments, which tmux runs directly; checked on tmux 3.3a with `default-shell /bin/false` and a path holding a quote |
 | G12 | P3 an Orca start killed at the deadline was a launch failure; pipes of an escaped helper stayed open | fixed: classified as `reviewer_timeout`; the pipes are closed after the reap |
 
@@ -192,9 +192,31 @@ all 16 failed there, then passed on the fix. A FIFO in the copy is a guard
 test that already passed; the swap race it stands for is covered by the code
 above, not by a test.
 
+## Delta review after round 4 (the last external review)
+
+Codex (`gpt-6.2-sol`, through the Orca host) reviewed `c62b3e2..62dafcc` in
+2m42s: 9 findings (2 P1, 5 P2, 2 P3). Two P1s were in code added in round 4,
+so the round-4 cleanup fix was reconsidered rather than patched.
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| D1 | P1 restoring owner bits before deleting follows a copy root swapped for a link | fixed by withdrawal: the copy is deleted with `shutil.rmtree`, which does not follow links, and a copy left behind is named on stderr. A leftover copy stays in the user's private cache; changing modes through paths the reviewer controls is the larger risk |
+| D2 | P1 `os.fwalk` opens the top without `O_DIRECTORY`, so a fifo in place of the copy blocks the digest | fixed: every directory is opened with `O_DIRECTORY`, `O_NOFOLLOW` and `O_NONBLOCK`, one component at a time from the top |
+| D3 | P2 a model switch for the new session sent before the `session/new` answer was dropped | fixed: such updates are held (bounded) until the session id is known and replayed for that id; switches are checked before the first prompt |
+| D4 | P2 `os.fwalk` holds one descriptor per level | fixed: the walk keeps a list of directories and opens each from the top, holding a few descriptors; an 80-level tree passes with a limit of 40 |
+| D5 | P2 a read error was recorded as a marker, equal before and after | fixed: the digest raises; after the run the attempt fails as "the reviewer's copy could not be checked" |
+| D6 | P2 a switch notification sent after the turn's answer is not seen before the follow-up | not changed: such an update is read during the follow-up turn and the switched model is checked when that turn ends, so no verdict given after the switch is accepted; the follow-up prompt itself can reach that model |
+| D7 | P2 an Orca start answering after the deadline still polls the worker | not changed: the deadline bounds waiting, and a settled worker of an eligible family past it is still an independent answer; the round-4 claim covers a start killed at the deadline only |
+| D8 | P3 the copy-limit test left a partial copy in the real cache | fixed: the test points `XDG_CACHE_HOME` at its fixture; two leftover test copies were removed from the cache |
+| D9 | P3 no test grows a file after its size is read | fixed: `test_copy_stays_bounded_when_a_file_grows_after_its_size_is_read` reports a zero size from `fstat`; it passes on the fix and turns red when the per-block check is removed |
+
+The five new tests for D1 to D5 failed on the round-4 implementation files
+and pass on the fix. After this review no further external review was run, as
+planned; later changes would count as new changes.
+
 ## Local checks
 
-- `python3 skills/code-review/scripts/test_review_diff_acp.py`: 68 tests OK (round 4).
+- `python3 skills/code-review/scripts/test_review_diff_acp.py`: 73 tests OK (after the delta review).
 - `bash skills/code-review/scripts/test_review_diff.sh`: `test_review_diff: ok`.
 - `python3 scripts/test_lane_isolation.py`: `lane_isolation_ok`.
 - `python3 scripts/check-repo-hygiene.py`: `repo_hygiene_ok`.

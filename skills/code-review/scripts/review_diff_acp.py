@@ -180,6 +180,7 @@ class Connection:
         self.denied = 0
         self.deadline = time.monotonic()
         self.session = None  # set by session/new; until then nothing is ours
+        self.early = []  # (sessionId, update) of model updates sent before session/new answered
         self.models = []  # models the agent switched to during the turn
         os.set_blocking(proc.stdin.fileno(), False)
         self.reader = threading.Thread(target=self._read, args=(proc.stdout,), daemon=True)
@@ -290,8 +291,13 @@ class Connection:
         method, params = message.get("method"), message.get("params")
         params = params if isinstance(params, dict) else {}
         if message.get("id") is None:  # a notification
-            if method == "session/update" and isinstance(params.get("update"), dict) and self.ours(params):
-                self.update(params["update"])
+            update = params.get("update")
+            if method == "session/update" and isinstance(update, dict):
+                if self.ours(params):
+                    self.update(update)
+                elif (self.session is None and update.get("sessionUpdate") == "config_option_update"
+                      and len(self.early) < QUEUE_LIMIT):
+                    self.early.append((params.get("sessionId"), update))  # may be for the session to come
             return
         if method == "session/request_permission":
             tool_call = params.get("toolCall") if isinstance(params.get("toolCall"), dict) else {}
@@ -406,12 +412,19 @@ def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
         if not isinstance(session, str):
             raise ProtocolError("session/new returned no sessionId")
         conn.session = session
+        for early_session, update in conn.early:  # a switch announced before the answer
+            if early_session == session:
+                conn.update(update)
+        conn.early = []
         model = session_model(new)
         refused = accept_model(model)
         if refused:
             transcript.line(f"model {model or 'unknown'}: not used ({refused})")
             return Outcome("ineligible", model=model, reason=refused)
         transcript.line(f"model: {model or 'unknown'}")
+        switched_out = switched_model(conn, accept_model)
+        if switched_out:
+            return switched_out
         if mode:
             try:
                 conn.request("session/set_mode", {"sessionId": session, "modeId": mode}, deadline)
@@ -426,11 +439,9 @@ def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
                 "sessionId": session, "prompt": [{"type": "text", "text": text}]}, deadline)
             stop = done.get("stopReason")
             transcript.line(f"---\nstop: {stop}")
-            for switched in conn.models:  # a model the agent moved to must qualify too
-                refused = accept_model(switched)
-                if refused:  # checked before any follow-up reaches that model
-                    transcript.line(f"model {switched}: not used ({refused})")
-                    return Outcome("ineligible", model=switched, reason=refused)
+            switched_out = switched_model(conn, accept_model)  # before any follow-up reaches it
+            if switched_out:
+                return switched_out
             unanswered = stop == "cancelled" or (stop == "end_turn" and not answer.answer().strip())
             if turn == 2 or not (conn.denied and unanswered):
                 break
@@ -467,6 +478,16 @@ def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
         except subprocess.TimeoutExpired:
             code = None
         return Outcome("ran", code if code else 1, stderr=str(exc))
+
+
+def switched_model(conn: Connection, accept_model: Callable[[str], Optional[str]]) -> Optional[Outcome]:
+    """An ineligible outcome when a model the agent moved to may not review."""
+    for switched in conn.models:
+        refused = accept_model(switched)
+        if refused:
+            conn.transcript.line(f"model {switched}: not used ({refused})")
+            return Outcome("ineligible", model=switched, reason=refused)
+    return None
 
 
 class Tail:
