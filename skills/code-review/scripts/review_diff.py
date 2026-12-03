@@ -461,6 +461,7 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
                 raise OSError(f"the candidate has its own {COPY_DIFF}; cannot place the diff in the copy")
             shutil.copyfile(setup.diff_file, diff_file)
             cwd, prompt = copy, setup.prompt(copy, diff_file)
+            before = clients.tree_digest(copy)
         transcript = None
         if client.live:
             transcript = new_transcript(setup, client.name)
@@ -468,11 +469,20 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
             if setup.watch == "tmux":
                 pane = open_pane(transcript)
         context = clients.Context(setup.implementer, setup.mode, transcript)
-        return client.run(reviewer.snapshot, prompt, cwd, diff_dir, timeout, meta, context)
+        run = client.run(reviewer.snapshot, prompt, cwd, diff_dir, timeout, meta, context)
+        if copy and run.outcome == "ran":
+            if clients.tree_digest(copy) != before:
+                # Its answer may describe files it changed, not the candidate.
+                return clients.Run("ran", 1, stderr="the reviewer modified its copy of the candidate",
+                                   family=run.family)
+            for prefix in {copy, os.path.realpath(copy)}:  # findings name repository paths
+                run.answer = run.answer.replace(prefix + os.sep, "")
+        return run
     finally:
-        close_pane(pane)
-        if copy:
-            shutil.rmtree(copy, ignore_errors=True)
+        with clients.shielded():
+            close_pane(pane)
+            if copy:
+                shutil.rmtree(copy, ignore_errors=True)
 
 
 def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,
@@ -489,7 +499,7 @@ def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,
         for index, reviewer in enumerate(reviewers):
             name = reviewer.client.name
             earlier = (review.reason, review.selected, review.family)
-            review.selected = name
+            review.selected, review.family = name, ""  # an interrupt must not keep the last one's
             attempt = Attempt(name)
             review.attempts.append(attempt)
             progress.attempt_started(name, reviewer.model, timeout)
@@ -746,7 +756,7 @@ def parse_args(argv):
 
 
 def on_signal(signum, frame):
-    raise clients.Interrupted()
+    clients.interrupt()  # deferred while a cleanup runs
 
 
 def watch_mode(watch: str, progress: "Progress") -> Optional[str]:

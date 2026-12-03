@@ -25,10 +25,12 @@ import review_diff_acp as acp  # noqa: E402
 FAKE_AGENT = r'''
 import json, os, sys, time
 log = open(os.environ["FAKE_ACP_LOG"], "a")
-mode = os.environ.get("FAKE_ACP", "answer")
+# FAKE_ACP_AGY / FAKE_ACP_GROK pick one binary's behavior, FAKE_ACP both.
+mode = os.environ.get("FAKE_ACP_" + os.environ["FAKE_ACP_BINARY"].upper(), os.environ.get("FAKE_ACP", "answer"))
 model = os.environ.get("FAKE_ACP_MODEL", "gemini-4-neon-high")
 answer = os.environ.get("FAKE_ACP_ANSWER", "No findings.")
 nid = [1000]
+prompts = [0]
 def send(obj):
     sys.stdout.write(json.dumps(obj) + "\n"); sys.stdout.flush()
 def note(kind, **kw):
@@ -44,7 +46,7 @@ def ask(method, params):
         if msg.get("id") == nid[0]:
             return msg
         note("unexpected", msg=msg)
-note("argv", argv=sys.argv[1:], cwd=os.getcwd())
+note("argv", argv=sys.argv[1:], cwd=os.getcwd(), pwd=os.environ.get("PWD"), oldpwd=os.environ.get("OLDPWD"))
 for line in sys.stdin:
     msg = json.loads(line)
     method, mid = msg.get("method"), msg.get("id")
@@ -61,12 +63,16 @@ for line in sys.stdin:
         else:
             send({"jsonrpc": "2.0", "id": mid, "error": None,
                   "result": {"sessionId": "s1", "models": {"currentModelId": model}}})
+        if mode == "stall":  # stops reading its stdin
+            time.sleep(60)
     elif method == "session/set_mode":
         send({"jsonrpc": "2.0", "id": mid, "result": {}})
     elif method == "session/cancel":
         note("cancel")
     elif method == "session/prompt":
         sid = "s1"
+        prompts[0] += 1
+        first = prompts[0] == 1
         cwd = msg["params"].get("_cwd") or os.getcwd()
         update(sid, sessionUpdate="agent_thought_chunk", content={"type": "text", "text": "thinking about it"})
         update(sid, sessionUpdate="agent_message_chunk", content={"type": "text", "text": "Let me read the diff."})
@@ -85,9 +91,6 @@ for line in sys.stdin:
             res = ask("fs/write_text_file", {"sessionId": sid, "path": "outside/x", "content": "x"})
             note("fs", response=res)
         if mode in ("deny_end", "deny_cancel", "deny_twice"):
-            first = not any(json.loads(l).get("method") == "session/prompt"
-                            for l in open(os.environ["FAKE_ACP_LOG"]).read().splitlines()[:-1]
-                            if '"recv"' in l)
             if first or mode == "deny_twice":
                 res = ask("session/request_permission", {"sessionId": sid, "toolCall": {"toolCallId": "t9", "kind": "execute", "title": "python3 -c x"},
                           "options": [{"optionId": "y", "kind": "allow_once", "name": "Allow"},
@@ -97,6 +100,39 @@ for line in sys.stdin:
                 continue
         if mode == "write_cwd":
             open("pwned.txt", "w").write("x")
+        if mode == "edit_copy":  # "fixes" the defect in its copy, then finds nothing
+            open("app.py", "w").write("def f():\n    return 1\n")
+        if mode == "switch_model":
+            update(sid, sessionUpdate="config_option_update",
+                   configOptions=[{"id": "model", "currentValue": "claude-opus-5-5"}])
+        if mode == "other_session":
+            update("s2", sessionUpdate="agent_message_chunk", content={"type": "text", "text": "No findings."})
+            res = ask("session/request_permission", {"sessionId": "s2", "toolCall": {"toolCallId": "t5", "kind": "read", "title": "Read z"},
+                      "options": [{"optionId": "ok", "kind": "allow_once", "name": "Allow"},
+                                  {"optionId": "nope", "kind": "reject_once", "name": "Reject"}]})
+            note("permission", result=res.get("result"))
+            send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+            continue
+        if mode == "fs_end" and first:  # an unoffered request, then an empty end of turn
+            res = ask("fs/write_text_file", {"sessionId": sid, "path": "x", "content": "x"})
+            send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+            continue
+        if mode == "idonly":  # the request names only the announced tool call
+            res = ask("session/request_permission", {"sessionId": sid, "toolCall": {"toolCallId": "t1"},
+                      "options": [{"optionId": "ok", "kind": "allow_once", "name": "Allow"},
+                                  {"optionId": "nope", "kind": "reject_once", "name": "Reject"}]})
+            note("permission", result=res.get("result"))
+        if mode == "deep":
+            sys.stdout.write("[" * 200000 + "]" * 200000 + "\n"); sys.stdout.flush()
+        if mode == "huge_answer":
+            answer = "No findings." + " " * (1024 * 1024) + "\n[P0] Hidden — app.py:1\nx"
+        if mode == "abspath":
+            answer = f"[P1] Return the old value — {os.getcwd()}/app.py:2\nCallers expect 1."
+        if mode == "sigterm_self":
+            os.kill(os.getpid(), 15)
+        if mode == "interrupt_runner":
+            os.kill(os.getppid(), 2)
+            time.sleep(60)
         if mode == "hang":
             while True:
                 line2 = sys.stdin.readline()
@@ -164,7 +200,8 @@ class Fixture:
         self.orca_log = self.root / "orca.log"
         write_exe(self.bin / "fake_agent.py", FAKE_AGENT)
         for name in ("agy", "grok"):
-            write_exe(self.bin / name, f"import runpy; runpy.run_path({str(self.bin / 'fake_agent.py')!r}, run_name='__main__')\n")
+            write_exe(self.bin / name, f"import os, runpy; os.environ['FAKE_ACP_BINARY'] = {name!r}; "
+                                       f"runpy.run_path({str(self.bin / 'fake_agent.py')!r}, run_name='__main__')\n")
         write_exe(self.bin / "orca", FAKE_ORCA)
         for tool in ("git",):
             os.symlink(shutil.which(tool), self.bin / tool)
@@ -252,7 +289,7 @@ class AcpRunnerTests(unittest.TestCase):
 
     def test_reviewer_runs_in_a_copy_and_cannot_touch_the_repository(self):  # A4
         proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="write_cwd")
-        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_failed", proc.stderr)  # a write voids it
         self.assertFalse((self.fx.repo / "pwned.txt").exists())
         cwd = next(e for e in self.fx.agent_events() if e["kind"] == "argv")["cwd"]
         self.assertNotEqual(os.path.realpath(cwd), os.path.realpath(self.fx.repo))
@@ -276,6 +313,7 @@ class AcpRunnerTests(unittest.TestCase):
         os.makedirs(repo / "d1/d2/d3/d4")
         os.symlink("../../../..", repo / "d1/d2/d3/d4/d5")
         os.symlink("d1/d2/d3/d4/d5/../../../escape", repo / "b")
+        os.symlink(str(outside / "secret"), repo / "leaf")  # a tracked link to a file outside
         (repo / "pkg").mkdir()
         (repo / "pkg/mod.py").write_text("x = 1\n")
         (repo / "gone").mkdir()
@@ -290,7 +328,7 @@ class AcpRunnerTests(unittest.TestCase):
         tree = acp_copy_tree(self.fx)
         self.assertIn("gone", tree)
         self.assertNotIn("pkg/mod.py", tree)
-        self.assertFalse(any(name in tree for name in ("b", "d1/d2/d3/d4/d5")), tree)
+        self.assertFalse(any(name in tree for name in ("b", "leaf", "d1/d2/d3/d4/d5")), tree)
 
     def test_timeout_cancels_kills_and_moves_on(self):  # A5
         start = time.time()
@@ -407,6 +445,72 @@ class AcpRunnerTests(unittest.TestCase):
         proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="configmodel")
         self.assertEqual(result["status"], "passed", proc.stderr)
 
+    def test_reviewer_that_edits_its_copy_gives_no_verdict(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="edit_copy")
+        self.assertEqual(result["status"], "inconclusive", proc.stderr)
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_failed")
+        self.assertIn("modified its copy", Path(result["diagnostics_path"]).read_text())
+
+    def test_agent_that_stops_reading_cannot_block_past_the_deadline(self):
+        start = time.time()
+        proc, result = self.fx.run("--client-order", "grok", "--timeout", "3", "--intent", "x" * 100000,
+                                   FAKE_ACP="stall")
+        self.assertLess(time.time() - start, 40)
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+
+    def test_model_switched_during_the_turn_is_checked(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="switch_model")
+        self.assertEqual(result["status"], "inconclusive", proc.stderr)
+        self.assertEqual(result["attempts"][0]["status"], "same_family")
+
+    def test_other_sessions_neither_answer_nor_get_permissions(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="other_session")
+        self.assertEqual(result["attempts"][0]["status"], "empty_answer", proc.stderr)
+        chosen = [e["result"]["outcome"] for e in self.fx.agent_events() if e["kind"] == "permission"]
+        self.assertTrue(chosen and all(c.get("optionId") != "ok" for c in chosen), chosen)  # nothing granted
+
+    def test_overlong_answer_is_not_cut_into_a_verdict(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="huge_answer")
+        self.assertEqual(result["status"], "inconclusive", proc.stderr)
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_failed")
+
+    def test_deeply_nested_message_fails_only_the_attempt(self):
+        proc, result = self.fx.run("--client-order", "gemini,grok", FAKE_ACP_AGY="deep")
+        self.assertEqual([a["status"] for a in result["attempts"]], ["reviewer_failed", "passed"], proc.stderr)
+
+    def test_unoffered_request_that_ends_the_turn_gets_one_follow_up(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="fs_end")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(sum(1 for e in self.fx.agent_events() if e.get("method") == "session/prompt"), 2)
+
+    def test_permission_by_tool_call_id_uses_the_announced_kind(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="idonly")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        chosen = [e["result"]["outcome"] for e in self.fx.agent_events() if e["kind"] == "permission"]
+        self.assertEqual(chosen, [{"outcome": "selected", "optionId": "ok"}])
+
+    def test_copy_paths_in_findings_are_made_relative(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="abspath")
+        self.assertEqual(result["status"], "findings", proc.stderr)
+        self.assertEqual([f["file"] for f in result["findings"]], ["app.py"])
+
+    def test_reviewer_environment_names_the_copy_not_the_repository(self):
+        proc, result = self.fx.run("--client-order", "gemini", PWD=str(self.fx.repo), OLDPWD=str(self.fx.repo))
+        argv = next(e for e in self.fx.agent_events() if e["kind"] == "argv")
+        self.assertEqual(os.path.realpath(argv["pwd"] or ""), os.path.realpath(argv["cwd"]))
+        self.assertIsNone(argv["oldpwd"])
+
+    def test_reviewer_killed_by_a_signal_ends_the_run_as_an_interrupt(self):
+        proc, result = self.fx.run("--client-order", "gemini,grok", FAKE_ACP="sigterm_self")
+        self.assertEqual([a["status"] for a in result["attempts"]], ["operator_interrupt"], proc.stderr)
+
+    def test_interrupt_keeps_no_family_from_an_earlier_attempt(self):
+        proc, result = self.fx.run("--client-order", "gemini,grok", FAKE_ACP_AGY="crash",
+                                   FAKE_ACP_GROK="interrupt_runner")
+        self.assertEqual(result["reason_code"], "operator_interrupt", proc.stderr)
+        self.assertEqual(result["selected_client"], "grok")
+        self.assertFalse(result["reviewer_family"])
+
     def test_unknown_watch_and_host_values_are_usage_errors(self):
         proc, _ = self.fx.run("--watch", "screen")
         self.assertEqual(proc.returncode, 2)
@@ -508,13 +612,59 @@ class AcpModuleTests(unittest.TestCase):
         transcript.close()
 
     def test_permission_choice(self):
-        options = [{"optionId": "a", "kind": "allow_once"}, {"optionId": "r", "kind": "reject_always"}]
+        options = [{"optionId": "a", "kind": "allow_once"}, {"optionId": "r", "kind": "reject_once"}]
         self.assertEqual(acp.permission_outcome({"kind": "read"}, options), {"outcome": "selected", "optionId": "a"})
         self.assertEqual(acp.permission_outcome({"kind": "edit"}, options), {"outcome": "selected", "optionId": "r"})
         self.assertEqual(acp.permission_outcome({"kind": "fetch"}, options), {"outcome": "selected", "optionId": "r"})
         self.assertEqual(acp.permission_outcome({"kind": "execute"}, [{"optionId": "a", "kind": "allow_once"}]),
                          {"outcome": "cancelled"})
         self.assertEqual(acp.permission_outcome({}, options), {"outcome": "selected", "optionId": "r"})
+        # A remembered refusal would outlive the review in the agent's own settings.
+        always = [{"optionId": "a", "kind": "allow_once"}, {"optionId": "r", "kind": "reject_always"}]
+        self.assertEqual(acp.permission_outcome({"kind": "edit"}, always), {"outcome": "cancelled"})
+
+    def test_stderr_drain_owns_its_stream(self):
+        import gc
+        import threading
+        tail = acp.Tail()
+        read_end, write_end = os.pipe()
+        stream = os.fdopen(read_end, "rb", buffering=0)
+        thread = threading.Thread(target=tail.drain, args=(stream,), daemon=True)
+        thread.start()
+        del stream
+        gc.collect()  # only the thread holds the stream now; it must stay open
+        os.write(write_end, b"still read")
+        os.close(write_end)
+        thread.join(timeout=5)
+        self.assertEqual(tail.text(), "still read")
+
+    def test_reader_queue_is_bounded(self):
+        self.assertGreater(acp.QUEUE_LIMIT, 0)
+        self.assertLessEqual(acp.QUEUE_LIMIT * acp.LINE_LIMIT, 512 * 1024 * 1024)
+
+    def test_transcript_limit_counts_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "t.md")
+            saved = acp.TRANSCRIPT_LIMIT
+            acp.TRANSCRIPT_LIMIT = 300
+            try:
+                transcript = acp.Transcript(path)
+                for _ in range(5):
+                    transcript.write("中" * 100, "reviewer")
+                transcript.close()
+            finally:
+                acp.TRANSCRIPT_LIMIT = saved
+            self.assertLessEqual(os.path.getsize(path), 300 + len("\n\n[transcript truncated]\n"))
+
+    def test_interrupt_during_cleanup_waits_for_it(self):
+        import review_diff_clients as clients
+        with self.assertRaises(clients.Interrupted):
+            with clients.shielded():
+                clients.interrupt()  # what the signal handler does
+                done = True  # the cleanup goes on
+        self.assertTrue(done)
+        with self.assertRaises(clients.Interrupted):
+            clients.interrupt()  # outside cleanup it stops at once
 
 
 if __name__ == "__main__":
