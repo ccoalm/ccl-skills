@@ -5,8 +5,10 @@ the current worktree, so the review shows up as its own Orca session. The
 worker writes its final answer to a private file; this host waits for the
 worker to settle, reads that file and releases the worker so its tab closes.
 Every call pins `--environment local`: the answer file exists only here.
-A requested model of the implementer's family is refused before any start;
-the family from the start receipt is checked again before the answer counts.
+A requested model of the implementer's family, or one whose family cannot be
+told (for a client whose family is not fixed), is refused before any start;
+the model in the start receipt is checked again, and one whose family cannot
+be told voids the attempt.
 
 A failed start whose output names a dispatch has that worker stopped. A start
 that is killed at the local call timeout leaves no output, so a worker it may
@@ -78,6 +80,11 @@ def call(command: list, *args: str, env: dict, stdin: str = "", deadline: Option
             proc.communicate(timeout=REAP_TIMEOUT)
         except subprocess.TimeoutExpired:  # a helper that left the group still holds a pipe
             proc.wait()
+            for pipe in (proc.stdin, proc.stdout, proc.stderr):
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
         if isinstance(exc, subprocess.TimeoutExpired):
             raise OrcaError(f"{name}: {exc}") from exc
         raise
@@ -162,7 +169,11 @@ class Worker:
     def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         clients = self.clients
         requested = clients.model_family(self.model)
-        if requested == context.implementer:  # refused before Orca starts anything
+        fixed = FIXED_FAMILY.get(self.name)
+        if self.model and requested is None and fixed is None:  # refused before Orca starts anything
+            meta.update(model=self.model)
+            return clients.Run("ineligible", reason="reviewer_family_unknown")
+        if requested == context.implementer:
             meta.update(model=self.model)
             return clients.Run("ineligible", reason="same_family", family=requested)
         deadline = time.monotonic() + timeout
@@ -187,13 +198,17 @@ class Worker:
                 receipt = self.orca(*args, stdin=spec, deadline=deadline)
             except OrcaError as exc:
                 dispatch = find_dispatch(exc.payload)  # a failed start can still leave a worker
+                if time.monotonic() >= deadline:
+                    return clients.Run("timeout")
                 return clients.Run("missing", stderr=str(exc))
             dispatch = receipt.get("dispatchId")
             if not isinstance(dispatch, str) or not dispatch:
                 return clients.Run("missing", stderr="worker-start returned no dispatchId")
             model = receipt.get("model") if isinstance(receipt.get("model"), str) else ""
             meta.update(model=model or self.model or "")
-            family = clients.model_family(model) or requested or FIXED_FAMILY.get(self.name)
+            # The model Orca reports wins over the one asked for; one it names
+            # but no family matches is unknown, unless the client fixes the family.
+            family = (clients.model_family(model) if model else requested) or fixed
             if family is None or family == context.implementer:
                 return clients.Run("ineligible", reason="same_family" if family else "reviewer_family_unknown",
                                    family=family or "")
@@ -240,4 +255,14 @@ class Worker:
                 return
             except OrcaError as exc:
                 reason = exc
-        print(f"  orca: worker {dispatch} may still be running: {reason}", file=sys.stderr)
+        warn(f"  orca: worker {dispatch} may still be running: {reason}")
+
+
+def warn(text: str) -> None:
+    """One line on stderr that can neither fail the run nor reach stdout."""
+    if sys.stderr is None:  # closed at start; print(file=None) would write to stdout
+        return
+    try:
+        print(text, file=sys.stderr, flush=True)
+    except (OSError, ValueError):
+        pass

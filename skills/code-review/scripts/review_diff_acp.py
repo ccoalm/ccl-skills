@@ -5,12 +5,14 @@ version 1): initialize, session/new, an optional session/set_mode, then one
 session/prompt. While the turn runs, the agent's thoughts, tool calls and
 message text stream into a private Markdown transcript the caller can follow.
 
-The client advertises no file-system or terminal capability, allows only
-permission requests for reading, searching or thinking, and answers every
-other agent-to-client request with "method not found". That is one layer of
-the read-only boundary, not all of it: some agents write without asking, so
-the caller also runs the agent in a scratch copy and checks the candidate
-afterwards. A timed-out, cancelled, crashed or garbled turn carries no answer.
+The client advertises no file-system or terminal capability, refuses every
+permission request and answers every other agent-to-client request with
+"method not found". Agents read their working directory without asking, so a
+refusal only stops a shell, an edit, a fetch or a read outside the copy. That
+is one layer of the read-only boundary, not all of it: some agents write
+without asking, so the caller also runs the agent in a scratch copy and checks
+the copy and the candidate afterwards. A timed-out, cancelled, crashed or
+garbled turn carries no answer.
 """
 # Loaded by path and never registered in sys.modules, so no string annotations
 # (and no `from __future__ import annotations`) in dataclasses here.
@@ -34,13 +36,9 @@ ANSWER_LIMIT = 1024 * 1024  # characters of answer; a longer answer voids the tu
 TRANSCRIPT_LIMIT = 8 * 1024 * 1024  # bytes written to the live transcript
 STDERR_LIMIT = 20000  # bytes of the agent's stderr kept for diagnostics (the tail)
 CANCEL_GRACE = 5  # seconds an agent gets to wind down after session/cancel
-# Tool kinds a reviewer may be granted. `fetch` is left out on purpose: it can
-# send repository content to an arbitrary host.
-ALLOWED_KINDS = ("read", "search", "think")
 # Never `reject_always`: a remembered refusal would outlive the review in the
 # agent's own settings. Without `reject_once` the request is cancelled instead.
-REJECT_KINDS = ("reject_once",)
-ALLOW_KINDS = ("allow_once",)
+REJECT_KIND = "reject_once"
 METHOD_NOT_FOUND = -32601
 BOUNDARY_NOTE = ("This review has no shell, no command execution, no file edits and no network: "
                  "such requests are refused. Use only reading and search tools.")
@@ -86,17 +84,14 @@ def clean(text: str) -> str:
     return CONTROL.sub("", text)
 
 
-def permission_outcome(tool_call: dict, options: list) -> dict:
-    """The answer to session/request_permission: allow reads, reject the rest.
+def permission_outcome(options: list) -> dict:
+    """The answer to every session/request_permission: a refusal.
 
-    Uses the agent's own option ids. With no reject option on offer the request
-    is cancelled, which ACP defines as not granted."""
-    allowed = tool_call.get("kind") in ALLOWED_KINDS
-    wanted = ALLOW_KINDS if allowed else REJECT_KINDS
-    for kind in wanted:
-        for option in options:
-            if isinstance(option, dict) and option.get("kind") == kind and isinstance(option.get("optionId"), str):
-                return {"outcome": "selected", "optionId": option["optionId"]}
+    Uses the agent's own reject option id. With no reject option on offer the
+    request is cancelled, which ACP defines as not granted."""
+    for option in options:
+        if isinstance(option, dict) and option.get("kind") == REJECT_KIND and isinstance(option.get("optionId"), str):
+            return {"outcome": "selected", "optionId": option["optionId"]}
     return {"outcome": "cancelled"}
 
 
@@ -184,8 +179,7 @@ class Connection:
         self.next_id = 0
         self.denied = 0
         self.deadline = time.monotonic()
-        self.session = None  # requests and updates for other sessions are not ours
-        self.kinds = {}  # toolCallId -> kind, as the agent announced it
+        self.session = None  # set by session/new; until then nothing is ours
         self.models = []  # models the agent switched to during the turn
         os.set_blocking(proc.stdin.fileno(), False)
         self.reader = threading.Thread(target=self._read, args=(proc.stdout,), daemon=True)
@@ -289,7 +283,7 @@ class Connection:
             return message
 
     def ours(self, params: dict) -> bool:
-        return self.session is None or params.get("sessionId") == self.session
+        return self.session is not None and params.get("sessionId") == self.session
 
     def handle(self, message: dict) -> None:
         """A notification or a request from the agent."""
@@ -302,17 +296,12 @@ class Connection:
         if method == "session/request_permission":
             tool_call = params.get("toolCall") if isinstance(params.get("toolCall"), dict) else {}
             options = params.get("options") if isinstance(params.get("options"), list) else []
-            kind = tool_call.get("kind") or self.kinds.get(tool_call.get("toolCallId"))
-            if not self.ours(params):
-                kind = None  # nothing is granted to a session this review did not open
-            outcome = permission_outcome({"kind": kind}, options)
-            granted = outcome.get("optionId") and kind in ALLOWED_KINDS
-            if not granted and self.ours(params):
+            if self.ours(params):
                 self.denied += 1
+            kind = tool_call.get("kind") if isinstance(tool_call.get("kind"), str) else "unknown"
             title = str(tool_call.get("title") or tool_call.get("toolCallId") or "")
-            self.transcript.line(f"- permission for {kind or 'unknown'} `{title}`: "
-                                 f"{'allowed' if granted else 'refused'}")
-            self.send({"id": message["id"], "result": {"outcome": outcome}})
+            self.transcript.line(f"- permission for {kind} `{title}`: refused")
+            self.send({"id": message["id"], "result": {"outcome": permission_outcome(options)}})
             return
         # File system, terminal and anything else: this client offers none of it.
         self.denied += 1
@@ -328,8 +317,6 @@ class Connection:
         elif kind == "agent_thought_chunk":
             self.transcript.write(text, "thinking")
         elif kind == "tool_call":
-            if isinstance(update.get("toolCallId"), str) and isinstance(update.get("kind"), str):
-                self.kinds[update["toolCallId"]] = update["kind"]
             self.answer.tool_call()
             self.transcript.line(f"- tool: {update.get('title') or update.get('toolCallId') or ''}"
                                  f" ({update.get('kind') or 'other'}) {update.get('status') or ''}".rstrip())
@@ -355,7 +342,7 @@ def session_model(result: dict) -> str:
     for option in options if isinstance(options, list) else []:
         if isinstance(option, dict) and (option.get("id") == "model" or option.get("category") == "model"):
             value = option.get("currentValue")
-            if isinstance(value, str):
+            if isinstance(value, str) and value:
                 return value
     return ""
 
@@ -439,16 +426,16 @@ def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
                 "sessionId": session, "prompt": [{"type": "text", "text": text}]}, deadline)
             stop = done.get("stopReason")
             transcript.line(f"---\nstop: {stop}")
+            for switched in conn.models:  # a model the agent moved to must qualify too
+                refused = accept_model(switched)
+                if refused:  # checked before any follow-up reaches that model
+                    transcript.line(f"model {switched}: not used ({refused})")
+                    return Outcome("ineligible", model=switched, reason=refused)
             unanswered = stop == "cancelled" or (stop == "end_turn" and not answer.answer().strip())
             if turn == 2 or not (conn.denied and unanswered):
                 break
             transcript.line("a refused request ended the turn; asking once for the final answer")
             text = FOLLOW_UP
-        for switched in conn.models:  # a model the agent moved to mid-turn must qualify too
-            refused = accept_model(switched)
-            if refused:
-                transcript.line(f"model {switched}: not used ({refused})")
-                return Outcome("ineligible", model=switched, reason=refused)
         if stop == "end_turn" and answer.overflow:
             return Outcome("ran", 1, stderr=f"answer longer than {ANSWER_LIMIT} characters", model=model)
         if stop == "end_turn":

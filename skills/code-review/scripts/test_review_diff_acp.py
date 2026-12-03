@@ -16,6 +16,7 @@ import textwrap
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 RUNNER = HERE / "review_diff.py"
@@ -61,6 +62,13 @@ for line in sys.stdin:
             send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1", "models": {"currentModelId": ""},
                   "configOptions": [{"id": "model", "currentValue": model}]}})
         else:
+            if mode == "early_other":  # before the session id is known
+                update("other", sessionUpdate="config_option_update",
+                       configOptions=[{"id": "model", "currentValue": "claude-opus-5-5"}])
+                res = ask("session/request_permission", {"sessionId": "other", "toolCall": {"toolCallId": "t7", "kind": "read", "title": "Read w"},
+                          "options": [{"optionId": "ok", "kind": "allow_once", "name": "Allow"},
+                                      {"optionId": "nope", "kind": "reject_once", "name": "Reject"}]})
+                note("permission", result=res.get("result"))
             send({"jsonrpc": "2.0", "id": mid, "error": None,
                   "result": {"sessionId": "s1", "models": {"currentModelId": model}}})
         if mode == "stall":  # stops reading its stdin
@@ -90,7 +98,10 @@ for line in sys.stdin:
         if mode == "fs":
             res = ask("fs/write_text_file", {"sessionId": sid, "path": "outside/x", "content": "x"})
             note("fs", response=res)
-        if mode in ("deny_end", "deny_cancel", "deny_twice"):
+        if mode == "switch_deny" and first:  # moves to another model, then a refusal ends the turn
+            update(sid, sessionUpdate="config_option_update",
+                   configOptions=[{"id": "model", "currentValue": "claude-opus-5-5"}])
+        if mode in ("deny_end", "deny_cancel", "deny_twice", "switch_deny"):
             if first or mode == "deny_twice":
                 res = ask("session/request_permission", {"sessionId": sid, "toolCall": {"toolCallId": "t9", "kind": "execute", "title": "python3 -c x"},
                           "options": [{"optionId": "y", "kind": "allow_once", "name": "Allow"},
@@ -105,6 +116,14 @@ for line in sys.stdin:
         if mode == "switch_model":
             update(sid, sessionUpdate="config_option_update",
                    configOptions=[{"id": "model", "currentValue": "claude-opus-5-5"}])
+        if mode == "empty_model_option":  # an unset model option ahead of the real one
+            update(sid, sessionUpdate="config_option_update",
+                   configOptions=[{"category": "model", "currentValue": ""},
+                                  {"id": "model", "currentValue": "claude-opus-5-5"}])
+        if mode == "lock_copy":  # a directory nobody can list, left in the copy
+            os.makedirs("locked/inner")
+            open("locked/inner/f", "w").write("x")
+            os.chmod("locked/inner", 0)
         if mode == "other_session":
             update("s2", sessionUpdate="agent_message_chunk", content={"type": "text", "text": "No findings."})
             res = ask("session/request_permission", {"sessionId": "s2", "toolCall": {"toolCallId": "t5", "kind": "read", "title": "Read z"},
@@ -177,6 +196,8 @@ if args[:2] == ["orchestration", "worker-start"]:
     log.write(json.dumps({"spec": spec}) + "\n"); log.flush()
     if os.environ.get("FAKE_ORCA_START") == "fail":  # failed, yet the worker exists
         fail("start_failed", stage="failed", residualResources=[{"kind": "dispatch", "dispatchId": "ctx_9"}])
+    if os.environ.get("FAKE_ORCA_START") == "hang":
+        time.sleep(30)
     m = re.search(r"write your final answer to this file: (\S+)", spec)
     if m and mode in ("answer", "long"):
         text = "x" * (1024 * 1024 + 1) if mode == "long" else os.environ.get("FAKE_ORCA_ANSWER", "No findings.")
@@ -292,12 +313,12 @@ class AcpRunnerTests(unittest.TestCase):
         self.assertEqual([f["file"] for f in result["findings"]], ["app.py"])
         self.assertIn("[P1] Return the old value", proc.stdout)
 
-    def test_write_permission_rejected_read_allowed(self):  # A3
+    def test_every_permission_request_is_refused(self):  # A3
         proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="edit")
         self.assertEqual(result["status"], "passed", proc.stderr)
         chosen = [e["result"]["outcome"] for e in self.fx.agent_events() if e["kind"] == "permission"]
         self.assertEqual(chosen, [{"outcome": "selected", "optionId": "no"},
-                                  {"outcome": "selected", "optionId": "ok"}])
+                                  {"outcome": "selected", "optionId": "nope"}])
 
     def test_client_requests_for_fs_are_refused(self):  # A3
         proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="fs")
@@ -425,10 +446,11 @@ class AcpRunnerTests(unittest.TestCase):
     def test_watch_tmux_opens_and_closes_a_pane(self):  # A9
         tmux_log = self.fx.root / "tmux.log"
         write_exe(self.fx.bin / "tmux", textwrap.dedent(f'''
-            import os, shlex, sys
+            import os, sys
             line = " ".join(sys.argv[1:])
             if sys.argv[1] == "split-window":
-                line += " exists=" + str(os.path.exists(shlex.split(sys.argv[-1])[-1]))
+                line += " exists=" + str(os.path.exists(sys.argv[-1]))
+                line += " direct=" + str(sys.argv[-5:-1] == ["tail", "-n", "+1", "-F"])
             open({str(tmux_log)!r}, "a").write(line + "\\n")
             if sys.argv[1] == "split-window":
                 print("%42")
@@ -437,7 +459,8 @@ class AcpRunnerTests(unittest.TestCase):
         calls = tmux_log.read_text().splitlines()
         self.assertTrue(calls[0].startswith("split-window -d"), calls)
         self.assertIn("tail", calls[0])
-        self.assertTrue(calls[0].endswith("exists=True"), "the transcript must exist before the pane follows it")
+        self.assertIn("exists=True", calls[0], "the transcript must exist before the pane follows it")
+        self.assertTrue(calls[0].endswith("direct=True"), "tail runs without the user's shell")
         self.assertEqual(calls[-1], "kill-pane -t %42")
         proc, result = self.fx.run("--client-order", "gemini", "--watch", "tmux")
         self.assertIn("not inside tmux", proc.stderr)
@@ -501,11 +524,43 @@ class AcpRunnerTests(unittest.TestCase):
         self.assertEqual(result["status"], "passed", proc.stderr)
         self.assertEqual(sum(1 for e in self.fx.agent_events() if e.get("method") == "session/prompt"), 2)
 
-    def test_permission_by_tool_call_id_uses_the_announced_kind(self):
+    def test_permission_by_tool_call_id_is_refused_too(self):
         proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="idonly")
         self.assertEqual(result["status"], "passed", proc.stderr)
         chosen = [e["result"]["outcome"] for e in self.fx.agent_events() if e["kind"] == "permission"]
-        self.assertEqual(chosen, [{"outcome": "selected", "optionId": "ok"}])
+        self.assertEqual(chosen, [{"outcome": "selected", "optionId": "nope"}])
+
+    def test_messages_before_the_session_exists_are_not_ours(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="early_other")
+        self.assertEqual(result["status"], "passed", proc.stderr)  # the other session's model is not ours
+        chosen = [e["result"]["outcome"] for e in self.fx.agent_events() if e["kind"] == "permission"]
+        self.assertEqual(chosen, [{"outcome": "selected", "optionId": "nope"}])
+
+    def test_unset_model_option_does_not_hide_a_switch(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="empty_model_option")
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
+
+    def test_switched_model_gets_no_follow_up_prompt(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="switch_deny")
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
+        self.assertEqual(sum(1 for e in self.fx.agent_events() if e.get("method") == "session/prompt"), 1)
+
+    def test_locked_directory_does_not_keep_the_copy(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="lock_copy")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_failed", proc.stderr)
+        cache = self.fx.root / "cache" / "ccl-code-review"
+        self.assertEqual([p.name for p in cache.glob("acp-copy-*")], [])
+
+    def test_copy_prefix_inside_its_real_path_is_stripped_whole(self):
+        # The cache path is a link whose target ends with the link's own path.
+        link = self.fx.root / "cachelink"
+        real = self.fx.root / "r" / str(link).lstrip("/")
+        real.mkdir(parents=True)
+        link.symlink_to(real)
+        for seed in ("0", "1", "2", "3"):
+            proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="abspath",
+                                       XDG_CACHE_HOME=str(link), PYTHONHASHSEED=seed)
+            self.assertEqual([f["file"] for f in result["findings"]], ["app.py"], (seed, proc.stderr))
 
     def test_copy_paths_in_findings_are_made_relative(self):
         proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="abspath")
@@ -642,6 +697,33 @@ class OrcaHostTests(unittest.TestCase):
         self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
         self.assertIn("  orca: worker ctx_1 may still be running: ", proc.stderr)
 
+    def test_requested_model_of_unknown_family_is_refused_before_start(self):
+        proc, result = self.orca("--client-order", "gemini", "--model", "gemini=house-proxy")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_receipt_model_of_unknown_family_voids_the_attempt(self):
+        proc, result = self.orca("--client-order", "gemini", "--model", "gemini=gpt-6.2-sol",
+                                 FAKE_ORCA_MODEL="house-proxy")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
+        self.assertIn(["orchestration", "worker-stop"], [c[:2] for c in self.calls()])
+
+    def test_start_past_the_deadline_is_a_timeout(self):
+        proc, result = self.orca("--client-order", "codex", "--timeout", "3", FAKE_ORCA_START="hang")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+
+    def test_unconfirmed_close_with_stderr_closed_keeps_stdout_clean(self):
+        out = self.fx.root / "result.json"
+        cmd = [sys.executable, str(RUNNER), "--cwd", str(self.fx.repo), "--base", self.fx.base,
+               "--intent", "return 2 instead of 1", "--implementer-family", "claude", "--out", str(out),
+               "--host", "orca", "--client-order", "gemini"]
+        env = self.fx.env(ORCA_CLI_COMMAND=str(self.fx.bin / "orca"), FAKE_ORCA_MODEL="claude-opus-5-5",
+                          FAKE_ORCA_STOP="fail", FAKE_ORCA_RELEASE="fail")
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, text=True, env=env, timeout=120,
+                              preexec_fn=lambda: os.close(2))
+        self.assertNotIn("may still be running", proc.stdout)
+        self.assertEqual(json.loads(proc.stdout.splitlines()[0])["status"], "inconclusive")
+
     def test_opencode_effort_is_a_usage_error(self):
         proc, _ = self.orca("--client-order", "opencode", "--model", "opencode=deepseek-flash:high")
         self.assertEqual(proc.returncode, 2, proc.stderr)
@@ -701,15 +783,15 @@ class AcpModuleTests(unittest.TestCase):
 
     def test_permission_choice(self):
         options = [{"optionId": "a", "kind": "allow_once"}, {"optionId": "r", "kind": "reject_once"}]
-        self.assertEqual(acp.permission_outcome({"kind": "read"}, options), {"outcome": "selected", "optionId": "a"})
-        self.assertEqual(acp.permission_outcome({"kind": "edit"}, options), {"outcome": "selected", "optionId": "r"})
-        self.assertEqual(acp.permission_outcome({"kind": "fetch"}, options), {"outcome": "selected", "optionId": "r"})
-        self.assertEqual(acp.permission_outcome({"kind": "execute"}, [{"optionId": "a", "kind": "allow_once"}]),
-                         {"outcome": "cancelled"})
-        self.assertEqual(acp.permission_outcome({}, options), {"outcome": "selected", "optionId": "r"})
+        self.assertEqual(acp.permission_outcome(options), {"outcome": "selected", "optionId": "r"})
+        self.assertEqual(acp.permission_outcome([{"optionId": "a", "kind": "allow_once"}]), {"outcome": "cancelled"})
         # A remembered refusal would outlive the review in the agent's own settings.
         always = [{"optionId": "a", "kind": "allow_once"}, {"optionId": "r", "kind": "reject_always"}]
-        self.assertEqual(acp.permission_outcome({"kind": "edit"}, always), {"outcome": "cancelled"})
+        self.assertEqual(acp.permission_outcome(always), {"outcome": "cancelled"})
+
+    def test_session_model_skips_an_unset_option(self):
+        self.assertEqual(acp.session_model({"configOptions": [{"category": "model", "currentValue": ""},
+                                                              {"id": "model", "currentValue": "m"}]}), "m")
 
     def test_stderr_drain_owns_its_stream(self):
         import gc
@@ -753,6 +835,54 @@ class AcpModuleTests(unittest.TestCase):
         self.assertTrue(done)
         with self.assertRaises(clients.Interrupted):
             clients.interrupt()  # outside cleanup it stops at once
+
+
+class CopyBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        self.fx = Fixture()
+        sys.path.insert(0, str(HERE))
+        import review_diff  # noqa: E402
+        self.review_diff = review_diff
+        self.clients = review_diff.clients
+
+    def tearDown(self):
+        self.fx.close()
+
+    def test_copy_stops_before_writing_past_the_limit(self):
+        (self.fx.repo / "big.bin").write_bytes(b"x" * 100000)
+        candidate = self.review_diff.Candidate.bind(str(self.fx.repo), self.fx.base)
+        kept = []
+        real_scratch = self.clients.scratch_dir
+        def scratch(prefix):
+            kept.append(real_scratch(prefix))
+            return kept[-1]
+        keep = lambda *a, **k: None  # leave the partial copy in place to measure it
+        with mock.patch.object(self.clients, "scratch_dir", scratch), \
+                mock.patch.object(self.clients, "remove_tree", keep, create=True), \
+                mock.patch.object(self.clients.shutil, "rmtree", keep):
+            with self.assertRaises(OSError):
+                self.clients.copy_candidate(candidate.root, candidate.git, 1000)
+        written = sum(p.stat().st_size for p in Path(kept[0]).rglob("*") if p.is_file())
+        self.assertLessEqual(written, 1000)
+
+    def test_digest_frames_each_entry(self):
+        one, two = self.fx.root / "one", self.fx.root / "two"
+        for top in (one, two):
+            top.mkdir()
+        (one / "a").write_bytes(b"x")
+        (one / "b").write_bytes(b"y")
+        os.chmod(one / "a", 0o644)
+        os.chmod(one / "b", 0o644)
+        mode = os.lstat(one / "b").st_mode
+        (two / "a").write_bytes(b"x" + f"b\0{mode}\0".encode() + b"y")  # b's entry moved into a
+        os.chmod(two / "a", 0o644)
+        self.assertNotEqual(self.clients.tree_digest(str(one)), self.clients.tree_digest(str(two)))
+
+    def test_digest_does_not_open_a_fifo(self):
+        top = self.fx.root / "t"
+        top.mkdir()
+        os.mkfifo(top / "pipe")
+        self.assertTrue(self.clients.tree_digest(str(top)))
 
 
 if __name__ == "__main__":

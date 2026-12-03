@@ -41,8 +41,8 @@ Rules:
   path component with `O_NOFOLLOW`, so it copies no symlink and reads through
   none (two links that each looked safe alone could chain out of the copy);
   each runs in its own sandbox and permission mode;
-  `review_diff_acp.py` offers no `fs` or `terminal` capability and allows
-  only read, search and think permission requests for its own session; a
+  `review_diff_acp.py` offers no `fs` or `terminal` capability and refuses
+  every permission request (agents read their cwd without asking); a
   change to the copy fails the attempt and a change to the real tree voids
   the verdict. Keep every layer: live probes showed refusing permission
   requests alone does not stop Antigravity from writing, and the runner
