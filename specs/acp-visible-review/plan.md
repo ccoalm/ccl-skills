@@ -69,10 +69,12 @@ agent at all:
    not-ignored files into a private scratch directory (no `.git`), and the
    ACP reviewer runs there with the prompt naming the copy. A write lands in
    the copy, which is deleted after the attempt. Only regular files are
-   copied: no symlink is copied and none is read through (the first design
-   recreated in-copy links, and an independent review showed two such links
-   chaining out of the copy); a copy over the size cap fails the attempt as
-   `reviewer_launch_failed` and the next reviewer runs.
+   copied, each opened one path component at a time with `O_NOFOLLOW`: no
+   symlink is copied and none is read through, even one swapped in while the
+   copy runs (the first design recreated in-copy links, and an independent
+   review showed two such links chaining out of the copy); a copy over the
+   size cap fails the attempt as `reviewer_launch_failed` and the next
+   reviewer runs. The agent's `PWD` names the copy.
 2. **The agent's own enforcement.** Grok runs as
    `grok --sandbox read-only --permission-mode dontAsk agent --no-leader stdio`:
    the command-line mode outranks the user's config, so it asks before every
@@ -81,10 +83,25 @@ agent at all:
    is switched to `plan` mode.
 3. **Permission answers.** The client advertises no `fs` or `terminal`
    capability, allows permission requests whose tool kind is `read`, `search`
-   or `think`, and rejects every other one with the agent's own reject
-   option, or cancels when it offers none. A `fetch` is rejected.
-4. **Post-run check.** The existing candidate digest is compared after the
-   run; a change voids the verdict as `candidate_changed`.
+   or `think` (the kind looked up by tool-call id when a request omits it),
+   and rejects every other one with the agent's `reject_once` option, or
+   cancels when it offers none (never `reject_always`, which the agent may
+   remember). A `fetch` is rejected. Nothing is granted to, and no answer
+   taken from, a session the client did not open.
+4. **Post-run checks.** The copy is digested before and after the run; a
+   reviewer that changed it is `reviewer_failed`, because its answer may
+   describe the files it changed rather than the candidate. The existing
+   candidate digest is compared after the run; a change voids the verdict as
+   `candidate_changed`.
+
+Round 3 decision (`narrow`): the boundary drew same-class findings in two
+review rounds, from link escapes to a copy-time swap race and writes into or
+beyond the copy. The root is that Antigravity's built-in editor writes without
+a permission request, which no ACP answer can stop. The boundary is stated as
+it is: the copy keeps writes away from the user's files, plan mode stopped
+every write in the live probes, and the two digests detect a write that
+reaches the copy or the candidate and void the attempt. A write elsewhere is
+neither prevented nor detected by the runner.
 
 Accepted trade-off, recorded in `scripts/AGENTS.md`: the ACP agents load
 their own user configuration (credentials and model settings live there, and

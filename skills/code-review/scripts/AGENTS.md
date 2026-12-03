@@ -37,19 +37,23 @@ Rules:
   Neither CLI offers a credential-only home, so they load the user's own
   config, hooks and MCP servers included. Their boundary is layered instead
   (`specs/acp-visible-review/plan.md`): the runner gives them a private
-  scratch copy of the candidate's regular files with no `.git`, copying no
-  symlink and reading through none (two links that each looked safe alone
-  could chain out of the copy); each runs in its own sandbox and permission mode;
+  scratch copy of the candidate's regular files with no `.git`, opening every
+  path component with `O_NOFOLLOW`, so it copies no symlink and reads through
+  none (two links that each looked safe alone could chain out of the copy);
+  each runs in its own sandbox and permission mode;
   `review_diff_acp.py` offers no `fs` or `terminal` capability and allows
-  only read, search and think permission requests; the digest check voids a
-  verdict if the real tree moved. Keep every layer: live probes showed
-  refusing permission requests alone does not stop Antigravity from writing.
+  only read, search and think permission requests for its own session; a
+  change to the copy fails the attempt and a change to the real tree voids
+  the verdict. Keep every layer: live probes showed refusing permission
+  requests alone does not stop Antigravity from writing, and the runner
+  does not watch paths outside the copy and the candidate.
   Any stop reason other than `end_turn`, a protocol violation, or a timeout
   is never a verdict. Their live transcript stays out of the result file.
 - **The Orca host (`review_diff_orca.py`) is opt-in and weaker.** Orca starts
   its agents with their own approval settings, so read-only rests on the
   prompt and the digest check; never make it the default, and always stop or
-  release every worker it starts.
+  release every worker it starts (teardown runs under `clients.shielded()`,
+  so a second interrupt waits for it), pinned to `--environment local`.
   `review_diff.py` owns the review flow (candidate, attempts, verdict, result,
   terminal output); `review_diff_clients.py` holds one adapter per CLI behind
   one interface, so a client change stays there and the flow never names a

@@ -42,7 +42,9 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
 - `--client-order` defaults to `codex,claude,opencode,kimi,gemini,grok`. Installed clients
   of another family run in that order until one answers: a timeout, failed
   exit, empty or unparseable answer moves on to the next. An interrupt or a
-  changed candidate ends the run. OpenCode's family comes only from the model
+  changed candidate ends the run; an interrupt that arrives while an attempt
+  is being torn down (its pane, scratch copy or Orca worker) takes effect once
+  that teardown is done. OpenCode's family comes only from the model
   part of `provider/model` in the user's OpenCode config: `openai/deepseek-chat`
   is DeepSeek, and `openai/house-model` is unknown, because a provider name says
   nothing about the model it serves. Kimi's comes from the model id that its
@@ -205,30 +207,46 @@ fields `hooks/remind-review-covers-head.sh` reads.
   permission mode outranks the user's config, so every write asks first, and
   whose sandbox blocks writes outside Grok's own home and temp dirs. The ACP
   client offers no file-system or terminal capability, allows permission
-  requests only for reading, searching and thinking, and refuses the rest
-  (a web fetch included). That is not enough on its own: live probes showed
+  requests only for reading, searching and thinking (looked up by tool-call
+  id when a request omits the kind), refuses the rest (a web fetch
+  included) once and never with a remembered refusal, and answers nothing
+  for a session it did not open. That is not enough on its own: live probes showed
   Antigravity editing workspace files without asking
   (`specs/acp-visible-review/evidence/acp-write-probes.md`). So both run in a
   private scratch copy of the candidate's tracked and untracked, not-ignored
   files, with no `.git`, holding the saved diff as
-  `.ccl-code-review-change.diff`; a write lands in the copy, which is deleted
-  after the attempt, and the candidate digest check still voids a verdict if
-  the real tree moved. Only regular files are copied: no symlink is copied,
-  and no file is read through a symlinked directory, since links that each
-  stay inside the copy can still chain out of it; the diff shows their
-  targets. A copy over 512 MiB, or a candidate with its own file of that diff
+  `.ccl-code-review-change.diff`, and the agent's `PWD` names the copy. A
+  write lands in the copy, which is deleted after the attempt; the copy is
+  digested before and after, and a reviewer that changed it is
+  `reviewer_failed`, since its answer may describe files it changed. The
+  candidate digest check still voids a verdict if the real tree moved. Only
+  regular files are copied, each opened one path component at a time with
+  `O_NOFOLLOW`: no symlink is copied and no file is read through a symlinked
+  directory, even one swapped in during the copy, since links that each stay
+  inside the copy can still chain out of it; the diff shows their targets.
+  Copy paths in findings are made repository-relative. A write elsewhere is
+  not prevented by the runner: in `plan` mode Antigravity declined to write
+  inside or outside its directory when asked, but nothing else stops it, and
+  only a change to the candidate itself voids the verdict. A copy over 512 MiB, or a candidate with its own file of that diff
   name, fails the attempt as `reviewer_launch_failed`. Unlike the clients
   above, these two load the user's own configuration (their credentials and
   model settings live there), so their hooks and MCP servers can run, inside
   their sandbox and against the copy. The prompt tells them they have no
   shell, edits or network. Both agents can end a turn without an answer when
-  a request is refused (Antigravity with an empty `end_turn`, Grok with a
-  `cancelled` the runner did not send); the runner then asks once more, in the
-  same session, for the final answer. A turn that still ends with any stop
-  reason but `end_turn`, a crash or a line that is not JSON is
-  `reviewer_failed`, and a still-empty answer is `empty_answer`; another ACP protocol version is `reviewer_launch_failed`;
-  on timeout the runner sends `session/cancel`, waits 5 s and kills the
-  process group. The answer is the message text after the last tool call.
+  a request is refused, including one the client does not offer (Antigravity
+  with an empty `end_turn`, Grok with a `cancelled` the runner did not send);
+  the runner then asks once more, in the same session, for the final answer.
+  A turn that still ends with any stop reason but `end_turn`, a crash, a line
+  that is not JSON or an answer over 1 MiB is `reviewer_failed`, and a
+  still-empty answer is `empty_answer`; another ACP protocol version is
+  `reviewer_launch_failed`. A model the agent switches to during the turn
+  must pass the family check too. A reviewer killed by a signal ends the run
+  as `operator_interrupt`, as for the other clients. Writes to the agent wait
+  on the same deadline as reads, so on timeout the runner sends
+  `session/cancel`, waits 5 s and kills the process group even when the agent
+  stopped reading. A process the agent moved out of its group is not killed;
+  if it keeps the agent's pipes open the runner leaves them to it and moves on.
+  The answer is the message text after the last tool call.
 - The Orca host's boundary is weaker: Orca starts its agents with their own
   approval settings, so read-only rests on the prompt and on the digest check.
   Use it when seeing the reviewer work matters more than that boundary.
