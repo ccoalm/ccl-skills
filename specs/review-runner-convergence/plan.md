@@ -218,11 +218,14 @@ after creating a worker must still leave that worker found and stopped.
    client by client, by the diff-first adapters with packet input (Layering).
    Their per-client limits, cleanup and parsing go with them.
 6. **Measure before moving.** The two-week measurement that
-   `specs/diff-first-review/plan.md` scheduled for 2026-11-17 has not run. It
-   runs on current traffic, before any caller moves, and compares the two
-   runners per caller workload. `WP-4b` PR 4 waits for the shared result and
-   receipt code, so it does not move controller code that the layering
-   replaces.
+   `specs/diff-first-review/plan.md` scheduled for 2026-11-17 ran on the month
+   to 2026-12-03 (`evidence/measurement.md`): the diff-first runner carries
+   81% of runs and is inconclusive on 3% of them, almost all because the
+   candidate changed during the review; the staged chain is inconclusive on
+   24%, mostly from the Codex tool boundary and the controller's input and
+   chain checks; review time per change is about the same. `WP-4b` PR 4
+   waits for the shared result and receipt code, so it does not move
+   controller code that the layering replaces.
 
 Rejected alternatives:
 
