@@ -34,9 +34,19 @@ Rules:
   terminal output); `review_diff_clients.py` holds one adapter per CLI behind
   one interface, so a client change stays there and the flow never names a
   CLI. Both files scrub inherited `GIT_*` repository and config-routing
-  environment variables through `git_environment()` (enforced by
-  `scripts/check-repo-hygiene.py`). stdout stays the machine-readable lines,
-  progress goes to stderr, and exit 1 means recorded findings only.
+  environment variables through `git_environment()`. stdout stays the
+  machine-readable lines, progress goes to stderr, and exit 1 means recorded
+  findings only.
+- **`git_env.py` holds the only list of inherited Git variables to scrub.**
+  Every script in `GIT_ENV_TARGETS` (`scripts/check-repo-hygiene.py`), here and
+  in other skills, keeps a function whose whole body returns
+  `scrub_git_env(...)` and holds no key list of its own; the checker enforces
+  both. Callers load the file by path and compile it themselves: an import
+  through `sys.path` could pick up a same-named module, and an import writes
+  bytecode into the installed tree. A load failure is an error (exit 2, or a
+  `local_tool_failure` result from `review_gate.py`), never exit 1. A new
+  script that runs Git against one named repository joins `GIT_ENV_TARGETS`
+  rather than copying the list.
 - **Never pin a lane to a CLI version's vocabulary — reading it or writing it.**
   `parse_probe_result.py`
   gates on *shape*, not on field/value names: the isolation proof is the exact

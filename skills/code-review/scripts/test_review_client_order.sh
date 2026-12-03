@@ -9,7 +9,7 @@ trap 'rm -rf "$WORK"' EXIT
 fails=0
 
 mkdir -p "$WORK/harness/scripts" "$WORK/state" "$WORK/repo"
-cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$WORK/harness/scripts/"
+cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/git_env.py" "$WORK/harness/scripts/"
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 
 cat >"$WORK/harness/scripts/client_stub.sh" <<'CLIENT_STUB'

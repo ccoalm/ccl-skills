@@ -15,6 +15,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 from typing import NoReturn
 
 
@@ -22,47 +23,24 @@ MAX_EVENT_BYTES = 1_000_000
 MAX_PR_TEXT_BYTES = 100_000
 MAX_GIT_OUTPUT_BYTES = 8_000_000
 
-# ``--repo`` is the one repository identity for this gate. Git otherwise lets
-# ambient variables replace its refs, objects, ancestry, index, or worktree even
-# when every command also supplies ``-C <repo>``. A clean decoy GIT_DIR can then
-# certify a prohibited candidate from another repository. This gate is for a
-# worktree pre-push/CI lane (not a receive-pack quarantine), so none of these
-# routing overrides is a supported input.
-GIT_REPOSITORY_ROUTING_ENV = (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_NAMESPACE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_CEILING_DIRECTORIES",
-    "GIT_DISCOVERY_ACROSS_FILESYSTEM",
-    "GIT_GRAFT_FILE",
-    "GIT_SHALLOW_FILE",
-    "GIT_NO_REPLACE_OBJECTS",
-    "GIT_REPLACE_REF_BASE",
-    "GIT_PREFIX",
-    "GIT_INTERNAL_SUPER_PREFIX",
-    "GIT_QUARANTINE_PATH",
-    "GIT_GLOB_PATHSPECS",
-    "GIT_NOGLOB_PATHSPECS",
-    "GIT_LITERAL_PATHSPECS",
-    "GIT_ICASE_PATHSPECS",
-    "GIT_EXTERNAL_DIFF",
-    "GIT_DIFF_OPTS",
-)
-GIT_CONFIG_ROUTING_ENV = (
-    "GIT_TEMPLATE_DIR",
-    "GIT_CONFIG",
-    "GIT_CONFIG_COUNT",
-    "GIT_CONFIG_GLOBAL",
-    "GIT_CONFIG_SYSTEM",
-    "GIT_CONFIG_NOSYSTEM",
-    "GIT_CONFIG_PARAMETERS",
-)
-GIT_CONFIG_ROUTING_ENV_PREFIXES = ("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")
+
+def _load_git_env(path: Path) -> ModuleType:
+    """Load git_env.py by path, never via sys.path, and write no bytecode."""
+    if not path.is_file():  # missing, or a FIFO/device that would block the read
+        raise ImportError(f"{path} is not a regular file")
+    module = ModuleType("ccl_git_env")
+    module.__file__ = str(path)
+    exec(compile(path.read_bytes(), str(path), "exec", dont_inherit=True), module.__dict__)
+    if not callable(getattr(module, "scrub_git_env", None)):
+        raise ImportError(f"{path} does not define scrub_git_env")
+    return module
+
+
+try:  # the path is derived inside the guard too: a flat copy has no parent skill directory
+    _GIT_ENV = _load_git_env(Path(__file__).resolve().parents[2] / "code-review" / "scripts" / "git_env.py")
+except Exception as _exc:  # exit 2 is an error; exit 1 would read as a verdict
+    sys.stderr.write(f"{Path(__file__).name}: cannot load code-review/scripts/git_env.py: {_exc}; reinstall the code-review skill\n")
+    raise SystemExit(2) from _exc
 
 # Keep provider aliases in one registry. Surface patterns may add their own
 # grammar (URL hosts, attribution verbs, analysis labels), but must not carry a
@@ -330,16 +308,14 @@ def read_fd(fd: int, size: int) -> bytes:
     return os.read(fd, size)
 
 
+# ``--repo`` is the one repository identity for this gate. Git otherwise lets
+# ambient variables replace its refs, objects, ancestry, index, or worktree even
+# when every command also supplies ``-C <repo>``. A clean decoy GIT_DIR can then
+# certify a prohibited candidate from another repository. This gate is for a
+# worktree pre-push/CI lane (not a receive-pack quarantine), so none of these
+# routing overrides is a supported input.
 def git_environment() -> dict[str, str]:
-    environment = os.environ.copy()
-    for key in tuple(environment):
-        if (
-            key in GIT_REPOSITORY_ROUTING_ENV
-            or key in GIT_CONFIG_ROUTING_ENV
-            or key.startswith(GIT_CONFIG_ROUTING_ENV_PREFIXES)
-        ):
-            environment.pop(key, None)
-    return environment
+    return _GIT_ENV.scrub_git_env()
 
 
 def stop_process(process: subprocess.Popen[bytes]) -> None:

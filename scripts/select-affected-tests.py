@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+from types import ModuleType
 import re
 import shlex
 import shutil
@@ -34,41 +35,24 @@ _JSON_BYTES_PREFIX = "\x00hex:"
 _TERMINATION_GRACE_SECONDS = 1.5
 _POLL_INTERVAL_SECONDS = 0.03
 
-GIT_REPOSITORY_ROUTING_ENV = (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_NAMESPACE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_CEILING_DIRECTORIES",
-    "GIT_DISCOVERY_ACROSS_FILESYSTEM",
-    "GIT_GRAFT_FILE",
-    "GIT_SHALLOW_FILE",
-    "GIT_NO_REPLACE_OBJECTS",
-    "GIT_REPLACE_REF_BASE",
-    "GIT_PREFIX",
-    "GIT_INTERNAL_SUPER_PREFIX",
-    "GIT_QUARANTINE_PATH",
-    "GIT_GLOB_PATHSPECS",
-    "GIT_NOGLOB_PATHSPECS",
-    "GIT_LITERAL_PATHSPECS",
-    "GIT_ICASE_PATHSPECS",
-    "GIT_EXTERNAL_DIFF",
-    "GIT_DIFF_OPTS",
-)
-GIT_CONFIG_ROUTING_ENV = (
-    "GIT_TEMPLATE_DIR",
-    "GIT_CONFIG",
-    "GIT_CONFIG_COUNT",
-    "GIT_CONFIG_GLOBAL",
-    "GIT_CONFIG_SYSTEM",
-    "GIT_CONFIG_NOSYSTEM",
-    "GIT_CONFIG_PARAMETERS",
-)
-GIT_CONFIG_ROUTING_ENV_PREFIXES = ("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")
+
+def _load_git_env(path: Path) -> ModuleType:
+    """Load git_env.py by path, never via sys.path, and write no bytecode."""
+    if not path.is_file():  # missing, or a FIFO/device that would block the read
+        raise ImportError(f"{path} is not a regular file")
+    module = ModuleType("ccl_git_env")
+    module.__file__ = str(path)
+    exec(compile(path.read_bytes(), str(path), "exec", dont_inherit=True), module.__dict__)
+    if not callable(getattr(module, "scrub_git_env", None)):
+        raise ImportError(f"{path} does not define scrub_git_env")
+    return module
+
+
+try:  # the path is derived inside the guard too: a flat copy has no parent skill directory
+    _GIT_ENV = _load_git_env(Path(__file__).resolve().parents[1] / "skills" / "code-review" / "scripts" / "git_env.py")
+except Exception as _exc:  # exit 2 is an error; exit 1 would read as a verdict
+    sys.stderr.write(f"{Path(__file__).name}: cannot load code-review/scripts/git_env.py: {_exc}; restore it from the repository\n")
+    raise SystemExit(2) from _exc
 
 _MAKE_ENV_POLLUTION_KEYS = (
     "MAKEFLAGS",
@@ -223,16 +207,7 @@ def _json_safe(value):
 
 
 def _clean_git_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
-    source = os.environ if base_env is None else base_env
-    return {
-        k: v
-        for k, v in source.items()
-        if k not in GIT_REPOSITORY_ROUTING_ENV
-        and k not in GIT_CONFIG_ROUTING_ENV
-        and not k.startswith(GIT_CONFIG_ROUTING_ENV_PREFIXES)
-        and k != "GIT_TRACE"
-        and not k.startswith(("GIT_TRACE_", "GIT_TRACE2"))
-    }
+    return _GIT_ENV.scrub_git_env(base_env, strip_trace=True)
 
 
 def _gitconfig_quote_bytes(raw: bytes) -> bytes:
@@ -2778,7 +2753,11 @@ def print_dry_run(
         print(f"cd -- {_shell_quote(resolved_repo_str)}")
         unset_keys = " ".join(
             k
-            for k in (*GIT_REPOSITORY_ROUTING_ENV, *GIT_CONFIG_ROUTING_ENV, *_MAKE_ENV_POLLUTION_KEYS)
+            for k in (
+                *_GIT_ENV.GIT_REPOSITORY_ROUTING_ENV,
+                *_GIT_ENV.GIT_CONFIG_ROUTING_ENV,
+                *_MAKE_ENV_POLLUTION_KEYS,
+            )
             if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", k)
         )
         print(f"unset {unset_keys}")

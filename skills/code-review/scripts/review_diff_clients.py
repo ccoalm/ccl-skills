@@ -19,6 +19,7 @@ import tempfile
 import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 from typing import Optional
 
 CLIENT_ORDER = ("codex", "claude", "opencode", "kimi")
@@ -49,54 +50,25 @@ READ_TOOLS = ("Read", "Grep", "Glob")
 # can serve any model, so only these make an unnamed model id Kimi.
 MOONSHOT_HOSTS = ("moonshot.cn", "moonshot.ai", "kimi.com")
 
-GIT_REPOSITORY_ROUTING_ENV = (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_NAMESPACE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_CEILING_DIRECTORIES",
-    "GIT_DISCOVERY_ACROSS_FILESYSTEM",
-    "GIT_GRAFT_FILE",
-    "GIT_SHALLOW_FILE",
-    "GIT_NO_REPLACE_OBJECTS",
-    "GIT_REPLACE_REF_BASE",
-    "GIT_PREFIX",
-    "GIT_INTERNAL_SUPER_PREFIX",
-    "GIT_QUARANTINE_PATH",
-    "GIT_GLOB_PATHSPECS",
-    "GIT_NOGLOB_PATHSPECS",
-    "GIT_LITERAL_PATHSPECS",
-    "GIT_ICASE_PATHSPECS",
-    "GIT_EXTERNAL_DIFF",
-    "GIT_DIFF_OPTS",
-)
-GIT_CONFIG_ROUTING_ENV = (
-    "GIT_TEMPLATE_DIR",
-    "GIT_CONFIG",
-    "GIT_CONFIG_COUNT",
-    "GIT_CONFIG_GLOBAL",
-    "GIT_CONFIG_SYSTEM",
-    "GIT_CONFIG_NOSYSTEM",
-    "GIT_CONFIG_PARAMETERS",
-)
-GIT_CONFIG_ROUTING_ENV_PREFIXES = ("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")
+
+def _load_git_env(path: Path) -> ModuleType:
+    """Load git_env.py by path, never via sys.path, and write no bytecode."""
+    if not path.is_file():  # missing, or a FIFO/device that would block the read
+        raise ImportError(f"{path} is not a regular file")
+    module = ModuleType("ccl_git_env")
+    module.__file__ = str(path)
+    exec(compile(path.read_bytes(), str(path), "exec", dont_inherit=True), module.__dict__)
+    if not callable(getattr(module, "scrub_git_env", None)):
+        raise ImportError(f"{path} does not define scrub_git_env")
+    return module
+
+
+_GIT_ENV = _load_git_env(Path(__file__).resolve().parent / "git_env.py")
 
 
 def git_environment(base_env: Optional[dict] = None) -> dict:
     """Return an environment with inherited Git repository/config routing stripped."""
-    environment = dict(os.environ if base_env is None else base_env)
-    for key in tuple(environment):
-        if (
-            key in GIT_REPOSITORY_ROUTING_ENV
-            or key in GIT_CONFIG_ROUTING_ENV
-            or key.startswith(GIT_CONFIG_ROUTING_ENV_PREFIXES)
-        ):
-            environment.pop(key, None)
-    return environment
+    return _GIT_ENV.scrub_git_env(base_env)
 
 
 class Interrupted(Exception):

@@ -135,8 +135,12 @@ pass "reworded historical anchor turns the CHECKER ENTRYPOINT red for the right 
 # The call site resolves the gate from the CHECKER's own directory, not from
 # $root, so stubbing the clone's copy would be a no-op — the fixture has to
 # drive a checker whose sibling scripts dir it owns.
-STUB_SCRIPTS="$TMP/stubscripts"
+# Keep the installed skills/<skill>/scripts layout: the evidence-claims gate
+# loads code-review/scripts/git_env.py relative to its own directory.
+STUB_SCRIPTS="$TMP/stubskills/skills/skill-extraction-workflow/scripts"
+mkdir -p "$(dirname "$STUB_SCRIPTS")" "$TMP/stubskills/skills/code-review/scripts"
 cp -R "$SCRIPT_DIR" "$STUB_SCRIPTS"
+cp "$SCRIPT_DIR/../../code-review/scripts/git_env.py" "$TMP/stubskills/skills/code-review/scripts/git_env.py"
 STUB_CHECK="$STUB_SCRIPTS/check-ccl-skills.sh"
 STUB_GATE="$STUB_SCRIPTS/register-firing-path-resolution.rb"
 [ -f "$STUB_GATE" ] || fail "stub scripts dir missing the firing-path gate: $STUB_GATE"

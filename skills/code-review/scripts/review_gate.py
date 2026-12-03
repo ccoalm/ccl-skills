@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from types import ModuleType
 from typing import Any
 import unicodedata
 
@@ -53,49 +54,6 @@ CONTROLLER_HEADROOM_SECONDS = 10
 MAX_CHALLENGE_BUDGET = 4
 SUPPORTED_CLIENTS = ("claude", "codex", "kimi", "opencode")
 
-# ``--cwd`` is the one repository identity for base-mode review. Git otherwise
-# lets ambient variables replace its refs, objects, index, or worktree despite
-# every command also supplying ``-C``. Diff-specific hooks are excluded too:
-# review packet construction must never execute an ambient helper.
-GIT_REPOSITORY_ROUTING_ENV = (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_NAMESPACE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_CEILING_DIRECTORIES",
-    "GIT_DISCOVERY_ACROSS_FILESYSTEM",
-    "GIT_GRAFT_FILE",
-    "GIT_SHALLOW_FILE",
-    "GIT_NO_REPLACE_OBJECTS",
-    "GIT_REPLACE_REF_BASE",
-    "GIT_PREFIX",
-    "GIT_INTERNAL_SUPER_PREFIX",
-    "GIT_QUARANTINE_PATH",
-    "GIT_GLOB_PATHSPECS",
-    "GIT_NOGLOB_PATHSPECS",
-    "GIT_LITERAL_PATHSPECS",
-    "GIT_ICASE_PATHSPECS",
-    "GIT_EXTERNAL_DIFF",
-    "GIT_DIFF_OPTS",
-)
-GIT_CONFIG_ROUTING_ENV = (
-    "GIT_TEMPLATE_DIR",
-    "GIT_CONFIG",
-    "GIT_CONFIG_COUNT",
-    "GIT_CONFIG_GLOBAL",
-    "GIT_CONFIG_SYSTEM",
-    "GIT_CONFIG_NOSYSTEM",
-    "GIT_CONFIG_PARAMETERS",
-)
-GIT_CONFIG_ROUTING_ENV_PREFIXES = (
-    "GIT_CONFIG_KEY_",
-    "GIT_CONFIG_VALUE_",
-)
-GIT_REPOSITORY_ROUTING_ENV_PREFIXES = GIT_CONFIG_ROUTING_ENV_PREFIXES
 STATIC_CLIENT_FAMILIES = {
     "claude": "claude",
     "kimi": "moonshot",
@@ -734,19 +692,51 @@ def run(
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
+# ``--cwd`` is the one repository identity for base-mode review. Git otherwise
+# lets ambient variables replace its refs, objects, index, or worktree despite
+# every command also supplying ``-C``. Diff-specific hooks are excluded too:
+# review packet construction must never execute an ambient helper.
+_GIT_ENV: ModuleType | None = None
+
+
+def load_git_env() -> ModuleType:
+    """Load git_env.py by path, never via sys.path, and write no bytecode.
+
+    ``main()`` calls this first, so a partial install fails the gate as a
+    structured ``local_tool_failure``. Several callers of ``git_environment()``
+    degrade on ``GateError`` instead of failing, so the first load must not
+    happen inside them.
+    """
+    global _GIT_ENV
+    if _GIT_ENV is None:
+        path = Path(__file__).resolve().parent / "git_env.py"
+        source = read_bounded_regular_file(
+            path,
+            label=path.name,
+            maximum=MAX_BOUND_SOURCE_FILE_BYTES,
+            regular_error=f"{path.name} next to {Path(__file__).name} must be a regular file; "
+            "reinstall the code-review skill so all its files are present",
+            oversized_error=f"{path.name} exceeds {MAX_BOUND_SOURCE_FILE_BYTES} bytes",
+            reason_code="local_tool_failure",
+        )
+        try:
+            module = ModuleType("ccl_git_env")
+            module.__file__ = str(path)
+            exec(compile(source, str(path), "exec", dont_inherit=True), module.__dict__)
+            if not callable(getattr(module, "scrub_git_env", None)):
+                raise ImportError(f"{path.name} does not define scrub_git_env")
+        except Exception as exc:  # a broken helper is a gate failure, never a crash
+            raise GateError(
+                f"cannot load {path.name} next to {Path(__file__).name}: {exc}; "
+                "reinstall the code-review skill so all its files are present",
+                "local_tool_failure",
+            ) from exc
+        _GIT_ENV = module
+    return _GIT_ENV
+
+
 def git_environment() -> dict[str, str]:
-    environment = os.environ.copy()
-    for key in tuple(environment):
-        if (
-            key in GIT_REPOSITORY_ROUTING_ENV
-            or key in GIT_CONFIG_ROUTING_ENV
-            or key.startswith(GIT_CONFIG_ROUTING_ENV_PREFIXES)
-        ):
-            environment.pop(key, None)
-    environment["GIT_CONFIG_GLOBAL"] = os.devnull
-    environment["GIT_CONFIG_SYSTEM"] = os.devnull
-    environment["GIT_CONFIG_NOSYSTEM"] = "1"
-    return environment
+    return load_git_env().scrub_git_env(isolate_config=True)
 
 
 def git_command(repo: Path, args: list[str]) -> list[str]:
@@ -4743,6 +4733,7 @@ def main(argv: list[str] | None = None) -> int:
     gate_started_at = time.monotonic()
     gate_deadline: float | None = None
     try:
+        load_git_env()
         args = build_parser().parse_args(argv)
         if args.timeout < 5 or args.timeout > 1200:
             raise GateError("--timeout must be between 5 and 1200 seconds")
