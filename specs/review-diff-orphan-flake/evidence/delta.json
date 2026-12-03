@@ -1,0 +1,56 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Check the orphan again before signaling after the final sleep",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 478,
+      "body": "If the runner correctly kills the orphan during the final 0.1-second sleep, the test uses the last live sample, reports a failure, and attempts SIGTERM. A stub reproduced the failure and signal attempt. The base sampled after that sleep and passed. If the PID is reassigned before SIGTERM, the signal can hit an unrelated process. I did not reproduce PID reassignment."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish an unreaped zombie from a live child when `ps` fails",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 465,
+      "body": "If `ps` stays unavailable and the adopter leaves a correctly killed orphan unreaped through the polling window, `kill -0` succeeds on every probe and the test fails. I confirmed that the fallback classified a real zombie as running with a `ps` stub that exited 127."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "823c44eb8ef955ee0a3b5c250328ce28fae00228",
+  "head": "ba190c85576179dbe809858f41f0949fe64cdd00",
+  "candidate_digest": "e461ed70c1af69b3dfcb29607cff98ea149fbea536ff053db845d41d8fac26e2",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "47173dc5d7087efd283f40d96c416a8e21a50bd544a010e1e500f5f513667f58",
+  "elapsed_seconds": 96.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 96.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T21:21:56+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T212156Z-review-1591051.txt"
+}

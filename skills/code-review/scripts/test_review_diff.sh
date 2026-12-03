@@ -471,8 +471,8 @@ if [ -s "$FAKE_LOG.orphan" ]; then
   # unsignalled child cannot pass by exiting on its own.
   orphan_pid="$(cat "$FAKE_LOG.orphan")" stopped=0
   for ((probe = 0; probe < 100; probe++)); do
+    [ "$probe" -eq 0 ] || sleep 0.1  # sleep between probes, so the last act is a probe
     if orphan_stopped "$orphan_pid"; then stopped=1; break; fi
-    sleep 0.1
   done
   if [ "$stopped" -eq 0 ]; then
     note_fail orphan-cleanup "reviewer child still running"; kill "$orphan_pid" 2>/dev/null || true

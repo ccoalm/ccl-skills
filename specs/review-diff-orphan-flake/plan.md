@@ -41,6 +41,11 @@ Challenge (codex, `evidence/challenge.json`) on the fixed candidate found three:
 - P3, `SECONDS` follows the wall clock and can step: fixed by bounding on probe count.
 - P2, a reaped orphan's pid reused within the wait would be judged and signalled: not changed. Linux allocates pids sequentially up to `pid_max` (4194304 on the failing host) and macOS also allocates sequentially, so reuse within about 10 s needs the whole pid space to wrap; the failure path only signals a pid the same loop just saw running, no weaker than before.
 
+Delta pass (codex, `evidence/delta.json`, base: the first candidate) found two:
+
+- P2, the loop slept after its last probe, so a kill landing in that final sleep was never seen: fixed by sleeping between probes, so the last act is a probe. Proven by the loop-order trace below.
+- P3, with `ps` unavailable, a killed orphan left unreaped through the whole wait reads as running: not changed. When nothing can tell a zombie from a live child the case fails closed, the choice `test_eval_runtime.py` documents for the same probe; a false pass would hide the defect the case exists for.
+
 ## Verification
 
 | Candidate | Command | Result |
@@ -50,6 +55,8 @@ Challenge (codex, `evidence/challenge.json`) on the fixed candidate found three:
 | Control: fix, with `os.killpg` in `reap` replaced by `pass` | `bash skills/code-review/scripts/test_review_diff.sh` | rc=1, `FAIL orphan-cleanup: reviewer child still running` (plus the holdpipe and deadline cases that also rely on the group kill); the edit was reverted with `git checkout` |
 | After the review fixes | the delayed-reaper run and the control leg again | rc=0 with no FAIL; control rc=1 with the same four FAIL lines |
 | After the challenge fixes | the delayed-reaper run and the control leg again | rc=0 with no FAIL; control rc=1 with the same four FAIL lines, no `sleep 300` left running |
+| After the delta fix | the delayed-reaper run and the control leg again | rc=0 with no FAIL; control rc=1 with the same four FAIL lines |
+| Loop order | the loop body run with `orphan_stopped` and `sleep` stubbed to record a trace | before the delta fix the last act was a sleep; after it, a probe (100 probes both times) |
 | Helper alone | `orphan_stopped` on a live pid, on a live pid with a `ps` stub that exits 127, and on a vanished pid | running, running, stopped |
 
 ## Target-output map
