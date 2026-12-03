@@ -1,0 +1,520 @@
+#!/usr/bin/env python3
+"""Regression tests for the ACP transport and the Orca host of review_diff.py.
+
+A fake ACP agent and a fake `orca` CLI, written into a temp dir at run time,
+stand in for the real tools; FAKE_* variables choose their behavior and they
+log what they saw. Run directly: python3 test_review_diff_acp.py
+"""
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+RUNNER = HERE / "review_diff.py"
+sys.path.insert(0, str(HERE))
+import review_diff_acp as acp  # noqa: E402
+
+FAKE_AGENT = r'''
+import json, os, sys, time
+log = open(os.environ["FAKE_ACP_LOG"], "a")
+mode = os.environ.get("FAKE_ACP", "answer")
+model = os.environ.get("FAKE_ACP_MODEL", "gemini-4-neon-high")
+answer = os.environ.get("FAKE_ACP_ANSWER", "No findings.")
+nid = [1000]
+def send(obj):
+    sys.stdout.write(json.dumps(obj) + "\n"); sys.stdout.flush()
+def note(kind, **kw):
+    log.write(json.dumps(dict(kind=kind, **kw)) + "\n"); log.flush()
+def update(sid, **u):
+    extra = {"id": None} if mode == "nullfields" else {}
+    send({"jsonrpc": "2.0", **extra, "method": "session/update", "params": {"sessionId": sid, "update": u}})
+def ask(method, params):
+    nid[0] += 1
+    send({"jsonrpc": "2.0", "id": nid[0], "method": method, "params": params})
+    while True:
+        msg = json.loads(sys.stdin.readline())
+        if msg.get("id") == nid[0]:
+            return msg
+        note("unexpected", msg=msg)
+note("argv", argv=sys.argv[1:], cwd=os.getcwd())
+for line in sys.stdin:
+    msg = json.loads(line)
+    method, mid = msg.get("method"), msg.get("id")
+    note("recv", method=method, params=msg.get("params"))
+    if method == "initialize":
+        version = 2 if mode == "version2" else 1
+        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": version, "agentCapabilities": {}}})
+    elif method == "session/new":
+        if mode == "badconfig":
+            send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1", "configOptions": 5}})
+        elif mode == "configmodel":
+            send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1", "models": {"currentModelId": ""},
+                  "configOptions": [{"id": "model", "currentValue": model}]}})
+        else:
+            send({"jsonrpc": "2.0", "id": mid, "error": None,
+                  "result": {"sessionId": "s1", "models": {"currentModelId": model}}})
+    elif method == "session/set_mode":
+        send({"jsonrpc": "2.0", "id": mid, "result": {}})
+    elif method == "session/cancel":
+        note("cancel")
+    elif method == "session/prompt":
+        sid = "s1"
+        cwd = msg["params"].get("_cwd") or os.getcwd()
+        update(sid, sessionUpdate="agent_thought_chunk", content={"type": "text", "text": "thinking about it"})
+        update(sid, sessionUpdate="agent_message_chunk", content={"type": "text", "text": "Let me read the diff."})
+        update(sid, sessionUpdate="tool_call", toolCallId="t1", title="Read change.diff", kind="read", status="in_progress")
+        update(sid, sessionUpdate="tool_call_update", toolCallId="t1", status="completed")
+        if mode == "edit":
+            res = ask("session/request_permission", {"sessionId": sid, "toolCall": {"toolCallId": "t2", "kind": "edit", "title": "Edit x"},
+                      "options": [{"optionId": "yes", "kind": "allow_once", "name": "Allow"},
+                                  {"optionId": "no", "kind": "reject_once", "name": "Reject"}]})
+            note("permission", result=res.get("result"))
+            res = ask("session/request_permission", {"sessionId": sid, "toolCall": {"toolCallId": "t3", "kind": "read", "title": "Read y"},
+                      "options": [{"optionId": "ok", "kind": "allow_once", "name": "Allow"},
+                                  {"optionId": "nope", "kind": "reject_once", "name": "Reject"}]})
+            note("permission", result=res.get("result"))
+        if mode == "fs":
+            res = ask("fs/write_text_file", {"sessionId": sid, "path": "outside/x", "content": "x"})
+            note("fs", response=res)
+        if mode in ("deny_end", "deny_cancel", "deny_twice"):
+            first = not any(json.loads(l).get("method") == "session/prompt"
+                            for l in open(os.environ["FAKE_ACP_LOG"]).read().splitlines()[:-1]
+                            if '"recv"' in l)
+            if first or mode == "deny_twice":
+                res = ask("session/request_permission", {"sessionId": sid, "toolCall": {"toolCallId": "t9", "kind": "execute", "title": "python3 -c x"},
+                          "options": [{"optionId": "y", "kind": "allow_once", "name": "Allow"},
+                                      {"optionId": "n", "kind": "reject_once", "name": "Reject"}]})
+                note("permission", result=res.get("result"))
+                send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "cancelled" if mode == "deny_cancel" else "end_turn"}})
+                continue
+        if mode == "write_cwd":
+            open("pwned.txt", "w").write("x")
+        if mode == "hang":
+            while True:
+                line2 = sys.stdin.readline()
+                if not line2:
+                    time.sleep(60)
+                    continue
+                if json.loads(line2).get("method") == "session/cancel":
+                    note("cancel")
+        if mode in ("escape", "escape_answer"):
+            import subprocess
+            subprocess.Popen(["sleep", "40"], start_new_session=True)  # inherits stdout and stderr
+            if mode == "escape":
+                while True:
+                    time.sleep(60)
+        if mode == "crash":
+            sys.stderr.write("x" * 50000 + "agent crashed: boom\n"); sys.stderr.flush()
+            sys.exit(3)
+        if mode == "nonjson":
+            sys.stdout.write("this is not json\n"); sys.stdout.flush()
+        stop = "cancelled" if mode == "cancelled" else "end_turn"
+        for chunk in (answer[: len(answer) // 2], answer[len(answer) // 2 :]):
+            update(sid, sessionUpdate="agent_message_chunk", content={"type": "text", "text": chunk})
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": stop}})
+'''
+
+FAKE_ORCA = r'''
+import json, os, re, sys
+log = open(os.environ["FAKE_ORCA_LOG"], "a")
+args = sys.argv[1:]
+log.write(json.dumps(args) + "\n"); log.flush()
+state_file = os.environ["FAKE_ORCA_STATE"]
+def out(obj):
+    print(json.dumps({"ok": True, "result": obj}))
+if args[:2] == ["orchestration", "worker-start"]:
+    spec = sys.stdin.read()
+    log.write(json.dumps({"spec": spec}) + "\n"); log.flush()
+    m = re.search(r"write your final answer to this file: (\S+)", spec)
+    if m and os.environ.get("FAKE_ORCA", "answer") == "answer":
+        open(m.group(1), "w").write(os.environ.get("FAKE_ORCA_ANSWER", "No findings."))
+    open(state_file, "w").write("started")
+    out({"dispatchId": "ctx_1", "taskId": "task_1", "state": "ready",
+         "agent": args[args.index("--agent") + 1], "model": os.environ.get("FAKE_ORCA_MODEL", "gpt-6")})
+elif args[:2] == ["orchestration", "worker-show"]:
+    hang = os.environ.get("FAKE_ORCA") == "hang"
+    out({"dispatchId": "ctx_1", "state": "running" if hang else "succeeded",
+         "stage": "running" if hang else "settled"})
+elif args[:2] in (["orchestration", "worker-stop"], ["orchestration", "worker-release"]):
+    out({"dispatchId": "ctx_1", "status": "ok"})
+else:
+    sys.exit(64)
+'''
+
+
+def write_exe(path: Path, body: str) -> None:
+    path.write_text(f"#!{sys.executable}\n" + body, encoding="utf-8")
+    path.chmod(0o755)
+
+
+class Fixture:
+    def __init__(self):
+        self.root = Path(tempfile.mkdtemp(prefix="acp-test-"))
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.agent_log = self.root / "agent.log"
+        self.orca_log = self.root / "orca.log"
+        write_exe(self.bin / "fake_agent.py", FAKE_AGENT)
+        for name in ("agy", "grok"):
+            write_exe(self.bin / name, f"import runpy; runpy.run_path({str(self.bin / 'fake_agent.py')!r}, run_name='__main__')\n")
+        write_exe(self.bin / "orca", FAKE_ORCA)
+        for tool in ("git",):
+            os.symlink(shutil.which(tool), self.bin / tool)
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q", "-b", "main")
+        (self.repo / "app.py").write_text("def f():\n    return 1\n")
+        self.git("add", "-A")
+        self.git("-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "base")
+        self.base = self.git("rev-parse", "HEAD").strip()
+        (self.repo / "app.py").write_text("def f():\n    return 2\n")
+        (self.repo / "new.txt").write_text("new file\n")
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True, text=True).stdout
+
+    def env(self, **extra):
+        env = {"PATH": f"{self.bin}:{os.path.dirname(sys.executable)}:/usr/bin:/bin",
+               "HOME": str(self.root / "home"), "XDG_CACHE_HOME": str(self.root / "cache"),
+               "FAKE_ACP_LOG": str(self.agent_log), "FAKE_ORCA_LOG": str(self.orca_log),
+               "FAKE_ORCA_STATE": str(self.root / "orca-state")}
+        env.update(extra)
+        return env
+
+    def run(self, *args, **env):
+        out = self.root / "result.json"
+        cmd = [sys.executable, str(RUNNER), "--cwd", str(self.repo), "--base", self.base,
+               "--intent", "return 2 instead of 1", "--implementer-family", "claude",
+               "--out", str(out), "--timeout", "20", *args]
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=self.env(**env), timeout=120)
+        result = json.loads(out.read_text()) if out.exists() else None
+        return proc, result
+
+    def agent_events(self):
+        if not self.agent_log.exists():
+            return []
+        return [json.loads(line) for line in self.agent_log.read_text().splitlines()]
+
+    def orca_calls(self):
+        if not self.orca_log.exists():
+            return []
+        return [json.loads(line) for line in self.orca_log.read_text().splitlines()]
+
+    def close(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+
+class AcpRunnerTests(unittest.TestCase):
+    def setUp(self):
+        self.fx = Fixture()
+
+    def tearDown(self):
+        self.fx.close()
+
+    def test_no_findings_passes_through_acp(self):  # A1
+        proc, result = self.fx.run("--client-order", "gemini")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(result["status"], "passed")
+        self.assertEqual(result["selected_client"], "gemini")
+        self.assertEqual(result["reviewer_family"], "gemini")
+        self.assertEqual(result["attempts"][0]["model"], "gemini-4-neon-high")
+        argv = next(e for e in self.fx.agent_events() if e["kind"] == "argv")
+        self.assertEqual(argv["argv"], ["acp", "--sandbox"])
+
+    def test_findings_ignore_narration_before_last_tool_call(self):  # A2
+        answer = "[P1] Return the old value — app.py:2\nCallers expect 1 and now get 2."
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP_ANSWER=answer)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertEqual(result["status"], "findings")
+        self.assertEqual([f["file"] for f in result["findings"]], ["app.py"])
+        self.assertIn("[P1] Return the old value", proc.stdout)
+
+    def test_write_permission_rejected_read_allowed(self):  # A3
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="edit")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        chosen = [e["result"]["outcome"] for e in self.fx.agent_events() if e["kind"] == "permission"]
+        self.assertEqual(chosen, [{"outcome": "selected", "optionId": "no"},
+                                  {"outcome": "selected", "optionId": "ok"}])
+
+    def test_client_requests_for_fs_are_refused(self):  # A3
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="fs")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        fs = next(e for e in self.fx.agent_events() if e["kind"] == "fs")
+        self.assertEqual(fs["response"]["error"]["code"], -32601)
+
+    def test_reviewer_runs_in_a_copy_and_cannot_touch_the_repository(self):  # A4
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="write_cwd")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertFalse((self.fx.repo / "pwned.txt").exists())
+        cwd = next(e for e in self.fx.agent_events() if e["kind"] == "argv")["cwd"]
+        self.assertNotEqual(os.path.realpath(cwd), os.path.realpath(self.fx.repo))
+        self.assertFalse(os.path.exists(cwd), "the scratch copy must be deleted")
+        prompt = next(e for e in self.fx.agent_events() if e.get("method") == "session/prompt")
+        text = prompt["params"]["prompt"][0]["text"]
+        self.assertIn(cwd, text)
+        self.assertNotIn(str(self.fx.repo), text)
+        new = next(e for e in self.fx.agent_events() if e.get("method") == "session/new")
+        self.assertEqual(new["params"], {"cwd": cwd, "mcpServers": []})
+
+    def test_copy_holds_tracked_and_untracked_files_but_no_git_dir(self):  # A4
+        tree = acp_copy_tree(self.fx)
+        self.assertEqual(sorted(tree), ["app.py", "new.txt"])
+
+    def test_copy_never_holds_a_link_or_reads_through_one(self):  # A4
+        repo = self.fx.repo
+        outside = self.fx.root / "outside"
+        outside.mkdir()
+        (outside / "secret").write_text("outside\n")
+        os.makedirs(repo / "d1/d2/d3/d4")
+        os.symlink("../../../..", repo / "d1/d2/d3/d4/d5")
+        os.symlink("d1/d2/d3/d4/d5/../../../escape", repo / "b")
+        (repo / "pkg").mkdir()
+        (repo / "pkg/mod.py").write_text("x = 1\n")
+        (repo / "gone").mkdir()
+        (repo / "gone/f.txt").write_text("tracked\n")
+        self.fx.git("add", "-A")
+        self.fx.git("-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "links")
+        shutil.rmtree(repo / "gone")
+        (repo / "gone").write_text("now a file\n")  # a tracked dir replaced by a file
+        shutil.rmtree(repo / "pkg")
+        os.symlink(str(outside), repo / "pkg")  # ...and by a link out of the repo
+        (outside / "mod.py").write_text("outside\n")
+        tree = acp_copy_tree(self.fx)
+        self.assertIn("gone", tree)
+        self.assertNotIn("pkg/mod.py", tree)
+        self.assertFalse(any(name in tree for name in ("b", "d1/d2/d3/d4/d5")), tree)
+
+    def test_timeout_cancels_kills_and_moves_on(self):  # A5
+        start = time.time()
+        proc, result = self.fx.run("--client-order", "gemini,grok", "--timeout", "3", FAKE_ACP="hang")
+        self.assertLess(time.time() - start, 60)
+        self.assertEqual([a["status"] for a in result["attempts"]], ["reviewer_timeout", "reviewer_timeout"])
+        self.assertEqual(sum(1 for e in self.fx.agent_events() if e["kind"] == "cancel"), 2)
+        self.assertEqual(proc.returncode, 2)
+
+    def test_failures_are_never_verdicts(self):  # A6
+        for mode, status in (("cancelled", "reviewer_failed"), ("crash", "reviewer_failed"),
+                             ("nonjson", "reviewer_failed"), ("version2", "reviewer_launch_failed")):
+            with self.subTest(mode=mode):
+                proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP=mode)
+                self.assertEqual(result["status"], "inconclusive", proc.stderr)
+                self.assertEqual(result["attempts"][0]["status"], status)
+                self.assertEqual(proc.returncode, 2)
+                if mode == "crash":  # the stderr tail, bounded, reaches the private diagnostics
+                    diag = Path(result["diagnostics_path"]).read_text()
+                    self.assertIn("agent crashed: boom", diag)
+                    self.assertLess(len(diag), 45000)
+
+    def test_refused_request_that_ends_the_turn_gets_one_follow_up(self):  # A6
+        for mode in ("deny_end", "deny_cancel"):
+            with self.subTest(mode=mode):
+                self.fx.agent_log.unlink(missing_ok=True)
+                proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP=mode)
+                self.assertEqual(result["status"], "passed", proc.stderr)
+                prompts = [e for e in self.fx.agent_events() if e.get("method") == "session/prompt"]
+                self.assertEqual(len(prompts), 2)
+                self.assertIn("refused", prompts[1]["params"]["prompt"][0]["text"])
+        self.fx.agent_log.unlink(missing_ok=True)
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="deny_twice")
+        self.assertEqual(result["attempts"][0]["status"], "empty_answer", proc.stderr)
+        self.assertEqual(sum(1 for e in self.fx.agent_events() if e.get("method") == "session/prompt"), 2)
+
+    def test_prompt_says_there_is_no_shell(self):
+        self.fx.run("--client-order", "gemini")
+        prompt = next(e for e in self.fx.agent_events() if e.get("method") == "session/prompt")
+        self.assertIn("no shell", prompt["params"]["prompt"][0]["text"])
+
+    def test_runtime_model_of_implementer_family_is_skipped_before_prompt(self):  # A7
+        proc, result = self.fx.run("--client-order", "gemini,grok", FAKE_ACP_MODEL="claude-opus-5-5-high")
+        self.assertEqual([a["status"] for a in result["attempts"]], ["same_family", "same_family"])
+        self.assertFalse(any(e.get("method") == "session/prompt" for e in self.fx.agent_events()))
+        self.assertEqual(result["reason_code"], "no_eligible_reviewer")
+        self.assertEqual((result["selected_client"], result["reviewer_family"]), ("", ""))
+        proc, result = self.fx.run("--client-order", "grok", FAKE_ACP_MODEL="house-model")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown")
+
+    def test_grok_runs_sandboxed_with_a_pinned_permission_mode(self):
+        proc, result = self.fx.run("--client-order", "grok", FAKE_ACP_MODEL="grok-4.7-build-fast")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(result["reviewer_family"], "grok")
+        argv = next(e for e in self.fx.agent_events() if e["kind"] == "argv")["argv"]
+        self.assertEqual(argv, ["--sandbox", "read-only", "--permission-mode", "dontAsk",
+                                "agent", "--no-leader", "stdio"])
+
+    def test_gemini_session_is_switched_to_plan_mode(self):
+        self.fx.run("--client-order", "gemini")
+        modes = [e["params"]["modeId"] for e in self.fx.agent_events() if e.get("method") == "session/set_mode"]
+        self.assertEqual(modes, ["plan"])
+
+    def test_live_transcript_is_private_and_announced(self):  # A8
+        proc, result = self.fx.run("--client-order", "gemini")
+        live = [line.split("live: ", 1)[1] for line in proc.stderr.splitlines() if "live: " in line]
+        self.assertEqual(len(live), 1, proc.stderr)
+        path = Path(live[0])
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        text = path.read_text()
+        for expected in ("Read change.diff", "thinking about it", "No findings.", "end_turn"):
+            self.assertIn(expected, text)
+        self.assertNotIn(str(path), json.dumps(result))
+        self.assertNotIn("live", proc.stdout)
+
+    def test_watch_tmux_opens_and_closes_a_pane(self):  # A9
+        tmux_log = self.fx.root / "tmux.log"
+        write_exe(self.fx.bin / "tmux", textwrap.dedent(f'''
+            import os, shlex, sys
+            line = " ".join(sys.argv[1:])
+            if sys.argv[1] == "split-window":
+                line += " exists=" + str(os.path.exists(shlex.split(sys.argv[-1])[-1]))
+            open({str(tmux_log)!r}, "a").write(line + "\\n")
+            if sys.argv[1] == "split-window":
+                print("%42")
+        '''))
+        proc, result = self.fx.run("--client-order", "gemini", "--watch", "auto", TMUX=str(self.fx.root / "tmux-sock") + ",1,0")
+        calls = tmux_log.read_text().splitlines()
+        self.assertTrue(calls[0].startswith("split-window -d"), calls)
+        self.assertIn("tail", calls[0])
+        self.assertTrue(calls[0].endswith("exists=True"), "the transcript must exist before the pane follows it")
+        self.assertEqual(calls[-1], "kill-pane -t %42")
+        proc, result = self.fx.run("--client-order", "gemini", "--watch", "tmux")
+        self.assertIn("not inside tmux", proc.stderr)
+        self.assertEqual(result["status"], "passed")
+
+    def test_agent_child_holding_the_pipes_cannot_hang_the_run(self):
+        start = time.time()
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="escape_answer")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        proc, result = self.fx.run("--client-order", "gemini", "--timeout", "3", FAKE_ACP="escape")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        self.assertLess(time.time() - start, 35)
+
+    def test_null_error_and_null_id_are_tolerated(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="nullfields")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+
+    def test_session_shape_errors_fail_the_attempt_not_the_run(self):
+        proc, result = self.fx.run("--client-order", "gemini,grok", FAKE_ACP="badconfig")
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertNotIn("internal error", proc.stderr)
+        self.assertEqual(len(result["attempts"]), 2)
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="configmodel")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+
+    def test_unknown_watch_and_host_values_are_usage_errors(self):
+        proc, _ = self.fx.run("--watch", "screen")
+        self.assertEqual(proc.returncode, 2)
+        proc, _ = self.fx.run("--host", "cloud")
+        self.assertEqual(proc.returncode, 2)
+
+
+class OrcaHostTests(unittest.TestCase):
+    def setUp(self):
+        self.fx = Fixture()
+
+    def tearDown(self):
+        self.fx.close()
+
+    def orca(self, *args, **env):
+        return self.fx.run("--host", "orca", *args, ORCA_CLI_COMMAND=str(self.fx.bin / "orca"), **env)
+
+    def test_worker_answers_and_is_released(self):  # A10
+        proc, result = self.orca("--client-order", "codex", "--model", "codex=gpt-6.2-sol:high")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(result["selected_client"], "codex")
+        calls = [c for c in self.fx.orca_calls() if isinstance(c, list)]
+        start = calls[0]
+        self.assertEqual(start[:2], ["orchestration", "worker-start"])
+        self.assertEqual(start[start.index("--agent") + 1], "codex")
+        self.assertEqual(start[start.index("--model") + 1], "gpt-6.2-sol")
+        self.assertEqual(start[start.index("--effort") + 1], "high")
+        self.assertEqual(start[start.index("--worktree") + 1], f"path:{os.path.realpath(self.fx.repo)}")
+        self.assertEqual(calls[-1][:2], ["orchestration", "worker-release"])
+        spec = next(c["spec"] for c in self.fx.orca_calls() if isinstance(c, dict))
+        self.assertIn("Do not modify", spec)
+
+    def test_gemini_maps_to_antigravity_and_receipt_family_is_checked(self):  # A10
+        proc, result = self.orca("--client-order", "gemini", FAKE_ORCA_MODEL="claude-opus-5-5")
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
+        calls = [c for c in self.fx.orca_calls() if isinstance(c, list)]
+        self.assertEqual(calls[0][calls[0].index("--agent") + 1], "antigravity")
+        self.assertIn(["orchestration", "worker-stop"], [c[:2] for c in calls])
+
+    def test_timeout_stops_the_worker(self):  # A10
+        proc, result = self.orca("--client-order", "codex", "--timeout", "3", FAKE_ORCA="hang")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        calls = [c[:2] for c in self.fx.orca_calls() if isinstance(c, list)]
+        self.assertIn(["orchestration", "worker-stop"], calls)
+
+    def test_missing_answer_file_is_not_a_verdict(self):
+        proc, result = self.orca("--client-order", "codex", FAKE_ORCA="silent")
+        self.assertEqual(result["attempts"][0]["status"], "empty_answer", proc.stderr)
+
+    def test_kimi_is_not_offered_and_orca_needs_its_cli(self):
+        proc, result = self.orca("--client-order", "kimi,codex")
+        self.assertEqual(result["skipped"][0], {"client": "kimi", "reason": "not_offered_by_host"})
+        proc, result = self.fx.run("--host", "orca", "--client-order", "codex")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("ORCA_CLI_COMMAND", proc.stderr)
+
+
+def acp_copy_tree(fx: Fixture) -> list:
+    """Files in the scratch copy the runner builds for an ACP reviewer."""
+    sys.path.insert(0, str(HERE))
+    import review_diff  # noqa: E402
+    candidate = review_diff.Candidate.bind(str(fx.repo), fx.base)
+    copy = review_diff.clients.copy_candidate(candidate.root, candidate.git, review_diff.clients.COPY_LIMIT)
+    try:
+        for p in Path(copy).rglob("*"):
+            assert not p.is_symlink(), f"link in the copy: {p}"
+        return sorted(str(p.relative_to(copy)) for p in Path(copy).rglob("*") if p.is_file())
+    finally:
+        shutil.rmtree(copy, ignore_errors=True)
+
+
+class OrcaModuleTests(unittest.TestCase):
+    def test_model_spec_keeps_colons_in_the_model_id(self):
+        sys.path.insert(0, str(HERE))
+        import review_diff  # noqa: E402
+        parse = review_diff.orca.parse_models
+        self.assertEqual(parse(["codex=gpt-6.2-sol:high"]), {"codex": ("gpt-6.2-sol", "high")})
+        self.assertEqual(parse(["opencode=qwen3:32b"]), {"opencode": ("qwen3:32b", None)})
+        self.assertEqual(parse(["opencode=ollama:llama3:high"]), {"opencode": ("ollama:llama3", "high")})
+        with self.assertRaises(ValueError):
+            parse(["codex"])
+
+
+class AcpModuleTests(unittest.TestCase):
+    def test_session_model_fallbacks(self):
+        self.assertEqual(acp.session_model({"models": {"currentModelId": ""},
+                                            "configOptions": [{"id": "model", "currentValue": "m"}]}), "m")
+        self.assertEqual(acp.session_model({"configOptions": 5}), "")
+        self.assertEqual(acp.session_model({"models": "x", "configOptions": ["y", {"id": "model"}]}), "")
+
+    def test_answer_is_message_after_last_tool_call(self):
+        events = [("message", "narration"), ("tool", None), ("message", "No "), ("message", "findings.")]
+        transcript = acp.Transcript(None)
+        state = acp.AnswerState()
+        for kind, text in events:
+            state.tool_call() if kind == "tool" else state.message(text)
+        self.assertEqual(state.answer(), "No findings.")
+        transcript.close()
+
+    def test_permission_choice(self):
+        options = [{"optionId": "a", "kind": "allow_once"}, {"optionId": "r", "kind": "reject_always"}]
+        self.assertEqual(acp.permission_outcome({"kind": "read"}, options), {"outcome": "selected", "optionId": "a"})
+        self.assertEqual(acp.permission_outcome({"kind": "edit"}, options), {"outcome": "selected", "optionId": "r"})
+        self.assertEqual(acp.permission_outcome({"kind": "fetch"}, options), {"outcome": "selected", "optionId": "r"})
+        self.assertEqual(acp.permission_outcome({"kind": "execute"}, [{"optionId": "a", "kind": "allow_once"}]),
+                         {"outcome": "cancelled"})
+        self.assertEqual(acp.permission_outcome({}, options), {"outcome": "selected", "optionId": "r"})
+
+
+if __name__ == "__main__":
+    unittest.main()

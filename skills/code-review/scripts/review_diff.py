@@ -6,7 +6,9 @@ this runner saved and whatever surrounding code it needs, and answers in a
 fixed text form. This runner only picks independent reviewers, trying the next
 when one fails, binds the reviewed candidate, parses the answer, and records
 the result and the local receipt the pull-request reminder reads. The reviewer
-clients live in review_diff_clients.py.
+clients live in review_diff_clients.py, the Agent Client Protocol transport
+some of them use in review_diff_acp.py, and the opt-in Orca host (each
+reviewer as a visible Orca worker) in review_diff_orca.py.
 
 stdout carries the result line and the findings; progress and the summary go
 to stderr. Exit codes: 0 passed, 1 findings, 2 inconclusive or not run.
@@ -22,6 +24,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -47,8 +50,9 @@ def _load_sibling(name: str):
 
 try:
     clients = _load_sibling("review_diff_clients")
+    orca = _load_sibling("review_diff_orca")
 except Exception as exc:  # a partial install; entry() reports it rather than exit 1
-    clients, CLIENTS_ERROR = None, exc
+    clients, orca, CLIENTS_ERROR = None, None, exc
 
 SCHEMA_VERSION = 3  # the envelope check_review_evidence_present.py accepts
 FINDING = re.compile(r"^\s*\[(P[0-3])\]\s+(.+?)\s+[—–-]{1,2}\s+(\S+?):(\d+)\s*$")
@@ -246,11 +250,13 @@ class Candidate:
         return self.git.digest() != self.digest
 
 
-def build_prompt(mode: str, candidate: Candidate, intent: str, focus: str, diff_file: str) -> str:
+def build_prompt(mode: str, candidate: Candidate, intent: str, focus: str, diff_file: str,
+                 root: Optional[str] = None) -> str:
     # The reviewer reads the diff the runner saved with repository-configured git
     # programs switched off; a `git diff` of its own could be replaced by them.
+    # `root` is the scratch copy a reviewer runs in, when it runs in one.
     lines = [
-        f"Review the change in the repository at {candidate.root} against base commit {candidate.base}.",
+        f"Review the change in the repository at {root or candidate.root} against base commit {candidate.base}.",
         f"Read the diff saved at {diff_file} (it includes uncommitted edits), and read",
         "surrounding code, tests and AGENTS.md files as needed. Do not modify anything.",
     ]
@@ -341,6 +347,8 @@ def judge(run) -> tuple:
         return None, [], "reviewer_timeout"
     if run.outcome == "missing":
         return None, [], "reviewer_launch_failed"
+    if run.outcome == "ineligible":  # the model it reported at run time
+        return None, [], run.reason
     if run.returncode != 0:
         return None, [], "reviewer_failed"
     if not run.answer.strip():
@@ -381,33 +389,128 @@ class Review:
     family: str = ""
 
 
-def run_attempts(reviewers: list, prompt: str, candidate: Candidate, diff_dir: str, timeout: int,
+COPY_DIFF = ".ccl-code-review-change.diff"
+
+
+@dataclass
+class Setup:
+    """What every attempt shares: how to build its prompt and where to show progress."""
+    mode: str
+    candidate: Candidate
+    intent: str
+    focus: str
+    diff_file: str
+    implementer: str
+    watch: Optional[str] = None  # "tmux" to follow live transcripts in a pane
+
+    def prompt(self, root: Optional[str] = None, diff_file: Optional[str] = None) -> str:
+        return build_prompt(self.mode, self.candidate, self.intent, self.focus, diff_file or self.diff_file, root)
+
+
+def new_transcript(setup: Setup, client: str) -> str:
+    """Create an empty private transcript for one attempt, under the git dir.
+
+    Created here, exclusively, so a follower can open it at once and a runner
+    started in the same second never shares it."""
+    live = setup.candidate.git_dir / "ccl-code-review" / "live"
+    live.mkdir(parents=True, exist_ok=True)
+    os.chmod(live, 0o700)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H%M%SZ")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    for n in range(1, 1000):
+        path = live / f"{stamp}-{setup.mode}-{client}{'' if n == 1 else f'-{n}'}.md"
+        try:
+            os.close(os.open(path, flags, 0o600))
+            return str(path)
+        except FileExistsError:
+            continue
+    raise OSError(f"no free transcript name under {live}")
+
+
+def open_pane(path: str) -> Optional[str]:
+    """A detached tmux pane following the transcript; its id, or None."""
+    try:
+        proc = subprocess.run(["tmux", "split-window", "-d", "-P", "-F", "#{pane_id}",
+                               "tail -n +1 -F " + shlex.quote(path)],
+                              capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    pane = proc.stdout.strip()
+    return pane if proc.returncode == 0 and pane else None
+
+
+def close_pane(pane: Optional[str]) -> None:
+    if pane:
+        try:
+            subprocess.run(["tmux", "kill-pane", "-t", pane], capture_output=True, timeout=10,
+                           stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
+def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict, progress: "Progress"):
+    """One reviewer run, with its scratch copy, transcript and pane set up and torn down."""
+    client = reviewer.client
+    copy, pane = None, None
+    try:
+        cwd, prompt = setup.candidate.root, setup.prompt()
+        if client.copy:
+            copy = clients.copy_candidate(setup.candidate.root, setup.candidate.git, clients.COPY_LIMIT)
+            diff_file = os.path.join(copy, COPY_DIFF)
+            if os.path.lexists(diff_file):
+                raise OSError(f"the candidate has its own {COPY_DIFF}; cannot place the diff in the copy")
+            shutil.copyfile(setup.diff_file, diff_file)
+            cwd, prompt = copy, setup.prompt(copy, diff_file)
+        transcript = None
+        if client.live:
+            transcript = new_transcript(setup, client.name)
+            progress.say(f"live: {transcript}", detail=True)
+            if setup.watch == "tmux":
+                pane = open_pane(transcript)
+        context = clients.Context(setup.implementer, setup.mode, transcript)
+        return client.run(reviewer.snapshot, prompt, cwd, diff_dir, timeout, meta, context)
+    finally:
+        close_pane(pane)
+        if copy:
+            shutil.rmtree(copy, ignore_errors=True)
+
+
+def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,
                  reason: Optional[str], progress: "Progress") -> Review:
     """Run each reviewer in turn until one answers.
 
-    Every attempt has its own private home and its answer is read only after a
-    clean exit, so nothing from a failed attempt reaches the verdict. An
-    interrupt ends the chain. `reason` stands when no reviewer runs."""
+    Every attempt has its own private home or scratch copy and its answer is
+    read only after a clean finish, so nothing from a failed attempt reaches
+    the verdict. A reviewer whose run-time model may not review is passed over
+    like a skipped client. An interrupt ends the chain. `reason` stands when no
+    reviewer runs."""
     review = Review(reason=reason)
     try:
         for index, reviewer in enumerate(reviewers):
             name = reviewer.client.name
-            review.selected, review.family = name, reviewer.family
+            earlier = (review.reason, review.selected, review.family)
+            review.selected = name
             attempt = Attempt(name)
             review.attempts.append(attempt)
             progress.attempt_started(name, reviewer.model, timeout)
             t0 = time.time()
             try:
-                run = reviewer.client.run(reviewer.snapshot, prompt, candidate.root, diff_dir, timeout, attempt.meta)
+                run = attempt_once(reviewer, setup, diff_dir, timeout, attempt.meta, progress)
             except (OSError, subprocess.CalledProcessError) as exc:
-                # Its private home could not be built; the next reviewer still runs.
+                # Its private home or copy could not be built; the next reviewer still runs.
                 run = clients.Run("missing", stderr=str(exc))
             attempt.returncode, attempt.elapsed_seconds = run.returncode, round(time.time() - t0, 1)
             attempt.answer, attempt.stderr, attempt.finished = run.answer, run.stderr, True
             review.status, review.findings, review.reason = judge(run)
             attempt.status = review.status or review.reason
+            known = reviewer.family if reviewer.family != clients.RUNTIME_FAMILY else ""
+            review.family = run.family or known
             following = reviewers[index + 1].client.name if index + 1 < len(reviewers) else None
             progress.attempt_finished(attempt, review.reason, following)
+            if run.outcome == "ineligible":
+                # Passed over, like a client skipped before the run: it is not the
+                # reviewer of record, and its family may be the implementer's.
+                review.reason, review.selected, review.family = earlier
             if review.status or review.reason == "operator_interrupt":
                 break
         else:
@@ -420,8 +523,11 @@ def run_attempts(reviewers: list, prompt: str, candidate: Candidate, diff_dir: s
 # What the person or agent running the review sees.
 
 SKIP_TEXT = {"not_installed": "not installed", "config_unreadable": "config unreadable",
-             "reviewer_family_unknown": "model family unknown", "same_family": "same family as the implementer"}
+             "reviewer_family_unknown": "model family unknown", "same_family": "same family as the implementer",
+             "not_offered_by_host": "not offered by the host"}
 FAILURE_TEXT = {"reviewer_timeout": "timed out", "reviewer_launch_failed": "could not start",
+                "same_family": "runs a model of the implementer's family, passed over",
+                "reviewer_family_unknown": "runs a model of unknown family, passed over",
                 "reviewer_failed": "exited with an error", "empty_answer": "gave an empty answer",
                 "unparseable_answer": "gave an answer not in the required form",
                 "operator_interrupt": "was interrupted"}
@@ -597,6 +703,10 @@ def emit(result: dict) -> None:
 
 # Entry point.
 
+WATCH_CHOICES = ("auto", "tmux", "none")
+HOST_CHOICES = ("local", "orca")
+
+
 def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--cwd", required=True, help="repository under review")
@@ -611,7 +721,23 @@ def parse_args(argv):
                     help="reviewers to try in turn until one answers (default: %(default)s)")
     ap.add_argument("--timeout", type=int, default=900, help="seconds per reviewer attempt")
     ap.add_argument("--out", help="result JSON path (default: under <git-dir>/ccl-code-review/)")
+    ap.add_argument("--watch", choices=WATCH_CHOICES, default="auto",
+                    help="follow a streaming reviewer's live transcript in a tmux pane: auto (when inside "
+                         "tmux), tmux, or none (default: %(default)s)")
+    ap.add_argument("--host", help="where reviewers run: local, or orca to start each as a visible Orca "
+                                   "worker (default: $CODE_REVIEW_HOST, else local)")
+    ap.add_argument("--model", action="append", default=[], metavar="NAME=ID[:EFFORT]",
+                    help="--host orca: the model (and effort) Orca starts that client with; repeatable")
     args = ap.parse_args(argv)
+    args.host = (args.host or os.environ.get("CODE_REVIEW_HOST") or "local").strip()
+    if args.host not in HOST_CHOICES:
+        ap.error(f"--host must be one of {', '.join(HOST_CHOICES)}, not {args.host!r}")
+    if args.model and args.host != "orca":
+        ap.error("--model applies only with --host orca")
+    try:
+        args.models = orca.parse_models(args.model)
+    except ValueError as exc:
+        ap.error(str(exc))
     # An argument cut mid-character arrives with surrogate escapes, which cannot
     # be sent to a reviewer; replace the broken bytes instead of crashing.
     args.intent, args.focus = (s.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
@@ -623,9 +749,28 @@ def on_signal(signum, frame):
     raise clients.Interrupted()
 
 
+def watch_mode(watch: str, progress: "Progress") -> Optional[str]:
+    """"tmux" when live transcripts can be followed in a tmux pane, else None."""
+    if watch == "none":
+        return None
+    if os.environ.get("TMUX") and shutil.which("tmux"):
+        return "tmux"
+    if watch == "tmux":
+        why = "not inside tmux" if not os.environ.get("TMUX") else "tmux not found"
+        progress.say(f"watch: {why}; follow the live file shown for each streaming reviewer instead")
+    return None
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     progress = Progress(args.mode)
+    command = None
+    if args.host == "orca":
+        command = orca.cli()
+        if not command:
+            progress.say("not run: --host orca needs ORCA_CLI_COMMAND, which Orca sets in its terminals")
+            progress.say("next: run from an Orca terminal, or use --host local", detail=True)
+            return 2
     try:
         candidate = Candidate.bind(args.cwd, args.base)
     except subprocess.CalledProcessError as exc:
@@ -644,14 +789,18 @@ def main(argv=None) -> int:
         files = candidate.save_diff(diff_file)
         started = time.time()
         implementer = clients.canonical_family(args.implementer_family)
-        reviewers, skipped = clients.select_reviewers(args.client_order, implementer)
+        if args.host == "orca":
+            reviewers, skipped = orca.select(clients, args.client_order, implementer, command, args.models)
+        else:
+            reviewers, skipped = clients.select_reviewers(args.client_order, implementer)
         reason = None if implementer in clients.KNOWN_FAMILIES else "implementer_family_ambiguous"
-        prompt = build_prompt(args.mode, candidate, args.intent, args.focus, diff_file)
+        setup = Setup(args.mode, candidate, args.intent, args.focus, diff_file, implementer,
+                      watch_mode(args.watch, progress))
         progress.started(candidate, files)
         progress.skipped(skipped)
         handlers = {sig: signal.signal(sig, on_signal) for sig in (signal.SIGINT, signal.SIGTERM)}
         try:
-            review = run_attempts(reviewers, prompt, candidate, diff_dir, args.timeout, reason, progress)
+            review = run_attempts(reviewers, setup, diff_dir, args.timeout, reason, progress)
         finally:
             for sig, handler in handlers.items():
                 signal.signal(sig, handler)

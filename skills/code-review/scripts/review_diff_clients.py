@@ -2,10 +2,15 @@
 
 Codex and Claude count as their own model family. OpenCode and Kimi can run
 any model, so one read of the user's config decides their family and is the
-config they launch with. Each run is one read-only review under a private home
-built from an allowlisted part of the user's config and deleted afterwards.
-An answer comes back only from a process that exited by itself; judging it is
-the runner's job.
+config they launch with. Each of those runs is one read-only review under a
+private home built from an allowlisted part of the user's config and deleted
+afterwards. An answer comes back only from a process that exited by itself;
+judging it is the runner's job.
+
+Gemini (the Antigravity CLI) and Grok are driven over the Agent Client
+Protocol (review_diff_acp.py). They load their user's own configuration, so
+they run in a scratch copy of the candidate instead, and the family is that of
+the model the session reports, checked before the prompt is sent.
 """
 # Loaded by path and never registered in sys.modules, so no string annotations
 # (and no `from __future__ import annotations`) in dataclasses here.
@@ -14,24 +19,40 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import tempfile
+import importlib.util
 import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-CLIENT_ORDER = ("codex", "claude", "opencode", "kimi")
+
+def _load_sibling(name: str):
+    """Load a module that ships next to this file, by path (see review_diff.py)."""
+    spec = importlib.util.spec_from_file_location(name, str(Path(__file__).resolve().parent / f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+acp = _load_sibling("review_diff_acp")
+
+CLIENT_ORDER = ("codex", "claude", "opencode", "kimi", "gemini", "grok")
 # Spellings of a model family used across this repository and its callers.
 FAMILY_ALIASES = {"openai": "codex", "gpt": "codex", "chatgpt": "codex", "anthropic": "claude",
-                  "moonshot": "kimi"}
+                  "moonshot": "kimi", "google": "gemini", "antigravity": "gemini", "xai": "grok"}
+# A client whose family is that of the model its session reports at run time.
+RUNTIME_FAMILY = "runtime"
+COPY_LIMIT = 512 * 1024 * 1024  # bytes of candidate files copied for an ACP reviewer
 # A word in a model id that names its family. OpenCode can run any provider, so
 # its family comes from the model it is configured with; an id naming none of
 # these is of unknown family and is not used as a reviewer.
 MODEL_FAMILY_WORDS = (("claude", "claude"), ("anthropic", "claude"), ("gpt", "codex"),
                       ("openai", "codex"), ("codex", "codex"), ("kimi", "kimi"),
                       ("moonshot", "kimi"), ("deepseek", "deepseek"), ("gemini", "gemini"),
-                      ("qwen", "qwen"), ("glm", "glm"))
+                      ("qwen", "qwen"), ("glm", "glm"), ("grok", "grok"), ("xai", "grok"))
 # Families an implementer can be named as. A client name that can run any model
 # (opencode) or "other" says nothing about independence, so it is refused.
 KNOWN_FAMILIES = {family for _, family in MODEL_FAMILY_WORDS}
@@ -105,26 +126,47 @@ class Interrupted(Exception):
 
 @dataclass
 class Run:
-    """One reviewer process. A timed-out or interrupted run carries no answer."""
-    outcome: str  # ran, timeout, interrupted, or missing (it could not start)
+    """One reviewer process. A timed-out or interrupted run carries no answer.
+
+    outcome: ran, timeout, interrupted, missing (it could not start), or
+    ineligible (the model it reported at run time may not review; `reason`
+    says why). `family` is set when it is known only at run time."""
+    outcome: str
     returncode: Optional[int] = None
     answer: str = ""
     stderr: str = ""
+    reason: str = ""
+    family: str = ""
+
+
+@dataclass
+class Context:
+    """What one attempt knows besides its prompt."""
+    implementer: str
+    mode: str = "review"
+    transcript: Optional[str] = None  # live transcript path, for clients that stream
 
 
 class Client:
     """One reviewer CLI.
 
-    snapshot() returns (family, model, snapshot), family None when unknown.
-    run() launches with that snapshot, records the model (and provider) in
-    `meta` as soon as it knows them, and raises OSError or CalledProcessError
-    when the private home cannot be built."""
+    snapshot() returns (family, model, snapshot), family None when unknown and
+    RUNTIME_FAMILY when the session decides it. run() launches with that
+    snapshot, records the model (and provider) in `meta` as soon as it knows
+    them, and raises OSError or CalledProcessError when the private home cannot
+    be built. A client with `copy` set runs in a scratch copy of the candidate,
+    which the runner builds and passes as `cwd`; one with `live` set writes the
+    context's transcript."""
     name = ""
+    binary = ""  # the executable, when it differs from the name
+    copy = False
+    live = False
 
     def snapshot(self):
         return self.name, None, None
 
-    def run(self, snapshot, prompt: str, cwd: str, diff_dir: str, timeout: int, meta: dict) -> Run:
+    def run(self, snapshot, prompt: str, cwd: str, diff_dir: str, timeout: int, meta: dict,
+            context: Optional[Context] = None) -> Run:
         raise NotImplementedError
 
 
@@ -158,7 +200,7 @@ def select_reviewers(order: str, implementer: str):
         client = CLIENTS.get(name)
         if client is None or implementer not in KNOWN_FAMILIES:
             continue
-        if not shutil.which(name):
+        if not shutil.which(client.binary or name):
             skipped.append({"client": name, "reason": "not_installed"})
             continue
         try:
@@ -178,7 +220,7 @@ def select_reviewers(order: str, implementer: str):
 class Codex(Client):
     name = "codex"
 
-    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta):
+    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         source = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
         home, model, provider = private_codex_home(source)
         meta.update(model=model or "", provider=provider or "openai")
@@ -199,7 +241,7 @@ class Codex(Client):
 class Claude(Client):
     name = "claude"
 
-    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta):
+    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         # No shell at all: git itself can write files (`git diff --output=...`), so
         # Claude gets only read tools and reads the diff the runner saved for it.
         cmd = ["claude", "-p", "--tools", *READ_TOOLS, "--add-dir", diff_dir,
@@ -215,7 +257,7 @@ class OpenCode(Client):
         model, providers = opencode_config()
         return model_family(model), model, (model, providers)
 
-    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta):
+    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         model, providers = snapshot
         meta.update(model=model or "")
         root = private_opencode_root(model, providers, [cwd, diff_dir])
@@ -241,7 +283,7 @@ class Kimi(Client):
         family, alias, kept = kimi_snapshot(kimi_source())
         return family, alias, (alias, kept)
 
-    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta):
+    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         model, kept = snapshot
         home = private_kimi_home(kimi_source(), kept)
         meta.update(model=model or "")
@@ -260,7 +302,47 @@ class Kimi(Client):
         return run
 
 
-CLIENTS = {client.name: client for client in (Codex(), Claude(), OpenCode(), Kimi())}
+class AcpClient(Client):
+    """A reviewer driven over the Agent Client Protocol, in a scratch copy."""
+    args = ()
+    session_mode = None
+    copy = True
+    live = True
+
+    def snapshot(self):
+        return RUNTIME_FAMILY, None, None
+
+    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
+        found = {}
+
+        def accept(model):
+            meta.update(model=model)
+            found["family"] = family = model_family(model)
+            if family is None:
+                return "reviewer_family_unknown"
+            return "same_family" if family == context.implementer else None
+
+        out = acp.run([self.binary, *self.args], prompt, cwd, git_environment(), timeout,
+                      context.transcript, accept, self.session_mode)
+        return Run(out.outcome, out.returncode, out.answer, out.stderr, out.reason, found.get("family") or "")
+
+
+class Gemini(AcpClient):
+    # Antigravity offers Gemini and other families; the session's model decides.
+    name, binary = "gemini", "agy"
+    args = ("acp", "--sandbox")  # shell commands restricted
+    session_mode = "plan"  # a mitigation only: edits in other modes need no permission
+
+
+class Grok(AcpClient):
+    name, binary = "grok", "grok"
+    # The command-line permission mode outranks the user's config (which may
+    # auto-approve), so every write asks and is refused; the read-only sandbox
+    # blocks writes outside Grok's own home and temp dirs.
+    args = ("--sandbox", "read-only", "--permission-mode", "dontAsk", "agent", "--no-leader", "stdio")
+
+
+CLIENTS = {client.name: client for client in (Codex(), Claude(), OpenCode(), Kimi(), Gemini(), Grok())}
 
 
 # Process control.
@@ -331,6 +413,46 @@ def final_message(stream: str) -> str:
                               if isinstance(part, dict) and part.get("type") == "text")
         answer = content if isinstance(content, str) else ""
     return answer
+
+
+# The scratch copy an ACP reviewer runs in.
+
+def copy_candidate(root: str, git, limit: int) -> str:
+    """Copy the candidate's tracked and untracked, not-ignored regular files (as
+    they are in the working tree, no .git) into a private scratch directory.
+
+    No symlink is copied or followed, at any depth: a link in the copy, or a
+    path read through a link in the tree, could reach outside it, and a write
+    through such a link would land in the user's files. The diff shows what
+    links point to. Raises OSError when the files exceed `limit` bytes."""
+    listed = git.raw("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    paths = list(dict.fromkeys(p for p in listed.decode("utf-8", "surrogateescape").split("\0") if p))
+    real_root = os.path.realpath(root)
+    copy = scratch_dir("acp-copy-")
+    total = 0
+    try:
+        for rel in paths:
+            source = os.path.join(root, rel)
+            # Every directory on the way must be a real one inside the tree.
+            if os.path.realpath(os.path.dirname(source)) != os.path.join(real_root, os.path.dirname(rel)).rstrip(os.sep):
+                continue
+            try:
+                info = os.lstat(source)
+            except (FileNotFoundError, NotADirectoryError):
+                continue  # deleted, or its directory replaced, in the working tree
+            if not stat.S_ISREG(info.st_mode):
+                continue  # a link, submodule, fifo or other non-file entry
+            total += info.st_size
+            if total > limit:
+                raise OSError(f"the candidate's files exceed {limit} bytes; too large to copy for a reviewer")
+            target = os.path.join(copy, rel)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copyfile(source, target, follow_symlinks=False)
+            os.chmod(target, 0o700 if info.st_mode & 0o100 else 0o600)
+    except BaseException:
+        shutil.rmtree(copy, ignore_errors=True)
+        raise
+    return copy
 
 
 # Private homes and the config subsets carried into them.
