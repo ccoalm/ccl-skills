@@ -1,0 +1,130 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Keep Kimi’s environment model ID out of `-m`",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 689,
+      "body": "With `KIMI_MODEL_NAME=gpt-5`, the runner passes `-m gpt-5`. Kimi gives that flag priority and resolves it as a configured alias. If the alias selects Claude, a Claude implementer can receive a pass credited to GPT. If the alias is absent, Kimi can reject an otherwise valid environment-selected model. The new test skips before launch and exercises neither outcome. [Kimi model precedence](https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/configuration/env-vars.md#define-a-model-from-environment-variables-kimi_model_)"
+    },
+    {
+      "severity": "P1",
+      "title": "Refuse Kimi overrides the runtime can discard",
+      "file": "skills/code-review/scripts/reviewer_identity.py",
+      "line": 137,
+      "body": "With a valid Kimi default, `KIMI_MODEL_NAME=gpt-5`, and `KIMI_MODEL_MAX_CONTEXT_SIZE=invalid`, the installed CLI’s environment overlay catches the validation error and retains the configured default. The packet wrapper’s two checks still agree on OpenAI, and it passes no `-m`, so a Kimi implementer can receive a Kimi verdict credited to OpenAI. The new wrapper test exits before Kimi can accept or reject the overlay."
+    },
+    {
+      "severity": "P1",
+      "title": "Honor Claude’s configured default before crediting `--model default`",
+      "file": "skills/code-review/scripts/reviewer_identity.py",
+      "line": 117,
+      "body": "Set `ANTHROPIC_MODEL=default` and `ANTHROPIC_DEFAULT_MODEL=gpt-5` for a compatible gateway. The diff-first runner now accepts `default` as Claude and passes `--model default`, which Claude Code resolves to GPT. A GPT implementer can therefore receive an independent pass from GPT. [Claude Code default model selection](https://code.claude.com/docs/en/model-config#set-a-default-model-for-new-sessions)"
+    },
+    {
+      "severity": "P1",
+      "title": "Decode Codex model strings before assigning a family",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 650,
+      "body": "On Python 3.10, `model = \"codestral\\u002fclaude-opus-4\"` is classified as Mistral from the raw text. Codex decodes it as `codestral/claude-opus-4`, whose model component is Claude, so a gateway serving that ID can give a Claude implementer a same-family pass. The new Codestral recognition makes this input eligible, and the existing quoted-model test exercises only the `tomllib` path on the tested Python versions."
+    },
+    {
+      "severity": "P2",
+      "title": "Match Claude’s actual alias suffixes",
+      "file": "skills/code-review/scripts/reviewer_identity.py",
+      "line": 118,
+      "body": "A gateway can expose a literal model ID such as `best[preview]` through `ANTHROPIC_CUSTOM_MODEL_OPTION`. The classifier discards everything after `[` and credits it as Claude, while Claude Code’s alias resolver strips the recognized `[1m]` suffix and leaves `[preview]` intact. A gateway serving GPT under that literal ID could give a GPT implementer a same-family pass. I confirmed the resolver behavior in the installed CLI and did not run a gateway request. [Claude Code custom model IDs](https://code.claude.com/docs/en/model-config#add-a-custom-model-option)"
+    },
+    {
+      "severity": "P2",
+      "title": "Check only overrides that can affect the selected Claude alias",
+      "file": "skills/code-review/scripts/reviewer_identity.py",
+      "line": 120,
+      "body": "With `ANTHROPIC_MODEL=sonnet` and `ANTHROPIC_DEFAULT_HAIKU_MODEL=gpt-5`, the reviewer still runs Claude Sonnet, but the unrelated Haiku override makes its family unknown. The diff-first runner skips it, and the packet gate discards its verdict or blocks it at egress. A Codex implementer with Claude as its only reviewer loses a working review lane. [Claude Code alias overrides](https://code.claude.com/docs/en/model-config#environment-variables)"
+    },
+    {
+      "severity": "P2",
+      "title": "Skip ambiguous Claude aliases before launching the wrapper",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 158,
+      "body": "For a Claude implementer, `ANTHROPIC_MODEL=sonnet` with `ANTHROPIC_DEFAULT_SONNET_MODEL=gpt-5` changes the preflight family from Claude to `None`. On a clean packet the gate now launches that ineligible wrapper. If it returns a terminal `policy_denied` result, the gate stops before reaching an eligible Codex reviewer."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify Kimi’s private config after the capability probe",
+      "file": "skills/code-review/scripts/kimi_review.sh",
+      "line": 886,
+      "body": "A Kimi launcher that rewrites its private `config.toml` during the capability probe can change the selected model from Kimi to Claude after the new check. The formal run then reads the changed file and its verdict is still stamped Moonshot. I confirmed the ordering but did not establish that an ordinary Kimi release performs that cross-family rewrite. The tests also stay green if the new check is removed entirely."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve Codex’s default when a comment contains triple quotes",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 647,
+      "body": "On Python 3.10, a config containing only `model_provider = \"openai\" # \"\"\" starts a multiline TOML string` is rejected as unreadable. The triple quotes are in a comment and no model is configured, so this disables an ordinary Codex-default review. The existing quoted-model test does not exercise the fallback parser."
+    },
+    {
+      "severity": "P2",
+      "title": "Limit the GPT-J and GPT-Neo exclusion to model names",
+      "file": "skills/code-review/scripts/reviewer_identity.py",
+      "line": 58,
+      "body": "A gateway deployment named `mistral-large-gpt-judge` previously resolved to Mistral. The new exclusion matches the `gpt-j` substring in `gpt-judge` and discards the known Mistral family, so a Claude implementer with that sole reviewer gets an inconclusive result."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate the Claude identity helper during loading",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 423,
+      "body": "If the controller and diff-first runner are upgraded while `reviewer_identity.py` remains at the base revision, both loaders accept it and then call the missing `claude_env_family`. The packet gate exits with an uncaught `AttributeError` instead of a structured `local_tool_failure`, and the diff-first runner hits an internal error. The existing partial-install test removes the entire helper and misses this version mismatch."
+    },
+    {
+      "severity": "P3",
+      "title": "Detect shell family tables with commented or nested boundaries",
+      "file": "scripts/check-repo-hygiene.py",
+      "line": 519,
+      "body": "A valid Bash case with separate `anthropic)` and `claude)` arms followed by `esac # normalize`, at end of file, passes the checker because the pending arms are never examined. A nested `case` between those outer arms also hides the table by resetting the pending arms. The new fixture covers only a flat case with a bare `esac`."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep shell family arms scoped to their own case",
+      "file": "scripts/check-repo-hygiene.py",
+      "line": 516,
+      "body": "Two independent cases, one with a single `anthropic)` arm and the other with a single `claude)` arm, are reported as one forbidden table if both opening lines and the first closing line carry trailing comments. Neither case contains a family table, but the checker pools their arms and fails repository hygiene."
+    },
+    {
+      "severity": "P3",
+      "title": "Isolate Kimi CLI tests from the caller’s model override",
+      "file": "skills/code-review/scripts/test_reviewer_identity.py",
+      "line": 151,
+      "body": "Running the unit suite from a shell with `KIMI_MODEL_NAME=gpt-5` makes the CLI test’s Claude fixture and missing-config case both return `openai`. The test subprocess inherits the override, so a developer’s configured environment can fail the default-config assertions even when the code behaves as written."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "b7484b78ea80bcdb785074fd9e9f6ca985660ba1",
+  "head": "531a7e8a666ae0c12b6e14f0f80ae5889ec35c90",
+  "candidate_digest": "aeab53e465db3f6ff212558cec8b77754278b17fb6e99b2c888b31d69880b803",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "553ee11e75fe1a6cd1ee0402aea01edd6e964ca417b7ac1592dab99a8a08d920",
+  "elapsed_seconds": 326.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 326.3,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-03T22:18:07+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T221807Z-review-3632492.txt"
+}

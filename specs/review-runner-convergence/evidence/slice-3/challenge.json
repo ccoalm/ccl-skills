@@ -1,0 +1,116 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Classify Kimi’s environment-selected model",
+      "file": "skills/code-review/scripts/kimi_review.sh",
+      "line": 171,
+      "body": "With `default_model` set to a Kimi model and `KIMI_MODEL_NAME=claude-opus-4` configured through Kimi’s documented environment override, the wrapper stamps the result `moonshot`. Kimi actually runs Claude because the wrapper supplies no `-m` and inherits the override. A Claude implementer can receive an independent pass from Claude. [Kimi model overrides](https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/configuration/env-vars.md#define-a-model-from-environment-variables-kimi_model_)"
+    },
+    {
+      "severity": "P1",
+      "title": "Classify the Kimi config that actually launches",
+      "file": "skills/code-review/scripts/kimi_review.sh",
+      "line": 171,
+      "body": "The wrapper classifies the source config before copying it into the private home. If another Kimi session switches the default from Kimi to Claude between those reads, the wrapper launches Claude but sends the parser the earlier `moonshot` family and an empty model. The controller credits the verdict for a Claude implementer."
+    },
+    {
+      "severity": "P1",
+      "title": "Resolve Claude aliases before crediting the reviewer",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 157,
+      "body": "With `ANTHROPIC_MODEL=sonnet` and `ANTHROPIC_DEFAULT_SONNET_MODEL=gpt-5` on a compatible gateway, Claude Code resolves the alias to GPT. Both local runners classify the alias as `claude`, so an OpenAI implementer can get an independent pass from GPT. Passing `--model sonnet` in the diff-first runner still invokes alias resolution. [Claude alias overrides](https://code.claude.com/docs/en/model-config#environment-variables)"
+    },
+    {
+      "severity": "P1",
+      "title": "Refuse ambiguous Codex TOML on Python 3.10",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 646,
+      "body": "With a custom provider and `model = \"\"\"claude-opus-4\"\"\"`, the fallback parser returns an empty string while the private config retains the full TOML value. On Python 3.10 the diff-first runner therefore credits Codex’s default family while the CLI runs Claude, allowing a Claude implementer to pass its own family review."
+    },
+    {
+      "severity": "P1",
+      "title": "Apply the egress tripwire to newly eligible Claude gateways",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 3794,
+      "body": "A Claude implementer with the Claude CLI pointed at GPT through an Anthropic-compatible gateway now passes preflight. The subsequent egress check still exempts the `claude` client, so a scan-flagged packet reaches the gateway without `--allow-fallback-egress`. The base revision skipped this lane for the Claude implementer."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject wrapper replies that name an unknown model",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 3941,
+      "body": "A partial upgrade that leaves the old OpenCode parser can return `reviewer_family: openai` and `model: house-model` for an OpenAI-compatible gateway. The new controller treats the unknown model as absent and credits the declared family. A Claude-backed `house-model` can therefore pass a Claude implementer’s review."
+    },
+    {
+      "severity": "P2",
+      "title": "Obtain Orca’s effective default model before rejecting the worker",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 211,
+      "body": "Run against a Claude implementer with `--host orca --client-order codex` and no `--model`. Orca’s terminal worker start receipt can omit `model` when it launches the ordinary Codex default. The runner stops that otherwise eligible worker as unknown and returns inconclusive when Codex is the only configured lane."
+    },
+    {
+      "severity": "P2",
+      "title": "Support Claude’s `best` model alias",
+      "file": "skills/code-review/scripts/reviewer_identity.py",
+      "line": 88,
+      "body": "`ANTHROPIC_MODEL=best` is a supported way to select Claude Opus. With Claude as the only reviewer for a Codex implementer, the diff-first runner skips it as unknown and the packet controller discards its completed verdict. Both lanes previously accepted this configuration. [Claude model aliases](https://code.claude.com/docs/en/model-config#model-aliases)"
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize Ministral’s published model IDs",
+      "file": "skills/code-review/scripts/parse_opencode_review.py",
+      "line": 395,
+      "body": "An OpenCode-only packet lane using `mistral/ministral-14b-2512` previously accepted an independent review for a Claude implementer. The new parser drops the provider and cannot map `ministral-14b-2512`, so it discards the completed review and leaves the gate inconclusive. [Ministral model card](https://docs.mistral.ai/models/ministral-3-14b)"
+    },
+    {
+      "severity": "P2",
+      "title": "Keep GPT-J models out of the OpenAI family",
+      "file": "skills/code-review/scripts/reviewer_identity.py",
+      "line": 81,
+      "body": "An OpenCode reviewer serving `togethercomputer/GPT-JT-6B-v1` through a custom local provider now qualifies as OpenAI because `gpt` starts the model name. GPT-JT is a fine-tune of EleutherAI’s GPT-J and belongs to none of the configured families. A conclusive reply can therefore satisfy the packet gate as an independent OpenAI review. [GPT-JT model card](https://huggingface.co/togethercomputer/GPT-JT-6B-v1#model-summary)"
+    },
+    {
+      "severity": "P3",
+      "title": "Check that the identity helper determines the verdict",
+      "file": "scripts/check-repo-hygiene.py",
+      "line": 495,
+      "body": "An OpenCode parser can call the shared normalizer for the implementer while classifying the reviewer through a local `MODEL_MAP = {\"claude\": \"codex\"}`. The hygiene check sees the surviving helper call and ignores the map’s name, so it passes even though the parser can credit Claude as independent of Claude."
+    },
+    {
+      "severity": "P3",
+      "title": "Detect shell family tables written as separate arms",
+      "file": "scripts/check-repo-hygiene.py",
+      "line": 515,
+      "body": "A wrapper can restore local normalization with separate `anthropic)` and `claude)` arms while retaining its helper call for reviewer attribution. The hygiene regex only recognizes arms joined by `|`, so this ordinary `case` layout passes the gate and can drift from the shared rules."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "4553555b9594b0422e0c361159c2b4697866163d",
+  "head": "b7484b78ea80bcdb785074fd9e9f6ca985660ba1",
+  "candidate_digest": "be3fa66269cd25604003b1c010050096912ab0bf178350acb1bf7548b7189273",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "7634055019d347a9d21d8729e78c2aeed698c3906ff0f647aa054588d13570a9",
+  "elapsed_seconds": 395.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 395.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-03T21:46:41+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T214641Z-challenge-2149001.txt"
+}
