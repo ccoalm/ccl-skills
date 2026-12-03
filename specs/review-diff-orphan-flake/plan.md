@@ -63,6 +63,10 @@ Delta pass (codex, `evidence/delta.json`, base 823c44eb) found two:
 | After the challenge fixes | the delayed-reaper run and the control leg again | rc=0 with no FAIL; control rc=1 with the same four FAIL lines, no `sleep 300` left running |
 | After the delta fix | the delayed-reaper run and the control leg again | rc=0 with no FAIL; control rc=1 with the same four FAIL lines |
 | Loop order | the loop body run with `orphan_stopped` and `sleep` stubbed to record a trace | before the delta fix the last act was a sleep; after it, a probe (100 probes both times) |
+| Lanes, 997d5174 | `make test-regressions-fast`, `test-code-review-1`, `test-code-review-2`; `test-code-review-abort-leak-1` and `-2` under `unshare --user --map-current-user --pid --fork --mount-proc` (an orphan here is adopted by `systemd --user`, not pid 1); all with `CCL_SKILL_BASE_REF=origin/main` | rc=0 each |
+| Lanes, 13ee30b0 | `make test-repo-gates` with `CCL_SKILL_BASE_REF=origin/main`; the commits after 997d5174 change only this record, its review result and the source register | rc=0 (first run, before the register row, `impact_chain_gate_missing`; second, `spec_reference_check_failed` on the review text noted above) |
+| R0 | `check-ccl-skills.sh` with the private alias audit | `ccl_skill_check_clean_ok` |
+| Not run | `regression-heavy` | no shared skill text or validator changed |
 | Helper alone | `orphan_stopped` on a live pid, on a live pid with a `ps` stub that exits 127, and on a vanished pid | running, running, stopped |
 
 ## Target-output map
