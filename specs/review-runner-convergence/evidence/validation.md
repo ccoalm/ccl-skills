@@ -108,3 +108,31 @@ Reviewer: Codex, 3m40s, 11 findings.
 
 The plan stops at decisions and cutover conditions; how each adapter meets
 them is left to that client's PR and its own review.
+
+## Layering challenge
+
+Runner: `review_diff.py --mode challenge --implementer-family claude --base d569ca8a`
+on candidate `69e4b528` (the layering section with its Orca limits and
+cutover conditions). Reviewer: Codex, 3m12s, 6 findings.
+
+| Findings | Disposition |
+| --- | --- |
+| an opted-in Orca result counted by the evidence checker and the PR reminder | adopted: the result records the host and neither consumer counts an Orca result as a formal pass |
+| new untracked files not in the saved diff | adopted: C13 saves them into the reviewed diff (slice 4b) |
+| a model checked at selection but read again at launch | adopted: each path checks the model from the same config read that launches it |
+| receipt race between slice 4 and slice 6 | adopted: slice 4 takes the controller's receipt lock |
+| an Orca start that is never acknowledged | recorded: Orca-side expiry is a capability the Orca host needs before an Orca answer counts formally |
+| evidence binding for the layering | adopted: this section |
+
+## Self-review after six external passes
+
+The plan drew review, challenge, delta, two layering reviews and this
+challenge. The later findings were each about how a future slice meets a
+cutover condition, not about the decisions. The decisions held across those
+passes: single-shot lanes move to the diff-first runner once it stops
+crediting uncovered or unfinished reviews; one client layer replaces the
+packet wrappers client by client; an Orca answer stays out of formal review
+until the worker reports its evidence. The plan therefore stops at decisions
+and cutover conditions, and each slice's own review settles its mechanism.
+C4 was dropped on the same pass: it defends against a hostile candidate and
+costs readable patches when genuinely binary files change.
