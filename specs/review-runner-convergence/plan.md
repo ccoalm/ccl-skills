@@ -140,8 +140,8 @@ One implementation per concern, used by both runners:
 | --- | --- | --- |
 | Client | which CLI, its private home and config subset, its model and family | one adapter per CLI in `review_diff_clients.py` |
 | Transport | running one turn to a deadline and returning a `Run` | the process path in `review_diff_clients.py`; `review_diff_acp.py` |
-| Host | where the turn runs; local wraps the transport directly, Orca starts a worker for it | `review_diff.py` (local); `review_diff_orca.py` |
-| Input | checkout, scratch copy, or packet; chosen per run | the runner that calls the client |
+| Host | where the turn runs: locally through the transports above, or as an Orca worker that starts the CLI itself and owns that session, so the runner sees only its status and answer file | `review_diff.py` (local); `review_diff_orca.py` |
+| Input | checkout, scratch copy, or packet; chosen per run, except that a local ACP client always runs in a scratch copy | the runner that calls the client |
 | Policy | family and independence, verdict rules, result and receipt | `reviewer_identity.py`; the judging and recording code, shared |
 | Orchestration | single-shot review or challenge; the staged chain, complete mode, consult | `review_diff.py`; `review_gate.py` |
 
@@ -165,13 +165,25 @@ cutover keeps what the packet lane promises its callers:
   replaced by the single-shot judging rules;
 - shared pieces stay until their last user moves: `parse_cli_review.py` and
   `kimi_packet_mcp.py` serve Kimi after Codex moves;
-- `claude_review.sh consult` gets a replacement entry point, with its
-  prompt-only and repository modes, before the Claude wrapper is deleted.
+- a failure the wrapper treats as terminal, such as a packet tool violation,
+  stays terminal: no later client's answer replaces it;
+- owner-aware staged reviews keep their `native_skill_binding` attestation
+  (`established` or `unavailable`);
+- `claude_review.sh consult` gets a replacement entry point with its
+  prompt-only and repository modes, its exit codes and `gate_eligible: false`,
+  and the shipped recipes that call it move to that entry point before the
+  Claude wrapper is deleted.
 
-The Orca host is held to the same rules as the local one: C12 needs read and
-completion evidence from the worker, the reviewer's family comes from the
-model that produced the answer (a worker that switches models is rechecked),
-and stopping and releasing a worker happen inside the total deadline.
+These are cutover conditions, checked in each client's own PR; this plan
+does not specify how each adapter meets them.
+
+The Orca host shares selection, identity and the total deadline with the
+local one, but C12 and a model-bound family need evidence about the answering
+turn (what it read, which model wrote the answer) that the worker interface
+may not expose. Until it does, an Orca answer stays opt-in for daily review
+and is not used by the extraction lane or the staged chain. Its stop and
+release calls count against the total deadline, and a start that times out
+after creating a worker must still leave that worker found and stopped.
 
 ## Decision
 
@@ -250,9 +262,9 @@ Rejected alternatives:
 | 2 | Measurement on current traffic: inconclusive rate, wall time and passes per change, per caller and per runner | — | evidence in this spec |
 | 3 | `reviewer_identity.py`; controller, diff-first runner, Orca host and wrapper parsers call it; one reviewer selection with the host as a parameter; reviewer family from its model; `check-repo-hygiene.py` checks the delegation | 0, 1 | new PR |
 | 4 | Diff-first runner gains C4–C7, a total deadline (C9), C12, C13 and the C11 receipt rule for every caller, plus the C3 prompt line and a Git-dir-relative diagnostics path | 0 | new PR |
-| 5 | `extraction_review_gate.sh` runs `review_diff.py --mode review\|challenge` with `--host local` placed after the caller's arguments and any `--ho*` argument refused, and honors `CODE_REVIEW_CLIENT_ORDER` with no fallback outside the listed clients; its callers, the `skill-extraction-workflow` dual-track text and the code-review entry line move to the new flags and exit contract; routing gate run | 2, 3, 4 | new PR |
+| 5 | `extraction_review_gate.sh` runs `review_diff.py --mode review\|challenge` with `--host local` placed after the caller's arguments and any `--ho*` argument refused, and honors `CODE_REVIEW_CLIENT_ORDER` with no fallback outside the listed clients; its callers, the `skill-extraction-workflow` dual-track text and the code-review entry line move to the new flags and exit contract; routing gate run | 2, 3, 4, 6 | new PR |
 | 6 | Shared judging, result and receipt code used by both runners, with the receipt written under one lock so a packet pass and a diff-first pass finishing together cannot lose `conclusive_runs` | 3, 4 | new PR |
-| 7 | Packet input for the client adapters; the controller drives Codex through its adapter, and `codex_review.sh` with its parser pieces is deleted | 6 | new PR |
+| 7 | Packet input for the client adapters; the controller drives Codex through its adapter, and `codex_review.sh` with its parser pieces is deleted | 2, 6 | new PR |
 | 8 | The same for Claude, Kimi and OpenCode, one PR each | 7 | new PRs |
 | 9 | `WP-4b` PR 4 on what remains of the controller | 2, 8 | `WP-4b` branch |
 
@@ -277,7 +289,7 @@ the slices above.
 | unit | 3 | the identity table above through every entry point (implementer flag and reviewer classification in both runners, and the wrapper parsers), RED on `4f72ccf` for the rows that differ; Codex and OpenCode with a custom provider classified by model id |
 | unit | 4 | RED-first per control: `-diff` path hunk visible; delta after a rebase equals the change since the named commit; empty candidate refused; a malformed answer with a finding header is not replaced by a later clean pass; the total deadline stops retries; for each client, an answer without its success event or without a read of the saved diff is not a pass (Kimi partial read, OpenCode with no `stop`, an ACP agent that answers without reading); an untracked symlink and an untracked nested repository are refused; a conclusive run keeps an existing `conclusive_runs`; an inconclusive run leaves the conclusive receipt; the result's diagnostics path is relative |
 | integration | 5 | each emitted result's `mode` and the prompt sent to its reviewer match the requested pass, checked directly, not only through `check_review_evidence_present.py` (which accepts a PR with zero challenges); the wrapper still refuses chain options; `--ho=orca` after the fixed host is refused; with `CODE_REVIEW_CLIENT_ORDER=claude` and Claude unavailable the run is inconclusive, never sent to another client |
-| unit | 3, 6 | the Orca host: a worker whose final model is the implementer's family is refused; an answer without read evidence is not a pass; stop and release finish inside the total deadline |
+| unit | 3, 6 | the Orca host: an Orca answer is refused by the extraction lane; stop and release finish inside the total deadline when teardown is slow; a start that times out after creating a worker leaves no worker running |
 | limits | 4 | prompt size under the process argument limit with many long untracked names (Kimi, OpenCode) |
 | gate | 3–5 | `check-repo-hygiene.py`, `make eval-routing`, `check-ccl-skills.sh`, `make test` |
 | live | 5 | one extraction review and one challenge through the new path on a real candidate over 200 KB |

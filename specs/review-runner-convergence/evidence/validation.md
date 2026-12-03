@@ -89,3 +89,22 @@ Four findings concern the controller part loading that is already on `main`
 (digest of the executed part bytes, callable exports, redaction when only the
 packet part is missing, the ownership check under `-OO`). They are outside
 this plan and are handed to the `WP-4b` program.
+
+## Layering review, rerun
+
+Runner: `review_diff.py --mode review --implementer-family claude --base HEAD~1`
+on candidate `bf32d606` (the layering section on the rebased branch).
+Reviewer: Codex, 3m40s, 11 findings.
+
+| Findings | Disposition |
+| --- | --- |
+| a local ACP client choosing the checkout | adopted: a local ACP client always runs in a scratch copy |
+| Orca read evidence and answer-model provenance; Orca is its own execution path, not a host over the local transports | adopted: the Layering table says so, and an Orca answer stays opt-in for daily review and out of the extraction lane and staged chain until the worker interface gives that evidence |
+| Orca teardown inside the deadline; a start that times out after creating a worker | adopted: stated, with a test row |
+| packet tool violations, `native_skill_binding`, the consult exit and provenance contract and its recipes | adopted as cutover conditions, checked in each client's own PR |
+| receipt race reachable once the extraction lane moves before the shared locked writer | adopted: slice 5 depends on slice 6 |
+| a Codex cutover landing during the baseline measurement | adopted: slice 7 depends on slice 2 |
+| no candidate-bound evidence for the layering | adopted: this section and the challenge below |
+
+The plan stops at decisions and cutover conditions; how each adapter meets
+them is left to that client's PR and its own review.
