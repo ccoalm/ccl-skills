@@ -1606,6 +1606,10 @@ if command -v jq >/dev/null 2>&1; then
   python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v.pop("runner", None); v["host"]="orca"; json.dump(v, open(p, "w"))' "$receipt"
   said="$(printf '{"tool_name":"Bash","tool_input":{"command":"gh pr create --fill"},"cwd":"%s"}' "$repo" | bash "$hook" 2>&1 || true)"
   [ -n "$said" ] || note_fail host-orca-norunner-hook "the reminder stayed quiet for an Orca receipt without a runner"
+  # ... and so does the per-field fallback a numeric mode forces.
+  python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v["mode"]=5; json.dump(v, open(p, "w"))' "$receipt"
+  said="$(printf '{"tool_name":"Bash","tool_input":{"command":"gh pr create --fill"},"cwd":"%s"}' "$repo" | bash "$hook" 2>&1 || true)"
+  [ -n "$said" ] || note_fail host-orca-norunner-hook-fallback "the fallback read stayed quiet for an Orca receipt without a runner"
 fi
 
 # 16h. Whitespace that tells two diff lines apart counts; one Codex command
@@ -1638,14 +1642,34 @@ out.append("pages-" + ("credited" if seen.complete() else "refused"))
 step = lambda texts, finish: ([{"type": "step_start", "part": {}}]
                               + [{"type": "text", "part": {"text": t}} for t in texts]
                               + ([{"type": "step_finish", "part": {"reason": finish}}] if finish else []))
-stream = "\n".join(json.dumps(e) for e in step(["[P1] Keep the guard - a.py:1\n\nIt breaks."], "tool-calls")
+stream = "\n".join(json.dumps(e) for e in step(["I'll check the caller."], "tool-calls")
+                    + step(["[P1] Keep the guard - a.py:1\n\nIt breaks."], "tool-calls")
                     + step(["checking"], None))
 done, seen, answer = m.opencode_turn(stream, diff, sys.argv[2])
-out.append("earlier-" + ("kept" if "[P1]" in answer else "lost"))
+out.append("earlier-" + ("kept" if any(l.startswith("[P1]") for l in answer.splitlines()) else "lost"))
+# `grep -n '^'` keeps a context line's own leading space after `3:`.
+ctx = os.path.join(sys.argv[2], "ctx.diff")
+open(ctx, "w").write("diff --git a/f.py b/f.py\n@@ -1 +1 @@\n def f():\n-    return 1\n+    return 2\n")
+seen = m.Coverage(ctx)
+seen.add("1:diff --git a/f.py b/f.py\n2:@@ -1 +1 @@\n3: def f():\n4:-    return 1\n5:+    return 2\n")
+out.append("grepn-" + ("credited" if seen.complete() else "refused"))
+# The Codex page bound counts UTF-8 bytes, and a lone surrogate does not crash it.
+wide = os.path.join(sys.argv[2], "wide.diff")
+wide_text = "diff --git a/w.txt b/w.txt\n+" + "\U0001F600" * 9000 + "\n"
+open(wide, "w", encoding="utf-8").write(wide_text)
+done, seen = m.codex_turn(json.dumps({"type": "item.completed", "item": {
+    "type": "command_execution", "command": f"cat {wide}", "aggregated_output": wide_text, "exit_code": 0}}), wide)
+out.append("widepage-" + ("refused" if not seen.complete() else "credited"))
+try:
+    m.codex_turn('{"type": "item.completed", "item": {"type": "command_execution", "command": "cat '
+                 + diff + '", "aggregated_output": "x\\ud800y", "exit_code": 0}}', diff)
+    out.append("surrogate-ok")
+except UnicodeError:
+    out.append("surrogate-crash")
 print(" ".join(out))
 PYEOF2
 )"
-expect_eq coverage-exact "$coverage" "space-refused bigpage-refused pages-credited earlier-kept"
+expect_eq coverage-exact "$coverage" "space-refused bigpage-refused pages-credited earlier-kept grepn-credited widepage-refused surrogate-ok"
 # OpenCode reading the diff by a path relative to its own project directory.
 repo="$(new_repo ocrelative)"
 FAKE_EVENTS=relative run_runner ocrelative "$repo" --implementer-family claude --client-order opencode

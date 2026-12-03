@@ -1,0 +1,120 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve OpenCode step boundaries in the finding guard",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 585,
+      "body": "If one step ends with `I’ll check the caller.` and the next starts with `[P1]`, the empty-string join puts the finding in the middle of a line. An incomplete turn can then fall through to a reviewer that records a pass. The new test checks for the `[P1]` substring, which survives even when the line-based guard misses it."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve context whitespace after bare line numbers",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 411,
+      "body": "A Codex reviewer can read the entire saved diff with `grep -n '^' change.diff` using its full path. For a result like `3: def f():`, the space belongs to the diff’s context line. The prefix matcher consumes it, so the new exact comparison rejects a complete read that the base commit credited."
+    },
+    {
+      "severity": "P2",
+      "title": "Make oversized diff lines verifiable across Codex pages",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 520,
+      "body": "A single 34,000-byte line in a generated JavaScript diff can fit in Codex’s model-visible output. The new cap rejects any result containing the whole line, while splitting the line across commands leaves no exact line for coverage to match. A Codex-only review that previously passed now always reports `diff_not_read` for that input."
+    },
+    {
+      "severity": "P2",
+      "title": "Require delivery evidence before crediting a cancelled ACP read",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 500,
+      "body": "An agent can report a completed diff read while another tool call in the same batch awaits permission. If the refusal cancels the batch before its results reach the model, a follow-up that answers `No findings.` without rereading can now earn a formal pass. ACP separates tool completion from delivery to the model. I could not confirm whether Gemini or Grok replays that cancelled batch. [ACP prompt lifecycle](https://agentclientprotocol.com/protocol/v1/prompt-turn#6-continue-conversation)"
+    },
+    {
+      "severity": "P3",
+      "title": "Keep unrelated ACP reads from exhausting the retry budget",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 482,
+      "body": "If the first prompt fills the retained-output budget with other files before a denied request, a follow-up can read the whole diff and still get `diff_not_read` because its output has nowhere to go. The base commit reset the budget for that follow-up. The same problem applies when earlier tool calls fill the tracking table."
+    },
+    {
+      "severity": "P3",
+      "title": "Match OpenCode’s relative-path normalization order",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 577,
+      "body": "OpenCode collapses `..` lexically in relative `filePath` arguments, while the verifier follows symlinks first. For a path through `repo/link/../review-cache`, with `link` pointing outside the repo, OpenCode can read the saved diff through `repo/review-cache` while the verifier looks under the symlink target’s parent and credits nothing. The relative-path fixture uses only ordinary parent traversals. [OpenCode read path resolution](https://github.com/anomalyco/opencode/blob/v1.19.0/packages/opencode/src/tool/read.ts#L211-L224)"
+    },
+    {
+      "severity": "P3",
+      "title": "Handle unpaired surrogates in Codex event output",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 520,
+      "body": "A JSON event with an escaped lone surrogate in `aggregated_output` parses in Python, but the new UTF-8 size check raises `UnicodeEncodeError` before the runner can record an attempt or try a fallback. I reproduced the parser failure with a synthetic event. I could not confirm that stock Codex emits such an event."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the fallback receipt parser with an Orca host",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1508,
+      "body": "Reverting only the fallback’s new Orca check leaves the added test green. A clean, matching, passed receipt with `host: orca`, no `runner`, and a numeric `mode` forces that fallback and would suppress the reminder. The new fixture reaches only the merged parser."
+    },
+    {
+      "severity": "P3",
+      "title": "Test the Codex cap at the UTF-8 byte boundary",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1526,
+      "body": "The oversized fixture and its pages are ASCII and well away from 32 KiB. Replacing the UTF-8 byte count with a character count would keep the test green while crediting a 36,000-byte page containing 9,000 four-byte characters."
+    },
+    {
+      "severity": "P3",
+      "title": "Qualify the model-visibility claim for Codex pages",
+      "file": "skills/code-review/references/diff-first-runner.md",
+      "line": 184,
+      "body": "A 20 KiB `cat` can fit the runner’s cap while the Codex tool call requests `max_output_tokens=1000`. Codex can truncate the model-facing response while the completion event still carries the captured bytes. The new documentation presents the cap as proof that the model saw the whole page. [Codex response truncation](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/core/src/tools/context.rs#L508-L524)"
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the memory-risk disposition in the evidence record",
+      "file": "specs/review-runner-convergence/evidence/slice-4b/validation.md",
+      "line": 218,
+      "body": "If a reviewer times out before producing any stdout, the adapter still builds expected coverage from the entire saved diff. The new record cites a similarly sized event stream to dismiss the memory finding, but that stream is absent in the timeout case. A diff that cannot fit the reviewer’s context can still exhaust the runner before it records the timeout."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "f414af3c87af67ec7e4b234e086c8998caa9f98c",
+  "head": "3047ab1468136fbcf2045b563e75672fe14e4710",
+  "candidate_digest": "e48e9627705dcd102f957d2497331df9cca87280dcf48602801453e5a94e8345",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "8a8d0ac62df6691bf77038855fb09742bcb3d34bc56962aa8c2d060f73784b31",
+  "elapsed_seconds": 259.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 259.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T21:52:30+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T215230Z-review-2577517.txt"
+}

@@ -390,7 +390,7 @@ class Grok(AcpClient):
 # The prefixes read and search tools put before a line they return:
 # `12<tab>`, `12: `, `12| `, `12→` and `Line 12: `; a search also prefixes the
 # file's own name, `change.diff:12:` (`change.diff-12-` for context).
-NUMBERED = re.compile(r"^\s*(?:Line\s+)?\d+(?:\t|→|:\s?|\|\s?)")
+NUMBERED = re.compile(r"^\s*(?:Line\s+)?\d+(?:\t|→|:|\|)")
 MISSING_SHOWN = 5  # missing diff lines named in the private diagnostics
 CODEX_PAGE = 32 * 1024  # bytes of one Codex command's output that count as read
 
@@ -442,7 +442,11 @@ class Coverage:
         if not isinstance(output, str):
             return
         for line in output.split("\n"):
-            for form in (line, NUMBERED.sub("", line, count=1), self.located.sub("", line, count=1)):
+            numbered = NUMBERED.sub("", line, count=1)
+            # After `12: ` the space may be the tool's or the line's own (a
+            # context line from `grep -n`), so both readings are taken.
+            for form in (line, numbered, numbered[1:] if numbered.startswith(" ") else numbered,
+                         self.located.sub("", line, count=1)):
                 self.seen.add(_key(form))
                 if "\\r" in form:  # a carriage return shown as the two characters \r
                     self.seen.add(_key(form.replace("\\r", "\r")))
@@ -523,7 +527,8 @@ def codex_turn(stream: str, diff_file: str):
             # page it shows whole counts; the prompt asks for pages.
             if (item.get("type") == "command_execution" and item.get("exit_code") == 0
                     and mentions_file(item.get("command"), diff_file)
-                    and isinstance(output, str) and len(output.encode("utf-8")) <= CODEX_PAGE):
+                    and isinstance(output, str)
+                    and len(output.encode("utf-8", "surrogatepass")) <= CODEX_PAGE):
                 seen.add(output)
     return completed, seen
 
@@ -573,10 +578,11 @@ def opencode_turn(stream: str, diff_file: str, cwd: str):
         part = event.get("part") if isinstance(event.get("part"), dict) else {}
         kind = event.get("type")
         if kind == "step_start":
+            if step_text:
+                said.append("".join(step_text))
             step_text, last_reason = [], None  # a step without its own finish did not finish
         elif kind == "text" and isinstance(part.get("text"), str):
             step_text.append(part["text"])
-            said.append(part["text"])
         elif kind == "tool_use" and part.get("tool") in ("read", "grep"):
             state = part.get("state") if isinstance(part.get("state"), dict) else {}
             given = state.get("input") if isinstance(state.get("input"), dict) else {}
@@ -588,7 +594,9 @@ def opencode_turn(stream: str, diff_file: str, cwd: str):
         elif kind == "error":
             last_reason = "error"
     completed = last_reason == "stop"
-    return completed, seen, "".join(step_text if completed else said)
+    # Steps are joined on a new line, so a finding that opens a step still
+    # opens a line for the finding guard.
+    return completed, seen, "".join(step_text) if completed else "\n".join(said + ["".join(step_text)])
 
 
 def kimi_turn(stream: str, diff_file: str, cwd: str):

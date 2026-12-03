@@ -215,5 +215,39 @@ Refuted:
 | --- | --- | --- |
 | 2 | a generator swapping an untracked file for a placeholder while the patch is built | outside the threat model, as the first challenge's symlink swap. |
 | 3 | a failed rerun leaves an earlier result at the same `--out` | every not-run exit (`Candidate.bind` failure, `--host orca` without Orca) already leaves `--out` untouched; the run prints `not run` and exits 2, and the developer commits the evidence. |
-| 4 | memory for a diff of 100,000 short lines | the run already holds the client's whole event stream (`run_child` captures stdout), of the same order; a diff that size cannot fit a reviewer's context, so no client can pass it. |
+| 4 | memory for a diff of 100,000 short lines | accepted as out of scope: the coverage set is built from the saved diff even after a timeout (corrected in the delta pass, finding 10; an earlier draft cited the event stream, which a timed-out run does not have), and a diff that size cannot fit a reviewer's context, so no client can pass it. |
 | 9 | an archived Orca result with its `runner` field removed | needs a committed result edited by hand; the checker does not bind content against tampering in any case. |
+
+## Delta pass
+
+`delta.json`: `review_diff.py --mode review --base f414af3c` on `3047ab14`,
+Codex, 11 findings (4 P2, 7 P3), credited. It covers the fixes made after
+the third challenge and is the last external pass. Its findings are closed
+by tests that failed before the fix, or by source evidence.
+
+| # | Adopted | Test that failed before the fix (`3047ab14`) |
+| --- | --- | --- |
+| 0 | an unfinished OpenCode turn joins its steps on a new line, so a finding that opens a step opens a line for the guard | 16h `coverage-exact` (`earlier-lost` before) |
+| 1 | after a bare `12:` the space may be the line's own, so both readings count (`grep -n` of a context line) | 16h `coverage-exact` (`grepn-refused` before) |
+| 6 | the Codex page bound counts bytes with `surrogatepass`, so a lone surrogate in an event no longer raises | before the fix: `codex_turn` raised `UnicodeEncodeError` on an `aggregated_output` of `"x\ud800y"`; 16h `coverage-exact` (`surrogate-ok`) |
+| 7 | test: the reminder's per-field fallback refuses an Orca receipt without a `runner` | 16h `host-orca-norunner-hook-fallback`, red with the fallback's `host == "orca"` clause removed |
+| 8 | test: the Codex page bound counts UTF-8 bytes | 16h `coverage-exact` (`widepage-credited` with a character count in place of the byte count) |
+| 9 | the reference says the 32 KiB bound keeps pages within Codex's default output budget, not that the model saw them | wording, `diff-first-runner.md` |
+| 10 | the memory disposition above is corrected | wording, this file |
+
+Recorded as accepted limits:
+
+| # | Finding | Evidence |
+| --- | --- | --- |
+| 2 | a diff line over 32 KiB cannot be credited to Codex, and Claude Code and OpenCode cut it at 2000 characters | the same rule as a cut line: no client delivered the whole line, so no review of it counts; written in `diff-first-runner.md`. |
+| 3 | an ACP read completed in a batch the refusal cancelled may not reach the model | the reviewer could not confirm it for Gemini or Grok, and the protocol keeps the session's history across prompts; the follow-up in the fake agent stays credited. |
+| 4 | the 64 Mi-character read budget is shared by a session's prompts | far above any diff a reviewer's context can take; a follow-up refused for it falls to the next client. |
+| 5 | OpenCode collapses `..` before following links | a false refusal through a symlinked parent, which costs a fallback. |
+
+## Commit ids after the rebase
+
+The branch was rebased onto `main` (`4553555b`) before the delta pass. The
+ids above refer to the commits as reviewed; their rebased counterparts:
+`eadd3b8d` → `d9dd6de4`, `df78a237` → `ea2a0a63`, `744a1835` → `b87560ad`,
+`28dff037` → `f414af3c`. `e160d1da` is on `main` and unchanged. The delta
+pass ran on the rebased commits.

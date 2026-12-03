@@ -197,7 +197,9 @@ was written.
   - Codex (`exec --json`): the last turn event is `turn.completed` (a
     top-level `error` it retried does not count against it), and commands
     that name the diff and exit 0 printed it, each output counting only up
-    to 32 KiB, a page Codex shows the model whole;
+    to 32 KiB so the reviewer reads in pages within Codex's default output
+    budget (a tool call that asks Codex for a smaller budget can still be
+    cut, which the event stream does not show);
   - Claude (`stream-json`): a `result` event of subtype `success` with stop
     reason `end_turn`, and `Read` or `Grep` results on the diff;
   - OpenCode (`--format json`): the last step finishing with its own `stop`,
@@ -217,7 +219,7 @@ was written.
   So one page of a long diff, a `stat` or an error message is not a read,
   and neither is a line the tool cut (Claude Code and OpenCode cut at 2000
   characters): a diff with a longer line falls to a client that shows it
-  whole. A line that occurs twice counts once. The prompt tells the reviewer
+  whole, and one with a line over 32 KiB has none. A line that occurs twice counts once. The prompt tells the reviewer
   that only a read of the whole diff counts, in pages if it is long.
   Otherwise the attempt is `turn_incomplete` or `diff_not_read` and the next
   client runs, unless its answer, or what it said in a turn that did not
