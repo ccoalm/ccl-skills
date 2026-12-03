@@ -1,0 +1,140 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Correct the missing-outcome bounds",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 64,
+      "body": "If every unknown outcome was inconclusive, the staged chain would have 338 of 641 inconclusive runs (52.7%), and extraction would have 56 of 100 (56%). The reported bounds of 44% and 48% understate both. The diff-first bound is 27.3%, so an asserted ceiling of 27% also rounds down."
+    },
+    {
+      "severity": "P2",
+      "title": "Scope the inconclusive rates to recovered outcomes",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 223,
+      "body": "Decision 6 presents 3% and 24% as rates across all runs. If the 886 unknown diff-first runs were inconclusive and the 241 unknown staged runs were conclusive, the rates would be 27.3% and 15.1%, reversing the comparison. The transcripts are unavailable to verify whether failed or interrupted runs were less likely to leave recoverable output."
+    },
+    {
+      "severity": "P2",
+      "title": "Count runner invocations rather than Bash calls",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 11,
+      "body": "A single Bash call can run a review and then a challenge, while a background launch and its completion notice belong to one invocation. Counting Bash calls can collapse two verdicts into one or assign a result to the wrong caller. The evidence does not show whether the transcript extraction handled either case."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind recovered result files to individual invocations",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 28,
+      "body": "If two overlapping retries share an output path, the later retry can overwrite a conclusive result with an inconclusive one before the earlier Bash call finishes. The file still passes the stated time check. The evidence establishes that overwrites occurred, but does not show that candidate, mode, or invocation identity was checked for file-only recoveries."
+    },
+    {
+      "severity": "P2",
+      "title": "Report all three metrics per caller and runner",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 90,
+      "body": "Daily review and challenge get separate per-run timings but share one runs-per-change figure. The packet row pools non-extraction callers for change counts while showing only staged-chain timing. A reader cannot recover even the staged chain’s own runs per change, or tell whether it accounts for the pooled p90 of 10."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish tracked chains from staged single-shot calls",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 53,
+      "body": "The packet controller defaults to `--stage build`, and tracked status depends on `--review-chain-id`. If the transcript classifier inferred a chain from stage options, an explicit `--stage build` single-shot call would enter the staged-chain row, while a tracked call using the default stage could enter “no stage options.” The evidence does not give the caller assignment rules or explain how overlapping flags were handled."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep local completion checks and consults out of review-pass counts",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 93,
+      "body": "A packet review followed by a successful `--mode complete` produces one external review and one local validation of its result. Pooling both as runs per change inflates the apparent review effort. Consults also have advisory outcomes and can lack a worktree entirely. The evidence does not show how either kind of call entered the pooled statistics."
+    },
+    {
+      "severity": "P2",
+      "title": "Report worktree aggregates as worktree aggregates",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 40,
+      "body": "Reusing one checkout for two changes raises the apparent runs per change, as the report notes. The reverse also happens when one change is reviewed from separate worktrees, such as after recreating a checkout. That splits its runs and time across two counted changes, so the direction of the bias is unknown."
+    },
+    {
+      "severity": "P2",
+      "title": "Use comparable timing boundaries and report timing coverage",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 38,
+      "body": "Diff-first `elapsed_seconds` starts after candidate binding and diff saving, while Bash-to-completion time can include shell setup, other commands, and delayed notification. An expensive diff save can disappear from one observation and enter another. The table gives no counts by timing source or method for combining overlapping runs and runs with missing times per worktree."
+    },
+    {
+      "severity": "P2",
+      "title": "Limit the time comparison to the observed workloads",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 96,
+      "body": "The timing rows compare daily review and challenge with staged packet work and extraction. Similar medians can occur even if one runner is substantially faster on the same candidate, because the callers do different work and enforce different checks. The table supports a descriptive comparison of those cohorts, but decision 6 treats it as parity between runners."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile the diff-first conclusion with the recorded causes",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 102,
+      "body": "The cause table records 66 candidate changes, six operator stops, five reviewer failures, and one unknown among 78 inconclusive runs. The conclusion erases the reviewer failures. Terminal causes also cannot establish reviewer reliability across attempts. A first reviewer can time out and a fallback can return findings, leaving a conclusive run in the table."
+    },
+    {
+      "severity": "P2",
+      "title": "Measure refusal reasons before attributing a post-cutover increase",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 104,
+      "body": "A later 4% inconclusive rate could come from more concurrent edits, a reviewer outage, or better recovery of interrupted runs even if the new controls never fired. Comparing the headline rate to 3% alone would charge that increase to slices 4 and 4b."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify provider attribution before using boundary failures to prioritize Codex",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 75,
+      "body": "Claude, Kimi, and OpenCode can also emit `tool_boundary_violation`. If the 18 events were grouped by reason code alone, a Kimi violation could count toward the case for moving Codex first. The evidence does not show which client produced those events or how many attempts each client handled."
+    },
+    {
+      "severity": "P3",
+      "title": "Identify which runner revisions the baseline covers",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 8,
+      "body": "The window starts on November 3, the date the original runner merged to main, and ends on December 3, the date the ACP and Orca changes merged. Without identifying the revisions actually invoked, a post-cutover comparison could attribute a shift caused by a new client or fallback path to the cutover itself."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "f98cc82cac90250c8b0d8f6fa794e229d9841b03",
+  "head": "58d3e58c7197784f40b4e0e68041556827cb8c4e",
+  "candidate_digest": "dd7e1575d005bc0663e1f65870219dae92daf9e96f8b84d53187eef3d51162f8",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "5e0446eeeb42843e62dc502631adcb19b9ec6e0f5326bf5a7c512c672dbb0a9a",
+  "elapsed_seconds": 150.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 150.3,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T17:13:41+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T171341Z-review.txt"
+}

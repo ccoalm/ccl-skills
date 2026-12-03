@@ -136,3 +136,26 @@ until the worker reports its evidence. The plan therefore stops at decisions
 and cutover conditions, and each slice's own review settles its mechanism.
 C4 was dropped on the same pass: it defends against a hostile candidate and
 costs readable patches when genuinely binary files change.
+
+## Measurement review
+
+Runner: `review_diff.py --mode review --implementer-family claude --base origin/main`
+on candidate `58d3e58c` (the first draft of `measurement.md`). Reviewer:
+Codex, 2m30s. Result: `measurement-review.json`, 14 findings (13 P2, 1 P3),
+its diagnostics path rewritten relative to the Git directory as above.
+
+Each finding was checked against the extracted data before the evidence
+changed:
+
+| Findings | Disposition |
+| --- | --- |
+| bounds for unknown outcomes understated; plan decision 6 stating the rates as rates over all runs | adopted: the bounds were recomputed (27.5%, 49.2%, 54.8% for review, tracked chain, extraction) and the plan names the rates as rates over recovered outcomes |
+| one Bash call can hold several runs | adopted: 316 calls that start more than one runner or start one in a loop are left out |
+| a file recovery bound only by time | adopted: a file also needs the run's mode and no other run naming the same path started while it ran |
+| all three metrics per caller; tracked chains told apart from risk-tagged single passes; complete mode and consult out of pass counts | adopted: callers are assigned by flag in a stated order, each gets every column, and pooled figures leave out complete mode, consult and extraction |
+| worktree used as the change; timing boundaries | adopted: tables say worktree, with the bias in both directions; wall time uses the Bash-call boundary for both runners and the runner's own clock is given apart |
+| time parity drawn from different workloads | adopted: the rows describe each caller's traffic, and the plan no longer states a time comparison |
+| reviewer failures erased; attempt-level failures | adopted: the 4 runs reviewer failures ended are named, and 16 of 1,182 captured attempts (1.4%) failed |
+| a later rate rise charged to slices 4 and 4b | adopted: their cost is counted by their own reason codes |
+| tool-boundary failures attributed to Codex without checking | adopted: all 14 trace to Codex, 2 by the envelope and 12 as the first eligible client |
+| runner revisions in the window | adopted: 16 installed plugin revisions plus checkout copies, ending before the ACP and Orca clients merged |

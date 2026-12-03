@@ -219,11 +219,13 @@ after creating a worker must still leave that worker found and stopped.
    Their per-client limits, cleanup and parsing go with them.
 6. **Measure before moving.** The two-week measurement that
    `specs/diff-first-review/plan.md` scheduled for 2026-11-17 ran on the month
-   to 2026-12-03 (`evidence/measurement.md`): the diff-first runner carries
-   81% of runs and is inconclusive on 3% of them, almost all because the
-   candidate changed during the review; the staged chain is inconclusive on
-   24%, mostly from the Codex tool boundary and the controller's input and
-   chain checks; review time per change is about the same. `WP-4b` PR 4
+   to 2026-12-03 (`evidence/measurement.md`). The diff-first runner carries
+   83% of runs. Of runs whose outcome was recovered, it ends inconclusive on
+   3%, mostly because the candidate changed during the review, and the
+   tracked chain on 23%, mostly from the controller's input and chain checks
+   and the Codex packet tool boundary. A quarter or more of each caller's
+   runs have no recovered outcome, so the rates are bounded, not exact.
+   `WP-4b` PR 4
    waits for the shared result and receipt code, so it does not move
    controller code that the layering replaces.
 
