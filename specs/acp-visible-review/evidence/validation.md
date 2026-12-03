@@ -104,7 +104,7 @@ the boundary is described that way rather than as prevention.
 | R14 | P2 a permission request naming only the tool call id is refused | fixed: the kind announced for that id is used |
 | R15 | P2 `reject_always` may persist a refusal in the user's settings | fixed: only `reject_once`, else the request is cancelled |
 | R16, C8 | P2 an unconfirmed stop or release is silent; a stop on a just-settled worker is not followed by a release | fixed: stop falls back to release; an unconfirmed close is reported on stderr |
-| R17 | P2 an inherited Orca environment can send the worker to another host | fixed: every call pins `--environment local`, verified accepted with and without `ORCA_ENVIRONMENT` |
+| R17 | P2 an inherited Orca environment can send the worker to another host | fixed: every call pins `--environment local`, verified accepted with and without `ORCA_ENVIRONMENT` (external) |
 | R18 | P2 a process that left the agent's group is not reaped | documented: it cannot be found without tracking descendants; the runner neither waits on it nor closes pipes another thread reads |
 | R19 | P2 findings name copy paths | fixed: copy prefixes are removed |
 | R20 | P2 `--model opencode=ID:EFFORT` passes an effort Orca rejects | fixed: a usage error |
