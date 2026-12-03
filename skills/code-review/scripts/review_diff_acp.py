@@ -481,8 +481,6 @@ def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
         text = f"{prompt}\n{BOUNDARY_NOTE}\n"
         for turn in (1, 2):
             conn.denied = 0
-            conn.tools.clear()  # read evidence counts only from the prompt that answers
-            conn.kept = 0
             answer.tool_call()  # nothing said in an earlier turn is the answer
             done = conn.request("session/prompt", {
                 "sessionId": session, "prompt": [{"type": "text", "text": text}]}, deadline)

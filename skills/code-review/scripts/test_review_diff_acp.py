@@ -349,14 +349,19 @@ class AcpRunnerTests(unittest.TestCase):
         self.assertEqual((result["status"], result["reason_code"]), ("inconclusive", "diff_not_read"), proc.stderr)
 
     def test_only_a_read_of_the_whole_diff_counts(self):
-        # One page of the diff, a read whose target is another file but whose
-        # input describes the diff, and a follow-up prompt that answers without
-        # the read its first prompt made.
-        for mode in ("partial", "rawdesc", "deny_cancel_noread"):
+        # One page of the diff, and a read whose target is another file but
+        # whose input describes the diff.
+        for mode in ("partial", "rawdesc"):
             with self.subTest(mode=mode):
                 proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP=mode)
                 self.assertEqual((result["status"], result["reason_code"]), ("inconclusive", "diff_not_read"),
                                  proc.stderr)
+
+    def test_a_follow_up_keeps_the_read_its_session_already_made(self):
+        # The session keeps its context across prompts, so the follow-up after
+        # a refused request may answer from the diff the first prompt read.
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="deny_cancel_noread")
+        self.assertEqual(result["status"], "passed", proc.stderr)
 
     def test_reviewer_runs_in_a_copy_and_cannot_touch_the_repository(self):  # A4
         proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="write_cwd")

@@ -145,7 +145,7 @@ else
     def opt_q($v): ($v // "?") | if type == "boolean" then tostring else . end;
     select(length == 1) | .[0] | select(type == "object")
     | [opt_empty(.head), opt_empty(.worktree_clean), opt_q(.mode), opt_q(.status), opt_q(.recorded_at),
-       (if .runner == "review_diff" and .host != "local" then "informal" else "" end)]
+       (if .host == "orca" or (.runner == "review_diff" and .host != "local") then "informal" else "" end)]
     | select(all(.[]; type == "string" and length <= 65536
         and (split("\u0000") | length) < 2))
     | map(trim_nl(16)) | select(all(.[]; type == "string"))
@@ -164,7 +164,7 @@ else
     clean=$(jq -r '.worktree_clean // empty' "$receipt" 2>/dev/null)
     mode=$(jq -r '.mode // "?"' "$receipt" 2>/dev/null)
     # The host rides on the status read, so the fallback starts no extra jq.
-    status=$(jq -r 'if .runner == "review_diff" and .host != "local" then "informal:" + (.status // "?" | tostring) else .status // "?" end' "$receipt" 2>/dev/null)
+    status=$(jq -r 'if .host == "orca" or (.runner == "review_diff" and .host != "local") then "informal:" + (.status // "?" | tostring) else .status // "?" end' "$receipt" 2>/dev/null)
     informal=""
     case "$status" in informal:*) informal=informal; status=${status#informal:} ;; esac
     at=$(jq -r '.recorded_at // "?"' "$receipt" 2>/dev/null)

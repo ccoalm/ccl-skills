@@ -100,7 +100,7 @@ worktree of `eadd3b8d` with the new test files copied in):
 | 4 | the hook reads `host` inside its merged `jq` call, and the fallback folds it into the status read, so neither path starts an extra `jq` and the fields come from one read | `hooks/test_hook_remaining_field_reads.py`: `review-covers-head-passed starts 3 jq processes; expected 2`, `review-covers-head-remind starts 4 ...; expected 3`, fallback count drift |
 | 5 | Codex's turn state is its last `turn.completed` or `turn.failed`; a top-level `error` it retried no longer voids the turn | 16b `retried-codex` |
 | 6 | a Kimi read error carries no diff text, so it is not a read | 16b `partial-kimi` (same coverage check) |
-| 7 | ACP read evidence is cleared before each prompt, so the follow-up must read the diff itself | ACP `deny_cancel_noread` |
+| 7 | (reversed after the third challenge, finding 5: an ACP session keeps its context across prompts, so the read its first prompt made reached the model; clearing it refused complete reviews) | ACP `test_a_follow_up_keeps_the_read_its_session_already_made` |
 | 8 | ACP `rawInput` contributes a target only from a field whose name contains `path` | ACP `rawdesc` |
 | 9 | event streams split on `\n` only | 16b `linesep` |
 | 10 | a root untracked file named `-` is diffed as `./-` | 16c `dash-file` |
@@ -193,3 +193,27 @@ Refuted or recorded:
 | 10 | Kimi reading a long line in column chunks | a false refusal, as for any cut line (row 2). |
 | 11 | an unbounded `lstat` in the irregular-entry scan | `Candidate.bind` runs `git status` and `git ls-files` over the same tree with no deadline first, so a stalled mount stops the run there before this scan. |
 | 12 | the hook's fallback reads fields from more than one snapshot | the per-field fallback predates this slice and runs only for a receipt the merged read cannot parse; this slice adds no read to it (the host rides on the status read). |
+
+## Challenge, third run
+
+`challenge-3.json`: the same challenge on `28dff037`, Codex, 10 findings,
+credited: the reads returned the whole diff. This is the slice's challenge
+pass. Fixes made after it go to one delta pass.
+
+| # | Adopted | Test that failed before the fix (`28dff037`) |
+| --- | --- | --- |
+| 0 | one Codex command's output counts only up to 32 KiB, below the 10,000-token model budget the finding names (the paired probe saw a 106,893-character output whole at default settings, so this bound holds whichever is right); the prompt already asks for pages | 16h `coverage-exact` (`bigpage-credited` before; a paged read of the same diff stays credited) |
+| 1 | lines compare exactly, but for a CRLF's carriage return: whitespace that tells two lines apart counts | 16h `coverage-exact` (`space-credited` before) |
+| 5 | ACP read evidence is kept across the session's prompts again (reverses review finding 7) | ACP `test_a_follow_up_keeps_the_read_its_session_already_made` |
+| 6 | an OpenCode turn that did not finish keeps the text of every step for the finding guard | 16h `coverage-exact` (`earlier-lost` before) |
+| 7 | OpenCode's relative read paths resolve from its own project directory | 16h `opencode-relative` |
+| 8 | the reminder treats `host: orca` as informal with or without a `runner` field, as the checker does | 16h `host-orca-norunner-hook` |
+
+Refuted:
+
+| # | Finding | Evidence |
+| --- | --- | --- |
+| 2 | a generator swapping an untracked file for a placeholder while the patch is built | outside the threat model, as the first challenge's symlink swap. |
+| 3 | a failed rerun leaves an earlier result at the same `--out` | every not-run exit (`Candidate.bind` failure, `--host orca` without Orca) already leaves `--out` untouched; the run prints `not run` and exits 2, and the developer commits the evidence. |
+| 4 | memory for a diff of 100,000 short lines | the run already holds the client's whole event stream (`run_child` captures stdout), of the same order; a diff that size cannot fit a reviewer's context, so no client can pass it. |
+| 9 | an archived Orca result with its `runner` field removed | needs a committed result edited by hand; the checker does not bind content against tampering in any case. |

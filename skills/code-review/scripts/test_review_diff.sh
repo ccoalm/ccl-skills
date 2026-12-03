@@ -90,6 +90,8 @@ read = events != "noread" and bool(diff)
 done = events not in ("incomplete", "nofinish", "maxtokens")
 closed = events != "nofinish"
 target = diff if read else "/elsewhere/notes.txt"
+if events == "relative":  # named from the client's own working directory
+    target = os.path.relpath(target)
 text = "notes\n"
 if read:
     with open(diff, encoding="utf-8", errors="replace", newline="") as fh:
@@ -1596,6 +1598,58 @@ python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v["status"]="p
 expect_eq host-local-evidence "$(evidence_accepts "$out")" yes
 python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v.pop("runner", None); v["host"]="orca"; json.dump(v, open(p, "w"))' "$out"
 expect_eq host-orca-norunner-evidence "$(evidence_accepts "$out")" no
+if command -v jq >/dev/null 2>&1; then
+  # The reminder refuses the same Orca receipt without a runner field.
+  repo="$(new_repo orcanorunner)"
+  FAKE_CODEX=passed run_runner orcanorunner "$repo" --implementer-family claude --client-order codex
+  receipt="$(git -C "$repo" rev-parse --absolute-git-dir)/ccl-code-review/last-review.json"
+  python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v.pop("runner", None); v["host"]="orca"; json.dump(v, open(p, "w"))' "$receipt"
+  said="$(printf '{"tool_name":"Bash","tool_input":{"command":"gh pr create --fill"},"cwd":"%s"}' "$repo" | bash "$hook" 2>&1 || true)"
+  [ -n "$said" ] || note_fail host-orca-norunner-hook "the reminder stayed quiet for an Orca receipt without a runner"
+fi
+
+# 16h. Whitespace that tells two diff lines apart counts; one Codex command
+# counts only up to a page Codex shows whole; OpenCode keeps an unfinished
+# turn's earlier findings and reads relative to its own project.
+coverage="$(python3 - "$script_dir/review_diff_clients.py" "$work" <<'PYEOF2'
+import importlib.util, json, os, sys
+s = importlib.util.spec_from_file_location("c", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+diff = os.path.join(sys.argv[2], "space.diff")
+with open(diff, "w") as fh:
+    fh.write("diff --git a/Makefile b/Makefile\n+VALUE = ready\n+VALUE = ready \n")
+seen = m.Coverage(diff)
+seen.add("1\tdiff --git a/Makefile b/Makefile\n2\t+VALUE = ready\n")
+out = ["space-" + ("refused" if not seen.complete() else "credited")]
+big = os.path.join(sys.argv[2], "big.diff")
+text = "diff --git a/data.txt b/data.txt\n" + "".join(f"+row {n:06d}\n" for n in range(4000))
+open(big, "w").write(text)
+stream = "\n".join(json.dumps(e) for e in [
+    {"type": "item.completed", "item": {"type": "command_execution", "command": f"cat {big}",
+                                        "aggregated_output": text, "exit_code": 0}},
+    {"type": "turn.completed"}])
+done, seen = m.codex_turn(stream, big)
+out.append("bigpage-" + ("refused" if not seen.complete() else "credited"))
+lines = text.split("\n")
+pages = [{"type": "item.completed", "item": {"type": "command_execution", "command": f"sed -n '{a},{a + 999}p' {big}",
+                                             "aggregated_output": "\n".join(lines[a - 1:a + 999]), "exit_code": 0}}
+         for a in range(1, len(lines) + 1, 1000)]
+done, seen = m.codex_turn("\n".join(json.dumps(e) for e in pages + [{"type": "turn.completed"}]), big)
+out.append("pages-" + ("credited" if seen.complete() else "refused"))
+step = lambda texts, finish: ([{"type": "step_start", "part": {}}]
+                              + [{"type": "text", "part": {"text": t}} for t in texts]
+                              + ([{"type": "step_finish", "part": {"reason": finish}}] if finish else []))
+stream = "\n".join(json.dumps(e) for e in step(["[P1] Keep the guard - a.py:1\n\nIt breaks."], "tool-calls")
+                    + step(["checking"], None))
+done, seen, answer = m.opencode_turn(stream, diff, sys.argv[2])
+out.append("earlier-" + ("kept" if "[P1]" in answer else "lost"))
+print(" ".join(out))
+PYEOF2
+)"
+expect_eq coverage-exact "$coverage" "space-refused bigpage-refused pages-credited earlier-kept"
+# OpenCode reading the diff by a path relative to its own project directory.
+repo="$(new_repo ocrelative)"
+FAKE_EVENTS=relative run_runner ocrelative "$repo" --implementer-family claude --client-order opencode
+expect_eq opencode-relative "$(field "$out" status)/$(field "$out" reason_code)" passed/
 repo="$(new_repo coveragediag)"
 FAKE_EVENTS=partial run_runner coveragediag "$repo" --implementer-family claude --client-order codex
 diag="$(git -C "$repo" rev-parse --absolute-git-dir)/$(field "$out" diagnostics_path)"

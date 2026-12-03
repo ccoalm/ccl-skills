@@ -298,7 +298,8 @@ class OpenCode(Client):
             run = run_child(cmd, "", project, env, timeout)
         finally:
             shutil.rmtree(root, ignore_errors=True)
-        run.completed, seen, run.answer = opencode_turn(run.answer, (context or Context("")).diff_file, cwd)
+        # OpenCode resolves a relative path from its own project directory.
+        run.completed, seen, run.answer = opencode_turn(run.answer, (context or Context("")).diff_file, project)
         run.read_diff, run.coverage = seen.complete(), seen.summary()
         return run
 
@@ -391,6 +392,7 @@ class Grok(AcpClient):
 # file's own name, `change.diff:12:` (`change.diff-12-` for context).
 NUMBERED = re.compile(r"^\s*(?:Line\s+)?\d+(?:\t|→|:\s?|\|\s?)")
 MISSING_SHOWN = 5  # missing diff lines named in the private diagnostics
+CODEX_PAGE = 32 * 1024  # bytes of one Codex command's output that count as read
 
 
 def _events(stream: str):
@@ -410,7 +412,9 @@ def _events(stream: str):
 
 
 def _key(line: str) -> str:
-    return line.strip()
+    """A line as compared: exact, but for the carriage return of a CRLF line.
+    Whitespace stays: two lines that differ only in it are two lines."""
+    return line[:-1] if line.endswith("\r") else line
 
 
 class Coverage:
@@ -514,9 +518,13 @@ def codex_turn(stream: str, diff_file: str):
             completed = kind == "turn.completed"
         elif kind == "item.completed":
             item = event.get("item") if isinstance(event.get("item"), dict) else {}
+            output = item.get("aggregated_output")
+            # Codex may show the model only part of a long output, so only a
+            # page it shows whole counts; the prompt asks for pages.
             if (item.get("type") == "command_execution" and item.get("exit_code") == 0
-                    and mentions_file(item.get("command"), diff_file)):
-                seen.add(item.get("aggregated_output"))
+                    and mentions_file(item.get("command"), diff_file)
+                    and isinstance(output, str) and len(output.encode("utf-8")) <= CODEX_PAGE):
+                seen.add(output)
     return completed, seen
 
 
@@ -558,8 +566,9 @@ def opencode_turn(stream: str, diff_file: str, cwd: str):
     """(completed, read_diff, answer) from `opencode run --format json`: the last
     step must itself finish with reason `stop`, and completed read or grep tool
     parts on the diff must have returned all of it. The answer is the text of
-    the last step, kept even when the turn did not finish."""
-    last_reason, seen, step_text = None, Coverage(diff_file), []
+    the last step; when the turn did not finish it is the text of every step,
+    so a finding said before the cut still ends the run."""
+    last_reason, seen, step_text, said = None, Coverage(diff_file), [], []
     for event in _events(stream):
         part = event.get("part") if isinstance(event.get("part"), dict) else {}
         kind = event.get("type")
@@ -567,6 +576,7 @@ def opencode_turn(stream: str, diff_file: str, cwd: str):
             step_text, last_reason = [], None  # a step without its own finish did not finish
         elif kind == "text" and isinstance(part.get("text"), str):
             step_text.append(part["text"])
+            said.append(part["text"])
         elif kind == "tool_use" and part.get("tool") in ("read", "grep"):
             state = part.get("state") if isinstance(part.get("state"), dict) else {}
             given = state.get("input") if isinstance(state.get("input"), dict) else {}
@@ -577,7 +587,8 @@ def opencode_turn(stream: str, diff_file: str, cwd: str):
             last_reason = part.get("reason")
         elif kind == "error":
             last_reason = "error"
-    return last_reason == "stop", seen, "".join(step_text)
+    completed = last_reason == "stop"
+    return completed, seen, "".join(step_text if completed else said)
 
 
 def kimi_turn(stream: str, diff_file: str, cwd: str):

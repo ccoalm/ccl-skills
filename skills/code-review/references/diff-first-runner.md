@@ -193,33 +193,37 @@ was written.
   a verdict and never reaches the next one, and a timed-out answer is never
   read.
 - An answer counts only from a turn that ended in the client's own success
-  event and whose reads returned the whole saved diff: Codex's last turn
-  event is `turn.completed` (a top-level `error` it retried does not count
-  against it) and commands that name the diff and exit 0 printed it
-  (`exec --json`); Claude's `result` event of subtype `success` with stop
-  reason `end_turn` and `Read` or `Grep` results on the diff
-  (`stream-json`); OpenCode's last step finishing
-  with its own `stop` and completed `read` or `grep` parts on the diff
-  (`--format json`); Kimi's `session.resume_hint` line, printed only after a
-  completed turn, and `Read` or `Grep` results on the diff; for Gemini and
-  Grok, `end_turn` and completed tool calls of kind `read` in the answering
-  prompt whose location or path field names the copy's diff. Every distinct
-  line of the diff must come back whole across those reads, matched with or
-  without the prefix a read or search tool puts before it (`12<tab>`, `12: `,
-  `Line 12: `, or the saved diff's own name in `change.diff:12:`), a carriage
-  return shown as `\r`, and as Latin-1 for a line that is not UTF-8, so one
-  page of a long diff, a `stat` or an error message is not a read. A line the
-  tool cut (Claude Code and OpenCode cut at 2000 characters) is not read, so
-  a diff with a longer line falls to a client that shows it whole, such as
-  Codex. A line that occurs twice counts once. The prompt tells the reviewer
-  that only a read of the whole diff counts. The private diagnostics of a
-  `diff_not_read` attempt say how many distinct lines came back and name the
-  first missing ones. Otherwise the attempt is `turn_incomplete` or
-  `diff_not_read` and the next client runs, unless its answer, or what it
-  said in a turn that did not finish, carries a finding-like line, which
-  ends the run as an unparseable one does. For Codex the check sees what a
-  command printed; whether the model was shown all of that output is not in
-  its event stream.
+  event and whose reads returned the whole saved diff:
+  - Codex (`exec --json`): the last turn event is `turn.completed` (a
+    top-level `error` it retried does not count against it), and commands
+    that name the diff and exit 0 printed it, each output counting only up
+    to 32 KiB, a page Codex shows the model whole;
+  - Claude (`stream-json`): a `result` event of subtype `success` with stop
+    reason `end_turn`, and `Read` or `Grep` results on the diff;
+  - OpenCode (`--format json`): the last step finishing with its own `stop`,
+    and completed `read` or `grep` parts on the diff, a relative path taken
+    from OpenCode's own project directory;
+  - Kimi: the `session.resume_hint` line, printed only after a completed
+    turn, and `Read` or `Grep` results on the diff;
+  - Gemini and Grok: `end_turn`, and completed tool calls of kind `read`
+    in the session whose location or path field names the copy's diff (a
+    follow-up prompt keeps what the session already read).
+
+  Every distinct line of the diff must come back whole and exact across
+  those reads, but for the carriage return of a CRLF line, and matched with
+  or without the prefix a read or search tool puts before it (`12<tab>`,
+  `12: `, `Line 12: `, or the saved diff's own name in `change.diff:12:`), a
+  carriage return shown as `\r`, and as Latin-1 for a line that is not UTF-8.
+  So one page of a long diff, a `stat` or an error message is not a read,
+  and neither is a line the tool cut (Claude Code and OpenCode cut at 2000
+  characters): a diff with a longer line falls to a client that shows it
+  whole. A line that occurs twice counts once. The prompt tells the reviewer
+  that only a read of the whole diff counts, in pages if it is long.
+  Otherwise the attempt is `turn_incomplete` or `diff_not_read` and the next
+  client runs, unless its answer, or what it said in a turn that did not
+  finish, carries a finding-like line, which ends the run as an unparseable
+  one does. The private diagnostics of a `diff_not_read` attempt say how
+  many distinct lines came back and name the first missing ones.
 - `unparseable_answer` means the answer was neither findings nor exactly
   `No findings.`; a finding line without its scenario counts too. It often
   says why the reviewer could not finish.
