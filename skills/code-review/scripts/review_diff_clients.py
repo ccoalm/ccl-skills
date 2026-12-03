@@ -2,37 +2,60 @@
 
 Codex and Claude count as their own model family. OpenCode and Kimi can run
 any model, so one read of the user's config decides their family and is the
-config they launch with. Each run is one read-only review under a private home
-built from an allowlisted part of the user's config and deleted afterwards.
-An answer comes back only from a process that exited by itself; judging it is
-the runner's job.
+config they launch with. Each of those runs is one read-only review under a
+private home built from an allowlisted part of the user's config and deleted
+afterwards. An answer comes back only from a process that exited by itself;
+judging it is the runner's job.
+
+Gemini (the Antigravity CLI) and Grok are driven over the Agent Client
+Protocol (review_diff_acp.py). They load their user's own configuration, so
+they run in a scratch copy of the candidate instead, and the family is that of
+the model the session reports, checked before the prompt is sent.
 """
 # Loaded by path and never registered in sys.modules, so no string annotations
 # (and no `from __future__ import annotations`) in dataclasses here.
+import hashlib
 import json
 import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import tempfile
+import importlib.util
 import urllib.parse
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import Optional
 
-CLIENT_ORDER = ("codex", "claude", "opencode", "kimi")
+
+def _load_sibling(name: str):
+    """Load a module that ships next to this file, by path (see review_diff.py)."""
+    spec = importlib.util.spec_from_file_location(name, str(Path(__file__).resolve().parent / f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+acp = _load_sibling("review_diff_acp")
+
+CLIENT_ORDER = ("codex", "claude", "opencode", "kimi", "gemini", "grok")
 # Spellings of a model family used across this repository and its callers.
 FAMILY_ALIASES = {"openai": "codex", "gpt": "codex", "chatgpt": "codex", "anthropic": "claude",
-                  "moonshot": "kimi"}
+                  "moonshot": "kimi", "google": "gemini", "antigravity": "gemini", "xai": "grok"}
+# A client whose family is that of the model its session reports at run time.
+RUNTIME_FAMILY = "runtime"
+COPY_LIMIT = 512 * 1024 * 1024  # bytes of candidate files copied for an ACP reviewer
 # A word in a model id that names its family. OpenCode can run any provider, so
 # its family comes from the model it is configured with; an id naming none of
 # these is of unknown family and is not used as a reviewer.
 MODEL_FAMILY_WORDS = (("claude", "claude"), ("anthropic", "claude"), ("gpt", "codex"),
                       ("openai", "codex"), ("codex", "codex"), ("kimi", "kimi"),
                       ("moonshot", "kimi"), ("deepseek", "deepseek"), ("gemini", "gemini"),
-                      ("qwen", "qwen"), ("glm", "glm"))
+                      ("qwen", "qwen"), ("glm", "glm"), ("grok", "grok"), ("xai", "grok"))
 # Families an implementer can be named as. A client name that can run any model
 # (opencode) or "other" says nothing about independence, so it is refused.
 KNOWN_FAMILIES = {family for _, family in MODEL_FAMILY_WORDS}
@@ -75,28 +98,75 @@ class Interrupted(Exception):
     """The runner was told to stop; the reviewer in flight is killed."""
 
 
+_cleanup = {"depth": 0, "pending": False}
+
+
+def interrupt() -> None:
+    """What the runner's SIGINT/SIGTERM handler does: stop now, or, inside
+    cleanup, once the cleanup is done, so a second signal cannot leave a
+    worker, pane or scratch copy behind."""
+    if _cleanup["depth"]:
+        _cleanup["pending"] = True
+        return
+    raise Interrupted()
+
+
+@contextmanager
+def shielded():
+    """Defer interrupts until the enclosed cleanup has run."""
+    _cleanup["depth"] += 1
+    try:
+        yield
+    finally:
+        _cleanup["depth"] -= 1
+        if not _cleanup["depth"] and _cleanup["pending"]:
+            _cleanup["pending"] = False
+            raise Interrupted()
+
+
 @dataclass
 class Run:
-    """One reviewer process. A timed-out or interrupted run carries no answer."""
-    outcome: str  # ran, timeout, interrupted, or missing (it could not start)
+    """One reviewer process. A timed-out or interrupted run carries no answer.
+
+    outcome: ran, timeout, interrupted, missing (it could not start), or
+    ineligible (the model it reported at run time may not review; `reason`
+    says why). `family` is set when it is known only at run time."""
+    outcome: str
     returncode: Optional[int] = None
     answer: str = ""
     stderr: str = ""
+    reason: str = ""
+    family: str = ""
+
+
+@dataclass
+class Context:
+    """What one attempt knows besides its prompt."""
+    implementer: str
+    mode: str = "review"
+    transcript: Optional[str] = None  # live transcript path, for clients that stream
 
 
 class Client:
     """One reviewer CLI.
 
-    snapshot() returns (family, model, snapshot), family None when unknown.
-    run() launches with that snapshot, records the model (and provider) in
-    `meta` as soon as it knows them, and raises OSError or CalledProcessError
-    when the private home cannot be built."""
+    snapshot() returns (family, model, snapshot), family None when unknown and
+    RUNTIME_FAMILY when the session decides it. run() launches with that
+    snapshot, records the model (and provider) in `meta` as soon as it knows
+    them, and raises OSError or CalledProcessError when the private home cannot
+    be built. A client with `copy` set runs in a scratch copy of the candidate,
+    which the runner builds and passes as `cwd`; one with `live` set writes the
+    context's transcript."""
     name = ""
+    binary = ""  # the executable, when it differs from the name
+    copy = False
+    live = False
 
     def snapshot(self):
         return self.name, None, None
 
-    def run(self, snapshot, prompt: str, cwd: str, diff_dir: str, timeout: int, meta: dict) -> Run:
+    def run(self, snapshot, prompt: str, cwd: str, diff_dir: str, timeout: int, meta: dict,
+            context: Optional[Context] = None) -> Run:
         raise NotImplementedError
 
 
@@ -130,7 +200,7 @@ def select_reviewers(order: str, implementer: str):
         client = CLIENTS.get(name)
         if client is None or implementer not in KNOWN_FAMILIES:
             continue
-        if not shutil.which(name):
+        if not shutil.which(client.binary or name):
             skipped.append({"client": name, "reason": "not_installed"})
             continue
         try:
@@ -150,7 +220,7 @@ def select_reviewers(order: str, implementer: str):
 class Codex(Client):
     name = "codex"
 
-    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta):
+    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         source = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
         home, model, provider = private_codex_home(source)
         meta.update(model=model or "", provider=provider or "openai")
@@ -171,7 +241,7 @@ class Codex(Client):
 class Claude(Client):
     name = "claude"
 
-    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta):
+    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         # No shell at all: git itself can write files (`git diff --output=...`), so
         # Claude gets only read tools and reads the diff the runner saved for it.
         cmd = ["claude", "-p", "--tools", *READ_TOOLS, "--add-dir", diff_dir,
@@ -187,7 +257,7 @@ class OpenCode(Client):
         model, providers = opencode_config()
         return model_family(model), model, (model, providers)
 
-    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta):
+    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         model, providers = snapshot
         meta.update(model=model or "")
         root = private_opencode_root(model, providers, [cwd, diff_dir])
@@ -213,7 +283,7 @@ class Kimi(Client):
         family, alias, kept = kimi_snapshot(kimi_source())
         return family, alias, (alias, kept)
 
-    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta):
+    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         model, kept = snapshot
         home = private_kimi_home(kimi_source(), kept)
         meta.update(model=model or "")
@@ -232,7 +302,53 @@ class Kimi(Client):
         return run
 
 
-CLIENTS = {client.name: client for client in (Codex(), Claude(), OpenCode(), Kimi())}
+class AcpClient(Client):
+    """A reviewer driven over the Agent Client Protocol, in a scratch copy."""
+    args = ()
+    session_mode = None
+    copy = True
+    live = True
+
+    def snapshot(self):
+        return RUNTIME_FAMILY, None, None
+
+    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
+        found = {}
+
+        def accept(model):
+            meta.update(model=model)
+            found["family"] = family = model_family(model)
+            if family is None:
+                return "reviewer_family_unknown"
+            return "same_family" if family == context.implementer else None
+
+        env = git_environment()
+        env["PWD"] = cwd  # the copy; Popen changes directory without telling the agent
+        env.pop("OLDPWD", None)
+        out = acp.run([self.binary, *self.args], prompt, cwd, env, timeout,
+                      context.transcript, accept, self.session_mode, shielded)
+        outcome, code = out.outcome, out.returncode
+        if outcome == "ran" and code is not None and (code in INTERRUPT_CODES or code < 0):
+            outcome = "interrupted"  # as for the other clients: a signal ends the run
+        return Run(outcome, code, out.answer, out.stderr, out.reason, found.get("family") or "")
+
+
+class Gemini(AcpClient):
+    # Antigravity offers Gemini and other families; the session's model decides.
+    name, binary = "gemini", "agy"
+    args = ("acp", "--sandbox")  # shell commands restricted
+    session_mode = "plan"  # a mitigation only: edits in other modes need no permission
+
+
+class Grok(AcpClient):
+    name, binary = "grok", "grok"
+    # The command-line permission mode outranks the user's config (which may
+    # auto-approve), so every write asks and is refused; the read-only sandbox
+    # blocks writes outside Grok's own home and temp dirs.
+    args = ("--sandbox", "read-only", "--permission-mode", "dontAsk", "agent", "--no-leader", "stdio")
+
+
+CLIENTS = {client.name: client for client in (Codex(), Claude(), OpenCode(), Kimi(), Gemini(), Grok())}
 
 
 # Process control.
@@ -303,6 +419,144 @@ def final_message(stream: str) -> str:
                               if isinstance(part, dict) and part.get("type") == "text")
         answer = content if isinstance(content, str) else ""
     return answer
+
+
+# The scratch copy an ACP reviewer runs in.
+
+def copy_candidate(root: str, git, limit: int) -> str:
+    """Copy the candidate's tracked and untracked, not-ignored regular files (as
+    they are in the working tree, no .git) into a private scratch directory.
+
+    No symlink is copied or followed, at any depth: a link in the copy, or a
+    path read through a link in the tree, could reach outside it, and a write
+    through such a link would land in the user's files. Every path is opened one
+    component at a time from the tree's own directory with O_NOFOLLOW, so a link
+    swapped in while the copy runs is refused too. The diff shows what links
+    point to. Raises OSError, before writing past it, when the files exceed
+    `limit` bytes."""
+    listed = git.raw("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    paths = list(dict.fromkeys(p for p in listed.decode("utf-8", "surrogateescape").split("\0") if p))
+    copy = scratch_dir("acp-copy-")
+    left = limit
+    too_large = f"the candidate's files exceed {limit} bytes; too large to copy for a reviewer"
+    root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for rel in paths:
+            source = open_beneath(root_fd, rel)
+            if source is None:
+                continue  # gone, a link on the way, or not a regular file
+            with source:
+                info = os.fstat(source.fileno())
+                if info.st_size > left:
+                    raise OSError(too_large)
+                mode = 0o700 if info.st_mode & 0o100 else 0o600
+                target = os.path.join(copy, rel)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+                with os.fdopen(os.open(target, flags, mode), "wb") as out:
+                    while True:  # bounded again: the file may grow after fstat
+                        block = source.read(min(1 << 20, left + 1))
+                        if not block:
+                            break
+                        if len(block) > left:
+                            raise OSError(too_large)
+                        out.write(block)
+                        left -= len(block)
+    except BaseException:
+        shutil.rmtree(copy, ignore_errors=True)
+        raise
+    finally:
+        os.close(root_fd)
+    return copy
+
+
+def open_beneath(root_fd: int, rel: str):
+    """Open the regular file `rel` below the directory `root_fd` without
+    following a link anywhere on the way; None when there is no such file."""
+    parts = rel.split("/")
+    fd = root_fd
+    try:
+        for part in parts[:-1]:
+            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            if fd != root_fd:
+                os.close(fd)
+            fd = nxt
+        # O_NONBLOCK: opening a fifo that replaced a file must not wait for a writer.
+        leaf = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+    except OSError:
+        return None  # missing, a link (ELOOP), or a file where a directory was (ENOTDIR)
+    finally:
+        if fd != root_fd:
+            os.close(fd)
+    if not stat.S_ISREG(os.fstat(leaf).st_mode):
+        os.close(leaf)
+        return None  # a fifo, device or other non-file entry
+    os.set_blocking(leaf, True)
+    return os.fdopen(leaf, "rb")
+
+
+def tree_digest(top: str) -> str:
+    """A digest of every entry under `top`: paths, types, modes and file contents.
+
+    Each entry is `path NUL mode NUL sha256(content or link target)`, so no
+    change can move bytes from one entry into another. Every directory is
+    opened one component at a time from `top` with O_DIRECTORY and O_NOFOLLOW,
+    and every file with O_NOFOLLOW and O_NONBLOCK, so nothing is read through a
+    link, a fifo swapped in cannot block the walk, and only a few descriptors
+    are open at once, however deep the tree. Raises OSError when an entry cannot
+    be read: a copy that cannot be checked gives no verdict."""
+    digest = hashlib.sha256()
+    pending = [""]  # directories still to list, relative to top ("" is top)
+    while pending:
+        rel = pending.pop()
+        fd = open_dir_beneath(top, rel)
+        try:
+            with os.scandir(fd) as entries:
+                names = sorted(entry.name for entry in entries)
+            below = []
+            for name in names:
+                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                content = entry_digest(name, fd, info.st_mode)
+                digest.update(f"{rel}{name}\0{info.st_mode}\0{content}\n".encode("utf-8", "surrogateescape"))
+                if stat.S_ISDIR(info.st_mode):
+                    below.append(f"{rel}{name}/")
+        finally:
+            os.close(fd)
+        pending.extend(reversed(below))  # depth first, in name order
+    return digest.hexdigest()
+
+
+def open_dir_beneath(top: str, rel: str) -> int:
+    """An fd for the directory `rel` below `top`, no link followed on the way."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NONBLOCK
+    fd = os.open(top, flags)
+    try:
+        for part in (p for p in rel.split("/") if p):
+            nxt = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def entry_digest(name: str, dir_fd: int, mode: int) -> str:
+    """sha256 of a regular file's content or a link's target; '' for the rest."""
+    if stat.S_ISLNK(mode):
+        return hashlib.sha256(os.readlink(name, dir_fd=dir_fd).encode("utf-8", "surrogateescape")).hexdigest()
+    if not stat.S_ISREG(mode):
+        return ""
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+    with os.fdopen(fd, "rb") as fh:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return "not a regular file"
+        os.set_blocking(fd, True)
+        content = hashlib.sha256()
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            content.update(block)
+        return content.hexdigest()
+
 
 
 # Private homes and the config subsets carried into them.

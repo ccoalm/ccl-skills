@@ -866,7 +866,8 @@ has_line progress-trynext "$err" '^review: codex timed out after [0-9]+s; trying
 has_line progress-answered "$err" '^review: claude answered in [0-9]+s$'
 has_line progress-passed "$err" '^review: passed, no findings from claude in [0-9]+s$'
 has_line progress-result "$err" "^  result: $work/out-trynext.json\$"
-has_line progress-skipped "$work/stderr-samefamily" '^review: skipped codex \(same family as the implementer\)$'
+# gemini and grok follow in the default order and are absent from the fake PATH.
+has_line progress-skipped "$work/stderr-samefamily" '^review: skipped codex \(same family as the implementer\), gemini \(not installed\), grok \(not installed\)$'
 has_line summary-findings "$work/stderr-findings" '^review: findings: 1 \(1 P1\) from codex in [0-9]+s$'
 has_line summary-failed "$work/stderr-stderr" '^review: inconclusive: no reviewer answered; the last one exited with an error$'
 has_line summary-failed-next "$work/stderr-stderr" '^  next: read the diagnostics file'

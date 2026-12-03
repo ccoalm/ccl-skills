@@ -1,0 +1,203 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require explicit approval for repository-wide egress",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 123,
+      "body": "A public checkout can still contain an ignored local configuration file that Codex or Claude can read. The sanitization gate scans Git-listed files, so it can pass while the migrated extraction lane exposes that file to a provider. The wrapper also ships for use in other repositories, and the plan defines no check that routes confidential worktrees back to the packet lane."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve the extraction lane’s reviewer allowlist",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 136,
+      "body": "An operator can set `CODE_REVIEW_CLIENT_ORDER=claude` to keep extraction reviews on an approved provider. `review_diff.py` ignores that variable and defaults to Codex first, with Gemini and Grok also eligible. A direct switch can send the candidate to a provider the existing invocation excluded."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep the formal extraction lane on a verified read-only host",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 136,
+      "body": "If an Orca terminal exports `CODE_REVIEW_HOST=orca`, the proposed invocation inherits it. Orca workers follow their own approval settings and can write before the runner checks the candidate digest. A write outside the candidate escapes that check. The plan leaves the formal lane exposed to a host that the runner’s own contract calls weaker."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep candidate instructions outside the reviewer’s control context",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 79,
+      "body": "The packet runner quotes repository contracts as review data in an isolated session. The proposed runner starts Codex in the candidate checkout and explicitly asks it to read `AGENTS.md`. A change to that file could instruct the reviewer to skip its checks and emit the exact passing sentinel. I confirmed the launch and prompt paths, but did not verify instruction precedence in a live Codex session."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind independence checks to the model each client actually runs",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 116,
+      "body": "A Claude implementer can receive a passing review from Codex configured with a Claude-backed custom endpoint. The local Codex client is classified as Codex before launch, and the adapter records the configured model and provider without rechecking eligibility. Moving the family tables into a common module leaves that path intact. The ACP runtime checks do not cover it."
+    },
+    {
+      "severity": "P1",
+      "title": "Correct the trust model for the declared implementer family",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 117,
+      "body": "A Claude implementer can declare `openai` and make a Claude reviewer eligible. Even a truthful runtime report from the reviewer cannot detect that substitution. The declaration changes which family is excluded, so the plan needs to state whether it trusts the caller or obtains implementer identity independently."
+    },
+    {
+      "severity": "P1",
+      "title": "Cover the full candidate before crediting an extraction pass",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 79,
+      "body": "A changed source path marked `-diff` by `.gitattributes` can appear as a binary marker in the saved diff. The packet controller uses `--text` to expose the changed lines, while `Candidate.save_diff()` does not. A reviewer can overlook a defect in the hidden hunk, and the candidate digest can still match because the checkout never changed during the run."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve terminal failures when retrying reviewers",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 136,
+      "body": "The packet controller stops when a malformed response contains concern evidence. `review_diff.py` can classify a finding header without its scenario as unparseable, try another client, and record `passed` when that client answers cleanly. The migration needs to decide how to preserve the first reviewer’s potential finding and exercise that case in integration tests."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve extraction ownership and risk-profile validation",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 79,
+      "body": "The controller refuses an ordinary release candidate in the extraction lane unless the changed paths establish extraction ownership. It also derives required concerns from the stage and risk tags and checks an explicit self-review plan against them. A generic diff-first call can pass an unrelated high-risk delta with only `--intent`, even though the existing extraction tests require that candidate to use the staged route."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the exact delta across rebases",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 136,
+      "body": "After a rebase, `--base <previously reviewed commit>` may name a commit outside the new HEAD’s ancestry. The packet runner compares the worktree directly with that commit. The diff-first runner substitutes the merge base, so it can omit a safety check that existed in the reviewed commit and was lost during the rebase. That deletion then escapes the required post-review delta pass."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject empty extraction reviews before writing receipts",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 136,
+      "body": "With a clean checkout and `--base HEAD`, the packet controller refuses an empty candidate. The proposed runner still invokes a reviewer and can turn `No findings.` into a conclusive result and a passing receipt for HEAD. Both the evidence checker and the PR reminder can accept that outcome despite the empty scope."
+    },
+    {
+      "severity": "P2",
+      "title": "Define compatibility for existing extraction invocations and results",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 136,
+      "body": "Existing extraction callers use `--paths` or `--diff-file` for bounded candidates, and WP-4b documents extraction calls with `--review-harness`. The proposed runner accepts none of those flags. It also returns exit 1 for findings and puts the full result in a file, while the old gate returns exit 0 with a JSON envelope on stdout. An existing automation can abort before dispositioning findings or save stdout as evidence that CI rejects."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the conclusive receipt and continuation checkpoint",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 136,
+      "body": "After five conclusive extraction passes, the packet controller emits the continuation checkpoint on the sixth. `review_diff.py` writes the same `last-review.json` without the counter, including on inconclusive runs. A timed-out challenge can overwrite the last conclusive receipt, and the next packet pass can reconstruct only one prior run from that replacement."
+    },
+    {
+      "severity": "P2",
+      "title": "Include wrapper parsers in the identity convergence",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 90,
+      "body": "If the shared controller starts accepting `chatgpt` but `wrapper_command()` still forwards it unchanged, the packet parsers reject the implementer family. OpenCode’s packet parser also attributes `openai/claude-x` by provider before the controller sees a result. A parity test that calls only the two runner helpers can pass while the real wrapper paths still disagree."
+    },
+    {
+      "severity": "P2",
+      "title": "Specify the supported family set before switching callers",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 90,
+      "body": "The packet runner recognizes `mistral`, while the diff-first runner refuses it. The diff-first runner recognizes `qwen` and `glm`, which the packet normalizer refuses. Choosing either existing table wholesale drops a supported implementer family, and every row in the proposed parity table can still pass."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep a total extraction deadline across retries and setup",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 145,
+      "body": "Six attempts at the daily 900-second default can consume 5,400 seconds before setup and teardown. The current controller defaults to a 2,400-second total deadline, and the recorded 1,456 seconds describes an entire failed invocation. Using that observation to set a per-attempt timeout can make the migrated lane run until its host kills it without a verdict."
+    },
+    {
+      "severity": "P2",
+      "title": "Test the migrated lane against actual per-client input limits",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 33,
+      "body": "Kimi and OpenCode receive the prompt as a single process argument, and the prompt lists every untracked path. A candidate with enough long untracked names can fail at launch with `E2BIG`. An ACP-only host can also reject a tiny change in a checkout over the 512 MiB copy limit. One live pass on a large tracked diff through Codex exercises neither case."
+    },
+    {
+      "severity": "P2",
+      "title": "Assign a path for packet-only callers that exceed the cap",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 82,
+      "body": "A staged high-risk change over 200,000 bytes still fails during packet construction, before review, challenge, or completion can proceed. The plan retains that lane and acknowledges that partition verdicts do not cover the whole candidate, but supplies no whole-candidate path for a caller that needs both confidentiality and staged completion."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the challenge independently of the evidence presence gate",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 163,
+      "body": "`check_review_evidence_present.py` accepts a PR with one conclusive review and zero challenges. If the wrapper drops the challenge selector and runs review twice, a test that checks only CI acceptance still passes. Check each emitted result’s exact mode and the prompt sent to its reviewer."
+    },
+    {
+      "severity": "P2",
+      "title": "Measure comparable workloads before retiring controller paths",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 137,
+      "body": "The scheduled measurement covered both runners, but slice 4 measures the controller after extraction traffic has already moved away. Its remaining traffic is heavier by design, so a higher timeout rate could reflect the changed caller mix. Capture the extraction baseline before migration and compare both runners on the same caller workloads before using the results to scope PR 4."
+    },
+    {
+      "severity": "P3",
+      "title": "Separate the main and ACP measurement baselines",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 24,
+      "body": "Running the probes at `4f72ccf` finds four diff-first clients and no ACP or Orca modules. That commit also lacks the `antigravity` alias. A verifier using the stated baseline therefore cannot reproduce the six-client order, live transcript, copy limit, or full identity table. Those claims belong to the reviewed merge at `acab10ca`."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish the historical Kimi failure from current packet delivery",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 39,
+      "body": "The 47 KB failure is historical. At the stated baseline, `kimi_review.sh` selects bounded MCP delivery when the prompt exceeds 16,000 bytes. A 47 KB packet can therefore reach Kimi on a supported host. Treating that historical failure as the current limit gives the retained packet lane the wrong operating boundary."
+    },
+    {
+      "severity": "P3",
+      "title": "Protect active scratch directories from age-based cleanup",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 155,
+      "body": "One saved diff directory serves every retry. A concurrent startup can find it older than one attempt while a later reviewer still needs it. Sweeping by that age would delete a live candidate artifact, especially with the longer timeouts this plan proposes."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "acab10cad92e7269125736534ba42c3263ac225b",
+  "head": "270cd93dff8bf55d4e24c187e3b0ae0286c84c4d",
+  "candidate_digest": "6c8f4381b20295fe43cd18c7c097ca1e4f151b370872a3f41b213fc030300994",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "8c2b9b0c0b0e2422bc66007554389fbb07be24acbcfadb1ccd656736e0dacdac",
+  "elapsed_seconds": 312.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 312.4,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T13:55:19+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T135519Z-review.txt"
+}

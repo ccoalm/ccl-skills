@@ -20,7 +20,7 @@ Use challenge mode when the user asks for "challenge", "poke holes", "try to bre
 
 ## Script Entry Point
 
-For daily-development **review** and **challenge**, use `scripts/review_diff.py`; the reviewer reads the diff itself, read-only ([usage](references/diff-first-runner.md)). High-risk work, the skill-extraction lane and complete mode use `scripts/review_gate.sh`.
+For daily-development **review** and **challenge**, use `scripts/review_diff.py`; the reviewer reads the diff itself, read-only ([usage](references/diff-first-runner.md)). Its Gemini and Grok reviewers stream a live transcript whose path it prints; `--host orca` runs each reviewer as a visible Orca worker instead. High-risk work, the skill-extraction lane and complete mode use `scripts/review_gate.sh`.
 `--review-plan-file` is optional for review and challenge: supply a four-field
 plan (`intent`, `acceptance`, `self_review`, `evidence`) to bind
 implementer-authored scope and per-owner self-review, or omit it to run under a

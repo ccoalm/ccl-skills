@@ -1,7 +1,9 @@
 # skills/code-review/scripts Agent Contract
 
 Scripts here provide bounded, provider-neutral review/challenge wrappers and
-parsers for Claude, Kimi, OpenCode, and Codex.
+parsers for Claude, Kimi, OpenCode, and Codex, plus the diff-first runner's
+clients, including the Gemini (Antigravity) and Grok clients it drives over
+the Agent Client Protocol.
 
 Rules:
 
@@ -28,8 +30,30 @@ Rules:
   read-only sandbox, which is the one exception to the no-target-code rule
   below. The reviewer can read files the user can read and sends what it reads
   to its provider; that is the accepted trade-off. Do not
-  add a write-capable tool, a shell for Claude, or inherited config to it, and
-  keep the result envelope that CI and the pull-request reminder read.
+  add a write-capable tool, a shell for Claude, or inherited config to those
+  four clients, and keep the result envelope that CI and the pull-request
+  reminder read.
+- **The ACP clients (`gemini`, `grok`) trade inherited config for a copy.**
+  Neither CLI offers a credential-only home, so they load the user's own
+  config, hooks and MCP servers included. Their boundary is layered instead
+  (`specs/acp-visible-review/plan.md`): the runner gives them a private
+  scratch copy of the candidate's regular files with no `.git`, opening every
+  path component with `O_NOFOLLOW`, so it copies no symlink and reads through
+  none (two links that each looked safe alone could chain out of the copy);
+  each runs in its own sandbox and permission mode;
+  `review_diff_acp.py` offers no `fs` or `terminal` capability and refuses
+  every permission request (agents read their cwd without asking); a
+  change to the copy fails the attempt and a change to the real tree voids
+  the verdict. Keep every layer: live probes showed refusing permission
+  requests alone does not stop Antigravity from writing, and the runner
+  does not watch paths outside the copy and the candidate.
+  Any stop reason other than `end_turn`, a protocol violation, or a timeout
+  is never a verdict. Their live transcript stays out of the result file.
+- **The Orca host (`review_diff_orca.py`) is opt-in and weaker.** Orca starts
+  its agents with their own approval settings, so read-only rests on the
+  prompt and the digest check; never make it the default, and always stop or
+  release every worker it starts (teardown runs under `clients.shielded()`,
+  so a second interrupt waits for it), pinned to `--environment local`.
   `review_diff.py` owns the review flow (candidate, attempts, verdict, result,
   terminal output); `review_diff_clients.py` holds one adapter per CLI behind
   one interface, so a client change stays there and the flow never names a
@@ -170,3 +194,4 @@ Validation:
 - `python3 skills/code-review/scripts/test_review_client_compat.py`
 - `bash skills/code-review/scripts/test_code_review_identity.sh`
 - `bash skills/code-review/scripts/test_review_diff.sh`
+- `python3 skills/code-review/scripts/test_review_diff_acp.py`

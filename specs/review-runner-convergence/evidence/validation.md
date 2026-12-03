@@ -1,0 +1,138 @@
+# Validation
+
+## Plan review
+
+Runner: `review_diff.py --mode review --implementer-family claude --base HEAD~1`
+on candidate `270cd93d` (the first draft). Reviewer: Codex, 5m12s. Result:
+`plan-review.json`, 23 findings (8 P1, 12 P2, 3 P3).
+
+Each finding was checked against the code before it changed the plan. Spot
+checks run on `acab10ca`:
+
+| Finding | Check | Observed |
+| --- | --- | --- |
+| client allowlist ignored | `grep -n CODE_REVIEW_CLIENT_ORDER` over both runners | only `review_gate.py` reads it |
+| inherited Orca host | `review_diff.py` argument defaults | `args.host` falls back to `CODE_REVIEW_HOST` |
+| `AGENTS.md` read in candidate | `review_diff.py` prompt text | the prompt names `AGENTS.md` files |
+| diff without `--text` | `Candidate.save_diff` git call; `review_gate_packet.py` | `--text` only in the packet builder |
+| merge base replaces `--base` | `Candidate` construction | `merge-base HEAD <base>` |
+| exit contract | `entry()` docstring | exit 1 means recorded findings |
+| total deadline | `review_gate.py` `--total-timeout` | default 2400, range 5–3600 |
+
+Disposition: every finding's fact was confirmed and recorded in the plan
+(controls C1–C11, the identity table). What each one requires depends on the
+threat model, which the requester set as daily development on the developer's
+own machine and accounts:
+
+| Findings | Disposition |
+| --- | --- |
+| diff without `--text`, merge base replacing `--base`, empty candidate, dropped malformed answer, no total deadline, per-client prompt limits (C4–C7, C9) | adopted: slice 4, for every caller |
+| wrapper parsers, explicit family set, reviewer family from its model, declared-implementer trust, parity test scope | adopted: slice 3 and the security questions |
+| measurement before moving, baselines, historical Kimi record, process-bound cleanup, challenge mode checked directly, no whole-candidate confidential path | adopted |
+| provider allowlist, ignored files and inherited host, candidate text addressing the reviewer, ownership and risk-profile checks, old flags and exit contract, receipt counter (C1–C3, C8, C10, C11) | recorded, not preconditions: they defend against a hostile candidate, environment or provider; C3 keeps one prompt line, C10 becomes a caller update in slice 5 |
+
+## Plan challenge
+
+Runner: `review_diff.py --mode challenge --implementer-family claude --base acab10ca`
+on candidate `3758294e` (the plan revised for the threat model, the renamed
+ACP tests and the register row). Reviewer: Codex. Result:
+`plan-challenge.json`, 11 findings.
+
+| Findings | Disposition |
+| --- | --- |
+| Kimi answer without proof the whole input arrived; OpenCode answer from a turn cut off at `length` | adopted as C12, slice 4 |
+| unstaged new symlink listed but invisible to the reviewer | adopted as C13, slice 4 |
+| inconclusive run overwriting the conclusive receipt | adopted as the receipt part of C11, slice 4 |
+| absolute diagnostics path in committed result files | adopted: both result files here carry the path relative to the Git directory; the runner fix is in slice 4 |
+| explicit `CODE_REVIEW_CLIENT_ORDER` ignored; inherited `CODE_REVIEW_HOST` | adopted cheaply: the variable is honored as the developer's own choice and the wrapper passes `--host local` (slice 5) |
+| identity table compared the controller's implementer path with the diff-first reviewer path | adopted: the table separates implementer and reviewer rows, and the slice 3 test covers every entry point |
+| this record covered only the first draft | adopted: this section records the challenge on the revised candidate |
+| high-risk boundary conclusion; extra context through `--diff-file` | recorded, not preconditions: what a pass must cover stays in the skill text and `--focus`, and extra context goes in `--intent`, `--focus` or a checkout file |
+
+## Delta review
+
+Runner: `review_diff.py --mode review --implementer-family claude --base 3758294e`
+on candidate `84823ed9` (the challenge fixes). Reviewer: Codex, 3m35s, 12
+findings. This was the last external pass; its findings were settled against
+the code and the plan text, not sent for another review.
+
+| Findings | Disposition |
+| --- | --- |
+| C12 named only Kimi and OpenCode; OpenCode rejecting `length` but accepting a missing finish | adopted: C12 applies to every client, requires that client's success event and a read of the saved diff, and OpenCode needs a positive `stop` |
+| C13 named only symlinks | adopted: every non-regular untracked entry, nested repositories included |
+| a later `--ho=orca` overriding the fixed host | adopted: `--host local` goes after the caller's arguments and `--ho*` is refused |
+| an explicit client list falling back to other clients | adopted: no fallback outside the list, with a test |
+| a conclusive diff-first run resetting `conclusive_runs` | adopted: the count is carried forward |
+| the OpenCode packet parser missing from the identity table | adopted: added to the reviewer row |
+| a `<git-dir>` placeholder that does not resolve | adopted: the paths are relative to the Git directory and resolve when joined to it |
+| an absolute path in earlier branch commits | adopted: the branch's commits after `acab10ca` are one commit, so no published blob carries it |
+| extra context through ignored files; the high-risk concern reaching the prompt; the PR hook not checking a receipt's base | recorded, not preconditions: under the threat model extra context may live in the candidate and coverage stays in `--focus` and the skill text; the hook's base check is outside this plan |
+
+## Layering review
+
+The review of the layering section ran against the wrong candidate: its
+working directory was a checkout of `main`, so its saved diff was the
+controller split already on `main`. It is not counted as a review of the
+layering. The reviewer read the plan itself, and its points on the plan were
+adopted:
+
+| Findings | Disposition |
+| --- | --- |
+| packet input through an adapter that can still run a shell or read outside the packet | adopted: an adapter takes over the packet lane only once it can be restricted as the wrapper is |
+| staged per-concern verdict checks lost when judging is shared | adopted: they stay in the controller |
+| Kimi's parser and packet server deleted with Codex; consult left without an entry point | adopted: shared pieces stay until their last user moves; consult gets a replacement first |
+| Orca read evidence, model switch and teardown time | adopted: the Orca host is held to C12, model-bound identity and the total deadline, with tests |
+| concurrent receipt writers losing `conclusive_runs` | adopted: slice 6 writes the receipt under one lock; slice 4 carries the count without one |
+| charter excluding the wrapper replacement; wrapper size | adopted: the charter names the replacement; 197,342 bytes |
+
+Four findings concern the controller part loading that is already on `main`
+(digest of the executed part bytes, callable exports, redaction when only the
+packet part is missing, the ownership check under `-OO`). They are outside
+this plan and are handed to the `WP-4b` program.
+
+## Layering review, rerun
+
+Runner: `review_diff.py --mode review --implementer-family claude --base HEAD~1`
+on candidate `bf32d606` (the layering section on the rebased branch).
+Reviewer: Codex, 3m40s, 11 findings.
+
+| Findings | Disposition |
+| --- | --- |
+| a local ACP client choosing the checkout | adopted: a local ACP client always runs in a scratch copy |
+| Orca read evidence and answer-model provenance; Orca is its own execution path, not a host over the local transports | adopted: the Layering table says so, and an Orca answer stays opt-in for daily review and out of the extraction lane and staged chain until the worker interface gives that evidence |
+| Orca teardown inside the deadline; a start that times out after creating a worker | adopted: stated, with a test row |
+| packet tool violations, `native_skill_binding`, the consult exit and provenance contract and its recipes | adopted as cutover conditions, checked in each client's own PR |
+| receipt race reachable once the extraction lane moves before the shared locked writer | adopted: slice 5 depends on slice 6 |
+| a Codex cutover landing during the baseline measurement | adopted: slice 7 depends on slice 2 |
+| no candidate-bound evidence for the layering | adopted: this section and the challenge below |
+
+The plan stops at decisions and cutover conditions; how each adapter meets
+them is left to that client's PR and its own review.
+
+## Layering challenge
+
+Runner: `review_diff.py --mode challenge --implementer-family claude --base d569ca8a`
+on candidate `69e4b528` (the layering section with its Orca limits and
+cutover conditions). Reviewer: Codex, 3m12s, 6 findings.
+
+| Findings | Disposition |
+| --- | --- |
+| an opted-in Orca result counted by the evidence checker and the PR reminder | adopted: the result records the host and neither consumer counts an Orca result as a formal pass |
+| new untracked files not in the saved diff | adopted: C13 saves them into the reviewed diff (slice 4b) |
+| a model checked at selection but read again at launch | adopted: each path checks the model from the same config read that launches it |
+| receipt race between slice 4 and slice 6 | adopted: slice 4 takes the controller's receipt lock |
+| an Orca start that is never acknowledged | recorded: Orca-side expiry is a capability the Orca host needs before an Orca answer counts formally |
+| evidence binding for the layering | adopted: this section |
+
+## Self-review after six external passes
+
+The plan drew review, challenge, delta, two layering reviews and this
+challenge. The later findings were each about how a future slice meets a
+cutover condition, not about the decisions. The decisions held across those
+passes: single-shot lanes move to the diff-first runner once it stops
+crediting uncovered or unfinished reviews; one client layer replaces the
+packet wrappers client by client; an Orca answer stays out of formal review
+until the worker reports its evidence. The plan therefore stops at decisions
+and cutover conditions, and each slice's own review settles its mechanism.
+C4 was dropped on the same pass: it defends against a hostile candidate and
+costs readable patches when genuinely binary files change.

@@ -5,8 +5,11 @@ entrypoint. The reviewer reads the diff against the merge base and the
 surrounding code itself, read-only, and answers in text. The runner only picks
 independent reviewers, moves on to the next when one fails, binds the
 candidate, parses the answer and records the result. The reviewer clients,
-one adapter per CLI with its private home, live in
-`scripts/review_diff_clients.py`. Why it exists and what it replaced: `specs/diff-first-review/plan.md`.
+one adapter per CLI, live in `scripts/review_diff_clients.py`; the Agent Client
+Protocol (ACP) transport two of them use is `scripts/review_diff_acp.py`, and
+the opt-in Orca host is `scripts/review_diff_orca.py`. Why it exists and what
+it replaced: `specs/diff-first-review/plan.md`; the ACP clients, live
+transcript and Orca host: `specs/acp-visible-review/plan.md`.
 
 ## Use
 
@@ -30,15 +33,18 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   than running `git diff` themselves, because repository git config could
   replace their output. The default ref is `origin/HEAD`.
 - `--implementer-family` names the model family that wrote the change:
-  `claude`, `codex`, `kimi`, `deepseek`, `gemini`, `qwen` or `glm`, or the
-  aliases `anthropic`, `openai`, `gpt`, `moonshot`. A reviewer of the same
+  `claude`, `codex`, `kimi`, `deepseek`, `gemini`, `qwen`, `glm` or `grok`,
+  or the aliases `anthropic`, `openai`, `gpt`, `moonshot`, `google`,
+  `antigravity`, `xai`. A reviewer of the same
   family is skipped. A client that can run any model (`opencode`) or `other`
   is refused with `implementer_family_ambiguous`; pass the family of the model
   it ran.
-- `--client-order` defaults to `codex,claude,opencode,kimi`. Installed clients
+- `--client-order` defaults to `codex,claude,opencode,kimi,gemini,grok`. Installed clients
   of another family run in that order until one answers: a timeout, failed
   exit, empty or unparseable answer moves on to the next. An interrupt or a
-  changed candidate ends the run. OpenCode's family comes only from the model
+  changed candidate ends the run; an interrupt that arrives while an attempt
+  is being torn down (its pane, scratch copy or Orca worker) takes effect once
+  that teardown is done. OpenCode's family comes only from the model
   part of `provider/model` in the user's OpenCode config: `openai/deepseek-chat`
   is DeepSeek, and `openai/house-model` is unknown, because a provider name says
   nothing about the model it serves. Kimi's comes from the model id that its
@@ -51,11 +57,61 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   read or parsed (Kimi needs Python 3.11 or later for `tomllib`). Eligibility
   and launch use one read of that config. The result lists skipped clients and
   why under `skipped`.
+- `gemini` (the Antigravity CLI, `agy`) and `grok` can each run models of more
+  than one family, so their family is that of the model the session reports
+  when it starts, checked before the prompt is sent. A session of the
+  implementer's or an unknown family ends that attempt as `same_family` or
+  `reviewer_family_unknown`, and the next client runs, as if it had been
+  skipped; `attempts[].model` shows the model it reported.
 - `--timeout` is per reviewer attempt (default 900 s), so a run that tries all
-  four can take four times that. Set the host's own command timeout above it,
+  six can take six times that. Set the host's own command timeout above it,
   or pass a shorter `--client-order`.
 - `--out` names the result file, for example under the round's `evidence/`
   directory; the default is under `<git-dir>/ccl-code-review/results/`.
+- `--watch auto|tmux|none` (default `auto`) and `--host local|orca` (default
+  `$CODE_REVIEW_HOST`, else `local`) are described below; `--model
+  NAME=ID[:EFFORT]` applies only to the Orca host.
+
+## Following a review
+
+`gemini` and `grok` stream what they do. Each of their attempts writes a
+Markdown transcript, mode 600, under `<git-dir>/ccl-code-review/live/`,
+flushed as events arrive: the model, each tool call and its status, permission
+requests and how they were answered, thinking and answer text, and the stop
+reason. Its path is printed as the attempt starts, before the reviewer's first
+event, and never goes into the result, because it can quote repository
+content:
+
+```text
+review: grok reviewing (timeout 900s)
+  live: <git-dir>/ccl-code-review/live/2026-12-03T025401Z-review-grok.md
+```
+
+Follow it with `tail -f`. With `--watch auto` inside tmux, or `--watch tmux`,
+the runner opens a detached tmux pane following the transcript and closes it
+when the attempt ends, interrupts included; `--watch tmux` outside tmux says
+why and runs on. The other clients keep the one line per attempt shown below.
+
+`--host orca`, from a terminal where Orca sets `ORCA_CLI_COMMAND`, runs each
+reviewer as a visible Orca worker in the caller's Orca workspace instead
+(`--worktree current`; the prompt names the reviewed checkout, which Orca
+need not manage, and tells the worker to work there): it starts
+the worker with the prompt plus a private answer file to write, waits for the
+worker to settle, reads the file and releases the worker so its tab closes; a
+timeout, a refused model or a failed start that still names a dispatch stops
+it. Every call pins `--environment local`, since the answer file exists only
+on this machine. An answer over 1 MiB counts as a failed run, not a verdict.
+A stop or release that cannot be confirmed prints
+`orca: worker <dispatch> may still be running: <reason>` on stderr. Clients
+map to Orca agents `claude`, `codex`, `antigravity` (for `gemini`), `grok` and
+`opencode`; Kimi is skipped as `not_offered_by_host`. A model requested with
+`--model` that belongs to the implementer's family is refused before any
+worker starts; otherwise the family is that of the model in Orca's start
+receipt, or of the requested model when the receipt names none.
+`--model codex=<model-id>:high` picks the model and effort Orca starts that
+client with; without it Orca uses its own default. OpenCode takes no effort
+there, so `opencode=<id>:<effort>` is a usage error. Run one runner per
+reviewer, each with its own `--out`, to review in parallel.
 
 ## Outcomes
 
@@ -91,7 +147,8 @@ was written.
 - `reason_code` is the last attempt's: `reviewer_timeout`,
   `reviewer_launch_failed`, `reviewer_failed` (non-zero exit), `empty_answer`
   or `unparseable_answer` when every reviewer failed, `operator_interrupt`
-  (exit 130, 137 or 143, or a signal to the runner), or `no_eligible_reviewer`.
+  (exit 130, 137 or 143, or a signal to the runner), or `no_eligible_reviewer`
+  (also when every attempt that ran was passed over for its run-time model).
   Each attempt's own status is in `attempts`. A failed attempt's text is never
   a verdict and never reaches the next one, and a timed-out answer is never
   read.
@@ -144,6 +201,58 @@ fields `hooks/remind-review-covers-head.sh` reads.
   carried subset would not parse to the same models is skipped rather than run; hooks, MCP servers, plugins and skill
   dirs stay out, and the workspace is never marked trusted, so project-level
   MCP servers stay off.
+- `gemini` runs `agy acp --sandbox` (shell commands restricted) with its
+  session switched to `plan` mode; `grok` runs `grok --sandbox read-only
+  --permission-mode dontAsk agent --no-leader stdio`, whose command-line
+  permission mode outranks the user's config, so every write asks first, and
+  whose sandbox blocks writes outside Grok's own home and temp dirs. The ACP
+  client offers no file-system or terminal capability and refuses every
+  permission request, once and never with a remembered refusal. Agents read
+  their working directory without asking, so a refusal stops only a shell,
+  an edit, a fetch or a read outside the copy. Until `session/new` names the
+  session, no update is taken as the review's. A model the agent switches to
+  is checked after each turn, before any follow-up prompt reaches it. That is not enough on its own: live probes showed
+  Antigravity editing workspace files without asking
+  (`specs/acp-visible-review/evidence/acp-write-probes.md`). So both run in a
+  private scratch copy of the candidate's tracked and untracked, not-ignored
+  files, with no `.git`, holding the saved diff as
+  `.ccl-code-review-change.diff`, and the agent's `PWD` names the copy. A
+  write lands in the copy, which is deleted after the attempt (one a
+  reviewer locked against deletion is named on stderr); the copy is
+  digested before and after without following any link, and a reviewer
+  that changed it, or left it unreadable, is `reviewer_failed`, since its
+  answer may describe files it changed. The
+  candidate digest check still voids a verdict if the real tree moved. Only
+  regular files are copied, each opened one path component at a time with
+  `O_NOFOLLOW`: no symlink is copied and no file is read through a symlinked
+  directory, even one swapped in during the copy, since links that each stay
+  inside the copy can still chain out of it; the diff shows their targets.
+  Copy paths in findings are made repository-relative. A write elsewhere is
+  not prevented by the runner: in `plan` mode Antigravity declined to write
+  inside or outside its directory when asked, but nothing else stops it, and
+  only a change to the candidate itself voids the verdict. A copy over 512 MiB, or a candidate with its own file of that diff
+  name, fails the attempt as `reviewer_launch_failed`. Unlike the clients
+  above, these two load the user's own configuration (their credentials and
+  model settings live there), so their hooks and MCP servers can run, inside
+  their sandbox and against the copy. The prompt tells them they have no
+  shell, edits or network. Both agents can end a turn without an answer when
+  a request is refused, including one the client does not offer (Antigravity
+  with an empty `end_turn`, Grok with a `cancelled` the runner did not send);
+  the runner then asks once more, in the same session, for the final answer.
+  A turn that still ends with any stop reason but `end_turn`, a crash, a line
+  that is not JSON or an answer over 1 MiB is `reviewer_failed`, and a
+  still-empty answer is `empty_answer`; another ACP protocol version is
+  `reviewer_launch_failed`. A model the agent switches to during the turn
+  must pass the family check too. A reviewer killed by a signal ends the run
+  as `operator_interrupt`, as for the other clients. Writes to the agent wait
+  on the same deadline as reads, so on timeout the runner sends
+  `session/cancel`, waits 5 s and kills the process group even when the agent
+  stopped reading. A process the agent moved out of its group is not killed;
+  if it keeps the agent's pipes open the runner leaves them to it and moves on.
+  The answer is the message text after the last tool call.
+- The Orca host's boundary is weaker: Orca starts its agents with their own
+  approval settings, so read-only rests on the prompt and on the digest check.
+  Use it when seeing the reviewer work matters more than that boundary.
 - Every git call the runner makes switches off repository-configured programs:
   fsmonitor, filter drivers (replaced by pass-through), textconv and external
   diff. A repository with an encrypting filter therefore shows its stored
@@ -151,7 +260,8 @@ fields `hooks/remind-review-covers-head.sh` reads.
 - The reviewer can read what the user can read and sends it to its provider.
   The prompt tells it not to quote secret values.
 - Codex and Claude count as their own family whatever model they are
-  configured with; OpenCode and Kimi count by model id. A provider alias that
+  configured with; OpenCode and Kimi count by model id, Gemini and Grok by the
+  model their session reports. A provider alias that
   hides the real model (a proxy named after nothing) is skipped as unknown,
   or counted by the word it does contain; check `attempts[].model` when that
   matters.

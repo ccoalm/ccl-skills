@@ -1,0 +1,107 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Re-verify recreated symlinks after creation to prevent two-symlink scratch-copy escape",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 443,
+      "body": "In `copy_candidate()`, each symlink is validated in a single pass with `os.path.realpath(os.path.join(parent, link))` before later entries exist in `copy`. Because `git ls-files` emits `b` before `d1/d2/d3/d4/d5`, a repository containing symlink `b -> d1/d2/d3/d4/d5/../../../escape` and symlink `d1/d2/d3/d4/d5 -> ../../../..` passes both checks: when `b` is processed, `d1/d2/d3/d4/d5` does not exist so `realpath` lexically folds it to `<real_copy>/d1/d2/escape`; when `d1/d2/d3/d4/d5` is processed, `realpath` resolves to `<real_copy>`. Afterward, resolving `<copy>/b` follows `d5` to `<real_copy>` and traverses `../../../escape` outside `real_copy` into `$HOME` or the real repository, letting an ACP reviewer that writes without asking modify files outside the scratch copy."
+    },
+    {
+      "severity": "P1",
+      "title": "Avoid closing buffered pipes while reader threads may still hold their locks",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 319,
+      "body": "`conn.reader` calls `self.proc.stdout.readline(LINE_LIMIT + 1)` and `drain` calls `pipe.read1(65536)` on `io.BufferedReader` instances, which hold the reader's internal lock across the blocking OS `read()`. If an ACP agent spawns a background process in its own session (such as an MCP server or daemon via `setsid`, the exact case line 321 anticipates) that inherits stdout or stderr, `os.killpg(proc.pid, signal.SIGKILL)` does not close the pipe, so `stop_agent()` calling `proc.stdout.close()` (line 425) before `conn.reader.join(timeout=5)` and `run()` calling `proc.stderr.close()` (line 323) after `drain.join(timeout=5)` times out both block indefinitely waiting for the `BufferedReader` lock, hanging the review despite `--timeout`. In addition, `bytes(errors)` on line 327 races with `_keep_tail` resizing the `bytearray` if `drain` is still alive. `test_review_diff_acp.py` has no escaped-child `holdpipe` test (unlike `test_review_diff.sh`), so this deadlock goes undetected."
+    },
+    {
+      "severity": "P1",
+      "title": "Remove or allowlist fixed `/tmp` literals in `test_review_diff_acp.py` to keep `test_lane_isolation.py` passing",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 77,
+      "body": "`Makefile` registers `skills/code-review/scripts/test_review_diff_acp.py` in `test-code-review-1`, which `scripts/test_lane_isolation.py` inspects during `make test-repo-gates` and CI `repository-gates`. Lines 77 (`\"path\": \"/tmp/x\"`) and 339 (`TMUX=\"/tmp/fake,1,0\"`) both match `test_lane_isolation.py`'s `fixed-tmp` hazard regex outside any `mktemp` template and are not listed in `ALLOWED`, causing `python3 scripts/test_lane_isolation.py` to exit 1 and break `make test`."
+    },
+    {
+      "severity": "P1",
+      "title": "Handle unstaged directory-to-file and directory-to-symlink replacements in `copy_candidate`",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 434,
+      "body": "`git ls-files -z --cached --others --exclude-standard` lists cached paths under a tracked directory `foo/` alongside any untracked replacement at `foo`. If the working tree replaces tracked directory `foo/` (containing `foo/bar`) with an unstaged regular file `foo`, `os.lstat(root/foo/bar)` raises `NotADirectoryError`, which is not caught by `except FileNotFoundError:`, failing the ACP attempt with `reviewer_launch_failed` on a valid uncommitted diff. If `foo/` is instead replaced by an untracked symlink `foo -> /outside/dir` where `/outside/dir/bar` exists, `os.lstat(root/foo/bar)` follows the intermediate symlink and copies the external file into the scratch copy (or, if `foo` points to an internal directory, `os.makedirs(copy/foo)` creates a directory first so the subsequent `os.symlink(..., copy/foo)` fails with `FileExistsError`)."
+    },
+    {
+      "severity": "P1",
+      "title": "Target the `--cwd` repository instead of ignoring `cwd` with `--worktree current` in the Orca host",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 108,
+      "body": "`Worker.run()` ignores its `cwd` parameter (`setup.candidate.root`), invokes `call()` without passing `cwd=cwd` or `env=clients.git_environment()`, and hardcodes `--worktree current`. When `review_diff.py --host orca --cwd /path/to/worktree-B` is run from a terminal sitting in worktree-A (or outside the repository), Orca launches the worker in the caller's current worktree rather than `--cwd`, so relative untracked paths listed in the prompt do not resolve in the worker's workspace and any accidental edits land in the wrong worktree undetected by `candidate.changed()`. (I could not confirm from this repository whether `orca orchestration worker-start --worktree current` resolves the worktree from process CWD or from an Orca environment variable such as `ORCA_WORKTREE_HANDLE`, in which case passing `cwd=cwd` alone would still not redirect it.) `OrcaHostTests` in `test_review_diff_acp.py` cannot catch this because `FAKE_ORCA` never checks `os.getcwd()` or the target worktree."
+    },
+    {
+      "severity": "P2",
+      "title": "Create the live transcript file atomically before spawning the tmux follower pane",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 410,
+      "body": "`live_path()` chooses a filename with `while path.exists():` without creating it, and `attempt_once()` spawns `tmux split-window ... \"tail -n +1 -F <path>\"` before `Transcript.__init__()` creates `<path>` with `O_CREAT | O_EXCL`. On macOS/BSD, `tail -F` immediately exits when the target file does not yet exist, closing the follower pane before the reviewer emits its first event. In addition, when two `review_diff.py` processes run in parallel on the same repository within the same second (as documented for parallel reviews), both can pick the same path; the second runner's `os.open(..., O_CREAT | O_EXCL)` fails with `FileExistsError`, silently disabling its transcript (`self.fh = None`) while its `live:` line and tmux pane follow the first runner's file."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound Orca `call()` and poll deadline checks to the remaining `--timeout` budget",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 138,
+      "body": "Checking `time.monotonic() + POLL_SECONDS > deadline` times out up to `POLL_SECONDS` (2 s) before `deadline`, so `--timeout 2` (or any remaining window under 2 s) returns `reviewer_timeout` immediately after the first `worker-show` without sleeping for the remaining budget. Meanwhile, `call()` passes a fixed `timeout=CALL_TIMEOUT` (60 s) to `subprocess.run()` rather than bounding by `deadline - time.monotonic()`, so a stalled `worker-start` or `worker-show` call can overrun `--timeout` by up to a minute."
+    },
+    {
+      "severity": "P2",
+      "title": "Treat JSON-RPC `\"error\": null` responses as success and `\"id\": null` messages as notifications",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 208,
+      "body": "In `Connection.request()`, `if \"error\" in message:` treats a response containing `\"error\": null` alongside `\"result\": {...}` (common from typed struct serializers) as an error and raises `RpcError`, failing a valid ACP response as `reviewer_launch_failed` or `reviewer_failed`. Similarly, in `Connection.handle()` (line 244), `if \"id\" not in message:` treats a `session/update` notification carrying `\"id\": null` as an agent-to-client request, skipping `self.update()` (dropping all streamed answer chunks) and replying with `-32601`."
+    },
+    {
+      "severity": "P2",
+      "title": "Avoid splitting colon-bearing model IDs on the first colon in `parse_models`",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 65,
+      "body": "`parse_models()` parses `NAME=ID[:EFFORT]` with `value.partition(\":\")`, which splits on the first colon. Passing a model ID that legitimately contains a colon (such as `--model opencode=qwen3:32b`, `--model opencode=deepseek/r1:free`, or `--model opencode=ollama:llama3:high`) misparses `model` as `\"qwen3\"` / `\"deepseek/r1\"` / `\"ollama\"` and sends the remainder as `--effort`, causing `worker-start` to fail or launch the wrong model. In addition, line 120 checks `if not isinstance(dispatch, str):` without rejecting an empty string `\"\"`, which would poll `worker-show --dispatch \"\"` and skip cleanup under `if dispatch:`."
+    },
+    {
+      "severity": "P3",
+      "title": "Validate `configOptions` type and empty `currentModelId` in `session_model`",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 287,
+      "body": "If `session/new` returns `{\"models\": {\"currentModelId\": \"\"}}` alongside a populated `configOptions` model entry, `isinstance(models.get(\"currentModelId\"), str)` returns `\"\"` and skips the `configOptions` fallback, causing the reviewer to be rejected as `reviewer_family_unknown`. Furthermore, if an agent returns a non-iterable `configOptions` value (such as an integer or boolean), `for option in result.get(\"configOptions\") or []:` raises an unhandled `TypeError` that escapes `_turn()` and `run_attempts()`, aborting the entire `review_diff.py` invocation with an internal error instead of failing the attempt as `reviewer_failed` and trying the next reviewer."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "72306ff3d61281c33bdb4409054d44d099f9dd70",
+  "head": "72306ff3d61281c33bdb4409054d44d099f9dd70",
+  "candidate_digest": "0b299c495168974844266135133a83f31e195984be579a386df100ee3985c3e9",
+  "worktree_clean": false,
+  "untracked_files": [
+    "skills/code-review/scripts/review_diff_acp.py",
+    "skills/code-review/scripts/review_diff_orca.py",
+    "skills/code-review/scripts/test_review_diff_acp.py",
+    "specs/acp-visible-review/evidence/acp-write-probes.md",
+    "specs/acp-visible-review/plan.md"
+  ],
+  "intent_sha256": "353fa4ce0e43ff15c684e244054a3293d739baf4bd1cc93b970ec1010c3dfad0",
+  "elapsed_seconds": 533.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 533.0,
+      "model": "gemini-4-neon-high"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-03T03:10:40+00:00",
+  "diagnostics_path": "<git-dir>/ccl-code-review/diagnostics/2026-12-03T031040Z-review.txt"
+}
