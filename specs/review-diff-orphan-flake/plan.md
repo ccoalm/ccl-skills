@@ -39,7 +39,7 @@ Review (codex, `evidence/review.json`) on 823c44eb found five issues, all fixed:
 - P3, a second probe after the loop: the kept verdict.
 - P3, a `seq` dependency: a counted `for` loop.
 - P3, a bound by sleep count rather than wall time, so a slow loop could outlast the fixture's 60 s sleep: the 300 s sleep. A wall-clock bound was tried first and replaced after the challenge below.
-- P2, no review result for the evidence gate: this directory.
+- P2, no review result for the evidence gate: this directory. The reviewer wrote that directory as a backticked path template, which `scripts/check-spec-references.py` reads as a dead citation; `evidence/review.json` carries the same text without those two backticks.
 
 Challenge (codex, `evidence/challenge.json`) on 9228c46c, the review fixes with a `SECONDS` bound, found three:
 

@@ -17,7 +17,7 @@
       "title": "Include the review result required by pull-request CI",
       "file": "specs/review-diff-orphan-flake/plan.md",
       "line": 15,
-      "body": "A PR at this candidate fails the review-evidence gate because it changes a file under `skills/` and contains no conclusive review result under `specs/<round>/evidence/`. The gate returned exit 1 against the requested base."
+      "body": "A PR at this candidate fails the review-evidence gate because it changes a file under `skills/` and contains no conclusive review result under specs/<round>/evidence/. The gate returned exit 1 against the requested base."
     },
     {
       "severity": "P3",
