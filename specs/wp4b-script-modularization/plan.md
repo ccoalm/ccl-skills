@@ -139,3 +139,100 @@ An independent read-only reviewer (a Claude subagent with `code-review` and `pyt
 | P3 | The `code-review/scripts/AGENTS.md` wording, and the helper joining the controller hash. | Contract updated. The hash binding is intended: the helper is part of the controller. |
 
 Running the suites found one more invariant: `test_review_gate.sh` bans `read_bytes`/`read_text` in `review_gate.py` (the open-once TOCTOU rule). `review_gate.py` therefore reads the helper through `read_bounded_regular_file`.
+
+## PR 2: `review_gate.py` part 1 (egress patterns and packet building)
+
+### Measurement (on `5e67998`)
+
+`review_gate.py` is 5,356 lines and 222,125 bytes (PR 1 added the `git_env.py` loader). The two concerns this PR moves:
+
+| Concern | Lines on `5e67998` | Bytes |
+| --- | --- | --- |
+| Egress secret patterns and `scan_egress_secrets` | 78–173 | 3,582 |
+| Packet building: `decode_git_c_path`, `candidate_paths_from_packet`, the untracked-file packet, `base_derived_candidate`, `repository_contract_section`, `freeze_packet`, `verify_packet` | 1031–1097, 1121–1198, 1238–1588, 1786–1923 | 25,133 |
+
+About 28.7 KB moves, so the diff stays near 60 KB plus tests. The code between those ranges stays: `FILE_TYPE_OWNERS` and `derive_owner_selection` choose owner skills for the review profile (part 3, and `hooks/test_skill_loading.py` reads `FILE_TYPE_OWNERS` from `review_gate.py`); the local review receipt (`local_review_anchor` to `record_local_review`) records results (part 3). `decode_git_c_path` moves with the packet parser; the wording-only proof keeps calling it.
+
+### Module boundaries
+
+| New file | Holds |
+| --- | --- |
+| `skills/code-review/scripts/review_gate_egress.py` | `EGRESS_SECRET_PATTERNS`, `_SECRET_ASSIGNMENT`, `_SECRET_ASSIGNMENT_PLACEHOLDER_PREFIXES`, `_SECRET_ASSIGNMENT_PLACEHOLDERS`, `scan_egress_secrets` |
+| `skills/code-review/scripts/review_gate_packet.py` | `decode_git_c_path`, `candidate_paths_from_packet`, `_validate_untracked_path_text`, `render_untracked_file`, `untracked_packet`, `base_derived_candidate`, `repository_contract_section`, `freeze_packet`, `verify_packet` |
+
+The bodies move byte for byte. Neither name starts with `test_`, so both ship in the npm package.
+
+### Loading
+
+`review_gate.py` keeps one table, `CONTROLLER_PARTS`, mapping each part file to the names it must define. Right after `read_bounded_regular_file` is defined, the module loads each part:
+
+- by path, `Path(__file__).resolve().parent / <name>`, never through `sys.path`;
+- read through `read_bounded_regular_file` (regular file, no symlink, bounded by `MAX_BOUND_SOURCE_FILE_BYTES`), so the open-once rule holds and no `read_bytes`/`read_text` call appears;
+- compiled with `dont_inherit=True` and executed **in `review_gate.py`'s own namespace**, so no bytecode is written;
+- then checked: the part must have bound exactly its listed names. A missing name, a name it does not own, or a rebound controller name (`__doc__` included) is a load failure.
+
+Running a part in the controller's namespace is deliberate. Moved functions keep calling `git_output`, `run`, `GateError` and the other helpers that stay in `review_gate.py`, and they resolve those names at call time in the same place as before. Three existing contracts depend on that:
+
+1. Tests replace `review_gate.git_output` and `review_gate.read_bounded_regular_file` and expect `untracked_packet` and the hashing code to see the replacement (`test_review_gate.sh`, the untracked-exact and package-ceiling probes).
+2. `main()` catches `GateError`; a part with its own `GateError` class would turn failures into tracebacks.
+3. `review_diff.py` loads `review_gate.py` by path and reads `EGRESS_SECRET_PATTERNS` and the three `_SECRET_ASSIGNMENT*` names from it. They stay attributes of the loaded module, so `review_diff.py` needs no change.
+
+Each part starts with a comment naming the controller helpers it uses, then `from __future__ import annotations`. It has no module docstring: running it in the controller's namespace would replace `review_gate.__doc__`, which is the `--help` description. A part is not importable on its own.
+
+A load failure does not raise at import time. It is stored, and `main()` raises it as a `GateError` (`local_tool_failure`, exit 2) right after `load_git_env()`, inside the structured-result scope. Importers that read only other names keep working. `review_diff.py` reads the patterns only when it redacts a finding; then it sees a missing attribute and `entry()` exits 2. A run with no findings never reads them and is unaffected, as it already was when `review_gate.py` itself was missing.
+
+The controller digest walks every non-test `.py`/`.sh` file in the scripts directory, so both parts join it. That is intended: they are controller code. The digest reads the files again rather than hashing the bytes that ran; that gap already exists for `review_gate.py` and `git_env.py` and this PR does not close it.
+
+Rejected alternatives:
+
+- **Real modules with explicit dependencies** (the part imports a base module holding `GateError`, `git_output` and the rest). That moves part 2's helpers now, and a replaced `review_gate.git_output` would no longer reach the moved code, so existing probes would need rewriting before they could prove anything.
+- **Real modules that call back through a host reference** (`gate.git_output(...)`). Every moved line changes, so the diff stops being a pure move, and the part still cannot run without the controller.
+- **`sys.path` imports.** Rejected by the PR 1 constraint.
+- **The egress part as an ordinary module re-bound into the controller.** It uses only `re`, so this would work for it alone. One loading method for both parts was preferred over two.
+
+### Acceptance (decision table)
+
+| ID | Input | Verdict / observable |
+| --- | --- | --- |
+| C1 | Every existing suite listed under the test layers, on the candidate | the same exit status as on `5e67998`; `ok` counts equal, except `test_review_gate.sh`, which gains exactly the checks this PR adds (C2–C5) |
+| C2 | `review_gate.py` defines or assigns at top level any name listed for a part | the structural probe in `test_review_gate.sh` fails |
+| C3 | A part defines a top-level name not listed for it, or misses a listed one, or the table differs from the probe's own literal list | the same probe fails |
+| C4 | `read_bytes`/`read_text` appears in `review_gate.py` or in any part | the open-once probe fails |
+| C5 | A part file is missing, empty, a FIFO or a symlink, or it has a docstring or rebinds a controller name, in an installed copy | `review_gate.py` emits a `local_tool_failure` result naming the file, exit 2 |
+| C6 | `review_diff.py` redacts a finding that holds a credential | still `[REDACTED]`, through the patterns read from `review_gate.py` (existing `test_review_diff.sh` cases) |
+| C7 | `npm pack` | both parts are in the tarball, and `review_gate.py` from the extracted tarball loads them |
+| C8 | `review_gate.py --help` | the description equals the controller's own docstring, as on `5e67998` (structural probe) |
+
+### Test-layer decision
+
+| Layer | Decision | Command / reason |
+| --- | --- | --- |
+| unit / structural | add | The C2–C4 probe in `test_review_gate.sh`, run RED on the unchanged code (the parts do not exist; the names are still in `review_gate.py`), then GREEN after the move. |
+| integration/contract | run + add | Baseline and candidate: `test_review_gate.sh`, `test_review_client_order.sh`, `test_review_diff.sh`, `test_review_gate_fixture_reuse.sh`, `test_update_review_plan_intent.sh`, `test_code_review_identity.sh`, `test_review_client_compat.py`, `test_abort_leak_readiness.py`, `hooks/test_skill_loading.py -k HazardHelper`, `test_extraction_review_gate.sh`. Add the C5 cases to `test_review_gate.sh`. The fixtures that copy `review_gate.py` (`test_review_gate.sh`, `test_review_client_order.sh`, the scrub sandbox in `scripts/test_check_repo_hygiene.py`) copy both parts, so each runs a complete install; the C5 probe covers the incomplete one. |
+| E2E/host smoke | run | `make test` lanes, regression-heavy, the CI `repository-gates` steps, and `npm pack` for C7 |
+| manual/exploratory | not applicable | no user-visible surface; `visible surface: no` |
+
+Killing mutations (disposable copies): a moved function copied back into `review_gate.py`; a part gaining an unlisted top-level name; `read_bytes` added to a part; the post-load name check removed (empty part); the post-load ownership check removed (part docstring); the stored error not raised in `main()`. Each must turn a named test RED.
+
+### Implementation boundary
+
+- Baseline: this section, on branch `ccoalm/wp4b-pr2-review-gate-part1` from `5e67998`.
+- Owners loaded in this session: `product-rd-workflow`, `python-service-dev` (implementation), `testing-strategy` (layers), `feature-risk-router`.
+- Risk tags: `shared-gate` (`review_gate.py` is the review gate). `security-review`, change-triggered arm: the egress tripwire moves and a new code-loading path is added, so the independent challenge carries the adversarial pass (`security-first-pass-only`). The patterns themselves do not change.
+- Delegation: `local`. There is one slice: both parts come out of one file and share the loader.
+- Test-case-first: the C2–C4 probe runs RED before the move.
+- Gates: review and challenge through `extraction_review_gate.sh` (`--implementer-family claude --stage build --risk-tag shared-gate --review-harness`), then one delta pass if fixes follow; local lanes as listed; the `skills/code-review/scripts/AGENTS.md` rule for parts; one `source-register.md` row; a Ready PR, with no merge or npm release without the user's instruction.
+
+### Plan review (before implementation)
+
+An independent read-only reviewer (a Claude subagent with `code-review` and `python-service-dev` loaded) reviewed this section against `5e67998`. It saw the first draft of the implementation while it ran.
+
+| Sev | Finding | Disposition |
+| --- | --- | --- |
+| P2 | A part docstring runs in the controller's namespace and replaces `review_gate.__doc__`, so `--help` lost its description. | Accepted and confirmed by running `--help`. Parts use comments; the loader rejects any binding a part does not own; C5 and C8 cover it. |
+| P3 | C1 could not hold, because the suite gains checks. | Accepted. C1 now names the added checks. |
+| P3 | The plan both said the scrub sandbox copies `review_gate.py` alone and that it copies the parts. | Accepted. The sandbox copies the parts (every fixture runs a complete install); the C5 probe covers the incomplete install. |
+| P3 | `review_diff.py` exits 2 only when it redacts a finding. | Accepted. The loading text says so. |
+| P3 | The digest rereads the parts rather than hashing the bytes that ran. | Recorded as the existing gap shared with every controller file; not closed here. |
+| P3 | `AGENTS.md` was missing from the gates. | Accepted. |
+| P3 | The egress part could be an ordinary module. | Recorded as a rejected alternative with the reason. |
