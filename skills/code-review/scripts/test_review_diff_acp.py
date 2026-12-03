@@ -159,28 +159,46 @@ for line in sys.stdin:
 '''
 
 FAKE_ORCA = r'''
-import json, os, re, sys
+import json, os, re, subprocess, sys, time
 log = open(os.environ["FAKE_ORCA_LOG"], "a")
 args = sys.argv[1:]
 log.write(json.dumps(args) + "\n"); log.flush()
+if "GIT_NAMESPACE" in os.environ:
+    log.write(json.dumps({"git_namespace": os.environ["GIT_NAMESPACE"]}) + "\n"); log.flush()
 state_file = os.environ["FAKE_ORCA_STATE"]
+mode = os.environ.get("FAKE_ORCA", "answer")
 def out(obj):
     print(json.dumps({"ok": True, "result": obj}))
+def fail(code, **data):
+    print(json.dumps({"ok": False, "error": {"code": code, "message": code, "data": data}}))
+    sys.exit(1)
 if args[:2] == ["orchestration", "worker-start"]:
     spec = sys.stdin.read()
     log.write(json.dumps({"spec": spec}) + "\n"); log.flush()
+    if os.environ.get("FAKE_ORCA_START") == "fail":  # failed, yet the worker exists
+        fail("start_failed", stage="failed", residualResources=[{"kind": "dispatch", "dispatchId": "ctx_9"}])
     m = re.search(r"write your final answer to this file: (\S+)", spec)
-    if m and os.environ.get("FAKE_ORCA", "answer") == "answer":
-        open(m.group(1), "w").write(os.environ.get("FAKE_ORCA_ANSWER", "No findings."))
+    if m and mode in ("answer", "long"):
+        text = "x" * (1024 * 1024 + 1) if mode == "long" else os.environ.get("FAKE_ORCA_ANSWER", "No findings.")
+        open(m.group(1), "w").write(text)
     open(state_file, "w").write("started")
-    out({"dispatchId": "ctx_1", "taskId": "task_1", "state": "ready",
-         "agent": args[args.index("--agent") + 1], "model": os.environ.get("FAKE_ORCA_MODEL", "gpt-6")})
+    receipt = {"dispatchId": "ctx_1", "taskId": "task_1", "state": "ready", "agent": args[args.index("--agent") + 1]}
+    model = os.environ.get("FAKE_ORCA_MODEL", "gpt-6")
+    if model:
+        receipt["model"] = model
+    out(receipt)
 elif args[:2] == ["orchestration", "worker-show"]:
-    hang = os.environ.get("FAKE_ORCA") == "hang"
+    if mode == "straggler":  # a helper keeps the output pipe open after the CLI is killed
+        helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        open(state_file + ".pid", "w").write(str(helper.pid))
+        time.sleep(60)
+    hang = mode == "hang"
     out({"dispatchId": "ctx_1", "state": "running" if hang else "succeeded",
          "stage": "running" if hang else "settled"})
 elif args[:2] in (["orchestration", "worker-stop"], ["orchestration", "worker-release"]):
-    out({"dispatchId": "ctx_1", "status": "ok"})
+    if os.environ.get("FAKE_ORCA_" + args[1].split("-")[1].upper()) == "fail":
+        fail(args[1].split("-")[1] + "_unknown", processAction=None)
+    out({"dispatchId": args[args.index("--dispatch") + 1], "status": "ok"})
 else:
     sys.exit(64)
 '''
@@ -568,6 +586,68 @@ class OrcaHostTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("ORCA_CLI_COMMAND", proc.stderr)
 
+    def calls(self):
+        return [c for c in self.fx.orca_calls() if isinstance(c, list)]
+
+    def test_requested_model_of_same_family_is_refused_before_start(self):
+        proc, result = self.orca("--client-order", "codex", "--model", "codex=claude-opus-5", FAKE_ORCA_MODEL="")
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_receipt_without_model_falls_back_to_requested_model(self):
+        proc, result = self.orca("--client-order", "gemini", "--model", "gemini=gpt-6.2-sol", FAKE_ORCA_MODEL="")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+
+    def test_failed_start_that_left_a_worker_stops_it(self):
+        proc, result = self.orca("--client-order", "codex", FAKE_ORCA_START="fail")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_launch_failed", proc.stderr)
+        stops = [c for c in self.calls() if c[:2] == ["orchestration", "worker-stop"]]
+        self.assertEqual([c[c.index("--dispatch") + 1] for c in stops], ["ctx_9"])
+
+    def test_call_timeout_kills_the_cli_process_group(self):
+        proc, result = self.orca("--client-order", "codex", "--timeout", "3", FAKE_ORCA="straggler")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        pid = int(Path(str(self.fx.root / "orca-state") + ".pid").read_text())
+        for _ in range(50):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            os.kill(pid, 9)
+            self.fail(f"helper {pid} outlived the killed orca call")
+
+    def test_orca_calls_drop_git_routing_and_stay_local(self):
+        proc, result = self.orca("--client-order", "codex", GIT_NAMESPACE="leak")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertNotIn({"git_namespace": "leak"}, self.fx.orca_calls())
+        for c in self.calls():
+            self.assertEqual(c[c.index("--environment") + 1], "local", c)
+
+    def test_answer_over_the_limit_is_a_failure_not_a_verdict(self):
+        proc, result = self.orca("--client-order", "codex", FAKE_ORCA="long")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_failed", proc.stderr)
+
+    def test_failed_stop_falls_back_to_release(self):
+        proc, result = self.orca("--client-order", "gemini", FAKE_ORCA_MODEL="claude-opus-5-5", FAKE_ORCA_STOP="fail")
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
+        self.assertEqual([c[:2] for c in self.calls()][-2:],
+                         [["orchestration", "worker-stop"], ["orchestration", "worker-release"]])
+        self.assertNotIn("may still be running", proc.stderr)
+
+    def test_unconfirmed_close_is_reported(self):
+        proc, result = self.orca("--client-order", "gemini", FAKE_ORCA_MODEL="claude-opus-5-5",
+                                 FAKE_ORCA_STOP="fail", FAKE_ORCA_RELEASE="fail")
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
+        self.assertIn("  orca: worker ctx_1 may still be running: ", proc.stderr)
+
+    def test_opencode_effort_is_a_usage_error(self):
+        proc, _ = self.orca("--client-order", "opencode", "--model", "opencode=deepseek-flash:high")
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn("effort", proc.stderr)
+        self.assertEqual(self.calls(), [])
+
 
 def acp_copy_tree(fx: Fixture) -> list:
     """Files in the scratch copy the runner builds for an ACP reviewer."""
@@ -590,9 +670,17 @@ class OrcaModuleTests(unittest.TestCase):
         parse = review_diff.orca.parse_models
         self.assertEqual(parse(["codex=gpt-6.2-sol:high"]), {"codex": ("gpt-6.2-sol", "high")})
         self.assertEqual(parse(["opencode=qwen3:32b"]), {"opencode": ("qwen3:32b", None)})
-        self.assertEqual(parse(["opencode=ollama:llama3:high"]), {"opencode": ("ollama:llama3", "high")})
+        self.assertEqual(parse(["grok=ollama:llama3:high"]), {"grok": ("ollama:llama3", "high")})
         with self.assertRaises(ValueError):
             parse(["codex"])
+
+    def test_opencode_takes_no_effort(self):
+        sys.path.insert(0, str(HERE))
+        import review_diff  # noqa: E402
+        parse = review_diff.orca.parse_models
+        self.assertEqual(parse(["opencode=qwen3:32b"]), {"opencode": ("qwen3:32b", None)})
+        with self.assertRaisesRegex(ValueError, "effort"):
+            parse(["opencode=ollama:llama3:high"])
 
 
 class AcpModuleTests(unittest.TestCase):
