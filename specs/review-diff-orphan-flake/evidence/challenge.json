@@ -1,0 +1,63 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Verify the orphan’s identity before signaling it",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 476,
+      "body": "On a busy host that recycles PIDs quickly, the runner can correctly kill the orphan after the first probe sees it alive. If the adopter reaps it and another job gets its PID before the next probe, the loop tracks that job instead. At the deadline, the test reports a false failure and sends SIGTERM to the unrelated job."
+    },
+    {
+      "severity": "P3",
+      "title": "Enforce the deadline while probing the orphan",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 471,
+      "body": "If the runner skips SIGKILL and `ps` stalls until the fixture’s 60-second sleep ends, the loop accepts the result before checking the deadline. Delaying the first `ps` probe by 61 seconds reproduced a pass with an unsignalled fixture."
+    },
+    {
+      "severity": "P3",
+      "title": "Measure the polling deadline with a monotonic clock",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 469,
+      "body": "Bash’s `SECONDS` can jump when the host clock is corrected. A forward step of 20 seconds between sampling a still-exiting orphan and checking the deadline makes the test fail immediately, even if the runner sent SIGKILL and the orphan exits on its next scheduler slice."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "4553555b9594b0422e0c361159c2b4697866163d",
+  "head": "9228c46c7ea801b7e509b1878e8a719b5e1cb4ef",
+  "candidate_digest": "666baf4586f886c80f3f6dc9c469af244cafebf7a86db6d6bd5970b9b1f59748",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "e6ba1bc413fde8df43f62a38486ea3d7a293f43a6d8f8dcd06da0820ef92b19c",
+  "elapsed_seconds": 176.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 176.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T21:13:01+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T211301Z-challenge-1041090.txt"
+}

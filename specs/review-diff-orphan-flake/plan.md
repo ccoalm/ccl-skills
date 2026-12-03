@@ -27,13 +27,19 @@
 
 ## Fix
 
-The case polls, up to 10 s of wall time (`SECONDS`), until the orphan is gone or a zombie, and fails only if it is still running after that. A zombie has already exited. A child the runner never signalled keeps sleeping and still fails.
+The case polls, up to 100 probes 0.1 s apart, until the orphan is gone or a zombie, and fails only if it is still running after that. The fake's orphan now sleeps 300 s instead of 60, so an unsignalled child cannot pass by exiting on its own within the run's 60 s cap plus the wait. A zombie has already exited. A child the runner never signalled keeps sleeping and still fails.
 
 - `ps -o stat=` decides when it prints a state; when it prints nothing, the pid counts as stopped only if `kill -0` also fails, so a broken `ps` cannot pass a live child.
 - The loop keeps its own verdict instead of probing again, so a reaped pid that is reused between two probes is never judged or signalled.
 - A missing pid file fails the case: without it the case proves nothing.
 
 Review (codex, `evidence/review.json`) on the first candidate found five issues, all fixed as the three points above: a failing `ps` read as gone (P2), a sleep-count bound instead of wall time and a `seq` dependency (P3, P3), a second probe after the loop (P3), and the missing review result for the evidence gate (P2, this directory).
+
+Challenge (codex, `evidence/challenge.json`) on the fixed candidate found three:
+
+- P3, an unsignalled fixture whose 60 s sleep ends during a stalled probe passes: fixed by the 300 s sleep.
+- P3, `SECONDS` follows the wall clock and can step: fixed by bounding on probe count.
+- P2, a reaped orphan's pid reused within the wait would be judged and signalled: not changed. Linux allocates pids sequentially up to `pid_max` (4194304 on the failing host) and macOS also allocates sequentially, so reuse within about 10 s needs the whole pid space to wrap; the failure path only signals a pid the same loop just saw running, no weaker than before.
 
 ## Verification
 
@@ -43,6 +49,7 @@ Review (codex, `evidence/review.json`) on the first candidate found five issues,
 | After the fix | same | rc=0, no FAIL |
 | Control: fix, with `os.killpg` in `reap` replaced by `pass` | `bash skills/code-review/scripts/test_review_diff.sh` | rc=1, `FAIL orphan-cleanup: reviewer child still running` (plus the holdpipe and deadline cases that also rely on the group kill); the edit was reverted with `git checkout` |
 | After the review fixes | the delayed-reaper run and the control leg again | rc=0 with no FAIL; control rc=1 with the same four FAIL lines |
+| After the challenge fixes | the delayed-reaper run and the control leg again | rc=0 with no FAIL; control rc=1 with the same four FAIL lines, no `sleep 300` left running |
 | Helper alone | `orphan_stopped` on a live pid, on a live pid with a `ps` stub that exits 127, and on a vanished pid | running, running, stopped |
 
 ## Target-output map

@@ -114,7 +114,7 @@ case "${FAKE_CODEX:-findings}" in
   unicode) printf 'more\n' >>"$FAKE_REPO/src/é.py"; printf 'No findings.\n' >"$out" ;;
   commit) git -C "$FAKE_REPO" commit -q --allow-empty -m during; printf 'No findings.\n' >"$out" ;;
   holdpipe) setsid sleep 30 & sleep 30 ;;
-  orphan) sleep 60 >/dev/null 2>&1 & echo $! >"$FAKE_LOG.orphan"; exit 130 ;;
+  orphan) sleep 300 >/dev/null 2>&1 & echo $! >"$FAKE_LOG.orphan"; exit 130 ;;
   hedged) printf 'The repository reads failed, so this review is incomplete.\nNo findings.\n' >"$out" ;;
   swapoc) sed -i.bak 's#deepseek/deepseek-chat#anthropic/claude-test#' "$FAKE_OC_CONFIG"; exit 1 ;;
 esac
@@ -466,10 +466,12 @@ orphan_stopped() {
   fi
 }
 if [ -s "$FAKE_LOG.orphan" ]; then
-  orphan_pid="$(cat "$FAKE_LOG.orphan")" stopped=0 deadline=$((SECONDS + 10))
-  while :; do
+  # Bounded by probe count, not the wall clock, which can step. The fake's
+  # orphan sleeps 300 s, far past the run's 60 s cap plus this wait, so an
+  # unsignalled child cannot pass by exiting on its own.
+  orphan_pid="$(cat "$FAKE_LOG.orphan")" stopped=0
+  for ((probe = 0; probe < 100; probe++)); do
     if orphan_stopped "$orphan_pid"; then stopped=1; break; fi
-    [ "$SECONDS" -lt "$deadline" ] || break
     sleep 0.1
   done
   if [ "$stopped" -eq 0 ]; then
