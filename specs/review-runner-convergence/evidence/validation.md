@@ -157,7 +157,7 @@ changed:
 | time parity drawn from different workloads | adopted: the rows describe each caller's traffic, and the plan no longer states a time comparison |
 | reviewer failures erased; attempt-level failures | adopted: the 4 runs reviewer failures ended are named, and 16 of 1,182 captured attempts (1.4%) failed |
 | a later rate rise charged to slices 4 and 4b | adopted: their cost is counted by their own reason codes |
-| tool-boundary failures attributed to Codex without checking | adopted: all 14 trace to Codex, 2 by the envelope and 12 as the first eligible client |
+| tool-boundary failures attributed to Codex without checking | adopted, then corrected by the challenge below: 2 are Codex's by the envelope, the rest are inferred from the client order |
 | runner revisions in the window | adopted: 16 installed plugin revisions plus checkout copies, ending before the ACP and Orca clients merged |
 
 ## Measurement challenge
@@ -179,3 +179,26 @@ diagnostics path rewritten as above.
 | new reason codes counted as cost | adopted: the cost is the runs a new code turns from a verdict into an inconclusive result |
 | runs from the ACP branch before it merged | adopted: those 9 runs are left out |
 | the plan's missing-outcome claim applied to every caller | adopted: the plan gives the recovered share per runner |
+
+## Measurement delta review
+
+Runner: `review_diff.py --mode review --implementer-family claude --base a63bce06`
+on candidate `9342bc25` (the challenge's fixes), with the challenge's finding
+titles as the focus. Reviewer: Codex, 3m07s. Result: `measurement-delta.json`,
+11 findings (5 P2, 6 P3), its diagnostics path rewritten as above. This was
+the last external pass; its findings were settled against the extracted data
+and the runner code, not sent for another review.
+
+| Findings | Disposition |
+| --- | --- |
+| 1,072 attempts but 1,069 outcomes; failures that ended a run | adopted: 5 attempts have no outcome line; 9 failures were followed by a later answer and 3 runs ended on a failure |
+| egress refusals dropped from wall time though a reviewer may have run | adopted: only controller input and chain refusals leave wall time; egress refusals stay in |
+| a shared result path written by a left-out call or under another spelling | adopted: the path check counts left-out calls and compares resolved paths; one more outcome became not recovered |
+| successor chains split one change | adopted: 18 runs carry succession flags; the text says chain-id grouping counts a succession as a second chain and worktree grouping keeps it |
+| packet coverage range leaving out complete mode | adopted: 12% for complete mode and 58.5% across all packet runs are stated, and the plan says "packet review runs" |
+| failed attempts versus successful fallbacks | adopted: as in the first row |
+| runner revision of retained runs | adopted: no installed plugin revision in the window carries the ACP runner; the 460 variable-path runs are named as unresolved |
+| excluded Bash calls versus runs | adopted: the 9 left-out calls are 7 runs and 2 consults |
+| which cohort holds the confirmed Codex failures | adopted: both confirmed ones are in the tracked chain, 2 of its 13 |
+| the cost of new reason codes needs comparable runs | adopted: the cost is read from the result's attempt list, counting runs where an attempt that answered was refused by the new rule |
+| timing for callers with many unrecorded refusals | adopted: the text says those rows compare over time only under the same recovery rules |

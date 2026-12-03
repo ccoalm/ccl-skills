@@ -7,10 +7,12 @@ per caller and per runner, before any caller moves.
 
 - Window: 2026-11-03, the day after `review_diff.py` landed, to 2026-12-03.
   The last two weeks (from 2026-11-19) are reported beside it.
-- Runner versions: 16 installed revisions of the plugin, plus checkout
-  copies of the scripts (54 runs) and paths named through a variable (460
-  runs). The 9 runs made from the branch that added the ACP and Orca clients
-  are left out, so the figures describe the runners before those clients.
+- Runner versions: 16 installed revisions of the plugin, none of which
+  carries the ACP runner, plus checkout copies of the scripts (54 runs) and
+  460 runs that name the script through a variable the transcript does not
+  resolve. The 9 calls made in the worktree of the branch that added the ACP
+  and Orca clients (7 runs, 2 consults) are left out, so the figures describe
+  the runners before those clients as far as the paths show.
 - Source: one developer's Claude Code transcripts on the development host,
   across every repository they work in. Sessions run in the Codex CLI (about
   100 runner calls) are not included.
@@ -44,15 +46,17 @@ The first of these that exists gives the run's outcome:
 2. `review_diff.py`'s own summary line (`findings: N … from codex in 3m12s`);
 3. a status line the caller printed from the envelope
    (`inconclusive egress_denied …`);
-4. the result file, only if no other run names the same path, it was
-   written while this run was ending, and its `mode` is the run's mode;
+4. the result file, only if no other call names the same path (compared
+   after resolving links, and counting the multi-run calls left out above),
+   it was written while this run was ending, and its `mode` is the run's
+   mode;
 5. `review_diff.py`'s exit code, only when nothing after it masks it.
 
 Checks on the rules: the summary line agreed with the envelope on 1,475 of
 1,476 runs that had both; the caller-printed line matched on 12 of 12
 sampled packet runs; result files read without these checks disagreed with
 the captured line on 31 packet runs, each time because a later run had
-overwritten the file. 25 outcomes that only a shared result path could give
+overwritten the file. 26 outcomes that only a shared result path could give
 are counted as not recovered.
 
 Runs without a recovered outcome are counted in "runs" but not in the rates.
@@ -64,14 +68,18 @@ rate.
 Wall time is the time from the Bash call to its result or completion notice,
 the same boundary for both runners; it includes the runner's own setup
 (candidate binding, packet or diff building) and any other command in that
-call. Runs whose recovered outcome is a refusal before any reviewer starts
-(controller input and chain checks, the egress scan) are left out of wall
-time; runs without a recovered outcome stay in, so a caller whose runs are
-mostly unrecorded refusals shows times near zero. `review_diff.py`'s own
+call. Runs whose recovered outcome is a controller input or chain refusal,
+which happens before any reviewer starts, are left out of wall time; an
+egress refusal can follow a reviewer's attempt, so it stays in. Runs without
+a recovered outcome stay in, so a caller whose runs are mostly unrecorded
+refusals (risk-tagged, complete mode) shows times near zero; compare those
+rows over time only under the same recovery rules. `review_diff.py`'s own
 `elapsed_seconds`, which starts after the diff is saved, is given separately.
 
 Runs are grouped by the worktree they targeted, and tracked chains also by
-chain id. A worktree reused for several changes merges them, and a change
+chain id. 18 runs carry chain-succession flags; a succession under a new
+chain id counts as a second chain, while the worktree grouping keeps it
+with its change. A worktree reused for several changes merges them, and a change
 reviewed from two worktrees is split, so the per-worktree figures
 approximate passes per change in both directions.
 
@@ -85,7 +93,7 @@ Full window. Percentages are of runs with a recovered outcome.
 | diff-first | daily challenge | 1,075 | 803 | 131 | 652 | 20 (2.5%) | 27.2% |
 | packet | tracked chain | 459 | 289 | 10 | 213 | 66 (22.8%) | 51.4% |
 | packet | risk-tagged, untracked | 40 | 14 | 0 | 2 | 12 (85.7%) | 95.0% |
-| packet | other | 94 | 61 | 3 | 49 | 9 (14.8%) | 44.7% |
+| packet | other | 94 | 60 | 2 | 49 | 9 (15.0%) | 45.7% |
 | packet | `--review-harness` | 8 | 4 | 0 | 4 | 0 | 50.0% |
 | packet | extraction lane | 84 | 42 | 1 | 34 | 7 (16.7%) | 58.3% |
 | packet | `--mode complete` | 17 | 2 | 1 | 0 | 1 | 94.1% |
@@ -95,8 +103,8 @@ The diff-first runner carries 83% of the runs analyzed. Last two weeks:
 daily review 2.7% inconclusive (31 of 1,156 known), challenge 2.5% (14 of
 551), tracked chain 25.7% (55 of 214), extraction 14.3% (4 of 28).
 
-Outcomes were recovered for 75% of diff-first runs and for 35–65% of packet
-runs, depending on the caller. The comparison between runners holds only if
+Outcomes were recovered for 75% of diff-first runs; for packet runs, 35–65%
+for the review callers, 12% for complete mode and 58.5% across all of them. The comparison between runners holds only if
 runs without a recovered outcome fail at a similar rate on both; the
 transcripts cannot show that, and the bounds above are wide enough to
 reverse it.
@@ -119,14 +127,17 @@ reverse it.
 
 These are each run's final reason. A diff-first run tries the next client
 when one fails, so a run can end conclusive after an earlier attempt failed.
-On the 1,060 diff-first runs whose progress lines were captured, 11 of 1,072
-attempts (1.0%) failed: 7 exited with an error, 3 answered off-format and 1
-timed out; 1,058 answered.
+On the 1,060 diff-first runs whose progress lines were captured, 1,072
+attempts started: 1,058 answered, 11 (1.0%) failed (7 exited with an error,
+3 answered off-format, 1 timed out) and 5 have no outcome line. 9 of the
+failures were followed by an answer from a later client; 3 runs ended on a
+failed attempt.
 
-Of the 14 tool-boundary failures, 2 are Codex's by the envelope's attempt
-list. For the other 12 the captured output does not name the client; Codex
-was the first client in the run's order not of the implementer's family, but
-a fallback after a Codex failure could also have produced them.
+Of the 13 tool-boundary failures in the tracked chain, 2 are Codex's by
+the envelope's attempt list. For the other 11, and the 1 in "other packet",
+the captured output does not name the client; Codex was the first client in
+the run's order not of the implementer's family, but a fallback after a
+Codex failure could also have produced them.
 
 ## Time and passes per worktree
 
@@ -167,9 +178,11 @@ candidate.
   inconclusive runs come from the controller's input and chain checks.
   Slice 5 moves it to the diff-first runner.
 - Slices 4 and 4b add reason codes of their own. Their cost is the runs a
-  new code turns from a verdict into an inconclusive result; a code that
-  replaces another inconclusive reason, such as the total deadline ending a
-  run whose reviewers were already timing out, is not a cost.
+  new code turns from a verdict into an inconclusive result, read from the
+  result's attempt list: a run counts when an attempt that answered was
+  refused by the new rule. A code that replaces another inconclusive reason,
+  such as the total deadline ending a run whose reviewers were already
+  timing out, is not a cost.
 - The measurement does not compare wall time per change between the runners;
   the case for converging rests on why runs end inconclusive and on one
   client stack.

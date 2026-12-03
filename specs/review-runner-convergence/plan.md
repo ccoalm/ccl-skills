@@ -224,8 +224,8 @@ after creating a worker must still leave that worker found and stopped.
    inconclusive on 3%, mostly because the candidate changed during the
    review, and the tracked chain on 23%, mostly from the controller's input
    and chain checks and the packet tool boundary. Outcomes were recovered
-   for 75% of diff-first runs and 35–65% of packet runs, so the rates are
-   bounded, not exact. `WP-4b` PR 4 waits for the shared result and receipt
+   for 75% of diff-first runs and 35–65% of packet review runs, so the
+   rates are bounded, not exact. `WP-4b` PR 4 waits for the shared result and receipt
    code, so it does not move controller code that the layering replaces.
 
 Rejected alternatives:
