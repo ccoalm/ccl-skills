@@ -153,7 +153,7 @@ def load_result(root: Path, path: str) -> dict | None:
     # turn is not visible to the runner, and a result from before the host was
     # recorded may come from one, so whether the reviewer read the change is
     # unknown and the result is not a formal pass.
-    if value.get("runner") == "review_diff" and value.get("host") != "local":
+    if value.get("host") == "orca" or (value.get("runner") == "review_diff" and value.get("host") != "local"):
         return None
     return value
 

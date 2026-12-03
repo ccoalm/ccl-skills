@@ -87,7 +87,7 @@ client, diff = sys.argv[1], sys.argv[2]
 answer = sys.stdin.read()
 events = os.environ.get("FAKE_EVENTS", "full")
 read = events != "noread" and bool(diff)
-done = events not in ("incomplete", "nofinish")
+done = events not in ("incomplete", "nofinish", "maxtokens")
 closed = events != "nofinish"
 target = diff if read else "/elsewhere/notes.txt"
 text = "notes\n"
@@ -119,8 +119,12 @@ elif client == "claude":
         {"type": "tool_result", "tool_use_id": "u1", "content": numbered("\t")}]}})
     out({"type": "assistant", "message": {"content": [{"type": "text", "text": answer}]}})
     if closed:
-        out({"type": "result", "subtype": "success" if done else "error_max_turns",
-             "is_error": not done, "result": answer})
+        if events == "maxtokens":  # success, but the answer was cut at the token limit
+            out({"type": "result", "subtype": "success", "is_error": False, "stop_reason": "max_tokens",
+                 "result": answer})
+        else:
+            out({"type": "result", "subtype": "success" if done else "error_max_turns",
+                 "is_error": not done, "stop_reason": "end_turn", "result": answer})
 elif client == "opencode":
     out({"type": "step_start", "part": {"type": "step-start"}})
     out({"type": "tool_use", "part": {"type": "tool", "tool": "read",
@@ -1543,13 +1547,27 @@ import importlib.util, os, sys, threading
 s = importlib.util.spec_from_file_location("c", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
 diff = os.path.join(sys.argv[2], "coverage.diff")
 with open(diff, "wb") as fh:
-    fh.write(b"diff --git a/x.py b/x.py\n+caf\xe9 = 1\n+text = 'a'\r\n+value = compute(items)\n")
+    fh.write(b"diff --git a/x.py b/x.py\n+caf\xe9 = 1\n+text = 'a'\r\n+value = compute(items)\n"
+             b"+mixed = 'a\rb'\n")
 seen = m.Coverage(diff)
 seen.add("Line 1: diff --git a/x.py b/x.py\n")            # OpenCode Grep
-seen.add("x.diff:4:+value = compute(items)\n")            # Kimi content-mode Grep
+seen.add("coverage.diff:4:+value = compute(items)\n")     # Kimi content-mode Grep
 seen.add("3\t+text = 'a'\\r\n")                           # Kimi shows a CR as \r
+seen.add("5\t+mixed = 'a\\rb'\n")                         # ... also inside a line
 seen.add("2\t+caf\xe9 = 1\n")                              # read as Latin-1
 out = ["whole" if seen.complete() else "missing:" + seen.summary()]
+# Another file's search match never stands in for a diff line.
+other = m.Coverage(diff)
+other.add("\n".join(["Line 1: diff --git a/x.py b/x.py", "2\t+caf\xe9 = 1", "3\t+text = 'a'",
+                     "notes.txt:4:+value = compute(items)", "5\t+mixed = 'a\rb'"]))
+out.append("foreign-" + ("refused" if not other.complete() else "credited"))
+# A long line the tool cut is not a line read.
+long_diff = os.path.join(sys.argv[2], "long.diff")
+with open(long_diff, "wb") as fh:
+    fh.write(b"diff --git a/y.js b/y.js\n+" + b"x" * 2500 + b"\n")
+cut = m.Coverage(long_diff)
+cut.add("1\tdiff --git a/y.js b/y.js\n2\t+" + "x" * 1999 + "\n")
+out.append("cut-" + ("refused" if not cut.complete() else "credited"))
 fifo = os.path.join(sys.argv[2], "coverage.fifo")
 os.mkfifo(fifo)
 done = []
@@ -1559,7 +1577,25 @@ out.append("fifo-" + ("refused" if done == [False] else "blocked"))
 print(" ".join(out))
 PYEOF
 )"
-expect_eq coverage-forms "$coverage" "whole fifo-refused"
+expect_eq coverage-forms "$coverage" "whole foreign-refused cut-refused fifo-refused"
+# The prompt tells the reviewer only a read of the whole diff counts.
+grep -q 'an answer counts only' "$FAKE_LOG.codex.prompt" || note_fail prompt-whole-diff "the prompt does not ask for the whole diff"
+# A Claude result whose stop reason is not end_turn was cut short.
+repo="$(new_repo claudecut)"
+FAKE_EVENTS=maxtokens run_runner claudecut "$repo" --implementer-family kimi --client-order claude
+expect_eq claude-max-tokens "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/turn_incomplete
+# A result marked as Orca-hosted never counts, with or without its runner
+# field; the same result from the local host does.
+evidence_accepts() {
+  python3 -c 'import importlib.util,sys
+from pathlib import Path
+s=importlib.util.spec_from_file_location("c", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
+p=Path(sys.argv[2]); print("yes" if m.load_result(p.parent, p.name) else "no")' "$evidence_check" "$1"
+}
+python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v["status"]="passed"; v["selected_client"]="claude"; json.dump(v, open(p, "w"))' "$out"
+expect_eq host-local-evidence "$(evidence_accepts "$out")" yes
+python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v.pop("runner", None); v["host"]="orca"; json.dump(v, open(p, "w"))' "$out"
+expect_eq host-orca-norunner-evidence "$(evidence_accepts "$out")" no
 repo="$(new_repo coveragediag)"
 FAKE_EVENTS=partial run_runner coveragediag "$repo" --implementer-family claude --client-order codex
 diag="$(git -C "$repo" rev-parse --absolute-git-dir)/$(field "$out" diagnostics_path)"

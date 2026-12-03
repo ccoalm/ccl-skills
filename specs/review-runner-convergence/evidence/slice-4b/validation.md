@@ -153,3 +153,43 @@ Refuted or recorded:
 | 3 | a generator swapping an untracked directory for a symlink during the git call | an attacker racing the runner on the developer's own machine is outside the plan's threat model (daily development, local tooling); the digest and the irregular-entry check cover honest changes. |
 | 4 | an ACP agent answering before its read completes | the reviewer ordering its own events to defeat the check is outside the threat model; the check targets honest cut or partial reads. |
 | 11 | `--host orca` exits 0 with `passed` | by design (validation "Design", C12): the runner reports the Orca worker's answer to the operator who chose that host, and `host: orca` keeps it out of the formal gates; plan row 5 pins the extraction lane to `--host local`. |
+
+## Challenge, second run, and the design check
+
+`challenge-2.json`: the same challenge on `744a1835`. Inconclusive,
+`diff_not_read` again. This time the diagnostics said why: Codex returned
+1439 of 1502 distinct diff lines and skipped the new `review.json` evidence
+file inside the diff. The coverage check worked as designed; the reviewer
+had not been told that only a read of the whole diff counts.
+
+Two runs refused, and most findings across them hit the same matcher, so
+the design was checked before patching further. Kept: a read counts by the
+diff text it returned. It needs no per-tool argument rules, and it works on
+the live formats of Claude Code, Kimi Code and Antigravity. Considered and
+rejected: splitting the diff into page files the reviewer must open one by
+one. It adds files and per-tool offset rules, and the reviewer must still be
+told to open every page. Changed: where a match could be loose or exact,
+it is now exact, since a false refusal costs a fallback to the next client
+and a false credit defeats C12. And the prompt now asks for the whole diff.
+
+| # | Adopted | Test that failed before the fix (`744a1835`) |
+| --- | --- | --- |
+| — | the prompt says an answer counts only when the reads returned the whole diff | 16g `prompt-whole-diff` |
+| 2 | a line the tool cut is not a line read: whole lines are compared, with no 1000-character prefix; a diff with a longer line falls to a client that shows it whole | 16g `coverage-forms` (`cut-credited` before) |
+| 4 | a search prefix is stripped only when it names the saved diff itself (`change.diff:12:`), so another file's match never stands in for a diff line | 16g `coverage-forms` (`foreign-credited` before) |
+| 9 | a carriage return shown as `\r` matches anywhere in a line, not only at its end | 16g `coverage-forms` (`+mixed = 'ab'` missing before) |
+| 7 | a Claude `result` whose `stop_reason` is present and not `end_turn` is not a finished turn (the live 2.1.322 stream carries `stop_reason: end_turn`) | 16g `claude-max-tokens` |
+| 3 | untracked entries are scanned once, and the diff and the refusal use that one scan | source: `main` and `Candidate.save_diff` in `review_diff.py` |
+| 13 | the evidence checker refuses any result with `host: orca`, with or without a `runner` field; a local one still counts | 16g `host-orca-norunner-evidence`, with the positive control `host-local-evidence` |
+
+Refuted or recorded:
+
+| # | Finding | Evidence |
+| --- | --- | --- |
+| 1 | Codex may show the model less than `aggregated_output` | as in the first run: not reproduced at 106,893 characters; recorded as a residual. |
+| 5 | two lines that differ only by an invalid UTF-8 byte share their UTF-8 form | a false credit needs both such lines in one diff and a reviewer that read exactly one of them; recorded as an accepted gap. |
+| 6 | an ACP agent answering before its read completes | outside the threat model, as in the first run. |
+| 8 | Codex reading `change.diff` by a relative path after `cd` | a false refusal, which costs a fallback; the prompt gives the absolute path, and matching a bare name could credit another file of the same name in the repository. |
+| 10 | Kimi reading a long line in column chunks | a false refusal, as for any cut line (row 2). |
+| 11 | an unbounded `lstat` in the irregular-entry scan | `Candidate.bind` runs `git status` and `git ls-files` over the same tree with no deadline first, so a stalled mount stops the run there before this scan. |
+| 12 | the hook's fallback reads fields from more than one snapshot | the per-field fallback predates this slice and runs only for a receipt the merged read cannot parse; this slice adds no read to it (the host rides on the status read). |

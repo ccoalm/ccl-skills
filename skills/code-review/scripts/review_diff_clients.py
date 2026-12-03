@@ -387,10 +387,9 @@ class Grok(AcpClient):
 # What each CLI's event stream says about the answering turn.
 
 # The prefixes read and search tools put before a line they return:
-# `12<tab>`, `12: `, `12| `, `12→`, `Line 12: ` and `path:12:` (`path-12-` for context).
+# `12<tab>`, `12: `, `12| `, `12→` and `Line 12: `; a search also prefixes the
+# file's own name, `change.diff:12:` (`change.diff-12-` for context).
 NUMBERED = re.compile(r"^\s*(?:Line\s+)?\d+(?:\t|→|:\s?|\|\s?)")
-LOCATED = re.compile(r"^.*?[:-]\d+[:-]")
-LINE_CAP = 1000  # characters of a line compared; read tools cut long lines
 MISSING_SHOWN = 5  # missing diff lines named in the private diagnostics
 
 
@@ -411,7 +410,7 @@ def _events(stream: str):
 
 
 def _key(line: str) -> str:
-    return line.strip()[:LINE_CAP]
+    return line.strip()
 
 
 class Coverage:
@@ -419,9 +418,11 @@ class Coverage:
 
     A read counts by the diff text in its output, so a `stat` of the file or
     an error message counts for nothing, and the turn read the diff only when
-    every distinct line came back, across as many pages as it took. Read tools
-    number the lines they return, so a line matches with or without that
-    prefix; a line that is not UTF-8 also matches as Latin-1."""
+    every distinct line came back whole, across as many pages as it took. A
+    line the tool cut is not a line read, so a client that cuts long lines
+    cannot review a diff that has one. Read tools number the lines they
+    return, so a line matches with or without that prefix; a line that is not
+    UTF-8 also matches as Latin-1."""
 
     def __init__(self, diff_file: str):
         self.wanted = {}  # the forms a diff line may come back as -> the line
@@ -430,15 +431,17 @@ class Coverage:
             if forms:
                 self.wanted.setdefault(forms, raw.decode("utf-8", "replace"))
         self.seen = set()
+        name = re.escape(os.path.basename(diff_file or "")) or "$^"
+        self.located = re.compile(rf"^(?:.*/)?{name}[:-]\d+[:-]")
 
     def add(self, output) -> None:
         if not isinstance(output, str):
             return
         for line in output.split("\n"):
-            for form in (line, NUMBERED.sub("", line, count=1), LOCATED.sub("", line, count=1)):
+            for form in (line, NUMBERED.sub("", line, count=1), self.located.sub("", line, count=1)):
                 self.seen.add(_key(form))
-                if form.endswith("\\r"):  # a carriage return shown as the two characters \r
-                    self.seen.add(_key(form[:-2]))
+                if "\\r" in form:  # a carriage return shown as the two characters \r
+                    self.seen.add(_key(form.replace("\\r", "\r")))
 
     def missing(self) -> list:
         return [line for forms, line in self.wanted.items() if not forms & self.seen]
@@ -544,7 +547,9 @@ def claude_turn(stream: str, diff_file: str, cwd: str):
                         and part.get("tool_use_id") in calls and not part.get("is_error")):
                     seen.add(_text(part.get("content")))
         elif kind == "result":
-            completed = event.get("subtype") == "success" and event.get("is_error") is False
+            # A stop reason other than end_turn (max_tokens) cut the answer short.
+            completed = (event.get("subtype") == "success" and event.get("is_error") is False
+                         and event.get("stop_reason", "end_turn") == "end_turn")
             answer = event.get("result") if isinstance(event.get("result"), str) else ""
     return completed, seen, answer if answer is not None else "\n".join(said)
 
