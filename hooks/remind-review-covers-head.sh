@@ -138,17 +138,18 @@ if [ ! -f "$receipt" ] || [ -L "$receipt" ]; then
   note="⚠️ 已注入 code-review 覆盖检查：这个 worktree 没有结论性评审记录。"
   message="⚠️ code-review 覆盖检查（自动）：这个 worktree 没有记录到任何结论性的 code-review 结果（检查的收据：${receipt}），就要开 / 就绪 / 合并 PR。别处保存的评审结果文件不算收据，也不说明链已处置——打开它看 status 与 next_action。若本次改了代码或可执行测试，先按 ${walk} 由你自己跑评审，不交给人工 review；确实不需要评审（纯文档且不属共享技能改动等）就在报告里写明理由。"
 else
-  unset receipt_fields receipt_read hf_reviewed hf_clean hf_mode hf_status hf_at
+  unset receipt_fields receipt_read hf_reviewed hf_clean hf_mode hf_status hf_at hf_host
   receipt_fields=$(jq -rs '
     def trim_nl($n): if endswith("\n") then (if $n == 0 then null else .[:-1] | trim_nl($n - 1) end) else . end;
     def opt_empty($v): [$v // empty] | if length == 0 then "" elif (.[0] | type) == "boolean" then (.[0] | tostring) else .[0] end;
     def opt_q($v): ($v // "?") | if type == "boolean" then tostring else . end;
     select(length == 1) | .[0] | select(type == "object")
-    | [opt_empty(.head), opt_empty(.worktree_clean), opt_q(.mode), opt_q(.status), opt_q(.recorded_at)]
+    | [opt_empty(.head), opt_empty(.worktree_clean), opt_q(.mode), opt_q(.status), opt_q(.recorded_at),
+       opt_empty(.host)]
     | select(all(.[]; type == "string" and length <= 65536
         and (split("\u0000") | length) < 2))
     | map(trim_nl(16)) | select(all(.[]; type == "string"))
-    | "hf_reviewed=\(.[0] | @sh) hf_clean=\(.[1] | @sh) hf_mode=\(.[2] | @sh) hf_status=\(.[3] | @sh) hf_at=\(.[4] | @sh) receipt_read=1"' "$receipt" 2>/dev/null)
+    | "hf_reviewed=\(.[0] | @sh) hf_clean=\(.[1] | @sh) hf_mode=\(.[2] | @sh) hf_status=\(.[3] | @sh) hf_at=\(.[4] | @sh) hf_host=\(.[5] | @sh) receipt_read=1"' "$receipt" 2>/dev/null)
   receipt_read=""
   case "$receipt_fields" in *' receipt_read=1') eval "$receipt_fields" ;; esac
   if [ -n "$receipt_read" ]; then
@@ -157,17 +158,20 @@ else
     mode=$hf_mode
     status=$hf_status
     at=$hf_at
+    host=$hf_host
   else
     reviewed=$(jq -r '.head // empty' "$receipt" 2>/dev/null)
     clean=$(jq -r '.worktree_clean // empty' "$receipt" 2>/dev/null)
     mode=$(jq -r '.mode // "?"' "$receipt" 2>/dev/null)
-    status=$(jq -r '.status // "?"' "$receipt" 2>/dev/null)
+    # The host rides on the status read, so the fallback starts no extra jq.
+    status=$(jq -r 'if .host == "orca" then "orca:" + (.status // "?" | tostring) else .status // "?" end' "$receipt" 2>/dev/null)
+    host=""
+    case "$status" in orca:*) host=orca; status=${status#orca:} ;; esac
     at=$(jq -r '.recorded_at // "?"' "$receipt" 2>/dev/null)
   fi
   printf '%s' "$reviewed" | grep -Eq '^[0-9a-f]{40,64}$' || exit 0
   # An Orca-host review cannot show that the reviewer read the change, so its
   # pass is not a formal one.
-  host=$(jq -r '.host // empty' "$receipt" 2>/dev/null || true)
   covered=0
   if [ "$moves_head" = 0 ] && [ "$clean" = "true" ]; then
     if [ "$reviewed" = "$head" ]; then

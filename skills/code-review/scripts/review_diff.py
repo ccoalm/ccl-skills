@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run an independent code review where the reviewer reads the diff itself.
 
-The reviewer CLI runs read-only, reads the diff against the merge base that
-this runner saved and whatever surrounding code it needs, and answers in a
+The reviewer CLI runs read-only, reads the diff against the base that this
+runner saved and whatever surrounding code it needs, and answers in a
 fixed text form. This runner only picks independent reviewers, trying the next
 when one fails, binds the reviewed candidate, parses the answer, and records
 the result and the local receipt the pull-request reminder reads. The reviewer
@@ -116,10 +116,12 @@ class Git:
                               check=True, capture_output=True,
                               stdin=subprocess.DEVNULL, env=git_environment()).stdout
 
-    def raw_ok(self, codes, *args: str) -> bytes:
+    def raw_ok(self, codes, *args: str, need_output: bool = False) -> bytes:
         proc = subprocess.run(["git", "-C", self.cwd, *self.safety, *args], capture_output=True,
                               stdin=subprocess.DEVNULL, env=git_environment())
-        if proc.returncode not in codes:
+        # need_output: git diff --no-index exits 1 both on a difference and on
+        # an operand it cannot access; only the first prints a patch.
+        if proc.returncode not in codes or (need_output and not proc.stdout):
             raise subprocess.CalledProcessError(proc.returncode, ["git", *args], proc.stdout, proc.stderr)
         return proc.stdout
 
@@ -185,6 +187,10 @@ def resolve_base(git: "Git", base_ref: str) -> str:
     return git.out("rev-parse", "--verify", "--end-of-options", base_ref + "^{commit}")
 
 
+class DiffExpired(Exception):
+    """The total deadline passed while the diff was being saved."""
+
+
 @dataclass(frozen=True)
 class Candidate:
     """What is reviewed: the working tree, uncommitted edits included, against a base.
@@ -234,8 +240,11 @@ class Candidate:
             git.digest(head=head, untracked=untracked),
         )
 
-    def save_diff(self, path: str) -> int:
-        """Write the diff against the base for the reviewer; return how many files it touches."""
+    def save_diff(self, path: str, deadline: float = float("inf")) -> int:
+        """Write the diff against the base for the reviewer; return how many files it touches.
+
+        Raises DiffExpired when the total deadline passes while untracked
+        files are still being added."""
         # Bytes, not text: a changed file need not be UTF-8.
         data = self.git.raw("diff", "--no-ext-diff", "--no-textconv", self.base)
         # New untracked files are part of the change: their contents go into
@@ -244,14 +253,18 @@ class Candidate:
         for rel in self.untracked:
             if rel in skipped:
                 continue
+            if time.monotonic() > deadline:
+                raise DiffExpired()
+            # git reads stdin for an operand `-`, even after `--`.
             data += self.git.raw_ok({0, 1}, "diff", "--no-index", "--no-ext-diff", "--no-textconv",
-                                    "--", "/dev/null", rel)
+                                    "--", "/dev/null", "./-" if rel == "-" else rel, need_output=True)
         Path(path).write_bytes(data)
         return sum(1 for line in data.splitlines() if line.startswith(b"diff --git "))
 
     def irregular(self) -> list:
         """Untracked entries that are not regular files (symlinks, nested
-        repositories, FIFOs): the saved diff cannot show them to a reviewer."""
+        repositories): the saved diff cannot show them to a reviewer. Git lists
+        no FIFO or socket, and cannot commit one either."""
         found = []
         for rel in self.untracked:
             try:
@@ -887,7 +900,8 @@ def parse_args(argv):
                     help="model family that wrote the change: " + ", ".join(sorted(clients.identity.FAMILIES))
                     + ", an alias (anthropic, openai, gpt, moonshot) or a model id;"
                     " for provider/model only the model part counts")
-    ap.add_argument("--base", help="ref to diff against via merge-base (default: origin/HEAD)")
+    ap.add_argument("--base", help="what to diff against: a branch means its merge base with HEAD, "
+                    "any other revision (a commit id, a tag) is diffed directly (default: origin/HEAD)")
     ap.add_argument("--focus", default="", help="challenge: what to look at hardest")
     ap.add_argument("--client-order", default=",".join(clients.CLIENT_ORDER),
                     help="reviewers to try in turn until one answers (default: %(default)s)")
@@ -963,7 +977,19 @@ def main(argv=None) -> int:
     diff_dir = clients.scratch_dir("diff-")
     try:
         diff_file = os.path.join(diff_dir, "change.diff")
-        files = candidate.save_diff(diff_file)
+        expired = False
+        try:
+            files = candidate.save_diff(diff_file, deadline)
+        except DiffExpired:
+            files, expired = 0, True
+            Path(diff_file).write_bytes(b"")
+        except subprocess.CalledProcessError as exc:
+            err = exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else exc.stderr or ""
+            lines = [line for line in err.strip().splitlines() if line.strip()]
+            progress.say(f"not run: {lines[0] if lines else f'git exited {exc.returncode}'}")
+            progress.say("next: an untracked file could not be diffed; check that it is readable, then rerun",
+                         detail=True)
+            return 2
         started = time.time()
         named = clients.identity.family(args.implementer_family)
         implementer = named or args.implementer_family.strip().lower()
@@ -971,7 +997,9 @@ def main(argv=None) -> int:
         reviewers, skipped = clients.select_reviewers(args.client_order, implementer, host)
         reason = None if named else "implementer_family_ambiguous"
         irregular = candidate.irregular()
-        if irregular:
+        if expired:
+            reviewers, reason = [], "total_timeout"
+        elif irregular:
             reviewers, reason = [], "untracked_not_regular"
             progress.say("not regular files: " + ", ".join(irregular[:10])
                          + (f" and {len(irregular) - 10} more" if len(irregular) > 10 else ""))

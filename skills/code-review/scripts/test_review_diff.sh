@@ -75,9 +75,11 @@ make_fakes() {
   local bin="$work/bin"
   mkdir -p "$bin"
   # The event stream each real CLI prints in its JSON mode, with the answer
-  # read from stdin. FAKE_EVENTS: full (the default) reads the diff and ends
-  # the turn; noread ends the turn without reading the diff; incomplete reads
-  # it but the turn never ends in the client's success event.
+  # read from stdin. FAKE_EVENTS: full (the default) reads the whole diff and
+  # ends the turn; noread ends the turn without reading the diff; partial
+  # reads only its first line; incomplete reads it but the turn ends in the
+  # client's failure event; nofinish stops before any closing event; retried
+  # (codex) recovers from a stream error before completing.
   cat >"$bin/fake-events" <<'EOF'
 #!/usr/bin/env python3
 import json, os, sys
@@ -85,34 +87,51 @@ client, diff = sys.argv[1], sys.argv[2]
 answer = sys.stdin.read()
 events = os.environ.get("FAKE_EVENTS", "full")
 read = events != "noread" and bool(diff)
-done = events != "incomplete"
+done = events not in ("incomplete", "nofinish")
+closed = events != "nofinish"
 target = diff if read else "/elsewhere/notes.txt"
-out = lambda value: print(json.dumps(value))
+text = "notes\n"
+if read:
+    with open(diff, encoding="utf-8", errors="replace", newline="") as fh:
+        text = fh.read()
+if events == "partial":
+    text = text.split("\n")[0] + "\n"
+# Read tools number the lines they return, each in its own way.
+numbered = lambda sep: "\n".join(f"{n}{sep}{line}" for n, line in enumerate(text.split("\n"), 1))
+# Codex prints its JSON without escaping non-ASCII, line separators included.
+out = lambda value: print(json.dumps(value, ensure_ascii=client != "codex"))
 if client == "codex":
     out({"type": "thread.started", "thread_id": "t"})
     out({"type": "turn.started"})
+    if events == "retried":
+        out({"type": "error", "message": "Reconnecting... 1/5 (stream disconnected)"})
     out({"type": "item.completed", "item": {"id": "i1", "type": "command_execution",
-         "command": f"/bin/bash -lc 'cat -- {target}'", "aggregated_output": "diff",
+         "command": f"/bin/bash -lc 'cat -- {target}'", "aggregated_output": text,
          "exit_code": 0, "status": "completed"}})
     out({"type": "item.completed", "item": {"id": "i2", "type": "agent_message", "text": answer}})
-    out({"type": "turn.completed"} if done else {"type": "turn.failed", "error": {"message": "cut"}})
+    if closed:
+        out({"type": "turn.completed"} if done else {"type": "turn.failed", "error": {"message": "cut"}})
 elif client == "claude":
     out({"type": "system", "subtype": "init"})
     out({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "id": "u1", "name": "Read", "input": {"file_path": target}}]}})
     out({"type": "user", "message": {"content": [
-        {"type": "tool_result", "tool_use_id": "u1", "content": "1\tdiff"}]}})
+        {"type": "tool_result", "tool_use_id": "u1", "content": numbered("\t")}]}})
     out({"type": "assistant", "message": {"content": [{"type": "text", "text": answer}]}})
-    out({"type": "result", "subtype": "success" if done else "error_max_turns",
-         "is_error": not done, "result": answer})
+    if closed:
+        out({"type": "result", "subtype": "success" if done else "error_max_turns",
+             "is_error": not done, "result": answer})
 elif client == "opencode":
     out({"type": "step_start", "part": {"type": "step-start"}})
     out({"type": "tool_use", "part": {"type": "tool", "tool": "read",
-         "state": {"status": "completed", "input": {"filePath": target}, "output": "diff"}}})
-    out({"type": "step_finish", "part": {"type": "step-finish", "reason": "tool-calls"}})
+         "state": {"status": "completed", "input": {"filePath": target}, "output": numbered(": ")}}})
+    out({"type": "step_finish", "part": {"type": "step-finish", "reason": "tool-calls" if closed else "stop"}})
     out({"type": "step_start", "part": {"type": "step-start"}})
     out({"type": "text", "part": {"type": "text", "text": answer}})
-    out({"type": "step_finish", "part": {"type": "step-finish", "reason": "stop" if done else "length"}})
+    if closed:
+        out({"type": "step_finish", "part": {"type": "step-finish", "reason": "stop" if done else "length"}})
+elif client == "kimi":
+    out({"role": "tool", "tool_call_id": "t1", "content": numbered("\t")})
 EOF
   chmod +x "$bin/fake-events"
   cat >"$bin/codex" <<'EOF'
@@ -235,7 +254,7 @@ fi
 printf '{"role": "meta", "type": "system.version", "version": "2"}\n'
 read_path="$diff_file"; [ "${FAKE_EVENTS:-full}" = noread ] && read_path=/elsewhere/notes.txt
 printf '{"role": "assistant", "content": "Let me read the diff.", "tool_calls": [{"type": "function", "id": "t1", "function": {"name": "Read", "arguments": "{\\"path\\": \\"%s\\"}"}}]}\n' "$read_path"
-printf '{"role": "tool", "tool_call_id": "t1", "content": "diff"}\n'
+"$(dirname "$0")/fake-events" kimi "$read_path" </dev/null
 case "${FAKE_KIMI:-passed}" in
   passed) say 'No findings.' ;;
   preamble) say 'I checked the loop and the config handling.'; say 'No findings.' ;;
@@ -1389,10 +1408,43 @@ done
 # An unverified turn moves on to the next client ...
 FAKE_EVENTS=noread FAKE_CODEX=passed run_runner unverified-next "$repo" --implementer-family kimi --client-order codex,opencode
 expect_eq unverified-next "$(field "$out" attempts.0.status)" diff_not_read
+expect_eq unverified-next-ran "$(field "$out" attempts.1.client)" opencode
 # ... unless its answer carries a finding, which ends the run.
 FAKE_EVENTS=noread FAKE_CODEX=findings run_runner unverified-finding "$repo" --implementer-family kimi --client-order codex,claude
 expect_eq unverified-finding "$(field "$out" status)" inconclusive
 [ ! -e "$FAKE_LOG.claude" ] || note_fail unverified-finding-stops "a later client ran after an unverified answer with a finding"
+
+# Only the whole diff counts as read: a read that returned part of it (one
+# page, a `stat`, an error message) does not, for any client.
+for client in codex claude opencode kimi; do
+  implementer=claude
+  [ "$client" = claude ] && implementer=kimi
+  FAKE_EVENTS=partial run_runner "partial-$client" "$repo" --implementer-family "$implementer" --client-order "$client"
+  expect_eq "partial-$client" "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/diff_not_read
+done
+# A closing event belongs to the answering step: a run cut off before it is
+# not a finished turn, even after an earlier step stopped.
+for client in codex claude opencode; do
+  implementer=claude
+  [ "$client" = claude ] && implementer=kimi
+  FAKE_EVENTS=nofinish run_runner "nofinish-$client" "$repo" --implementer-family "$implementer" --client-order "$client"
+  expect_eq "nofinish-$client" "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/turn_incomplete
+done
+# A finding said in a turn that did not finish still ends the run.
+FAKE_EVENTS=nofinish FAKE_CLAUDE=findings run_runner cut-finding-claude "$repo" --implementer-family kimi --client-order claude,codex
+expect_eq cut-finding-claude "$(field "$out" status)" inconclusive
+[ ! -e "$FAKE_LOG.codex" ] || note_fail cut-finding-claude-stops "a later client ran after a cut turn that named a finding"
+FAKE_EVENTS=incomplete FAKE_OPENCODE=findings run_runner cut-finding-opencode "$repo" --implementer-family kimi --client-order opencode,codex
+expect_eq cut-finding-opencode "$(field "$out" status)" inconclusive
+[ ! -e "$FAKE_LOG.codex" ] || note_fail cut-finding-opencode-stops "a later client ran after a cut turn that named a finding"
+# A Codex stream error it recovered from does not void the completed turn.
+FAKE_EVENTS=retried FAKE_CODEX=passed run_runner retried-codex "$repo" --implementer-family claude --client-order codex
+expect_eq retried-codex "$(field "$out" status)" passed
+# Events split at newlines only: a line separator in the diff text is data.
+repo="$(new_repo linesep)"
+printf 'text = "a\342\200\250b"\n' >"$repo/src/sep.py"
+FAKE_CODEX=passed run_runner linesep "$repo" --implementer-family claude --client-order codex
+expect_eq linesep "$(field "$out" status)" passed
 
 # 16c. New untracked files are in the saved diff; untracked entries that are
 # not regular files are refused before any reviewer runs.
@@ -1409,6 +1461,38 @@ repo="$(new_repo untrackednested)"
 git -C "$repo/src" init -q nested && printf 'n = 1\n' >"$repo/src/nested/n.py"
 FAKE_CODEX=passed run_runner untrackednested "$repo" --implementer-family claude --client-order codex
 expect_eq untracked-nested "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/untracked_not_regular
+# A root file named `-` is diffed from disk, not from stdin.
+repo="$(new_repo dashfile)"
+printf 'dash = 1\n' >"$repo/-"
+FAKE_CODEX=passed run_runner dashfile "$repo" --implementer-family claude --client-order codex
+grep -q '^+dash = 1' "$FAKE_LOG.codex.difftext" || note_fail dash-file "the contents of an untracked file named - are not in the saved diff"
+# An untracked file git cannot read stops the run instead of dropping out of the diff.
+if [ "$(id -u)" != 0 ]; then
+  repo="$(new_repo unreadable)"
+  mkdir "$repo/locked" && printf 'secret = 1\n' >"$repo/locked/f.py"
+  # Readable before and after, unreadable only while git diffs it.
+  cat >"$work/bin/lock-then-git" <<'EOF'
+#!/usr/bin/env bash
+case " $* " in *" --no-index "*) chmod 000 "$LOCK_DIR"; "$REAL_GIT" "$@"; rc=$?; chmod 755 "$LOCK_DIR"; exit $rc ;; esac
+exec "$REAL_GIT" "$@"
+EOF
+  chmod +x "$work/bin/lock-then-git"
+  mkdir -p "$work/lockbin" && ln -sf "$work/bin/lock-then-git" "$work/lockbin/git"
+  REAL_GIT="$work/sysbin/git" LOCK_DIR="$repo/locked" TEST_PATH="$work/lockbin:$TEST_PATH" \
+    FAKE_CODEX=passed run_runner unreadable "$repo" --implementer-family claude --client-order codex
+  expect_eq unreadable-rc "$rc" 2
+  [ ! -e "$FAKE_LOG.codex" ] || note_fail unreadable-norun "a reviewer ran on a diff that dropped an unreadable file"
+fi
+# The total deadline bounds the diff of many untracked files too.
+repo="$(new_repo manyfiles)"
+mkdir "$repo/gen" && for i in $(seq 1 1500); do printf 'v = %s\n' "$i" >"$repo/gen/f$i.py"; done
+: >"$work/git-many.log"
+GIT_COUNT_LOG="$work/git-many.log" FAKE_CODEX=passed run_runner manyfiles "$repo" --implementer-family claude \
+  --client-order codex --total-timeout 1
+expect_eq manyfiles "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/total_timeout
+many_diffs="$(grep -c -- '--no-index' "$work/git-many.log" || true)"
+[ "$many_diffs" -lt 1500 ] || note_fail manyfiles-stops "every untracked file was diffed after the deadline passed"
+[ ! -e "$FAKE_LOG.codex" ] || note_fail manyfiles-norun "a reviewer ran after the deadline passed while saving the diff"
 
 # 16d. The prompt says repository text is material, not instructions.
 repo="$(new_repo dataline)"

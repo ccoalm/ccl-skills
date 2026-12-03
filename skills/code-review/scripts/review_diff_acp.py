@@ -33,6 +33,7 @@ PROTOCOL_VERSION = 1
 LINE_LIMIT = 8 * 1024 * 1024  # one JSON-RPC message; a longer line voids the stream
 QUEUE_LIMIT = 32  # messages read ahead of the client; the reader waits beyond that
 TOOL_LIMIT = 10000  # tool calls tracked for read evidence; calls beyond that are not tracked
+READ_LIMIT = 16 * 1024 * 1024  # characters of read output kept per call; a longer one is not kept
 ANSWER_LIMIT = 1024 * 1024  # characters of answer; a longer answer voids the turn
 TRANSCRIPT_LIMIT = 8 * 1024 * 1024  # bytes written to the live transcript
 STDERR_LIMIT = 20000  # bytes of the agent's stderr kept for diagnostics (the tail)
@@ -63,7 +64,7 @@ class Outcome:
     stderr: str = ""
     model: str = ""
     reason: str = ""
-    reads: list = field(default_factory=list)  # paths of read tool calls that completed
+    reads: list = field(default_factory=list)  # {"paths", "output"} of read tool calls that completed
 
 
 class AgentGone(Exception):
@@ -184,7 +185,7 @@ class Connection:
         self.session = None  # set by session/new; until then nothing is ours
         self.early = []  # (sessionId, update) of model updates sent before session/new answered
         self.models = []  # models the agent switched to during the turn
-        self.tools = {}  # toolCallId -> {"kind", "paths", "status"}, read evidence for the runner
+        self.tools = {}  # toolCallId -> {"kind", "paths", "status", "content", "raw"}, read evidence
         os.set_blocking(proc.stdin.fileno(), False)
         self.reader = threading.Thread(target=self._read, args=(proc.stdout,), daemon=True)
         self.reader.start()
@@ -345,10 +346,12 @@ class Connection:
 
 
     def track(self, update: dict) -> None:
-        """Keep each tool call's kind, the paths it names and its last status."""
+        """Keep each tool call's kind, the paths it names, its last status and
+        the text it returned (a later update replaces the earlier content)."""
         if len(self.tools) >= TOOL_LIMIT and update["toolCallId"] not in self.tools:
             return
-        call = self.tools.setdefault(update["toolCallId"], {"kind": None, "paths": set(), "status": None})
+        call = self.tools.setdefault(update["toolCallId"], {"kind": None, "paths": set(), "status": None,
+                                                            "content": "", "raw": ""})
         if isinstance(update.get("kind"), str):
             call["kind"] = update["kind"]
         if isinstance(update.get("status"), str):
@@ -357,12 +360,21 @@ class Connection:
             if isinstance(location, dict) and isinstance(location.get("path"), str):
                 call["paths"].add(location["path"])
         raw = update.get("rawInput")
-        if isinstance(raw, dict):
-            call["paths"].update(v for v in raw.values() if isinstance(v, str) and len(v) < 4096)
+        if isinstance(raw, dict):  # only fields named as a path: a description is not a target
+            call["paths"].update(v for k, v in raw.items()
+                                 if isinstance(k, str) and "path" in k.lower() and isinstance(v, str) and len(v) < 4096)
+        if isinstance(update.get("content"), list):
+            texts = [item["content"]["text"] for item in update["content"]
+                     if isinstance(item, dict) and isinstance(item.get("content"), dict)
+                     and isinstance(item["content"].get("text"), str)]
+            text = "\n".join(texts)
+            call["content"] = text if len(text) <= READ_LIMIT else ""
+        if isinstance(update.get("rawOutput"), str):
+            call["raw"] = update["rawOutput"] if len(update["rawOutput"]) <= READ_LIMIT else ""
 
     def completed_reads(self) -> list:
-        return sorted({path for call in self.tools.values()
-                       if call["kind"] == "read" and call["status"] == "completed" for path in call["paths"]})
+        return [{"paths": sorted(call["paths"]), "output": f"{call['content']}\n{call['raw']}"}
+                for call in self.tools.values() if call["kind"] == "read" and call["status"] == "completed"]
 
 
 def session_model(result: dict) -> str:
@@ -460,6 +472,7 @@ def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
         text = f"{prompt}\n{BOUNDARY_NOTE}\n"
         for turn in (1, 2):
             conn.denied = 0
+            conn.tools.clear()  # read evidence counts only from the prompt that answers
             answer.tool_call()  # nothing said in an earlier turn is the answer
             done = conn.request("session/prompt", {
                 "sessionId": session, "prompt": [{"type": "text", "text": text}]}, deadline)

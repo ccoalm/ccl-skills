@@ -33,7 +33,9 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   with HEAD; any other revision, such as the commit a delta pass names, is
   diffed directly, so a delta pass after a rebase also shows a change the
   rebase lost. New untracked files are added to the saved diff as new files
-  and named in the prompt. Every reviewer reads that saved diff rather than
+  and named in the prompt; one git cannot read stops the run before any
+  reviewer starts. A binary file, tracked or new, shows only git's `Binary
+  files ... differ` line, as in any `git diff`. Every reviewer reads that saved diff rather than
   running `git diff` themselves, because repository git config could replace
   their output.
 - `--implementer-family` names the model family that wrote the change:
@@ -189,17 +191,24 @@ was written.
   a verdict and never reaches the next one, and a timed-out answer is never
   read.
 - An answer counts only from a turn that ended in the client's own success
-  event and read the saved diff: Codex's `turn.completed` and a command that
-  names the diff and exits 0 (`exec --json`); Claude's `result` event of
-  subtype `success` and a `Read` or `Grep` of the diff (`stream-json`);
-  OpenCode's last step finishing with `stop` and a completed `read` or
-  `grep` of the diff (`--format json`); Kimi's `session.resume_hint` line,
-  printed only after a completed turn, and a `Read` or `Grep` of the diff;
-  for Gemini and Grok, `end_turn` and a completed tool call of kind `read`
-  whose location names the copy's diff. Otherwise the attempt is
-  `turn_incomplete` or `diff_not_read` and the next client runs, unless its
-  answer carries a finding-like line, which ends the run as an unparseable
-  one does.
+  event and whose reads returned the whole saved diff: Codex's last turn
+  event is `turn.completed` (a top-level `error` it retried does not count
+  against it) and commands that name the diff and exit 0 printed it
+  (`exec --json`); Claude's `result` event of subtype `success` and `Read` or
+  `Grep` results on the diff (`stream-json`); OpenCode's last step finishing
+  with its own `stop` and completed `read` or `grep` parts on the diff
+  (`--format json`); Kimi's `session.resume_hint` line, printed only after a
+  completed turn, and `Read` or `Grep` results on the diff; for Gemini and
+  Grok, `end_turn` and completed tool calls of kind `read` in the answering
+  prompt whose location or path field names the copy's diff. Every line of
+  the diff must come back across those reads, matched with or without the
+  line number the tool prefixes, so one page of a long diff, a `stat` or an
+  error message is not a read. Otherwise the attempt is `turn_incomplete` or
+  `diff_not_read` and the next client runs, unless its answer, or what it
+  said in a turn that did not finish, carries a finding-like line, which
+  ends the run as an unparseable one does. For Codex the check sees what a
+  command printed; whether the model was shown all of that output is not in
+  its event stream.
 - `unparseable_answer` means the answer was neither findings nor exactly
   `No findings.`; a finding line without its scenario counts too. It often
   says why the reviewer could not finish.

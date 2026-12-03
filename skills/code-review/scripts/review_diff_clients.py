@@ -121,7 +121,7 @@ class Run:
     says why). `family` is set when it is known only at run time.
 
     `completed` says the turn ended in the client's own success event and
-    `read_diff` that a read of the saved diff completed in it; an answer
+    `read_diff` that the reads in it returned the whole saved diff; an answer
     counts only with both. `read_diff` is None where the host cannot see the
     turn (an Orca worker), which the result records as a non-formal host."""
     outcome: str
@@ -354,7 +354,11 @@ class AcpClient(Client):
         if outcome == "ran" and code is not None and (code in INTERRUPT_CODES or code < 0):
             outcome = "interrupted"  # as for the other clients: a signal ends the run
         # acp.run returns exit 0 only for a turn that ended with end_turn.
-        read = any(names_file(path, context.diff_file, cwd) for path in out.reads)
+        seen = Coverage(context.diff_file)
+        for call in out.reads:
+            if any(names_file(path, context.diff_file, cwd) for path in call["paths"]):
+                seen.add(call["output"])
+        read = seen.complete()
         return Run(outcome, code, out.answer, out.stderr, out.reason, found.get("family") or "",
                    completed=outcome == "ran" and code == 0, read_diff=read)
 
@@ -376,10 +380,15 @@ class Grok(AcpClient):
 
 # What each CLI's event stream says about the answering turn.
 
+NUMBERED = re.compile(r"^\s*\d+(?:\t|→|:\s?|\|\s?)")  # `12<tab>`, `12: `, `12| `, `12→`
+LINE_CAP = 1000  # characters of a line compared; read tools cut long lines
+
+
 def _events(stream: str):
     """The JSON objects of a JSON-lines stream; a line that is not JSON is skipped
-    here, since the success event the caller requires cannot follow a cut."""
-    for line in stream.splitlines():
+    here, since the success event the caller requires cannot follow a cut. Lines
+    end at a newline only: a JSON string may hold U+2028 and similar breaks."""
+    for line in stream.split("\n"):
         line = line.strip()
         if not line:
             continue
@@ -389,6 +398,49 @@ def _events(stream: str):
             continue
         if isinstance(event, dict):
             yield event
+
+
+def _key(line: str) -> str:
+    return line.strip()[:LINE_CAP]
+
+
+class Coverage:
+    """Which lines of the saved diff the reads of a turn returned.
+
+    A read counts by the diff text in its output, so a `stat` of the file or
+    an error message counts for nothing, and the turn read the diff only when
+    every line came back, across as many pages as it took. Read tools number
+    the lines they return, so a line matches with or without that prefix."""
+
+    def __init__(self, diff_file: str):
+        try:
+            text = Path(diff_file).read_bytes().decode("utf-8", "replace") if diff_file else ""
+        except OSError:
+            text = ""
+        self.missing = {key for key in (_key(line) for line in text.split("\n")) if key}
+        self.wanted = bool(self.missing)
+
+    def add(self, output) -> None:
+        if not isinstance(output, str):
+            return
+        for line in output.split("\n"):
+            if not self.missing:
+                return
+            self.missing.discard(_key(line))
+            self.missing.discard(_key(NUMBERED.sub("", line, count=1)))
+
+    def complete(self) -> bool:
+        return self.wanted and not self.missing
+
+
+def _text(content) -> str:
+    """The text of a tool result: a string, or a list of text parts."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(part["text"] for part in content
+                         if isinstance(part, dict) and isinstance(part.get("text"), str))
+    return ""
 
 
 def names_file(value, diff_file: str, cwd: str) -> bool:
@@ -410,36 +462,40 @@ def mentions_file(text, diff_file: str) -> bool:
 
 
 def codex_turn(stream: str, diff_file: str):
-    """(completed, read_diff) from `codex exec --json`: the turn must end in
-    `turn.completed`, and a command that names the diff must have exited 0."""
-    completed = failed = read = False
+    """(completed, read_diff) from `codex exec --json`: the last turn event must
+    be `turn.completed` (a top-level `error` is a retried stream failure), and
+    commands that name the diff and exited 0 must have printed all of it."""
+    completed, seen = False, Coverage(diff_file)
     for event in _events(stream):
         kind = event.get("type")
-        if kind == "turn.completed":
-            completed = True
-        elif kind in ("turn.failed", "error"):
-            failed = True
+        if kind in ("turn.completed", "turn.failed"):
+            completed = kind == "turn.completed"
         elif kind == "item.completed":
             item = event.get("item") if isinstance(event.get("item"), dict) else {}
             if (item.get("type") == "command_execution" and item.get("exit_code") == 0
                     and mentions_file(item.get("command"), diff_file)):
-                read = True
-    return completed and not failed, read
+                seen.add(item.get("aggregated_output"))
+    return completed, seen.complete()
 
 
 def claude_turn(stream: str, diff_file: str, cwd: str):
     """(completed, read_diff, answer) from Claude Code's stream-json: a `result`
-    event of subtype `success` without `is_error`, and a Read or Grep of the
-    diff whose tool result is not an error. The answer is that result's text."""
-    completed, answer, calls, ok = False, "", set(), set()
+    event of subtype `success` without `is_error`, and Read or Grep calls on the
+    diff whose results returned all of it. The answer is that result's text,
+    else what the assistant said, so a finding in a cut turn stays visible."""
+    completed, answer, said, calls, seen = False, None, [], set(), Coverage(diff_file)
     for event in _events(stream):
         kind = event.get("type")
         message = event.get("message") if isinstance(event.get("message"), dict) else {}
         content = message.get("content") if isinstance(message.get("content"), list) else []
         if kind == "assistant":
             for part in content:
-                if (isinstance(part, dict) and part.get("type") == "tool_use"
-                        and part.get("name") in ("Read", "Grep") and isinstance(part.get("input"), dict)):
+                if not isinstance(part, dict):
+                    continue
+                if part.get("type") == "text" and isinstance(part.get("text"), str):
+                    said.append(part["text"])
+                elif (part.get("type") == "tool_use" and part.get("name") in ("Read", "Grep")
+                        and isinstance(part.get("input"), dict)):
                     target = part["input"].get("file_path") or part["input"].get("path")
                     if names_file(target, diff_file, cwd):
                         calls.add(part.get("id"))
@@ -447,23 +503,24 @@ def claude_turn(stream: str, diff_file: str, cwd: str):
             for part in content:
                 if (isinstance(part, dict) and part.get("type") == "tool_result"
                         and part.get("tool_use_id") in calls and not part.get("is_error")):
-                    ok.add(part["tool_use_id"])
+                    seen.add(_text(part.get("content")))
         elif kind == "result":
             completed = event.get("subtype") == "success" and event.get("is_error") is False
             answer = event.get("result") if isinstance(event.get("result"), str) else ""
-    return completed, bool(ok), answer if completed else ""
+    return completed, seen.complete(), answer if answer is not None else "\n".join(said)
 
 
 def opencode_turn(stream: str, diff_file: str, cwd: str):
     """(completed, read_diff, answer) from `opencode run --format json`: the last
-    step must finish with reason `stop`, and a completed read or grep tool part
-    must name the diff. The answer is the text of the last step."""
-    last_reason, read, step_text = None, False, []
+    step must itself finish with reason `stop`, and completed read or grep tool
+    parts on the diff must have returned all of it. The answer is the text of
+    the last step, kept even when the turn did not finish."""
+    last_reason, seen, step_text = None, Coverage(diff_file), []
     for event in _events(stream):
         part = event.get("part") if isinstance(event.get("part"), dict) else {}
         kind = event.get("type")
         if kind == "step_start":
-            step_text = []
+            step_text, last_reason = [], None  # a step without its own finish did not finish
         elif kind == "text" and isinstance(part.get("text"), str):
             step_text.append(part["text"])
         elif kind == "tool_use" and part.get("tool") in ("read", "grep"):
@@ -471,20 +528,19 @@ def opencode_turn(stream: str, diff_file: str, cwd: str):
             given = state.get("input") if isinstance(state.get("input"), dict) else {}
             if state.get("status") == "completed" and names_file(
                     given.get("filePath") or given.get("path"), diff_file, cwd):
-                read = True
+                seen.add(state.get("output"))
         elif kind == "step_finish":
             last_reason = part.get("reason")
         elif kind == "error":
             last_reason = "error"
-    completed = last_reason == "stop"
-    return completed, read, "".join(step_text) if completed else ""
+    return last_reason == "stop", seen.complete(), "".join(step_text)
 
 
 def kimi_turn(stream: str, diff_file: str, cwd: str):
     """(completed, read_diff) from Kimi Code's stream-json. Kimi Code prints its
-    `session.resume_hint` line only after a turn that completed; the diff must
-    have been read by a Read or Grep call that got a tool result."""
-    completed, calls, ok = False, set(), set()
+    `session.resume_hint` line only after a turn that completed; Read or Grep
+    calls on the diff must have returned all of it."""
+    completed, calls, seen = False, set(), Coverage(diff_file)
     for event in _events(stream):
         if event.get("role") == "meta" and event.get("type") == "session.resume_hint":
             completed = True
@@ -501,8 +557,8 @@ def kimi_turn(stream: str, diff_file: str, cwd: str):
                                                          diff_file, cwd):
                     calls.add(call.get("id"))
         elif event.get("role") == "tool" and event.get("tool_call_id") in calls:
-            ok.add(event["tool_call_id"])
-    return completed, bool(ok)
+            seen.add(_text(event.get("content")))
+    return completed, seen.complete()
 
 
 CLIENTS = {client.name: client for client in (Codex(), Claude(), OpenCode(), Kimi(), Gemini(), Grok())}
