@@ -27,7 +27,13 @@
 
 ## Fix
 
-The case polls, up to 10 s, until the orphan is gone or a zombie (`ps -o stat=`, the same test the sibling probes use), and fails only if it is still running after that. A zombie has already exited. A child the runner never signalled keeps sleeping and still fails.
+The case polls, up to 10 s of wall time (`SECONDS`), until the orphan is gone or a zombie, and fails only if it is still running after that. A zombie has already exited. A child the runner never signalled keeps sleeping and still fails.
+
+- `ps -o stat=` decides when it prints a state; when it prints nothing, the pid counts as stopped only if `kill -0` also fails, so a broken `ps` cannot pass a live child.
+- The loop keeps its own verdict instead of probing again, so a reaped pid that is reused between two probes is never judged or signalled.
+- A missing pid file fails the case: without it the case proves nothing.
+
+Review (codex, `evidence/review.json`) on the first candidate found five issues, all fixed as the three points above: a failing `ps` read as gone (P2), a sleep-count bound instead of wall time and a `seq` dependency (P3, P3), a second probe after the loop (P3), and the missing review result for the evidence gate (P2, this directory).
 
 ## Verification
 
@@ -36,6 +42,8 @@ The case polls, up to 10 s, until the orphan is gone or a zombie (`ps -o stat=`,
 | Before the fix | `python3 slow_reaper.py bash skills/code-review/scripts/test_review_diff.sh` (2 s reap delay) | rc=1, only `FAIL orphan-cleanup: reviewer child still running` |
 | After the fix | same | rc=0, no FAIL |
 | Control: fix, with `os.killpg` in `reap` replaced by `pass` | `bash skills/code-review/scripts/test_review_diff.sh` | rc=1, `FAIL orphan-cleanup: reviewer child still running` (plus the holdpipe and deadline cases that also rely on the group kill); the edit was reverted with `git checkout` |
+| After the review fixes | the delayed-reaper run and the control leg again | rc=0 with no FAIL; control rc=1 with the same four FAIL lines |
+| Helper alone | `orphan_stopped` on a live pid, on a live pid with a `ps` stub that exits 127, and on a vanished pid | running, running, stopped |
 
 ## Target-output map
 

@@ -458,14 +458,25 @@ orphan_stopped() {
   local stat
   stat="$(ps -o stat= -p "$1" 2>/dev/null || true)"
   stat="${stat//[[:space:]]/}"
-  [ -z "$stat" ] || [ "${stat#Z}" != "$stat" ]
+  if [ -n "$stat" ]; then
+    [ "${stat#Z}" != "$stat" ]
+  else
+    # ps printed nothing: the pid is gone, or ps could not tell.
+    ! kill -0 "$1" 2>/dev/null
+  fi
 }
 if [ -s "$FAKE_LOG.orphan" ]; then
-  orphan_pid="$(cat "$FAKE_LOG.orphan")"
-  for _ in $(seq 100); do orphan_stopped "$orphan_pid" && break; sleep 0.1; done
-  if ! orphan_stopped "$orphan_pid"; then
+  orphan_pid="$(cat "$FAKE_LOG.orphan")" stopped=0 deadline=$((SECONDS + 10))
+  while :; do
+    if orphan_stopped "$orphan_pid"; then stopped=1; break; fi
+    [ "$SECONDS" -lt "$deadline" ] || break
+    sleep 0.1
+  done
+  if [ "$stopped" -eq 0 ]; then
     note_fail orphan-cleanup "reviewer child still running"; kill "$orphan_pid" 2>/dev/null || true
   fi
+else
+  note_fail orphan-cleanup "the fake reviewer recorded no child pid"
 fi
 
 # 9. Missing CLI is skipped.
