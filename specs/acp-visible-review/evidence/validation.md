@@ -201,9 +201,9 @@ so the round-4 cleanup fix was reconsidered rather than patched.
 | # | Finding | Disposition |
 | --- | --- | --- |
 | D1 | P1 restoring owner bits before deleting follows a copy root swapped for a link | fixed by withdrawal: the copy is deleted with `shutil.rmtree`, which does not follow links, and a copy left behind is named on stderr. A leftover copy stays in the user's private cache; changing modes through paths the reviewer controls is the larger risk |
-| D2 | P1 `os.fwalk` opens the top without `O_DIRECTORY`, so a fifo in place of the copy blocks the digest | fixed: every directory is opened with `O_DIRECTORY`, `O_NOFOLLOW` and `O_NONBLOCK`, one component at a time from the top |
+| D2 | P1 `os.fwalk` (external) opens the top without `O_DIRECTORY`, so a fifo in place of the copy blocks the digest | fixed: every directory is opened with `O_DIRECTORY`, `O_NOFOLLOW` and `O_NONBLOCK`, one component at a time from the top |
 | D3 | P2 a model switch for the new session sent before the `session/new` answer was dropped | fixed: such updates are held (bounded) until the session id is known and replayed for that id; switches are checked before the first prompt |
-| D4 | P2 `os.fwalk` holds one descriptor per level | fixed: the walk keeps a list of directories and opens each from the top, holding a few descriptors; an 80-level tree passes with a limit of 40 |
+| D4 | P2 `os.fwalk` (external) holds one descriptor per level | fixed: the walk keeps a list of directories and opens each from the top, holding a few descriptors; an 80-level tree passes with a limit of 40 |
 | D5 | P2 a read error was recorded as a marker, equal before and after | fixed: the digest raises; after the run the attempt fails as "the reviewer's copy could not be checked" |
 | D6 | P2 a switch notification sent after the turn's answer is not seen before the follow-up | not changed: such an update is read during the follow-up turn and the switched model is checked when that turn ends, so no verdict given after the switch is accepted; the follow-up prompt itself can reach that model |
 | D7 | P2 an Orca start answering after the deadline still polls the worker | not changed: the deadline bounds waiting, and a settled worker of an eligible family past it is still an independent answer; the round-4 claim covers a start killed at the deadline only |
