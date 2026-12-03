@@ -91,7 +91,9 @@ when the attempt ends, interrupts included; `--watch tmux` outside tmux says
 why and runs on. The other clients keep the one line per attempt shown below.
 
 `--host orca`, from a terminal where Orca sets `ORCA_CLI_COMMAND`, runs each
-reviewer as a visible Orca worker in the current worktree instead: it starts
+reviewer as a visible Orca worker in the caller's Orca workspace instead
+(`--worktree current`; the prompt names the reviewed checkout, which Orca
+need not manage, and tells the worker to work there): it starts
 the worker with the prompt plus a private answer file to write, waits for the
 worker to settle, reads the file and releases the worker so its tab closes; a
 timeout or a refused model stops it. Clients map to Orca agents `claude`,
