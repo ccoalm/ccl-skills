@@ -389,7 +389,7 @@ class AcpRunnerTests(unittest.TestCase):
                 self.assertEqual(result["attempts"][0]["status"], status)
                 self.assertEqual(proc.returncode, 2)
                 if mode == "crash":  # the stderr tail, bounded, reaches the private diagnostics
-                    diag = Path(result["diagnostics_path"]).read_text()
+                    diag = (self.fx.repo / ".git" / result["diagnostics_path"]).read_text()
                     self.assertIn("agent crashed: boom", diag)
                     self.assertLess(len(diag), 45000)
 
@@ -493,7 +493,7 @@ class AcpRunnerTests(unittest.TestCase):
         proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="edit_copy")
         self.assertEqual(result["status"], "inconclusive", proc.stderr)
         self.assertEqual(result["attempts"][0]["status"], "reviewer_failed")
-        self.assertIn("modified its copy", Path(result["diagnostics_path"]).read_text())
+        self.assertIn("modified its copy", (self.fx.repo / ".git" / result["diagnostics_path"]).read_text())
 
     def test_agent_that_stops_reading_cannot_block_past_the_deadline(self):
         start = time.time()

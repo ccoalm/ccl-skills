@@ -88,6 +88,7 @@ prompt="$(cat)"
 printf '%s' "$prompt" >"$FAKE_LOG.codex.prompt"
 diff_file="$(grep -o '/[^ `]*\.diff' "$FAKE_LOG.codex.prompt" | head -1)"
 if [ -n "$diff_file" ] && grep -q '^diff --git' "$diff_file" 2>/dev/null; then echo yes >"$FAKE_LOG.codex.diff"; fi
+[ -n "$diff_file" ] && cp "$diff_file" "$FAKE_LOG.codex.difftext" 2>/dev/null
 [ -n "${CODEX_HOME:-}" ] && cp "$CODEX_HOME/config.toml" "$FAKE_LOG.codex.config" 2>/dev/null
 [ -n "${CODEX_HOME:-}" ] && [ -L "$CODEX_HOME/auth.json" ] && readlink "$CODEX_HOME/auth.json" >"$FAKE_LOG.codex.auth"
 case "${FAKE_CODEX:-findings}" in
@@ -101,6 +102,10 @@ case "${FAKE_CODEX:-findings}" in
   failclean) printf 'No findings.\n' >"$out"; exit 1 ;;
   failfinding) printf '[P1] Keep the guard — src/app.py:2\n\nThe guard is gone.\n' >"$out"; exit 1 ;;
   headeronly) printf '[P1] Example finding — src/app.py:1\n' >"$out" ;;
+  mixed) printf '[P3] Name the constant — src/app.py:1\n\nA magic number.\n[P1] Reject an invalid event — src/with spaces.py:3\n\nThe event is accepted.\n' >"$out" ;;
+  bold) printf -- '- __[P1]__ Reject the empty key — src/app.py:2\n\nAn empty key reaches the store.\n' >"$out" ;;
+  bullet) printf -- '- [P1] Reject the empty key — src/app.py:2\n\nAn empty key reaches the store.\n' >"$out" ;;
+  spacepath) printf '[P1] Reject an invalid event — src/with spaces.py:12\n\nThe event is accepted.\n' >"$out" ;;
   leak) printf 'sk-leaked-token partial\n' >"$out"; sleep 30 ;;
   stderr) printf 'auth expired\n' >&2; exit 1 ;;
   quote) printf '[P1] Remove the hardcoded credential — src/app.py:2\n\nIt sets %s = "%s" and ships %s.\n' "pass""word" "hunt""er2hunter2" "ghp_""abcdefghijklmnopqrstuvwxyz0123456789" >"$out" ;;
@@ -125,6 +130,7 @@ case "${FAKE_CLAUDE:-passed}" in
   passed) printf 'No findings.\n' ;;
   findings) printf '[P2] Close the handle — src/app.py:1\n\nThe handle leaks.\n' ;;
   fail) exit 1 ;;
+  slow) sleep 30 ;;
 esac
 EOF
   cat >"$bin/opencode" <<'EOF'
@@ -362,13 +368,15 @@ repo="$(new_repo leak)"
 FAKE_CODEX=leak run_runner leak "$repo" --implementer-family claude --client-order codex --timeout 2
 if grep -q 'sk-leaked-token' "$out"; then note_fail leak-result "timed-out answer copied into the result"; fi
 diag="$(field "$out" diagnostics_path)"
+[ -z "$diag" ] || diag="$(git -C "$repo" rev-parse --absolute-git-dir)/$diag"
+[ -z "$diag" ] || [ -r "$diag" ] || note_fail leak-diag-path "diagnostics path does not resolve: $diag"
 if [ -n "$diag" ] && grep -q 'sk-leaked-token' "$diag"; then note_fail leak-diag "timed-out answer kept in diagnostics"; fi
 
 # 5c. Reviewer stderr goes to a private diagnostics file, not the result.
 repo="$(new_repo stderr)"
 FAKE_CODEX=stderr run_runner stderr "$repo" --implementer-family claude --client-order codex
 expect_eq stderr-reason "$(field "$out" reason_code)" reviewer_failed
-diag="$(field "$out" diagnostics_path)"
+diag="$(git -C "$repo" rev-parse --absolute-git-dir)/$(field "$out" diagnostics_path)"
 grep -q 'auth expired' "$diag" 2>/dev/null || note_fail stderr-diag "stderr not kept for diagnosis"
 expect_eq stderr-mode "$(stat -c %a "$diag" 2>/dev/null || stat -f %Lp "$diag")" 600
 if grep -q 'auth expired' "$out"; then note_fail stderr-result "stderr copied into the result"; fi
@@ -1102,6 +1110,99 @@ fixture_init_calls="$(wc -l <"$work/fixture-init.log" | tr -d ' ')"
 [ "$fixture_init_calls" -le 2 ] || note_fail gitcount-init "expected <=2 fixture git init calls across suite (template-repo clone), got $fixture_init_calls"
 suite_init_calls="$(wc -l <"$work/git-init.log" | tr -d ' ')"
 [ "$suite_init_calls" -le 22 ] || note_fail gitcount-suite-init "expected <=22 total git init calls across suite, got $suite_init_calls"
+
+# 15b. An empty candidate is refused before any reviewer runs.
+repo="$(new_repo emptycand)"
+FAKE_CODEX=passed run_runner emptycand "$repo" --implementer-family claude --client-order codex --base HEAD
+expect_eq emptycand-rc "$rc" 2
+expect_eq emptycand-reason "$(field "$out" reason_code)" empty_candidate
+[ ! -e "$FAKE_LOG.codex" ] || note_fail emptycand-ran "a reviewer ran on an empty candidate"
+
+# 15c. An answer with a finding header but no scenario stops the chain: the
+# next reviewer's clean answer must not replace a likely finding. So does a
+# header the strict form rejects (a path with a space).
+repo="$(new_repo headerstop)"
+FAKE_CODEX=headeronly run_runner headerstop "$repo" --implementer-family kimi --client-order codex,claude
+expect_eq headerstop-status "$(field "$out" status)" inconclusive
+expect_eq headerstop-reason "$(field "$out" reason_code)" unparseable_answer
+[ ! -e "$FAKE_LOG.claude" ] || note_fail headerstop-next "a later reviewer replaced a malformed finding"
+if grep -q 'trying claude' "$work/stderr-headerstop"; then note_fail headerstop-progress "announced a fallback that does not run"; fi
+repo="$(new_repo spacepath)"
+FAKE_CODEX=spacepath run_runner spacepath "$repo" --implementer-family kimi --client-order codex,claude
+expect_eq spacepath-status "$(field "$out" status)" inconclusive
+[ ! -e "$FAKE_LOG.claude" ] || note_fail spacepath-next "a later reviewer replaced a finding the strict form rejected"
+
+for mode in mixed bullet bold; do
+  repo="$(new_repo "$mode")"
+  FAKE_CODEX=$mode run_runner "$mode" "$repo" --implementer-family kimi --client-order codex,claude
+  expect_eq "$mode-status" "$(field "$out" status)" inconclusive
+  expect_eq "$mode-findings" "$(field "$out" findings)" "[]"
+  [ ! -e "$FAKE_LOG.claude" ] || note_fail "$mode-next" "a later reviewer replaced a finding in another form"
+done
+
+# 15d. One total deadline covers every attempt.
+repo="$(new_repo totaldeadline)"
+FAKE_CODEX=slow run_runner totaldeadline "$repo" --implementer-family kimi --client-order codex,claude --timeout 20 --total-timeout 3
+expect_eq totaldeadline-rc "$rc" 2
+expect_eq totaldeadline-reason "$(field "$out" reason_code)" total_timeout
+[ ! -e "$FAKE_LOG.claude" ] || note_fail totaldeadline-next "a reviewer started after the total deadline"
+python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["attempts"][0]["elapsed_seconds"] < 5 else 1)' "$out" \
+  || note_fail totaldeadline-cap "an attempt ran past the total deadline"
+# Every attempt shares the one deadline: a second slow reviewer gets only what is left.
+repo="$(new_repo totalshared)"
+FAKE_CODEX=slow FAKE_CLAUDE=slow run_runner totalshared "$repo" --implementer-family kimi --client-order codex,claude --timeout 2 --total-timeout 3
+expect_eq totalshared-reason "$(field "$out" reason_code)" total_timeout
+python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["elapsed_seconds"] < 5 else 1)' "$out" \
+  || note_fail totalshared-cap "the run outlasted its total deadline across attempts"
+# The cause is the same when the cut attempt is the only one.
+repo="$(new_repo totalsingle)"
+FAKE_CODEX=slow run_runner totalsingle "$repo" --implementer-family kimi --client-order codex --timeout 20 --total-timeout 3
+expect_eq totalsingle-reason "$(field "$out" reason_code)" total_timeout
+
+# 15e. An inconclusive run keeps the last conclusive receipt, and a conclusive
+# run carries an existing conclusive_runs count forward.
+repo="$(new_repo receiptkeep)"
+receipt="$(git -C "$repo" rev-parse --absolute-git-dir)/ccl-code-review/last-review.json"
+FAKE_CODEX=passed run_runner receiptkeep1 "$repo" --implementer-family claude --client-order codex
+python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["conclusive_runs"]=5; json.dump(d,open(p,"w"))' "$receipt"
+FAKE_CODEX=passed run_runner receiptkeep2 "$repo" --implementer-family claude --client-order codex
+expect_eq receiptkeep-runs "$(field "$receipt" conclusive_runs)" 5
+kept_result="$(field "$receipt" result_path)"
+FAKE_CODEX=slow run_runner receiptkeep3 "$repo" --implementer-family claude --client-order codex --timeout 2
+expect_eq receiptkeep-status "$(field "$receipt" status)" passed
+expect_eq receiptkeep-result "$(field "$receipt" result_path)" "$kept_result"
+expect_eq receiptkeep-runs-after "$(field "$receipt" conclusive_runs)" 5
+expect_eq receiptkeep-inconclusive-result "$(field "$out" status)" inconclusive
+# So does an earlier attempt whose answer may describe a finding in prose,
+# even when the last attempt failed transiently.
+FAKE_CODEX=passed run_runner receiptkeep5 "$repo" --implementer-family kimi --client-order codex
+FAKE_CODEX=garbage FAKE_CLAUDE=fail run_runner receiptkeep6 "$repo" --implementer-family kimi --client-order codex,claude
+expect_eq receiptkeep-earlier "$(field "$receipt" status)" inconclusive
+FAKE_CODEX=passed run_runner receiptkeep7 "$repo" --implementer-family claude --client-order codex
+# An empty delta reviews nothing, so the conclusive receipt stays.
+FAKE_CODEX=passed run_runner receiptkeep8 "$repo" --implementer-family claude --client-order codex --base HEAD
+expect_eq receiptkeep-empty "$(field "$receipt" status)" passed
+# A retry that overwrote the kept receipt's own result file replaces the receipt.
+same_out="$work/out-receiptkeep-same.json"
+FAKE_CODEX=passed run_runner receiptkeep9 "$repo" --implementer-family claude --client-order codex --out "$same_out"
+FAKE_CODEX=slow run_runner receiptkeep10 "$repo" --implementer-family claude --client-order codex --timeout 2 --out "$same_out"
+expect_eq receiptkeep-same-out "$(field "$receipt" status)" inconclusive
+FAKE_CODEX=passed run_runner receiptkeep11 "$repo" --implementer-family claude --client-order codex
+# A carried field that cannot be written back does not cost the verdict.
+python3 -c 'import sys; p=sys.argv[1]; s=open(p).read().rstrip().rstrip("}"); open(p,"w").write(s + ", \"first_recorded_at\": \"\\udc80\"}\n")' "$receipt"
+FAKE_CODEX=passed run_runner receiptkeep12 "$repo" --implementer-family claude --client-order codex
+expect_eq receiptkeep-badfield-rc "$rc" 0
+expect_eq receiptkeep-badfield "$(field "$receipt" status)" passed
+# An answer that may hide a finding replaces the receipt even so.
+FAKE_CODEX=headeronly run_runner receiptkeep4 "$repo" --implementer-family claude --client-order codex
+expect_eq receiptkeep-malformed "$(field "$receipt" status)" inconclusive
+
+# 15f. The result names its diagnostics file relative to the git dir.
+repo="$(new_repo diagrel)"
+FAKE_CODEX=stderr run_runner diagrel "$repo" --implementer-family claude --client-order codex
+diag="$(field "$out" diagnostics_path)"
+case "$diag" in /*|"") note_fail diagrel-relative "diagnostics path is absolute or missing: $diag" ;; esac
+[ -f "$(git -C "$repo" rev-parse --absolute-git-dir)/$diag" ] || note_fail diagrel-resolves "diagnostics path does not resolve under the git dir"
 
 if [ "$fail" -ne 0 ]; then
   exit 1
