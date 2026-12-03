@@ -1,0 +1,119 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Account for all reviewer attempts",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 122,
+      "body": "The report counts 1,072 attempts, but 11 failures plus 1,058 answers account for 1,069. If the other three were interrupted before an answer, the share yielding no answer would be 14 of 1,072, or 1.3%. The evidence does not identify those three attempts."
+    },
+    {
+      "severity": "P2",
+      "title": "Check whether a reviewer ran before excluding wall time",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 67,
+      "body": "The packet controller can time out a Claude reviewer, then deny egress to each fallback and return `egress_denied`. A regression test covers this path. Excluding runs by the final reason alone would discard a real reviewer timeout. The report does not show whether it checked the attempt history for the five egress-denied runs."
+    },
+    {
+      "severity": "P2",
+      "title": "Check file ownership across all possible writers",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 47,
+      "body": "An excluded multi-run call can write `passed` to a shared output file as a retained call targeting that file is killed. If the uniqueness check only sees retained calls, the file still satisfies the timing and mode checks and becomes a false pass. The report does not say whether excluded calls or equivalent path spellings were checked."
+    },
+    {
+      "severity": "P2",
+      "title": "Follow chain succession when counting passes per change",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 73,
+      "body": "An owner-package fix can require a successor chain with a new ID for the same change. Grouping by ID alone then counts the initial review and successor challenge as one pass each across two groups instead of two passes for one change. The controller records the predecessor link, but the report does not say whether it used that link or whether the sample contained successions."
+    },
+    {
+      "severity": "P2",
+      "title": "Qualify packet outcome coverage in decision 6",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 227,
+      "body": "The stated 35–65% range excludes complete mode, which recovered 2 of 17 outcomes, and consult, which recovered 0 of 1. Across all packet calls in the table, recovery was 412 of 703, or 58.6%. The measurement summary repeats the same unqualified range."
+    },
+    {
+      "severity": "P3",
+      "title": "Separate failed attempts from successful fallbacks",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 159,
+      "body": "A sampled run can time out on its last eligible reviewer and end inconclusive. The attempt table would count the timeout among the 11 failures even though no fallback answered. The evidence gives an attempt-level rate for the captured sample without reporting how many failures ended in a successful fallback."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify the runner revision for retained calls",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 12,
+      "body": "A call made outside the ACP branch can invoke an ACP-enabled installed copy after the December 3 merge, or resolve a variable to a copy from that branch. Excluding calls by branch alone would retain it in the pre-ACP baseline. The report does not establish how the retained script paths, including 460 variable-based invocations, were resolved to revisions."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish excluded Bash calls from excluded runner invocations",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 12,
+      "body": "The retained run count fell by six, while the count of unsplittable Bash calls fell by three. If the ACP exclusion explains both changes, nine is the count of removed Bash calls. The report’s own method cannot establish the number of runner invocations inside three of them."
+    },
+    {
+      "severity": "P3",
+      "title": "Substantiate the Codex count within the tracked cohort",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 162,
+      "body": "The two confirmed Codex failures are reported across 14 tool-boundary failures, one of which belongs to the other-packet cohort. If that one was a confirmed Codex failure, only one of the 13 tracked failures is confirmed as Codex. The evidence does not identify which cohort contained each confirmation."
+    },
+    {
+      "severity": "P3",
+      "title": "Use comparable runs to measure additional inconclusive outcomes",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 169,
+      "body": "Two runs can emit the same new deadline code even though one would previously have returned findings and the other would already have ended inconclusive. The stated cost counts only the first case. The evidence gives no comparison method that can distinguish them."
+    },
+    {
+      "severity": "P3",
+      "title": "Make timing comparisons robust to outcome recovery",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 69,
+      "body": "The risk-tagged cohort has 26 unknown outcomes in 40 runs. If later transcripts capture more preflight refusals, more near-zero runs will be excluded and the median can rise while execution speeds stay the same. The report does not establish how many of the unknown runs started a reviewer."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "a63bce06c64ca25e0f93f69189a212d3340e61d7",
+  "head": "9342bc252f99430a7c2a3b624934f66bc67ece43",
+  "candidate_digest": "24721cab13f9d0d6ac63853bcfadad44570438ca89291d31c1965a2d3550012d",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "b31e10fc7a422c03088ade2d44c29fc4a3be16fd1d0589bba9b8526ffcd8ca88",
+  "elapsed_seconds": 187.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 186.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T17:25:33+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T172533Z-review.txt"
+}

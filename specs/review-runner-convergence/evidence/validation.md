@@ -136,3 +136,69 @@ until the worker reports its evidence. The plan therefore stops at decisions
 and cutover conditions, and each slice's own review settles its mechanism.
 C4 was dropped on the same pass: it defends against a hostile candidate and
 costs readable patches when genuinely binary files change.
+
+## Measurement review
+
+Runner: `review_diff.py --mode review --implementer-family claude --base origin/main`
+on candidate `58d3e58c` (the first draft of `measurement.md`). Reviewer:
+Codex, 2m30s. Result: `measurement-review.json`, 14 findings (13 P2, 1 P3),
+its diagnostics path rewritten relative to the Git directory as above.
+
+Each finding was checked against the extracted data before the evidence
+changed:
+
+| Findings | Disposition |
+| --- | --- |
+| bounds for unknown outcomes understated; plan decision 6 stating the rates as rates over all runs | adopted: the bounds were recomputed (27.5%, 49.2%, 54.8% for review, tracked chain, extraction) and the plan names the rates as rates over recovered outcomes |
+| one Bash call can hold several runs | adopted: 316 calls that start more than one runner or start one in a loop are left out |
+| a file recovery bound only by time | adopted: a file also needs the run's mode and no other run naming the same path started while it ran |
+| all three metrics per caller; tracked chains told apart from risk-tagged single passes; complete mode and consult out of pass counts | adopted: callers are assigned by flag in a stated order, each gets every column, and pooled figures leave out complete mode, consult and extraction |
+| worktree used as the change; timing boundaries | adopted: tables say worktree, with the bias in both directions; wall time uses the Bash-call boundary for both runners and the runner's own clock is given apart |
+| time parity drawn from different workloads | adopted: the rows describe each caller's traffic, and the plan no longer states a time comparison |
+| reviewer failures erased; attempt-level failures | adopted: the 4 runs reviewer failures ended are named, and 16 of 1,182 captured attempts (1.4%) failed |
+| a later rate rise charged to slices 4 and 4b | adopted: their cost is counted by their own reason codes |
+| tool-boundary failures attributed to Codex without checking | adopted, then corrected by the challenge below: 2 are Codex's by the envelope, the rest are inferred from the client order |
+| runner revisions in the window | adopted: 16 installed plugin revisions plus checkout copies, ending before the ACP and Orca clients merged |
+
+## Measurement challenge
+
+Runner: `review_diff.py --mode challenge --implementer-family claude --base origin/main`
+on candidate `a63bce06` (the review's fixes). Reviewer: Codex, 3m35s.
+Result: `measurement-challenge.json`, 11 findings (9 P2, 2 P3), its
+diagnostics path rewritten as above.
+
+| Findings | Disposition |
+| --- | --- |
+| attempt counts that exceed the runs | adopted: the count double-read runs whose output was captured twice; attempts are now read only up to each run's first summary line (11 of 1,072 failed) |
+| a file outcome taken from a path an earlier run also wrote | adopted: a file counts only when no other run names its path; 25 outcomes became not recovered |
+| tool-boundary failures credited to Codex by order alone | adopted: 2 are Codex's by the envelope; the other 12 are reported as unattributed |
+| extraction calls with `--risk-tag` | refuted from the analysis: extraction is assigned by script before any flag rule; the text now says so |
+| a 5-second cut that could drop real reviewer attempts | adopted: wall time leaves out only runs whose recovered outcome is a pre-reviewer refusal |
+| no timing or pass counts for risk-tagged and harness calls; tracked chains grouped only by worktree | adopted: each caller has its own row, and tracked chains are also grouped by chain id |
+| 83% stated for all traffic | adopted: the share is of the runs analyzed |
+| new reason codes counted as cost | adopted: the cost is the runs a new code turns from a verdict into an inconclusive result |
+| runs from the ACP branch before it merged | adopted: those 9 runs are left out |
+| the plan's missing-outcome claim applied to every caller | adopted: the plan gives the recovered share per runner |
+
+## Measurement delta review
+
+Runner: `review_diff.py --mode review --implementer-family claude --base a63bce06`
+on candidate `9342bc25` (the challenge's fixes), with the challenge's finding
+titles as the focus. Reviewer: Codex, 3m07s. Result: `measurement-delta.json`,
+11 findings (5 P2, 6 P3), its diagnostics path rewritten as above. This was
+the last external pass; its findings were settled against the extracted data
+and the runner code, not sent for another review.
+
+| Findings | Disposition |
+| --- | --- |
+| 1,072 attempts but 1,069 outcomes; failures that ended a run | adopted: 5 attempts have no outcome line; 9 failures were followed by a later answer and 3 runs ended on a failure |
+| egress refusals dropped from wall time though a reviewer may have run | adopted: only controller input and chain refusals leave wall time; egress refusals stay in |
+| a shared result path written by a left-out call or under another spelling | adopted: the path check counts left-out calls and compares resolved paths; one more outcome became not recovered |
+| successor chains split one change | adopted: 18 runs carry succession flags; the text says chain-id grouping counts a succession as a second chain and worktree grouping keeps it |
+| packet coverage range leaving out complete mode | adopted: 12% for complete mode and 58.5% across all packet runs are stated, and the plan says "packet review runs" |
+| failed attempts versus successful fallbacks | adopted: as in the first row |
+| runner revision of retained runs | adopted: no installed plugin revision in the window carries the ACP runner; the 460 variable-path runs are named as unresolved |
+| excluded Bash calls versus runs | adopted: the 9 left-out calls are 7 runs and 2 consults |
+| which cohort holds the confirmed Codex failures | adopted: both confirmed ones are in the tracked chain, 2 of its 13 |
+| the cost of new reason codes needs comparable runs | adopted: the cost is read from the result's attempt list, counting runs where an attempt that answered was refused by the new rule |
+| timing for callers with many unrecorded refusals | adopted: the text says those rows compare over time only under the same recovery rules |

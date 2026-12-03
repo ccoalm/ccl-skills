@@ -1,0 +1,119 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Reconcile the reviewer-attempt counts",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 117,
+      "body": "The runner stops at the first usable answer, so 1,087 runs can account for at most 1,087 usable answers. Of the 1,182 reported attempts, at least 95 yielded no usable answer. The report accounts for only 16 and carries 1.4% forward as the failure rate without explaining the other 79 or whether a fallback answered."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind file-only outcomes to the invocation that wrote them",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 45,
+      "body": "An older review can write `passed` to a shared `--out` path just as a newer review in the same mode is killed without writing a result. The file passes all three checks for the newer review because the older invocation started before it. The recovery rule can therefore turn an interrupted run into a known pass."
+    },
+    {
+      "severity": "P2",
+      "title": "Attribute tool-boundary failures to the client that emitted them",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 121,
+      "body": "With Codex first in the order, the controller can time it out and fall back to OpenCode, which can then emit `tool_boundary_violation`. The stated rule credits that failure to Codex because Codex was first and from a different family. This leaves 12 of the 14 attributions unverified while the plan uses them to prioritize the Codex cutover."
+    },
+    {
+      "severity": "P2",
+      "title": "Classify extraction calls before applying the generic risk-tag rule",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 32,
+      "body": "The extraction wrapper accepts `--risk-tag shared-gate`, and the repository tests that combination in both review and challenge modes. The stated precedence puts those calls in “risk-tagged, untracked” because they have no chain ID. It cannot reproduce the extraction baseline that slice 5 will use."
+    },
+    {
+      "severity": "P2",
+      "title": "Identify preflight refusals from execution evidence",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 65,
+      "body": "The diff-first runner accepts a two-second reviewer timeout, and its tests exercise a reviewer that starts and times out at that limit. With fast setup, the five-second filter drops a real reviewer attempt from the wall-time sample. A later change that produces more fast failures could therefore improve the reported timing without improving the workload."
+    },
+    {
+      "severity": "P2",
+      "title": "Report timing and run counts for the omitted review callers",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 128,
+      "body": "The outcomes table identifies 40 risk-tagged untracked calls and eight harness calls, but the timing table gives neither its own wall-time or runs-per-worktree figures. Both enter the packet aggregate, so a slowdown isolated to either caller could disappear in the pooled medians."
+    },
+    {
+      "severity": "P2",
+      "title": "Measure passes against a change identifier where available",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 69,
+      "body": "A checkout can host four unrelated tracked chains with two reviews each and enter the table as one worktree with eight runs. The tracked calls already supply chain IDs that distinguish those chains. Grouping solely by checkout leaves the requested passes-per-change baseline unavailable even for this identifiable cohort."
+    },
+    {
+      "severity": "P2",
+      "title": "Limit the 83% traffic share to the analyzed sample",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 222,
+      "body": "The figure is 3,320 of 4,024 retained calls. If the 110 excluded packet calls each ran ten reviews and the 206 excluded diff-first calls each ran two, the diff-first share of the resulting invocation count would be about 67%. The plan’s unqualified figure can misstate the workload a cutover needs to cover."
+    },
+    {
+      "severity": "P2",
+      "title": "Separate new reason-code counts from incremental cutover cost",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 159,
+      "body": "A run that previously exhausted its reviewers and ended inconclusive on timeout can hit slice 4’s total deadline and still end inconclusive. Counting the new deadline code as an added refusal would assign a cost even though the outcome stayed the same and the run may have finished sooner."
+    },
+    {
+      "severity": "P3",
+      "title": "Establish the version cutoff from the scripts actually invoked",
+      "file": "specs/review-runner-convergence/evidence/measurement.md",
+      "line": 11,
+      "body": "A checkout could invoke the ACP runner from its feature branch before the December 3 merge. The report includes checkout copies and variable-based script paths, so the merge date alone cannot establish that those calls used the pre-ACP runner. A later slice could compare against a baseline that already includes the behavior it intends to measure."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the missing-outcome claim for harness calls",
+      "file": "specs/review-runner-convergence/plan.md",
+      "line": 226,
+      "body": "The harness row recovered seven of eight outcomes. Its missing fraction is 12.5%, so applying decision 6’s claim of at least 25% missing to every caller doubles the harness’s actual missing fraction."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "f98cc82cac90250c8b0d8f6fa794e229d9841b03",
+  "head": "a63bce06c64ca25e0f93f69189a212d3340e61d7",
+  "candidate_digest": "09250306c5217e446831587224f4ef80ca7f278622a05b0d17556f4e87be48d7",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "ebbc34983e79e895f240b04571b38e473ad756df1cfb70b6ad4c90ef921e7d74",
+  "elapsed_seconds": 214.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 214.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T17:20:26+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T172026Z-challenge.txt"
+}
