@@ -463,7 +463,7 @@ def copy_candidate(root: str, git, limit: int) -> str:
                         out.write(block)
                         left -= len(block)
     except BaseException:
-        remove_tree(copy)
+        shutil.rmtree(copy, ignore_errors=True)
         raise
     finally:
         os.close(root_fd)
@@ -499,23 +499,46 @@ def tree_digest(top: str) -> str:
     """A digest of every entry under `top`: paths, types, modes and file contents.
 
     Each entry is `path NUL mode NUL sha256(content or link target)`, so no
-    change can move bytes from one entry into another. The walk holds directory
-    fds and opens nothing through a link, and a fifo swapped in for a file is
-    opened without blocking, so whatever runs in the copy cannot hang or steer
-    it."""
+    change can move bytes from one entry into another. Every directory is
+    opened one component at a time from `top` with O_DIRECTORY and O_NOFOLLOW,
+    and every file with O_NOFOLLOW and O_NONBLOCK, so nothing is read through a
+    link, a fifo swapped in cannot block the walk, and only a few descriptors
+    are open at once, however deep the tree. Raises OSError when an entry cannot
+    be read: a copy that cannot be checked gives no verdict."""
     digest = hashlib.sha256()
-    for here, dirs, files, dir_fd in os.fwalk(top):
-        dirs.sort()
-        for name in sorted(dirs + files):
-            rel = os.path.relpath(os.path.join(here, name), top)
-            try:
-                info = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
-                content = entry_digest(name, dir_fd, info.st_mode)
-            except OSError as exc:  # changed under the walk: record that, not a crash
-                info, content = None, f"error {exc.errno}"
-            mode = info.st_mode if info else -1
-            digest.update(f"{rel}\0{mode}\0{content}\n".encode("utf-8", "surrogateescape"))
+    pending = [""]  # directories still to list, relative to top ("" is top)
+    while pending:
+        rel = pending.pop()
+        fd = open_dir_beneath(top, rel)
+        try:
+            with os.scandir(fd) as entries:
+                names = sorted(entry.name for entry in entries)
+            below = []
+            for name in names:
+                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                content = entry_digest(name, fd, info.st_mode)
+                digest.update(f"{rel}{name}\0{info.st_mode}\0{content}\n".encode("utf-8", "surrogateescape"))
+                if stat.S_ISDIR(info.st_mode):
+                    below.append(f"{rel}{name}/")
+        finally:
+            os.close(fd)
+        pending.extend(reversed(below))  # depth first, in name order
     return digest.hexdigest()
+
+
+def open_dir_beneath(top: str, rel: str) -> int:
+    """An fd for the directory `rel` below `top`, no link followed on the way."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NONBLOCK
+    fd = os.open(top, flags)
+    try:
+        for part in (p for p in rel.split("/") if p):
+            nxt = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
 
 
 def entry_digest(name: str, dir_fd: int, mode: int) -> str:
@@ -534,23 +557,6 @@ def entry_digest(name: str, dir_fd: int, mode: int) -> str:
             content.update(block)
         return content.hexdigest()
 
-
-def remove_tree(top: str) -> None:
-    """Delete a scratch tree, first giving its directories back the owner bits
-    a reviewer may have taken away, so a locked directory cannot leave it behind."""
-    try:
-        os.chmod(top, 0o700)
-    except OSError:
-        return  # already gone
-    for here, dirs, _ in os.walk(top):
-        for name in dirs:
-            path = os.path.join(here, name)
-            if not os.path.islink(path):
-                try:
-                    os.chmod(path, 0o700)
-                except OSError:
-                    pass
-    shutil.rmtree(top, ignore_errors=True)
 
 
 # Private homes and the config subsets carried into them.

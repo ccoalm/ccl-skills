@@ -428,7 +428,12 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
         context = clients.Context(setup.implementer, setup.mode, transcript)
         run = client.run(reviewer.snapshot, prompt, cwd, diff_dir, timeout, meta, context)
         if copy and run.outcome == "ran":
-            if clients.tree_digest(copy) != before:
+            try:
+                changed = clients.tree_digest(copy) != before
+            except OSError as exc:
+                return clients.Run("ran", 1, stderr=f"the reviewer's copy could not be checked: {exc}",
+                                   family=run.family)
+            if changed:
                 # Its answer may describe files it changed, not the candidate.
                 return clients.Run("ran", 1, stderr="the reviewer modified its copy of the candidate",
                                    family=run.family)
@@ -440,7 +445,9 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
         with clients.shielded():
             close_pane(pane)
             if copy:
-                clients.remove_tree(copy)
+                shutil.rmtree(copy, ignore_errors=True)
+                if os.path.lexists(copy):  # a reviewer can lock a directory in its copy
+                    progress.say(f"the reviewer's copy could not be removed: {copy}", detail=True)
 
 
 def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,
