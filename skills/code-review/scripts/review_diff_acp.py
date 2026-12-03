@@ -26,12 +26,13 @@ import subprocess
 import threading
 import time
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 PROTOCOL_VERSION = 1
 LINE_LIMIT = 8 * 1024 * 1024  # one JSON-RPC message; a longer line voids the stream
 QUEUE_LIMIT = 32  # messages read ahead of the client; the reader waits beyond that
+TOOL_LIMIT = 10000  # tool calls tracked for read evidence; calls beyond that are not tracked
 ANSWER_LIMIT = 1024 * 1024  # characters of answer; a longer answer voids the turn
 TRANSCRIPT_LIMIT = 8 * 1024 * 1024  # bytes written to the live transcript
 STDERR_LIMIT = 20000  # bytes of the agent's stderr kept for diagnostics (the tail)
@@ -62,6 +63,7 @@ class Outcome:
     stderr: str = ""
     model: str = ""
     reason: str = ""
+    reads: list = field(default_factory=list)  # paths of read tool calls that completed
 
 
 class AgentGone(Exception):
@@ -182,6 +184,7 @@ class Connection:
         self.session = None  # set by session/new; until then nothing is ours
         self.early = []  # (sessionId, update) of model updates sent before session/new answered
         self.models = []  # models the agent switched to during the turn
+        self.tools = {}  # toolCallId -> {"kind", "paths", "status"}, read evidence for the runner
         os.set_blocking(proc.stdin.fileno(), False)
         self.reader = threading.Thread(target=self._read, args=(proc.stdout,), daemon=True)
         self.reader.start()
@@ -322,7 +325,9 @@ class Connection:
             self.transcript.write(text, "reviewer")
         elif kind == "agent_thought_chunk":
             self.transcript.write(text, "thinking")
-        elif kind == "tool_call":
+        if kind in ("tool_call", "tool_call_update") and isinstance(update.get("toolCallId"), str):
+            self.track(update)
+        if kind == "tool_call":
             self.answer.tool_call()
             self.transcript.line(f"- tool: {update.get('title') or update.get('toolCallId') or ''}"
                                  f" ({update.get('kind') or 'other'}) {update.get('status') or ''}".rstrip())
@@ -337,6 +342,27 @@ class Connection:
             entries = [e for e in update["entries"] if isinstance(e, dict)]
             self.transcript.line("**plan**\n" + "\n".join(
                 f"- [{e.get('status', '')}] {e.get('content', '')}" for e in entries))
+
+
+    def track(self, update: dict) -> None:
+        """Keep each tool call's kind, the paths it names and its last status."""
+        if len(self.tools) >= TOOL_LIMIT and update["toolCallId"] not in self.tools:
+            return
+        call = self.tools.setdefault(update["toolCallId"], {"kind": None, "paths": set(), "status": None})
+        if isinstance(update.get("kind"), str):
+            call["kind"] = update["kind"]
+        if isinstance(update.get("status"), str):
+            call["status"] = update["status"]
+        for location in update.get("locations") or []:
+            if isinstance(location, dict) and isinstance(location.get("path"), str):
+                call["paths"].add(location["path"])
+        raw = update.get("rawInput")
+        if isinstance(raw, dict):
+            call["paths"].update(v for v in raw.values() if isinstance(v, str) and len(v) < 4096)
+
+    def completed_reads(self) -> list:
+        return sorted({path for call in self.tools.values()
+                       if call["kind"] == "read" and call["status"] == "completed" for path in call["paths"]})
 
 
 def session_model(result: dict) -> str:
@@ -450,7 +476,7 @@ def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
         if stop == "end_turn" and answer.overflow:
             return Outcome("ran", 1, stderr=f"answer longer than {ANSWER_LIMIT} characters", model=model)
         if stop == "end_turn":
-            return Outcome("ran", 0, answer.answer(), model=model)
+            return Outcome("ran", 0, answer.answer(), model=model, reads=conn.completed_reads())
         # cancelled without our session/cancel, refusal, max_tokens, max_turn_requests
         return Outcome("ran", 1, stderr=f"turn ended with stopReason {stop!r}", model=model)
     except Expired:

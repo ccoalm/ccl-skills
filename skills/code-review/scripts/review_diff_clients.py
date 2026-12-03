@@ -118,13 +118,20 @@ class Run:
 
     outcome: ran, timeout, interrupted, missing (it could not start), or
     ineligible (the model it reported at run time may not review; `reason`
-    says why). `family` is set when it is known only at run time."""
+    says why). `family` is set when it is known only at run time.
+
+    `completed` says the turn ended in the client's own success event and
+    `read_diff` that a read of the saved diff completed in it; an answer
+    counts only with both. `read_diff` is None where the host cannot see the
+    turn (an Orca worker), which the result records as a non-formal host."""
     outcome: str
     returncode: Optional[int] = None
     answer: str = ""
     stderr: str = ""
     reason: str = ""
     family: str = ""
+    completed: bool = False
+    read_diff: Optional[bool] = False
 
 
 @dataclass
@@ -133,6 +140,7 @@ class Context:
     implementer: str
     mode: str = "review"
     transcript: Optional[str] = None  # live transcript path, for clients that stream
+    diff_file: str = ""  # the saved diff this attempt's reviewer must read
 
 
 class Client:
@@ -223,9 +231,10 @@ class Codex(Client):
         answer = os.path.join(home, "answer.txt")
         env = git_environment()
         env["CODEX_HOME"] = home
-        cmd = ["codex", "exec", "-C", cwd, "-s", "read-only", "--ephemeral", "-o", answer, "-"]
+        cmd = ["codex", "exec", "--json", "-C", cwd, "-s", "read-only", "--ephemeral", "-o", answer, "-"]
         try:
             run = run_child(cmd, prompt, cwd, env, timeout)
+            run.completed, run.read_diff = codex_turn(run.answer, (context or Context("")).diff_file)
             run.answer = ""  # the answer is the -o file, never stdout
             if run.outcome == "ran" and os.path.exists(answer):
                 run.answer = Path(answer).read_text(encoding="utf-8", errors="replace")
@@ -249,11 +258,14 @@ class Claude(Client):
         # Claude gets only read tools and reads the diff the runner saved for it.
         cmd = ["claude", "-p", "--tools", *READ_TOOLS, "--add-dir", diff_dir,
                "--permission-mode", "dontAsk", "--setting-sources", "", "--strict-mcp-config",
-               "--no-session-persistence", "--output-format", "text"]
+               "--no-session-persistence", "--output-format", "stream-json", "--verbose"]
         if snapshot:  # launch with the model that was judged, not a later read
             cmd += ["--model", snapshot]
             meta.update(model=snapshot)
-        return run_child(cmd, prompt, cwd, git_environment(), timeout)
+        run = run_child(cmd, prompt, cwd, git_environment(), timeout)
+        run.completed, run.read_diff, run.answer = claude_turn(
+            run.answer, (context or Context("")).diff_file, cwd)
+        return run
 
 
 class OpenCode(Client):
@@ -275,11 +287,15 @@ class OpenCode(Client):
                    XDG_STATE_HOME=os.path.join(root, "state"), OPENCODE_DISABLE_PROJECT_CONFIG="1",
                    OPENCODE_DISABLE_DEFAULT_PLUGINS="1", OPENCODE_DISABLE_CLAUDE_CODE="1",
                    OPENCODE_DISABLE_AUTOUPDATE="1", OPENCODE_DISABLE_SHARE="1", OPENCODE_PURE="1")
-        cmd = ["opencode", "run", "--dir", project, "--agent", "ccl-review", "-m", model, "--", prompt]
+        cmd = ["opencode", "run", "--dir", project, "--agent", "ccl-review", "-m", model,
+               "--format", "json", "--", prompt]
         try:
-            return run_child(cmd, "", project, env, timeout)
+            run = run_child(cmd, "", project, env, timeout)
         finally:
             shutil.rmtree(root, ignore_errors=True)
+        run.completed, run.read_diff, run.answer = opencode_turn(
+            run.answer, (context or Context("")).diff_file, cwd)
+        return run
 
 
 class Kimi(Client):
@@ -304,6 +320,7 @@ class Kimi(Client):
             run = run_child(cmd, "", cwd, env, timeout)
         finally:
             shutil.rmtree(home, ignore_errors=True)
+        run.completed, run.read_diff = kimi_turn(run.answer, (context or Context("")).diff_file, cwd)
         run.answer = final_message(run.answer)
         return run
 
@@ -336,7 +353,10 @@ class AcpClient(Client):
         outcome, code = out.outcome, out.returncode
         if outcome == "ran" and code is not None and (code in INTERRUPT_CODES or code < 0):
             outcome = "interrupted"  # as for the other clients: a signal ends the run
-        return Run(outcome, code, out.answer, out.stderr, out.reason, found.get("family") or "")
+        # acp.run returns exit 0 only for a turn that ended with end_turn.
+        read = any(names_file(path, context.diff_file, cwd) for path in out.reads)
+        return Run(outcome, code, out.answer, out.stderr, out.reason, found.get("family") or "",
+                   completed=outcome == "ran" and code == 0, read_diff=read)
 
 
 class Gemini(AcpClient):
@@ -352,6 +372,137 @@ class Grok(AcpClient):
     # auto-approve), so every write asks and is refused; the read-only sandbox
     # blocks writes outside Grok's own home and temp dirs.
     args = ("--sandbox", "read-only", "--permission-mode", "dontAsk", "agent", "--no-leader", "stdio")
+
+
+# What each CLI's event stream says about the answering turn.
+
+def _events(stream: str):
+    """The JSON objects of a JSON-lines stream; a line that is not JSON is skipped
+    here, since the success event the caller requires cannot follow a cut."""
+    for line in stream.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def names_file(value, diff_file: str, cwd: str) -> bool:
+    """Whether a path a reviewer read is the saved diff."""
+    if not diff_file or not isinstance(value, str) or not value:
+        return False
+    path = value if os.path.isabs(value) else os.path.join(cwd, value)
+    try:
+        return os.path.realpath(path) == os.path.realpath(diff_file)
+    except (OSError, ValueError):
+        return False
+
+
+def mentions_file(text, diff_file: str) -> bool:
+    """Whether a shell command names the saved diff by its full path."""
+    if not diff_file or not isinstance(text, str):
+        return False
+    return any(form in text for form in {diff_file, os.path.realpath(diff_file)})
+
+
+def codex_turn(stream: str, diff_file: str):
+    """(completed, read_diff) from `codex exec --json`: the turn must end in
+    `turn.completed`, and a command that names the diff must have exited 0."""
+    completed = failed = read = False
+    for event in _events(stream):
+        kind = event.get("type")
+        if kind == "turn.completed":
+            completed = True
+        elif kind in ("turn.failed", "error"):
+            failed = True
+        elif kind == "item.completed":
+            item = event.get("item") if isinstance(event.get("item"), dict) else {}
+            if (item.get("type") == "command_execution" and item.get("exit_code") == 0
+                    and mentions_file(item.get("command"), diff_file)):
+                read = True
+    return completed and not failed, read
+
+
+def claude_turn(stream: str, diff_file: str, cwd: str):
+    """(completed, read_diff, answer) from Claude Code's stream-json: a `result`
+    event of subtype `success` without `is_error`, and a Read or Grep of the
+    diff whose tool result is not an error. The answer is that result's text."""
+    completed, answer, calls, ok = False, "", set(), set()
+    for event in _events(stream):
+        kind = event.get("type")
+        message = event.get("message") if isinstance(event.get("message"), dict) else {}
+        content = message.get("content") if isinstance(message.get("content"), list) else []
+        if kind == "assistant":
+            for part in content:
+                if (isinstance(part, dict) and part.get("type") == "tool_use"
+                        and part.get("name") in ("Read", "Grep") and isinstance(part.get("input"), dict)):
+                    target = part["input"].get("file_path") or part["input"].get("path")
+                    if names_file(target, diff_file, cwd):
+                        calls.add(part.get("id"))
+        elif kind == "user":
+            for part in content:
+                if (isinstance(part, dict) and part.get("type") == "tool_result"
+                        and part.get("tool_use_id") in calls and not part.get("is_error")):
+                    ok.add(part["tool_use_id"])
+        elif kind == "result":
+            completed = event.get("subtype") == "success" and event.get("is_error") is False
+            answer = event.get("result") if isinstance(event.get("result"), str) else ""
+    return completed, bool(ok), answer if completed else ""
+
+
+def opencode_turn(stream: str, diff_file: str, cwd: str):
+    """(completed, read_diff, answer) from `opencode run --format json`: the last
+    step must finish with reason `stop`, and a completed read or grep tool part
+    must name the diff. The answer is the text of the last step."""
+    last_reason, read, step_text = None, False, []
+    for event in _events(stream):
+        part = event.get("part") if isinstance(event.get("part"), dict) else {}
+        kind = event.get("type")
+        if kind == "step_start":
+            step_text = []
+        elif kind == "text" and isinstance(part.get("text"), str):
+            step_text.append(part["text"])
+        elif kind == "tool_use" and part.get("tool") in ("read", "grep"):
+            state = part.get("state") if isinstance(part.get("state"), dict) else {}
+            given = state.get("input") if isinstance(state.get("input"), dict) else {}
+            if state.get("status") == "completed" and names_file(
+                    given.get("filePath") or given.get("path"), diff_file, cwd):
+                read = True
+        elif kind == "step_finish":
+            last_reason = part.get("reason")
+        elif kind == "error":
+            last_reason = "error"
+    completed = last_reason == "stop"
+    return completed, read, "".join(step_text) if completed else ""
+
+
+def kimi_turn(stream: str, diff_file: str, cwd: str):
+    """(completed, read_diff) from Kimi Code's stream-json. Kimi Code prints its
+    `session.resume_hint` line only after a turn that completed; the diff must
+    have been read by a Read or Grep call that got a tool result."""
+    completed, calls, ok = False, set(), set()
+    for event in _events(stream):
+        if event.get("role") == "meta" and event.get("type") == "session.resume_hint":
+            completed = True
+        elif event.get("role") == "assistant" and isinstance(event.get("tool_calls"), list):
+            for call in event["tool_calls"]:
+                function = call.get("function") if isinstance(call, dict) else None
+                if not isinstance(function, dict) or function.get("name") not in ("Read", "Grep"):
+                    continue
+                try:
+                    given = json.loads(function.get("arguments") or "{}")
+                except ValueError:
+                    continue
+                if isinstance(given, dict) and names_file(given.get("path") or given.get("file_path"),
+                                                         diff_file, cwd):
+                    calls.add(call.get("id"))
+        elif event.get("role") == "tool" and event.get("tool_call_id") in calls:
+            ok.add(event["tool_call_id"])
+    return completed, bool(ok)
 
 
 CLIENTS = {client.name: client for client in (Codex(), Claude(), OpenCode(), Kimi(), Gemini(), Grok())}

@@ -149,6 +149,10 @@ def load_result(root: Path, path: str) -> dict | None:
         return None
     if value.get("status") not in CONCLUSIVE or not value.get("selected_client"):
         return None
+    # An Orca worker's turn is not visible to the runner, so whether the reviewer
+    # read the change is unknown: its result is not a formal pass.
+    if value.get("host") == "orca":
+        return None
     return value
 
 

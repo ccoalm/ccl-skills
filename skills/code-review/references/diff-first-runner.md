@@ -27,11 +27,15 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   `specs/diff-first-review/`).
 - `--mode challenge` runs the adversarial pass on the candidate with the
   review's fixes applied; `--focus` names what to look at hardest.
-- `--base` is any ref; the runner saves the diff of the working tree against
-  `git merge-base HEAD <ref>`, so uncommitted edits are covered, and names
-  untracked files in the prompt. Every reviewer reads that saved diff rather
-  than running `git diff` themselves, because repository git config could
-  replace their output. The default ref is `origin/HEAD`.
+- `--base` is any ref, and the runner saves the diff of the working tree
+  against it, so uncommitted edits are covered. A branch (local or
+  remote-tracking, the default `origin/HEAD` included) means its merge base
+  with HEAD; any other revision, such as the commit a delta pass names, is
+  diffed directly, so a delta pass after a rebase also shows a change the
+  rebase lost. New untracked files are added to the saved diff as new files
+  and named in the prompt. Every reviewer reads that saved diff rather than
+  running `git diff` themselves, because repository git config could replace
+  their output.
 - `--implementer-family` names the model family that wrote the change:
   `claude`, `codex`, `deepseek`, `gemini`, `glm`, `grok`, `groq`, `kimi`,
   `mistral` or `qwen`, an alias (`anthropic`, `openai`, `gpt`, `chatgpt`,
@@ -85,7 +89,10 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   cut, so set the host's own command timeout at least 60 s above
   `--total-timeout`.
 - An empty candidate (an empty diff against the base and no untracked file)
-  is refused before any reviewer runs (`empty_candidate`).
+  is refused before any reviewer runs (`empty_candidate`), and so is a
+  candidate with an untracked entry that is not a regular file, such as a
+  symlink or a nested repository, which no reviewer could see
+  (`untracked_not_regular`).
 - `--out` names the result file, for example under the round's `evidence/`
   directory; the default is under `<git-dir>/ccl-code-review/results/`.
 - `--watch auto|tmux|none` (default `auto`) and `--host local|orca` (default
@@ -135,7 +142,10 @@ model at all, voids the attempt.
 `--model codex=<model-id>:high` picks the model and effort Orca starts that
 client with; without it Orca uses its own default. OpenCode takes no effort
 there, so `opencode=<id>:<effort>` is a usage error. Run one runner per
-reviewer, each with its own `--out`, to review in parallel.
+reviewer, each with its own `--out`, to review in parallel. The runner cannot
+see an Orca worker's turn, so it cannot check that the reviewer read the
+saved diff: the result and receipt record `host: orca`, and neither the CI
+evidence check nor the pull-request reminder counts such a result as a pass.
 
 ## Outcomes
 
@@ -173,10 +183,23 @@ was written.
   or `unparseable_answer` when every reviewer failed, `operator_interrupt`
   (exit 130, 137 or 143, or a signal to the runner), or `no_eligible_reviewer`
   (also when every attempt that ran was passed over for its run-time model),
-  `total_timeout`, or `empty_candidate`.
+  `total_timeout`, `turn_incomplete`, `diff_not_read`, `empty_candidate` or
+  `untracked_not_regular`.
   Each attempt's own status is in `attempts`. A failed attempt's text is never
   a verdict and never reaches the next one, and a timed-out answer is never
   read.
+- An answer counts only from a turn that ended in the client's own success
+  event and read the saved diff: Codex's `turn.completed` and a command that
+  names the diff and exits 0 (`exec --json`); Claude's `result` event of
+  subtype `success` and a `Read` or `Grep` of the diff (`stream-json`);
+  OpenCode's last step finishing with `stop` and a completed `read` or
+  `grep` of the diff (`--format json`); Kimi's `session.resume_hint` line,
+  printed only after a completed turn, and a `Read` or `Grep` of the diff;
+  for Gemini and Grok, `end_turn` and a completed tool call of kind `read`
+  whose location names the copy's diff. Otherwise the attempt is
+  `turn_incomplete` or `diff_not_read` and the next client runs, unless its
+  answer carries a finding-like line, which ends the run as an unparseable
+  one does.
 - `unparseable_answer` means the answer was neither findings nor exactly
   `No findings.`; a finding line without its scenario counts too. It often
   says why the reviewer could not finish.
@@ -192,13 +215,13 @@ The result carries `schema_version: 3`, `mode`, `status` and `selected_client`
 (the envelope `check_review_evidence_present.py` accepts) plus findings,
 reviewer and implementer family, base, head, candidate digest (of HEAD,
 `git diff --binary HEAD` and untracked contents, written to no object store),
-elapsed time, every attempt (with the model it ran, and Codex's provider) and
-the skipped clients.
+elapsed time, every attempt (with the model it ran, and Codex's provider),
+the skipped clients and the host (`local` or `orca`).
 Finding text is passed through the controller's secret patterns; a match is
 replaced by `[REDACTED]` and the finding carries `redacted: true`. The receipt `<git-dir>/ccl-code-review/last-review.json` carries the
 fields `hooks/remind-review-covers-head.sh` reads. An inconclusive run whose
 every attempt failed for reasons unrelated to the change (a timeout, a failed
-launch or exit, an interrupt, an empty answer, an empty candidate) does not
+launch or exit, an interrupt, an empty answer, an empty candidate, an untracked entry that is not a regular file) does not
 replace a conclusive receipt, unless it overwrote that receipt's own result
 file through the same `--out`; a run with any answer that may hide a finding
 does. The

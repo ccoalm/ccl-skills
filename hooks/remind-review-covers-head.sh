@@ -165,6 +165,9 @@ else
     at=$(jq -r '.recorded_at // "?"' "$receipt" 2>/dev/null)
   fi
   printf '%s' "$reviewed" | grep -Eq '^[0-9a-f]{40,64}$' || exit 0
+  # An Orca-host review cannot show that the reviewer read the change, so its
+  # pass is not a formal one.
+  host=$(jq -r '.host // empty' "$receipt" 2>/dev/null || true)
   covered=0
   if [ "$moves_head" = 0 ] && [ "$clean" = "true" ]; then
     if [ "$reviewed" = "$head" ]; then
@@ -179,19 +182,23 @@ else
   # Coverage is not disposition: a review that returned findings covers HEAD as
   # well as one that passed. Only a passed receipt stays quiet; a completion
   # checkpoint that disposes the findings records a passed one.
-  if [ "$covered" = 1 ] && [ "$status" = "passed" ]; then
+  if [ "$covered" = 1 ] && [ "$status" = "passed" ] && [ "$host" != "orca" ]; then
     exit 0
   fi
   short_reviewed=$(printf '%.12s' "$reviewed")
   short_head=$(printf '%.12s' "$head")
   if [ "$covered" = 1 ]; then
     note="⚠️ 已注入 code-review 覆盖检查：最后一次评审覆盖了当前 HEAD，但结论不是 passed。"
-    if [ "$status" = "findings" ]; then
+    if [ "$host" = "orca" ]; then
+      situation="这次评审在 Orca 宿主上运行，runner 看不到评审者是否读了 diff，不算正式通过：用 --host local 重跑一次。"
+    elif [ "$status" = "findings" ]; then
       situation="有发现未处置就要开 / 就绪 / 合并 PR：先逐条对照实际调用路径核验——确认的缺陷修掉（review 之后的修复由接着跑的 challenge 覆盖；challenge 之后的修复配先红后绿的测试或从源码驳回；challenge 之后又改了豁免以外内容的（会影响行为的文档也算），攒齐后再跑一次只看这些修复的增量复查；这次增量复查已经跑过的，它的发现不再送评审，只配先红后绿的测试或从源码驳回）；全部源头驳回的，按 code-review staged contract 跑 --mode complete，成功后收据记为 passed。"
     else
       situation="收据没有记录可识别的结论，无法确认这条评审链已处置：打开对应的评审结果看 status 与 next_action，必要时重跑评审。"
     fi
-    message="⚠️ code-review 覆盖检查（自动）：收据 ${receipt} 记录的最后一次评审（${mode}, ${status}, ${at}）覆盖了当前 HEAD ${short_head}，但结论是 ${status}，不是 passed。
+    verdict="但结论是 ${status}，不是 passed。"
+    [ "$host" = "orca" ] && verdict="但它在 Orca 宿主上运行。"
+    message="⚠️ code-review 覆盖检查（自动）：收据 ${receipt} 记录的最后一次评审（${mode}, ${status}, ${at}）覆盖了当前 HEAD ${short_head}，${verdict}
 ${situation}按 ${walk}，未处置的 P0/P1 不能报告就绪，也不交给人工 review。"
   elif [ "$moves_head" = 1 ]; then
     detail="这条命令会先改动 HEAD（commit / rebase / reset 等）再开 / 就绪 / 合并 PR，本 hook 看不到新产生的提交，无法确认它们被评审过；拆开执行，先提交，再让评审覆盖新 HEAD。"

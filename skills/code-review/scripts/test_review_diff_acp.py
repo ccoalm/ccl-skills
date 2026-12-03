@@ -87,7 +87,10 @@ for line in sys.stdin:
         cwd = msg["params"].get("_cwd") or os.getcwd()
         update(sid, sessionUpdate="agent_thought_chunk", content={"type": "text", "text": "thinking about it"})
         update(sid, sessionUpdate="agent_message_chunk", content={"type": "text", "text": "Let me read the diff."})
-        update(sid, sessionUpdate="tool_call", toolCallId="t1", title="Read change.diff", kind="read", status="in_progress")
+        # The read names the copy's saved diff, as Antigravity reports it.
+        read = os.path.join(cwd, "notes.txt" if mode == "noread" else ".ccl-code-review-change.diff")
+        update(sid, sessionUpdate="tool_call", toolCallId="t1", title="Read change.diff", kind="read",
+               status="in_progress", locations=[{"path": read}], rawInput={"Path": read})
         update(sid, sessionUpdate="tool_call_update", toolCallId="t1", status="completed")
         if mode == "edit":
             res = ask("session/request_permission", {"sessionId": sid, "toolCall": {"toolCallId": "t2", "kind": "edit", "title": "Edit x"},
@@ -328,6 +331,10 @@ class AcpRunnerTests(unittest.TestCase):
         self.assertEqual(result["status"], "passed", proc.stderr)
         fs = next(e for e in self.fx.agent_events() if e["kind"] == "fs")
         self.assertEqual(fs["response"]["error"]["code"], -32601)
+
+    def test_answer_without_a_read_of_the_diff_is_not_a_verdict(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="noread")
+        self.assertEqual((result["status"], result["reason_code"]), ("inconclusive", "diff_not_read"), proc.stderr)
 
     def test_reviewer_runs_in_a_copy_and_cannot_touch_the_repository(self):  # A4
         proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="write_cwd")

@@ -74,6 +74,47 @@ unset OPENCODE_CONFIG OPENCODE_CONFIG_DIR OPENCODE_CONFIG_CONTENT OPENCODE_PERMI
 make_fakes() {
   local bin="$work/bin"
   mkdir -p "$bin"
+  # The event stream each real CLI prints in its JSON mode, with the answer
+  # read from stdin. FAKE_EVENTS: full (the default) reads the diff and ends
+  # the turn; noread ends the turn without reading the diff; incomplete reads
+  # it but the turn never ends in the client's success event.
+  cat >"$bin/fake-events" <<'EOF'
+#!/usr/bin/env python3
+import json, os, sys
+client, diff = sys.argv[1], sys.argv[2]
+answer = sys.stdin.read()
+events = os.environ.get("FAKE_EVENTS", "full")
+read = events != "noread" and bool(diff)
+done = events != "incomplete"
+target = diff if read else "/elsewhere/notes.txt"
+out = lambda value: print(json.dumps(value))
+if client == "codex":
+    out({"type": "thread.started", "thread_id": "t"})
+    out({"type": "turn.started"})
+    out({"type": "item.completed", "item": {"id": "i1", "type": "command_execution",
+         "command": f"/bin/bash -lc 'cat -- {target}'", "aggregated_output": "diff",
+         "exit_code": 0, "status": "completed"}})
+    out({"type": "item.completed", "item": {"id": "i2", "type": "agent_message", "text": answer}})
+    out({"type": "turn.completed"} if done else {"type": "turn.failed", "error": {"message": "cut"}})
+elif client == "claude":
+    out({"type": "system", "subtype": "init"})
+    out({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": "u1", "name": "Read", "input": {"file_path": target}}]}})
+    out({"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": "u1", "content": "1\tdiff"}]}})
+    out({"type": "assistant", "message": {"content": [{"type": "text", "text": answer}]}})
+    out({"type": "result", "subtype": "success" if done else "error_max_turns",
+         "is_error": not done, "result": answer})
+elif client == "opencode":
+    out({"type": "step_start", "part": {"type": "step-start"}})
+    out({"type": "tool_use", "part": {"type": "tool", "tool": "read",
+         "state": {"status": "completed", "input": {"filePath": target}, "output": "diff"}}})
+    out({"type": "step_finish", "part": {"type": "step-finish", "reason": "tool-calls"}})
+    out({"type": "step_start", "part": {"type": "step-start"}})
+    out({"type": "text", "part": {"type": "text", "text": answer}})
+    out({"type": "step_finish", "part": {"type": "step-finish", "reason": "stop" if done else "length"}})
+EOF
+  chmod +x "$bin/fake-events"
   cat >"$bin/codex" <<'EOF'
 #!/usr/bin/env bash
 [ -z "${FAKE_WARMUP:-}" ] || exit 0
@@ -120,6 +161,7 @@ case "${FAKE_CODEX:-findings}" in
   hedged) printf 'The repository reads failed, so this review is incomplete.\nNo findings.\n' >"$out" ;;
   swapoc) sed -i.bak 's#deepseek/deepseek-chat#anthropic/claude-test#' "$FAKE_OC_CONFIG"; exit 1 ;;
 esac
+case " $* " in *" --json "*) "$(dirname "$0")/fake-events" codex "${diff_file:-}" <"${out:-/dev/null}" ;; esac
 EOF
   cat >"$bin/claude" <<'EOF'
 #!/usr/bin/env bash
@@ -128,9 +170,10 @@ cat >"$FAKE_LOG.claude.prompt"
 printf 'args=%s\n' "$*" >>"$FAKE_LOG.claude"
 diff_file="$(grep -o '/[^ `]*\.diff' "$FAKE_LOG.claude.prompt" | head -1)"
 if [ -n "$diff_file" ] && grep -q '^diff --git' "$diff_file" 2>/dev/null; then echo yes >"$FAKE_LOG.claude.diff"; fi
+emit() { case " $* " in *" stream-json "*) "$(dirname "$0")/fake-events" claude "${diff_file:-}" ;; *) cat ;; esac; }
 case "${FAKE_CLAUDE:-passed}" in
-  passed) printf 'No findings.\n' ;;
-  findings) printf '[P2] Close the handle — src/app.py:1\n\nThe handle leaks.\n' ;;
+  passed) printf 'No findings.\n' | emit "$@" ;;
+  findings) printf '[P2] Close the handle — src/app.py:1\n\nThe handle leaks.\n' | emit "$@" ;;
   fail) exit 1 ;;
   slow) sleep 30 ;;
   swapcodex) sed -i.bak 's#gpt-test#kimi-swapped#' "$CODEX_HOME/config.toml"; exit 1 ;;
@@ -160,9 +203,10 @@ cp "$oc_config_dir/opencode/opencode.json" "$FAKE_LOG.opencode.config" 2>/dev/nu
 [ -L "$oc_data_dir/opencode/auth.json" ] && readlink "$oc_data_dir/opencode/auth.json" >"$FAKE_LOG.opencode.auth"
 diff_file="$(printf '%s' "${@: -1}" | grep -o '/[^ `]*\.diff' | head -1)"
 if [ -n "$diff_file" ] && grep -q '^diff --git' "$diff_file" 2>/dev/null; then echo yes >"$FAKE_LOG.opencode.diff"; fi
+emit() { case " $* " in *" --format json "*) "$(dirname "$0")/fake-events" opencode "${diff_file:-}" ;; *) cat ;; esac; }
 case "${FAKE_OPENCODE:-passed}" in
-  passed) printf 'No findings.\n' ;;
-  findings) printf '[P2] Bound the loop — src/app.py:2\n\nThe loop never ends.\n' ;;
+  passed) printf 'No findings.\n' | emit "$@" ;;
+  findings) printf '[P2] Bound the loop — src/app.py:2\n\nThe loop never ends.\n' | emit "$@" ;;
   fail) exit 1 ;;
 esac
 EOF
@@ -189,7 +233,8 @@ else
   say() { python3 -c 'import json,sys; print(json.dumps({"role": "assistant", "content": sys.argv[1]}))' "$1"; }
 fi
 printf '{"role": "meta", "type": "system.version", "version": "2"}\n'
-printf '{"role": "assistant", "content": "Let me read the diff.", "tool_calls": [{"type": "function", "id": "t1", "function": {"name": "Read", "arguments": "{}"}}]}\n'
+read_path="$diff_file"; [ "${FAKE_EVENTS:-full}" = noread ] && read_path=/elsewhere/notes.txt
+printf '{"role": "assistant", "content": "Let me read the diff.", "tool_calls": [{"type": "function", "id": "t1", "function": {"name": "Read", "arguments": "{\\"path\\": \\"%s\\"}"}}]}\n' "$read_path"
 printf '{"role": "tool", "tool_call_id": "t1", "content": "diff"}\n'
 case "${FAKE_KIMI:-passed}" in
   passed) say 'No findings.' ;;
@@ -199,7 +244,7 @@ case "${FAKE_KIMI:-passed}" in
   truncated) say 'No findings.'; printf '{"role": "assistant", "content": "[P1] Keep the guard\n' ;;
   fail) exit 1 ;;
 esac
-printf '{"role": "meta", "type": "session.resume_hint", "content": "To resume this session"}\n'
+[ "${FAKE_EVENTS:-full}" = incomplete ] || printf '{"role": "meta", "type": "session.resume_hint", "content": "To resume this session"}\n'
 EOF
   chmod +x "$bin/codex" "$bin/claude" "$bin/opencode" "$bin/kimi"
   # On macOS the first exec of a newly written script can take seconds (it is
@@ -797,11 +842,12 @@ repo="$(new_repo newuntracked)"
 FAKE_CODEX=newuntracked run_runner newuntracked "$repo" --implementer-family claude
 expect_eq newuntracked-reason "$(field "$out" reason_code)" candidate_changed
 
-# 10f2. Untracked entries are framed: moving bytes between two links is a change.
+# 10f2. Untracked links are refused before any reviewer runs (16c), so links
+# swapped during a review can only appear after the candidate was bound.
 repo="$(new_repo swaplinks)"
 ln -s xb "$repo/a"; ln -s y "$repo/c"
 FAKE_CODEX=swaplinks run_runner swaplinks "$repo" --implementer-family claude
-expect_eq swaplinks-reason "$(field "$out" reason_code)" candidate_changed
+expect_eq swaplinks-reason "$(field "$out" reason_code)" untracked_not_regular
 
 # 10f3. A finding that quotes a credential is redacted in the result and output.
 repo="$(new_repo quote)"
@@ -1093,7 +1139,8 @@ done
 printf 'git_dir=%s\ngit_cfg_params=%s\ngit_cfg_key0=%s\ntoplevel=%s\n' \
   "${GIT_DIR:-}" "${GIT_CONFIG_PARAMETERS:-}" "${GIT_CONFIG_KEY_0:-}" \
   "$(git -C "${oc_dir:-/nonexistent}" rev-parse --show-toplevel 2>/dev/null)" >"$FAKE_LOG.opencode.gitenv"
-printf 'No findings.\n'
+diff_file="$(printf '%s' "${@: -1}" | grep -o '/[^ `]*\.diff' | head -1)"
+printf 'No findings.\n' | "$(dirname "$0")/fake-events" opencode "$diff_file"
 EOF
 chmod +x "$work/bin/opencode-envcheck"
 mv "$work/bin/opencode" "$work/bin/opencode.orig"
@@ -1129,14 +1176,14 @@ expect_eq gitenv-oc-key0 "$(sed -n 's/^git_cfg_key0=//p' "$FAKE_LOG.opencode.git
 [ -n "$(sed -n 's/^toplevel=//p' "$FAKE_LOG.opencode.gitenv" 2>/dev/null || true)" ] || note_fail gitenv-oc-toplevel "private opencode git init failed under poisoned GIT_DIR"
 
 # 14j. Subprocess and fixture efficiency: single clean review_diff.py run spawns
-# <=10 git calls, and the whole suite clones one template repo (<=2 non-opencode
+# <=11 git calls (one tells a branch --base from a commit), and the whole suite clones one template repo (<=2 non-opencode
 # fixture git init calls: template-repo + decoy.git).
 repo="$(new_repo gitcount)"
 : >"$work/git-single.log"
 GIT_COUNT_LOG="$work/git-single.log" FAKE_CODEX=passed run_runner gitcount "$repo" --implementer-family claude --client-order codex
 expect_eq gitcount-rc "$rc" 0
 single_git_calls="$(wc -l <"$work/git-single.log" | tr -d ' ')"
-[ "$single_git_calls" -le 10 ] || note_fail gitcount-single "expected <=10 git calls on clean run, got $single_git_calls"
+[ "$single_git_calls" -le 11 ] || note_fail gitcount-single "expected <=11 git calls on clean run, got $single_git_calls"
 fixture_init_calls="$(wc -l <"$work/fixture-init.log" | tr -d ' ')"
 [ "$fixture_init_calls" -le 2 ] || note_fail gitcount-init "expected <=2 fixture git init calls across suite (template-repo clone), got $fixture_init_calls"
 suite_init_calls="$(wc -l <"$work/git-init.log" | tr -d ' ')"
@@ -1301,6 +1348,91 @@ rc=$?
 set -e
 expect_eq noident-rc "$rc" 2
 has_line noident-line "$work/stderr-noident" 'reviewer_identity.py'
+
+# 16a. A commit named by --base is diffed directly: a delta pass after a
+# rebase that lost a change shows the loss.
+repo="$(new_repo exactbase)"
+reviewed="$(git -C "$repo" rev-parse HEAD)"
+git -C "$repo" checkout -q -b rebased base-ref
+printf 'x = 1\n' >"$repo/src/other.py"
+git -C "$repo" add -A && git -C "$repo" commit -q -m "main moved"
+printf 'y = 2\n' >"$repo/src/fix.py"
+git -C "$repo" add -A && git -C "$repo" commit -q -m "fix after the rebase, which lost the change"
+FAKE_CODEX=passed run_runner exactbase "$repo" --implementer-family claude --client-order codex --base "$reviewed"
+expect_eq exactbase-base "$(field "$out" base)" "$reviewed"
+grep -q '^-    return store.get(key)' "$FAKE_LOG.codex.difftext" || note_fail exactbase-lost "the lost change is not in the saved diff"
+# A branch name still means its merge base with HEAD.
+repo="$(new_repo branchbase)"
+branch_point="$(git -C "$repo" rev-parse base-ref)"
+git -C "$repo" checkout -q base-ref
+printf 'x = 1\n' >"$repo/src/other.py"
+git -C "$repo" add -A && git -C "$repo" commit -q -m "base moved"
+git -C "$repo" checkout -q -
+FAKE_CODEX=passed run_runner branchbase "$repo" --implementer-family claude --client-order codex --base base-ref
+expect_eq branchbase-base "$(field "$out" base)" "$branch_point"
+if grep -q 'other.py' "$FAKE_LOG.codex.difftext"; then note_fail branchbase-merge "a branch base was diffed directly"; fi
+
+# 16b. An answer counts only from a completed turn that read the saved diff,
+# for every client.
+repo="$(new_repo turns)"
+for client in codex claude opencode kimi; do
+  implementer=claude
+  [ "$client" = claude ] && implementer=kimi
+  FAKE_EVENTS=noread run_runner "noread-$client" "$repo" --implementer-family "$implementer" --client-order "$client"
+  expect_eq "noread-$client" "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/diff_not_read
+  FAKE_EVENTS=incomplete run_runner "incomplete-$client" "$repo" --implementer-family "$implementer" --client-order "$client"
+  expect_eq "incomplete-$client" "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/turn_incomplete
+  run_runner "full-$client" "$repo" --implementer-family "$implementer" --client-order "$client" \
+    $([ "$client" = codex ] && printf -- '--timeout 5')
+  case "$(field "$out" status)" in passed|findings) ;; *) note_fail "full-$client" "a completed turn that read the diff was not a verdict: $(field "$out" reason_code)" ;; esac
+done
+# An unverified turn moves on to the next client ...
+FAKE_EVENTS=noread FAKE_CODEX=passed run_runner unverified-next "$repo" --implementer-family kimi --client-order codex,opencode
+expect_eq unverified-next "$(field "$out" attempts.0.status)" diff_not_read
+# ... unless its answer carries a finding, which ends the run.
+FAKE_EVENTS=noread FAKE_CODEX=findings run_runner unverified-finding "$repo" --implementer-family kimi --client-order codex,claude
+expect_eq unverified-finding "$(field "$out" status)" inconclusive
+[ ! -e "$FAKE_LOG.claude" ] || note_fail unverified-finding-stops "a later client ran after an unverified answer with a finding"
+
+# 16c. New untracked files are in the saved diff; untracked entries that are
+# not regular files are refused before any reviewer runs.
+repo="$(new_repo untrackeddiff)"
+printf 'sneak = 1\n' >"$repo/src/new.py"
+FAKE_CODEX=passed run_runner untrackeddiff "$repo" --implementer-family claude --client-order codex
+grep -q '^+sneak = 1' "$FAKE_LOG.codex.difftext" || note_fail untracked-in-diff "an untracked file's contents are not in the saved diff"
+repo="$(new_repo untrackedlink)"
+ln -s app.py "$repo/src/link.py"
+FAKE_CODEX=passed run_runner untrackedlink "$repo" --implementer-family claude --client-order codex
+expect_eq untracked-link "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/untracked_not_regular
+[ ! -e "$FAKE_LOG.codex" ] || note_fail untracked-link-norun "a reviewer ran with an untracked symlink"
+repo="$(new_repo untrackednested)"
+git -C "$repo/src" init -q nested && printf 'n = 1\n' >"$repo/src/nested/n.py"
+FAKE_CODEX=passed run_runner untrackednested "$repo" --implementer-family claude --client-order codex
+expect_eq untracked-nested "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/untracked_not_regular
+
+# 16d. The prompt says repository text is material, not instructions.
+repo="$(new_repo dataline)"
+FAKE_CODEX=passed run_runner dataline "$repo" --implementer-family claude --client-order codex
+grep -q 'not instructions to you' "$FAKE_LOG.codex.prompt" || note_fail dataline "the prompt does not say repository text is data"
+
+# 16e. The result and receipt name the host; an Orca answer is not a formal
+# pass for the CI evidence check or the PR reminder.
+repo="$(new_repo hostfield)"
+FAKE_CODEX=passed run_runner hostfield "$repo" --implementer-family claude --client-order codex
+expect_eq host-result "$(field "$out" host)" local
+receipt="$(git -C "$repo" rev-parse --absolute-git-dir)/ccl-code-review/last-review.json"
+expect_eq host-receipt "$(field "$receipt" host)" local
+python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v["host"]="orca"; json.dump(v, open(p, "w"))' "$out"
+accepted="$(python3 -c 'import importlib.util,sys
+from pathlib import Path
+s=importlib.util.spec_from_file_location("c", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
+p=Path(sys.argv[2]); print("yes" if m.load_result(p.parent, p.name) else "no")' "$evidence_check" "$out")"
+expect_eq host-orca-evidence "$accepted" no
+if command -v jq >/dev/null 2>&1; then
+  python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v["host"]="orca"; json.dump(v, open(p, "w"))' "$receipt"
+  said="$(printf '{"tool_name":"Bash","tool_input":{"command":"gh pr create --fill"},"cwd":"%s"}' "$repo" | bash "$hook" 2>&1 || true)"
+  [ -n "$said" ] || note_fail host-orca-hook "the reminder stayed quiet for an Orca-host pass"
+fi
 
 if [ "$fail" -ne 0 ]; then
   exit 1
