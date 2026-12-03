@@ -204,8 +204,14 @@ def _polluted_env() -> dict[str, str]:
     return env
 
 
+# Modules a target loads by path at import time; the sandbox copies them too.
 _SIBLINGS = {
-    "skills/code-review/scripts/review_diff.py": ("review_diff_clients.py",),
+    "skills/code-review/scripts/review_diff.py": (
+        "review_diff_clients.py",
+        "review_diff_acp.py",
+        "review_diff_orca.py",
+    ),
+    "skills/code-review/scripts/review_diff_clients.py": ("review_diff_acp.py",),
     "skills/code-review/scripts/review_gate.py": ("review_gate_egress.py", "review_gate_packet.py"),
 }
 # An extra key only the sandbox copy of the helper lists: a target strips it
