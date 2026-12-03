@@ -246,8 +246,37 @@ Recorded as accepted limits:
 
 ## Commit ids after the rebase
 
-The branch was rebased onto `main` (`4553555b`) before the delta pass. The
-ids above refer to the commits as reviewed; their rebased counterparts:
-`eadd3b8d` → `d9dd6de4`, `df78a237` → `ea2a0a63`, `744a1835` → `b87560ad`,
-`28dff037` → `f414af3c`. `e160d1da` is on `main` and unchanged. The delta
-pass ran on the rebased commits.
+The branch was rebased onto `main` (`4553555b`) before the delta pass,
+then rebuilt once more so the first round's source-register row is split
+per upstream owner (the impact-chain gate reads each round's rows and
+requires one row per changed owner package). The rebuild replaced only that
+register file in each commit; every other file in every commit is
+byte-identical. Before landing, the branch was rebased onto `main`
+(`ca456f11`), which by then held slice 3 (one reviewer-identity table for
+every runner). Three hunks conflicted, each resolved by keeping both changes:
+
+| File | Slice 3 on `main` | This slice | Resolved |
+| --- | --- | --- | --- |
+| `review_diff.py` | the implementer family from `reviewer_identity`, Orca through `orca.host` | refuses irregular untracked entries; an empty diff file means no change | slice 3's selection, then this slice's refusals |
+| `review_diff_clients.py` | Claude launches with the model it was judged by (`--model`) | Claude streams `stream-json` and its turn is checked | both: `stream-json` and `--model` |
+| `test_review_diff.sh` | its reviewer-identity cases | cases 16a to 16h | both blocks kept |
+
+`git range-diff` shows every other patch unchanged. After the resolution
+`test_review_diff.sh`, `test_review_diff_acp.py` and
+`test_reviewer_identity.py` pass. The ids above
+refer to the commits as reviewed:
+
+| As reviewed | Rebased (delta pass ran here) | Final |
+| --- | --- | --- |
+| `eadd3b8d` | `d9dd6de4` | `761d1211` |
+| `df78a237` | `ea2a0a63` | `927cb6e5` |
+| `744a1835` | `b87560ad` | `f2b8e219` |
+| `28dff037` | `f414af3c` | `24585d8b` |
+| — | `3047ab14` (delta head) | `85be6cd5` |
+| — | `b98964e2` | `628d75d4` |
+
+`e160d1da` is on `main` and unchanged. The register commit (`da30811a`) appends
+the final register rows after the first round's rows and adds the host cases
+to the review-evidence check's own regression
+(`test_check_review_evidence_present.sh`: four cases, three of them red on
+`main`'s checker, the local-host control green on both).
