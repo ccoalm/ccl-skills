@@ -67,3 +67,25 @@ the code and the plan text, not sent for another review.
 | a `<git-dir>` placeholder that does not resolve | adopted: the paths are relative to the Git directory and resolve when joined to it |
 | an absolute path in earlier branch commits | adopted: the branch's commits after `acab10ca` are one commit, so no published blob carries it |
 | extra context through ignored files; the high-risk concern reaching the prompt; the PR hook not checking a receipt's base | recorded, not preconditions: under the threat model extra context may live in the candidate and coverage stays in `--focus` and the skill text; the hook's base check is outside this plan |
+
+## Layering review
+
+The review of the layering section ran against the wrong candidate: its
+working directory was a checkout of `main`, so its saved diff was the
+controller split already on `main`. It is not counted as a review of the
+layering. The reviewer read the plan itself, and its points on the plan were
+adopted:
+
+| Findings | Disposition |
+| --- | --- |
+| packet input through an adapter that can still run a shell or read outside the packet | adopted: an adapter takes over the packet lane only once it can be restricted as the wrapper is |
+| staged per-concern verdict checks lost when judging is shared | adopted: they stay in the controller |
+| Kimi's parser and packet server deleted with Codex; consult left without an entry point | adopted: shared pieces stay until their last user moves; consult gets a replacement first |
+| Orca read evidence, model switch and teardown time | adopted: the Orca host is held to C12, model-bound identity and the total deadline, with tests |
+| concurrent receipt writers losing `conclusive_runs` | adopted: slice 6 writes the receipt under one lock; slice 4 carries the count without one |
+| charter excluding the wrapper replacement; wrapper size | adopted: the charter names the replacement; 197,342 bytes |
+
+Four findings concern the controller part loading that is already on `main`
+(digest of the executed part bytes, callable exports, redaction when only the
+packet part is missing, the ownership check under `-OO`). They are outside
+this plan and are handed to the `WP-4b` program.
