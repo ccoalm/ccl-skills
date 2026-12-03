@@ -434,10 +434,11 @@ class OrcaHostTests(unittest.TestCase):
         self.assertEqual(start[start.index("--agent") + 1], "codex")
         self.assertEqual(start[start.index("--model") + 1], "gpt-6.2-sol")
         self.assertEqual(start[start.index("--effort") + 1], "high")
-        self.assertEqual(start[start.index("--worktree") + 1], f"path:{os.path.realpath(self.fx.repo)}")
+        self.assertEqual(start[start.index("--worktree") + 1], "current")
         self.assertEqual(calls[-1][:2], ["orchestration", "worker-release"])
         spec = next(c["spec"] for c in self.fx.orca_calls() if isinstance(c, dict))
         self.assertIn("Do not modify", spec)
+        self.assertIn(f"The repository under review is {os.path.realpath(self.fx.repo)}:", spec)
 
     def test_gemini_maps_to_antigravity_and_receipt_family_is_checked(self):  # A10
         proc, result = self.orca("--client-order", "gemini", FAKE_ORCA_MODEL="claude-opus-5-5")

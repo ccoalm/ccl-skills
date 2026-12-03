@@ -29,7 +29,7 @@ assertion unless noted:
 | tmux pane never closed | `test_watch_tmux_opens_and_closes_a_pane` | red |
 | transcript not created before the pane opens | `test_watch_tmux_opens_and_closes_a_pane` | red |
 | Orca worker released instead of stopped on timeout | `test_timeout_stops_the_worker` | red |
-| Orca worker started in `current` instead of `--cwd` | `test_worker_answers_and_is_released` | red |
+| Orca worker spec not naming the reviewed checkout | `test_worker_answers_and_is_released` | red |
 | symlinks copied into the copy | `test_copy_never_holds_a_link_or_reads_through_one` | red |
 | files read through a symlinked directory | `test_copy_never_holds_a_link_or_reads_through_one` | red |
 | `"error": null` treated as an error | `test_null_error_and_null_id_are_tolerated` | red |
@@ -58,7 +58,7 @@ later edits, which would have voided any verdict as `candidate_changed`.
 | 2 | P1 closing buffered pipes can hang when an escaped child holds them | fixed: raw fds, pipes closed only after their reader exits, locked stderr tail; test `test_agent_child_holding_the_pipes_cannot_hang_the_run` |
 | 3 | P1 fixed `/tmp` literals break `test_lane_isolation.py` | confirmed by running it; fixed |
 | 4 | P1 directory replaced by a file or link breaks the copy | fixed with #1 (`NotADirectoryError`, real-directory check) |
-| 5 | P1 Orca host ignores `--cwd` | fixed: `--worktree path:<cwd>`; asserted in `test_worker_answers_and_is_released` |
+| 5 | P1 Orca host ignores `--cwd` | fixed: the spec names the reviewed checkout and tells the worker to work there; asserted in `test_worker_answers_and_is_released`. A first fix used `--worktree path:<cwd>`, which the live run refused (`selector_not_found`) for a checkout Orca does not manage, so the worker opens in `current`, the caller's workspace |
 | 6 | P2 transcript created after the follower pane | fixed: the runner creates it exclusively first; same-second parallel runners get distinct names |
 | 7 | P2 Orca calls not bounded by the attempt's deadline | fixed: calls bounded by the remaining time, polling sleeps at most the remaining time |
 | 8 | P2 `"error": null` and `"id": null` | fixed; test `test_null_error_and_null_id_are_tolerated` |

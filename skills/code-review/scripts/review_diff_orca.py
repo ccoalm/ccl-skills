@@ -111,12 +111,16 @@ class Worker:
         deadline = time.monotonic() + timeout
         box = clients.scratch_dir("orca-answer-")
         answer = os.path.join(box, "answer.md")
-        spec = (prompt + "\nDo not modify anything except one file: when you are done, "
+        # The worker opens in the caller's Orca workspace (where the user is
+        # watching); the reviewed checkout need not be one Orca manages, so the
+        # spec names it and every command runs there.
+        spec = (prompt + f"\nThe repository under review is {os.path.realpath(cwd)}: change into that "
+                "directory first and run every command there.\n"
+                "Do not modify anything except one file: when you are done, "
                 f"write your final answer to this file: {answer}\n"
                 "Write only the answer in the output format above to that file, then stop.\n")
-        # The worker runs in the worktree under review, wherever the runner was started.
         args = ["orchestration", "worker-start", "--spec-file", "-", "--agent", AGENTS[self.name],
-                "--worktree", f"path:{os.path.realpath(cwd)}", "--task-title", f"code {context.mode} ({self.name})"]
+                "--worktree", "current", "--task-title", f"code {context.mode} ({self.name})"]
         if self.model:
             args += ["--model", self.model] + (["--effort", self.effort] if self.effort else [])
         # Every exit leaves the worker either released (settled) or stopped.
