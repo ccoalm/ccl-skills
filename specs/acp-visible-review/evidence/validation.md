@@ -227,5 +227,8 @@ planned; later changes would count as new changes.
   `hooks/test_hook_field_reads.py`, whose peak-memory probe measures 2.50x and
   2.44x against limits of 2.46x and 2.39x for `jq-1.6 python-3.12`. This
   branch does not touch `hooks/`, and the same test fails with the same
-  numbers on the base commit `72306ff` on this host, so it is a host
-  calibration gap of that gate, left to it.
+  numbers on the base commit `72306ff` on this host. A paired run that changes
+  only the interpreter passes it: with the system Python 3.11.2 (calibrated as
+  `jq-1.6 python-3.11`) it reports `576 cases, 0 failures`, so the failure
+  follows the locally built Python 3.12, not this change. Rerun on the head
+  after the delta review with the same result.
