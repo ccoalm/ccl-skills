@@ -30,18 +30,24 @@
 The case polls, up to 100 probes 0.1 s apart, until the orphan is gone or a zombie, and fails only if it is still running after that. The fake's orphan now sleeps 300 s instead of 60, so an unsignalled child cannot pass by exiting on its own within the run's 60 s cap plus the wait. A zombie has already exited. A child the runner never signalled keeps sleeping and still fails.
 
 - `ps -o stat=` decides when it prints a state; when it prints nothing, the pid counts as stopped only if `kill -0` also fails, so a broken `ps` cannot pass a live child.
-- The loop keeps its own verdict instead of probing again, so a reaped pid that is reused between two probes is never judged or signalled.
+- The loop keeps its own verdict and the pid is not probed again after it, and the last act of the loop is a probe.
 - A missing pid file fails the case: without it the case proves nothing.
 
-Review (codex, `evidence/review.json`) on the first candidate found five issues, all fixed as the three points above: a failing `ps` read as gone (P2), a sleep-count bound instead of wall time and a `seq` dependency (P3, P3), a second probe after the loop (P3), and the missing review result for the evidence gate (P2, this directory).
+Review (codex, `evidence/review.json`) on 823c44eb found five issues, all fixed:
 
-Challenge (codex, `evidence/challenge.json`) on the fixed candidate found three:
+- P2, a failing `ps` read as gone: the `kill -0` fallback.
+- P3, a second probe after the loop: the kept verdict.
+- P3, a `seq` dependency: a counted `for` loop.
+- P3, a bound by sleep count rather than wall time, so a slow loop could outlast the fixture's 60 s sleep: the 300 s sleep. A wall-clock bound was tried first and replaced after the challenge below.
+- P2, no review result for the evidence gate: this directory.
+
+Challenge (codex, `evidence/challenge.json`) on 9228c46c, the review fixes with a `SECONDS` bound, found three:
 
 - P3, an unsignalled fixture whose 60 s sleep ends during a stalled probe passes: fixed by the 300 s sleep.
 - P3, `SECONDS` follows the wall clock and can step: fixed by bounding on probe count.
 - P2, a reaped orphan's pid reused within the wait would be judged and signalled: not changed. Linux allocates pids sequentially up to `pid_max` (4194304 on the failing host) and macOS also allocates sequentially, so reuse within about 10 s needs the whole pid space to wrap; the failure path only signals a pid the same loop just saw running, no weaker than before.
 
-Delta pass (codex, `evidence/delta.json`, base: the first candidate) found two:
+Delta pass (codex, `evidence/delta.json`, base 823c44eb) found two:
 
 - P2, the loop slept after its last probe, so a kill landing in that final sleep was never seen: fixed by sleeping between probes, so the last act is a probe. Proven by the loop-order trace below.
 - P3, with `ps` unavailable, a killed orphan left unreaped through the whole wait reads as running: not changed. When nothing can tell a zombie from a live child the case fails closed, the choice `test_eval_runtime.py` documents for the same probe; a false pass would hide the defect the case exists for.
