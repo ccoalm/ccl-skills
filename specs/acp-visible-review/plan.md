@@ -148,17 +148,29 @@ existing one line per attempt.
 (requires `ORCA_CLI_COMMAND`, else the run is `not run` with exit 2), each
 attempt:
 
-1. starts a worker: `worker-start --spec-file - --agent <id> --worktree
+1. refuses a `--model` whose family is the implementer's before starting
+   anything;
+2. starts a worker: `worker-start --spec-file - --agent <id> --worktree
    current --task-title "code <mode> (<client>)" [--model <id> [--effort
-   <level>]] --json`, where the agent id maps `claude`, `codex`,
-   `gemini`→`antigravity`, `grok`, `opencode`; Kimi is not offered there and
-   is skipped as `not_offered_by_host`;
-2. checks the model in the start receipt against the implementer family and
-   stops the worker if it is unknown or the same family;
-3. polls `worker-show --dispatch <id> --json` until `stage` is `settled` or
+   <level>]] --environment local --json`, where the agent id maps `claude`,
+   `codex`, `gemini`→`antigravity`, `grok`, `opencode`; Kimi is not offered
+   there and is skipped as `not_offered_by_host`. Every orca call pins
+   `--environment local`, runs in its own process group with `GIT_*` routing
+   stripped, and on timeout or interrupt has the whole group killed. A failed
+   start whose output names a dispatch has that worker stopped;
+3. checks the family against the implementer (the receipt's model, else the
+   requested model, else the client's fixed family) and stops the worker if
+   it is unknown or the same family;
+4. polls `worker-show --dispatch <id> --json` until `stage` is `settled` or
    the timeout passes (then `worker-stop`), and reads the answer from the
-   private answer file the prompt told the worker to write;
-4. releases the worker (`worker-release`), so the tab closes at once.
+   private answer file the prompt told the worker to write; an answer over
+   the 1 MiB limit is a failed run;
+5. releases the worker (`worker-release`), so the tab closes at once. A failed
+   stop falls back to one release; a close still unconfirmed is reported on
+   stderr as `orca: worker <dispatch> may still be running: <reason>`.
+
+`opencode=<id>:<effort>` is a usage error (exit 2): Orca takes no effort for
+OpenCode.
 
 `--model NAME=ID[:EFFORT]` (repeatable) is passed to Orca for that client;
 the shared skill names no model itself. The Orca host's boundary is weaker

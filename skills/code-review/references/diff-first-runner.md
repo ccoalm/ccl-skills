@@ -96,12 +96,20 @@ reviewer as a visible Orca worker in the caller's Orca workspace instead
 need not manage, and tells the worker to work there): it starts
 the worker with the prompt plus a private answer file to write, waits for the
 worker to settle, reads the file and releases the worker so its tab closes; a
-timeout or a refused model stops it. Clients map to Orca agents `claude`,
-`codex`, `antigravity` (for `gemini`), `grok` and `opencode`; Kimi is skipped
-as `not_offered_by_host`. The family is that of the model in Orca's start
-receipt. `--model codex=<model-id>:high` picks the model and effort Orca
-starts that client with; without it Orca uses its own default. Run one
-runner per reviewer, each with its own `--out`, to review in parallel.
+timeout, a refused model or a failed start that still names a dispatch stops
+it. Every call pins `--environment local`, since the answer file exists only
+on this machine. An answer over 1 MiB counts as a failed run, not a verdict.
+A stop or release that cannot be confirmed prints
+`orca: worker <dispatch> may still be running: <reason>` on stderr. Clients
+map to Orca agents `claude`, `codex`, `antigravity` (for `gemini`), `grok` and
+`opencode`; Kimi is skipped as `not_offered_by_host`. A model requested with
+`--model` that belongs to the implementer's family is refused before any
+worker starts; otherwise the family is that of the model in Orca's start
+receipt, or of the requested model when the receipt names none.
+`--model codex=<model-id>:high` picks the model and effort Orca starts that
+client with; without it Orca uses its own default. OpenCode takes no effort
+there, so `opencode=<id>:<effort>` is a usage error. Run one runner per
+reviewer, each with its own `--out`, to review in parallel.
 
 ## Outcomes
 

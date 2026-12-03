@@ -4,8 +4,14 @@
 the current worktree, so the review shows up as its own Orca session. The
 worker writes its final answer to a private file; this host waits for the
 worker to settle, reads that file and releases the worker so its tab closes.
-The model's family comes from the start receipt and is checked before the
-answer counts.
+Every call pins `--environment local`: the answer file exists only here.
+A requested model of the implementer's family is refused before any start;
+the family from the start receipt is checked again before the answer counts.
+
+A failed start whose output names a dispatch has that worker stopped. A start
+that is killed at the local call timeout leaves no output, so a worker it may
+have created cannot be found and is left to Orca. A stop or release that cannot
+be confirmed is reported on stderr.
 
 The boundary is weaker than the local one: Orca starts its agents with their
 own approval settings, so read-only rests on the prompt and on the runner's
@@ -17,7 +23,9 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import subprocess
+import sys
 import time
 from typing import Optional
 
@@ -26,13 +34,19 @@ AGENTS = {"claude": "claude", "codex": "codex", "gemini": "antigravity", "grok":
 # Clients whose family is fixed; the others run whatever model Orca picks.
 FIXED_FAMILY = {"claude": "claude", "codex": "codex"}
 CALL_TIMEOUT = 60  # seconds for one orca CLI call
+REAP_TIMEOUT = 5  # seconds to drain a killed call's pipes
 POLL_SECONDS = 2
 ANSWER_LIMIT = 1024 * 1024
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
 
 
 class OrcaError(Exception):
-    """An orca CLI call failed or answered something unreadable."""
+    """An orca CLI call failed or answered something unreadable; `payload` is
+    its parsed JSON output, when it printed any."""
+
+    def __init__(self, message: str, payload=None):
+        super().__init__(message)
+        self.payload = payload
 
 
 def cli() -> Optional[list]:
@@ -41,23 +55,57 @@ def cli() -> Optional[list]:
     return shlex.split(command) if command else None
 
 
-def call(command: list, *args: str, stdin: str = "", deadline: Optional[float] = None) -> dict:
-    """One orca CLI call, bounded by CALL_TIMEOUT and by `deadline` when given."""
+def call(command: list, *args: str, env: dict, stdin: str = "", deadline: Optional[float] = None) -> dict:
+    """One orca CLI call on this machine, bounded by CALL_TIMEOUT and by
+    `deadline` when given. On a timeout or an interrupt the whole process
+    group is killed, so a helper holding the pipes cannot outlive it."""
     limit = CALL_TIMEOUT if deadline is None else max(1.0, min(CALL_TIMEOUT, deadline - time.monotonic()))
+    name = f"orca {' '.join(args[:2])}"
     try:
-        proc = subprocess.run([*command, *args, "--json"], input=stdin, capture_output=True, text=True,
-                              timeout=limit, start_new_session=True)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise OrcaError(f"orca {' '.join(args[:2])}: {exc}") from exc
+        proc = subprocess.Popen([*command, *args, "--environment", "local", "--json"], stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+                                start_new_session=True)
+    except OSError as exc:
+        raise OrcaError(f"{name}: {exc}") from exc
     try:
-        data = json.loads(proc.stdout)
+        stdout, stderr = proc.communicate(stdin, timeout=limit)
+    except BaseException as exc:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        try:
+            proc.communicate(timeout=REAP_TIMEOUT)
+        except subprocess.TimeoutExpired:  # a helper that left the group still holds a pipe
+            proc.wait()
+        if isinstance(exc, subprocess.TimeoutExpired):
+            raise OrcaError(f"{name}: {exc}") from exc
+        raise
+    try:
+        data = json.loads(stdout)
     except ValueError:
         data = None
     if proc.returncode != 0 or not isinstance(data, dict) or not data.get("ok", True):
-        detail = (proc.stderr or proc.stdout or "").strip().splitlines()
-        raise OrcaError(f"orca {' '.join(args[:2])} exited {proc.returncode}: {detail[-1] if detail else ''}")
+        detail = (stderr or stdout or "").strip().splitlines()
+        raise OrcaError(f"{name} exited {proc.returncode}: {detail[-1] if detail else ''}",
+                        data if isinstance(data, dict) else None)
     result = data.get("result")
     return result if isinstance(result, dict) else {}
+
+
+def find_dispatch(payload) -> Optional[str]:
+    """The first non-empty `dispatchId` anywhere in a parsed JSON payload."""
+    if isinstance(payload, dict):
+        value = payload.get("dispatchId")
+        if isinstance(value, str) and value:
+            return value
+        payload = list(payload.values())
+    if isinstance(payload, list):
+        for item in payload:
+            found = find_dispatch(item)
+            if found:
+                return found
+    return None
 
 
 def parse_models(specs: list) -> dict:
@@ -74,6 +122,8 @@ def parse_models(specs: list) -> dict:
             model, effort = head, tail
         if not sep or not name or not model:
             raise ValueError(f"--model {spec!r}: expected NAME=ID or NAME=ID:EFFORT")
+        if effort and name == "opencode":
+            raise ValueError(f"--model {spec!r}: Orca takes no effort for OpenCode; give NAME=ID")
         models[name] = (model, effort)
     return models
 
@@ -106,8 +156,15 @@ class Worker:
         self.clients, self.name, self.command = clients, name, command
         self.binary, self.model, self.effort = name, model, effort
 
+    def orca(self, *args: str, **kwargs) -> dict:
+        return call(self.command, *args, env=self.clients.git_environment(), **kwargs)
+
     def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         clients = self.clients
+        requested = clients.model_family(self.model)
+        if requested == context.implementer:  # refused before Orca starts anything
+            meta.update(model=self.model)
+            return clients.Run("ineligible", reason="same_family", family=requested)
         deadline = time.monotonic() + timeout
         box = clients.scratch_dir("orca-answer-")
         answer = os.path.join(box, "answer.md")
@@ -127,23 +184,23 @@ class Worker:
         dispatch, settled = None, False
         try:
             try:
-                receipt = call(self.command, *args, stdin=spec, deadline=deadline)
+                receipt = self.orca(*args, stdin=spec, deadline=deadline)
             except OrcaError as exc:
+                dispatch = find_dispatch(exc.payload)  # a failed start can still leave a worker
                 return clients.Run("missing", stderr=str(exc))
             dispatch = receipt.get("dispatchId")
             if not isinstance(dispatch, str) or not dispatch:
                 return clients.Run("missing", stderr="worker-start returned no dispatchId")
             model = receipt.get("model") if isinstance(receipt.get("model"), str) else ""
             meta.update(model=model or self.model or "")
-            family = clients.model_family(model) or FIXED_FAMILY.get(self.name)
+            family = clients.model_family(model) or requested or FIXED_FAMILY.get(self.name)
             if family is None or family == context.implementer:
                 return clients.Run("ineligible", reason="same_family" if family else "reviewer_family_unknown",
                                    family=family or "")
             state = ""
             while True:
                 try:
-                    shown = call(self.command, "orchestration", "worker-show", "--dispatch", dispatch,
-                                 deadline=deadline)
+                    shown = self.orca("orchestration", "worker-show", "--dispatch", dispatch, deadline=deadline)
                 except OrcaError as exc:
                     if time.monotonic() >= deadline:
                         return clients.Run("timeout", family=family)
@@ -161,17 +218,25 @@ class Worker:
             text = ""
             if os.path.isfile(answer) and not os.path.islink(answer):
                 with open(answer, encoding="utf-8", errors="replace") as fh:
-                    text = fh.read(ANSWER_LIMIT)
+                    text = fh.read(ANSWER_LIMIT + 1)
+            if len(text) > ANSWER_LIMIT:
+                return clients.Run("ran", 1, stderr=f"answer longer than {ANSWER_LIMIT} characters", family=family)
             return clients.Run("ran", 0, text, family=family)
         finally:
             if dispatch:
                 # Released once settled (its tab closes now); otherwise stopped,
                 # including on timeout, a refused model or an interrupt.
-                self.close(dispatch, "worker-release" if settled else "worker-stop")
+                self.close(dispatch, settled)
             shutil.rmtree(box, ignore_errors=True)
 
-    def close(self, dispatch: str, action: str) -> None:
-        try:
-            call(self.command, "orchestration", action, "--dispatch", dispatch)
-        except OrcaError:
-            pass
+    def close(self, dispatch: str, settled: bool) -> None:
+        """Release a settled worker; stop any other, then try a release in case
+        the stop was refused because the worker settled meanwhile."""
+        reason = None
+        for action in ("worker-release",) if settled else ("worker-stop", "worker-release"):
+            try:
+                self.orca("orchestration", action, "--dispatch", dispatch)
+                return
+            except OrcaError as exc:
+                reason = exc
+        print(f"  orca: worker {dispatch} may still be running: {reason}", file=sys.stderr)
