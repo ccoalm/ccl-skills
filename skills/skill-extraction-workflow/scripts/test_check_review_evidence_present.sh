@@ -168,5 +168,23 @@ oversized() {
 }
 run_case "an oversized review receipt does not count" 1 review_evidence_missing oversized
 
-[ "$pass" = 18 ] || fail "expected 18 assertions, saw $pass"
+# A diff-first result counts only from the local host: one from an Orca worker,
+# or one recorded before the host field existed, cannot show the reviewer read
+# the change. Any result marked as Orca-hosted does not count either.
+hosted() { # hosted <extra JSON fields>
+  mkdir -p "$REPO/specs/r1/evidence"
+  printf '{"schema_version":3,"mode":"review","status":"passed","selected_client":"codex"%s}\n' "$1" \
+    > "$REPO/specs/r1/evidence/round1-review.json"
+  echo rule >> "$REPO/skills/demo/SKILL.md"
+}
+run_case "a local diff-first result counts" 0 "review_evidence_present_ok: 1 review" \
+  hosted ',"runner":"review_diff","host":"local"'
+run_case "an Orca diff-first result does not count" 1 review_evidence_missing \
+  hosted ',"runner":"review_diff","host":"orca"'
+run_case "a diff-first result without a host does not count" 1 review_evidence_missing \
+  hosted ',"runner":"review_diff"'
+run_case "an Orca-hosted result without a runner does not count" 1 review_evidence_missing \
+  hosted ',"host":"orca"'
+
+[ "$pass" = 22 ] || fail "expected 22 assertions, saw $pass"
 echo "test_check_review_evidence_present_ok ($pass assertions)"
