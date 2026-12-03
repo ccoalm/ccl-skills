@@ -42,7 +42,12 @@ Rules:
   hands an input or go-ahead back (`hands_back`, last three prose blocks) is
   rechecked after any completed skill load or edit; permission questions and
   announced steps keep the narrower delivery-or-edit evidence. A handoff label wrapped in
-  one inline-code pair is still a label.
+  one inline-code pair is still a label. A blocking reminder whose declared action
+  names a new or separate session, worktree, agent, chat or terminal
+  (`SESSION_DISPATCH`) appends `DISPATCH_STEP`: for a step the current request and
+  plan already authorize, launching it is the agent's own action, after checking
+  which remaining steps already have a live owner and whose preconditions are
+  met; stop, status-only and planning-only outcomes stay as they are.
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a

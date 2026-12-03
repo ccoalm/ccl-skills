@@ -1,0 +1,17 @@
+# RED baseline: final candidate tests on the base hook 4553555b
+FAIL: test_dispatch_reminder_keeps_the_retry_guard_and_turn_claim (hooks.test_proposed_next.ProposedNextTests.test_dispatch_reminder_keeps_the_retry_guard_and_turn_claim)
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: 在新的会话里开下一步（步骤 3）')
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: open step 3 in a new se
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: hand step 3 to another
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: 另开一个终端做步骤 3')
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: 在单独的会话中执行步骤 3')
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: 下一步交给另一个智能体做')
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: 在新的会话里开下一步（步骤 3）')
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: open step 3 in a new se
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: hand step 3 to another
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: 另开一个终端做步骤 3')
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: 在单独的会话中执行步骤 3')
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: 下一步交给另一个智能体做')
+FAIL: test_relabelling_a_declared_action_status_only_does_not_discharge_it (hooks.test_proposed_next.ProposedNextTests.test_relabelling_a_declared_action_status_only_does_not_discharge_it)
+Ran 4 tests in 0.844s
+FAILED (failures=14)
