@@ -29,6 +29,7 @@ import os
 from pathlib import PurePosixPath
 import re
 import sys
+import types
 
 # Same-directory import. The lane runs this as a script and the tests load it by
 # path, so neither can rely on the package machinery.
@@ -36,32 +37,23 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from egress_schema import apply as apply_egress_schema  # noqa: E402
 
 
-# providerID segment (before "/" in an opencode model id) -> canonical reviewer
-# family. Same-family reviewer cannot satisfy an independence gate, so the
-# Moonshot/Kimi providers collapse to one family.
-#
-# Heuristic basis (known limitation): the export providerID is the user's own
-# opencode provider NAME, so this table assumes a provider name conventionally
-# matches its backend (e.g. `kimi` -> Moonshot). A deliberately mis-named custom
-# provider (e.g. an OpenAI endpoint labelled `kimi`) would defeat ANY name-based
-# entry here -- a limitation shared by every row, not `kimi`-specific. The gate
-# guards accidental same-family review, not adversarial self-mislabelling.
-PROVIDER_FAMILY = {
-    "anthropic": "claude",
-    "claude": "claude",
-    "openai": "openai",
-    "azure": "openai",
-    "google": "gemini",
-    "google-vertex": "gemini",
-    "deepseek": "deepseek",
-    "kimi": "moonshot",
-    "kimi-for-coding": "moonshot",
-    "moonshotai": "moonshot",
-    "moonshotai-cn": "moonshot",
-    "xai": "grok",
-    "groq": "groq",
-    "mistral": "mistral",
-}
+
+
+def _load_identity():
+    """reviewer_identity.py next to this file, by path: the one family table.
+
+    The reviewer's family comes from the model id that ran, never the provider
+    id: the provider is the user's own name for an endpoint, and an
+    OpenAI-compatible endpoint can serve any family."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reviewer_identity.py")
+    module = types.ModuleType("ccl_reviewer_identity")
+    module.__file__ = path
+    with open(path, "rb") as fh:
+        exec(compile(fh.read(), path, "exec", dont_inherit=True), module.__dict__)
+    return module
+
+
+IDENTITY = _load_identity()
 
 FINDING_RE = re.compile(r"^(P[0-2])\s+(\S+):(\d+)\s+(.+?)\s+\|\s+(.+)$")
 CONCERN_EVIDENCE_RE = re.compile(
@@ -70,22 +62,11 @@ CONCERN_EVIDENCE_RE = re.compile(
 )
 
 
-def family_for_provider(provider_id):
-    if not provider_id:
-        return None
-    return PROVIDER_FAMILY.get(provider_id.strip().lower())
-
-
 def normalize_family(value):
-    """Accept either a providerID (anthropic) or a family name (claude) and return
-    the canonical family, or None if it maps to nothing. Used for the implementer
-    family so `--implementer-family anthropic` cannot bypass `claude` independence."""
-    if not value:
-        return None
-    v = value.strip().lower()
-    if v in set(PROVIDER_FAMILY.values()):
-        return v
-    return PROVIDER_FAMILY.get(v)
+    """The packet lane's word for the family a name, alias or model id names,
+    or None. Both sides go through it, so `--implementer-family anthropic`
+    cannot bypass `claude` independence."""
+    return IDENTITY.packet_word(IDENTITY.family(value))
 
 
 def _result(status, reason=None, **extra):
@@ -411,7 +392,7 @@ def judge(args):
     # 6. model attribution + family independence. Both sides go through the same
     #    table so `--implementer-family anthropic` cannot bypass `claude`, and an
     #    unmapped implementer family fails closed (independence unverifiable).
-    reviewer_family = family_for_provider(meta["provider"])
+    reviewer_family = normalize_family(meta["model"])
     if not reviewer_family:
         return _result("inconclusive", "missing_or_unmapped_reviewer_family", **base)
     base["reviewer_family"] = reviewer_family

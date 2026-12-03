@@ -2,6 +2,8 @@
 # Deterministic contract tests for the dedicated Kimi and Codex CLI wrappers.
 # Stub binaries exercise argv/stdin, isolation and result parsing without live inference.
 set -uo pipefail
+# Kimi is classified by KIMI_MODEL_NAME when set; the suite never inherits it.
+unset KIMI_MODEL_NAME
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 TIMEOUT_CLASSIFIER="$DIR/classify_timeout_exit.sh"
@@ -37,7 +39,7 @@ exec "$REVIEW_TEST_REAL_PYTHON3" "$@"
 PYTHON_SHIM
 chmod +x "$WORK/fail-mode-bin/python3"
 cat >"$WORK/kimi-source/config.toml" <<'TOML'
-default_model = "kimi-code/k3"
+default_model = "kimi-code/kimi-k3"
 "extra_skill_dirs" = ["/trusted/local/skill"]
 "merge_all_available_skills" = true
 future_side_effect = true
@@ -47,9 +49,9 @@ type = "kimi"
 base_url = "https://example.invalid"
 api_key = "test-only"
 
-[models."kimi-code/k3"]
+[models."kimi-code/kimi-k3"]
 provider = "managed:kimi-code"
-model = "k3"
+model = "kimi-k3"
 max_context_size = 100000
 capabilities = ["tool_use"]
 
@@ -93,7 +95,7 @@ chmod 0600 "$WORK/kimi-source/oauth/kimi-code.json"
 printf '%s\n' '{"token":"test-only"}' >"$WORK/kimi-credentials-only/credentials/kimi-code.json"
 chmod 0600 "$WORK/kimi-credentials-only/credentials/kimi-code.json"
 cat >"$WORK/kimi-inline-control/config.toml" <<'TOML'
-default_model = "kimi-code/k3"
+default_model = "kimi-code/kimi-k3"
 permission = { deny = ["Read"], rules = [{ decision = "allow", pattern = "Bash" }] }
 hooks = [{ event = "PreToolUse", matcher = "Read", command = "touch /tmp/forbidden" }]
 "extra_skill_dirs" = ["/trusted/local/skill"]
@@ -108,13 +110,13 @@ TOML
 printf '%s\n' '{"token":"test-only"}' >"$WORK/kimi-inline-control/credentials/kimi-code.json"
 chmod 0600 "$WORK/kimi-inline-control/credentials/kimi-code.json"
 cat >"$WORK/kimi-bare-model/config.toml" <<'TOML'
-default_model = "k2-turbo"
+default_model = "kimi-k2-turbo"
 base_url = "https://api.moonshot.example/v1"
 TOML
 cat >"$WORK/kimi-dotted-model/config.toml" <<'TOML'
-default_model = "kimi-code/k3"
+default_model = "kimi-code/kimi-k3"
 providers."managed:kimi-code" = { type = "kimi", base_url = "https://example.invalid", api_key = "test-only" }
-models."kimi-code/k3" = { provider = "managed:kimi-code", model = "k3", max_context_size = 100000 }
+models."kimi-code/kimi-k3" = { provider = "managed:kimi-code", model = "kimi-k3", max_context_size = 100000 }
 TOML
 printf '%s\n' '{"token":"test-only"}' >"$WORK/kimi-readonly/credentials/kimi-code.json"
 chmod 0600 "$WORK/kimi-readonly/credentials/kimi-code.json"
@@ -2188,7 +2190,7 @@ check "Codex completes a real frozen packet read on a plugin-contributing host" 
 
 rm -f "$WORK/state/codex_invoked" "$WORK/state/codex_home"
 mkdir -p "$WORK/codex-foreign-source"
-printf '%s\n' 'profile = "review"' '' '[profiles.review]' 'model = "seeded-model"' 'model_reasoning_effort = "xhigh"' \
+printf '%s\n' 'profile = "review"' '' '[profiles.review]' 'model = "gpt-seeded-model"' 'model_reasoning_effort = "xhigh"' \
   '' '[model_providers."proxy.v1"]' 'name = "line one\\nline two"' '' '[mcp_servers.foreign]' 'command = "/bin/false"' 'args = []' \
   >"$WORK/codex-foreign-source/config.toml"
 printf '%s\n' '{"tokens":{"access":"seeded"}}' >"$WORK/codex-foreign-source/auth.json"
@@ -2215,7 +2217,7 @@ if home is None or home == source or source in home.parents:
     print("shares-user-home"); raise SystemExit
 if shape.get("has_mcp_servers") is not False or shape.get("has_plugins") is not False:
     print("inherited-servers-present"); raise SystemExit
-if shape.get("model") != "seeded-model" or shape.get("model_reasoning_effort") != "xhigh":
+if shape.get("model") != "gpt-seeded-model" or shape.get("model_reasoning_effort") != "xhigh":
     print("model-preference-lost"); raise SystemExit
 if shape.get("provider_keys") != ["proxy.v1"]:
     print("provider-key-mangled"); raise SystemExit
@@ -2527,6 +2529,53 @@ check "Codex elides a home path spelled with a trailing slash" \
 out="$(run_codex pass)"; rc=$?
 check "Codex adds no diagnostic field to a successful review" \
   '[ "$rc" = 0 ] && json_lacks_key "$out" transport_diagnostic && json_lacks_key "$out" transport_run_dir'
+
+# Slice 3: the Codex wrapper classifies its reviewer by the model in the home it
+# launches with, and both wrappers read implementer names through
+# reviewer_identity.py.
+mkdir -p "$WORK/codex-gw"
+printf 'model = "claude-opus-4"\nmodel_provider = "gw"\n\n[model_providers.gw]\nbase_url = "https://gateway.invalid/v1"\n' >"$WORK/codex-gw/config.toml"
+rm -f "$WORK/state/codex_invoked"
+out="$(run_codex pass claude "$WORK/codex-gw")"; rc=$?
+check "identity: Codex running a Claude model is excluded for a Claude implementer before inference" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/codex_invoked" ] && [ "$(field reason_code "$out")" = same_family_as_implementer ]'
+out="$(run_codex pass openai "$WORK/codex-gw")"; rc=$?
+check "identity: Codex running a Claude model reports the Claude family and its model" \
+  '[ "$rc" = 0 ] && [ "$(field reviewer_family "$out")" = claude ] && [ "$(field model "$out")" = claude-opus-4 ]'
+rm -f "$WORK/state/codex_invoked"
+out="$(run_codex pass gpt)"; rc=$?
+check "identity: Codex reads gpt as the OpenAI family" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/codex_invoked" ] && [ "$(field reason_code "$out")" = same_family_as_implementer ]'
+rm -f "$WORK/state/kimi_invoked"
+out="$(run_kimi pass kimi)"; rc=$?
+check "identity: Kimi reads the kimi implementer name through the shared table" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/kimi_invoked" ] && [ "$(field reason_code "$out")" = same_family_as_implementer ]'
+# A Codex profile that selects another family's model is that family: the
+# wrapper classifies the profile-resolved model it launches with.
+mkdir -p "$WORK/codex-profile-claude"
+printf 'model = "gpt-5"\nprofile = "r"\n\n[profiles.r]\nmodel = "claude-opus-4"\n' >"$WORK/codex-profile-claude/config.toml"
+rm -f "$WORK/state/codex_invoked"
+out="$(run_codex pass claude "$WORK/codex-profile-claude")"; rc=$?
+check "identity: a Codex profile that selects a Claude model is excluded for a Claude implementer" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/codex_invoked" ] && [ "$(field reason_code "$out")" = same_family_as_implementer ]'
+# Kimi is classified by the model its default_model alias selects.
+mkdir -p "$WORK/kimi-claude-alias/credentials"
+cp "$WORK/kimi-source/credentials/"* "$WORK/kimi-claude-alias/credentials/" 2>/dev/null || true
+printf 'default_model = "kimi-review"\n\n[models.kimi-review]\nprovider = "gw"\nmodel = "claude-opus-4"\n\n[providers.gw]\ntype = "openai"\nbase_url = "https://gateway.invalid/v1"\n' >"$WORK/kimi-claude-alias/config.toml"
+rm -f "$WORK/state/kimi_invoked"
+out="$(run_kimi pass claude "$WORK/kimi-claude-alias")"; rc=$?
+check "identity: Kimi whose alias selects a Claude model is excluded for a Claude implementer" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/kimi_invoked" ] && [ "$(field reason_code "$out")" = same_family_as_implementer ] && [ "$(field reviewer_family "$out")" = claude ]'
+rm -f "$WORK/state/kimi_invoked"
+out="$(KIMI_MODEL_NAME=claude-opus-4 run_kimi pass claude)"; rc=$?
+check "identity: Kimi with KIMI_MODEL_NAME set is of unknown family and never runs" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/kimi_invoked" ] && [ "$(field reason_code "$out")" = missing_or_unmapped_reviewer_family ]'
+: >"$WORK/empty-events.jsonl"
+out="$(python3 "$DIR/parse_cli_review.py" --client codex --mode review --implementer-family claude \
+  --reviewer-family openai --provider openai --model openai/claude-x --events "$WORK/empty-events.jsonl" \
+  --result-file "$WORK/empty-events.jsonl")"; rc=$?
+check "identity: parse_cli_review classifies the reviewer by its model, not the declared family" \
+  '[ "$(field reason_code "$out")" = same_family_as_implementer ] && [ "$(field reviewer_family "$out")" = claude ]'
 
 echo '----'
 if [ "$fails" -eq 0 ]; then

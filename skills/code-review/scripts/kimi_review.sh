@@ -98,6 +98,10 @@ PACKET_MCP_SERVER="$SCRIPT_DIR/kimi_packet_mcp.py"
 TIMEOUT_CLASSIFIER="$SCRIPT_DIR/classify_timeout_exit.sh"
 SKILL_VERIFIER="$SCRIPT_DIR/verify_native_skill_binding.py"
 [ -f "$PARSER" ] || die_inconclusive parser_missing local_tool_failure false
+# The one table of reviewer model families, shared with the controller and the
+# diff-first runner; it prints the packet lane's word, or nothing when unknown.
+IDENTITY="$SCRIPT_DIR/reviewer_identity.py"
+[ -f "$IDENTITY" ] && [ ! -L "$IDENTITY" ] || die_inconclusive reviewer_identity_missing local_tool_failure false
 [ -f "$PACKET_MCP_SERVER" ] && [ -r "$PACKET_MCP_SERVER" ] && [ ! -L "$PACKET_MCP_SERVER" ] \
   || die_inconclusive packet_mcp_server_missing local_tool_failure false
 [ -x "$TIMEOUT_CLASSIFIER" ] || die_inconclusive timeout_classifier_missing local_tool_failure false
@@ -118,27 +122,6 @@ if [ -n "$REVIEW_PROFILE_FILE" ]; then
     || die_inconclusive native_skill_binding_invalid binding_mismatch false
 elif [ "$REVIEW_SKILL_COUNT" -gt 0 ] || [ -n "$SKILL_REGISTRY_ROOT" ]; then
   die_inconclusive native_skill_binding_incomplete invalid_input false
-fi
-MODEL=""
-PROVIDER="kimi-cli"
-FAMILY="moonshot"
-IMPL_LOWER="$(printf '%s' "$IMPL_FAMILY" | tr '[:upper:]' '[:lower:]')"
-case "$IMPL_LOWER" in
-  anthropic|claude) IMPL_CANON=claude ;;
-  codex|openai) IMPL_CANON=openai ;;
-  deepseek) IMPL_CANON=deepseek ;;
-  gemini|google) IMPL_CANON=gemini ;;
-  kimi|moonshot) IMPL_CANON=moonshot ;;
-  grok|xai) IMPL_CANON=grok ;;
-  groq) IMPL_CANON=groq ;;
-  mistral) IMPL_CANON=mistral ;;
-  *) IMPL_CANON="" ;;
-esac
-if [ -z "$FAMILY" ] || [ -z "$IMPL_CANON" ] || [ "$FAMILY" = "$IMPL_CANON" ]; then
-  "$PYTHON_BIN_PATH" "$PARSER" --client kimi --mode "$MODE" --implementer-family "$IMPL_FAMILY" \
-    --reviewer-family "$FAMILY" --provider "$PROVIDER" --model "$MODEL" \
-    --events /dev/null --packet /dev/null --packet-receipt early-family-check
-  exit $?
 fi
 
 text_file_status() {
@@ -179,6 +162,21 @@ else
 fi
 if [ -n "$SOURCE_HOME" ]; then
   case "$SOURCE_HOME" in /*) ;; *) die_inconclusive relative_kimi_home_rejected invalid_input false ;; esac
+fi
+MODEL=""
+PROVIDER="kimi-cli"
+# The family of the model the default_model alias selects, by the same rule as
+# the diff-first runner; the runtime config below keeps those tables unchanged.
+# No home or no config means Kimi Code's own default model.
+FAMILY="$("$PYTHON_BIN_PATH" -I "$IDENTITY" kimi-config "${SOURCE_HOME:+$SOURCE_HOME/config.toml}")" \
+  || die_inconclusive kimi_config_unreadable capability_missing true
+IMPL_CANON="$("$PYTHON_BIN_PATH" -I "$IDENTITY" family "$IMPL_FAMILY")" \
+  || die_inconclusive reviewer_identity_failed local_tool_failure false
+if [ -z "$FAMILY" ] || [ -z "$IMPL_CANON" ] || [ "$FAMILY" = "$IMPL_CANON" ]; then
+  "$PYTHON_BIN_PATH" "$PARSER" --client kimi --mode "$MODE" --implementer-family "$IMPL_FAMILY" \
+    --reviewer-family "$FAMILY" --provider "$PROVIDER" --model "$MODEL" \
+    --events /dev/null --packet /dev/null --packet-receipt early-family-check
+  exit $?
 fi
 
 if [ -n "${KIMI_BIN:-}" ]; then
@@ -883,6 +881,12 @@ if ! validate_packet_only_config; then
   validate_packet_only_config \
     || die_inconclusive kimi_packet_only_config_unrecognized capability_missing true "$doctor_rc"
 fi
+# Classify the config this run launches with, not only the source read above:
+# a source that changed in between must not keep the earlier family.
+LAUNCH_FAMILY="$("$PYTHON_BIN_PATH" -I "$IDENTITY" kimi-config "$RUNTIME_HOME/config.toml")" \
+  || die_inconclusive kimi_config_unreadable capability_missing true
+[ "$LAUNCH_FAMILY" = "$FAMILY" ] \
+  || die_inconclusive kimi_config_changed_during_setup capability_missing true
 
 # Exercise the forbidden built-in tool surface without depending on a version
 # string. In MCP mode the generated config still exposes the one packet reader,

@@ -75,6 +75,10 @@ PARSER="$SCRIPT_DIR/parse_cli_review.py"
 TIMEOUT_CLASSIFIER="$SCRIPT_DIR/classify_timeout_exit.sh"
 SKILL_VERIFIER="$SCRIPT_DIR/verify_native_skill_binding.py"
 [ -f "$PARSER" ] || die_inconclusive parser_missing local_tool_failure false
+# The one table of reviewer model families, shared with the controller and the
+# diff-first runner; it prints the packet lane's word, or nothing when unknown.
+IDENTITY="$SCRIPT_DIR/reviewer_identity.py"
+[ -f "$IDENTITY" ] && [ ! -L "$IDENTITY" ] || die_inconclusive reviewer_identity_missing local_tool_failure false
 [ -x "$TIMEOUT_CLASSIFIER" ] || die_inconclusive timeout_classifier_missing local_tool_failure false
 if [ -n "$REVIEW_PROFILE_FILE" ]; then
   [ -f "$SKILL_VERIFIER" ] || die_inconclusive skill_verifier_missing local_tool_failure false
@@ -344,21 +348,22 @@ if [ "$REVIEW_SKILL_COUNT" -gt 0 ]; then
       || die_inconclusive codex_installed_skill_unavailable capability_missing true
   done
 fi
+# The reviewer's family is that of the model this run launches with: the model
+# in the home config written above, or Codex's own default model when none is
+# set. A Codex pointed at another family's model is that family.
 MODEL=""
+if [ -f "$RUNTIME_HOME/config.toml" ]; then
+  MODEL="$(python3 -I -c 'import sys, tomllib
+with open(sys.argv[1], "rb") as fh:
+    value = tomllib.load(fh).get("model")
+print(value if isinstance(value, str) else "")' "$RUNTIME_HOME/config.toml")" \
+    || die_inconclusive codex_home_preferences_unreadable capability_missing true
+fi
 PROVIDER="openai"
-FAMILY="openai"
-IMPL_LOWER="$(printf '%s' "$IMPL_FAMILY" | tr '[:upper:]' '[:lower:]')"
-case "$IMPL_LOWER" in
-  anthropic|claude) IMPL_CANON=claude ;;
-  codex|openai) IMPL_CANON=openai ;;
-  deepseek) IMPL_CANON=deepseek ;;
-  gemini|google) IMPL_CANON=gemini ;;
-  kimi|moonshot) IMPL_CANON=moonshot ;;
-  grok|xai) IMPL_CANON=grok ;;
-  groq) IMPL_CANON=groq ;;
-  mistral) IMPL_CANON=mistral ;;
-  *) IMPL_CANON="" ;;
-esac
+FAMILY="$(python3 -I "$IDENTITY" reviewer codex "$MODEL")" \
+  || die_inconclusive reviewer_identity_failed local_tool_failure false
+IMPL_CANON="$(python3 -I "$IDENTITY" family "$IMPL_FAMILY")" \
+  || die_inconclusive reviewer_identity_failed local_tool_failure false
 if [ -z "$FAMILY" ] || [ -z "$IMPL_CANON" ] || [ "$FAMILY" = "$IMPL_CANON" ]; then
   : >"$EVENTS"
   : >"$RESULT_FILE"

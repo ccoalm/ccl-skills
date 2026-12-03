@@ -364,6 +364,41 @@ def self_review_gate(
 # every command also supplying ``-C``. Diff-specific hooks are excluded too:
 # review packet construction must never execute an ambient helper.
 _GIT_ENV: ModuleType | None = None
+# reviewer_identity.py: the one table of reviewer model families, shared with
+# the diff-first runner.
+_IDENTITY: ModuleType | None = None
+
+
+def _load_helper(filename: str, module_name: str, required: tuple[str, ...]) -> ModuleType:
+    """Load a helper next to this file by path, never via sys.path, and write no bytecode.
+
+    A missing, oversized or broken helper is a ``local_tool_failure`` gate
+    failure, never a crash.
+    """
+    path = Path(__file__).resolve().parent / filename
+    source = read_bounded_regular_file(
+        path,
+        label=path.name,
+        maximum=MAX_BOUND_SOURCE_FILE_BYTES,
+        regular_error=f"{path.name} next to {Path(__file__).name} must be a regular file; "
+        "reinstall the code-review skill so all its files are present",
+        oversized_error=f"{path.name} exceeds {MAX_BOUND_SOURCE_FILE_BYTES} bytes",
+        reason_code="local_tool_failure",
+    )
+    try:
+        module = ModuleType(module_name)
+        module.__file__ = str(path)
+        exec(compile(source, str(path), "exec", dont_inherit=True), module.__dict__)
+        for name in required:
+            if not callable(getattr(module, name, None)):
+                raise ImportError(f"{path.name} does not define {name}")
+    except Exception as exc:  # a broken helper is a gate failure, never a crash
+        raise GateError(
+            f"cannot load {path.name} next to {Path(__file__).name}: {exc}; "
+            "reinstall the code-review skill so all its files are present",
+            "local_tool_failure",
+        ) from exc
+    return module
 
 
 def load_git_env() -> ModuleType:
@@ -376,30 +411,20 @@ def load_git_env() -> ModuleType:
     """
     global _GIT_ENV
     if _GIT_ENV is None:
-        path = Path(__file__).resolve().parent / "git_env.py"
-        source = read_bounded_regular_file(
-            path,
-            label=path.name,
-            maximum=MAX_BOUND_SOURCE_FILE_BYTES,
-            regular_error=f"{path.name} next to {Path(__file__).name} must be a regular file; "
-            "reinstall the code-review skill so all its files are present",
-            oversized_error=f"{path.name} exceeds {MAX_BOUND_SOURCE_FILE_BYTES} bytes",
-            reason_code="local_tool_failure",
-        )
-        try:
-            module = ModuleType("ccl_git_env")
-            module.__file__ = str(path)
-            exec(compile(source, str(path), "exec", dont_inherit=True), module.__dict__)
-            if not callable(getattr(module, "scrub_git_env", None)):
-                raise ImportError(f"{path.name} does not define scrub_git_env")
-        except Exception as exc:  # a broken helper is a gate failure, never a crash
-            raise GateError(
-                f"cannot load {path.name} next to {Path(__file__).name}: {exc}; "
-                "reinstall the code-review skill so all its files are present",
-                "local_tool_failure",
-            ) from exc
-        _GIT_ENV = module
+        _GIT_ENV = _load_helper("git_env.py", "ccl_git_env", ("scrub_git_env",))
     return _GIT_ENV
+
+
+def load_reviewer_identity() -> ModuleType:
+    """Load reviewer_identity.py by path; ``main()`` loads it right after git_env.py."""
+    global _IDENTITY
+    if _IDENTITY is None:
+        _IDENTITY = _load_helper(
+            "reviewer_identity.py",
+            "ccl_reviewer_identity",
+            ("family", "reviewer_family", "packet_word", "claude_env_family"),
+        )
+    return _IDENTITY
 
 
 def git_environment() -> dict[str, str]:
@@ -631,7 +656,7 @@ def read_bounded_regular_file(
 # this module reaches the moved code too. Parts load by path next to this file,
 # never through sys.path, are read once from a regular file, and write no
 # bytecode. What main() needs to report a part failure (GateError, emit,
-# load_git_env, read_bounded_regular_file) stays in this file.
+# load_git_env, load_reviewer_identity, read_bounded_regular_file) stays in this file.
 CONTROLLER_PARTS: dict[str, tuple[str, ...]] = {
     "review_gate_egress.py": (
         "EGRESS_SECRET_PATTERNS",
@@ -653,14 +678,14 @@ CONTROLLER_PARTS: dict[str, tuple[str, ...]] = {
     ),
     "review_gate_clients.py": (
         "SUPPORTED_CLIENTS",
-        "STATIC_CLIENT_FAMILIES",
-        "FAMILY_ALIASES",
+        "WRAPPERS_WITHOUT_MODEL",
         "CANDIDATE_LOCAL_CODES",
         "CONTROLLER_OWNED_FIELDS",
         "MAX_CONCERN_ID_LENGTH",
         "ALPHANUMERIC_UNICODE_CATEGORIES",
         "NON_TEXT_UNICODE_CATEGORIES",
         "normalize_family",
+        "default_client_family",
         "client_order",
         "decode_wrapper",
         "claude_status",
@@ -3572,6 +3597,7 @@ def main(argv: list[str] | None = None) -> int:
     gate_deadline: float | None = None
     try:
         load_git_env()
+        load_reviewer_identity()
         if _CONTROLLER_PART_ERROR is not None:
             raise _CONTROLLER_PART_ERROR
         args = build_parser().parse_args(argv)
@@ -3765,7 +3791,19 @@ def main(argv: list[str] | None = None) -> int:
             return emit(result, 0)
         last_reason_code = "no_independent_reviewer_available"
         for client in order:
-            client_family = STATIC_CLIENT_FAMILIES.get(client)
+            # Only a client whose wrapper reports no model is judged here by
+            # its default model; the others are judged by the model they launch.
+            client_family = default_client_family(client)
+            if client in WRAPPERS_WITHOUT_MODEL and client_family is None:
+                record_skip(
+                    result,
+                    client,
+                    "missing_or_unmapped_reviewer_family",
+                    f"{client} runs a model of unknown family (ANTHROPIC_MODEL or an alias override)",
+                    "preflight",
+                )
+                last_reason_code = "missing_or_unmapped_reviewer_family"
+                continue
             if client_family == implementer_family:
                 record_skip(
                     result,
@@ -3787,8 +3825,10 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 last_reason_code = "client_unavailable"
                 continue
+            # The tripwire spares only a Claude client that runs a Claude model;
+            # one pointed at another family's model crosses a provider boundary.
             if (
-                client != "claude"
+                (client != "claude" or client_family != "claude")
                 and egress_secret_categories
                 and not args.allow_fallback_egress
             ):
@@ -3901,11 +3941,18 @@ def main(argv: list[str] | None = None) -> int:
 
             status = payload.get("status")
             reason_code = payload.get("reason_code")
-            reported_family = normalize_family(payload.get("reviewer_family"))
-            if reported_family is None:
-                reported_family = (
-                    normalize_family(payload.get("provider")) or client_family
-                )
+            # The family the reply names, checked against the model it names; a
+            # provider says nothing about either. A declared family that is
+            # unknown, or that the reply's own model contradicts, is unattributed.
+            declared = payload.get("reviewer_family")
+            named = normalize_family(declared) if declared else client_family
+            by_model = normalize_family(payload.get("model"))
+            if declared and named is None:
+                reported_family = None
+            elif by_model is not None and named is not None and by_model != named:
+                reported_family = None
+            else:
+                reported_family = by_model or named
 
             candidate_ineligible = (
                 reason_code

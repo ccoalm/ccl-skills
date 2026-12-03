@@ -655,10 +655,52 @@ class OrcaHostTests(unittest.TestCase):
     def calls(self):
         return [c for c in self.fx.orca_calls() if isinstance(c, list)]
 
+    def skipped(self, result):
+        return [(s["client"], s["reason"]) for s in result["skipped"]]
+
     def test_requested_model_of_same_family_is_refused_before_start(self):
+        # Selection is the local one with Orca as the host: a requested model
+        # is classified there, so a refused one is skipped, never started.
         proc, result = self.orca("--client-order", "codex", "--model", "codex=claude-opus-5", FAKE_ORCA_MODEL="")
-        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
+        self.assertEqual(self.skipped(result), [("codex", "same_family")], proc.stderr)
+        self.assertEqual(result["attempts"], [])
         self.assertEqual(self.calls(), [])
+
+    def test_provider_part_of_a_requested_model_says_nothing(self):  # slice 3, A2
+        proc, result = self.orca("--client-order", "gemini", "--model", "gemini=openai/claude-x", FAKE_ORCA_MODEL="")
+        self.assertEqual(self.skipped(result), [("gemini", "same_family")], proc.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_fixed_client_with_a_model_of_unknown_family_is_refused_before_start(self):  # slice 3, A8
+        # The family comes from the model, not the client name: Codex asked to
+        # run a model no family matches is not assumed to run a Codex model.
+        proc, result = self.orca("--client-order", "codex", "--model", "codex=house-proxy",
+                                 "--implementer-family", "kimi")
+        self.assertEqual(self.skipped(result), [("codex", "reviewer_family_unknown")], proc.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_fixed_client_receipt_model_of_unknown_family_voids_the_attempt(self):  # slice 3, A8
+        proc, result = self.orca("--client-order", "codex", "--implementer-family", "kimi",
+                                 FAKE_ORCA_MODEL="house-proxy")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
+        self.assertIn(["orchestration", "worker-stop"], [c[:2] for c in self.calls()])
+
+    def test_default_model_without_a_receipt_model_is_not_credited(self):  # slice 3 review
+        # No model requested and none reported: Orca may have started Codex on a
+        # default of its own, so the family is unknown, not Codex's default.
+        proc, result = self.orca("--client-order", "codex", "--implementer-family", "claude", FAKE_ORCA_MODEL="")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
+        self.assertIn(["orchestration", "worker-stop"], [c[:2] for c in self.calls()])
+
+    def test_same_family_default_is_skipped_before_start(self):  # slice 3
+        proc, result = self.orca("--client-order", "codex", "--implementer-family", "openai")
+        self.assertEqual(self.skipped(result), [("codex", "same_family")], proc.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_fixed_client_receipt_model_of_implementer_family_voids_the_attempt(self):  # slice 3, A8
+        proc, result = self.orca("--client-order", "claude", "--implementer-family", "kimi",
+                                 FAKE_ORCA_MODEL="kimi-k2")
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
 
     def test_receipt_without_model_falls_back_to_requested_model(self):
         proc, result = self.orca("--client-order", "gemini", "--model", "gemini=gpt-6.2-sol", FAKE_ORCA_MODEL="")
@@ -710,7 +752,7 @@ class OrcaHostTests(unittest.TestCase):
 
     def test_requested_model_of_unknown_family_is_refused_before_start(self):
         proc, result = self.orca("--client-order", "gemini", "--model", "gemini=house-proxy")
-        self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
+        self.assertEqual(self.skipped(result), [("gemini", "reviewer_family_unknown")], proc.stderr)
         self.assertEqual(self.calls(), [])
 
     def test_receipt_model_of_unknown_family_voids_the_attempt(self):
@@ -754,6 +796,35 @@ def acp_copy_tree(fx: Fixture) -> list:
         return sorted(str(p.relative_to(copy)) for p in Path(copy).rglob("*") if p.is_file())
     finally:
         shutil.rmtree(copy, ignore_errors=True)
+
+
+class CodexModelWithoutTomllibTests(unittest.TestCase):
+    """Slice 3: where tomllib is missing (Python < 3.11) only a plain model line
+    is read; one Codex would decode differently is refused, never guessed."""
+
+    def model(self, *lines):
+        sys.path.insert(0, str(HERE))
+        import review_diff  # noqa: E402
+        clients = review_diff.clients
+        kept, top = clients.filter_toml("\n".join(lines), clients.CODEX_KEYS, lambda table, top: False)
+        saved = sys.modules.get("tomllib")
+        sys.modules["tomllib"] = None  # import tomllib raises ImportError
+        try:
+            return clients.codex_model(kept, top)
+        finally:
+            if saved is None:
+                sys.modules.pop("tomllib", None)
+            else:
+                sys.modules["tomllib"] = saved
+
+    def test_plain_model_is_read(self):
+        self.assertEqual(self.model('model = "gpt-5"'), "gpt-5")
+        self.assertIsNone(self.model('model_provider = "openai" # """ in a comment'))
+
+    def test_a_model_codex_would_decode_differently_is_refused(self):
+        for line in ('model = """claude-opus-4"""', 'model = "codestral\\u002fclaude-opus-4"'):
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                self.model(line)
 
 
 class OrcaModuleTests(unittest.TestCase):

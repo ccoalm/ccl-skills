@@ -223,6 +223,10 @@ fi
 PARSER="$SCRIPT_DIR/parse_opencode_review.py"
 SKILL_VERIFIER="$SCRIPT_DIR/verify_native_skill_binding.py"
 [ -f "$PARSER" ] || die_inconclusive "parser_missing"
+# The parser judges the reviewer's family through this table; check it before
+# any inference rather than losing the answer to an import failure.
+[ -f "$SCRIPT_DIR/reviewer_identity.py" ] && [ ! -L "$SCRIPT_DIR/reviewer_identity.py" ] \
+  || die_inconclusive "reviewer_identity_missing" local_tool_failure false
 if [ -n "$REVIEW_PROFILE_FILE" ]; then
   [ -f "$SKILL_VERIFIER" ] || die_inconclusive "skill_verifier_missing" local_tool_failure false
   skill_verify_args=(

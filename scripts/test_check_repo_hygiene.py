@@ -85,8 +85,29 @@ def _delegating_target(func_name: str, body: str = "return _git_env.scrub_git_en
     )
 
 
+IDENTITY_HELPER = "skills/code-review/scripts/reviewer_identity.py"
+_IDENTITY_LOAD = 'IDENTITY_PATH = Path(__file__).with_name("reviewer_identity.py")\n'
+_IDENTITY_SHELL = (
+    "#!/usr/bin/env bash\n"
+    'IDENTITY="$SCRIPT_DIR/reviewer_identity.py"\n'
+    'IMPL_CANON="$(python3 -I "$IDENTITY" family "$IMPL_FAMILY")"\n'
+    'case "$MODE" in\n  review|challenge) ;;\nesac\n'
+)
+
+
+def _canonical_identity_helper(*, drop: str | None = None) -> str:
+    parts = {
+        "FAMILIES": 'FAMILIES = frozenset({"claude", "codex", "kimi", "gemini"})\n',
+        "ALIASES": 'ALIASES = {"anthropic": "claude", "openai": "codex", "moonshot": "kimi"}\n',
+        "family": "def family(value):\n    return value\n",
+        "reviewer_family": "def reviewer_family(client, model):\n    return model\n",
+        "packet_word": "def packet_word(family):\n    return family\n",
+    }
+    return "".join(text for name, text in parts.items() if name != drop)
+
+
 def _minimal_clean_repo_files() -> dict[str, str | bytes]:
-    return {
+    files: dict[str, str | bytes] = {
         GIT_ENV_HELPER: _canonical_git_env_helper(),
         **{rel: _delegating_target(func) for rel, func in MODULE.GIT_ENV_TARGETS},
         "scripts/_repo_text.py": (
@@ -156,6 +177,18 @@ def _minimal_clean_repo_files() -> dict[str, str | bytes]:
         ),
         "skills/code-review/scripts/test_abort_leak_readiness.py": "assert True\n",
     }
+    files[IDENTITY_HELPER] = _canonical_identity_helper()
+    for rel in MODULE.IDENTITY_CALLERS:
+        loader = rel in MODULE.IDENTITY_LOADERS
+        judge = rel in MODULE.IDENTITY_JUDGES
+        files[rel] = (
+            files.get(rel, "")
+            + (_IDENTITY_LOAD if loader else "")
+            + ("def normalize_family(v):\n    return identity.packet_word(identity.family(v))\n" if judge else "")
+        )
+    for rel in MODULE.IDENTITY_SHELL_CALLERS:
+        files[rel] = _IDENTITY_SHELL
+    return files
 
 
 # Each target loads in its own isolated interpreter (`-I`: no cwd or user site on
@@ -210,13 +243,15 @@ _SIBLINGS = {
         "review_diff_clients.py",
         "review_diff_acp.py",
         "review_diff_orca.py",
+        "reviewer_identity.py",
     ),
-    "skills/code-review/scripts/review_diff_clients.py": ("review_diff_acp.py",),
+    "skills/code-review/scripts/review_diff_clients.py": ("review_diff_acp.py", "reviewer_identity.py"),
     "skills/code-review/scripts/review_gate.py": (
         "review_gate_egress.py",
         "review_gate_packet.py",
         "review_gate_clients.py",
         "review_gate_process.py",
+        "reviewer_identity.py",
     ),
 }
 # An extra key only the sandbox copy of the helper lists: a target strips it
@@ -442,6 +477,7 @@ class RepoHygieneTest(unittest.TestCase):
         tracked = set(MODULE.tracked_paths(root))
         self.assertEqual(MODULE.check_git_env_parity(root), [])
         self.assertEqual(MODULE.check_display_sharing(root), [])
+        self.assertEqual(MODULE.check_reviewer_identity_delegation(root), [])
         self.assertEqual(MODULE.check_test_registration(root, tracked), [])
         self.assertEqual(
             MODULE.check_python_warnings(
@@ -556,6 +592,104 @@ class RepoHygieneTest(unittest.TestCase):
             with self.subTest(case=label):
                 findings = self._parity_findings(**{review_gate: content})
                 self.assertIn(expected, "\n".join(findings))
+
+    def _identity_findings(self, **overrides: str | None) -> str:
+        sandbox = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        files = _minimal_clean_repo_files()
+        for rel, content in overrides.items():
+            if content is None:
+                files.pop(rel)
+            else:
+                files[rel] = content
+        return "\n".join(MODULE.check_reviewer_identity_delegation(_make_git_repo(sandbox, files)))
+
+    def test_reviewer_identity_has_one_owner(self) -> None:
+        orca = "skills/code-review/scripts/review_diff_orca.py"
+        clients = "skills/code-review/scripts/review_diff_clients.py"
+        codex = "skills/code-review/scripts/codex_review.sh"
+        cases = {
+            "helper missing": ({IDENTITY_HELPER: None}, f"identity-missing-helper: {IDENTITY_HELPER}"),
+            "helper without a name": (
+                {IDENTITY_HELPER: _canonical_identity_helper(drop="packet_word")},
+                f"identity-helper-missing-name: {IDENTITY_HELPER}: packet_word",
+            ),
+            "local family table": (
+                {orca: 'FIXED_FAMILY = {"claude": "claude"}\n'},
+                f"identity-local-table: {orca}: FIXED_FAMILY",
+            ),
+            "annotated local table": (
+                {clients: _IDENTITY_LOAD + 'MODEL_FAMILY_WORDS: tuple = (("gpt", "codex"),)\n'},
+                f"identity-local-table: {clients}: MODEL_FAMILY_WORDS",
+            ),
+            "import by name": (
+                {clients: _IDENTITY_LOAD + "import reviewer_identity\n"},
+                f"identity-import-by-name: {clients}",
+            ),
+            "loader that never loads it": (
+                {clients: "def model_family(m):\n    return None\n"},
+                f"identity-not-loaded: {clients}",
+            ),
+            "caller missing": ({orca: None}, f"identity-missing-target: {orca}"),
+            "unparsable caller": ({orca: "def broken(:\n"}, f"identity-parse-error: {orca}"),
+            "shell family case table": (
+                {codex: _IDENTITY_SHELL + 'case "$X" in\n  anthropic|claude) C=claude ;;\nesac\n'},
+                f"identity-shell-table: {codex}:8",
+            ),
+            "shell that never calls it": (
+                {codex: "#!/usr/bin/env bash\nFAMILY=openai\n"},
+                f"identity-not-loaded: {codex}",
+            ),
+            "shell that names it but never runs it": (
+                {codex: '#!/usr/bin/env bash\nIDENTITY="$SCRIPT_DIR/reviewer_identity.py"\n# "$IDENTITY" family x\n'},
+                f"identity-not-called: {codex}",
+            ),
+            "quoted shell family case table": (
+                {codex: _IDENTITY_SHELL + 'case "$X" in\n  "anthropic"|\'claude\') C=claude ;;\nesac\n'},
+                f"identity-shell-table: {codex}:8",
+            ),
+            "shell family table in separate arms": (
+                {codex: _IDENTITY_SHELL + 'case "$X" in\n  anthropic) C=claude ;;\n  claude) C=claude ;;\nesac\n'},
+                f"identity-shell-table: {codex}:8",
+            ),
+            "separate arms closed by a commented esac": (
+                {codex: _IDENTITY_SHELL + 'case "$X" in # map\n  anthropic) C=claude ;;\n  claude) C=claude ;;\nesac # done\n'},
+                f"identity-shell-table: {codex}:8",
+            ),
+            "separate arms around a nested case": (
+                {codex: _IDENTITY_SHELL + 'case "$X" in\n  anthropic) C=claude ;;\n  other)\n    case "$Y" in\n'
+                        '      z) ;;\n    esac ;;\n  claude) C=claude ;;\nesac\n'},
+                f"identity-shell-table: {codex}:8",
+            ),
+            "separate arms never closed": (
+                {codex: _IDENTITY_SHELL + 'case "$X" in\n  anthropic) C=claude ;;\n  claude) C=claude ;;\n'},
+                f"identity-shell-table: {codex}:8",
+            ),
+            "loader that names it but never calls it": (
+                {clients: _IDENTITY_LOAD + "def model_family(m):\n    return None\n"},
+                f"identity-not-called: {clients}",
+            ),
+            "function-level family table": (
+                {orca: _IDENTITY_LOAD + 'def classify(m):\n    MODEL_FAMILIES = {"gpt": "codex"}\n'
+                       '    return identity.family(MODEL_FAMILIES.get(m))\n'},
+                f"identity-local-table: {orca}: MODEL_FAMILIES",
+            ),
+        }
+        for label, (overrides, expected) in cases.items():
+            with self.subTest(case=label):
+                self.assertIn(expected, self._identity_findings(**overrides))
+
+    def test_reviewer_identity_spares_unrelated_names(self) -> None:
+        orca = "skills/code-review/scripts/review_diff_orca.py"
+        codex = "skills/code-review/scripts/codex_review.sh"
+        # Client-to-agent tables, a scalar marker named after a family, and case
+        # arms over modes or one family word are not family tables.
+        self.assertEqual(self._identity_findings(**{
+            orca: 'AGENTS = {"claude": "claude", "gemini": "antigravity"}\nRUNTIME_FAMILY = "runtime"\n'
+                  'FAMILY_FIELDS = ("implementer_family", "reviewer_family")\n'
+                  'def family_of(x):\n    return identity.family(x)\n',
+            codex: _IDENTITY_SHELL + 'case "$C" in\n  claude) ;;\n  kimi|other) ;;\nesac\n'
+                   'case "$A" in # one\n  anthropic) ;;\nesac # one\ncase "$B" in # two\n  claude) ;;\nesac\n',
+        }), "")
 
     def test_display_sharing_catches_inline_duplicate_and_missing_import(self) -> None:
         self.assertIn("scripts/check-repo-hygiene.py", MODULE.DISPLAY_CALLERS)

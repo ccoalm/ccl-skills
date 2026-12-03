@@ -7,7 +7,7 @@
 # main(). No module docstring here: it would replace the controller's __doc__,
 # which is its --help description. Controller names used here:
 #
-# - helpers: GateError;
+# - helpers: GateError, load_reviewer_identity;
 # - limits: PLACEHOLDER_TEXT;
 # - imports: argparse, json, os, subprocess, unicodedata, Any, Path.
 
@@ -15,27 +15,9 @@ from __future__ import annotations
 
 
 SUPPORTED_CLIENTS = ("claude", "codex", "kimi", "opencode")
+# Wrappers whose reply names no model: Claude runs ANTHROPIC_MODEL or its default.
+WRAPPERS_WITHOUT_MODEL = ("claude",)
 
-STATIC_CLIENT_FAMILIES = {
-    "claude": "claude",
-    "kimi": "moonshot",
-    "codex": "openai",
-}
-FAMILY_ALIASES = {
-    "anthropic": "claude",
-    "claude": "claude",
-    "codex": "openai",
-    "deepseek": "deepseek",
-    "gemini": "gemini",
-    "google": "gemini",
-    "kimi": "moonshot",
-    "moonshot": "moonshot",
-    "openai": "openai",
-    "grok": "grok",
-    "xai": "grok",
-    "groq": "groq",
-    "mistral": "mistral",
-}
 
 
 CANDIDATE_LOCAL_CODES = {
@@ -155,12 +137,26 @@ NON_TEXT_UNICODE_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp
 
 
 def normalize_family(value: Any) -> str | None:
-    if not isinstance(value, str):
+    """The packet lane's word for the family a name or model id names, from
+    reviewer_identity.py (for provider/model, the model part); None if unknown."""
+    identity = load_reviewer_identity()
+    return identity.packet_word(identity.family(value))
+
+
+def default_client_family(client: str) -> str | None:
+    """The family of a client whose wrapper names no model.
+
+    Claude's wrapper inherits this environment, so the model it runs is
+    ANTHROPIC_MODEL when set and otherwise its default, either one resolved
+    through the alias override variables (reviewer_identity.claude_env_family;
+    unknown is None). The other wrappers name the family of the model they
+    launch and refuse a same-family run themselves, so they get none here and
+    a reply that names no family is unattributed."""
+    if client not in WRAPPERS_WITHOUT_MODEL:
         return None
-    candidate = value.strip().lower()
-    if "/" in candidate:
-        candidate = candidate.split("/", 1)[0]
-    return FAMILY_ALIASES.get(candidate)
+    identity = load_reviewer_identity()
+    family, _ = identity.claude_env_family(os.environ)
+    return identity.packet_word(family)
 
 
 def client_order() -> list[str]:

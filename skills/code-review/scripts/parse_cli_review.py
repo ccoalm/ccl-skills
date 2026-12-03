@@ -7,6 +7,7 @@ import argparse
 import json
 from pathlib import Path, PurePosixPath
 import re
+from types import ModuleType
 from typing import Any
 
 from concern_excerpt import bounded_reason_detail, concern_fields
@@ -14,21 +15,18 @@ import kimi_packet_mcp as packet_tools
 from kimi_packet_mcp import MAX_CHUNK_BYTES
 
 
-FAMILIES = {
-    "anthropic": "claude",
-    "claude": "claude",
-    "codex": "openai",
-    "deepseek": "deepseek",
-    "gemini": "gemini",
-    "google": "gemini",
-    "kimi": "moonshot",
-    "moonshot": "moonshot",
-    "openai": "openai",
-    "grok": "grok",
-    "xai": "grok",
-    "groq": "groq",
-    "mistral": "mistral",
-}
+
+
+def _load_identity() -> ModuleType:
+    """reviewer_identity.py next to this file, by path: the one family table."""
+    path = Path(__file__).resolve().with_name("reviewer_identity.py")
+    module = ModuleType("ccl_reviewer_identity")
+    module.__file__ = str(path)
+    exec(compile(path.read_bytes(), str(path), "exec", dont_inherit=True), module.__dict__)
+    return module
+
+
+IDENTITY = _load_identity()
 FINDING_RE = re.compile(r"^(P[0-2])\s+(\S+):(\d+)\s+(.+?)\s+\|\s+(.+)$")
 CONCERN_RESULT_RE = re.compile(
     r"^CHECK\s+([a-z][a-z0-9_]*)\s+\|\s+(.+)$", re.IGNORECASE
@@ -100,10 +98,8 @@ KIMI_HOOK_PREFIX = "UserPromptSubmit hook\n"
 
 
 def normalize_family(value: str | None) -> str | None:
-    if not value:
-        return None
-    candidate = value.strip().lower()
-    return FAMILIES.get(candidate)
+    """The packet lane's word for the family a name or model id names."""
+    return IDENTITY.packet_word(IDENTITY.family(value))
 
 
 def result(
@@ -921,7 +917,9 @@ def parse_json_contract(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def judge(args: argparse.Namespace) -> dict[str, Any]:
-    reviewer_family = normalize_family(args.reviewer_family)
+    # The model the wrapper launched decides; the declared family only when
+    # the wrapper names no model.
+    reviewer_family = normalize_family(args.model or args.reviewer_family)
     implementer_family = normalize_family(args.implementer_family)
     args.reviewer_family = reviewer_family or ""
     if not reviewer_family:

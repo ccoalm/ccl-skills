@@ -33,9 +33,12 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   than running `git diff` themselves, because repository git config could
   replace their output. The default ref is `origin/HEAD`.
 - `--implementer-family` names the model family that wrote the change:
-  `claude`, `codex`, `kimi`, `deepseek`, `gemini`, `qwen`, `glm` or `grok`,
-  or the aliases `anthropic`, `openai`, `gpt`, `moonshot`, `google`,
-  `antigravity`, `xai`. A reviewer of the same
+  `claude`, `codex`, `deepseek`, `gemini`, `glm`, `grok`, `groq`, `kimi`,
+  `mistral` or `qwen`, an alias (`anthropic`, `openai`, `gpt`, `chatgpt`,
+  `moonshot`, `google`, `antigravity`, `xai`) or a model id; for
+  `provider/model` only the model part counts, so `openai/claude-opus` is
+  `claude`. The table is `scripts/reviewer_identity.py`, which `review_gate.py`
+  and the packet wrappers read too. A reviewer of the same
   family is skipped. A client that can run any model (`opencode`) or `other`
   is refused with `implementer_family_ambiguous`; pass the family of the model
   it ran.
@@ -55,7 +58,16 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   dotted form); a provider of type `kimi` on Moonshot's own endpoint
   (`moonshot.cn`, `moonshot.ai`, `kimi.com`, or no `base_url`) makes an
   otherwise unnamed id Kimi, and no `default_model` means Kimi's own default.
+  With `KIMI_MODEL_NAME` set the family is unknown: Kimi Code may apply it,
+  read it as an alias, or drop it, so the model cannot be told before the run.
   A stream line that is not JSON means the answer was cut and voids it.
+  Codex's family comes from `model` in its config, decoded as Codex decodes
+  it, Claude's from `ANTHROPIC_MODEL`, which it is then launched with
+  (`--model`); with no model set, each counts as its own default model's
+  family. A Claude alias (`sonnet`, `best`, ..., with or without `[1m]`) or
+  its default counts as Claude only when every `ANTHROPIC_DEFAULT_*MODEL` and
+  `ANTHROPIC_SMALL_FAST_MODEL` override that is set names a Claude model too;
+  otherwise it is unknown.
   Any other unknown model is skipped, and so is a client whose config cannot be
   read or parsed (Kimi needs Python 3.11 or later for `tomllib`). Eligibility
   and launch use one read of that config. The result lists skipped clients and
@@ -112,10 +124,14 @@ on this machine. An answer over 1 MiB counts as a failed run, not a verdict.
 A stop or release that cannot be confirmed prints
 `orca: worker <dispatch> may still be running: <reason>` on stderr. Clients
 map to Orca agents `claude`, `codex`, `antigravity` (for `gemini`), `grok` and
-`opencode`; Kimi is skipped as `not_offered_by_host`. A model requested with
-`--model` that belongs to the implementer's family is refused before any
-worker starts; otherwise the family is that of the model in Orca's start
-receipt, or of the requested model when the receipt names none.
+`opencode`; Kimi is skipped as `not_offered_by_host`. Reviewers are chosen by
+the runner's own selection with Orca as the host: a model requested with
+`--model` that belongs to the implementer's family, or to no family the table
+names, is skipped before any worker starts, and with none requested a Codex or
+Claude whose default model is the implementer's family is skipped too. The
+model in Orca's start receipt is classified again (the requested model when
+the receipt names none); one of the implementer's or of no known family, or no
+model at all, voids the attempt.
 `--model codex=<model-id>:high` picks the model and effort Orca starts that
 client with; without it Orca uses its own default. OpenCode takes no effort
 there, so `opencode=<id>:<effort>` is a usage error. Run one runner per
@@ -280,9 +296,10 @@ process id, so two runs in the same second do not share them.
   bytes against the working-tree bytes in the diff.
 - The reviewer can read what the user can read and sends it to its provider.
   The prompt tells it not to quote secret values.
-- Codex and Claude count as their own family whatever model they are
-  configured with; OpenCode and Kimi count by model id, Gemini and Grok by the
-  model their session reports. A provider alias that
+- Every client counts by its model: Codex by its configured model, Claude by
+  `ANTHROPIC_MODEL`, OpenCode and Kimi by model id, Gemini and Grok by the
+  model their session reports; Codex and Claude with no model set count as
+  their own default model's family. A provider alias that
   hides the real model (a proxy named after nothing) is skipped as unknown,
   or counted by the word it does contain; check `attempts[].model` when that
   matters.

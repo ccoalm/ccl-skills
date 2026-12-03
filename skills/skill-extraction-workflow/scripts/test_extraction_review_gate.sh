@@ -146,12 +146,15 @@ PY
 mkdir -p "$TMP/fake-bin"
 printf '%s\n' '#!/usr/bin/env bash' 'printf invoked >"$CODEX_MARKER"' 'exit 99' >"$TMP/fake-bin/codex"
 chmod +x "$TMP/fake-bin/codex"
+# Claude is the one client the controller skips before launch (its wrapper names
+# no model, so the gate classifies ANTHROPIC_MODEL, unset here, as Claude); a
+# Claude implementer therefore reaches reviewer selection with nothing launched.
 run_real_controller() {
-  CODEX_MARKER="$TMP/codex-invoked" PATH="$TMP/fake-bin:$PATH" CODE_REVIEW_CLIENT_ORDER=codex \
+  CODEX_MARKER="$TMP/codex-invoked" PATH="$TMP/fake-bin:$PATH" CODE_REVIEW_CLIENT_ORDER=claude ANTHROPIC_MODEL= \
     "$REAL_CONTROLLER" "$@"
 }
 real_args=(
-  --cwd "$ROOT" --diff-file "$TMP/real.diff" --implementer-family openai
+  --cwd "$ROOT" --diff-file "$TMP/real.diff" --implementer-family claude
   --review-plan-file "$TMP/real-plan.json" --review-harness
   --timeout 5 --total-timeout 5
 )
@@ -162,7 +165,7 @@ for profile in build release shared-gate; do
   extra=()
   [ "$pass" = challenge ] && extra=(--focus "single-shot probe")
   set +e
-  out="$(CODEX_MARKER="$TMP/codex-invoked" PATH="$TMP/fake-bin:$PATH" CODE_REVIEW_CLIENT_ORDER=codex \
+  out="$(CODEX_MARKER="$TMP/codex-invoked" PATH="$TMP/fake-bin:$PATH" CODE_REVIEW_CLIENT_ORDER=claude ANTHROPIC_MODEL= \
     "$WRAPPER" --mode "$pass" "${real_args[@]}" "${risk_args[@]}" "${extra[@]}" 2>&1)"
   rc=$?
   set -e

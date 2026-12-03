@@ -254,5 +254,20 @@ fi
 check_reason "native OpenCode default still enforces exported family independence" inconclusive same_family_as_implementer \
   "$(P --events "$WORK/ev_ok.json" --agent-boundary "$WORK/agent_default.json" --implementer-family deepseek --require-skill-tool --export "$WORK/exp_pass.json")"
 
+# Slice 3: the reviewer's family comes from the model it ran, never its
+# provider id (an OpenAI-compatible endpoint can serve any family).
+for pair in "openai claude-x gwclaude" "custom-gw deepseek-chat gwdeepseek"; do
+  set -- $pair
+  printf '{"name":"ccl-review","mode":"primary","model":{"providerID":"%s","modelID":"%s"},"tools":{"invalid":true,"question":false,"bash":false,"read":false,"glob":false,"grep":false,"edit":false,"write":false,"task":false,"webfetch":false,"todowrite":false,"skill":true,"ccl_context":false}}\n' "$1" "$2" >"$WORK/agent_$3.json"
+  printf '{"id":"%s","messages":[{"info":{"role":"assistant","modelID":"%s","providerID":"%s"},"parts":[{"type":"text","text":"NO_BLOCKING_FINDINGS"},{"type":"step-finish","reason":"stop"}]}]}\n' "$SESSION_OK" "$2" "$1" >"$WORK/exp_$3.json"
+done
+check_reason "identity: Claude model behind an openai provider vs claude implementer -> same family" inconclusive same_family_as_implementer \
+  "$(P --events "$WORK/ev_ok.json" --agent-boundary "$WORK/agent_gwclaude.json" --implementer-family claude --require-skill-tool --export "$WORK/exp_gwclaude.json")"
+gw_out="$(P --events "$WORK/ev_ok.json" --agent-boundary "$WORK/agent_gwdeepseek.json" --implementer-family claude --require-skill-tool --export "$WORK/exp_gwdeepseek.json")"
+check "identity: DeepSeek model behind a custom provider -> passed" passed "$gw_out"
+if [ "$(field reviewer_family "$gw_out")" = deepseek ]; then echo "ok   - identity: family from the model id"; else echo "FAIL - identity: family from the model id :: $gw_out"; fails=$((fails+1)); fi
+check_reason "identity: implementer openai/claude-opus is the Claude family" inconclusive same_family_as_implementer \
+  "$(P --events "$WORK/ev_ok.json" --agent-boundary "$WORK/agent_claude.json" --implementer-family openai/claude-opus --require-skill-tool --export "$WORK/exp_claude.json")"
+
 echo "----"
 if [ "$fails" -eq 0 ]; then echo "ALL PASS"; else echo "$fails FAIL"; exit 1; fi
