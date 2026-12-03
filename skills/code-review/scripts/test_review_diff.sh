@@ -449,9 +449,23 @@ expect_eq holdpipe-reason "$(field "$out" reason_code)" reviewer_timeout
 # 8i. An interrupted reviewer leaves no descendants behind.
 repo="$(new_repo orphan)"
 FAKE_CODEX=orphan run_runner orphan "$repo" --implementer-family kimi
-sleep 0.5
-if [ -s "$FAKE_LOG.orphan" ] && kill -0 "$(cat "$FAKE_LOG.orphan")" 2>/dev/null; then
-  note_fail orphan-cleanup "reviewer child still running"; kill "$(cat "$FAKE_LOG.orphan")" 2>/dev/null || true
+# The runner returns once it has sent SIGKILL to the group. The orphan, now
+# another process's child, exits and is reaped later: under heavy load that can
+# take longer than half a second, and kill -0 still succeeds on a zombie. So
+# wait, up to a bound, for it to be gone or a zombie. A child the runner never
+# signalled sleeps on and still fails.
+orphan_stopped() {
+  local stat
+  stat="$(ps -o stat= -p "$1" 2>/dev/null || true)"
+  stat="${stat//[[:space:]]/}"
+  [ -z "$stat" ] || [ "${stat#Z}" != "$stat" ]
+}
+if [ -s "$FAKE_LOG.orphan" ]; then
+  orphan_pid="$(cat "$FAKE_LOG.orphan")"
+  for _ in $(seq 100); do orphan_stopped "$orphan_pid" && break; sleep 0.1; done
+  if ! orphan_stopped "$orphan_pid"; then
+    note_fail orphan-cleanup "reviewer child still running"; kill "$orphan_pid" 2>/dev/null || true
+  fi
 fi
 
 # 9. Missing CLI is skipped.
