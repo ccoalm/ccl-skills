@@ -1316,6 +1316,9 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             (repo / "Makefile").write_bytes((REPO_ROOT / "Makefile").read_bytes())
             (repo / "scripts").mkdir()
             (repo / "scripts/select-affected-tests.py").write_bytes(SELECTOR_PATH.read_bytes())
+            helper = "skills/code-review/scripts/git_env.py"
+            (repo / helper).parent.mkdir(parents=True)
+            (repo / helper).write_bytes((REPO_ROOT / helper).read_bytes())
             (repo / "f.txt").write_text("base\n", encoding="utf-8")
             subprocess.run(["git", "add", "."], cwd=repo, env=env, check=True)
             subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, env=env, check=True)

@@ -419,7 +419,7 @@ blocked_config_keys = {
 blocked_config_prefixes = ("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")
 synthetic_environment = {
     key: f"synthetic-{index}"
-    for index, key in enumerate(module.GIT_REPOSITORY_ROUTING_ENV)
+    for index, key in enumerate(module._GIT_ENV.GIT_REPOSITORY_ROUTING_ENV)
 }
 synthetic_environment.update(
     {
@@ -445,7 +445,7 @@ finally:
     os.environ.clear()
     os.environ.update(original_environment)
 
-for key in module.GIT_REPOSITORY_ROUTING_ENV:
+for key in module._GIT_ENV.GIT_REPOSITORY_ROUTING_ENV:
     assert key not in sanitized, key
 for key in blocked_config_keys:
     assert key not in sanitized, key
@@ -1565,9 +1565,10 @@ git -C "$HOOK_REPO" commit -qm "baseline"
 HOOK_BASE="$(git -C "$HOOK_REPO" rev-parse HEAD)"
 HOOK_TREE="$(git -C "$HOOK_REPO" rev-parse 'HEAD^{tree}')"
 git -C "$HOOK_REPO" update-ref refs/remotes/origin/dev "$HOOK_BASE"
-mkdir -p "$HOOK_REPO/.githooks" "$HOOK_REPO/skills/skill-extraction-workflow/scripts"
+mkdir -p "$HOOK_REPO/.githooks" "$HOOK_REPO/skills/skill-extraction-workflow/scripts" "$HOOK_REPO/skills/code-review/scripts"
 cp "$ROOT/.githooks/pre-push" "$HOOK_REPO/.githooks/pre-push"
 cp "$GATE" "$HOOK_REPO/skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py"
+cp "$ROOT/skills/code-review/scripts/git_env.py" "$HOOK_REPO/skills/code-review/scripts/git_env.py"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$HOOK_REPO/skills/skill-extraction-workflow/scripts/check-ccl-skills.sh"
 chmod +x "$HOOK_REPO/.githooks/pre-push" "$HOOK_REPO/skills/skill-extraction-workflow/scripts/check-ccl-skills.sh"
 

@@ -47,61 +47,18 @@ def _load_sibling(name: str):
 
 try:
     clients = _load_sibling("review_diff_clients")
+    # review_diff_clients.py loads git_env.py the same way: by path, no bytecode.
+    git_env = clients._GIT_ENV
 except Exception as exc:  # a partial install; entry() reports it rather than exit 1
-    clients, CLIENTS_ERROR = None, exc
+    clients, git_env, CLIENTS_ERROR = None, None, exc
 
 SCHEMA_VERSION = 3  # the envelope check_review_evidence_present.py accepts
 FINDING = re.compile(r"^\s*\[(P[0-3])\]\s+(.+?)\s+[—–-]{1,2}\s+(\S+?):(\d+)\s*$")
 DIAG_LIMIT = 20000  # bytes of answer and of stderr kept in the private diagnostics file
 
-GIT_REPOSITORY_ROUTING_ENV = (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_NAMESPACE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_CEILING_DIRECTORIES",
-    "GIT_DISCOVERY_ACROSS_FILESYSTEM",
-    "GIT_GRAFT_FILE",
-    "GIT_SHALLOW_FILE",
-    "GIT_NO_REPLACE_OBJECTS",
-    "GIT_REPLACE_REF_BASE",
-    "GIT_PREFIX",
-    "GIT_INTERNAL_SUPER_PREFIX",
-    "GIT_QUARANTINE_PATH",
-    "GIT_GLOB_PATHSPECS",
-    "GIT_NOGLOB_PATHSPECS",
-    "GIT_LITERAL_PATHSPECS",
-    "GIT_ICASE_PATHSPECS",
-    "GIT_EXTERNAL_DIFF",
-    "GIT_DIFF_OPTS",
-)
-GIT_CONFIG_ROUTING_ENV = (
-    "GIT_TEMPLATE_DIR",
-    "GIT_CONFIG",
-    "GIT_CONFIG_COUNT",
-    "GIT_CONFIG_GLOBAL",
-    "GIT_CONFIG_SYSTEM",
-    "GIT_CONFIG_NOSYSTEM",
-    "GIT_CONFIG_PARAMETERS",
-)
-GIT_CONFIG_ROUTING_ENV_PREFIXES = ("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")
-
-
 def git_environment(base_env: Optional[dict] = None) -> dict:
     """Return an environment with inherited Git repository/config routing stripped."""
-    environment = dict(os.environ if base_env is None else base_env)
-    for key in tuple(environment):
-        if (
-            key in GIT_REPOSITORY_ROUTING_ENV
-            or key in GIT_CONFIG_ROUTING_ENV
-            or key.startswith(GIT_CONFIG_ROUTING_ENV_PREFIXES)
-        ):
-            environment.pop(key, None)
-    return environment
+    return git_env.scrub_git_env(base_env)
 
 # Replayed on past changes with known defects, a reviewer told to drop what it
 # cannot prove from the code found about half as many of them
@@ -675,8 +632,9 @@ def main(argv=None) -> int:
 def entry() -> int:
     """main() under one rule: exit 1 means recorded findings and nothing else."""
     if clients is None:
-        to_stderr(f"review_diff: cannot load review_diff_clients.py next to {Path(__file__).name}: {CLIENTS_ERROR}")
-        to_stderr("  next: reinstall the code-review skill so both files are present, then rerun")
+        to_stderr(f"review_diff: cannot load review_diff_clients.py or git_env.py next to {Path(__file__).name}: "
+                  f"{CLIENTS_ERROR}")
+        to_stderr("  next: reinstall the code-review skill so all its files are present, then rerun")
         return 2
     try:
         return main()

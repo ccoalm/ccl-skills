@@ -41,6 +41,16 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _repo_text import display
 
+# Every script that runs Git against one named repository strips inherited Git
+# routing through the shared helper. The helper holds the only copy of the key
+# lists; each target's function must call it and keep no copy of its own.
+GIT_ENV_HELPER = "skills/code-review/scripts/git_env.py"
+GIT_ENV_HELPER_FUNCTION = "scrub_git_env"
+GIT_ENV_CONSTANTS = (
+    "GIT_REPOSITORY_ROUTING_ENV",
+    "GIT_CONFIG_ROUTING_ENV",
+    "GIT_CONFIG_ROUTING_ENV_PREFIXES",
+)
 GIT_ENV_TARGETS = (
     ("scripts/select-affected-tests.py", "_clean_git_env"),
     ("skills/code-review/scripts/review_gate.py", "git_environment"),
@@ -214,108 +224,137 @@ def _extract_string_tuple(tree: ast.Module, const_name: str) -> tuple[str, ...] 
     return None
 
 
-def _function_names_used(tree: ast.Module, func_name: str) -> set[str] | None:
+def _module_function(tree: ast.Module, func_name: str) -> ast.FunctionDef | None:
     for node in tree.body:
         if isinstance(node, ast.FunctionDef) and node.name == func_name:
-            return {
-                sub.id
-                for sub in ast.walk(node)
-                if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Load)
-            }
+            return node
     return None
 
 
-def check_git_env_parity(root: Path) -> list[str]:
+def _module_assigned_names(tree: ast.Module) -> set[str]:
+    names: set[str] = set()
+    for node in tree.body:
+        targets: list[ast.expr] = []
+        if isinstance(node, ast.Assign):
+            targets = list(node.targets)
+        elif isinstance(node, ast.AnnAssign):
+            targets = [node.target]
+        for target in targets:
+            for sub in ast.walk(target):
+                if isinstance(sub, ast.Name):
+                    names.add(sub.id)
+    return names
+
+
+def _calls_helper(func: ast.FunctionDef) -> bool:
+    """True when the body, after an optional docstring, is one ``return <x>.scrub_git_env(...)``.
+
+    Any other statement could discard or replace the scrubbed environment.
+    """
+    body = list(func.body)
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(
+        body[0].value.value, str
+    ):
+        body = body[1:]
+    if len(body) != 1 or not isinstance(body[0], ast.Return) or not isinstance(body[0].value, ast.Call):
+        return False
+    callee = body[0].value.func
+    return isinstance(callee, ast.Attribute) and callee.attr == GIT_ENV_HELPER_FUNCTION
+
+
+def _imports_helper_by_name(tree: ast.Module) -> bool:
+    """A ``git_env`` import resolves through sys.path, where a same-named module can stand in."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) and any(a.name.split(".")[0] == "git_env" for a in node.names):
+            return True
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "git_env":
+            return True
+    return False
+
+
+def _parse_git_env_file(root: Path, rel: str, missing_code: str, findings: list[str]) -> ast.Module | None:
+    target = root / rel
+    if target.is_symlink() or not target.is_file():
+        findings.append(f"{missing_code}: {rel}")
+        return None
+    try:
+        return ast.parse(target.read_bytes(), filename=rel)
+    except SyntaxError as exc:
+        findings.append(f"git-env-parse-error: {display(rel)}:{exc.lineno}: {display(str(exc.msg))}")
+        return None
+
+
+def _check_git_env_helper(root: Path) -> list[str]:
     findings: list[str] = []
-    observed: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {}
-    const_names = (
-        "GIT_REPOSITORY_ROUTING_ENV",
-        "GIT_CONFIG_ROUTING_ENV",
-        "GIT_CONFIG_ROUTING_ENV_PREFIXES",
-    )
+    rel = GIT_ENV_HELPER
+    tree = _parse_git_env_file(root, rel, "git-env-missing-helper", findings)
+    if tree is None:
+        return findings
 
-    for rel, func_name in GIT_ENV_TARGETS:
-        target = root / rel
-        if target.is_symlink() or not target.is_file():
-            findings.append(f"git-env-missing-target: {rel}")
-            continue
-        try:
-            tree = ast.parse(target.read_bytes(), filename=rel)
-        except SyntaxError as exc:
-            findings.append(f"git-env-parse-error: {display(rel)}:{exc.lineno}: {display(str(exc.msg))}")
-            continue
+    extracted: list[tuple[str, ...]] = []
+    for cname in GIT_ENV_CONSTANTS:
+        val = _extract_string_tuple(tree, cname)
+        if val is None:
+            findings.append(f"git-env-missing-constant: {rel}: {cname}")
+            return findings
+        if len(val) != len(set(val)):
+            findings.append(f"git-env-duplicate-entry: {rel}: {cname}")
+        extracted.append(val)
 
-        extracted: list[tuple[str, ...]] = []
-        missing_const = False
-        for cname in const_names:
-            val = _extract_string_tuple(tree, cname)
-            if val is None:
-                findings.append(f"git-env-missing-constant: {rel}: {cname}")
-                missing_const = True
-            else:
-                if len(val) != len(set(val)):
-                    findings.append(f"git-env-duplicate-entry: {rel}: {cname}")
-                extracted.append(val)
-        if missing_const:
-            continue
+    routing_t, config_t, prefix_t = extracted
+    overlap = set(routing_t) & set(config_t)
+    if overlap:
+        findings.append(f"git-env-overlapping-constants: {rel}: {', '.join(sorted(overlap))}")
+    for label, actual, required in (
+        ("routing", set(routing_t), REQUIRED_GIT_ROUTING_KEYS),
+        ("config", set(config_t), REQUIRED_GIT_CONFIG_KEYS),
+    ):
+        missing = sorted(required - actual)
+        if missing:
+            findings.append(f"git-env-missing-{label}-keys: {rel}: {', '.join(missing)}")
+        extra = sorted(actual - required - (REQUIRED_GIT_ROUTING_KEYS | REQUIRED_GIT_CONFIG_KEYS))
+        if extra:
+            findings.append(f"git-env-extra-keys: {rel}: {', '.join(extra)}")
+    if tuple(prefix_t) != REQUIRED_GIT_PREFIXES:
+        findings.append(
+            f"git-env-prefix-mismatch: {rel}: got {prefix_t!r}, expected {REQUIRED_GIT_PREFIXES!r}"
+        )
 
-        routing_t, config_t, prefix_t = extracted
-        overlap = set(routing_t) & set(config_t)
-        if overlap:
+    func = _module_function(tree, GIT_ENV_HELPER_FUNCTION)
+    if func is None:
+        findings.append(f"git-env-missing-function: {rel}: {GIT_ENV_HELPER_FUNCTION}")
+    else:
+        used = {sub.id for sub in ast.walk(func) if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Load)}
+        unscrubbed = [c for c in GIT_ENV_CONSTANTS if c not in used]
+        if unscrubbed:
             findings.append(
-                f"git-env-overlapping-constants: {rel}: {', '.join(sorted(overlap))}"
+                f"git-env-unscrubbed-constant: {rel}:{GIT_ENV_HELPER_FUNCTION} ignores {', '.join(unscrubbed)}"
             )
-
-        missing_routing = sorted(REQUIRED_GIT_ROUTING_ENV_DIFF(set(routing_t)))
-        if missing_routing:
-            findings.append(
-                f"git-env-missing-routing-keys: {rel}: {', '.join(missing_routing)}"
-            )
-        missing_config = sorted(REQUIRED_GIT_CONFIG_KEYS - set(config_t))
-        if missing_config:
-            findings.append(
-                f"git-env-missing-config-keys: {rel}: {', '.join(missing_config)}"
-            )
-        if tuple(prefix_t) != REQUIRED_GIT_PREFIXES:
-            findings.append(
-                f"git-env-prefix-mismatch: {rel}: got {prefix_t!r}, expected {REQUIRED_GIT_PREFIXES!r}"
-            )
-
-        used_names = _function_names_used(tree, func_name)
-        if used_names is None:
-            findings.append(f"git-env-missing-function: {rel}: {func_name}")
-        else:
-            unscrubbed = [c for c in const_names if c not in used_names]
-            if unscrubbed:
-                findings.append(
-                    f"git-env-unscrubbed-constant: {rel}:{func_name} ignores {', '.join(unscrubbed)}"
-                )
-
-        observed[rel] = (routing_t, config_t, prefix_t)
-
-    if len(observed) == len(GIT_ENV_TARGETS):
-        baseline_rel = GIT_ENV_TARGETS[0][0]
-        base_r, base_c, base_p = observed[baseline_rel]
-        for rel, _ in GIT_ENV_TARGETS[1:]:
-            cur_r, cur_c, cur_p = observed[rel]
-            if set(cur_r) != set(base_r):
-                diff = sorted(set(cur_r) ^ set(base_r))
-                findings.append(
-                    f"git-env-routing-drift: {rel} vs {baseline_rel}: {', '.join(diff)}"
-                )
-            if set(cur_c) != set(base_c):
-                diff = sorted(set(cur_c) ^ set(base_c))
-                findings.append(
-                    f"git-env-config-drift: {rel} vs {baseline_rel}: {', '.join(diff)}"
-                )
-            if cur_p != base_p:
-                findings.append(f"git-env-prefix-drift: {rel} vs {baseline_rel}")
-
     return findings
 
 
-def REQUIRED_GIT_ROUTING_ENV_DIFF(actual: set[str]) -> set[str]:
-    return set(REQUIRED_GIT_ROUTING_KEYS) - actual
+def check_git_env_parity(root: Path) -> list[str]:
+    findings = _check_git_env_helper(root)
+    for rel, func_name in GIT_ENV_TARGETS:
+        tree = _parse_git_env_file(root, rel, "git-env-missing-target", findings)
+        if tree is None:
+            continue
+        assigned = _module_assigned_names(tree)
+        local = [c for c in GIT_ENV_CONSTANTS if c in assigned]
+        if GIT_ENV_HELPER_FUNCTION in assigned or _module_function(tree, GIT_ENV_HELPER_FUNCTION) is not None:
+            local.append(GIT_ENV_HELPER_FUNCTION)
+        if local:
+            findings.append(f"git-env-local-copy: {rel}: {', '.join(local)}")
+        if _imports_helper_by_name(tree):
+            findings.append(f"git-env-import-by-name: {rel}: load {GIT_ENV_HELPER} by path")
+        func = _module_function(tree, func_name)
+        if func is None:
+            findings.append(f"git-env-missing-function: {rel}: {func_name}")
+        elif not _calls_helper(func):
+            findings.append(
+                f"git-env-not-delegated: {rel}:{func_name} must only return <helper>.{GIT_ENV_HELPER_FUNCTION}(...)"
+            )
+    return findings
 
 
 def check_display_sharing(root: Path) -> list[str]:

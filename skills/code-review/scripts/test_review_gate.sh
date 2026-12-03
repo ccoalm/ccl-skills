@@ -211,7 +211,7 @@ init_git_from_template() {
   rm -rf "$1/.git"
   cp -R "$WORK/git-template-repo/.git" "$1/.git"
 }
-cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$WORK/harness/scripts/"
+cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/git_env.py" "$WORK/harness/scripts/"
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 mkdir -p "$WORK/testing-strategy/references" "$WORK/python-service-dev" "$WORK/terminal-cli-dev" \
   "$WORK/app-cross-platform-dev" "$WORK/go-microservice-dev" "$WORK/web-react-dev" \

@@ -44,42 +44,51 @@ def _make_git_repo(sandbox: Path, files: dict[str, str | bytes]) -> Path:
     return root
 
 
-def _canonical_git_env_file(
-    func_name: str,
+GIT_ENV_HELPER = "skills/code-review/scripts/git_env.py"
+
+
+def _canonical_git_env_helper(
     extra_routing: tuple[str, ...] = (),
     omit_config: tuple[str, ...] = (),
+    duplicate_routing: tuple[str, ...] = (),
+    prefixes: tuple[str, ...] | None = None,
+    unscrubbed: str | None = None,
 ) -> str:
-    routing = tuple(sorted(MODULE.REQUIRED_GIT_ROUTING_KEYS)) + extra_routing
+    routing = tuple(sorted(MODULE.REQUIRED_GIT_ROUTING_KEYS)) + extra_routing + duplicate_routing
     config = tuple(k for k in sorted(MODULE.REQUIRED_GIT_CONFIG_KEYS) if k not in omit_config)
-    prefixes = MODULE.REQUIRED_GIT_PREFIXES
+    prefixes = MODULE.REQUIRED_GIT_PREFIXES if prefixes is None else prefixes
+    checks = [
+        "k in GIT_REPOSITORY_ROUTING_ENV",
+        "k in GIT_CONFIG_ROUTING_ENV",
+        "k.startswith(GIT_CONFIG_ROUTING_ENV_PREFIXES)",
+    ]
+    checks = [c for c in checks if unscrubbed is None or unscrubbed not in c]
     return (
         f"GIT_REPOSITORY_ROUTING_ENV = {routing!r}\n"
         f"GIT_CONFIG_ROUTING_ENV = {config!r}\n"
         f"GIT_CONFIG_ROUTING_ENV_PREFIXES = {prefixes!r}\n"
-        f"def {func_name}(env=None):\n"
-        "    d = dict(env or {})\n"
+        "def scrub_git_env(base_env=None, *, isolate_config=False, strip_trace=False):\n"
+        "    d = dict(base_env or {})\n"
         "    for k in tuple(d):\n"
-        "        if k in GIT_REPOSITORY_ROUTING_ENV or k in GIT_CONFIG_ROUTING_ENV or k.startswith(GIT_CONFIG_ROUTING_ENV_PREFIXES):\n"
+        f"        if {' or '.join(checks)}:\n"
         "            d.pop(k, None)\n"
         "    return d\n"
     )
 
 
+def _delegating_target(func_name: str, body: str = "return _git_env.scrub_git_env(base_env)") -> str:
+    return (
+        "import importlib.util\n"
+        "_git_env = None\n"
+        f"def {func_name}(base_env=None):\n"
+        f"    {body}\n"
+    )
+
+
 def _minimal_clean_repo_files() -> dict[str, str | bytes]:
     return {
-        "scripts/select-affected-tests.py": _canonical_git_env_file("_clean_git_env"),
-        "skills/code-review/scripts/review_gate.py": _canonical_git_env_file("git_environment"),
-        "skills/code-review/scripts/review_diff.py": _canonical_git_env_file("git_environment"),
-        "skills/code-review/scripts/review_diff_clients.py": _canonical_git_env_file("git_environment"),
-        "skills/skill-extraction-workflow/scripts/check_review_evidence_present.py": _canonical_git_env_file(
-            "git_environment"
-        ),
-        "skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py": _canonical_git_env_file(
-            "git_environment"
-        ),
-        "skills/skill-extraction-workflow/scripts/check_evidence_claims.py": _canonical_git_env_file(
-            "git_environment"
-        ),
+        GIT_ENV_HELPER: _canonical_git_env_helper(),
+        **{rel: _delegating_target(func) for rel, func in MODULE.GIT_ENV_TARGETS},
         "scripts/_repo_text.py": (
             "def display(text: str) -> str:\n"
             "    escaped = text.replace('\\\\', '\\\\\\\\')\n"
@@ -147,6 +156,201 @@ def _minimal_clean_repo_files() -> dict[str, str | bytes]:
         ),
         "skills/code-review/scripts/test_abort_leak_readiness.py": "assert True\n",
     }
+
+
+# Each target loads in its own isolated interpreter (`-I`: no cwd or user site on
+# sys.path) under a polluted environment, so the check also proves the target
+# finds its scrub code by file path from its real location.
+_SCRUB_DRIVER = r"""
+import importlib.util, json, os, sys
+path, func_name, mode = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location("scrub_target", path)
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+func = getattr(module, func_name)
+if mode == "base_env":
+    result = func({"GIT_DIR": "/base", "GIT_CONFIG_KEY_9": "k", "BASE_ONLY": "1"})
+else:
+    result = func()
+print(json.dumps(result, sort_keys=True))
+"""
+_TRACE_KEYS = ("GIT_TRACE", "GIT_TRACE_PACKET", "GIT_TRACE2_EVENT")
+# Not a trace variable: strip_trace removes only GIT_TRACE, GIT_TRACE_* and GIT_TRACE2*.
+_TRACE_LOOKALIKE = "GIT_TRACEX"
+# Per caller: (isolates global/system config, strips GIT_TRACE*, takes base_env).
+_SCRUB_OPTIONS = {
+    "scripts/select-affected-tests.py": (False, True, True),
+    "skills/code-review/scripts/review_gate.py": (True, False, False),
+    "skills/code-review/scripts/review_diff.py": (False, False, True),
+    "skills/code-review/scripts/review_diff_clients.py": (False, False, True),
+    "skills/skill-extraction-workflow/scripts/check_review_evidence_present.py": (False, False, False),
+    "skills/skill-extraction-workflow/scripts/check_evidence_claims.py": (False, False, False),
+    "skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py": (False, False, False),
+}
+
+
+def _polluted_env() -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    for key in (*MODULE.REQUIRED_GIT_ROUTING_KEYS, *MODULE.REQUIRED_GIT_CONFIG_KEYS):
+        env[key] = "/polluted"
+    for prefix in MODULE.REQUIRED_GIT_PREFIXES:
+        env[f"{prefix}0"] = "polluted"
+    for key in _TRACE_KEYS:
+        env[key] = "1"
+    env[_TRACE_LOOKALIKE] = "1"
+    env["GIT_TERMINAL_PROMPT"] = "0"  # not routing: every caller keeps it
+    env["SCRUB_KEEP"] = "kept"
+    return env
+
+
+_SIBLINGS = {"skills/code-review/scripts/review_diff.py": ("review_diff_clients.py",)}
+# An extra key only the sandbox copy of the helper lists: a target strips it
+# only if it really scrubs through the git_env.py at its expected path.
+_SENTINEL_KEY = "GIT_SCRUB_SENTINEL"
+
+
+def _sandbox_layout(sandbox: Path, rel: str, helper: bytes | None) -> Path:
+    copy = sandbox / rel
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    copy.write_bytes((REPO_ROOT / rel).read_bytes())
+    for name in _SIBLINGS.get(rel, ()):
+        (copy.parent / name).write_bytes((REPO_ROOT / rel).with_name(name).read_bytes())
+    if helper is not None:
+        target = sandbox / GIT_ENV_HELPER
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(helper)
+    return copy
+
+
+def _sentinel_helper() -> bytes:
+    source = (REPO_ROOT / GIT_ENV_HELPER).read_text(encoding="utf-8")
+    anchor = 'GIT_REPOSITORY_ROUTING_ENV = (\n'
+    assert source.count(anchor) == 1
+    return source.replace(anchor, f'{anchor}    "{_SENTINEL_KEY}",\n').encode()
+
+
+def _run_scrub(rel: str, func_name: str, mode: str, sandbox: Path) -> dict[str, str]:
+    copy = _sandbox_layout(sandbox, rel, _sentinel_helper())
+    env = _polluted_env()
+    env[_SENTINEL_KEY] = "polluted"
+    proc = subprocess.run(
+        [sys.executable, "-I", "-c", _SCRUB_DRIVER, str(copy), func_name, mode],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=sandbox,
+        timeout=60,
+    )
+    if proc.returncode != 0:
+        raise AssertionError(f"{rel}:{func_name} failed: {proc.stderr}")
+    return json.loads(proc.stdout)
+
+
+class GitEnvScrubBehaviorTest(unittest.TestCase):
+    """Every GIT_ENV_TARGETS caller strips all routing keys and keeps its own options."""
+
+    def test_option_table_covers_every_target(self) -> None:
+        self.assertEqual(set(_SCRUB_OPTIONS), {rel for rel, _ in MODULE.GIT_ENV_TARGETS})
+
+    def test_every_target_strips_routing_and_keeps_its_options(self) -> None:
+        required = MODULE.REQUIRED_GIT_ROUTING_KEYS | MODULE.REQUIRED_GIT_CONFIG_KEYS
+        isolation = {
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_SYSTEM": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
+        for rel, func_name in MODULE.GIT_ENV_TARGETS:
+            isolates, strips_trace, _ = _SCRUB_OPTIONS[rel]
+            with self.subTest(target=rel):
+                sandbox = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                result = _run_scrub(rel, func_name, "environ", sandbox)
+                self.assertNotIn(_SENTINEL_KEY, result)
+                # Loading by path must not write bytecode into the installed tree.
+                self.assertEqual(list(sandbox.rglob("__pycache__/git_env*")), [])
+                self.assertEqual(result.get("SCRUB_KEEP"), "kept")
+                self.assertEqual(result.get(_TRACE_LOOKALIKE), "1")
+                self.assertEqual(result.get("GIT_TERMINAL_PROMPT"), "0")
+                leaked = sorted(
+                    k
+                    for k in result
+                    if (k in required and k not in isolation)
+                    or k.startswith(MODULE.REQUIRED_GIT_PREFIXES)
+                )
+                self.assertEqual(leaked, [])
+                for key, value in isolation.items():
+                    if isolates:
+                        self.assertEqual(result.get(key), value, key)
+                    else:
+                        self.assertNotIn(key, result)
+                for key in _TRACE_KEYS:
+                    if strips_trace:
+                        self.assertNotIn(key, result)
+                    else:
+                        self.assertEqual(result.get(key), "1", key)
+
+    def test_broken_helper_is_an_error_never_a_verdict(self) -> None:
+        # Exit 1 means findings for review_diff.py and the extraction gates, so a
+        # partial or broken install must exit 2; review_gate.py reports it as a
+        # structured result. review_diff_clients.py is a library with no entry
+        # point; review_diff.py reports its load failure.
+        helpers = {"missing": None, "empty": b"", "fifo": "fifo"}
+        for rel, _ in MODULE.GIT_ENV_TARGETS:
+            if rel.endswith("review_diff_clients.py"):
+                continue
+            for label, helper in helpers.items():
+                with self.subTest(target=rel, helper=label):
+                    sandbox = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                    copy = _sandbox_layout(sandbox, rel, helper if isinstance(helper, bytes) else None)
+                    if helper == "fifo":
+                        (sandbox / GIT_ENV_HELPER).parent.mkdir(parents=True, exist_ok=True)
+                        os.mkfifo(sandbox / GIT_ENV_HELPER)
+                    proc = subprocess.run(
+                        [sys.executable, "-I", str(copy)],
+                        capture_output=True,
+                        text=True,
+                        env=_polluted_env(),
+                        cwd=sandbox,
+                        timeout=60,
+                    )
+                    self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                    self.assertIn("git_env.py", proc.stdout + proc.stderr)
+                    if rel.endswith("review_gate.py"):
+                        self.assertEqual(json.loads(proc.stdout)["reason_code"], "local_tool_failure")
+
+    def test_helper_path_from_a_flat_copy_fails_inside_the_guard(self) -> None:
+        # A file directly under the filesystem root has too few parents to name
+        # the helper; deriving that path must still end in exit 2, not exit 1.
+        flat = [rel for rel, _ in MODULE.GIT_ENV_TARGETS if not rel.startswith("skills/code-review/")]
+        driver = (
+            "import sys\n"
+            "src = open(sys.argv[1], 'rb').read()\n"
+            "code = compile(src, '/flat.py', 'exec')\n"
+            "try:\n"
+            "    exec(code, {'__file__': '/flat.py', '__name__': 'flat'})\n"
+            "except SystemExit as exc:\n"
+            "    print('exit', exc.code)\n"
+        )
+        for rel in flat:
+            with self.subTest(target=rel):
+                proc = subprocess.run(
+                    [sys.executable, "-I", "-c", driver, str(REPO_ROOT / rel)],
+                    capture_output=True,
+                    text=True,
+                    env=_polluted_env(),
+                    cwd=tempfile.gettempdir(),
+                    timeout=60,
+                )
+                self.assertEqual(proc.stdout.strip(), "exit 2", proc.stdout + proc.stderr)
+                self.assertIn("git_env.py", proc.stderr)
+
+    def test_base_env_callers_scrub_only_the_given_mapping(self) -> None:
+        for rel, func_name in MODULE.GIT_ENV_TARGETS:
+            if not _SCRUB_OPTIONS[rel][2]:
+                continue
+            with self.subTest(target=rel):
+                sandbox = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                self.assertEqual(_run_scrub(rel, func_name, "base_env", sandbox), {"BASE_ONLY": "1"})
 
 
 class RepoHygieneTest(unittest.TestCase):
@@ -239,28 +443,105 @@ class RepoHygieneTest(unittest.TestCase):
             [],
         )
 
-    def test_git_env_parity_catches_missing_extra_and_unscrubbed_constants(self) -> None:
+    def _parity_findings(self, **overrides: str | None) -> list[str]:
         sandbox = Path(self.enterContext(tempfile.TemporaryDirectory()))
         files = _minimal_clean_repo_files()
-        # Drop GIT_TEMPLATE_DIR from shared_git_surface_gate.py
-        bad_gate = _canonical_git_env_file(
-            "git_environment", omit_config=("GIT_TEMPLATE_DIR",)
-        )
-        files["skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py"] = bad_gate
-        # Extra key in review_gate.py
-        files["skills/code-review/scripts/review_gate.py"] = _canonical_git_env_file(
-            "git_environment", extra_routing=("GIT_CUSTOM_EXTRA",)
-        )
-        # Function in select-affected-tests.py forgets GIT_CONFIG_ROUTING_ENV
-        files["scripts/select-affected-tests.py"] = _canonical_git_env_file(
-            "_clean_git_env"
-        ).replace(" or k in GIT_CONFIG_ROUTING_ENV", "")
+        for rel, content in overrides.items():
+            if content is None:
+                files.pop(rel)
+            else:
+                files[rel] = content
+        return MODULE.check_git_env_parity(_make_git_repo(sandbox, files))
+
+    def test_git_env_helper_must_hold_the_complete_key_set(self) -> None:
+        cases = {
+            "missing helper": (None, "git-env-missing-helper"),
+            "missing config key": (
+                _canonical_git_env_helper(omit_config=("GIT_TEMPLATE_DIR",)),
+                "git-env-missing-config-keys: skills/code-review/scripts/git_env.py: GIT_TEMPLATE_DIR",
+            ),
+            "extra routing key": (
+                _canonical_git_env_helper(extra_routing=("GIT_CUSTOM_EXTRA",)),
+                "git-env-extra-keys: skills/code-review/scripts/git_env.py: GIT_CUSTOM_EXTRA",
+            ),
+            "duplicate key": (
+                _canonical_git_env_helper(duplicate_routing=("GIT_DIR",)),
+                "git-env-duplicate-entry: skills/code-review/scripts/git_env.py: GIT_REPOSITORY_ROUTING_ENV",
+            ),
+            "prefix mismatch": (
+                _canonical_git_env_helper(prefixes=("GIT_CONFIG_KEY_",)),
+                "git-env-prefix-mismatch: skills/code-review/scripts/git_env.py",
+            ),
+            "unscrubbed tuple": (
+                _canonical_git_env_helper(unscrubbed="k in GIT_CONFIG_ROUTING_ENV"),
+                "git-env-unscrubbed-constant: skills/code-review/scripts/git_env.py:scrub_git_env ignores GIT_CONFIG_ROUTING_ENV",
+            ),
+        }
+        for label, (content, expected) in cases.items():
+            with self.subTest(case=label):
+                findings = self._parity_findings(**{GIT_ENV_HELPER: content})
+                self.assertIn(expected, "\n".join(findings))
+
+    def test_git_env_symlinked_helper_is_rejected(self) -> None:
+        sandbox = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        files = _minimal_clean_repo_files()
+        files["vendor/git_env.py"] = files.pop(GIT_ENV_HELPER)
         root = _make_git_repo(sandbox, files)
-        findings = MODULE.check_git_env_parity(root)
-        joined = "\n".join(findings)
-        self.assertIn("git-env-missing-config-keys", joined)
-        self.assertIn("git-env-routing-drift", joined)
-        self.assertIn("git-env-unscrubbed-constant", joined)
+        (root / GIT_ENV_HELPER).symlink_to(root / "vendor/git_env.py")
+        self.assertIn("git-env-missing-helper", "\n".join(MODULE.check_git_env_parity(root)))
+
+    def test_git_env_targets_must_delegate_without_local_copies(self) -> None:
+        review_gate = "skills/code-review/scripts/review_gate.py"
+        cases = {
+            "local routing tuple": (
+                "GIT_REPOSITORY_ROUTING_ENV = ('GIT_DIR',)\n" + _delegating_target("git_environment"),
+                f"git-env-local-copy: {review_gate}: GIT_REPOSITORY_ROUTING_ENV",
+            ),
+            "local prefix tuple": (
+                "GIT_CONFIG_ROUTING_ENV_PREFIXES = ('GIT_CONFIG_KEY_',)\n" + _delegating_target("git_environment"),
+                f"git-env-local-copy: {review_gate}: GIT_CONFIG_ROUTING_ENV_PREFIXES",
+            ),
+            "local scrub_git_env": (
+                "def scrub_git_env(base_env=None, **_):\n    return dict(base_env or {})\n"
+                + _delegating_target("git_environment", "return scrub_git_env(base_env)"),
+                f"git-env-local-copy: {review_gate}: scrub_git_env",
+            ),
+            "not delegated": (
+                _delegating_target("git_environment", "return dict(base_env or {})"),
+                f"git-env-not-delegated: {review_gate}:git_environment",
+            ),
+            "discarded result": (
+                _delegating_target(
+                    "git_environment", "_git_env.scrub_git_env(base_env)\n    return dict(base_env or {})"
+                ),
+                f"git-env-not-delegated: {review_gate}:git_environment",
+            ),
+            "extra early return": (
+                _delegating_target(
+                    "git_environment",
+                    "if base_env:\n        return dict(base_env)\n    return _git_env.scrub_git_env(base_env)",
+                ),
+                f"git-env-not-delegated: {review_gate}:git_environment",
+            ),
+            "module alias": (
+                "scrub_git_env = None\n" + _delegating_target("git_environment"),
+                f"git-env-local-copy: {review_gate}: scrub_git_env",
+            ),
+            "import by name": (
+                "import git_env as _git_env\n" + _delegating_target("git_environment"),
+                f"git-env-import-by-name: {review_gate}",
+            ),
+            "missing function": (
+                _delegating_target("other_name"),
+                f"git-env-missing-function: {review_gate}: git_environment",
+            ),
+            "unparsable": ("def broken(:\n", f"git-env-parse-error: {review_gate}"),
+            "missing target": (None, f"git-env-missing-target: {review_gate}"),
+        }
+        for label, (content, expected) in cases.items():
+            with self.subTest(case=label):
+                findings = self._parity_findings(**{review_gate: content})
+                self.assertIn(expected, "\n".join(findings))
 
     def test_display_sharing_catches_inline_duplicate_and_missing_import(self) -> None:
         self.assertIn("scripts/check-repo-hygiene.py", MODULE.DISPLAY_CALLERS)
