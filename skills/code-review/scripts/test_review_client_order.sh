@@ -10,7 +10,7 @@ fails=0
 
 mkdir -p "$WORK/harness/scripts" "$WORK/state" "$WORK/repo"
 cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DIR/review_gate_packet.py" \
-  "$DIR/git_env.py" "$WORK/harness/scripts/"
+  "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/git_env.py" "$WORK/harness/scripts/"
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 
 cat >"$WORK/harness/scripts/client_stub.sh" <<'CLIENT_STUB'

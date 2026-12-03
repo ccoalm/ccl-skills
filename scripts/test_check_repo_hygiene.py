@@ -212,7 +212,12 @@ _SIBLINGS = {
         "review_diff_orca.py",
     ),
     "skills/code-review/scripts/review_diff_clients.py": ("review_diff_acp.py",),
-    "skills/code-review/scripts/review_gate.py": ("review_gate_egress.py", "review_gate_packet.py"),
+    "skills/code-review/scripts/review_gate.py": (
+        "review_gate_egress.py",
+        "review_gate_packet.py",
+        "review_gate_clients.py",
+        "review_gate_process.py",
+    ),
 }
 # An extra key only the sandbox copy of the helper lists: a target strips it
 # only if it really scrubs through the git_env.py at its expected path.

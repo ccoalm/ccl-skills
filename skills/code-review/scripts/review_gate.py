@@ -52,28 +52,6 @@ MAX_SELECTED_SKILL_PACKAGE_BYTES = 8_388_608
 MAX_CONTROLLER_RUNTIME_BYTES = 8_388_608
 CONTROLLER_HEADROOM_SECONDS = 10
 MAX_CHALLENGE_BUDGET = 4
-SUPPORTED_CLIENTS = ("claude", "codex", "kimi", "opencode")
-
-STATIC_CLIENT_FAMILIES = {
-    "claude": "claude",
-    "kimi": "moonshot",
-    "codex": "openai",
-}
-FAMILY_ALIASES = {
-    "anthropic": "claude",
-    "claude": "claude",
-    "codex": "openai",
-    "deepseek": "deepseek",
-    "gemini": "gemini",
-    "google": "gemini",
-    "kimi": "moonshot",
-    "moonshot": "moonshot",
-    "openai": "openai",
-    "grok": "grok",
-    "xai": "grok",
-    "groq": "groq",
-    "mistral": "mistral",
-}
 
 
 def _walk_selected_regular_files(
@@ -226,17 +204,6 @@ def _hash_skill_package(skill_root: Path, skill_name: str) -> str:
     return digest.hexdigest()
 
 
-CANDIDATE_LOCAL_CODES = {
-    "client_unavailable",
-    "quota",
-    "rate_limit",
-    "timeout",
-    "capability_missing",
-    "invalid_model_output",
-    "auth_unavailable_after_host_retry",
-    "host_path_unavailable_after_host_retry",
-    "provider_unavailable",
-}
 STAGE_CONCERNS = {
     "explore": (
         ("correctness", "Direction-blocking correctness and acceptance failures."),
@@ -332,107 +299,6 @@ HIGH_RISK_TAGS = {
     "shared-gate",
     "write-finality",
 }
-CONTROLLER_OWNED_FIELDS = {
-    "autonomous_review_allowed",
-    "autonomous_review_budget",
-    "autonomous_review_index",
-    "autonomous_reviews_remaining",
-    "candidate_sha256",
-    "challenge_budget",
-    "challenge_focus",
-    "challenge_index",
-    "challenge_rounds_remaining",
-    "completion_gated",
-    "completion_basis",
-    "completion_review_result_sha256",
-    "decision",
-    "delivery",
-    "findings_require_implementer_self_review",
-    "finding_dispositions_sha256",
-    "human_decision_required",
-    "native_skill_binding",
-    "owner_selection_evidence",
-    "owner_selection_source",
-    "owner_gaps",
-    "observed_skill_usage",
-    "predecessor_candidate_sha256",
-    "predecessor_chain_id",
-    "predecessor_challenge_focuses",
-    "predecessor_result_sha256",
-    "prior_challenge_focuses",
-    "prior_review_result_sha256",
-    "residual_risks",
-    "resolved_finding_occurrences",
-    "review_chain_id",
-    "review_chain_tracked",
-    "review_depth",
-    "review_scope",
-    "review_scope_sha256",
-    "review_state",
-    "self_review_gate",
-    "review_context_sha256",
-    "review_controller_sha256",
-    "review_profile_sha256",
-    "wording_only_proof_sha256",
-    "wording_only_scope",
-    "reviewed_concerns",
-    "reviewed_skills",
-    "risk_tags",
-    "risk_tags_source",
-    "selected_attempt_index",
-    "selected_skills",
-    "selected_skills_sha256",
-    "skill_gap_candidates",
-    "skill_delivery",
-    "skill_usage_evidence",
-    "stage",
-    "stage_source",
-}
-# Concern ids reach the result verbatim through the attempt record, and under the
-# synthetic slot they are no longer required to equal a known short literal, so
-# the id became an unbounded reviewer-controlled string. Bound its shape here, in
-# the per-item loop, so both paths carry the same limit rather than only the
-# relaxed one. What the bound governs is what may be ACCEPTED: an oversized or
-# non-text id cannot become a recorded conclusion. It does not keep the raw
-# string out of the attempt record — record_attempt copies the payload verbatim
-# and runs before this function, which an earlier version of this comment had
-# backwards until a review round checked the order. That is the design: attempt
-# records are evidence of what a reviewer actually returned, every field in them
-# is unbounded the same way, and truncating one would forge the evidence while
-# fixing nothing. This is a structural bound, not a spelling rule — it says
-# nothing about which words an id may use, which is the check that repeatedly
-# failed as a denylist over an open set.
-#
-# The character rule is expressed as Unicode general categories rather than
-# codepoint comparisons. A first attempt rejected everything below U+0020 plus
-# U+007F, which reads like "no control characters" but is only C0: a challenge
-# round walked through it with U+0085, and U+2028, the zero-width joiners and
-# U+FEFF would have followed. Enumerating codepoints is the same open-set
-# denylist in another spelling; the categories are the closed statement of the
-# same intent — an id is text, so anything Unicode classifies as a control,
-# format, surrogate, private-use, unassigned, or line/paragraph separator
-# character is out, whatever its codepoint. Letters and digits in any script
-# stay in, because this bounds shape and not vocabulary.
-#
-# The rejected-category list alone was still a denylist, and a later round
-# reached past it with an id of nothing but combining marks — visually empty,
-# structurally valid. The load-bearing rule is therefore the positive one: an id
-# must contain at least one letter or digit, in any script. That closes the
-# class rather than naming its members, and the rejected-category list stays
-# only to keep non-text characters out of ids that do carry a letter.
-#
-# The ceiling is for unbounded strings, not for long ones. It was first set at
-# 128, and the first real challenge run after that shipped rejected its own
-# reviewer: asked about "ways a registered cleanup could be skipped, run twice,
-# or leak a resource when the request is cancelled, times out, or the handler
-# raises", the reviewer slugified the focus into a 133-character id and lost a
-# complete verdict to invalid_model_output — the exact failure the relaxation
-# above exists to prevent, reintroduced by the guard meant to bound it. A focus
-# is a sentence and its slug is that sentence, so the ceiling has to clear a
-# sentence with room to spare while still refusing a megabyte.
-MAX_CONCERN_ID_LENGTH = 512
-ALPHANUMERIC_UNICODE_CATEGORIES = frozenset({"L", "N"})
-NON_TEXT_UNICODE_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
 PLACEHOLDER_TEXT = {
     "all good",
     "looks good",
@@ -491,108 +357,6 @@ def self_review_gate(
         "blocks": list(dict.fromkeys(blocks or [])),
         "allowed_next_actions": list(dict.fromkeys(allowed_next_actions or [])),
     }
-
-
-def signal_reviewer_process_group(
-    process: subprocess.Popen[bytes],
-    signal_value: signal.Signals,
-    recorded_pgid: int | None = None,
-) -> None:
-    try:
-        os.killpg(process.pid, signal_value)
-        return
-    except OSError:
-        pass
-    try:
-        os.killpg(os.getpgid(process.pid), signal_value)
-        return
-    except OSError:
-        pass
-    if recorded_pgid is not None:
-        try:
-            os.killpg(recorded_pgid, signal_value)
-            return
-        except OSError:
-            pass
-    direct_signal = (
-        process.terminate if signal_value == signal.SIGTERM else process.kill
-    )
-    try:
-        direct_signal()
-    except OSError:
-        pass
-    if recorded_pgid is not None:
-        try:
-            os.killpg(recorded_pgid, signal_value)
-        except OSError:
-            pass
-
-
-def run(
-    command: list[str],
-    cwd: Path | None = None,
-    *,
-    timeout_seconds: int,
-    timeout_reason_code: str = "gate_timeout",
-    environment: dict[str, str] | None = None,
-) -> subprocess.CompletedProcess[bytes]:
-    try:
-        process = subprocess.Popen(
-            command,
-            cwd=cwd,
-            env=environment,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
-        )
-    except OSError as exc:
-        raise GateError(
-            f"cannot execute {command[0]}: {exc}", "local_tool_failure"
-        ) from exc
-    recorded_pgid = process.pid
-    try:
-        stdout, stderr = process.communicate(timeout=timeout_seconds)
-    except subprocess.TimeoutExpired as exc:
-        signal_reviewer_process_group(process, signal.SIGTERM, recorded_pgid)
-        try:
-            process.communicate(timeout=1)
-        except (subprocess.TimeoutExpired, OSError):
-            pass
-        signal_reviewer_process_group(process, signal.SIGKILL, recorded_pgid)
-        try:
-            process.communicate(timeout=1)
-        except (subprocess.TimeoutExpired, OSError):
-            try:
-                process.kill()
-            except OSError:
-                pass
-            for stream in (process.stdout, process.stderr):
-                if stream is not None:
-                    try:
-                        stream.close()
-                    except OSError:
-                        pass
-            try:
-                process.wait(timeout=1)
-            except (subprocess.TimeoutExpired, OSError):
-                try:
-                    process.poll()
-                except OSError:
-                    pass
-        raise GateError(
-            (
-                "reviewer lane exhausted its bounded wall-clock allowance"
-                if timeout_reason_code == "timeout"
-                else "review gate exhausted its total wall-clock budget"
-            ),
-            timeout_reason_code,
-        ) from exc
-    except OSError as exc:
-        raise GateError(
-            f"subprocess I/O failed after starting {command[0]}: {exc}",
-            "local_process_io_failure",
-        ) from exc
-    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
 # ``--cwd`` is the one repository identity for base-mode review. Git otherwise
@@ -656,78 +420,6 @@ def git_command(repo: Path, args: list[str]) -> list[str]:
         str(repo),
         *args,
     ]
-
-
-def remaining_gate_seconds(deadline: float) -> int:
-    return max(0, math.floor(deadline - time.monotonic()))
-
-
-def invocation_timeout_seconds(
-    requested_timeout: int, remaining_seconds: int, mode: str
-) -> int:
-    invocation_count = invocation_count_for_mode(mode)
-    usable_seconds = max(0, remaining_seconds - CONTROLLER_HEADROOM_SECONDS)
-    return min(requested_timeout, usable_seconds // invocation_count)
-
-
-def invocation_count_for_mode(mode: str) -> int:
-    return 1 if mode == "challenge" else 2
-
-
-def reviewer_lane_timeout_seconds(
-    wrapper_timeout: int, remaining_seconds: int, mode: str
-) -> int:
-    requested_lane_seconds = (
-        wrapper_timeout * invocation_count_for_mode(mode) + CONTROLLER_HEADROOM_SECONDS
-    )
-    return min(remaining_seconds, requested_lane_seconds)
-
-
-def remaining_preflight_seconds(deadline: float) -> int:
-    remaining_seconds = remaining_gate_seconds(deadline)
-    if remaining_seconds <= 0:
-        raise GateError(
-            "review gate exhausted its total wall-clock budget", "gate_timeout"
-        )
-    return remaining_seconds
-
-
-def apply_gate_timeout(result: dict[str, Any]) -> None:
-    findings = result.get("findings")
-    if isinstance(findings, list) and findings:
-        result["unbound_findings"] = findings
-    result.update(
-        status="inconclusive",
-        reason="review gate exhausted its total wall-clock budget",
-        reason_code="gate_timeout",
-        fallback_eligible=False,
-        selected_client=None,
-        selected_reviewer=None,
-        selected_attempt_index=None,
-        findings=[],
-        concern_results=[],
-        reviewed_concerns=[],
-        reviewed_skills=[],
-        findings_require_implementer_self_review=False,
-        human_decision_required=False,
-        review_state="self_reviewing",
-        completion_gated=True,
-        self_review_gate=self_review_gate(
-            required_triggers=["post_review_budget_checkpoint"],
-            blocks=["external_review", "completion_claim"],
-            allowed_next_actions=["deep_self_review", "continue_implementation"],
-        ),
-        next_action="stop_reviewer_lane",
-    )
-
-
-def emit_with_gate_deadline(
-    result: dict[str, Any], exit_code: int, deadline: float
-) -> int:
-    if time.monotonic() >= deadline:
-        apply_gate_timeout(result)
-        return emit(result, 2)
-    return emit(result, exit_code)
 
 
 def git_output(
@@ -934,10 +626,12 @@ def read_bounded_regular_file(
 # Parts of this controller kept in sibling files, so each concern can be read
 # and reviewed on its own (specs/wp4b-script-modularization/plan.md).
 # A part runs in this module's namespace: its functions resolve GateError,
-# git_output, run and the other helpers here at call time, as they did when the
-# code lived in this file, and replacing a helper on this module reaches the
-# moved code too. Parts load by path next to this file, never through sys.path,
-# are read once from a regular file, and write no bytecode.
+# git_output and the other helpers here, and names from other parts, at call
+# time, as they did when the code lived in this file, and replacing a helper on
+# this module reaches the moved code too. Parts load by path next to this file,
+# never through sys.path, are read once from a regular file, and write no
+# bytecode. What main() needs to report a part failure (GateError, emit,
+# load_git_env, read_bounded_regular_file) stays in this file.
 CONTROLLER_PARTS: dict[str, tuple[str, ...]] = {
     "review_gate_egress.py": (
         "EGRESS_SECRET_PATTERNS",
@@ -956,6 +650,35 @@ CONTROLLER_PARTS: dict[str, tuple[str, ...]] = {
         "repository_contract_section",
         "freeze_packet",
         "verify_packet",
+    ),
+    "review_gate_clients.py": (
+        "SUPPORTED_CLIENTS",
+        "STATIC_CLIENT_FAMILIES",
+        "FAMILY_ALIASES",
+        "CANDIDATE_LOCAL_CODES",
+        "CONTROLLER_OWNED_FIELDS",
+        "MAX_CONCERN_ID_LENGTH",
+        "ALPHANUMERIC_UNICODE_CATEGORIES",
+        "NON_TEXT_UNICODE_CATEGORIES",
+        "normalize_family",
+        "client_order",
+        "decode_wrapper",
+        "claude_status",
+        "normalize_concern_results",
+        "record_attempt",
+        "record_skip",
+        "wrapper_command",
+    ),
+    "review_gate_process.py": (
+        "signal_reviewer_process_group",
+        "run",
+        "remaining_gate_seconds",
+        "invocation_timeout_seconds",
+        "invocation_count_for_mode",
+        "reviewer_lane_timeout_seconds",
+        "remaining_preflight_seconds",
+        "apply_gate_timeout",
+        "emit_with_gate_deadline",
     ),
 }
 
@@ -3316,71 +3039,6 @@ def freeze_review_profile(
     return profile_path, hashlib.sha256(encoded).hexdigest(), profile, synthetic_slot
 
 
-def normalize_family(value: Any) -> str | None:
-    if not isinstance(value, str):
-        return None
-    candidate = value.strip().lower()
-    if "/" in candidate:
-        candidate = candidate.split("/", 1)[0]
-    return FAMILY_ALIASES.get(candidate)
-
-
-def client_order() -> list[str]:
-    raw = os.environ.get("CODE_REVIEW_CLIENT_ORDER")
-    if raw is None:
-        return list(SUPPORTED_CLIENTS)
-    selected = [item.strip().lower() for item in raw.split(",")]
-    if not selected or any(not item for item in selected):
-        raise GateError("CODE_REVIEW_CLIENT_ORDER contains an empty client")
-    if len(selected) != len(set(selected)):
-        raise GateError("CODE_REVIEW_CLIENT_ORDER contains duplicate clients")
-    unknown = [item for item in selected if item not in SUPPORTED_CLIENTS]
-    if unknown:
-        raise GateError(f"unknown review client: {unknown[0]}")
-    return selected
-
-
-def decode_wrapper(
-    name: str, completed: subprocess.CompletedProcess[bytes]
-) -> dict[str, Any]:
-    text = completed.stdout.decode("utf-8", "replace").strip()
-    try:
-        payload = json.loads(text)
-    except json.JSONDecodeError:
-        payload = {
-            "status": "inconclusive",
-            "reason": f"{name} wrapper returned invalid JSON",
-            "reason_code": "local_tool_failure",
-        }
-    if not isinstance(payload, dict):
-        payload = {
-            "status": "inconclusive",
-            "reason": f"{name} wrapper returned a non-object result",
-            "reason_code": "local_tool_failure",
-        }
-    native_skill_binding = payload.get("native_skill_binding")
-    for field in CONTROLLER_OWNED_FIELDS:
-        payload.pop(field, None)
-    # `unavailable` is a wrapper that reviewed the packet without the selected
-    # owner skills because the installed registry or plugin could not be used:
-    # a valid review with weaker skill evidence, never a refusal.
-    if native_skill_binding in {"established", "not_requested", "unavailable"}:
-        payload["native_skill_binding"] = native_skill_binding
-    payload.setdefault("wrapper_exit_code", completed.returncode)
-    return payload
-
-
-def claude_status(payload: dict[str, Any], mode: str, returncode: int) -> str:
-    if payload.get("mode") != mode:
-        return "inconclusive"
-    if payload.get("status") == "inconclusive":
-        return "inconclusive"
-    findings = payload.get("findings")
-    if returncode == 0 and isinstance(findings, list):
-        return "findings" if findings else "passed"
-    return "inconclusive"
-
-
 #: The single synthetic slot challenge mode builds.
 CHALLENGE_SLOT_ID = "challenge_focus"
 
@@ -3393,105 +3051,6 @@ def builds_synthetic_slot(mode: str, high_risk: bool) -> bool:
     second concern and the profile stops being a single slot at all."""
 
     return mode == "challenge" and not high_risk
-
-
-def normalize_concern_results(
-    payload: dict[str, Any],
-    required_concerns: list[dict[str, str]],
-    *,
-    synthetic_slot: bool = False,
-) -> list[dict[str, str]] | None:
-    raw_results = payload.get("concern_results")
-    if not isinstance(raw_results, list):
-        return None
-    # The id shape bound exists because the relaxation let the reviewer choose
-    # the id. An id that exactly matches one the controller put in the profile is
-    # not a reviewer choice, so it is exempt: bounding it would reject a reply
-    # that correctly echoes an unusual controller-owned id, turning a profile the
-    # gate itself built into invalid_model_output.
-    controller_owned_ids = {item["id"] for item in required_concerns}
-    by_concern: dict[str, str] = {}
-    for item in raw_results:
-        if not isinstance(item, dict) or set(item) != {"concern", "conclusion"}:
-            return None
-        concern = item.get("concern")
-        conclusion = item.get("conclusion")
-        normalized_conclusion = (
-            " ".join(conclusion.casefold().split()).strip(" .!?")
-            if isinstance(conclusion, str)
-            else ""
-        )
-        if (
-            not isinstance(concern, str)
-            or not concern.strip()
-            or not isinstance(conclusion, str)
-            or not conclusion.strip()
-            or len(conclusion.strip()) > 2000
-            or len(normalized_conclusion) < 20
-            or normalized_conclusion in PLACEHOLDER_TEXT
-            or concern in by_concern
-            or (
-                concern not in controller_owned_ids
-                and (
-                    len(concern) > MAX_CONCERN_ID_LENGTH
-                    or not any(
-                        unicodedata.category(char)[0]
-                        in ALPHANUMERIC_UNICODE_CATEGORIES
-                        for char in concern
-                    )
-                    or any(
-                        unicodedata.category(char) in NON_TEXT_UNICODE_CATEGORIES
-                        for char in concern
-                    )
-                )
-            )
-        ):
-            return None
-        by_concern[concern] = conclusion.strip()
-    required_ids = [item["id"] for item in required_concerns]
-    if synthetic_slot and len(required_ids) == 1 and len(by_concern) == 1:
-        # Inside the lone synthetic challenge slot, canonicalize the id instead
-        # of requiring the reviewer to echo it. The id carries no coverage
-        # information when there is exactly one slot, so demanding the literal
-        # only tested recall: a reviewer that slugified the supplied focus
-        # produced a complete conclusion that was thrown away as
-        # invalid_model_output — 3 of one 13-round series, with the same focus
-        # string passing in other rounds.
-        #
-        # Told, not inferred: the flag comes from builds_synthetic_slot at the
-        # construction site and defaults to False, so a caller that says nothing
-        # gets strict matching. Earlier revisions tried to recover the fact here
-        # instead — from the id, the mode, then both — and each time a profile
-        # could be posited that satisfied the condition while meaning something
-        # else, because the fact does not exist at this layer.
-        #
-        # Every check in the loop above still applies to the renamed result:
-        # single result, unique non-blank id, id length and character class,
-        # conclusion length floor and ceiling, non-placeholder. Only the id is
-        # rewritten, and only in the result — record_attempt has already copied
-        # the reviewer's own id verbatim, so the assigned id and the reported one
-        # sit side by side and an auditor can see which is which. Both halves are
-        # asserted end to end in test_review_gate.sh.
-        #
-        # Accepted residual risk: nothing here checks that the conclusion answers
-        # the focus. Strict matching never did either — the required ids ship in
-        # the packet, so echoing one is free; test_review_gate.sh pins that from
-        # the strict side so the limitation cannot be misread as introduced here.
-        # No id rule closes it. The candidates are keyword or echo-the-focus
-        # checks, denylists over an open set of spellings that three consecutive
-        # rounds walked past with padding, capitalization, a hyphen, and a
-        # trailing period. The gate keeps the pairing legible instead — the focus
-        # string is recorded beside the conclusion — and leaves that judgment to
-        # the reader, where it has always been.
-        return [
-            {"concern": required_ids[0], "conclusion": next(iter(by_concern.values()))}
-        ]
-    if set(by_concern) != set(required_ids):
-        return None
-    return [
-        {"concern": concern, "conclusion": by_concern[concern]}
-        for concern in required_ids
-    ]
 
 
 def emit(payload: dict[str, Any], code: int) -> int:
@@ -3591,19 +3150,6 @@ def composite_base(
         "primary": None,
         "fallbacks": [],
     }
-
-
-def record_attempt(
-    result: dict[str, Any], client: str, payload: dict[str, Any]
-) -> dict[str, Any]:
-    attempt = {"client": client, **payload}
-    result["attempts"].append(attempt)
-    if result["primary"] is None:
-        result["primary"] = attempt
-    else:
-        result["fallbacks"].append(attempt)
-        result["fallback_attempt_count"] += 1
-    return attempt
 
 
 def validate_completion_checkpoint(
@@ -3900,85 +3446,6 @@ def validate_finding_dispositions(
         "finding_dispositions_sha256": hashlib.sha256(encoded).hexdigest(),
         "resolved_finding_occurrences": occurrences,
     }
-
-
-def record_skip(
-    result: dict[str, Any],
-    client: str,
-    reason_code: str,
-    reason: str,
-    stage: str,
-) -> None:
-    result["skipped_clients"].append(
-        {
-            "client": client,
-            "stage": stage,
-            "reason": reason,
-            "reason_code": reason_code,
-        }
-    )
-
-
-def wrapper_command(
-    script_dir: Path,
-    client: str,
-    args: argparse.Namespace,
-    packet_path: Path,
-    profile_path: Path,
-    timeout_seconds: int,
-    skill_registry_root: Path,
-    review_skills: list[str],
-) -> list[str]:
-    command = [str(script_dir / f"{client}_review.sh")]
-    if client == "claude":
-        command.extend(
-            [
-                args.mode,
-                "--cwd",
-                args.cwd,
-                "--diff-file",
-                str(packet_path),
-                "--review-profile-file",
-                str(profile_path),
-                "--timeout",
-                str(timeout_seconds),
-            ]
-        )
-        if args.review_harness:
-            command.append("--review-harness")
-        if args.host_remediation_attempted:
-            command.append("--host-remediation-attempted")
-        if args.focus:
-            command.extend(["--focus", args.focus])
-        if review_skills:
-            command.extend(["--skill-registry-root", str(skill_registry_root)])
-            for skill_name in review_skills:
-                command.extend(["--review-skill", skill_name])
-        return command
-
-    command.extend(
-        [
-            "--implementer-family",
-            args.implementer_family,
-            "--diff-file",
-            str(packet_path),
-            "--review-profile-file",
-            str(profile_path),
-            "--mode",
-            args.mode,
-            "--timeout",
-            str(timeout_seconds),
-        ]
-    )
-    if client in {"kimi", "codex"} and args.host_remediation_attempted:
-        command.append("--host-remediation-attempted")
-    if args.challenge_classes:
-        command.extend(["--challenge-classes", args.challenge_classes])
-    if review_skills:
-        command.extend(["--skill-registry-root", str(skill_registry_root)])
-        for skill_name in review_skills:
-            command.extend(["--review-skill", skill_name])
-    return command
 
 
 def resolve_challenge_index(args: argparse.Namespace) -> int:

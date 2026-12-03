@@ -82,7 +82,9 @@ Rules:
   `review_gate.py`; the structural probe in `test_review_gate.sh` rejects that,
   and holds the parts to the same no-`read_bytes`/`read_text` rule. A fixture
   that copies `review_gate.py` copies its parts too. A missing or broken part
-  is a `local_tool_failure` result, never exit 1.
+  is a `local_tool_failure` result, never exit 1, so what `main()` needs to
+  report one (`GateError`, `emit`, `load_git_env`, `read_bounded_regular_file`
+  and the loader) never moves into a part.
 - **Never pin a lane to a CLI version's vocabulary — reading it or writing it.**
   `parse_probe_result.py`
   gates on *shape*, not on field/value names: the isolation proof is the exact
