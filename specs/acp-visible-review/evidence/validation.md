@@ -214,6 +214,17 @@ The five new tests for D1 to D5 failed on the round-4 implementation files
 and pass on the fix. After this review no further external review was run, as
 planned; later changes would count as new changes.
 
+## Screenshots
+
+Taken on the delta-review head with a real Antigravity reviewer on a
+three-line demo repository (a discount changed to integer division), in
+xterm with tmux, `--watch tmux`:
+
+- `img/tmux-live-transcript.png`: while the review runs, the follower pane
+  under the runner streams the reviewer's tool calls and thinking.
+- `img/review-result.png`: after it, the pane is closed and the runner prints
+  the result line and the P1 finding on `pricing.py:5`, exit 1.
+
 ## Local checks
 
 - `python3 skills/code-review/scripts/test_review_diff_acp.py`: 73 tests OK (after the delta review).
