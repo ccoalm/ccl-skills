@@ -9,6 +9,15 @@ bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; }
 
 WORK=$(mktemp -d) || exit 1
 trap 'rm -rf "$WORK"' EXIT
+# Every hook run below sees a disposable HOME and XDG config/state, so a
+# developer who enabled the Codex hook-trust sync never has this suite start it
+# against real Codex homes. Cases that need a specific HOME override it per command.
+export HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/xdg-config" XDG_STATE_HOME="$WORK/xdg-state"
+mkdir -p "$HOME"
+case "$HOME|$XDG_CONFIG_HOME|$XDG_STATE_HOME" in
+  "$WORK/home|$WORK/xdg-config|$WORK/xdg-state") ok "hook runs use a disposable HOME and XDG config/state" ;;
+  *) bad "hook runs could reach the caller's HOME or XDG config/state" ;;
+esac
 REPO="$WORK/repo"
 mkdir -p "$REPO/.agent"
 git -C "$REPO" init -q -b dev

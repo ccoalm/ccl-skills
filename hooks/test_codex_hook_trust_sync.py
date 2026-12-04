@@ -393,11 +393,11 @@ class TrustSyncTests(unittest.TestCase):
         real_exchange = sync_mod.exchange
         calls = []
 
-        def racing_exchange(source, target):
+        def racing_exchange(dirfd, source, target):
             calls.append(target)
             if len(calls) == 2:
-                Path(target).write_text(second)
-            return real_exchange(source, target)
+                (stale / target).write_text(second)
+            return real_exchange(dirfd, source, target)
 
         def external_write(path):
             if Path(path).parent == stale:
@@ -410,6 +410,123 @@ class TrustSyncTests(unittest.TestCase):
         kept = [p.read_text() for p in stale.iterdir() if p.name.startswith("config.toml.ccl-hook-trust-sync")]
         self.assertIn(second, [config.read_text()] + kept)
         self.assertIn(first, [config.read_text()] + kept)
+
+    def kept_files(self, home):
+        return sorted(p for p in home.iterdir() if p.name.startswith(sync_mod.DISPLACED_PREFIX))
+
+    def test_read_back_error_after_exchange_keeps_the_displaced_file(self):
+        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
+        original = table(KEY_A, DECL_A, OLD)
+        stale = self.make_home("stale", original)
+        self.enable(trusted, stale)
+        real_read = sync_mod.read_bytes
+
+        def failing_read(dirfd, name):
+            if name.startswith(sync_mod.TEMP_PREFIX):
+                raise OSError(5, "injected read error")
+            return real_read(dirfd, name)
+
+        for _ in range(2):  # two failures must leave two files, never overwrite one
+            (stale / "config.toml").write_text(original)
+            with mock.patch.object(sync_mod, "read_bytes", side_effect=failing_read):
+                _, out, _ = self.run_cli("sync", "--json")
+            row = [r for r in json.loads(out)["homes"] if Path(r["home"]).name == "stale"][0]
+            self.assertEqual(row["result"], "skipped:write-error")
+            self.assertEqual(Path(row["kept"]).read_text(), original)
+        self.assertEqual([p.read_text() for p in self.kept_files(stale)], [original, original])
+        self.assertEqual([p for p in stale.iterdir() if p.name.startswith(sync_mod.TEMP_PREFIX)], [])
+
+    def test_swap_back_error_keeps_the_other_writers_file(self):
+        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
+        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
+        self.enable(trusted, stale)
+        theirs = 'model = "written-by-codex"\n'
+        real_exchange = sync_mod.exchange
+        calls = []
+
+        def failing_swap_back(dirfd, source, target):
+            calls.append(target)
+            if len(calls) == 2:
+                raise OSError(5, "injected exchange error")
+            return real_exchange(dirfd, source, target)
+
+        def external_write(path):
+            if Path(path).parent == stale:
+                Path(path).write_text(theirs)
+
+        with mock.patch.object(sync_mod, "before_swap", side_effect=external_write), \
+                mock.patch.object(sync_mod, "exchange", side_effect=failing_swap_back):
+            _, out, _ = self.run_cli("sync", "--json")
+        self.assertEqual(results_by_name(out)["stale"], "skipped:write-error")
+        self.assertEqual([p.read_text() for p in self.kept_files(stale)], [theirs])
+
+    def test_short_write_never_replaces_the_config(self):
+        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
+        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
+        self.enable(trusted, stale)
+        before = (stale / "config.toml").read_bytes()
+        real_write = os.write
+        calls = []
+
+        def short_then_full_disk(fd, data):
+            calls.append(fd)
+            if len(calls) == 1:
+                return real_write(fd, bytes(data[:5]))
+            raise OSError(28, "No space left on device")
+
+        with mock.patch.object(sync_mod.os, "write", side_effect=short_then_full_disk):
+            _, out, _ = self.run_cli("sync", "--json")
+        self.assertEqual(results_by_name(out)["stale"], "skipped:write-error")
+        self.assertEqual((stale / "config.toml").read_bytes(), before)
+        self.assertEqual([p for p in stale.iterdir() if p.name.startswith(".ccl-hook-trust-sync")], [])
+
+    def test_write_all_finishes_after_short_writes(self):
+        target = self.root / "out.bin"
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT, 0o600)
+        real_write = os.write
+        try:
+            with mock.patch.object(sync_mod.os, "write", side_effect=lambda f, d: real_write(f, bytes(d[:3]))):
+                sync_mod.write_all(fd, b"0123456789")
+        finally:
+            os.close(fd)
+        self.assertEqual(target.read_bytes(), b"0123456789")
+
+    def test_home_replaced_after_read_is_never_written(self):
+        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
+        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
+        self.enable(trusted, stale)
+        original = (stale / "config.toml").read_bytes()
+        unlisted = self.make_home("unlisted", table(KEY_A, DECL_A, OLD))
+        for replacement in ("link", "directory"):
+            moved = self.root / f"moved-{replacement}"
+
+            def swap_home(home, replacement=replacement, moved=moved):
+                if Path(home) == stale:
+                    stale.rename(moved)
+                    if replacement == "link":
+                        stale.symlink_to(unlisted)
+                    else:
+                        stale.mkdir()
+                        (stale / "config.toml").write_bytes(original)
+
+            with mock.patch.object(sync_mod, "before_write", side_effect=swap_home):
+                _, out, _ = self.run_cli("sync", "--json")
+            self.assertEqual(results_by_name(out)["stale"], "skipped:home-moved")
+            self.assertEqual((unlisted / "config.toml").read_bytes(), original)
+            self.assertEqual((moved / "config.toml").read_bytes(), original)
+            if replacement == "directory":
+                self.assertEqual((stale / "config.toml").read_bytes(), original)
+            if stale.is_symlink():
+                stale.unlink()
+            else:
+                (stale / "config.toml").unlink()
+                stale.rmdir()
+            moved.rename(stale)
+
+    def test_status_reports_stale_when_one_entry_of_a_market_is_old(self):
+        home = self.make_home("mixed", table(KEY_A, DECL_A, self.current) + table(KEY_B, DECL_B, OLD))
+        _, out, _ = self.run_cli("status", "--json", "--home", str(home))
+        self.assertEqual(json.loads(out)["homes"][0]["state"], "stale")
 
     def test_enable_skips_a_missing_default_home(self):
         orca = self.user_home / ".config" / "orca" / "codex-accounts" / "acct" / "home"

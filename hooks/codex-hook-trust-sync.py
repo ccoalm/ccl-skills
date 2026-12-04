@@ -38,7 +38,9 @@ VERSION = 1
 PLUGIN = "ccl-skills"
 MARKETS = ("ccl-skills", "ccl-skills-npm")
 FIELDS = ("trusted_hash", "trusted_content_hash")
+CONFIG = "config.toml"
 TEMP_PREFIX = ".ccl-hook-trust-sync."
+DISPLACED_PREFIX = CONFIG + ".ccl-hook-trust-sync-displaced."
 LOCK_WAIT_SECONDS = 10
 EXCLUDED_NAMES = ("__pycache__", ".venv")
 EXCLUDED_SUFFIXES = (".pyc", ".egg-info")
@@ -135,12 +137,22 @@ def read_consent(env):
     return {"homes": homes}
 
 
+def write_all(fd, data):
+    """Write every byte or raise: os.write may return a short count (disk full, quota)."""
+    view = memoryview(data)
+    while view:
+        written = os.write(fd, view)
+        if written <= 0:
+            raise OSError(errno.EIO, "short write")
+        view = view[written:]
+
+
 def write_private(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(path.name + f".{os.getpid()}.tmp")
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        os.write(fd, text.encode())
+        write_all(fd, text.encode())
         os.fsync(fd)
     finally:
         os.close(fd)
@@ -200,7 +212,8 @@ def load_home(home, check_owner=True):
         raise Skip("home-missing")
     if os.path.realpath(home) != home:
         raise Skip("home-moved")
-    config = os.path.join(home, "config.toml")
+    home_info = os.stat(home)
+    config = os.path.join(home, CONFIG)
     try:
         info = os.lstat(config)
     except FileNotFoundError:
@@ -224,8 +237,9 @@ def load_home(home, check_owner=True):
         if directory is not None:
             plugins[market] = directory
             entries[market] = entries_for(parsed, market)
-    return {"home": home, "config": config, "raw": raw, "text": text, "parsed": parsed,
-            "mode": stat.S_IMODE(info.st_mode), "plugins": plugins, "entries": entries}
+    return {"home": home, "ident": (home_info.st_dev, home_info.st_ino), "config": config, "raw": raw,
+            "text": text, "parsed": parsed, "mode": stat.S_IMODE(info.st_mode), "plugins": plugins,
+            "entries": entries}
 
 
 def edit_config(text, parsed, changes):
@@ -296,22 +310,20 @@ def edit_config(text, parsed, changes):
 _libc = None
 
 
-def exchange(source, target):
-    """Atomically swap two paths. Returns False when the platform cannot."""
+def exchange(dirfd, source, target):
+    """Atomically swap two names inside ``dirfd``. Returns False when the platform cannot."""
     global _libc
     if _libc is None:
         _libc = ctypes.CDLL(ctypes.util.find_library("c") or None, use_errno=True)
     if sys.platform.startswith("linux"):
-        call = getattr(_libc, "renameat2", None)
-        args = (-100, os.fsencode(source), -100, os.fsencode(target), 2)  # AT_FDCWD, RENAME_EXCHANGE
+        call = getattr(_libc, "renameat2", None)  # flag 2 = RENAME_EXCHANGE
     elif sys.platform == "darwin":
-        call = getattr(_libc, "renamex_np", None)
-        args = (os.fsencode(source), os.fsencode(target), 2)  # RENAME_SWAP
+        call = getattr(_libc, "renameatx_np", None)  # flag 2 = RENAME_SWAP
     else:
         return False
     if call is None:
         return False
-    if call(*args) == 0:
+    if call(dirfd, os.fsencode(source), dirfd, os.fsencode(target), 2) == 0:
         return True
     code = ctypes.get_errno()
     if code in (errno.EINVAL, errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP):
@@ -319,45 +331,104 @@ def exchange(source, target):
     raise OSError(code, os.strerror(code), target)
 
 
-def read_bytes(path):
-    with open(path, "rb") as handle:
+def read_bytes(dirfd, name):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=dirfd)
+    with open(fd, "rb") as handle:
         return handle.read()
 
 
-def replace_config(config, old, new, mode):
-    """Replace ``config`` (read as ``old``) with ``new``. Returns updated or busy."""
-    directory = os.path.dirname(config)
-    temp = os.path.join(directory, f"{TEMP_PREFIX}{os.getpid()}.{time.monotonic_ns()}.tmp")
-    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+def open_home(home, ident):
+    """Directory fd of ``home``, only if it is still the directory read earlier."""
+    try:
+        fd = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        raise Skip("home-moved")
+    info = os.fstat(fd)
+    if (info.st_dev, info.st_ino) != ident:
+        os.close(fd)
+        raise Skip("home-moved")
+    return fd
+
+
+def keep_displaced(dirfd, temp):
+    """Keep a file that may be another writer's only copy. Returns the name kept."""
+    name = f"{DISPLACED_PREFIX}{os.getpid()}.{time.monotonic_ns()}"
+    try:
+        os.rename(temp, name, src_dir_fd=dirfd, dst_dir_fd=dirfd)
+        return name
+    except OSError:
+        return temp
+
+
+def replace_config(home, ident, old, new, mode):
+    """Replace ``home``/config.toml (read as ``old``) with ``new``.
+
+    Returns (result, kept): result is updated, busy or skipped:write-error;
+    kept names a file left next to the config that may hold another writer's
+    data, or None. Every step goes through one directory fd checked against the
+    identity recorded when the home was read, so a home moved or replaced by a
+    link in between is never written.
+    """
+    dirfd = open_home(home, ident)
+    try:
+        return _replace_in(dirfd, os.path.join(home, CONFIG), old, new, mode)
+    finally:
+        os.close(dirfd)
+
+
+def _unlink(dirfd, name):
+    try:
+        os.unlink(name, dir_fd=dirfd)
+    except FileNotFoundError:
+        pass
+
+
+def _replace_in(dirfd, config_path, old, new, mode):
+    temp = f"{TEMP_PREFIX}{os.getpid()}.{time.monotonic_ns()}.tmp"
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=dirfd)
     try:
         try:
-            os.write(fd, new)
+            write_all(fd, new)
             os.fchmod(fd, mode)
             os.fsync(fd)
         finally:
             os.close(fd)
-        before_swap(config)
-        if exchange(temp, config):
-            displaced = read_bytes(temp)
-            if displaced == old:
-                return "updated"
-            # Another writer landed between our read and the exchange: give
-            # its file back if the target still holds ours.
-            # If yet another writer lands between the check and the swap,
-            # temp ends up holding its file: keep that file, never delete it.
-            if read_bytes(config) == new and exchange(temp, config) and read_bytes(temp) == new:
-                return "busy"
-            os.replace(temp, config + ".ccl-hook-trust-sync-displaced")
-            return "busy"
-        if read_bytes(config) != old:
-            return "busy"
-        os.replace(temp, config)
-        return "updated"
-    finally:
+        before_swap(config_path)
+        if not stat.S_ISREG(os.stat(CONFIG, dir_fd=dirfd, follow_symlinks=False).st_mode):
+            raise Skip("config-not-regular")
+        swapped = exchange(dirfd, temp, CONFIG)
+    except BaseException:
+        _unlink(dirfd, temp)  # nothing was swapped: temp still holds only our candidate
+        raise
+    if not swapped:
         try:
-            os.unlink(temp)
-        except FileNotFoundError:
-            pass
+            if read_bytes(dirfd, CONFIG) != old:
+                return "busy", None
+            os.replace(temp, CONFIG, src_dir_fd=dirfd, dst_dir_fd=dirfd)
+            return "updated", None
+        finally:
+            _unlink(dirfd, temp)
+    # From here temp holds whatever the config held at the swap. It is deleted
+    # only once proven to be the snapshot we read or our own candidate; on any
+    # other outcome, including an error, it is kept.
+    disposable = False
+    try:
+        if read_bytes(dirfd, temp) == old:
+            disposable = True
+            result = "updated"
+        else:
+            # Another writer landed between our read and the exchange: give its
+            # file back if the target still holds ours. A writer landing between
+            # this check and the swap-back leaves its file in temp, which is kept.
+            result = "busy"
+            if read_bytes(dirfd, CONFIG) == new and exchange(dirfd, temp, CONFIG):
+                disposable = read_bytes(dirfd, temp) == new
+    except Exception:
+        result = "skipped:write-error"
+    if disposable:
+        _unlink(dirfd, temp)
+        return result, None
+    return result, keep_displaced(dirfd, temp)
 
 
 def plan_changes(loaded, conflicts_out, errors_out):
@@ -413,7 +484,7 @@ def run_sync(env, from_hook):
         if consent.get("invalid"):
             report["status"] = "consent-invalid"
             return report
-        results, loaded = {}, []
+        results, kept, loaded = {}, {}, []
         for home in consent["homes"]:
             try:
                 loaded.append(load_home(home))
@@ -440,7 +511,9 @@ def run_sync(env, from_hook):
                 current = read_consent(env)
                 if not current or current.get("invalid") or home not in current["homes"]:
                     raise Skip("consent-withdrawn")
-                outcome = replace_config(state["config"], state["raw"], new, state["mode"])
+                outcome, kept_name = replace_config(home, state["ident"], state["raw"], new, state["mode"])
+                if kept_name:
+                    kept[home] = os.path.join(home, kept_name)
             except Skip as reason:
                 outcome = f"skipped:{reason}"
             except OSError:
@@ -450,7 +523,8 @@ def run_sync(env, from_hook):
             results[home] = outcome
             if outcome == "updated":
                 report["writes"] += 1
-        report["homes"] = [{"home": h, "result": results[h]} for h in consent["homes"]]
+        report["homes"] = [dict({"home": h, "result": results[h]}, **({"kept": kept[h]} if h in kept else {}))
+                           for h in consent["homes"]]
         if report["writes"]:
             report["status"] = "synced"
         elif changes:
@@ -477,7 +551,7 @@ def home_status(state, fingerprints):
         return "no-approval"
     for market, entry in state["entries"].items():
         current = fingerprints[state["plugins"][market]]
-        if entry and not any(content == current for _, content in entry.values()):
+        if entry and not all(content == current for _, content in entry.values()):
             return "stale"
     return "in-sync"
 
