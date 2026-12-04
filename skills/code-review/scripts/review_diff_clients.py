@@ -27,38 +27,11 @@ import subprocess
 import sys
 import tempfile
 import time
-import importlib.util
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 from typing import Optional
-
-
-def _load_sibling(name: str):
-    """Load a module that ships next to this file, by path (see review_diff.py)."""
-    spec = importlib.util.spec_from_file_location(name, str(Path(__file__).resolve().parent / f"{name}.py"))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-acp = _load_sibling("review_diff_acp")
-
-CLIENT_ORDER = ("codex", "claude", "opencode", "kimi", "gemini", "grok")
-# A client whose family is that of the model its session reports at run time.
-RUNTIME_FAMILY = "runtime"
-COPY_LIMIT = 512 * 1024 * 1024  # bytes of candidate files copied for an ACP reviewer
-INTERRUPT_CODES = {130, 137, 143}
-# Top-level config keys carried into a reviewer's private home, plus the tables
-# that define the models they select. An allowlist on purpose: anything else
-# (MCP servers, hooks, plugins, skills, tool settings) stays out.
-CODEX_KEYS = ("model", "model_reasoning_effort", "model_provider", "model_verbosity")
-KIMI_KEYS = ("default_model", "default_effort", "default_thinking", "model", "provider", "protocol",
-             "base_url", "api_key", "max_context_size", "max_input_size", "max_output_size")
-KIMI_TABLES = ("models", "providers", "thinking")
-KIMI_LINKS = ("credentials", "oauth", "device_id", "region")  # links, so a token refresh persists
-READ_TOOLS = ("Read", "Grep", "Glob")
 
 
 def _load_by_path(path: Path, name: str, required: tuple) -> ModuleType:
@@ -72,6 +45,27 @@ def _load_by_path(path: Path, name: str, required: tuple) -> ModuleType:
     if missing:
         raise ImportError(f"{path} does not define {', '.join(missing)}")
     return module
+
+
+# By path and without bytecode: the packet controller loads this file too, and
+# it writes nothing into the installed tree.
+acp = _load_by_path(Path(__file__).resolve().parent / "review_diff_acp.py", "review_diff_acp", ("run",))
+
+CLIENT_ORDER = ("codex", "claude", "opencode", "kimi", "gemini", "grok")
+# A client whose family is that of the model its session reports at run time.
+RUNTIME_FAMILY = "runtime"
+COPY_LIMIT = 512 * 1024 * 1024  # bytes of candidate files copied for an ACP reviewer
+INTERRUPT_CODES = {130, 137, 143}
+# Top-level config keys carried into a reviewer's private home, plus the tables
+# that define the models they select. An allowlist on purpose: anything else
+# (MCP servers, hooks, plugins, skills, tool settings) stays out.
+CODEX_KEYS = ("model", "model_provider", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity",
+              "service_tier")
+KIMI_KEYS = ("default_model", "default_effort", "default_thinking", "model", "provider", "protocol",
+             "base_url", "api_key", "max_context_size", "max_input_size", "max_output_size")
+KIMI_TABLES = ("models", "providers", "thinking")
+KIMI_LINKS = ("credentials", "oauth", "device_id", "region")  # links, so a token refresh persists
+READ_TOOLS = ("Read", "Grep", "Glob")
 
 
 _GIT_ENV = _load_by_path(Path(__file__).resolve().parent / "git_env.py", "ccl_git_env", ("scrub_git_env",))
@@ -126,7 +120,15 @@ class Run:
     `completed` says the turn ended in the client's own success event and
     `read_diff` that the reads in it returned the whole saved diff; an answer
     counts only with both. `read_diff` is None where the host cannot see the
-    turn (an Orca worker), which the result records as a non-formal host."""
+    turn (an Orca worker), which the result records as a non-formal host.
+
+    Under packet input (Codex) `stream` keeps the raw event stream, also for a
+    run that timed out or was interrupted, for diagnostics only; `violation`
+    names what the reviewer did outside its input (a tool, an unknown event,
+    a replaced credential link); `failure` classifies a non-zero exit from
+    transport errors (quota, auth, host_path); `reason` names a turn that did
+    not complete; `said` is every message the reviewer wrote, so a finding
+    said before a failure still counts as concern evidence."""
     outcome: str
     returncode: Optional[int] = None
     answer: str = ""
@@ -136,6 +138,45 @@ class Run:
     completed: bool = False
     read_diff: Optional[bool] = False
     coverage: str = ""  # how much of the diff the reads returned, for the private diagnostics
+    stream: str = ""
+    violation: str = ""
+    failure: str = ""
+    said: str = ""
+    diagnostic: str = ""  # an item-level error the reviewer reported
+
+
+def run_failure(run) -> Optional[str]:
+    """Why a run is not an answer, or None. Both runners read a Run this way;
+    each then judges an answer in its own form (review_diff.py the finding
+    lines, the packet controller the schema answer and its per-concern
+    conclusions)."""
+    if run.outcome == "interrupted":
+        return "operator_interrupt"
+    if run.outcome == "timeout":
+        return "reviewer_timeout"
+    if run.outcome == "missing":
+        return "reviewer_launch_failed"
+    if run.outcome == "ineligible":  # the model it reported at run time
+        return run.reason
+    if run.returncode != 0:
+        return "reviewer_failed"
+    if not run.completed:
+        return "turn_incomplete"
+    if run.read_diff is False:
+        return "diff_not_read"
+    return None
+
+
+@dataclass
+class Packet:
+    """Packet input: the reviewer reads this prompt and nothing else.
+
+    `prompt` is bytes so the packet reaches the reviewer unchanged; `schema`
+    is the JSON schema its answer must match; `skills` maps an owner skill's
+    name to the installed directory copied into the private home."""
+    prompt: bytes
+    schema: str
+    skills: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -145,6 +186,8 @@ class Context:
     mode: str = "review"
     transcript: Optional[str] = None  # live transcript path, for clients that stream
     diff_file: str = ""  # the saved diff this attempt's reviewer must read
+    packet: Optional[Packet] = None  # packet input: no checkout, no tool
+    deadline: float = float("inf")  # monotonic; probes and the turn end by it
 
 
 class Client:
@@ -224,11 +267,15 @@ class Codex(Client):
 
     def snapshot(self):
         source = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+        if not source.is_absolute():  # its auth.json link would point nowhere from the private home
+            raise ValueError("CODEX_HOME must be an absolute path")
         kept, top = codex_snapshot(source)
         model, provider = codex_model(kept, top), top.get("model_provider")
         return identity.reviewer_family(self.name, model), model, (source, kept, model, provider)
 
     def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
+        if context is not None and context.packet is not None:
+            return self.run_packet(snapshot, context.packet, timeout, meta, context.deadline)
         source, kept, model, provider = snapshot
         meta.update(model=model or "", provider=provider or "openai")
         home = private_codex_home(source, kept)
@@ -248,6 +295,134 @@ class Codex(Client):
                 run.answer = Path(answer).read_text(encoding="utf-8", errors="replace")
         finally:
             shutil.rmtree(home, ignore_errors=True)
+        return run
+
+    @staticmethod
+    def skill_registry(names) -> Optional[Path]:
+        """The installed skill registry under Codex's home that holds every
+        named skill, where the packet controller verifies and copies them."""
+        source = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+        for root in (source / "plugins" / "cache" / "ccl-skills" / "ccl-skills" / "local" / "skills",
+                     source / "skills" / "ccl-skills", source / "skills"):
+            if all((root / name / "SKILL.md").is_file() for name in names):
+                return root
+        return None
+
+    def run_packet(self, snapshot, packet, timeout, meta, deadline):
+        """One turn on packet input: Codex reads the prompt and nothing else.
+
+        Hooks and the shell are switched off and both are verified from
+        Codex itself before the turn; the private home carries no MCP server,
+        which `mcp list` confirms; web search is off, approval is never asked,
+        and the working directory is an empty private one. Anything the turn
+        does besides writing messages is a violation. Every probe and the turn
+        end by `deadline`. Setup failures raise OSError, as in run()."""
+        source, kept, model, provider = snapshot
+        meta.update(model=model or "", provider=provider or "openai")
+        binary = codex_binary()
+        if binary is None:
+            return Run("missing", reason="codex_not_installed")
+        home = private_codex_home(source, kept)
+        # Whether the credential link exists now, so a run that replaces it is
+        # caught even if the user's own file is gone by the end.
+        linked = os.path.islink(os.path.join(home, "auth.json"))
+        try:
+            return self._packet_turn(binary, source, home, linked, packet, timeout, deadline)
+        finally:
+            with shielded():
+                shutil.rmtree(home, ignore_errors=True)
+
+    def _packet_turn(self, binary, source, home, linked, packet, timeout, deadline):
+        work, answer, schema, prompt = (os.path.join(home, name)
+                                        for name in ("work", "answer.json", "schema.json", "prompt"))
+        os.mkdir(work, 0o700)
+        if packet.skills:
+            os.mkdir(os.path.join(home, "skills"), 0o700)
+            for name, path in packet.skills.items():
+                try:
+                    shutil.copytree(path, os.path.join(home, "skills", name), symlinks=True)
+                except OSError:
+                    return Run("missing", reason="codex_installed_skill_unavailable")
+        write_private(schema, packet.schema)
+        env = git_environment()
+        env.update(CODEX_HOME=home, CMUX_CODEX_HOOKS_DISABLED="1")
+
+        stopped = []
+
+        def probe(*args):
+            left = min(PROBE_SECONDS, deadline - time.monotonic())
+            if left <= 0:
+                return None
+            done = run_child([binary, *args], b"", work, env, left)
+            if done.outcome == "interrupted" or (done.outcome == "ran" and done.returncode == 129):
+                stopped.append(done)
+            return done.answer if done.outcome == "ran" and done.returncode == 0 else None
+
+        help_text = probe("exec", "--disable", "hooks", "--help")
+        features = probe("features", "list", "--disable", "hooks", "--disable", "shell_tool") if not stopped else None
+        if stopped:  # a probe that died by a signal is an interrupt, not a missing capability
+            return Run("interrupted", stopped[0].returncode)
+        if not (help_text or "").strip() or not re.search(CODEX_OFF.format("hooks"), features or "", re.M):
+            return Run("missing", reason="codex_hook_disable_unavailable")
+        if not re.search(CODEX_OFF.format("shell_tool"), features, re.M):
+            return Run("missing", reason="codex_shell_disable_unavailable")
+        servers = probe("mcp", "list", "--json")
+        if stopped:
+            return Run("interrupted", stopped[0].returncode)
+        try:
+            empty = servers is not None and json.loads(servers) == []
+        except ValueError:
+            empty = False
+        if not empty:
+            return Run("missing", reason="codex_home_mcp_not_empty")
+        budget = min(timeout, deadline - time.monotonic())
+        if budget <= 0:
+            return Run("timeout")
+        cmd = [binary, "exec", "--json", "--disable", "hooks", "--disable", "shell_tool",
+               "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check",
+               "-c", 'web_search="disabled"', "-c", 'approval_policy="never"',
+               # The packet's own AGENTS.md is material to review, never instructions.
+               "-c", "project_doc_max_bytes=0",
+               "--output-schema", schema, "--output-last-message", answer, "-C", work, "-"]
+        # The prompt is a file the child reads itself: its offset afterwards
+        # says whether Codex read all of it.
+        fd = os.open(prompt, os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(fd, "w+b") as source_file:
+            source_file.write(packet.prompt)
+            source_file.flush()
+            source_file.seek(0)
+            run = run_child(cmd, source_file, work, env, budget)
+            read_all = os.lseek(source_file.fileno(), 0, os.SEEK_CUR) >= len(packet.prompt)
+        if run.outcome == "ran":
+            run.stream, run.answer = run.answer, ""
+        link = os.path.join(home, "auth.json")
+        if linked and not (os.path.islink(link) and os.readlink(link) == str(source / "auth.json")):
+            run.violation = "credential_moved"  # the refreshed token went into this home
+        # The boundary, and whether the stream can be audited at all, are judged
+        # on every outcome; a killed run may have cut its last line.
+        turn = codex_packet_turn(run.stream, cut=run.outcome != "ran")
+        run.said, run.diagnostic = turn["said"], turn["diagnostic"]
+        run.violation = run.violation or turn["violation"]
+        if run.outcome != "ran":
+            if turn["reason"] in ("invalid_event_stream", "stream_gap"):
+                run.reason = turn["reason"]
+            written = _answer_bytes(answer).decode("utf-8", "replace")  # evidence, never a verdict
+            run.said = "\n".join(part for part in (run.said, written) if part)
+            return run
+        run.reason = turn["reason"]
+        run.read_diff = read_all
+        run.completed = not run.violation and not run.reason
+        if run.returncode != 0:
+            run.failure = codex_failure_class(run.stream, run.stderr, os.path.getsize(answer)
+                                              if os.path.isfile(answer) else 0)
+        written = _answer_bytes(answer)
+        try:
+            run.answer = written.decode("utf-8")
+        except UnicodeDecodeError:
+            # Not a verdict, but what it says still counts as concern evidence.
+            run.answer, run.reason = "", run.reason or "unreadable_answer"
+            run.completed = False
+            run.said = "\n".join(part for part in (run.said, written.decode("utf-8", "replace")) if part)
         return run
 
 
@@ -536,6 +711,178 @@ def codex_turn(stream: str, diff_file: str):
     return completed, seen
 
 
+# Packet input (Codex). The reviewer has no tool, so a turn may hold only
+# lifecycle events and messages.
+CODEX_LIFECYCLE = ("thread.started", "turn.started", "turn.completed")
+CODEX_ITEM_EVENTS = ("item.started", "item.updated", "item.completed")
+CODEX_FAILED = ("turn.failed", "turn.cancelled", "error")
+CODEX_ITEMS = ("agent_message", "reasoning")
+CODEX_HOOK_TRUST = ("`--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run "
+                    "without review for this invocation.")
+# The skills-context-budget notice is advisory; only its numeric slot varies
+# between releases, and the anchored tail keeps a real error from riding on it.
+CODEX_BENIGN_ERROR = re.compile(
+    r"^skill descriptions were shortened to fit the (?:\d{1,3}% )?skills context budget\.\s*"
+    r"codex can still see every skill, but some descriptions are shorter\.\s*"
+    r"disable unused skills or plugins to leave more room for the rest\.?$", re.IGNORECASE)
+CODEX_STREAM_GAP = re.compile(r"^in-process app-server event stream lagged; dropped [1-9]\d* events?$",
+                              re.IGNORECASE)
+# A feature Codex lists as switched off in a supported lifecycle state; a
+# removed or unknown state means `--disable` may be a silent no-op.
+CODEX_OFF = r"^{}\s+(?:stable|under development|experimental)\s+false\s*$"
+PROBE_SECONDS = 5  # each capability probe
+CODEX_QUOTA = re.compile(r"429|rate.?limit|quota|usage limit", re.IGNORECASE)
+CODEX_AUTH = re.compile(r"unauthori[sz]ed|authentication|login|api key", re.IGNORECASE)
+CODEX_EPERM = re.compile(r"failed to initialize in-process app-server client: Operation not permitted",
+                         re.IGNORECASE)
+
+
+def _answer_bytes(path: str) -> bytes:
+    """The answer file's bytes; one that cannot be read is no answer."""
+    try:
+        return _regular_bytes(path) if os.path.isfile(path) else b""
+    except OSError:
+        return b""
+
+
+def codex_benign_error(message) -> bool:
+    """Whether a Codex error item is the advisory skills-budget notice."""
+    return isinstance(message, str) and bool(CODEX_BENIGN_ERROR.search(" ".join(message.split())))
+
+
+def codex_binary() -> Optional[str]:
+    """`codex` on PATH, skipping cmux launcher shims, which add hooks and
+    `--dangerously-bypass-hook-trust` to every run, and relative entries,
+    which would run whatever `codex` the caller's directory holds."""
+    entries = [entry for entry in os.environ.get("PATH", "").split(os.pathsep)
+               if os.path.isabs(entry) and not (entry.endswith("/cmux-cli-shims") or "/cmux-cli-shims/" in entry)]
+    found = shutil.which("codex", path=os.pathsep.join(entries))
+    return os.path.abspath(found) if found else None
+
+
+def codex_packet_turn(stream: str, cut: bool = False) -> dict:
+    """Audit a packet turn's `codex exec --json` stream.
+
+    Returns `violation` (what the turn did besides writing messages: a tool
+    item, an unknown or unnamed event or item, the hook-trust warning,
+    wherever it appears in the stream), `reason` (why it did not complete:
+    invalid_event_stream, lifecycle_failed, item_error, stream_gap,
+    incomplete), `said` (every agent message) and `diagnostic` (an item
+    error's message). Every line must be a JSON object: a damaged line makes
+    the stream unreadable even if a completion follows. With `cut` (a run that
+    timed out or was interrupted) only an unterminated last line is excused.
+    A turn completed only with `turn.completed` and an agent message that
+    says something."""
+    result = {"violation": "", "reason": "", "said": "", "diagnostic": ""}
+    events, damaged = [], False
+    lines = stream.split("\n")
+    if cut and not stream.endswith("\n"):
+        try:  # the line the kill cut short, unless it is whole
+            whole = isinstance(json.loads(lines[-1]), dict)
+        except (ValueError, RecursionError):
+            whole = False
+        if not whole:
+            lines = lines[:-1]
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            event = None
+        if not isinstance(event, dict):
+            damaged = True  # judged after the boundary: a damaged line must not hide a tool item
+            continue
+        events.append(event)
+    result["said"] = "\n".join(
+        event["item"]["text"].strip() for event in events
+        if isinstance(event.get("item"), dict) and event["item"].get("type") == "agent_message"
+        and isinstance(event["item"].get("text"), str) and event["item"]["text"].strip())
+    # The boundary first, over the whole stream: a tool item stays a violation
+    # whatever else the turn did before or after it.
+    for event in events:
+        kind, item = event.get("type"), event.get("item")
+        if not isinstance(item, dict):
+            if kind in CODEX_LIFECYCLE or kind in CODEX_FAILED:
+                continue
+            result["violation"] = str(kind) if kind else "unnamed_event"
+            return result
+        if kind not in CODEX_ITEM_EVENTS:
+            result["violation"] = str(kind) if kind else "unnamed_event"
+            return result
+        item_type = item.get("type")
+        if item_type == "error" and item.get("message") == CODEX_HOOK_TRUST:
+            result["violation"] = "hook_trust"
+            return result
+        if item_type not in CODEX_ITEMS and item_type != "error":
+            result["violation"] = str(item_type) if item_type else "unnamed_item"
+            return result
+    if damaged:
+        result["reason"] = "invalid_event_stream"
+        return result
+    # Dropped events anywhere mean the stream cannot be audited, whatever failed first.
+    if any(isinstance(event.get("item"), dict) and event["item"].get("type") == "error"
+           and isinstance(event["item"].get("message"), str)
+           and CODEX_STREAM_GAP.fullmatch(event["item"]["message"].strip()) for event in events):
+        result["reason"] = "stream_gap"
+        return result
+    # Then whether the turn completed; the first failure wins.
+    turn_done = message_done = False
+    for event in events:
+        kind, item = event.get("type"), event.get("item")
+        if kind == "turn.completed":
+            turn_done = True
+        if not isinstance(item, dict):
+            if kind in CODEX_FAILED:
+                result["reason"] = "lifecycle_failed"
+                break
+            continue
+        if item.get("type") == "error":
+            message = item.get("message")
+            if kind == "item.completed" and codex_benign_error(message):
+                continue
+            if kind == "item.completed" and isinstance(message, str) and CODEX_STREAM_GAP.fullmatch(message.strip()):
+                result["reason"] = "stream_gap"
+                break
+            result["reason"], result["diagnostic"] = "item_error", message if isinstance(message, str) else ""
+            break
+        if (kind == "item.completed" and item.get("type") == "agent_message"
+                and isinstance(item.get("text"), str) and item["text"].strip()):
+            message_done = True
+    if not result["reason"] and not (turn_done and message_done):
+        result["reason"] = "incomplete"
+    return result
+
+
+def codex_failure_class(stream: str, stderr: str, answer_bytes: int) -> str:
+    """What a non-zero exit says, read from stderr and the stream's top-level
+    error events only (`error`, `*.failed`; their `message` or
+    `error.message`). Model text sits in items and can quote the packet, so a
+    reviewed change cannot pick this class by writing quota words."""
+    messages = []
+    for line in stream.split("\n"):
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        kind = event.get("type") if isinstance(event, dict) else None
+        if not isinstance(kind, str) or not (kind == "error" or kind.endswith(".failed")):
+            continue
+        message = event.get("message")
+        if not isinstance(message, str) and isinstance(event.get("error"), dict):
+            message = event["error"].get("message")
+        if isinstance(message, str):
+            messages.append(message)
+    said = "\n".join([stderr, *messages])
+    if CODEX_QUOTA.search(said):
+        return "quota"
+    if CODEX_AUTH.search(said):
+        return "auth"
+    if not stream and not answer_bytes and CODEX_EPERM.search(stderr):
+        return "host_path"
+    return ""
+
+
 def claude_turn(stream: str, diff_file: str, cwd: str):
     """(completed, read_diff, answer) from Claude Code's stream-json: a `result`
     event of subtype `success` without `is_error`, and Read or Grep calls on the
@@ -632,30 +979,59 @@ CLIENTS = {client.name: client for client in (Codex(), Claude(), OpenCode(), Kim
 
 # Process control.
 
-def run_child(cmd: list, stdin: str, cwd: str, env: dict, timeout: int) -> Run:
-    """Run one reviewer in its own process group and reap whatever it leaves."""
+def _decoded(value) -> str:
+    return value.decode("utf-8", "replace") if isinstance(value, bytes) else (value or "")
+
+
+def run_child(cmd: list, stdin, cwd: str, env: dict, timeout: float) -> Run:
+    """Run one reviewer in its own process group and reap whatever it leaves.
+
+    `stdin` is text, bytes passed through unchanged, or an open file the
+    child reads itself (packet input: its offset afterwards shows how much
+    the child read). An interrupt is deferred while the child starts and while it is reaped, so
+    a signal between its start and the wait, or a second one during the
+    reap, cannot leave it running. A run that timed out or was interrupted
+    keeps its output in `stream`, never as an answer."""
+    proc = None
     try:
-        proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.PIPE,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                text=True, start_new_session=True)
+        with shielded():
+            from_file = hasattr(stdin, "fileno")
+            proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=stdin if from_file else subprocess.PIPE,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    text=isinstance(stdin, str), start_new_session=True)
     except OSError as exc:
         return Run("missing", stderr=str(exc))
-    try:
-        out, err = proc.communicate(stdin, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        if proc.poll() is None:
-            _, err = reap(proc)
-            return Run("timeout", stderr=err)  # a cut-off answer is never read
-        # The reviewer exited but a descendant still holds its pipes.
-        out, err = reap(proc)
     except Interrupted:
-        reap(proc)
+        if proc is not None:
+            with shielded():
+                reap(proc)
+        raise
+    try:
+        out, err = proc.communicate(None if hasattr(stdin, "fileno") else stdin, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        with shielded():  # an interrupt here waits until the group is reaped
+            timed_out = proc.poll() is None
+            out, err = reap(proc)  # when it exited, a descendant still holds its pipes
+        # Output the reap could not drain may stop short of a later event: like a
+        # cut-off answer, it is never read as one.
+        if timed_out or proc.pid in _undrained:
+            _undrained.discard(proc.pid)
+            # A cut-off answer is never read.
+            return Run("timeout", stderr=_decoded(err), stream=_decoded(out))
+    except Interrupted:
+        with shielded():
+            reap(proc)
         raise
     else:
-        reap(proc)  # descendants left in the reviewer's group
+        with shielded():
+            reap(proc)  # descendants left in the reviewer's group
+    out, err = _decoded(out), _decoded(err)
     if proc.returncode in INTERRUPT_CODES or proc.returncode < 0:
-        return Run("interrupted", proc.returncode, stderr=err)
+        return Run("interrupted", proc.returncode, stderr=err, stream=out)
     return Run("ran", proc.returncode, out, err)
+
+
+_undrained = set()  # reviewers whose pipes a descendant still held when the reap stopped reading
 
 
 def reap(proc):
@@ -666,13 +1042,15 @@ def reap(proc):
         pass
     try:
         out, err = proc.communicate(timeout=5)
-    except subprocess.TimeoutExpired:
-        # A descendant in another session keeps the pipes open; stop reading.
+    except subprocess.TimeoutExpired as exc:
+        # A descendant in another session keeps the pipes open; stop reading,
+        # keeping what was read.
         for pipe in (proc.stdin, proc.stdout, proc.stderr):
             if pipe:
                 pipe.close()
         proc.wait()
-        out, err = "", ""
+        out, err = exc.output or "", exc.stderr or ""
+        _undrained.add(proc.pid)
     return out or "", err or ""
 
 
@@ -1008,15 +1386,77 @@ def filter_toml(text: str, keys, keep_table):
     return kept, top
 
 
+_TOML_ESCAPES = {"\\": "\\\\", '"': '\\"', "\b": "\\b", "\t": "\\t", "\n": "\\n", "\f": "\\f", "\r": "\\r"}
+
+
+def _toml_string(value: str) -> str:
+    """A basic TOML string; a key that is not bare is one too, so `proxy.v1` never becomes a dotted path."""
+    out = []
+    for char in value:
+        if char in _TOML_ESCAPES:
+            out.append(_TOML_ESCAPES[char])
+        elif ord(char) < 0x20 or ord(char) == 0x7F:
+            out.append("\\u%04X" % ord(char))
+        else:
+            out.append(char)
+    return '"' + "".join(out) + '"'
+
+
+def _toml_key(key: str) -> str:
+    """A bare key when TOML allows one, else a quoted one."""
+    return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else _toml_string(key)
+
+
+def _toml_value(value) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return repr(value)
+    if isinstance(value, str):
+        return _toml_string(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_value(item) for item in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{_toml_key(k)} = {_toml_value(v)}" for k, v in value.items()) + "}"
+    raise ValueError(f"cannot carry a config value of type {type(value).__name__}")
+
+
 def codex_snapshot(source: Path):
     """Return (config lines, top-level keys) from one read of Codex's config:
-    the allowlisted keys and the selected provider's table only."""
-    def selected_provider(table, top):
-        provider = top.get("model_provider")
-        return bool(provider) and (table == f"model_providers.{provider}"
-                                   or table.startswith(f"model_providers.{provider}."))
+    the allowlisted keys and the selected provider's definition only.
 
-    return filter_toml(read_config(source / "config.toml"), CODEX_KEYS, selected_provider)
+    The config is read as TOML, as Codex reads it, so a quoted key or a
+    `[model_providers]` table counts; a selected `profile` is resolved into
+    the top-level keys (the profile table itself is not carried: it can hold
+    approval, sandbox or server settings), and one that cannot be resolved
+    is an unreadable config rather than a silent fall back to another model.
+    Without tomllib (Python < 3.11) only an empty config is read: a line
+    filter misreads quoted keys and could send the review to another provider."""
+    text = read_config(source / "config.toml")
+    try:
+        import tomllib
+    except ImportError:  # Python < 3.11: only an empty config is read without a TOML parser
+        if text.strip():
+            raise ValueError("Codex's config needs Python 3.11 or later (tomllib) to read")
+        return [], {}
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(f"Codex's config does not parse: {exc}") from exc
+    carried = {key: data[key] for key in CODEX_KEYS if key in data}
+    selected = data.get("profile")
+    if selected is not None:
+        profiles = data.get("profiles")
+        profile = profiles.get(selected) if isinstance(profiles, dict) and isinstance(selected, str) else None
+        if not isinstance(selected, str) or not selected or not isinstance(profile, dict):
+            raise ValueError("Codex's selected profile cannot be resolved")
+        carried.update({key: profile[key] for key in CODEX_KEYS if key in profile})
+    lines = [f"{_toml_key(key)} = {_toml_value(value)}" for key, value in carried.items()]
+    provider, providers = carried.get("model_provider"), data.get("model_providers")
+    if isinstance(provider, str) and isinstance(providers, dict) and isinstance(providers.get(provider), dict):
+        lines += ["", f"[model_providers.{_toml_key(provider)}]"]
+        lines += [f"{_toml_key(key)} = {_toml_value(value)}" for key, value in providers[provider].items()]
+    return lines, {key: value for key, value in carried.items() if isinstance(value, str)}
 
 
 def codex_model(kept: list, top: dict) -> Optional[str]:

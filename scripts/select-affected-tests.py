@@ -885,6 +885,7 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
     ),
     "concern_excerpt.py": (
         "skills/code-review/scripts/test_concern_excerpt.sh",
+        "skills/code-review/scripts/test_codex_packet.py",
         "skills/code-review/scripts/test_claude_review_probe.sh",
         "skills/code-review/scripts/test_opencode_review_retry.sh",
     ),
@@ -914,6 +915,9 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_review_diff.sh",
         "skills/code-review/scripts/test_review_client_compat.py",
         "skills/code-review/scripts/test_review_scratch_cleanup.py",
+        "skills/code-review/scripts/test_codex_packet.py",
+        "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_review_client_order.sh",
     ),
     "review_receipt.py": (
         "skills/code-review/scripts/test_review_receipt.py",
@@ -938,11 +942,8 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
     ),
     "verify_native_skill_binding.py": (
         "skills/code-review/scripts/test_claude_review_probe.sh",
+        "skills/code-review/scripts/test_codex_packet.py",
         "skills/code-review/scripts/test_init_policy_matrix.sh",
-    ),
-    "codex_review.sh": (
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-        "skills/code-review/scripts/test_review_client_compat.py",
     ),
     "kimi_review.sh": (
         "skills/code-review/scripts/test_cli_review_wrappers.sh",

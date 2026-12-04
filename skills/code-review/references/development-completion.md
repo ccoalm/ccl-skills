@@ -45,6 +45,6 @@ The checkpoint waives no review, challenge, evidence or readiness requirement. A
 
 ## Review tools
 
-Packet-only allows read-only tools over the frozen material. Codex exposes pathless `read_packet` and `search_packet`; the parser checks returned content against the same packet and requires completed calls. Each server read checks the packet hash. Shell execution is disabled by effective capability, and inherited MCP servers are disabled only for this invocation. Unsupported capability falls back without a CLI version requirement. A read-only sandbox alone does not disable commands.
+Packet-only allows read-only tools over the frozen material, or none. Codex gets none: the packet is in its prompt, and any tool item in its turn is a terminal boundary violation. Kimi exposes pathless `read_packet` and `search_packet`; the parser checks returned content against the same packet and requires completed calls. Each server read checks the packet hash. Shell execution is disabled by effective capability, and inherited MCP servers are disabled only for this invocation. Unsupported capability falls back without a CLI version requirement. A read-only sandbox alone does not disable commands.
 
 Installed owner skills supply review lenses, not permission to execute development workflows or fetch references outside the packet. Add missing source context to the packet through the entrypoint's packet-composition contract. Read/search does not expand the verdict's coverage beyond its recorded packet.

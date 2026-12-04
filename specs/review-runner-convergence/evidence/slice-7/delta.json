@@ -1,0 +1,127 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reject verdicts when the reap cannot finish draining the stream",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1026,
+      "body": "If Codex exits zero after emitting a valid verdict and a detached helper still holds stdout open, the reap can time out and return a valid-looking prefix. `run_child` reports a normal exit, and the gate can accept the verdict before the helper writes a subsequent tool event. A local subprocess reproduced the false pass. I did not verify whether stock Codex launches such a helper."
+    },
+    {
+      "severity": "P1",
+      "title": "Audit complete final events even when the newline is missing",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 770,
+      "body": "If a kill lands after the closing brace of a tool event or finding message but before its newline, the parser discards the complete event. A timeout can then advance to another reviewer with no record of the tool use or finding. The base parser audited this event, and the new tests only exercise newline-terminated events."
+    },
+    {
+      "severity": "P1",
+      "title": "Detect dropped events after earlier lifecycle failures",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 818,
+      "body": "If Codex writes a quota error followed by a dropped-events item, then exits 1 while a detached helper holds its pipes, the new reap preserves both records. The scan stops at the quota error, so the gate now allows fallback despite the reported audit gap. The regression test puts the gap first and misses this ordering."
+    },
+    {
+      "severity": "P2",
+      "title": "Scan the answer file and agent messages independently for concerns",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 620,
+      "body": "If an agent message contains a pretty-printed findings object with a filename, line number, and failure description, the structured scanner can recognize it even when it lacks severity keywords. On a quota exit, adding a harmless answer file such as `Retry later.` makes the combined text fail JSON parsing, so the gate loses the finding and allows fallback. The base judge recognized the standalone message."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve concern evidence from answer files with invalid UTF-8",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 423,
+      "body": "If a quota exit leaves a valid `P1 fallback.py:7` finding followed by a malformed UTF-8 byte in the answer file, strict decoding clears the entire answer. With no finding in the event stream, the gate allows fallback. Keep strict decoding for verdicts and retain the readable text for the concern check."
+    },
+    {
+      "severity": "P2",
+      "title": "Carry decoded findings into malformed-stream stops",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 658,
+      "body": "If a timed-out run emits an agent message beginning with `CHECK dependency_safety |` and then a malformed event line, the decoded message counts as concern evidence. The new terminal branch scans raw JSONL, where `CHECK` does not begin a line. The gate omits the concern stop and can leave an earlier pass receipt active for the same HEAD."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle recursive JSON in the transport concern scan",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 620,
+      "body": "A quota exit with a deeply nested JSON answer can raise `RecursionError` during the new eager concern scan. The controller then exits without an attempt result, even when the event stream is empty. I reproduced the exception with a synthetic answer file payload and could not confirm whether stock Codex can write one under the supplied schema."
+    },
+    {
+      "severity": "P2",
+      "title": "Retain transport diagnostics for audit failures",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 655,
+      "body": "A timeout with a malformed event now returns before the code that saves stdout, stderr, and the transport exit code. The base timeout path retained those diagnostics privately. The new stop leaves operators without the captured stream they need to inspect the reported audit failure."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve the audit result when the answer file cannot be read",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 410,
+      "body": "If a timed-out run has already emitted a tool event and reading its regular answer file fails with an I/O error, the new read aborts before the judge receives the violation. The gate reports `runtime_home_unavailable` and loses the tool-boundary finding that the base path returned."
+    },
+    {
+      "severity": "P3",
+      "title": "Clean up the detached helper in the reap test",
+      "file": "skills/code-review/scripts/test_codex_packet.py",
+      "line": 209,
+      "body": "`test_c3` starts a 40-second `sleep` in a separate session and finishes after roughly nine seconds. Neither the runner nor the test fixture owns that helper’s cleanup, so repeated runs can leave multiple live processes after the test exits."
+    },
+    {
+      "severity": "P3",
+      "title": "Align the documented prompt-read requirement with fallback behavior",
+      "file": "skills/code-review/scripts/AGENTS.md",
+      "line": 96,
+      "body": "A Codex process that exits on quota before reading stdin can still advance to the next reviewer. The new text requires a full prompt read before fallback, while the challenge evidence and implementation apply that requirement only before accepting a verdict."
+    },
+    {
+      "severity": "P3",
+      "title": "Include the challenge artifact cited by the validation record",
+      "file": "specs/review-runner-convergence/evidence/slice-7/validation.md",
+      "line": 148,
+      "body": "The new section attributes ten findings to `challenge.json`, but that file is absent from both the saved diff and the checkout. A reader following the reference cannot verify the challenge findings against the recorded dispositions."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "a875090cd0e136f697225f390b3e9704a4c6bb5d",
+  "head": "bed9a26f7aab2d6a40859bb18b27848f9d647a93",
+  "candidate_digest": "e014f0ee86a708c1a71798efcf21d716de96bb0da17d70549289f34863b8c5e9",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "75d7dc2c6a9bed782879d8705848d8999ab3ab0af52847c6e0b7b9ab23918b5c",
+  "elapsed_seconds": 248.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 248.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T13:47:42+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T134742Z-review-2132664.txt"
+}

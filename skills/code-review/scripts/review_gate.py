@@ -364,6 +364,11 @@ _IDENTITY: ModuleType | None = None
 # review_receipt.py: the worktree receipt, written by both review runners under
 # one lock; hooks/remind-review-covers-head.sh reads it.
 _RECEIPT: ModuleType | None = None
+# review_diff_clients.py: the client adapters both runners share; the packet
+# controller drives Codex through its adapter with packet input.
+_CLIENTS: ModuleType | None = None
+# concern_excerpt.py: the concern evidence a malformed reply carries.
+_CONCERNS: ModuleType | None = None
 
 
 def _load_helper(filename: str, module_name: str, required: tuple[str, ...]) -> ModuleType:
@@ -430,6 +435,28 @@ def load_review_receipt() -> ModuleType:
     if _RECEIPT is None:
         _RECEIPT = _load_helper("review_receipt.py", "ccl_review_receipt", ("update", "read", "ReceiptLocked"))
     return _RECEIPT
+
+
+def load_review_clients() -> ModuleType:
+    """Load review_diff_clients.py by path; ``main()`` loads it after review_receipt.py."""
+    global _CLIENTS
+    if _CLIENTS is None:
+        _CLIENTS = _load_helper(
+            "review_diff_clients.py",
+            "ccl_review_diff_clients",
+            ("run_failure", "run_child", "codex_binary", "Packet", "Context", "shielded", "interrupt"),
+        )
+    return _CLIENTS
+
+
+def load_concern_excerpt() -> ModuleType:
+    """Load concern_excerpt.py by path; ``main()`` loads it after review_diff_clients.py."""
+    global _CONCERNS
+    if _CONCERNS is None:
+        _CONCERNS = _load_helper(
+            "concern_excerpt.py", "ccl_concern_excerpt", ("concern_fields", "bounded_reason_detail")
+        )
+    return _CONCERNS
 
 
 def git_environment() -> dict[str, str]:
@@ -698,6 +725,21 @@ CONTROLLER_PARTS: dict[str, tuple[str, ...]] = {
         "record_attempt",
         "record_skip",
         "wrapper_command",
+        "CODEX_PROMPT_LIMIT",
+        "CODEX_READING",
+        "_CODEX_FINDINGS_SCHEMA",
+        "CODEX_SCHEMA",
+        "CODEX_KEPT_DIAGNOSTIC",
+        "CODEX_UNKEPT_DIAGNOSTIC",
+        "CODEX_EXIT_INTERRUPTS",
+        "codex_payload",
+        "codex_packet_prompt",
+        "codex_invalid",
+        "codex_contract",
+        "codex_keep_streams",
+        "codex_concerns",
+        "codex_judge",
+        "codex_packet_attempt",
     ),
     "review_gate_process.py": (
         "signal_reviewer_process_group",
@@ -3608,6 +3650,8 @@ def main(argv: list[str] | None = None) -> int:
         load_git_env()
         load_reviewer_identity()
         load_review_receipt()
+        load_review_clients()
+        load_concern_excerpt()
         if _CONTROLLER_PART_ERROR is not None:
             raise _CONTROLLER_PART_ERROR
         args = build_parser().parse_args(argv)
@@ -3824,8 +3868,10 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 continue
 
+            # Codex runs through its adapter (review_diff_clients.py), which
+            # reports a missing CLI itself; the other clients through a wrapper.
             wrapper = script_dir / f"{client}_review.sh"
-            if not wrapper.is_file() or not os.access(wrapper, os.X_OK):
+            if client != "codex" and (not wrapper.is_file() or not os.access(wrapper, os.X_OK)):
                 record_skip(
                     result,
                     client,
@@ -3875,26 +3921,39 @@ def main(argv: list[str] | None = None) -> int:
                 if wrapper_timeout < 5:
                     apply_gate_timeout(result)
                     return emit(result, 2)
-                completed = run(
-                    wrapper_command(
+                review_skills = [
+                    item["name"]
+                    for item in profile["selected_skills"]
+                    if item["name"] != "code-review"
+                ]
+                if client == "codex":
+                    completed = codex_packet_attempt(
                         script_dir,
-                        client,
                         args,
                         packet_path,
                         profile_path,
                         wrapper_timeout,
+                        gate_deadline,
                         script_dir.parent.parent,
-                        [
-                            item["name"]
-                            for item in profile["selected_skills"]
-                            if item["name"] != "code-review"
-                        ],
-                    ),
-                    timeout_seconds=reviewer_lane_timeout_seconds(
-                        wrapper_timeout, remaining_seconds, args.mode
-                    ),
-                    timeout_reason_code="timeout",
-                )
+                        review_skills,
+                    )
+                else:
+                    completed = run(
+                        wrapper_command(
+                            script_dir,
+                            client,
+                            args,
+                            packet_path,
+                            profile_path,
+                            wrapper_timeout,
+                            script_dir.parent.parent,
+                            review_skills,
+                        ),
+                        timeout_seconds=reviewer_lane_timeout_seconds(
+                            wrapper_timeout, remaining_seconds, args.mode
+                        ),
+                        timeout_reason_code="timeout",
+                    )
                 verify_packet(
                     packet_path,
                     packet_hash,

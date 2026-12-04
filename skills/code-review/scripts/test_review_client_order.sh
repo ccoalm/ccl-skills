@@ -15,7 +15,17 @@ fails=0
 mkdir -p "$WORK/harness/scripts" "$WORK/state" "$WORK/repo"
 cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DIR/review_gate_packet.py" \
   "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/git_env.py" \
-  "$DIR/reviewer_identity.py" "$DIR/review_receipt.py" "$WORK/harness/scripts/"
+  "$DIR/reviewer_identity.py" "$DIR/review_receipt.py" "$DIR/review_diff_clients.py" \
+  "$DIR/review_diff_acp.py" "$DIR/concern_excerpt.py" "$DIR/verify_native_skill_binding.py" \
+  "$WORK/harness/scripts/"
+# The controller drives Codex through its adapter (review_diff_clients.py), so
+# Codex is a fake CLI on PATH with a private source home, never the user's.
+python3 "$DIR/test_codex_packet.py" --write-fake "$WORK/harness/bin"
+mkdir -p "$WORK/codex-source" "$WORK/cache"
+printf 'model = "gpt-test"\n' >"$WORK/codex-source/config.toml"
+printf '{"tokens":{"access":"seeded"}}' >"$WORK/codex-source/auth.json"
+export PATH="$WORK/harness/bin:$PATH" CODEX_HOME="$WORK/codex-source" XDG_CACHE_HOME="$WORK/cache"
+unset FAKE_CODEX_BEHAVIOR FAKE_CODEX_STATE
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 
 cat >"$WORK/harness/scripts/client_stub.sh" <<'CLIENT_STUB'
@@ -105,7 +115,7 @@ esac
 exit 2
 CLIENT_STUB
 chmod +x "$WORK/harness/scripts/client_stub.sh"
-for client in claude kimi opencode codex; do
+for client in claude kimi opencode; do
   cp "$WORK/harness/scripts/client_stub.sh" "$WORK/harness/scripts/${client}_review.sh"
 done
 
@@ -191,7 +201,7 @@ PY
 reset_case quota passed unavailable unavailable
 out="$(run_gate openai)"; rc=$?
 check "default order selects Kimi CLI before OpenCode" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude codex kimi " ] && json_fields "$out" selected_client=kimi client_order.0=claude client_order.1=codex client_order.2=kimi client_order.3=opencode'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" selected_client=kimi client_order.0=claude client_order.1=codex client_order.2=kimi client_order.3=opencode'
 
 reset_case unavailable unavailable passed unavailable
 out="$(CODE_REVIEW_CLIENT_ORDER=opencode,claude,kimi,codex run_gate moonshot)"; rc=$?
@@ -208,13 +218,33 @@ out="$(CODE_REVIEW_CLIENT_ORDER=kimi,claude run_gate_no_egress deepseek --diff-f
 check "a secret-bearing egress-denied client is skipped without blocking a later Claude review" \
   '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/client_sequence")" = claude ] && json_fields "$out" skipped_clients.0.client=kimi skipped_clients.0.reason_code=egress_denied skipped_clients.0.stage=preflight selected_client=claude'
 
-reset_case unavailable passed unavailable same_family
+reset_case unavailable passed unavailable passed
 out="$(CODE_REVIEW_CLIENT_ORDER=codex,kimi run_gate openai)"; rc=$?
-# The controller does not judge Codex or Kimi by name: their wrappers judge the
-# model they launch and refuse a same-family run before inference
-# (test_cli_review_wrappers.sh); the controller records that refusal.
-check "Codex's own same-family refusal is recorded and the next client runs" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "codex kimi " ] && json_fields "$out" skipped_clients.0.client=codex skipped_clients.0.stage=postflight skipped_clients.0.reason_code=same_family_as_implementer selected_client=kimi'
+# The controller does not judge Codex by name: the adapter classifies the model
+# its private home launches (gpt-test here) and Codex never starts for a
+# same-family run (test_codex_packet.py); the attempt records that refusal.
+check "Codex's same-family refusal is recorded, Codex never starts, and the next client runs" \
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "kimi " ] && json_fields "$out" skipped_clients.0.client=codex skipped_clients.0.stage=postflight skipped_clients.0.reason_code=same_family_as_implementer selected_client=kimi'
+
+# Slice 7 A11: a Codex whose home runs a Claude model is Claude's family.
+printf 'model = "claude-opus-4"\nmodel_provider = "gw"\n[model_providers.gw]\nbase_url = "https://gateway.invalid"\n' >"$CODEX_HOME/config.toml"
+reset_case unavailable passed unavailable passed
+out="$(CODE_REVIEW_CLIENT_ORDER=codex,kimi run_gate claude)"; rc=$?
+printf 'model = "gpt-test"\n' >"$CODEX_HOME/config.toml"
+check "slice 7 A11: Codex on a Claude model never starts under a Claude implementer" \
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "kimi " ] && json_fields "$out" skipped_clients.0.client=codex skipped_clients.0.reason_code=same_family_as_implementer selected_client=kimi'
+
+# Slice 7 A6: a tool item from Codex stops the lane; no later client runs.
+reset_case unavailable passed unavailable boundary
+out="$(CODE_REVIEW_CLIENT_ORDER=codex,kimi run_gate claude)"; rc=$?
+check "slice 7 A6: a Codex tool call is terminal and Kimi never runs" \
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "codex " ] && json_fields "$out" reason_code=tool_boundary_violation next_action=stop_reviewer_lane attempts.0.attempted_tool=command_execution'
+
+# Slice 7 A7: dropped events from Codex stop the lane.
+reset_case unavailable passed unavailable stream_gap
+out="$(CODE_REVIEW_CLIENT_ORDER=codex,kimi run_gate claude)"; rc=$?
+check "slice 7 A7: an unverifiable Codex stream is terminal and Kimi never runs" \
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "codex " ] && json_fields "$out" reason_code=transport_unverifiable next_action=stop_reviewer_lane'
 
 reset_case passed unavailable passed passed
 out="$(run_gate claude)"; rc=$?
@@ -241,10 +271,10 @@ out="$(CODE_REVIEW_CLIENT_ORDER=kimi run_gate claude --host-remediation-attempte
 check "Kimi auth-path retry is bounded to one host attempt" \
   '[ "$rc" = 2 ] && json_fields "$out" reason_code=auth_path_unavailable next_action=stop_reviewer_lane'
 
-reset_case unavailable unavailable unavailable auth_path
+reset_case unavailable unavailable unavailable auth
 out="$(CODE_REVIEW_CLIENT_ORDER=codex run_gate claude)"; rc=$?
-check "Codex auth-path code cannot request a host retry" \
-  '[ "$rc" = 2 ] && json_fields "$out" reason_code=auth_path_unavailable next_action=stop_reviewer_lane'
+check "a Codex credential failure cannot request a host retry" \
+  '[ "$rc" = 2 ] && json_fields "$out" reason_code=provider_unavailable next_action=stop_reviewer_lane attempts.0.reason=codex_auth_unavailable'
 
 reset_case unavailable unavailable same_family passed
 out="$(CODE_REVIEW_CLIENT_ORDER=opencode,codex run_gate claude)"; rc=$?
@@ -253,8 +283,9 @@ check "same-family OpenCode result is rejected after attribution" \
 
 reset_case unavailable unavailable passed_same_family passed
 out="$(CODE_REVIEW_CLIENT_ORDER=opencode,codex run_gate openai)"; rc=$?
+# Codex of the implementer's family never starts (slice 7), so only OpenCode ran.
 check "successful same-family result is rejected by the gate postflight" \
-  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode codex " ] && json_fields "$out" skipped_clients.0.client=opencode skipped_clients.0.stage=postflight reason_code=same_family_as_implementer attempts.0.status=inconclusive attempts.0.reason_code=same_family_as_implementer'
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode " ] && json_fields "$out" skipped_clients.0.client=opencode skipped_clients.0.stage=postflight reason_code=same_family_as_implementer attempts.0.status=inconclusive attempts.0.reason_code=same_family_as_implementer'
 
 for bad_order in 'claude,,kimi' 'claude,claude' 'claude,unknown'; do
   reset_case passed passed passed passed

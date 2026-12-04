@@ -136,7 +136,7 @@ sys.path.insert(0, os.environ["DIR"])
 import parse_cli_review as p  # noqa: E402
 
 args = argparse.Namespace(
-    client="codex", mode="review", reviewer_family="openai",
+    client="kimi", mode="review", reviewer_family="moonshot",
     provider="openai", model=None,
 )
 payload = p.invalid_model_output(args, "review verdict violated the output contract", sys.argv[1])
@@ -177,12 +177,14 @@ check "claude wrapper no longer stops without an excerpt" \
 # or the raw output ("concern_results"). Scanning one leaves the other empty.
 check "claude wrapper scans both files that can trip its stop" \
   'grep -q "concern_excerpt.py\" \"\$reply_text_file\" \"\$output_file\"" "$DIR/claude_review.sh"'
+# Codex runs through its adapter now; the packet controller judges its turn
+# (review_gate_clients.py, codex_judge) and test_codex_packet.py drives it.
 check "codex item-level error names the underlying message" \
-  'grep -q "bounded_reason_detail(message)" "$DIR/parse_cli_review.py"'
+  'grep -q "bounded_reason_detail(run.diagnostic)" "$DIR/review_gate_clients.py"'
 # Untrusted client text must not land in `reason`, which consumers display and
 # compare; it gets its own labelled field.
 check "client diagnostic is a separate field, not the reason string" \
-  'grep -q "payload\[\"client_diagnostic\"\] = bounded_reason_detail(message)" "$DIR/parse_cli_review.py"'
+  'grep -q "client_diagnostic=load_concern_excerpt().bounded_reason_detail(run.diagnostic)" "$DIR/review_gate_clients.py"'
 
 # The benign skills-context-budget notice must match by shape. Pinning its exact
 # sentence is what took every Codex lane down when upstream dropped "2%".
@@ -191,10 +193,13 @@ benign_probe() {
 import os
 import sys
 
-sys.path.insert(0, os.environ["DIR"])
-import parse_cli_review as p  # noqa: E402
+import importlib.util
 
-print(bool(p.is_benign_codex_error(sys.argv[1])))
+spec = importlib.util.spec_from_file_location("review_diff_clients", os.path.join(os.environ["DIR"], "review_diff_clients.py"))
+clients = importlib.util.module_from_spec(spec)
+sys.dont_write_bytecode = True
+spec.loader.exec_module(clients)
+print(bool(clients.codex_benign_error(sys.argv[1])))
 PY
 }
 check "benign notice matches the current CLI wording" \

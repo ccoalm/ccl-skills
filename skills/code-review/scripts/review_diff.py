@@ -402,20 +402,9 @@ def redact_finding(finding: dict) -> dict:
 
 def judge(run) -> tuple:
     """Return (status, findings, reason) for one run; a failed run's text is never a verdict."""
-    if run.outcome == "interrupted":
-        return None, [], "operator_interrupt"
-    if run.outcome == "timeout":
-        return None, [], "reviewer_timeout"
-    if run.outcome == "missing":
-        return None, [], "reviewer_launch_failed"
-    if run.outcome == "ineligible":  # the model it reported at run time
-        return None, [], run.reason
-    if run.returncode != 0:
-        return None, [], "reviewer_failed"
-    if not run.completed:
-        return None, [], "turn_incomplete"
-    if run.read_diff is False:
-        return None, [], "diff_not_read"
+    failure = clients.run_failure(run)
+    if failure is not None:
+        return None, [], failure
     if not run.answer.strip():
         return None, [], "empty_answer"
     status, findings = parse_answer(run.answer)

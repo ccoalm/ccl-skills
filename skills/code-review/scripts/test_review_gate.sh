@@ -217,7 +217,17 @@ init_git_from_template() {
 }
 cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DIR/review_gate_packet.py" \
   "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/git_env.py" \
-  "$DIR/reviewer_identity.py" "$DIR/review_receipt.py" "$WORK/harness/scripts/"
+  "$DIR/reviewer_identity.py" "$DIR/review_receipt.py" "$DIR/review_diff_clients.py" \
+  "$DIR/review_diff_acp.py" "$DIR/concern_excerpt.py" "$DIR/verify_native_skill_binding.py" \
+  "$WORK/harness/scripts/"
+# The controller drives Codex through its adapter (review_diff_clients.py), so
+# Codex is a fake CLI on PATH with a private source home, never the user's.
+python3 "$DIR/test_codex_packet.py" --write-fake "$WORK/harness/bin"
+mkdir -p "$WORK/codex-source" "$WORK/cache"
+printf 'model = "gpt-test"\n' >"$WORK/codex-source/config.toml"
+printf '{"tokens":{"access":"seeded"}}' >"$WORK/codex-source/auth.json"
+export PATH="$WORK/harness/bin:$PATH" CODEX_HOME="$WORK/codex-source" XDG_CACHE_HOME="$WORK/cache"
+unset FAKE_CODEX_BEHAVIOR FAKE_CODEX_STATE
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 mkdir -p "$WORK/testing-strategy/references" "$WORK/python-service-dev" "$WORK/terminal-cli-dev" \
   "$WORK/app-cross-platform-dev" "$WORK/go-microservice-dev" "$WORK/web-react-dev" \
@@ -983,7 +993,7 @@ esac
 exit 2
 CLIENT_STUB
 chmod +x "$WORK/harness/scripts/candidate_stub.sh"
-for client in kimi opencode codex; do
+for client in kimi opencode; do
   cp "$WORK/harness/scripts/candidate_stub.sh" "$WORK/harness/scripts/${client}_review.sh"
 done
 
@@ -2104,6 +2114,21 @@ EXPECTED_PARTS = {
         "record_attempt",
         "record_skip",
         "wrapper_command",
+        "CODEX_PROMPT_LIMIT",
+        "CODEX_READING",
+        "_CODEX_FINDINGS_SCHEMA",
+        "CODEX_SCHEMA",
+        "CODEX_KEPT_DIAGNOSTIC",
+        "CODEX_UNKEPT_DIAGNOSTIC",
+        "CODEX_EXIT_INTERRUPTS",
+        "codex_payload",
+        "codex_packet_prompt",
+        "codex_invalid",
+        "codex_contract",
+        "codex_keep_streams",
+        "codex_concerns",
+        "codex_judge",
+        "codex_packet_attempt",
     },
     "review_gate_process.py": {
         "signal_reviewer_process_group",
@@ -2885,6 +2910,66 @@ out="$(run_gate)"; rc=$?
 [ "$receipt_aside" = 1 ] && mv "$WORK/review_receipt.py.aside" "$WORK/harness/scripts/review_receipt.py"
 check "receipt: a missing review_receipt.py is a local_tool_failure, never exit 1" \
   '[ "$receipt_aside" = 1 ] && [ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" reason_code=local_tool_failure'
+
+# Slice 7: the controller drives Codex through its adapter; Codex is the fake
+# CLI from test_codex_packet.py on PATH, Kimi the stub wrapper.
+run_codex_kimi() {
+  CODE_REVIEW_CLIENT_ORDER=codex,kimi run_gate --implementer-family anthropic --allow-fallback-egress "$@"
+}
+codex_sequence() { tr "\n" " " <"$WORK/state/client_sequence" 2>/dev/null; }
+
+reset_case unavailable passed unavailable passed
+out="$(run_codex_kimi)"; rc=$?
+check "slice 7 A16: a passing Codex attempt keeps the wrapper's payload fields" \
+  '[ "$rc" = 0 ] && [ "$(codex_sequence)" = "codex " ] && json_fields "$out" status=passed selected_client=codex attempts.0.reviewer=codex attempts.0.reviewer_family=openai attempts.0.model=gpt-test attempts.0.provider=openai attempts.0.native_skill_binding=not_requested attempts.0.wrapper_exit_code=0 reviewed_concerns.0=correctness'
+
+for concern_case in concern_cascade finding_then_clean_failure; do
+  reset_case unavailable passed unavailable "$concern_case"
+  out="$(run_codex_kimi)"; rc=$?
+  check "slice 7 A8: a Codex answer with concern evidence ($concern_case) stops the lane" \
+    '[ "$rc" = 2 ] && [ "$(codex_sequence)" = "codex " ] && json_fields "$out" reason_code=invalid_model_output next_action=stop_reviewer_lane attempts.0.concern_evidence=true attempts.0.wrapper_exit_code=2'
+done
+
+reset_case unavailable passed unavailable no_concerns
+out="$(run_codex_kimi)"; rc=$?
+check "slice 7 A9: a Codex answer without per-concern conclusions is a coverage failure the next client follows" \
+  '[ "$rc" = 0 ] && [ "$(codex_sequence)" = "codex kimi " ] && json_fields "$out" selected_client=kimi attempts.0.reason_code=invalid_model_output attempts.0.concern_evidence=false'
+
+for terminal_case in tool_command stream_gap no_turn_completed eperm_after_event replace_auth; do
+  reset_case unavailable passed unavailable "$terminal_case"
+  out="$(run_codex_kimi)"; rc=$?
+  check "slice 7 A6/A7/A10b: Codex $terminal_case is terminal and Kimi never runs" \
+    '[ "$rc" = 2 ] && [ "$(codex_sequence)" = "codex " ] && json_fields "$out" status=inconclusive next_action=stop_reviewer_lane attempts.0.cascade_eligible=false'
+done
+
+for cascade_case in quota quota_turn_failed unavailable; do
+  reset_case unavailable passed unavailable "$cascade_case"
+  out="$(run_codex_kimi)"; rc=$?
+  check "slice 7 A10/A3: Codex $cascade_case moves to the next client" \
+    '[ "$rc" = 0 ] && [ "$(codex_sequence)" = "codex kimi " ] && json_fields "$out" selected_client=kimi attempts.0.cascade_eligible=true'
+done
+
+reset_case unavailable passed unavailable hang
+codex_started=$SECONDS
+out="$(FAKE_CODEX_HANG=90 CODE_REVIEW_CLIENT_ORDER=codex run_gate --implementer-family anthropic --allow-fallback-egress --timeout 600 --total-timeout 30)"; rc=$?
+codex_elapsed=$((SECONDS - codex_started))
+codex_hang_pid="$(cat "$WORK/state/codex_hang_pid" 2>/dev/null || true)"
+codex_hang_gone=0
+if [ -n "$codex_hang_pid" ] && ! kill -0 "$codex_hang_pid" 2>/dev/null; then codex_hang_gone=1; fi
+check "slice 7 A13: a hanging Codex is killed inside the gate's total deadline" \
+  '[ "$rc" = 2 ] && [ "$codex_elapsed" -le 32 ] && [ "$codex_hang_gone" = 1 ] && json_fields "$out" status=inconclusive attempts.0.reason=codex_timeout'
+
+for adapter_part in review_diff_clients.py review_diff_acp.py concern_excerpt.py; do
+  reset_case unavailable passed unavailable passed
+  part_aside=0
+  mv "$WORK/harness/scripts/$adapter_part" "$WORK/$adapter_part.aside" && part_aside=1
+  out="$(run_codex_kimi)"; rc=$?
+  [ "$part_aside" = 1 ] && mv "$WORK/$adapter_part.aside" "$WORK/harness/scripts/$adapter_part"
+  reset_case unavailable passed unavailable passed
+  control_out="$(run_codex_kimi)"; control_rc=$?
+  check "slice 7 A19: a missing $adapter_part is a local_tool_failure; the full tree passes" \
+    '[ "$part_aside" = 1 ] && [ "$rc" = 2 ] && json_fields "$out" reason_code=local_tool_failure && [ "$control_rc" = 0 ] && json_fields "$control_out" status=passed'
+done
 
 # An older reviewer_identity.py without a function the controller calls is the
 # same structured failure, not an AttributeError later.
@@ -4516,7 +4601,6 @@ wrapper_defaults_ok=1
 wrapper_defaults_seen=0
 for wrapper_default in \
   'claude_review.sh:^timeout_s=600$' \
-  'codex_review.sh:^TIMEOUT=600$' \
   'kimi_review.sh:^TIMEOUT=600$' \
   'opencode_review.sh:^BASE=.*; TIMEOUT="600"$'; do
   wrapper_file="${wrapper_default%%:*}"
@@ -4529,7 +4613,7 @@ for wrapper_default in \
   fi
 done
 check "every wrapper declares the same direct-invocation budget as the gate default" \
-  '[ "$wrapper_defaults_ok" = 1 ] && [ "$wrapper_defaults_seen" = 4 ]'
+  '[ "$wrapper_defaults_ok" = 1 ] && [ "$wrapper_defaults_seen" = 3 ]'
 
 # Direct wrapper invocations share one decimal-string normalizer. Exercise the
 # boundary itself rather than grepping arithmetic fragments: shell integer
@@ -4554,7 +4638,7 @@ done <<'EOF'
 EOF
 wrapper_timeout_bindings_match=1
 wrapper_timeout_bindings_seen=0
-for wrapper_file in claude_review.sh codex_review.sh kimi_review.sh opencode_review.sh; do
+for wrapper_file in claude_review.sh kimi_review.sh opencode_review.sh; do
   if grep -qF 'normalize_review_timeout "$' "$DIR/$wrapper_file"; then
     wrapper_timeout_bindings_seen=$((wrapper_timeout_bindings_seen + 1))
   else
@@ -4564,7 +4648,7 @@ for wrapper_file in claude_review.sh codex_review.sh kimi_review.sh opencode_rev
   fi
 done
 check "every wrapper accepts and clamps the full decimal-string timeout domain" \
-  '[ "$wrapper_timeout_inputs_match" = 1 ] && [ "$wrapper_timeout_bindings_match" = 1 ] && [ "$wrapper_timeout_bindings_seen" = 4 ]'
+  '[ "$wrapper_timeout_inputs_match" = 1 ] && [ "$wrapper_timeout_bindings_match" = 1 ] && [ "$wrapper_timeout_bindings_seen" = 3 ]'
 
 parser_total_timeout="$(python3 - "$DIR/review_gate.py" "$WORK" <<'PY'
 import importlib.util

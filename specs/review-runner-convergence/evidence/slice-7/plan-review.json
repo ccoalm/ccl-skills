@@ -1,0 +1,169 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve the model and provider selected by the Codex profile",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 249,
+      "body": "With top-level GPT settings and a selected profile pointing to a Claude model on a private gateway, the wrapper uses the profile and refuses a Claude implementer. The proposed adapter drops the profile and can send the packet to the top-level provider instead. A11 only exercises top-level model settings and would miss this change."
+    },
+    {
+      "severity": "P1",
+      "title": "Parse the carried Codex configuration as TOML",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 135,
+      "body": "The existing adapter’s line filter drops valid quoted top-level keys such as `\"model\"` and misses provider definitions written inside a `[model_providers]` table. The packet wrapper parses both forms. Reusing the filter can silently substitute the default model or leave a configured gateway undefined, while A11 passes with conventional fixture syntax."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep concern evidence from the event stream",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 209,
+      "body": "Codex can emit a finding in `agent_message`, then emit an item error or `turn.failed` and exit zero with a clean last-message file. The baseline parser collects the earlier finding and blocks fallback. A7 only requires the Codex attempt to fail and A8 only exercises a malformed answer, so both can pass while a later clean Kimi answer replaces the finding."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject malformed event records even when completion follows",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 149,
+      "body": "The adapter’s existing `_events()` helper skips malformed JSON and non-object records. Reusing it would allow a damaged tool-event record followed by a valid agent message, `turn.completed`, and a clean answer to pass. The baseline parser refuses the damaged stream. A6 supplies recognizable events and A7 omits completion or supplies a known failure, so neither catches this case."
+    },
+    {
+      "severity": "P1",
+      "title": "Assert that unverifiable streams stop fallback",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 312,
+      "body": "If Codex reports dropped events and the adapter maps that to cascade-eligible `invalid_model_output`, A7’s “never a pass” assertion can succeed while Kimi supplies the gate’s final pass. The baseline explicitly tests terminal `transport_unverifiable` for dropped events and missing completion evidence."
+    },
+    {
+      "severity": "P1",
+      "title": "Apply the total deadline to probes, setup, and teardown",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 194,
+      "body": "The plan subtracts probe time from the final turn budget but gives each probe its own five seconds and leaves skill verification, copying, and teardown outside that calculation. A delayed binding check or a probe started near expiry can overrun the gate with no Codex turn at all. A13 only hangs the turn, so it cannot catch that regression."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify hook disabling on the `exec` entry point",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 133,
+      "body": "The baseline fake has a case where `features list` prints both disabled rows but `exec --disable hooks --help` fails. The wrapper reports `capability_missing` and falls back before inference. The planned probe admits that fixture and A3 stays green. The baseline establishes that the two checks are independent, though it does not establish which real CLI releases exhibit the split."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject failed or malformed MCP inventory replies before inference",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 309,
+      "body": "A probe that exits nonzero after printing `[]`, emits malformed output, or hangs must never admit `exec`. A4 only injects a listed server, so a parser that treats a failed or undecodable response as an empty inventory passes. The wrapper checks the probe’s exit status and rejects malformed replies independently."
+    },
+    {
+      "severity": "P2",
+      "title": "Exercise full packet delivery at the byte limit",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 164,
+      "body": "A Python text read can normalize CRLF in the frozen patch, and a size-handling mistake can drop the tail of a large packet while still sending both sentinels. A small framing fixture and an oversized refusal test would both pass. The retired suite checks a tail marker and successful delivery near the limit. Compare the framed stdin payload byte for byte with a large frozen packet."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the staged challenge focus authoritative",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 106,
+      "body": "The baseline ignores `--challenge-classes` when a profile is present and takes the staged challenge’s scope from the profile generated using `--focus`. If the new prompt gives a conflicting `--challenge-classes` value instruction priority, Codex can investigate the wrong risk and still fill the expected concern ID. A1 and A9 do not exercise conflicting values."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the recorded attempt’s effective exit status",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 173,
+      "body": "The existing decoder adds `wrapper_exit_code` to recorded attempts, and the controller uses the completed process’s return code to authorize a verdict and enforce owner attestation. The proposed payload lists neither the recorded field nor the replacement status input. Passing the raw Codex exit code through would also change a zero-exit malformed verdict’s effective wrapper status from 2 to 0. A16 only checks a passing attempt."
+    },
+    {
+      "severity": "P2",
+      "title": "Retain streams from timed-out and interrupted Codex processes",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 204,
+      "body": "The proposed `run_child` discards stdout on timeout and on a signal-style exit. The wrapper keeps both streams for a CLI timeout or child interruption and distinguishes an early signal from a supervisor timeout. A fake that writes a diagnostic event before hanging exposes the loss. An explicit child exit of 129 also needs coverage because the shared adapter’s interrupt code set omits it."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve structured errors nested in failed-turn events",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 158,
+      "body": "The baseline has a fixture where the only rate-limit message is `turn.failed.error.message`. A classifier that reads only events named `error` would pass a generic top-level quota fixture and turn the real failed-turn shape into terminal `unknown_client_failure`. Keep the failed-turn fixture and assert that the next eligible reviewer actually runs."
+    },
+    {
+      "severity": "P2",
+      "title": "Cover signals during child startup and cleanup",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 192,
+      "body": "`run_child` catches `Interrupted` around `communicate()`, after creating the child in a new session. A signal between those steps can leave the child running, and a second signal can interrupt an unshielded reap. A14 only signals during the turn, so the planned test can pass while either window leaves a Codex process behind."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle adapter setup failures as structured gate results",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 135,
+      "body": "`private_codex_home` can raise `OSError` while creating its cache directory or credential link, and `snapshot()` can raise `ValueError` for an unreadable carried configuration. The packet controller’s outer handler catches `GateError`. An unwritable `XDG_CACHE_HOME` could therefore produce a traceback instead of an inconclusive envelope. A19 only removes helper files."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify that attestation covers every owner in the frozen profile",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 183,
+      "body": "If a two-owner profile reaches the adapter with only one owner in `Packet.skills`, a check conditioned on the handoff map can validate the remaining package and attest `established`. The wrapper runs its verifier whenever a profile is supplied and rejects an incomplete owner list. A12 should omit an owner from the handoff while retaining it in the frozen profile and assert a terminal refusal."
+    },
+    {
+      "severity": "P2",
+      "title": "Test the Codex host-retry decision through the controller",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 315,
+      "body": "The adapter can return the correct before- and after-retry reason codes while the controller drops `next_action=host_retry` or attempts another reviewer immediately. A10 drives the attempt in-process, so it would miss either regression. Also retain the baseline negative case where the same EPERM message follows a `thread.started` event and must stay terminal."
+    },
+    {
+      "severity": "P2",
+      "title": "Wire the adapter’s transitive dependencies into the gate harnesses",
+      "file": "specs/review-runner-convergence/slice-7.md",
+      "line": 219,
+      "body": "Both gate harnesses build partial script trees. Copying only the two new named modules leaves out `review_diff_acp.py`, which the adapter loads at import time. The proposed startup load would then fail even for a Kimi-only test. A19 could appear green because every fixture already returns `local_tool_failure`, so pair each missing-dependency test with a passing control."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "0bf4315a36c90986c7d912adceb803484292b8c7",
+  "head": "366e0daaee14bb756e7d2d508f065e9baae82266",
+  "candidate_digest": "1b1ec2b57742d37a6d3c987e000ea0be1882bde59198893be77ede9176aa0a05",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "d89699ecfe7a4b688d308c57d12ff187adfd38b076ca7d08e381c159be08da58",
+  "elapsed_seconds": 245.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 245.3,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T12:41:11+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T124111Z-review-1086629.txt"
+}
