@@ -1,0 +1,13 @@
+drop configuration-noun lookahead (EN): rc=1 ['FAILED (failures=2)']
+drop possessive in the lookahead: rc=1 ['FAILED (failures=1)']
+drop 更新/刷新 lookbehind (ZH): rc=1 ['FAILED (failures=1)']
+bare 另开/另起 without destination: rc=1 ['FAILED (failures=1)']
+drop 智能体: rc=1 ['FAILED (failures=2)']
+drop 提示词 exclusion: rc=1 ['FAILED (failures=1)']
+dispatch text on every declared action: rc=1 ['FAILED (failures=9)']
+dispatch text on status-only values too: rc=0 ['OK']
+drop dispatch text: rc=1 ['FAILED (failures=13)']
+drop relabel sentence: rc=1 ['FAILED (failures=1)']
+drop host retry guard: rc=1 ['FAILED (failures=1)']
+# the survivor above got a blocked:-value control, then:
+dispatch text on status-only values too (after added case): rc=1 ['FAILED (failures=1)']

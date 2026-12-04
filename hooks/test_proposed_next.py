@@ -599,6 +599,71 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertIn('supplies no new goal or authorization', result['reason'])
                 self.assertEqual(self.run_hook(dict(payload, stop_hook_active=True)), {})
 
+    def test_next_step_in_a_new_session_is_the_agents_to_launch(self):
+        # Observed: after a plan step merged, the final declared "open the next
+        # step in a new session"; the continuation reminder fired, and the retry
+        # stop relabelled it status-only because the step "belongs to a new session".
+        for events in ([], self.claude_load()):
+            self.events(events)
+            for text in ('PR merged.\nproposed-next: 在新的会话里开下一步（步骤 3）',
+                         'PR merged.\nproposed-next: open step 3 in a new session from the plan file',
+                         'PR merged.\nproposed-next: hand step 3 to another agent in its own worktree',
+                         'PR merged.\nproposed-next: 另开一个终端做步骤 3',
+                         'PR merged.\nproposed-next: 在单独的会话中执行步骤 3',
+                         'PR merged.\nproposed-next: 下一步交给另一个智能体做'):
+                with self.subTest(text=text):
+                    reason = self.run_hook(dict(self.payload, last_assistant_message=text))['reason']
+                    self.assertIn('execute it now', reason)
+                    self.assertIn('launching that session is your action', reason)
+                    self.assertIn('already has a live agent', reason)
+                    self.assertIn('points at the plan and its evidence', reason)
+        # Control: an ordinary declared action keeps the reminder without the dispatch text.
+        self.events([])
+        for text in ('proposed-next: rerun the local suite', 'proposed-next: 更新会话超时配置并重跑测试',
+                     'proposed-next: 另开一个文件记录结果', 'proposed-next: add a new field to the session config',
+                     'proposed-next: add a new session table and its migration',
+                     'proposed-next: 更新会话里的提示文案',
+                     "proposed-next: update the new session's config",
+                     'proposed-next: 更新另一个智能体的提示词',
+                     'proposed-next: blocked: open step 3 in a new session — the plan file is missing\n'
+                     'proposed-next: rerun the local suite',
+                     'The follow-up will use a separate worktree.\nproposed-next: rerun the local suite'):
+            with self.subTest(text=text):
+                reason = self.run_hook(dict(self.payload, last_assistant_message=text))['reason']
+                self.assertNotIn('launching that session is your action', reason)
+
+    def test_dispatch_reminder_keeps_the_retry_guard_and_turn_claim(self):
+        self.events(self.edit_events())
+        payload = dict(self.payload, turn_id='dispatch-turn',
+                       last_assistant_message='PR merged.\nproposed-next: open step 3 in a new session')
+        # The host retry is quiet on a fresh turn, before any claim exists.
+        self.assertEqual(self.run_hook(dict(payload, stop_hook_active=True)), {})
+        self.assertIn('launching that session is your action', self.run_hook(payload)['reason'])
+        self.assertEqual(self.run_hook(payload), {})
+
+    def test_long_dispatch_near_miss_finals_finish_within_hook_timeout(self):
+        self.events(self.edit_events())
+        # Each finishes inside the 5 s subprocess limit; the matcher itself
+        # measured under 0.05 s on these inputs.
+        for text in ('proposed-next: ' + 'another ' * 40000 + 'run',
+                     'proposed-next: ' + 'new session ' * 40000 + 'config',
+                     'proposed-next: 另一个' + '新的' * 40000 + '地方'):
+            with self.subTest(size=len(text)):
+                payload = dict(self.payload, turn_id='long-dispatch-' + str(len(text)), last_assistant_message=text)
+                result = subprocess.run(
+                    ['python3', str(self.hooks / 'host-input.py'), 'proposed-next'],
+                    input=json.dumps(payload), text=True, capture_output=True,
+                    cwd=self.root, env=self.env, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr, '')
+                self.assertEqual(json.loads(result.stdout).get('decision'), 'block')
+
+    def test_relabelling_a_declared_action_status_only_does_not_discharge_it(self):
+        self.events([])
+        reason = self.run_hook(dict(self.payload, last_assistant_message=(
+            'proposed-next: rerun the local suite')))['reason']
+        self.assertIn('Relabelling the stop proposed-next: none — status only does not discharge', reason)
+
     def test_scope_limited_request_ends_on_an_action_in_both_reminders(self):
         # Observed in paired runs of design-only and document-only requests:
         # the agent turned the request's own scope into "blocked: implement —
