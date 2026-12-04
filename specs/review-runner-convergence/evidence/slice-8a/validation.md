@@ -225,3 +225,24 @@ trusted checkout and CLI).
 | 17 | the duplicate-key startup case had a valid record first | adopted: the damaged init is the first record | `test_a7_an_unreadable_init_decides_before_a_quota` |
 | 18 | a wrongly typed block is echoed into the result | adopted: `block:invalid` | `test_a4_a_server_side_tool_is_a_boundary_violation` |
 | 19 | a repository at `/` reports its own paths as outside | adopted | `test_a4_a_root_scope_holds_its_own_paths` |
+
+## Local verification
+
+On `99a9c193` (the code and register at push), with the repository's test
+venv first on `PATH`:
+
+| Command | Result |
+| --- | --- |
+| `make -k test` | green: `test_check_ccl_regressions_fast_ok`, `code_review_shard_1_ok` (13 suites), `code_review_shard_2_ok` (10 suites), `review_gate_abort_leak_ok` for leg 1 on the fake Claude CLI and leg 2 on both fixtures |
+| `test_check_ccl_regressions.sh --heavy-only` | `test_check_ccl_regressions_heavy_only_ok` |
+| `check-ccl-skills.sh` with the private leakage audit and `CCL_SKILL_BASE_REF=origin/main` | `ccl_skill_check_clean_ok` |
+| `check_review_evidence_present.py` against `origin/main` | `review_evidence_present_ok: 3 review, 1 challenge` |
+| `shared_git_surface_gate.py` with the PR title and body | `shared_git_surface_gate_ok` |
+| `scripts/test_check_skill_count.py`, `scripts/check-skill-count.py` | OK, `skill_count_ok` |
+| the egress secret scan over the diff against `origin/main` | no category hit |
+| `test_claude_packet.py` | 68 tests OK |
+
+A first `make test` stopped in `test-repo-gates` on `No module named pytest`
+(attempted: `make test` with `CCL_BROAD_TEST_REASON=repo-required`, rc=2):
+this machine's default `python3` has no pytest; the rerun above used the test
+venv.
