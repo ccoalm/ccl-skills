@@ -287,7 +287,18 @@ out="$(CODE_REVIEW_CLIENT_ORDER=opencode,codex run_gate openai)"; rc=$?
 check "successful same-family result is rejected by the gate postflight" \
   '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode " ] && json_fields "$out" skipped_clients.0.client=opencode skipped_clients.0.stage=postflight reason_code=same_family_as_implementer attempts.0.status=inconclusive attempts.0.reason_code=same_family_as_implementer'
 
-for bad_order in 'claude,,kimi' 'claude,claude' 'claude,unknown'; do
+# CODE_REVIEW_CLIENT_ORDER is shared with the diff-first runner, whose dsh,
+# gemini and grok clients the packet gate does not run: it passes them over.
+reset_case passed passed passed passed
+out="$(CODE_REVIEW_CLIENT_ORDER=dsh,codex,grok run_gate claude)"; rc=$?
+check "diff-first-only clients are passed over" \
+  '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/client_sequence")" = codex ] && json_fields "$out" selected_client=codex client_order.0=codex'
+reset_case passed passed passed passed
+out="$(CODE_REVIEW_CLIENT_ORDER=dsh,gemini run_gate claude)"; rc=$?
+check "an order of diff-first-only clients names the packet clients" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" reason_code=invalid_input && printf "%s" "$out" | grep -q "claude, codex, kimi, opencode"'
+
+for bad_order in 'claude,,kimi' 'claude,claude' 'claude,unknown' 'codex,typo,dsh' 'dsh,dsh,codex'; do
   reset_case passed passed passed passed
   out="$(CODE_REVIEW_CLIENT_ORDER="$bad_order" run_gate deepseek)"; rc=$?
   check "invalid order '$bad_order' fails before wrappers" \

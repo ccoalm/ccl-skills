@@ -624,7 +624,10 @@ def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,
 
 SKIP_TEXT = {"not_installed": "not installed", "config_unreadable": "config unreadable",
              "reviewer_family_unknown": "model family unknown", "same_family": "same family as the implementer",
-             "not_offered_by_host": "not offered by the host"}
+             "not_offered_by_host": "not offered by the host",
+             "client_version_unsupported": "OpenCode {detail}; needs OpenCode 2.4 or a later 2.x",
+             "credential_import_unsafe": "its {detail} credential is not an API key",
+             "model_unresolved": "no plain default model in its config"}
 FAILURE_TEXT = {"reviewer_timeout": "timed out", "reviewer_launch_failed": "could not start",
                 "same_family": "runs a model of the implementer's family, passed over",
                 "reviewer_family_unknown": "runs a model of unknown family, passed over",
@@ -690,7 +693,7 @@ class Progress:
 
     def skipped(self, skipped: list) -> None:
         def why(s):
-            text = SKIP_TEXT.get(s["reason"], s["reason"])
+            text = SKIP_TEXT.get(s["reason"], s["reason"]).replace("{detail}", s.get("detail") or "?")
             return f"{text}: {s['model']}" if s.get("model") else text
 
         if skipped:
@@ -961,16 +964,23 @@ def main(argv=None) -> int:
         named = clients.identity.family(args.implementer_family)
         implementer = named or args.implementer_family.strip().lower()
         host = orca.host(clients, command, args.models) if args.host == "orca" else None
-        reviewers, skipped = clients.select_reviewers(args.client_order, implementer, host)
+        reviewers, skipped = [], []
         reason = None if named else "implementer_family_ambiguous"
         if expired:
-            reviewers, reason = [], "total_timeout"
+            reason = "total_timeout"
         elif irregular:
-            reviewers, reason = [], "untracked_not_regular"
+            reason = "untracked_not_regular"
             progress.say("not regular files: " + ", ".join(irregular[:10])
                          + (f" and {len(irregular) - 10} more" if len(irregular) > 10 else ""))
         elif os.path.getsize(diff_file) == 0:
-            reviewers, reason = [], "empty_candidate"
+            reason = "empty_candidate"
+        else:
+            # Only a candidate a reviewer could review is worth the probes
+            # selection makes (OpenCode's version, dsh's config), and they do
+            # not spend the reviewer attempts' budget.
+            selecting = time.monotonic()
+            reviewers, skipped = clients.select_reviewers(args.client_order, implementer, host)
+            deadline += time.monotonic() - selecting
         setup = Setup(args.mode, candidate, args.intent, args.focus, diff_file, implementer,
                       watch_mode(args.watch, progress))
         progress.started(candidate, files)

@@ -23,9 +23,12 @@ Teammates who prefer another order set one local variable; a subset is valid:
 export CODE_REVIEW_CLIENT_ORDER=claude,opencode,kimi,codex
 ```
 
-Empty entries, duplicates, and unknown clients fail before inference. There is
-no per-invocation client-order flag, provider list, model list, or shared
-Kimi/DeepSeek chain.
+Empty entries, duplicates, and unknown clients fail before inference. The same
+variable orders the extraction lane's diff-first runner, so the gate accepts
+that runner's own clients (`dsh`, `gemini`, `grok`) in it and passes over
+them; a list naming none of the four packet clients fails before inference.
+There is no per-invocation client-order flag, provider list, model list, or
+shared Kimi/DeepSeek chain.
 
 Before inference, the gate or client wrapper excludes a known same-family
 candidate and records it in `skipped_clients`. Families come from
@@ -162,7 +165,13 @@ The shared repository never chooses a provider or model:
   custom provider is Claude.
 - OpenCode runs the `ccl-review` agent without `--model`. A local
   `agent.ccl-review.model` wins when configured; otherwise OpenCode selects
-  its ordinary default.
+  its ordinary default. This lane drives OpenCode 1's CLI (`run --dir`,
+  `debug agent NAME`, top-level `export`), which OpenCode 2 does not have: an
+  OpenCode 2 is refused, after the input checks and before any other OpenCode
+  call, as `opencode_version_unsupported` (`client_unavailable`,
+  cascade-eligible), so the gate moves to its next client. OpenCode 2 reviews
+  through the diff-first runner's adapter, and this lane moves onto that
+  adapter in `specs/review-runner-convergence/plan.md` slice 8.
 
 `opencode debug agent ccl-review` returns the agent's configured model or
 `null`; it is not a general default-model resolver. The wrapper therefore binds

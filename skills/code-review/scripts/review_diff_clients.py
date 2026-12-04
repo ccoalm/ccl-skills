@@ -65,6 +65,31 @@ KIMI_KEYS = ("default_model", "default_effort", "default_thinking", "model", "pr
              "base_url", "api_key", "max_context_size", "max_input_size", "max_output_size")
 KIMI_TABLES = ("models", "providers", "thinking")
 KIMI_LINKS = ("credentials", "oauth", "device_id", "region")  # links, so a token refresh persists
+# 2.4 or later within 2: OpenCode 1's `run --dir` is gone in 2; 2.4.0 and 2.4.4
+# were verified live, while 2.2.0 did not import the private auth.json (HTTP
+# 401) and 2.3 is unverified; a later major is unverified too.
+OPENCODE_VERSIONS = (2, 4)
+OPENCODE_PROBE_TIMEOUT = 10  # seconds for `opencode --version`
+OPENCODE_CONFIG_TIMEOUT = 30  # seconds for `opencode debug config`, from the attempt's own budget
+OPENCODE_AGENT = "ccl-review"
+OPENCODE_TOOLS = ("read", "grep", "glob", "list")  # all the generated agent may use
+# dsh loads the user's own profile, so a patch turns off
+# every plugin a reviewer must not have: the shell and background jobs, web
+# search and fetch, skills, subagents and workflows, todo and goal tools,
+# changing its working directory, MCP resources, the candidate's AGENTS.md as
+# instructions, the title request that would carry the prompt, telemetry,
+# remote access, its API gateway and feedback. File tools stay, read-only.
+DSH_OFF = ("tool-bash", "tool-pwsh", "tool-jobs", "tool-web", "tool-skill", "tool-subagent",
+           "tool-subagent-fork", "tool-subagent-control", "tool-agent-team", "tool-workflow",
+           "tool-todo", "tool-goal", "tool-working-directory", "mcp-resources", "agent-instructions",
+           "session-title-llm", "session-telemetry-otel", "remote-access", "typert-gateway",
+           "command-feedback", "tool-result-pruner", "compaction-basic")
+# Enabled `tool-*` plugins a reviewer may keep; any other, or any plugin naming
+# MCP, means the profile adds a tool the patch did not turn off, so dsh is
+# skipped before the prompt could reach that tool.
+DSH_TOOL_PLUGINS = ("tool-fs", "tool-fs-search", "tool-executor-native")
+DSH_TOOLS = ("glob", "grep", "read")  # all a dsh reviewer may be offered or call
+DSH_PROBE_TIMEOUT = 30  # seconds for `dsh --dump-config`
 READ_TOOLS = ("Read", "Grep", "Glob")
 
 
@@ -213,6 +238,16 @@ class Client:
         raise NotImplementedError
 
 
+class Unavailable(Exception):
+    """Raised by snapshot() when an installed client cannot review here, with a
+    skip reason of its own (an unsupported version, a credential it may not
+    import) and a short detail for the person running the review."""
+
+    def __init__(self, reason: str, detail: str = ""):
+        super().__init__(reason)
+        self.reason, self.detail = reason, detail
+
+
 @dataclass
 class Reviewer:
     """An installed client of another family, with the config read that judged it."""
@@ -236,7 +271,8 @@ def select_reviewers(order: str, implementer: str, host=None):
     `host(name)` offers the client that runs `name` where the review runs, or
     says why it cannot (local_host by default; review_diff_orca.host for Orca).
     Every host's client is classified here, from its snapshot, by the same
-    rule. An implementer of unknown family gets no reviewer."""
+    rule. An implementer of unknown family gets no reviewer. A snapshot may run
+    a bounded probe (OPENCODE_PROBE_TIMEOUT, DSH_PROBE_TIMEOUT)."""
     offer = host or local_host
     reviewers, skipped = [], []
     if implementer not in identity.FAMILIES:
@@ -250,7 +286,10 @@ def select_reviewers(order: str, implementer: str, host=None):
             continue
         try:
             family, model, snapshot = client.snapshot()
-        except (OSError, ValueError):
+        except Unavailable as exc:
+            skipped.append({"client": name, "reason": exc.reason, "detail": exc.detail})
+            continue
+        except (OSError, ValueError, subprocess.SubprocessError):
             skipped.append({"client": name, "reason": "config_unreadable"})
             continue
         if family is None:
@@ -452,28 +491,43 @@ class Claude(Client):
 
 
 class OpenCode(Client):
+    """OpenCode 2 (`run --standalone` in the private project; OpenCode 1's
+    `--dir` is gone). Another major is skipped with its version before any
+    config is read."""
     name = "opencode"
 
     def snapshot(self):
-        model, providers = opencode_config()
-        return identity.family(model), model, (model, providers)
+        version = opencode_version()
+        if opencode_release(version) is None:
+            raise Unavailable("client_version_unsupported", version)
+        model, key, table = opencode_config()
+        credential = opencode_credential(model)
+        # A `provider/model#variant` reference: the variant names no family.
+        family = identity.family(model.split("#", 1)[0]) if model else None
+        return family, model, (model, key, table, credential)
 
     def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
-        model, providers = snapshot
+        model, key, table, credential = snapshot
         meta.update(model=model or "")
-        root = private_opencode_root(model, providers, [cwd, diff_dir])
+        root = private_opencode_root(model, key, table, credential, [cwd, diff_dir])
         project = os.path.join(root, "project")
-        env = git_environment()
-        for name in ("OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT", "OPENCODE_PERMISSION"):
-            env.pop(name, None)
+        env = opencode_environment()
         env.update(XDG_CONFIG_HOME=os.path.join(root, "config"), XDG_DATA_HOME=os.path.join(root, "data"),
-                   XDG_STATE_HOME=os.path.join(root, "state"), OPENCODE_DISABLE_PROJECT_CONFIG="1",
+                   XDG_STATE_HOME=os.path.join(root, "state"), XDG_CACHE_HOME=os.path.join(root, "cache"),
+                   OPENCODE_DISABLE_PROJECT_CONFIG="1",
                    OPENCODE_DISABLE_DEFAULT_PLUGINS="1", OPENCODE_DISABLE_CLAUDE_CODE="1",
                    OPENCODE_DISABLE_AUTOUPDATE="1", OPENCODE_DISABLE_SHARE="1", OPENCODE_PURE="1")
-        cmd = ["opencode", "run", "--dir", project, "--agent", "ccl-review", "-m", model,
-               "--format", "json", "--", prompt]
+        # --standalone: a private server for this one command. Without it the
+        # CLI uses a shared background service, which would not see the
+        # private config or data. --title: no title request carries the prompt.
+        cmd = ["opencode", "run", "--standalone", "--agent", "ccl-review", "-m", model,
+               "--title", "ccl-code-review", "--format", "json", "--", prompt]
         try:
-            run = run_child(cmd, "", project, env, timeout)
+            started = time.monotonic()
+            outside = opencode_outside_sources(root, project, env, min(OPENCODE_CONFIG_TIMEOUT, timeout))
+            if outside:
+                return Run("ran", 1, stderr=f"ccl: OpenCode loads config from outside its private home: {outside}")
+            run = run_child(cmd, "", project, env, max(1, timeout - (time.monotonic() - started)))
         finally:
             shutil.rmtree(root, ignore_errors=True)
         # OpenCode resolves a relative path from its own project directory.
@@ -561,6 +615,329 @@ class Grok(AcpClient):
     # auto-approve), so every write asks and is refused; the read-only sandbox
     # blocks writes outside Grok's own home and temp dirs.
     args = ("--sandbox", "read-only", "--permission-mode", "dontAsk", "agent", "--no-leader", "stdio")
+
+
+class Dsh(Client):
+    """dsh, headless. Opt-in: not in CLIENT_ORDER.
+
+    dsh loads the user's own profile, so the runner cannot give it a
+    credential-only home. A patch turns off every tool but read, glob and
+    grep, the result pruner, the session-log upload and telemetry, keeps
+    sessions, storage and spill files in the attempt's directory and pins the
+    model config judged at snapshot; a composed config that still enables
+    another tool plugin is skipped before launch. dsh starts in an empty
+    directory (it reads a `.env` from where it starts) and reads the repository
+    by path, in its read-only sandbox with approval requests never made. The
+    verdict rests on the session record, which shows what the model was
+    offered and ran, never on stdout, whose tool results are cut."""
+    name = "dsh"
+
+    def snapshot(self):
+        scratch = scratch_dir("dsh-")
+        try:
+            os.makedirs(os.path.join(scratch, "work"))
+            limit = DSH_PROBE_TIMEOUT
+            # The profile as it is, without the runner's patch: a patch entry
+            # replaces a plugin's whole config, so a patched dump would no
+            # longer show the profile's own settings carried into the launch.
+            try:
+                done = subprocess.run(["dsh", "--profile", "headless", "--dump-config"],
+                                      capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                                      cwd=os.path.join(scratch, "work"), env=git_environment(), timeout=limit)
+            except subprocess.TimeoutExpired as exc:
+                raise OSError(f"dsh --dump-config took over {limit:.0f}s") from exc
+            if done.returncode != 0:
+                raise OSError(f"dsh --dump-config exited {done.returncode}")
+            composed = dsh_composed(done.stdout)
+            # The shipped composition, without the user's layer or the patch.
+            try:
+                shipped = subprocess.run(["dsh", "--profile", "headless", "--dump-default-config"],
+                                         capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                                         cwd=os.path.join(scratch, "work"), env=git_environment(), timeout=limit)
+            except subprocess.TimeoutExpired as exc:
+                raise OSError(f"dsh --dump-default-config took over {limit:.0f}s") from exc
+            if shipped.returncode != 0:
+                raise OSError(f"dsh --dump-default-config exited {shipped.returncode}")
+            default = dsh_composed(shipped.stdout)
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+        extra = dsh_extra_plugins(composed, default)
+        if extra:
+            raise Unavailable("boundary_unverified", extra)
+        config = dsh_model_config(composed)
+        if config is None:
+            raise Unavailable("model_unresolved")
+        return identity.family(config["model"]), config["model"], (config, dsh_plain(composed, "tool-fs"))
+
+    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
+        config, fs = snapshot
+        meta.update(model=config["model"], provider=config["provider"])
+        home = scratch_dir("dsh-")
+        try:
+            patch = os.path.join(home, "patch.json")
+            write_private(patch, dsh_patch(home, config, fs))
+            work = os.path.join(home, "work")
+            os.makedirs(work)
+            env = git_environment()
+            env.update(DSH_PERMISSION_MODE="read-only", PWD=work)
+            env.pop("OLDPWD", None)
+            cmd = ["dsh", "--profile", "headless", "--patch", patch, "--json",
+                   "--permission-mode", "read-only", "--approval-policy", "never", "-"]
+            run = run_child(cmd, prompt, work, env, timeout)
+            seen, why = Coverage(""), ""
+            run.completed, run.answer = False, ""
+            if run.outcome == "ran":  # a killed run's record is never read
+                # dsh resolves a relative path from its own working directory.
+                run.completed, seen, run.answer, why = dsh_record(
+                    os.path.join(home, "sessions"), prompt, config, (context or Context("")).diff_file, work)
+        finally:
+            shutil.rmtree(home, ignore_errors=True)
+        run.read_diff, run.coverage = seen.complete(), seen.summary()
+        if why:
+            run.stderr = (run.stderr + f"\nccl: the session record does not prove the review: {why}").strip()
+        return run
+
+
+def dsh_patch(home: str, config=None, fs=None) -> str:
+    """The patch overlay for an attempt whose private directory is `home`
+    (JSON, which dsh reads as YAML). An entry's config replaces the plugin's
+    whole config, so the file tools keep the profile's own plain settings
+    (read limits) with writing turned off. A launch pins the model config
+    judged at snapshot."""
+    files = dict(fs or {})
+    files.update(read=True, readImage=False, write=False, edit=False, applyPatch=False)
+    entries = [{"id": "tool-fs", "config": files}]
+    entries += [{"id": name, "disabled": True} for name in DSH_OFF]
+    entries += [{"id": "session-log-deepseek", "config": {"enabled": False}},
+                {"id": "storage-json", "config": {"root": os.path.join(home, "storage")}},
+                {"id": "spill-local", "config": {"root": os.path.join(home, "spill")}},
+                {"id": "session-persistence-jsonl",
+                 "config": {"root": os.path.join(home, "sessions"), "compression": "none"}}]
+    if config:
+        entries.append({"id": "agent-default-model", "config": config})
+    return json.dumps(entries)
+
+
+class _Computed(str):
+    """A `!!js` value in dsh's dumped config: worked out when dsh runs."""
+
+
+def dsh_composed(text: str) -> dict:
+    """The composed config dsh dumped, as {id: entry}, the last entry for an id
+    winning. Computed (`!!js`) values are kept as such, never evaluated.
+    Raises ValueError for a dump it cannot read."""
+    try:
+        import yaml
+    except ImportError as exc:
+        raise ValueError("reading dsh's config needs PyYAML") from exc
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    Loader.add_multi_constructor("tag:yaml.org,2002:js", lambda loader, suffix, node: _Computed(
+        loader.construct_scalar(node) if isinstance(node, yaml.ScalarNode) else ""))
+    try:
+        entries = yaml.load(text, Loader=Loader)  # noqa: S506 - a SafeLoader subclass
+    except yaml.YAMLError as exc:
+        raise ValueError("dsh's config is not YAML") from exc
+    if not isinstance(entries, list):
+        raise ValueError("dsh's config is not a list of plugins")
+    return {entry["id"]: entry for entry in entries if isinstance(entry, dict) and isinstance(entry.get("id"), str)}
+
+
+def dsh_extra_plugins(composed: dict, default: dict) -> str:
+    """The enabled plugins of the unpatched profile the patch does not turn off
+    and does not account for: one the shipped
+    composition lacks or ships as another package (the user's layer added or
+    swapped it, and could add any tool or channel through it), an enabled
+    `tool-*` plugin outside DSH_TOOL_PLUGINS, or one naming MCP. Checked
+    against the shipped set, not a list of names to avoid, so a new channel
+    the user's profile adds is refused before the prompt is sent; a profile
+    changed after this check is caught afterwards, by the session record."""
+    extra = []
+    for plugin, entry in composed.items():
+        if entry.get("disabled") is True or plugin in DSH_OFF:  # the patch turns DSH_OFF off
+            continue
+        shipped = default.get(plugin)
+        label = f"{plugin} {entry.get('name') or ''}".lower()
+        if (shipped is None or (entry.get("name") and entry.get("name") != shipped.get("name"))
+                or (plugin.startswith("tool-") and plugin not in DSH_TOOL_PLUGINS) or "mcp" in label):
+            extra.append(plugin)
+    return ", ".join(sorted(extra))
+
+
+def dsh_plain(composed: dict, plugin: str) -> dict:
+    """The plain (not computed) scalar settings of one plugin's composed config."""
+    config = (composed.get(plugin) or {}).get("config")
+    if not isinstance(config, dict):
+        return {}
+    return {key: value for key, value in config.items()
+            if not isinstance(value, _Computed) and isinstance(value, (str, int, float, bool))}
+
+
+def dsh_model_config(composed: dict):
+    """The plain values of `agent-default-model`'s config, or None unless its
+    provider and model are plain strings. A computed value is dropped: the
+    pinned launch then uses the plugin's default for it."""
+    if (composed.get("agent-default-model") or {}).get("disabled") is True:
+        return None
+    plain = dsh_plain(composed, "agent-default-model")
+    for key in ("provider", "model"):
+        if not isinstance(plain.get(key), str) or not plain[key].strip():
+            return None
+    return plain
+
+
+def dsh_record(root: str, prompt: str, config: dict, diff_file: str, cwd: str):
+    """(completed, read_diff, answer, why) from the attempt's session records.
+
+    The turn counts as completed only when there is exactly one record, every
+    line of it parses, and it shows: one turn, started in the read-only
+    sandbox with approval requests never made and never left them; a user
+    message whose text block is exactly the prompt; every request naming the
+    pinned provider and model and offering no tool but read, glob and grep; no
+    other tool called; an assistant message with text after the last tool
+    result; and a `turn/end` that completed, with nothing of the turn after it.
+    `why` says what failed. The answer is that last assistant text; when the
+    turn does not count it is everything any assistant message said, so a
+    finding said before a failure still ends the run. Reads are read and grep
+    calls on the diff with their full results, a result over one page not
+    counting, as the prompt says."""
+    seen, said, problems = Coverage(diff_file), [], []
+    records = []
+    for top, _dirs, files in os.walk(root):
+        records += [os.path.join(top, name) for name in files if name.startswith("session") and name.endswith(".jsonl")]
+    if len(records) != 1:
+        problems.append(f"{len(records)} session records")
+    events = []
+    for record in sorted(records):
+        try:
+            text = Path(record).read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            problems.append("a session record could not be read")
+            continue
+        for line in text.split("\n"):  # a JSON string may hold U+2028 and other breaks
+            if not line.strip():
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                problems.append("a session record line is not JSON")
+                continue
+            if isinstance(event, dict):
+                events.append(event)
+    sandbox = policy = None
+    turns, ends, requests, prompted = 0, [], 0, False
+    other, calls, last_result, last_answer, answer = set(), set(), -1, -1, ""
+    wanted = prompt.strip()
+    for index, event in enumerate(events):
+        try:
+            sandbox, policy, turns, requests, prompted, last_result, last_answer, answer = _dsh_event(
+                index, event, ends, other, calls, seen, said, wanted, config, diff_file, cwd,
+                (sandbox, policy, turns, requests, prompted, last_result, last_answer, answer))
+        except (TypeError, AttributeError, ValueError, KeyError):
+            other.add("a session record event of an unexpected shape")
+    problems += sorted(other)
+    if turns != 1:
+        problems.append(f"{turns} turns")
+    if not prompted:
+        problems.append("no user message is the prompt")
+    if not requests:
+        problems.append("no model request")
+    if len(ends) != 1 or ends[0][1] != "completed":
+        problems.append("no single completed turn end")
+    else:
+        start = next((i for i, event in enumerate(events) if event.get("type") == "turn/start"), None)
+        if start is None or any(event.get("type") in DSH_TURN_EVENTS for event in events[ends[0][0] + 1:]):
+            problems.append("events of the turn after it ended")
+        if start is None or any(event.get("type") in DSH_TURN_EVENTS and event.get("type") != "turn/start"
+                                for event in events[:start]):
+            problems.append("events of the turn before it started")
+    if last_answer < last_result or not answer.strip():
+        problems.append("no answer after the last tool result")
+    if problems:
+        return False, seen, "\n".join(said), "; ".join(problems)
+    return True, seen, answer, ""
+
+
+def _dsh_event(index, event, ends, other, calls, seen, said, wanted, config, diff_file, cwd, state):
+    """Fold one session record event into dsh_record's state; raises on a
+    payload of an unexpected shape."""
+    sandbox, policy, turns, requests, prompted, last_result, last_answer, answer = state
+    kind = event.get("type")
+    data = event.get("data") if isinstance(event.get("data"), dict) else {}
+    turn = data.get("turn")
+    if turns and isinstance(turn, int) and not isinstance(turn, bool) and turn != 1:
+        other.add(f"an event of turn {turn}")
+    if isinstance(kind, str) and kind.startswith("compaction"):
+        other.add("a compaction event")
+    if kind == "sandbox/mode":
+        sandbox = data.get("mode")
+        if turns and sandbox != "read-only":
+            other.add(f"sandbox {sandbox} during the turn")
+    elif kind == "approval/policy":
+        policy = data.get("policy")
+        if turns and policy != "never":
+            other.add(f"approval policy {policy} during the turn")
+    elif kind == "turn/start":
+        turns += 1
+        if sandbox != "read-only" or policy != "never":
+            other.add(f"turn started with sandbox {sandbox} and approval policy {policy}")
+    elif kind == "user/message":
+        parts = data.get("content") if isinstance(data.get("content"), list) else []
+        prompted = prompted or any(isinstance(part, dict) and isinstance(part.get("text"), str)
+                                   and part["text"].strip() == wanted for part in parts)
+    elif kind == "request/header":
+        header = data.get("header") if isinstance(data.get("header"), dict) else {}
+        used = header.get("config") if isinstance(header.get("config"), dict) else {}
+        requests += 1
+        if used.get("provider") != config["provider"] or used.get("model") != config["model"]:
+            other.add(f"model {used.get('provider')}/{used.get('model')}")
+        tools = header.get("tools", [])  # a request offering no tool omits the field
+        if not isinstance(tools, list):
+            other.add("a tool set that is not a list")
+            tools = []
+        for tool in tools:
+            name = tool.get("name") if isinstance(tool, dict) else None
+            if name not in DSH_TOOLS:
+                other.add(f"tool {name} offered")
+    elif kind == "tool/call":
+        name, call = data.get("name"), data.get("callId")
+        if name not in DSH_TOOLS:
+            other.add(f"tool {name} called")
+        try:
+            given = json.loads(data.get("arguments") or "{}")
+        except (TypeError, ValueError):
+            given = {}
+        if (name in ("read", "grep") and isinstance(call, str) and isinstance(given, dict)
+                and names_file(given.get("file_path") or given.get("path"), diff_file, cwd)):
+            calls.add(call)
+    elif kind == "tool/result":
+        last_result = index
+        message = data.get("message") if isinstance(data.get("message"), dict) else {}
+        call = message.get("toolCallId")
+        if isinstance(call, str) and call in calls:
+            calls.discard(call)  # one result per call
+            output = _text(message.get("content"))
+            if len(output.encode("utf-8", "surrogatepass")) <= CODEX_PAGE or "\n" not in output.strip():
+                seen.add(output)
+    elif kind == "assistant/message":
+        message = data.get("message") if isinstance(data.get("message"), dict) else {}
+        text = "".join(part.get("text", "") for part in message.get("content") or ()
+                       if isinstance(part, dict) and part.get("type") == "text"
+                       and isinstance(part.get("text"), str))
+        if text:
+            said.append(text)
+        last_answer, answer = index, text
+    elif kind == "turn/end":
+        reason = data.get("reason") if isinstance(data.get("reason"), dict) else {}
+        ends.append((index, reason.get("kind")))
+    return sandbox, policy, turns, requests, prompted, last_result, last_answer, answer
+
+
+# After the turn ends nothing of the turn may follow.
+DSH_TURN_EVENTS = ("turn/start", "step/start", "user/message", "request/header", "assistant/message",
+                   "tool/call", "tool/result")
 
 
 # What each CLI's event stream says about the answering turn.
@@ -922,8 +1299,10 @@ def opencode_turn(stream: str, diff_file: str, cwd: str):
     step must itself finish with reason `stop`, and completed read or grep tool
     parts on the diff must have returned all of it. The answer is the text of
     the last step; when the turn did not finish it is the text of every step,
-    so a finding said before the cut still ends the run."""
-    last_reason, seen, step_text, said = None, Coverage(diff_file), [], []
+    so a finding said before the cut still ends the run. A completed tool the
+    agent's permissions deny means those permissions did not hold, so that
+    turn does not count as finished either."""
+    last_reason, seen, step_text, said, forbidden = None, Coverage(diff_file), [], [], False
     for event in _events(stream):
         part = event.get("part") if isinstance(event.get("part"), dict) else {}
         kind = event.get("type")
@@ -933,17 +1312,19 @@ def opencode_turn(stream: str, diff_file: str, cwd: str):
             step_text, last_reason = [], None  # a step without its own finish did not finish
         elif kind == "text" and isinstance(part.get("text"), str):
             step_text.append(part["text"])
-        elif kind == "tool_use" and part.get("tool") in ("read", "grep"):
+        elif kind == "tool_use":
             state = part.get("state") if isinstance(part.get("state"), dict) else {}
             given = state.get("input") if isinstance(state.get("input"), dict) else {}
-            if state.get("status") == "completed" and names_file(
+            if state.get("status") == "completed" and part.get("tool") not in OPENCODE_TOOLS:
+                forbidden = True
+            elif part.get("tool") in ("read", "grep") and state.get("status") == "completed" and names_file(
                     given.get("filePath") or given.get("path"), diff_file, cwd):
                 seen.add(state.get("output"))
         elif kind == "step_finish":
             last_reason = part.get("reason")
         elif kind == "error":
             last_reason = "error"
-    completed = last_reason == "stop"
+    completed = last_reason == "stop" and not forbidden
     # Steps are joined on a new line, so a finding that opens a step still
     # opens a line for the finding guard.
     return completed, seen, "".join(step_text) if completed else "\n".join(said + ["".join(step_text)])
@@ -974,7 +1355,7 @@ def kimi_turn(stream: str, diff_file: str, cwd: str):
     return completed, seen
 
 
-CLIENTS = {client.name: client for client in (Codex(), Claude(), OpenCode(), Kimi(), Gemini(), Grok())}
+CLIENTS = {client.name: client for client in (Codex(), Claude(), OpenCode(), Kimi(), Gemini(), Grok(), Dsh())}
 
 
 # Process control.
@@ -1222,7 +1603,7 @@ def entry_digest(name: str, dir_fd: int, mode: int) -> str:
 # a run killed before its own cleanup (SIGKILL, a crash) leaves a directory
 # whose owner a later run can check. Never removed by age: one run's saved diff
 # serves all of its retries.
-SCRATCH_PREFIXES = ("acp-copy-", "codex-home-", "diff-", "kimi-home-", "opencode-", "orca-answer-")
+SCRATCH_PREFIXES = ("acp-copy-", "codex-home-", "diff-", "dsh-", "kimi-home-", "opencode-", "orca-answer-")
 SCRATCH_NAME = re.compile(
     "^(?:" + "|".join(re.escape(p) for p in SCRATCH_PREFIXES) + r")([1-9][0-9]{0,9})\.([0-9a-f]{12})\.[a-z0-9_]{8}$")
 SWEEP_SECONDS = 10.0  # no new removal after this; the next run carries on
@@ -1574,13 +1955,110 @@ def load_jsonc(path: Path):
     return json.loads(_outside_strings(_outside_strings(text, _comment), _trailing_comma))
 
 
+def opencode_environment() -> dict:
+    """The environment an OpenCode process starts from: Git's scrubbed and every
+    inherited OPENCODE_* variable removed, since some of them (config paths,
+    config content, permissions, project-config switches) outrank the private
+    config. The caller sets the ones it means."""
+    env = git_environment()
+    for name in [key for key in env if key.startswith("OPENCODE_")]:
+        del env[name]
+    return env
+
+
+def opencode_outside_sources(root: str, project: str, env: dict, limit: float) -> str:
+    """'' when `opencode debug config` lists only sources inside the private
+    `root`, else what lies outside: a system-wide config, a project config
+    above the private project, or anything else OpenCode would layer in. The
+    review prompt is sent only after this check, so such a source never sees
+    it. A failure to list the sources is reported the same way."""
+    try:
+        done = subprocess.run(["opencode", "debug", "config", "--standalone"], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, cwd=project, env=env, timeout=limit)
+    except subprocess.TimeoutExpired:
+        return "its config sources could not be listed in time"
+    try:
+        sources = json.loads(done.stdout) if done.returncode == 0 else None
+    except ValueError:
+        sources = None
+    if not isinstance(sources, list):
+        return "its config sources could not be listed"
+    inside = os.path.realpath(root) + os.sep
+    outside = []
+    for source in sources:
+        path = source.get("path") if isinstance(source, dict) else None
+        if not isinstance(path, str) or not (os.path.realpath(path) + os.sep).startswith(inside):
+            outside.append(str(path) if isinstance(path, str) else "a source with no path")
+    return ", ".join(outside)
+
+
+def opencode_release(version: str):
+    """(major, minor) when `version` is one the adapter runs, else None."""
+    found = re.match(r"(\d+)\.(\d+)(?:\.\d+)?(-)?", version)
+    if not found or found.group(3):  # a pre-release sorts below its own release; build metadata does not
+        return None
+    release = (int(found.group(1)), int(found.group(2)))
+    return release if release[0] == OPENCODE_VERSIONS[0] and release >= OPENCODE_VERSIONS else None
+
+
+def opencode_version() -> str:
+    """The version `opencode --version` prints, e.g. `2.4.4`. Raises OSError when
+    it cannot run, fails, runs out of time or names none. It runs from `/`, so a
+    relative PATH entry never resolves into the checkout under review."""
+    limit = OPENCODE_PROBE_TIMEOUT
+    try:
+        done = subprocess.run(["opencode", "--version"], capture_output=True, text=True, cwd="/",
+                              stdin=subprocess.DEVNULL, env=opencode_environment(), timeout=limit)
+    except subprocess.TimeoutExpired as exc:
+        raise OSError(f"opencode --version took over {limit:.0f}s") from exc
+    text = done.stdout or ""
+    # The version OpenCode names itself with wins over any other number a
+    # launcher prints first (`Runtime 1.0`, then `opencode v2.4.4`).
+    found = (re.search(r"(?i)\bopencode\s+v?(\d+\.\d+[0-9A-Za-z.+-]*)", text)
+             or re.search(r"(\d+\.\d+[0-9A-Za-z.+-]*)", text))
+    if done.returncode != 0 or not found:
+        raise OSError("opencode --version named no version")
+    return found.group(1)[:40]
+
+
+def _model_ref(value):
+    """A model reference as `provider/model[#variant]`: OpenCode 2 also takes an
+    object with `providerID`, `model` (or `id`) and an optional `variant`."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        provider, model = value.get("providerID"), value.get("model") or value.get("id")
+        if isinstance(provider, str) and provider and isinstance(model, str) and model:
+            variant = value.get("variant")
+            return f"{provider}/{model}" + (f"#{variant}" if isinstance(variant, str) and variant else "")
+    return None
+
+
+def _merged(old, new):
+    """`new` laid over `old`, object by object, as OpenCode layers config files."""
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return new
+    out = dict(old)
+    for key, value in new.items():
+        out[key] = _merged(old.get(key), value)
+    return out
+
+
 def opencode_config():
-    """Return (model, provider tables) from the user's global OpenCode config."""
+    """Return (model, provider key, provider table) from the user's global OpenCode config.
+
+    OpenCode 2 reads `opencode.json` then `opencode.jsonc` from its global
+    config directory, then `$OPENCODE_CONFIG`; a later file overrides an
+    earlier one, object by object. The model is the `ccl-review` agent's
+    (`agent`, or OpenCode 2's `agents`) when one is set, else the top-level
+    `model`, either as a string or as an object. The provider table is that
+    model's own, from `provider` or OpenCode 2's `providers`, with the key it
+    was found under."""
     base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "opencode"
-    paths = [base / name for name in ("config.json", "opencode.json", "opencode.jsonc")]
+    paths = [base / name for name in ("opencode.json", "opencode.jsonc")]
     if os.environ.get("OPENCODE_CONFIG"):
         paths.append(Path(os.environ["OPENCODE_CONFIG"]))
-    model, providers = None, {}
+    model, agent_model, tables = None, None, {}
     for path in paths:
         try:
             data = load_jsonc(path) if path.is_file() else None
@@ -1588,33 +2066,81 @@ def opencode_config():
             data = None
         if not isinstance(data, dict):
             continue
-        if isinstance(data.get("model"), str):
-            model = data["model"]
-        if isinstance(data.get("provider"), dict):
-            providers.update(data["provider"])
-    return model, providers
+        model = _model_ref(data.get("model")) or model
+        for key in ("agent", "agents"):
+            agents = data.get(key)
+            entry = agents.get(OPENCODE_AGENT) if isinstance(agents, dict) else None
+            if isinstance(entry, dict):
+                agent_model = _model_ref(entry.get("model")) or agent_model
+        for key in ("provider", "providers"):
+            if isinstance(data.get(key), dict):
+                for name, table in data[key].items():
+                    _, earlier = tables.get(name, (key, None))
+                    tables[name] = (key, _merged(earlier, table))
+    model = agent_model or model
+    key, table = tables.get(model.split("/", 1)[0], (None, None)) if model else (None, None)
+    return model, key, table
 
 
-def private_opencode_root(model: str, providers: dict, read_dirs: list) -> str:
+def opencode_credential(model):
+    """The selected provider's entry in the user's OpenCode auth.json, to import.
+
+    OpenCode 2 copies auth.json into its own database the first time it starts
+    with an empty data directory, and a reviewer's data directory is private
+    and deleted afterwards. An OAuth token refreshed there would be lost, and
+    the refresh can invalidate the user's stored login, so only an API key is
+    imported (Unavailable otherwise). None when there is no entry."""
+    if not model or "/" not in model:
+        return None
+    provider = model.split("/", 1)[0]
+    path = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "opencode" / "auth.json"
+    if not path.is_file():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    entry = data.get(provider) if isinstance(data, dict) else None
+    if entry is None:
+        return None
+    if not isinstance(entry, dict) or entry.get("type") != "api":
+        raise Unavailable("credential_import_unsafe", provider)
+    return entry
+
+
+def opencode_rule(action: str, resource: str, effect: str) -> dict:
+    return {"action": action, "resource": resource, "effect": effect}
+
+
+def private_opencode_root(model: str, key, table, credential, read_dirs: list) -> str:
     """Return the root of a private XDG layout and project for an OpenCode run with read tools only.
 
     OpenCode imports `.opencode/plugin` code from its project directory and each
     parent up to the git root, whatever its config says, so its project is an
     empty git repository here and the reviewed repository is an outside
-    directory it may only read."""
+    directory it may only read. The config holds only the model, its provider
+    table and one agent; the data directory's auth.json holds only the
+    credential approved at snapshot, written rather than linked, so a login
+    changed since then is never imported."""
     root = scratch_dir("opencode-")
+    try:
+        _fill_opencode_root(root, model, key, table, credential, read_dirs)
+    except BaseException:
+        shutil.rmtree(root, ignore_errors=True)  # it may hold a credential already
+        raise
+    return root
+
+
+def _fill_opencode_root(root: str, model: str, key, table, credential, read_dirs: list) -> None:
     provider = model.split("/", 1)[0]
-    outside = {"*": "deny"}
-    outside.update({d + "/*": "allow" for d in read_dirs})
-    permission = {"*": "deny", "read": "allow", "grep": "allow", "glob": "allow", "list": "allow",
-                  "external_directory": outside}
+    # Ordered: the last matching rule decides.
+    permissions = [opencode_rule("*", "*", "deny")]
+    permissions += [opencode_rule(tool, "*", "allow") for tool in OPENCODE_TOOLS]
+    permissions.append(opencode_rule("external_directory", "*", "deny"))
+    permissions += [opencode_rule("external_directory", d + "/*", "allow") for d in read_dirs]
     config = {"model": model, "small_model": model, "share": "disabled", "autoupdate": False,
-              "permission": permission,
-              "agent": {"ccl-review": {"mode": "primary", "description": "Read-only code review",
-                                       "permission": permission}}}
-    if provider in providers:
-        config["provider"] = {provider: providers[provider]}
-    for sub in ("config/opencode", "data/opencode", "state", "project"):
+              "agents": {OPENCODE_AGENT: {"mode": "primary", "description": "Read-only code review",
+                                          "permissions": permissions}}}
+    if key and isinstance(table, dict):
+        config[key] = {provider: table}
+    for sub in ("config/opencode", "data/opencode", "state", "cache", "project"):
         os.makedirs(os.path.join(root, sub))
     subprocess.run(
         [
@@ -1634,6 +2160,5 @@ def private_opencode_root(model: str, providers: dict, read_dirs: list) -> str:
         env=git_environment(),
     )
     write_private(os.path.join(root, "config", "opencode", "opencode.json"), json.dumps(config))
-    data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-    link_if_present(data_home / "opencode" / "auth.json", os.path.join(root, "data", "opencode", "auth.json"))
-    return root
+    write_private(os.path.join(root, "data", "opencode", "auth.json"),
+                  json.dumps({provider: credential} if credential else {}))

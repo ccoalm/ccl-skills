@@ -20,10 +20,15 @@ Rules:
   `CODEX_HOME` with no MCP servers, hooks or plugins, kept outside the system
   temp dir so the sandbox helper can start; Claude gets only `Read`, `Grep` and
   `Glob` with no shell (git can write files through `--output`), no setting
-  sources and no MCP servers; OpenCode runs a generated `ccl-review` agent
-  that denies every permission but reading, under private config/data/state
+  sources and no MCP servers; OpenCode 2 runs `--standalone` (never the shared
+  background service) with a generated `ccl-review` agent
+  that denies every permission but reading, under private config/data/state/cache
   dirs with project config and plugins off, from a private empty git project,
-  because OpenCode imports `.opencode/plugin` code from its project and parents; Kimi Code runs under a private
+  because OpenCode imports `.opencode/plugin` code from its project and parents,
+  only after `debug config` lists no config source outside its private home,
+  and with a written `auth.json` holding only the selected provider's API key,
+  since OpenCode 2 imports that file into a database deleted with the run; another
+  OpenCode major is skipped before launch; Kimi Code runs under a private
   home whose global tool allowlist is `Read`, `Grep`, `Glob`, without hooks,
   MCP or workspace trust. Each attempt builds its own private home and is
   read only after a clean exit, so the try-next loop carries nothing from a
@@ -34,6 +39,21 @@ Rules:
   add a write-capable tool, a shell for Claude, or inherited config to those
   four clients, and keep the result envelope that CI and the pull-request
   reminder read.
+- **dsh is judged from its session record.** dsh loads the
+  user's own profile, so the adapter refuses a composed config that enables a
+  plugin the shipped composition (`--dump-default-config`) lacks or ships as
+  another package, then overlays a private patch (shell, web,
+  skills, subagents, MCP resources, agent instructions, title request,
+  telemetry, session-log upload, pruner, compaction and gateway off; file
+  tools read-only; sessions, storage and spill in the attempt's directory;
+  the judged model pinned),
+  starts it in an empty directory (it reads a `.env` from where it starts) in
+  the read-only sandbox with approval policy `never`, and accepts a turn only
+  when the session record shows that sandbox and policy, the prompt, the
+  pinned model in every request, no tool but `glob`, `grep` and `read`
+  offered or called, and one completed turn. stdout is never read for the
+  verdict: its tool results are cut. Keep it out of `CLIENT_ORDER` (opt-in)
+  and out of the packet gate until it has packet input through its adapter.
 - **The ACP clients (`gemini`, `grok`) trade inherited config for a copy.**
   Neither CLI offers a credential-only home, so they load the user's own
   config, hooks and MCP servers included. Their boundary is layered instead

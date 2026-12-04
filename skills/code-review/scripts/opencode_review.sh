@@ -318,6 +318,53 @@ else
   [ -n "${HOME:-}" ] || die_inconclusive "home_required_for_auth_lookup" local_tool_failure false
   SOURCE_DATA_HOME="$HOME/.local/share"
 fi
+# This lane uses OpenCode 1's `run --dir`, `debug agent NAME` and top-level
+# `export`, which OpenCode 2 does not have. OpenCode 2 reviews through the diff-first
+# runner's adapter (review_diff.py); its packet lane moves onto that adapter
+# (specs/review-runner-convergence/plan.md, slice 8). Until then an OpenCode 2
+# or later here is an unavailable client the gate may fall through. The probe
+# runs after the input checks and before any other OpenCode call or credential
+# link, from `/` so a relative PATH entry never resolves into the checkout, and
+# bounded with a kill. A version it cannot read keeps the old path, which a
+# changed CLI fails at its boundary probe, also cascade-eligible.
+monotonic_ms() { python3 -c 'import time; print(time.monotonic_ns() // 1000000)'; }
+OPENCODE_PROBE_STARTED="$(monotonic_ms)"
+# The output goes to a private file, not a pipe: a launcher child that
+# outlives the kill would hold a pipe open, and the wrapper would wait for it
+# past the bound.
+OPENCODE_VERSION_FILE="$RUNTIME_ROOT/opencode-version"
+(cd / && timeout -k 2s 10s opencode --version >"$OPENCODE_VERSION_FILE" 2>/dev/null)
+OPENCODE_PROBE_RC=$?
+OPENCODE_VERSION="$(head -c 4096 "$OPENCODE_VERSION_FILE" 2>/dev/null)"
+OPENCODE_PROBE_MS=$(( $(monotonic_ms) - OPENCODE_PROBE_STARTED ))
+# A probe that hung and was killed by its own timeout means this client is
+# unusable here: a timeout the gate may fall through. `timeout` returns 124
+# when the probe ended on TERM at the deadline, and 137 when it needed the
+# grace kill, which can only come after the deadline; a 137 before it, or a
+# probe ended by any other signal, came from outside and stays an interrupt.
+# The grace kill lands 12 s after the start, so only a 137 at or after that
+# counts as the timeout's own.
+case "$OPENCODE_PROBE_RC" in
+  124) die_inconclusive "opencode_version_probe_timeout" timeout true ;;
+  137)
+    [ "$OPENCODE_PROBE_MS" -lt 12000 ] \
+      || die_inconclusive "opencode_version_probe_timeout" timeout true
+    die_inconclusive "opencode_review_terminated" operator_interrupt false
+    ;;
+  129|130|143) die_inconclusive "opencode_review_terminated" operator_interrupt false ;;
+esac
+# The version OpenCode names itself with wins over any other number a launcher
+# prints first; with no such line, the first version-shaped number.
+OPENCODE_MAJOR="$(printf '%s\n' "$OPENCODE_VERSION" | sed -nE 's/^.*[Oo]pen[Cc]ode[[:space:]]+v?([0-9]+)\.[0-9]+.*$/\1/p' | head -n 1)"
+[ -n "$OPENCODE_MAJOR" ] \
+  || OPENCODE_MAJOR="$(printf '%s\n' "$OPENCODE_VERSION" | sed -nE 's/^[^0-9]*([0-9]+)\.[0-9]+.*$/\1/p' | head -n 1)"
+case "$OPENCODE_MAJOR" in
+  ''|*[!0-9]*) ;;
+  *)
+    [ "$OPENCODE_MAJOR" -lt 2 ] \
+      || die_inconclusive "opencode_version_unsupported" client_unavailable true
+    ;;
+esac
 RUN_XDG_DATA_HOME="$RUNTIME_ROOT/xdg-data"
 RUN_XDG_STATE_HOME="$RUNTIME_ROOT/xdg-state"
 mkdir -p "$RUN_XDG_DATA_HOME/opencode" "$RUN_XDG_STATE_HOME" \
