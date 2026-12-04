@@ -246,3 +246,58 @@ A first `make test` stopped in `test-repo-gates` on `No module named pytest`
 (attempted: `make test` with `CCL_BROAD_TEST_REASON=repo-required`, rc=2):
 this machine's default `python3` has no pytest; the rerun above used the test
 venv.
+
+## Rebase onto the review-client slice
+
+The review-client slice (OpenCode 2.4+ and the opt-in dsh reviewer) merged to
+`main` first, as planned, at `d536afc9`. The branch was rebased onto it; no
+merge of `main` was made, and the source register merged as a union.
+
+| Before | After |
+| --- | --- |
+| `1333669d` | `08c33b12` |
+| `b56d802d` | `3617e0d7` |
+| `99a9c193` | `e8e9ba94` |
+| `1ce7a7b7` | `eb1c7f9e` |
+
+One conflict, in `review_diff_clients.py`: both slices added a prefix to
+`SCRATCH_PREFIXES`. The resolution keeps both (`claude-work-` from this slice,
+`dsh-` from the review-client slice) and changes nothing else. The other files
+both slices touch (`SKILL.md`, `client-routing.md`, `review_gate_clients.py`,
+`test_review_client_order.sh`, `scripts/AGENTS.md`) merged without conflict:
+the review-client slice edits the OpenCode paragraph, the shared
+`CODE_REVIEW_CLIENT_ORDER` acceptance of the diff-first clients and its tests,
+none of which this slice's Claude adapter path reads or changes. No behaviour
+was changed to resolve the rebase, so no delta review was run for it.
+
+On `eb1c7f9e`, under `umask 022` with the test venv first on `PATH`:
+
+| Command | Result |
+| --- | --- |
+| `test_claude_packet.py`, `test_codex_packet.py`, `test_review_scratch_cleanup.py` | OK |
+| `test_review_client_order.sh` | `review_client_order_tests_ok` |
+| `test_opencode_review_retry.sh` | `opencode_review_retry_tests_ok` |
+| `test_review_diff.sh` | `test_review_diff: ok` |
+| `test_review_gate.sh` | `review_gate_tests_ok` |
+| `make -k test-repo-gates test-regressions-fast` | rc=0, `test_check_ccl_regressions_fast_ok` (47 suites) |
+| `make -k test-code-review-1 test-code-review-2` | rc=0 |
+| `make test-code-review-abort-leak-1`, `-2` (each under `unshare --user --map-current-user --pid --fork --mount-proc`) | rc=0, `review_gate_abort_leak_ok` |
+| `test_check_ccl_regressions.sh --heavy-only` | one suite red, then green alone (below) |
+| `check-ccl-skills.sh` without the private audit, `CCL_SKILL_BASE_REF=origin/main` | `ccl_skill_check_interim_ok` |
+| `check-ccl-skills.sh` with the private audit | `alias_audit_failed`: the one hit is the merged `SCRATCH_PREFIXES` line, on the token `dsh` (below) |
+| `check_review_evidence_present.py` against the merge base with `origin/main` | `review_evidence_present_ok: 3 review, 1 challenge` |
+| `shared_git_surface_gate.py` with the PR title and body | `shared_git_surface_gate_ok` |
+| `scripts/test_check_skill_count.py`, `scripts/check-skill-count.py` | OK, `skill_count_ok` |
+| `git diff --check origin/main...HEAD` | clean |
+
+The heavy lane's `test_check_ccl_impact_chain_refscripts.sh` printed its `ok`
+and then exited 1 on `rm: cannot remove '/tmp/icrefscripts.*/repo/.git':
+Directory not empty` in its cleanup (attempted:
+`test_check_ccl_regressions.sh --heavy-only`, rc=1): a background `git gc
+--auto` in the suite's own scratch clone still writing while the trap removes
+it. Run alone it passed (`test_check_ccl_impact_chain_refscripts.sh`, rc=0).
+
+The private R0 audit lists `dsh`. The token reached `main` with the
+review-client slice under that slice's recorded risk-owner waiver; this line
+counts as added here only because the rebase merged both prefixes onto it. No
+other R0 hit.
