@@ -915,6 +915,11 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_review_client_compat.py",
         "skills/code-review/scripts/test_review_scratch_cleanup.py",
     ),
+    "review_receipt.py": (
+        "skills/code-review/scripts/test_review_receipt.py",
+        "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_review_diff.sh",
+    ),
     "update_review_plan_intent.py": ("skills/code-review/scripts/test_update_review_plan_intent.sh",),
     "opencode_review.sh": (
         "skills/code-review/scripts/test_opencode_review_retry.sh",

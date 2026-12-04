@@ -1290,6 +1290,13 @@ same_out="$work/out-receiptkeep-same.json"
 FAKE_CODEX=passed run_runner receiptkeep9 "$repo" --implementer-family claude --client-order codex --out "$same_out"
 FAKE_CODEX=slow run_runner receiptkeep10 "$repo" --implementer-family claude --client-order codex --timeout 2 --out "$same_out"
 expect_eq receiptkeep-same-out "$(field "$receipt" status)" inconclusive
+# The same file named another way (relative, from the result's directory) is
+# the same result: the retry overwrote it, so the receipt is replaced too.
+FAKE_CODEX=passed run_runner receiptkeep13 "$repo" --implementer-family claude --client-order codex --out "$same_out"
+pushd "$(dirname "$same_out")" >/dev/null
+FAKE_CODEX=slow run_runner receiptkeep14 "$repo" --implementer-family claude --client-order codex --timeout 2 --out "$(basename "$same_out")"
+popd >/dev/null
+expect_eq receiptkeep-same-out-relative "$(field "$receipt" status)" inconclusive
 FAKE_CODEX=passed run_runner receiptkeep11 "$repo" --implementer-family claude --client-order codex
 # A carried field that cannot be written back does not cost the verdict.
 python3 -c 'import sys; p=sys.argv[1]; s=open(p).read().rstrip().rstrip("}"); open(p,"w").write(s + ", \"first_recorded_at\": \"\\udc80\"}\n")' "$receipt"
@@ -1366,13 +1373,25 @@ KIMI_MODEL_NAME=claude-opus-4 run_runner idkimienv "$repo" --implementer-family 
 [ ! -e "$FAKE_LOG.kimi" ] || note_fail idkimienv-skip "Kimi running a Claude model from KIMI_MODEL_NAME reviewed a Claude change"
 # 16f. A runner without reviewer_identity.py next to it exits 2, never 1.
 mkdir -p "$work/noident"
-for f in review_diff.py review_diff_clients.py review_diff_acp.py review_diff_orca.py git_env.py; do cp "$script_dir/$f" "$work/noident/$f"; done
+for f in review_diff.py review_diff_clients.py review_diff_acp.py review_diff_orca.py git_env.py review_receipt.py; do cp "$script_dir/$f" "$work/noident/$f"; done
 set +e
 python3 "$work/noident/review_diff.py" --help >/dev/null 2>"$work/stderr-noident"
 rc=$?
 set -e
 expect_eq noident-rc "$rc" 2
-has_line noident-line "$work/stderr-noident" 'reviewer_identity.py'
+has_line noident-line "$work/stderr-noident" 'reviewer_identity.py is not a regular file'
+# 16f2 (slice 6, A8). Without review_receipt.py, every other module present:
+# exit 2 naming it, never 1.
+mkdir -p "$work/noreceipt"
+for f in review_diff.py review_diff_clients.py review_diff_acp.py review_diff_orca.py git_env.py reviewer_identity.py; do
+  cp "$script_dir/$f" "$work/noreceipt/$f"
+done
+set +e
+python3 "$work/noreceipt/review_diff.py" --help >/dev/null 2>"$work/stderr-noreceipt"
+rc=$?
+set -e
+expect_eq noreceipt-rc "$rc" 2
+has_line noreceipt-line "$work/stderr-noreceipt" 'review_receipt.py'
 
 # 16a. A commit named by --base is diffed directly: a delta pass after a
 # rebase that lost a change shows the loss.

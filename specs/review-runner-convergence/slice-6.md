@@ -120,21 +120,23 @@ library and is loaded by path, with no bytecode, like `reviewer_identity.py`:
   exclusively created temporary file in the same directory and an atomic
   rename, and returns what it wrote. A lock that stays held raises
   `ReceiptLocked` (an `OSError`), so a caller can tell a kept verdict from a
-  receipt it failed to update. Before raising, a receipt that is not a verdict
-  (`keep_verdict` unset and status other than `passed` or `findings`) removes
-  a prior verdict, unlocked: the reminder then sees no receipt rather than a
-  stale pass, and a lost count is the lesser error.
+  receipt it failed to update. Nothing is written or removed without the
+  lock: a healthy writer holds it for milliseconds, so a held lock is a stuck
+  process, and an unlocked write or removal could undo or be undone by the
+  receipt that process is about to publish. The run's own result and exit
+  code still carry its verdict, and stderr says the receipt is stale.
 - Chain fields follow one rule for both runners:
   - A prior count is valid only as a non-negative integer that is not a
     boolean.
   - A prior receipt without a valid count stands for one run only when it is
-    a formal verdict (D1): mode review or challenge, status `passed`,
-    `findings` or absent, and not informal. Informal uses the hook's own
-    test: `host: orca`, or `runner: review_diff` without `host: local`. An
-    absent status is a legacy packet receipt (the controller has written a
-    status since the receipt existed; older fixtures omit it), never an
-    inconclusive one.
-  - `counts=True` adds one when the new receipt is such a verdict.
+    a packet verdict written before the count existed (D1): no `runner`
+    or `host` field, mode review or challenge, status `passed`, `findings` or absent.
+    A diff-first receipt names its runner and host and never stands for a run: its
+    runs carry the count (C11), and an Orca worker's pass is not formal. An
+    absent status is a legacy packet receipt (the controller has always
+    written one; older fixtures omit it), never an inconclusive one.
+  - `counts=True` adds one when the new receipt is a verdict: mode review or
+    challenge, status `passed`, `findings` or absent.
   - `first_recorded_at` is the prior `first_recorded_at`, else the prior
     `recorded_at`, else the new `recorded_at`, each only when it is printable
     text that encodes as UTF-8.
@@ -144,9 +146,11 @@ Callers:
 - **Packet controller.**
   - `record_local_review` keeps its anchor, the no-follow walk from `/` and
     the git-directory identity check. It then calls `update(receipt_fd,
-    receipt, counts=True, wait=…)`, with the wait bounded by what is left of
-    the gate's deadline (D3). `ReceiptLocked` returns `None`, as an `OSError`
-    does today.
+    receipt, counts=True, wait=…)`, with the wait the shorter of `LOCK_WAIT`
+    and what is left of the gate's deadline, but at least a 2 s grace, so a
+    write past the deadline (late findings) still gets through a lock held
+    for a moment (D3). A failed write, `ReceiptLocked` included, prints one
+    stderr line (never to stdout) and returns `None`.
   - `load_review_receipt()` sits next to `load_reviewer_identity()`, and
     `main()` loads it, so a missing module is a `local_tool_failure` result.
 - **Packet stops that may hide a finding (D2).** Each of these records an
@@ -154,7 +158,8 @@ Callers:
   concern evidence (a reply without valid per-concern conclusions that still
   has findings or concern results; a reply that sets `concern_evidence`), and
   the deadline check that turns validated findings into `gate_timeout` with
-  `unbound_findings`. No other inconclusive end writes a receipt, because the
+  `unbound_findings`. A concern stop reads the clock once before it writes,
+  so waiting for the lock never turns a timely stop into a gate timeout. No other inconclusive end writes a receipt, because the
   rest say nothing about the change.
 - **Diff-first runner.** `record` opens the store directory and calls
   `update(fd, receipt, counts=False, keep_verdict=keep)`. `keep` is today's
@@ -180,7 +185,11 @@ budget for teardown:
   reserve`.
 - The start call may run until `end - reserve / 2`, so a start that creates a
   worker late still returns its dispatch id in time to stop it. On a start
-  timeout, any dispatch id the call printed before it was killed is used.
+  timeout or an interrupt, any dispatch id the call printed before it was
+  killed is used; draining a killed call's pipes is bounded by its deadline,
+  and every call speaks UTF-8 whatever the locale, decoding leniently, so
+  neither a helper holding a pipe nor a cut character loses that id, and the
+  spec reaches Orca as written.
 - `close()` bounds each stop and release call by `end`. When the stop is cut
   there, the release is not tried, and the existing "may still be running"
   line goes to stderr. A slow `worker-stop` therefore ends near the attempt's
@@ -209,7 +218,7 @@ test fails; the "behavior" column says whether the behavior itself differs.
 | A1 | a packet pass and a diff-first pass finishing together keep every count (300 + 300 runs, two processes) | `test_review_receipt.py` | same (probe above) |
 | A2 | a prior inconclusive receipt, or an Orca pass, without a count is not counted by the next packet pass (D1) | `test_review_receipt.py` (module and `record_local_review`) | differs |
 | A3 | each packet stop that may hide a finding replaces a `passed` receipt for the same HEAD with `inconclusive` and keeps the count: malformed concern conclusions, an explicit `concern_evidence`, late findings at the deadline (D2) | `test_review_gate.sh` | differs |
-| A4 | a held lock costs `record_local_review` at most its wait, bounded by the gate deadline, and records nothing (D3); a replacing inconclusive receipt that cannot take the lock removes a prior verdict | `test_review_receipt.py` | differs |
+| A4 | a held lock costs `record_local_review` at most its wait, bounded by the gate deadline, and records nothing (D3); without the lock nothing is written or removed | `test_review_receipt.py` | differs |
 | A5 | a prior `conclusive_runs` of `true` or `-3` is not carried by a diff-first run | `test_review_receipt.py` | differs |
 | A6 | `first_recorded_at` survives a diff-first run on a receipt that has only `recorded_at`, and the next packet pass keeps it | `test_review_receipt.py` | differs |
 | A7 | the existing receipt cases still hold: 15e `receiptkeep*`, the controller's counting, link, swap and checkpoint cases; a legacy fixture without a status keeps its one run | `test_review_diff.sh`, `test_review_gate.sh` | same |

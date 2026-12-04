@@ -244,6 +244,7 @@ _SIBLINGS = {
         "review_diff_acp.py",
         "review_diff_orca.py",
         "reviewer_identity.py",
+        "review_receipt.py",
     ),
     "skills/code-review/scripts/review_diff_clients.py": ("review_diff_acp.py", "reviewer_identity.py"),
     "skills/code-review/scripts/review_gate.py": (

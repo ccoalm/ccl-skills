@@ -127,8 +127,12 @@ reviewer as a visible Orca worker in the caller's Orca workspace instead
 need not manage, and tells the worker to work there): it starts
 the worker with the prompt plus a private answer file to write, waits for the
 worker to settle, reads the file and releases the worker so its tab closes; a
-timeout, a refused model or a failed start that still names a dispatch stops
-it. Every call pins `--environment local`, since the answer file exists only
+timeout, a refused model or a failed or killed start that still printed a
+dispatch stops it. Each attempt holds back a quarter of its budget, at most
+20 s, for that: polling ends before it, a slow start may run into half of
+it so a worker created late is still found, and the stop and release calls
+end with the attempt; a stop cut there is not followed by a release. A start
+killed before it printed anything cannot be found and is left to Orca. Every call pins `--environment local`, since the answer file exists only
 on this machine. An answer over 1 MiB counts as a failed run, not a verdict.
 A stop or release that cannot be confirmed prints
 `orca: worker <dispatch> may still be running: <reason>` on stderr. Clients
@@ -250,12 +254,17 @@ every attempt failed for reasons unrelated to the change (a timeout, a failed
 launch or exit, an interrupt, an empty answer, an empty candidate, an untracked entry that is not a regular file) does not
 replace a conclusive receipt, unless it overwrote that receipt's own result
 file through the same `--out`; a run with any answer that may hide a finding
-does. The
-`conclusive_runs` count and `first_recorded_at` the packet controller writes
-are carried forward, under the same directory lock that controller takes; if
-that lock stays held for 30 s the receipt is left as it is and stderr says
-so, as it does when the receipt directory cannot be opened; the verdict is
-emitted either way. The default result and diagnostics file names carry the
+does. Both runners write the receipt through `scripts/review_receipt.py`,
+under one lock on the receipt directory, so the rule is the same for the
+packet controller, whose inconclusive stops on concern evidence or on
+findings that missed its deadline also replace the receipt. The
+`conclusive_runs` count counts the packet controller's conclusive runs; a
+diff-first run carries it, and with `first_recorded_at` it survives either
+runner. Nothing is written or removed without the lock: if it stays held
+for 30 s (the packet controller waits no longer than its own deadline, but
+at least 2 s), the
+receipt is left as it is and stderr says so, as it does when the receipt
+directory cannot be opened; the verdict is emitted either way. The default result and diagnostics file names carry the
 process id, so two runs in the same second do not share them.
 
 ## Boundary

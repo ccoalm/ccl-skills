@@ -210,11 +210,24 @@ def fail(code, **data):
     print(json.dumps({"ok": False, "error": {"code": code, "message": code, "data": data}}))
     sys.exit(1)
 if args[:2] == ["orchestration", "worker-start"]:
-    spec = sys.stdin.read()
+    spec = sys.stdin.buffer.read().decode("utf-8", "replace")
     log.write(json.dumps({"spec": spec}) + "\n"); log.flush()
     if os.environ.get("FAKE_ORCA_START") == "fail":  # failed, yet the worker exists
         fail("start_failed", stage="failed", residualResources=[{"kind": "dispatch", "dispatchId": "ctx_9"}])
     if os.environ.get("FAKE_ORCA_START") == "hang":
+        time.sleep(30)
+    if os.environ.get("FAKE_ORCA_START") == "late":  # creates the worker late, then answers
+        time.sleep(float(os.environ.get("FAKE_ORCA_START_DELAY", "0")))
+    if os.environ.get("FAKE_ORCA_START") in ("printhang", "printhelper", "printbad"):  # prints, never exits
+        open(state_file, "w").write("started")
+        out({"dispatchId": "ctx_5", "taskId": "task_5", "state": "ready", "model": "gpt-6"})
+        sys.stdout.flush()
+        if os.environ["FAKE_ORCA_START"] == "printbad":  # a cut multibyte character on stderr
+            sys.stderr.buffer.write(b"\xe2\x82")
+            sys.stderr.flush()
+        if os.environ["FAKE_ORCA_START"] == "printhelper":  # a helper outside the group keeps the pipe open
+            helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=True)
+            open(state_file + ".pid", "w").write(str(helper.pid))
         time.sleep(30)
     m = re.search(r"write your final answer to this file: (\S+)", spec)
     if m and mode in ("answer", "long"):
@@ -235,6 +248,8 @@ elif args[:2] == ["orchestration", "worker-show"]:
     out({"dispatchId": "ctx_1", "state": "running" if hang else "succeeded",
          "stage": "running" if hang else "settled"})
 elif args[:2] in (["orchestration", "worker-stop"], ["orchestration", "worker-release"]):
+    if os.environ.get("FAKE_ORCA_" + args[1].split("-")[1].upper()) == "slow":
+        time.sleep(20)
     if os.environ.get("FAKE_ORCA_" + args[1].split("-")[1].upper()) == "fail":
         fail(args[1].split("-")[1] + "_unknown", processAction=None)
     out({"dispatchId": args[args.index("--dispatch") + 1], "status": "ok"})
@@ -794,6 +809,70 @@ class OrcaHostTests(unittest.TestCase):
                                  FAKE_ORCA_MODEL="house-proxy")
         self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
         self.assertIn(["orchestration", "worker-stop"], [c[:2] for c in self.calls()])
+
+    def test_slow_stop_ends_near_the_attempt_end(self):  # slice 6, A9
+        t0 = time.monotonic()
+        proc, result = self.orca("--client-order", "codex", "--timeout", "4", FAKE_ORCA="hang",
+                                 FAKE_ORCA_STOP="slow")
+        elapsed = time.monotonic() - t0
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        self.assertLess(elapsed, 8, proc.stderr)
+        calls = [c[:2] for c in self.calls()]
+        self.assertEqual(calls[-1], ["orchestration", "worker-stop"], calls)  # no release after a cut stop
+        self.assertIn("  orca: worker ctx_1 may still be running: ", proc.stderr)
+
+    def test_late_start_still_has_its_worker_stopped(self):  # slice 6, A10
+        # The start may run past the working deadline, so a worker created
+        # late is still returned, and stopped.
+        proc, result = self.orca("--client-order", "codex", "--timeout", "8", FAKE_ORCA="hang",
+                                 FAKE_ORCA_START="late", FAKE_ORCA_START_DELAY="6.5")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        stops = [c for c in self.calls() if c[:2] == ["orchestration", "worker-stop"]]
+        self.assertEqual([c[c.index("--dispatch") + 1] for c in stops], ["ctx_1"], proc.stderr)
+
+    def test_killed_start_that_printed_its_dispatch_stops_it(self):  # slice 6, A10
+        proc, result = self.orca("--client-order", "codex", "--timeout", "4", FAKE_ORCA_START="printhang")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        stops = [c for c in self.calls() if c[:2] == ["orchestration", "worker-stop"]]
+        self.assertEqual([c[c.index("--dispatch") + 1] for c in stops], ["ctx_5"], proc.stderr)
+
+    def test_killed_start_keeps_its_dispatch_when_a_helper_holds_the_pipe(self):  # slice 6 review 3
+        try:
+            proc, result = self.orca("--client-order", "codex", "--timeout", "4", FAKE_ORCA_START="printhelper")
+        finally:
+            pid_file = Path(str(self.fx.root / "orca-state") + ".pid")
+            if pid_file.exists():
+                try:
+                    os.kill(int(pid_file.read_text()), 9)
+                except ProcessLookupError:
+                    pass
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        stops = [c for c in self.calls() if c[:2] == ["orchestration", "worker-stop"]]
+        self.assertEqual([c[c.index("--dispatch") + 1] for c in stops], ["ctx_5"], proc.stderr)
+        # Draining the held pipe does not spend the teardown reserve (challenge 1).
+        self.assertLess(result["attempts"][0]["elapsed_seconds"], 6.5, proc.stderr)
+        self.assertNotIn("may still be running", proc.stderr)
+
+    def test_killed_start_with_a_cut_character_on_stderr_stops_its_worker(self):  # challenge 4
+        proc, result = self.orca("--client-order", "codex", "--timeout", "4", FAKE_ORCA_START="printbad")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        stops = [c for c in self.calls() if c[:2] == ["orchestration", "worker-stop"]]
+        self.assertEqual([c[c.index("--dispatch") + 1] for c in stops], ["ctx_5"], proc.stderr)
+
+    def test_the_prompt_reaches_orca_unchanged_under_a_c_locale(self):  # delta 8
+        proc, result = self.orca("--client-order", "codex", "--intent", "réviser la clé", LC_ALL="C", LANG="C",
+                                 PYTHONUTF8="0")
+        spec = next(c["spec"] for c in self.fx.orca_calls() if isinstance(c, dict) and "spec" in c)
+        self.assertIn("réviser la clé", spec, proc.stderr)
+
+    def test_an_orca_run_writes_an_informal_receipt(self):  # slice 6, A11
+        proc, result = self.orca("--client-order", "codex", "--model", "codex=gpt-6.2-sol:high")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        git_dir = subprocess.run(["git", "-C", str(self.fx.repo), "rev-parse", "--absolute-git-dir"],
+                                 capture_output=True, text=True, check=True).stdout.strip()
+        receipt = json.loads(Path(git_dir, "ccl-code-review", "last-review.json").read_text())
+        self.assertEqual((receipt["runner"], receipt["host"], receipt["status"]),
+                         ("review_diff", "orca", "passed"))
 
     def test_start_past_the_deadline_is_a_timeout(self):
         proc, result = self.orca("--client-order", "codex", "--timeout", "3", FAKE_ORCA_START="hang")
