@@ -98,7 +98,7 @@ PERMISSION_QUESTION = re.compile(
     r'|\bok(?:ay)? to (?:merge|push|proceed|continue|go ahead|start|deploy)\b'
     r'|^(?:proceed|continue|go ahead)\b|\bgo ahead(?: and [^?？]{0,40})?(?=[?？])'
     r'|是否(?:继续|需要我|要我|合并|推送|提交|执行|开始)|需要我|请确认|你决定|您决定|由你决定|(?:^|我|[。，！；.!;,]\s*)继续'
-    r'|继续吗|接着做|要不要我|可以吗|行吗'
+    r'|继续吗|接着做|要不要我|要我(?:直接)?修复|可以吗|行吗'
     r'|(?<!已)(?<!已经)(?:推送|开\s*(?:MR|PR))[^。？?！!已]{0,40}吗)', re.IGNORECASE)
 PERMISSION_REQUEST = re.compile(
     r'\blet me know if you(?:\'d| would)? (?:like|want) me to (?:continue|proceed|go ahead|push|merge)\b'
@@ -942,6 +942,31 @@ def track_midtask_replies(event, waiting, silent):
                     del waiting[key]
 
 
+# Only a short standalone follow-up qualifies. Extra scope or instructions
+# belong to the user and are never stripped to manufacture an action request.
+REMEDY_FOLLOWUP = re.compile(
+    r'(?:(?:少说话|简短点|简洁点)[，,。 ]*)?(?:(?:怎么|如何)(?:优化解决|修复|解决|修)|直接修复)'
+    r'|(?:please )?(?:fix (?:it|this)|how (?:do we|can we|to) fix (?:it|this))', re.I)
+CAUSE_QUESTION = re.compile(r'^(?:为何|为什么|排查|诊断|why\b|diagnose\b|investigate\b)', re.I)
+
+
+# Classify only direct operational prompts. A check reported as incomplete
+# in a status answer does not by itself establish an implementation request.
+REPAIR_REQUEST = re.compile(r'^(?:请|帮我)?(?:修复|修好|配置)|默认\s*(?:走|改用|切换到|设为)\s*\S'
+                            r'|(?:缺陷|问题)不用改[吗么]|^(?:please )?(?:fix|configure|repair)\b', re.I)
+READ_ONLY_QUESTION = re.compile(r'[?？]|哪里|哪个|什么|为何|是否|如何|怎么')
+SCOPE_ONLY = re.compile(r'只(?:查|说|要|问|汇报|看)|先别|不要|别改|方案|状态|解释|'
+                        r"\b(?:only|status|explain|plan|do not|don't)\b", re.I)
+OPEN_CHECK = re.compile(r'(?:尚未|仍未|还没)(?:验证通过|跑通|解决)|'
+                        r'\b(?:verification|validation|tests?) (?:is |are )?(?:still failing|'
+                        r'still pending|inconclusive|not yet verified)\b', re.I)
+
+
+PAST_CHECK = re.compile(r'修复前|修改前|^(?:此前|原先|之前)|\b(?:earlier|previously|before the fix)\b', re.I)
+REMEDY_ADVICE = re.compile(r'^(?:建议|可以先|先.{1,64}[，,].{0,8}再|改(?!了).{1,64}[，,]加|'
+                           r'(?:try|consider|you (?:can|could|should))\b)', re.I)
+
+
 def summarize(lines, cwd, current=False):
     requested, completed, edited = set(), set(), set()
     midtask, silent = {}, []
@@ -951,9 +976,12 @@ def summarize(lines, cwd, current=False):
     contract = continuation_contract()
     contract_visible = False
     prior_handoff = False
+    previous_investigation = remedy_due = False
     verifiable = current
     invalid = False
     unverifiable_reads = False
+
+    request_kind = worked_request = None
 
     def credit(reads, body):
         """Mark proven lines; False when the output is not exactly the bytes read."""
@@ -984,6 +1012,8 @@ def summarize(lines, cwd, current=False):
         if compact_boundary(event):
             # Completed audit evidence survives; pending requests and partial
             # coverage must never be joined across a native context reset.
+            previous_investigation = remedy_due = False
+            request_kind = worked_request = None
             pending.clear()
             pending_reads.clear()
             pending_visibility.clear()
@@ -1038,6 +1068,34 @@ def summarize(lines, cwd, current=False):
                     skills = pending.pop(tool_id, []) if isinstance(tool_id, str) else []
                     if not item.get('is_error'):
                         completed.update(skills)
+        native = event.get('payload') if event.get('type') == 'event_msg' else None
+        if isinstance(native, dict):
+            if native.get('type') == 'task_started':
+                previous_investigation = worked_request == 'diagnosis'
+                remedy_due = False
+                request_kind = worked_request = None
+            elif native.get('type') == 'item_completed':
+                item = native.get('item')
+                if isinstance(item, dict) and item.get('type') == 'UserMessage':
+                    parts = item.get('content')
+                    prompt = (text_content(parts).strip() if isinstance(parts, list) and len(parts) == 1
+                              and isinstance(parts[0], dict) and parts[0].get('type') == 'text' else '')
+                    remedy_due = previous_investigation and len(prompt) <= 100 and bool(
+                        REMEDY_FOLLOWUP.fullmatch(prompt.rstrip('。.!?！？')))
+                    request_kind = worked_request = None
+                    if CAUSE_QUESTION.match(prompt):
+                        request_kind = 'diagnosis'
+                    elif (len(prompt) <= 250 and REPAIR_REQUEST.search(prompt)
+                          and not SCOPE_ONLY.search(prompt) and not READ_ONLY_QUESTION.search(prompt)):
+                        request_kind = 'repair'
+                elif isinstance(item, dict) and item.get('type') == 'FileChange' and item.get('status') == 'completed':
+                    remedy_due = False
+                elif isinstance(item, dict) and item.get('type') in (
+                        'CommandExecution', 'McpToolCall', 'Extension'):
+                    if remedy_due:
+                        worked_request = 'remedy'
+                    elif item.get('type') == 'CommandExecution' and item.get('status') == 'completed':
+                        worked_request = request_kind
         finished = codex_completed_item(event)
         if finished is not None and finished.get('type') == 'FileChange':
             changes = finished.get('changes')
@@ -1107,7 +1165,9 @@ def summarize(lines, cwd, current=False):
     return {'requested_skills': sorted(requested), 'completed_skills': sorted(completed),
             'edit_paths': sorted(edited), 'verifiable': verifiable and not invalid and not unverifiable_reads,
             'unverifiable_reads': unverifiable_reads, 'silent_midtask': silent,
-            'prior_handoff': prior_handoff, 'continuation_contract_visible': contract_visible}
+            'prior_handoff': prior_handoff, 'continuation_contract_visible': contract_visible,
+            'remedy_due': remedy_due, 'remedy_probed': worked_request == 'remedy',
+            'checked_repair': worked_request == 'repair'}
 
 
 def transcript(path, cwd):
@@ -1691,23 +1751,49 @@ def stop_turn(payload):
     return None
 
 
+def repair_followup_reminder(final, summary):
+    if not summary or not (summary.get('remedy_due') or summary.get('checked_repair')):
+        return None
+    if not isinstance(final, str) or not final.strip() or machine_artifact(final):
+        return None
+    values = handoff_values(final)
+    if any(declares_action(value) for value in values) or waits_on_user(values):
+        return None  # preserve the dedicated action and blocker decisions
+    if asks_permission(final):
+        return DECISION_RECHECK
+    if not summary.get('remedy_due') or summary.get('remedy_probed'):
+        for line in prose_lines(final):
+            line = INLINE_CODE.sub('', line).strip('* ')
+            if summary.get('remedy_probed') and REMEDY_ADVICE.match(LIST_ITEM.sub('', line, count=1).lstrip()):
+                break
+            if any(OPEN_CHECK.search(sentence) and not PAST_CHECK.search(sentence)
+                   for sentence in re.split(r'[.。！？!?;；]', line)):
+                break
+        else:
+            return None
+    return {'decision': 'block', 'reason': (
+        'Recheck the current repair request. A recommendation or an unresolved verification report '
+        'can leave authorized work open. Execute the next safe in-scope step and verify the result. '
+        'Respect advice-only or status-only scope and real blockers. This reminder grants no authority.')}
+
+
 def proposed_next(payload):
     if (not isinstance(payload, dict) or payload.get('hook_event_name') != 'Stop'
             or payload.get('stop_hook_active') is not False):
         return None
-    try:
-        result = delivery_reminder(payload)
-    except TranscriptTruncated:
-        later = checked_midtask_note(payload, None)
-        if not later:
-            raise
-        return midtask_block(later)
     summary, note = None, ''
     try:
         summary = stop_summary(payload)
         note = doc_closeout_note(payload, summary)
     except Exception:  # advisory: a failed document check never costs the reminder
         pass
+    try:
+        result = repair_followup_reminder(payload.get('last_assistant_message'), summary) or delivery_reminder(payload)
+    except TranscriptTruncated:
+        later = checked_midtask_note(payload, None)
+        if not later:
+            raise
+        return midtask_block(later)
     if note:
         result = {'decision': 'block', 'reason': note + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': note + ' Then end with the same proposed-next: line. '
