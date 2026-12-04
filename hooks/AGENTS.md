@@ -92,7 +92,7 @@ Rules:
   never edits `config.toml` itself. Failures degrade silently: a held lock, a
   missing or failing `codex`, an unreadable config, an unconsented or moved
   home, a changed source or a concurrent writer skips that home and is recorded
-  only in `${XDG_STATE_HOME:-~/.local/state}/ccl-skills/codex-hook-trust-sync.json`.
+  only in `${XDG_STATE_HOME:-~/.local/state}/ccl-skills/codex-hook-trust-sync.last.json`.
 
 Validation:
 

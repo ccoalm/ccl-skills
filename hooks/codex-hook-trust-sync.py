@@ -52,8 +52,13 @@ class CodexError(Exception):
     """Codex refused a request or could not answer; the argument is a short reason."""
 
 
-# Test seam: called right before a home is written.
+# Test seams: before_write runs before the write session starts, before_commit inside it,
+# after the target snapshot and right before the final rechecks.
 def before_write(home):
+    pass
+
+
+def before_commit(home):
     pass
 
 
@@ -66,7 +71,7 @@ def paths(env):
         # Next to the consent file: every process acting on one consent list
         # takes the same lock, whatever its state directory.
         "lock": config / "codex-hook-trust-sync.lock",
-        "last": state / "codex-hook-trust-sync.json",
+        "last": state / "codex-hook-trust-sync.last.json",
     }
 
 
@@ -202,8 +207,10 @@ class CodexSession:
         self.proc = subprocess.Popen([binary, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, env=child, cwd=home, start_new_session=True)
         try:
+            # A server that stops reading must not block us: writes go through the same deadline as reads.
+            os.set_blocking(self.proc.stdin.fileno(), False)
             self.call("initialize", {"clientInfo": {"name": "ccl-hook-trust-sync", "version": str(VERSION)}})
-            self.send({"method": "initialized"})
+            self.send({"method": "initialized"}, time.monotonic() + REQUEST_TIMEOUT)
         except BaseException:
             self.close()
             raise
@@ -220,31 +227,49 @@ class CodexSession:
         except (ProcessLookupError, PermissionError):
             pass
 
+    def leader_exited(self):
+        try:
+            # WNOWAIT leaves the leader unreaped, so its pid keeps naming this group until we kill it.
+            return os.waitid(os.P_PID, self.proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
+        except ChildProcessError:
+            return True
+
     def close(self):
         self.signal_group(signal.SIGTERM)
-        try:
-            self.proc.wait(5)
-        except subprocess.TimeoutExpired:
-            self.signal_group(signal.SIGKILL)
-            self.proc.wait()
+        deadline = time.monotonic() + 5
+        while not self.leader_exited() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        # The leader exiting does not mean its group did: stop whatever is left, then reap.
+        self.signal_group(signal.SIGKILL)
+        self.proc.wait()
         for stream in (self.proc.stdin, self.proc.stdout):
             try:
                 stream.close()
             except OSError:
                 pass
 
-    def send(self, message):
-        try:
-            self.proc.stdin.write(json.dumps(message).encode() + b"\n")
-            self.proc.stdin.flush()
-        except OSError:
-            raise CodexError("exited")
+    def send(self, message, deadline):
+        data = memoryview(json.dumps(message).encode() + b"\n")
+        fd = self.proc.stdin.fileno()
+        while data:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise CodexError("timeout")
+            if not select.select([], [fd], [], remaining)[1]:
+                continue
+            try:
+                written = os.write(fd, data)
+            except BlockingIOError:
+                continue
+            except OSError:
+                raise CodexError("exited")
+            data = data[written:]
 
     def call(self, method, params):
         self.next_id += 1
         ident = self.next_id
-        self.send({"id": ident, "method": method, "params": params})
         deadline = time.monotonic() + REQUEST_TIMEOUT
+        self.send({"id": ident, "method": method, "params": params}, deadline)
         fd = self.proc.stdout.fileno()
         while True:
             while b"\n" in self.buffer:
@@ -303,6 +328,16 @@ class CodexSession:
         hooks = config.get("hooks") if isinstance(config, dict) else None
         return layers[0]["version"], ccl_values(hooks.get("state") if isinstance(hooks, dict) else None)
 
+    def snapshot(self):
+        """(version, hooks, values): config/read on both sides of hooks/list must see one unchanged file,
+        so the trust judgment and the values describe the same content (both re-read the file per call)."""
+        version, values = self.read()
+        hooks = self.hooks()
+        again, _ = self.read()
+        if again != version:
+            raise CodexError("changed")
+        return version, hooks, values
+
     def write(self, version, values):
         """Upsert only the two trust fields of the given ccl-skills keys, if the file is still at ``version``."""
         value = {key: dict(zip(FIELDS, pair)) for key, pair in values.items()}
@@ -322,7 +357,7 @@ def plan_copies(views):
     a home where the same key is ``modified`` or ``untrusted`` with the same
     ``currentHash`` (same declaration and bundle). Disagreeing sources for one
     key and hash are a conflict and copy nothing. Returns (changes, sources,
-    conflicts, any_source): changes {home: {key: values}}, sources {home: {key:
+    conflicts, any_source): changes {home: {key: (values, currentHash)}}, sources {home: {key:
     [source homes]}}.
     """
     offers = {}
@@ -343,7 +378,7 @@ def plan_copies(views):
                 conflicts.add(key)
                 continue
             (values, homes), = candidates.items()
-            changes.setdefault(home, {})[key] = values
+            changes.setdefault(home, {})[key] = (values, current)
             sources.setdefault(home, {})[key] = homes
     return changes, sources, sorted(conflicts), bool(offers)
 
@@ -356,24 +391,34 @@ def source_holds(source, key, values):
         return False
 
 
-def write_home(binary, env, home, judged, wanted, sources):
-    """Write ``wanted`` into ``home`` through Codex after rechecking consent, sources and target."""
+def write_home(binary, env, home, planned, sources):
+    """Write ``planned`` {key: (values, currentHash)} into ``home`` through Codex.
+
+    Everything is rechecked in the write session, right before the write: the target's snapshot
+    (only keys Codex still reports modified or untrusted with the planned currentHash), consent,
+    every source, and the target path and file. The write is bound to that snapshot's version.
+    """
     before_write(home)
-    consent = read_consent(env)
-    if not consent or consent.get("invalid") or home not in consent["homes"]:
-        raise Skip("consent-withdrawn")
-    for key, values in wanted.items():
-        for source in sources[key]:
-            if source not in consent["homes"] or not source_holds(source, key, values):
-                raise Skip("source-changed")
-    if os.path.realpath(home) != home:
-        raise Skip("home-moved")
     with open_codex(binary, home, env) as codex:
-        version, current = codex.read()
-        if any(current.get(key) != judged.get(key) for key in wanted):
+        version, hooks, _ = codex.snapshot()
+        wanted = {key: values for key, (values, current) in planned.items()
+                  if hooks.get(key, (None, None))[0] in ("modified", "untrusted") and hooks[key][1] == current}
+        if not wanted:
             return "busy"
+        before_commit(home)
+        consent = read_consent(env)
+        if not consent or consent.get("invalid") or home not in consent["homes"]:
+            raise Skip("consent-withdrawn")
+        for key, values in wanted.items():
+            for source in sources[key]:
+                if source not in consent["homes"] or not source_holds(source, key, values):
+                    raise Skip("source-changed")
+        file_values(home)  # path still resolves to the listed home; config.toml regular and ours
         codex.write(version, wanted)
-        after = codex.hooks()
+        try:
+            after = codex.hooks()
+        except CodexError:
+            return "written-unconfirmed"
     return "updated" if all(after.get(key, (None,))[0] == "trusted" for key in wanted) else "written-untrusted"
 
 
@@ -417,8 +462,7 @@ def run_sync(env, from_hook):
                     continue
                 try:
                     with open_codex(binary, home, env) as codex:
-                        hooks = codex.hooks()
-                        _, values = codex.read()
+                        _, hooks, values = codex.snapshot()
                     views[home] = {"hooks": hooks, "values": values}
                 except Skip as reason:
                     results[home] = f"skipped:{reason}"
@@ -434,15 +478,15 @@ def run_sync(env, from_hook):
                     results[home] = "unchanged" if view["hooks"] else "no-plugin"
                     continue
                 try:
-                    outcome = write_home(binary, env, home, view["values"], wanted, sources[home])
+                    outcome = write_home(binary, env, home, wanted, sources[home])
                 except Skip as reason:
                     outcome = f"skipped:{reason}"
                 except CodexError as reason:
-                    outcome = "busy" if str(reason) == "configVersionConflict" else f"skipped:codex-{reason}"
+                    outcome = "busy" if str(reason) in ("configVersionConflict", "changed") else f"skipped:codex-{reason}"
                 except Exception:
                     outcome = "skipped:error"
                 results[home] = outcome
-                if outcome in ("updated", "written-untrusted"):
+                if outcome in ("updated", "written-untrusted", "written-unconfirmed"):
                     report["writes"] += 1
             if report["writes"]:
                 report["status"] = "synced"

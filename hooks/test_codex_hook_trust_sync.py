@@ -47,8 +47,10 @@ note({"start": home})
 mode = os.environ.get("FAKE_CODEX_MODE", "")
 if mode == "exit":
     sys.exit(3)
-if mode == "child":
-    child = subprocess.Popen(["sleep", "30"])
+if mode in ("child", "stubborn-child"):
+    # stubborn-child ignores SIGTERM (the disposition survives exec), so only SIGKILL stops it.
+    argv = ["sleep", "30"] if mode == "child" else ["sh", "-c", "trap '' TERM; sleep 30"]
+    child = subprocess.Popen(argv)
     with open(os.environ["FAKE_CODEX_CHILD_PID"], "w") as handle:
         handle.write(str(child.pid))
 config = os.path.join(home, "config.toml")
@@ -144,6 +146,8 @@ def answer(request):
     return None, {"code": -32601, "message": "unknown method"}
 for line in sys.stdin:
     request = json.loads(line)
+    if mode == "noread" and request.get("method") == "initialized":
+        time.sleep(60)  # stop reading stdin
     if "id" not in request:
         continue
     result, error = answer(request)
@@ -390,7 +394,7 @@ class TrustSyncTests(unittest.TestCase):
                  "stale": view("modified", ("d1", "old"))}
         changes, sources, conflicts, any_source = sync_mod.plan_copies(views)
         self.assertEqual(conflicts, [KEY_A])
-        self.assertEqual(changes, {"stale": {KEY_B: ("d2", "c2")}})
+        self.assertEqual(changes, {"stale": {KEY_B: (("d2", "c2"), "h2")}})
         self.assertEqual(sources["stale"][KEY_B], ["one", "two"])
         self.assertTrue(any_source)
 
@@ -495,11 +499,31 @@ class TrustSyncTests(unittest.TestCase):
         self.assertEqual(report["status"], "incomplete")
         self.assertEqual((stale / "config.toml").read_text(), theirs)
 
-    def test_target_changed_between_judging_and_writing_is_busy(self):
+    def test_target_trusted_again_before_write_is_not_overwritten(self):
+        # The bundle goes back to the one the target still holds a valid approval for:
+        # config.toml is byte-identical, only Codex's judgment changes.
         trusted = self.make_home("trusted", self.approved())
         stale = self.make_home("stale", self.stale())
         self.enable(trusted, stale)
-        changed = table(KEY_A, DECL[KEY_A], "sha256:" + "7" * 64) + table(KEY_B, DECL[KEY_B], OLD)
+        before = (stale / "config.toml").read_bytes()
+
+        def revert_bundle(home):
+            if Path(home) == stale:
+                plugin = stale / "plugins" / "ccl-skills.json"
+                data = json.loads(plugin.read_text())
+                plugin.write_text(json.dumps(dict(data, bundle=OLD)))
+
+        with mock.patch.object(sync_mod, "before_write", side_effect=revert_bundle):
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["stale"], "busy")
+        self.assertEqual((stale / "config.toml").read_bytes(), before)
+        self.assertEqual(self.log_entries("write"), [])
+
+    def test_target_value_changed_but_still_untrusted_is_written_against_its_new_version(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        changed = 'model = "kept"\n' + table(KEY_A, DECL[KEY_A], "sha256:" + "7" * 64) + table(KEY_B, DECL[KEY_B], OLD)
 
         def user_edit(home):
             if Path(home) == stale:
@@ -507,8 +531,79 @@ class TrustSyncTests(unittest.TestCase):
 
         with mock.patch.object(sync_mod, "before_write", side_effect=user_edit):
             results = results_by_name(json.dumps(self.sync()))
-        self.assertEqual(results["stale"], "busy")
-        self.assertEqual((stale / "config.toml").read_text(), changed)
+        self.assertEqual(results["stale"], "updated")
+        self.assertEqual(tomllib.loads((stale / "config.toml").read_text())["model"], "kept")
+
+    def test_source_revoked_during_the_target_session_is_not_copied(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+
+        def revoke(home):
+            (trusted / "config.toml").write_text(self.stale())
+
+        with mock.patch.object(sync_mod, "before_commit", side_effect=revoke):
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["stale"], "skipped:source-changed")
+        self.assertEqual(self.log_entries("write"), [])
+
+    def test_home_relinked_during_the_target_session_is_not_written(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        unlisted = self.make_home("unlisted", self.stale())
+        self.enable(trusted, stale)
+
+        def relink(home):
+            if Path(home) == stale:
+                stale.rename(self.root / "stale-moved")
+                stale.symlink_to(unlisted)
+
+        with mock.patch.object(sync_mod, "before_commit", side_effect=relink):
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["stale"], "skipped:home-moved")
+        self.assertEqual((unlisted / "config.toml").read_text(), self.stale())
+        self.assertEqual(self.log_entries("write"), [])
+
+    def test_source_changed_between_judgment_and_values_is_not_used(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        real_hooks = sync_mod.CodexSession.hooks
+        done = []
+
+        def change_during_judgment(session):
+            result = real_hooks(session)
+            if session.home == str(trusted) and not done:
+                done.append(1)
+                (trusted / "config.toml").write_text('model = "edited"\n' + self.approved())
+            return result
+
+        with mock.patch.object(sync_mod.CodexSession, "hooks", change_during_judgment):
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["trusted"], "skipped:codex-changed")
+        self.assertEqual(self.log_entries("write"), [])
+
+    def test_failed_confirmation_after_a_write_is_reported_as_written(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        real_write, real_hooks = sync_mod.CodexSession.write, sync_mod.CodexSession.hooks
+        wrote = []
+
+        def write(session, version, values):
+            wrote.append(session.home)
+            return real_write(session, version, values)
+
+        def hooks(session):
+            if session.home in wrote:
+                raise sync_mod.CodexError("timeout")
+            return real_hooks(session)
+
+        with mock.patch.object(sync_mod.CodexSession, "write", write), \
+                mock.patch.object(sync_mod.CodexSession, "hooks", hooks):
+            report = self.sync()
+        self.assertEqual(results_by_name(json.dumps(report))["stale"], "written-unconfirmed")
+        self.assertEqual(report["writes"], 1)
 
     # A6
     def test_identical_homes_start_no_codex(self):
@@ -543,22 +638,36 @@ class TrustSyncTests(unittest.TestCase):
             self.assertEqual((stale / "config.toml").read_text(), self.stale())
 
     def test_codex_process_group_is_stopped(self):
-        trusted = self.make_home("trusted", self.approved())
-        stale = self.make_home("stale", self.stale())
-        self.enable(trusted, stale)
-        pid_file = self.root / "child.pid"
-        self.env.update(FAKE_CODEX_MODE="child", FAKE_CODEX_CHILD_PID=str(pid_file))
-        self.sync()
-        pid = int(pid_file.read_text())
-        for _ in range(50):
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
-                break
-            time.sleep(0.1)
-        else:
-            os.kill(pid, 9)
-            self.fail("a process started by the app-server outlived the session")
+        for mode in ("child", "stubborn-child"):
+            trusted = self.make_home(f"trusted-{mode}", self.approved())
+            stale = self.make_home(f"stale-{mode}", self.stale())
+            self.enable(trusted, stale)
+            pid_file = self.root / f"{mode}.pid"
+            self.env.update(FAKE_CODEX_MODE=mode, FAKE_CODEX_CHILD_PID=str(pid_file))
+            self.sync()
+            pid = int(pid_file.read_text())
+            for _ in range(50):
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    break
+                time.sleep(0.1)
+            else:
+                os.kill(pid, 9)
+                self.fail(f"{mode}: a process started by the app-server outlived the session")
+
+    def test_send_to_a_server_that_stops_reading_is_bounded(self):
+        home = self.make_home("home", self.stale())
+        env = dict(self.env, FAKE_CODEX_MODE="noread")
+        session = sync_mod.CodexSession(str(self.bin / "codex"), str(home), env)
+        try:
+            started = time.monotonic()
+            with self.assertRaises(sync_mod.CodexError) as caught:
+                session.send({"method": "x", "params": {"pad": "a" * (4 << 20)}}, time.monotonic() + 0.5)
+            self.assertEqual(str(caught.exception), "timeout")
+            self.assertLess(time.monotonic() - started, 5)
+        finally:
+            session.close()
 
     # A7
     def test_unparsable_home_is_skipped_and_others_proceed(self):
@@ -648,6 +757,14 @@ class TrustSyncTests(unittest.TestCase):
         self.assertEqual(data["homes"][0]["state"], "in-sync")
         self.assertEqual(data["last_sync"]["status"], "synced")
         self.assertNotIn("sha256:", json.dumps(data["last_sync"]))
+
+    def test_same_xdg_root_keeps_consent_after_sync(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.env["XDG_STATE_HOME"] = self.env["XDG_CONFIG_HOME"]
+        self.enable(trusted, stale)
+        self.assertEqual(self.sync()["status"], "synced")
+        self.assertEqual(self.sync()["status"], "no-difference")
 
     def test_status_writes_no_config(self):
         stale = self.make_home("stale", self.stale())
