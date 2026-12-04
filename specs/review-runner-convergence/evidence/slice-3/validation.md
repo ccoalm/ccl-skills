@@ -4,6 +4,10 @@ Plan: [slice-3.md](../../slice-3.md). Threat model of
 [plan.md](../../plan.md): daily development on the developer's own machine;
 guard against wrong verdicts, not hostile input.
 
+The candidate and parent SHAs below name the branch's commits before it was
+squashed for landing; each result JSON records the same `head`. The landed
+change is PR #265, merge commit `d1a83eb9`.
+
 ## RED baseline
 
 The register's cases were written first and run on `978d36c4` (the parent):
@@ -105,3 +109,19 @@ costs a verdict.
 | 10 | an older module without a function the loaders call | adopted: both loaders require every function they call | `test_review_gate.sh` "an older reviewer_identity.py is a local_tool_failure", failed on `531a7e8a` |
 | 11, 12 | case blocks with comments, nesting, no `esac`, or siblings | adopted: arms are scoped per block with a stack, comments ignored, an unclosed block counts | `scripts/test_check_repo_hygiene.py` cases "commented esac", "nested case", "never closed", and the sibling spare case, all failed on `531a7e8a` |
 | 13 | CLI tests inherit the caller's overrides | adopted: the test strips them | `test_reviewer_identity.py` `cli()` |
+
+## Lanes
+
+Run on `df96b54d` (based on `2a2dc1a6`) under Python 3.14, the CI
+interpreter, with `CCL_SKILL_BASE_REF=origin/main` and the private R0 audit.
+After the last rebase, onto `d8ffb8f4`, `test_review_diff.sh` (the file both
+sides changed), `check-ccl-skills.sh`, `check_review_evidence_present.py`,
+`check-repo-hygiene.py` and the shared Git surface gate were rerun and pass.
+
+| Lane | Result |
+| --- | --- |
+| `make -k test` | every suite passes except two `eval/` file-mode assertions (`test_skill_effectiveness_bridge`, `test_skill_effectiveness_trial`), which fail the same way on `origin/main` under this host's umask 0077; attempted: `make -k test` rc=2 |
+| `test_check_ccl_regressions.sh --heavy-only` | passes |
+| `check_review_evidence_present.py`, `check-skill-count.py`, the impact chain, `check-ccl-skills.sh` | pass (`ccl_skill_check_clean_ok`) |
+| CI on `b25811ed` | all 8 jobs pass |
+
