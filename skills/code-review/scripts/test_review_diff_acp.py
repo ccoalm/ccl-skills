@@ -87,8 +87,23 @@ for line in sys.stdin:
         cwd = msg["params"].get("_cwd") or os.getcwd()
         update(sid, sessionUpdate="agent_thought_chunk", content={"type": "text", "text": "thinking about it"})
         update(sid, sessionUpdate="agent_message_chunk", content={"type": "text", "text": "Let me read the diff."})
-        update(sid, sessionUpdate="tool_call", toolCallId="t1", title="Read change.diff", kind="read", status="in_progress")
-        update(sid, sessionUpdate="tool_call_update", toolCallId="t1", status="completed")
+        # The read names the copy's saved diff and returns its numbered lines,
+        # as Antigravity reports it.
+        diff = os.path.join(cwd, ".ccl-code-review-change.diff")
+        skip = mode == "noread" or (mode == "deny_cancel_noread" and not first)
+        read = os.path.join(cwd, "notes.txt") if skip or mode == "rawdesc" else diff
+        try:
+            text = open(diff if mode == "rawdesc" else read, encoding="utf-8").read()
+        except OSError:
+            text = ""
+        if mode == "partial":
+            text = text.split("\n")[0]
+        shown = "\n".join(f"{n}: {line}" for n, line in enumerate(text.split("\n"), 1))
+        raw = {"description": diff} if mode == "rawdesc" else {"Path": read}
+        update(sid, sessionUpdate="tool_call", toolCallId=f"t1-{prompts[0]}", title="Read change.diff", kind="read",
+               status="in_progress", locations=[{"path": read}], rawInput=raw)
+        update(sid, sessionUpdate="tool_call_update", toolCallId=f"t1-{prompts[0]}", status="completed",
+               rawOutput=shown, content=[{"type": "content", "content": {"type": "text", "text": shown}}])
         if mode == "edit":
             res = ask("session/request_permission", {"sessionId": sid, "toolCall": {"toolCallId": "t2", "kind": "edit", "title": "Edit x"},
                       "options": [{"optionId": "yes", "kind": "allow_once", "name": "Allow"},
@@ -104,13 +119,13 @@ for line in sys.stdin:
         if mode == "switch_deny" and first:  # moves to another model, then a refusal ends the turn
             update(sid, sessionUpdate="config_option_update",
                    configOptions=[{"id": "model", "currentValue": "claude-opus-5-5"}])
-        if mode in ("deny_end", "deny_cancel", "deny_twice", "switch_deny"):
+        if mode in ("deny_end", "deny_cancel", "deny_cancel_noread", "deny_twice", "switch_deny"):
             if first or mode == "deny_twice":
                 res = ask("session/request_permission", {"sessionId": sid, "toolCall": {"toolCallId": "t9", "kind": "execute", "title": "python3 -c x"},
                           "options": [{"optionId": "y", "kind": "allow_once", "name": "Allow"},
                                       {"optionId": "n", "kind": "reject_once", "name": "Reject"}]})
                 note("permission", result=res.get("result"))
-                send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "cancelled" if mode == "deny_cancel" else "end_turn"}})
+                send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "cancelled" if mode.startswith("deny_cancel") else "end_turn"}})
                 continue
         if mode == "write_cwd":
             open("pwned.txt", "w").write("x")
@@ -328,6 +343,25 @@ class AcpRunnerTests(unittest.TestCase):
         self.assertEqual(result["status"], "passed", proc.stderr)
         fs = next(e for e in self.fx.agent_events() if e["kind"] == "fs")
         self.assertEqual(fs["response"]["error"]["code"], -32601)
+
+    def test_answer_without_a_read_of_the_diff_is_not_a_verdict(self):
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="noread")
+        self.assertEqual((result["status"], result["reason_code"]), ("inconclusive", "diff_not_read"), proc.stderr)
+
+    def test_only_a_read_of_the_whole_diff_counts(self):
+        # One page of the diff, and a read whose target is another file but
+        # whose input describes the diff.
+        for mode in ("partial", "rawdesc"):
+            with self.subTest(mode=mode):
+                proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP=mode)
+                self.assertEqual((result["status"], result["reason_code"]), ("inconclusive", "diff_not_read"),
+                                 proc.stderr)
+
+    def test_a_follow_up_keeps_the_read_its_session_already_made(self):
+        # The session keeps its context across prompts, so the follow-up after
+        # a refused request may answer from the diff the first prompt read.
+        proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="deny_cancel_noread")
+        self.assertEqual(result["status"], "passed", proc.stderr)
 
     def test_reviewer_runs_in_a_copy_and_cannot_touch_the_repository(self):  # A4
         proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP="write_cwd")

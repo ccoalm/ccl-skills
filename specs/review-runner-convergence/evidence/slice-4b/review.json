@@ -1,0 +1,162 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require evidence that the reviewer received the full diff",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 466,
+      "body": "OpenCode can return the first 2,000 lines or 50 KB of a diff with a successful tool status. If a defect is in a later hunk and the reviewer stops after the first page, the runner accepts `No findings.` Claude, Kimi, Codex, and ACP likewise never check whether their reads covered the omitted ranges. The fixtures only distinguish the right path from a different path. [OpenCode read limits](https://raw.githubusercontent.com/anomalyco/opencode/v1.19.0/packages/opencode/src/tool/read.ts)"
+    },
+    {
+      "severity": "P1",
+      "title": "Require Codex commands to return diff content",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 418,
+      "body": "If Codex runs `stat` on the saved diff to check its size and then answers from surrounding files, the successful command satisfies `read_diff`. The runner accepts `No findings.` even though the command returned only file metadata."
+    },
+    {
+      "severity": "P1",
+      "title": "Tie OpenCode’s stop event to the answering step",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 459,
+      "body": "OpenCode can continue after a provider returns `stop` alongside a tool call. If the next step emits `No findings.` and the stream closes with exit zero before that step’s finish event, the parser accepts the answer using the previous step’s `stop`. The test supplies an explicit `length` finish and misses the case where the finish event is absent. [OpenCode prompt loop](https://raw.githubusercontent.com/anomalyco/opencode/v1.19.0/packages/opencode/src/session/prompt.ts#L1047)"
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve finding-like text from incomplete turns",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 448,
+      "body": "If Claude streams a `[P1]` finding before exiting zero without a successful result event, the parser erases the finding before the fallback guard can see it. OpenCode does the same when its final step finishes with `length`. A later reviewer can turn either run into a pass. The fallback test exercises only a Codex answer that survives parsing."
+    },
+    {
+      "severity": "P1",
+      "title": "Read the receipt host with the other receipt fields",
+      "file": "hooks/remind-review-covers-head.sh",
+      "line": 170,
+      "body": "The extra `jq` invocation breaks the exact process-count assertions for both covered and reminder cases in `test_hook_remaining_field_reads.py`, which runs under `make test`. It also lets the hook combine an Orca pass with `host: local` if a concurrent local review atomically replaces the receipt with findings between the two reads. The hook can then stay quiet."
+    },
+    {
+      "severity": "P2",
+      "title": "Accept Codex turns that recover from a stream error",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 414,
+      "body": "Codex 0.173 emits a top-level `error` for intermediate stream failures that it retries. If the retry succeeds, reads the diff, and ends with `turn.completed`, the sticky failure flag still reports `turn_incomplete`. A valid single-client review becomes inconclusive. [Codex retry notification](https://raw.githubusercontent.com/openai/codex/rust-v0.173.0/codex-rs/app-server/src/bespoke_event_handling.rs#L1098), [Codex JSON event mapping](https://raw.githubusercontent.com/openai/codex/rust-v0.173.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L430)"
+    },
+    {
+      "severity": "P2",
+      "title": "Reject Kimi tool results that contain only a read error",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 497,
+      "body": "If Kimi supplies a column offset past the end of a diff line, `Read` returns an error message in the matching tool result. The parser counts that result as a read. Kimi can then answer `No findings.` after inspecting surrounding files and receive a pass despite getting no diff content."
+    },
+    {
+      "severity": "P2",
+      "title": "Scope ACP read evidence to the answering prompt",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 461,
+      "body": "If the first ACP prompt reads the diff and is then cancelled after a denied request, the follow-up can return `end_turn` and `No findings.` without reading the diff in that turn. The answer buffer resets before the follow-up, but the read evidence carries over. The fake agent reads the diff in both prompts, so its follow-up tests miss the carryover."
+    },
+    {
+      "severity": "P2",
+      "title": "Match ACP read paths against actual target fields",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 359,
+      "body": "If a completed `read` identifies `notes.txt` in `locations` but has a `rawInput` description whose value is the saved diff path, the parser credits the diff as read. The protocol allows arbitrary raw input. I could not confirm whether Grok or Antigravity emits a description in this exact shape."
+    },
+    {
+      "severity": "P2",
+      "title": "Split client JSON streams only on JSONL newlines",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 376,
+      "body": "A diff can contain a literal Unicode line separator, such as U+2028 inside a source string. If Codex returns that character in a command’s JSON output, `splitlines()` breaks the otherwise valid event into invalid fragments and discards the only read evidence. A completed review then reports `diff_not_read`."
+    },
+    {
+      "severity": "P2",
+      "title": "Pass a root file named `-` as a literal Git path",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 247,
+      "body": "If the checkout contains a nonempty untracked file named `-`, `git diff --no-index` reads stdin for that operand even after `--`. The runner gives Git `/dev/null` as stdin, so the saved diff shows an empty new file and omits all its contents."
+    },
+    {
+      "severity": "P2",
+      "title": "Include untracked binary contents in the saved artifact",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 247,
+      "body": "An untracked regular file that Git treats as binary produces only a `Binary files ... differ` marker with the current arguments. A reviewer can read the complete saved diff and pass while the new file’s contents remain absent. The untracked-file test covers only plain text."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish no-index failures from successful differences",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 122,
+      "body": "Git can exit `1` with an error and no patch, such as when it cannot access an operand. If an untracked file on a mounted filesystem is readable during both digest checks but temporarily unavailable while Git builds its patch, the runner silently omits it and can accept a pass based on the other hunks."
+    },
+    {
+      "severity": "P2",
+      "title": "Discover FIFOs and sockets before classifying untracked entries",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 256,
+      "body": "Git omits FIFOs and sockets from `ls-files --others`, so a checkout with a source change and an unignored FIFO still reaches the reviewer and can pass. The irregular-entry check never sees the FIFO, and the symlink and nested-repository fixtures do not exercise this case. [Git directory traversal](https://raw.githubusercontent.com/git/git/v2.39.5/dir.c#L2219)"
+    },
+    {
+      "severity": "P3",
+      "title": "Check the overall deadline while building untracked patches",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 244,
+      "body": "With a short `--total-timeout` and hundreds of newly generated files, the runner still starts a Git process for every file before it checks the deadline. It can exceed the requested budget before launching a reviewer, and a host timeout can kill it before it records `total_timeout`."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert that an unverified attempt actually falls back",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1293,
+      "body": "The test verifies only that Codex’s first attempt is `diff_not_read`. A regression that stops immediately after every unverified attempt still passes this assertion without ever launching OpenCode."
+    },
+    {
+      "severity": "P3",
+      "title": "Document exact commit bases in CLI help",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 889,
+      "body": "`--help` still says `--base` is always resolved through a merge base. A developer following that help after a rebase gets a different comparison when supplying a commit ID, because the runner now diffs directly against that commit."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "e160d1dab3b0ede3de2d5718e435c3f7155bb501",
+  "head": "eadd3b8d40b5adeb4265e04ad87f6b40396a51b6",
+  "candidate_digest": "d3d5386b38e90a3051a56c68bf8330247f625c2d4f35895be99d7b0c86f8f652",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "261f8844a842e9d20b8366d6e529cd07a5a034339a57402af4e8ab4c27ca7f35",
+  "elapsed_seconds": 322.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 322.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T17:47:41+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T174741Z-review-1800272.txt"
+}

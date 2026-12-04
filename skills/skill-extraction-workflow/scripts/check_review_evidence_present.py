@@ -149,6 +149,12 @@ def load_result(root: Path, path: str) -> dict | None:
         return None
     if value.get("status") not in CONCLUSIVE or not value.get("selected_client"):
         return None
+    # A diff-first result counts only from the local host: an Orca worker's
+    # turn is not visible to the runner, and a result from before the host was
+    # recorded may come from one, so whether the reviewer read the change is
+    # unknown and the result is not a formal pass.
+    if value.get("host") == "orca" or (value.get("runner") == "review_diff" and value.get("host") != "local"):
+        return None
     return value
 
 

@@ -1,0 +1,113 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Verify the diff output Codex actually receives",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 513,
+      "body": "In Codex 0.173, a fast `cat` can capture a diff larger than the default 10,000-token model output budget while staying within the command capture limit. The completion event carries the captured output, and the model-facing response cuts the middle. If Codex answers `No findings.` without paging back, the runner credits the omitted hunk and records a formal pass. [Command event](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/core/src/unified_exec/process_manager.rs#L792-L842) · [Model response](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/core/src/tools/context.rs#L549-L571)"
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve whitespace that distinguishes diff lines",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 407,
+      "body": "A Makefile diff can add `VALUE = ready` and another assignment spelled the same way with a trailing space, which Make retains in the value. If the reviewer reads the first assignment and skips the second, `strip()` collapses the two distinct lines and the runner credits both. The coverage probe returned complete with the second line omitted."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind untracked patches to the candidate digest",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 263,
+      "body": "A generator can briefly replace an untracked file with a regular placeholder while the patch is built, then restore the original bytes before the review finishes. Both digest checks see the original file, while Git saves the placeholder. A reviewer can read the entire saved diff and pass a candidate whose actual file contents were never shown."
+    },
+    {
+      "severity": "P2",
+      "title": "Invalidate a reused result when saving the diff fails",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 1005,
+      "body": "After a local pass, rerun against a revised candidate using the same `--out`. If an untracked file becomes unreadable between binding and `git diff --no-index`, the runner exits 2 and leaves the old `passed` JSON at that path. The CI evidence checker can still accept that artifact because it does not bind the result to the current candidate."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound memory while verifying diff coverage",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 423,
+      "body": "A 1.3 MB synthetic diff with 100,000 short, distinct lines used about 43 MB at peak just to build expected coverage. A new 100 MB generated CSV with similarly short rows can exhaust a 2 GB runner before it evaluates any tool output. The allocation also runs after a reviewer timeout, so the process can be killed before it records the timeout or tries a fallback."
+    },
+    {
+      "severity": "P2",
+      "title": "Ask ACP retries to reread the saved diff",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 484,
+      "body": "If Gemini reads the whole diff and then gets cancelled after a denied tool request, the follow-up tells it to answer using what it already read. A reviewer that follows that instruction and ends with `end_turn` gets `diff_not_read` because the runner cleared its read evidence before sending the follow-up."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve OpenCode findings from earlier steps of an unfinished turn",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 561,
+      "body": "If OpenCode emits a `[P1]` finding, starts another step to verify it, then closes with exit zero before that step finishes, `step_start` has already erased the finding. The fallback guard sees only the last step’s text, so another reviewer can replace the incomplete review with a pass."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve OpenCode read paths from its launch directory",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 295,
+      "body": "OpenCode resolves a relative `filePath` against its private project directory and retains the relative argument in the event. If it reads every page through a relative path from that directory to the saved diff, the verifier resolves the same argument from the candidate checkout and rejects the complete review as `diff_not_read`. [OpenCode path resolution](https://github.com/anomalyco/opencode/blob/v1.19.0/packages/opencode/src/tool/read.ts#L211-L223)"
+    },
+    {
+      "severity": "P2",
+      "title": "Reject receipts explicitly marked as Orca-hosted",
+      "file": "hooks/remind-review-covers-head.sh",
+      "line": 148,
+      "body": "An Orca receipt projected onto a schema that retains `host` but omits `runner` still says `host: orca`. With a clean matching HEAD and `status: passed`, both jq paths leave `informal` empty and suppress the PR reminder. The CI checker rejects the same host metadata."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize archived diff-first evidence without the runner field",
+      "file": "skills/skill-extraction-workflow/scripts/check_review_evidence_present.py",
+      "line": 156,
+      "body": "The archived Orca review in `specs/acp-visible-review/evidence/` predates the host field and is correctly rejected as stored. In a read-only replay, omitting only `runner` made the checker accept it even though its diff-first `candidate_digest` remained. A schema-3 export that drops runner metadata can therefore turn that unverified Orca review into qualifying CI evidence."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "e160d1dab3b0ede3de2d5718e435c3f7155bb501",
+  "head": "28dff037deee1072eee9ba3fca72658bc740f5ae",
+  "candidate_digest": "ecdef37ef1cb2f7d75aeafdb4d1d77d9c2a0d3d96fbe26ba0b0c97dabd15dd63",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "2c3eeea74907e383b1317dea81266ea33177040f70a3ad5b32c294b961d0d767",
+  "elapsed_seconds": 451.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 451.4,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T21:42:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T214227Z-challenge-2008277.txt"
+}

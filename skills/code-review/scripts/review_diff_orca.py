@@ -236,7 +236,9 @@ class Worker:
                     text = fh.read(ANSWER_LIMIT + 1)
             if len(text) > ANSWER_LIMIT:
                 return clients.Run("ran", 1, stderr=f"answer longer than {ANSWER_LIMIT} characters", family=family)
-            return clients.Run("ran", 0, text, family=family)
+            # The worker's turn is not visible here: it finished, but whether it
+            # read the saved diff is unknown, so the result is not a formal pass.
+            return clients.Run("ran", 0, text, family=family, completed=True, read_diff=None)
         finally:
             with clients.shielded():  # a second interrupt must not leave the worker running
                 if dispatch:

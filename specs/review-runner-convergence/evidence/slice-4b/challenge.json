@@ -1,0 +1,42 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "inconclusive",
+  "reason_code": "diff_not_read",
+  "findings": [],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "e160d1dab3b0ede3de2d5718e435c3f7155bb501",
+  "head": "df78a2376e69131889e6e0b4391df1dcdb49a053",
+  "candidate_digest": "b5543e1755665402737d27f6b3c96deb455ac73e1d07257556667d70aebb9566",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "d92f47545489dacce3c057a274d70515dca94b9a1166a2668eb818eac834f53e",
+  "elapsed_seconds": 471.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "diff_not_read",
+      "returncode": 0,
+      "elapsed_seconds": 471.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T21:12:10+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T211210Z-challenge-913678.txt"
+}
