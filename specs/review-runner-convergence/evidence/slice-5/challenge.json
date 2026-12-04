@@ -1,0 +1,92 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep plan-only reviews out of implementation evidence",
+      "file": "specs/review-runner-convergence/evidence/slice-5/plan-review.json",
+      "line": 5,
+      "body": "The saved result covers `d1c0a923`, which changed only the slice plan. Against the requested base, the evidence checker reports `1 review, 0 challenge` and exits 0 because this file qualifies as the implementation review. The check therefore passes even if neither extraction pass runs on the wrapper change."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify each occurrence of a diff line",
+      "file": "skills/skill-extraction-workflow/scripts/extraction_review_gate.sh",
+      "line": 110,
+      "body": "If two files receive the same edit, a Kimi reviewer can read the first hunk and the second file’s header while skipping the second hunk. The new extraction path deduplicates the expected lines, so it accepts `No findings.` with the second hunk unread. The previous Kimi packet path required contiguous byte coverage."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate challenge focus after UTF-8 normalization",
+      "file": "skills/skill-extraction-workflow/scripts/extraction_review_gate.sh",
+      "line": 94,
+      "body": "With `LC_ALL=C`, `PYTHONCOERCECLOCALE=0`, and `PYTHONUTF8=0`, a focus containing only a UTF-8 nonbreaking space passes the shell check as surrogate-escaped bytes. The runner decodes those bytes back into whitespace and launches an unfocused challenge that can produce a conclusive result."
+    },
+    {
+      "severity": "P2",
+      "title": "Scope the 32 KiB read limit to Codex",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 317,
+      "body": "With `CODE_REVIEW_CLIENT_ORDER=kimi`, a generated 40 KB ASCII line can come back whole in one Kimi `Read`, and the verifier credits that result. The prompt tells Kimi that this read cannot count. Splitting the line into smaller reads leaves fragments the verifier cannot reassemble, so a reviewer following the prompt has no valid way to cover the line."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the configured reviewer order in fallback instructions",
+      "file": "skills/skill-extraction-workflow/references/dual-track-review-gate.md",
+      "line": 280,
+      "body": "If the wrapper cannot load and `CODE_REVIEW_CLIENT_ORDER=claude,codex`, the fallback rule permits an alternate lane that picks Codex immediately even when Claude is available and independent. The earlier recovery paragraph also directs callers to an independent third party after a timeout, which can send a Codex-only candidate to an unlisted client."
+    },
+    {
+      "severity": "P3",
+      "title": "Validate every supplied client-order value",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 888,
+      "body": "A direct invocation with `--client-order codex, --client-order codex` accepts the malformed first list and can launch Codex. Argparse overwrites the first value before the new validation runs."
+    },
+    {
+      "severity": "P3",
+      "title": "Reject abbreviated chain options at the wrapper boundary",
+      "file": "skills/skill-extraction-workflow/scripts/extraction_review_gate.sh",
+      "line": 63,
+      "body": "`--pri=fixture` and `--co=fixture` are unambiguous controller abbreviations for `--prior-review-result-file` and `--completion-review-result-file`. Both miss the wrapper’s prefix checks and reach `review_diff.py`, where they fail as unknown arguments only after the runner starts."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "92fe153c73d99c28302c46765f2bca97683fea09",
+  "head": "c66de8514e730a117b4050f72f404c2db0642bad",
+  "candidate_digest": "2cecf5e0a929bf6ed7c916a315431a4803bf89dbbd7881a4e34b705c32a8245d",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "0690a87f6d724a594245c7655910fdea214bad63d8e1a057cf482bdb29ff2c27",
+  "elapsed_seconds": 264.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 264.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T11:15:42+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T111542Z-challenge-3355736.txt"
+}

@@ -49,7 +49,7 @@ Read on `92fe153c`:
 | Field | Value |
 | --- | --- |
 | Active baseline | `plan.md` slice 5 row, Decision 1, C1, C2, C8, C10, Verification rows "integration, 5" and "live, 5"; this file; the plan review below |
-| Scope | `skill-extraction-workflow/scripts/extraction_review_gate.sh` and its test; `review_diff.py` `--client-order` parsing (the one runner change: normalize and refuse a malformed list, for every caller) with its cases in `test_review_diff.sh`; the callers' text: `skill-extraction-workflow` `references/dual-track-review-gate.md`, `references/extraction-quickstart.md`, `references/validation-and-landing.md`; `code-review/SKILL.md` (entry line), `code-review/references/development-completion.md` (the entry-point sentence), `code-review/references/staged-review-contract.md` (the paragraph that says the wrapper selects the controller's extraction lane), `code-review/references/diff-first-runner.md` (a caller note and the client-order rule); one source-register row |
+| Scope | `skill-extraction-workflow/scripts/extraction_review_gate.sh` and its test; two runner changes in `review_diff.py`, for every caller, with their cases in `test_review_diff.sh`: the `--client-order` parse (normalize and refuse a malformed list) and the read-page bound in the prompt (added after the first live run, "Live acceptance"); the callers' text: `skill-extraction-workflow` `references/dual-track-review-gate.md`, `references/extraction-quickstart.md`, `references/validation-and-landing.md`; `code-review/SKILL.md` (entry line), `code-review/references/development-completion.md` (the entry-point sentence), `code-review/references/staged-review-contract.md` (the paragraph that says the wrapper selects the controller's extraction lane), `code-review/references/diff-first-runner.md` (a caller note and the client-order rule); one source-register row |
 | Out of scope | `review_gate.py` code. The controller's `--review-lane extraction` loses its only caller and stays until slice 9 reorganizes what remains of the controller; its probes in `test_extraction_review_gate.sh` call the controller directly. The wording-only lane (generic controller, proof file) is unchanged. The runner's other behavior, including Git timeouts during candidate binding (plan review finding 13). Slices 7, 8, 9 |
 | Implementation owner | `terminal-cli-dev` (loaded) for the wrapper's flags, help, stdout/stderr and exit codes; `python-service-dev` for the `--client-order` parse in `review_diff.py` |
 | Delegation | single slice: the docs restate the wrapper's contract and must match it, so nothing is independent; no `multi-agent-delegation` decision owed |
@@ -200,6 +200,7 @@ their prompt; the others use a fake runner that records its argv.
 | A14 | a delta pass: `--base <earlier commit>` gives the reviewer only the later change, in a file the extraction skill does not own, and the result records that base (real runner) | integration | fail |
 | A15 | a challenge with no `--focus`, `--focus ""`, `--focus "  "` or `--focus=` exits 2 before the runner starts; `--fo X` and `--focus=X` are accepted | unit | fail |
 | A16 | `review_diff.py --client-order`: ` Codex ` runs Codex; `codex,codex`, `codex,`, `""` and `codex,bogus` exit 2 before any reviewer starts | unit (`test_review_diff.sh`) | fail |
+| A17 | the prompt gives the saved diff's size in bytes and lines, asks for pages of at most 16000 bytes and says a read over 32768 bytes does not count | unit (`test_review_diff.sh`, case 1) | fail |
 
 The controller probes now in this test (the extraction lane through
 `review_gate.sh` directly for build, release and shared-gate, the ownership
@@ -232,13 +233,15 @@ Both passes run the wrapper from this branch on a detached worktree of
 their results outside that worktree and outside this branch:
 
 ```sh
-W=<scratch>/live-249   # git worktree add --detach "$W" d665786c
+SCRATCH="$(mktemp -d)"
+W="$SCRATCH/live-249" && git worktree add --detach "$W" d665786c
 G=skills/skill-extraction-workflow/scripts/extraction_review_gate.sh
+INTENT="the pull request's stated goal"
+FOCUS="its load-bearing invariants"
 bash "$G" --mode review --cwd "$W" --base 16bcb6d7 --implementer-family gemini \
-  --intent "<the pull request's stated goal>" --watch none --out <scratch>/live-review.json
+  --intent "$INTENT" --watch none --out "$SCRATCH/live-review.json"
 bash "$G" --mode challenge --cwd "$W" --base 16bcb6d7 --implementer-family gemini \
-  --intent "<the same goal>" --focus "<its load-bearing invariants>" --watch none \
-  --out <scratch>/live-challenge.json
+  --intent "$INTENT" --focus "$FOCUS" --watch none --out "$SCRATCH/live-challenge.json"
 ```
 
 The record, in `evidence/slice-5/validation.md`, is each pass's conclusion
@@ -249,6 +252,16 @@ another candidate's passes as this slice's review. A pass that ends
 inconclusive is recorded with its reason, rerun once when the reason is
 transient, and otherwise reported as the acceptance failing.
 
+The first run of both passes ended inconclusive, `diff_not_read`: Codex's
+reads returned 1,781 and 2,411 of the diff's 2,453 distinct lines. A probe
+that kept Codex's event stream (`evidence/slice-5/validation.md`) showed the
+cause: the prompt asked for pages without the byte bound the runner judges a
+Codex read by (32,768 bytes), so Codex paged by line count, its first pages
+ran to 35–54 KB and were discounted, and its re-reads in ~17 KB pages began
+at diff line 83, leaving lines 2–82 unread in any counted page. The runner
+was right to refuse the answer; the prompt left the reviewer to guess the
+rule. A17 fixes the prompt, and both passes run again on the fixed runner.
+
 ## Verification
 
 Local: the test layers above, `make eval-routing`, `regression-heavy`
@@ -258,6 +271,6 @@ after fetching `origin/main`, the impact chain with
 same lanes on the PR. No deploy stage.
 
 Stop conditions: a case that can only pass by changing `review_diff.py`
-beyond the client-order parse; a caller doc that cannot state the new
+beyond the client-order parse and the read-page bound; a caller doc that cannot state the new
 contract without changing the wording-only lane; a live pass that is
 inconclusive for a reason other than a transient one.
