@@ -11,7 +11,7 @@ Baseline: `978d36c4` (`main` after slices 0, 1 and 4).
 | Field | Value |
 | --- | --- |
 | Active baseline | `plan.md` "Reviewer identity", Decision 3 and 4, Security questions, Verification rows for slice 3; this file |
-| Scope | `reviewer_identity.py` (new); its callers `review_gate.py` with its part `review_gate_clients.py`, `review_diff.py`, `review_diff_clients.py`, `review_diff_orca.py`, `parse_cli_review.py`, `parse_opencode_review.py`, the implementer tables in `codex_review.sh` and `kimi_review.sh`, and the Codex wrapper's reviewer family; `scripts/check-repo-hygiene.py`; their tests; the docs that state the family rules |
+| Scope | `reviewer_identity.py` (new); its callers `review_gate.py` with its part `review_gate_clients.py`, `review_diff.py`, `review_diff_clients.py`, `review_diff_orca.py`, `parse_cli_review.py`, `parse_opencode_review.py`, the implementer tables in `codex_review.sh` and `kimi_review.sh`, those two wrappers' reviewer family, and the module check in `opencode_review.sh`; `scripts/check-repo-hygiene.py`; their tests; the docs that state the family rules |
 | Out of scope | the result envelope and receipt (each caller keeps its own words: the packet lane says `openai` and `moonshot`, the diff-first runner `codex` and `kimi`); evidence of the model that wrote an answer (slice 4b, C12); slice 4b's files beyond the selection call |
 | Implementation owner | `python-service-dev` (loaded), shell edits in the two wrappers follow the same owner |
 | Delegation | `local`: one module and its callers change together; the callers' tests share fixtures |
@@ -47,52 +47,72 @@ like `git_env.py`, with no imports beyond the standard library:
   `kimi`, `mistral`, `qwen` (the union of the controller and diff-first sets).
 - `ALIASES`: `anthropic`→`claude`; `openai`, `gpt`, `chatgpt`→`codex`;
   `moonshot`→`kimi`; `google`, `antigravity`→`gemini`; `xai`→`grok`.
-- `family(value)`: lower-case, keep the part after the last `/` (a provider
-  says nothing: an OpenAI-compatible endpoint serves any family), then a family
-  name, an alias, an OpenAI `o<digit>` model, or the first family word in a
-  model id (`claude`, `opus`, `sonnet`, `haiku`, `gpt`, `kimi`, `gemini`, ...).
-  Anything else is `None`, which every caller refuses.
+- `family(value)`: lower-case and keep the part after the last `/` (a provider
+  says nothing: an OpenAI-compatible endpoint serves any family). Then a family
+  name, an alias, an OpenAI `o<digit>` model, or the earliest family word in
+  the model id, counted only where a word starts (`octopus` names no `opus`).
+  GPT-J and GPT-Neo models name no family. Anything else is `None`, which every
+  caller refuses.
 - `reviewer_family(client, model)`: `family(model)` when a model is configured
   or reported; otherwise the family of the client's own default model, known
   only for `claude` and `codex`.
+- `claude_env_family(env)`: Claude's model is `ANTHROPIC_MODEL`, or its default
+  when unset. An alias (`sonnet`, `best`, ..., with or without `[1m]`) or the
+  default counts as Claude only when every `ANTHROPIC_DEFAULT_*MODEL` and
+  `ANTHROPIC_SMALL_FAST_MODEL` override that is set names Claude too;
+  otherwise the family is unknown.
+- `kimi_config_family(data, env)`: the model Kimi Code's `default_model` alias
+  selects; a `kimi`-type provider on Moonshot's own endpoint makes an unnamed
+  id Kimi. With `KIMI_MODEL_NAME` set the family is unknown, because Kimi Code
+  may apply it, read it as an alias, or drop it.
 - `packet_word(family)`: the packet lane's words (`codex`→`openai`,
   `kimi`→`moonshot`), so no envelope changes.
-- A command line (`family VALUE`, `reviewer CLIENT [MODEL]`, printing packet
-  words) for the shell wrappers.
+- A command line for the shell wrappers, printing packet words: `family VALUE`,
+  `reviewer CLIENT [MODEL]`, `kimi-config PATH`.
+
+A reviewer whose model cannot be told before the run is refused, not credited:
+only the model the answering turn reports can settle those cases (slice 4b,
+C12).
 
 Callers:
 
-- **Controller.** `normalize_family` returns `packet_word(family(value))`.
-  The static client table goes; `default_client_family(client)` gives the
-  family a wrapper that reports none runs (Claude), used for the preflight skip
-  and as the fallback when a reply names no family. The provider fallback goes.
-  `load_reviewer_identity()` sits next to `load_git_env()` in `review_gate.py`,
-  so a missing module is a `local_tool_failure` result.
+- **Controller.** `normalize_family` returns `packet_word(family(value))`, and
+  the static client table is gone. `default_client_family(client)` covers the
+  one wrapper that reports no model, Claude's, by `claude_env_family` on the
+  environment the wrapper inherits. It drives the preflight skip (same or
+  unknown family) and the fallback when a reply names no family. A reply whose
+  model contradicts the family it declares is unattributed; the provider is
+  never read. A Claude client on another family's model gets the egress
+  secret-scan check. `load_reviewer_identity()` sits next to `load_git_env()`,
+  so a missing or older module is a `local_tool_failure` result.
 - **Diff-first runner.** `select_reviewers(order, implementer, host=None)` is
   the one selection; the host is a function that offers a client for a name or
-  says why not. Codex reads its config once in `snapshot()` (family from the
-  configured model) and `run()` builds the private home from that read. Claude
-  takes `ANTHROPIC_MODEL` when set, classifies it, and launches with
-  `--model` set to the same value. OpenCode, Kimi and the ACP clients call
-  `family()`.
-- **Orca host.** `FIXED_FAMILY` goes. `orca.host(...)` offers a `Worker` whose
-  `snapshot()` classifies the requested model through `reviewer_family`, or
-  defers to the model Orca reports. The start receipt's model is classified
-  the same way.
+  says why not. Codex reads its config once in `snapshot()` and decodes `model`
+  as Codex does (`codex_model`); `run()` builds the private home from that read.
+  Claude uses `claude_env_family` and launches with `--model` set to the same
+  `ANTHROPIC_MODEL`. Kimi uses `kimi_config_family`; OpenCode and the ACP
+  clients call `family()`.
+- **Orca host.** No family table of its own. `orca.host(...)` offers a `Worker`
+  whose `snapshot()` classifies the requested model. With no model requested,
+  the client's default family only skips a same-family Codex or Claude before
+  start; a worker is credited only by a requested or reported model, and the
+  start receipt's model is classified again.
 - **Wrapper parsers.** `parse_cli_review.py` classifies the reviewer from
   `--model` when given, else from `--reviewer-family`. `parse_opencode_review.py`
   classifies from the exported model id, not the provider id.
 - **Shell wrappers.** `codex_review.sh` and `kimi_review.sh` drop their
-  implementer `case` tables and call the module. The Codex wrapper reads `model`
-  from the private home config it launches with and classifies it; the Kimi
-  wrapper classifies the model its `default_model` alias selects
-  (`kimi-config`, the diff-first runner's rule). The controller classifies the
-  Claude wrapper by the `ANTHROPIC_MODEL` it inherits, and a reply whose model
-  contradicts its declared family is unattributed.
+  implementer `case` tables and call the module. The Codex wrapper classifies
+  the model in the private home config it launches with. The Kimi wrapper
+  classifies its config with `kimi-config`, then again on the runtime config it
+  launches with, and stops if the two differ. `opencode_review.sh` checks the
+  module exists before inference.
 - **Hygiene.** `check-repo-hygiene.py` checks that the module defines its
-  names; that the loaders load it by path and never import it by name; that no
-  caller keeps a module-level name containing `FAMIL`; and that neither wrapper
-  keeps a `case` arm listing two family words.
+  names; that the loaders load it by path and never import it by name; that
+  every caller except `review_gate.py` calls one of its functions; that no
+  caller keeps a family table at any level (a collection named after families
+  that holds a family word); and that neither wrapper keeps a `case` table of
+  family words, in one arm or as separate arms of one block, or names the module
+  without running it.
 
 ## Acceptance and test register
 
@@ -120,7 +140,7 @@ none weakens a refusal.
 | --- | --- | --- |
 | `test_review_client_order.sh`, `test_review_gate.sh` | Codex and Kimi are no longer skipped by name before launch; their stub refuses a same-family run as the real wrappers do, recorded as an attempt and a postflight skip; attempt indices shift by one | the controller cannot see the model a wrapper launches; the Codex wrapper classifies it and refuses before inference |
 | `test_review_diff.sh` | Codex fixture model `m-test` becomes `gpt-test`; progress lines name Codex's model | a model naming no family is now refused for Codex too; the model is read at selection |
-| `test_cli_review_wrappers.sh` | Codex fixture model `seeded-model` becomes `gpt-seeded-model` | same |
+| `test_cli_review_wrappers.sh` | Codex fixture model `seeded-model` becomes `gpt-seeded-model`; Kimi fixture models `k3` and `k2-turbo` become `kimi-k3` and `kimi-k2-turbo` | same rule for Codex and Kimi |
 | `test_review_diff_acp.py` | an Orca model refused before start is listed under `skipped`, not as an `ineligible` attempt | Orca now uses the shared selection |
 | `test_extraction_review_gate.sh`, `test_update_review_plan_intent.sh` | the real-controller probes reach reviewer selection with `CODE_REVIEW_CLIENT_ORDER=claude` and a Claude implementer instead of Codex and OpenAI | Claude is the one client still skipped by name before launch; the Codex form launched the real wrapper and ended in `gate_timeout` |
 
