@@ -1,0 +1,211 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Bind the review verdict to the model Claude reports running",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 501,
+      "body": "A Claude CLI that accepts `--model gpt-5.2` but reports a Claude model in its init still gets an OpenAI-attributed pass, even under a Claude implementer. The adapter ignores the reported model, and A11 passes with this exact mismatch because the fake always reports `claude-fake`. I could not confirm which live CLI or gateway configurations can produce the mismatch."
+    },
+    {
+      "severity": "P1",
+      "title": "Stop on a malformed init before applying quota or timeout fallback",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 750,
+      "body": "If Claude declares `Bash` alongside `permissionMode: {}`, the parser raises and the adapter loses the known breach. A subsequent 429 then lets Kimi run. An init missing a required isolation field can likewise be followed by a timeout and cascade. The tests exercise malformed init, quota, and timeout separately."
+    },
+    {
+      "severity": "P1",
+      "title": "Check packet consumption before cascading on a provider error",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 754,
+      "body": "If Claude reads ten bytes of the packet, emits a clean init, and exits after a 429, the adapter records that the packet was unread but the judge takes the quota fallback first. A7’s partial-read fixture exits successfully, so it misses this path."
+    },
+    {
+      "severity": "P1",
+      "title": "Require completion before classifying a stream as drift-only",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1167,
+      "body": "A zero-exit stream with an unfamiliar init field and no result gets `init_drift` and falls through to Kimi. The drift check also masks a `max_tokens` stop. The drift fixtures include a completed result, and the incomplete fixtures use a known init shape."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject complete malformed records at the end of a timed-out stream",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1085,
+      "body": "If Claude writes a complete init object with duplicate `tools` keys, omits the final newline, and hangs, strict parsing fails and the adapter drops the object as a truncated tail. The controller can then cascade on timeout. The duplicate-key test includes a newline, and the timeout test uses a genuinely truncated object."
+    },
+    {
+      "severity": "P1",
+      "title": "Require positive success evidence in Claude’s result envelope",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1173,
+      "body": "A `result` containing a schema-valid pass but no `subtype`, `is_error`, or `terminal_reason` earns a verdict. So does a success result with a non-null `api_error_status` of `0` or `200`. The deleted parser rejected both shapes. The new fixtures leave explicit success markers in place and exercise only conventional error statuses."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve findings carried only by a result record",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1124,
+      "body": "If Claude emits a valid structured finding only in its `result` and then hangs, the adapter clears the answer on timeout and never adds that finding to `said`. Kimi can run and return a clean pass. The timeout fixture emits an empty finding list, and the quota fixture puts its finding in an assistant text block."
+    },
+    {
+      "severity": "P2",
+      "title": "Classify recognized startup diagnostics on stdout",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 746,
+      "body": "If Claude exits before init with only `Not logged in` on stdout, the audit recognizes auth but the judge returns `transport_unverifiable` first. The deleted wrapper offered the host retry for this shape. A startup quota diagnostic on stdout similarly loses fallback, and the replacement tests exercise these diagnostics only on stderr."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore the deleted classifier’s auth and status handling",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1133,
+      "body": "An error subtype with `is_error: false` and a login message loses the host retry. The previously tested `Failed to authenticate. API Error: 401` message also goes unrecognized when the status appears only in the text. Conversely, a nonzero exit with `api_error_status: 429.9` becomes a quota fallback because the shared probe helper truncates the number. The deleted classifier rejected fractional status codes."
+    },
+    {
+      "severity": "P2",
+      "title": "Contain malformed result metadata inside the adapter",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1179,
+      "body": "A clean-looking final result with `api_error_status: {}` raises `TypeError` in the shared parser’s set-membership check and escapes both entry points without an inconclusive JSON result. The new malformed-metadata test targets `permissionMode` only."
+    },
+    {
+      "severity": "P2",
+      "title": "Honor the attempt budget during verification and help probes",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 874,
+      "body": "With `--timeout 5` and a generous total deadline, a verifier can run for the remaining gate budget. A retry with a fraction of a second left can still start a fresh five-second Claude help probe. A13 slows one successful probe and checks the inference timeout, so it misses both overruns."
+    },
+    {
+      "severity": "P2",
+      "title": "Retry a completed turn that returns neutral malformed output",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 954,
+      "body": "If a completed review returns malformed JSON with no concern evidence and would succeed on the second turn, the deleted wrapper retried it. The new controller immediately falls through to another client, and consult immediately returns inconclusive. The transient-recovery tests use an errored envelope and never exercise this format-recovery path."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate consult finding values and reserved fields",
+      "file": "skills/code-review/scripts/claude_consult.py",
+      "line": 229,
+      "body": "A consult result with the five expected finding keys but an unknown severity, line `0`, a blank file name, and a null failure path is returned as `findings`. Model-supplied top-level provenance such as `lens_id` also fails to trigger the refusal the deleted parser enforced. B3 tests only well-formed findings."
+    },
+    {
+      "severity": "P2",
+      "title": "Return bounded consult results when Git setup fails",
+      "file": "skills/code-review/scripts/claude_consult.py",
+      "line": 112,
+      "body": "A `--timeout 5` consult can spend 60 seconds in its first Git call and then exit with an uncaught `TimeoutExpired`, without the promised JSON or exit code `2`. `--include-diff` can make multiple such calls before checking the deadline. The consult tests exercise only fast Git commands."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject undecodable packet bytes before crediting full coverage",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 517,
+      "body": "A non-NUL packet containing invalid UTF-8 can be fully drained from the pipe and receive a verdict bound to its original byte hash. The deleted capture helper rejected that input when decoding the prompt. If the real CLI replaces invalid bytes while decoding stdin, the verdict covers altered text. I confirmed the fake does replace those bytes, but could not confirm the live CLI’s decoding behavior."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore the positive argv boundary test",
+      "file": "skills/code-review/scripts/test_claude_packet.py",
+      "line": 490,
+      "body": "The new test stays green if the adapter appends `Read` after the empty operand of its variadic `--tools` flag. The fake reads only the first operand, and the assertion checks only that this operand is empty and that the bare flag appears once. The deleted test explicitly rejected extra operands and conflicting `--flag=value` spellings."
+    },
+    {
+      "severity": "P2",
+      "title": "Select the abort-leak probes when their Claude fixture changes",
+      "file": "scripts/select-affected-tests.py",
+      "line": 948,
+      "body": "Changing only `test_claude_packet.py` to remove the fake Claude hang’s lifetime bound does not schedule the abort-leak probes, even with `--include-slow`. The readiness helper verifies that the hang starts and can be found. It would still pass with the bound removed."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the production fallback decision in the init policy matrix",
+      "file": "skills/code-review/scripts/init_policy_matrix.py",
+      "line": 355,
+      "body": "The matrix labels `init_unverifiable` terminal and `init_drift` fallback itself. Changing `claude_judge` to cascade on an unverifiable init, or to stop on a valid drift-only refusal, leaves the matrix green because it never calls the judge that makes those decisions."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep consult’s insufficient-evidence severity summary",
+      "file": "skills/code-review/scripts/claude_consult.py",
+      "line": 233,
+      "body": "When Claude reports insufficient evidence and returns a P1 finding, the new payload keeps the finding but drops the count and highest severity from `reason`. The deleted wrapper emitted both for triage, and the old test asserted them. B4 checks only that the finding remains."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve structured consult argument refusals",
+      "file": "skills/code-review/scripts/claude_consult.py",
+      "line": 71,
+      "body": "Omitting `--extra` or supplying `--timeout` without its value now exits `64` with usage text and no JSON. The deleted consult wrapper returned exit `2` with `invalid_input` for those cases. The new tests supply a value for both flags and miss the change."
+    },
+    {
+      "severity": "P3",
+      "title": "Check Claude’s actual scratch location for retained diagnostics",
+      "file": "skills/code-review/scripts/test_claude_packet.py",
+      "line": 697,
+      "body": "A regression that writes a failed turn’s raw stream under `XDG_CACHE_HOME` and leaves it there still passes A10. The test asserts that `TMPDIR` is empty and that the result omits `transport_run_dir`, while the adapter creates its scratch workspace under `XDG_CACHE_HOME`."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish killed descendants from live ones in the interrupt tests",
+      "file": "skills/code-review/scripts/test_claude_packet.py",
+      "line": 606,
+      "body": "On a host whose PID 1 does not promptly reap adopted children, the fake’s grandchild can be killed successfully and remain a zombie. The new interrupt tests treat a successful `kill(pid, 0)` as a live process and fail. The controller suite already checks the process state to distinguish these cases."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the upstream merge-base test independent of Git’s default branch name",
+      "file": "skills/code-review/scripts/test_claude_packet.py",
+      "line": 964,
+      "body": "With `init.defaultBranch=trunk`, the test attempts to set the upstream to `main`, ignores Git’s failure, then expects committed changes in the diff. A correct implementation falls back to `HEAD` and fails the test. Capture the actual branch name before creating `feature`."
+    },
+    {
+      "severity": "P3",
+      "title": "Supply the validation evidence the slice cites",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 334,
+      "body": "The slice points readers to `evidence/slice-8a/validation.md` for the plan-review dispositions and mutation results, but the saved change and workspace contain only `plan-review.json` in that directory. A reader following the acceptance register cannot verify the claimed mutation coverage."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "36865247cff7783e0519f086e560c8eeec3dd121",
+  "head": "8bc47a165daacfb5154a1cbc770e1f854c16b8d6",
+  "candidate_digest": "12bdba2bbce1fd649bde57192b7c9c0bbf569dfe887532748bce8c14f2ab2b8a",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "5afaacde9a8479c1aad57fae69ba6f3dcdd34e6b70336cd2fe1a04654e3ec7f6",
+  "elapsed_seconds": 358.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 358.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T18:13:07+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T181307Z-review-2464509.txt"
+}

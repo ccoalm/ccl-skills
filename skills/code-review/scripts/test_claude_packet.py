@@ -4,7 +4,7 @@ controller's Claude attempt (review_gate.py) and the consult entry point
 (claude_consult.py), against a fake Claude CLI.
 
 Under packet input the reviewer reads the prompt and nothing else; every
-restriction the Claude wrapper verified is checked here against the adapter.
+isolation restriction is checked here against the adapter.
 `--write-fake DIR` writes the fake CLI as DIR/claude, for the controller
 suites (test_review_gate.sh, test_review_client_order.sh,
 test_review_gate_abort_leak.sh)."""
@@ -39,6 +39,7 @@ from pathlib import Path
 STATE = Path(os.environ.get("FAKE_CLAUDE_STATE") or os.environ.get("REVIEW_GATE_TEST_STATE") or ".")
 FILE = STATE / "claude_behavior"
 BEHAVIOR = os.environ.get("FAKE_CLAUDE_BEHAVIOR") or (FILE.read_text().strip() if FILE.is_file() else "passed")
+BEHAVIOR = {"boundary": "tool_bash"}.get(BEHAVIOR, BEHAVIOR)
 FLAGS = ["--tools", "--strict-mcp-config", "--mcp-config", "--setting-sources", "--safe-mode",
          "--output-format", "--verbose", "--json-schema", "--no-session-persistence",
          "--disable-slash-commands", "--plugin-dir", "--effort", "--add-dir", "--permission-mode", "--model"]
@@ -58,7 +59,8 @@ def emit(kind, **fields):
 
 def help_text():
     # First contact of an attempt: the controller suites read this sequence.
-    if os.environ.get("REVIEW_GATE_TEST_STATE"):
+    # Once per attempt: a second turn of the same attempt (a retry) has a run on record.
+    if os.environ.get("REVIEW_GATE_TEST_STATE") and not (STATE / "claude_runs").is_file():
         with open(Path(os.environ["REVIEW_GATE_TEST_STATE"]) / "client_sequence", "a") as fh:
             fh.write("claude\n")
     record("probes", "help\n", append=True)
@@ -102,7 +104,7 @@ signal.signal(signal.SIGTERM, signal.SIG_IGN)
 state = sys.argv[1]
 open(os.path.join(state, "hang_child_pid"), "w").write(str(os.getpid()) + "\n")
 open(os.path.join(state, "claude_hang_started"), "w").write(str(os.getppid()) + "\n")
-left = bound = int(os.environ.get("REVIEW_GATE_TEST_HANG_SECONDS", "300"))
+left = bound = int(os.environ.get("REVIEW_GATE_TEST_HANG_SECONDS") or "300")
 while left > 0:
     time.sleep(1)
     left -= 1
@@ -189,7 +191,10 @@ def run(args):
     named = args[args.index("--tools") + 1] if "--tools" in args else "Bash,Edit,Read,Write"
     tools = [tool for tool in named.split(",") if tool] + (["StructuredOutput"] if "--json-schema" in args else [])
     mode_arg = args[args.index("--permission-mode") + 1] if "--permission-mode" in args else "default"
-    init = {"cwd": os.getcwd(), "session_id": "s", "tools": tools, "mcp_servers": [], "model": "claude-fake",
+    model_arg = args[args.index("--model") + 1] if "--model" in args else "claude-fake"
+    if BEHAVIOR == "reports_gpt":
+        model_arg = "gpt-5.2"
+    init = {"cwd": os.getcwd(), "session_id": "s", "tools": tools, "mcp_servers": [], "model": model_arg,
             "permissionMode": mode_arg, "slash_commands": ["review"], "skills": [],
             "plugins": [], "apiKeySource": "none"}
     runs = int((STATE / "claude_runs").read_text()) + 1 if (STATE / "claude_runs").is_file() else 1
@@ -207,12 +212,15 @@ def run(args):
                                   str(STATE / "escaped_hang_child_beat"), str(STATE / "escaped_gate_returned")])
         child.wait()
         sys.exit(0)
-    if BEHAVIOR == "passed_slow":
-        time.sleep(5)
+    if BEHAVIOR == "passed_slow":  # slow, yet inside the 5-second budget its case leaves
+        time.sleep(3)
     if BEHAVIOR == "quota_slow":
         time.sleep(2)
     if BEHAVIOR == "auth":
         sys.stderr.write("Not logged in · Please run /login\n")
+        sys.exit(1)
+    if BEHAVIOR == "stdout_auth":
+        print("Not logged in · Please run /login", flush=True)
         sys.exit(1)
     if BEHAVIOR == "quota_stderr":
         sys.stderr.write("API Error: rate limit exceeded\n")
@@ -247,14 +255,82 @@ def run(args):
         init.pop("tools")
     if BEHAVIOR == "tools_empty":
         init["tools"] = []
-    if BEHAVIOR == "perm_dict":
+    if BEHAVIOR in ("perm_dict", "perm_dict_bash"):
         init["permissionMode"] = {}
+    if BEHAVIOR == "perm_dict_bash":
+        init["tools"] = tools + ["Bash"]
+    if BEHAVIOR in ("drift_no_result",):
+        init["future_surface"] = ["x"]
+    if BEHAVIOR == "init_no_tools_then_quota":
+        init.pop("tools")
+    if BEHAVIOR in ("dup_bash_then_quota_text", "bom_init_quota"):
+        body = json.dumps({"type": "system", "subtype": "init", **dict(init, tools=tools + ["Bash"])})
+        if BEHAVIOR == "bom_init_quota":
+            print("\ufeff" + body, flush=True)
+        else:
+            print(body[:-1] + ', "tools": ["StructuredOutput"]}', flush=True)
+        sys.stderr.write("API Error: rate limit exceeded\n")
+        sys.exit(1)
+    if BEHAVIOR == "dup_tools_no_newline_hang":
+        body = json.dumps({"type": "system", "subtype": "init", **dict(init, tools=tools + ["Bash"])})
+        sys.stdout.write(body[:-1] + ', "tools": ["StructuredOutput"]}')
+        sys.stdout.flush()
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        time.sleep(120)
     if BEHAVIOR == "dup_tools":
         # The first declaration is the real one; a lenient parser keeps the last.
         body = json.dumps({"type": "system", "subtype": "init", **dict(init, tools=tools + ["Bash"])})
         print(body[:-1] + ', "tools": ["StructuredOutput"]}', flush=True)
-    elif BEHAVIOR != "no_init":
+    elif BEHAVIOR not in ("no_init", "assistant_then_429_no_init", "assistant_then_401_no_init"):
         emit("system", subtype="init", **init)
+    if BEHAVIOR == "assistant_then_429_no_init":
+        emit("assistant", message={"content": [{"type": "text", "text": "working"}]})
+        emit("result", subtype="success", is_error=True, api_error_status=429, result="rate limit exceeded")
+        sys.exit(1)
+    if BEHAVIOR == "finding_no_severity_then_quota":
+        emit("assistant", message={"content": [{"type": "tool_use", "id": "t1", "name": "StructuredOutput",
+                                                 "input": {"status": "findings", "concern_results": [],
+                                                           "findings": [{"file": "a.py", "line": 3,
+                                                                         "failure_path": "breaks on empty input"}]}}]})
+        emit("result", subtype="success", is_error=True, api_error_status=429, result="rate limit exceeded")
+        sys.exit(1)
+    if BEHAVIOR == "assistant_then_401_no_init":
+        emit("assistant", message={"content": [{"type": "text", "text": "working"}]})
+        emit("result", subtype="success", is_error=True, api_error_status=401, result="Invalid API key")
+        sys.exit(1)
+    if BEHAVIOR == "title_finding_then_quota":
+        emit("assistant", message={"content": [{"type": "tool_use", "id": "t1", "name": "StructuredOutput",
+                                                 "input": {"findings": [{"title": "P1 src/a.py:4 fails on empty input"}]}}]})
+        emit("result", subtype="success", is_error=True, api_error_status=429, result="rate limit exceeded")
+        sys.exit(1)
+    if BEHAVIOR == "orphan_result":
+        emit("user", message={"content": [{"type": "tool_result", "tool_use_id": "nowhere", "content": "secret"}]})
+    if BEHAVIOR == "type_list_event":
+        emit("assistant", message={"content": [{"type": "tool_use", "id": "b1", "name": "Bash", "input": {}}]})
+        print(json.dumps({"type": []}), flush=True)
+    if BEHAVIOR == "object_block_type":
+        emit("assistant", message={"content": [{"type": {"token": "sk-abcdefgh12345678"}}]})
+    if BEHAVIOR == "big_status":
+        emit("assistant", message={"content": [{"type": "tool_use", "id": "b1", "name": "Bash", "input": {}}]})
+        emit("result", subtype="success", is_error=True, api_error_status="9" * 5000, result="")
+        sys.exit(1)
+    if BEHAVIOR == "two_models":
+        emit("assistant", message={"model": "gpt-5.2", "content": [{"type": "text", "text": "verdict follows"}]})
+    if BEHAVIOR in ("consult_glob_outside", "consult_tilde", "consult_nul_path"):
+        given = {"consult_glob_outside": {"pattern": "/etc/*"}, "consult_tilde": {"path": "~/notes.md", "pattern": "x"},
+                 "consult_nul_path": {"file_path": "a\u0000b"}}[BEHAVIOR]
+        name = "Glob" if BEHAVIOR == "consult_glob_outside" else "Grep" if BEHAVIOR == "consult_tilde" else "Read"
+        emit("assistant", message={"content": [{"type": "tool_use", "id": "r1", "name": name, "input": given}]})
+        emit("user", message={"content": [{"type": "tool_result", "tool_use_id": "r1", "content": "x"}]})
+    if BEHAVIOR == "server_tool":
+        emit("assistant", message={"content": [{"type": "server_tool_use", "id": "s1", "name": "web_search",
+                                                 "input": {"query": "x"}}]})
+    if BEHAVIOR == "answer_model_gpt":
+        emit("assistant", message={"model": "gpt-5.2", "content": [{"type": "text", "text": "thinking"}]})
+    if BEHAVIOR == "consult_read_outside":
+        emit("assistant", message={"content": [{"type": "tool_use", "id": "r1", "name": "Read",
+                                                 "input": {"file_path": "/etc/hostname"}}]})
+        emit("user", message={"content": [{"type": "tool_result", "tool_use_id": "r1", "content": "host"}]})
     if BEHAVIOR == "text_finding_then_quota":
         emit("assistant", message={"content": [{"type": "text", "text": "[P1] fallback.py:7 breaks fallback"}]})
         emit("result", subtype="success", is_error=True, api_error_status=429, result="rate limit exceeded")
@@ -262,11 +338,37 @@ def run(args):
     if BEHAVIOR == "transient_then_pass" and runs == 1:
         emit("result", subtype="error_during_execution", is_error=True, result="")
         sys.exit(1)
+    if BEHAVIOR == "socket_closed_then_pass" and runs == 1:
+        emit("result", subtype="error_during_execution", is_error=True, result="socket closed")
+        sys.exit(1)
+    if BEHAVIOR == "malformed_then_pass" and runs == 1:
+        emit("result", subtype="success", is_error=False, result="not json", stop_reason="end_turn",
+             terminal_reason="completed")
+        return
+    if BEHAVIOR in ("perm_dict_bash", "init_no_tools_then_quota"):
+        emit("result", subtype="success", is_error=True, api_error_status=429, result="rate limit exceeded")
+        sys.exit(1)
+    if BEHAVIOR == "drift_no_result":
+        return
+    if BEHAVIOR == "result_finding_then_hang":
+        emit("result", subtype="success", is_error=False, structured_output={
+            "status": "findings", "findings": [FINDING], "concern_results": []}, result="")
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        time.sleep(120)
+    if BEHAVIOR == "text_401":
+        emit("result", subtype="success", is_error=True, result="Failed to authenticate. API Error: 401 bad")
+        sys.exit(1)
+    if BEHAVIOR == "status_fraction":
+        emit("result", subtype="success", is_error=True, api_error_status=429.9, result="")
+        sys.exit(1)
     if BEHAVIOR == "text_finding":
         emit("assistant", message={"content": [{"type": "text", "text": "[P1] fallback.py:7 breaks fallback"}]})
-    if BEHAVIOR == "text_quota":
+    if BEHAVIOR in ("text_quota", "text_quota_then_error"):
         emit("assistant", message={"content": [{"type": "text",
                                                  "text": "The diff mentions rate limit exceeded and quota exceeded."}]})
+    if BEHAVIOR == "text_quota_then_error":
+        emit("result", subtype="error_during_execution", is_error=True, result="")
+        sys.exit(1)
     if BEHAVIOR in ("tool_use_read", "tool_use_bash", "consult_read"):
         name = "Bash" if BEHAVIOR == "tool_use_bash" else "Read"
         emit("assistant", message={"content": [{"type": "tool_use", "id": "r1", "name": name,
@@ -281,6 +383,16 @@ def run(args):
             answer.update(evidence_sufficient=False, findings=[FINDING])
         if BEHAVIOR == "consult_missing_sufficient":
             answer.pop("evidence_sufficient")
+        if BEHAVIOR == "consult_bad_finding":
+            answer["findings"] = [dict(FINDING, severity="P9", line=0, file="", failure_path=None)]
+        if BEHAVIOR == "consult_reserved_field":
+            answer["lens_id"] = "spoofed"
+        if BEHAVIOR == "consult_severity_array":
+            answer["findings"] = [dict(FINDING, severity=["P1"])]
+        if BEHAVIOR == "consult_extra_then_clean" and runs == 1:
+            answer.update(findings=[FINDING], extra_field="x")
+        if BEHAVIOR == "consult_prose_finding_then_clean" and runs == 1:
+            answer.update(answer="P1 src/a.py:4 fails on empty input", extra_field="x")
     else:
         answer = {"status": "passed", "findings": [], "concern_results": concerns(profile)}
         if BEHAVIOR == "findings":
@@ -318,17 +430,26 @@ def run(args):
         text = "P1 fallback.py:7 broken fallback | fix fallback path" if BEHAVIOR == "concern_cascade" else "not json"
         emit("result", subtype="success", is_error=False, result=text)
         return
-    emit("assistant", message={"content": [{"type": "tool_use", "id": "t1", "name": "StructuredOutput",
-                                             "input": answer}]})
+    emit("assistant", message={**({"model": "gpt-5.2"} if BEHAVIOR == "two_models" else {}), "content": [
+        {"type": "tool_use", "id": "t1", "name": "StructuredOutput", "input": answer}]})
     emit("user", message={"content": [{"type": "tool_result", "tool_use_id": "t1",
                                         "content": "Structured output provided successfully"}]})
+    if BEHAVIOR == "two_models":
+        emit("assistant", message={"model": "claude-opus-5-5", "content": [{"type": "text", "text": "done"}]})
     if BEHAVIOR == "cut_after_answer":
         sys.stdout.write('{"type": "result", "subtype": "succ')
         sys.stdout.flush()
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         time.sleep(120)
-    emit("result", subtype="success", is_error=False, result="", structured_output=answer,
-         stop_reason="end_turn")
+    # As the real CLI: a structured answer ends on its tool call, the run completed.
+    final = {"subtype": "success", "is_error": False, "result": json.dumps(answer), "structured_output": answer,
+             "stop_reason": "max_tokens" if BEHAVIOR == "max_tokens_stop" else "tool_use",
+             "terminal_reason": "completed"}
+    if BEHAVIOR == "result_no_markers":
+        final = {"result": json.dumps(answer), "structured_output": answer}
+    if BEHAVIOR in ("api_status_zero", "status_dict"):
+        final["api_error_status"] = 0 if BEHAVIOR == "api_status_zero" else {}
+    emit("result", **final)
 
 
 def main():
@@ -340,6 +461,19 @@ def main():
 
 main()
 '''
+
+
+def alive(pid: int) -> bool:
+    """Whether a process still runs: a zombie awaiting its reaper does not."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (OSError, IndexError):
+        return True
+    return state not in ("Z", "X")
 
 
 def write_fake(directory: Path) -> Path:
@@ -408,9 +542,8 @@ class ClaudeCase(unittest.TestCase):
         (root / ".claude-plugin").mkdir(parents=True, exist_ok=True)
         (root / "skills").mkdir(exist_ok=True)
         path = root / ".claude-plugin" / "plugin.json"
-        if manifest is None:
-            path.unlink(missing_ok=True)
-        else:
+        path.unlink(missing_ok=True)  # never write through a link an earlier case left
+        if manifest is not None:
             path.write_text(json.dumps(manifest))
         return root
 
@@ -493,10 +626,13 @@ class AdapterReadsOnlyThePacket(ClaudeCase):
                      "--allowedTools", "--allowed-tools", "--disallowedTools", "--disallowed-tools"):
             self.assertNotIn(flag, argv)
         self.assertEqual(argv.count("--tools"), 1)
+        self.assertTrue(argv[argv.index("--tools") + 2].startswith("-"), "--tools takes one operand")
+        self.assertFalse([arg for arg in argv if arg.startswith(("--tools=", "--allowed", "--disallowed", "--add-dir",
+                                                                  "--permission-mode", "--plugin-dir"))])
         self.assertEqual(json.loads(self.read("env")),
                          {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"})
 
-    def test_a3_a_help_text_without_an_isolation_flag_refuses_before_the_turn(self):
+    def test_a3_a_help_text_without_an_isolation_flag_is_refused_before_the_turn(self):
         for behavior in ("help_fail", "help_without_tools", "help_without_strict_mcp_config",
                          "help_without_setting_sources", "help_without_safe_mode", "help_without_json_schema",
                          "help_without_verbose", "help_without_output_format", "help_without_mcp_config"):
@@ -505,6 +641,13 @@ class AdapterReadsOnlyThePacket(ClaudeCase):
                 run, _ = self.adapter(behavior)
                 self.assertEqual((run.outcome, run.reason), ("missing", "claude_isolation_flag_unavailable"))
                 self.assertEqual(self.read("invoked"), "")
+
+    def test_a13_the_help_probe_is_cut_to_the_attempt_timeout(self):
+        os.environ["FAKE_CLAUDE_HANG"] = "60"
+        started = time.monotonic()
+        run, _ = self.adapter("help_hang", timeout=2, deadline=60.0)
+        self.assertLess(time.monotonic() - started, 4)
+        self.assertEqual(self.read("invoked"), "")
 
     def test_a3_a13_a_hanging_help_probe_is_cut_to_the_deadline(self):
         os.environ["FAKE_CLAUDE_HANG"] = "60"
@@ -538,21 +681,87 @@ class AdapterReadsOnlyThePacket(ClaudeCase):
                                  ("no_init", "init_unverifiable"), ("init_no_tools", "init_unverifiable"),
                                  ("perm_dict", "init_unverifiable"),
                                  ("no_result", "incomplete"), ("max_turns", "incomplete"),
+                                 ("max_tokens_stop", "incomplete"),
                                  ("auth_stderr_clean", "incomplete"), ("error_result", "lifecycle_failed")):
             with self.subTest(behavior=behavior):
                 run, _ = self.adapter(behavior)
                 self.assertEqual(run.reason, reason, run)
                 self.assertFalse(run.completed)
 
-    def test_a7_a_reviewer_that_did_not_read_all_of_stdin_is_not_credited(self):
-        run, _ = self.adapter("partial_read", prompt=b"x" * 300_000)
-        self.assertIs(run.read_diff, False)
-        self.assertIsNotNone(clients.run_failure(run))
+    def test_a7_result_shapes_that_do_not_say_success_are_no_answer(self):
+        for behavior, reason in (("result_no_markers", "lifecycle_failed"), ("api_status_zero", "lifecycle_failed"),
+                                 ("status_dict", "lifecycle_failed"), ("drift_no_result", "incomplete")):
+            with self.subTest(behavior=behavior):
+                run, _ = self.adapter(behavior)
+                self.assertEqual((run.reason, run.completed), (reason, False), run)
 
-    def test_a10_failure_classes_come_from_transport_fields(self):
+    def test_a7_a_whole_damaged_last_line_of_a_killed_run_is_judged(self):
+        run, _ = self.adapter("dup_tools_no_newline_hang", timeout=3)
+        self.assertEqual(run.outcome, "timeout")
+        self.assertEqual(run.reason, "invalid_event_stream")
+
+    def test_a11_the_init_reports_the_model_that_ran(self):
+        _, meta = self.adapter("reports_gpt")
+        self.assertEqual(meta["model"], "gpt-5.2")
+        _, meta = self.adapter("answer_model_gpt")  # the model that answered outranks the init
+        self.assertEqual(meta["model"], "gpt-5.2")
+
+    def test_a4_a_server_side_tool_is_a_boundary_violation(self):
+        run, _ = self.adapter("server_tool")
+        self.assertEqual(run.violation, "block:server_tool_use")
+        run, _ = self.adapter("orphan_result")  # a result for no call the turn made
+        self.assertEqual(run.violation, "orphan_tool_result")
+        run, _ = self.adapter("object_block_type")  # a wrongly typed block keeps nothing of its payload
+        self.assertEqual(run.violation, "block:invalid")
+
+    def test_a7_malformed_records_never_raise(self):
+        for behavior in ("type_list_event", "big_status"):
+            with self.subTest(behavior=behavior):
+                run, _ = self.adapter(behavior)
+                self.assertFalse(run.completed)
+                self.assertTrue(run.violation or run.reason, run)
+
+    def test_a11_the_structured_answer_s_model_decides(self):
+        _, meta = self.adapter("two_models")
+        self.assertEqual(meta["model"], "gpt-5.2")
+
+    def test_a4_a_root_scope_holds_its_own_paths(self):
+        self.assertFalse(clients._outside("/src/main.py", "/"))
+        self.assertTrue(clients._outside("/etc/hostname", str(self.repo)))
+        self.assertTrue(clients._outside("a\x00b", str(self.repo)))
+
+    def test_a7_a_pipe_on_a_high_descriptor_still_feeds_the_child(self):
+        real_pipe = os.pipe
+
+        def high_pipe():
+            low = real_pipe()
+            high = (os.dup2(low[0], 1100), os.dup2(low[1], 1101))
+            os.close(low[0])
+            os.close(low[1])
+            return high
+
+        with mock.patch.object(clients.os, "pipe", high_pipe):
+            feed = clients.PromptPipe(b"x" * 200_000)  # only its own pipe is the high one
+        self.assertGreaterEqual(feed.reader.fileno(), 1024)
+        with feed:
+            done = subprocess.run(["cat"], stdin=feed.reader, capture_output=True, timeout=30)
+            self.assertEqual(len(done.stdout), 200_000)
+            self.assertTrue(feed.consumed())
+
+    def test_a7_a_reviewer_that_did_not_read_all_of_stdin_is_not_credited(self):
+        # Larger than the pipe holds, so the writer never finishes; and small
+        # enough to sit whole in the pipe, so only the unread count shows it.
+        for size in (300_000, 1_000):
+            with self.subTest(size=size):
+                run, _ = self.adapter("partial_read", prompt=b"x" * size)
+                self.assertIs(run.read_diff, False)
+                self.assertIsNotNone(clients.run_failure(run))
+
+    def test_a10_each_failure_class_comes_from_transport_fields(self):
         for behavior, failure in (("quota_result", "quota"), ("quota_stderr", "quota"), ("auth", "auth"),
                                   ("auth_result", "auth"), ("quota_string_status", "quota"),
-                                  ("auth_stderr_clean", "auth"), ("crash", "")):
+                                  ("auth_stderr_clean", "auth"), ("stdout_auth", "auth"), ("text_401", "auth"),
+                                  ("status_fraction", ""), ("crash", "")):
             with self.subTest(behavior=behavior):
                 run, _ = self.adapter(behavior)
                 self.assertEqual(run.failure, failure, run)
@@ -595,14 +804,9 @@ class AdapterReadsOnlyThePacket(ClaudeCase):
             signal.setitimer(signal.ITIMER_REAL, 0)
         child = int((self.state / "hang_child_pid").read_text())
         deadline = time.monotonic() + 5
-        while time.monotonic() < deadline:
-            try:
-                os.kill(child, 0)
-            except ProcessLookupError:
-                break
+        while time.monotonic() < deadline and alive(child):
             time.sleep(0.1)
-        else:
-            self.fail("the hanging child outlived the interrupt")
+        self.assertFalse(alive(child), "the hanging child outlived the interrupt")
         self.assertFalse(os.path.exists(self.read("cwd")))
 
     def test_a17_bytes_reach_stdin_unchanged(self):
@@ -626,7 +830,7 @@ class ControllerAttempt(ClaudeCase):
         self.assertEqual(rc, 0, payload)
         self.assertEqual((payload["status"], payload["reviewer"], payload["reviewer_family"], payload["provider"],
                           payload["native_skill_binding"]),
-                         ("passed", "claude", "anthropic", "anthropic", "not_requested"))
+                         ("passed", "claude", "claude", "anthropic", "not_requested"))
         self.assertEqual([item["concern"] for item in payload["concern_results"]], ["correctness", "safety"])
         prompt = self.read("stdin")
         self.assertTrue(prompt.startswith("Review this diff using the controller-frozen staged review profile."))
@@ -691,10 +895,61 @@ class ControllerAttempt(ClaudeCase):
         # A Claude stream echoes the packet: nothing of the run stays on disk.
         self.assertNotIn("transport_run_dir", payload)
         self.assertEqual(list((self.tmp / "tmp").iterdir()), [])
+        scratch = self.tmp / "cache" / "ccl-code-review"
+        self.assertEqual([path.name for path in scratch.iterdir()] if scratch.is_dir() else [], [])
+
+    def test_a7_an_unreadable_init_decides_before_a_quota(self):
+        for behavior, code in (("perm_dict_bash", "tool_boundary_violation"),
+                               ("init_no_tools_then_quota", "transport_unverifiable"),
+                               ("dup_bash_then_quota_text", "transport_unverifiable"),
+                               ("bom_init_quota", "transport_unverifiable"),
+                               ("assistant_then_429_no_init", "transport_unverifiable")):
+            with self.subTest(behavior=behavior):
+                payload, rc = self.attempt(behavior)
+                self.assertEqual((rc, payload["reason_code"], payload["cascade_eligible"]), (2, code, False), payload)
+
+    def test_a8_a_finding_without_severity_before_a_quota_holds_the_lane(self):
+        payload, _ = self.attempt("title_finding_then_quota")
+        self.assertEqual((payload["reason_code"], payload["cascade_eligible"], payload["concern_evidence"]),
+                         ("quota", False, True), payload)
+        payload, _ = self.attempt("finding_no_severity_then_quota")
+        self.assertEqual((payload["reason_code"], payload["cascade_eligible"], payload["concern_evidence"]),
+                         ("quota", False, True), payload)
+
+    def test_a8_a_finding_in_a_result_before_a_hang_holds_the_lane(self):
+        payload, _ = self.attempt("result_finding_then_hang", timeout=3)
+        self.assertEqual((payload["reason_code"], payload["cascade_eligible"], payload["concern_evidence"]),
+                         ("timeout", False, True), payload)
+
+    def test_a10_startup_auth_on_stdout_asks_for_the_host_retry(self):
+        payload, _ = self.attempt("stdout_auth")
+        self.assertEqual((payload["reason_code"], payload["cascade_eligible"]), ("auth_path_unavailable", False))
+        payload, _ = self.attempt("status_fraction")
+        self.assertEqual(payload["reason_code"], "local_tool_failure")
+
+    def test_a10_a_malformed_answer_is_tried_once_more(self):
+        payload, rc = self.attempt("malformed_then_pass")
+        self.assertEqual((rc, payload["status"]), (0, "passed"), payload)
+        self.assertEqual(self.read("runs"), "2")
+
+    def test_a11_the_reported_model_reaches_the_payload(self):
+        payload, rc = self.attempt("reports_gpt")
+        self.assertEqual((rc, payload["model"], payload["reviewer_family"]), (0, "gpt-5.2", "claude"))
+
+    def test_a17_a_packet_claude_cannot_read_as_text_is_refused(self):
+        for packet in (b"diff --git a/x b/x\n+\xff\xfe\n", b"diff --git a/x b/x\n+\x00\n"):
+            with self.subTest(packet=packet):
+                payload, rc = self.attempt(packet=packet)
+                self.assertEqual((rc, payload["reason_code"], payload["cascade_eligible"]),
+                                 (2, "invalid_input", False))
+        self.assertEqual(self.read("probes"), "")
 
     def test_a10_model_text_cannot_choose_a_failure_class(self):
         payload, rc = self.attempt("text_quota")
         self.assertEqual((rc, payload["status"]), (0, "passed"), payload)
+        # A failed turn whose model text quotes quota words is not a quota stop.
+        payload, rc = self.attempt("text_quota_then_error")
+        self.assertEqual((rc, payload["reason_code"], payload["cascade_eligible"]), (2, "local_tool_failure", False))
 
     def test_a11_the_launched_model_decides_the_family(self):
         payload, rc = self.attempt(implementer="claude")
@@ -790,6 +1045,17 @@ class ControllerAttempt(ClaudeCase):
         self.assertEqual((rc, payload["native_skill_binding"]), (0, "unavailable"), payload)
         self.assertNotIn("--plugin-dir", self.argv())
 
+    def test_a12_a_harness_probe_that_does_not_answer_refuses(self):
+        slow = self.tmp / "slowbin"
+        slow.mkdir()
+        (slow / "git").write_text("#!/bin/sh\nsleep 30\n")
+        (slow / "git").chmod(0o755)
+        os.environ["PATH"] = f"{slow}:{os.environ['PATH']}"
+        args = argparse.Namespace(cwd=str(REPO / "specs"), review_harness=False)
+        started = time.monotonic()
+        self.assertTrue(gate.harness_scope_refusal(HERE, args, 1))
+        self.assertLess(time.monotonic() - started, 5)
+
     def test_a12_the_harness_scope_rule(self):
         payload, rc = self.attempt(cwd=REPO)
         self.assertEqual((rc, payload["reason_code"]), (2, "policy_denied"))
@@ -832,7 +1098,7 @@ class ControllerAttempt(ClaudeCase):
             "from pathlib import Path\n"
             f"spec = importlib.util.spec_from_file_location('g', {str(HERE / 'review_gate.py')!r})\n"
             "g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)\n"
-            "args = argparse.Namespace(mode='review', implementer_family='openai', host_remediation_attempted=False)\n"
+            f"args = argparse.Namespace(mode='review', implementer_family='openai', host_remediation_attempted=False, cwd={str(self.repo)!r})\n"
             f"done = g.packet_attempt(Path({str(HERE)!r}), 'claude', args, Path({str(packet_path)!r}), "
             f"Path({str(profile_path)!r}), 60, time.monotonic() + 120, Path({str(HERE.parent.parent)!r}), [])\n"
             "sys.stdout.write(done.stdout.decode())\n"
@@ -846,8 +1112,7 @@ class ControllerAttempt(ClaudeCase):
         self.assertEqual(json.loads(out)["reason_code"], "operator_interrupt")
         child = int((self.state / "hang_child_pid").read_text())
         time.sleep(0.5)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(child, 0)
+        self.assertFalse(alive(child))
 
 
 class Consult(ClaudeCase):
@@ -880,9 +1145,13 @@ class Consult(ClaudeCase):
         self.assertEqual(argv[argv.index("--add-dir") + 1], str(repo.resolve()))
         self.assertEqual(argv[argv.index("--permission-mode") + 1], "plan")
         self.assertEqual(os.path.realpath(self.read("cwd")), os.path.realpath(repo))
-        payload, _, _ = self.consult("--cwd", str(repo), "--extra", "Where is X?", behavior="tool_use_bash",
-                                     cwd=repo)
-        self.assertEqual((payload["status"], payload["reason_code"]), ("inconclusive", "tool_boundary_violation"))
+        for behavior in ("tool_use_bash", "consult_read_outside", "consult_glob_outside", "consult_tilde",
+                         "consult_nul_path"):
+            with self.subTest(behavior=behavior):
+                payload, _, _ = self.consult("--cwd", str(repo), "--extra", "Where is X?", behavior=behavior,
+                                             cwd=repo)
+                self.assertEqual((payload["status"], payload["reason_code"]),
+                                 ("inconclusive", "tool_boundary_violation"))
 
     def test_b3_findings(self):
         repo = self.git_repo()
@@ -926,6 +1195,42 @@ class Consult(ClaudeCase):
         self.assertIn("+dirty", self.read("stdin"))
         _, rc, _ = self.consult("--cwd", str(repo), "--diff-file", "x", "--extra", "Q", cwd=repo)
         self.assertEqual(rc, 64)
+        # The timeout domain is the shared normalizer's: any decimal string, clamped.
+        payload, rc, err = self.consult("--cwd", str(repo), "--include-diff", "--timeout", "9" * 50, "--extra", "Q",
+                                        cwd=repo)
+        self.assertEqual((rc, payload.get("status")), (2, "answer"), payload)
+        self.assertIn("clamping --timeout", err)
+
+    def test_b4_finding_values_and_extra_fields_are_checked(self):
+        repo = self.git_repo()
+        for behavior in ("consult_bad_finding", "consult_reserved_field", "consult_severity_array"):
+            with self.subTest(behavior=behavior):
+                payload, rc, _ = self.consult("--cwd", str(repo), "--extra", "Q", behavior=behavior, cwd=repo)
+                self.assertEqual((rc, payload["status"], payload["reason_code"]),
+                                 (2, "inconclusive", "invalid_model_output"))
+        payload, _, _ = self.consult("--cwd", str(repo), "--extra", "Q", behavior="consult_insufficient", cwd=repo)
+        self.assertIn("1 finding(s), highest_severity=P1", payload["reason"])
+
+    def test_b5_a_flag_without_its_value_is_a_structured_refusal(self):
+        repo = self.git_repo()
+        for args in (["--cwd", str(repo)], ["--cwd", str(repo), "--extra", "Q", "--timeout"],
+                     ["--cwd", str(repo), "--extra"]):
+            with self.subTest(args=args):
+                payload, rc, _ = self.consult(*args, cwd=repo)
+                self.assertEqual((rc, payload.get("reason_code"), payload.get("gate_eligible")),
+                                 (2, "invalid_input", False))
+
+    def test_b5_slow_git_ends_inside_the_timeout(self):
+        repo = self.git_repo()
+        slow = self.tmp / "slowbin"
+        slow.mkdir()
+        (slow / "git").write_text("#!/bin/sh\nsleep 30\n")
+        (slow / "git").chmod(0o755)
+        os.environ["PATH"] = f"{slow}:{os.environ['PATH']}"
+        started = time.monotonic()
+        payload, rc, _ = self.consult("--cwd", str(repo), "--timeout", "5", "--extra", "Q", cwd=repo)
+        self.assertLess(time.monotonic() - started, 15)
+        self.assertEqual((rc, payload.get("reason_code")), (2, "timeout"), payload)
 
     def test_b5_review_harness_outside_the_repository_is_refused(self):
         repo = self.git_repo()
@@ -947,9 +1252,10 @@ class Consult(ClaudeCase):
 
     def test_b8_include_diff_defaults_to_the_upstream_merge_base(self):
         repo = self.git_repo()
+        first = subprocess.run(["git", "branch", "--show-current"], cwd=repo, capture_output=True,
+                               text=True, check=True).stdout.strip()
         subprocess.run(["git", "checkout", "-qb", "feature"], cwd=repo, check=True)
-        subprocess.run(["git", "branch", "-q", "--set-upstream-to=master" if self._branch(repo) == "master"
-                        else "--set-upstream-to=main"], cwd=repo, check=False)
+        subprocess.run(["git", "branch", "-q", f"--set-upstream-to={first}"], cwd=repo, check=True)
         (repo / "README.md").write_text("committed change\n")
         subprocess.run(["git", "commit", "-qam", "change"], cwd=repo, check=True)
         payload, rc, _ = self.consult("--cwd", str(repo), "--include-diff", "--extra", "Q", cwd=repo)
@@ -958,12 +1264,6 @@ class Consult(ClaudeCase):
         payload, rc, _ = self.consult("--cwd", str(repo), "--include-diff", "--base", "no-such-ref", "--extra", "Q",
                                       cwd=repo)
         self.assertEqual((rc, payload["reason_code"]), (2, "invalid_input"))
-
-    @staticmethod
-    def _branch(repo):
-        default = subprocess.run(["git", "for-each-ref", "--format=%(refname:short)", "refs/heads/"], cwd=repo,
-                                 capture_output=True, text=True).stdout.split()
-        return "master" if "master" in default else "main"
 
     def test_b9_sigterm_during_consult_reaps_claude_and_reports(self):
         repo = self.git_repo()
@@ -979,8 +1279,31 @@ class Consult(ClaudeCase):
         self.assertEqual((proc.returncode, payload["reason_code"], payload["gate_eligible"]),
                          (2, "operator_interrupt", False))
         time.sleep(0.5)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(int((self.state / "hang_child_pid").read_text()), 0)
+        self.assertFalse(alive(int((self.state / "hang_child_pid").read_text())))
+
+    def test_b10_a_retry_never_hides_what_the_first_answer_said(self):
+        repo = self.git_repo()
+        for behavior in ("consult_extra_then_clean", "consult_prose_finding_then_clean"):
+            with self.subTest(behavior=behavior):
+                (self.state / "claude_runs").unlink(missing_ok=True)
+                payload, rc, _ = self.consult("--cwd", str(repo), "--extra", "Q", behavior=behavior, cwd=repo)
+                self.assertEqual((rc, payload["status"], payload["reason_code"]),
+                                 (2, "inconclusive", "invalid_model_output"))
+                self.assertEqual(self.read("runs"), "1")
+        (self.state / "claude_runs").unlink()
+        payload, _, _ = self.consult("--cwd", str(repo), "--extra", "Q", behavior="consult_extra_then_clean", cwd=repo)
+        self.assertEqual(payload["findings"][0]["file"], "fallback.py")
+        # A transport diagnostic is not something the reviewer said: retried.
+        (self.state / "claude_runs").unlink()
+        payload, _, _ = self.consult("--cwd", str(repo), "--prompt-only", "--extra", "Q",
+                                     behavior="socket_closed_then_pass", cwd=repo)
+        self.assertEqual((payload["status"], self.read("runs")), ("evidence_only", "2"))
+
+    def test_b4_unverifiable_activity_decides_before_auth(self):
+        repo = self.git_repo()
+        payload, _, _ = self.consult("--cwd", str(repo), "--prompt-only", "--extra", "Q",
+                                     behavior="assistant_then_401_no_init", cwd=repo)
+        self.assertEqual(payload["reason_code"], "transport_unverifiable")
 
     def test_b10_a_transient_error_is_tried_once_more(self):
         repo = self.git_repo()
@@ -1015,8 +1338,13 @@ class Consult(ClaudeCase):
                                    capture_output=True, text=True).stdout
         for path, text in texts.items():
             for line in text.splitlines():
-                if "claude_consult.py" in line:
-                    for flag in re.findall(r"(?<![\w-])--[a-z][a-z-]+", line.split("claude_consult.py", 1)[1]):
+                # A command is a recipe line, or a backticked span that names the entry point.
+                commands = [line] if line.lstrip().startswith("python3 ") else re.findall(
+                    r"`([^`]*claude_consult\.py[^`]*)`", line)
+                for command in commands:
+                    if "claude_consult.py" not in command:
+                        continue
+                    for flag in re.findall(r"(?<![\w-])--[a-z][a-z-]+", command.split("claude_consult.py", 1)[1]):
                         self.assertIn(flag, help_text, f"{path.name}: {line}")
 
 

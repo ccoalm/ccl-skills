@@ -758,7 +758,7 @@ def envelope_structurally_clean(
         return False
     if ignore_reply_text:
         # Main runtime attestation validates the result envelope's structural
-        # error fields here, while parse_review_json.py owns the model payload.
+        # error fields here, while the caller owns the model payload.
         # Preserve stderr auth/quota signals without trusting or rejecting
         # model-authored reply prose that can quote those same words.
         surface = stderr
@@ -843,7 +843,7 @@ def classify_failure(
     check_label = "Claude runtime isolation check" if expected_tools else "Claude no-tool probe"
     combined = f"{stdout}\n{stderr}"
     env = parse_json_object(stdout)
-    # run_claude_capture.py owns these reserved statuses. Ordinary Claude exit
+    # A capturing caller may reserve these statuses for its own timer. Ordinary Claude exit
     # codes such as 124/143 remain local process failures, not proof that the
     # outer capture timer fired or terminated the child.
     timeout_or_terminated = rc in {198, 199}
@@ -966,8 +966,8 @@ def classify_failure(
         if unsafe_values:
             # Terminal on purpose, and checked BEFORE the drift class: an unsafe
             # value on a known field is a breached boundary, not an unverifiable
-            # schema. The "runtime capability" wording routes it to
-            # tool_boundary_violation / stop_reviewer_lane in claude_review.sh.
+            # schema. The Claude adapter (review_diff_clients.claude_packet_turn)
+            # reads the same split from init_surface_state's sets, not this text.
             return (
                 f"{check_label} init event declares an unsafe runtime capability "
                 f"value on {', '.join(safe_identifier(f) for f in sorted(unsafe_values))}; "
@@ -1001,9 +1001,9 @@ def classify_failure(
             # routes to the fallback-eligible class, so reaching it first would
             # launder a real breach into "try another reviewer client".
             #
-            # Wording is load-bearing: claude_review.sh routes this exact phrase
-            # to a fallback-eligible schema-drift class, not to the terminal
-            # tool-boundary class — a surface-shaped schema addition means THIS
+            # The drift class is fallback-eligible (the Claude adapter routes it
+            # from init_surface_state's sets to capability_missing), not the
+            # terminal tool-boundary class — a surface-shaped schema addition means THIS
             # lane cannot verify isolation, not that review must stop. Naming
             # the fields keeps the one-line follow-up obvious.
             #

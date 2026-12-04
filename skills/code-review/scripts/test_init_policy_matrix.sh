@@ -192,7 +192,10 @@ PY
     printf 'mutation %s produced unparseable verdicts; that is a broken parser, not a detected verdict change:\n%s\n' "$name" "$out" >&2
     return 1
   fi
-  if ! [[ "$out" =~ MISMATCH[^$'\n']*got\ (tolerated|terminal|fallback) ]]; then
+  # `refused` is the parser CLI's own answer and `unsanitized` the adapter
+  # reporting a CLI-supplied name that could carry a sentence (policy F): both are
+  # verdicts, not crashes.
+  if ! [[ "$out" =~ MISMATCH[^$'\n']*got\ (tolerated|terminal|fallback|refused|unsanitized) ]]; then
     printf 'mutation %s reported a mismatch count with no MISMATCH record naming a real verdict class:\n%s\n' "$name" "$out" >&2
     return 1
   fi

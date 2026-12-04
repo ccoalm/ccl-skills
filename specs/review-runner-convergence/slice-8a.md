@@ -109,12 +109,13 @@ after the untrusted-data line. Both clients get the same answer schema
 cap, so one contract check reads both answers. The slice 7 helpers whose
 content is client-neutral are renamed (`codex_payload` → `packet_payload`,
 `codex_packet_prompt` → `packet_prompt`, `codex_contract`, `codex_invalid`,
-`codex_keep_streams`, `codex_concerns` → `packet_*`, `CODEX_SCHEMA` →
-`PACKET_SCHEMA`, `CODEX_READING` → `PACKET_READING`, `CODEX_PROMPT_LIMIT` →
+`codex_concerns` → `packet_*`, `CODEX_SCHEMA` → `PACKET_SCHEMA`,
+`CODEX_READING` → `PACKET_READING`, `CODEX_PROMPT_LIMIT` →
 `PACKET_PROMPT_LIMIT`), and one `packet_attempt(script_dir, client, ...)`
 replaces `codex_packet_attempt`; per client stay only the prompt's skill
-line, the sentinel prefix, the reason words and the failure mapping. The
-kept-stream directory prefix becomes `<client>-review.`.
+line, the sentinel prefix, the reason words and the failure mapping
+(`codex_judge`, `claude_judge`). Codex keeps its kept-stream directory;
+Claude keeps nothing (Changes from the plan review).
 
 ### Client layer: the Claude adapter with packet input
 
@@ -138,9 +139,13 @@ it runs `run_packet`, which reads nothing but the prompt:
   offered. Working directory: an empty private directory under the scratch
   root (`claude-work-` prefix, swept like the others), never the checkout.
   Environment: `git_environment()` plus the two `CLAUDE_CODE_DISABLE_*`
-  variables. The prompt is a private file the child reads as stdin; its
-  offset afterwards says whether Claude read all of it. `run_child` bounds
-  it to the budget the controller gives.
+  variables. The prompt reaches Claude through a pipe on stdin: a writer
+  thread puts it in and closes its end, this side keeps the read end, and
+  the turn counts as having read the packet only when the writer got every
+  byte in and the pipe holds nothing unread (`FIONREAD`) when Claude is
+  done. A file's offset cannot prove this: the live run showed the CLI
+  reopens its stdin and leaves the shared offset at 0 after reading all of
+  it. `run_child` bounds the turn to the budget the controller gives.
 - **Owner skills.** The packet names the CCL plugin root. It is loaded with
   `--plugin-dir` only when the CLI offers the flag and the root's
   `.claude-plugin/plugin.json` is a regular file that declares `skills` as
@@ -212,7 +217,7 @@ handlers; then the verdict, in order:
 
 Every cascade-eligible stop with concern evidence is not cascade-eligible.
 The payload has the Codex attempt's fields with `reviewer: "claude"`,
-`reviewer_family` the packet word (`anthropic`), `provider: "anthropic"`,
+`reviewer_family` the packet word (`claude` for a Claude model), `provider: "anthropic"`,
 `model` the launched model or null. In `review_gate.py` Claude's eligibility
 reads `cascade_eligible` like every other client, `claude_status` goes
 (the contract check sets the status), and the preflight family skip stays:
@@ -335,8 +340,11 @@ and where a sentence above disagrees, this section governs:
   parser's own test (`envelope_structurally_clean` on the envelope and
   stderr: no `is_error`, no API error status, no `permission_denials`, a
   success subtype, no auth or quota marker on stderr), plus
-  `terminal_reason` absent or `completed` and `stop_reason` absent or
-  `end_turn`.
+  `terminal_reason` absent or `completed` and `stop_reason` absent,
+  `end_turn` or `tool_use` (the live CLI ends a structured answer on its
+  `StructuredOutput` call), never `max_tokens`. A result's text repeats a
+  structured answer whole, so only a prose result's text and a structured
+  answer's findings count as what the reviewer said.
 - **Strict records.** Every line is parsed with the parser's
   `loads_strict` (duplicate keys refused); a parser exception on a
   malformed init (`permissionMode: {}`) is `init_unverifiable`, never a
@@ -391,6 +399,36 @@ and where a sentence above disagrees, this section governs:
   argv), hard-linked and symlinked untracked files in consult, the
   merge-base default, consult under SIGTERM, and the shipped recipes run as
   written.
+
+## Changes from the implementation review
+
+`evidence/slice-8a/review.json` (Codex, 24 findings) changed the adapter and
+the consult entry point as follows; dispositions are in
+`evidence/slice-8a/validation.md`:
+
+- A verdict needs a result that says success positively: subtype
+  `success`, `is_error` false and no `api_error_status` at all (a status of
+  0 or a fraction is no status a reader can trust).
+- An init that is present but unreadable or missing its isolation fields
+  decides before a timeout or a provider failure; a run with no init at all
+  (a startup failure) is classified by its failure first. Declared tools are
+  read even when the rest of the init cannot be. A killed run's last line
+  that parses is judged whole.
+- Drift is reported only for a turn that otherwise completed.
+- What the reviewer said includes a result's structured findings, so a
+  finding in a result followed by a hang holds the lane.
+- Auth and quota are read from stdout lines before any event too, and from
+  `API Error: 401` text.
+- The init's reported model is the attempt's `model`, so the controller's
+  check refuses a run whose model contradicts the launched family.
+- A review (and consult) also gets one more turn after a malformed answer
+  with no concern evidence; the verifier, the help probe and each turn are
+  bounded by the attempt's own timeout.
+- A Claude packet that is not UTF-8 text without NUL bytes is refused
+  (`invalid_input`), as the wrapper refused NUL.
+- Consult checks finding values and refuses extra top-level fields, keeps
+  the severity summary on insufficient evidence, answers a flag without its
+  value with a JSON refusal, and keeps every Git call inside its timeout.
 
 ## Acceptance and test register
 

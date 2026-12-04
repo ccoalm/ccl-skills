@@ -1,0 +1,134 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Bind the verdict to the model that answered",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1136,
+      "body": "With an OpenAI implementer, an init that reports a Claude model followed by an assistant response whose `message.model` is `gpt-5.2` earns a Claude-attributed pass. The adapter reads the model only from init, so the controller never sees that the answering model belongs to the implementer’s family."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject tool activity outside the audited event shape",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1184,
+      "body": "A stream can declare only `StructuredOutput`, report a web search in an assistant `server_tool_use` block, and finish with a schema-valid pass. The audit scans `tool_use` blocks only, so the packet gate credits a verdict produced with outside evidence."
+    },
+    {
+      "severity": "P1",
+      "title": "Stop fallback when isolation evidence is missing or corrupt",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1201,
+      "body": "A duplicate-key init that declares `Bash` followed by a plain quota diagnostic leaves no parsed events. The startup exception then permits quota fallback. A stream that emits an assistant message and a 429 without any init can also cascade, even though the assistant message proves the turn progressed beyond startup."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve structured concern evidence across provider failures",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1147,
+      "body": "If Claude submits a `StructuredOutput` finding with `file`, `line`, and a failure description but omits `severity`, then hits quota, the adapter renders the finding as a bare list. The concern scanner loses the relationship between the filename and line number, so Kimi can replace the failed turn with a clean verdict."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject out-of-repository consult reads",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1184,
+      "body": "If Claude successfully uses `Read` on an absolute path in a sibling checkout, the audit sees an allowed tool name and ignores its path. A subsequent valid answer receives repository-scope credit even though it drew on material outside the consulted repository."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the Claude hang fixture alive for abort leg 1",
+      "file": "skills/code-review/scripts/test_claude_packet.py",
+      "line": 107,
+      "body": "Leg 1 exports an empty `REVIEW_GATE_TEST_HANG_SECONDS` to select the fixture default. The new fake calls `int(\"\")` just after writing its readiness marker, so it exits before the probe can reliably orphan it and exercise the suite’s cleanup."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the exact Git root in consult",
+      "file": "skills/code-review/scripts/claude_consult.py",
+      "line": 324,
+      "body": "When both `/work/project ` and `/work/project` exist, `--cwd` can select the first while `.strip()` changes Git’s reported root to the second. The consult then checks and sends the sibling repository’s contents and returns an ordinary repository answer."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound the harness scope check by the attempt deadline",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 784,
+      "body": "If the checkout filesystem stalls during this `git rev-parse`, a Claude attempt configured for five seconds can spend 30 seconds in the scope check alone. Its `TimeoutExpired` also escapes the gate’s structured error handling, leaving automation with a traceback and no review result."
+    },
+    {
+      "severity": "P2",
+      "title": "Cancel the prompt writer when the turn ends",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1040,
+      "body": "If a detached descendant inherits stdin, closes stdout and stderr, and never reads, closing the controller’s read descriptor does not unblock a writer on a full pipe. A large packet can add five seconds to teardown and leave the writer, its descriptor, and the prompt alive while the gate proceeds to fallback."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate API status strings before conversion",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1088,
+      "body": "A result with `api_error_status: \"²\"` passes `isdigit()` and then raises `ValueError` in `int()`. This occurs before the tool audit and outside the result-validation guard, so a malformed status can suppress even a boundary violation already present in the stream and leave both entry points without JSON."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve bounded consult refusals for malformed severities",
+      "file": "skills/code-review/scripts/claude_consult.py",
+      "line": 55,
+      "body": "A finding with all required keys and an array-valued `severity` raises `TypeError` during dictionary membership testing. The consult exits with a traceback and no `invalid_model_output` result."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep consult findings from being erased by a retry",
+      "file": "skills/code-review/scripts/claude_consult.py",
+      "line": 378,
+      "body": "A first answer can contain a concrete P1 finding and fail schema validation because it adds a top-level field. The retry condition ignores the finding already captured in `run.said`, so a clean second answer hides it and returns `answer` or `evidence_only`."
+    },
+    {
+      "severity": "P2",
+      "title": "Assert the full tool-scoping argv in the fake CLI suite",
+      "file": "skills/code-review/scripts/test_claude_packet.py",
+      "line": 558,
+      "body": "Adding `--add-dir=/path/to/checkout` to the packet invocation leaves the assertions green. They reject only the bare `--add-dir` token, and the fake still emits the same clean init. The suite therefore misses a regression that reintroduces checkout scope."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "36865247cff7783e0519f086e560c8eeec3dd121",
+  "head": "7f7757e5e973e650c781406575fc5cce92b1e559",
+  "candidate_digest": "602f83a5e51cbd81b7bc4058026c3a85f285ca6df8fd40958d61d440455d196a",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "47d9c08459d0674148f6126429508f76653a7ae1f975735d2197b9967783a366",
+  "elapsed_seconds": 311.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 311.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T18:30:35+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T183035Z-challenge-2793955.txt"
+}

@@ -62,13 +62,15 @@ case "$ABORT_LEAK_PROBE_LEG" in
   1|2|all) : ;;
   *) echo "ABORT_LEAK_PROBE_LEG must be 1, 2, or all" >&2; exit 2 ;;
 esac
-# Which fixture stub to orphan. The suite generates TWO of them — the claude stub and the
-# shared candidate stub the fallback clients run — and they carry the same hang behavior
-# and the same lifetime bound. A probe pinned to one leaves the other's bound revertible
-# with the probe still green, so CI points its two jobs at different stubs.
+# Which fixture to orphan. The suite runs TWO of them — the fake Claude CLI the
+# controller drives through its adapter (test_claude_packet.py writes it into the
+# harness PATH) and the shared candidate stub the fallback clients run — and they carry
+# the same hang behavior and the same lifetime bound. A probe pinned to one leaves the
+# other's bound revertible with the probe still green, so CI points its two jobs at
+# different fixtures.
 ABORT_LEAK_PROBE_CLIENT="${ABORT_LEAK_PROBE_CLIENT:-claude}"
 case "$ABORT_LEAK_PROBE_CLIENT" in
-  claude) PROBE_BEHAVIOR_FILE=claude_behavior; PROBE_WRAPPER=claude_review.sh
+  claude) PROBE_BEHAVIOR_FILE=claude_behavior; PROBE_WRAPPER=harness/bin/claude
           PROBE_BOUND_MARKER=claude_hang_bound_reached
           PROBE_STARTED_MARKER=claude_hang_started ;;
   fallback) PROBE_BEHAVIOR_FILE=kimi_behavior; PROBE_WRAPPER=kimi_review.sh
@@ -265,7 +267,8 @@ trap 'exit 143' TERM HUP
 suite_work_dir() {
   local dir
   for dir in "$PROBE_TMP_REAL"/review-gate-test.*; do
-    [ -d "$dir" ] && printf '%s\n' "$dir" && return 0
+    # The suite's work directory is the plugin's skills/ registry inside it.
+    [ -d "$dir/skills" ] && printf '%s\n' "$dir/skills" && return 0
   done
   return 1
 }
@@ -647,7 +650,7 @@ if [ "$leg2_orphaned" = 1 ]; then
   check "leg2: the killed suite is gone" '[ "$leg2_suite_gone" = 1 ]'
 
   # No trap ran — structurally, not by the clock. The suite's EXIT trap ends in
-  # `rm -rf "$WORK"`, so the work dir outliving a SIGKILLed suite is the trap's absence
+  # `rm -rf "$WORK_PLUGIN"`, so the work dir outliving a SIGKILLed suite is the trap's absence
   # made visible. The old spelling asked whether the suite exited inside a 30s window,
   # which is a fact about the host's scheduler rather than about whether cleanup ran.
   # Read together with the assertion above, the pair says: the suite is gone AND it left

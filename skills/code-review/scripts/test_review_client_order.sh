@@ -17,10 +17,12 @@ cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DI
   "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/git_env.py" \
   "$DIR/reviewer_identity.py" "$DIR/review_receipt.py" "$DIR/review_diff_clients.py" \
   "$DIR/review_diff_acp.py" "$DIR/concern_excerpt.py" "$DIR/verify_native_skill_binding.py" \
-  "$WORK/harness/scripts/"
+  "$DIR/parse_probe_result.py" "$WORK/harness/scripts/"
 # The controller drives Codex through its adapter (review_diff_clients.py), so
 # Codex is a fake CLI on PATH with a private source home, never the user's.
 python3 "$DIR/test_codex_packet.py" --write-fake "$WORK/harness/bin"
+# Claude too (slice 8a): a fake `claude` CLI answering by the same behavior names.
+python3 "$DIR/test_claude_packet.py" --write-fake "$WORK/harness/bin"
 mkdir -p "$WORK/codex-source" "$WORK/cache"
 printf 'model = "gpt-test"\n' >"$WORK/codex-source/config.toml"
 printf '{"tokens":{"access":"seeded"}}' >"$WORK/codex-source/auth.json"
@@ -115,7 +117,7 @@ esac
 exit 2
 CLIENT_STUB
 chmod +x "$WORK/harness/scripts/client_stub.sh"
-for client in claude kimi opencode; do
+for client in kimi opencode; do
   cp "$WORK/harness/scripts/client_stub.sh" "$WORK/harness/scripts/${client}_review.sh"
 done
 
@@ -320,6 +322,47 @@ out="$(run_gate gemini)"; rc=$?
 claude_hash="$(cat "$WORK/state/claude_hash")"
 check "every attempted client receives the same frozen packet" \
   '[ "$rc" = 0 ] && [ "$claude_hash" = "$(cat "$WORK/state/kimi_hash")" ] && [ "$claude_hash" = "$(cat "$WORK/state/opencode_hash")" ] && json_fields "$out" packet_sha256="$claude_hash"'
+
+# Slice 8a: the controller drives Claude through its adapter; Claude is the fake
+# CLI from test_claude_packet.py on PATH, Kimi the stub wrapper.
+for terminal_case in tool_bash tool_use_read mcp_server bypass denials; do
+  reset_case "$terminal_case" passed unavailable unavailable
+  out="$(CODE_REVIEW_CLIENT_ORDER=claude,kimi run_gate gemini)"; rc=$?
+  check "slice 8a A6: a Claude boundary violation ($terminal_case) stops the lane and Kimi never runs" \
+    '[ "$rc" = 2 ] && [ ! -e "$WORK/state/kimi_runs" ] && json_fields "$out" reason_code=tool_boundary_violation next_action=stop_reviewer_lane attempts.0.cascade_eligible=false'
+done
+for unverifiable_case in nonjson_first no_init init_no_tools dup_tools no_result partial_read; do
+  reset_case "$unverifiable_case" passed unavailable unavailable
+  out="$(CODE_REVIEW_CLIENT_ORDER=claude,kimi run_gate gemini)"; rc=$?
+  check "slice 8a A7: an unverifiable Claude turn ($unverifiable_case) stops the lane and Kimi never runs" \
+    '[ "$rc" = 2 ] && [ ! -e "$WORK/state/kimi_runs" ] && json_fields "$out" reason_code=transport_unverifiable next_action=stop_reviewer_lane'
+done
+for cascade_case in quota drift unavailable; do
+  reset_case "$cascade_case" passed unavailable unavailable
+  out="$(CODE_REVIEW_CLIENT_ORDER=claude,kimi run_gate gemini)"; rc=$?
+  check "slice 8a A5/A10: Claude $cascade_case moves to the next client" \
+    '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" selected_client=kimi attempts.0.cascade_eligible=true'
+done
+reset_case text_finding_then_quota passed unavailable unavailable
+out="$(CODE_REVIEW_CLIENT_ORDER=claude,kimi run_gate gemini)"; rc=$?
+check "slice 8a A8: a finding Claude said before its quota stops the lane with the excerpt" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/kimi_runs" ] && json_fields "$out" attempts.0.reason_code=quota attempts.0.concern_evidence=true && printf "%s" "$out" | grep -q "fallback.py:7"'
+reset_case reports_gpt passed unavailable unavailable
+out="$(CODE_REVIEW_CLIENT_ORDER=claude,kimi run_gate gemini)"; rc=$?
+check "slice 8a A11: a Claude whose init reports another family's model is not credited" \
+  '[ "$rc" = 0 ] && json_fields "$out" attempts.0.client=claude attempts.0.model=gpt-5.2 attempts.0.reason_code=missing_or_unmapped_reviewer_family selected_client=kimi'
+reset_case reports_gpt passed unavailable unavailable
+out="$(CODE_REVIEW_CLIENT_ORDER=claude run_gate openai)"; rc=$?
+check "slice 8a A11: a Claude that reports a GPT model is not credited under an OpenAI implementer" \
+  '[ "$rc" = 2 ] && json_fields "$out" status=inconclusive attempts.0.model=gpt-5.2'
+for only_claude in unavailable passed; do
+  reset_case "$only_claude" passed passed passed
+  family=gemini
+  [ "$only_claude" = passed ] && family=claude
+  out="$(CODE_REVIEW_CLIENT_ORDER=claude run_gate "$family")"; rc=$?
+  check "slice 8a A20: CODE_REVIEW_CLIENT_ORDER=claude ($only_claude, implementer $family) never reaches another client" \
+    '[ "$rc" = 2 ] && [ ! -e "$WORK/state/kimi_runs" ] && [ ! -e "$WORK/state/opencode_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" status=inconclusive'
+done
 
 printf '%s\n' '----'
 if [ "$fails" -eq 0 ]; then

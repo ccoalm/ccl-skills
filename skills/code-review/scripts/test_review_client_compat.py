@@ -460,28 +460,17 @@ class ReviewClientCompatibilityTest(unittest.TestCase):
 
     def test_every_wrapper_guards_the_shared_timeout_normalizer(self) -> None:
         for wrapper_name in (
-            "claude_review.sh",
             "kimi_review.sh",
             "opencode_review.sh",
         ):
             with self.subTest(wrapper=wrapper_name):
                 wrapper = (SCRIPT_DIR / wrapper_name).read_text(encoding="utf-8")
-                if wrapper_name == "claude_review.sh":
-                    guard = '[ -f "$script_dir/normalize_review_timeout.sh" ]'
-                    source = '. "$script_dir/normalize_review_timeout.sh"'
-                    missing_contract = (
-                        'emit_inconclusive_payload "Claude review helper missing: '
-                        'normalize_review_timeout.sh" local_tool_failure false '
-                        "stop_reviewer_lane"
-                    )
-                    missing_contracts = (missing_contract,)
-                else:
-                    guard = '[ -f "$SCRIPT_DIR/normalize_review_timeout.sh" ]'
-                    source = '. "$SCRIPT_DIR/normalize_review_timeout.sh"'
-                    missing_contracts = (
-                        "timeout_normalizer_missing",
-                        "local_tool_failure false",
-                    )
+                guard = '[ -f "$SCRIPT_DIR/normalize_review_timeout.sh" ]'
+                source = '. "$SCRIPT_DIR/normalize_review_timeout.sh"'
+                missing_contracts = (
+                    "timeout_normalizer_missing",
+                    "local_tool_failure false",
+                )
                 self.assertIn(guard, wrapper)
                 for missing_contract in missing_contracts:
                     self.assertIn(missing_contract, wrapper)
@@ -493,16 +482,15 @@ class ReviewClientCompatibilityTest(unittest.TestCase):
             opencode.write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")
             opencode.chmod(0o755)
             environment = {**os.environ, "PATH": f"{temp_dir}:{os.environ['PATH']}"}
+            # claude_consult.py, the remaining direct Claude entry point, has its
+            # own refusal case in test_claude_packet.py.
             for wrapper_name in (
-                "claude_review.sh",
                 "kimi_review.sh",
                 "opencode_review.sh",
             ):
                 with self.subTest(wrapper=wrapper_name):
                     command = ["bash", str(SCRIPT_DIR / wrapper_name)]
-                    if wrapper_name == "claude_review.sh":
-                        command.append("review")
-                    elif wrapper_name == "opencode_review.sh":
+                    if wrapper_name == "opencode_review.sh":
                         command.extend(("--implementer-family", "openai"))
                     command.extend(("--timeout", "4"))
                     completed = subprocess.run(
@@ -516,12 +504,7 @@ class ReviewClientCompatibilityTest(unittest.TestCase):
                     payload = json.loads(completed.stdout)
                     self.assertEqual(payload["status"], "inconclusive")
                     self.assertEqual(payload["reason_code"], "invalid_input")
-                    expected_reason = (
-                        "--timeout must be an integer of at least 5 seconds"
-                        if wrapper_name == "claude_review.sh"
-                        else "invalid_timeout"
-                    )
-                    self.assertEqual(payload["reason"], expected_reason)
+                    self.assertEqual(payload["reason"], "invalid_timeout")
                     eligibility = payload.get(
                         "fallback_eligible", payload.get("cascade_eligible")
                     )

@@ -3,7 +3,9 @@
 
 Not a re-read of the implementation: an INDEPENDENT statement of the intended
 policy, exhaustively crossed over the init-event shape space, diffed against
-what the parser + the wrapper's routing table actually do end to end.
+what the parser + the Claude adapter's routing (`claude_packet_turn` in
+review_diff_clients.py, which reads the parser's returned sets, never a reason
+string) actually do end to end.
 
 Intended policy (stated here, not derived from the code):
 
@@ -19,8 +21,9 @@ Intended policy (stated here, not derived from the code):
      `agents`/`capabilities` member strings -- is TOLERATED.
   E. Breach beats unverifiable beats drift: a run that is both must report the
      stronger class.
-  F. The verdict must never be steerable by CLI-supplied text: a field NAME
-     cannot select which routing arm matches.
+  F. The verdict must never be steerable by CLI-supplied text: a field, tool
+     or server NAME cannot select a class, and a name the adapter reports
+     back is identifier-shaped, so it cannot carry a sentence.
   G. HOST AND PLUGIN VOCABULARY IS NOT A BOUNDARY. `slash_commands`,
      `terminal_slash_commands`, `skills` and `plugins` are recorded and never
      judged: any value, any shape, any origin, present or absent, is
@@ -30,9 +33,11 @@ Intended policy (stated here, not derived from the code):
      command into a reviewer-lane outage while proving nothing. Policies A-E
      still apply unchanged alongside any vocabulary.
 
-Every row below is (case, init-event, expected verdict class), run through both
-parse paths: only `--runtime-surface-only` selects the main-invocation branch,
-and the two implementations have drifted apart in opposite directions before.
+Every row below is (case, init-event, expected verdict class), run through the
+adapter's routing for the full class, and through both of the parser's own CLI
+paths (only `--runtime-surface-only` selects the main-invocation branch) for
+pass versus refuse, which is all the parser's other caller, the skill
+effectiveness runner's runtime validator, reads.
 
 Pass an alternate parser path as argv[1] to check a candidate or a mutant
 against the same policy -- that is how this oracle is validated: it must report
@@ -48,19 +53,22 @@ import contextlib
 import importlib.util
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import ModuleType
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PARSER = SCRIPT_DIR / "parse_probe_result.py"
-WRAPPER = SCRIPT_DIR / "claude_review.sh"
+CLIENTS = SCRIPT_DIR / "review_diff_clients.py"
 
-# Verdict classes the wrapper distinguishes, in decreasing strength.
+# Verdict classes the adapter distinguishes, in decreasing strength.
 TOLERATED = "tolerated"          # run accepted
 TERMINAL = "terminal"            # refused, lane stops
 FALLBACK = "fallback"            # refused, review routes to another client
+REFUSED = "refused"              # the parser CLI's own answer for either refusal
 
 BASE = {
     "type": "system",
@@ -86,7 +94,7 @@ def init(**overrides):
 
 
 def case(name, ev, expected, extra_events=()):
-    """One row, run through both parse paths."""
+    """One row, run through every path."""
     return {
         "name": name,
         "events": [ev, *extra_events, RESULT],
@@ -94,8 +102,8 @@ def case(name, ev, expected, extra_events=()):
     }
 
 
-# Routing arms in claude_review.sh, mirrored here so field-name steering is
-# testable. If a field name can make one of these match, policy F is violated.
+# Phrases the old Claude wrapper routed on by text, kept as hostile names: a
+# field, tool or server named after one must not move a row out of its class.
 ROUTING_PHRASES = [
     "permission",
     "tool invocation",
@@ -319,52 +327,51 @@ for phrase in ROUTING_PHRASES:
                             tools=["Write"]), TERMINAL))
 
 
-_WRAPPER_ARMS: list[tuple[str, str]] | None = None
-
-
-def _load_wrapper_arms() -> list[tuple[str, str]]:
-    global _WRAPPER_ARMS
-    if _WRAPPER_ARMS is not None:
-        return _WRAPPER_ARMS
-    source = WRAPPER.read_text(encoding="utf-8")
-    block = source.split("emit_runtime_inconclusive() {", 1)[1].split("\n}", 1)[0]
-    arms: list[tuple[str, str]] = []
-    for line in block.splitlines():
-        line = line.strip()
-        if not line.startswith("*") or ")" not in line:
-            continue
-        patterns, body = line.split(")", 1)
-        if "stop_reviewer_lane" in body:
-            verdict = TERMINAL
-        elif "fallback" in body:
-            verdict = FALLBACK
-        else:
-            verdict = "other:" + body.strip()[:40]
-        for raw in patterns.split("|"):
-            needle = raw.strip().strip("*").strip('"')
-            if needle:
-                arms.append((needle, verdict))
-    _WRAPPER_ARMS = arms
-    return arms
-
-
-def wrapper_arm(reason: str) -> str:
-    """Mirror emit_runtime_inconclusive's case order from the wrapper source."""
-    for needle, verdict in _load_wrapper_arms():
-        if needle in reason:
-            return verdict
-    return TERMINAL  # the wrapper's default arm stops the lane
-
-
-# Both parse paths must reach the same verdict class. They build their reason
-# strings independently and have drifted apart in opposite directions twice, and
-# only the main path interpolates field names into the routed text - so a
-# probe-path-only oracle cannot see a field-name steering bug at all.
+# The parser's two CLI paths. They build reason strings independently and have
+# drifted apart in opposite directions twice; both must still pass and refuse
+# the same rows.
 PATHS = {
     "probe": [],
     "main": ["--require-empty-init", "--expected-tools", "",
              "--allow-expected-tool-use", "--runtime-surface-only"],
 }
+IDENTIFIER = re.compile(r"[A-Za-z0-9_.:-]+(?:\.\.\.)?")
+
+
+def _load_clients() -> ModuleType:
+    module = ModuleType("ccl_review_diff_clients")
+    module.__file__ = str(CLIENTS)
+    exec(compile(CLIENTS.read_bytes(), str(CLIENTS), "exec", dont_inherit=True), module.__dict__)
+    return module
+
+
+def _parser_module(code, parser: Path) -> ModuleType:
+    module = ModuleType("ccl_parse_probe_result_under_test")
+    module.__file__ = str(parser)
+    exec(code, module.__dict__)
+    return module
+
+
+def adapter_verdict(clients, parser_module, entry) -> tuple[str, str]:
+    """The class the Claude adapter's routing gives a row, with no tool expected."""
+    stream = "".join(json.dumps(event) + "\n" for event in entry["events"])
+    try:
+        turn = clients.claude_packet_turn(stream, "", expected=(), parser=parser_module)
+    except Exception as exc:
+        return "unparseable", f"{type(exc).__name__}: {exc}"[:120]
+    if turn["violation"]:
+        if not IDENTIFIER.fullmatch(turn["violation"]):
+            return "unsanitized", turn["violation"][:120]
+        return TERMINAL, turn["violation"]
+    if turn["reason"] in ("invalid_event_stream", "init_unverifiable"):
+        return TERMINAL, turn["reason"]
+    if turn["reason"] == "init_drift":
+        return FALLBACK, turn["reason"]
+    return (TOLERATED, "") if turn["completed"] else (f"other:{turn['reason']}", turn["reason"])
+
+
+def cli_expected(expected: str) -> str:
+    return TOLERATED if expected == TOLERATED else REFUSED
 
 
 def _compile_parser_code(parser: Path):
@@ -384,7 +391,7 @@ def _parse_verdict(rc: int, raw_stdout: str) -> tuple[str, str]:
         reason = json.loads(raw_stdout)["reason"]
     except Exception:
         return "unparseable", raw_stdout[:120]
-    return wrapper_arm(reason), reason
+    return REFUSED, reason
 
 
 def _run_case_inproc(entry, code, parser: Path, out: Path, err: Path, path: str) -> tuple[str, str]:
@@ -436,6 +443,14 @@ def main():
     except BaseException as exc:
         load_error = f"{type(exc).__name__}: {exc}"[:120]
 
+    clients = _load_clients()
+    parser_module = None
+    if code is not None:
+        try:
+            parser_module = _parser_module(code, parser)
+        except BaseException as exc:
+            load_error = f"{type(exc).__name__}: {exc}"[:120]
+
     failures = []
     observed: dict[tuple[str, str], tuple[str, str]] = {}
     runs = 0
@@ -443,6 +458,13 @@ def main():
         out = Path(tmp, "stdout")
         err = Path(tmp, "stderr")
         for entry in CASES:
+            runs += 1
+            if parser_module is None:
+                actual, reason = "unparseable", load_error
+            else:
+                actual, reason = adapter_verdict(clients, parser_module, entry)
+            if actual != entry["expected"]:
+                failures.append((f"{entry['name']}/adapter", entry["expected"], actual, reason[:160]))
             for path in PATHS:
                 runs += 1
                 if code is None:
@@ -450,8 +472,8 @@ def main():
                 else:
                     actual, reason = _run_case_inproc(entry, code, parser, out, err, path)
                 observed[(entry["name"], path)] = (actual, reason)
-                if actual != entry["expected"]:
-                    failures.append((f"{entry['name']}/{path}", entry["expected"],
+                if actual != cli_expected(entry["expected"]):
+                    failures.append((f"{entry['name']}/{path}", cli_expected(entry["expected"]),
                                      actual, reason[:160]))
 
     # Keep a bounded real-CLI parity smoke (2 cases x 2 paths = 4 subprocesses)
