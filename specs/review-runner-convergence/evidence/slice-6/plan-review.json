@@ -1,0 +1,162 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Prevent lock contention from preserving a pass after a concern stop",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 134,
+      "body": "Start with a clean `passed` receipt, hold the directory lock, then return malformed findings for the same HEAD. The proposed update gives up after 30 seconds and leaves the old pass in place, so the PR reminder stays quiet. A3 tests successful invalidation and A4 tests giving up, but neither tests the two together."
+    },
+    {
+      "severity": "P1",
+      "title": "Prevent stale writes from clearing a newer concern",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 114,
+      "body": "Pause a writer after it obtains a clean verdict but before it acquires the receipt lock. Let another run record a later concern stop on the same HEAD, then resume the first writer. The unconditional replacement restores the older pass. A1 checks that counts survive concurrent writes, which can hold even when the wrong verdict wins."
+    },
+    {
+      "severity": "P1",
+      "title": "Enforce the Orca deadline through subprocess cleanup",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 157,
+      "body": "Passing an end time to the current `call()` still allows at least one second per invocation, even after expiry, and up to five more seconds to drain pipes after a kill. A hanging poll followed by slow stop and release calls can therefore exceed a four-second attempt. A9 allows nearly ten seconds and never makes release slow, so it can pass with the deadline still broken."
+    },
+    {
+      "severity": "P1",
+      "title": "Cover workers created before a start times out",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 162,
+      "body": "With a four-second attempt, a start that creates a worker and returns its dispatch ID after 3.5 seconds fits the current startup budget but is killed by the proposed three-second working deadline. The existing fake hangs before it creates a worker, so it cannot demonstrate cleanup. The caller also discards stdout on timeout, which can contain an already-emitted dispatch ID. I could not confirm a way to recover a start that emitted no identifying data."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude informal Orca verdicts from inferred counts",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 118,
+      "body": "An Orca worker can write `No findings.` without proof it read the diff. Its receipt can say `passed` with no count. The shared fallback can turn that into a stored count of one during a later diff-first receipt update, even with `counts=False`. Five verified packet runs can then trigger the sixth-run checkpoint. A2 exercises an inconclusive predecessor and misses this path."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound receipt-lock waits by the packet gate’s remaining budget",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 130,
+      "body": "If a packet reviewer finishes two seconds before the total deadline and another process holds the receipt lock, the proposed call can still wait 30 seconds. A4 patches the module’s wait and checks the fixed cap, so it can pass while the controller exceeds `--total-timeout`."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the overall verdict and reason checks for transient runs",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 140,
+      "body": "An unknown implementer family produces `implementer_family_ambiguous` with zero attempts. The proposed per-attempt test is vacuously true and keeps the old pass. The baseline also requires an inconclusive final status and an overall reason in `TRANSIENT`, so it replaces the receipt in this case. The baseline table also omits that a transient run writes a receipt when there is no conclusive receipt to keep."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish verdict retention from lock expiry",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 108,
+      "body": "A routine timeout that intentionally keeps a pass and a lock timeout that prevents a write both return `None`. The diff-first caller currently stays quiet for the first case and prints a lock warning for the second. With the proposed return contract, either the routine case gets a false warning or the failed update can go unreported."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve invalidation when the packet gate already has late findings",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 137,
+      "body": "If a wrapper returns validated findings just before the final clock check crosses the deadline, the controller emits `gate_timeout` with `unbound_findings`. Neither proposed concern-stop branch handles that path. A prior same-HEAD pass can therefore still silence the PR reminder despite concrete finding evidence."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent completion from restoring a superseded pass",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 134,
+      "body": "Save a valid packet pass, then trigger a same-candidate concern stop that writes the proposed inconclusive receipt. Running `--mode complete` against the saved pass can write `passed` again without a fresh review. Completion validates the supplied result file and candidate binding without checking the newer receipt. A3 ends immediately after invalidation and misses the overwrite."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep explicit result output from bypassing the receipt lock",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 139,
+      "body": "`review_diff.py` writes `--out` before it opens the receipt directory. If `--out` points to `last-review.json`, that first write replaces the count outside the lock. The shared updater then sees its own result as the prior receipt and cannot recover the old count. A10 can pass while this second write path remains."
+    },
+    {
+      "severity": "P2",
+      "title": "Pass the absolute total deadline into Orca",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 155,
+      "body": "When setup leaves 300 milliseconds on the total deadline, `attempt_once()` rounds the remaining allowance up to one second and `Worker.run()` starts a fresh relative timer. Even strictly bounded stop and release calls can then exceed the runner’s total deadline. A9 uses a short attempt timeout with the default total budget and cannot catch that escape."
+    },
+    {
+      "severity": "P2",
+      "title": "Exercise both packet concern-stop branches in A3",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 181,
+      "body": "The controller has separate returns for malformed per-concern conclusions and for an explicit `concern_evidence` flag. An implementation that records a receipt on only one return can pass a single A3 fixture and still leave a stale pass on the other. The existing tests for these paths assert the emitted envelope and fallback behavior, without checking the receipt."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile A7 with the existing count fixtures",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 185,
+      "body": "`test_review_gate.sh` seeds a legacy receipt with no `status` and expects it to count. It also calls `record_local_review()` with a new result that has no `status` and expects an increment. The proposed rule rejects both increments, so the advertised unchanged regression case fails with a correct implementation."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify that an actual Orca run writes an informal receipt",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 185,
+      "body": "The shell hook test changes a local receipt’s host to `orca` by hand, and the Orca fixture checks the result and release call. Both can pass if the shared write path drops `runner` and `host` only for Orca receipts. On a clean committed candidate, the hook would then treat that unverified pass as a packet pass."
+    },
+    {
+      "severity": "P3",
+      "title": "Isolate the missing-module case in A8",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 186,
+      "body": "The referenced 16f fixture already omits `reviewer_identity.py` and expects exit 2. Reusing it for the missing receipt module can pass on the baseline, or pass when the runner never loads `review_receipt.py`, because identity loading fails first."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve counts from receipts within the old diff-first read limit",
+      "file": "specs/review-runner-convergence/slice-6.md",
+      "line": 104,
+      "body": "A valid 80 KiB prior receipt containing `conclusive_runs: 5` is readable under the baseline’s 1 MiB limit. The proposed reader treats it as absent, so a diff-first update can discard both the count and a verdict it would otherwise retain. I could not confirm that the stock writer generates receipts this large, but the previous reader explicitly accepts them."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "b9cef9f8f7879124bb776df597d1766418d126d7",
+  "head": "519e95da993f1c30a06630d239bbaab6639aa29b",
+  "candidate_digest": "fde7761b5a95f31cf9914d65a1d160751770a8673eef8da34c36d04b0a2786ca",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "af70101214bb6b5649bd1780cc09706db2578e473414f19ca01132882906aacb",
+  "elapsed_seconds": 269.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 269.5,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T06:52:36+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T065236Z-review-2285068.txt"
+}
