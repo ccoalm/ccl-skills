@@ -405,6 +405,18 @@ grep -q 'Use get() for missing keys' "$FAKE_LOG.codex.prompt" || note_fail findi
 grep -q 'including ones you could not fully confirm' "$FAKE_LOG.codex.prompt" || note_fail findings-prompt-suspected "review brief drops unconfirmed suspicions"
 expect_eq codex-diff-file "$(cat "$FAKE_LOG.codex.diff" 2>/dev/null)" yes
 if grep -q 'Run `git diff' "$FAKE_LOG.codex.prompt"; then note_fail codex-own-diff "codex told to build the diff itself"; fi
+# The reviewer is told the diff's size and the page bound a read must stay
+# under to count, so it does not read in pages the runner then discounts.
+diff_bytes="$(wc -c <"$FAKE_LOG.codex.difftext" | tr -d ' ')"
+diff_lines="$(wc -l <"$FAKE_LOG.codex.difftext" | tr -d ' ')"
+grep -q "The saved diff is $diff_bytes bytes in $diff_lines lines" "$FAKE_LOG.codex.prompt" \
+  || note_fail findings-prompt-size "prompt does not give the diff's size ($diff_bytes bytes, $diff_lines lines)"
+grep -q 'pages of at most 16000 bytes' "$FAKE_LOG.codex.prompt" \
+  || note_fail findings-prompt-page "prompt does not give the page bound"
+grep -q 'more than 32768 bytes does not count' "$FAKE_LOG.codex.prompt" \
+  || note_fail findings-prompt-cap "prompt does not say an oversized read does not count"
+grep -q 'a line longer than that is a page of its own' "$FAKE_LOG.codex.prompt" \
+  || note_fail findings-prompt-longline "prompt does not let one long line be its own page"
 expect_eq codex-model "$(field "$out" attempts.0.model)" gpt-test
 
 # 2. Codex runs read-only under a private home without MCP servers or hooks.
@@ -429,6 +441,22 @@ repo="$(new_repo garbage)"
 FAKE_CODEX=garbage run_runner garbage "$repo" --implementer-family kimi --client-order codex
 expect_eq garbage-rc "$rc" 2
 expect_eq garbage-status "$(field "$out" status)" inconclusive
+
+# 4a. The client order is trimmed and lower-cased; an empty list, an empty
+# entry, a duplicate or an unknown client is a usage error before any reviewer
+# starts, never a silently shorter list.
+repo="$(new_repo ordercase)"
+FAKE_CODEX=passed run_runner ordercase "$repo" --implementer-family claude --client-order " Codex "
+expect_eq ordercase-rc "$rc" 0
+expect_eq ordercase-client "$(field "$out" selected_client)" codex
+for bad in "codex,codex" "codex," "" "codex,bogus"; do
+  repo="$(new_repo orderbad)"
+  FAKE_CODEX=passed run_runner orderbad "$repo" --implementer-family claude --client-order "$bad"
+  expect_eq "orderbad-rc[$bad]" "$rc" 2
+  [ ! -e "$FAKE_LOG.codex.prompt" ] || note_fail "orderbad-started[$bad]" "a reviewer started with client order '$bad'"
+  [ ! -e "$out" ] || note_fail "orderbad-result[$bad]" "a result was written for client order '$bad'"
+  grep -q -- "--client-order" "$work/stderr-orderbad" || note_fail "orderbad-says[$bad]" "the usage error does not name --client-order"
+done
 
 # 5. A timeout is inconclusive.
 repo="$(new_repo timeout)"

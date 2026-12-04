@@ -48,8 +48,11 @@ Two mechanics that cost time when they are discovered by experiment:
 
 ## Plan and owner binding
 
-The extraction-owned wrapper selects `--review-lane extraction` for its separate
-single-shot review and challenge. This lane retains the full stage and risk
+`--review-lane extraction` has no caller: the extraction-owned wrapper runs its
+single-shot review and challenge on `review_diff.py`
+(`skill-extraction-workflow/references/dual-track-review-gate.md`). The lane
+stays in the controller until the controller's remaining code is reorganized
+(`specs/review-runner-convergence/plan.md`, slice 9). This lane retains the full stage and risk
 concerns and records the lane in the bound review scope. The actual candidate
 must derive `skill-extraction-workflow` ownership; a declared owner alone is
 insufficient. Extraction register changes provide that evidence for this

@@ -1,0 +1,169 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep the plan review out of implementation evidence",
+      "file": "specs/review-runner-convergence/evidence/slice-5/plan-review.json",
+      "line": 147,
+      "body": "The receipt covers `d1c0a923`, before the wrapper implementation. With this receipt as the only qualifying JSON, the evidence checker reports `1 review, 0 challenge` against the requested base. The implementation can therefore clear CI’s review-presence check without a conclusive implementation review."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject Unicode-whitespace-only challenge focus",
+      "file": "skills/skill-extraction-workflow/scripts/extraction_review_gate.sh",
+      "line": 87,
+      "body": "A focus consisting of a nonbreaking space passes Bash’s whitespace check under `LC_ALL=C`. The runner preserves it and can record a conclusive generic challenge. The old controller stripped Unicode whitespace, and A15 only tests empty strings and ASCII spaces."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound extraction Git preflight by the total deadline",
+      "file": "skills/skill-extraction-workflow/scripts/extraction_review_gate.sh",
+      "line": 103,
+      "body": "If `git status` stalls on a slow or disconnected filesystem, the migrated wrapper can hang before any reviewer starts or any result is written, even with a short `--total-timeout`. The old controller passed its remaining preflight budget to Git. The runner’s existing lack of that timeout becomes a regression for extraction callers."
+    },
+    {
+      "severity": "P2",
+      "title": "Fence inherited ACP hooks and MCP servers",
+      "file": "skills/code-review/references/diff-first-runner.md",
+      "line": 355,
+      "body": "With `CODE_REVIEW_CLIENT_ORDER=gemini`, Antigravity still loads the user’s configured hooks and MCP servers. A hook that delegates the scratch checkout to Codex or an Orca worker could start an unlisted reviewer despite the fixed local host and client order. The configuration inheritance is documented, but I could not confirm which subprocesses the sandbox blocks."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the configured Kimi executable",
+      "file": "skills/skill-extraction-workflow/scripts/extraction_review_gate.sh",
+      "line": 103,
+      "body": "With `CODE_REVIEW_CLIENT_ORDER=kimi` and the approved executable configured through `KIMI_BIN` outside `PATH`, the old wrapper could launch it. The new runner checks only `PATH`, so it either reports Kimi unavailable or runs a different Kimi installation with different routing."
+    },
+    {
+      "severity": "P2",
+      "title": "State the extraction lane’s actual egress behavior",
+      "file": "skills/skill-extraction-workflow/references/dual-track-review-gate.md",
+      "line": 267,
+      "body": "The reviewer-selection instructions still promise egress approval. With only Codex listed, a diff that tripped the controller’s credential scan can now reach the reviewer without that approval. Adding the old approval flag fails argument parsing, so callers cannot recover the behavior described here."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply the host and client restrictions to fallback reviews",
+      "file": "skills/skill-extraction-workflow/references/dual-track-review-gate.md",
+      "line": 280,
+      "body": "If the extraction runner cannot load, the ladder permits an approved alternate but specifies neither the local-host restriction nor the configured client order. With a Claude-only order and an existing Codex-based alternate, an operator can follow the listed fallback criteria and still send the candidate to an unlisted client. The paragraph also asks for “the same bounded packet,” which the extraction pass never built."
+    },
+    {
+      "severity": "P2",
+      "title": "Make the extraction route explicit for high-risk changes",
+      "file": "skills/code-review/SKILL.md",
+      "line": 23,
+      "body": "A non-wording extraction tagged `shared-gate` matches both the new extraction rule and the adjacent high-risk rule. An agent following the high-risk sentence can still send it to the staged controller and hit the chain requirement or packet cap. The completion runbook repeats the same ambiguity."
+    },
+    {
+      "severity": "P2",
+      "title": "Scope packet-only evidence fields to controller reviews",
+      "file": "skills/code-review/references/development-completion.md",
+      "line": 21,
+      "body": "After following the updated extraction entry point, a caller is told to expect `repository_contract` in the result and to describe deviations in a plan intent. The diff-first result has no such field and the wrapper rejects `--review-plan-file`, so a valid extraction pass can appear incomplete or be retried with an unsupported flag."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the wording-only controller’s findings exit code",
+      "file": "skills/skill-extraction-workflow/references/extraction-quickstart.md",
+      "line": 96,
+      "body": "The shared result instruction assigns exit 1 to findings after describing both lanes. A proof-bound wording-only controller review returns exit 0 with `status: findings`. A caller using the documented exit mapping can misclassify that result or skip its dispositions."
+    },
+    {
+      "severity": "P2",
+      "title": "Supply the required arguments and pinned base in the landing recipe",
+      "file": "skills/skill-extraction-workflow/references/validation-and-landing.md",
+      "line": 151,
+      "body": "The new recipe omits required `--mode` and `--cwd`, so a caller following the listed arguments exits 2 before a reviewer starts. It also permits omitting `--base` when the runner has a default. In a fork, that default can resolve against the fork’s `origin` instead of the verified landing target."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the runner’s output example from priming extraction challenges",
+      "file": "skills/code-review/references/diff-first-runner.md",
+      "line": 106,
+      "body": "The updated page introduces the extraction wrapper, then suggests putting `--out` directly in the round’s `evidence/` directory. An extraction caller following that example writes the review findings into the checkout, and the next challenge includes them in its saved diff even if the result remains untracked."
+    },
+    {
+      "severity": "P2",
+      "title": "Permit a whole line larger than the recommended read page",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 315,
+      "body": "A diff with a single 20 KiB added line cannot be read in whole-line pages of at most 16,000 bytes. Codex’s verifier could credit the line on its own under the 32 KiB cap, but a reviewer obeying the prompt can split it or give up, producing `diff_not_read` for an otherwise reviewable change."
+    },
+    {
+      "severity": "P3",
+      "title": "Scan all arguments for forbidden options before showing help",
+      "file": "skills/skill-extraction-workflow/scripts/extraction_review_gate.sh",
+      "line": 52,
+      "body": "`--help --ho=orca` returns 0 and loads the runner’s help because the wrapper exits the argument scan at `--help`. No Orca worker starts, but the explicit contract requires exit 2 for any `--ho*` argument. The refusal tests never put a forbidden option after help."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert the actual reviewer launch order",
+      "file": "skills/skill-extraction-workflow/scripts/test_extraction_review_gate.sh",
+      "line": 361,
+      "body": "The ordered-client case checks that Claude ran and that Codex supplied the verdict. A runner that starts Codex first or starts both clients concurrently can still pass those assertions, even though the configured order requires Claude to fail before Codex receives the candidate."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert that stdout contains the finding line",
+      "file": "skills/skill-extraction-workflow/scripts/test_extraction_review_gate.sh",
+      "line": 309,
+      "body": "Removing the runner’s per-finding stdout output would leave this test green. It checks the summary, the absence of the envelope, and the result file’s status, but never checks the finding line that shell callers are promised."
+    },
+    {
+      "severity": "P3",
+      "title": "Isolate the fake Claude from the developer’s model settings",
+      "file": "skills/skill-extraction-workflow/scripts/test_extraction_review_gate.sh",
+      "line": 265,
+      "body": "With `ANTHROPIC_MODEL` configured for a Kimi-family model, the order test’s Kimi implementer causes the runner to skip the fake Claude as same-family. The test then fails because Claude never starts, even though the wrapper honored the order. The fixture resets homes and `PATH` but inherits the model override."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the live replay’s scratch paths valid shell arguments",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 236,
+      "body": "Pasting the replay block into Bash treats `<scratch>` as redirection syntax. The `W` assignment fails or leaves `W` empty, and the `--out` arguments also become redirections. The documented commands cannot reproduce the two acceptance passes as written."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "92fe153c73d99c28302c46765f2bca97683fea09",
+  "head": "c442766703e3468e21699cc72c92ca4db5b6be90",
+  "candidate_digest": "dba330bea1223700d30e7e09bd6d7235f4bc4e3b4c1a95baf2ce89bf0f78cfa8",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "41107f4be20e49869da5ea31defba6d35c3f7295f5b2da58ec7afbd171e7fc22",
+  "elapsed_seconds": 324.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 324.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T10:42:23+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T104223Z-review-2802890.txt"
+}
