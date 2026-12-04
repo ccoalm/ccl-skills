@@ -1,0 +1,92 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Confirm the installed `opencode debug config` output shape before failing the attempt",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1982,
+      "body": "The new preflight requires `opencode debug config --standalone` to print a JSON list of source objects with a `path`. The repository's own consumer of that command (`packages/ccl-skills-npm/scripts/host-smoke.sh:214-222`) parses it as the resolved config object and reads `config.plugin`, so on the installed CLI `json.loads` yields a dict, `isinstance(sources, list)` is false, and `opencode_outside_sources` returns \"its config sources could not be listed\", failing every OpenCode 2 attempt as `reviewer_failed` before the prompt and silently disabling the client this change adds. The fake in `test_review_diff.sh` always emits the assumed list, so the suite stays green. I could not confirm the installed 2.4.4 output first-hand; the in-repo host-smoke parser plus this fail-closed branch are the basis."
+    },
+    {
+      "severity": "P1",
+      "title": "Derive dsh's `tool-fs` limits from the pre-patch profile",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 669,
+      "body": "`Dsh.snapshot` computes `dsh_plain(composed, \"tool-fs\")` from `dsh --patch P --dump-config`, but the snapshot's own patch already writes the whole `tool-fs` config, and a patch entry replaces a plugin's entire config (`validation.md:139`, `review.json:175`). The composed dump therefore carries only `read`/`readImage`/`write`/`edit`/`applyPatch` and not the profile's `readMaxLineLength`, so `dsh_patch` reuses those and drops the limit: a dsh-only review of a diff with a line over 2,000 characters still returns `diff_not_read`. The fixture's `--dump-config` does not apply the patch and keeps `readMaxLineLength: 9000`, so the `read-limits` assertion passes while the production path resets the limit. I could not run dsh to observe the composed dump; the documented replacement semantics and the fixture mismatch are the basis."
+    },
+    {
+      "severity": "P2",
+      "title": "Charge the new dsh default-composition probe to the total deadline",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 653,
+      "body": "`Dsh.snapshot` now runs `--dump-config` and `--dump-default-config`, each bounded by 30 s, before any reviewer starts. With `--total-timeout 5 --client-order dsh,codex`, a slow or hung dsh consumes up to 60 s, and `review_diff.py:983` adds all selection time back to the deadline, so the command runs about a minute past the requested total timeout and delays Codex by that long. This deepens the still-open \"later client's probe delays the first reviewer\" item; I could not measure a real dsh probe, but both calls are on the snapshot path."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the OpenCode plugin-disable switches take effect, not only that they are set",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 518,
+      "body": "The boundary now rests on the config-source list, but built-in plugins are not config sources. If the installed binary ignores `OPENCODE_DISABLE_DEFAULT_PLUGINS`/`OPENCODE_PURE` (the rebased-review body reports it lacks these switches), a default plugin still loads, can receive the prompt and act without a tool event, and neither the source check nor the session/event check sees it. The suite only asserts the variables were set (`test_review_diff.sh:839-841`), not that they suppress a plugin, so it would not fail. I could not confirm the installed binary's support for these switches."
+    },
+    {
+      "severity": "P3",
+      "title": "Reject pre-releases by the version segment, not by any hyphen",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1996,
+      "body": "`opencode_release` returns None for any version containing `-`. A supported release whose build metadata legally contains a hyphen (for example `2.4.4+build-7`) is then skipped as `client_version_unsupported` and the next client runs, even though the adapter promises to run that release. The added cases cover only `2.4.0-beta.1`."
+    },
+    {
+      "severity": "P3",
+      "title": "Tie the OpenCode git-init bound to counted project inits",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1650,
+      "body": "The bound is `oc_inits <= oc_attempts + 1`, where `oc_attempts` counts `.opencode.debug` lines, hardcoding exactly one OpenCode run whose fake does not log (the git-environment envcheck). If another OpenCode attempt stops logging a debug line (a fake without the log, or a path that returns before logging), `oc_attempts` undercounts and this rejects a correct tree; a mutant that logs `debug config` twice per attempt widens the bound while a second `git init` stays hidden. The bound is not tied to the project inits it is meant to limit; I did not find a second non-logging fixture today."
+    }
+  ],
+  "selected_client": "opencode",
+  "reviewer_family": "deepseek",
+  "implementer_family": "claude",
+  "base": "29619a796cc661cc4a8d2b1f5f51bbec961e652e",
+  "head": "a1ae09fe9b11220098bae2fa1474cceb6165e154",
+  "candidate_digest": "552552359df69a47ac92572a9cee65560872bb6dd5bf1196a67e88bf35b2078c",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "df912842d9c0c227caa0eee79e250c7f9d766d5a45c7410cd5ee73339df6feaa",
+  "elapsed_seconds": 1311.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "reviewer_failed",
+      "returncode": 1,
+      "elapsed_seconds": 340.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    },
+    {
+      "client": "opencode",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 971.0,
+      "model": "baidu-deepseek/deepseek-v4.1-flash"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T18:33:29+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T183329Z-review-2521104.txt"
+}

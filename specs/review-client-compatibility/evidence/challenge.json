@@ -1,0 +1,64 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Treat a hung version probe as a client-local failure, not an operator interrupt",
+      "file": "skills/code-review/scripts/opencode_review.sh",
+      "line": 332,
+      "body": "`OPENCODE_VERSION=\"$(cd / && timeout -k 2s 10s opencode --version 2>/dev/null)\"` is the only place in the wrapper that runs a probe under a `timeout` that can SIGKILL its own child. If `opencode --version` hangs and ignores SIGTERM, `timeout` sends SIGKILL after 2s and exits 137; the new case maps 137 (and 143) to `die_inconclusive \"opencode_review_terminated\" operator_interrupt false`, which is terminal and not cascade-eligible, unlike the codebase's own timeout classification (`classify_timeout_exit.sh` treats `137` past the limit as a timeout). Scenario: OpenCode 2 is named first in `CODE_REVIEW_CLIENT_ORDER` and its `--version` hangs; instead of the gate recording `client_unavailable`/cascade and trying the next packet client, it stops the reviewer lane and returns inconclusive. The W1 test only covers a fast OpenCode 2 and invalid input, so the suite stays green."
+    },
+    {
+      "severity": "P3",
+      "title": "Write a raw U+2028 into the dsh record so the test can catch a `splitlines` regression",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 356,
+      "body": "The `u2028` mode only injects `\\u2028` into `content`, then `ev()` writes every event through `json.dumps(...)` with the default `ensure_ascii=True`, so the record file contains the six ASCII characters `\\u2028`, never the raw separator. The behavior the row names — `dsh_record` splitting on `\"\\n\"` rather than `text.splitlines()` (comment at `review_diff_clients.py` line 611) — is therefore not exercised: if that line were changed to `splitlines()`, this test would still pass while a real dsh record containing a raw U+2028 would be split into non-JSON fragments and the turn wrongly rejected."
+    }
+  ],
+  "selected_client": "opencode",
+  "reviewer_family": "deepseek",
+  "implementer_family": "claude",
+  "base": "c46f1c4b683396c5f62f6dfc3ec8110e5c1c4642",
+  "head": "d6f6991610a38b4a51b42a0511b00990f7a4c71a",
+  "candidate_digest": "8f7c35a2e38a8bfa086ee6501fbc3160d2e1c7fc2e10ea4e16117c55db8501da",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "e1ff0358ff26b169d651ebadc1f59a9ba4830d6df371e8d97ce4e802fb5c2f7a",
+  "elapsed_seconds": 1097.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "reviewer_failed",
+      "returncode": 1,
+      "elapsed_seconds": 181.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    },
+    {
+      "client": "opencode",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 915.2,
+      "model": "baidu-deepseek/deepseek-v4.1-flash"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T16:48:52+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T164852Z-challenge-4126070.txt"
+}
