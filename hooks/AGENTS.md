@@ -78,6 +78,19 @@ Rules:
   stall bounds, peak RSS and jq-spawn counts for `skill-extraction-gate-stop.sh`,
   `remind-review-covers-head.sh`, `remind-post-merge-cleanup.sh`,
   `merge-authorization-prompt.sh` and `remind-unverified-cli-flag.sh`.
+- `session-start.sh` starts `codex-hook-trust-sync.py sync --from-hook` only
+  when the user's consent file
+  (`${XDG_CONFIG_HOME:-~/.config}/ccl-skills/codex-hook-trust-sync.json`,
+  written by `enable --yes`) exists, detached with all standard streams on
+  `/dev/null`; it adds no hook entry. The sync reads and writes personal Codex
+  config by design: it copies an approval the user already gave for the current
+  bundle into the other consented Codex homes, editing only `trusted_hash` and
+  `trusted_content_hash` of `ccl-skills@ccl-skills:` and
+  `ccl-skills@ccl-skills-npm:` entries (spec
+  `specs/codex-hook-trust-sync/plan.md`). Failures degrade silently: a held
+  lock, an unreadable or unsupported config, an unconsented or moved home, or a
+  concurrent writer skips that home and is recorded only in
+  `${XDG_STATE_HOME:-~/.local/state}/ccl-skills/codex-hook-trust-sync.json`.
 
 Validation:
 
@@ -90,3 +103,6 @@ Validation:
   field reads change (`REQUIRE_BASELINE=1` requires `788470c` in local git
   history rather than falling back on shallow clones); regenerate
   `test_hook_field_reads.expected.json` only from the pinned baseline
+- `python3 hooks/test_codex_hook_trust_sync.py` and
+  `bash hooks/test_session_start.sh` when the hook-trust sync or its start
+  changes

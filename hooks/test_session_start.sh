@@ -294,5 +294,43 @@ c=$(ctx_of "$r")
   && ok "exact-budget bootstrap with no recovery does not add a phantom separator or frame" \
   || bad "exact-budget bootstrap is incorrectly treated as overflow"
 
+# Codex hook-trust sync: started only with consent, detached, and invisible to
+# the session. Two homes share one plugin directory; one holds an approval for
+# the current bundle, the other an outdated one.
+TRUST="$WORK/trust"
+TRUST_SCRIPT="$(cd "$(dirname "$0")" && pwd)/codex-hook-trust-sync.py"
+mkdir -p "$TRUST/user" "$TRUST/plugins/cache/ccl-skills/ccl-skills/local/hooks"
+printf '{"hooks": {}}\n' > "$TRUST/plugins/cache/ccl-skills/ccl-skills/local/hooks/hooks.json"
+current=$(python3 -I -c 'import importlib.util,sys
+s=importlib.util.spec_from_file_location("m",sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+print(m.fingerprint(sys.argv[2]))' "$TRUST_SCRIPT" "$TRUST/plugins/cache/ccl-skills/ccl-skills/local")
+trust_table() {
+  printf '[hooks.state."ccl-skills@ccl-skills:hooks/hooks.json:stop:0:0"]\ntrusted_hash = "sha256:%064d"\ntrusted_content_hash = "%s"\n' 1 "$1"
+}
+for h in trusted stale; do mkdir -p "$TRUST/$h"; ln -s "$TRUST/plugins" "$TRUST/$h/plugins"; done
+trust_table "$current" > "$TRUST/trusted/config.toml"
+trust_table "sha256:$(printf '%064d' 0)" > "$TRUST/stale/config.toml"
+stale_before=$(cat "$TRUST/stale/config.toml")
+trust_env() { env HOME="$TRUST/user" XDG_CONFIG_HOME="$TRUST/config" XDG_STATE_HOME="$TRUST/state" "$@"; }
+
+no_consent_out=$(printf '{"cwd":"%s"}' "$REPO" | trust_env bash "$HOOK" 2>"$TRUST/no-consent.err")
+sleep 1
+[ ! -e "$TRUST/state" ] && [ "$(cat "$TRUST/stale/config.toml")" = "$stale_before" ] \
+  && ok "hook-trust sync is not started without consent" \
+  || bad "hook-trust sync ran or created state without consent"
+
+trust_env python3 -I "$TRUST_SCRIPT" enable --yes --home "$TRUST/trusted" --home "$TRUST/stale" >/dev/null
+consent_out=$(printf '{"cwd":"%s"}' "$REPO" | trust_env bash "$HOOK" 2>"$TRUST/consent.err")
+synced=0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  if grep -q "$current" "$TRUST/stale/config.toml"; then synced=1; break; fi
+  sleep 0.5
+done
+[ "$synced" = 1 ] && ok "hook-trust sync runs detached when consent exists" \
+  || bad "hook-trust sync did not update the stale home"
+[ "$consent_out" = "$no_consent_out" ] && cmp -s "$TRUST/consent.err" "$TRUST/no-consent.err" \
+  && ok "hook-trust sync leaves session output byte-identical" \
+  || bad "hook-trust sync changed session output"
+
 printf '%s\n' "---" "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ]
