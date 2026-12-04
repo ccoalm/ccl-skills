@@ -18,7 +18,6 @@ to stderr. Exit codes: 0 passed, 1 findings, 2 inconclusive or not run.
 # string annotations.
 import argparse
 import datetime
-import fcntl
 import functools
 import hashlib
 import importlib.util
@@ -54,8 +53,12 @@ try:
     # review_diff_clients.py loads git_env.py and reviewer_identity.py by path, no bytecode.
     git_env = clients._GIT_ENV
     orca = _load_sibling("review_diff_orca")
+    # The worktree receipt, written through the module the packet controller
+    # uses too; by path and without bytecode, like reviewer_identity.py.
+    receipts = clients._load_by_path(HERE / "review_receipt.py", "ccl_review_receipt",
+                                     ("update", "ReceiptLocked", "LOCK_WAIT"))
 except Exception as exc:  # a partial install; entry() reports it rather than exit 1
-    clients, git_env, orca, CLIENTS_ERROR = None, None, None, exc
+    clients, git_env, orca, receipts, CLIENTS_ERROR = None, None, None, None, exc
 
 SCHEMA_VERSION = 3  # the envelope check_review_evidence_present.py accepts
 FINDING = re.compile(r"^\s*\[(P[0-3])\]\s+(.+?)\s+[—–-]{1,2}\s+(\S+?):(\d+)\s*$")
@@ -70,8 +73,6 @@ TRANSIENT = {"reviewer_timeout", "total_timeout", "reviewer_launch_failed", "rev
 # An answer from a turn that did not finish, or that never read the saved diff,
 # is not a verdict.
 UNVERIFIED = {"turn_incomplete", "diff_not_read"}
-RECEIPT_LIMIT = 1024 * 1024
-LOCK_WAIT = 30  # seconds to wait for the packet controller's receipt lock
 PASSED_OVER = {"same_family", "reviewer_family_unknown"}
 DIAG_LIMIT = 20000  # bytes of answer and of stderr kept in the private diagnostics file
 
@@ -785,100 +786,33 @@ def record(args, candidate: Candidate, review: Review, implementer: str, skipped
     write_json(out, result)
     receipt = {k: result[k] for k in ("head", "worktree_clean", "mode", "status", "recorded_at",
                                        "candidate_digest", "selected_client", "runner", "host")}
-    receipt["result_path"] = str(out)
-    last = store / "last-review.json"
+    # Canonical, so a later run naming the same file another way (relative,
+    # through a link) is seen to have overwritten this result.
+    receipt["result_path"] = os.path.realpath(out)
     store.mkdir(parents=True, exist_ok=True)
-    # The packet controller locks this directory around its read-increment-
-    # replace; the same lock keeps a run finishing alongside it from losing
-    # its count or replacing a receipt it was about to keep.
+    # A run that failed for reasons unrelated to the change keeps an earlier
+    # verdict; every attempt must have failed that way (or been passed over for
+    # its model), so an earlier answer that may hide a finding still replaces
+    # it. The count is carried, never added to: the continuation checkpoint
+    # counts the packet controller's runs.
+    keep = (final == "inconclusive" and review.reason in TRANSIENT
+            and all(a.status in TRANSIENT or a.status in PASSED_OVER for a in review.attempts))
     # The result is already saved; a receipt that cannot be updated costs a
     # warning, never the verdict.
     try:
         lock_fd = os.open(store, os.O_RDONLY | os.O_DIRECTORY)
-    except OSError as exc:
-        to_stderr(f"review_diff: the receipt was not updated: {exc}")
-    else:
         try:
-            if lock_receipts(lock_fd):
-                write_receipt(last, receipt, final, review)
-            else:
-                to_stderr(f"review_diff: the receipt lock stayed held for {LOCK_WAIT}s; the receipt was not updated")
-        except (OSError, UnicodeError) as exc:
-            to_stderr(f"review_diff: the receipt was not updated: {exc}")
+            receipts.update(lock_fd, receipt, counts=False, keep_verdict=keep)
         finally:
             os.close(lock_fd)
+    except receipts.ReceiptLocked:
+        to_stderr(f"review_diff: the receipt lock stayed held for {receipts.LOCK_WAIT}s; the receipt was not updated")
+    except OSError as exc:
+        to_stderr(f"review_diff: the receipt was not updated: {exc}")
     shown = dict(result, result_path=str(out))
     if noisy:
         shown["diagnostics_file"] = str(diag)
     return shown
-
-
-def lock_receipts(fd: int) -> bool:
-    """Take the receipt directory's lock, waiting at most LOCK_WAIT seconds."""
-    end = time.monotonic() + LOCK_WAIT
-    while True:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return True
-        except BlockingIOError:
-            pass
-        left = end - time.monotonic()
-        if left <= 0:
-            return False
-        time.sleep(min(0.2, left))
-
-
-def read_receipt(last: Path) -> dict:
-    """The current receipt, or {} when it is missing, not a regular file, too
-    large or unreadable. Opened without blocking, then checked, then read with
-    a byte limit, so a FIFO or a growing file cannot hold the verdict back."""
-    try:
-        fd = os.open(last, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
-    except OSError:
-        return {}
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            return {}
-        data = os.read(fd, RECEIPT_LIMIT + 1)
-    except OSError:
-        return {}
-    finally:
-        os.close(fd)
-    if len(data) > RECEIPT_LIMIT:
-        return {}
-    try:
-        loaded = json.loads(data.decode("utf-8"))
-    except (ValueError, RecursionError):
-        return {}
-    return loaded if isinstance(loaded, dict) else {}
-
-
-def write_receipt(last: Path, receipt: dict, final: str, review: Review) -> None:
-    """Replace the receipt unless only transient failures would overwrite a verdict.
-
-    The caller holds the receipt directory's lock."""
-    previous = read_receipt(last)
-    # A run that failed for reasons unrelated to the change is no verdict, so it
-    # never replaces one; an answer that may hide a finding still does. The
-    # count and chain start the packet controller keeps are carried, not reset.
-    # Every attempt must have failed transiently (or been passed over for its
-    # model): an earlier answer that may hide a finding still counts.
-    transient = all(a.status in TRANSIENT or a.status in PASSED_OVER for a in review.attempts)
-    # A kept receipt must still point at its own result, not one this run
-    # just overwrote through the same --out.
-    if not (final == "inconclusive" and review.reason in TRANSIENT and transient
-            and previous.get("status") in ("passed", "findings")
-            and previous.get("result_path") != receipt["result_path"]):
-        if isinstance(previous.get("conclusive_runs"), int):
-            receipt["conclusive_runs"] = previous["conclusive_runs"]
-        first = previous.get("first_recorded_at")
-        if isinstance(first, str) and first.isprintable():
-            try:
-                first.encode("utf-8")
-                receipt["first_recorded_at"] = first
-            except UnicodeEncodeError:
-                pass
-        write_json(last, receipt)
 
 
 def emit(result: dict) -> None:
@@ -1047,8 +981,9 @@ def main(argv=None) -> int:
 
 def entry() -> int:
     """main() under one rule: exit 1 means recorded findings and nothing else."""
-    if clients is None:
-        to_stderr(f"review_diff: cannot load review_diff_clients.py, review_diff_orca.py, git_env.py or reviewer_identity.py next to {Path(__file__).name}: "
+    if clients is None or receipts is None:
+        to_stderr("review_diff: cannot load review_diff_clients.py, review_diff_orca.py, git_env.py, "
+                  f"reviewer_identity.py or review_receipt.py next to {Path(__file__).name}: "
                   f"{CLIENTS_ERROR}")
         to_stderr("  next: reinstall the code-review skill so all its files are present, then rerun")
         return 2

@@ -1,0 +1,134 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Invalidate a stale pass when a findings verdict cannot acquire the lock",
+      "file": "skills/code-review/scripts/review_receipt.py",
+      "line": 141,
+      "body": "Start with a clean pass for HEAD and hold the receipt lock past the packet gate’s deadline. If the gate validates findings before the deadline, it takes the normal verdict path. The lock times out, the fallback skips `findings`, and the gate emits findings while the PR reminder still sees the old pass. The held-lock test exercises a new pass, where leaving the old verdict is harmless."
+    },
+    {
+      "severity": "P1",
+      "title": "Serialize receipt invalidation with concurrent writers",
+      "file": "skills/code-review/scripts/review_receipt.py",
+      "line": 144,
+      "body": "A concern stop can read an old pass after its lock wait expires, then unlink the new receipt and incremented count that the lock holder published in the meantime. In the reverse order, a writer paused just before `os.replace` can restore a pass after the concern stop unlinks it. The contention test holds the lock without publishing a competing receipt, so it misses both outcomes."
+    },
+    {
+      "severity": "P1",
+      "title": "Recover workers created before the new start cutoff",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 209,
+      "body": "With an eight-second attempt, suppose Orca creates the worker at 6.8 seconds and prints its dispatch at 7.5 seconds. The old start budget would receive it, but the new seven-second cutoff kills the CLI before it prints the dispatch and leaves the worker unidentified. The new late-start fixture returns at 6.5 seconds. I could not confirm whether Orca independently expires the unidentified worker."
+    },
+    {
+      "severity": "P1",
+      "title": "Retain the dispatch already captured when pipe draining times out",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 87,
+      "body": "A start can flush a complete dispatch response and leave an out-of-group helper holding a pipe. I reproduced a timeout with the response present in `TimeoutExpired.output`, but the second `communicate()` timed out and the resulting `OrcaError` carried no dispatch. The caller never sends `worker-stop`. The new fixture closes all pipe writers when the start is killed."
+    },
+    {
+      "severity": "P2",
+      "title": "Stop polling when the teardown reserve begins",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 230,
+      "body": "On a four-second attempt, the loop can sleep until the three-second working deadline and then launch another `worker-show`. A stalled poll gets the one-second minimum and consumes the entire reserve. A successful late poll can also return an answer past the working deadline. The slow-stop test uses instant polls, so it misses both paths."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply the attempt deadline to subprocess cleanup",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 70,
+      "body": "If half a second remains when `worker-stop` or `worker-release` starts, `call()` still grants a full second, then can spend another five seconds draining a pipe after the kill. The runner can overrun the attempt in teardown alone. The four-second test allows eight seconds and never stalls release, so it can pass despite the overrun."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent completion from restoring a pass superseded by a concern",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 3756,
+      "body": "Save a valid final-round pass, then run another review of the same candidate that writes an inconclusive concern receipt. `--mode complete` can still use the saved pass to overwrite the new receipt and silence the PR reminder without addressing the concern. The validator checks the supplied result’s candidate and scope, and never consults the superseding receipt."
+    },
+    {
+      "severity": "P2",
+      "title": "Invalidate a whole-worktree pass when a scoped review finds concern evidence",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 3983,
+      "body": "After a clean pass, run a packet review of the same committed candidate with `--paths` restricted to one changed file. If that review stops on concern evidence, `anchors_wanted` has already excluded it, so the new invalidation call does nothing and the PR reminder stays quiet. The concern tests only exercise unscoped reviews."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the concern reason when receipt contention uses the remaining budget",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 3984,
+      "body": "If the reviewer returns malformed findings before the deadline but the receipt lock stays busy until it expires, the new receipt wait causes `emit_with_gate_deadline` to replace `invalid_model_output` with `gate_timeout`. The gate presents a timely concern stop as a timeout caused by receipt bookkeeping. The existing concern-stop tests leave the lock free."
+    },
+    {
+      "severity": "P2",
+      "title": "Invalidate a stale pass when receipt replacement fails for lack of space",
+      "file": "skills/code-review/scripts/review_receipt.py",
+      "line": 156,
+      "body": "If a clean pass exists and the filesystem runs out of space before a concern stop creates its temporary receipt, the write fails and the gate silently leaves the old pass in place. This path skips invalidation even when removing or separately marking the old receipt would still succeed."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep rewritten receipts within the shared read limit",
+      "file": "skills/code-review/scripts/review_receipt.py",
+      "line": 159,
+      "body": "A valid prior receipt with count five and a printable, 400 KB UTF-8 chain-start field can be read successfully, then grow past 1 MiB when the new writer ASCII-escapes it. The next run treats the rewritten receipt as absent and drops the count. I confirmed the size expansion with a seeded receipt, though the stock timestamp writer does not generate such values."
+    },
+    {
+      "severity": "P3",
+      "title": "Exclude host-marked informal receipts from legacy count inference",
+      "file": "skills/code-review/scripts/review_receipt.py",
+      "line": 92,
+      "body": "An Orca pass with `host: orca` and a missing `runner` field is informal to the PR reminder, but the shared updater turns it into a carried count of one. Five subsequent packet reviews can then trigger the six-run checkpoint. I did not find a stock writer that emits this shape. The new tests always include `runner` when testing informal receipts."
+    },
+    {
+      "severity": "P3",
+      "title": "Isolate the missing-identity regression fixture",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1369,
+      "body": "The fixture now lacks both the identity and receipt modules. If identity loading stops detecting a missing module, the receipt load can still produce exit 2 and the generic error lists `reviewer_identity.py` anyway. The test would pass without exercising the intended failure."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "b9cef9f8f7879124bb776df597d1766418d126d7",
+  "head": "40fdee3a9f13e7bbf9a5b5628a9ea55d4d2eba89",
+  "candidate_digest": "86b7a92fb89ff66e065028e1f62d1b1fd66238a04edb54b45221dbeb408b3f26",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "9e5c193b490324df09d1b2f71d44b98c49aacfc2f18904b55fabf82120706be5",
+  "elapsed_seconds": 274.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 274.4,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T07:32:19+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T073219Z-review-3074240.txt"
+}

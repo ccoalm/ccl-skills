@@ -217,7 +217,7 @@ init_git_from_template() {
 }
 cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DIR/review_gate_packet.py" \
   "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/git_env.py" \
-  "$DIR/reviewer_identity.py" "$WORK/harness/scripts/"
+  "$DIR/reviewer_identity.py" "$DIR/review_receipt.py" "$WORK/harness/scripts/"
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 mkdir -p "$WORK/testing-strategy/references" "$WORK/python-service-dev" "$WORK/terminal-cli-dev" \
   "$WORK/app-cross-platform-dev" "$WORK/go-microservice-dev" "$WORK/web-react-dev" \
@@ -2877,6 +2877,15 @@ mv "$WORK/reviewer_identity.py.aside" "$WORK/harness/scripts/reviewer_identity.p
 check "identity: a missing reviewer_identity.py is a local_tool_failure, never exit 1" \
   '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" reason_code=local_tool_failure'
 
+# Slice 6, A8: the same for the receipt module, with the identity module present.
+reset_case passed unavailable unavailable
+receipt_aside=0
+mv "$WORK/harness/scripts/review_receipt.py" "$WORK/review_receipt.py.aside" && receipt_aside=1
+out="$(run_gate)"; rc=$?
+[ "$receipt_aside" = 1 ] && mv "$WORK/review_receipt.py.aside" "$WORK/harness/scripts/review_receipt.py"
+check "receipt: a missing review_receipt.py is a local_tool_failure, never exit 1" \
+  '[ "$receipt_aside" = 1 ] && [ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" reason_code=local_tool_failure'
+
 # An older reviewer_identity.py without a function the controller calls is the
 # same structured failure, not an AttributeError later.
 reset_case passed unavailable unavailable
@@ -5363,6 +5372,50 @@ out="$(run_contract_gate --mode challenge --challenge-budget 1 --challenge-index
 check "an inconclusive run leaves the last receipt untouched" \
   '[ "$rc" = 2 ] && cmp -s "$receipt_file" "$WORK/receipt-before"'
 
+# Slice 6, A3 (D2): a stop that may hide a finding replaces a passed receipt
+# for the same HEAD with an inconclusive one, and the count is carried. Both
+# concern-evidence returns: malformed per-concern conclusions (Claude) and an
+# explicit concern_evidence flag (Kimi, after Claude's quota).
+contract_head="$(git -C "$contract_repo" rev-parse HEAD)"
+for concern_case in "partial_coverage passed unavailable" "quota concern_cascade passed"; do
+  printf '{"mode":"review","status":"passed","head":"%s","worktree_clean":false,"conclusive_runs":4}\n' \
+    "$contract_head" >"$receipt_file"
+  # shellcheck disable=SC2086 # the case names three behaviors
+  reset_case $concern_case
+  out="$(run_contract_gate --mode review)"; rc=$?
+  check "a concern stop ($concern_case) replaces a passed receipt with an inconclusive one" \
+    '[ "$rc" = 2 ] && json_fields "$out" reason_code=invalid_model_output && [ "$(jq -r .status "$receipt_file")" = inconclusive ] && [ "$(jq -r .conclusive_runs "$receipt_file")" = 4 ] && [ "$(jq -r .head "$receipt_file")" = "$contract_head" ]'
+done
+
+# Slice 6, A3 (D2): validated findings that arrive after the gate's deadline
+# are reported as gate_timeout with unbound_findings; they replace a passed
+# receipt too. The controller's clock jumps past the deadline once the
+# reviewer has run, so the late branch is taken deterministically.
+printf '{"mode":"review","status":"passed","head":"%s","worktree_clean":false,"conclusive_runs":4}\n' \
+  "$contract_head" >"$receipt_file"
+reset_case findings unavailable unavailable
+late_out="$(REVIEW_GATE_TEST_STATE="$WORK/state" python3 - "$WORK/harness/scripts/review_gate.py" \
+  --mode review --cwd "$contract_repo" --base HEAD --implementer-family openai \
+  --review-plan-file "$WORK/review-plan.json" --allow-fallback-egress <<'PY' 2>/dev/null
+import importlib.util, os, sys, time
+path = sys.argv[1]
+spec = importlib.util.spec_from_file_location("ccl_late_gate", path)
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
+ran = os.path.join(os.environ["REVIEW_GATE_TEST_STATE"], "client_sequence")
+class Clock:
+    def __getattr__(self, name):
+        return getattr(time, name)
+    @staticmethod
+    def monotonic():
+        return time.monotonic() + (10 ** 6 if os.path.exists(ran) else 0)
+gate.time = Clock()
+sys.exit(gate.main(sys.argv[2:]))
+PY
+)"; rc=$?
+check "late findings at the gate deadline replace a passed receipt with an inconclusive one" \
+  '[ "$rc" = 2 ] && json_fields "$late_out" reason_code=gate_timeout unbound_findings.0.severity=P1 && [ "$(jq -r .status "$receipt_file")" = inconclusive ] && [ "$(jq -r .conclusive_runs "$receipt_file")" = 4 ]'
+
 # The receipt directory swapped for a link: the write is refused, never followed.
 mkdir -p "$WORK/receipt-target"
 rm -rf "$contract_repo/.git/ccl-code-review"
@@ -5454,7 +5507,10 @@ assert receipt is not None and receipt["conclusive_runs"] == 1, receipt
 # is never released or changed in between.
 import fcntl
 receipt_dir = os.path.join(gd, "ccl-code-review")
-real_open, real_replace, real_flock = review_gate.os.open, review_gate.os.replace, review_gate.fcntl.flock
+# The controller writes through review_receipt.py; its os and fcntl are the
+# process-wide modules, so the watchers below see its calls.
+receipts = review_gate.load_review_receipt()
+real_open, real_replace, real_flock = receipts.os.open, receipts.os.replace, receipts.fcntl.flock
 def exclusively_locked():
     probe = real_open(receipt_dir, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -5466,11 +5522,11 @@ def exclusively_locked():
     return False
 seen = []
 def watched_open(path, flags, *args, **kwargs):
-    if path == review_gate.LOCAL_REVIEW_RECEIPT_FILE and not flags & (os.O_WRONLY | os.O_RDWR):
+    if path == receipts.FILE and not flags & (os.O_WRONLY | os.O_RDWR):
         seen.append(("read", exclusively_locked()))
     return real_open(path, flags, *args, **kwargs)
 def watched_replace(src, dst, *args, **kwargs):
-    if dst == review_gate.LOCAL_REVIEW_RECEIPT_FILE:
+    if dst == receipts.FILE:
         seen.append(("replace", exclusively_locked()))
     return real_replace(src, dst, *args, **kwargs)
 def watched_flock(fd, operation):
@@ -5478,11 +5534,11 @@ def watched_flock(fd, operation):
     return real_flock(fd, operation)
 with open(receipt_path, "w") as handle:
     json.dump({"mode": "review", "conclusive_runs": 40, "first_recorded_at": "2026-01-01T00:00:00Z"}, handle)
-review_gate.os.open, review_gate.os.replace, review_gate.fcntl.flock = watched_open, watched_replace, watched_flock
+receipts.os.open, receipts.os.replace, receipts.fcntl.flock = watched_open, watched_replace, watched_flock
 try:
     receipt = review_gate.record_local_review(anchor, {"mode": "challenge"})
 finally:
-    review_gate.os.open, review_gate.os.replace, review_gate.fcntl.flock = real_open, real_replace, real_flock
+    receipts.os.open, receipts.os.replace, receipts.fcntl.flock = real_open, real_replace, real_flock
 kinds = [kind for kind, _ in seen]
 assert kinds.count("read") == 1 and kinds.count("replace") == 1, seen
 read_at, replace_at = kinds.index("read"), kinds.index("replace")

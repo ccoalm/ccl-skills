@@ -14,10 +14,13 @@ skipped. The model in the start receipt is classified again (the requested
 model when the receipt names none), and one of the implementer's or of no
 known family, or no model at all, voids the attempt.
 
-A failed start whose output names a dispatch has that worker stopped. A start
-that is killed at the local call timeout leaves no output, so a worker it may
-have created cannot be found and is left to Orca. A stop or release that cannot
-be confirmed is reported on stderr.
+Each attempt holds back part of its budget (CLOSE_RESERVE, at most a quarter)
+for teardown: polling ends at the working deadline, the start may run half
+the reserve past it so a worker created late is still returned, and the stop
+and release calls end with the attempt. A failed or killed start whose output
+names a dispatch has that worker stopped. A start killed before it printed
+anything cannot be found afterwards and is left to Orca. A stop or release
+that cannot be confirmed is reported on stderr.
 
 The boundary is weaker than the local one: Orca starts its agents with their
 own approval settings, so read-only rests on the prompt and on the runner's
@@ -38,6 +41,7 @@ from typing import Optional
 # Review client name -> Orca agent id. Kimi has no Orca agent.
 AGENTS = {"claude": "claude", "codex": "codex", "gemini": "antigravity", "grok": "grok", "opencode": "opencode"}
 CALL_TIMEOUT = 60  # seconds for one orca CLI call
+CLOSE_RESERVE = 20  # seconds of an attempt held back for stopping or releasing its worker
 REAP_TIMEOUT = 5  # seconds to drain a killed call's pipes
 POLL_SECONDS = 2
 ANSWER_LIMIT = 1024 * 1024
@@ -67,8 +71,10 @@ def call(command: list, *args: str, env: dict, stdin: str = "", deadline: Option
     name = f"orca {' '.join(args[:2])}"
     try:
         proc = subprocess.Popen([*command, *args, "--environment", "local", "--json"], stdin=subprocess.PIPE,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
-                                start_new_session=True)
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                # UTF-8 whatever the locale, so the spec reaches Orca as written;
+                                # a cut character in what it prints never fails the cleanup.
+                                encoding="utf-8", errors="replace", env=env, start_new_session=True)
     except OSError as exc:
         raise OrcaError(f"{name}: {exc}") from exc
     try:
@@ -78,21 +84,39 @@ def call(command: list, *args: str, env: dict, stdin: str = "", deadline: Option
             os.killpg(proc.pid, signal.SIGKILL)
         except OSError:
             pass
+        # What the call printed before the kill; a timeout carries it too, in
+        # case a helper that left the group keeps the pipe open below.
+        partial = getattr(exc, "output", None) or ""
+        # Draining is bounded by the call's deadline too (at least a moment to
+        # collect what the killed call printed), so a helper holding a pipe
+        # cannot spend the attempt's teardown reserve.
+        drain = REAP_TIMEOUT if deadline is None else min(REAP_TIMEOUT, max(0.5, deadline - time.monotonic()))
         try:
-            proc.communicate(timeout=REAP_TIMEOUT)
-        except subprocess.TimeoutExpired:  # a helper that left the group still holds a pipe
+            partial = proc.communicate(timeout=drain)[0] or partial
+        except subprocess.TimeoutExpired as drained:  # a helper that left the group still holds a pipe
+            partial = drained.output or partial  # what was read before the drain gave up
             proc.wait()
             for pipe in (proc.stdin, proc.stdout, proc.stderr):
                 try:
                     pipe.close()
                 except OSError:
                     pass
+        # What it printed before the kill can name a worker it created.
+        if isinstance(partial, bytes):
+            partial = partial.decode("utf-8", "replace")
+        try:
+            data = json.loads(partial)
+        except (ValueError, RecursionError):
+            data = None
+        data = data if isinstance(data, dict) else None
         if isinstance(exc, subprocess.TimeoutExpired):
-            raise OrcaError(f"{name}: {exc}") from exc
+            raise OrcaError(f"{name}: {exc}", data) from exc
+        # An interrupt keeps its type; the worker it may have started rides on it.
+        exc.orca_payload = data
         raise
     try:
         data = json.loads(stdout)
-    except ValueError:
+    except (ValueError, RecursionError):
         data = None
     if proc.returncode != 0 or not isinstance(data, dict) or not data.get("ok", True):
         detail = (stderr or stdout or "").strip().splitlines()
@@ -175,7 +199,9 @@ class Worker:
         clients = self.clients
         # Selection refused a requested model of no or the implementer's family.
         selected = snapshot
-        deadline = time.monotonic() + timeout
+        end = time.monotonic() + timeout
+        reserve = min(CLOSE_RESERVE, timeout / 4)
+        deadline = end - reserve  # polling and the answer; the rest is teardown's
         box = clients.scratch_dir("orca-answer-")
         answer = os.path.join(box, "answer.md")
         # The worker opens in the caller's Orca workspace (where the user is
@@ -194,12 +220,15 @@ class Worker:
         dispatch, settled = None, False
         try:
             try:
-                receipt = self.orca(*args, stdin=spec, deadline=deadline)
+                receipt = self.orca(*args, stdin=spec, deadline=end - reserve / 2)
             except OrcaError as exc:
                 dispatch = find_dispatch(exc.payload)  # a failed start can still leave a worker
                 if time.monotonic() >= deadline:
                     return clients.Run("timeout")
                 return clients.Run("missing", stderr=str(exc))
+            except BaseException as exc:  # an interrupt: stop what the start printed, then end the run
+                dispatch = find_dispatch(getattr(exc, "orca_payload", None))
+                raise
             dispatch = receipt.get("dispatchId")
             if not isinstance(dispatch, str) or not dispatch:
                 return clients.Run("missing", stderr="worker-start returned no dispatchId")
@@ -214,6 +243,8 @@ class Worker:
                                    family=family or "")
             state = ""
             while True:
+                if time.monotonic() >= deadline:  # the rest of the attempt is teardown's
+                    return clients.Run("timeout", family=family)
                 try:
                     shown = self.orca("orchestration", "worker-show", "--dispatch", dispatch, deadline=deadline)
                 except OrcaError as exc:
@@ -244,19 +275,22 @@ class Worker:
                 if dispatch:
                     # Released once settled (its tab closes now); otherwise stopped,
                     # including on timeout, a refused model or an interrupt.
-                    self.close(dispatch, settled)
+                    self.close(dispatch, settled, end)
                 shutil.rmtree(box, ignore_errors=True)
 
-    def close(self, dispatch: str, settled: bool) -> None:
+    def close(self, dispatch: str, settled: bool, end: float) -> None:
         """Release a settled worker; stop any other, then try a release in case
-        the stop was refused because the worker settled meanwhile."""
+        the stop was refused because the worker settled meanwhile. Each call
+        ends by `end`; a stop cut there is not followed by a release."""
         reason = None
         for action in ("worker-release",) if settled else ("worker-stop", "worker-release"):
             try:
-                self.orca("orchestration", action, "--dispatch", dispatch)
+                self.orca("orchestration", action, "--dispatch", dispatch, deadline=end)
                 return
             except OrcaError as exc:
                 reason = exc
+            if time.monotonic() >= end:
+                break
         warn(f"  orca: worker {dispatch} may still be running: {reason}")
 
 

@@ -5,13 +5,11 @@ from __future__ import annotations
 
 import argparse
 import errno
-import fcntl
 import hashlib
 import json
 import math
 import os
 import re
-import secrets
 from pathlib import Path, PurePosixPath
 import signal
 import stat
@@ -33,10 +31,6 @@ REPOSITORY_CONTRACT_NAMES = (
     ("CLAUDE.md",),
     (".claude/CLAUDE.md",),
 )
-# Beside the worktree's git metadata, never in the tree:
-# hooks/remind-review-covers-head.sh reads the same path.
-LOCAL_REVIEW_RECEIPT_DIR = "ccl-code-review"
-LOCAL_REVIEW_RECEIPT_FILE = "last-review.json"
 REPOSITORY_CONTRACT_SOURCES_NOT_READ = (
     "CLAUDE.local.md and untracked files",
     "@path imports",
@@ -367,6 +361,9 @@ _GIT_ENV: ModuleType | None = None
 # reviewer_identity.py: the one table of reviewer model families, shared with
 # the diff-first runner.
 _IDENTITY: ModuleType | None = None
+# review_receipt.py: the worktree receipt, written by both review runners under
+# one lock; hooks/remind-review-covers-head.sh reads it.
+_RECEIPT: ModuleType | None = None
 
 
 def _load_helper(filename: str, module_name: str, required: tuple[str, ...]) -> ModuleType:
@@ -425,6 +422,14 @@ def load_reviewer_identity() -> ModuleType:
             ("family", "reviewer_family", "packet_word", "claude_env_family"),
         )
     return _IDENTITY
+
+
+def load_review_receipt() -> ModuleType:
+    """Load review_receipt.py by path; ``main()`` loads it right after reviewer_identity.py."""
+    global _RECEIPT
+    if _RECEIPT is None:
+        _RECEIPT = _load_helper("review_receipt.py", "ccl_review_receipt", ("update", "read", "ReceiptLocked"))
+    return _RECEIPT
 
 
 def git_environment() -> dict[str, str]:
@@ -918,37 +923,8 @@ def open_directory_without_links(path: str) -> int:
 # in prose does not survive long sessions, compaction or a new session on the same
 # worktree, and a loop in which every round fixes something never looks stuck.
 REVIEW_CHECKPOINT_RUNS = 6
-
-
-def prior_local_review(receipt_fd: int) -> dict[str, Any]:
-    try:
-        descriptor = os.open(
-            LOCAL_REVIEW_RECEIPT_FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=receipt_fd
-        )
-    except OSError:
-        return {}
-    try:
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-            return {}
-        data = os.read(descriptor, 65537)
-    except OSError:
-        # A prior receipt that cannot be read only loses the count, never the new receipt.
-        return {}
-    finally:
-        os.close(descriptor)
-    try:
-        value = json.loads(data) if len(data) <= 65536 else None
-    except (ValueError, RecursionError):
-        return {}
-    return value if isinstance(value, dict) else {}
-
-
-def conclusive_review_runs(prior: dict[str, Any], mode: Any) -> int:
-    runs = prior.get("conclusive_runs")
-    if not (isinstance(runs, int) and not isinstance(runs, bool) and runs >= 0):
-        # A receipt written before the count existed still proves one run.
-        runs = 1 if prior.get("mode") in ("review", "challenge") else 0
-    return runs + (1 if mode in ("review", "challenge") else 0)
+# Seconds a receipt write may wait for the lock even past the gate deadline.
+RECEIPT_LOCK_GRACE = 2.0
 
 
 def continuation_checkpoint(runs: Any, first_recorded_at: Any) -> dict[str, Any] | None:
@@ -968,12 +944,18 @@ def continuation_checkpoint(runs: Any, first_recorded_at: Any) -> dict[str, Any]
     }
 
 
-def record_local_review(anchor: dict[str, Any] | None, result: dict[str, Any]) -> dict[str, Any] | None:
-    """Best-effort local receipt of the last conclusive review; never fails it.
+def record_local_review(
+    anchor: dict[str, Any] | None, result: dict[str, Any], deadline: float | None = None
+) -> dict[str, Any] | None:
+    """Best-effort local receipt of the last review; never fails it.
 
-    Returns the receipt it wrote, or None when nothing was recorded."""
+    Records a verdict, a completion, or an inconclusive run that may hide a
+    finding (the caller decides which runs call this). Waits for the receipt
+    lock no longer than what is left before ``deadline``. Returns the receipt
+    it wrote, or None when nothing was recorded."""
     if not anchor:
         return None
+    receipts = load_review_receipt()
     receipt = {
         "schema_version": 1,
         "head": anchor["head"],
@@ -990,7 +972,6 @@ def record_local_review(anchor: dict[str, Any] | None, result: dict[str, Any]) -
     # and a write cannot redirect the write into the tree.
     directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     git_fd = receipt_fd = None
-    temporary: str | None = None
     try:
         git_fd = open_directory_without_links(anchor["git_dir"])
         # The path was resolved before the review ran; a directory swapped in
@@ -999,47 +980,75 @@ def record_local_review(anchor: dict[str, Any] | None, result: dict[str, Any]) -
         if [opened.st_dev, opened.st_ino] != anchor.get("git_dir_identity"):
             return None
         try:
-            os.mkdir(LOCAL_REVIEW_RECEIPT_DIR, 0o700, dir_fd=git_fd)
+            os.mkdir(receipts.DIRECTORY, 0o700, dir_fd=git_fd)
         except FileExistsError:
             pass
-        receipt_fd = os.open(LOCAL_REVIEW_RECEIPT_DIR, directory_flags, dir_fd=git_fd)
-        # Serialize read-increment-replace so overlapping review and challenge
-        # completions in one worktree cannot both read N and write N + 1.
-        fcntl.flock(receipt_fd, fcntl.LOCK_EX)
-        prior = prior_local_review(receipt_fd)
-        receipt["conclusive_runs"] = conclusive_review_runs(prior, receipt["mode"])
-        first = prior.get("first_recorded_at") or prior.get("recorded_at")
-        receipt["first_recorded_at"] = first if isinstance(first, str) else receipt["recorded_at"]
-        temporary = f".last-review.{os.getpid()}.{secrets.token_hex(8)}"
-        file_fd = os.open(
-            temporary,
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-            0o600,
-            dir_fd=receipt_fd,
-        )
+        receipt_fd = os.open(receipts.DIRECTORY, directory_flags, dir_fd=git_fd)
+        wait = receipts.LOCK_WAIT
+        if deadline is not None:
+            # Bounded by the gate's deadline, but never below a short grace: a
+            # healthy writer holds the lock for milliseconds, and a run past
+            # its deadline (late findings) must still get through it.
+            wait = min(wait, max(RECEIPT_LOCK_GRACE, deadline - time.monotonic()))
+        # review_receipt.update serializes read-count-replace under the
+        # directory lock the diff-first runner takes too, so overlapping
+        # completions cannot both read N and write N + 1.
         try:
-            os.write(file_fd, json.dumps(receipt, sort_keys=True).encode() + b"\n")
-        finally:
-            os.close(file_fd)
-        os.replace(
-            temporary,
-            LOCAL_REVIEW_RECEIPT_FILE,
-            src_dir_fd=receipt_fd,
-            dst_dir_fd=receipt_fd,
-        )
-        temporary = None
-        return receipt
+            return receipts.update(receipt_fd, receipt, counts=True, wait=wait)
+        except OSError as exc:  # ReceiptLocked included: a writer holding the lock this long is stuck
+            # The verdict is emitted either way; stderr says the receipt may be
+            # stale. A git directory refused above (swapped, linked) is not a
+            # failed write and stays quiet.
+            warn_receipt_not_updated(exc)
+            return None
     except OSError:
         return None
     finally:
-        if temporary is not None and receipt_fd is not None:
-            try:
-                os.unlink(temporary, dir_fd=receipt_fd)
-            except OSError:
-                pass
         for descriptor in (receipt_fd, git_fd):
             if descriptor is not None:
                 os.close(descriptor)
+
+
+def warn_receipt_not_updated(exc: OSError) -> None:
+    """One stderr line; never stdout, even when stderr was closed at start."""
+    if sys.stderr is None:
+        return
+    try:
+        print(f"review_gate: the receipt was not updated: {exc}", file=sys.stderr, flush=True)
+    except BrokenPipeError:
+        # The reader left: point stderr at /dev/null, so the interpreter's
+        # final flush cannot fail and change the gate's exit status.
+        try:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stderr.fileno())
+        except (OSError, ValueError):
+            pass
+    except (OSError, ValueError):
+        pass
+
+
+def record_unsettled_review(
+    anchor: dict[str, Any] | None, result: dict[str, Any], deadline: float
+) -> None:
+    """Record an inconclusive run whose reviewer may have found a defect.
+
+    Only the stops that carry concern evidence, or validated findings that
+    missed the deadline, call this: an earlier verdict on the same HEAD must
+    not keep the pull-request reminder quiet. Other inconclusive ends say
+    nothing about the change and leave the receipt alone."""
+    record_local_review(anchor, {**result, "status": "inconclusive"}, deadline)
+
+
+def emit_concern_stop(anchor: dict[str, Any] | None, result: dict[str, Any], deadline: float) -> int:
+    """Emit a lane stop on concern evidence and record it in the receipt.
+
+    One clock read decides the outcome before the receipt is written, so time
+    spent waiting for the receipt lock never turns a timely concern stop into
+    a gate timeout."""
+    late = time.monotonic() >= deadline
+    record_unsettled_review(anchor, result, deadline)
+    if late:
+        apply_gate_timeout(result)
+    return emit(result, 2)
 
 
 def _bounded_text(
@@ -3598,6 +3607,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         load_git_env()
         load_reviewer_identity()
+        load_review_receipt()
         if _CONTROLLER_PART_ERROR is not None:
             raise _CONTROLLER_PART_ERROR
         args = build_parser().parse_args(argv)
@@ -3787,7 +3797,7 @@ def main(argv: list[str] | None = None) -> int:
                 ),
             )
             result.update(completion_metadata)
-            record_local_review(review_anchor, result)
+            record_local_review(review_anchor, result, gate_deadline)
             return emit(result, 0)
         last_reason_code = "no_independent_reviewer_available"
         for client in order:
@@ -4014,7 +4024,7 @@ def main(argv: list[str] | None = None) -> int:
                         reason_code="invalid_model_output",
                         next_action="stop_reviewer_lane",
                     )
-                    return emit_with_gate_deadline(result, 2, gate_deadline)
+                    return emit_concern_stop(review_anchor, result, gate_deadline)
                 record_skip(
                     result,
                     client,
@@ -4150,8 +4160,12 @@ def main(argv: list[str] | None = None) -> int:
                 # into an inconclusive result.
                 if time.monotonic() >= gate_deadline:
                     apply_gate_timeout(result)
+                    # Validated findings that missed the deadline still say
+                    # the change has defects: an earlier pass must not stand.
+                    if result.get("unbound_findings"):
+                        record_unsettled_review(review_anchor, result, gate_deadline)
                     return emit(result, 2)
-                receipt = record_local_review(review_anchor, result)
+                receipt = record_local_review(review_anchor, result, gate_deadline)
                 checkpoint = continuation_checkpoint(
                     (receipt or {}).get("conclusive_runs"), (receipt or {}).get("first_recorded_at")
                 )
@@ -4201,6 +4215,8 @@ def main(argv: list[str] | None = None) -> int:
                     reason_code=reason_code or "unknown",
                     next_action="stop_reviewer_lane",
                 )
+                if payload.get("concern_evidence") is True:
+                    return emit_concern_stop(review_anchor, result, gate_deadline)
                 return emit_with_gate_deadline(result, 2, gate_deadline)
             record_skip(
                 result,
