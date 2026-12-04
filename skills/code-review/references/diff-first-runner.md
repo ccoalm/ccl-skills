@@ -267,7 +267,18 @@ process id, so two runs in the same second do not share them.
   instructions (it stays readable as a file under review). The
   home lives under `$XDG_CACHE_HOME/ccl-code-review/` (default `~/.cache`),
   not the system temp dir, because Codex refuses to create its sandbox helper
-  there.
+  there. Every scratch directory there (private homes, the saved diff, ACP
+  copies, Orca answer boxes) is named
+  `<kind>-<pid>.<tag>.<random>`, where `tag` hashes the host name, kernel boot
+  id and PID namespace. A run deletes its own on exit; a run killed before that
+  (SIGKILL, a crash) leaves them, and the next run removes those whose owner
+  process no longer exists, on the same tag. Age is never a reason: a long
+  run's retries share one saved diff. Directories from another boot, host or
+  PID namespace, and older unowned names, are kept; remove those by hand once
+  no review is running. Where the boot id or PID namespace cannot be read
+  or is empty (no `/proc`, as on macOS, or a hidden one) or Python is older
+  than 3.11, nothing is removed. The removal follows no symlink, gives up after 10 s
+  (the next run continues it), and never fails a review.
 - Claude gets `Read`, `Grep` and `Glob` only, `--add-dir` for the saved diff,
   `--permission-mode dontAsk`, no setting sources and no MCP servers. It has no
   shell, because git can write files (`git diff --output=...`).

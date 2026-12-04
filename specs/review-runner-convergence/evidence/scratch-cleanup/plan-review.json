@@ -1,0 +1,141 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Match the PID namespace before checking liveness",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 63,
+      "body": "Two Linux containers can share a cache and hostname while using separate PID namespaces. If runner A owns PID 37 in its namespace and runner B has no PID 37 in its own, B gets `ProcessLookupError` and deletes A’s saved diff while A is still using it. Case 4 uses processes in one namespace and would miss this."
+    },
+    {
+      "severity": "P1",
+      "title": "Use a stable machine identity for shared caches",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 56,
+      "body": "Two hosts with the same hostname can mount the same home directory. A new run on host B can then delete a live run’s scratch directories on host A when the owner’s PID is absent on B. Renaming a host also strands its existing scratch directories. Case 5 checks different tags and misses both scenarios."
+    },
+    {
+      "severity": "P2",
+      "title": "Restrict deletion to runner-created scratch directories",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 61,
+      "body": "The pattern accepts any lowercase prefix and stops at the dot after the host tag. A user can save `--out` in `exports-123.<local-tag>.archive` under the cache and have a later run erase the result when PID 123 is absent. Case 6 needs a directory that matches the broad pattern but falls outside the runner’s scratch naming scheme."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the cache directory pinned through deletion",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 64,
+      "body": "The existing runner accepts a symlinked `XDG_CACHE_HOME`. If the link changes targets after enumeration and deletion resolves the full path again, `rmtree` can remove an identically named directory in the new target. The plan leaves path anchoring unspecified, and case 6 only exercises a symlink at the final path component."
+    },
+    {
+      "severity": "P2",
+      "title": "Account for reviewers that outlive the runner",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 55,
+      "body": "The local runner starts reviewer subprocesses in separate sessions, and the Orca path hands work to an independent worker. Killing just the Python runner can leave a reviewer using the saved diff, private home, or answer directory. A second run can delete those paths as soon as the Python PID disappears. Case 4 needs a surviving reviewer that attempts to use the scratch path after the runner dies."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound how long the sweep can delay a review",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 59,
+      "body": "The runner starts its total timeout before its first `scratch_dir` call. A backlog of abandoned ACP copies on a slow filesystem can consume the entire budget in synchronous `rmtree` calls, so an otherwise valid review returns `total_timeout` without launching a reviewer. A slow sweep can also outlast the caller’s outer timeout before the runner records a result."
+    },
+    {
+      "severity": "P2",
+      "title": "Contain recursive-deletion failures",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 64,
+      "body": "On Python 3.11, `shutil.rmtree` recursively walks a tree, and `ignore_errors=True` does not suppress `RecursionError`. An abandoned ACP copy with roughly a thousand short nested directory names can fit within Linux path limits and still make the next review fail before it saves its diff. Case 7 only exercises failure to list the cache parent."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish an exited owner from a process that reused its PID",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 70,
+      "body": "After a crash and reboot, an unrelated long-lived service can take the old runner’s PID. Every sweep then preserves the abandoned private home for the service’s lifetime. Cases 2 and 4 exercise a vacant PID, leaving this cleanup gap untested."
+    },
+    {
+      "severity": "P3",
+      "title": "Test that old live scratch survives a sweep",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 85,
+      "body": "An implementation that deletes entries when the owner is gone **or** the directory is older than a threshold can pass every registered case with fresh fixtures. Backdate a live run’s scratch directory so the suite catches deletion during a long retry."
+    },
+    {
+      "severity": "P3",
+      "title": "Synchronize the concurrent and killed-owner test",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 86,
+      "body": "Both runners can finish their startup sweeps before either creates a directory, so the concurrent leg can pass without checking a live owner. Require A’s directory to exist before B sweeps, then wait for and reap the killed runner before starting the cleanup process. `kill(pid, 0)` can succeed while the killed process is still an unreaped zombie."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise two sweepers reclaiming the same directory",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 86,
+      "body": "Case 4 starts only one sweeper after the owner dies. If two startups list the same orphan and one removes it before the other checks its type, an unhandled `FileNotFoundError` from that check can abort the second review while the registered test stays green."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise failed and inconclusive probes explicitly",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 89,
+      "body": "The liveness cases can all pass if the implementation treats `PermissionError` as proof of death or lets `OverflowError` abort the review. Inject both outcomes and assert that the entry survives and scratch creation succeeds. If case 7 simulates a listing failure with mode bits alone, a privileged test runner can also bypass the intended failure."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify that deleting a real scratch tree preserves its symlink targets",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 88,
+      "body": "A private Codex home contains an authentication-file symlink. Case 6 can pass with a cleaner that skips symlinks at the top level but follows links inside an eligible scratch tree. Put a link to an outside sentinel inside a dead owner’s directory and require the directory to disappear while the sentinel remains intact."
+    },
+    {
+      "severity": "P3",
+      "title": "Register the cleanup suite for affected-test selection",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 78,
+      "body": "The affected-test selector explicitly maps `review_diff_clients.py` to two existing suites. Adding the new suite to the Makefile shard and validation list alone leaves it unselected when a later change touches only the cleanup implementation, so a wrong-deletion regression can pass `make test-affected`."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "b9cef9f8f7879124bb776df597d1766418d126d7",
+  "head": "0e226dc41602c5dd9f4ac1c6e999542d4e61a829",
+  "candidate_digest": "3c905779ee1ba9add0bc63273de6635b6be8bdbcc25cb3fcf2603f679213e834",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "2ad6520672e09e9ccd69644582a4e2e73c58e3bdf8fe83445b826cf6d85881ec",
+  "elapsed_seconds": 196.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 195.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T06:47:18+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T064718Z-review-2190536.txt"
+}

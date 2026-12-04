@@ -21,9 +21,12 @@ import os
 import re
 import shutil
 import signal
+import socket
 import stat
 import subprocess
+import sys
 import tempfile
+import time
 import importlib.util
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -837,12 +840,124 @@ def entry_digest(name: str, dir_fd: int, mode: int) -> str:
 
 # Private homes and the config subsets carried into them.
 
+# A scratch directory is named <prefix><pid>.<tag>.<8 mkdtemp characters>, so
+# a run killed before its own cleanup (SIGKILL, a crash) leaves a directory
+# whose owner a later run can check. Never removed by age: one run's saved diff
+# serves all of its retries.
+SCRATCH_PREFIXES = ("acp-copy-", "codex-home-", "diff-", "kimi-home-", "opencode-", "orca-answer-")
+SCRATCH_NAME = re.compile(
+    "^(?:" + "|".join(re.escape(p) for p in SCRATCH_PREFIXES) + r")([1-9][0-9]{0,9})\.([0-9a-f]{12})\.[a-z0-9_]{8}$")
+SWEEP_SECONDS = 10.0  # no new removal after this; the next run carries on
+_swept = {"done": False}
+
+
+def _owner_parts() -> list:
+    """Host name, kernel boot id and PID-namespace inode.
+
+    None for a part the system does not show or shows empty (no /proc, a hidden
+    one, a boot id bound to /dev/null). Without both the boot id and the
+    namespace, two hosts or containers could share a tag but not their process
+    ids: the initial PID namespace has the same inode on every Linux host."""
+    parts = [socket.gethostname()]
+    for read in (lambda: Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+                 lambda: str(os.stat("/proc/self/ns/pid").st_ino)):
+        try:
+            value = read()
+        except OSError:
+            value = ""
+        parts.append(value or None)
+    return parts
+
+
+def _tag(parts: list) -> str:
+    joined = "\0".join(part or "" for part in parts)
+    return hashlib.sha256(joined.encode("utf-8", "surrogateescape")).hexdigest()[:12]
+
+
+def owner_tag() -> str:
+    """The part of a scratch name that says whose process ids it holds.
+
+    Equal tags mean the same host name, kernel boot and PID namespace, so a
+    process id from one can be checked from the other."""
+    return _tag(_owner_parts())
+
+
+def owner_gone(pid: int) -> bool:
+    """True only when no process has this id; any other answer may be a live owner."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except (OSError, OverflowError):
+        return False
+    return False
+
+
+def _keep_going(func, path, exc) -> None:
+    """rmtree's error handler: skip what it cannot remove, but let an interrupt through.
+
+    Some releases catch `Exception` around rmtree's first lookup and open, so
+    ignore_errors would drop the runner's interrupt there."""
+    exc = exc[1] if isinstance(exc, tuple) else exc  # onerror passes exc_info
+    if isinstance(exc, Interrupted):
+        raise exc
+
+
+def sweep_scratch(parent: Path) -> None:
+    """Remove scratch directories whose owning run is gone.
+
+    Lists and removes through one descriptor of `parent`, and rmtree with
+    dir_fd follows no symlink, so a repointed cache path cannot redirect a
+    removal. Names without an owner (earlier runner versions) and other tags
+    (another boot, host or PID namespace) are kept, and nothing is removed
+    where the boot or namespace cannot be read. Errors are left to the
+    next run: cleanup never fails a review. An interrupt still stops it."""
+    parts = _owner_parts()  # read once: the tag compared is the one checked
+    if sys.version_info < (3, 11) or None in parts:  # no rmtree(dir_fd=), or no way to tell
+        return
+    tag, start = _tag(parts), time.monotonic()
+    past_cap = lambda: time.monotonic() - start > SWEEP_SECONDS  # noqa: E731
+    handler = {"onexc": _keep_going} if sys.version_info >= (3, 12) else {"onerror": _keep_going}
+    try:
+        fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return
+    try:
+        with os.scandir(fd) as entries:
+            names = [entry.name for entry in entries]
+        for name in names:
+            if past_cap():  # no new lookup after the cap
+                break
+            match = SCRATCH_NAME.fullmatch(name)  # `$` alone would also take a trailing newline
+            try:
+                if (match and match.group(2) == tag and owner_gone(int(match.group(1)))
+                        and stat.S_ISDIR(os.lstat(name, dir_fd=fd).st_mode)):
+                    if past_cap():  # nor a removal after a lookup that ran past it
+                        break
+                    shutil.rmtree(name, dir_fd=fd, **handler)
+            except Interrupted:
+                raise
+            except Exception:  # gone already, or too deep to walk (RecursionError)
+                continue
+    except Interrupted:
+        raise
+    except Exception:
+        return
+    finally:
+        os.close(fd)
+
+
 def scratch_dir(prefix: str) -> str:
     # Not under the system temp dir: Codex refuses to create its sandbox helper
     # binaries there, and every shell command in the review then fails.
+    if prefix not in SCRATCH_PREFIXES:
+        raise ValueError(f"unknown scratch prefix {prefix!r}")
     parent = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "ccl-code-review"
     parent.mkdir(parents=True, exist_ok=True)
-    path = tempfile.mkdtemp(prefix=prefix, dir=str(parent))
+    if not _swept["done"]:
+        _swept["done"] = True
+        sweep_scratch(parent)
+    path = tempfile.mkdtemp(prefix=f"{prefix}{os.getpid()}.{owner_tag()}.", dir=str(parent))
     os.chmod(path, 0o700)
     return path
 

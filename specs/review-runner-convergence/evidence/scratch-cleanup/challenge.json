@@ -1,0 +1,78 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Validate the exact process identity used for deletion",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 903,
+      "body": "Two Linux hosts with the same hostname and a shared cache can both expose an empty boot ID through `/dev/null`. Their initial PID namespaces use the same inode number, so the sweep accepts matching tags and can delete a live run’s diff when its PID is absent on the other host. The sweep also reads identity twice, so a namespace that becomes unreadable after the first check can produce a deletion tag with the namespace missing."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent a raced FIFO from hanging the sweep",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 920,
+      "body": "If another process replaces an eligible directory with a FIFO after `lstat`, Python 3.11’s `rmtree` opens the replacement in blocking mode. With no writer, the next review stalls before saving its diff, and the sweep never reaches another time check."
+    },
+    {
+      "severity": "P3",
+      "title": "Recheck the time cap immediately before removal",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 914,
+      "body": "A metadata lookup on a network cache can start just before the cap and return after it. The sweep then starts a recursive deletion anyway. The test expires the cap before the loop starts, leaving this timing window uncovered."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise interrupts inside the real removal call",
+      "file": "skills/code-review/scripts/test_review_scratch_cleanup.py",
+      "line": 255,
+      "body": "With the runner’s interrupt handler already installed, an `Interrupted` raised during Python 3.11’s internal `rmtree` lookup or open is swallowed by `ignore_errors=True`. The test raises from a mocked `rmtree`, bypassing the code that swallows the exception."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the vanished-entry test independent of scan order",
+      "file": "skills/code-review/scripts/test_review_scratch_cleanup.py",
+      "line": 234,
+      "body": "If `scandir` yields `later` first, the mock deletes `first` while the sweep is checking `later`. The assertion then passes even if the per-entry exception handler is removed, because `later` has already been deleted when the sweep reaches the missing entry."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "b9cef9f8f7879124bb776df597d1766418d126d7",
+  "head": "853a8b36f9b6c9e5e8c948777632d7c41987c5df",
+  "candidate_digest": "e56ef210bc160c44ee31088d4636d11527af7922431899a3d387fd28fca618c9",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "ebcdbcf39ff5164dfe2de52893bb305c0c47a289e74db7155b0b35af05613ba2",
+  "elapsed_seconds": 286.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 286.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T07:09:02+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T070902Z-challenge-2584186.txt"
+}
