@@ -1,0 +1,120 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve late findings during ordinary receipt lock contention",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 987,
+      "body": "When validated findings cross the deadline, the gate gets exactly one lock attempt. If a concurrent diff-first timeout holds the lock briefly while deciding to keep an earlier same-HEAD pass, the gate drops the invalidation and emits the findings as `unbound_findings`. The PR reminder still sees the pass and stays quiet even after both processes exit."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep pipe draining from consuming the Orca teardown budget",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 89,
+      "body": "With a four-second attempt, a start that flushes its dispatch and leaves a detached helper holding a pipe spent about nine seconds in the runner during a read-only probe. The five-second drain exhausted the teardown reserve, and the runner then killed a stop that needed 1.15 seconds after granting it only the one-second minimum. The worker was reported as possibly still running."
+    },
+    {
+      "severity": "P1",
+      "title": "Recover workers created before the shortened start cutoff",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 213,
+      "body": "With `--timeout 60`, the new start cutoff is 52.5 seconds. If Orca creates the worker at 51 seconds and returns its dispatch at 55 seconds, the runner kills the CLI before it can identify the worker. The base implementation allowed that response to arrive and could stop the worker."
+    },
+    {
+      "severity": "P2",
+      "title": "Stop an Orca worker when its start is interrupted after printing the dispatch",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 97,
+      "body": "If SIGTERM arrives after `worker-start` flushes its JSON receipt while the CLI is still running, cleanup drains the receipt and then re-raises the interrupt without handing the dispatch to `Worker.run()`. A subprocess probe reached the interrupt result without making any `worker-stop` call."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the dispatch when stderr decoding fails during cleanup",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 89,
+      "body": "A start can flush valid dispatch JSON to stdout and be killed with an incomplete UTF-8 character on stderr. The second `communicate()` then raises `UnicodeDecodeError` before the saved stdout is parsed. A subprocess probe returned that exception and never sent `worker-stop`."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep an older pass from replacing a newer concern receipt",
+      "file": "skills/code-review/scripts/review_receipt.py",
+      "line": 159,
+      "body": "Pause a diff-first pass after it saves its result and before it acquires the receipt lock. Let a packet review of the same HEAD publish an inconclusive concern receipt, then resume the first writer. It restores the older pass, so the PR reminder again stays quiet despite the newer concern."
+    },
+    {
+      "severity": "P2",
+      "title": "Surface receipt write failures that leave a stale pass",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 997,
+      "body": "If the receipt filesystem runs out of space after a same-HEAD concern stop, creating or writing the temporary receipt fails and the old pass stays in place. The gate swallows the write error and emits the concern without any indication that the PR reminder still sees a pass."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent result output from overwriting the receipt outside the lock",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 803,
+      "body": "With `conclusive_runs: 5` in the receipt, run diff-first with `--out` pointing to `last-review.json`. The result is written before the directory is locked and replaces the receipt with an envelope that has no count. The shared updater then reads that envelope as its predecessor and cannot recover the five runs."
+    },
+    {
+      "severity": "P2",
+      "title": "Detect when different output paths overwrite the same result",
+      "file": "skills/code-review/scripts/review_receipt.py",
+      "line": 127,
+      "body": "Save a passing diff-first review with an absolute `--out`, then run a transient failure from the same directory with the equivalent relative `--out`. The second run overwrites the passing result, but the string comparison keeps the pass receipt. It now points to an inconclusive result while the PR reminder still treats it as passed."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep receipt lock warnings off the JSON output stream",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 995,
+      "body": "If the gate starts with fd 2 closed, Python sets `sys.stderr` to `None`, and `print(..., file=None)` sends the lock warning to stdout. On contention, a consumer expecting a single JSON document receives the warning followed by the verdict and cannot parse the result."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep rewritten receipts within the shared read limit",
+      "file": "skills/code-review/scripts/review_receipt.py",
+      "line": 154,
+      "body": "A prior receipt with five conclusive runs and a printable 600 KB UTF-8 `first_recorded_at` fits the reader’s limit. Rewriting it with ASCII escapes grows it to about 1.2 MB, so the next update treats the receipt as absent and loses the count."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "b9cef9f8f7879124bb776df597d1766418d126d7",
+  "head": "f2dd35ac841d3b53bc96d1d72b030e33f21a276b",
+  "candidate_digest": "8446fc19422de2fa530518c6a8c78339838ff9c8c4cf0f8fbfe86cc2daf33747",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "bd2f0d0d56809cd11e8bf589480a4db3d07632652f8a7e8969d81c4021cc8b49",
+  "elapsed_seconds": 231.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 231.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T07:45:31+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T074531Z-challenge-3436716.txt"
+}
