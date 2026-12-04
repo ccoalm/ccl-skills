@@ -4,7 +4,7 @@ First PR of row 8 in the slices table of [plan.md](plan.md): the packet
 controller (`review_gate.py`) drives Claude through its adapter in
 `review_diff_clients.py` with packet input, consult moves to a replacement
 entry point, and `claude_review.sh` is deleted along with the code that only
-it used. Kimi (8b) and OpenCode (8c) are separate PRs.
+it used. Kimi (8c) and OpenCode (8b) are separate PRs.
 
 Baseline: `36865247` (`main` after slice 7, [slice-7.md](slice-7.md)).
 
@@ -72,7 +72,7 @@ Read on `36865247`:
 | --- | --- |
 | Active baseline | `plan.md` slice 8 row, Layering (cutover conditions), Decision 2, 4, 5, Controls C1–C13; [slice-7.md](slice-7.md) as the precedent; this file |
 | Scope | `review_diff_clients.py` (Claude packet and consult turns); `review_gate.py` and its part `review_gate_clients.py` (Claude through the adapter; the Codex-only helpers become client-neutral packet helpers); `claude_consult.py` (new consult entry point); deleted: `claude_review.sh`, `run_claude_capture.py`, `classify_envelope.py`, `parse_review_json.py` and their suites (`test_claude_review_probe.sh`, `test_classify_envelope.sh`, `test_parse_review_json.sh`); `init_policy_matrix.py` and its suite (route through the adapter's classifier); tests (`test_claude_packet.py` new, `test_codex_packet.py`, `test_review_gate.sh`, `test_review_client_order.sh`, `test_review_gate_abort_leak.sh`, `test_concern_excerpt.sh`, `test_review_client_compat.py`, `Makefile` lists); `scripts/select-affected-tests.py`, `scripts/check-repo-hygiene.py` if it names the wrapper, the source register's firing-path waiver; `SKILL.md`, `agents/openai.yaml`, `scripts/AGENTS.md` and the references that name `claude_review.sh`; comments in `parse_probe_result.py` |
-| Out of scope | Kimi and OpenCode (8b, 8c): `kimi_review.sh`, `opencode_review.sh`, `kimi_packet_mcp.py`, `parse_cli_review.py`, `parse_opencode_review.py`, `normalize_review_timeout.sh`, `classify_timeout_exit.sh` stay. `parse_probe_result.py` logic (eval uses it). The daily review path of the Claude adapter, the result envelope, receipt and staged-chain semantics. Specs of earlier slices that name the wrapper (history) |
+| Out of scope | Kimi and OpenCode (8c, 8b): `kimi_review.sh`, `opencode_review.sh`, `kimi_packet_mcp.py`, `parse_cli_review.py`, `parse_opencode_review.py`, `normalize_review_timeout.sh`, `classify_timeout_exit.sh` stay. `parse_probe_result.py` logic (eval uses it). The daily review path of the Claude adapter, the result envelope, receipt and staged-chain semantics. Specs of earlier slices that name the wrapper (history) |
 | Implementation owner | `python-service-dev` (loaded); `terminal-cli-dev` (loaded) for the consult entry point's command contract |
 | Delegation | `local` (`multi-agent-delegation` loaded): adapter turn, controller attempt, consult entry and the fake CLI share one contract (the `Run` fields, the attempt payload, the fake's behavior names), so the fan-out gate's independence item fails |
 | Visible UI | no rendered surface. The consult command changes its path (`claude_review.sh consult` → `claude_consult.py`); its flags (minus the review-only ones it refused anyway), JSON output and exit codes are kept and tested (B1–B6) |
