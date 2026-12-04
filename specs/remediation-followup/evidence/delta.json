@@ -1,0 +1,44 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "selected_client": "claude",
+  "head": "0bf4315a36c90986c7d912adceb803484292b8c7",
+  "base": "0bf4315a36c90986c7d912adceb803484292b8c7",
+  "candidate_digest": "028f8210939934a68fcff3e682b25920dfbdbe099e24dea2e6e6f7904c11f10a",
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Fall back to the repair recheck when permission deferral finds no dedicated recheck",
+      "file": "hooks/host-input.py",
+      "line": 114
+    },
+    {
+      "severity": "P2",
+      "title": "Stop treating read-only \"默认走…\" and \"配置…\" questions as repair requests",
+      "file": "hooks/host-input.py",
+      "line": 19
+    },
+    {
+      "severity": "P2",
+      "title": "Split English sentences on periods before applying the historical-failure exemption",
+      "file": "hooks/host-input.py",
+      "line": 122
+    },
+    {
+      "severity": "P3",
+      "title": "Narrow the bare 之前/此前 historical markers",
+      "file": "hooks/host-input.py",
+      "line": 28
+    },
+    {
+      "severity": "P3",
+      "title": "Recognise list-formatted advice after an exploratory tool",
+      "file": "hooks/host-input.py",
+      "line": 119
+    }
+  ]
+}

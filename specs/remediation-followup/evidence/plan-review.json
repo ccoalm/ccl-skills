@@ -1,0 +1,44 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "selected_client": "claude",
+  "head": "0bf4315a36c90986c7d912adceb803484292b8c7",
+  "base": "0bf4315a36c90986c7d912adceb803484292b8c7",
+  "candidate_digest": "70bc99f65d3cc17a21b2998c759c433b8a7400ca18edac6218e84c8c20cae579",
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Resolve the contradiction between matching the latest prompt and keeping it out of results and state",
+      "file": "specs/remediation-followup/plan.md",
+      "line": 17
+    },
+    {
+      "severity": "P2",
+      "title": "Tie the investigation evidence to the diagnosis turn instead of any earlier command",
+      "file": "specs/remediation-followup/plan.md",
+      "line": 17
+    },
+    {
+      "severity": "P2",
+      "title": "Scope the prompt-entry reminder to Codex or state why every host gets it",
+      "file": "specs/remediation-followup/plan.md",
+      "line": 17
+    },
+    {
+      "severity": "P2",
+      "title": "Add the negative cases to validation",
+      "file": "specs/remediation-followup/plan.md",
+      "line": 23
+    },
+    {
+      "severity": "P3",
+      "title": "Say how the new recheck shares the existing per-turn attempt claim",
+      "file": "specs/remediation-followup/plan.md",
+      "line": 19
+    }
+  ]
+}

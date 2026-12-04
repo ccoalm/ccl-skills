@@ -75,6 +75,7 @@ class TaskEntryTests(unittest.TestCase):
         output, _ = self.run_hook(prompt='Fix the failed validation and finish delivery')
         context = output['hookSpecificOutput']['additionalContext']
         self.assertIn('unrun, failed or inconclusive verification is unfinished work', context)
+        self.assertIn('A brevity preference applies to replies. Respect advice-only scope.', context)
         self.assertIn('research or change the approach', context)
         self.assertIn('repair safely and rerun the relevant checks', context)
         self.assertIn('A report alone does not complete it', context)

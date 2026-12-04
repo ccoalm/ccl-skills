@@ -1,0 +1,38 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "selected_client": "claude",
+  "head": "0bf4315a36c90986c7d912adceb803484292b8c7",
+  "base": "0bf4315a36c90986c7d912adceb803484292b8c7",
+  "candidate_digest": "b021e848628b7aa627f8e00b58f370475c2b806c62b83d61ebe55df6f3850d94",
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Stop treating any prompt that ends in \"配置\" as a repair request",
+      "file": "hooks/host-input.py",
+      "line": 955
+    },
+    {
+      "severity": "P2",
+      "title": "Run the permission-question decision recheck before the repair reminder",
+      "file": "hooks/host-input.py",
+      "line": 1771
+    },
+    {
+      "severity": "P2",
+      "title": "Do not let any command clear the remedy check",
+      "file": "hooks/host-input.py",
+      "line": 1086
+    },
+    {
+      "severity": "P3",
+      "title": "Ignore failures the final reply reports as already fixed",
+      "file": "hooks/host-input.py",
+      "line": 1752
+    }
+  ]
+}
