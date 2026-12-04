@@ -303,6 +303,67 @@ prompt, never is.
    any process (A11); an export whose user text is the first 51,200 bytes of
    the prompt is never a pass (A7).
 
+## Changes from the plan review
+
+`evidence/slice-8b/plan-review.json` (Codex, 18 findings) was checked against
+the wrapper, the parser and the adapter on `5d1b2703` and against the
+installed 2.4.4 binary; the dispositions are in
+`evidence/slice-8b/validation.md`. The design above is amended as follows,
+and where a sentence above disagrees, this section governs:
+
+- **A resolved `allow` is a breach.** `debug agents` that answers with the
+  agent and a permission list allowing anything after the deny-all is
+  `tool_boundary_violation`, not cascade, as the wrapper's agent proof was;
+  only a probe that cannot answer (missing agent, unreadable output,
+  timeout, a config source outside the private root) is
+  `capability_missing`, cascade.
+- **The export is bound to the stream.** `info.id` must equal the stream's
+  session id; a missing or different id is `transport_unverifiable`.
+- **Malformed prose stays terminal.** An OpenCode answer that fails the
+  contract is retried, or may fall back, only when the whole reply is a
+  clean no-findings assertion with no finding-like token (the wrapper's two
+  patterns, ported); any other malformed reply carries `concern_evidence`
+  and stops the lane.
+- **OpenCode's own events.** `retry` (a provider retry it scheduled) is
+  read as benign; `background_wait` names background jobs, which only tools
+  start, and is a boundary violation.
+- **A completed turn survives a tail timeout.** A run killed after its last
+  `step_finish` with `stop` is still exported; with a complete export the
+  verdict counts and the attempt records `transport_tail_timeout: true`.
+- **Precedence.** A violation decides first; then an unreadable stream or a
+  session/export mismatch; then a typed `error` event's class (auth, quota),
+  even after a `stop`; then a timeout or interrupt; then completion and the
+  whole-input check.
+- **Nothing of a failed run is kept**, as for Claude: a stream can quote the
+  packet. The payload carries a constant diagnostic.
+- **Bounded names.** `attempted_tool` is a tool name of at most 64
+  characters from `[A-Za-z0-9_.:-]`, else `unnamed tool`.
+- **Setup is bounded and supervised.** The version probe, `git init` of the
+  private project, both `debug` probes and the export run through
+  `run_child` (process group, interrupt) and end by the attempt's timeout
+  and the gate deadline; a probe killed by a signal or interrupted is
+  `operator_interrupt`, not cascade.
+- **Strict export reading.** The export's bytes must be UTF-8 (no
+  replacement), and every nested shape is checked before use; a shape that
+  does not fit is `transport_unverifiable`, never a traceback.
+- **The reported model has no variant.** The attempt's `model` is
+  `provider/model` without `#variant`, so the controller's family check reads
+  the model that ran.
+- **A present config file that cannot be read refuses.** `opencode_config`
+  raises on an unreadable or malformed `opencode.json`, `opencode.jsonc` or
+  `$OPENCODE_CONFIG` instead of keeping an earlier file's model; the packet
+  attempt reports `opencode_home_preferences_unreadable`, cascade, and the
+  daily runner skips OpenCode as `config_unreadable`.
+- **Concurrency.** Two packet turns at once use distinct private roots and
+  each exports its own session (the deleted concurrency suite's promise).
+- **Housekeeping.** `scripts/test_lane_isolation.py` drops the entries of
+  the deleted suites.
+- **Tests sharpened.** Refusals before inference assert that `run` never
+  starts and no prompt is sent (the verifier and `--version` may run); A12
+  checks that no skill-loading instruction is added outside the profile; the
+  earlier-finding case uses a quota after the finding, paired with a run
+  without the finding that does fall back.
+
 ## Acceptance and test register
 
 RED = fails on `5d1b2703`. `test_opencode_packet.py` drives the adapter and
