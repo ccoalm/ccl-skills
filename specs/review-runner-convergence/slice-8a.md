@@ -274,11 +274,9 @@ controller:
 
 | Wrapper behavior | After | Why |
 | --- | --- | --- |
-| a second try in review mode after an errored envelope | one turn; the controller's fallback decides | slice 7 made the same choice; the retry never cascaded a stop it could not explain |
 | running Claude from the repository root | an empty private directory | the reviewer has no tool; the checkout is outside its input |
-| `--review-harness` refusal on review/challenge | gone for packet input; kept for consult | the packet reviewer reads only the packet, so the harness inside the repository is not readable |
-| a verifier failure with owner skills read as `unavailable` | `binding_mismatch`, as for Codex | the verifier runs against the controller's own tree; a failure there is a profile/handoff mismatch, not a missing registry. An unloadable plugin still gives `unavailable` |
-| running without `--json-schema` on an older CLI | `capability_missing`, cascade | the prose path is the one the schema replaced |
+| running without `--json-schema` on an older CLI, review and consult alike | `capability_missing`, cascade (consult: inconclusive) | the prose path is the one the schema replaced; `--direct` stays accepted by consult as a no-op |
+| raw captures deleted on exit | still never kept: a failed Claude run keeps no stream on disk (unlike Codex) and its payload carries a constant diagnostic | the wrapper kept nothing, and a Claude stream echoes the packet |
 | `tool_boundary_violation` for an init missing its isolation fields | `transport_unverifiable`, still terminal | what is known is that isolation is unverifiable, not breached |
 | `--direct`, `--include-diff` and `--focus` on review/challenge, direct invocation | gone | the controller was the only caller and never passed them |
 | `claude_review.sh consult` | `claude_consult.py` | the wrapper is deleted; the recipes move in this PR |
@@ -326,6 +324,74 @@ controller:
    class (A6, policy matrix); implementer `claude` with Claude as the only
    listed client is inconclusive and never reaches another client (A20).
 
+## Changes from the plan review
+
+`evidence/slice-8a/plan-review.json` (Codex, 25 findings) was checked
+against the wrapper and parser on `36865247`; the dispositions are in
+`evidence/slice-8a/validation.md`. The design above is amended as follows,
+and where a sentence above disagrees, this section governs:
+
+- **Completion** needs the final `result` to be structurally clean by the
+  parser's own test (`envelope_structurally_clean` on the envelope and
+  stderr: no `is_error`, no API error status, no `permission_denials`, a
+  success subtype, no auth or quota marker on stderr), plus
+  `terminal_reason` absent or `completed` and `stop_reason` absent or
+  `end_turn`.
+- **Strict records.** Every line is parsed with the parser's
+  `loads_strict` (duplicate keys refused); a parser exception on a
+  malformed init (`permissionMode: {}`) is `init_unverifiable`, never a
+  traceback. The declared tool set must equal the expected set exactly.
+- **Order.** A violation decides first; then a timeout or interrupt; then a
+  failed run's class (auth, quota) whether or not an init arrived; only a
+  run that exited 0 is judged for `init_unverifiable`. Auth and quota read
+  the parser's `api_status_int` (string or number), its `has_auth_marker`
+  and `QUOTA` over stderr, the non-JSON lines and an errored envelope's own
+  `result`; never assistant text.
+- **Retry.** As the wrapper did, a review (and consult) whose turn ended in
+  an errored envelope with no failure class, no violation and no concern
+  evidence is tried once more inside the attempt's budget; a challenge is
+  not retried.
+- **Budget.** The turn's budget is the requested per-attempt timeout less
+  the time the attempt already spent (verifier, probe), cut to the gate
+  deadline; slice 7's Codex attempt gets the same fix.
+- **Identity.** `reviewer_family` is the packet word of the launched
+  model's family; `provider` is `anthropic`. A passing Claude attempt also
+  carries the wrapper's `lens_id` (`code-review:review:no-tools`,
+  `code-review:challenge:no-tools-adversarial`) and `tool_identity`
+  (`code-review:no-tools`).
+- **Owner skills** keep the wrapper's degraded path: the controller first
+  checks that the handoff names exactly the profile's owners
+  (`binding_mismatch` otherwise); a failing verifier then gives
+  `unavailable` with owners and `binding_mismatch` without, as in the
+  wrapper. The harness-scope rule stays: a plugin root inside the reviewed
+  repository needs `--review-harness`, and `--review-harness` with the root
+  outside it is refused, both `policy_denied`. The manifest must be a
+  regular file, not a symlink, and `skills` may be `./skills` or
+  `./skills/`.
+- **Challenge prompt.** The packet prompt for a challenge carries the
+  wrapper's check list, including the gate-fireability / bypass-by-omission
+  check, for both clients.
+- **Consult** keeps the wrapper's repository and harness boundary text, the
+  upstream merge base as the default `--include-diff` base and refusal of
+  an invalid `--base`, the untracked-file rules (no symlinks, no hard links,
+  nothing that resolves outside the repository), SIGINT/SIGTERM/SIGHUP
+  handlers that reap Claude and print an `operator_interrupt` result, the
+  one retry above, and `--direct` as a no-op.
+- **Policy matrix.** `claude_packet_turn` takes the parser module as a
+  parameter, so `init_policy_matrix.py` and its mutation walk exercise the
+  alternate parser through the adapter's routing; the field-name sanitizer
+  mutant moves to the parser's CLI path, the only place reason text is
+  still produced.
+- **Tests added**: duplicate-key init, `tools: []`, malformed
+  `permissionMode`, terminal `max_turns` with a clean-looking result,
+  string `api_error_status`, auth on stderr before init, a finding then
+  quota through the controller (Kimi never runs, excerpt emitted), a
+  transient error then a pass, the per-attempt budget, exactly one
+  `--tools ""` and no other tool flag (the fake builds its init from its
+  argv), hard-linked and symlinked untracked files in consult, the
+  merge-base default, consult under SIGTERM, and the shipped recipes run as
+  written.
+
 ## Acceptance and test register
 
 RED = fails on `36865247`. `test_claude_packet.py` drives the adapter, the
@@ -348,8 +414,8 @@ says whether the wrapper already behaves as the case requires.
 | A8 | a malformed or off-schema answer is `invalid_model_output`; with a finding in it or in an assistant text block, the lane stops instead of trying the next client; exit 2 recorded | `test_claude_packet.py`, `test_review_gate.sh` | same |
 | A9 | a schema-valid answer without the per-concern conclusions is a coverage failure in the controller (existing loop, now fed by the fake CLI) | `test_review_gate.sh` | same |
 | A10 | timeout (its partial stream kept), Claude exiting by a signal, quota from `api_error_status` 429 or stderr and not from model text quoting quota, auth with and without `--host-remediation-attempted`, an errored envelope; each with its reason, code and cascade; through the controller quota moves to the next client and auth asks for `host_retry` | `test_claude_packet.py`, `test_review_gate.sh` | same, but the words of the timeout and interrupt reasons |
-| A11 | the family comes from the launched model: `ANTHROPIC_MODEL` naming a GPT model under an `openai` implementer is not refused for family but launched with `--model`; implementer `claude` with the default model is refused before any process; an unknown model is refused | `test_claude_packet.py` | same |
-| A12 | owner skills: an owner the profile names but the handoff omits is refused before the turn; with a skills-only manifest the plugin is loaded and the result is `established`; with a manifest declaring hooks, no manifest or no `--plugin-dir`, the review runs without it and reports `unavailable` | `test_claude_packet.py` | same, but a verifier failure was `unavailable` |
+| A11 | the family comes from the launched model: implementer `claude` with the default model is refused before any process; an unknown model is refused; a Claude model in `ANTHROPIC_MODEL` is launched with `--model` and named in the payload; a GPT model there is attributed `openai` (refused under an `openai` implementer, credited as `openai` under a `moonshot` one), never `anthropic` | `test_claude_packet.py` | same |
+| A12 | owner skills: an owner the profile names but the handoff omits is refused before the turn; a registry whose hash no longer matches reviews without owners (`unavailable`); with a skills-only manifest (regular file, `./skills` or `./skills/`) the plugin is loaded and the result is `established`; a symlinked manifest, one declaring hooks, none, or no `--plugin-dir` reviews without it (`unavailable`); a plugin root inside the reviewed repository without `--review-harness`, or `--review-harness` with the root outside it, is `policy_denied` | `test_claude_packet.py` | same |
 | A13 | a hanging Claude under a 30 s gate deadline is killed and the gate ends inside the deadline with a timeout result | `test_review_gate.sh` | same |
 | A14 | SIGTERM to the controller during the turn kills Claude's process group and emits `operator_interrupt`; the abort-leak probe still finds no orphan | `test_claude_packet.py`, `test_review_gate_abort_leak.sh` | differs: the controller died and the wrapper ran on |
 | A15 | `claude_review.sh`, `run_claude_capture.py`, `classify_envelope.py`, `parse_review_json.py` are gone; no script or reference names them as runnable; the controller builds no `claude_review.sh` command; Kimi and OpenCode suites and `test_parse_probe_result.sh` pass | `test_claude_packet.py` source check, existing suites | differs |
