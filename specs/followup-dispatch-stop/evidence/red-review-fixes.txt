@@ -1,0 +1,17 @@
+# RED for review-1 fixes: candidate tests on the reviewed hook 9b969b3b
+ERROR: test_status_only_stop_deferring_the_next_step_to_a_new_session_is_rechecked (hooks.test_proposed_next.ProposedNextTests.test_status_only_stop_deferring_the_next_step_to_a_new_session_is_recheck
+ERROR: test_status_only_stop_deferring_the_next_step_to_a_new_session_is_rechecked (hooks.test_proposed_next.ProposedNextTests.test_status_only_stop_deferring_the_next_step_to_a_new_session_is_recheck
+ERROR: test_status_only_stop_deferring_the_next_step_to_a_new_session_is_rechecked (hooks.test_proposed_next.ProposedNextTests.test_status_only_stop_deferring_the_next_step_to_a_new_session_is_recheck
+ERROR: test_status_only_stop_deferring_the_next_step_to_a_new_session_is_rechecked (hooks.test_proposed_next.ProposedNextTests.test_status_only_stop_deferring_the_next_step_to_a_new_session_is_recheck
+ERROR: test_status_only_stop_deferring_the_next_step_to_a_new_session_is_rechecked (hooks.test_proposed_next.ProposedNextTests.test_status_only_stop_deferring_the_next_step_to_a_new_session_is_recheck
+ERROR: test_status_only_stop_deferring_the_next_step_to_a_new_session_is_rechecked (hooks.test_proposed_next.ProposedNextTests.test_status_only_stop_deferring_the_next_step_to_a_new_session_is_recheck
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: 在
+AssertionError: 'launching that session is your action' not found in 'Delivery continuation reminder: a proposed-next: action is still declared. Recheck the active goal and current user scope before s
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='PR merged.\nproposed-next: 在
+AssertionError: 'launching that session is your action' not found in 'Delivery continuation reminder: a proposed-next: action is still declared. Recheck the active goal and current user scope before s
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch)
+AssertionError: 'launching that session is your action' unexpectedly found in 'Delivery continuation reminder: a proposed-next: action is still declared. Recheck the active goal and current user scope
+FAIL: test_status_only_stop_deferring_the_next_step_to_a_new_session_is_rechecked (hooks.test_proposed_next.ProposedNextTests.test_status_only_stop_deferring_the_next_step_to_a_new_session_is_rechecke
+AssertionError: {'decision': 'block', 'reason': 'Decision [5227 chars]n. '} != {}
+Ran 3 tests in 0.189s
+FAILED (failures=4, errors=6)

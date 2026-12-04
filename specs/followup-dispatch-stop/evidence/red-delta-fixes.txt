@@ -1,0 +1,4 @@
+# RED for delta-1 fixes: final candidate tests on the delta-reviewed hook 1e71aa8a
+FAIL: test_next_step_in_a_new_session_is_the_agents_to_launch (hooks.test_proposed_next.ProposedNextTests.test_next_step_in_a_new_session_is_the_agents_to_launch) (text='proposed-next: 更新另一个智能体的提示词')
+Ran 4 tests in 0.853s
+FAILED (failures=1)

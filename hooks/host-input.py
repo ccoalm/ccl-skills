@@ -69,11 +69,14 @@ def handoff_values(text):
     return values
 
 
+def declares_action(value):
+    """A handoff value that declares an action, not a status or a blocker."""
+    return not re.fullmatch(r'(?:none(?:\s*[—–-]\s*.+)?|blocked:\s*.+)', value, re.IGNORECASE)
+
+
 def handoff(text, actionable_only=False):
     """Recognize an assistant handoff, never quoted examples or fenced output."""
-    return any(not (actionable_only and re.fullmatch(
-        r'(?:none(?:\s*[—–-]\s*.+)?|blocked:\s*.+)', value, re.IGNORECASE))
-        for value in handoff_values(text))
+    return any(not actionable_only or declares_action(value) for value in handoff_values(text))
 
 
 # A stop that waits on the user: a blocked handoff, a non-status "none" naming
@@ -127,6 +130,30 @@ ANNOUNCED_STEP = re.compile(
     r'|还需要(?:先)?(?:确定|确认|决定|商定)|需要先(?:确定|确认|决定)', re.IGNORECASE)
 # Offers conditioned on the user are pleasantries or scope questions, not steps.
 CONDITIONAL_OFFER = re.compile(r'\bif you\b|\blet me know\b|如果你|如需|如果需要|需要的话|要是你', re.IGNORECASE)
+
+
+# A declared action that runs in its own session, worktree or agent. A modifier
+# binds to the destination noun ("a new field in the session config" or "the
+# new session's config" is not one), and "更新会话" or "另开一个文件" is not a new session.
+SESSION_DISPATCH = re.compile(
+    r'\b(?:new|fresh|separate|another|dedicated|its own|their own)\s+(?:[\w-]+\s+)?'
+    r'(?:session|worktree|agent|chat|terminal)s?\b'
+    r'(?!(?:\'s|’s)?\s+(?:config|configuration|table|token|cookie|id|state|timeout|store|cache|field|key|file'
+    r'|variable|data|settings?|prompts?)\b)'
+    r'|(?:(?<![更刷最重创])新的?|单独的?|独立的?|另一个|另外的?|另(?:开|起))[^。；！？，,]{0,8}?'
+    r'(?:会话|worktree|工作树|终端|agent|智能体)'
+    r'(?!(?:的)?(?:配置|超时|状态|表|记录|文件|变量|数据|设置|提示词|名称|文档))', re.IGNORECASE)
+DISPATCH_STEP = (
+    'The next step is meant to run in its own session, worktree or agent: when the current request and plan '
+    'already authorize that step, launching that session is your action, not the user\'s; a preference for a '
+    'fresh session changes where the step runs, not who starts it. An explicit stop, a planning-only or '
+    'status-only request, or a later step the request never covered keeps the outcome this reminder already '
+    'gives it (the stop, the status answer, or the next action named), not a launch. '
+    'Load the dispatch owner first, then check every remaining step within that scope: one that already has a '
+    'live agent or terminal working on it is left alone; one left part-way on a branch with no agent, or not '
+    'started, gets a new session whose handoff points at the plan and its evidence; one already landed needs '
+    'nothing. Launch only authorized steps whose preconditions are met and report an unmet one with its '
+    'precondition. ')
 
 
 def announces_steps(text):
@@ -1727,10 +1754,14 @@ def delivery_reminder(payload):
             'authorized and runnable, execute it now instead of waiting for another continue message. '
             'For unrun, failed or inconclusive checks, continue available diagnosis, research, safe repair '
             'and retesting; a report alone does not complete implementation. Respect explicit stop, '
-            'planning-only and status-only requests. ' + SCOPE_LIMIT + NOT_BLOCKERS +
+            'planning-only and status-only requests. Relabelling the stop proposed-next: none — status only '
+            'does not discharge this action: status-only is a request the user makes, not a label for ending '
+            'the turn. ' + SCOPE_LIMIT + NOT_BLOCKERS +
             'If a user decision or missing authority/resource '
             'prevents action, report the concrete blocker; do not invent work or bypass a failed gate. '
-            'This reminder supplies no new goal or authorization.')}
+            'This reminder supplies no new goal or authorization.' + (
+                ' ' + DISPATCH_STEP if any(SESSION_DISPATCH.search(value) for value in values
+                                           if declares_action(value)) else ''))}
     path = payload.get('transcript_path')
     if not isinstance(path, str) or not path:
         return None
