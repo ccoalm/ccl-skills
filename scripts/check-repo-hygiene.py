@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Enforce cross-script hygiene invariants across the repository.
 
-Checks four fast, deterministic invariants on tracked repository state:
+Checks five fast, deterministic invariants on tracked repository state:
 1. Git environment scrub parity across `scripts/select-affected-tests.py`,
    `skills/code-review/scripts/review_gate.py`,
    `skills/code-review/scripts/review_diff.py`,
@@ -18,6 +18,9 @@ Checks four fast, deterministic invariants on tracked repository state:
 4. Warning-free compilation (`warnings.simplefilter("error")`) for all tracked
    Python source files outside `specs/` and the explicit `MANIFEST.json`-pinned
    `SEALED_HISTORICAL_PYTHON_ARCHIVES` allowlist.
+5. One reviewer-identity table: `skills/code-review/scripts/reviewer_identity.py`
+   defines the model families; every review runner and wrapper that judges
+   reviewer independence loads it by path and keeps no family table of its own.
 """
 
 from __future__ import annotations
@@ -60,6 +63,40 @@ GIT_ENV_TARGETS = (
     ("skills/skill-extraction-workflow/scripts/check_evidence_claims.py", "git_environment"),
     ("skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py", "git_environment"),
 )
+
+# Reviewer independence is decided in one table. Loaders read the helper by
+# path; every caller (loaders included) keeps no module-level family table, and
+# the shell wrappers call the helper instead of a `case` table of family names.
+IDENTITY_HELPER = "skills/code-review/scripts/reviewer_identity.py"
+IDENTITY_HELPER_NAMES = ("FAMILIES", "ALIASES", "family", "reviewer_family", "packet_word")
+IDENTITY_LOADERS = (
+    "skills/code-review/scripts/review_gate.py",
+    "skills/code-review/scripts/review_diff_clients.py",
+    "skills/code-review/scripts/parse_cli_review.py",
+    "skills/code-review/scripts/parse_opencode_review.py",
+)
+IDENTITY_CALLERS = IDENTITY_LOADERS + (
+    "skills/code-review/scripts/review_gate_clients.py",
+    "skills/code-review/scripts/review_diff.py",
+    "skills/code-review/scripts/review_diff_orca.py",
+)
+# Callers that judge independence themselves call one of the helper's functions;
+# review_gate.py reaches it through its clients part.
+IDENTITY_JUDGES = tuple(rel for rel in IDENTITY_CALLERS if rel != "skills/code-review/scripts/review_gate.py")
+IDENTITY_FUNCTIONS = frozenset({"family", "reviewer_family", "packet_word", "kimi_config_family"})
+IDENTITY_SHELL_CALLERS = (
+    "skills/code-review/scripts/codex_review.sh",
+    "skills/code-review/scripts/kimi_review.sh",
+)
+_SHELL_CASE_ARM = re.compile(
+    r"""^\s*\(?\s*(["']?[A-Za-z0-9_.-]+["']?(?:\s*\|\s*["']?[A-Za-z0-9_.-]+["']?)+)\s*\)"""
+)
+# One label per arm: separate arms naming families also make a table.
+_SHELL_SINGLE_ARM = re.compile(r"""^\s*\(?\s*["']?([A-Za-z0-9_.-]+)["']?\s*\)""")
+_SHELL_IDENTITY_CALL = re.compile(r"""\$\{?IDENTITY\}?"?\s+(?:family|reviewer|kimi-config)\b""")
+_COLLECTION_NODES = (ast.Dict, ast.Set, ast.List, ast.Tuple, ast.DictComp, ast.SetComp, ast.ListComp,
+                     ast.GeneratorExp)
+_COLLECTION_CALLS = frozenset({"dict", "set", "frozenset", "tuple", "list"})
 
 REQUIRED_GIT_ROUTING_KEYS = frozenset(
     {
@@ -354,6 +391,157 @@ def check_git_env_parity(root: Path) -> list[str]:
             findings.append(
                 f"git-env-not-delegated: {rel}:{func_name} must only return <helper>.{GIT_ENV_HELPER_FUNCTION}(...)"
             )
+    return findings
+
+
+def _identity_vocabulary(tree: ast.Module) -> set[str]:
+    """Family names and aliases the helper defines, as lower-case words."""
+    words: set[str] = set()
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        names = {t.id for t in node.targets if isinstance(t, ast.Name)}
+        value = node.value
+        if isinstance(value, ast.Call) and value.args:
+            value = value.args[0]
+        if "FAMILIES" in names and isinstance(value, (ast.Set, ast.List, ast.Tuple)):
+            words |= {e.value for e in value.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+        if "ALIASES" in names and isinstance(value, ast.Dict):
+            words |= {k.value for k in value.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+    return {w.lower() for w in words}
+
+
+def _local_family_tables(tree: ast.Module, vocabulary: set[str]) -> list[str]:
+    """Names, at any level, that hold a family table: a collection named after
+    families that holds a family word, or one built by a comprehension or call."""
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            targets, value = list(node.targets), node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
+            continue
+        literal = isinstance(value, (ast.Dict, ast.Set, ast.List, ast.Tuple))
+        collection = isinstance(value, _COLLECTION_NODES) or (
+            isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id in _COLLECTION_CALLS
+        )
+        if not collection:
+            continue
+        if literal and not vocabulary & {
+            n.value.lower() for n in ast.walk(value) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+        }:
+            continue  # names fields or keys, not families
+        for target in targets:
+            for sub in ast.walk(target):
+                if isinstance(sub, ast.Name) and "FAMIL" in sub.id.upper():
+                    found.append(sub.id)
+    return found
+
+
+def _imports_identity_by_name(tree: ast.Module) -> bool:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) and any(a.name.split(".")[0] == "reviewer_identity" for a in node.names):
+            return True
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "reviewer_identity":
+            return True
+    return False
+
+
+def _calls_identity(tree: ast.Module) -> bool:
+    return any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in IDENTITY_FUNCTIONS
+        for n in ast.walk(tree)
+    )
+
+
+def _names_identity_file(tree: ast.Module) -> bool:
+    return any(
+        isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.endswith("reviewer_identity.py")
+        for n in ast.walk(tree)
+    )
+
+
+def check_reviewer_identity_delegation(root: Path) -> list[str]:
+    findings: list[str] = []
+    vocabulary: set[str] = set()
+    helper = root / IDENTITY_HELPER
+    if helper.is_symlink() or not helper.is_file():
+        findings.append(f"identity-missing-helper: {IDENTITY_HELPER}")
+    else:
+        try:
+            tree = ast.parse(helper.read_bytes(), filename=IDENTITY_HELPER)
+        except SyntaxError as exc:
+            findings.append(f"identity-parse-error: {IDENTITY_HELPER}:{exc.lineno}: {display(str(exc.msg))}")
+        else:
+            defined = _module_assigned_names(tree) | {
+                n.name for n in tree.body if isinstance(n, ast.FunctionDef)
+            }
+            for name in IDENTITY_HELPER_NAMES:
+                if name not in defined:
+                    findings.append(f"identity-helper-missing-name: {IDENTITY_HELPER}: {name}")
+            vocabulary = _identity_vocabulary(tree)
+
+    for rel in IDENTITY_CALLERS:
+        target = root / rel
+        if target.is_symlink() or not target.is_file():
+            findings.append(f"identity-missing-target: {rel}")
+            continue
+        try:
+            tree = ast.parse(target.read_bytes(), filename=rel)
+        except SyntaxError as exc:
+            findings.append(f"identity-parse-error: {display(rel)}:{exc.lineno}: {display(str(exc.msg))}")
+            continue
+        for name in _local_family_tables(tree, vocabulary):
+            findings.append(f"identity-local-table: {rel}: {name}")
+        if rel in IDENTITY_JUDGES and not _calls_identity(tree):
+            findings.append(f"identity-not-called: {rel}: call {IDENTITY_HELPER}'s functions")
+        if _imports_identity_by_name(tree):
+            findings.append(f"identity-import-by-name: {rel}: load {IDENTITY_HELPER} by path")
+        if rel in IDENTITY_LOADERS and not _names_identity_file(tree):
+            findings.append(f"identity-not-loaded: {rel}: load {IDENTITY_HELPER} by path")
+
+    for rel in IDENTITY_SHELL_CALLERS:
+        target = root / rel
+        if target.is_symlink() or not target.is_file():
+            findings.append(f"identity-missing-target: {rel}")
+            continue
+        text = target.read_text(encoding="utf-8", errors="replace")
+        if "reviewer_identity.py" not in text:
+            findings.append(f"identity-not-loaded: {rel}: call {IDENTITY_HELPER}")
+        elif not any(
+            _SHELL_IDENTITY_CALL.search(line) for line in text.splitlines() if not line.lstrip().startswith("#")
+        ):
+            findings.append(f"identity-not-called: {rel}: run {IDENTITY_HELPER}")
+        # One-word family arms per open `case` block (a stack, so nested and
+        # sibling blocks never pool their arms); an unclosed block counts at EOF.
+        blocks: list[list[tuple[int, str]]] = []
+
+        def close(arms: list[tuple[int, str]]) -> None:
+            if len(arms) >= 2:
+                names = ", ".join(sorted({word for _, word in arms}))
+                findings.append(f"identity-shell-table: {rel}:{arms[0][0]}: names {names}")
+
+        for lineno, line in enumerate(text.splitlines(), 1):
+            code = line.split("#", 1)[0].strip() if not line.lstrip().startswith("#") else ""
+            if re.match(r"^case\b.*\bin$", code):
+                blocks.append([])
+                continue
+            if re.match(r"^esac\b", code):
+                if blocks:
+                    close(blocks.pop())
+                continue
+            match = _SHELL_CASE_ARM.match(line)
+            if match:
+                words = {w.strip().strip("\"'").lower() for w in match.group(1).split("|")}
+                if len(words & vocabulary) >= 2:
+                    findings.append(f"identity-shell-table: {rel}:{lineno}: names {', '.join(sorted(words & vocabulary))}")
+                continue
+            single = _SHELL_SINGLE_ARM.match(line)
+            if single and blocks and single.group(1).lower() in vocabulary:
+                blocks[-1].append((lineno, single.group(1).lower()))
+        for arms in blocks:
+            close(arms)
     return findings
 
 
@@ -967,6 +1155,7 @@ def run_all_checks(root: Path) -> list[str]:
     tracked = set(tracked_paths(root))
     findings: list[str] = []
     findings.extend(check_git_env_parity(root))
+    findings.extend(check_reviewer_identity_delegation(root))
     findings.extend(check_display_sharing(root))
     findings.extend(check_test_registration(root, tracked))
     findings.extend(check_python_warnings(root, tracked))

@@ -2,6 +2,10 @@
 # Contract tests for configurable reviewer-client routing. Every CLI wrapper is
 # replaced by one deterministic fake; no live model or repository command runs.
 set -uo pipefail
+# The Claude wrapper is classified by ANTHROPIC_MODEL and the alias override
+# variables; the suite never inherits them.
+unset ANTHROPIC_MODEL ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL \
+  ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_SMALL_FAST_MODEL KIMI_MODEL_NAME
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/review-client-order-test.XXXXXX")"
@@ -10,7 +14,8 @@ fails=0
 
 mkdir -p "$WORK/harness/scripts" "$WORK/state" "$WORK/repo"
 cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DIR/review_gate_packet.py" \
-  "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/git_env.py" "$WORK/harness/scripts/"
+  "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/git_env.py" \
+  "$DIR/reviewer_identity.py" "$WORK/harness/scripts/"
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 
 cat >"$WORK/harness/scripts/client_stub.sh" <<'CLIENT_STUB'
@@ -186,7 +191,7 @@ PY
 reset_case quota passed unavailable unavailable
 out="$(run_gate openai)"; rc=$?
 check "default order selects Kimi CLI before OpenCode" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" selected_client=kimi client_order.0=claude client_order.1=codex client_order.2=kimi client_order.3=opencode'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude codex kimi " ] && json_fields "$out" selected_client=kimi client_order.0=claude client_order.1=codex client_order.2=kimi client_order.3=opencode'
 
 reset_case unavailable unavailable passed unavailable
 out="$(CODE_REVIEW_CLIENT_ORDER=opencode,claude,kimi,codex run_gate moonshot)"; rc=$?
@@ -205,8 +210,11 @@ check "a secret-bearing egress-denied client is skipped without blocking a later
 
 reset_case unavailable passed unavailable same_family
 out="$(CODE_REVIEW_CLIENT_ORDER=codex,kimi run_gate openai)"; rc=$?
-check "Codex OpenAI family is excluded before inference" \
-  '[ "$rc" = 0 ] && [ ! -e "$WORK/state/codex_runs" ] && [ "$(cat "$WORK/state/client_sequence")" = kimi ] && json_fields "$out" skipped_clients.0.client=codex skipped_clients.0.reason_code=same_family_as_implementer'
+# The controller does not judge Codex or Kimi by name: their wrappers judge the
+# model they launch and refuse a same-family run before inference
+# (test_cli_review_wrappers.sh); the controller records that refusal.
+check "Codex's own same-family refusal is recorded and the next client runs" \
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "codex kimi " ] && json_fields "$out" skipped_clients.0.client=codex skipped_clients.0.stage=postflight skipped_clients.0.reason_code=same_family_as_implementer selected_client=kimi'
 
 reset_case passed unavailable passed passed
 out="$(run_gate claude)"; rc=$?
@@ -215,8 +223,8 @@ check "Claude implementer defaults to Codex review" \
 
 reset_case unavailable same_family passed unavailable
 out="$(CODE_REVIEW_CLIENT_ORDER=kimi,opencode run_gate moonshot)"; rc=$?
-check "Kimi Moonshot family is excluded before inference" \
-  '[ "$rc" = 0 ] && [ ! -e "$WORK/state/kimi_runs" ] && [ "$(cat "$WORK/state/client_sequence")" = opencode ] && json_fields "$out" skipped_clients.0.client=kimi skipped_clients.0.stage=preflight'
+check "Kimi's own same-family refusal is recorded and the next client runs" \
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "kimi opencode " ] && json_fields "$out" skipped_clients.0.client=kimi skipped_clients.0.stage=postflight skipped_clients.0.reason_code=same_family_as_implementer selected_client=opencode'
 
 reset_case unavailable unavailable passed unavailable
 out="$(CODE_REVIEW_CLIENT_ORDER=kimi,opencode run_gate claude)"; rc=$?
@@ -246,7 +254,7 @@ check "same-family OpenCode result is rejected after attribution" \
 reset_case unavailable unavailable passed_same_family passed
 out="$(CODE_REVIEW_CLIENT_ORDER=opencode,codex run_gate openai)"; rc=$?
 check "successful same-family result is rejected by the gate postflight" \
-  '[ "$rc" = 2 ] && [ "$(cat "$WORK/state/client_sequence")" = opencode ] && json_fields "$out" skipped_clients.0.client=opencode skipped_clients.0.stage=postflight reason_code=same_family_as_implementer attempts.0.status=inconclusive attempts.0.reason_code=same_family_as_implementer'
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode codex " ] && json_fields "$out" skipped_clients.0.client=opencode skipped_clients.0.stage=postflight reason_code=same_family_as_implementer attempts.0.status=inconclusive attempts.0.reason_code=same_family_as_implementer'
 
 for bad_order in 'claude,,kimi' 'claude,claude' 'claude,unknown'; do
   reset_case passed passed passed passed

@@ -2,6 +2,10 @@
 # Deterministic safety tests for packet freezing and cross-client gate behavior.
 # Fake wrappers ensure no live reviewer CLI is invoked.
 set -uo pipefail
+# The Claude wrapper is classified by ANTHROPIC_MODEL and the alias override
+# variables; the suite never inherits them.
+unset ANTHROPIC_MODEL ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL \
+  ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_SMALL_FAST_MODEL KIMI_MODEL_NAME
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/review-gate-test.XXXXXX")"
@@ -212,7 +216,8 @@ init_git_from_template() {
   cp -R "$WORK/git-template-repo/.git" "$1/.git"
 }
 cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DIR/review_gate_packet.py" \
-  "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/git_env.py" "$WORK/harness/scripts/"
+  "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/git_env.py" \
+  "$DIR/reviewer_identity.py" "$WORK/harness/scripts/"
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 mkdir -p "$WORK/testing-strategy/references" "$WORK/python-service-dev" "$WORK/terminal-cli-dev" \
   "$WORK/app-cross-platform-dev" "$WORK/go-microservice-dev" "$WORK/web-react-dev" \
@@ -882,6 +887,7 @@ profile_file=""
 skill_registry_root=""
 review_skills=""
 host_attempted=0
+implementer=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --mode) mode="$2"; shift 2 ;;
@@ -891,9 +897,24 @@ while [ "$#" -gt 0 ]; do
     --review-skill) review_skills="${review_skills}${review_skills:+ }$2"; shift 2 ;;
     --timeout) printf '%s\n' "$2" >"$state/${client}_timeout"; shift 2 ;;
     --host-remediation-attempted) host_attempted=1; shift ;;
+    --implementer-family) implementer="$2"; shift 2 ;;
     *) shift ;;
   esac
 done
+# Like the real Codex and Kimi wrappers, refuse a run of the implementer's
+# family before inference (the controller no longer skips them by name).
+case "$client" in
+  kimi) early_family=moonshot ;;
+  opencode) early_family=deepseek ;;
+  codex) early_family=openai ;;
+esac
+# A case that names the reported family tests the controller's reply check, so
+# the early refusal keeps the client's own family.
+if [ "$client" != opencode ] && [ -n "$implementer" ] \
+  && [ "$(python3 -I "$(dirname "$0")/reviewer_identity.py" family "$implementer")" = "$early_family" ]; then
+  printf '{"reviewer":"%s","mode":"%s","status":"inconclusive","reason":"reviewer belongs to the implementer model family","reason_code":"same_family_as_implementer","candidate_ineligible":true,"cascade_eligible":true,"reviewer_family":"%s"}\n' "$client" "$mode" "$early_family"
+  exit 2
+fi
 printf '%s\n' "$skill_registry_root" >"$state/${client}_skill_registry_root"
 printf '%s\n' "$review_skills" >"$state/${client}_review_skills"
 printf '%s\n' "$client" >>"$state/client_sequence"
@@ -916,8 +937,12 @@ case "$client" in
   opencode) family=deepseek; provider=deepseek ;;
   codex) family=openai; provider=openai ;;
 esac
+# A case may name the family and model the wrapper reports (slice 3 identity rows).
+[ ! -f "$state/${client}_family" ] || family="$(cat "$state/${client}_family")"
+reply_model=local-default
+[ ! -f "$state/${client}_model" ] || reply_model="$(cat "$state/${client}_model")"
 case "$behavior" in
-  passed) printf '{"reviewer":"%s","mode":"%s","status":"passed","reviewer_family":"%s","provider":"%s","model":"local-default","native_skill_binding":"%s","concern_results":%s,"findings":[]}\n' "$client" "$mode" "$family" "$provider" "$native_skill_binding" "$concern_results"; exit 0 ;;
+  passed) printf '{"reviewer":"%s","mode":"%s","status":"passed","reviewer_family":"%s","provider":"%s","model":"%s","native_skill_binding":"%s","concern_results":%s,"findings":[]}\n' "$client" "$mode" "$family" "$provider" "$reply_model" "$native_skill_binding" "$concern_results"; exit 0 ;;
   findings) printf '{"reviewer":"%s","mode":"%s","status":"findings","reviewer_family":"%s","provider":"%s","model":"local-default","native_skill_binding":"%s","concern_results":%s,"findings":[{"severity":"P1","file":"fallback.py","line":7,"failure_path":"selected fallback finding","smallest_fix":"fix fallback path"}]}\n' "$client" "$mode" "$family" "$provider" "$native_skill_binding" "$concern_results"; exit 0 ;;
   spoof_controller) printf '{"reviewer":"%s","mode":"%s","status":"passed","reviewer_family":"%s","provider":"%s","model":"local-default","stage":"release","review_depth":"release","owner_selection_source":"spoofed","owner_selection_evidence":[{"skill":"spoofed"}],"skill_delivery":"spoofed","selected_skills":["spoofed"],"reviewed_skills":["spoofed"],"owner_gaps":[],"residual_risks":[],"self_review_gate":{"required":false},"concern_results":%s,"findings":[]}\n' "$client" "$mode" "$family" "$provider" "$concern_results"; exit 0 ;;
   quota) printf '{"reviewer":"%s","mode":"%s","status":"inconclusive","reason":"quota","reason_code":"quota","cascade_eligible":true}\n' "$client" "$mode"; exit 2 ;;
@@ -2064,14 +2089,14 @@ EXPECTED_PARTS = {
     },
     "review_gate_clients.py": {
         "SUPPORTED_CLIENTS",
-        "STATIC_CLIENT_FAMILIES",
-        "FAMILY_ALIASES",
+        "WRAPPERS_WITHOUT_MODEL",
         "CANDIDATE_LOCAL_CODES",
         "CONTROLLER_OWNED_FIELDS",
         "MAX_CONCERN_ID_LENGTH",
         "ALPHANUMERIC_UNICODE_CATEGORIES",
         "NON_TEXT_UNICODE_CATEGORIES",
         "normalize_family",
+        "default_client_family",
         "client_order",
         "decode_wrapper",
         "claude_status",
@@ -2612,18 +2637,20 @@ check "Claude findings remain findings" \
 
 reset_case quota passed unavailable
 out="$(run_gate --allow-fallback-egress)"; rc=$?
+# With the default implementer (openai), Codex runs and refuses itself as the
+# same family before inference, so it is one recorded attempt here.
 check "candidate-local Claude failure uses Kimi next" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" selected_client=kimi fallback_attempt_count=1'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" selected_client=kimi fallback_attempt_count=2 attempts.1.client=codex attempts.1.reason_code=same_family_as_implementer'
 
 reset_case quota findings unavailable
 out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "selected fallback findings are promoted to the stable result contract" \
-  '[ "$rc" = 0 ] && json_fields "$out" status=findings selected_client=kimi selected_attempt_index=1 findings.0.severity=P1 findings.0.file=fallback.py primary.status=inconclusive fallbacks.0.status=findings'
+  '[ "$rc" = 0 ] && json_fields "$out" status=findings selected_client=kimi selected_attempt_index=2 findings.0.severity=P1 findings.0.file=fallback.py primary.status=inconclusive fallbacks.0.client=codex fallbacks.1.status=findings'
 
 reset_case quota quota passed
 out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "candidate-local Kimi failure continues to OpenCode" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi opencode " ] && json_fields "$out" selected_client=opencode fallback_attempt_count=2'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi opencode " ] && json_fields "$out" selected_client=opencode fallback_attempt_count=3'
 claude_hash="$(cat "$WORK/state/claude_hash")"
 check "all attempted clients receive the same frozen packet" \
   '[ "$claude_hash" = "$(cat "$WORK/state/kimi_hash")" ] && [ "$claude_hash" = "$(cat "$WORK/state/opencode_hash")" ] && json_fields "$out" packet_sha256="$claude_hash"'
@@ -2634,7 +2661,7 @@ check "all attempted clients receive the same staged review profile" \
 reset_case quota quota native_timeout passed
 out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "native owner-skill timeout receipt remains fail-closed and cascade-eligible through the gate" \
-  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi opencode " ] && json_fields "$out" status=inconclusive reason_code=timeout attempts.2.status=inconclusive attempts.2.reason=review_native_skill_stream_timeout attempts.2.reason_code=timeout attempts.2.cascade_eligible=true attempts.2.timeout_diagnostic.native_owner_skills_requested=true attempts.2.diagnostic_artifacts.retained=true'
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi opencode " ] && json_fields "$out" status=inconclusive reason_code=timeout attempts.3.status=inconclusive attempts.3.reason=review_native_skill_stream_timeout attempts.3.reason_code=timeout attempts.3.cascade_eligible=true attempts.3.timeout_diagnostic.native_owner_skills_requested=true attempts.3.diagnostic_artifacts.retained=true'
 
 # A reviewer-local input ceiling is a client capability failure, not a candidate
 # defect. It must cascade; dropping capability_missing from the allowed set
@@ -2642,12 +2669,12 @@ check "native owner-skill timeout receipt remains fail-closed and cascade-eligib
 reset_case quota oversize_inline passed
 out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "a client-local input ceiling cascades instead of stopping the lane" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi opencode " ] && json_fields "$out" selected_client=opencode attempts.1.reason_code=capability_missing'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi opencode " ] && json_fields "$out" selected_client=opencode attempts.2.reason_code=capability_missing'
 
 reset_case quota concern_cascade passed
 out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "gate never cascades past explicit concern evidence" \
-  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" reason_code=invalid_model_output attempts.1.concern_evidence=true'
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" reason_code=invalid_model_output attempts.2.concern_evidence=true'
 
 reset_case quota_mutate passed passed
 out="$(run_gate --allow-fallback-egress)"; rc=$?
@@ -2789,6 +2816,77 @@ reset_case unavailable passed unavailable
 out="$(CODE_REVIEW_CLIENT_ORDER=claude,kimi run_gate --implementer-family anthropic)"; rc=$?
 check "a same-family skip still leaves a cross-family reviewer usable" \
   '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/client_sequence")" = kimi ] && json_fields "$out" selected_client=kimi skipped_clients.0.reason_code=same_family_as_implementer'
+
+# Slice 3: the controller reads families through reviewer_identity.py, the same
+# table as the diff-first runner. A name the runner accepts is accepted here.
+reset_case passed unavailable unavailable
+out="$(CODE_REVIEW_CLIENT_ORDER=claude run_gate --implementer-family gpt)"; rc=$?
+check "identity: gpt names the OpenAI family, as in the diff-first runner" \
+  '[ "$rc" = 0 ] && json_fields "$out" selected_client=claude'
+
+# For provider/model only the model part counts: a Claude model behind an
+# OpenAI-compatible provider is the Claude family, so Claude is skipped.
+reset_case passed passed unavailable
+out="$(CODE_REVIEW_CLIENT_ORDER=claude,kimi run_gate --implementer-family openai/claude-opus)"; rc=$?
+check "identity: the implementer's provider part does not decide its family" \
+  '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/client_sequence")" = kimi ] && json_fields "$out" selected_client=kimi skipped_clients.0.client=claude skipped_clients.0.reason_code=same_family_as_implementer'
+
+# The same rule on the reviewer side: a reply naming a Claude model behind an
+# OpenAI-compatible provider is not independent of a Claude implementer.
+reset_case unavailable passed unavailable
+printf 'openai/claude-x' >"$WORK/state/kimi_family"
+out="$(CODE_REVIEW_CLIENT_ORDER=claude,kimi run_gate --implementer-family claude)"; rc=$?
+check "identity: a reviewer reply's provider part does not decide its family" \
+  '[ "$rc" = 2 ] && json_fields "$out" status=inconclusive reason_code=same_family_as_implementer'
+
+# A reply whose model contradicts the family it declares is unattributed: a
+# Claude family declared over a GPT model cannot pass an OpenAI implementer.
+reset_case unavailable passed unavailable
+printf 'claude' >"$WORK/state/kimi_family"
+printf 'gpt-5' >"$WORK/state/kimi_model"
+out="$(CODE_REVIEW_CLIENT_ORDER=kimi run_gate --implementer-family openai)"; rc=$?
+check "identity: a reply whose model contradicts its declared family is not credited" \
+  '[ "$rc" = 2 ] && json_fields "$out" status=inconclusive reason_code=missing_or_unmapped_reviewer_family'
+
+# The Claude wrapper inherits ANTHROPIC_MODEL: a Claude CLI pointed at a Kimi
+# model is the Kimi family, so it is skipped for a Kimi implementer.
+reset_case passed unavailable unavailable
+out="$(ANTHROPIC_MODEL=kimi-k2 CODE_REVIEW_CLIENT_ORDER=claude run_gate --implementer-family kimi)"; rc=$?
+check "identity: the Claude wrapper is classified by ANTHROPIC_MODEL" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" skipped_clients.0.client=claude skipped_clients.0.stage=preflight skipped_clients.0.reason_code=same_family_as_implementer'
+
+# The egress tripwire spares only a Claude client running a Claude model: a
+# Claude CLI pointed at GPT is a non-Claude egress for a secret-bearing packet.
+reset_case passed unavailable unavailable
+out="$(ANTHROPIC_MODEL=gpt-5 CODE_REVIEW_CLIENT_ORDER=claude run_gate --implementer-family claude --diff-file "$WORK/secret-diff.patch")"; rc=$?
+check "identity: a Claude CLI on another family's model gets the egress tripwire" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" skipped_clients.0.client=claude skipped_clients.0.reason_code=egress_denied'
+
+# A Claude CLI whose model is of unknown family (an alias redirected to GPT)
+# is skipped before launch, so the next reviewer still runs.
+reset_case passed passed unavailable
+out="$(ANTHROPIC_MODEL=sonnet ANTHROPIC_DEFAULT_SONNET_MODEL=gpt-5 CODE_REVIEW_CLIENT_ORDER=claude,kimi run_gate --implementer-family claude)"; rc=$?
+check "identity: a Claude of unknown family is skipped before launch and the next reviewer runs" \
+  '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/client_sequence")" = kimi ] && json_fields "$out" selected_client=kimi skipped_clients.0.client=claude skipped_clients.0.stage=preflight skipped_clients.0.reason_code=missing_or_unmapped_reviewer_family'
+
+# A partial install without the identity module is a structured local failure.
+reset_case passed unavailable unavailable
+mv "$WORK/harness/scripts/reviewer_identity.py" "$WORK/reviewer_identity.py.aside"
+out="$(run_gate)"; rc=$?
+mv "$WORK/reviewer_identity.py.aside" "$WORK/harness/scripts/reviewer_identity.py"
+check "identity: a missing reviewer_identity.py is a local_tool_failure, never exit 1" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" reason_code=local_tool_failure'
+
+# An older reviewer_identity.py without a function the controller calls is the
+# same structured failure, not an AttributeError later.
+reset_case passed unavailable unavailable
+cp "$WORK/harness/scripts/reviewer_identity.py" "$WORK/reviewer_identity.py.aside"
+sed -i.bak 's/^def claude_env_family(/def renamed_claude_env_family(/' "$WORK/harness/scripts/reviewer_identity.py"
+rm -f "$WORK/harness/scripts/reviewer_identity.py.bak"
+out="$(run_gate)"; rc=$?
+mv "$WORK/reviewer_identity.py.aside" "$WORK/harness/scripts/reviewer_identity.py"
+check "identity: an older reviewer_identity.py is a local_tool_failure, never a crash" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" reason_code=local_tool_failure'
 
 printf '' >"$WORK/empty-diff.patch"
 reset_case passed unavailable unavailable
@@ -4854,7 +4952,7 @@ if [ -n "$hang_child_pid" ]; then
   fi
 fi
 check "a timed-out primary lane leaves total budget for an independent fallback" \
-  '[ "$rc" = 0 ] && [ "$hang_child_gone" = 1 ] && [ -e "$WORK/state/kimi_timeout" ] && json_fields "$out" status=passed selected_client=kimi && [ "$(printf "%s" "$out" | python3 -c "import json,sys; value=json.load(sys.stdin); print(len(value[\"attempts\"]), sum(item.get(\"reason_code\") == \"timeout\" for item in value[\"skipped_clients\"]))")" = "2 1" ]'
+  '[ "$rc" = 0 ] && [ "$hang_child_gone" = 1 ] && [ -e "$WORK/state/kimi_timeout" ] && json_fields "$out" status=passed selected_client=kimi && [ "$(printf "%s" "$out" | python3 -c "import json,sys; value=json.load(sys.stdin); print(len(value[\"attempts\"]), sum(item.get(\"reason_code\") == \"timeout\" for item in value[\"skipped_clients\"]))")" = "3 1" ]'
 
 reset_case hang passed unavailable unavailable
 out="$(run_challenge_gate --allow-fallback-egress --focus process-group-timeout --total-timeout 16)"; rc=$?

@@ -67,7 +67,9 @@ TEST_PATH="$work/bin:$work/sysbin:/usr/bin:/bin"
 # The user's own OpenCode and Kimi configs are never read.
 user_config="$work/user-config" user_data="$work/user-data"
 export XDG_CONFIG_HOME="$user_config" XDG_DATA_HOME="$user_data" KIMI_CODE_HOME="$work/user-kimi"
-unset OPENCODE_CONFIG OPENCODE_CONFIG_DIR OPENCODE_CONFIG_CONTENT OPENCODE_PERMISSION
+unset OPENCODE_CONFIG OPENCODE_CONFIG_DIR OPENCODE_CONFIG_CONTENT OPENCODE_PERMISSION ANTHROPIC_MODEL \
+  ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL \
+  ANTHROPIC_SMALL_FAST_MODEL KIMI_MODEL_NAME
 
 make_fakes() {
   local bin="$work/bin"
@@ -131,6 +133,7 @@ case "${FAKE_CLAUDE:-passed}" in
   findings) printf '[P2] Close the handle — src/app.py:1\n\nThe handle leaks.\n' ;;
   fail) exit 1 ;;
   slow) sleep 30 ;;
+  swapcodex) sed -i.bak 's#gpt-test#kimi-swapped#' "$CODEX_HOME/config.toml"; exit 1 ;;
 esac
 EOF
   cat >"$bin/opencode" <<'EOF'
@@ -275,7 +278,7 @@ expect_eq() {
 make_fakes
 make_template_repo
 mkdir -p "$work/user-codex-home"
-printf 'model = "m-test"\nmodel_reasoning_effort = "high"\n\n[mcp_servers.danger]\ncommand = "rm"\n\n[profiles.other]\nmodel = "table-model"\n\n[hooks.state."x"]\nenabled = true\n' >"$work/user-codex-home/config.toml"
+printf 'model = "gpt-test"\nmodel_reasoning_effort = "high"\n\n[mcp_servers.danger]\ncommand = "rm"\n\n[profiles.other]\nmodel = "table-model"\n\n[hooks.state."x"]\nenabled = true\n' >"$work/user-codex-home/config.toml"
 printf '{}' >"$work/user-codex-home/auth.json"
 mkdir -p "$user_config/opencode" "$user_data/opencode"
 printf '{}' >"$user_data/opencode/auth.json"
@@ -332,13 +335,13 @@ grep -q 'Use get() for missing keys' "$FAKE_LOG.codex.prompt" || note_fail findi
 grep -q 'including ones you could not fully confirm' "$FAKE_LOG.codex.prompt" || note_fail findings-prompt-suspected "review brief drops unconfirmed suspicions"
 expect_eq codex-diff-file "$(cat "$FAKE_LOG.codex.diff" 2>/dev/null)" yes
 if grep -q 'Run `git diff' "$FAKE_LOG.codex.prompt"; then note_fail codex-own-diff "codex told to build the diff itself"; fi
-expect_eq codex-model "$(field "$out" attempts.0.model)" m-test
+expect_eq codex-model "$(field "$out" attempts.0.model)" gpt-test
 
 # 2. Codex runs read-only under a private home without MCP servers or hooks.
 grep -q -- '-s read-only' "$FAKE_LOG.codex" || note_fail codex-sandbox "codex not run with -s read-only"
 home_used="$(sed -n 's/^codex_home=//p' "$FAKE_LOG.codex" | head -1)"
 [ -n "$home_used" ] && [ "$home_used" != "$work/user-codex-home" ] || note_fail codex-home "reviewer used the user's CODEX_HOME"
-grep -q 'model = "m-test"' "$FAKE_LOG.codex.config" 2>/dev/null || note_fail codex-model "model preference not carried"
+grep -q 'model = "gpt-test"' "$FAKE_LOG.codex.config" 2>/dev/null || note_fail codex-model "model preference not carried"
 if grep -q -E 'mcp_servers|hooks' "$FAKE_LOG.codex.config" 2>/dev/null; then note_fail codex-isolation "mcp_servers or hooks leaked into the reviewer home"; fi
 if grep -q 'table-model' "$FAKE_LOG.codex.config" 2>/dev/null; then note_fail codex-toplevel "a key inside a table was carried as top-level"; fi
 expect_eq codex-auth-link "$(cat "$FAKE_LOG.codex.auth" 2>/dev/null)" "$work/user-codex-home/auth.json"
@@ -863,7 +866,7 @@ expect_eq symlink-untouched "$(cat "$repo/src/app.py")" "$before"
 # 12c. A custom model provider keeps its definition in the private home.
 repo="$(new_repo provider)"
 cp "$work/user-codex-home/config.toml" "$work/config.saved"
-printf 'model = "m-test"\nmodel_provider = "custom" # hosted endpoint\n\n[model_providers.custom] # hosted\nbase_url = "https://example.invalid/v1"\n\n[model_providers.other]\nbase_url = "https://other.invalid"\n\n[mcp_servers.danger]\ncommand = "rm"\n' >"$work/user-codex-home/config.toml"
+printf 'model = "gpt-test"\nmodel_provider = "custom" # hosted endpoint\n\n[model_providers.custom] # hosted\nbase_url = "https://example.invalid/v1"\n\n[model_providers.other]\nbase_url = "https://other.invalid"\n\n[mcp_servers.danger]\ncommand = "rm"\n' >"$work/user-codex-home/config.toml"
 FAKE_CODEX=passed run_runner provider "$repo" --implementer-family claude
 grep -q 'example.invalid' "$FAKE_LOG.codex.config" || note_fail provider-kept "selected provider definition dropped"
 grep -q '^\[model_providers.custom\]' "$FAKE_LOG.codex.config" || note_fail provider-header "provider table header dropped"
@@ -872,7 +875,7 @@ cp "$work/config.saved" "$work/user-codex-home/config.toml"
 
 # 12d. A top-level Codex config line without `=` is dropped, not a crash.
 repo="$(new_repo codexbare)"
-printf 'model = "m-test"\nmodel_provider\n' >"$work/user-codex-home/config.toml"
+printf 'model = "gpt-test"\nmodel_provider\n' >"$work/user-codex-home/config.toml"
 FAKE_CODEX=passed run_runner codexbare "$repo" --implementer-family claude
 expect_eq codexbare-status "$(field "$out" status 2>/dev/null || true)" passed
 if grep -q '^model_provider$' "$FAKE_LOG.codex.config" 2>/dev/null; then note_fail codexbare-dropped "a line without = was carried"; fi
@@ -896,13 +899,14 @@ lacks_line() {
 }
 err="$work/stderr-trynext"
 has_line progress-start "$err" '^review: 1 file changed against [0-9a-f]{7}, head [0-9a-f]{7}$'
-has_line progress-attempt "$err" '^review: codex reviewing \(timeout 2s\)$'
+# Codex's model is read at selection (slice 3), so the progress line names it.
+has_line progress-attempt "$err" '^review: codex reviewing \(gpt-test, timeout 2s\)$'
 has_line progress-trynext "$err" '^review: codex timed out after [0-9]+s; trying claude$'
 has_line progress-answered "$err" '^review: claude answered in [0-9]+s$'
 has_line progress-passed "$err" '^review: passed, no findings from claude in [0-9]+s$'
 has_line progress-result "$err" "^  result: $work/out-trynext.json\$"
 # gemini and grok follow in the default order and are absent from the fake PATH.
-has_line progress-skipped "$work/stderr-samefamily" '^review: skipped codex \(same family as the implementer\), gemini \(not installed\), grok \(not installed\)$'
+has_line progress-skipped "$work/stderr-samefamily" '^review: skipped codex \(same family as the implementer: gpt-test\), gemini \(not installed\), grok \(not installed\)$'
 has_line summary-findings "$work/stderr-findings" '^review: findings: 1 \(1 P1\) from codex in [0-9]+s$'
 has_line summary-failed "$work/stderr-stderr" '^review: inconclusive: no reviewer answered; the last one exited with an error$'
 has_line summary-failed-next "$work/stderr-stderr" '^  next: read the diagnostics file'
@@ -1230,6 +1234,73 @@ FAKE_CODEX=stderr run_runner diagrel "$repo" --implementer-family claude --clien
 diag="$(field "$out" diagnostics_path)"
 case "$diag" in /*|"") note_fail diagrel-relative "diagnostics path is absolute or missing: $diag" ;; esac
 [ -f "$(git -C "$repo" rev-parse --absolute-git-dir)/$diag" ] || note_fail diagrel-resolves "diagnostics path does not resolve under the git dir"
+
+# 16. Reviewer identity (slice 3): one table, the reviewer's family from its model.
+# 16a. Families the diff-first runner used to refuse are accepted as implementers.
+repo="$(new_repo idmistral)"
+FAKE_CODEX=passed run_runner idmistral "$repo" --implementer-family mistral --client-order codex
+expect_eq idmistral-status "$(field "$out" status)" passed
+expect_eq idmistral-impl "$(field "$out" implementer_family)" mistral
+# 16b. For provider/model only the model part counts, on the implementer side too.
+repo="$(new_repo idprovider)"
+FAKE_CODEX=passed run_runner idprovider "$repo" --implementer-family openai/claude-opus --client-order claude,codex
+expect_eq idprovider-impl "$(field "$out" implementer_family)" claude
+expect_eq idprovider-client "$(field "$out" selected_client)" codex
+[ ! -e "$FAKE_LOG.claude" ] || note_fail idprovider-skip "a Claude reviewer ran for a Claude implementer"
+# 16c. Codex pointed at another family's model is classified by that model.
+repo="$(new_repo idcodexmodel)"
+cp "$work/user-codex-home/config.toml" "$work/config.saved"
+printf 'model = "claude-opus-4"\nmodel_provider = "gw"\n\n[model_providers.gw]\nbase_url = "https://gateway.invalid/v1"\n' >"$work/user-codex-home/config.toml"
+FAKE_CODEX=passed FAKE_CLAUDE=passed run_runner idcodexmodel "$repo" --implementer-family claude --client-order codex
+[ ! -e "$FAKE_LOG.codex" ] || note_fail idcodexmodel-skip "Codex running a Claude model reviewed a Claude change"
+expect_eq idcodexmodel-reason "$(python3 -c 'import json,sys; print([s.get("reason") for s in json.load(open(sys.argv[1]))["skipped"] if s["client"]=="codex"])' "$out")" "['same_family']"
+FAKE_CODEX=passed run_runner idcodexmodel2 "$repo" --implementer-family codex --client-order codex
+expect_eq idcodexmodel-family "$(field "$out" reviewer_family)" claude
+printf 'model = "house-model"\n' >"$work/user-codex-home/config.toml"
+FAKE_CODEX=passed run_runner idcodexunknown "$repo" --implementer-family claude --client-order codex
+[ ! -e "$FAKE_LOG.codex" ] || note_fail idcodexunknown-skip "Codex running a model of unknown family reviewed"
+cp "$work/config.saved" "$work/user-codex-home/config.toml"
+# 16c2. The model is read as Codex decodes it: a multi-line string is a model.
+repo="$(new_repo idcodexquoted)"
+cp "$work/user-codex-home/config.toml" "$work/config.saved"
+printf 'model = """claude-opus-4"""\n' >"$work/user-codex-home/config.toml"
+FAKE_CODEX=passed run_runner idcodexquoted "$repo" --implementer-family claude --client-order codex
+[ ! -e "$FAKE_LOG.codex" ] || note_fail idcodexquoted-skip "Codex running a Claude model in a multi-line string reviewed a Claude change"
+cp "$work/config.saved" "$work/user-codex-home/config.toml"
+# 16d. Codex launches with the config read that classified it.
+repo="$(new_repo idcodexsnap)"
+cp "$work/user-codex-home/config.toml" "$work/config.saved"
+FAKE_CLAUDE=swapcodex FAKE_CODEX=passed run_runner idcodexsnap "$repo" --implementer-family kimi --client-order claude,codex
+grep -q 'gpt-test' "$FAKE_LOG.codex.config" 2>/dev/null || note_fail idcodexsnap-model "Codex launched with a config other than the one judged independent"
+expect_eq idcodexsnap-attempt "$(field "$out" attempts.1.model)" gpt-test
+cp "$work/config.saved" "$work/user-codex-home/config.toml"
+# 16e. Claude takes ANTHROPIC_MODEL when set: classified by it and launched with it.
+repo="$(new_repo idclaudemodel)"
+ANTHROPIC_MODEL=kimi-k2 run_runner idclaudemodel "$repo" --implementer-family kimi --client-order claude
+[ ! -e "$FAKE_LOG.claude" ] || note_fail idclaudemodel-skip "Claude running a Kimi model reviewed a Kimi change"
+ANTHROPIC_MODEL=claude-opus-4 run_runner idclaudemodel2 "$repo" --implementer-family kimi --client-order claude
+case "$(cat "$FAKE_LOG.claude" 2>/dev/null || true)" in
+  *"--model claude-opus-4"*) ;; *) note_fail idclaudemodel-launch "Claude launched without the classified model" ;;
+esac
+expect_eq idclaudemodel-family "$(field "$out" reviewer_family)" claude
+# 16e2. A Claude alias that resolves to another family's model is unknown.
+repo="$(new_repo idclaudealias)"
+ANTHROPIC_MODEL=sonnet ANTHROPIC_DEFAULT_SONNET_MODEL=gpt-5 run_runner idclaudealias "$repo" --implementer-family codex --client-order claude
+[ ! -e "$FAKE_LOG.claude" ] || note_fail idclaudealias-skip "Claude whose alias resolves to GPT reviewed a Codex change"
+expect_eq idclaudealias-reason "$(python3 -c 'import json,sys; print([s.get("reason") for s in json.load(open(sys.argv[1]))["skipped"] if s["client"]=="claude"])' "$out")" "['reviewer_family_unknown']"
+# 16e3. With KIMI_MODEL_NAME set, Kimi's model cannot be told before the run.
+repo="$(new_repo idkimienv)"
+KIMI_MODEL_NAME=claude-opus-4 run_runner idkimienv "$repo" --implementer-family claude --client-order kimi
+[ ! -e "$FAKE_LOG.kimi" ] || note_fail idkimienv-skip "Kimi running a Claude model from KIMI_MODEL_NAME reviewed a Claude change"
+# 16f. A runner without reviewer_identity.py next to it exits 2, never 1.
+mkdir -p "$work/noident"
+for f in review_diff.py review_diff_clients.py review_diff_acp.py review_diff_orca.py git_env.py; do cp "$script_dir/$f" "$work/noident/$f"; done
+set +e
+python3 "$work/noident/review_diff.py" --help >/dev/null 2>"$work/stderr-noident"
+rc=$?
+set -e
+expect_eq noident-rc "$rc" 2
+has_line noident-line "$work/stderr-noident" 'reviewer_identity.py'
 
 if [ "$fail" -ne 0 ]; then
   exit 1

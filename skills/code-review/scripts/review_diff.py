@@ -51,7 +51,7 @@ def _load_sibling(name: str):
 
 try:
     clients = _load_sibling("review_diff_clients")
-    # review_diff_clients.py loads git_env.py the same way: by path, no bytecode.
+    # review_diff_clients.py loads git_env.py and reviewer_identity.py by path, no bytecode.
     git_env = clients._GIT_ENV
     orca = _load_sibling("review_diff_orca")
 except Exception as exc:  # a partial install; entry() reports it rather than exit 1
@@ -825,8 +825,9 @@ def parse_args(argv):
     ap.add_argument("--mode", choices=("review", "challenge"), default="review")
     ap.add_argument("--intent", required=True, help="one or two sentences: what the change should do")
     ap.add_argument("--implementer-family", required=True,
-                    help="model family that wrote the change: " + ", ".join(sorted(clients.KNOWN_FAMILIES))
-                    + " (aliases: anthropic, openai, gpt, moonshot)")
+                    help="model family that wrote the change: " + ", ".join(sorted(clients.identity.FAMILIES))
+                    + ", an alias (anthropic, openai, gpt, moonshot) or a model id;"
+                    " for provider/model only the model part counts")
     ap.add_argument("--base", help="ref to diff against via merge-base (default: origin/HEAD)")
     ap.add_argument("--focus", default="", help="challenge: what to look at hardest")
     ap.add_argument("--client-order", default=",".join(clients.CLIENT_ORDER),
@@ -905,12 +906,11 @@ def main(argv=None) -> int:
         diff_file = os.path.join(diff_dir, "change.diff")
         files = candidate.save_diff(diff_file)
         started = time.time()
-        implementer = clients.canonical_family(args.implementer_family)
-        if args.host == "orca":
-            reviewers, skipped = orca.select(clients, args.client_order, implementer, command, args.models)
-        else:
-            reviewers, skipped = clients.select_reviewers(args.client_order, implementer)
-        reason = None if implementer in clients.KNOWN_FAMILIES else "implementer_family_ambiguous"
+        named = clients.identity.family(args.implementer_family)
+        implementer = named or args.implementer_family.strip().lower()
+        host = orca.host(clients, command, args.models) if args.host == "orca" else None
+        reviewers, skipped = clients.select_reviewers(args.client_order, implementer, host)
+        reason = None if named else "implementer_family_ambiguous"
         if os.path.getsize(diff_file) == 0 and not candidate.untracked:
             reviewers, reason = [], "empty_candidate"
         setup = Setup(args.mode, candidate, args.intent, args.focus, diff_file, implementer,
@@ -943,7 +943,7 @@ def main(argv=None) -> int:
 def entry() -> int:
     """main() under one rule: exit 1 means recorded findings and nothing else."""
     if clients is None:
-        to_stderr(f"review_diff: cannot load review_diff_clients.py, review_diff_orca.py or git_env.py next to {Path(__file__).name}: "
+        to_stderr(f"review_diff: cannot load review_diff_clients.py, review_diff_orca.py, git_env.py or reviewer_identity.py next to {Path(__file__).name}: "
                   f"{CLIENTS_ERROR}")
         to_stderr("  next: reinstall the code-review skill so all its files are present, then rerun")
         return 2

@@ -1,8 +1,9 @@
 """Reviewer clients for review_diff.py: one adapter per CLI.
 
-Codex and Claude count as their own model family. OpenCode and Kimi can run
-any model, so one read of the user's config decides their family and is the
-config they launch with. Each of those runs is one read-only review under a
+A reviewer's family is that of its model (reviewer_identity.py): the model
+in one read of the client's config, which is also the config it launches with,
+or for Codex and Claude with no model configured, their own default model's
+family. Each of those runs is one read-only review under a
 private home built from an allowlisted part of the user's config and deleted
 afterwards. An answer comes back only from a process that exited by itself;
 judging it is the runner's job.
@@ -24,7 +25,6 @@ import stat
 import subprocess
 import tempfile
 import importlib.util
-import urllib.parse
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,22 +43,9 @@ def _load_sibling(name: str):
 acp = _load_sibling("review_diff_acp")
 
 CLIENT_ORDER = ("codex", "claude", "opencode", "kimi", "gemini", "grok")
-# Spellings of a model family used across this repository and its callers.
-FAMILY_ALIASES = {"openai": "codex", "gpt": "codex", "chatgpt": "codex", "anthropic": "claude",
-                  "moonshot": "kimi", "google": "gemini", "antigravity": "gemini", "xai": "grok"}
 # A client whose family is that of the model its session reports at run time.
 RUNTIME_FAMILY = "runtime"
 COPY_LIMIT = 512 * 1024 * 1024  # bytes of candidate files copied for an ACP reviewer
-# A word in a model id that names its family. OpenCode can run any provider, so
-# its family comes from the model it is configured with; an id naming none of
-# these is of unknown family and is not used as a reviewer.
-MODEL_FAMILY_WORDS = (("claude", "claude"), ("anthropic", "claude"), ("gpt", "codex"),
-                      ("openai", "codex"), ("codex", "codex"), ("kimi", "kimi"),
-                      ("moonshot", "kimi"), ("deepseek", "deepseek"), ("gemini", "gemini"),
-                      ("qwen", "qwen"), ("glm", "glm"), ("grok", "grok"), ("xai", "grok"))
-# Families an implementer can be named as. A client name that can run any model
-# (opencode) or "other" says nothing about independence, so it is refused.
-KNOWN_FAMILIES = {family for _, family in MODEL_FAMILY_WORDS}
 INTERRUPT_CODES = {130, 137, 143}
 # Top-level config keys carried into a reviewer's private home, plus the tables
 # that define the models they select. An allowlist on purpose: anything else
@@ -69,24 +56,25 @@ KIMI_KEYS = ("default_model", "default_effort", "default_thinking", "model", "pr
 KIMI_TABLES = ("models", "providers", "thinking")
 KIMI_LINKS = ("credentials", "oauth", "device_id", "region")  # links, so a token refresh persists
 READ_TOOLS = ("Read", "Grep", "Glob")
-# Moonshot's own API hosts. A `kimi`-type provider elsewhere is a gateway that
-# can serve any model, so only these make an unnamed model id Kimi.
-MOONSHOT_HOSTS = ("moonshot.cn", "moonshot.ai", "kimi.com")
 
 
-def _load_git_env(path: Path) -> ModuleType:
-    """Load git_env.py by path, never via sys.path, and write no bytecode."""
+def _load_by_path(path: Path, name: str, required: tuple) -> ModuleType:
+    """Load a helper next to this file by path, never via sys.path, and write no bytecode."""
     if not path.is_file():  # missing, or a FIFO/device that would block the read
         raise ImportError(f"{path} is not a regular file")
-    module = ModuleType("ccl_git_env")
+    module = ModuleType(name)
     module.__file__ = str(path)
     exec(compile(path.read_bytes(), str(path), "exec", dont_inherit=True), module.__dict__)
-    if not callable(getattr(module, "scrub_git_env", None)):
-        raise ImportError(f"{path} does not define scrub_git_env")
+    missing = [attr for attr in required if not hasattr(module, attr)]
+    if missing:
+        raise ImportError(f"{path} does not define {', '.join(missing)}")
     return module
 
 
-_GIT_ENV = _load_git_env(Path(__file__).resolve().parent / "git_env.py")
+_GIT_ENV = _load_by_path(Path(__file__).resolve().parent / "git_env.py", "ccl_git_env", ("scrub_git_env",))
+# The one table of reviewer model families, shared with review_gate.py.
+identity = _load_by_path(Path(__file__).resolve().parent / "reviewer_identity.py", "ccl_reviewer_identity",
+                         ("FAMILIES", "family", "reviewer_family", "claude_env_family", "kimi_config_family"))
 
 
 def git_environment(base_env: Optional[dict] = None) -> dict:
@@ -179,29 +167,31 @@ class Reviewer:
     snapshot: object
 
 
-def canonical_family(name: str) -> str:
-    name = name.strip().lower()
-    return FAMILY_ALIASES.get(name, name)
+def local_host(name: str):
+    """Offer the installed CLI for `name`: (client, None), or (None, why not)."""
+    client = CLIENTS[name]
+    if not shutil.which(client.binary or name):
+        return None, "not_installed"
+    return client, None
 
 
-def model_family(model: Optional[str]) -> Optional[str]:
-    """Family named by a model id. For `provider/model` only the model part
-    counts: a provider name says nothing, since an OpenAI-compatible endpoint
-    can serve any family."""
-    part = (model or "").lower().rsplit("/", 1)[-1]
-    hits = [(part.find(word), family) for word, family in MODEL_FAMILY_WORDS if word in part]
-    return min(hits)[1] if hits else None
+def select_reviewers(order: str, implementer: str, host=None):
+    """Return (reviewers, skipped) for the clients named in `order`, in that order.
 
-
-def select_reviewers(order: str, implementer: str):
-    """Return (reviewers, skipped) for the clients named in `order`, in that order."""
+    `host(name)` offers the client that runs `name` where the review runs, or
+    says why it cannot (local_host by default; review_diff_orca.host for Orca).
+    Every host's client is classified here, from its snapshot, by the same
+    rule. An implementer of unknown family gets no reviewer."""
+    offer = host or local_host
     reviewers, skipped = [], []
+    if implementer not in identity.FAMILIES:
+        return reviewers, skipped
     for name in (s.strip() for s in order.split(",")):
-        client = CLIENTS.get(name)
-        if client is None or implementer not in KNOWN_FAMILIES:
+        if name not in CLIENTS:
             continue
-        if not shutil.which(client.binary or name):
-            skipped.append({"client": name, "reason": "not_installed"})
+        client, reason = offer(name)
+        if client is None:
+            skipped.append({"client": name, "reason": reason})
             continue
         try:
             family, model, snapshot = client.snapshot()
@@ -220,10 +210,16 @@ def select_reviewers(order: str, implementer: str):
 class Codex(Client):
     name = "codex"
 
-    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
+    def snapshot(self):
         source = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
-        home, model, provider = private_codex_home(source)
+        kept, top = codex_snapshot(source)
+        model, provider = codex_model(kept, top), top.get("model_provider")
+        return identity.reviewer_family(self.name, model), model, (source, kept, model, provider)
+
+    def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
+        source, kept, model, provider = snapshot
         meta.update(model=model or "", provider=provider or "openai")
+        home = private_codex_home(source, kept)
         answer = os.path.join(home, "answer.txt")
         env = git_environment()
         env["CODEX_HOME"] = home
@@ -241,12 +237,22 @@ class Codex(Client):
 class Claude(Client):
     name = "claude"
 
+    def snapshot(self):
+        # With no setting sources, ANTHROPIC_MODEL (and the variables an alias
+        # resolves through) is where a model is chosen; without it Claude runs
+        # its own default model.
+        family, model = identity.claude_env_family(os.environ)
+        return family, model, model
+
     def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         # No shell at all: git itself can write files (`git diff --output=...`), so
         # Claude gets only read tools and reads the diff the runner saved for it.
         cmd = ["claude", "-p", "--tools", *READ_TOOLS, "--add-dir", diff_dir,
                "--permission-mode", "dontAsk", "--setting-sources", "", "--strict-mcp-config",
                "--no-session-persistence", "--output-format", "text"]
+        if snapshot:  # launch with the model that was judged, not a later read
+            cmd += ["--model", snapshot]
+            meta.update(model=snapshot)
         return run_child(cmd, prompt, cwd, git_environment(), timeout)
 
 
@@ -255,7 +261,7 @@ class OpenCode(Client):
 
     def snapshot(self):
         model, providers = opencode_config()
-        return model_family(model), model, (model, providers)
+        return identity.family(model), model, (model, providers)
 
     def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         model, providers = snapshot
@@ -317,7 +323,7 @@ class AcpClient(Client):
 
         def accept(model):
             meta.update(model=model)
-            found["family"] = family = model_family(model)
+            found["family"] = family = identity.family(model)
             if family is None:
                 return "reviewer_family_unknown"
             return "same_family" if family == context.implementer else None
@@ -617,19 +623,47 @@ def filter_toml(text: str, keys, keep_table):
     return kept, top
 
 
-def private_codex_home(source: Path):
-    """Return (home, model, provider) for a Codex run that loads nothing else."""
-    home = scratch_dir("codex-home-")
-    link_if_present(source / "auth.json", os.path.join(home, "auth.json"))
-
+def codex_snapshot(source: Path):
+    """Return (config lines, top-level keys) from one read of Codex's config:
+    the allowlisted keys and the selected provider's table only."""
     def selected_provider(table, top):
         provider = top.get("model_provider")
         return bool(provider) and (table == f"model_providers.{provider}"
                                    or table.startswith(f"model_providers.{provider}."))
 
-    kept, top = filter_toml(read_config(source / "config.toml"), CODEX_KEYS, selected_provider)
+    return filter_toml(read_config(source / "config.toml"), CODEX_KEYS, selected_provider)
+
+
+def codex_model(kept: list, top: dict) -> Optional[str]:
+    """The `model` Codex will decode from the kept lines it launches with.
+
+    The line filter reads only simple quoted values, so the kept config is
+    decoded as TOML where tomllib exists (Python 3.11+): a multi-line or
+    escaped string must not read as no model. A kept config that does not
+    decode raises ValueError, like any unreadable config."""
+    try:
+        import tomllib
+    except ImportError:  # Python < 3.11: the line filter's reading, when it is plain
+        lines = [line for line in kept if line.split("=", 1)[0].strip().strip("\"'") == "model"]
+        plain = all('"""' not in line and "'''" not in line and "\\" not in line for line in lines)
+        if not plain or top.get("model") == "":
+            raise ValueError("Codex's model needs Python 3.11 or later (tomllib) to read")
+        return top.get("model")
+    try:
+        value = tomllib.loads("\n".join(kept)).get("model")
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(f"the carried Codex config does not parse: {exc}") from exc
+    if value is not None and not isinstance(value, str):
+        raise ValueError("model is not a string")
+    return value
+
+
+def private_codex_home(source: Path, kept: list) -> str:
+    """Return the home for a Codex run that loads nothing but the snapshot's config."""
+    home = scratch_dir("codex-home-")
+    link_if_present(source / "auth.json", os.path.join(home, "auth.json"))
     Path(home, "config.toml").write_text("\n".join(kept) + "\n", encoding="utf-8")
-    return home, top.get("model"), top.get("model_provider")
+    return home
 
 
 def kimi_source() -> Path:
@@ -653,21 +687,7 @@ def kimi_snapshot(source: Path):
     expected = {k: v for k, v in data.items() if k in KIMI_KEYS or k in KIMI_TABLES}
     if tomllib.loads("\n".join(kept)) != expected:
         raise ValueError("the Kimi Code config uses a form the carried subset cannot keep")
-    alias = data.get("default_model")
-    if alias is None:
-        return "kimi", None, kept  # Kimi Code's own default model
-    if not isinstance(alias, str):
-        raise ValueError("default_model is not a string")
-    models, providers = data.get("models"), data.get("providers")
-    entry = models.get(alias) if isinstance(models, dict) else None
-    entry = entry if isinstance(entry, dict) else {}
-    model = entry.get("model")
-    family = model_family(model if isinstance(model, str) else alias)
-    provider = providers.get(entry.get("provider")) if isinstance(providers, dict) else None
-    if family is None and isinstance(provider, dict) and provider.get("type") == "kimi":
-        host = urllib.parse.urlparse(str(provider.get("base_url") or "https://api.moonshot.cn")).hostname or ""
-        if any(host == h or host.endswith("." + h) for h in MOONSHOT_HOSTS):
-            family = "kimi"
+    family, alias = identity.kimi_config_family(data, os.environ)
     return family, alias, kept
 
 

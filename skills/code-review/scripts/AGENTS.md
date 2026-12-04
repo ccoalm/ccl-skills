@@ -71,6 +71,18 @@ Rules:
   `local_tool_failure` result from `review_gate.py`), never exit 1. A new
   script that runs Git against one named repository joins `GIT_ENV_TARGETS`
   rather than copying the list.
+- **`reviewer_identity.py` is the only table of reviewer model families.**
+  The controller, the diff-first runner and its Orca host, both wrapper
+  parsers and the Codex and Kimi wrappers (through its command line) read it;
+  each keeps its own output words (`packet_word()` for the packet lane), so no
+  envelope changes. A family comes from a model, never a client name alone,
+  and for `provider/model` only the model part counts. `IDENTITY_LOADERS`,
+  `IDENTITY_CALLERS` and `IDENTITY_JUDGES` in `scripts/check-repo-hygiene.py`
+  reject a family table (a collection named after families that holds a
+  family word), an import by name, a caller that never calls the module, or a
+  wrapper `case` table of family words in any of them. A new family or alias goes in the module, with a row in
+  `test_reviewer_identity.py`; a new runner or wrapper that judges
+  independence joins those lists.
 - **`review_gate_*.py` files are parts of `review_gate.py`, not modules.**
   `CONTROLLER_PARTS` in `review_gate.py` names each part and every name it must
   define. The controller reads each part through `read_bounded_regular_file`
@@ -196,4 +208,5 @@ Validation:
 - `python3 skills/code-review/scripts/test_review_client_compat.py`
 - `bash skills/code-review/scripts/test_code_review_identity.sh`
 - `bash skills/code-review/scripts/test_review_diff.sh`
+- `python3 skills/code-review/scripts/test_reviewer_identity.py`
 - `python3 skills/code-review/scripts/test_review_diff_acp.py`

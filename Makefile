@@ -133,7 +133,8 @@ test-code-review-1: ## code-review 分片 1（CI code-review-regressions-1 job�
 	  skills/code-review/scripts/test_opencode_review_retry.sh \
 	  skills/code-review/scripts/test_abort_leak_state_helpers.sh \
 	  skills/code-review/scripts/test_review_diff.sh \
-	  skills/code-review/scripts/test_review_diff_acp.py
+	  skills/code-review/scripts/test_review_diff_acp.py \
+	  skills/code-review/scripts/test_reviewer_identity.py
 
 test-code-review-2: ## code-review 分片 2（CI code-review-regressions-2 job）
 	bash scripts/run-parallel-suites.sh --label code_review_shard_2 \

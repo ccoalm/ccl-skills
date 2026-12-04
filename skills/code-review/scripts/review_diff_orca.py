@@ -5,10 +5,14 @@ the current worktree, so the review shows up as its own Orca session. The
 worker writes its final answer to a private file; this host waits for the
 worker to settle, reads that file and releases the worker so its tab closes.
 Every call pins `--environment local`: the answer file exists only here.
-A requested model of the implementer's family, or one whose family cannot be
-told (for a client whose family is not fixed), is refused before any start;
-the model in the start receipt is checked again, and one whose family cannot
-be told voids the attempt.
+Reviewers are chosen by the runner's own selection (review_diff_clients.
+select_reviewers) with this module as the host, so the family rule is the
+shared one (reviewer_identity.py): a requested model of the implementer's
+family, or of no family it can name, is refused before any start; with no
+model requested, a Codex or Claude of the implementer's family by default is
+skipped. The model in the start receipt is classified again (the requested
+model when the receipt names none), and one of the implementer's or of no
+known family, or no model at all, voids the attempt.
 
 A failed start whose output names a dispatch has that worker stopped. A start
 that is killed at the local call timeout leaves no output, so a worker it may
@@ -33,8 +37,6 @@ from typing import Optional
 
 # Review client name -> Orca agent id. Kimi has no Orca agent.
 AGENTS = {"claude": "claude", "codex": "codex", "gemini": "antigravity", "grok": "grok", "opencode": "opencode"}
-# Clients whose family is fixed; the others run whatever model Orca picks.
-FIXED_FAMILY = {"claude": "claude", "codex": "codex"}
 CALL_TIMEOUT = 60  # seconds for one orca CLI call
 REAP_TIMEOUT = 5  # seconds to drain a killed call's pipes
 POLL_SECONDS = 2
@@ -135,23 +137,15 @@ def parse_models(specs: list) -> dict:
     return models
 
 
-def select(clients, order: str, implementer: str, command: list, models: dict):
-    """Return (reviewers, skipped) for the Orca host, in the order given."""
-    reviewers, skipped = [], []
-    for name in (s.strip() for s in order.split(",")):
-        if name not in clients.CLIENTS or implementer not in clients.KNOWN_FAMILIES:
-            continue
+def host(clients, command: list, models: dict):
+    """The Orca host for clients.select_reviewers: offers a Worker per client
+    Orca can start, with the model requested for it."""
+    def offer(name: str):
         if name not in AGENTS:
-            skipped.append({"client": name, "reason": "not_offered_by_host"})
-            continue
-        fixed = FIXED_FAMILY.get(name)
+            return None, "not_offered_by_host"
         model, effort = models.get(name, (None, None))
-        if fixed == implementer:
-            skipped.append({"client": name, "reason": "same_family", "model": model or ""})
-            continue
-        worker = Worker(clients, name, command, model, effort)
-        reviewers.append(clients.Reviewer(worker, fixed or clients.RUNTIME_FAMILY, model, None))
-    return reviewers, skipped
+        return Worker(clients, name, command, model, effort), None
+    return offer
 
 
 class Worker:
@@ -166,16 +160,21 @@ class Worker:
     def orca(self, *args: str, **kwargs) -> dict:
         return call(self.command, *args, env=self.clients.git_environment(), **kwargs)
 
+    def snapshot(self):
+        """(family, model, requested family): the requested model's family; with
+        none requested, the client's default model's family (so selection can
+        skip a same-family client before any start) or the runtime marker. Only
+        a requested or reported model is credited: Orca may start a client on
+        a default of its own."""
+        family = self.clients.identity.reviewer_family(self.name, self.model)
+        if family is None and not self.model:
+            family = self.clients.RUNTIME_FAMILY
+        return family, self.model, family if self.model else None
+
     def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         clients = self.clients
-        requested = clients.model_family(self.model)
-        fixed = FIXED_FAMILY.get(self.name)
-        if self.model and requested is None and fixed is None:  # refused before Orca starts anything
-            meta.update(model=self.model)
-            return clients.Run("ineligible", reason="reviewer_family_unknown")
-        if requested == context.implementer:
-            meta.update(model=self.model)
-            return clients.Run("ineligible", reason="same_family", family=requested)
+        # Selection refused a requested model of no or the implementer's family.
+        selected = snapshot
         deadline = time.monotonic() + timeout
         box = clients.scratch_dir("orca-answer-")
         answer = os.path.join(box, "answer.md")
@@ -206,9 +205,10 @@ class Worker:
                 return clients.Run("missing", stderr="worker-start returned no dispatchId")
             model = receipt.get("model") if isinstance(receipt.get("model"), str) else ""
             meta.update(model=model or self.model or "")
-            # The model Orca reports wins over the one asked for; one it names
-            # but no family matches is unknown, unless the client fixes the family.
-            family = (clients.model_family(model) if model else requested) or fixed
+            # The model Orca reports wins over the one requested; one it names
+            # but no family matches is unknown, whatever the client, and with
+            # neither the family is unknown.
+            family = clients.identity.family(model) if model else selected
             if family is None or family == context.implementer:
                 return clients.Run("ineligible", reason="same_family" if family else "reviewer_family_unknown",
                                    family=family or "")

@@ -201,7 +201,8 @@ PY
 
 # Feed the helper's output through the real plan validator. Restrict the client
 # order to the implementer's own family so this proves validation reached the
-# provider-selection boundary without launching an external reviewer.
+# provider-selection boundary without launching an external reviewer: Claude is
+# the client the controller skips before launch (ANTHROPIC_MODEL unset).
 printf '%s\n' \
   'diff --git a/skills/code-review/references/staged-review-contract.md b/skills/code-review/references/staged-review-contract.md' \
   '--- a/skills/code-review/references/staged-review-contract.md' \
@@ -210,11 +211,11 @@ printf '%s\n' \
   '-old contract text' \
   '+new contract text' >"$TMP/candidate.diff"
 set +e
-out="$(CODE_REVIEW_CLIENT_ORDER=codex python3 "$GATE" \
+out="$(CODE_REVIEW_CLIENT_ORDER=claude ANTHROPIC_MODEL= python3 "$GATE" \
   --mode review \
   --cwd "$ROOT" \
   --diff-file "$TMP/candidate.diff" \
-  --implementer-family openai \
+  --implementer-family claude \
   --review-plan-file "$PLAN" \
   --stage build \
   --challenge-budget 0 \

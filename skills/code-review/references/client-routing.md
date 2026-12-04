@@ -28,10 +28,23 @@ no per-invocation client-order flag, provider list, model list, or shared
 Kimi/DeepSeek chain.
 
 Before inference, the gate or client wrapper excludes a known same-family
-candidate and records it in `skipped_clients`. Claude maps to the Claude family,
-Kimi maps to the Moonshot family, and Codex maps to the OpenAI family. These
-client identities are not subdivided by local provider/model aliases. OpenCode's
-family is bound from the provider/model that actually ran. If a reviewer family
+candidate and records it in `skipped_clients`. Families come from
+`scripts/reviewer_identity.py`, the table the diff-first runner reads too, and
+from the model, not the client name; for `provider/model` only the model part
+counts. The Codex wrapper classifies the model in the private home it launches
+with (no model set is Codex's default, the OpenAI family), Kimi the model its
+`default_model` alias selects (the diff-first runner's rule, checked again on
+the config the run launches with; with `KIMI_MODEL_NAME` set it is unknown),
+and OpenCode the
+model id that actually ran, never its provider id. Codex and Kimi refuse a
+same-family run in their wrapper, before inference. The Claude wrapper reports
+no model; it inherits the gate's environment, so the gate classifies
+`ANTHROPIC_MODEL` and the alias override variables the same way as the
+diff-first runner and skips a same-family or unknown-family Claude before
+launch. A Claude CLI
+whose model is not a Claude model gets the egress secret-scan tripwire like
+any non-Claude client. A reply whose model names a family other
+than the one it declares is unattributed. If a reviewer family
 matches the implementer, that result is also ineligible and routing continues.
 The implementer family must describe the model that produced the candidate, not
 merely the host agent. This value is a caller assertion: there is no portable
@@ -139,12 +152,11 @@ artifacts in-boundary.
 
 The shared repository never chooses a provider or model:
 
-- Kimi is uniformly treated as the Moonshot family and uses the user's ordinary
-  CLI model selection. It does not pass `--model` or subdivide provider/model
-  identity.
-- Codex is uniformly treated as the OpenAI family and uses the user's ordinary
-  CLI model selection. It does not pass `--model` or subdivide provider/model
-  identity.
+- Kimi uses the user's ordinary CLI model selection and does not pass
+  `--model`; its family is that of the model the `default_model` alias selects.
+- Codex uses the user's ordinary CLI model selection and does not pass
+  `--model`; its family is that model's (the OpenAI family when none is set),
+  so a Codex pointed at a Claude model through a custom provider is Claude.
 - OpenCode runs the `ccl-review` agent without `--model`. A local
   `agent.ccl-review.model` wins when configured; otherwise OpenCode selects
   its ordinary default.

@@ -1,0 +1,144 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Classify Codex from decoded TOML",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 220,
+      "body": "Set `model = \"\"\"claude-opus-4\"\"\"` in a Codex config that uses a Claude-capable endpoint. The snapshot’s regex reads an empty string and assigns the Codex default family. The private config retains the original line, which TOML decodes as `claude-opus-4`. A Claude implementer can therefore receive a pass from Claude. The snapshot test only uses a single-quoted TOML value with ordinary double-quote delimiters."
+    },
+    {
+      "severity": "P1",
+      "title": "Resolve the model the Codex wrapper will actually launch",
+      "file": "skills/code-review/scripts/codex_review.sh",
+      "line": 355,
+      "body": "If the copied user preferences omit `model`, the wrapper assumes OpenAI even though Codex can load a model and provider from `/etc/codex/config.toml`. With a system default of `claude-opus-4` and `--implementer-family openai/claude-opus-4`, the base controller skipped Codex. The new path can credit its Claude verdict as OpenAI. I confirmed the configuration layering in the loader source without running inference. [Codex configuration loader](https://github.com/openai/codex/blob/main/codex-rs/config/src/loader/mod.rs)"
+    },
+    {
+      "severity": "P1",
+      "title": "Reject packet replies whose model contradicts their family",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 3931,
+      "body": "For an OpenAI implementer, a Codex wrapper reply with `status=passed`, `model=gpt-5`, and `reviewer_family=claude` clears the controller’s independence check. Before this change the controller skipped Codex for that implementer. The new controller test puts `openai/claude-x` in `reviewer_family` and leaves `model` as a placeholder, so it misses the conflicting-fields case. I confirmed acceptance at the controller boundary and did not observe a bundled wrapper emit this pair."
+    },
+    {
+      "severity": "P1",
+      "title": "Check the resolved Claude model before crediting its verdict",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 247,
+      "body": "With a Claude implementer and `ANTHROPIC_MODEL=kimi-k2`, the adapter admits Claude as Kimi. If managed settings block `kimi-k2` and allow the default Claude model, Claude Code can drop the requested model at startup and run its default. The adapter records the requested model and credits the resulting Claude answer as Kimi. The base runner skipped this client for a Claude implementer. [Claude Code model configuration](https://code.claude.com/docs/en/model-config#block-specific-models-or-versions)"
+    },
+    {
+      "severity": "P1",
+      "title": "Bind the Kimi packet verdict to its configured model",
+      "file": "skills/code-review/scripts/kimi_review.sh",
+      "line": 126,
+      "body": "Configure a Kimi alias `kimi-review` that selects `claude-opus-4` through a compatible endpoint. With `--implementer-family moonshot/claude-opus-4`, the base gate skipped Kimi as Moonshot. The new gate correctly identifies the implementer as Claude, then credits Kimi’s Claude-backed answer as Moonshot because the wrapper still supplies an empty model and a fixed family. I confirmed the wrapper carries the model configuration forward without running the endpoint."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind the Claude packet verdict to its configured model",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 155,
+      "body": "Run the packet gate with `--implementer-family anthropic/kimi-k2` and a Claude CLI configured through `ANTHROPIC_MODEL=kimi-k2` on a compatible gateway. The base gate skipped Claude. The new gate admits the client, then fills in the Claude family when the wrapper omits the model. A Kimi review can therefore receive credit against a Kimi implementer. I confirmed the wrapper inherits the model setting and omits the model from its receipt without running the gateway."
+    },
+    {
+      "severity": "P1",
+      "title": "Resolve OpenCode model aliases before judging independence",
+      "file": "skills/code-review/scripts/parse_opencode_review.py",
+      "line": 395,
+      "body": "An OpenCode catalog entry named `gpt-review` can point to the provider model `claude-opus-4`. If the export reports the catalog ID, the parser treats the answer as OpenAI and can credit it against a Claude implementer. With an `anthropic` provider, the base parser refused that pairing. OpenCode documents the two IDs, but I could not confirm which ID the installed version exports. [OpenCode model aliases](https://opencode.ai/docs/models#aliases)"
+    },
+    {
+      "severity": "P1",
+      "title": "Require family markers to match model-name boundaries",
+      "file": "skills/code-review/scripts/reviewer_identity.py",
+      "line": 71,
+      "body": "A gateway model ID such as `octopus-gpt-5` is classified as Claude because `opus` occurs inside `octopus` before `gpt`. An OpenAI implementer can receive a pass from a GPT reviewer. The same substring admits an opaque ID like `octopus-v2` as Claude. I confirmed both classifications directly."
+    },
+    {
+      "severity": "P2",
+      "title": "Require model attribution from an Orca receipt when Orca chooses the model",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 208,
+      "body": "Start Codex through Orca without `--model` for an `openai/claude-opus-4` implementer. The expanded input is eligible in this slice, and a receipt without `model` is credited as Codex even if Orca’s configured default was Claude or an opaque model. The tests cover omitted attribution with an explicit model, but omit this default-selection case. I could not confirm when a real Orca receipt omits its model."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep ineligible wrappers from stopping the fallback chain",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 3794,
+      "body": "With client order `kimi,opencode` and a Moonshot implementer, a partial Kimi installation missing `kimi_packet_mcp.py` now stops the lane with `local_tool_failure`. The wrapper checks that dependency before reaching its same-family refusal, so the independent OpenCode reviewer never runs. The base controller skipped Kimi before invoking it."
+    },
+    {
+      "severity": "P2",
+      "title": "Detect family tables regardless of their variable names",
+      "file": "scripts/check-repo-hygiene.py",
+      "line": 422,
+      "body": "Add a `MODEL_WORDS = {\"gpt\": \"codex\", \"claude\": \"claude\"}` table to `review_diff_orca.py` and use it to classify the start receipt. Hygiene passes because the variable name lacks `FAMIL`. A function-local `MODEL_FAMILIES` table also passes because the scan only visits module-level assignments. The new negative fixtures use names and locations the heuristic already recognizes."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify callers actually invoke the shared helper",
+      "file": "scripts/check-repo-hygiene.py",
+      "line": 477,
+      "body": "Remove the Python load call while leaving a `Path(...).with_name(\"reviewer_identity.py\")` assignment, or remove the shell invocation while leaving the `IDENTITY` assignment. Both satisfy the checker. The Python test fixture labeled clean already does this and returns its input directly from `normalize_family`, so the check can pass after delegation is removed."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish shell client dispatch from family classification",
+      "file": "scripts/check-repo-hygiene.py",
+      "line": 489,
+      "body": "A legitimate `case \"$client\"` arm such as `claude|codex) launch_client \"$client\" ;;` fails hygiene because both labels are family words. An actual family table using the equivalent quoted Bash patterns `\"anthropic\"|\"claude\")` passes because the regex rejects quotes. The tests exercise neither case."
+    },
+    {
+      "severity": "P3",
+      "title": "Allow Python collections that describe receipt fields",
+      "file": "scripts/check-repo-hygiene.py",
+      "line": 422,
+      "body": "Adding `FAMILY_FIELDS = (\"implementer_family\", \"reviewer_family\")` for receipt formatting blocks the repository gate even though the collection contains field names and makes no identity decision. The test for unrelated names only covers a scalar containing `FAMILY` and collections whose names lack it."
+    },
+    {
+      "severity": "P3",
+      "title": "Detect a partial OpenCode wrapper install before inference",
+      "file": "skills/code-review/scripts/parse_opencode_review.py",
+      "line": 56,
+      "body": "Run `opencode_review.sh` directly from an installation that has the parser but lacks `reviewer_identity.py`. The wrapper can send the packet and wait for inference before the parser fails at import time, discarding the review. The missing-helper tests cover the controller and diff-first entry points, which both check before launching a reviewer."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise a profile that changes Codex’s family",
+      "file": "skills/code-review/scripts/test_cli_review_wrappers.sh",
+      "line": 2191,
+      "body": "The profile fixture checks that its model reaches the private config, while the identity fixture only sets a top-level model. A regression that classifies from the original top-level key and launches from the profile-resolved config passes both tests. A GPT top-level model overridden by a Claude profile would expose the mismatch against a Claude implementer."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "4553555b9594b0422e0c361159c2b4697866163d",
+  "head": "bab52434f4419c160f1f51e5f39c8c8fc27e63f6",
+  "candidate_digest": "30058fa2022bb27ebf54a207fcee2f758216c585346cae0315996b528b79612f",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "de7f3f34fece6d1234ccadb263d7d0d708a232d37a4ac6ed751abf0729ac6a10",
+  "elapsed_seconds": 350.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 350.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-03T21:16:13+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T211613Z-review-1048920.txt"
+}
