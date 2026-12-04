@@ -1,0 +1,77 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Fail the orphan check when process inspection fails",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 459,
+      "body": "If the runner leaves the fixture child alive and `ps` fails before printing a state, the helper treats empty output as proof that the child exited. I reproduced this with a live PID and a `ps` stub that exits 127. The check passed."
+    },
+    {
+      "severity": "P2",
+      "title": "Include the review result required by pull-request CI",
+      "file": "specs/review-diff-orphan-flake/plan.md",
+      "line": 15,
+      "body": "A PR at this candidate fails the review-evidence gate because it changes a file under `skills/` and contains no conclusive review result under specs/<round>/evidence/. The gate returned exit 1 against the requested base."
+    },
+    {
+      "severity": "P3",
+      "title": "End polling once the orphan is observed stopped",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 466,
+      "body": "If the first probe sees a zombie, the loop exits but the test probes the PID again. If the adopter reaps the zombie and a busy host recycles its PID before that second probe, the test can fail and send SIGTERM to the unrelated replacement process. I did not reproduce PID reuse in this window."
+    },
+    {
+      "severity": "P3",
+      "title": "Enforce an elapsed-time deadline for orphan polling",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 465,
+      "body": "The loop budgets 10 seconds of sleep and adds the time spent running `ps` and waiting to be scheduled. If the loop runs past the fixture’s 60-second sleep, an unsignalled child can exit naturally and pass the check. I did not confirm that the CI runner reaches this delay."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep polling when `seq` is unavailable",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 465,
+      "body": "On a host with the other test tools but no `seq`, Bash runs zero iterations and proceeds to a single immediate check, even under `set -e`. A correctly signalled orphan that has yet to exit then fails the test. I confirmed the zero-iteration behavior with a `seq` stub that exits 127."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "4553555b9594b0422e0c361159c2b4697866163d",
+  "head": "823c44eb8ef955ee0a3b5c250328ce28fae00228",
+  "candidate_digest": "c6e8b9b261c20f587794270f845599285884eab02d0b60e2594d3ad1bc6ac6a0",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "bc147431eb0ed074cf6c226d0648ff3e520ce3596b02e36a8f797df8ea6821d4",
+  "elapsed_seconds": 79.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 79.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-03T21:01:38+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-03T210138Z-review-835660.txt"
+}

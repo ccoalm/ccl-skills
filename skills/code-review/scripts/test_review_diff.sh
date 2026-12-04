@@ -114,7 +114,7 @@ case "${FAKE_CODEX:-findings}" in
   unicode) printf 'more\n' >>"$FAKE_REPO/src/é.py"; printf 'No findings.\n' >"$out" ;;
   commit) git -C "$FAKE_REPO" commit -q --allow-empty -m during; printf 'No findings.\n' >"$out" ;;
   holdpipe) setsid sleep 30 & sleep 30 ;;
-  orphan) sleep 60 >/dev/null 2>&1 & echo $! >"$FAKE_LOG.orphan"; exit 130 ;;
+  orphan) sleep 300 >/dev/null 2>&1 & echo $! >"$FAKE_LOG.orphan"; exit 130 ;;
   hedged) printf 'The repository reads failed, so this review is incomplete.\nNo findings.\n' >"$out" ;;
   swapoc) sed -i.bak 's#deepseek/deepseek-chat#anthropic/claude-test#' "$FAKE_OC_CONFIG"; exit 1 ;;
 esac
@@ -449,9 +449,36 @@ expect_eq holdpipe-reason "$(field "$out" reason_code)" reviewer_timeout
 # 8i. An interrupted reviewer leaves no descendants behind.
 repo="$(new_repo orphan)"
 FAKE_CODEX=orphan run_runner orphan "$repo" --implementer-family kimi
-sleep 0.5
-if [ -s "$FAKE_LOG.orphan" ] && kill -0 "$(cat "$FAKE_LOG.orphan")" 2>/dev/null; then
-  note_fail orphan-cleanup "reviewer child still running"; kill "$(cat "$FAKE_LOG.orphan")" 2>/dev/null || true
+# The runner returns once it has sent SIGKILL to the group. The orphan, now
+# another process's child, exits and is reaped later: under heavy load that can
+# take longer than half a second, and kill -0 still succeeds on a zombie. So
+# wait, up to a bound, for it to be gone or a zombie. A child the runner never
+# signalled sleeps on and still fails.
+orphan_stopped() {
+  local stat
+  stat="$(ps -o stat= -p "$1" 2>/dev/null || true)"
+  stat="${stat//[[:space:]]/}"
+  if [ -n "$stat" ]; then
+    [ "${stat#Z}" != "$stat" ]
+  else
+    # ps printed nothing: the pid is gone, or ps could not tell.
+    ! kill -0 "$1" 2>/dev/null
+  fi
+}
+if [ -s "$FAKE_LOG.orphan" ]; then
+  # Bounded by probe count, not the wall clock, which can step. The fake's
+  # orphan sleeps 300 s, far past the run's 60 s cap plus this wait, so an
+  # unsignalled child cannot pass by exiting on its own.
+  orphan_pid="$(cat "$FAKE_LOG.orphan")" stopped=0
+  for ((probe = 0; probe < 100; probe++)); do
+    [ "$probe" -eq 0 ] || sleep 0.1  # sleep between probes, so the last act is a probe
+    if orphan_stopped "$orphan_pid"; then stopped=1; break; fi
+  done
+  if [ "$stopped" -eq 0 ]; then
+    note_fail orphan-cleanup "reviewer child still running"; kill "$orphan_pid" 2>/dev/null || true
+  fi
+else
+  note_fail orphan-cleanup "the fake reviewer recorded no child pid"
 fi
 
 # 9. Missing CLI is skipped.
