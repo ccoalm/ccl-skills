@@ -112,15 +112,16 @@ frozen packet and profile, as the wrapper did:
   `CODEX_REVIEW_PROFILE_<random>_BEGIN/_END`, the reading rules, and the
   packet between `CODEX_REVIEW_DIFF_<random>_BEGIN/_END` after the line saying
   it is untrusted candidate data;
-- the reading rule changes in one place: "These are your only inputs; no tool
-  can inspect the workspace" replaces the sentence that offered
-  `read_packet` and `search_packet`;
-- the output schema (with `concern_results` when the profile requires them);
+- the reading rule changes in one place: "They are your only inputs: no tool
+  can inspect the workspace or anything else" replaces the sentence that
+  offered `read_packet` and `search_packet`;
+- the output schema, which requires `concern_results`;
 - the 245,000-byte prompt cap stays: over it, `packet_too_large`,
   `invalid_input`, not cascade-eligible.
 
 The prompt is bytes: the packet and profile are read as bytes and reach
-Codex's stdin unchanged (no decoding, no newline translation).
+Codex unchanged (no decoding, no newline translation), through a file in the
+private home that Codex reads as stdin.
 `Packet(prompt, schema, skills)` carries this to the adapter. `skills` maps
 each selected skill name to the installed directory to copy.
 
@@ -148,9 +149,10 @@ packet it runs the packet path instead, which reads nothing but the prompt:
   `model_reasoning_summary`, `model_verbosity`, `service_tier`, the
   selected provider's definition, an `auth.json` link, and a copy of each
   packet skill under `skills/`. This replaces the line filter for both
-  runners: daily review today drops a selected profile and so may send the
+  runners: on `0bf4315a` daily review drops a selected profile and so may send the
   change to a provider the profile did not choose. Without `tomllib`
-  (Python before 3.11) the line filter stays, with its documented limits.
+  (Python before 3.11) only an empty config is read; a line filter would
+  misread quoted keys.
 - **No server.** `codex mcp list --json` under that home, same bounds, must
   exit 0 and print exactly `[]`; a non-zero exit, malformed output, a hang or
   any row refuses (`codex_home_mcp_not_empty`). The home never had a
@@ -160,20 +162,27 @@ packet it runs the packet path instead, which reads nothing but the prompt:
   approval_policy="never" -c project_doc_max_bytes=0 --output-schema S
   --output-last-message A -C <empty scratch dir> -`, prompt on stdin,
   `CMUX_CODEX_HOOKS_DISABLED=1`, in its own process group (`run_child`), to
-  the budget the controller gives.
-- **After the run.** The `auth.json` link must still point at the user's
-  file (`credential_moved`). The event stream is audited
-  (`codex_packet_turn`). Every line must be a JSON object; one that is not
-  makes the stream unreadable (`invalid_event_stream`), even when a
-  completion follows. Then only `thread.started`, `turn.started`,
-  `turn.completed` and `item.started|updated|completed` events, and only
-  `agent_message`, `reasoning` and the benign skills-budget `error` item.
-  Anything else, and the hook-trust warning, is a boundary violation with
-  the item type named. `turn.failed`, `turn.cancelled`, a top-level `error`,
-  another `error` item or a dropped-events notice is a failed turn; a turn
-  is complete only with `turn.completed` and a completed `agent_message`.
-  The text of every `agent_message` is kept, so a finding said before a
-  failure still counts as concern evidence.
+  the budget the controller gives. The prompt file's offset afterwards shows
+  whether Codex read all of it.
+- **After the run.** If the `auth.json` link existed when the home was
+  built, it must still point at the user's file (`credential_moved`). The
+  event stream is audited (`codex_packet_turn`) on every outcome, a timeout
+  included:
+  - Every line must be a JSON object; one that is not makes the stream
+    unreadable (`invalid_event_stream`), even when a completion follows. For
+    a killed run only an unterminated last line that does not parse is
+    excused.
+  - Only `thread.started`, `turn.started`, `turn.completed` and
+    `item.started|updated|completed` events may appear, and only
+    `agent_message`, `reasoning` and the benign skills-budget `error` item.
+    Anything else, an unnamed event or item, and the hook-trust warning is a
+    boundary violation with the item type named, wherever it appears.
+  - A dropped-events notice anywhere is `stream_gap`. `turn.failed`,
+    `turn.cancelled`, a top-level `error` or another `error` item is a failed
+    turn. A turn is complete only with `turn.completed` and a completed
+    `agent_message` that says something.
+  - The text of every `agent_message`, and of the answer file of a killed
+    run, is kept as concern evidence, never as a verdict.
 - **Failure class.** A non-zero exit is classified from stderr and the
   top-level events of type `error` or ending in `.failed`, reading
   `message` or `error.message` (so a quota stated only in
@@ -186,14 +195,18 @@ a timeout and an interrupt too, for the controller's diagnostics),
 `violation` (the boundary reason, empty when none), `failure` (the class
 above) and `said` (the `agent_message` texts). `reason` names a failed turn
 (`invalid_event_stream`, `lifecycle_failed`, `item_error`, `stream_gap`,
-`incomplete`). `read_diff` is `True` for packet input: the packet is the
-prompt, delivered whole on stdin, and a turn that completed answered it.
+`incomplete`, `unreadable_answer`). `read_diff` is `True` only when the
+prompt file was read to its end.
 
-`run_child` gains two fixes that every caller gets: the child is created
-with interrupts deferred, so a signal between its start and the wait still
-reaps it, and the reap itself runs shielded; and a timed-out or interrupted
-run keeps the output it had, which is never read as an answer. It also
-takes bytes on stdin for packet input.
+`run_child` gains fixes that every caller gets:
+- the child is created with interrupts deferred, so a signal between its
+  start and the wait still reaps it, and the timeout handling and the reap
+  run shielded;
+- a timed-out or interrupted run keeps the output it had, for diagnostics,
+  never as an answer;
+- output the reap could not drain (a descendant still holds the pipes) is a
+  timeout, never an answer;
+- stdin can be bytes or an open file, for packet input.
 
 Apart from those, and the TOML config read above, the daily-review path
 does not change: no probe, no flags added.
@@ -220,11 +233,14 @@ In order:
    teardown. A step that finds no time left raises the gate timeout.
 1. **Binding.** As in the wrapper, `verify_native_skill_binding.py` runs on
    every attempt against the frozen profile, so an owner the profile names
-   but the handoff omits is refused (`binding_mismatch`, not cascade). With
-   owner skills selected, the installed registry
-   the adapter names under the Codex home (`codex_installed_skill_unavailable`,
-   `capability_missing`, cascade), the verifier again against it
-   (`codex_installed_skill_binding_invalid`). Unchanged from the wrapper.
+   but the handoff omits is refused (`binding_mismatch`, not cascade); a
+   missing verifier is `skill_verifier_missing` (`local_tool_failure`). With
+   owner skills selected, the adapter names the installed registry under the
+   Codex home and the verifier checks it again
+   (`codex_installed_skill_binding_invalid`). Without that registry the
+   review runs without the owners and reports `unavailable`, as
+   `scripts/AGENTS.md` requires (the wrapper refused with
+   `capability_missing`).
 2. **Family.** `snapshot()` classifies the model the home will launch;
    unknown or the implementer's family gives the same
    `candidate_ineligible` payload the parser gave, and Codex never starts.
@@ -234,7 +250,15 @@ In order:
    cannot be read is `codex_home_preferences_unreadable`
    (`capability_missing`, cascade) and a private home that cannot be built
    is `runtime_home_unavailable` (`local_tool_failure`), never a traceback.
-5. **Verdict.**
+5. **Verdict.** A Codex stop moves to the next client only when its stream
+   could be audited and nothing the run said or wrote carries concern
+   evidence; the rest only chooses the reason code. In order:
+   - A boundary violation decides first: `credential_moved` →
+     `binding_mismatch`; anything else → `tool_boundary_violation`, not
+     cascade, with `attempted_tool`.
+   - An unauditable stream (`invalid_event_stream`, `stream_gap`) →
+     `transport_unverifiable`, not cascade, whatever the transport did; a
+     killed run's streams are kept as below.
    - `Run` outcomes map to the wrapper's reasons: `timeout` →
      `codex_timeout`/`timeout`/cascade; the controller interrupted →
      `codex_review_terminated`/`operator_interrupt`; Codex itself exited by
@@ -243,25 +267,24 @@ In order:
      (`codex_not_installed`/`client_unavailable`/cascade, the probe
      reasons/`capability_missing`/cascade). Timeouts and interrupts keep
      their streams in the diagnostics directory below.
-   - `violation` → `tool_boundary_violation`, not cascade, with
-     `attempted_tool`; `credential_moved` → `binding_mismatch`.
    - A non-zero exit: the stream and stderr go to a private directory
      (`mkdtemp` under `TMPDIR`, mode 0700), named in `transport_run_dir` with
      the home elided by physical path, the diagnostic a constant; `failure`
      picks `quota`, `provider_unavailable`, `host_path_unavailable` (or
-     `..._after_host_retry`, cascade), else `unknown_client_failure`.
-   - A failed or incomplete turn, as `audit_codex` returned them: an
-     unreadable stream, a failed lifecycle or an item error is
-     `invalid_model_output` (an item error carries `client_diagnostic`);
-     dropped events or no completion is `transport_unverifiable`, not
-     cascade-eligible, so no later client runs.
+     `..._after_host_retry`, cascade), else `unknown_client_failure`. A
+     cascade-eligible one with concern evidence is not cascade-eligible.
+   - A prompt file not read to its end → `transport_unverifiable`.
+   - A failed lifecycle, an item error (with `client_diagnostic`) or an
+     answer that is not UTF-8 → `invalid_model_output`; no completion →
+     `transport_unverifiable`.
    - The answer file is checked against the schema (the code of
-     `parse_json_contract`, moved). Every `invalid_model_output` carries
-     `concern_fields` from `concern_excerpt.py` over the answer and every
-     `agent_message` (the raw stream for an unreadable one), so a likely
-     finding stops the lane (C7) even when the last message is clean.
-   - On success, `native_skill_binding` is `established` with skills, else
-     `not_requested`.
+     `parse_json_contract`, moved), with types checked before values and
+     `concern_results` required. Every `invalid_model_output` carries
+     `concern_fields` from `concern_excerpt.py`, scanned over the answer and
+     the messages each on its own, so a likely finding stops the lane (C7)
+     even when the last message is clean.
+   - On success, `native_skill_binding` is `established`, `unavailable`
+     (no installed registry) or `not_requested`.
 
 The controller checks `codex` on `PATH` through the adapter instead of the
 wrapper file. `review_diff_clients.py` (which loads `review_diff_acp.py`)
@@ -321,7 +344,7 @@ in the controller).
 | C3, C4, C5, C6, C8, C10, C11, C13 | unchanged: the controller builds the packet and the result; the attempt payload keeps its fields (A16) |
 | C7 | kept: a malformed answer with concern evidence stops the lane (A8) |
 | C9 | kept: the turn's budget is cut to the gate deadline after the probes (A13) |
-| C12 | kept: an answer counts only from `turn.completed` with a completed `agent_message`; the whole input is the prompt (A7) |
+| C12 | kept: an answer counts only from `turn.completed` with a completed `agent_message` that says something, a prompt file read to its end and a stream drained to its end (A7, review and challenge cases) |
 
 ## Security questions
 
@@ -387,7 +410,7 @@ Existing expectations this slice changes:
 | --- | --- | --- |
 | `test_review_gate.sh`, `test_review_client_order.sh` | the Codex stub becomes a fake `codex` CLI on the harness `PATH`; the behavior names stay | the controller no longer runs a Codex wrapper |
 | `test_review_gate.sh` | the wrapper-default and timeout-normalizer probes cover three wrappers | `codex_review.sh` is gone |
-| `test_cli_review_wrappers.sh`, `test_review_client_compat.py` | Codex wrapper and `audit_codex` cases removed; their promises are in `test_codex_packet.py` (map in `evidence/slice-7/validation.md`) | the code they test moved |
+| `test_cli_review_wrappers.sh`, `test_review_client_compat.py` | Codex wrapper and `audit_codex` cases removed; their promises are rows A1–A17 above, in `test_codex_packet.py` | the code they test moved |
 | `scripts/test_check_repo_hygiene.py` | the Codex wrapper leaves `IDENTITY_SHELL_CALLERS`; the shell-table fixtures use the Kimi wrapper | deleted |
 | `test_review_client_order.sh` | under an `openai` implementer Codex never starts, so it leaves `client_sequence`; "Codex auth-path code" becomes Codex's real credential failure (`provider_unavailable`) | the family is decided before the first probe |
 | `test_concern_excerpt.sh` | the item-error and benign-notice checks read the controller part and the adapter; the parser probe uses Kimi | the code moved |
