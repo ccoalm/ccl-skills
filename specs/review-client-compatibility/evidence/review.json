@@ -1,0 +1,274 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Run the OpenCode version probe outside the checkout",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1395,
+      "body": "The probe runs `opencode` by name in the caller’s working directory, before the private project exists. If a developer runs the review from the checkout with `.` or a relative tools directory on `PATH`, a candidate-supplied executable can run with the developer’s permissions during selection, even when Codex would have answered first. The packet wrapper introduces the same exposure."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify the effective OpenCode 2 configuration before inference",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 331,
+      "body": "OpenCode 2.4.4 gives `OPENCODE_CONFIG_PROJECT_DISABLE` precedence over the variable set here, so an inherited false value re-enables ancestor config discovery. It also loads system configuration from `/etc/opencode` independently of the private XDG directories. An ancestor or system configuration can therefore contribute a plugin or MCP server before the adapter inspects any tool events. The fake CLI checks environment strings without loading those configurations."
+    },
+    {
+      "severity": "P1",
+      "title": "Exclude the OpenCode variant from reviewer-family attribution",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 321,
+      "body": "OpenCode 2 accepts `provider/model#variant`, but `identity.family()` scans the variant as part of the model name. A route such as `internal/house-model#claude` is credited as Claude even though the model family is unknown. If that route serves the implementer’s model, the runner can record a same-family review as independent."
+    },
+    {
+      "severity": "P1",
+      "title": "Enforce dsh’s tool allowlist before giving it the review prompt",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 481,
+      "body": "An ordinary headless profile can add a remote MCP tool under an ID absent from `DSH_OFF`. The reviewer can call it while processing the candidate, including sending repository content or mutating a remote service. The subsequent session check rejects the verdict after the external action has already happened. This requires no malicious profile plugin, only a configured tool and an untrusted review input."
+    },
+    {
+      "severity": "P1",
+      "title": "Count only dsh read results that reached a model request",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 610,
+      "body": "Under context pressure, dsh’s stock tool-result pruner can replace the middle of a large read before the next model request. Its append-only session log contains both the original result and the replacement. This code permanently credits the original lines, so a defect in the omitted middle can receive a formal `No findings.` even though the reviewer never saw it."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind the prompt, reads and verdict to one completed dsh turn",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 621,
+      "body": "A failed `turn/end` resets `ended` to `None` while leaving the prompt, coverage and requests intact. I checked a record where turn 1 received the prompt, read the diff and failed, and turn 2 returned `No findings.` without reading it. The parser reported completion and full coverage. It also accepts a record with no `turn/start` at all."
+    },
+    {
+      "severity": "P1",
+      "title": "Require the dsh verdict to follow the last tool result",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 618,
+      "body": "A reviewer can say `No findings.` while requesting a read, receive the diff, then finish with an assistant message containing no text. `last` retains the pre-read answer. I checked that this ordering passes with full coverage despite there being no verdict issued after the review material arrived."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify dsh’s sandbox and approval policy while the review runs",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 578,
+      "body": "Only the last values count, including changes after `turn/end`. I checked a record where the read and verdict occurred in `workspace-write` and a later event restored `read-only`. It passed. A policy restored to `never` after the work has the same problem."
+    },
+    {
+      "severity": "P1",
+      "title": "Match the actual dsh user task exactly",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 582,
+      "body": "The installed headless runner lets a profile supply the task in place of stdin. A task that wraps the intended prompt and appends instructions to return a clean verdict passes this substring check. I verified that the parser accepts such a message. Matching the intended task text block would still allow dsh’s separate runtime-reminder blocks."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve reported findings when a dsh record fails verification",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 565,
+      "body": "If an exit-zero run produces a main session reporting a P1 plus an auxiliary session, this branch discards both records’ text. A malformed final JSONL row similarly discards every preceding, parseable assistant message. The runner then sees an empty `turn_incomplete` answer and can replace the reported finding with the next client’s clean pass."
+    },
+    {
+      "severity": "P2",
+      "title": "Read OpenCode 2’s structured model selections",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1430,
+      "body": "OpenCode 2.4.4 accepts model selections containing `providerID`, `model` and an optional `variant`. Both model checks here accept strings only. A structured top-level selection is skipped as unknown, while a structured `agents.ccl-review.model` silently loses to a string top-level default, potentially sending the review to a different provider. The new native-config fixture uses strings in both positions."
+    },
+    {
+      "severity": "P2",
+      "title": "Match OpenCode 2’s global configuration file discovery",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1414,
+      "body": "The installed 2.4.4 config loader reads `opencode.json` and `opencode.jsonc` from the global directory. The adapter also reads `config.json`. After an upgrade, a stale `ccl-review` agent selection in that legacy file can override the active top-level model and send a daily review to a provider the normal OpenCode 2 invocation no longer selects."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve layered OpenCode provider settings",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1435,
+      "body": "If `opencode.json` defines a native provider’s endpoint and `opencode.jsonc` adds a model under that provider, the assignment replaces the entire earlier provider table. The private config then loses the endpoint. Depending on the provider, the attempt either fails or uses its default endpoint instead of the configured gateway."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent a later client’s probe from exhausting an earlier reviewer’s budget",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 452,
+      "body": "With `--client-order codex,dsh --total-timeout 5`, a stalled dsh config dump can take 30 seconds before Codex gets a turn. The deadline was established before selection, so the runner then reports `total_timeout` without launching the available first choice. The default order has the same regression with the ten-second OpenCode probe."
+    },
+    {
+      "severity": "P2",
+      "title": "Require positive OpenCode 1 identification before entering the legacy packet path",
+      "file": "skills/code-review/scripts/opencode_review.sh",
+      "line": 289,
+      "body": "A timeout, blank first line or diagnostic banner can leave the major unset, after which the wrapper links the user’s credential file and invokes the legacy commands anyway. An OpenCode 2 installation whose launcher prints a banner before its version therefore misses the promised cascade-eligible refusal. The tests make a failed version probe the normal path for all legacy fixtures."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound and classify interruption of the packet version probe",
+      "file": "skills/code-review/scripts/opencode_review.sh",
+      "line": 289,
+      "body": "The probe runs before the lane timer and signal handlers are installed. A child returning an interrupt status can be treated as an unreadable version and followed by another OpenCode call. A child ignoring `SIGTERM` can also outlive `timeout 10s`, since there is no kill-after bound. A direct wrapper invocation can consequently hang before producing its JSON result."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve packet input-error precedence across the version refusal",
+      "file": "skills/code-review/scripts/opencode_review.sh",
+      "line": 297,
+      "body": "With a valid diff, OpenCode 2 and a relative `XDG_DATA_HOME`, the new branch returns cascade-eligible `client_unavailable` before reaching the existing terminal `relative_xdg_data_home_rejected` check. The gate can proceed to another client for an invocation the wrapper previously rejected as invalid. The new precedence test exercises only a malformed timeout."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep dsh spill files inside the attempt directory",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 499,
+      "body": "The stock `spill-local` plugin creates a separate `dsh-spill-*` directory under the system temporary directory. A permitted grep with more than 250 matches can write its full result there. Removing the attempt’s session and storage directories leaves those repository contents on disk after the review."
+    },
+    {
+      "severity": "P2",
+      "title": "Skip dsh record extraction after a timeout or interruption",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 482,
+      "body": "`run_child()` deliberately returns an empty answer for a killed reviewer, but this unconditional assignment repopulates it from the partial session. If dsh emitted assistant text before hanging, `record()` writes that text into the persistent diagnostics file. Parsing a large partial session also delays fallback after the timeout has already expired."
+    },
+    {
+      "severity": "P2",
+      "title": "Split dsh JSONL records only at newline delimiters",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 567,
+      "body": "A diff or assistant message containing a literal U+2028 is valid in a JSON string emitted by dsh’s `JSON.stringify`. Python’s `splitlines()` cuts the event at that character. I verified that an otherwise valid session is rejected as malformed, losing both the coverage and the answer."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve dsh’s relative tool paths from its working directory",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 483,
+      "body": "dsh executes in the private `work` directory, but the parser resolves relative read and grep paths against the candidate repository. A relative path that correctly reaches the saved diff from `work` is therefore rejected as `diff_not_read`. The fake always submits the absolute diff path."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate dsh call IDs before correlating tool results",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 606,
+      "body": "A missing `callId` adds `None` to the set, allowing an unrelated result with no `toolCallId` to supply coverage. IDs also remain eligible after a result is consumed. Conversely, a JSON array used as an ID raises `TypeError`, which aborts the entire runner instead of marking this client inconclusive and continuing. I confirmed the exception with a synthetic record."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply the advertised multi-line page limit to dsh coverage",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 610,
+      "body": "A single 40 KiB multi-line dsh read is credited in full, although the review prompt explicitly says a multi-line read over 32 KiB does not count. dsh’s stock read byte cap is 50 KiB, so this can happen with a normal tool call and yield a pass without the required bounded reads."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve dsh’s ability to read long diff lines",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 495,
+      "body": "dsh patches replace a plugin’s entire `config`. This overlay drops any user-configured `readMaxLineLength`, restoring the stock 2,000-character limit. Stock grep also cuts matching lines at 2,000 bytes. An otherwise reviewable diff containing a 3,000-character line therefore cannot establish coverage with `--client-order dsh`, even if the user had already raised the read limit."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject forbidden OpenCode operations that fail after taking effect",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 844,
+      "body": "A forbidden tool can perform a partial write or network operation and subsequently return an error. The parser ignores every forbidden event whose final status is not `completed`, so a later successful read and stop can yield a clean verdict. The new fixture covers only a forbidden tool that reports success."
+    },
+    {
+      "severity": "P2",
+      "title": "Remove partial OpenCode homes when credential setup fails",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1510,
+      "body": "If writing `auth.json` fails partway through, `private_opencode_root()` raises before returning the path to the caller’s cleanup block. The private tree can retain credential bytes and the provider configuration after fallback. On systems where the stale-directory sweeper is disabled, those files can remain indefinitely."
+    },
+    {
+      "severity": "P2",
+      "title": "Enforce the OpenCode version restriction on the Orca host or scope the documented guarantee",
+      "file": "skills/code-review/references/diff-first-runner.md",
+      "line": 98,
+      "body": "`--host orca --client-order opencode` selects `Worker.snapshot()`, which checks model family but never calls the version probe. An Orca host with OpenCode 1 can still launch it and record an answer despite the documented older-version skip. The local adapter tests cannot detect that path."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve the dsh profile’s reasoning effort when pinning the model",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 503,
+      "body": "`reasoningEffort` belongs to `agent-default-model.config` alongside provider and model. Replacing that config with only two fields silently resets a configured effort to the provider default. A developer who configured higher effort for reviews gets a different inference configuration from the one selected in the profile."
+    },
+    {
+      "severity": "P3",
+      "title": "Accept the documented empty tool set in a dsh request header",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 590,
+      "body": "dsh’s session schema omits `tools` for a tool-less request. If a reviewer reads the diff and then makes a final request with tools disabled, the parser rejects that valid final step as “an unlisted tool set.” A missing field and a present field of the wrong type need different handling."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the minimum supported OpenCode release",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 852,
+      "body": "The tests reject 1.19.0 and 3.0.1, but the only passing version is 2.4.4. Raising the effective minimum to 2.4.4 would leave the suite green while dropping 2.0 users. The recorded live runs also use 2.4.4, so the CLI and permission behavior at the advertised floor remains unverified."
+    },
+    {
+      "severity": "P3",
+      "title": "Set conflicting OpenCode overrides in the isolation test",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 751,
+      "body": "The suite unsets all four variables before launching the runner. Removing the adapter’s environment-scrubbing loop would therefore leave this assertion green. The permission check likewise counts two external-directory allows without verifying that the second one names the saved diff directory."
+    },
+    {
+      "severity": "P3",
+      "title": "Rotate the credential between reviewer selection and launch in the snapshot test",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 883,
+      "body": "The API-key and OAuth cases run as separate invocations with stable credential files. An adapter that approves an API key at selection and rereads the provider entry at launch would pass both tests. That regression would import a replacement OAuth login into the disposable database."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish dsh stdout from the recorded verdict in the test fixture",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 386,
+      "body": "The fake prints the same answer it writes into the session and uses a small, single-read diff. An adapter could verify the record’s tool names but take the verdict from stdout and still pass. The fixture also never forces coverage to depend on a second page or on content beyond stdout’s projection limit."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "0bf4315a36c90986c7d912adceb803484292b8c7",
+  "head": "3614630910408114b29717eea42cc8bd0a6cdcb9",
+  "candidate_digest": "d465ff2c483e8c11e3a2f06c751aa5ea628a6eb5d7c12175f0280a8dea294e44",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "b526dc036d609af10731991426295b7e85949e9617b0ac401eaec8530f0f2fca",
+  "elapsed_seconds": 587.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 587.3,
+      "model": "gpt-6.2-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T15:21:37+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T152137Z-review-1629465.txt"
+}

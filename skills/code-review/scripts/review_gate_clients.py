@@ -171,9 +171,19 @@ def client_order() -> list[str]:
         raise GateError("CODE_REVIEW_CLIENT_ORDER contains an empty client")
     if len(selected) != len(set(selected)):
         raise GateError("CODE_REVIEW_CLIENT_ORDER contains duplicate clients")
-    unknown = [item for item in selected if item not in SUPPORTED_CLIENTS]
+    # The variable also orders the diff-first runner (review_diff.py), whose
+    # dsh, gemini and grok clients this gate does not run. The whole list is
+    # checked first; then those are passed over.
+    diff_first_only = ("dsh", "gemini", "grok")
+    unknown = [item for item in selected if item not in SUPPORTED_CLIENTS + diff_first_only]
     if unknown:
         raise GateError(f"unknown review client: {unknown[0]}")
+    selected = [item for item in selected if item not in diff_first_only]
+    if not selected:
+        raise GateError(
+            "CODE_REVIEW_CLIENT_ORDER names no client this gate runs: "
+            + ", ".join(SUPPORTED_CLIENTS)
+        )
     return selected
 
 

@@ -1,0 +1,162 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Keep dsh compaction on the pinned review route",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 691,
+      "body": "The patch disables the result pruner but leaves dsh’s stock `compaction-basic` enabled. On a long review, compaction can send repository content to a separately configured summarization provider and replace earlier reads with a summary. I verified that the parser accepts a record containing a different-provider `compaction/summary` and still credits the original reads."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify dsh’s effective tool set before sending the prompt",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 739,
+      "body": "A headless profile can register the stock web plugin as `website-tools`. The preflight passes because the ID lacks the `tool-` prefix and the package name lacks `mcp`. The reviewer can then fetch an external URL before the session check rejects the turn. The profile is also reloaded at launch, so a tool added after preflight escapes that check."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify OpenCode’s effective configuration before inference",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 514,
+      "body": "OpenCode 2 loads `/etc/opencode` separately from the private XDG directories and scans that configuration for plugins. On a managed machine, a system plugin can receive the review prompt without producing a tool event. The installed binary also lacks the two plugin-disable switches set here, while the fake CLI only checks that those switches are present."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject forbidden OpenCode tools that fail after executing",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1262,
+      "body": "OpenCode 2 emits failed tools as `tool_use` events with status `error`. A tool that makes an external request and then throws can be followed by a full diff read and a clean verdict. The parser accepts that sequence, and the test exercises only a forbidden tool that reports `completed`."
+    },
+    {
+      "severity": "P2",
+      "title": "Require a successful OpenCode 1 probe before entering the packet path",
+      "file": "skills/code-review/scripts/opencode_review.sh",
+      "line": 347,
+      "body": "An OpenCode 2 launcher that prints a banner beginning with `Runtime 1.0` before its version is classified as 1.x. A failed or blank probe also enters the legacy path. The wrapper then links the user’s credential file and issues `debug agent` instead of returning the promised cascade-eligible version refusal."
+    },
+    {
+      "severity": "P2",
+      "title": "Parse the OpenCode release from the version line",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1932,
+      "body": "If a launcher prints `Runtime 2.4.4` before reporting OpenCode `3.0.1`, the first numeric match admits the unsupported major. The same parser accepts `2.4.0-beta` below the documented stable floor. The existing version tests use outputs with a single version-like string."
+    },
+    {
+      "severity": "P2",
+      "title": "Charge the packet version probe to the lane timeout",
+      "file": "skills/code-review/scripts/opencode_review.sh",
+      "line": 331,
+      "body": "With `--timeout 5`, a probe that ignores TERM can run for about 12 seconds before returning. A probe that reports OpenCode 1 after several seconds leaves the entire five-second lane budget available because the lane timer starts later."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish a packet probe timeout from an external kill",
+      "file": "skills/code-review/scripts/opencode_review.sh",
+      "line": 341,
+      "body": "`SECONDS` has whole-second resolution. An external SIGKILL just before the actual ten-second deadline can produce a measured interval of ten and let the gate cascade after an operator interrupt. The immediate self-kill fixture misses this boundary."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate the candidate before running reviewer probes",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 968,
+      "body": "An empty candidate or one already rejected for a non-regular untracked entry still runs executable preflights. With `dsh` in the order, even a review that cannot start can rewrite the user’s headless `cordis.yml` during `--dump-config` and wait up to 30 seconds before returning the original candidate error."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep later-client probes from delaying the first reviewer",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 971,
+      "body": "With `--client-order codex,dsh --total-timeout 5`, a hung dsh dump delays an available Codex by 30 seconds before it starts. Adding selection time back to the deadline also lets the command exceed the CLI’s whole-run timeout before any reviewer has started."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind dsh evidence to the completed turn",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 811,
+      "body": "A record with start and end events for turn 1 and a verdict tagged as turn 2 passes with full coverage. Reads and a verdict placed before the only `turn/start` also pass. I verified both against the parser, but could not confirm that stock dsh emits either sequence."
+    },
+    {
+      "severity": "P2",
+      "title": "Treat malformed dsh event payloads as incomplete turns",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 855,
+      "body": "An otherwise readable JSONL record with `message.content` set to a number raises `TypeError`. The exception escapes the adapter and stops the whole review, so `--client-order dsh,codex` never reaches Codex. The malformed-record fixture covers invalid JSON syntax only."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve dsh’s configured read limits",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 689,
+      "body": "A profile that raises `readMaxLineLength` can normally read a 3,000-character diff line. The patch replaces the whole file-tool configuration and restores dsh’s 2,000-character default. The grep tool also truncates the line, so a dsh-only review returns `diff_not_read` despite the profile having supported the input."
+    },
+    {
+      "severity": "P2",
+      "title": "Support credentials saved by OpenCode 2 login",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2010,
+      "body": "A developer who installs OpenCode 2.4 fresh and logs in through its native credential store can run ordinary OpenCode reviews, but the adapter creates an empty private store when there is no legacy `auth.json`. Their daily review fails authentication or silently falls through to another client despite using the supported release."
+    },
+    {
+      "severity": "P2",
+      "title": "Include the delta and rebased review receipts",
+      "file": "specs/review-client-compatibility/evidence/validation.md",
+      "line": 221,
+      "body": "The record cites `delta.json` and marks review of the slice 7 conflict resolutions as fixed by a full-scope pass “below.” The candidate contains neither receipt, and the attached challenge names the pre-rebase head. A maintainer cannot verify that the resolutions or later edits received the claimed review."
+    },
+    {
+      "severity": "P3",
+      "title": "Apply the OpenCode floor to Orca-hosted daily reviews",
+      "file": "skills/code-review/references/diff-first-runner.md",
+      "line": 104,
+      "body": "With `CODE_REVIEW_HOST=orca`, the runner selects the Orca worker path, which checks the model family and never probes OpenCode’s version. I could confirm that the floor is bypassed there, but could not confirm whether the installed Orca host will launch a 1.x binary."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise a dsh provider change independently of its model",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 347,
+      "body": "The negative fixture changes the model while retaining the pinned provider. Removing the provider comparison from the parser leaves the suite green, even though a record naming the same model through an unapproved provider would then pass."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "36865247cff7783e0519f086e560c8eeec3dd121",
+  "head": "29619a796cc661cc4a8d2b1f5f51bbec961e652e",
+  "candidate_digest": "971bb4483194c78849be75ef50fc104f10f1d3b4c776f79bf95eee8ceb808552",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "f174a7b972dbfd87a287ac14143611e222464fead2644c74d5ebaf75d7693f6d",
+  "elapsed_seconds": 585.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 585.3,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T17:54:45+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T175445Z-review-1721047.txt"
+}

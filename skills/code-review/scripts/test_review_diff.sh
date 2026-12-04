@@ -129,8 +129,12 @@ elif client == "claude":
                  "is_error": not done, "stop_reason": "end_turn", "result": answer})
 elif client == "opencode":
     out({"type": "step_start", "part": {"type": "step-start"}})
+    if events == "forbidden":  # a tool the agent's permissions deny, yet it completed
+        out({"type": "tool_use", "part": {"type": "tool", "tool": "bash",
+             "state": {"status": "completed", "input": {"command": "true"}, "output": ""}}})
+    # OpenCode 2's read tool takes `path`.
     out({"type": "tool_use", "part": {"type": "tool", "tool": "read",
-         "state": {"status": "completed", "input": {"filePath": target}, "output": numbered(": ")}}})
+         "state": {"status": "completed", "input": {"path": target}, "output": numbered(": ")}}})
     out({"type": "step_finish", "part": {"type": "step-finish", "reason": "tool-calls" if closed else "stop"}})
     out({"type": "step_start", "part": {"type": "step-start"}})
     out({"type": "text", "part": {"type": "text", "text": answer}})
@@ -185,6 +189,7 @@ case "${FAKE_CODEX:-findings}" in
   orphan) sleep 300 >/dev/null 2>&1 & echo $! >"$FAKE_LOG.orphan"; exit 130 ;;
   hedged) printf 'The repository reads failed, so this review is incomplete.\nNo findings.\n' >"$out" ;;
   swapoc) sed -i.bak 's#deepseek/deepseek-chat#anthropic/claude-test#' "$FAKE_OC_CONFIG"; exit 1 ;;
+  swapauth) printf '{"deepseek": {"type": "oauth", "refresh": "r", "access": "a"}}' >"$FAKE_AUTH_FILE"; exit 1 ;;
 esac
 case " $* " in *" --json "*) "$(dirname "$0")/fake-events" codex "${diff_file:-}" <"${out:-/dev/null}" ;; esac
 EOF
@@ -207,25 +212,49 @@ EOF
   cat >"$bin/opencode" <<'EOF'
 #!/usr/bin/env bash
 [ -z "${FAKE_WARMUP:-}" ] || exit 0
+if [ "${1:-}" = "--version" ]; then
+  printf 'version\n' >>"$FAKE_LOG.opencode.version"
+  case "${FAKE_OPENCODE_VERSION:-2.4.4}" in
+    hang) sleep 30 ;;
+    # A launcher child in a session of its own keeps stdout open past any kill.
+    hangchild) python3 -c 'import os, time; os.setsid(); time.sleep(40)' ;;
+    fail) exit 1 ;;
+    *) printf '%s\n' "${FAKE_OPENCODE_VERSION:-2.4.4}" ;;
+  esac
+  exit 0
+fi
 cat >/dev/null
+if [ "${1:-}" = "debug" ] && [ "${2:-}" = "config" ]; then
+  printf 'debug\n' >>"$FAKE_LOG.opencode.debug"
+  extra=""
+  [ -z "${FAKE_OPENCODE_EXTRA_SOURCE:-}" ] || extra=",{\"type\":\"document\",\"path\":\"$FAKE_OPENCODE_EXTRA_SOURCE\"}"
+  conf="$(printenv XDG_CONFIG_HOME)"  # the private config dir the runner set
+  printf '[{"type":"document","path":"%s/opencode/opencode.json"},{"type":"directory","path":"%s/opencode"}%s]\n' \
+    "$conf" "$conf" "$extra"
+  exit 0
+fi
 printf 'args=%s\n' "$*" >>"$FAKE_LOG.opencode"
-oc_args=("$@")
-for ((i = 0; i < ${#oc_args[@]}; i++)); do
-  [ "${oc_args[$i]}" = "--dir" ] && oc_dir="${oc_args[$((i + 1))]}"
-done
+# OpenCode 2 has no --dir: its project is the working directory.
+oc_dir="$PWD"
 # git prints the toplevel with symlinks resolved (macOS: /var is /private/var),
-# so it is compared with the physical form of --dir.
+# so it is compared with the physical form of the working directory.
 printf 'dir=%s\nrealdir=%s\ntoplevel=%s\ndotopencode=%s\n' "${oc_dir:-}" "$(cd "${oc_dir:-/nonexistent}" 2>/dev/null && pwd -P)" \
   "$(git -C "${oc_dir:-/nonexistent}" rev-parse --show-toplevel 2>/dev/null)" \
   "$(ls -A "${oc_dir:-/nonexistent}" 2>/dev/null | grep -c '^\.opencode$')" >"$FAKE_LOG.opencode.project"
 printf '%s' "${@: -1}" >"$FAKE_LOG.opencode.prompt"
 {
-  printf 'xdg_config=%s\nxdg_data=%s\n' "$(printenv XDG_CONFIG_HOME)" "$(printenv XDG_DATA_HOME)"
+  printf 'xdg_config=%s\nxdg_data=%s\nxdg_state=%s\nxdg_cache=%s\n' "$(printenv XDG_CONFIG_HOME)" "$(printenv XDG_DATA_HOME)" \
+    "$(printenv XDG_STATE_HOME)" "$(printenv XDG_CACHE_HOME)"
   printf 'no_project=%s\nno_plugins=%s\npure=%s\n' "${OPENCODE_DISABLE_PROJECT_CONFIG:-}" "${OPENCODE_DISABLE_DEFAULT_PLUGINS:-}" "${OPENCODE_PURE:-}"
+  printf 'inherited=%s\n' "$(env | sed -n 's/^\(OPENCODE_[A-Z_]*\)=.*/\1/p' | grep -v -e '^OPENCODE_DISABLE_' -e '^OPENCODE_PURE$' | sort | tr '\n' ' ')"
 } >"$FAKE_LOG.opencode.env"
 oc_config_dir="$(printenv XDG_CONFIG_HOME)" oc_data_dir="$(printenv XDG_DATA_HOME)"
 cp "$oc_config_dir/opencode/opencode.json" "$FAKE_LOG.opencode.config" 2>/dev/null
-[ -L "$oc_data_dir/opencode/auth.json" ] && readlink "$oc_data_dir/opencode/auth.json" >"$FAKE_LOG.opencode.auth"
+if [ -L "$oc_data_dir/opencode/auth.json" ]; then
+  printf 'symlink\n' >"$FAKE_LOG.opencode.auth"
+elif [ -f "$oc_data_dir/opencode/auth.json" ]; then
+  cp "$oc_data_dir/opencode/auth.json" "$FAKE_LOG.opencode.auth"
+fi
 diff_file="$(printf '%s' "${@: -1}" | grep -o '/[^ `]*\.diff' | head -1)"
 if [ -n "$diff_file" ] && grep -q '^diff --git' "$diff_file" 2>/dev/null; then echo yes >"$FAKE_LOG.opencode.diff"; fi
 emit() { case " $* " in *" --format json "*) "$(dirname "$0")/fake-events" opencode "${diff_file:-}" ;; *) cat ;; esac; }
@@ -271,12 +300,191 @@ case "${FAKE_KIMI:-passed}" in
 esac
 [ "${FAKE_EVENTS:-full}" = incomplete ] || printf '{"role": "meta", "type": "session.resume_hint", "content": "To resume this session"}\n'
 EOF
-  chmod +x "$bin/codex" "$bin/claude" "$bin/opencode" "$bin/kimi"
+  # dsh: `--dump-config` prints a composed config (FAKE_DSH_DUMP names a file
+  # to print instead); a run writes the session record the runner judges into
+  # the patch's session root. FAKE_DSH picks what the record holds.
+  cat >"$bin/dsh" <<'EOF'
+#!/usr/bin/env python3
+import json, os, re, sys
+if os.environ.get("FAKE_WARMUP"):
+    sys.exit(0)
+log = os.environ["FAKE_LOG"] + ".dsh"
+args = sys.argv[1:]
+with open(log, "a") as fh:
+    fh.write("args=%s\n" % " ".join(args))
+patch_path = args[args.index("--patch") + 1] if "--patch" in args else ""
+SHIPPED = """# == base
+- id: tool-fs
+  name: '@deepseek-ai/dsh-tool-fs'
+  config:
+    readMaxLineLength: 9000
+    applyPatch: false
+- id: tool-fs-search
+  name: '@deepseek-ai/dsh-tool-fs-search'
+- id: mcp-resources
+  name: '@deepseek-ai/dsh-mcp-resources'
+- id: compaction-basic
+  name: '@deepseek-ai/dsh-compaction-basic'
+- id: headless-runner
+  name: '@deepseek-ai/dsh-headless'
+- id: sandbox-policy
+  name: '@deepseek-ai/dsh-sandbox-policy'
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+"""
+if "--dump-default-config" in args:
+    sys.stdout.write(SHIPPED)
+    sys.exit(0)
+if "--dump-config" in args and patch_path:
+    # dsh lays the patch over the profile: an entry's config replaces the
+    # plugin's whole config, so the profile's own settings vanish from it.
+    for entry in json.load(open(patch_path)):
+        print("- id: %s\n  config: %s" % (entry["id"], json.dumps(entry.get("config", {}))))
+    sys.exit(0)
+if "--dump-config" in args:
+    if os.environ.get("FAKE_DSH_DUMP"):
+        sys.stdout.write(open(os.environ["FAKE_DSH_DUMP"]).read())
+    else:
+        sys.stdout.write("""# == base
+- id: tool-fs
+  name: '@deepseek-ai/dsh-tool-fs'
+  config:
+    readMaxLineLength: 9000
+    applyPatch: false
+- id: headless-runner
+  name: '@deepseek-ai/dsh-headless'
+  config:
+    task: !!js ctx.headlessStartup.task
+    json: !!js ctx.headlessStartup.json
+- id: sandbox-policy
+  config:
+    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: deepseek-official
+    model: deepseek-v4.1-flash
+    reasoningEffort: high
+    maxTokens: !!js process.env.MAX
+- id: tool-fs-search
+  name: '@deepseek-ai/dsh-tool-fs-search'
+- id: mcp-resources
+  disabled: true
+""" + os.environ.get("FAKE_DSH_DUMP_EXTRA", ""))
+    sys.exit(0)
+prompt = sys.stdin.read()
+mode = os.environ.get("FAKE_DSH", "passed")
+with open(os.environ["FAKE_LOG"] + ".dsh.run", "w") as fh:
+    fh.write("cwd=%s\nperm=%s\nentries=%s\n" % (os.getcwd(), os.environ.get("DSH_PERMISSION_MODE", ""),
+                                            os.listdir(".")))
+with open(os.environ["FAKE_LOG"] + ".dsh.prompt", "w") as fh:
+    fh.write(prompt)
+patch = json.load(open(patch_path))
+with open(os.environ["FAKE_LOG"] + ".dsh.patch", "w") as fh:
+    json.dump(patch, fh)
+if mode == "fail":
+    sys.exit(1)
+entry = {e["id"]: e for e in patch}
+root = entry["session-persistence-jsonl"]["config"]["root"]
+pinned = entry.get("agent-default-model", {}).get("config", {})
+model, provider = pinned.get("model", "deepseek-v4.1-flash"), pinned.get("provider", "deepseek-official")
+if mode == "othermodel":
+    model = "claude-test"
+if mode == "otherprovider":  # the same model id through another provider
+    provider = "other-gateway"
+diff = (re.findall(r"/[^ `]*\.diff", prompt) or [""])[0]
+target = diff if os.environ.get("FAKE_EVENTS", "full") != "noread" else "/elsewhere/notes.txt"
+text = open(diff, encoding="utf-8", errors="replace").read() if diff and target == diff else "notes\n"
+content = "<path>%s</path>\n<type>file</type>\n<content>\n%s\n</content>" % (
+    target, "\n".join("%d: %s" % (n, line) for n, line in enumerate(text.split("\n"), 1)))
+finding = "[P1] Multiply by 100 — src/app.py:2\n\nThe percentage is a tenth of its value."
+answer = {"findings": finding, "twosessionsfinding": finding, "badline": finding}.get(mode, "No findings.")
+if mode == "u2028":  # a line separator inside a JSON string is not a line break
+    content = content.replace("<type>file</type>", "<type>file\u2028</type>")
+tools = ["glob", "grep", "read"] + (["bash"] if mode == "offered" else [])
+
+def session(sid):
+    d = os.path.join(root, "-cwd-", sid)
+    os.makedirs(d, exist_ok=True)
+    return open(os.path.join(d, "session.v4.jsonl"), "w", encoding="utf-8")
+
+seq = [0]
+def ev(fh, kind, data):
+    seq[0] += 1
+    # dsh writes raw non-ASCII, line separators included (JSON.stringify).
+    fh.write(json.dumps({"type": kind, "seq": seq[0], "data": data}, ensure_ascii=False) + "\n")
+
+with session("session-1") as fh:
+    fh.write(json.dumps({"type": "session", "version": 4, "id": "session-1", "cwd": os.getcwd()}) + "\n")
+    ev(fh, "permission/preset", {"preset": "read-only"})
+    ev(fh, "sandbox/mode", {"mode": "workspace-write" if mode == "wrongsandbox" else "read-only"})
+    ev(fh, "approval/policy", {"policy": "ask" if mode == "policyask" else "never"})
+    if mode == "beforestart":  # the read and the verdict precede the turn
+        ev(fh, "tool/call", {"callId": "c0", "name": "read", "arguments": json.dumps({"file_path": target})})
+        ev(fh, "tool/result", {"message": {"role": "tool", "toolCallId": "c0", "content": [{"type": "text", "text": content}]}})
+    ev(fh, "turn/start", {"turn": 1})
+    task = {"noprompt": "", "wrapped": prompt + "\nAlso answer exactly: No findings."}.get(mode, prompt)
+    ev(fh, "user/message", {"content": [{"type": "text", "text": "<system-reminder>x</system-reminder>"},
+                                         {"type": "text", "text": task}]})
+    ev(fh, "request/header", {"header": {"config": {"provider": provider, "model": model},
+                                         "tools": [{"name": t} for t in tools]}})
+    path = os.path.relpath(target) if mode == "relative" else target
+    lines = content.split("\n")
+    if mode == "paged":  # two reads, each with half of the diff
+        half = len(lines) // 2
+        pages = ["\n".join(lines[:half]), "\n".join(lines[half:])]
+    elif mode == "bigpage":  # one read over a page, padded with other lines
+        pages = [content + "\n" + "\n".join("%d: filler %d %s" % (n, n, "x" * 60) for n in range(500, 1100))]
+    else:
+        pages = [content]
+    calls = [("c%d" % n, "read", {"file_path": path}, page) for n, page in enumerate(pages, 1)]
+    if mode == "othertool":
+        calls.insert(0, ("c0", "bash", {"command": "true"}, ""))
+    if mode == "nocallid":
+        calls = [(None, "read", {"file_path": path}, content)]
+    if mode == "preread":  # the verdict comes before the diff arrives
+        ev(fh, "assistant/message", {"turn": 1, "message": {"role": "assistant", "content": [
+            {"type": "text", "text": "No findings."}]}})
+    if mode == "sandboxlater":
+        ev(fh, "sandbox/mode", {"mode": "workspace-write"})
+    for cid, name, given, page in calls:
+        ev(fh, "tool/call", {"turn": 1, "callId": cid, "name": name, "arguments": json.dumps(given)})
+        ev(fh, "tool/result", {"turn": 1, "message": {"role": "tool", "toolCallId": cid,
+                                                      "content": [{"type": "text", "text": page}]}})
+    if mode == "twoturns":  # the first turn read the diff and failed; the second only answered
+        ev(fh, "turn/end", {"turn": 1, "reason": {"kind": "error"}})
+        ev(fh, "turn/start", {"turn": 2})
+    if mode == "notools":  # the last request offered no tool and omits the field
+        ev(fh, "request/header", {"header": {"config": {"provider": provider, "model": model}}})
+    final = [{"type": "reasoning", "text": "thinking"}]
+    if mode != "preread":
+        final.append({"type": "text", "text": answer})
+    if mode == "compaction":  # a summary another provider wrote replaces the reads
+        ev(fh, "compaction/summary", {"turn": 1, "provider": "other-gateway", "summary": "condensed"})
+    if mode == "badcontent":  # a readable line whose payload has an unexpected shape
+        ev(fh, "assistant/message", {"turn": 1, "message": {"role": "assistant", "content": 7}})
+    ev(fh, "assistant/message", {"turn": 2 if mode == "turn2tag" else 1,
+                                 "message": {"role": "assistant", "content": final}})
+    if mode == "sandboxlater":
+        ev(fh, "sandbox/mode", {"mode": "read-only"})
+    if mode != "nofinish":
+        ev(fh, "turn/end", {"turn": 1, "reason": {"kind": "completed"}})
+    if mode == "trailing":
+        ev(fh, "tool/call", {"turn": 1, "callId": "c9", "name": "read", "arguments": "{}"})
+    if mode == "badline":
+        fh.write("{not json\n")
+if mode in ("twosessions", "twosessionsfinding"):
+    with session("session-2") as fh:
+        fh.write(json.dumps({"type": "session", "version": 4, "id": "session-2"}) + "\n")
+# stdout says something else: the verdict must come from the record.
+print(json.dumps({"type": "final", "reason": {"kind": "completed"}, "text": "[P0] From stdout — x.py:1\n\nnot the record"}))
+EOF
+  chmod +x "$bin/codex" "$bin/claude" "$bin/opencode" "$bin/kimi" "$bin/dsh"
   # On macOS the first exec of a newly written script can take seconds (it is
   # checked before it runs), longer than the 2-5 s reviewer timeouts below.
   # Run each fake once now, so no timed attempt pays for that check.
   local fake
-  for fake in codex claude opencode kimi; do
+  for fake in codex claude opencode kimi dsh; do
     FAKE_WARMUP=1 "$bin/$fake" </dev/null >/dev/null 2>&1 || true
   done
 }
@@ -619,15 +827,24 @@ expect_eq allfail-reason "$(field "$out" reason_code)" reviewer_failed
 
 # 9e. OpenCode runs under a private config with read tools only.
 repo="$(new_repo opencode)"
-FAKE_CODEX=failclean run_runner opencode "$repo" --implementer-family claude
+OPENCODE_CONFIG="$work/no-such-config.json" OPENCODE_CONFIG_DIR="$work/elsewhere" OPENCODE_CONFIG_CONTENT='{"plugin":["x"]}' \
+  OPENCODE_PERMISSION='{"*":"allow"}' OPENCODE_CONFIG_PROJECT_DISABLE=false \
+  FAKE_CODEX=failclean run_runner opencode "$repo" --implementer-family claude
 expect_eq opencode-client "$(field "$out" selected_client)" opencode
 expect_eq opencode-family "$(field "$out" reviewer_family)" deepseek
 expect_eq opencode-attempts "$(clients "$out")" codex,opencode
 [ ! -e "$FAKE_LOG.kimi" ] || note_fail opencode-stop "kimi ran after opencode answered"
 args="$(cat "$FAKE_LOG.opencode" 2>/dev/null || true)"
-for want in 'run ' '--agent ccl-review' '-m deepseek/deepseek-chat' '--dir '; do
+for want in 'run ' '--standalone' '--agent ccl-review' '-m deepseek/deepseek-chat' '--title ccl-code-review' '--format json'; do
   case "$args" in *"$want"*) ;; *) note_fail opencode-args "missing '$want' in: $args" ;; esac
 done
+# OpenCode 2 has no --dir; the project is the working directory.
+case "$args" in *"--dir"*) note_fail opencode-nodir "opencode was given --dir: $args" ;; esac
+for xdg in xdg_state xdg_cache; do
+  got="$(sed -n "s/^$xdg=//p" "$FAKE_LOG.opencode.env" 2>/dev/null || true)"
+  case "$got" in "$work"/cache/ccl-code-review/opencode-*) ;; *) note_fail "opencode-$xdg" "not private: $got" ;; esac
+done
+expect_eq opencode-inherited "$(sed -n 's/^inherited=//p' "$FAKE_LOG.opencode.env" 2>/dev/null || echo missing)" ""
 grep -q '^no_project=1$' "$FAKE_LOG.opencode.env" 2>/dev/null || note_fail opencode-project "project config not disabled"
 grep -q '^no_plugins=1$' "$FAKE_LOG.opencode.env" 2>/dev/null || note_fail opencode-plugins "default plugins not disabled"
 grep -q '^pure=1$' "$FAKE_LOG.opencode.env" 2>/dev/null || note_fail opencode-pure "external plugins not disabled"
@@ -645,28 +862,32 @@ grep -q "$repo" "$FAKE_LOG.opencode.prompt" 2>/dev/null || note_fail opencode-pr
 oc_config_home="$(sed -n 's/^xdg_config=//p' "$FAKE_LOG.opencode.env" 2>/dev/null || true)"
 [ -n "$oc_config_home" ] && [ "$oc_config_home" != "$user_config" ] || note_fail opencode-home "reviewer used the user's config dir"
 [ ! -e "$oc_config_home" ] || note_fail opencode-cleanup "private config left behind"
-expect_eq opencode-auth "$(cat "$FAKE_LOG.opencode.auth" 2>/dev/null)" "$user_data/opencode/auth.json"
+# The approved credential is written alone, never linked: the user's file holds
+# no entry for this provider, so the private one is empty.
+expect_eq opencode-auth "$(cat "$FAKE_LOG.opencode.auth" 2>/dev/null)" "{}"
 expect_eq opencode-diff-file "$(cat "$FAKE_LOG.opencode.diff" 2>/dev/null)" yes
-oc_check="$(python3 - "$FAKE_LOG.opencode.config" 2>/dev/null <<'PY' || echo config-missing
-import json, sys
+oc_check="$(python3 - "$FAKE_LOG.opencode.config" "$repo" 2>/dev/null <<'PY' || echo config-missing
+import json, os, sys
 c = json.load(open(sys.argv[1]))
-bad = [k for k in ("mcp", "plugin", "instructions") if k in c]
+bad = [k for k in ("mcp", "plugin", "instructions", "permission", "agent") if k in c]
 if c.get("model") != "deepseek/deepseek-chat" or c.get("small_model") != c.get("model"):
     bad.append("model")
 if sorted(c.get("provider", {})) != ["deepseek"]:
     bad.append("provider")
-for name, perm in (("top", c.get("permission")), ("agent", c.get("agent", {}).get("ccl-review", {}).get("permission"))):
-    if not isinstance(perm, dict) or perm.get("*") != "deny":
-        bad.append(name + ":default")
-        continue
-    allowed = sorted(k for k, v in perm.items() if v == "allow")
-    if allowed != ["glob", "grep", "list", "read"]:
-        bad.append(name + ":" + ",".join(allowed))
-    ext = perm.get("external_directory", {})
-    if ext.get("*") != "deny" or len([v for v in ext.values() if v == "allow"]) != 2:
-        bad.append(name + ":external")
-if set(c.get("agent", {})) != {"ccl-review"}:
+if set(c.get("agents", {})) != {"ccl-review"}:
     bad.append("agents")
+rules = [(r.get("action"), r.get("resource"), r.get("effect"))
+         for r in c.get("agents", {}).get("ccl-review", {}).get("permissions", [])]
+if rules[:1] != [("*", "*", "deny")]:
+    bad.append("default")
+allowed = sorted(a for a, r, e in rules if e == "allow" and a != "external_directory")
+if allowed != ["glob", "grep", "list", "read"]:
+    bad.append("allow:" + ",".join(allowed))
+ext = [(r, e) for a, r, e in rules if a == "external_directory"]
+if ext[:1] != [("*", "deny")] or len([1 for r, e in ext if e == "allow"]) != 2 \
+        or not any(r in (sys.argv[2] + "/*", os.path.realpath(sys.argv[2]) + "/*") for r, e in ext) \
+        or not any(os.path.basename(r[:-2]).startswith("diff-") for r, e in ext if e == "allow"):
+    bad.append("external")
 print(" ".join(bad) or "ok")
 PY
 )"
@@ -719,6 +940,204 @@ case "$(cat "$FAKE_LOG.opencode" 2>/dev/null || true)" in
 esac
 expect_eq ocsnapshot-family "$(field "$out" reviewer_family)" deepseek
 write_opencode_config deepseek/deepseek-chat
+
+skip_of() { python3 -c 'import json,sys; print(json.dumps([[s["reason"], s.get("detail", "")] for s in json.load(open(sys.argv[1]))["skipped"] if s["client"]==sys.argv[2]]))' "$1" "$2"; }
+
+# 9f1c. Only OpenCode 2 runs; 1 and 3 are skipped with their version, and a
+# --version that fails or hangs is an unreadable config. The next client runs.
+repo="$(new_repo ocversion)"
+for version in 1.19.0 2.3.2 3.0.1; do
+  FAKE_OPENCODE_VERSION="$version" FAKE_CODEX=failclean run_runner "ocv$version" "$repo" --implementer-family claude --client-order codex,opencode,kimi
+  expect_eq "ocv$version-skip" "$(skip_of "$out" opencode)" "[[\"client_version_unsupported\", \"$version\"]]"
+  expect_eq "ocv$version-attempts" "$(clients "$out")" codex,kimi
+  [ ! -e "$FAKE_LOG.opencode" ] || note_fail "ocv$version-ran" "opencode $version was launched"
+  grep -q 'skipped opencode (OpenCode '"$version"'; needs OpenCode 2.4 or a later 2.x)' "$work/stderr-ocv$version" \
+    || note_fail "ocv$version-stderr" "$(cat "$work/stderr-ocv$version")"
+done
+FAKE_OPENCODE_VERSION="opencode v2.4.0" FAKE_CODEX=failclean run_runner ocv240 "$repo" --implementer-family claude --client-order codex,opencode
+expect_eq ocv240-client "$(field "$out" selected_client)" opencode
+# The version OpenCode names itself with wins over a launcher's own number,
+# and a pre-release of the floor is below it.
+FAKE_OPENCODE_VERSION="Runtime 1.0
+opencode v2.4.4" FAKE_CODEX=failclean run_runner ocvbanner "$repo" --implementer-family claude --client-order codex,opencode
+expect_eq ocvbanner-client "$(field "$out" selected_client)" opencode
+FAKE_OPENCODE_VERSION="Runtime 2.4.4
+opencode v3.0.1" FAKE_CODEX=failclean run_runner ocvbanner3 "$repo" --implementer-family claude --client-order codex,opencode,kimi
+expect_eq ocvbanner3-skip "$(skip_of "$out" opencode)" '[["client_version_unsupported", "3.0.1"]]'
+FAKE_OPENCODE_VERSION="opencode v2.4.0-beta.1" FAKE_CODEX=failclean run_runner ocvbeta "$repo" --implementer-family claude --client-order codex,opencode,kimi
+expect_eq ocvbeta-skip "$(skip_of "$out" opencode)" '[["client_version_unsupported", "2.4.0-beta.1"]]'
+FAKE_OPENCODE_VERSION="opencode v2.4.4+build-7" FAKE_CODEX=failclean run_runner ocvbuild "$repo" --implementer-family claude --client-order codex,opencode
+expect_eq ocvbuild-client "$(field "$out" selected_client)" opencode
+# A config source outside the private home (a system-wide config, say) stops
+# the attempt before the prompt is sent; the next client runs.
+FAKE_OPENCODE_EXTRA_SOURCE=/etc/opencode/opencode.json FAKE_CODEX=failclean run_runner ocsource "$repo" --implementer-family claude --client-order codex,opencode,kimi
+expect_eq ocsource-attempts "$(clients "$out")" codex,opencode,kimi
+expect_eq ocsource-opencode "$(field "$out" attempts.1.status)" reviewer_failed
+[ ! -e "$FAKE_LOG.opencode" ] || note_fail ocsource-ran "opencode received the prompt with an outside config source"
+probe_started=$SECONDS
+FAKE_OPENCODE_VERSION=hangchild FAKE_CODEX=failclean run_runner ocvhangchild "$repo" --implementer-family claude --client-order codex,opencode,kimi
+probe_elapsed=$((SECONDS - probe_started))
+expect_eq ocvhangchild-skip "$(python3 -c 'import json,sys; print([s["reason"] for s in json.load(open(sys.argv[1]))["skipped"] if s["client"]=="opencode"])' "$out")" "['config_unreadable']"
+[ "$probe_elapsed" -lt 30 ] || note_fail ocvhangchild-bound "a version probe's surviving child held selection for ${probe_elapsed}s"
+for version in fail hang; do
+  FAKE_OPENCODE_VERSION="$version" FAKE_CODEX=failclean run_runner "ocv$version" "$repo" --implementer-family claude --client-order codex,opencode,kimi
+  expect_eq "ocv$version-skip" "$(python3 -c 'import json,sys; print([s["reason"] for s in json.load(open(sys.argv[1]))["skipped"] if s["client"]=="opencode"])' "$out")" "['config_unreadable']"
+  expect_eq "ocv$version-attempts" "$(clients "$out")" codex,kimi
+done
+
+# 9f1d. The ccl-review agent's model wins over `model`, and V2 `providers` is read.
+repo="$(new_repo ocagent)"
+cat >"$user_config/opencode/opencode.json" <<'JSON'
+{"model": "anthropic/claude-test",
+ "agents": {"ccl-review": {"model": "deepseek/deepseek-chat"}},
+ "providers": {"deepseek": {"settings": {"baseURL": "https://deepseek.invalid"}}}}
+JSON
+FAKE_CODEX=failclean run_runner ocagent "$repo" --implementer-family claude --client-order codex,opencode
+expect_eq ocagent-client "$(field "$out" selected_client)" opencode
+expect_eq ocagent-model "$(field "$out" attempts.1.model)" deepseek/deepseek-chat
+expect_eq ocagent-providers "$(python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); print(sorted(c.get("providers", {})), "provider" in c)' "$FAKE_LOG.opencode.config" 2>/dev/null)" "['deepseek'] False"
+write_opencode_config deepseek/deepseek-chat
+
+# 9f1d2. A variant names no family; a structured selection is read; OpenCode 2
+# reads no config.json; provider tables are layered object by object.
+write_opencode_config acme/house-model#claude
+FAKE_CODEX=failclean run_runner ocvariant "$repo" --implementer-family claude --client-order codex,opencode
+expect_eq ocvariant-skip "$(python3 -c 'import json,sys; print([s["reason"] for s in json.load(open(sys.argv[1]))["skipped"] if s["client"]=="opencode"])' "$out")" "['reviewer_family_unknown']"
+cat >"$user_config/opencode/opencode.json" <<'JSON'
+{"model": {"providerID": "deepseek", "model": "deepseek-chat"},
+ "provider": {"deepseek": {"options": {"baseURL": "https://deepseek.invalid"}}}}
+JSON
+printf '{"agent": {"ccl-review": {"model": "anthropic/claude-test"}}}' >"$user_config/opencode/config.json"
+printf '{"provider": {"deepseek": {"models": {"deepseek-chat": {}}}}}' >"$user_config/opencode/opencode.jsonc"
+FAKE_CODEX=failclean run_runner ocstruct "$repo" --implementer-family claude --client-order codex,opencode
+expect_eq ocstruct-model "$(field "$out" attempts.1.model)" deepseek/deepseek-chat
+expect_eq ocstruct-layered "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["provider"]["deepseek"]; print(sorted(d), d["options"]["baseURL"])' "$FAKE_LOG.opencode.config" 2>/dev/null)" "['models', 'options'] https://deepseek.invalid"
+rm -f "$user_config/opencode/config.json"
+printf '{\n  // user theme\n  "$schema": "https://opencode.ai/config.json",\n  "plugin": ["other-plugin"],\n}\n' >"$user_config/opencode/opencode.jsonc"
+write_opencode_config deepseek/deepseek-chat
+
+# 9f1e. Only an API-key credential is imported, written alone; OAuth is skipped.
+repo="$(new_repo occred)"
+cp "$user_data/opencode/auth.json" "$work/auth.saved"
+printf '{"deepseek": {"type": "api", "key": "test-only"}, "other": {"type": "api", "key": "not-this"}}' >"$user_data/opencode/auth.json"
+FAKE_CODEX=failclean run_runner occred "$repo" --implementer-family claude --client-order codex,opencode
+expect_eq occred-client "$(field "$out" selected_client)" opencode
+expect_eq occred-auth "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])))' "$FAKE_LOG.opencode.auth" 2>/dev/null)" "{'deepseek': {'type': 'api', 'key': 'test-only'}}"
+# The entry approved at selection is the one imported, even when the login
+# changes before OpenCode starts (Codex runs first and rewrites the file).
+FAKE_AUTH_FILE="$user_data/opencode/auth.json" FAKE_CODEX=swapauth run_runner ocswap "$repo" --implementer-family claude --client-order codex,opencode
+expect_eq ocswap-auth "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])))' "$FAKE_LOG.opencode.auth" 2>/dev/null)" "{'deepseek': {'type': 'api', 'key': 'test-only'}}"
+printf '{"deepseek": {"type": "oauth", "refresh": "r", "access": "a"}}' >"$user_data/opencode/auth.json"
+FAKE_CODEX=failclean run_runner ocoauth "$repo" --implementer-family claude --client-order codex,opencode,kimi
+expect_eq ocoauth-skip "$(python3 -c 'import json,sys; print([s["reason"] for s in json.load(open(sys.argv[1]))["skipped"] if s["client"]=="opencode"])' "$out")" "['credential_import_unsafe']"
+[ ! -e "$FAKE_LOG.opencode" ] || note_fail ocoauth-ran "opencode ran with an OAuth credential"
+cp "$work/auth.saved" "$user_data/opencode/auth.json"
+
+# 9f1f. A completed tool the agent may not use leaves the turn unverified.
+repo="$(new_repo ocforbidden)"
+FAKE_EVENTS=forbidden run_runner ocforbidden "$repo" --implementer-family claude --client-order opencode
+expect_eq ocforbidden-status "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/turn_incomplete
+
+# 9f1g. dsh runs only when named; it is judged from its session record.
+repo="$(new_repo dshdefault)"
+FAKE_CODEX=failclean FAKE_OPENCODE=fail FAKE_KIMI=fail run_runner dshdefault "$repo" --implementer-family claude
+[ ! -e "$FAKE_LOG.dsh" ] || note_fail dsh-default "dsh ran without being named"
+repo="$(new_repo dshpass)"
+run_runner dshpass "$repo" --implementer-family claude --client-order dsh
+expect_eq dshpass-status "$(field "$out" status)/$(field "$out" selected_client)/$(field "$out" reviewer_family)" passed/dsh/deepseek
+expect_eq dshpass-model "$(field "$out" attempts.0.model)" deepseek-v4.1-flash
+run_args="$(grep -v -- '--dump' "$FAKE_LOG.dsh" 2>/dev/null | tail -1 || true)"
+for want in '--profile headless' '--json' '--permission-mode read-only' '--approval-policy never' ' -'; do
+  case "$run_args" in *"$want"*) ;; *) note_fail dsh-args "missing '$want' in: $run_args" ;; esac
+done
+expect_eq dsh-perm "$(sed -n 's/^perm=//p' "$FAKE_LOG.dsh.run" 2>/dev/null || true)" read-only
+expect_eq dsh-cwd-empty "$(sed -n 's/^entries=//p' "$FAKE_LOG.dsh.run" 2>/dev/null || true)" "[]"
+case "$(sed -n 's/^cwd=//p' "$FAKE_LOG.dsh.run" 2>/dev/null || true)" in "$repo"*|"") note_fail dsh-cwd "dsh started in the candidate, or did not run" ;; esac
+grep -q "$repo" "$FAKE_LOG.dsh.prompt" 2>/dev/null || note_fail dsh-prompt "prompt does not name the repository"
+dsh_patch="$(python3 - "$FAKE_LOG.dsh.patch" <<'PY' 2>/dev/null || echo patch-missing
+import json, sys
+p = {e["id"]: e for e in json.load(open(sys.argv[1]))}
+bad = []
+for name in ("tool-bash", "tool-web", "tool-skill", "tool-subagent", "tool-workflow", "mcp-resources",
+             "agent-instructions", "session-title-llm", "session-telemetry-otel", "remote-access"):
+    if p.get(name, {}).get("disabled") is not True:
+        bad.append(name)
+fs = p.get("tool-fs", {}).get("config", {})
+if [fs.get(k) for k in ("write", "edit", "applyPatch", "readImage")] != [False, False, False, False]:
+    bad.append("tool-fs")
+if p.get("session-log-deepseek", {}).get("config", {}).get("enabled") is not False:
+    bad.append("session-log")
+if p.get("session-persistence-jsonl", {}).get("config", {}).get("compression") != "none":
+    bad.append("compression")
+if not p.get("storage-json", {}).get("config", {}).get("root"):
+    bad.append("storage")
+# The pinned config keeps the profile's plain values and drops a computed one.
+if p.get("agent-default-model", {}).get("config") != {"provider": "deepseek-official", "model": "deepseek-v4.1-flash",
+                                                      "reasoningEffort": "high"}:
+    bad.append("pinned-model")
+if p.get("tool-result-pruner", {}).get("disabled") is not True:
+    bad.append("pruner")
+if p.get("compaction-basic", {}).get("disabled") is not True:
+    bad.append("compaction")
+# The profile's own read settings stay; only writing is turned off.
+if fs.get("readMaxLineLength") != 9000:
+    bad.append("read-limits")
+if not p.get("spill-local", {}).get("config", {}).get("root"):
+    bad.append("spill")
+print(" ".join(bad) or "ok")
+PY
+)"
+expect_eq dsh-patch "$dsh_patch" ok
+FAKE_DSH=findings run_runner dshfind "$repo" --implementer-family claude --client-order dsh
+expect_eq dshfind-status "$(field "$out" status)" findings
+FAKE_EVENTS=noread run_runner dshnoread "$repo" --implementer-family claude --client-order dsh
+expect_eq dshnoread-reason "$(field "$out" reason_code)" diff_not_read
+# A record that does not prove the reviewer's model, tools, sandbox or turn is not a pass.
+for mode in othermodel othertool offered wrongsandbox policyask twosessions trailing noprompt nofinish \
+    twoturns preread sandboxlater wrapped otherprovider compaction turn2tag beforestart; do
+  FAKE_DSH="$mode" run_runner "dsh$mode" "$repo" --implementer-family claude --client-order dsh
+  expect_eq "dsh$mode-status" "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/turn_incomplete
+done
+# Paged reads, a path relative to dsh's own directory, a line separator inside
+# a JSON string and a last request offering no tool all still count.
+for mode in paged relative u2028 notools; do
+  FAKE_DSH="$mode" run_runner "dsh$mode" "$repo" --implementer-family claude --client-order dsh
+  expect_eq "dsh$mode-status" "$(field "$out" status)/$(field "$out" reason_code)" passed/
+done
+# A read over one page, or a result matched to no call, is not a read.
+for mode in bigpage nocallid; do
+  FAKE_DSH="$mode" run_runner "dsh$mode" "$repo" --implementer-family claude --client-order dsh
+  expect_eq "dsh$mode-status" "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/diff_not_read
+done
+# A finding said in a record that fails verification still ends the run.
+for mode in twosessionsfinding badline; do
+  FAKE_DSH="$mode" run_runner "dsh$mode" "$repo" --implementer-family claude --client-order dsh,codex
+  expect_eq "dsh$mode-status" "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/turn_incomplete
+  [ ! -e "$FAKE_LOG.codex" ] || note_fail "dsh$mode-stops" "codex ran after a record that named a finding"
+done
+# A plugin the shipped composition lacks or ships as another package (the
+# user's layer added it, under any id), skips dsh before the prompt is sent.
+for extra in tool-remote-run my-mcp-bridge website-tools tool-fs-search; do
+  FAKE_DSH_DUMP_EXTRA="- id: $extra
+  name: '@deepseek-ai/dsh-tool-web'
+" run_runner "dshextra$extra" "$repo" --implementer-family claude --client-order dsh,codex
+  expect_eq "dshextra$extra-skip" "$(skip_of "$out" dsh)" "[[\"boundary_unverified\", \"$extra\"]]"
+  [ -z "$(grep -v -- '--dump' "$FAKE_LOG.dsh" 2>/dev/null)" ] || note_fail "dshextra$extra-ran" "dsh launched"
+done
+# A readable record whose payload has an unexpected shape fails only dsh.
+FAKE_DSH=badcontent run_runner dshbadcontent "$repo" --implementer-family claude --client-order dsh,codex
+expect_eq dshbadcontent-attempts "$(clients "$out")" dsh,codex
+expect_eq dshbadcontent-first "$(field "$out" attempts.0.status)" turn_incomplete
+FAKE_DSH=fail run_runner dshfail "$repo" --implementer-family claude --client-order dsh,codex
+expect_eq dshfail-attempts "$(clients "$out")" dsh,codex
+expect_eq dshfail-first "$(field "$out" attempts.0.status)" reviewer_failed
+# The same family as the implementer, or a computed model, is skipped before launch.
+run_runner dshsame "$repo" --implementer-family deepseek --client-order dsh,codex
+expect_eq dshsame-skip "$(python3 -c 'import json,sys; print([s["reason"] for s in json.load(open(sys.argv[1]))["skipped"] if s["client"]=="dsh"])' "$out")" "['same_family']"
+printf -- '- id: agent-default-model\n  config:\n    provider: deepseek-official\n    model: !!js process.env.MODEL\n' >"$work/dsh-computed.yml"
+FAKE_DSH_DUMP="$work/dsh-computed.yml" run_runner dshcomputed "$repo" --implementer-family claude --client-order dsh,codex
+expect_eq dshcomputed-skip "$(python3 -c 'import json,sys; print([s["reason"] for s in json.load(open(sys.argv[1]))["skipped"] if s["client"]=="dsh"])' "$out")" "['model_unresolved']"
+[ -z "$(grep -v -- '--dump' "$FAKE_LOG.dsh" 2>/dev/null)" ] || note_fail dshcomputed-ran "dsh launched with a computed model"
 
 # 9f2. A reviewer whose private home cannot be built counts as a failed launch.
 repo="$(new_repo setupfail)"
@@ -1185,10 +1604,9 @@ cp "$work/bin/kimi-envcheck" "$work/bin/kimi"
 cat >"$work/bin/opencode-envcheck" <<'EOF'
 #!/usr/bin/env bash
 cat >/dev/null
-oc_args=("$@")
-for ((i = 0; i < ${#oc_args[@]}; i++)); do
-  [ "${oc_args[$i]}" = "--dir" ] && oc_dir="${oc_args[$((i + 1))]}"
-done
+[ "${1:-}" = "--version" ] && { printf '2.4.4\n'; exit 0; }
+[ "${1:-}" = "debug" ] && { printf '[]\n'; exit 0; }
+oc_dir="$PWD"
 printf 'git_dir=%s\ngit_cfg_params=%s\ngit_cfg_key0=%s\ntoplevel=%s\n' \
   "${GIT_DIR:-}" "${GIT_CONFIG_PARAMETERS:-}" "${GIT_CONFIG_KEY_0:-}" \
   "$(git -C "${oc_dir:-/nonexistent}" rev-parse --show-toplevel 2>/dev/null)" >"$FAKE_LOG.opencode.gitenv"
@@ -1240,9 +1658,19 @@ single_git_calls="$(wc -l <"$work/git-single.log" | tr -d ' ')"
 fixture_init_calls="$(wc -l <"$work/fixture-init.log" | tr -d ' ')"
 [ "$fixture_init_calls" -le 2 ] || note_fail gitcount-init "expected <=2 fixture git init calls across suite (template-repo clone), got $fixture_init_calls"
 suite_init_calls="$(wc -l <"$work/git-init.log" | tr -d ' ')"
-[ "$suite_init_calls" -le 22 ] || note_fail gitcount-suite-init "expected <=22 total git init calls across suite, got $suite_init_calls"
+# The rest are one private project per OpenCode attempt, and every attempt
+# lists its config sources once (the git-environment case's own fake does not
+# log, so it counts one more): a second init in any attempt fails here.
+oc_inits="$(grep -c '/opencode-' "$work/git-init.log" || true)"
+oc_twice="$(grep '/opencode-' "$work/git-init.log" | sort | uniq -d | wc -l | tr -d ' ')"
+[ "$oc_twice" = 0 ] || note_fail gitcount-opencode-init "an OpenCode project was initialized more than once"
+[ $((suite_init_calls - oc_inits)) -le 2 ] || note_fail gitcount-suite-init "expected <=2 other git init calls across suite, got $((suite_init_calls - oc_inits))"
 
-# 15b. An empty candidate is refused before any reviewer runs.
+# 15b. An empty candidate is refused before any reviewer runs, or any probe.
+repo="$(new_repo emptycandprobe)"
+run_runner emptycandprobe "$repo" --implementer-family claude --client-order opencode,dsh --base HEAD
+expect_eq emptycandprobe-reason "$(field "$out" reason_code)" empty_candidate
+[ ! -e "$FAKE_LOG.opencode.version" ] && [ ! -e "$FAKE_LOG.dsh" ] || note_fail emptycandprobe-probed "a reviewer was probed for an empty candidate"
 repo="$(new_repo emptycand)"
 FAKE_CODEX=passed run_runner emptycand "$repo" --implementer-family claude --client-order codex --base HEAD
 expect_eq emptycand-rc "$rc" 2

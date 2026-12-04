@@ -56,6 +56,20 @@ set -u
 STATE="$STUB_STATE_DIR"
 MODE="$(cat "$STATE/review_mode")"
 [ -z "${OPENCODE_PURE:-}" ] || touch "$STATE/pure_mode_forced"
+if [ "$1" = "--version" ]; then
+  # Without a version file the stub names none, as the 1.x fixtures assume.
+  case "$(cat "$STATE/opencode_version" 2>/dev/null)" in
+    # Only the kill after the grace period ends the stub; its sleeper is in a
+    # session of its own, so no kill reaches it, and it keeps the stub's
+    # stdout open for 30 s, as a launcher's surviving child would.
+    hang) trap '' TERM; "$REAL_PYTHON_BIN" -c 'import os, time; os.setsid(); time.sleep(30)' ;;
+    hangterm) sleep 30 ;;  # ends on the deadline's TERM
+    selfkill) kill -KILL $$ ;;  # killed from outside, long before the deadline
+  esac
+  cat "$STATE/opencode_version" 2>/dev/null || exit 1
+  exit 0
+fi
+touch "$STATE/opencode_called"
 if [ "$1" = "debug" ] && [ "${2:-}" = "agent" ]; then
   "$REAL_PYTHON_BIN" -c 'import time; print(time.monotonic_ns())' \
     >>"$STATE/boundary_started_ns"
@@ -1021,4 +1035,40 @@ check "operator interrupt is terminal and cannot cascade" \
   '[ "$interrupt_rc" = 2 ] && [ "$(field reason_code "$out")" = operator_interrupt ] && [ "$(field cascade_eligible "$out")" = False ]'
 
 echo ----
+# W1. OpenCode 2 lacks the CLI surface this lane uses (`run --dir`, `debug
+# agent NAME`, `export`): the wrapper refuses it as an unavailable client the
+# gate may fall through, after its input checks and before any OpenCode call.
+printf '%s\n' 'opencode v2.4.4' >"$WORK/state/opencode_version"
+rm -f "$WORK/state/opencode_called"
+out="$(run_wrapper pass_first)"; rc=$?
+check "OpenCode 2 is refused before any call, cascade-eligible" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/opencode_called" ] && [ "$(field reason "$out")" = opencode_version_unsupported ] && [ "$(field reason_code "$out")" = client_unavailable ] && [ "$(field cascade_eligible "$out")" = True ]'
+printf '%s\n' 'Runtime 1.0' 'opencode v2.4.4' >"$WORK/state/opencode_version"
+rm -f "$WORK/state/opencode_called"
+out="$(run_wrapper pass_first)"; rc=$?
+check "the version OpenCode names itself with wins over a launcher's number" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/opencode_called" ] && [ "$(field reason "$out")" = opencode_version_unsupported ]'
+printf '%s\n' 'opencode v2.4.4' >"$WORK/state/opencode_version"
+out="$(REVIEW_TEST_TIMEOUT=abc run_wrapper pass_first)"; rc=$?
+check "invalid input wins over the version refusal" \
+  '[ "$rc" = 2 ] && [ "$(field reason_code "$out")" = invalid_input ]'
+# A probe that hangs and has to be killed is a timeout the gate may fall
+# through, never a terminal operator interrupt.
+for probe in hang hangterm; do
+  printf '%s\n' "$probe" >"$WORK/state/opencode_version"
+  rm -f "$WORK/state/opencode_called"
+  probe_started=$SECONDS
+  out="$(run_wrapper pass_first)"; rc=$?
+  probe_elapsed=$((SECONDS - probe_started))
+  # The bound is the 12 s kill plus wrapper setup on a slow runner, well under
+  # the stub's 30 s sleep that a probe without the kill would wait out.
+  check "a version probe that hangs ($probe) is a cascade-eligible timeout within the kill bound ($probe_elapsed s, $(field reason "$out"))" \
+    '[ "$rc" = 2 ] && [ "$probe_elapsed" -lt 28 ] && [ ! -e "$WORK/state/opencode_called" ] && [ "$(field reason "$out")" = opencode_version_probe_timeout ] && [ "$(field reason_code "$out")" = timeout ] && [ "$(field cascade_eligible "$out")" = True ]'
+done
+printf '%s\n' selfkill >"$WORK/state/opencode_version"
+out="$(run_wrapper pass_first)"; rc=$?
+check "a version probe killed from outside before the deadline stays an interrupt" \
+  '[ "$rc" = 2 ] && [ "$(field reason_code "$out")" = operator_interrupt ] && [ "$(field cascade_eligible "$out")" = False ]'
+rm -f "$WORK/state/opencode_version" "$WORK/state/opencode_called"
+
 if [ "$fails" -eq 0 ]; then echo "opencode_review_retry_tests_ok"; else echo "$fails FAILURES"; exit 1; fi

@@ -1,0 +1,113 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep an externally killed OpenCode version probe terminal",
+      "file": "skills/code-review/scripts/opencode_review.sh",
+      "line": 335,
+      "body": "If an operator sends SIGKILL to the `opencode --version` process while the wrapper is still running, GNU `timeout` returns 137 before its deadline. The new branch marks that exit cascade-eligible, so the packet gate can start another reviewer after the operator interrupted the probe."
+    },
+    {
+      "severity": "P2",
+      "title": "Include the slice 7 conflict resolutions in a post-rebase review",
+      "file": "specs/review-client-compatibility/evidence/validation.md",
+      "line": 196,
+      "body": "The recorded challenge predates the rebase, and this delta review starts from a commit that already contains the conflict resolutions in `review_diff_clients.py` and `diff-first-runner.md`. Neither pass covers those resolutions. I could verify the focused test record, but could not verify a separate review of the rebased changes."
+    },
+    {
+      "severity": "P2",
+      "title": "Scope the synthetic-input claim to the smoke tests",
+      "file": "specs/review-client-compatibility/evidence/validation.md",
+      "line": 183,
+      "body": "The new challenge entry records that OpenCode reviewed the full 15-file implementation candidate. The document’s opening claim says every model input below was synthetic and no real diff was sent. A reader auditing what the provider received would get conflicting accounts of this run."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify both timeout paths and the hard-kill deadline",
+      "file": "skills/code-review/scripts/test_opencode_review_retry.sh",
+      "line": 1050,
+      "body": "The fake always ignores TERM, so removing the 124 branch leaves the test green. Removing `-k 2s` also leaves it green under GNU `timeout`: the fake exits after its 30-second sleep, `timeout` returns 124, and the assertion accepts the same result without checking elapsed time."
+    },
+    {
+      "severity": "P3",
+      "title": "Write the dsh fixture record explicitly as UTF-8",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 369,
+      "body": "The session file uses Python’s locale-dependent encoding. With `LC_ALL=C`, `PYTHONUTF8=0`, and UTF-8 standard streams, the fixture raises `UnicodeEncodeError` when it writes the raw U+2028, so the test fails before the JSONL parser sees the event."
+    },
+    {
+      "severity": "P3",
+      "title": "Set the git-init bound from the calls the shim records",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1575,
+      "body": "The decoy fixture invokes `\"$real_git\"` directly, bypassing `git-init.log`. With the stated 24 OpenCode attempts, the counter sees 25 calls, including the template fixture. A duplicate OpenCode `git init` therefore passes the new bound of 26."
+    },
+    {
+      "severity": "P3",
+      "title": "Record the arguments needed to reproduce the challenge",
+      "file": "specs/review-client-compatibility/evidence/validation.md",
+      "line": 179,
+      "body": "Running the displayed command exits before any reviewer starts because challenge mode requires `--focus`, and the runner also requires `--cwd`, `--intent`, and `--implementer-family`. The evidence omits the focus text, which determines what the rerun asks the reviewer to attack."
+    },
+    {
+      "severity": "P3",
+      "title": "Describe the missing Codex diagnostics accurately",
+      "file": "specs/review-client-compatibility/evidence/validation.md",
+      "line": 184,
+      "body": "The runner saves available output from every attempt, including failed attempts. The local challenge diagnostics contain no Codex section. Attributing that absence to a policy of keeping only the answering attempt would send someone investigating the failure to the wrong part of the runner."
+    },
+    {
+      "severity": "P3",
+      "title": "Record the original behavior of a version probe that exits 124",
+      "file": "specs/review-client-compatibility/evidence/validation.md",
+      "line": 190,
+      "body": "Before the change, 124 fell through to the legacy path. Only 137 was classified as an operator interrupt in the hung-probe scenario. The disposition conflates those paths and obscures the separate regression where a TERM-responsive probe times out and the wrapper proceeds to another OpenCode call."
+    },
+    {
+      "severity": "P3",
+      "title": "Match the implementation review artifact to its evidence reference",
+      "file": "specs/review-client-compatibility/evidence/review.json",
+      "line": 1,
+      "body": "The implementation dispositions point readers to `impl-review.json`, but the new artifact is saved as `review.json`. A reader following the recorded filename cannot open the result that supports those dispositions."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "800deb2c9ad1460ca62445e78b63ab7cafebaca5",
+  "head": "0dc1f4a4d808c805d757b6490157becd95970090",
+  "candidate_digest": "3cb80882290c9a39944c2c32b196f3ce54ffbc6d6873447b6cbf0a8b3ba6a4e5",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "4c326d946e03bdf8736bf4241908426e7e32972657864785811186726d195a8b",
+  "elapsed_seconds": 317.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 317.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T17:17:34+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T171734Z-review-1171585.txt"
+}
