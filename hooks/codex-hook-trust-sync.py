@@ -42,6 +42,8 @@ CONFIG = "config.toml"
 LOCK_WAIT_SECONDS = 10
 REQUEST_TIMEOUT = 30
 MAX_MESSAGE = 16 << 20
+# os.waitid is missing on macOS builds of CPython; close() then reaps the leader before the final SIGKILL.
+HAVE_WAITID = hasattr(os, "waitid")
 
 
 class Skip(Exception):
@@ -199,6 +201,7 @@ class CodexSession:
 
     def __init__(self, binary, home, env):
         self.home = home
+        self.closed = False
         self.next_id = 0
         self.buffer = b""
         child = dict(env)
@@ -235,13 +238,27 @@ class CodexSession:
             return True
 
     def close(self):
-        self.signal_group(signal.SIGTERM)
-        deadline = time.monotonic() + 5
-        while not self.leader_exited() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        # The leader exiting does not mean its group did: stop whatever is left, then reap.
-        self.signal_group(signal.SIGKILL)
-        self.proc.wait()
+        if self.closed:
+            return
+        self.closed = True
+        try:
+            self.signal_group(signal.SIGTERM)
+            if HAVE_WAITID:
+                deadline = time.monotonic() + 5
+                while not self.leader_exited() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+            else:
+                try:
+                    self.proc.wait(5)
+                except subprocess.TimeoutExpired:
+                    pass
+            # The leader exiting does not mean its group did: stop whatever is left, then reap.
+            self.signal_group(signal.SIGKILL)
+        finally:
+            try:
+                self.proc.wait(5)
+            except subprocess.TimeoutExpired:
+                pass
         for stream in (self.proc.stdin, self.proc.stdout):
             try:
                 stream.close()
@@ -278,7 +295,7 @@ class CodexSession:
                     message = json.loads(line)
                 except ValueError:
                     continue
-                if isinstance(message, dict) and message.get("id") == ident:
+                if isinstance(message, dict) and message.get("id") == ident and "method" not in message:
                     error = message.get("error")
                     if error is not None:
                         data = error.get("data") if isinstance(error, dict) else None
@@ -294,7 +311,10 @@ class CodexSession:
             ready, _, _ = select.select([fd], [], [], remaining)
             if not ready:
                 continue
-            chunk = os.read(fd, 1 << 16)
+            try:
+                chunk = os.read(fd, 1 << 16)
+            except OSError:
+                raise CodexError("exited")
             if not chunk:
                 raise CodexError("exited")
             self.buffer += chunk
@@ -305,8 +325,12 @@ class CodexSession:
         """{key: (trustStatus, currentHash)} for the ccl-skills plugin hooks Codex loads in this home."""
         result = self.call("hooks/list", {"cwds": [self.home]})
         found = {}
-        for entry in result.get("data") or []:
-            for hook in (entry.get("hooks") or []) if isinstance(entry, dict) else []:
+        entries = result.get("data")
+        if not isinstance(entries, list):
+            raise CodexError("bad-response")
+        for entry in entries:
+            hooks = entry.get("hooks") if isinstance(entry, dict) else None
+            for hook in hooks if isinstance(hooks, list) else []:
                 if not isinstance(hook, dict):
                     continue
                 key, plugin = hook.get("key"), hook.get("pluginId")
@@ -391,14 +415,29 @@ def source_holds(source, key, values):
         return False
 
 
+def recheck(env, home, values_by_key, sources):
+    """Consent still lists the target and every source, each source still holds the copied values,
+    and the target path and config file are still the listed, regular, own file."""
+    consent = read_consent(env)
+    if not consent or consent.get("invalid") or home not in consent["homes"]:
+        raise Skip("consent-withdrawn")
+    for key, values in values_by_key.items():
+        for source in sources[key]:
+            if source not in consent["homes"] or not source_holds(source, key, values):
+                raise Skip("source-changed")
+    file_values(home)
+
+
 def write_home(binary, env, home, planned, sources):
     """Write ``planned`` {key: (values, currentHash)} into ``home`` through Codex.
 
-    Everything is rechecked in the write session, right before the write: the target's snapshot
-    (only keys Codex still reports modified or untrusted with the planned currentHash), consent,
-    every source, and the target path and file. The write is bound to that snapshot's version.
+    Checked before Codex starts for the target (so no Codex runs in a home that is no longer
+    consented or no longer the listed directory) and again inside the write session, right before
+    the write: only keys Codex still reports modified or untrusted with the planned currentHash
+    are written, bound to that snapshot's version.
     """
     before_write(home)
+    recheck(env, home, {key: values for key, (values, _) in planned.items()}, sources)
     with open_codex(binary, home, env) as codex:
         version, hooks, _ = codex.snapshot()
         wanted = {key: values for key, (values, current) in planned.items()
@@ -406,18 +445,11 @@ def write_home(binary, env, home, planned, sources):
         if not wanted:
             return "busy"
         before_commit(home)
-        consent = read_consent(env)
-        if not consent or consent.get("invalid") or home not in consent["homes"]:
-            raise Skip("consent-withdrawn")
-        for key, values in wanted.items():
-            for source in sources[key]:
-                if source not in consent["homes"] or not source_holds(source, key, values):
-                    raise Skip("source-changed")
-        file_values(home)  # path still resolves to the listed home; config.toml regular and ours
+        recheck(env, home, wanted, sources)
         codex.write(version, wanted)
         try:
             after = codex.hooks()
-        except CodexError:
+        except Exception:  # the write already happened; only its confirmation is missing
             return "written-unconfirmed"
     return "updated" if all(after.get(key, (None,))[0] == "trusted" for key in wanted) else "written-untrusted"
 
@@ -429,6 +461,8 @@ def run_sync(env, from_hook):
     try:
         lock = Lock(env, blocking=not from_hook).__enter__()
     except BlockingIOError:
+        if not from_hook:
+            raise  # main() reports it and exits 1
         report["status"] = "busy"
         return report
     try:
@@ -447,9 +481,7 @@ def run_sync(env, from_hook):
             except Exception:
                 results[home] = "skipped:error"
         changes, any_source = {}, False
-        if not files:
-            report["status"] = "incomplete"
-        elif len({json.dumps(sorted(v.items())) for v in files.values()}) <= 1:
+        if len({json.dumps(sorted(v.items())) for v in files.values()}) <= 1:
             # Every usable home holds the same entries: nothing can differ, so no Codex starts.
             report["status"] = "no-difference"
             results.update({home: "unchanged" for home in files})
@@ -490,12 +522,14 @@ def run_sync(env, from_hook):
                     report["writes"] += 1
             if report["writes"]:
                 report["status"] = "synced"
-            elif changes or any(r.startswith("skipped:codex") for r in results.values()):
+            elif changes or conflicts or any(r == "busy" or r.startswith("skipped:") for r in results.values()):
                 report["status"] = "incomplete"
             elif not any_source:
                 report["status"] = "nothing-to-copy"
             else:
                 report["status"] = "in-sync"
+        if report["status"] == "no-difference" and any(r.startswith("skipped:") for r in results.values()):
+            report["status"] = "incomplete"
         report["homes"] = [{"home": h, "result": results[h]} for h in consent["homes"]]
         record = dict(report, time=int(time.time()))
         try:

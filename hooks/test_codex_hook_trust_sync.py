@@ -48,11 +48,11 @@ mode = os.environ.get("FAKE_CODEX_MODE", "")
 if mode == "exit":
     sys.exit(3)
 if mode in ("child", "stubborn-child"):
-    # stubborn-child ignores SIGTERM (the disposition survives exec), so only SIGKILL stops it.
-    argv = ["sleep", "30"] if mode == "child" else ["sh", "-c", "trap '' TERM; sleep 30"]
-    child = subprocess.Popen(argv)
-    with open(os.environ["FAKE_CODEX_CHILD_PID"], "w") as handle:
-        handle.write(str(child.pid))
+    # stubborn-child ignores SIGTERM from before exec (SIG_IGN survives exec), so only SIGKILL stops it.
+    ignore = (lambda: signal.signal(signal.SIGTERM, signal.SIG_IGN)) if mode == "stubborn-child" else None
+    child = subprocess.Popen(["sleep", "30"], preexec_fn=ignore)
+    with open(os.environ["FAKE_CODEX_CHILD_PID"], "a") as handle:
+        handle.write(f"{child.pid}\n")
 config = os.path.join(home, "config.toml")
 def raw():
     try:
@@ -302,6 +302,8 @@ class TrustSyncTests(unittest.TestCase):
         with mock.patch.object(sync_mod, "before_write", side_effect=swap_home):
             results = results_by_name(json.dumps(self.sync()))
         self.assertEqual(results["stale"], "skipped:home-moved")
+        # only the planning session ran in that path; none was started after the swap
+        self.assertEqual([e["start"] for e in self.log_entries("start")].count(str(stale)), 1)
         self.assertEqual((unlisted / "config.toml").read_text(), self.stale())
         self.assertEqual((self.root / "stale-moved" / "config.toml").read_text(), self.stale())
         self.assertEqual(self.log_entries("write"), [])
@@ -350,6 +352,16 @@ class TrustSyncTests(unittest.TestCase):
         self.assertEqual((stale / "config.toml").read_text(), self.stale())
         self.assertEqual(self.log_entries("start"), [])
 
+    def test_manual_sync_with_a_held_lock_fails(self):
+        trusted = self.make_home("trusted", self.approved())
+        self.enable(trusted)
+        with open(sync_mod.paths(self.env)["lock"], "a") as held, \
+                mock.patch.object(sync_mod, "LOCK_WAIT_SECONDS", 0.3):
+            fcntl.flock(held, fcntl.LOCK_EX)
+            code, out, err = self.run_cli("sync")
+        self.assertEqual(code, 1)
+        self.assertIn("another sync is running", err)
+
     # A4
     def test_copies_a_trusted_approval_through_codex(self):
         trusted = self.make_home("trusted", self.approved())
@@ -384,6 +396,24 @@ class TrustSyncTests(unittest.TestCase):
         report = self.sync()
         self.assertEqual(report["status"], "nothing-to-copy")
         self.assertEqual(self.log_entries("write"), [])
+
+    def test_overall_status_reports_conflicts_and_skips_as_incomplete(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        real_plan = sync_mod.plan_copies
+
+        def with_conflict(views):
+            changes, sources, conflicts, any_source = real_plan(views)
+            return {}, {}, [KEY_A, KEY_B], any_source
+
+        with mock.patch.object(sync_mod, "plan_copies", side_effect=with_conflict):
+            self.assertEqual(self.sync()["status"], "incomplete")
+        a = self.make_home("a", self.stale())
+        b = self.make_home("b", self.stale())
+        broken = self.make_home("broken", "[hooks.state\n")
+        self.enable(a, b, broken)
+        self.assertEqual(self.sync()["status"], "incomplete")
 
     def test_conflicting_sources_are_skipped(self):
         def view(status, values):
@@ -519,6 +549,50 @@ class TrustSyncTests(unittest.TestCase):
         self.assertEqual((stale / "config.toml").read_bytes(), before)
         self.assertEqual(self.log_entries("write"), [])
 
+    def test_target_on_another_bundle_at_write_time_is_not_written(self):
+        # Still modified, but currentHash changed: the planned value is for the old bundle.
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+
+        def upgrade_bundle(home):
+            if Path(home) == stale:
+                plugin = stale / "plugins" / "ccl-skills.json"
+                plugin.write_text(json.dumps(dict(json.loads(plugin.read_text()), bundle="bundle-v2")))
+
+        with mock.patch.object(sync_mod, "before_write", side_effect=upgrade_bundle):
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["stale"], "busy")
+        self.assertEqual(self.log_entries("write"), [])
+
+    def test_target_trusted_on_the_same_bundle_at_write_time_is_not_written(self):
+        # Same currentHash, but the target now holds its own valid approval.
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+
+        def approve_here(home):
+            if Path(home) == stale:
+                (stale / "config.toml").write_text('model = "own"\n' + self.approved())
+
+        with mock.patch.object(sync_mod, "before_write", side_effect=approve_here):
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["stale"], "busy")
+        self.assertEqual(self.log_entries("write"), [])
+
+    def test_consent_withdrawn_inside_the_write_session_is_honored(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+
+        def withdraw(home):
+            sync_mod.paths(self.env)["consent"].unlink()
+
+        with mock.patch.object(sync_mod, "before_commit", side_effect=withdraw):
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["stale"], "skipped:consent-withdrawn")
+        self.assertEqual(self.log_entries("write"), [])
+
     def test_target_value_changed_but_still_untrusted_is_written_against_its_new_version(self):
         trusted = self.make_home("trusted", self.approved())
         stale = self.make_home("stale", self.stale())
@@ -584,26 +658,37 @@ class TrustSyncTests(unittest.TestCase):
         self.assertEqual(self.log_entries("write"), [])
 
     def test_failed_confirmation_after_a_write_is_reported_as_written(self):
-        trusted = self.make_home("trusted", self.approved())
-        stale = self.make_home("stale", self.stale())
-        self.enable(trusted, stale)
-        real_write, real_hooks = sync_mod.CodexSession.write, sync_mod.CodexSession.hooks
-        wrote = []
+        for n, error in enumerate((sync_mod.CodexError("timeout"), TypeError("malformed hooks/list"))):
+            trusted = self.make_home(f"trusted{n}", self.approved())
+            stale = self.make_home(f"stale{n}", self.stale())
+            self.enable(trusted, stale)
+            real_write, real_hooks = sync_mod.CodexSession.write, sync_mod.CodexSession.hooks
+            wrote = []
 
-        def write(session, version, values):
-            wrote.append(session.home)
-            return real_write(session, version, values)
+            def write(session, version, values):
+                wrote.append(session.home)
+                return real_write(session, version, values)
 
-        def hooks(session):
-            if session.home in wrote:
-                raise sync_mod.CodexError("timeout")
-            return real_hooks(session)
+            def hooks(session, error=error):
+                if session.home in wrote:
+                    raise error
+                return real_hooks(session)
 
-        with mock.patch.object(sync_mod.CodexSession, "write", write), \
-                mock.patch.object(sync_mod.CodexSession, "hooks", hooks):
-            report = self.sync()
-        self.assertEqual(results_by_name(json.dumps(report))["stale"], "written-unconfirmed")
-        self.assertEqual(report["writes"], 1)
+            with mock.patch.object(sync_mod.CodexSession, "write", write), \
+                    mock.patch.object(sync_mod.CodexSession, "hooks", hooks):
+                report = self.sync()
+            self.assertEqual(results_by_name(json.dumps(report))[f"stale{n}"], "written-unconfirmed", error)
+            self.assertEqual(report["writes"], 1)
+
+    def test_server_request_with_a_matching_id_is_not_taken_as_the_answer(self):
+        home = self.make_home("home", self.stale())
+        session = sync_mod.CodexSession(str(self.bin / "codex"), str(home), dict(self.env))
+        try:
+            session.buffer = json.dumps({"id": session.next_id + 1, "method": "item/approval", "params": {}}).encode() + b"\n"
+            hooks = session.hooks()
+        finally:
+            session.close()
+        self.assertEqual(set(hooks), {KEY_A, KEY_B})
 
     # A6
     def test_identical_homes_start_no_codex(self):
@@ -645,16 +730,42 @@ class TrustSyncTests(unittest.TestCase):
             pid_file = self.root / f"{mode}.pid"
             self.env.update(FAKE_CODEX_MODE=mode, FAKE_CODEX_CHILD_PID=str(pid_file))
             self.sync()
-            pid = int(pid_file.read_text())
-            for _ in range(50):
-                try:
-                    os.kill(pid, 0)
-                except ProcessLookupError:
-                    break
-                time.sleep(0.1)
-            else:
+            pids = [int(line) for line in pid_file.read_text().split()]
+            self.assertGreaterEqual(len(pids), 2)  # every session of the run, not only the last
+            alive = []
+            for pid in pids:
+                for _ in range(50):
+                    try:
+                        os.kill(pid, 0)
+                    except ProcessLookupError:
+                        break
+                    time.sleep(0.1)
+                else:
+                    alive.append(pid)
+            for pid in alive:
                 os.kill(pid, 9)
-                self.fail(f"{mode}: a process started by the app-server outlived the session")
+            self.assertEqual(alive, [], f"{mode}: processes started by the app-server outlived the session")
+
+    def test_process_group_is_stopped_without_waitid_and_close_is_idempotent(self):
+        home = self.make_home("home", self.stale())
+        pid_file = self.root / "nowaitid.pid"
+        env = dict(self.env, FAKE_CODEX_MODE="stubborn-child", FAKE_CODEX_CHILD_PID=str(pid_file))
+        with mock.patch.object(sync_mod, "HAVE_WAITID", False):
+            session = sync_mod.CodexSession(str(self.bin / "codex"), str(home), env)
+            session.close()
+        pid = int(pid_file.read_text().split()[0])
+        for _ in range(50):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            os.kill(pid, 9)
+            self.fail("a SIGTERM-ignoring child outlived the session without waitid")
+        with mock.patch.object(sync_mod.os, "killpg") as killpg:
+            session.close()
+        killpg.assert_not_called()
 
     def test_send_to_a_server_that_stops_reading_is_bounded(self):
         home = self.make_home("home", self.stale())
