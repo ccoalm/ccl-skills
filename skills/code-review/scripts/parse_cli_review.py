@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed parser for dedicated Kimi and Codex CLI review wrappers."""
+"""Fail-closed parser for the Kimi CLI review wrapper (Codex runs through its adapter)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import re
 from types import ModuleType
 from typing import Any
 
-from concern_excerpt import bounded_reason_detail, concern_fields
+from concern_excerpt import concern_fields
 import kimi_packet_mcp as packet_tools
 from kimi_packet_mcp import MAX_CHUNK_BYTES
 
@@ -30,53 +30,6 @@ IDENTITY = _load_identity()
 FINDING_RE = re.compile(r"^(P[0-2])\s+(\S+):(\d+)\s+(.+?)\s+\|\s+(.+)$")
 CONCERN_RESULT_RE = re.compile(
     r"^CHECK\s+([a-z][a-z0-9_]*)\s+\|\s+(.+)$", re.IGNORECASE
-)
-CODEX_STREAM_GAP_RE = re.compile(
-    r"^in-process app-server event stream lagged; dropped [1-9]\d* events?$",
-    re.IGNORECASE,
-)
-CODEX_BENIGN_ERROR_ITEMS = {
-    "Skill descriptions were shortened to fit the 2% skills context budget. "
-    "Codex can still see every skill, but some descriptions are shorter. "
-    "Disable unused skills or plugins to leave more room for the rest."
-}
-# The skills-context-budget notice is advisory, and its wording drifts with the
-# CLI: an earlier release said "the 2% skills context budget", a later one dropped
-# the number. The exact-sentence set above could not see that, so every Codex
-# review lane died on `invalid_model_output` after a routine upstream release —
-# with a complete verdict already in hand. Per scripts/AGENTS.md, match the
-# invariant claim, not the release's phrasing. The anchor plus the required
-# subject keep this from swallowing a real error item.
-# Both ends are anchored and the tail is bounded: matching only the prefix would
-# let a crafted error item append arbitrary content and still be waved through.
-# Only the release-variable numeric slot is optional, so this does not re-pin the
-# wording that broke last time.
-# A free tail let a real fault ride along behind the benign prefix, so the
-# advisory's own continuation is required. That does re-pin some vocabulary — the
-# trade is deliberate: an upstream reword now fails LOUDLY as an item-level error
-# whose text is carried in `client_diagnostic`, which is exactly the silent
-# failure this slice removed. Only the release-variable numeric slot stays free.
-CODEX_BENIGN_ERROR_RES = (
-    re.compile(
-        r"^skill descriptions were shortened to fit the (?:\d{1,3}% )?"
-        r"skills context budget\.\s*"
-        r"codex can still see every skill, but some descriptions are shorter\.\s*"
-        r"disable unused skills or plugins to leave more room for the rest\.?$",
-        re.IGNORECASE,
-    ),
-)
-
-
-def is_benign_codex_error(message: object) -> bool:
-    if not isinstance(message, str):
-        return False
-    normalized = " ".join(message.split())
-    if normalized in CODEX_BENIGN_ERROR_ITEMS:
-        return True
-    return any(pattern.search(normalized) for pattern in CODEX_BENIGN_ERROR_RES)
-CODEX_HOOK_TRUST_WARNING = (
-    "`--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run "
-    "without review for this invocation."
 )
 TOOL_ACTIVITY_KEYS = {"function_call", "function_calls", "tool_call", "tool_calls"}
 TOOL_ACTIVITY_TYPES = {"function_call", "tool_call", "tool_use"}
@@ -625,162 +578,6 @@ def kimi_inline_text(
     return combined_text, None
 
 
-def audit_codex(
-    args: argparse.Namespace, events: list[dict[str, Any]]
-) -> dict[str, Any] | None:
-    # Codex can emit known non-tool diagnostic items while still completing a
-    # valid response. Tool activity is represented by other item types such as
-    # command_execution. Unknown error items remain fail-closed even when the
-    # last-message file is valid.
-    allowed_items = {"agent_message", "reasoning"}
-    allowed_item_events = {"item.started", "item.updated", "item.completed"}
-    allowed_lifecycle_events = {"thread.started", "turn.started", "turn.completed"}
-    failed_lifecycle_events = {"turn.failed", "turn.cancelled", "error"}
-    saw_completed_agent_message = False
-    saw_completed_turn = False
-    concern_fragments: list[str] = []
-    try:
-        concern_fragments.append(
-            Path(args.result_file).read_bytes().decode("utf-8", "replace")
-        )
-    except OSError:
-        pass
-
-    def invalid(reason: str) -> dict[str, Any]:
-        return invalid_model_output(args, reason, "\n".join(concern_fragments))
-
-    packet_path = getattr(args, "packet", None)
-    packet_sha256 = getattr(args, "packet_sha256", None)
-    if packet_path or packet_sha256:
-        try:
-            if not packet_path or not packet_sha256:
-                raise ValueError()
-            packet_tools.packet_bytes(Path(packet_path), packet_sha256)
-        except (OSError, ValueError):
-            return inconclusive(args, "Codex packet binding changed", "binding_mismatch", False)
-    pending_packet_calls: dict[str, tuple[str, Any]] = {}
-    completed_packet_calls: set[str] = set()
-
-    for event in events:
-        event_type = event.get("type")
-        if event_type == "turn.completed":
-            saw_completed_turn = True
-        item = event.get("item")
-        if not isinstance(item, dict):
-            if event_type in failed_lifecycle_events:
-                return invalid("Codex reported a failed review lifecycle")
-            if event_type in allowed_lifecycle_events:
-                continue
-            return inconclusive(
-                args,
-                "Codex emitted an event outside the packet-only boundary",
-                "tool_boundary_violation",
-                False,
-                attempted_tool=event_type,
-            )
-        if event_type not in allowed_item_events:
-            return inconclusive(
-                args,
-                "Codex emitted an unrecognized item event",
-                "tool_boundary_violation",
-                False,
-                attempted_tool=event_type,
-            )
-        item_type = item.get("type")
-        if item_type == "mcp_tool_call" and packet_path and packet_sha256:
-            tool = item.get("tool")
-            if item.get("server") != "code_review_packet" or tool not in {"read_packet", "search_packet"}:
-                return inconclusive(args, "Codex attempted a tool outside the frozen packet", "tool_boundary_violation", False)
-            reader = packet_tools.read_chunk if tool == "read_packet" else packet_tools.search_packet
-            expected = reader(Path(packet_path), packet_sha256, item.get("arguments"))
-            content = expected["content"]
-            if expected.get("isError") and content[0]["text"] == "packet binding changed":
-                return inconclusive(args, "Codex packet binding changed", "binding_mismatch", False)
-            if expected.get("isError") and content[0]["text"].startswith("invalid packet"):
-                return inconclusive(args, "Codex supplied arguments outside the packet tool schema", "tool_boundary_violation", False)
-            call_id = item.get("id")
-            signature = (tool, item.get("arguments"))
-            if (not isinstance(call_id, str) or not call_id or call_id in completed_packet_calls
-                or (call_id in pending_packet_calls and pending_packet_calls[call_id] != signature)):
-                return inconclusive(args, "Codex packet tool lifecycle is unverifiable", "transport_unverifiable", False)
-            if event_type != "item.completed":
-                if item.get("status") != "in_progress":
-                    return inconclusive(args, "Codex packet tool lifecycle is unverifiable", "transport_unverifiable", False)
-                pending_packet_calls[call_id] = signature
-                continue
-            result = item.get("result")
-            if not isinstance(result, dict):
-                return invalid("Codex packet tool returned no verifiable result")
-            if (result.get("content") != content or result.get("structured_content") not in (None, {})
-                or result.get("structuredContent") not in (None, {})):
-                return inconclusive(args, "Codex packet tool result did not match frozen bytes", "binding_mismatch", False)
-            allowed_statuses = {"completed", "failed"} if expected.get("isError") else {"completed"}
-            if item.get("status") not in allowed_statuses or (item.get("error") and not expected.get("isError")):
-                return invalid("Codex packet tool did not complete successfully")
-            pending_packet_calls.pop(call_id, None)
-            completed_packet_calls.add(call_id)
-            continue
-        if item_type == "agent_message":
-            item_text = item.get("text")
-            if isinstance(item_text, str) and item_text.strip():
-                concern_fragments.append(item_text.strip())
-        if item_type == "error":
-            message = item.get("message")
-            # The hook-trust stop must fire on any allowed item event: gating
-            # it on item.completed would let the same warning delivered as
-            # item.started/item.updated degrade into cascade-eligible
-            # invalid_model_output instead of a terminal boundary stop.
-            if message == CODEX_HOOK_TRUST_WARNING:
-                return inconclusive(
-                    args,
-                    "Codex hooks were enabled without persisted trust during packet-only review",
-                    "tool_boundary_violation",
-                    False,
-                    # Same defect class as the malformed-output stop: a boundary
-                    # violation that swallowed a concern leaves nothing to triage.
-                    **concern_fields("\n".join(concern_fragments)),
-                )
-            if event_type == "item.completed" and is_benign_codex_error(message):
-                continue
-            if (
-                event_type == "item.completed"
-                and isinstance(message, str)
-                and CODEX_STREAM_GAP_RE.fullmatch(message.strip())
-            ):
-                return inconclusive(
-                    args,
-                    "Codex event stream reported dropped events",
-                    "transport_unverifiable",
-                    False,
-                )
-            # Name the error, but not in `reason`. The events file dies with the
-            # run dir, so this string is otherwise unrecoverable — yet it is
-            # untrusted client text that may quote packet content, and `reason`
-            # is a stable field consumers display and compare. Keep `reason`
-            # fixed and carry the text in its own labelled field.
-            payload = invalid("Codex reported an item-level review error")
-            payload["client_diagnostic"] = bounded_reason_detail(message)
-            return payload
-        if item_type not in allowed_items:
-            return inconclusive(
-                args,
-                "Codex attempted tool activity during packet-only review",
-                "tool_boundary_violation",
-                False,
-                attempted_tool=item_type,
-            )
-        if event_type == "item.completed" and item_type == "agent_message":
-            saw_completed_agent_message = True
-    if pending_packet_calls or not saw_completed_agent_message or not saw_completed_turn:
-        return inconclusive(
-            args,
-            "Codex event stream lacked positive completion evidence",
-            "transport_unverifiable",
-            False,
-        )
-    return None
-
-
 def parse_text_contract(args: argparse.Namespace, text: str) -> dict[str, Any]:
     concern_results: list[dict[str, str]] = []
     verdict_lines: list[str] = []
@@ -833,89 +630,6 @@ def parse_text_contract(args: argparse.Namespace, text: str) -> dict[str, Any]:
     return result(args, "findings", concern_results=concern_results, findings=findings)
 
 
-def parse_json_contract(args: argparse.Namespace) -> dict[str, Any]:
-    try:
-        raw_verdict = Path(args.result_file).read_text(encoding="utf-8")
-    except (OSError, UnicodeError):
-        return invalid_model_output(args, "review verdict was not readable")
-    try:
-        payload = json.loads(raw_verdict)
-    except json.JSONDecodeError:
-        return invalid_model_output(
-            args, "review verdict was not valid JSON", raw_verdict
-        )
-    allowed = {"status", "findings", "concern_results"}
-    if (
-        not isinstance(payload, dict)
-        or not {"status", "findings"}.issubset(payload)
-        or set(payload) - allowed
-    ):
-        return invalid_model_output(
-            args, "review verdict used an invalid schema", raw_verdict
-        )
-    status = payload.get("status")
-    findings = payload.get("findings")
-    if status not in {"passed", "findings"} or not isinstance(findings, list):
-        return invalid_model_output(
-            args, "review verdict used an invalid schema", raw_verdict
-        )
-    if (status == "passed" and findings) or (status == "findings" and not findings):
-        return invalid_model_output(
-            args, "review status did not match findings", raw_verdict
-        )
-    required = {"severity", "file", "line", "failure_path", "smallest_fix"}
-    for finding in findings:
-        if not isinstance(finding, dict) or set(finding) != required:
-            return invalid_model_output(
-                args, "review finding used an invalid schema", raw_verdict
-            )
-        path = PurePosixPath(str(finding.get("file", "")))
-        if (
-            finding.get("severity") not in {"P0", "P1", "P2"}
-            or not isinstance(finding.get("line"), int)
-            or finding["line"] < 1
-            or not isinstance(finding.get("failure_path"), str)
-            or not finding["failure_path"].strip()
-            or not isinstance(finding.get("smallest_fix"), str)
-            or not finding["smallest_fix"].strip()
-            or path.is_absolute()
-            or ".." in path.parts
-        ):
-            return invalid_model_output(
-                args, "review finding used invalid values", raw_verdict
-            )
-    concern_results = payload.get("concern_results", [])
-    if not isinstance(concern_results, list):
-        return invalid_model_output(
-            args, "review concern results used an invalid schema", raw_verdict
-        )
-    seen_concerns: set[str] = set()
-    normalized_concerns: list[dict[str, str]] = []
-    for item in concern_results:
-        if not isinstance(item, dict) or set(item) != {"concern", "conclusion"}:
-            return invalid_model_output(
-                args, "review concern result used an invalid schema", raw_verdict
-            )
-        concern = item.get("concern")
-        conclusion = item.get("conclusion")
-        if (
-            not isinstance(concern, str)
-            or not re.fullmatch(r"[a-z][a-z0-9_]*", concern)
-            or concern in seen_concerns
-            or not isinstance(conclusion, str)
-            or not conclusion.strip()
-            or len(conclusion.strip()) > 2000
-        ):
-            return invalid_model_output(
-                args, "review concern result used invalid values", raw_verdict
-            )
-        seen_concerns.add(concern)
-        normalized_concerns.append(
-            {"concern": concern, "conclusion": conclusion.strip()}
-        )
-    return result(args, status, concern_results=normalized_concerns, findings=findings)
-
-
 def judge(args: argparse.Namespace) -> dict[str, Any]:
     # The model the wrapper launched decides; the declared family only when
     # the wrapper names no model.
@@ -950,19 +664,16 @@ def judge(args: argparse.Namespace) -> dict[str, Any]:
         return invalid_model_output(
             args, event_error or "invalid_event_stream", raw_events
         )
-    if args.client == "kimi":
-        if args.packet_delivery == "mcp":
-            text, failure = kimi_text(args, events)
-        else:
-            text, failure = kimi_inline_text(args, events)
-        return failure or parse_text_contract(args, text or "")
-    failure = audit_codex(args, events)
-    return failure or parse_json_contract(args)
+    if args.packet_delivery == "mcp":
+        text, failure = kimi_text(args, events)
+    else:
+        text, failure = kimi_inline_text(args, events)
+    return failure or parse_text_contract(args, text or "")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--client", required=True, choices=("kimi", "codex"))
+    parser.add_argument("--client", required=True, choices=("kimi",))
     parser.add_argument("--mode", required=True, choices=("review", "challenge"))
     parser.add_argument("--implementer-family", required=True)
     parser.add_argument("--reviewer-family", required=True)
@@ -973,14 +684,11 @@ def main() -> int:
     parser.add_argument("--packet-sha256")
     parser.add_argument("--packet-delivery", choices=("mcp", "inline"), default="mcp")
     parser.add_argument("--packet-receipt", default="")
-    parser.add_argument("--result-file")
     args = parser.parse_args()
-    if args.client == "kimi" and not args.packet:
+    if not args.packet:
         parser.error("--packet is required for Kimi")
-    if args.client == "kimi" and not args.packet_receipt:
+    if not args.packet_receipt:
         parser.error("--packet-receipt is required for Kimi delivery")
-    if args.client == "codex" and not args.result_file:
-        parser.error("--result-file is required for Codex")
 
     payload = judge(args)
     print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))

@@ -1,9 +1,10 @@
 # skills/code-review/scripts Agent Contract
 
 Scripts here provide bounded, provider-neutral review/challenge wrappers and
-parsers for Claude, Kimi, OpenCode, and Codex, plus the diff-first runner's
-clients, including the Gemini (Antigravity) and Grok clients it drives over
-the Agent Client Protocol.
+parsers for Claude, Kimi and OpenCode, plus the client adapters both runners
+use: the diff-first runner's clients, including the Gemini (Antigravity) and
+Grok clients it drives over the Agent Client Protocol, and the Codex adapter,
+which the packet controller drives with packet input.
 
 Rules:
 
@@ -73,7 +74,7 @@ Rules:
   rather than copying the list.
 - **`reviewer_identity.py` is the only table of reviewer model families.**
   The controller, the diff-first runner and its Orca host, both wrapper
-  parsers and the Codex and Kimi wrappers (through its command line) read it;
+  parsers and the Kimi wrapper (through its command line) read it;
   each keeps its own output words (`packet_word()` for the packet lane), so no
   envelope changes. A family comes from a model, never a client name alone,
   and for `provider/model` only the model part counts. `IDENTITY_LOADERS`,
@@ -83,6 +84,22 @@ Rules:
   wrapper `case` table of family words in any of them. A new family or alias goes in the module, with a row in
   `test_reviewer_identity.py`; a new runner or wrapper that judges
   independence joins those lists.
+- **Packet input means the reviewer reads only the packet.** The packet
+  controller drives Codex through its adapter (`review_diff_clients.py`
+  `Codex.run_packet`, `codex_packet_attempt` in `review_gate_clients.py`), not
+  through a wrapper: the prompt carries the packet, and Codex gets no tool at
+  all. Keep every restriction verified from Codex itself before the turn (the
+  `exec --disable hooks` and `features list` probes, `mcp list` under the
+  private home printing `[]`), the empty private working directory, and the
+  stream audit that makes any tool item or unknown event a terminal
+  `tool_boundary_violation`. A Codex stop moves to the next client only when
+  its stream could be audited (no damaged line, no dropped events) and
+  nothing it said or wrote carries concern evidence; a verdict also needs the
+  prompt file read to its end and a stream drained to its end. An adapter takes over a client's packet lane only
+  once it is restricted as that client's wrapper was; a terminal stop stays
+  terminal, the per-concern checks stay in the controller, and the attempt
+  payload keeps the wrapper's fields and words. `test_codex_packet.py` holds
+  the fake Codex CLI the controller suites use.
 - **`review_gate_*.py` files are parts of `review_gate.py`, not modules.**
   `CONTROLLER_PARTS` in `review_gate.py` names each part and every name it must
   define. The controller reads each part through `read_bounded_regular_file`
@@ -208,6 +225,7 @@ Validation:
 - `python3 skills/code-review/scripts/test_review_client_compat.py`
 - `bash skills/code-review/scripts/test_code_review_identity.sh`
 - `bash skills/code-review/scripts/test_review_diff.sh`
+- `python3 skills/code-review/scripts/test_codex_packet.py`
 - `python3 skills/code-review/scripts/test_reviewer_identity.py`
 - `python3 skills/code-review/scripts/test_review_diff_acp.py`
 - `python3 skills/code-review/scripts/test_review_scratch_cleanup.py`

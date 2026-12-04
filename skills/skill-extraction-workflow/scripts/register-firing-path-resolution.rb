@@ -119,7 +119,9 @@ EXEMPT = {
   "file:skills/defect-diagnosis/SKILL.md#must not be filed under a sibling stack's architecture skill" =>
     "the architecture-skill merge gave Node.js/TypeScript architecture a named owner (software-architecture, read with its Node.js/TypeScript part), so the no-sibling wording was replaced; the superseding register row anchors the new route and its guard against borrowing the Go or Python stack defaults",
   "file:skills/llm-inference-integration/SKILL.md#never to a Node architecture sibling" =>
-    "the architecture-skill merge gave Node.js/TypeScript architecture a named owner (software-architecture, read with its Node.js/TypeScript part), so the no-sibling wording was replaced; the superseding register row anchors the new route and its guard against borrowing the Go or Python stack defaults"
+    "the architecture-skill merge gave Node.js/TypeScript architecture a named owner (software-architecture, read with its Node.js/TypeScript part), so the no-sibling wording was replaced; the superseding register row anchors the new route and its guard against borrowing the Go or Python stack defaults",
+  "command:skills/code-review/scripts/codex_review.sh" =>
+    "slice 7 of the review-runner convergence program deleted the Codex packet wrapper: the packet controller drives Codex through its adapter, and the superseding register row fires through test_codex_packet.py, which holds the transport-failure, kept-diagnostics and home-elision rules these rows recorded"
 }.freeze
 
 # Recorded relocations. A file that MOVED keeps its rule text, but the append-only
@@ -608,7 +610,16 @@ EXEMPT_ROW_DIGESTS = {
   "file:skills/defect-diagnosis/SKILL.md#must not be filed under a sibling stack's architecture skill" =>
     "0976c129bfec4c415fc1a0e0e06ce59954bdac348b82363c61670d0daa5a0fdf",
   "file:skills/llm-inference-integration/SKILL.md#never to a Node architecture sibling" =>
-    "fb4cf36af0fd812d9581129e8ac53ed4bc7fae17ab6b73ae209ca924eb49916c"
+    "fb4cf36af0fd812d9581129e8ac53ed4bc7fae17ab6b73ae209ca924eb49916c",
+  "command:skills/code-review/scripts/codex_review.sh" => [
+    "6e022b57b18aa839d3783d0c0a86b5fb2e68ec1a13cfdb10159c39c29f808a09",
+    "8cd54086a44cf795e7cada8d7c7f306fa54125c2ce3196a764e6bb5145f0789a",
+    "3d1483da033db78392823c26d7cd12fa025ca03937f38cc5244f85967d27ceb4",
+    "f5914eb88de6fb64071202b938439fd48d72d94155a1798045fa34e34f032e6a",
+    "ab16109673347cc8d5a4c656a7b5d8e7659a2c2acdd0a4d221c21b1745220be8",
+    "ee842c3711f2bfa6a8a546add50a96a12461b711455dd46e6b075fbd204c7145",
+    "69bfb1cea216c3778aaacb976519187db7a35980132b8eebcd9f09996c1aee25"
+  ]
 }.freeze
 # TRUST BOUNDARY. The count answers "one row"; it cannot answer "WHICH row", so
 # it is paired with the digest of the citing row in EXEMPT_ROW_DIGESTS above.

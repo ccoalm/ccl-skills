@@ -31,13 +31,15 @@ Before inference, the gate or client wrapper excludes a known same-family
 candidate and records it in `skipped_clients`. Families come from
 `scripts/reviewer_identity.py`, the table the diff-first runner reads too, and
 from the model, not the client name; for `provider/model` only the model part
-counts. The Codex wrapper classifies the model in the private home it launches
-with (no model set is Codex's default, the OpenAI family), Kimi the model its
+counts. Codex is classified by its adapter (`scripts/review_diff_clients.py`)
+from the model in the private home it launches with, read as TOML with a
+selected `profile` resolved (no model set is Codex's default, the OpenAI
+family); Kimi by the model its
 `default_model` alias selects (the diff-first runner's rule, checked again on
 the config the run launches with; with `KIMI_MODEL_NAME` set it is unknown),
-and OpenCode the
-model id that actually ran, never its provider id. Codex and Kimi refuse a
-same-family run in their wrapper, before inference. The Claude wrapper reports
+and OpenCode by the
+model id that actually ran, never its provider id. Codex never starts for a
+same-family run, and Kimi refuses one in its wrapper, before inference. The Claude wrapper reports
 no model; it inherits the gate's environment, so the gate classifies
 `ANTHROPIC_MODEL` and the alias override variables the same way as the
 diff-first runner and skips a same-family or unknown-family Claude before
@@ -154,9 +156,10 @@ The shared repository never chooses a provider or model:
 
 - Kimi uses the user's ordinary CLI model selection and does not pass
   `--model`; its family is that of the model the `default_model` alias selects.
-- Codex uses the user's ordinary CLI model selection and does not pass
-  `--model`; its family is that model's (the OpenAI family when none is set),
-  so a Codex pointed at a Claude model through a custom provider is Claude.
+- Codex uses the user's ordinary CLI model selection, a selected `profile`
+  included, and does not pass `--model`; its family is that model's (the OpenAI
+  family when none is set), so a Codex pointed at a Claude model through a
+  custom provider is Claude.
 - OpenCode runs the `ccl-review` agent without `--model`. A local
   `agent.ccl-review.model` wins when configured; otherwise OpenCode selects
   its ordinary default.
@@ -364,35 +367,47 @@ use a one-second forced-kill grace; a deadline timeout may cascade, while an
 early process signal remains terminal operator interruption. Generated-config or
 unsupported explicit-agent input failures remain explicit inconclusive results.
 
-Codex retains local config/rules/skills as trusted workstation inputs, receives
-the complete prompt over stdin, and runs `read-only`, `ephemeral`, and outside
-the candidate repository. Each selected owner must exist as a structurally safe
-installed package, but a newer installed CCL release is accepted by name
-instead of being compared byte-for-byte with an older candidate branch.
-Packet-only review resolves past a cmux launcher shim,
-requires the exact `exec --disable hooks` capability, invokes it, and sets the cmux
-hook opt-out defensively. The capability probe runs
-`exec --disable hooks --help` and requires successful non-empty help output under the same five-second
-deadline plus one-second forced-kill grace. The formal Codex invocation applies
-the configured timeout plus the same forced-kill grace. Both wrappers call one
-shared deterministic classifier: exit 137 is timeout only when elapsed whole
-seconds exceed the configured deadline, while deadline-edge or earlier SIGKILL
-remains terminal.
+Codex has no wrapper: the controller drives it through its adapter in
+`scripts/review_diff_clients.py` with packet input (`codex_packet_attempt` in
+`review_gate_clients.py`). The controller builds the prompt from the frozen
+profile and packet, as bytes, and Codex reads that prompt and nothing else. It
+runs from a private home that carries only the model keys, the selected
+provider's definition, a link to `auth.json` (checked after the run) and the
+selected owner skills, in an empty private directory, with `--disable hooks`,
+`--disable shell_tool`, `--sandbox read-only`, `--ephemeral`, web search off and
+approval never. Selected owners come from Codex's installed registry: each must
+be a structurally safe installed package, and a newer installed CCL release is
+accepted by name instead of being compared byte-for-byte with an older candidate
+branch. Without that registry the review runs without them and reports
+`native_skill_binding: unavailable`. The adapter resolves past
+a cmux launcher shim and sets the cmux hook opt-out defensively. Before the turn
+it requires `exec --disable hooks --help` to succeed with output, `features list`
+to show `hooks` and `shell_tool` as `false` in a supported lifecycle state, and
+`mcp list --json` under the private home to print exactly `[]`; each probe has
+five seconds, and every probe, the turn and the teardown end by the gate's
+deadline less its headroom.
 If Codex cannot initialize its in-process app-server only because the sandbox
 returns `Operation not permitted`, and both its event stream and result file
-remain empty, the wrapper returns
+remain empty, the attempt returns
 `host_path_unavailable`; the controller requests one host rerun of the same
 packet. The marked rerun converts the same error to
 `host_path_unavailable_after_host_retry`, which may cascade. No broader exit-1
 pattern receives this treatment.
-Its JSON event stream is audited; command, MCP, web, or
-other model tool activity invalidates the result. The exact diagnostic that skill
-descriptions were shortened to fit the 2% skills context budget is ignored as a
-non-tool item at any stream position. A hook-trust-bypass diagnostic is terminal
-`tool_boundary_violation`, because host hooks execute outside the model tool-event
-audit. Every other unknown `error` item stays fail-closed even when the last-message
-file is valid, including the existing protection against discarding earlier
-concern evidence.
+The prompt reaches Codex as a file on stdin, and the file's offset after the
+run must reach its end, or the answer is not credited
+(`transport_unverifiable`). Its JSON event stream is audited on every
+outcome, a timeout included: every line must be a JSON object (only the line a
+kill cut short is excused), and only lifecycle events and `agent_message` and
+`reasoning` items may appear. Any tool item (command, MCP, web, file change) or
+unknown event is a terminal `tool_boundary_violation`; a damaged line or
+dropped events are a terminal `transport_unverifiable`, whatever the transport
+did afterwards. A timeout, quota or credential failure moves to the next client
+only when no message and no answer file of the run carries concern evidence. The diagnostic that skill descriptions were shortened
+to fit the skills context budget is ignored as a non-tool item at any stream
+position. A hook-trust-bypass diagnostic is terminal `tool_boundary_violation`,
+because host hooks execute outside the model tool-event audit. Every other
+`error` item stays fail-closed even when the last-message file is valid, and the
+text of every earlier agent message counts as concern evidence.
 
 OpenCode uses a private XDG data/state runtime for logs, sessions, and state.
 Only `auth.json` is linked to the user's normal credential file so a rotated

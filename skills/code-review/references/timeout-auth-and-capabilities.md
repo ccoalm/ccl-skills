@@ -155,7 +155,7 @@ client; unrelated Codex exit-1 failures remain fail-closed.
 Use this bounded host-remediation procedure for either failure class:
 
 1. For Claude, run `claude auth status` first. If it reports logged in, classify the failed invocation as an auth-path false negative; use `claude --version` only to confirm the binary/version when auth status is unavailable or fails.
-2. For Codex, require the wrapper's exact pre-inference app-server `EPERM` classification with empty event/result evidence. Any non-empty inference evidence or broader exit-1 remains terminal.
+2. For Codex, require the controller's exact pre-inference app-server `EPERM` classification with empty event/result evidence. Any non-empty inference evidence or broader exit-1 remains terminal.
 3. Confirm a real host/outside-sandbox runner is available, such as an approved unrestricted shell path in the current Codex session. Without it, keep the gate at `next_action=host_retry`; do not reinterpret the path failure as provider unavailability.
 4. Rerun the same `review_gate.sh` command through that host path with `--host-remediation-attempted`, preserving the frozen packet or unchanged base/paths, mode, focus, timeout, implementer family, and egress approval. The gate passes the bounded marker to the affected wrapper; it does not elevate itself.
 5. If the host rerun returns `auth_unavailable_after_host_retry` or `host_path_unavailable_after_host_retry`, the gate may try the next client in the effective `CODE_REVIEW_CLIENT_ORDER`, subject to the egress secret-scan tripwire (a clean packet egresses automatically; a scan hit needs `--allow-fallback-egress`). If no fallback is valid, the lane remains inconclusive. Do not manually invoke raw provider commands for review/challenge as a fallback.

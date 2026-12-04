@@ -607,7 +607,7 @@ class RepoHygieneTest(unittest.TestCase):
     def test_reviewer_identity_has_one_owner(self) -> None:
         orca = "skills/code-review/scripts/review_diff_orca.py"
         clients = "skills/code-review/scripts/review_diff_clients.py"
-        codex = "skills/code-review/scripts/codex_review.sh"
+        shell = "skills/code-review/scripts/kimi_review.sh"
         cases = {
             "helper missing": ({IDENTITY_HELPER: None}, f"identity-missing-helper: {IDENTITY_HELPER}"),
             "helper without a name": (
@@ -633,37 +633,37 @@ class RepoHygieneTest(unittest.TestCase):
             "caller missing": ({orca: None}, f"identity-missing-target: {orca}"),
             "unparsable caller": ({orca: "def broken(:\n"}, f"identity-parse-error: {orca}"),
             "shell family case table": (
-                {codex: _IDENTITY_SHELL + 'case "$X" in\n  anthropic|claude) C=claude ;;\nesac\n'},
-                f"identity-shell-table: {codex}:8",
+                {shell: _IDENTITY_SHELL + 'case "$X" in\n  anthropic|claude) C=claude ;;\nesac\n'},
+                f"identity-shell-table: {shell}:8",
             ),
             "shell that never calls it": (
-                {codex: "#!/usr/bin/env bash\nFAMILY=openai\n"},
-                f"identity-not-loaded: {codex}",
+                {shell: "#!/usr/bin/env bash\nFAMILY=openai\n"},
+                f"identity-not-loaded: {shell}",
             ),
             "shell that names it but never runs it": (
-                {codex: '#!/usr/bin/env bash\nIDENTITY="$SCRIPT_DIR/reviewer_identity.py"\n# "$IDENTITY" family x\n'},
-                f"identity-not-called: {codex}",
+                {shell: '#!/usr/bin/env bash\nIDENTITY="$SCRIPT_DIR/reviewer_identity.py"\n# "$IDENTITY" family x\n'},
+                f"identity-not-called: {shell}",
             ),
             "quoted shell family case table": (
-                {codex: _IDENTITY_SHELL + 'case "$X" in\n  "anthropic"|\'claude\') C=claude ;;\nesac\n'},
-                f"identity-shell-table: {codex}:8",
+                {shell: _IDENTITY_SHELL + 'case "$X" in\n  "anthropic"|\'claude\') C=claude ;;\nesac\n'},
+                f"identity-shell-table: {shell}:8",
             ),
             "shell family table in separate arms": (
-                {codex: _IDENTITY_SHELL + 'case "$X" in\n  anthropic) C=claude ;;\n  claude) C=claude ;;\nesac\n'},
-                f"identity-shell-table: {codex}:8",
+                {shell: _IDENTITY_SHELL + 'case "$X" in\n  anthropic) C=claude ;;\n  claude) C=claude ;;\nesac\n'},
+                f"identity-shell-table: {shell}:8",
             ),
             "separate arms closed by a commented esac": (
-                {codex: _IDENTITY_SHELL + 'case "$X" in # map\n  anthropic) C=claude ;;\n  claude) C=claude ;;\nesac # done\n'},
-                f"identity-shell-table: {codex}:8",
+                {shell: _IDENTITY_SHELL + 'case "$X" in # map\n  anthropic) C=claude ;;\n  claude) C=claude ;;\nesac # done\n'},
+                f"identity-shell-table: {shell}:8",
             ),
             "separate arms around a nested case": (
-                {codex: _IDENTITY_SHELL + 'case "$X" in\n  anthropic) C=claude ;;\n  other)\n    case "$Y" in\n'
+                {shell: _IDENTITY_SHELL + 'case "$X" in\n  anthropic) C=claude ;;\n  other)\n    case "$Y" in\n'
                         '      z) ;;\n    esac ;;\n  claude) C=claude ;;\nesac\n'},
-                f"identity-shell-table: {codex}:8",
+                f"identity-shell-table: {shell}:8",
             ),
             "separate arms never closed": (
-                {codex: _IDENTITY_SHELL + 'case "$X" in\n  anthropic) C=claude ;;\n  claude) C=claude ;;\n'},
-                f"identity-shell-table: {codex}:8",
+                {shell: _IDENTITY_SHELL + 'case "$X" in\n  anthropic) C=claude ;;\n  claude) C=claude ;;\n'},
+                f"identity-shell-table: {shell}:8",
             ),
             "loader that names it but never calls it": (
                 {clients: _IDENTITY_LOAD + "def model_family(m):\n    return None\n"},
@@ -681,14 +681,14 @@ class RepoHygieneTest(unittest.TestCase):
 
     def test_reviewer_identity_spares_unrelated_names(self) -> None:
         orca = "skills/code-review/scripts/review_diff_orca.py"
-        codex = "skills/code-review/scripts/codex_review.sh"
+        shell = "skills/code-review/scripts/kimi_review.sh"
         # Client-to-agent tables, a scalar marker named after a family, and case
         # arms over modes or one family word are not family tables.
         self.assertEqual(self._identity_findings(**{
             orca: 'AGENTS = {"claude": "claude", "gemini": "antigravity"}\nRUNTIME_FAMILY = "runtime"\n'
                   'FAMILY_FIELDS = ("implementer_family", "reviewer_family")\n'
                   'def family_of(x):\n    return identity.family(x)\n',
-            codex: _IDENTITY_SHELL + 'case "$C" in\n  claude) ;;\n  kimi|other) ;;\nesac\n'
+            shell: _IDENTITY_SHELL + 'case "$C" in\n  claude) ;;\n  kimi|other) ;;\nesac\n'
                    'case "$A" in # one\n  anthropic) ;;\nesac # one\ncase "$B" in # two\n  claude) ;;\nesac\n',
         }), "")
 

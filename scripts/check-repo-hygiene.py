@@ -85,7 +85,6 @@ IDENTITY_CALLERS = IDENTITY_LOADERS + (
 IDENTITY_JUDGES = tuple(rel for rel in IDENTITY_CALLERS if rel != "skills/code-review/scripts/review_gate.py")
 IDENTITY_FUNCTIONS = frozenset({"family", "reviewer_family", "packet_word", "kimi_config_family"})
 IDENTITY_SHELL_CALLERS = (
-    "skills/code-review/scripts/codex_review.sh",
     "skills/code-review/scripts/kimi_review.sh",
 )
 _SHELL_CASE_ARM = re.compile(

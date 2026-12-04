@@ -83,7 +83,9 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   `ANTHROPIC_SMALL_FAST_MODEL` override that is set names a Claude model too;
   otherwise it is unknown.
   Any other unknown model is skipped, and so is a client whose config cannot be
-  read or parsed (Kimi needs Python 3.11 or later for `tomllib`). Eligibility
+  read or parsed (Kimi, and Codex with a non-empty config, need Python 3.11
+  or later for `tomllib`; Codex's config is read as TOML with a selected
+  `profile` resolved, as Codex reads it). Eligibility
   and launch use one read of that config. The result lists skipped clients and
   why under `skipped`.
 - `gemini` (the Antigravity CLI, `agy`) and `grok` can each run models of more
