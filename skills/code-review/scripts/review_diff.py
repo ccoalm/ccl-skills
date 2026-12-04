@@ -75,6 +75,7 @@ TRANSIENT = {"reviewer_timeout", "total_timeout", "reviewer_launch_failed", "rev
 UNVERIFIED = {"turn_incomplete", "diff_not_read"}
 PASSED_OVER = {"same_family", "reviewer_family_unknown"}
 DIAG_LIMIT = 20000  # bytes of answer and of stderr kept in the private diagnostics file
+READ_PAGE = 16000  # bytes per page the prompt asks a reviewer to read the saved diff in
 
 def git_environment(base_env: Optional[dict] = None) -> dict:
     """Return an environment with inherited Git repository/config routing stripped."""
@@ -301,6 +302,21 @@ def build_prompt(mode: str, candidate: Candidate, intent: str, focus: str, diff_
         "Read every line of the saved diff, in pages if it is long: an answer counts only",
         "when your reads returned the whole diff.",
     ]
+    # Tell the reviewer the bound its reads are judged by: without it a reviewer
+    # pages by line count, overshoots on long lines, and the runner discounts
+    # those pages (a Codex read over CODEX_PAGE bytes may have been cut).
+    try:
+        data = Path(diff_file).read_bytes()
+    except OSError:
+        data = None
+    if data:
+        count = data.count(b"\n")
+        lines += [
+            f"The saved diff is {len(data)} bytes in {count} lines. Read it in pages of at most "
+            f"{READ_PAGE} bytes each, choosing line ranges by their byte size when lines are long; a line "
+            f"longer than that is a page of its own. A read of several lines that returns more than "
+            f"{clients.CODEX_PAGE} bytes does not count as read.",
+        ]
     if candidate.untracked:
         lines.append("These new untracked files are part of the change; the saved diff shows them:")
         lines += [f"- {p}" for p in candidate.untracked]
@@ -866,6 +882,20 @@ def parse_args(argv):
     args = ap.parse_args(argv)
     if args.total_timeout < 1:
         ap.error("--total-timeout must be at least 1 second")
+    # The order is the developer's list of reviewers: read it as the packet
+    # controller reads CODE_REVIEW_CLIENT_ORDER, and refuse a list that would
+    # otherwise run silently shorter or in another order.
+    order = [name.strip().lower() for name in args.client_order.split(",")]
+    unknown = [name for name in order if name and name not in clients.CLIENTS]
+    if order == [""]:
+        ap.error("--client-order is empty")
+    if "" in order:
+        ap.error(f"--client-order has an empty entry: {args.client_order!r}")
+    if len(set(order)) != len(order):
+        ap.error(f"--client-order names a client twice: {args.client_order!r}")
+    if unknown:
+        ap.error(f"--client-order names an unknown client {unknown[0]!r}; known: {', '.join(clients.CLIENT_ORDER)}")
+    args.client_order = ",".join(order)
     args.host = (args.host or os.environ.get("CODE_REVIEW_HOST") or "local").strip()
     if args.host not in HOST_CHOICES:
         ap.error(f"--host must be one of {', '.join(HOST_CHOICES)}, not {args.host!r}")

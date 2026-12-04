@@ -11,6 +11,12 @@ the opt-in Orca host is `scripts/review_diff_orca.py`. Why it exists and what
 it replaced: `specs/diff-first-review/plan.md`; the ACP clients, live
 transcript and Orca host: `specs/acp-visible-review/plan.md`.
 
+The skill-extraction lane calls the runner through
+`skill-extraction-workflow/scripts/extraction_review_gate.sh`, which adds
+`--host local` (and `--client-order "$CODE_REVIEW_CLIENT_ORDER"` when that is
+set) after the caller's arguments, refuses `--host`, `--client-order` and the
+packet controller's chain options, and requires a `--focus` for a challenge.
+
 ## Use
 
 ```bash
@@ -48,7 +54,9 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   family is skipped. A client that can run any model (`opencode`) or `other`
   is refused with `implementer_family_ambiguous`; pass the family of the model
   it ran.
-- `--client-order` defaults to `codex,claude,opencode,kimi,gemini,grok`. Installed clients
+- `--client-order` defaults to `codex,claude,opencode,kimi,gemini,grok`. Entries
+  are trimmed and lower-cased; an empty list, an empty entry, a duplicate or an
+  unknown client is a usage error (exit 2) before any reviewer starts. Installed clients
   of another family run in that order until one answers: a timeout, failed
   exit, empty or unparseable answer moves on to the next. An interrupt, a
   changed candidate, the total deadline, or an answer with a line that opens
@@ -95,8 +103,11 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   candidate with an untracked entry that is not a regular file, such as a
   symlink or a nested repository, which no reviewer could see
   (`untracked_not_regular`).
-- `--out` names the result file, for example under the round's `evidence/`
-  directory; the default is under `<git-dir>/ccl-code-review/results/`.
+- `--out` names the result file; the default is under
+  `<git-dir>/ccl-code-review/results/`. Keep it outside the worktree until
+  the last pass of a round: an untracked file there is part of the next
+  pass's saved diff, so a review result would reach the challenge. Copy the
+  results into the round's `evidence/` directory afterwards.
 - `--watch auto|tmux|none` (default `auto`) and `--host local|orca` (default
   `$CODE_REVIEW_HOST`, else `local`) are described below; `--model
   NAME=ID[:EFFORT]` applies only to the Orca host.
@@ -224,7 +235,11 @@ was written.
   and neither is a line the tool cut (Claude Code and OpenCode cut at 2000
   characters): a diff with a longer line falls to a client that shows it
   whole, and one with a line over 32 KiB has none. A line that occurs twice counts once. The prompt tells the reviewer
-  that only a read of the whole diff counts, in pages if it is long.
+  that only a read of the whole diff counts, gives the diff's size in bytes
+  and lines, and asks for pages of at most 16,000 bytes (a longer line is a page of its
+  own), saying that a read of several lines over 32 KiB does not count: a reviewer that pages by line count overshoots
+  where lines are long, and its re-reads of the discounted pages can leave
+  lines out.
   Otherwise the attempt is `turn_incomplete` or `diff_not_read` and the next
   client runs, unless its answer, or what it said in a turn that did not
   finish, carries a finding-like line, which ends the run as an unparseable
