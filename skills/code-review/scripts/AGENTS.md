@@ -210,3 +210,4 @@ Validation:
 - `bash skills/code-review/scripts/test_review_diff.sh`
 - `python3 skills/code-review/scripts/test_reviewer_identity.py`
 - `python3 skills/code-review/scripts/test_review_diff_acp.py`
+- `python3 skills/code-review/scripts/test_review_scratch_cleanup.py`
