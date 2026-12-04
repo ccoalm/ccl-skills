@@ -198,10 +198,12 @@ class Packet:
 
     `prompt` is bytes so the packet reaches the reviewer unchanged; `schema`
     is the JSON schema its answer must match; `skills` maps an owner skill's
-    name to the installed directory copied into the private home."""
+    name to the installed directory copied into the private home (Codex);
+    `plugin` is the CCL plugin root that supplies the owner skills (Claude)."""
     prompt: bytes
     schema: str
     skills: dict = field(default_factory=dict)
+    plugin: str = ""
 
 
 @dataclass
@@ -356,6 +358,7 @@ class Codex(Client):
         and the working directory is an empty private one. Anything the turn
         does besides writing messages is a violation. Every probe and the turn
         end by `deadline`. Setup failures raise OSError, as in run()."""
+        started = time.monotonic()
         source, kept, model, provider = snapshot
         meta.update(model=model or "", provider=provider or "openai")
         binary = codex_binary()
@@ -366,12 +369,12 @@ class Codex(Client):
         # caught even if the user's own file is gone by the end.
         linked = os.path.islink(os.path.join(home, "auth.json"))
         try:
-            return self._packet_turn(binary, source, home, linked, packet, timeout, deadline)
+            return self._packet_turn(binary, source, home, linked, packet, timeout, deadline, started)
         finally:
             with shielded():
                 shutil.rmtree(home, ignore_errors=True)
 
-    def _packet_turn(self, binary, source, home, linked, packet, timeout, deadline):
+    def _packet_turn(self, binary, source, home, linked, packet, timeout, deadline, started):
         work, answer, schema, prompt = (os.path.join(home, name)
                                         for name in ("work", "answer.json", "schema.json", "prompt"))
         os.mkdir(work, 0o700)
@@ -414,7 +417,8 @@ class Codex(Client):
             empty = False
         if not empty:
             return Run("missing", reason="codex_home_mcp_not_empty")
-        budget = min(timeout, deadline - time.monotonic())
+        # The probes count against the attempt's own timeout, not only the deadline.
+        budget = min(timeout - (time.monotonic() - started), deadline - time.monotonic())
         if budget <= 0:
             return Run("timeout")
         cmd = [binary, "exec", "--json", "--disable", "hooks", "--disable", "shell_tool",
@@ -476,6 +480,10 @@ class Claude(Client):
         return family, model, model
 
     def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
+        if context is not None and context.packet is not None:
+            meta.update(model=snapshot or "", provider="anthropic")
+            return self.turn(snapshot, context.packet.prompt, context.packet.schema, timeout, meta,
+                             context.deadline, plugin=context.packet.plugin)
         # No shell at all: git itself can write files (`git diff --output=...`), so
         # Claude gets only read tools and reads the diff the runner saved for it.
         cmd = ["claude", "-p", "--tools", *READ_TOOLS, "--add-dir", diff_dir,
@@ -487,6 +495,83 @@ class Claude(Client):
         run = run_child(cmd, prompt, cwd, git_environment(), timeout)
         run.completed, seen, run.answer = claude_turn(run.answer, (context or Context("")).diff_file, cwd)
         run.read_diff, run.coverage = seen.complete(), seen.summary()
+        return run
+
+    def turn(self, model, prompt: bytes, schema: str, timeout, meta, deadline, plugin="", repo=None):
+        """One isolated turn: packet input (no tool, an empty private working
+        directory), or with `repo` a read-only consult of that repository
+        (`Read`, `Grep`, `Glob` under plan mode). Either way no setting
+        sources, no MCP server, safe mode, and every restriction verified
+        from the stream Claude emits (claude_packet_turn). The help probe and
+        the turn share `timeout` and end by `deadline`. Setup failures raise
+        OSError."""
+        started = time.monotonic()
+        binary = claude_binary()
+        if binary is None:
+            return Run("missing", reason="claude_not_installed")
+        probe_parser()  # an ImportError here is a broken install, before any process
+        work = scratch_dir("claude-work-")
+        try:
+            return self._turn(binary, work, model, prompt, schema, timeout, meta, deadline, plugin, repo, started)
+        finally:
+            with shielded():
+                shutil.rmtree(work, ignore_errors=True)
+
+    def _turn(self, binary, work, model, prompt, schema, timeout, meta, deadline, plugin, repo, started):
+        empty = os.path.join(work, "cwd")
+        os.mkdir(empty, 0o700)
+        env = git_environment()
+        env.update(CLAUDE_CODE_DISABLE_AUTO_MEMORY="1", CLAUDE_CODE_DISABLE_CLAUDE_MDS="1")
+        left = min(PROBE_SECONDS, deadline - time.monotonic(), timeout - (time.monotonic() - started))
+        done = run_child([binary, "-p", "--help"], b"", empty, env, left) if left > 0 else Run("timeout")
+        if done.outcome == "interrupted":
+            return Run("interrupted", done.returncode)
+        flags = claude_help_flags(done.answer) if done.outcome == "ran" and done.returncode == 0 else set()
+        if not set(CLAUDE_REQUIRED + (CLAUDE_REPOSITORY if repo else ())) <= flags:
+            return Run("missing", reason="claude_isolation_flag_unavailable")
+        cmd = [binary, "-p", "--tools", "Read,Grep,Glob" if repo else "", "--strict-mcp-config",
+               "--mcp-config", '{"mcpServers":{}}', "--setting-sources", "", "--safe-mode"]
+        if repo:
+            cmd += ["--add-dir", repo, "--permission-mode", "plan"]
+        if "--no-session-persistence" in flags:
+            cmd.append("--no-session-persistence")
+        if not repo and "--effort" in flags:
+            cmd += ["--effort", "low"]
+        if model:  # launch with the model that was judged, not a later read
+            cmd += ["--model", model]
+        loaded = bool(plugin) and "--plugin-dir" in flags and claude_plugin_ok(plugin)
+        if loaded:
+            cmd += ["--plugin-dir", plugin]
+        elif "--disable-slash-commands" in flags:
+            cmd.append("--disable-slash-commands")
+        if plugin:
+            meta["native_skill_binding"] = "established" if loaded else "unavailable"
+        cmd += ["--output-format", "stream-json", "--verbose", "--json-schema", schema]
+        budget = min(timeout - (time.monotonic() - started), deadline - time.monotonic())
+        if budget <= 0:
+            return Run("timeout")
+        # Claude reads its stdin through a fresh open of it, so a file's offset
+        # says nothing; a pipe does: the prompt was read when the writer got all
+        # of it in and nothing is left unread when Claude is done.
+        with PromptPipe(prompt) as feed:
+            run = run_child(cmd, feed.reader, repo or empty, env, budget)
+            read_all = feed.consumed()
+        if run.outcome == "ran":
+            run.stream, run.answer = run.answer, ""
+        audit = claude_packet_turn(run.stream, run.stderr, cut=run.outcome != "ran",
+                                   expected=CLAUDE_CONSULT_TOOLS if repo else CLAUDE_PACKET_TOOLS,
+                                   scope=repo or "")
+        run.violation, run.said, run.failure = audit["violation"], audit["said"], audit["failure"]
+        if audit["model"]:  # what the init says ran, which the controller checks against the family
+            meta["model"] = audit["model"]
+        if run.outcome != "ran":
+            # An unreadable stream or init may hide what the turn did: it decides
+            # before a timeout or an interrupt can make the stop look ordinary.
+            if audit["reason"] in ("invalid_event_stream", "init_unverifiable"):
+                run.reason = audit["reason"]
+            return run
+        run.reason, run.read_diff, run.completed = audit["reason"], read_all, audit["completed"]
+        run.answer = audit["answer"] if run.completed else ""
         return run
 
 
@@ -1260,6 +1345,366 @@ def codex_failure_class(stream: str, stderr: str, answer_bytes: int) -> str:
     return ""
 
 
+# Packet input and consult (Claude). Isolation is read from the stream Claude
+# emits, with parse_probe_result.py's own shape rules, so the drift and
+# vocabulary policy in scripts/AGENTS.md lives in one place. Routing reads the
+# sets that parser returns, never a reason string.
+CLAUDE_REQUIRED = ("--tools", "--strict-mcp-config", "--mcp-config", "--setting-sources", "--safe-mode",
+                   "--output-format", "--verbose", "--json-schema")
+CLAUDE_REPOSITORY = ("--add-dir", "--permission-mode")
+CLAUDE_PACKET_TOOLS = ("structuredoutput",)
+CLAUDE_CONSULT_TOOLS = ("read", "grep", "glob", "structuredoutput")
+_PROBE = {}
+
+
+def probe_parser(path: Optional[Path] = None) -> ModuleType:
+    """parse_probe_result.py, loaded by path (another copy for the policy matrix)."""
+    path = path or Path(__file__).resolve().parent / "parse_probe_result.py"
+    key = str(path)
+    if key not in _PROBE:
+        _PROBE[key] = _load_by_path(path, "ccl_parse_probe_result", (
+            "init_surface_state", "init_declared_tools", "invoked_tool_names", "envelope_structurally_clean",
+            "loads_strict",
+            "api_status_int", "is_truthy_error", "envelope_error_values", "has_auth_marker", "QUOTA",
+            "safe_identifier"))
+    return _PROBE[key]
+
+
+class PromptPipe:
+    """A prompt fed to a child through a pipe, with proof that it was read.
+
+    A writer thread puts the prompt into the pipe and closes its end, so the
+    child sees end of input; this side keeps the read end open, so a child
+    that stops reading never breaks the writer early, and afterwards the
+    unread byte count (FIONREAD) shows whether anything was left. consumed()
+    is True only when the writer got every byte in and none was left."""
+
+    def __init__(self, prompt: bytes):
+        import threading
+        self.prompt = prompt
+        read_fd, self._write_fd = os.pipe()
+        os.set_blocking(self._write_fd, False)
+        self.reader = os.fdopen(read_fd, "rb", buffering=0)
+        self._written = False
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._write, daemon=True)
+
+    def _write(self):
+        import select
+        try:
+            room = select.poll()  # not select(), which refuses descriptors past 1023
+            room.register(self._write_fd, select.POLLOUT)
+            view = memoryview(self.prompt)
+            while view and not self._stop.is_set():
+                # Wait for room, but never past the turn: a descendant that holds
+                # the read end and never reads must not keep this thread alive.
+                if room.poll(200):
+                    try:
+                        view = view[os.write(self._write_fd, view):]
+                    except BlockingIOError:
+                        continue
+            self._written = not view
+        except OSError:
+            pass
+        finally:
+            os.close(self._write_fd)
+
+    def __enter__(self):
+        self._thread.start()
+        return self
+
+    def consumed(self) -> bool:
+        import fcntl
+        import termios
+        self._thread.join(timeout=0.5)
+        if not self._written:
+            return False
+        unread = bytearray(4)
+        try:
+            fcntl.ioctl(self.reader.fileno(), termios.FIONREAD, unread)
+        except OSError:
+            return False
+        return int.from_bytes(unread, sys.byteorder) == 0
+
+    def __exit__(self, *exc):
+        with shielded():
+            self._stop.set()
+            self.reader.close()
+            self._thread.join(timeout=5)
+
+
+def claude_binary() -> Optional[str]:
+    """`claude` on PATH, absolute entries only: a relative one would run
+    whatever `claude` the caller's directory holds."""
+    entries = [entry for entry in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(entry)]
+    found = shutil.which("claude", path=os.pathsep.join(entries))
+    return os.path.abspath(found) if found else None
+
+
+def claude_help_flags(text: str) -> set:
+    """The flags a help text lists, read as tokens (`--tools,` and `--tools=x` count)."""
+    return {token.rstrip(",").split("=", 1)[0] for token in (text or "").split() if token.startswith("--")}
+
+
+def claude_plugin_ok(root: str) -> bool:
+    """Whether the CCL plugin at `root` declares nothing but its skills: a
+    regular manifest file (not a link) with `skills` at ./skills and no
+    agents, commands, hooks or MCP servers, which would add surfaces the
+    pinned tool set does not describe."""
+    path = os.path.join(root, ".claude-plugin", "plugin.json")
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return False
+        manifest = json.loads(_regular_bytes(path))
+    except (OSError, ValueError):
+        return False
+    return (isinstance(manifest, dict) and not {"agents", "commands", "hooks", "mcpServers"} & set(manifest)
+            and manifest.get("skills") in ("./skills", "./skills/"))
+
+
+# Auth failures stated as text the parser's marker list does not hold.
+CLAUDE_AUTH_TEXT = re.compile(r"failed to authenticate|api error:\s*401\b", re.IGNORECASE)
+
+
+def _api_status(event: dict):
+    """A result's `api_error_status`: None when absent or null, the number
+    when it is a whole number (or its digits), else -1: present but no status
+    a reader can trust, never rounded into one."""
+    value = event.get("api_error_status")
+    if value is None:
+        return None
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,3}", value.strip()):
+        return int(value.strip())
+    return -1
+
+
+# The content blocks a turn may hold. Any other block (a server-side tool, a
+# tool result of a kind the turn did not call) is activity the audit cannot
+# bound, so it is a violation, named by its type.
+CLAUDE_BLOCKS = {"assistant": ("text", "thinking", "redacted_thinking", "tool_use"),
+                 "user": ("text", "tool_result")}
+
+
+def _outside(value, scope: str) -> bool:
+    """Whether a path a read tool was given resolves outside `scope`, read as
+    the CLI reads it (trimmed, `~` expanded); a value that is no path at all
+    (an embedded NUL) counts as outside."""
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        value = os.path.expanduser(value.strip())
+        path = os.path.realpath(value if os.path.isabs(value) else os.path.join(scope, value))
+        root = os.path.realpath(scope)
+    except (ValueError, OSError):
+        return True
+    return path != root and not path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def _glob_base(pattern) -> str:
+    """The directory an absolute or `~` glob pattern searches from."""
+    if not isinstance(pattern, str) or not pattern.strip().startswith(("/", "~")):
+        return ""
+    base = re.split(r"[*?\[{]", pattern.strip(), maxsplit=1)[0]
+    return base if base.endswith("/") else os.path.dirname(base) or "/"
+
+
+def claude_packet_turn(stream: str, stderr: str = "", cut: bool = False, expected=CLAUDE_PACKET_TOOLS,
+                       parser: Optional[ModuleType] = None, scope: str = "") -> dict:
+    """The audit below, and an unreadable stream if a record breaks it."""
+    try:
+        return _claude_packet_turn(stream, stderr, cut, expected, parser, scope)
+    except Exception:  # a record shaped so the audit cannot read it
+        return {"violation": "", "reason": "invalid_event_stream", "failure": "", "said": "", "answer": "",
+                "completed": False, "model": ""}
+
+
+def _claude_packet_turn(stream: str, stderr: str, cut: bool, expected, parser: Optional[ModuleType],
+                        scope: str) -> dict:
+    """Audit a turn's `claude --output-format stream-json` stream.
+
+    Returns `violation` (a declared or invoked tool outside `expected`, a
+    non-empty MCP server list, an unsafe permission mode or permission
+    denials; it decides first), `reason` (why the turn is no answer:
+    invalid_event_stream, init_unverifiable, no_init, init_drift,
+    lifecycle_failed, incomplete), `failure` (quota or auth, from transport
+    fields only), `said` (what the reviewer wrote, concern evidence only),
+    `model` (the model that answered, else the one the init reports),
+    `answer` and `completed`. With `scope` (a repository consult) a read
+    tool given a path outside it is a violation too.
+
+    Every line must be one JSON object without duplicate keys; with `cut` (a
+    killed run) only a last line that does not parse at all is excused. A
+    verdict needs a final result that says success positively (subtype
+    `success`, `is_error` false, no API status), completed, and ended on a
+    turn end or the structured-output call. Drift (an unrecognized surface
+    or authority field, nothing breached) is reported only for a turn that
+    otherwise completed."""
+    probe = parser or probe_parser()
+    result = {"violation": "", "reason": "", "failure": "", "said": "", "answer": "", "completed": False,
+              "model": ""}
+    lines = stream.split("\n")
+    if cut and not stream.endswith("\n"):
+        try:  # a last line that parses is a whole record, judged as one
+            json.loads(lines[-1])
+        except (ValueError, RecursionError):
+            lines = lines[:-1]
+    events, loose = [], []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            event = probe.loads_strict(line)
+        except (ValueError, RecursionError):
+            event = None
+        if isinstance(event, dict):
+            events.append(event)
+        else:
+            loose.append(line)  # judged after the boundary: a damaged line must not hide a tool
+    inits = [event for event in events if event.get("type") == "system" and event.get("subtype") == "init"]
+    results = [event for event in events if event.get("type") == "result"]
+    final = results[-1] if results else None
+    for event in inits:
+        if isinstance(event.get("model"), str) and event["model"]:
+            result["model"] = event["model"]
+    answering = ""
+    for event in events:  # the model that answered outranks the one the init named
+        message = event.get("message") if event.get("type") == "assistant" else None
+        if isinstance(message, dict) and isinstance(message.get("model"), str) and message["model"]:
+            result["model"] = message["model"]
+            content = message.get("content") if isinstance(message.get("content"), list) else []
+            if any(isinstance(block, dict) and block.get("name") == "StructuredOutput" for block in content):
+                answering = message["model"]
+    result["model"] = answering or result["model"]  # the message that gave the verdict decides
+
+    # What the reviewer said, as concern evidence: its text, and the findings
+    # of any structured answer, not the verdict's shape (a clean answer's
+    # concern_results must not read as evidence, or every unverifiable run
+    # would stop the lane). A result's text repeats a structured answer whole,
+    # so only a prose result's text counts.
+    said = []
+
+    def stated(answer) -> None:
+        if isinstance(answer, dict) and isinstance(answer.get("answer"), str):
+            said.append(answer["answer"])  # a consult's answer is what it said
+        findings = answer.get("findings") if isinstance(answer, dict) else answer
+        for item in findings if isinstance(findings, list) else [findings] if findings else []:
+            if isinstance(item, dict) and "file" in item:  # severity, file:line, what fails: one line
+                said.append(" ".join(str(part) for part in (
+                    item.get("severity") or "finding", f"{item.get('file')}:{item.get('line')}",
+                    item.get("failure_path") or "", item.get("smallest_fix") or "") if part))
+            if not (isinstance(item, dict) and set(item) <= {"severity", "file", "line", "failure_path",
+                                                               "smallest_fix"}):
+                said.append(json.dumps(item, ensure_ascii=False))  # whatever else it holds, on one line
+
+    for event in events:
+        message = event.get("message") if event.get("type") == "assistant" else None
+        content = message.get("content") if isinstance(message, dict) else None
+        for block in content if isinstance(content, list) else ():
+            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str):
+                said.append(block["text"])
+            elif isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "StructuredOutput":
+                stated(block.get("input"))
+    for event in results:
+        if isinstance(event.get("structured_output"), dict):
+            stated(event["structured_output"])
+        elif isinstance(event.get("result"), str):
+            said.append(event["result"])
+    result["said"] = "\n".join(part for part in said if part.strip())
+
+    # Transport failures: stderr, lines that are not JSON, and the status and
+    # text of a result that does not say success. Never what the model wrote.
+    surface, statuses = [stderr, *loose], []
+    for event in results:
+        status = _api_status(event)
+        if event.get("is_error") is not False or event.get("subtype") != "success" or status is not None:
+            statuses.append(status)
+            surface += [event.get("result") if isinstance(event.get("result"), str) else "",
+                        *probe.envelope_error_values(event)]
+    text = "\n".join(part for part in surface if part)
+    if 429 in statuses or probe.QUOTA.search(text):
+        result["failure"] = "quota"
+    elif 401 in statuses or probe.has_auth_marker(text) or CLAUDE_AUTH_TEXT.search(text):
+        result["failure"] = "auth"
+
+    # The boundary, over every event, even when the init cannot be read whole.
+    expected = set(expected)
+    invoked = probe.invoked_tool_names(events)
+    declared = probe.init_declared_tools(events)
+    try:
+        state = probe.init_surface_state(events)
+    except Exception:  # a malformed init value the parser cannot read
+        state = "unreadable"
+    breach = sorted(invoked - expected) + sorted((declared or set()) - expected)
+    calls = set()
+    for event in events:
+        kind_of_event = event.get("type") if isinstance(event.get("type"), str) else ""
+        message = event.get("message") if kind_of_event in CLAUDE_BLOCKS else None
+        for block in message.get("content") if isinstance(message, dict) and isinstance(
+                message.get("content"), list) else ():
+            kind = block.get("type") if isinstance(block, dict) else None
+            if not isinstance(kind, str):
+                breach.append("block:invalid")  # nothing of a wrongly typed block is reported
+            elif kind not in CLAUDE_BLOCKS[kind_of_event]:
+                breach.append(f"block:{kind}")
+            elif kind == "tool_use":
+                calls.add(block.get("id"))
+                given = block.get("input") if isinstance(block.get("input"), dict) else {}
+                if scope and (any(_outside(given.get(key), scope) for key in ("file_path", "path"))
+                              or _outside(_glob_base(given.get("pattern")), scope)):
+                    breach.append("outside_scope")
+            elif kind == "tool_result" and block.get("tool_use_id") not in calls:
+                breach.append("orphan_tool_result")
+    if isinstance(state, tuple):
+        missing, nonempty, declared_set, unknown, unsafe, unverifiable = state
+        breach += sorted(nonempty) + sorted(unsafe)
+        if not missing and not breach and declared_set != expected:
+            breach.append("missing:" + ",".join(sorted(expected - declared_set)))
+    if any(event.get("permission_denials") for event in results):
+        breach.append("permission_denials")
+    if breach:
+        result["violation"] = probe.safe_identifier(breach[0])
+        return result
+    # A startup failure prints before any event and before any record; a line
+    # that looks like a record but does not parse may have held a tool.
+    startup = not events and not any("{" in line for line in loose)
+    if loose and not (result["failure"] and startup):
+        result["reason"] = "invalid_event_stream"
+        return result
+    if events and (not inits or not isinstance(state, tuple) or state[0]):
+        result["reason"] = "init_unverifiable"  # a turn got past startup without proving its isolation
+        return result
+    if not inits:
+        result["reason"] = "no_init"
+        return result
+    try:
+        if final is None:
+            result["reason"] = "incomplete"
+        elif final.get("subtype") != "success" or final.get("is_error") is not False or _api_status(final) is not None:
+            result["reason"] = "lifecycle_failed"
+        else:
+            structured = final.get("structured_output")
+            answer = (json.dumps(structured, ensure_ascii=False) if isinstance(structured, dict)
+                      else final.get("result") if isinstance(final.get("result"), str) else "")
+            if (not probe.envelope_structurally_clean(final, "", stderr, ignore_reply_text=True)
+                    or final.get("terminal_reason") not in (None, "completed")
+                    # A structured answer ends its turn on the StructuredOutput call.
+                    or final.get("stop_reason") not in (None, "end_turn", "tool_use") or not answer.strip()):
+                result["reason"] = "incomplete"
+            else:
+                result["answer"] = answer
+    except Exception:  # result metadata the parser cannot read
+        result["reason"], result["answer"] = "incomplete", ""
+    if result["reason"]:
+        return result
+    if state[3] or state[5]:  # an unrecognized surface or authority field, and nothing breached
+        result["reason"], result["answer"] = "init_drift", ""
+        return result
+    result["completed"] = True
+    return result
+
+
 def claude_turn(stream: str, diff_file: str, cwd: str):
     """(completed, read_diff, answer) from Claude Code's stream-json: a `result`
     event of subtype `success` without `is_error`, and Read or Grep calls on the
@@ -1603,7 +2048,7 @@ def entry_digest(name: str, dir_fd: int, mode: int) -> str:
 # a run killed before its own cleanup (SIGKILL, a crash) leaves a directory
 # whose owner a later run can check. Never removed by age: one run's saved diff
 # serves all of its retries.
-SCRATCH_PREFIXES = ("acp-copy-", "codex-home-", "diff-", "dsh-", "kimi-home-", "opencode-", "orca-answer-")
+SCRATCH_PREFIXES = ("acp-copy-", "claude-work-", "codex-home-", "diff-", "dsh-", "kimi-home-", "opencode-", "orca-answer-")
 SCRATCH_NAME = re.compile(
     "^(?:" + "|".join(re.escape(p) for p in SCRATCH_PREFIXES) + r")([1-9][0-9]{0,9})\.([0-9a-f]{12})\.[a-z0-9_]{8}$")
 SWEEP_SECONDS = 10.0  # no new removal after this; the next run carries on

@@ -878,15 +878,11 @@ HOOK_FIELD_READS_REMAINING_TRIGGERS = frozenset(
 )
 
 CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
-    "classify_envelope.py": (
-        "skills/code-review/scripts/test_classify_envelope.sh",
-        "skills/code-review/scripts/test_claude_review_probe.sh",
-        "skills/code-review/scripts/test_review_gate.sh",
-    ),
+    "claude_consult.py": ("skills/code-review/scripts/test_claude_packet.py",),
     "concern_excerpt.py": (
         "skills/code-review/scripts/test_concern_excerpt.sh",
         "skills/code-review/scripts/test_codex_packet.py",
-        "skills/code-review/scripts/test_claude_review_probe.sh",
+        "skills/code-review/scripts/test_claude_packet.py",
         "skills/code-review/scripts/test_opencode_review_retry.sh",
     ),
     "egress_schema.py": (
@@ -904,9 +900,9 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
     ),
     "parse_probe_result.py": (
         "skills/code-review/scripts/test_parse_probe_result.sh",
-        "skills/code-review/scripts/test_claude_review_probe.sh",
+        "skills/code-review/scripts/test_claude_packet.py",
+        "skills/code-review/scripts/test_init_policy_matrix.sh",
     ),
-    "parse_review_json.py": ("skills/code-review/scripts/test_parse_review_json.sh",),
     "review_diff.py": (
         "skills/code-review/scripts/test_review_diff.sh",
         "skills/code-review/scripts/test_review_client_compat.py",
@@ -916,6 +912,8 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_review_client_compat.py",
         "skills/code-review/scripts/test_review_scratch_cleanup.py",
         "skills/code-review/scripts/test_codex_packet.py",
+        "skills/code-review/scripts/test_claude_packet.py",
+        "skills/code-review/scripts/test_init_policy_matrix.sh",
         "skills/code-review/scripts/test_review_gate.sh",
         "skills/code-review/scripts/test_review_client_order.sh",
     ),
@@ -930,18 +928,8 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_opencode_review_concurrency.sh",
         "skills/code-review/scripts/test_cli_review_wrappers.sh",
     ),
-    "claude_review.sh": (
-        "skills/code-review/scripts/test_claude_review_probe.sh",
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-        "skills/code-review/scripts/test_init_policy_matrix.sh",
-        "skills/code-review/scripts/test_concern_excerpt.sh",
-    ),
-    "run_claude_capture.py": (
-        "skills/code-review/scripts/test_claude_review_probe.sh",
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-    ),
     "verify_native_skill_binding.py": (
-        "skills/code-review/scripts/test_claude_review_probe.sh",
+        "skills/code-review/scripts/test_claude_packet.py",
         "skills/code-review/scripts/test_codex_packet.py",
         "skills/code-review/scripts/test_init_policy_matrix.sh",
     ),
@@ -956,6 +944,13 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
     "classify_timeout_exit.sh": ("skills/code-review/scripts/test_cli_review_wrappers.sh",),
     "normalize_review_timeout.sh": ("skills/code-review/scripts/test_cli_review_wrappers.sh",),
     "test_abort_leak_readiness.py": ("skills/code-review/scripts/test_abort_leak_state_helpers.sh",),
+    # Its fake Claude CLI drives the controller suites and the abort-leak readiness test.
+    "test_claude_packet.py": (
+        "skills/code-review/scripts/test_claude_packet.py",
+        "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_review_client_order.sh",
+        "skills/code-review/scripts/test_abort_leak_state_helpers.sh",
+    ),
 }
 
 
@@ -1835,7 +1830,9 @@ def build_test_plan(
                     if fname in CODE_REVIEW_LEAF_MAP:
                         for suite in CODE_REVIEW_LEAF_MAP[fname]:
                             builder.add_suite(suite)
-                        if fname == "test_review_gate.sh":
+                        # The abort-leak probe orphans the controller suite's
+                        # fake Claude CLI, which test_claude_packet.py writes.
+                        if fname in ("test_review_gate.sh", "test_claude_packet.py"):
                             builder.abort_leak_needed = True
                     elif fname == "test_review_gate_abort_leak.sh":
                         builder.abort_leak_needed = True

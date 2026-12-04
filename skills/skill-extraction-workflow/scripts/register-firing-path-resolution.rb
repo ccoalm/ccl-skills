@@ -121,7 +121,15 @@ EXEMPT = {
   "file:skills/llm-inference-integration/SKILL.md#never to a Node architecture sibling" =>
     "the architecture-skill merge gave Node.js/TypeScript architecture a named owner (software-architecture, read with its Node.js/TypeScript part), so the no-sibling wording was replaced; the superseding register row anchors the new route and its guard against borrowing the Go or Python stack defaults",
   "command:skills/code-review/scripts/codex_review.sh" =>
-    "slice 7 of the review-runner convergence program deleted the Codex packet wrapper: the packet controller drives Codex through its adapter, and the superseding register row fires through test_codex_packet.py, which holds the transport-failure, kept-diagnostics and home-elision rules these rows recorded"
+    "slice 7 of the review-runner convergence program deleted the Codex packet wrapper: the packet controller drives Codex through its adapter, and the superseding register row fires through test_codex_packet.py, which holds the transport-failure, kept-diagnostics and home-elision rules these rows recorded",
+  "command:skills/code-review/scripts/claude_review.sh" =>
+    "slice 8a of the review-runner convergence program deleted the Claude packet wrapper and the helpers and suites only it used: the packet controller drives Claude through its adapter, consult moved to claude_consult.py, and the superseding register row fires through test_claude_packet.py, which holds the isolation, failure-class and consult rules these rows recorded",
+  "command:skills/code-review/scripts/test_claude_review_probe.sh" =>
+    "slice 8a of the review-runner convergence program deleted the Claude packet wrapper and the helpers and suites only it used: the packet controller drives Claude through its adapter, consult moved to claude_consult.py, and the superseding register row fires through test_claude_packet.py, which holds the isolation, failure-class and consult rules these rows recorded",
+  "command:skills/code-review/scripts/test_classify_envelope.sh" =>
+    "slice 8a of the review-runner convergence program deleted the Claude packet wrapper and the helpers and suites only it used: the packet controller drives Claude through its adapter, consult moved to claude_consult.py, and the superseding register row fires through test_claude_packet.py, which holds the isolation, failure-class and consult rules these rows recorded",
+  "command:skills/code-review/scripts/test_parse_review_json.sh" =>
+    "slice 8a of the review-runner convergence program deleted the Claude packet wrapper and the helpers and suites only it used: the packet controller drives Claude through its adapter, consult moved to claude_consult.py, and the superseding register row fires through test_claude_packet.py, which holds the isolation, failure-class and consult rules these rows recorded"
 }.freeze
 
 # Recorded relocations. A file that MOVED keeps its rule text, but the append-only
@@ -619,7 +627,22 @@ EXEMPT_ROW_DIGESTS = {
     "ab16109673347cc8d5a4c656a7b5d8e7659a2c2acdd0a4d221c21b1745220be8",
     "ee842c3711f2bfa6a8a546add50a96a12461b711455dd46e6b075fbd204c7145",
     "69bfb1cea216c3778aaacb976519187db7a35980132b8eebcd9f09996c1aee25"
-  ]
+  ],
+  "command:skills/code-review/scripts/claude_review.sh" => [
+    "dda3a5a4de7d888a7f81aaceb115cc463af56a1fea9f8522e519d06e124fc44f",
+    "aa7d1f75b82930199badf937b710eb70e56c02be7be531e1c374e368470b8547"
+  ],
+  "command:skills/code-review/scripts/test_claude_review_probe.sh" => [
+    "a9a07b6248a668961fa2de7fb62c601041364975e97276fabc526109d8d116f1",
+    "db7b592410218cc8e682d362fb65f1ccb93657ed3876701b572a9271bd291380"
+  ],
+  "command:skills/code-review/scripts/test_classify_envelope.sh" => [
+    "ad77b2f500b89851ef264a55b0db7ad94dc64d4bf375ad9cbde55b046758e7ca",
+    "b19a241db285bd641806c38d5b667a4d8e00339dda1fb728fc157ad0f720e411",
+    "49658ea14f60be8afc2128f57ef850beaafd1bcf060c25d000b23ea653624828"
+  ],
+  "command:skills/code-review/scripts/test_parse_review_json.sh" =>
+    "d02b4634138f487feb13be9f3452df535d17ffe36e9c4c57f6f7876395baa96b"
 }.freeze
 # TRUST BOUNDARY. The count answers "one row"; it cannot answer "WHICH row", so
 # it is paired with the digest of the citing row in EXEMPT_ROW_DIGESTS above.

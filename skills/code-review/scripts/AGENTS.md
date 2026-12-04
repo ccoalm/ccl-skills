@@ -1,10 +1,11 @@
 # skills/code-review/scripts Agent Contract
 
 Scripts here provide bounded, provider-neutral review/challenge wrappers and
-parsers for Claude, Kimi and OpenCode, plus the client adapters both runners
-use: the diff-first runner's clients, including the Gemini (Antigravity) and
-Grok clients it drives over the Agent Client Protocol, and the Codex adapter,
-which the packet controller drives with packet input.
+parsers for Kimi and OpenCode, plus the client adapters both runners use: the
+diff-first runner's clients, including the Gemini (Antigravity) and Grok
+clients it drives over the Agent Client Protocol, and the Codex and Claude
+adapters, which the packet controller drives with packet input. Claude
+consultation runs through `claude_consult.py` on the same Claude adapter.
 
 Rules:
 
@@ -105,10 +106,19 @@ Rules:
   `test_reviewer_identity.py`; a new runner or wrapper that judges
   independence joins those lists.
 - **Packet input means the reviewer reads only the packet.** The packet
-  controller drives Codex through its adapter (`review_diff_clients.py`
-  `Codex.run_packet`, `codex_packet_attempt` in `review_gate_clients.py`), not
-  through a wrapper: the prompt carries the packet, and Codex gets no tool at
-  all. Keep every restriction verified from Codex itself before the turn (the
+  controller drives Codex and Claude through their adapters
+  (`review_diff_clients.py` `Codex.run_packet` and `Claude.turn`,
+  `packet_attempt` in `review_gate_clients.py`), not through a wrapper: the
+  prompt carries the packet, and the reviewer gets no tool at all. Claude
+  runs with `--tools ""`, an empty strict MCP config, no setting sources and
+  safe mode from an empty private directory, and `claude_packet_turn` audits
+  its stream with `parse_probe_result.py`'s own sets (never a reason string):
+  a declared or invoked tool other than `StructuredOutput`, an MCP server, an
+  unsafe permission mode or permission denials is a terminal
+  `tool_boundary_violation`, an init it cannot read is
+  `transport_unverifiable`, and only drift alone falls back
+  (`capability_missing`). A Claude stream echoes the packet, so a failed Claude
+  run keeps nothing on disk. For Codex: Keep every restriction verified from Codex itself before the turn (the
   `exec --disable hooks` and `features list` probes, `mcp list` under the
   private home printing `[]`), the empty private working directory, and the
   stream audit that makes any tool item or unknown event a terminal
@@ -118,8 +128,10 @@ Rules:
   prompt file read to its end and a stream drained to its end. An adapter takes over a client's packet lane only
   once it is restricted as that client's wrapper was; a terminal stop stays
   terminal, the per-concern checks stay in the controller, and the attempt
-  payload keeps the wrapper's fields and words. `test_codex_packet.py` holds
-  the fake Codex CLI the controller suites use.
+  payload keeps the wrapper's fields and words. `test_codex_packet.py` and
+  `test_claude_packet.py` hold the fake Codex and Claude CLIs the controller
+  suites use; `init_policy_matrix.py` crosses the init policy through
+  `claude_packet_turn` with the parser under test.
 - **`review_gate_*.py` files are parts of `review_gate.py`, not modules.**
   `CONTROLLER_PARTS` in `review_gate.py` names each part and every name it must
   define. The controller reads each part through `read_bounded_regular_file`
@@ -176,8 +188,8 @@ Rules:
   know — the one shape that could carry a new invocable surface. That reason is
   fallback-eligible (`capability_missing`), not a terminal boundary violation,
   so review routes to another client meanwhile. Recipe: (1) capture a normal
-  wrapper invocation and diff its formal review stream's init event against the
-  parser's known fields; do not add a separate inference probe; (2) decide
+  packet review's stream (the Claude adapter's turn) and diff its init event
+  against the parser's known fields; do not add a separate inference probe; (2) decide
   whether the new container is a model-invocable surface — if it is, it belongs
   in the required-empty set, not the allowlist; (3) if it is host metadata, add
   the name to `KNOWN_SAFE_INIT_METADATA_FIELDS` (or give it a shape check),
@@ -230,12 +242,11 @@ Rules:
 
 Validation:
 
-- `bash skills/code-review/scripts/test_classify_envelope.sh`
 - `bash skills/code-review/scripts/test_concern_excerpt.sh`
-- `bash skills/code-review/scripts/test_claude_review_probe.sh`
+- `python3 skills/code-review/scripts/test_claude_packet.py`
+- `bash skills/code-review/scripts/test_init_policy_matrix.sh`
 - `bash skills/code-review/scripts/test_parse_opencode_review.sh`
 - `bash skills/code-review/scripts/test_parse_probe_result.sh`
-- `bash skills/code-review/scripts/test_parse_review_json.sh`
 - `bash skills/code-review/scripts/test_opencode_review_retry.sh`
 - `bash skills/code-review/scripts/test_opencode_review_concurrency.sh`
 - `bash skills/code-review/scripts/test_review_gate.sh`

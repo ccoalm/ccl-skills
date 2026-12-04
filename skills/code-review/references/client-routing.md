@@ -42,11 +42,11 @@ family); Kimi by the model its
 the config the run launches with; with `KIMI_MODEL_NAME` set it is unknown),
 and OpenCode by the
 model id that actually ran, never its provider id. Codex never starts for a
-same-family run, and Kimi refuses one in its wrapper, before inference. The Claude wrapper reports
-no model; it inherits the gate's environment, so the gate classifies
-`ANTHROPIC_MODEL` and the alias override variables the same way as the
-diff-first runner and skips a same-family or unknown-family Claude before
-launch. A Claude CLI
+same-family run, and Kimi refuses one in its wrapper, before inference. Claude
+runs the model `ANTHROPIC_MODEL` and the alias override variables select (its
+own default when none is set), so the gate classifies them the same way as the
+diff-first runner, skips a same-family or unknown-family Claude before launch,
+and its adapter launches exactly that model with `--model` and checks again. A Claude CLI
 whose model is not a Claude model gets the egress secret-scan tripwire like
 any non-Claude client. A reply whose model names a family other
 than the one it declares is unattributed. If a reviewer family
@@ -217,34 +217,46 @@ operators bypass a broken executable shim with explicit `KIMI_BIN`.
 
 ## Client Tool Boundaries
 
-Claude makes no separate probe or baseline invocation: the formal invocation,
-retried at most once on a non-conforming envelope, is the only model call, and
-its stream init proves isolation: the exact expected `tools` set, no
+Claude has no wrapper either: the controller drives it through its adapter in
+`scripts/review_diff_clients.py` (`Claude.turn`, `packet_attempt` and
+`claude_judge` in `review_gate_clients.py`), and consult through
+`scripts/claude_consult.py` on the same adapter. The packet is the whole
+prompt, delivered as bytes through a pipe on stdin that must be read to its last byte (Claude reopens its stdin, so a file's offset proves nothing), and Claude runs with
+`--tools ""`, an empty strict MCP config, no setting sources and safe mode from
+an empty private directory. It makes no separate probe or baseline invocation:
+the formal turn, tried once more only after an errored review or consult turn
+that left nothing to judge, is the only model call, and its stream init proves
+isolation: the exact expected `tools` set, no
 tool_use outside it, an empty `mcp_servers` list, and a pinned
 `permissionMode`. The `slash_commands`, `terminal_slash_commands`, `skills`,
 and `plugins` lists are host and plugin vocabulary, recorded and never judged:
 nothing listed there is invocable past the pinned tool set, so a new built-in
 shipped by a CLI release, an installed plugin's other entries, or an unfamiliar
-spelling changes nothing about the verdict. The wrapper requires the
+spelling changes nothing about the verdict. The adapter requires the
 `--safe-mode` flag to exist and passes it; it does not parse the flag's help
 prose. `--disable-slash-commands` is passed when the CLI offers it and no
 plugin is loaded, as tidiness rather than a prerequisite.
 
 Owner-skill binding is best effort. When the controller selected owner skills,
-the wrapper verifies the installed CCL registry against the profile and loads
-the plugin through `--plugin-dir`; a run that did so reports
+it verifies the installed CCL registry against the profile and the adapter
+loads the plugin through `--plugin-dir`; a run that did so reports
 `native_skill_binding=established`. When the registry is absent, older, or
-fails verification, or the CLI cannot load a skills-only plugin, the wrapper
+fails verification, or the CLI cannot load a skills-only plugin, Claude
 still reviews the packet without owner skills and reports
 `native_skill_binding=unavailable`, which the controller records as
 `controller-profile` skill evidence with no natively reviewed skills. A
-profile that names no owners yet fails its own consistency check, or owner
-arguments without a profile, remain caller errors.
+handoff whose owner names differ from the profile's stays a caller error
+(`binding_mismatch`).
 
-A declared or invoked tool outside the expected set, an MCP server, or a
-permission mode outside `default`/`plan` invalidates the lane and stays
+A declared or invoked tool outside the expected set, an MCP server, a
+permission mode outside `default`/`plan` or permission denials invalidate the
+lane and stay terminal (`tool_boundary_violation`); a damaged line, a missing
+init or an init missing its isolation fields is `transport_unverifiable`, also
 terminal; schema drift in an unknown non-empty container or an unverifiable
-authority knob refuses this Claude lane but may cascade as capability drift.
+authority knob alone refuses this Claude lane but cascades as capability drift.
+The routing reads `parse_probe_result.py`'s returned sets, never a reason
+string, so no name the CLI reports can choose a class. A failed Claude run keeps
+nothing on disk: its stream echoes the packet.
 Routine built-in command or skill changes in a CLI release require no
 repository update. A new tool, authority mode, or unreviewed schema may still
 make the lane unavailable by design, because those surfaces can carry
@@ -377,7 +389,7 @@ early process signal remains terminal operator interruption. Generated-config or
 unsupported explicit-agent input failures remain explicit inconclusive results.
 
 Codex has no wrapper: the controller drives it through its adapter in
-`scripts/review_diff_clients.py` with packet input (`codex_packet_attempt` in
+`scripts/review_diff_clients.py` with packet input (`packet_attempt` in
 `review_gate_clients.py`). The controller builds the prompt from the frozen
 profile and packet, as bytes, and Codex reads that prompt and nothing else. It
 runs from a private home that carries only the model keys, the selected

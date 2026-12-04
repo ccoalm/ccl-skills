@@ -450,7 +450,7 @@ class CodexPacketCase(unittest.TestCase):
         profile_path.write_text(json.dumps(profile or PROFILE))
         args = argparse.Namespace(mode="review", implementer_family=implementer,
                                   host_remediation_attempted=host_retry)
-        completed = gate.codex_packet_attempt(HERE, args, packet_path, profile_path, timeout,
+        completed = gate.packet_attempt(HERE, "codex", args, packet_path, profile_path, timeout,
                                               time.monotonic() + deadline, registry or HERE.parent.parent,
                                               list(skills))
         return json.loads(completed.stdout.decode()), completed.returncode
@@ -798,7 +798,7 @@ class ControllerAttempt(CodexPacketCase):
     def test_a17_the_prompt_cap(self):
         # The controller caps the packet at 200,000 bytes and the profile at
         # 40,000, so a real prompt stays under 245,000; the cap is a backstop.
-        with mock.patch.object(gate, "CODEX_PROMPT_LIMIT", 4_000):
+        with mock.patch.object(gate, "PACKET_PROMPT_LIMIT", 4_000):
             payload, rc = self.attempt(packet=b"diff --git a/x b/x\n" + b"+" * 5_000 + b"\n")
         self.assertEqual((rc, payload["reason"], payload["reason_code"], payload["cascade_eligible"]),
                          (2, "packet_too_large", "invalid_input", False))
@@ -821,7 +821,7 @@ class ControllerAttempt(CodexPacketCase):
             "(tmp / 'p.diff').write_bytes(b'diff --git a/x b/x\\n')\n"
             f"(tmp / 'p.json').write_text({json.dumps(json.dumps(PROFILE))})\n"
             "args = argparse.Namespace(mode='review', implementer_family='claude', host_remediation_attempted=False)\n"
-            f"done = gate.codex_packet_attempt(Path({str(HERE)!r}), args, tmp / 'p.diff', tmp / 'p.json', 60,"
+            f"done = gate.packet_attempt(Path({str(HERE)!r}), 'codex', args, tmp / 'p.diff', tmp / 'p.json', 60,"
             f" time.monotonic() + 120, Path({str(HERE.parent.parent)!r}), [])\n"
             "sys.stdout.write(done.stdout.decode())\n")
         os.environ["FAKE_CODEX_BEHAVIOR"] = "hang"
@@ -944,7 +944,7 @@ class ReviewFindings(CodexPacketCase):
         args = argparse.Namespace(mode="review", implementer_family="claude", host_remediation_attempted=False)
         (self.tmp / "p.diff").write_bytes(DIFF)
         (self.tmp / "p.json").write_text(json.dumps(PROFILE))
-        done = gate.codex_packet_attempt(bare, args, self.tmp / "p.diff", self.tmp / "p.json", 30,
+        done = gate.packet_attempt(bare, "codex", args, self.tmp / "p.diff", self.tmp / "p.json", 30,
                                          time.monotonic() + 120, HERE.parent.parent, [])
         payload = json.loads(done.stdout)
         self.assertEqual((payload["reason"], payload["reason_code"]), ("skill_verifier_missing", "local_tool_failure"))
@@ -1126,7 +1126,7 @@ class Deleted(unittest.TestCase):
         self.assertNotIn("audit_codex", parser)
         self.assertIn('choices=("kimi",)', parser)
         controller = (HERE / "review_gate_clients.py").read_text() + (HERE / "review_gate.py").read_text()
-        self.assertIn("codex_packet_attempt", controller)
+        self.assertIn("packet_attempt", controller)
         self.assertIn("kimi_packet_mcp.py", (HERE / "kimi_review.sh").read_text())
 
 

@@ -167,16 +167,12 @@ pcheck "parser flags a truncated excerpt" \
   'payload["concern_excerpt_truncated"] is True and payload["concern_excerpt"][0].startswith("40 concern-shaped line(s)")'
 
 # --- wrapper wiring -------------------------------------------------------
-check "claude wrapper feeds its concern stop through the shared helper" \
-  'grep -q "concern_excerpt.py" "$DIR/claude_review.sh"'
-# Here-string, not a pipe: under pipefail the second `grep -q` exits on its match
-# while the first may still be writing, and SIGPIPE would turn the match into a FAIL.
-check "claude wrapper no longer stops without an excerpt" \
-  'grep -q "concern_excerpt" <<<"$(grep -A8 "Claude returned concern evidence" "$DIR/claude_review.sh")"'
-# Either branch of the Claude stop must be scanned: the reply text (concern regex)
-# or the raw output ("concern_results"). Scanning one leaves the other empty.
-check "claude wrapper scans both files that can trip its stop" \
-  'grep -q "concern_excerpt.py\" \"\$reply_text_file\" \"\$output_file\"" "$DIR/claude_review.sh"'
+# Claude runs through its adapter now (slice 8a): the packet controller judges its
+# turn (review_gate_clients.py, claude_judge) and test_claude_packet.py drives it.
+# Every concern stop there reads its evidence through the shared helper, from
+# what the reviewer said and what it answered, each on its own.
+check "claude judge feeds its concern stops through the shared helper" \
+  'grep -q "concerns = packet_concerns(run.answer, run.said)" "$DIR/review_gate_clients.py"'
 # Codex runs through its adapter now; the packet controller judges its turn
 # (review_gate_clients.py, codex_judge) and test_codex_packet.py drives it.
 check "codex item-level error names the underlying message" \

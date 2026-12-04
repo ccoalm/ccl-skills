@@ -28,8 +28,9 @@ runtime judge requires:
   denial, auth, or quota signal.
 
 Missing init evidence, malformed JSONL, unknown fields, unexpected tools, and
-permission denials fail closed. `parse_review_json.py` separately validates the
-review payload and requested mode.
+permission denials fail closed. The Claude adapter (`review_diff_clients.py`,
+`claude_packet_turn`) reads those sets, never a reason string, and the packet
+controller or `claude_consult.py` then validates the answer against its schema.
 
 ## OpenCode evidence
 
@@ -46,8 +47,8 @@ session or probe export exists.
 
 ## Verification
 
-- `test_claude_review_probe.sh` asserts one formal invocation and validates its
-  exact argv/runtime surface.
+- `test_claude_packet.py` asserts the exact argv and runtime surface of the
+  Claude adapter's packet and consult turns.
 - `test_parse_probe_result.sh` exercises the stream-init and tool-use judge.
 - `test_opencode_review_retry.sh` asserts one conforming formal invocation and a
   maximum of two only for bounded format repair.

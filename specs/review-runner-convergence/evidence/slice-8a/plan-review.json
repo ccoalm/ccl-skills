@@ -1,0 +1,218 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reject incomplete Claude results before crediting a verdict",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 170,
+      "body": "A result can carry `subtype: success`, `is_error: false`, and schema-valid findings while reporting `terminal_reason: max_turns` or a provider error. The deleted parser rejects those envelopes. The proposed completion predicate could credit a pass, and A7 tests `is_error` without holding that field false and varying the other completion signals."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve strict parsing of Claude’s isolation records",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 156,
+      "body": "The current parser rejects duplicate JSON keys before inspecting an init event. With ordinary `json.loads`, an init record containing two `tools` keys can have its first declaration discarded, allowing the last declaration and a subsequent clean result to earn a pass. A7’s non-JSON fixture would still pass with that regression."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep hard-linked files out of consult diff capture",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 245,
+      "body": "A hard link to a file outside the repository appears to be an untracked regular file. The wrapper checks the link count and skips it. The replacement as specified could append the file’s contents to Claude’s prompt, and no consult test exercises `--include-diff` with linked files."
+    },
+    {
+      "severity": "P2",
+      "title": "Classify startup failures before requiring an init event",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 190,
+      "body": "Claude can exit before init with an authentication message on stderr, or hang before writing its first event. Under the proposed order both runs stop as `transport_unverifiable`, bypassing the wrapper’s host retry or timeout fallback. A10 and A13 can pass using fixtures that report auth or hang only after emitting a clean init."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve authentication and quota classification on all envelope shapes",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 174,
+      "body": "The deleted classifier recognizes `\"401\"` and `\"429\"` as string statuses and recognizes authentication text in `result` when the envelope itself is errored. The runtime validator also rejects an apparently clean result accompanied by a login failure on stderr. A10 can pass with numeric statuses and conventional failed envelopes while losing any of these routes."
+    },
+    {
+      "severity": "P2",
+      "title": "Require the full expected tool declaration",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 159,
+      "body": "With `--json-schema`, the wrapper requires the declared tool set to include `StructuredOutput`. The proposed audit checks for extra tools, so an init declaring `tools: []` followed by plausible result text could pass. A4 tests extra and missing fields but does not exercise a present list missing the expected tool."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle malformed permission modes inside the controller",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 152,
+      "body": "An init event with `permissionMode: {}` reaches a set-membership check in `init_surface_state` that raises `TypeError`. The shell wrapper contains parser subprocess failures and emits an inconclusive payload. Calling the function in-process needs equivalent error handling. A4’s string-valued `bypassPermissions` fixture would miss a traceback on the malformed value."
+    },
+    {
+      "severity": "P2",
+      "title": "Derive the attempt family from the launched model",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 214,
+      "body": "A11 expects a GPT model to launch under an OpenAI implementer, although the baseline skips that same-family pairing. Under an independent implementer, hardcoding `reviewer_family: anthropic` for the same GPT model creates a contradiction that the controller’s postflight check rejects. Test both pairings through the controller."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the owner registry’s degraded review path",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 280,
+      "body": "If a selected skill package changes between profile creation and the verifier call, the wrapper still reviews the packet and reports `native_skill_binding: unavailable`. The plan makes that failure terminal. A12 tests an omitted handoff and a missing manifest, but neither covers a supplied owner whose registry hash no longer matches."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the checkout outside the packet reviewer’s plugin inputs",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 279,
+      "body": "A repo-local invocation without `--review-harness` currently stops before Claude starts. The plan removes that check while still deriving a plugin root from the controller’s skill registry. With an owner selected, the private working directory can coexist with `--plugin-dir` pointing into the reviewed checkout. A1 would pass on the working directory alone. Whether Claude automatically loads other surfaces from that checkout is unconfirmed."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the plugin manifest’s link and path checks",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 146,
+      "body": "The wrapper explicitly disallows a symlinked manifest and accepts both `./skills` and `./skills/`. A replacement using `Path.is_file()` and literal equality with `./skills` would follow the symlink and reject the valid trailing-slash form. A12’s missing-manifest and hook fixtures catch neither regression."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve consult’s repository and harness scope",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 242,
+      "body": "The wrapper tells Claude to stay within the resolved repository and exclude the harness unless explicitly in scope. The replacement specifies read tools and `--add-dir` but omits that prompt boundary. An out-of-scope `Read` would still pass a name-only tool audit if the CLI allows it. B2’s `Bash` fixture does not test that case, and I could not confirm that Claude treats `--add-dir` as a hard read boundary."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve consult’s merge-base default and explicit ref validation",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 246,
+      "body": "On a clean branch with committed changes relative to its upstream, `--include-diff` currently compares against the upstream merge base. Using `HEAD` produces an empty tracked diff. The wrapper also refuses an invalid explicit `--base` before inference. B1–B6 exercise neither case."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject consult self-review flags on external harnesses",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 237,
+      "body": "The wrapper rejects both a repo-local harness without `--review-harness` and an external harness invoked with that flag. The plan and B5 cover only the first direction. An external installation could therefore accept an intentional self-review request even though the harness lies outside the repository being consulted."
+    },
+    {
+      "severity": "P2",
+      "title": "Carry forward consult’s signal cleanup and output contract",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 224,
+      "body": "On SIGTERM during consult, the wrapper has a handler that emits an `operator_interrupt` JSON result. The shared child runner starts Claude in a separate process group and reaps it on an interrupt raised by a caller-installed handler. The consult design specifies no such handler. A14 exercises only the packet controller, so consult could exit without JSON and leave Claude running."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve recovery from transient Claude errors",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 277,
+      "body": "The wrapper retries generic errored envelopes within its remaining budget in both review and consult. Claude can return an unclassified error on the first attempt and a valid answer on the second. The proposed packet mapping makes the first error terminal, and the consult design omits the retry. A10’s single errored-envelope fixture would pass while losing that recovery."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the consult capability and flag compatibility cases",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 227,
+      "body": "The wrapper accepts `consult --direct`, and ordinary consult can use a prose result on a CLI that supports isolation and stream JSON but lacks `--json-schema`. The replacement drops the flag and appears to inherit the packet path’s mandatory schema capability. The plan only calls out that compatibility break for review and challenge, and the proposed consult tests use neither old invocation."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the challenge prompt’s required gate-bypass check",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 102,
+      "body": "The wrapper explicitly directs a challenge to enumerate paths that reach changed gated outcomes without their required triggers. A generic adversarial prompt can return a conclusion for the challenge concern without performing that check. A1’s captured-stdin assertions and A9’s coverage check would both pass in that case."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep Claude’s passing attempt identity fields",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 214,
+      "body": "The controller currently records Claude’s wrapper-provided `lens_id` and `tool_identity` in successful attempts, with distinct lens IDs for review and challenge. Replacing those payloads with the Codex field set drops that provenance from `attempts`, `primary`, and `fallbacks`. A16 can pass by asserting only the shared packet fields."
+    },
+    {
+      "severity": "P2",
+      "title": "Enforce Claude’s per-attempt timeout as well as the gate deadline",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 380,
+      "body": "With `--timeout 5` and a generous total deadline, the wrapper subtracts time already spent probing before launching the turn. The slice 7 pattern can give the turn a fresh five seconds, extending the Claude attempt beyond the requested budget. A13’s total-deadline check and assertions against Kimi’s timeout would both stay green."
+    },
+    {
+      "severity": "P2",
+      "title": "Test concern retention when Claude fails after reporting a finding",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 350,
+      "body": "Claude can emit a finding in an assistant block, then hit quota before producing a final verdict. A8 tests concerns with malformed answers and A10 tests quota with no stated concern, so both can pass even if quota takes the early fallback path and Kimi’s pass replaces Claude’s finding. Test the combined case through the controller and assert the emitted excerpt."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound retention of sensitive Claude diagnostics",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 117,
+      "body": "The wrapper deletes its captures on exit. Reusing the Codex kept-stream helper can leave Claude’s raw events and stderr on disk after failures, including echoed packet content and provider diagnostics. A10 requires that a timeout stream be kept but gives no retention rule or test for excluding credentials from retained or emitted diagnostics."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the argv tests’ explicit tool-scope allowlist",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 342,
+      "body": "The deleted wrapper test checks for exactly one tool-scoping flag with exactly one empty operand. A test that only finds `--tools \"\"` and checks for the absence of `--add-dir` and `--permission-mode` can still pass if an additional `--tools` operand or `--allowedTools` is introduced. A fake that emits a clean init independently of argv would let the full test pass."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the policy matrix’s mutations connected to the code they exercise",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 267,
+      "body": "The retained mutation walk substitutes an alternate parser and requires every mutant to change a verdict. An adapter that always loads the installed parser ignores those substitutions. The existing field-name sanitizer mutant also cannot change structured routing once routing stops reading reason text. Without updating the mutation targets and assertions, the promised walk can either fail on an insensitive mutant or leave the new routing untested."
+    },
+    {
+      "severity": "P3",
+      "title": "Execute the migrated consult recipes in the compatibility test",
+      "file": "specs/review-runner-convergence/slice-8a.md",
+      "line": 366,
+      "body": "The shipped recipes currently invoke the wrapper with `bash`. A path-only edit can leave `bash` invoking `claude_consult.py`, yet B6 would pass because the filename and flags match. A smoke test that calls the Python entry point separately would miss the broken shipped command."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "36865247cff7783e0519f086e560c8eeec3dd121",
+  "head": "1333669d465e99b3b5b49a737f26eb5d22380a4e",
+  "candidate_digest": "ceabd05c4cc288ad8bbb2df06955368990bada6ab1e8e85c4b43ec0740075cae",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "edd4f4711a9a56c4144d71714af263c19cef085de4c4ccd0bc7eab6434229a9d",
+  "elapsed_seconds": 260.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 260.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T17:03:38+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T170338Z-review-1012728.txt"
+}

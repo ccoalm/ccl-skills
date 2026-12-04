@@ -303,7 +303,7 @@ run_ok 0 $'{"type":"system","subtype":"init","tools":[],"mcp_servers":[],"slash_
 run_ok_expected_tools 'Read,Grep,Glob' 0 $'{"type":"system","subtype":"init","tools":["Read","Grep","Glob"],"mcp_servers":[],"slash_commands":[],"skills":[],"plugins":[],"permissionMode":"plan"}\n{"type":"result","subtype":"success","is_error":false,"result":"ok"}'
 # permissionMode stays value-pinned: it changes what the runtime may do without
 # any tool being added. It must report as a BREACHED boundary, not as schema
-# drift — the drift class is fallback-eligible in claude_review.sh, so routing a
+# drift — the drift class is fallback-eligible in the Claude adapter, so routing a
 # real privilege escalation through it would downgrade "stop the lane" to "try
 # another client".
 # Authority must be STATED, not merely benign. An init that stops reporting it

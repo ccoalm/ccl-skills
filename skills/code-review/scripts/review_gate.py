@@ -444,8 +444,13 @@ def load_review_clients() -> ModuleType:
         _CLIENTS = _load_helper(
             "review_diff_clients.py",
             "ccl_review_diff_clients",
-            ("run_failure", "run_child", "codex_binary", "Packet", "Context", "shielded", "interrupt"),
+            ("run_failure", "run_child", "codex_binary", "claude_binary", "probe_parser", "Packet", "Context",
+             "shielded", "interrupt"),
         )
+        # The Claude adapter audits its stream with parse_probe_result.py, which
+        # it loads when a turn starts; a partial install fails here instead.
+        _load_helper("parse_probe_result.py", "ccl_parse_probe_result_check",
+                     ("init_surface_state", "invoked_tool_names", "loads_strict"))
     return _CLIENTS
 
 
@@ -710,6 +715,7 @@ CONTROLLER_PARTS: dict[str, tuple[str, ...]] = {
     ),
     "review_gate_clients.py": (
         "SUPPORTED_CLIENTS",
+        "PACKET_CLIENTS",
         "WRAPPERS_WITHOUT_MODEL",
         "CANDIDATE_LOCAL_CODES",
         "CONTROLLER_OWNED_FIELDS",
@@ -720,26 +726,30 @@ CONTROLLER_PARTS: dict[str, tuple[str, ...]] = {
         "default_client_family",
         "client_order",
         "decode_wrapper",
-        "claude_status",
         "normalize_concern_results",
         "record_attempt",
         "record_skip",
         "wrapper_command",
-        "CODEX_PROMPT_LIMIT",
-        "CODEX_READING",
-        "_CODEX_FINDINGS_SCHEMA",
-        "CODEX_SCHEMA",
+        "PACKET_PROMPT_LIMIT",
+        "PACKET_CHALLENGE_CHECKS",
+        "PACKET_READING",
+        "_PACKET_FINDINGS_SCHEMA",
+        "PACKET_SCHEMA",
         "CODEX_KEPT_DIAGNOSTIC",
         "CODEX_UNKEPT_DIAGNOSTIC",
-        "CODEX_EXIT_INTERRUPTS",
-        "codex_payload",
-        "codex_packet_prompt",
-        "codex_invalid",
-        "codex_contract",
+        "PACKET_EXIT_INTERRUPTS",
+        "packet_payload",
+        "packet_prompt",
+        "packet_invalid",
+        "packet_contract",
         "codex_keep_streams",
-        "codex_concerns",
+        "packet_concerns",
         "codex_judge",
-        "codex_packet_attempt",
+        "CLAUDE_UNKEPT_DIAGNOSTIC",
+        "CLAUDE_LENS",
+        "claude_judge",
+        "harness_scope_refusal",
+        "packet_attempt",
     ),
     "review_gate_process.py": (
         "signal_reviewer_process_group",
@@ -3868,10 +3878,10 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 continue
 
-            # Codex runs through its adapter (review_diff_clients.py), which
-            # reports a missing CLI itself; the other clients through a wrapper.
+            # Codex and Claude run through their adapters (review_diff_clients.py),
+            # which report a missing CLI themselves; the other clients through a wrapper.
             wrapper = script_dir / f"{client}_review.sh"
-            if client != "codex" and (not wrapper.is_file() or not os.access(wrapper, os.X_OK)):
+            if client not in PACKET_CLIENTS and (not wrapper.is_file() or not os.access(wrapper, os.X_OK)):
                 record_skip(
                     result,
                     client,
@@ -3926,9 +3936,10 @@ def main(argv: list[str] | None = None) -> int:
                     for item in profile["selected_skills"]
                     if item["name"] != "code-review"
                 ]
-                if client == "codex":
-                    completed = codex_packet_attempt(
+                if client in PACKET_CLIENTS:
+                    completed = packet_attempt(
                         script_dir,
+                        client,
                         args,
                         packet_path,
                         profile_path,
@@ -3984,10 +3995,6 @@ def main(argv: list[str] | None = None) -> int:
                     continue
                 raise
             payload = decode_wrapper(client, completed)
-            if client == "claude":
-                payload["status"] = claude_status(
-                    payload, args.mode, completed.returncode
-                )
             # A wrapper must still SAY what happened to the owner-skill binding:
             # `established` or `unavailable` are both attested outcomes, while
             # a missing receipt means the wrapper never considered it.
@@ -4257,12 +4264,7 @@ def main(argv: list[str] | None = None) -> int:
             if needs_host_retry and not args.host_remediation_attempted:
                 result.update(reason_code=reason_code, next_action="host_retry")
                 return emit_with_gate_deadline(result, 2, gate_deadline)
-            eligible = (
-                payload.get("fallback_eligible") is True
-                and payload.get("next_action") == "fallback"
-                if client == "claude"
-                else payload.get("cascade_eligible") is True
-            )
+            eligible = payload.get("cascade_eligible") is True
             if payload.get("concern_evidence") is True:
                 eligible = False
             if not (
