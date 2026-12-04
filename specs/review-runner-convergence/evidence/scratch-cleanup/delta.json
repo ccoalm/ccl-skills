@@ -1,0 +1,99 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Gate cleanup on FIFO-safe `rmtree` implementations",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 908,
+      "body": "The new guard admits CPython 3.12.0 through 3.12.2, whose `rmtree` still uses blocking opens. If a directory becomes a FIFO with no writer after the sweep’s `lstat`, the review hangs before saving its diff. The ordinary-directory tests can pass on these releases. [CPython 3.12.2 source](https://github.com/python/cpython/blob/v3.12.2/Lib/shutil.py#L713-L730)"
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve cleanup on Python 3.11 releases with nonblocking opens",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 908,
+      "body": "CPython 3.11.9 already uses `O_NONBLOCK` for both top-level and nested directory opens. On that release, the candidate skips cleanup entirely, so a killed review’s saved diff and private homes remain even after a later review runs. The base commit removed those orphans, and the new test guard skips the cases that would catch the regression. [CPython 3.11.9 source](https://github.com/python/cpython/blob/v3.11.9/Lib/shutil.py#L595-L699)"
+    },
+    {
+      "severity": "P3",
+      "title": "Stop checking new entries after the sweep deadline",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 918,
+      "body": "If listing the cache takes 11 seconds, the base stops before its first PID check. The candidate still checks every matching live PID and can start another slow filesystem lookup for a dead one. The clock is checked only after an entry passes all eligibility checks, so a cache full of live entries or failed lookups can keep delaying review startup."
+    },
+    {
+      "severity": "P3",
+      "title": "Test interrupts during `rmtree`’s initial lookup and open",
+      "file": "skills/code-review/scripts/test_review_scratch_cleanup.py",
+      "line": 260,
+      "body": "On CPython 3.12.3, `ignore_errors=True` suppresses `Interrupted` from `rmtree`’s initial `lstat` or `open` because those calls catch `Exception`. The new `os.unlink` test passes on that release because the unlink path catches only `OSError`. The standard CLI installs its handler after the initial sweep. I could confirm the failure with a handler already installed, but found no current CLI path that does that. [CPython 3.12.3 source](https://github.com/python/cpython/blob/v3.12.3/Lib/shutil.py#L666-L729)"
+    },
+    {
+      "severity": "P3",
+      "title": "Test expiration during an entry lookup",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 923,
+      "body": "Moving the deadline check back to the top of the loop would still pass the timeout test and its mutant probe because the fixture starts with an expired deadline. If `lstat` starts at 9 seconds and returns at 11, that regression starts a removal after the cap."
+    },
+    {
+      "severity": "P3",
+      "title": "Test that the sweep uses one identity sample",
+      "file": "skills/code-review/scripts/test_review_scratch_cleanup.py",
+      "line": 287,
+      "body": "Both identity fixtures return stable values for the entire sweep. A regression that validates one sample and computes the tag from a second would pass both tests. If the PID namespace becomes unreadable between those reads, the second sample can match a live run’s incomplete tag and cause its directory to be removed when its PID is absent locally."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the vanished-entry fixture names distinct across PID reuse",
+      "file": "skills/code-review/scripts/test_review_scratch_cleanup.py",
+      "line": 226,
+      "body": "Both entries use the same prefix, tag and suffix. If a busy system recycles the first reaped PID before the second fixture process is launched, the second `mkdir` raises `FileExistsError` before the sweep runs. The base fixture used distinct suffixes and could create both entries with the same PID."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify that cleanup continues after `RecursionError`",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 131,
+      "body": "The updated evidence says a later orphan is removed when a removal raises `RecursionError`. That leg creates one orphan and asserts only that `scratch_dir` returns. A regression that lets `RecursionError` end the whole sweep would still pass and leave later orphans behind."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "853a8b36f9b6c9e5e8c948777632d7c41987c5df",
+  "head": "4af6c462e966e8981ea664148b6255245220c7e8",
+  "candidate_digest": "be7e7362f3fb8460986b3e6b06f0687c84f1d6e979b875d67fbabbe8b43f152b",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "1de1a2801bd26cef067829b0a3d5f8b79ccd32e080c4f7b64377b9299f7effc4",
+  "elapsed_seconds": 143.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 142.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T07:14:17+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T071417Z-review-2725256.txt"
+}

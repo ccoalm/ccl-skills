@@ -1,0 +1,148 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Skip deletion when the process namespace cannot be verified",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 866,
+      "body": "Two containers can share a cache and hostname while hiding `/proc/self/ns/pid`. Both then hash an empty namespace field. If runner A’s PID is absent from runner B’s namespace, B deletes A’s live scratch directories. The other-tag test supplies different tags directly and misses this collision."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep the new suite compatible with the lane-isolation gate",
+      "file": "skills/code-review/scripts/test_review_scratch_cleanup.py",
+      "line": 4,
+      "body": "Registering the suite in shard 1 makes `make test-repo-gates` scan its docstring. The scanner flags the literal `$XDG_CACHE_HOME` reference as an unapproved shared config root. I confirmed that the new suite is discovered and the scanner returns this unapproved finding."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep orphan cleanup from consuming the review deadline",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 898,
+      "body": "A large orphan on a slow filesystem can block a single synchronous `rmtree` past both the review deadline and the caller’s timeout. The runner starts that deadline before entering the sweep, and the sweep also lists the entire cache before checking elapsed time. The test starts with an already-expired cap, so it misses both stalls."
+    },
+    {
+      "severity": "P2",
+      "title": "Support scratch cleanup on Python 3.10",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 889,
+      "body": "The runner already supports Codex with a plain model configuration on Python 3.10. On that interpreter, a killed run’s directories are never swept, and the newly registered suite fails because its deletion cases run unconditionally."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent cleanup from traversing mounted directories",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 906,
+      "body": "If a stale scratch directory contains a mounted tree, `rmtree` descends into it and deletes files from the mounted source, even if removing the mount point itself fails. A directory file descriptor protects against path redirection but does not constrain traversal across mount points. The symlink fixtures miss this case."
+    },
+    {
+      "severity": "P2",
+      "title": "Reclaim scratch left by a crash and reboot",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 904,
+      "body": "A host crash can leave a saved diff and private reviewer configuration behind. After the host reboots, its boot ID changes, so every future run on that host skips those directories. This leaves the host-crash case named in the validation charter dependent on manual cleanup."
+    },
+    {
+      "severity": "P3",
+      "title": "Require a full match for scratch directory names",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 849,
+      "body": "Python’s `$` also matches just before a final newline. A directory whose name is an otherwise valid scratch name followed by a newline could never have been emitted by `mkdtemp`, yet the sweep recursively deletes it when the embedded PID is absent."
+    },
+    {
+      "severity": "P3",
+      "title": "Identify the owning process instance when PIDs are reused",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 873,
+      "body": "If a killed runner’s PID is reused on the same boot before the next sweep, an unrelated long-lived process keeps the abandoned diff and private home on disk for its lifetime. The new tests reap the old process and assume its PID remains vacant."
+    },
+    {
+      "severity": "P3",
+      "title": "Reclaim deep ACP scratch trees",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 906,
+      "body": "On Python 3.11, an abandoned ACP copy with roughly a thousand one-character directory components can fit within Linux path limits while exceeding `rmtree`’s recursion limit. If the tree is a single chain, each sweep can stop before deleting anything. The mocked recursion test checks that the next review starts, but never checks that cleanup makes progress."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve the path-length budget for ACP copies",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 929,
+      "body": "A valid candidate can contain a tracked path whose full scratch-copy path was just below `PATH_MAX` with the old prefix. The added PID and tag push it over the limit, causing ACP setup to fail with `ENAMETOOLONG` before the reviewer starts."
+    },
+    {
+      "severity": "P3",
+      "title": "Test that a repointed cache path cannot redirect deletion",
+      "file": "skills/code-review/scripts/test_review_scratch_cleanup.py",
+      "line": 161,
+      "body": "Replacing descriptor-relative deletion with `rmtree(parent / name)` would still pass the current suite and mutant probe. If a symlinked cache root changes targets after enumeration, that regression deletes an identically named directory in the new target. The test only places a symlink at the entry itself."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify that the sweep continues after a racing deletion",
+      "file": "skills/code-review/scripts/test_review_scratch_cleanup.py",
+      "line": 205,
+      "body": "If the per-entry exception handler regresses, a competing sweeper removing the first orphan before `lstat` can end the sweep and leave every later orphan behind. The outer handler still lets scratch creation succeed, which is all the current test asserts."
+    },
+    {
+      "severity": "P3",
+      "title": "Test age-based deletion against an old saved diff",
+      "file": "skills/code-review/scripts/test_review_scratch_cleanup.py",
+      "line": 134,
+      "body": "The test backdates the directory but leaves `change.diff` fresh. A regression that deletes scratch based on the saved diff’s modification time would pass this test and the mutant probe, yet remove the diff during a long-running review’s retries."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve spaces in test scratch paths",
+      "file": "skills/code-review/scripts/test_review_scratch_cleanup.py",
+      "line": 115,
+      "body": "With a valid `TMPDIR` containing a space, the subprocess prints two valid paths and the parent splits them into more than two fields. The concurrency case and mutant probe then fail on an otherwise working implementation."
+    },
+    {
+      "severity": "P3",
+      "title": "Record the implementation review outcomes required by the validation",
+      "file": "specs/review-runner-convergence/evidence/scratch-cleanup/validation.md",
+      "line": 40,
+      "body": "The validation calls for a review, challenge, and delta pass on the implementation, but the only committed result covers the plan commit before the implementation existed. The presence-only gate can accept that result without anyone having reviewed the cleanup code. I could not confirm whether the implementation passes ran elsewhere."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "b9cef9f8f7879124bb776df597d1766418d126d7",
+  "head": "5b15da4c6072d9b6c3fae729b0553cdd79db3f8e",
+  "candidate_digest": "f93dc02b5be564b7677b6e89a1f139a58b8415dda069040c76df5bf52fca4267",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "8315f80781a04d73c9209e88ed65588ffeea7607c9bafe814f262e28adc357b8",
+  "elapsed_seconds": 221.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 221.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T07:01:29+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T070129Z-review-2465252.txt"
+}
