@@ -1,0 +1,169 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reject empty event and item types",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 757,
+      "body": "A stream containing only `{\"type\":\"\"}` leaves `violation` empty and breaks out before the completion check. An `item.completed` event with an empty item type does the same. I confirmed that the judge accepts either stream with a valid answer file, even though neither stream contains a completed turn or agent message."
+    },
+    {
+      "severity": "P1",
+      "title": "Require evidence that Codex consumed the full packet",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 389,
+      "body": "Codex can close stdin after reading a prefix, emit completion events, and write a clean verdict with every concern ID. `communicate()` suppresses the broken pipe, and the adapter sets `read_diff=True` unconditionally. I confirmed that the subprocess helper returns a successful run when the child closes stdin without reading it. The byte-delivery test always drains stdin and would miss this failure."
+    },
+    {
+      "severity": "P1",
+      "title": "Give terminal stream violations precedence over fallback",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 623,
+      "body": "If Codex emits a command event or hook-trust warning and then exits with a quota error, the judge cascades before it checks the audit finding. Timeout skips the audit altogether. The auditor also stops at the first ordinary item error, so it can miss a later tool event even on exit zero. The tests exercise each failure in isolation and miss these combinations."
+    },
+    {
+      "severity": "P1",
+      "title": "Stop fallback when a failed Codex turn already raised a finding",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 627,
+      "body": "Codex can report a P1 in an agent message and then hit a rate limit while finishing the structured verdict. The adapter collects the message, but the quota branch drops the concern evidence and permits Kimi to replace the attempt with a pass. The concern test uses an item error with exit zero, and the quota tests contain no earlier finding."
+    },
+    {
+      "severity": "P1",
+      "title": "Carry earlier findings into the controller’s coverage check",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 662,
+      "body": "Codex can report a P1 in the stream and then return a clean final object that omits `concern_results`. The contract parser accepts that shape and discards the earlier text. The controller then sees neither findings nor concern conclusions, so it treats the coverage failure as eligible for fallback. The missing-concerns fixture contains no earlier finding."
+    },
+    {
+      "severity": "P1",
+      "title": "Refuse executables resolved through relative PATH entries",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 719,
+      "body": "With a relative `bin` entry on `PATH`, invoking the gate from a checkout lets the adapter resolve the checkout’s `bin/codex` to an absolute path and execute it during the probes, before the formal sandbox applies. The deleted wrapper refused relative resolutions. The cmux test covers only an absolute shim directory."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep the Codex working directory outside the checkout",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 325,
+      "body": "A developer or CI job can set `XDG_CACHE_HOME` to a directory inside the candidate checkout. The adapter then puts the empty working directory beneath that checkout, where its ancestors can contain project configuration and skills. `project_doc_max_bytes=0` only addresses project documents. I could not confirm which ancestor inputs the installed Codex version loads in this layout. The test always puts the cache outside the checkout."
+    },
+    {
+      "severity": "P1",
+      "title": "Bound Codex setup and teardown by the shared deadline",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 329,
+      "body": "A slow cache filesystem or a large auxiliary directory in an installed skill can stall the synchronous scratch setup, `copytree()`, or `rmtree()` past the entire gate deadline. The verifier’s size limit covers the hashed skill files, while `copytree()` copies the entire tree. Reaping can also add a fresh five-second wait after the budget expires. The deadline tests hang the CLI itself, and the three-second probe test allows nearly ten seconds."
+    },
+    {
+      "severity": "P2",
+      "title": "Make malformed event streams terminal",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 648,
+      "body": "A successful child that emits a non-JSON line and writes a clean answer file can fall through to Kimi when the raw stream contains no concern-shaped text. A damaged stream can hide the very tool activity the audit is meant to detect. The `malformed_event` test checks the reason code and skips the fallback assertion for this case."
+    },
+    {
+      "severity": "P2",
+      "title": "Fail closed when Python cannot resolve the selected Codex profile",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1368,
+      "body": "On Python 3.10, a configuration with a top-level GPT model and a selected profile using a different model and provider silently loses the profile. The packet can go to the top-level provider and receive a conclusive verdict. The deleted wrapper refused configured homes when TOML parsing was unavailable. The selected-profile test exercises only the TOML parser path."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the auth link against its launch-time target",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 378,
+      "body": "If an overlapping logout removes the source `auth.json` while Codex replaces the private symlink with a regular file during credential refresh, the post-run `exists()` check skips link validation. The gate can then credit the attempt and delete the refreshed credential with the private home. The old wrapper remembered whether it created the link. The replacement fixture leaves the source file in place."
+    },
+    {
+      "severity": "P2",
+      "title": "Require an empty event stream for the EPERM host retry",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 814,
+      "body": "If Codex writes a newline to stdout before reporting the app-server EPERM error, `stream.strip()` treats the output as empty. The gate requests a host retry and can cascade after the marked retry. The wrapper required an empty file, and the new test covers only zero output and a complete lifecycle event."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject malformed verdicts without crashing the controller",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 539,
+      "body": "I confirmed that a JSON verdict with an array-valued `status` or `severity` raises `TypeError` in the controller and bypasses its structured outcome. Separately, the adapter decodes the answer with replacement characters, so invalid UTF-8 inside a conclusion can now receive credit where the wrapper rejected it as unreadable. The off-schema fixture only omits a field."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve structured failures when diagnostic storage fails",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 609,
+      "body": "If `TMPDIR` fills while Codex runs, creating the diagnostic directory or writing its logs can raise `OSError` after the adapter’s exception handler has finished. The reviewer has already failed, but the gate now exits with a traceback instead of reporting the transport result. The failure tests use writable storage and check only that the directory exists and the diagnostic sentence is constant."
+    },
+    {
+      "severity": "P2",
+      "title": "Retain the wrapper’s attempt payload values",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 611,
+      "body": "A forced timeout previously carried `transport_exit_code=137`, and an early SIGKILL carried `137` with `operator_interrupt`. The adapter omits the timeout exit code and records `-9` for SIGKILL. It also adds model attribution to transport failures where the wrapper emitted nulls, and substitutes a custom provider ID for the wrapper’s `openai` on success. The compatibility tests omit these values."
+    },
+    {
+      "severity": "P2",
+      "title": "Report a missing native-skill verifier as a local tool failure",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 712,
+      "body": "With a partial installation missing `verify_native_skill_binding.py`, Python exits nonzero and the gate reports `native_skill_binding_invalid` with `binding_mismatch`. The deleted wrapper identified the missing helper as `skill_verifier_missing` with `local_tool_failure`. The partial-install tests remove other helpers and miss this case."
+    },
+    {
+      "severity": "P2",
+      "title": "Make the fake Codex verify the actual capability probes",
+      "file": "skills/code-review/scripts/test_codex_packet.py",
+      "line": 83,
+      "body": "Removing both `--disable` arguments from `features list` leaves the fixture green because it prints `false` regardless of the arguments. The MCP fixture likewise returns `[]` regardless of the home’s config or plugins. These tests can pass with a preflight that never establishes the restrictions used for inference."
+    },
+    {
+      "severity": "P3",
+      "title": "Check the installed skill contents behind the binding receipt",
+      "file": "skills/code-review/scripts/test_codex_packet.py",
+      "line": 660,
+      "body": "A regression that creates an empty `skills/testing-strategy/SKILL.md` in the private home still satisfies the fixture’s filename and `$testing-strategy` assertions and receives `native_skill_binding=established`. The replacement suite also drops the old cases for a newer installed release and a symlinked installed entrypoint."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "bb3cc417c50cf0921c855998e7866a5b901d3f7a",
+  "head": "3368e0eaad6def0dc9acce2e36ac63ab47415905",
+  "candidate_digest": "4baf02dec50dc870a79811af47bae50aa050381fc2d0f4034a26766267c565d4",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "56cd8825e5e1239ad0cc0be94dbefa7297d1523b17a161cb03359e5624623e26",
+  "elapsed_seconds": 314.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 314.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T13:16:38+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T131638Z-review-1726668.txt"
+}

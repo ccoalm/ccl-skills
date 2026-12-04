@@ -92,8 +92,10 @@ Target-output map:
   `references/client-routing.md` and any reference that names the Codex
   wrapper, `scripts/check-repo-hygiene.py`, `scripts/select-affected-tests.py`,
   `register-firing-path-resolution.rb`, the source register (one row).
-- `unchanged`: `code-review/SKILL.md` (it names clients, not wrappers; checked
-  when editing), `review_diff.py`, the evidence checker, the hook.
+- `updated` while implementing: `code-review/SKILL.md`, whose tool-boundary
+  bullet said Codex reads the packet through read/search tools, and
+  `review_diff.py` (`judge` reads a `Run` through `run_failure`).
+- `unchanged`: the evidence checker, the hook.
 - `routed`: Claude, Kimi and OpenCode wrappers to slice 8.
 
 ## Design
@@ -363,7 +365,7 @@ as the case requires.
 | A10 | timeout (its partial stream kept), Codex exiting by a signal or with 129, quota from a top-level `error` event and from `turn.failed.error.message` only (and not from model text quoting quota), auth, an unknown failure; each with the wrapper's reason, code and cascade; through the controller a quota moves to the next client; a failed run's events and stderr kept in a private directory named with the home elided; a replaced `auth.json` link is `binding_mismatch` | `test_codex_packet.py`, `test_review_gate.sh` | same |
 | A10b | host path through the controller: the first EPERM asks for `host_retry` and runs no other client; after `--host-remediation-attempted` it is `host_path_unavailable_after_host_retry`, cascade; the same EPERM after a `thread.started` event is `unknown_client_failure`, terminal | `test_review_gate.sh` | same |
 | A11 | the family comes from the launched model: implementer `claude` with a Codex home on a Claude model, top-level or through a selected profile, or a model of unknown family, is refused and `exec` never runs; an unresolvable profile is refused; a quoted `"model"` key and a `[model_providers]` table are read as TOML; the payload names `openai` for a GPT model | `test_codex_packet.py`, `test_review_client_order.sh`, `test_review_diff.sh` | differs for the adapter (line filter, profile dropped); same in the wrapper |
-| A12 | owner skills: an owner the frozen profile names but the handoff omits is refused before `exec`; a binding mismatch is refused; skills missing from the installed registry are `capability_missing`, cascade; installed skills are copied into the home and the result is `established` | `test_codex_packet.py` | same |
+| A12 | owner skills: an owner the frozen profile names but the handoff omits is refused before `exec`; a binding mismatch is refused; without the installed registry the review runs without the owners and reports `unavailable` (changed after the live run, see `evidence/slice-7/validation.md`; the wrapper refused with `capability_missing`); installed skills are copied into the home and the result is `established` | `test_codex_packet.py` | same, but for the registry case |
 | A13 | a hanging Codex under a 30 s gate deadline is killed and the gate ends inside the deadline with a timeout result; a probe that hangs near the deadline is cut to it | `test_review_gate.sh`, `test_codex_packet.py` | same for the turn; differs for the probes |
 | A14 | SIGTERM to the controller during the turn kills Codex's process group, removes the private home and emits `operator_interrupt`; an interrupt between the child's start and its wait still reaps it; a second interrupt during the reap waits for it | `test_codex_packet.py` | differs: the controller dies and the wrapper runs on |
 | A14b | an unwritable cache directory or an unreadable Codex config gives a structured result, not a traceback | `test_codex_packet.py` | differs |
@@ -386,7 +388,10 @@ Existing expectations this slice changes:
 | `test_review_gate.sh`, `test_review_client_order.sh` | the Codex stub becomes a fake `codex` CLI on the harness `PATH`; the behavior names stay | the controller no longer runs a Codex wrapper |
 | `test_review_gate.sh` | the wrapper-default and timeout-normalizer probes cover three wrappers | `codex_review.sh` is gone |
 | `test_cli_review_wrappers.sh`, `test_review_client_compat.py` | Codex wrapper and `audit_codex` cases removed; their promises are in `test_codex_packet.py` (map in `evidence/slice-7/validation.md`) | the code they test moved |
-| `scripts/test_check_repo_hygiene.py` | the Codex wrapper leaves `IDENTITY_SHELL_CALLERS` | deleted |
+| `scripts/test_check_repo_hygiene.py` | the Codex wrapper leaves `IDENTITY_SHELL_CALLERS`; the shell-table fixtures use the Kimi wrapper | deleted |
+| `test_review_client_order.sh` | under an `openai` implementer Codex never starts, so it leaves `client_sequence`; "Codex auth-path code" becomes Codex's real credential failure (`provider_unavailable`) | the family is decided before the first probe |
+| `test_concern_excerpt.sh` | the item-error and benign-notice checks read the controller part and the adapter; the parser probe uses Kimi | the code moved |
+| `test_review_diff.sh` | none: the carried config keeps bare keys where TOML allows them | — |
 
 Test layers:
 
