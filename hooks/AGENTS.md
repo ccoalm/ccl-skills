@@ -82,15 +82,17 @@ Rules:
   when the user's consent file
   (`${XDG_CONFIG_HOME:-~/.config}/ccl-skills/codex-hook-trust-sync.json`,
   written by `enable --yes`) exists, detached with all standard streams on
-  `/dev/null`; it adds no hook entry. The sync reads and writes personal Codex
-  config by design: it copies an approval the user already gave for the current
-  bundle into the other consented Codex homes, editing only `trusted_hash` and
-  `trusted_content_hash` of `ccl-skills@ccl-skills:` and
-  `ccl-skills@ccl-skills-npm:` entries (spec
-  `specs/codex-hook-trust-sync/plan.md`). Failures degrade silently: a held
-  lock, an unreadable or unsupported config, an unconsented or moved home, or a
-  concurrent writer skips that home and is recorded only in
-  `${XDG_STATE_HOME:-~/.local/state}/ccl-skills/codex-hook-trust-sync.json`.
+  `/dev/null`; it adds no hook entry. The sync reads personal Codex config and
+  writes it only through Codex: it starts `codex app-server` per consented home,
+  copies an approval Codex reports as `trusted` in one home into homes where the
+  same hook is `modified` or `untrusted` with the same `currentHash`, and writes
+  only `trusted_hash` and `trusted_content_hash` of `ccl-skills@ccl-skills:` and
+  `ccl-skills@ccl-skills-npm:` entries with `config/batchWrite` and the
+  `expectedVersion` it read (spec `specs/codex-hook-trust-sync/plan.md`). It
+  never edits `config.toml` itself. Failures degrade silently: a held lock, a
+  missing or failing `codex`, an unreadable config, an unconsented or moved
+  home, a changed source or a concurrent writer skips that home and is recorded
+  only in `${XDG_STATE_HOME:-~/.local/state}/ccl-skills/codex-hook-trust-sync.json`.
 
 Validation:
 

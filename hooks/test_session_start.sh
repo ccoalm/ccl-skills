@@ -12,7 +12,9 @@ trap 'rm -rf "$WORK"' EXIT
 # Every hook run below sees a disposable HOME and XDG config/state, so a
 # developer who enabled the Codex hook-trust sync never has this suite start it
 # against real Codex homes. Cases that need a specific HOME override it per command.
-export HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/xdg-config" XDG_STATE_HOME="$WORK/xdg-state"
+export HOME="$WORK/home"
+export XDG_CONFIG_HOME="$WORK/xdg-config"
+export XDG_STATE_HOME="$WORK/xdg-state"
 mkdir -p "$HOME"
 case "$HOME|$XDG_CONFIG_HOME|$XDG_STATE_HOME" in
   "$WORK/home|$WORK/xdg-config|$WORK/xdg-state") ok "hook runs use a disposable HOME and XDG config/state" ;;
@@ -304,38 +306,65 @@ c=$(ctx_of "$r")
   || bad "exact-budget bootstrap is incorrectly treated as overflow"
 
 # Codex hook-trust sync: started only with consent, detached, and invisible to
-# the session. Two homes share one plugin directory; one holds an approval for
-# the current bundle, the other an outdated one.
+# the session. A python3 stand-in on PATH records every start of the sync script
+# and holds it until released, so these cases observe the launch itself rather
+# than its effect, and a fake `codex` app-server stands in for Codex.
 TRUST="$WORK/trust"
-TRUST_SCRIPT="$(cd "$(dirname "$0")" && pwd)/codex-hook-trust-sync.py"
-mkdir -p "$TRUST/user" "$TRUST/plugins/cache/ccl-skills/ccl-skills/local/hooks"
-printf '{"hooks": {}}\n' > "$TRUST/plugins/cache/ccl-skills/ccl-skills/local/hooks/hooks.json"
-current=$(python3 -I -c 'import importlib.util,sys
-s=importlib.util.spec_from_file_location("m",sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
-print(m.fingerprint(sys.argv[2]))' "$TRUST_SCRIPT" "$TRUST/plugins/cache/ccl-skills/ccl-skills/local")
+HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
+REAL_PY=$(command -v python3)
+TRUST_KEY='ccl-skills@ccl-skills:hooks/hooks.json:stop:0:0'
+mkdir -p "$TRUST/user" "$TRUST/stub"
+cat > "$TRUST/stub/python3" <<EOF
+#!/bin/sh
+case "\$*" in
+  *codex-hook-trust-sync.py*--from-hook*)
+    echo start >> "$TRUST/launches"
+    i=0
+    while [ ! -e "$TRUST/release" ] && [ \$i -lt 100 ]; do sleep 0.1; i=\$((i + 1)); done ;;
+esac
+exec "$REAL_PY" "\$@"
+EOF
+chmod +x "$TRUST/stub/python3"
+"$REAL_PY" -I -B -c 'import importlib.util, sys
+s = importlib.util.spec_from_file_location("t", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+m.write_fake_codex(sys.argv[2])' "$HOOK_DIR/test_codex_hook_trust_sync.py" "$TRUST/bin"
 trust_table() {
-  printf '[hooks.state."ccl-skills@ccl-skills:hooks/hooks.json:stop:0:0"]\ntrusted_hash = "sha256:%064d"\ntrusted_content_hash = "%s"\n' 1 "$1"
+  printf '[hooks.state."%s"]\ntrusted_hash = "sha256:%064d"\ntrusted_content_hash = "%s"\n' "$TRUST_KEY" 1 "$1"
 }
-for h in trusted stale; do mkdir -p "$TRUST/$h"; ln -s "$TRUST/plugins" "$TRUST/$h/plugins"; done
-trust_table "$current" > "$TRUST/trusted/config.toml"
+for h in trusted stale; do
+  mkdir -p "$TRUST/$h/plugins"
+  printf '{"bundle": "bundle-v1", "hooks": {"%s": "sha256:%064d"}}\n' "$TRUST_KEY" 1 > "$TRUST/$h/plugins/ccl-skills.json"
+done
+trust_table bundle-v1 > "$TRUST/trusted/config.toml"
 trust_table "sha256:$(printf '%064d' 0)" > "$TRUST/stale/config.toml"
 stale_before=$(cat "$TRUST/stale/config.toml")
-trust_env() { env HOME="$TRUST/user" XDG_CONFIG_HOME="$TRUST/config" XDG_STATE_HOME="$TRUST/state" "$@"; }
+trust_env() {
+  env HOME="$TRUST/user" XDG_CONFIG_HOME="$TRUST/config" XDG_STATE_HOME="$TRUST/state" \
+    PATH="$TRUST/stub:$TRUST/bin:$PATH" "$@"
+}
+wait_for() { # wait_for <command...>: up to 10 s
+  i=0
+  while ! "$@"; do [ $i -ge 100 ] && return 1; sleep 0.1; i=$((i + 1)); done
+}
 
 no_consent_out=$(printf '{"cwd":"%s"}' "$REPO" | trust_env bash "$HOOK" 2>"$TRUST/no-consent.err")
-sleep 1
-[ ! -e "$TRUST/state" ] && [ "$(cat "$TRUST/stale/config.toml")" = "$stale_before" ] \
+sleep 0.5
+[ ! -e "$TRUST/launches" ] && [ "$(cat "$TRUST/stale/config.toml")" = "$stale_before" ] \
   && ok "hook-trust sync is not started without consent" \
-  || bad "hook-trust sync ran or created state without consent"
+  || bad "hook-trust sync was started without consent"
 
-trust_env python3 -I "$TRUST_SCRIPT" enable --yes --home "$TRUST/trusted" --home "$TRUST/stale" >/dev/null
+trust_env "$REAL_PY" -I -B "$HOOK_DIR/codex-hook-trust-sync.py" enable --yes \
+  --home "$TRUST/trusted" --home "$TRUST/stale" >/dev/null
 consent_out=$(printf '{"cwd":"%s"}' "$REPO" | trust_env bash "$HOOK" 2>"$TRUST/consent.err")
-synced=0
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  if grep -q "$current" "$TRUST/stale/config.toml"; then synced=1; break; fi
-  sleep 0.5
-done
-[ "$synced" = 1 ] && ok "hook-trust sync runs detached when consent exists" \
+returned_stale=$(cat "$TRUST/stale/config.toml")
+wait_for test -s "$TRUST/launches"
+[ "$(wc -l < "$TRUST/launches" 2>/dev/null)" -eq 1 ] && [ ! -e "$TRUST/release" ] \
+  && [ "$returned_stale" = "$stale_before" ] \
+  && ok "hook-trust sync starts once and the hook returns before it finishes" \
+  || bad "hook-trust sync did not start exactly once in the background"
+: > "$TRUST/release"
+wait_for grep -q 'bundle-v1' "$TRUST/stale/config.toml" \
+  && ok "detached hook-trust sync updates the stale home through Codex" \
   || bad "hook-trust sync did not update the stale home"
 [ "$consent_out" = "$no_consent_out" ] && cmp -s "$TRUST/consent.err" "$TRUST/no-consent.err" \
   && ok "hook-trust sync leaves session output byte-identical" \

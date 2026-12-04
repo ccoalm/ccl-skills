@@ -5,27 +5,28 @@ Codex stores the user's hook approval per Codex home (``$CODEX_HOME/config.toml`
 ``[hooks.state."<plugin>@<market>:<file>:<event>:<group>:<handler>"]``) and
 invalidates it whenever the installed plugin bundle changes. Homes that share one
 plugin directory therefore ask again in every home after every update. With the
-user's explicit consent this script copies an approval that already matches the
-current bundle into the other listed homes. It never approves a bundle nobody
-approved, never touches homes outside the consent list, and only edits the two
-trust fields of ccl-skills entries.
+user's explicit consent this script copies an approval that Codex itself reports
+as valid in one listed home into the other listed homes.
 
-Subcommands: ``status`` (read-only), ``enable --yes``, ``disable``, ``sync``.
+Codex does all judging and writing (``codex app-server``): ``hooks/list`` says
+which hooks a home trusts, ``config/batchWrite`` with the ``expectedVersion`` from
+``config/read`` writes the copied fields the way Codex writes an approval the user
+gives, and ``hooks/list`` confirms the result. The script never edits
+``config.toml`` itself and holds no copy of Codex's trust algorithm.
+
+Subcommands: ``status``, ``enable --yes``, ``disable``, ``sync``.
 ``sync --from-hook`` is the session-start path: non-blocking, silent, exit 0.
 """
 import argparse
-import copy
-import ctypes
-import ctypes.util
-import errno
 import fcntl
-import hashlib
 import json
 import os
 from pathlib import Path
-import re
+import select
+import shutil
+import signal
 import stat
-import struct
+import subprocess
 import sys
 import time
 
@@ -35,71 +36,38 @@ except ImportError:  # Python < 3.11
     tomllib = None
 
 VERSION = 1
-PLUGIN = "ccl-skills"
-MARKETS = ("ccl-skills", "ccl-skills-npm")
+PLUGIN_IDS = ("ccl-skills@ccl-skills", "ccl-skills@ccl-skills-npm")
 FIELDS = ("trusted_hash", "trusted_content_hash")
 CONFIG = "config.toml"
-TEMP_PREFIX = ".ccl-hook-trust-sync."
-DISPLACED_PREFIX = CONFIG + ".ccl-hook-trust-sync-displaced."
 LOCK_WAIT_SECONDS = 10
-EXCLUDED_NAMES = ("__pycache__", ".venv")
-EXCLUDED_SUFFIXES = (".pyc", ".egg-info")
-HEADER = re.compile(r'^\[\s*hooks\s*\.\s*state\s*\.\s*"([^"\\]*)"\s*\]\s*(?:#.*)?$')
-TABLE_START = re.compile(r"^\s*\[")
-FIELD_LINE = re.compile(r'^(\s*)(trusted_hash|trusted_content_hash)(\s*=\s*)"([^"\\]*)"(\s*(?:#.*)?)$')
+REQUEST_TIMEOUT = 30
+MAX_MESSAGE = 16 << 20
 
 
 class Skip(Exception):
     """A home is skipped with a short reason."""
 
 
-# Test seams: called right before a home is written and right before the swap.
+class CodexError(Exception):
+    """Codex refused a request or could not answer; the argument is a short reason."""
+
+
+# Test seam: called right before a home is written.
 def before_write(home):
-    pass
-
-
-def before_swap(path):
     pass
 
 
 def paths(env):
     home = env.get("HOME") or os.path.expanduser("~")
-    config = Path(env.get("XDG_CONFIG_HOME") or os.path.join(home, ".config"))
-    state = Path(env.get("XDG_STATE_HOME") or os.path.join(home, ".local", "state"))
+    config = Path(env.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")) / "ccl-skills"
+    state = Path(env.get("XDG_STATE_HOME") or os.path.join(home, ".local", "state")) / "ccl-skills"
     return {
-        "consent": config / "ccl-skills" / "codex-hook-trust-sync.json",
-        "lock": state / "ccl-skills" / "codex-hook-trust-sync.lock",
-        "last": state / "ccl-skills" / "codex-hook-trust-sync.json",
+        "consent": config / "codex-hook-trust-sync.json",
+        # Next to the consent file: every process acting on one consent list
+        # takes the same lock, whatever its state directory.
+        "lock": config / "codex-hook-trust-sync.lock",
+        "last": state / "codex-hook-trust-sync.json",
     }
-
-
-def fingerprint(root):
-    """Port of Codex plugin_fingerprint.rs (verified against Codex 0.174.0)."""
-    digest = hashlib.sha256(b"codex-plugin-bundle-v1")
-    pending = [root]
-    while pending:
-        path = pending.pop()
-        rel = os.path.relpath(path, root) if path != root else ""
-        base = os.path.basename(rel)
-        if base in EXCLUDED_NAMES or base.endswith(EXCLUDED_SUFFIXES):
-            continue
-        name = os.fsencode(rel)
-        digest.update(struct.pack("<Q", len(name)))
-        digest.update(name)
-        info = os.lstat(path)
-        if stat.S_ISDIR(info.st_mode):
-            digest.update(b"directory")
-            entries = sorted(os.listdir(path), key=os.fsencode)
-            pending.extend(os.path.join(path, entry) for entry in reversed(entries))
-        elif stat.S_ISREG(info.st_mode):
-            digest.update(b"file")
-            digest.update(struct.pack("<Q", info.st_size))
-            with open(path, "rb") as handle:
-                for chunk in iter(lambda: handle.read(1 << 20), b""):
-                    digest.update(chunk)
-        else:
-            raise ValueError("unsupported entry in plugin bundle")
-    return "sha256:" + digest.hexdigest()
 
 
 def discover(env):
@@ -109,7 +77,7 @@ def discover(env):
     accounts = Path(home) / ".config" / "orca" / "codex-accounts"
     if accounts.is_dir():
         for account in sorted(accounts.iterdir()):
-            if (account / "home" / "config.toml").is_file():
+            if (account / "home" / CONFIG).is_file():
                 found.append(str(account / "home"))
     return found
 
@@ -143,7 +111,7 @@ def write_all(fd, data):
     while view:
         written = os.write(fd, view)
         if written <= 0:
-            raise OSError(errno.EIO, "short write")
+            raise OSError("short write")
         view = view[written:]
 
 
@@ -183,36 +151,24 @@ class Lock:
         self.handle.close()
 
 
-def plugin_dir(home, market):
-    """Real path of the single installed bundle, None when not installed."""
-    parent = os.path.join(home, "plugins", "cache", market, PLUGIN)
-    if not os.path.isdir(parent):
-        return None
-    entries = [e for e in os.listdir(parent) if not e.startswith(".") and os.path.isdir(os.path.join(parent, e))]
-    if len(entries) != 1:
-        raise Skip("plugin-ambiguous")
-    return os.path.realpath(os.path.join(parent, entries[0]))
+def is_ccl_key(key):
+    return isinstance(key, str) and any(key.startswith(plugin + ":") for plugin in PLUGIN_IDS)
 
 
-def entries_for(parsed, market):
-    prefix = f"{PLUGIN}@{market}:"
-    state = parsed.get("hooks", {}).get("state", {}) if isinstance(parsed.get("hooks"), dict) else {}
-    result = {}
+def ccl_values(state):
+    """{key: (trusted_hash, trusted_content_hash)} for the ccl-skills keys of a hooks.state table."""
     if not isinstance(state, dict):
-        return result
-    for key, value in state.items():
-        if key.startswith(prefix) and isinstance(value, dict):
-            result[key] = tuple(value.get(f) if isinstance(value.get(f), str) else None for f in FIELDS)
-    return result
+        return {}
+    return {key: tuple(value.get(f) if isinstance(value.get(f), str) else None for f in FIELDS)
+            for key, value in state.items() if is_ccl_key(key) and isinstance(value, dict)}
 
 
-def load_home(home, check_owner=True):
-    """Read one home. Raises Skip with the reason when it cannot be used."""
+def file_values(home, check_owner=True):
+    """Read one listed home's config file. Raises Skip with the reason when it cannot be used."""
     if not os.path.isdir(home):
         raise Skip("home-missing")
     if os.path.realpath(home) != home:
         raise Skip("home-moved")
-    home_info = os.stat(home)
     config = os.path.join(home, CONFIG)
     try:
         info = os.lstat(config)
@@ -224,248 +180,201 @@ def load_home(home, check_owner=True):
         raise Skip("config-foreign-owner")
     try:
         with open(config, "rb") as handle:
-            raw = handle.read()
-        text = raw.decode("utf-8")
-        parsed = tomllib.loads(text)
+            parsed = tomllib.loads(handle.read().decode("utf-8"))
     except (OSError, UnicodeDecodeError):
         raise Skip("unreadable")
     except tomllib.TOMLDecodeError:
         raise Skip("unparsable")
-    plugins, entries = {}, {}
-    for market in MARKETS:
-        directory = plugin_dir(home, market)
-        if directory is not None:
-            plugins[market] = directory
-            entries[market] = entries_for(parsed, market)
-    return {"home": home, "ident": (home_info.st_dev, home_info.st_ino), "config": config, "raw": raw,
-            "text": text, "parsed": parsed, "mode": stat.S_IMODE(info.st_mode), "plugins": plugins,
-            "entries": entries}
+    hooks = parsed.get("hooks")
+    return ccl_values(hooks.get("state") if isinstance(hooks, dict) else None)
 
 
-def edit_config(text, parsed, changes):
-    """Return ``text`` with only the trust fields of ``changes`` replaced or added.
+class CodexSession:
+    """One ``codex app-server`` for one Codex home; every request is bounded by REQUEST_TIMEOUT."""
 
-    ``changes`` maps key -> (trusted_hash, trusted_content_hash). The line scan
-    only understands the Codex-native shape; any other shape (inline table,
-    dotted keys, literal or multiline strings, header text inside a string)
-    yields a result that fails the re-parse check below, which raises Skip
-    ("unsupported-shape") so nothing is written.
-    """
-    lines = text.splitlines(keepends=True)
-    headers = {}
-    for index, line in enumerate(lines):
-        match = HEADER.match(line.rstrip("\r\n"))
-        if match and match.group(1) in changes:
-            headers[match.group(1)] = index
-    inserts, appended = {}, []
-    for key, values in changes.items():
-        if key not in headers:
-            appended.append(key)
-            continue
-        start = headers[key] + 1
-        end = start
-        while end < len(lines) and not TABLE_START.match(lines[end]):
-            end += 1
-        seen = set()
-        for index in range(start, end):
-            body = lines[index].rstrip("\r\n")
-            match = FIELD_LINE.match(body)
-            if match:
-                field = match.group(2)
-                if field in seen:
-                    raise Skip("unsupported-shape")
-                seen.add(field)
-                ending = lines[index][len(body):]
-                value = values[FIELDS.index(field)]
-                lines[index] = f'{match.group(1)}{field}{match.group(3)}"{value}"{match.group(5)}{ending}'
-        missing = [f for f in FIELDS if f not in seen]
-        if missing:
-            ending = "\r\n" if lines[headers[key]].endswith("\r\n") else "\n"
-            inserts[headers[key]] = "".join(f'{f} = "{values[FIELDS.index(f)]}"{ending}' for f in missing)
-    for index in sorted(inserts, reverse=True):
-        lines.insert(index + 1, inserts[index])
-    result = "".join(lines)
-    if appended:
-        blocks = "\n".join(
-            f'[hooks.state."{key}"]\n' + "".join(f'{f} = "{changes[key][i]}"\n' for i, f in enumerate(FIELDS))
-            for key in appended)
-        if not result:
-            result = blocks
-        elif result.endswith("\n"):
-            result += "\n" + blocks
-        else:
-            result += "\n\n" + blocks.rstrip("\n")
-    expected = copy.deepcopy(parsed)
-    target = expected.setdefault("hooks", {}).setdefault("state", {})
-    for key, values in changes.items():
-        target.setdefault(key, {}).update(zip(FIELDS, values))
-    try:
-        if tomllib.loads(result) != expected:
-            raise Skip("unsupported-shape")
-    except tomllib.TOMLDecodeError:
-        raise Skip("unsupported-shape")
-    return result
-
-
-_libc = None
-
-
-def exchange(dirfd, source, target):
-    """Atomically swap two names inside ``dirfd``. Returns False when the platform cannot."""
-    global _libc
-    if _libc is None:
-        _libc = ctypes.CDLL(ctypes.util.find_library("c") or None, use_errno=True)
-    if sys.platform.startswith("linux"):
-        call = getattr(_libc, "renameat2", None)  # flag 2 = RENAME_EXCHANGE
-    elif sys.platform == "darwin":
-        call = getattr(_libc, "renameatx_np", None)  # flag 2 = RENAME_SWAP
-    else:
-        return False
-    if call is None:
-        return False
-    if call(dirfd, os.fsencode(source), dirfd, os.fsencode(target), 2) == 0:
-        return True
-    code = ctypes.get_errno()
-    if code in (errno.EINVAL, errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP):
-        return False
-    raise OSError(code, os.strerror(code), target)
-
-
-def read_bytes(dirfd, name):
-    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=dirfd)
-    with open(fd, "rb") as handle:
-        return handle.read()
-
-
-def open_home(home, ident):
-    """Directory fd of ``home``, only if it is still the directory read earlier."""
-    try:
-        fd = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    except OSError:
-        raise Skip("home-moved")
-    info = os.fstat(fd)
-    if (info.st_dev, info.st_ino) != ident:
-        os.close(fd)
-        raise Skip("home-moved")
-    return fd
-
-
-def keep_displaced(dirfd, temp):
-    """Keep a file that may be another writer's only copy. Returns the name kept."""
-    name = f"{DISPLACED_PREFIX}{os.getpid()}.{time.monotonic_ns()}"
-    try:
-        os.rename(temp, name, src_dir_fd=dirfd, dst_dir_fd=dirfd)
-        return name
-    except OSError:
-        return temp
-
-
-def replace_config(home, ident, old, new, mode):
-    """Replace ``home``/config.toml (read as ``old``) with ``new``.
-
-    Returns (result, kept): result is updated, busy or skipped:write-error;
-    kept names a file left next to the config that may hold another writer's
-    data, or None. Every step goes through one directory fd checked against the
-    identity recorded when the home was read, so a home moved or replaced by a
-    link in between is never written.
-    """
-    dirfd = open_home(home, ident)
-    try:
-        return _replace_in(dirfd, os.path.join(home, CONFIG), old, new, mode)
-    finally:
-        os.close(dirfd)
-
-
-def _unlink(dirfd, name):
-    try:
-        os.unlink(name, dir_fd=dirfd)
-    except FileNotFoundError:
-        pass
-
-
-def _replace_in(dirfd, config_path, old, new, mode):
-    temp = f"{TEMP_PREFIX}{os.getpid()}.{time.monotonic_ns()}.tmp"
-    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=dirfd)
-    try:
+    def __init__(self, binary, home, env):
+        self.home = home
+        self.next_id = 0
+        self.buffer = b""
+        child = dict(env)
+        child["CODEX_HOME"] = home
+        # Own process group, so close() also stops anything the server started.
+        self.proc = subprocess.Popen([binary, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, env=child, cwd=home, start_new_session=True)
         try:
-            write_all(fd, new)
-            os.fchmod(fd, mode)
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-        before_swap(config_path)
-        if not stat.S_ISREG(os.stat(CONFIG, dir_fd=dirfd, follow_symlinks=False).st_mode):
-            raise Skip("config-not-regular")
-        swapped = exchange(dirfd, temp, CONFIG)
-    except BaseException:
-        _unlink(dirfd, temp)  # nothing was swapped: temp still holds only our candidate
-        raise
-    if not swapped:
+            self.call("initialize", {"clientInfo": {"name": "ccl-hook-trust-sync", "version": str(VERSION)}})
+            self.send({"method": "initialized"})
+        except BaseException:
+            self.close()
+            raise
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def signal_group(self, sig):
         try:
-            if read_bytes(dirfd, CONFIG) != old:
-                return "busy", None
-            os.replace(temp, CONFIG, src_dir_fd=dirfd, dst_dir_fd=dirfd)
-            return "updated", None
-        finally:
-            _unlink(dirfd, temp)
-    # From here temp holds whatever the config held at the swap. It is deleted
-    # only once proven to be the snapshot we read or our own candidate; on any
-    # other outcome, including an error, it is kept.
-    disposable = False
-    try:
-        if read_bytes(dirfd, temp) == old:
-            disposable = True
-            result = "updated"
-        else:
-            # Another writer landed between our read and the exchange: give its
-            # file back if the target still holds ours. A writer landing between
-            # this check and the swap-back leaves its file in temp, which is kept.
-            result = "busy"
-            if read_bytes(dirfd, CONFIG) == new and exchange(dirfd, temp, CONFIG):
-                disposable = read_bytes(dirfd, temp) == new
-    except Exception:
-        result = "skipped:write-error"
-    if disposable:
-        _unlink(dirfd, temp)
-        return result, None
-    return result, keep_displaced(dirfd, temp)
+            os.killpg(self.proc.pid, sig)
+        except (ProcessLookupError, PermissionError):
+            pass
 
-
-def plan_changes(loaded, conflicts_out, errors_out):
-    """Compute per-home changes. Returns {home: {key: values}} and source flag.
-
-    Homes whose bundle cannot be fingerprinted land in ``errors_out``.
-    """
-    changes, any_source = {}, False
-    groups = {}
-    for state in loaded:
-        for market, directory in state["plugins"].items():
-            groups.setdefault((market, directory), []).append(state)
-    for (market, directory), members in groups.items():
-        entries = [m["entries"][market] for m in members]
-        if all(e == entries[0] for e in entries):
-            continue
+    def close(self):
+        self.signal_group(signal.SIGTERM)
         try:
-            current = fingerprint(directory)
-        except (OSError, ValueError):
-            for member in members:
-                errors_out[member["home"]] = "skipped:fingerprint-error"
-            continue
-        candidates = {}
-        for entry in entries:
-            for key, (declared, content) in entry.items():
-                if content == current and declared:
-                    candidates.setdefault(key, set()).add(declared)
-        for key, values in candidates.items():
-            if len(values) > 1:
-                conflicts_out.append(key)
+            self.proc.wait(5)
+        except subprocess.TimeoutExpired:
+            self.signal_group(signal.SIGKILL)
+            self.proc.wait()
+        for stream in (self.proc.stdin, self.proc.stdout):
+            try:
+                stream.close()
+            except OSError:
+                pass
+
+    def send(self, message):
+        try:
+            self.proc.stdin.write(json.dumps(message).encode() + b"\n")
+            self.proc.stdin.flush()
+        except OSError:
+            raise CodexError("exited")
+
+    def call(self, method, params):
+        self.next_id += 1
+        ident = self.next_id
+        self.send({"id": ident, "method": method, "params": params})
+        deadline = time.monotonic() + REQUEST_TIMEOUT
+        fd = self.proc.stdout.fileno()
+        while True:
+            while b"\n" in self.buffer:
+                line, self.buffer = self.buffer.split(b"\n", 1)
+                try:
+                    message = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(message, dict) and message.get("id") == ident:
+                    error = message.get("error")
+                    if error is not None:
+                        data = error.get("data") if isinstance(error, dict) else None
+                        reason = data.get("config_write_error_code") if isinstance(data, dict) else None
+                        raise CodexError(str(reason or (error.get("code") if isinstance(error, dict) else "error")))
+                    result = message.get("result")
+                    if not isinstance(result, dict):
+                        raise CodexError("bad-response")
+                    return result
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise CodexError("timeout")
+            ready, _, _ = select.select([fd], [], [], remaining)
+            if not ready:
                 continue
-            any_source = True
-            declared = next(iter(values))
-            for member, entry in zip(members, entries):
-                if entry.get(key, (None, None))[1] != current:
-                    changes.setdefault(member["home"], {})[key] = (declared, current)
-    return changes, any_source
+            chunk = os.read(fd, 1 << 16)
+            if not chunk:
+                raise CodexError("exited")
+            self.buffer += chunk
+            if len(self.buffer) > MAX_MESSAGE:
+                raise CodexError("oversized")
+
+    def hooks(self):
+        """{key: (trustStatus, currentHash)} for the ccl-skills plugin hooks Codex loads in this home."""
+        result = self.call("hooks/list", {"cwds": [self.home]})
+        found = {}
+        for entry in result.get("data") or []:
+            for hook in (entry.get("hooks") or []) if isinstance(entry, dict) else []:
+                if not isinstance(hook, dict):
+                    continue
+                key, plugin = hook.get("key"), hook.get("pluginId")
+                if plugin in PLUGIN_IDS and isinstance(key, str) and key.startswith(plugin + ":"):
+                    found[key] = (hook.get("trustStatus"), hook.get("currentHash"))
+        return found
+
+    def read(self):
+        """(version, ccl values) of the base user layer, which must be this home's config.toml."""
+        result = self.call("config/read", {"includeLayers": True, "cwd": self.home})
+        layers = [layer for layer in result.get("layers") or []
+                  if isinstance(layer, dict) and isinstance(layer.get("name"), dict)
+                  and layer["name"].get("type") == "user" and not layer["name"].get("profile")]
+        if len(layers) != 1 or not isinstance(layers[0].get("version"), str):
+            raise CodexError("no-user-layer")
+        if os.path.realpath(str(layers[0]["name"].get("file"))) != os.path.join(self.home, CONFIG):
+            raise Skip("home-moved")
+        config = layers[0].get("config")
+        hooks = config.get("hooks") if isinstance(config, dict) else None
+        return layers[0]["version"], ccl_values(hooks.get("state") if isinstance(hooks, dict) else None)
+
+    def write(self, version, values):
+        """Upsert only the two trust fields of the given ccl-skills keys, if the file is still at ``version``."""
+        value = {key: dict(zip(FIELDS, pair)) for key, pair in values.items()}
+        self.call("config/batchWrite", {
+            "edits": [{"keyPath": "hooks.state", "mergeStrategy": "upsert", "value": value}],
+            "expectedVersion": version, "filePath": os.path.join(self.home, CONFIG)})
+
+
+def open_codex(binary, home, env):
+    return CodexSession(binary, home, env)
+
+
+def plan_copies(views):
+    """From each home's Codex view, choose what to copy where.
+
+    A value is a source only where Codex reports the hook ``trusted``; a target is
+    a home where the same key is ``modified`` or ``untrusted`` with the same
+    ``currentHash`` (same declaration and bundle). Disagreeing sources for one
+    key and hash are a conflict and copy nothing. Returns (changes, sources,
+    conflicts, any_source): changes {home: {key: values}}, sources {home: {key:
+    [source homes]}}.
+    """
+    offers = {}
+    for home, view in views.items():
+        for key, (status, current) in view["hooks"].items():
+            values = view["values"].get(key)
+            if status == "trusted" and current and values and all(values):
+                offers.setdefault((key, current), {}).setdefault(values, []).append(home)
+    changes, sources, conflicts = {}, {}, set()
+    for home, view in views.items():
+        for key, (status, current) in view["hooks"].items():
+            if status not in ("modified", "untrusted"):
+                continue
+            candidates = offers.get((key, current))
+            if not candidates:
+                continue
+            if len(candidates) > 1:
+                conflicts.add(key)
+                continue
+            (values, homes), = candidates.items()
+            changes.setdefault(home, {})[key] = values
+            sources.setdefault(home, {})[key] = homes
+    return changes, sources, sorted(conflicts), bool(offers)
+
+
+def source_holds(source, key, values):
+    """True if the source home's file still holds ``values`` for ``key``; an unreadable source does not."""
+    try:
+        return file_values(source).get(key) == values
+    except Skip:
+        return False
+
+
+def write_home(binary, env, home, judged, wanted, sources):
+    """Write ``wanted`` into ``home`` through Codex after rechecking consent, sources and target."""
+    before_write(home)
+    consent = read_consent(env)
+    if not consent or consent.get("invalid") or home not in consent["homes"]:
+        raise Skip("consent-withdrawn")
+    for key, values in wanted.items():
+        for source in sources[key]:
+            if source not in consent["homes"] or not source_holds(source, key, values):
+                raise Skip("source-changed")
+    if os.path.realpath(home) != home:
+        raise Skip("home-moved")
+    with open_codex(binary, home, env) as codex:
+        version, current = codex.read()
+        if any(current.get(key) != judged.get(key) for key in wanted):
+            return "busy"
+        codex.write(version, wanted)
+        after = codex.hooks()
+    return "updated" if all(after.get(key, (None,))[0] == "trusted" for key in wanted) else "written-untrusted"
 
 
 def run_sync(env, from_hook):
@@ -484,55 +393,66 @@ def run_sync(env, from_hook):
         if consent.get("invalid"):
             report["status"] = "consent-invalid"
             return report
-        results, kept, loaded = {}, {}, []
+        results, files = {}, {}
         for home in consent["homes"]:
             try:
-                loaded.append(load_home(home))
+                files[home] = file_values(home)
             except Skip as reason:
                 results[home] = f"skipped:{reason}"
             except Exception:
                 results[home] = "skipped:error"
-        conflicts, errors = [], {}
-        changes, any_source = plan_changes(loaded, conflicts, errors)
-        report["conflicts"] = len(conflicts)
-        for state in loaded:
-            home = state["home"]
-            if home in errors:
-                results[home] = errors[home]
-                changes.pop(home, None)
-                continue
-            wanted = changes.get(home)
-            if not wanted:
-                results[home] = "unchanged" if state["plugins"] else "no-plugin"
-                continue
-            try:
-                new = edit_config(state["text"], state["parsed"], wanted).encode("utf-8")
-                before_write(home)
-                current = read_consent(env)
-                if not current or current.get("invalid") or home not in current["homes"]:
-                    raise Skip("consent-withdrawn")
-                outcome, kept_name = replace_config(home, state["ident"], state["raw"], new, state["mode"])
-                if kept_name:
-                    kept[home] = os.path.join(home, kept_name)
-            except Skip as reason:
-                outcome = f"skipped:{reason}"
-            except OSError:
-                outcome = "skipped:write-error"
-            except Exception:
-                outcome = "skipped:error"
-            results[home] = outcome
-            if outcome == "updated":
-                report["writes"] += 1
-        report["homes"] = [dict({"home": h, "result": results[h]}, **({"kept": kept[h]} if h in kept else {}))
-                           for h in consent["homes"]]
-        if report["writes"]:
-            report["status"] = "synced"
-        elif changes:
+        changes, any_source = {}, False
+        if not files:
             report["status"] = "incomplete"
-        elif not any_source:
-            report["status"] = "nothing-to-copy"
+        elif len({json.dumps(sorted(v.items())) for v in files.values()}) <= 1:
+            # Every usable home holds the same entries: nothing can differ, so no Codex starts.
+            report["status"] = "no-difference"
+            results.update({home: "unchanged" for home in files})
         else:
-            report["status"] = "in-sync"
+            binary = shutil.which("codex", path=env.get("PATH"))
+            views = {}
+            for home in files:
+                if not binary:
+                    results[home] = "skipped:codex-unavailable"
+                    continue
+                try:
+                    with open_codex(binary, home, env) as codex:
+                        hooks = codex.hooks()
+                        _, values = codex.read()
+                    views[home] = {"hooks": hooks, "values": values}
+                except Skip as reason:
+                    results[home] = f"skipped:{reason}"
+                except CodexError as reason:
+                    results[home] = f"skipped:codex-{reason}"
+                except Exception:
+                    results[home] = "skipped:error"
+            changes, sources, conflicts, any_source = plan_copies(views)
+            report["conflicts"] = len(conflicts)
+            for home, view in views.items():
+                wanted = changes.get(home)
+                if not wanted:
+                    results[home] = "unchanged" if view["hooks"] else "no-plugin"
+                    continue
+                try:
+                    outcome = write_home(binary, env, home, view["values"], wanted, sources[home])
+                except Skip as reason:
+                    outcome = f"skipped:{reason}"
+                except CodexError as reason:
+                    outcome = "busy" if str(reason) == "configVersionConflict" else f"skipped:codex-{reason}"
+                except Exception:
+                    outcome = "skipped:error"
+                results[home] = outcome
+                if outcome in ("updated", "written-untrusted"):
+                    report["writes"] += 1
+            if report["writes"]:
+                report["status"] = "synced"
+            elif changes or any(r.startswith("skipped:codex") for r in results.values()):
+                report["status"] = "incomplete"
+            elif not any_source:
+                report["status"] = "nothing-to-copy"
+            else:
+                report["status"] = "in-sync"
+        report["homes"] = [{"home": h, "result": results[h]} for h in consent["homes"]]
         record = dict(report, time=int(time.time()))
         try:
             write_private(paths(env)["last"], json.dumps(record, indent=2) + "\n")
@@ -543,17 +463,15 @@ def run_sync(env, from_hook):
         lock.__exit__(None, None, None)
 
 
-def home_status(state, fingerprints):
-    if not state["plugins"]:
+def summarize(hooks):
+    if not hooks:
         return "no-plugin"
-    entries = [e for e in state["entries"].values() if e]
-    if not entries:
+    statuses = {status for status, _ in hooks.values()}
+    if statuses == {"trusted"}:
+        return "in-sync"
+    if "trusted" not in statuses and "modified" not in statuses:
         return "no-approval"
-    for market, entry in state["entries"].items():
-        current = fingerprints[state["plugins"][market]]
-        if entry and not all(content == current for _, content in entry.values()):
-            return "stale"
-    return "in-sync"
+    return "stale"
 
 
 def run_status(env, homes):
@@ -563,26 +481,23 @@ def run_status(env, homes):
     for home in covered:
         if home not in targets:
             targets.append(home)
-    fingerprints, rows = {}, []
-    loaded = {}
+    binary = shutil.which("codex", path=env.get("PATH"))
+    rows = []
     for home in targets:
         try:
-            loaded[home] = load_home(home, check_owner=False)
+            file_values(home, check_owner=False)
+            if not binary:
+                state = "unknown:codex-unavailable"
+            else:
+                with open_codex(binary, home, env) as codex:
+                    state = summarize(codex.hooks())
         except Skip as reason:
-            rows.append({"home": home, "covered": home in covered, "state": f"error:{reason}"})
+            state = f"error:{reason}"
+        except CodexError as reason:
+            state = f"error:codex-{reason}"
         except Exception:
-            rows.append({"home": home, "covered": home in covered, "state": "error:unreadable"})
-    for home, state in loaded.items():
-        try:
-            for directory in state["plugins"].values():
-                if directory not in fingerprints:
-                    fingerprints[directory] = fingerprint(directory)
-            value = home_status(state, fingerprints)
-        except (OSError, ValueError):
-            value = "error:fingerprint"
-        rows.append({"home": home, "covered": home in covered, "state": value})
-    order = {home: index for index, home in enumerate(targets)}
-    rows.sort(key=lambda row: order[row["home"]])
+            state = "error:unreadable"
+        rows.append({"home": home, "covered": home in covered, "state": state})
     try:
         last = json.loads(paths(env)["last"].read_text())
     except (OSError, ValueError):
@@ -611,7 +526,7 @@ def main(argv=None, env=None):
     env = os.environ if env is None else env
     parser = argparse.ArgumentParser(prog="codex-hook-trust-sync", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    status = sub.add_parser("status", help="show consent and per-home trust state (read-only)")
+    status = sub.add_parser("status", help="show consent and per-home trust state as Codex reports it")
     status.add_argument("--home", action="append", help="Codex home to inspect (repeatable)")
     status.add_argument("--json", action="store_true")
     enable = sub.add_parser("enable", help="consent to copying approvals between the listed homes")
@@ -650,8 +565,8 @@ def main(argv=None, env=None):
         for home in homes:
             print(f"  {home}")
         if not args.yes:
-            print("Approvals already given in one of these homes will be copied to the others "
-                  "when the installed ccl-skills bundle matches. Rerun with --yes to confirm.")
+            print("An approval Codex reports as valid in one of these homes will be copied to the others "
+                  "through Codex itself. Rerun with --yes to confirm.")
             return 2
         try:
             with Lock(env, blocking=True):

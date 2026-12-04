@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Tests for hooks/codex-hook-trust-sync.py with disposable Codex homes and plugin trees."""
+"""Tests for hooks/codex-hook-trust-sync.py against a fake ``codex app-server``.
+
+The fake speaks the same JSON-RPC as Codex 0.174.0 for ``hooks/list``,
+``config/read`` and ``config/batchWrite`` and judges trust the way Codex does in
+shape: a hook is trusted when its entry holds the current declaration hash and the
+current bundle id, modified when an entry exists but differs, untrusted when there
+is no entry. The host smoke checks the same round trip against real Codex.
+"""
 import contextlib
 import fcntl
 import importlib.util
@@ -7,12 +14,14 @@ import io
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import time
 import tomllib
 import unittest
 from unittest import mock
 
+sys.dont_write_bytecode = True  # keep test runs from writing hooks/__pycache__ into the checkout
 SCRIPT = Path(__file__).resolve().parent / "codex-hook-trust-sync.py"
 spec = importlib.util.spec_from_file_location("codex_hook_trust_sync", SCRIPT)
 sync_mod = importlib.util.module_from_spec(spec)
@@ -21,13 +30,137 @@ spec.loader.exec_module(sync_mod)
 KEY_A = "ccl-skills@ccl-skills:hooks/hooks.json:pre_tool_use:0:0"
 KEY_B = "ccl-skills@ccl-skills:hooks/hooks.json:stop:0:0"
 NPM_KEY = "ccl-skills@ccl-skills-npm:hooks/hooks.json:stop:0:0"
-DECL_A = "sha256:" + "a" * 64
-DECL_B = "sha256:" + "b" * 64
+OTHER_KEY = "other@market:hooks/hooks.json:stop:0:0"
+DECL = {KEY_A: "sha256:" + "a" * 64, KEY_B: "sha256:" + "b" * 64, NPM_KEY: "sha256:" + "c" * 64,
+        OTHER_KEY: "sha256:" + "d" * 64}
 OLD = "sha256:" + "0" * 64
-# Port of Codex 0.174.0 plugin_fingerprint.rs over the tree built in
-# test_fingerprint_vector_and_exclusions; the host smoke cross-checks the port
-# against a value native Codex stored for a real bundle.
-VECTOR = "sha256:cdfabedbbe307a81e74777a61a77218b9415358570d13a236b84f4a1c0482a78"
+
+FAKE_CODEX = r'''
+import hashlib, json, os, re, signal, subprocess, sys, time, tomllib
+home = os.environ["CODEX_HOME"]
+log = os.environ.get("FAKE_CODEX_LOG")
+def note(entry):
+    if log:
+        with open(log, "a") as handle:
+            handle.write(json.dumps(entry) + "\n")
+note({"start": home})
+mode = os.environ.get("FAKE_CODEX_MODE", "")
+if mode == "exit":
+    sys.exit(3)
+if mode == "child":
+    child = subprocess.Popen(["sleep", "30"])
+    with open(os.environ["FAKE_CODEX_CHILD_PID"], "w") as handle:
+        handle.write(str(child.pid))
+config = os.path.join(home, "config.toml")
+def raw():
+    try:
+        with open(config, "rb") as handle:
+            return handle.read()
+    except FileNotFoundError:
+        return b""
+def parsed():
+    return tomllib.loads(raw().decode())
+def bundle():
+    found = {}
+    for market in ("ccl-skills", "ccl-skills-npm", "other"):
+        path = os.path.join(home, "plugins", market + ".json")
+        if os.path.exists(path):
+            data = json.load(open(path))
+            for key, declared in data["hooks"].items():
+                found[key] = (data["bundle"], declared)
+    return found
+def hooks_list():
+    state = (parsed().get("hooks") or {}).get("state") or {}
+    rows = []
+    for key, (bundle_id, declared) in bundle().items():
+        entry = state.get(key)
+        if os.path.exists(os.path.join(home, ".fake-distrust")):
+            status = "modified"
+        elif not entry:
+            status = "untrusted"
+        elif entry.get("trusted_hash") == declared and entry.get("trusted_content_hash") == bundle_id:
+            status = "trusted"
+        else:
+            status = "modified"
+        rows.append({"key": key, "pluginId": key.split(":")[0], "trustStatus": status,
+                     "currentHash": "sha256:" + hashlib.sha256((declared + bundle_id).encode()).hexdigest()})
+    return {"data": [{"cwd": home, "hooks": rows, "errors": [], "warnings": []}]}
+def version():
+    return "sha256:" + hashlib.sha256(raw()).hexdigest()
+def quote(key):
+    return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else json.dumps(key)
+def emit(table, path, out):
+    scalars = {k: v for k, v in table.items() if not isinstance(v, dict)}
+    if path and (scalars or not table):
+        out.append("[" + ".".join(quote(p) for p in path) + "]")
+    out.extend(f"{quote(k)} = {json.dumps(v)}" for k, v in scalars.items())
+    for k, v in table.items():
+        if isinstance(v, dict):
+            emit(v, path + [k], out)
+def merge(target, value):
+    for k, v in value.items():
+        if isinstance(v, dict) and isinstance(target.get(k), dict):
+            merge(target[k], v)
+        else:
+            target[k] = v
+def batch_write(params):
+    if params.get("expectedVersion") is not None and params["expectedVersion"] != version():
+        return None, {"code": -32600, "message": "Configuration was modified since last read.",
+                      "data": {"config_write_error_code": "configVersionConflict"}}
+    data = parsed()
+    for edit in params["edits"]:
+        node = data
+        for part in edit["keyPath"].split(".")[:-1]:
+            node = node.setdefault(part, {})
+        last = edit["keyPath"].split(".")[-1]
+        if edit["mergeStrategy"] == "upsert" and isinstance(node.get(last), dict):
+            merge(node[last], edit["value"])
+        else:
+            node[last] = edit["value"]
+    out = []
+    emit(data, [], out)
+    temp = config + ".fake-tmp"
+    with open(temp, "w") as handle:
+        handle.write("\n".join(out) + "\n")
+    os.chmod(temp, 0o600)
+    os.replace(temp, config)
+    note({"write": home, "edits": params["edits"]})
+    return {"status": "ok", "version": version()}, None
+def answer(request):
+    method, params = request.get("method"), request.get("params") or {}
+    if mode == "hang" and method != "initialize":
+        time.sleep(60)
+    if method == "initialize":
+        return {"userAgent": "fake"}, None
+    if method == "hooks/list":
+        return hooks_list(), None
+    if method == "config/read":
+        data = parsed()
+        layer = {"name": {"type": "user", "file": os.environ.get("FAKE_USER_FILE") or config, "profile": None},
+                 "version": version(), "config": data}
+        return {"config": data, "origins": {}, "layers": [layer]}, None
+    if method == "config/batchWrite":
+        return batch_write(params)
+    return None, {"code": -32601, "message": "unknown method"}
+for line in sys.stdin:
+    request = json.loads(line)
+    if "id" not in request:
+        continue
+    result, error = answer(request)
+    reply = {"id": request["id"]}
+    reply.update({"error": error} if error else {"result": result})
+    print(json.dumps(reply), flush=True)
+'''
+
+
+def write_fake_codex(directory):
+    """Install the fake as ``<directory>/codex``; returns the directory."""
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "codex"
+    path.write_text(f"#!{sys.executable} -I\n" + FAKE_CODEX)
+    path.chmod(0o755)
+    return directory
 
 
 def table(key, decl, content, extra=""):
@@ -45,34 +178,42 @@ class TrustSyncTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.user_home = self.root / "user"
         self.user_home.mkdir()
+        self.bin = write_fake_codex(self.root / "bin")
+        self.log = self.root / "codex.log"
         self.env = {
             "HOME": str(self.user_home),
             "XDG_CONFIG_HOME": str(self.root / "xdg-config"),
             "XDG_STATE_HOME": str(self.root / "xdg-state"),
+            "PATH": f"{self.bin}:/usr/bin:/bin",
+            "FAKE_CODEX_LOG": str(self.log),
         }
-        self.plugins = self.root / "shared-plugins"
-        self.bundle = self.make_bundle(self.plugins, "ccl-skills", "bundle v1\n")
-        self.current = sync_mod.fingerprint(str(self.bundle))
 
-    def make_bundle(self, plugins, market, readme):
-        bundle = plugins / "cache" / market / "ccl-skills" / "local"
-        (bundle / "hooks").mkdir(parents=True)
-        (bundle / "hooks" / "hooks.json").write_text('{"hooks": {}}\n')
-        (bundle / "README.md").write_text(readme)
-        return bundle
-
-    def make_home(self, name, config, plugins=None):
+    def make_home(self, name, config, bundle="v1", markets=("ccl-skills",)):
         home = self.root / name
-        home.mkdir()
-        (home / "plugins").symlink_to(plugins or self.plugins)
+        (home / "plugins").mkdir(parents=True)
+        for market in markets:
+            keys = {"ccl-skills": (KEY_A, KEY_B), "ccl-skills-npm": (NPM_KEY,), "other": (OTHER_KEY,)}[market]
+            (home / "plugins" / f"{market}.json").write_text(
+                json.dumps({"bundle": f"bundle-{bundle}", "hooks": {k: DECL[k] for k in keys}}))
         (home / "config.toml").write_text(config)
         return home
+
+    def approved(self, keys=(KEY_A, KEY_B), bundle="v1"):
+        return "".join(table(k, DECL[k], f"bundle-{bundle}") for k in keys)
+
+    def stale(self, keys=(KEY_A, KEY_B)):
+        return "".join(table(k, DECL[k], OLD) for k in keys)
 
     def run_cli(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = sync_mod.main(list(argv), env=dict(self.env))
         return code, out.getvalue(), err.getvalue()
+
+    def sync(self):
+        code, out, err = self.run_cli("sync", "--json")
+        self.assertEqual(code, 0, out + err)
+        return json.loads(out)
 
     def enable(self, *homes):
         args = []
@@ -84,51 +225,39 @@ class TrustSyncTests(unittest.TestCase):
     def state(self, home):
         return tomllib.loads((home / "config.toml").read_text())["hooks"]["state"]
 
-    # A9
-    def test_fingerprint_vector_and_exclusions(self):
-        tree = self.root / "vector"
-        (tree / "sub").mkdir(parents=True)
-        (tree / "empty").mkdir()
-        (tree / "a.txt").write_bytes(b"alpha\n")
-        (tree / "sub" / "b.bin").write_bytes(bytes(range(16)))
-        self.assertEqual(sync_mod.fingerprint(str(tree)), VECTOR)
-        for junk in ("__pycache__/x.pyc", "sub/y.pyc", ".venv/lib", "pkg.egg-info/PKG-INFO"):
-            path = tree / junk
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("ignored")
-        self.assertEqual(sync_mod.fingerprint(str(tree)), VECTOR)
-        (tree / "a.txt").write_bytes(b"alpha!\n")
-        self.assertNotEqual(sync_mod.fingerprint(str(tree)), VECTOR)
+    def log_entries(self, kind):
+        if not self.log.exists():
+            return []
+        return [e for e in map(json.loads, self.log.read_text().splitlines()) if kind in e]
 
     # A1
-    def test_without_consent_sync_reads_no_home_and_writes_nothing(self):
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
+    def test_without_consent_sync_starts_no_codex_and_writes_nothing(self):
+        stale = self.make_home("stale", self.stale())
+        self.make_home("trusted", self.approved())
         before = (stale / "config.toml").read_bytes()
-        with mock.patch.object(sync_mod, "load_home", side_effect=AssertionError("read a home")):
-            code, out, _ = self.run_cli("sync", "--json")
-            hook = self.run_cli("sync", "--from-hook")
-        self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out)["status"], "disabled")
-        self.assertEqual(hook, (0, "", ""))
+        self.assertEqual(self.sync()["status"], "disabled")
+        code, out, _ = self.run_cli("sync", "--from-hook")
+        self.assertEqual((code, out), (0, ""))
         self.assertEqual((stale / "config.toml").read_bytes(), before)
-        self.assertFalse(sync_mod.paths(self.env)["lock"].parent.exists())
+        self.assertEqual(self.log_entries("start"), [])
+        self.assertFalse(sync_mod.paths(self.env)["last"].parent.exists())
 
     # A2
     def test_enable_requires_yes_and_freezes_real_paths(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        link = self.root / "alias"
-        link.symlink_to(trusted)
+        home = self.make_home("real", "")
+        link = self.root / "link"
+        link.symlink_to(home)
         code, out, _ = self.run_cli("enable", "--home", str(link))
         self.assertEqual(code, 2)
-        self.assertIn(str(trusted), out)
-        consent_path = sync_mod.paths(self.env)["consent"]
-        self.assertFalse(consent_path.exists())
+        self.assertIn(str(home), out)
+        self.assertFalse(sync_mod.paths(self.env)["consent"].exists())
         self.enable(link)
-        self.assertEqual(json.loads(consent_path.read_text())["homes"], [str(trusted)])
-        self.assertEqual(consent_path.stat().st_mode & 0o777, 0o600)
+        consent = json.loads(sync_mod.paths(self.env)["consent"].read_text())
+        self.assertEqual(consent["homes"], [str(home)])
+        self.assertEqual(os.stat(sync_mod.paths(self.env)["consent"]).st_mode & 0o777, 0o600)
 
     def test_disable_removes_consent_and_keeps_approvals(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
+        trusted = self.make_home("trusted", self.approved())
         self.enable(trusted)
         before = (trusted / "config.toml").read_bytes()
         code, _, _ = self.run_cli("disable")
@@ -137,348 +266,342 @@ class TrustSyncTests(unittest.TestCase):
         self.assertEqual((trusted / "config.toml").read_bytes(), before)
 
     def test_symlinked_foreign_or_moved_homes_are_skipped(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
+        trusted = self.make_home("trusted", self.approved())
         linked = self.make_home("linked", "")
+        target = self.root / "elsewhere.toml"
+        target.write_text(self.stale())
         (linked / "config.toml").unlink()
-        real = self.root / "real-config.toml"
-        real.write_text(table(KEY_A, DECL_A, OLD))
-        (linked / "config.toml").symlink_to(real)
-        moved = self.make_home("moved", table(KEY_A, DECL_A, OLD))
+        (linked / "config.toml").symlink_to(target)
+        moved = self.make_home("moved", self.stale())
         self.enable(trusted, linked, moved)
-        moved.rename(self.root / "moved-real")
-        (self.root / "moved").symlink_to(self.root / "moved-real")
-        _, out, _ = self.run_cli("sync", "--json")
-        results = results_by_name(out)
+        moved.rename(self.root / "moved-away")
+        (self.root / "moved").symlink_to(self.root / "moved-away")
+        results = results_by_name(json.dumps(self.sync()))
         self.assertEqual(results["linked"], "skipped:config-not-regular")
         self.assertEqual(results["moved"], "skipped:home-moved")
-        self.assertIn(OLD, real.read_text())
-        self.assertIn(OLD, (self.root / "moved-real" / "config.toml").read_text())
+        self.assertEqual(target.read_text(), self.stale())
         with mock.patch.object(sync_mod.os, "getuid", return_value=os.getuid() + 1):
-            _, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual(results_by_name(out)["trusted"], "skipped:config-foreign-owner")
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["trusted"], "skipped:config-foreign-owner")
+
+    def test_home_replaced_by_link_before_write_is_never_written(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        unlisted = self.make_home("unlisted", self.stale())
+        self.enable(trusted, stale)
+
+        def swap_home(home):
+            if Path(home) == stale:
+                stale.rename(self.root / "stale-moved")
+                stale.symlink_to(unlisted)
+
+        with mock.patch.object(sync_mod, "before_write", side_effect=swap_home):
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["stale"], "skipped:home-moved")
+        self.assertEqual((unlisted / "config.toml").read_text(), self.stale())
+        self.assertEqual((self.root / "stale-moved" / "config.toml").read_text(), self.stale())
+        self.assertEqual(self.log_entries("write"), [])
+
+    def test_codex_reporting_another_config_file_is_never_written(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        self.env["FAKE_USER_FILE"] = str(self.root / "unlisted" / "config.toml")
+        results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["stale"], "skipped:home-moved")
+        self.assertEqual(self.log_entries("write"), [])
 
     # A3
-    def test_consent_withdrawn_before_write_is_honored(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        before = (stale / "config.toml").read_bytes()
+    def test_consent_withdrawn_or_narrowed_before_write_is_honored(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        for change in ("withdraw", "narrow"):
+            self.enable(trusted, stale)
+
+            def change_consent(home, change=change):
+                if change == "withdraw":
+                    sync_mod.paths(self.env)["consent"].unlink()
+                else:
+                    sync_mod.write_private(sync_mod.paths(self.env)["consent"],
+                                           json.dumps({"version": 1, "homes": [str(trusted)]}))
+
+            with mock.patch.object(sync_mod, "before_write", side_effect=change_consent):
+                results = results_by_name(json.dumps(self.sync()))
+            self.assertEqual(results["stale"], "skipped:consent-withdrawn")
+            self.assertEqual((stale / "config.toml").read_text(), self.stale())
+
+    def test_hook_run_exits_quietly_when_lock_is_held_even_with_another_state_dir(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
         self.enable(trusted, stale)
-        consent = sync_mod.paths(self.env)["consent"]
-        with mock.patch.object(sync_mod, "before_write", side_effect=lambda home: consent.unlink(missing_ok=True)):
-            _, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual((stale / "config.toml").read_bytes(), before)
-        self.assertEqual(results_by_name(out)["stale"], "skipped:consent-withdrawn")
-
-    def test_consent_narrowed_before_write_is_honored(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        before = (stale / "config.toml").read_bytes()
-        self.enable(trusted, stale)
-        consent = sync_mod.paths(self.env)["consent"]
-
-        def narrow(home):
-            data = json.loads(consent.read_text())
-            data["homes"] = [str(trusted)]
-            consent.write_text(json.dumps(data))
-
-        with mock.patch.object(sync_mod, "before_write", side_effect=narrow):
-            self.run_cli("sync")
-        self.assertEqual((stale / "config.toml").read_bytes(), before)
-
-    def test_hook_run_exits_quietly_when_lock_is_held(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        before = (stale / "config.toml").read_bytes()
-        self.enable(trusted, stale)
-        with open(sync_mod.paths(self.env)["lock"], "a") as held:
+        lock_path = sync_mod.paths(self.env)["lock"]
+        self.assertEqual(lock_path.parent, sync_mod.paths(self.env)["consent"].parent)
+        other = dict(self.env, XDG_STATE_HOME=str(self.root / "other-state"))
+        with open(lock_path, "a") as held:
             fcntl.flock(held, fcntl.LOCK_EX)
-            started = time.monotonic()
-            result = self.run_cli("sync", "--from-hook")
-            elapsed = time.monotonic() - started
-        self.assertEqual(result, (0, "", ""))
-        self.assertLess(elapsed, 2)
-        self.assertEqual((stale / "config.toml").read_bytes(), before)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = sync_mod.main(["sync", "--from-hook"], env=other)
+        self.assertEqual((code, out.getvalue()), (0, ""))
+        self.assertEqual((stale / "config.toml").read_text(), self.stale())
+        self.assertEqual(self.log_entries("start"), [])
 
-    # A4 + A5
-    def test_copies_approval_and_keeps_every_other_byte(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current) + table(KEY_B, DECL_B, self.current))
-        other_key = '[hooks.state."/home/x/hooks.json:stop:0:0"]\ntrusted_hash = "' + OLD + '"\n'
-        stale_text = (
-            '# user comment\nmodel = "m"\n\n'
-            + table(KEY_A, DECL_A, OLD, extra="enabled = false\n")
-            + "# between tables\n"
-            + other_key
-        )
-        stale = self.make_home("stale", stale_text)
+    # A4
+    def test_copies_a_trusted_approval_through_codex(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", 'model = "m"\n' + self.stale())
         self.enable(trusted, stale)
-        code, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual(code, 0, out)
-        self.assertEqual(json.loads(out)["status"], "synced")
-        expected = stale_text.replace(
-            f'trusted_content_hash = "{OLD}"', f'trusted_content_hash = "{self.current}"'
-        ) + "\n" + table(KEY_B, DECL_B, self.current)
-        self.assertEqual((stale / "config.toml").read_text(), expected)
-        self.assertEqual(self.state(stale)[KEY_A]["enabled"], False)
-        self.assertEqual(results_by_name(out), {"trusted": "unchanged", "stale": "updated"})
+        report = self.sync()
+        self.assertEqual(report["status"], "synced")
+        self.assertEqual(results_by_name(json.dumps(report)), {"trusted": "unchanged", "stale": "updated"})
+        self.assertEqual(self.state(stale), self.state(trusted))
+        self.assertEqual(tomllib.loads((stale / "config.toml").read_text())["model"], "m")
+        writes = self.log_entries("write")
+        self.assertEqual(len(writes), 1)
+        edit, = writes[0]["edits"]
+        self.assertEqual((edit["keyPath"], edit["mergeStrategy"]), ("hooks.state", "upsert"))
+        self.assertEqual(set(edit["value"]), {KEY_A, KEY_B})
+        self.assertTrue(all(set(v) == {"trusted_hash", "trusted_content_hash"} for v in edit["value"].values()))
+        self.assertEqual(self.sync()["status"], "no-difference")
 
-    def test_missing_entry_is_appended_and_missing_final_newline_kept(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        bare = self.make_home("bare", 'model = "m"')
-        self.enable(trusted, bare)
-        self.run_cli("sync")
-        text = (bare / "config.toml").read_text()
-        self.assertEqual(text, 'model = "m"\n\n' + table(KEY_A, DECL_A, self.current).rstrip("\n"))
+    def test_missing_entry_is_added_and_other_plugins_are_untouched(self):
+        trusted = self.make_home("trusted", self.approved() + table(OTHER_KEY, DECL[OTHER_KEY], "bundle-v1"),
+                                 markets=("ccl-skills", "other"))
+        fresh = self.make_home("fresh", table(OTHER_KEY, OLD, OLD), markets=("ccl-skills", "other"))
+        self.enable(trusted, fresh)
+        self.assertEqual(results_by_name(json.dumps(self.sync()))["fresh"], "updated")
+        self.assertEqual(self.state(fresh)[OTHER_KEY], {"trusted_hash": OLD, "trusted_content_hash": OLD})
+        self.assertEqual(self.state(fresh)[KEY_A], self.state(trusted)[KEY_A])
 
-    def test_file_mode_is_preserved(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        os.chmod(stale / "config.toml", 0o640)
-        self.enable(trusted, stale)
-        self.run_cli("sync")
-        self.assertEqual((stale / "config.toml").stat().st_mode & 0o777, 0o640)
-
-    def test_no_matching_source_writes_nothing(self):
-        a = self.make_home("a", table(KEY_A, DECL_A, OLD))
-        b = self.make_home("b", table(KEY_A, DECL_B, "sha256:" + "1" * 64))
-        before = [(h / "config.toml").read_bytes() for h in (a, b)]
+    def test_no_trusted_source_writes_nothing(self):
+        a = self.make_home("a", self.stale())
+        b = self.make_home("b", table(KEY_A, DECL[KEY_A], "sha256:" + "9" * 64))
         self.enable(a, b)
-        _, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual([(h / "config.toml").read_bytes() for h in (a, b)], before)
-        self.assertEqual(json.loads(out)["status"], "nothing-to-copy")
+        report = self.sync()
+        self.assertEqual(report["status"], "nothing-to-copy")
+        self.assertEqual(self.log_entries("write"), [])
 
-    def test_conflicting_candidates_are_skipped(self):
-        one = self.make_home("one", table(KEY_A, DECL_A, self.current))
-        two = self.make_home("two", table(KEY_A, DECL_B, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        before = {h: (h / "config.toml").read_bytes() for h in (one, two, stale)}
-        self.enable(one, two, stale)
-        _, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual({h: (h / "config.toml").read_bytes() for h in (one, two, stale)}, before)
-        self.assertEqual(json.loads(out)["conflicts"], 1)
+    def test_conflicting_sources_are_skipped(self):
+        def view(status, values):
+            return {"hooks": {KEY_A: (status, "h1"), KEY_B: (status, "h2")},
+                    "values": {KEY_A: values, KEY_B: ("d2", "c2")}}
 
-    def test_matching_target_is_never_downgraded(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        stale_source = self.make_home("old", table(KEY_A, DECL_B, OLD) + table(KEY_B, DECL_B, self.current))
-        before = (trusted / "config.toml").read_bytes()
-        self.enable(trusted, stale_source)
-        self.run_cli("sync")
-        self.assertEqual(self.state(trusted)[KEY_A], {"trusted_hash": DECL_A, "trusted_content_hash": self.current})
-        self.assertTrue((trusted / "config.toml").read_bytes().startswith(before))
-        self.assertEqual(self.state(stale_source)[KEY_A]["trusted_hash"], DECL_A)
+        views = {"one": view("trusted", ("d1", "c1")), "two": view("trusted", ("d1-alt", "c1")),
+                 "stale": view("modified", ("d1", "old"))}
+        changes, sources, conflicts, any_source = sync_mod.plan_copies(views)
+        self.assertEqual(conflicts, [KEY_A])
+        self.assertEqual(changes, {"stale": {KEY_B: ("d2", "c2")}})
+        self.assertEqual(sources["stale"][KEY_B], ["one", "two"])
+        self.assertTrue(any_source)
 
-    def test_identical_homes_skip_the_fingerprint(self):
-        a = self.make_home("a", table(KEY_A, DECL_A, OLD))
-        b = self.make_home("b", table(KEY_A, DECL_A, OLD))
-        self.enable(a, b)
-        with mock.patch.object(sync_mod, "fingerprint", side_effect=AssertionError("hashed")):
-            code, _, _ = self.run_cli("sync")
-        self.assertEqual(code, 0)
+    def test_trusted_target_is_never_touched(self):
+        trusted = self.make_home("trusted", self.approved())
+        partly = self.make_home("partly", self.approved(keys=(KEY_A,)) + self.stale(keys=(KEY_B,)))
+        self.enable(trusted, partly)
+        self.sync()
+        edit, = self.log_entries("write")[0]["edits"]
+        self.assertEqual(set(edit["value"]), {KEY_B})
 
-    def test_different_plugin_directories_are_never_mixed(self):
-        other_plugins = self.root / "other-plugins"
-        self.make_bundle(other_plugins, "ccl-skills", "bundle v2\n")
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        elsewhere = self.make_home("elsewhere", table(KEY_A, DECL_A, OLD), plugins=other_plugins)
-        before = (elsewhere / "config.toml").read_bytes()
+    def test_different_bundles_are_never_mixed(self):
+        trusted = self.make_home("trusted", self.approved())
+        elsewhere = self.make_home("elsewhere", self.stale(), bundle="v2")
         self.enable(trusted, elsewhere)
-        self.run_cli("sync")
-        self.assertEqual((elsewhere / "config.toml").read_bytes(), before)
+        report = self.sync()
+        self.assertEqual(results_by_name(json.dumps(report))["elsewhere"], "unchanged")
+        self.assertEqual(self.log_entries("write"), [])
 
-    def test_npm_marketplace_is_synced_separately(self):
-        npm_bundle = self.make_bundle(self.plugins, "ccl-skills-npm", "npm bundle\n")
-        npm_current = sync_mod.fingerprint(str(npm_bundle))
-        trusted = self.make_home("trusted", table(NPM_KEY, DECL_A, npm_current))
-        stale = self.make_home("stale", table(NPM_KEY, DECL_A, OLD) + table(KEY_A, DECL_A, OLD))
+    def test_npm_marketplace_is_synced(self):
+        trusted = self.make_home("trusted", self.approved(keys=(NPM_KEY,)), markets=("ccl-skills-npm",))
+        stale = self.make_home("stale", self.stale(keys=(NPM_KEY,)), markets=("ccl-skills-npm",))
         self.enable(trusted, stale)
-        self.run_cli("sync")
-        state = self.state(stale)
-        self.assertEqual(state[NPM_KEY]["trusted_content_hash"], npm_current)
-        self.assertEqual(state[KEY_A]["trusted_content_hash"], OLD)
+        self.assertEqual(results_by_name(json.dumps(self.sync()))["stale"], "updated")
+        self.assertEqual(self.state(stale)[NPM_KEY], self.state(trusted)[NPM_KEY])
 
     def test_uncovered_home_is_untouched(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        covered = self.make_home("covered", table(KEY_A, DECL_A, OLD))
-        uncovered = self.make_home("uncovered", table(KEY_A, DECL_A, OLD))
-        before = (uncovered / "config.toml").read_bytes()
-        self.enable(trusted, covered)
-        self.run_cli("sync")
-        self.assertEqual(self.state(covered)[KEY_A]["trusted_content_hash"], self.current)
-        self.assertEqual((uncovered / "config.toml").read_bytes(), before)
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        uncovered = self.make_home("uncovered", self.stale())
+        self.enable(trusted, stale)
+        self.sync()
+        self.assertEqual((uncovered / "config.toml").read_text(), self.stale())
+        self.assertNotIn(str(uncovered), [e["start"] for e in self.log_entries("start")])
 
-    def test_unsupported_shapes_are_skipped(self):
-        shapes = {
-            "inline": f'[hooks.state]\n"{KEY_A}" = {{ trusted_hash = "{DECL_A}", trusted_content_hash = "{OLD}" }}\n',
-            "dotted": f'[hooks]\nstate."{KEY_A}".trusted_hash = "{DECL_A}"\nstate."{KEY_A}".trusted_content_hash = "{OLD}"\n',
-            "literal": f"[hooks.state.\"{KEY_A}\"]\ntrusted_hash = '{DECL_A}'\ntrusted_content_hash = '{OLD}'\n",
-        }
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        homes = {name: self.make_home(name, text) for name, text in shapes.items()}
-        self.enable(trusted, *homes.values())
-        code, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual(code, 0)
-        results = results_by_name(out)
-        for name, home in homes.items():
-            self.assertEqual((home / "config.toml").read_text(), shapes[name])
-            self.assertEqual(results[name], "skipped:unsupported-shape")
+    def test_source_revoked_after_planning_is_not_copied(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
 
-    def test_header_text_inside_a_string_is_never_edited(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        text = 'notes = """\n' + table(KEY_A, DECL_A, OLD) + '"""\n'
-        tricky = self.make_home("tricky", text)
-        self.enable(trusted, tricky)
-        _, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual((tricky / "config.toml").read_text(), text)
-        self.assertEqual(results_by_name(out)["tricky"], "skipped:unsupported-shape")
+        def revoke(home):
+            (trusted / "config.toml").write_text(self.stale())
 
+        with mock.patch.object(sync_mod, "before_write", side_effect=revoke):
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["stale"], "skipped:source-changed")
+        self.assertEqual(self.log_entries("write"), [])
+
+    def test_unreadable_source_counts_as_changed(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+
+        def break_source(home):
+            (trusted / "config.toml").write_text("[hooks.state\n")
+
+        with mock.patch.object(sync_mod, "before_write", side_effect=break_source):
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["stale"], "skipped:source-changed")
+        self.assertEqual(self.log_entries("write"), [])
+
+    def test_no_usable_home_is_incomplete_not_no_difference(self):
+        a = self.make_home("a", "[hooks.state\n")
+        b = self.make_home("b", "[hooks.state\n")
+        self.enable(a, b)
+        report = self.sync()
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual(set(results_by_name(json.dumps(report)).values()), {"skipped:unparsable"})
+
+    def test_copy_codex_does_not_trust_is_reported(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        real_hooks = sync_mod.CodexSession.hooks
+        calls = []
+
+        def hooks_then_distrust(session):
+            calls.append(session.home)
+            if calls.count(str(stale)) == 2:
+                (stale / ".fake-distrust").write_text("")
+            return real_hooks(session)
+
+        with mock.patch.object(sync_mod.CodexSession, "hooks", hooks_then_distrust):
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["stale"], "written-untrusted")
+
+    # A5
+    def test_write_against_a_changed_file_is_refused(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        theirs = self.stale() + 'model = "written-by-codex"\n'
+        real_write = sync_mod.CodexSession.write
+
+        def external_write_first(session, version, values):
+            (stale / "config.toml").write_text(theirs)
+            return real_write(session, version, values)
+
+        with mock.patch.object(sync_mod.CodexSession, "write", external_write_first):
+            report = self.sync()
+        self.assertEqual(results_by_name(json.dumps(report))["stale"], "busy")
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual((stale / "config.toml").read_text(), theirs)
+
+    def test_target_changed_between_judging_and_writing_is_busy(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        changed = table(KEY_A, DECL[KEY_A], "sha256:" + "7" * 64) + table(KEY_B, DECL[KEY_B], OLD)
+
+        def user_edit(home):
+            if Path(home) == stale:
+                (stale / "config.toml").write_text(changed)
+
+        with mock.patch.object(sync_mod, "before_write", side_effect=user_edit):
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["stale"], "busy")
+        self.assertEqual((stale / "config.toml").read_text(), changed)
+
+    # A6
+    def test_identical_homes_start_no_codex(self):
+        a = self.make_home("a", self.stale())
+        b = self.make_home("b", self.stale())
+        self.enable(a, b)
+        self.assertEqual(self.sync()["status"], "no-difference")
+        self.assertEqual(self.log_entries("start"), [])
+
+    def test_missing_codex_skips_without_writing(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        self.env["PATH"] = "/usr/bin:/bin"
+        report = self.sync()
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual(set(results_by_name(json.dumps(report)).values()), {"skipped:codex-unavailable"})
+        self.assertEqual((stale / "config.toml").read_text(), self.stale())
+
+    def test_codex_that_hangs_or_exits_is_bounded(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        # exit gets a generous deadline so a slow start under load cannot turn "exited" into "timeout".
+        for mode, timeout, reason in (("hang", 0.5, "skipped:codex-timeout"), ("exit", 8, "skipped:codex-exited")):
+            self.env["FAKE_CODEX_MODE"] = mode
+            started = time.monotonic()
+            with mock.patch.object(sync_mod, "REQUEST_TIMEOUT", timeout):
+                report = self.sync()
+            self.assertLess(time.monotonic() - started, 20)
+            self.assertEqual(set(results_by_name(json.dumps(report)).values()), {reason})
+            self.assertEqual((stale / "config.toml").read_text(), self.stale())
+
+    def test_codex_process_group_is_stopped(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        pid_file = self.root / "child.pid"
+        self.env.update(FAKE_CODEX_MODE="child", FAKE_CODEX_CHILD_PID=str(pid_file))
+        self.sync()
+        pid = int(pid_file.read_text())
+        for _ in range(50):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            os.kill(pid, 9)
+            self.fail("a process started by the app-server outlived the session")
+
+    # A7
     def test_unparsable_home_is_skipped_and_others_proceed(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        broken = self.make_home("broken", "this is = = not toml\n")
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
+        trusted = self.make_home("trusted", self.approved())
+        broken = self.make_home("broken", "[hooks.state\n")
+        stale = self.make_home("stale", self.stale())
         self.enable(trusted, broken, stale)
-        _, out, _ = self.run_cli("sync", "--json")
-        results = results_by_name(out)
+        results = results_by_name(json.dumps(self.sync()))
         self.assertEqual(results["broken"], "skipped:unparsable")
         self.assertEqual(results["stale"], "updated")
 
     def test_unexpected_error_in_one_home_skips_only_that_home(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        odd = self.make_home("odd", 'hooks = "not a table"\n')
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        self.enable(trusted, odd, stale)
-        code, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual(code, 0)
-        results = results_by_name(out)
-        self.assertTrue(results["odd"].startswith("skipped:"), results["odd"])
-        self.assertEqual(results["stale"], "updated")
-        self.assertEqual((odd / "config.toml").read_text(), 'hooks = "not a table"\n')
+        trusted = self.make_home("trusted", self.approved())
+        bad = self.make_home("bad", self.stale())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, bad, stale)
+        real = sync_mod.file_values
 
-    def test_unreadable_plugin_directory_skips_only_that_home(self):
-        locked_plugins = self.root / "locked-plugins"
-        parent = self.make_bundle(locked_plugins, "ccl-skills", "locked\n").parent
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        locked = self.make_home("locked", table(KEY_A, DECL_A, OLD), plugins=locked_plugins)
-        self.enable(trusted, stale, locked)
-        parent.chmod(0)
-        self.addCleanup(parent.chmod, 0o755)
-        code, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual(code, 0)
-        results = results_by_name(out)
-        self.assertEqual(results["locked"], "skipped:error")
+        def explode(home, check_owner=True):
+            if Path(home) == bad:
+                raise RuntimeError("boom")
+            return real(home, check_owner)
+
+        with mock.patch.object(sync_mod, "file_values", side_effect=explode):
+            results = results_by_name(json.dumps(self.sync()))
+        self.assertEqual(results["bad"], "skipped:error")
         self.assertEqual(results["stale"], "updated")
 
-    def test_fingerprint_error_skips_that_group_only(self):
-        other_plugins = self.root / "other-plugins"
-        bad_bundle = self.make_bundle(other_plugins, "ccl-skills", "bundle v2\n")
-        os.mkfifo(bad_bundle / "pipe")
-        good = self.make_home("good", table(KEY_A, DECL_A, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        bad_one = self.make_home("bad1", table(KEY_A, DECL_A, OLD), plugins=other_plugins)
-        bad_two = self.make_home("bad2", table(KEY_A, DECL_B, OLD), plugins=other_plugins)
-        self.enable(good, stale, bad_one, bad_two)
-        code, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual(code, 0)
-        results = results_by_name(out)
-        self.assertEqual(results["bad1"], "skipped:fingerprint-error")
-        self.assertEqual(results["bad2"], "skipped:fingerprint-error")
-        self.assertEqual(results["stale"], "updated")
+    def test_hook_run_swallows_errors_silently(self):
+        trusted = self.make_home("trusted", self.approved())
+        self.enable(trusted)
+        with mock.patch.object(sync_mod, "run_sync", side_effect=RuntimeError("boom")):
+            code, out, err = self.run_cli("sync", "--from-hook")
+        self.assertEqual((code, out, err), (0, "", ""))
 
-    def test_writer_between_check_and_swap_back_is_kept(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        self.enable(trusted, stale)
-        config = stale / "config.toml"
-        first = 'model = "first-writer"\n'
-        second = 'model = "second-writer"\n'
-        real_exchange = sync_mod.exchange
-        calls = []
-
-        def racing_exchange(dirfd, source, target):
-            calls.append(target)
-            if len(calls) == 2:
-                (stale / target).write_text(second)
-            return real_exchange(dirfd, source, target)
-
-        def external_write(path):
-            if Path(path).parent == stale:
-                Path(path).write_text(first)
-
-        with mock.patch.object(sync_mod, "before_swap", side_effect=external_write), \
-                mock.patch.object(sync_mod, "exchange", side_effect=racing_exchange):
-            _, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual(results_by_name(out)["stale"], "busy")
-        kept = [p.read_text() for p in stale.iterdir() if p.name.startswith("config.toml.ccl-hook-trust-sync")]
-        self.assertIn(second, [config.read_text()] + kept)
-        self.assertIn(first, [config.read_text()] + kept)
-
-    def kept_files(self, home):
-        return sorted(p for p in home.iterdir() if p.name.startswith(sync_mod.DISPLACED_PREFIX))
-
-    def test_read_back_error_after_exchange_keeps_the_displaced_file(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        original = table(KEY_A, DECL_A, OLD)
-        stale = self.make_home("stale", original)
-        self.enable(trusted, stale)
-        real_read = sync_mod.read_bytes
-
-        def failing_read(dirfd, name):
-            if name.startswith(sync_mod.TEMP_PREFIX):
-                raise OSError(5, "injected read error")
-            return real_read(dirfd, name)
-
-        for _ in range(2):  # two failures must leave two files, never overwrite one
-            (stale / "config.toml").write_text(original)
-            with mock.patch.object(sync_mod, "read_bytes", side_effect=failing_read):
-                _, out, _ = self.run_cli("sync", "--json")
-            row = [r for r in json.loads(out)["homes"] if Path(r["home"]).name == "stale"][0]
-            self.assertEqual(row["result"], "skipped:write-error")
-            self.assertEqual(Path(row["kept"]).read_text(), original)
-        self.assertEqual([p.read_text() for p in self.kept_files(stale)], [original, original])
-        self.assertEqual([p for p in stale.iterdir() if p.name.startswith(sync_mod.TEMP_PREFIX)], [])
-
-    def test_swap_back_error_keeps_the_other_writers_file(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        self.enable(trusted, stale)
-        theirs = 'model = "written-by-codex"\n'
-        real_exchange = sync_mod.exchange
-        calls = []
-
-        def failing_swap_back(dirfd, source, target):
-            calls.append(target)
-            if len(calls) == 2:
-                raise OSError(5, "injected exchange error")
-            return real_exchange(dirfd, source, target)
-
-        def external_write(path):
-            if Path(path).parent == stale:
-                Path(path).write_text(theirs)
-
-        with mock.patch.object(sync_mod, "before_swap", side_effect=external_write), \
-                mock.patch.object(sync_mod, "exchange", side_effect=failing_swap_back):
-            _, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual(results_by_name(out)["stale"], "skipped:write-error")
-        self.assertEqual([p.read_text() for p in self.kept_files(stale)], [theirs])
-
-    def test_short_write_never_replaces_the_config(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        self.enable(trusted, stale)
-        before = (stale / "config.toml").read_bytes()
-        real_write = os.write
-        calls = []
-
-        def short_then_full_disk(fd, data):
-            calls.append(fd)
-            if len(calls) == 1:
-                return real_write(fd, bytes(data[:5]))
-            raise OSError(28, "No space left on device")
-
-        with mock.patch.object(sync_mod.os, "write", side_effect=short_then_full_disk):
-            _, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual(results_by_name(out)["stale"], "skipped:write-error")
-        self.assertEqual((stale / "config.toml").read_bytes(), before)
-        self.assertEqual([p for p in stale.iterdir() if p.name.startswith(".ccl-hook-trust-sync")], [])
+    def test_enable_skips_a_missing_default_home(self):
+        orca = self.user_home / ".config" / "orca" / "codex-accounts" / "acct" / "home"
+        orca.mkdir(parents=True)
+        (orca / "config.toml").write_text("")
+        code, out, _ = self.run_cli("enable", "--yes")
+        self.assertEqual(code, 0, out)
+        consent = json.loads(sync_mod.paths(self.env)["consent"].read_text())
+        self.assertEqual(consent["homes"], [str(orca.resolve())])
 
     def test_write_all_finishes_after_short_writes(self):
         target = self.root / "out.bin"
@@ -491,131 +614,48 @@ class TrustSyncTests(unittest.TestCase):
             os.close(fd)
         self.assertEqual(target.read_bytes(), b"0123456789")
 
-    def test_home_replaced_after_read_is_never_written(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        self.enable(trusted, stale)
-        original = (stale / "config.toml").read_bytes()
-        unlisted = self.make_home("unlisted", table(KEY_A, DECL_A, OLD))
-        for replacement in ("link", "directory"):
-            moved = self.root / f"moved-{replacement}"
-
-            def swap_home(home, replacement=replacement, moved=moved):
-                if Path(home) == stale:
-                    stale.rename(moved)
-                    if replacement == "link":
-                        stale.symlink_to(unlisted)
-                    else:
-                        stale.mkdir()
-                        (stale / "config.toml").write_bytes(original)
-
-            with mock.patch.object(sync_mod, "before_write", side_effect=swap_home):
-                _, out, _ = self.run_cli("sync", "--json")
-            self.assertEqual(results_by_name(out)["stale"], "skipped:home-moved")
-            self.assertEqual((unlisted / "config.toml").read_bytes(), original)
-            self.assertEqual((moved / "config.toml").read_bytes(), original)
-            if replacement == "directory":
-                self.assertEqual((stale / "config.toml").read_bytes(), original)
-            if stale.is_symlink():
-                stale.unlink()
-            else:
-                (stale / "config.toml").unlink()
-                stale.rmdir()
-            moved.rename(stale)
-
-    def test_status_reports_stale_when_one_entry_of_a_market_is_old(self):
-        home = self.make_home("mixed", table(KEY_A, DECL_A, self.current) + table(KEY_B, DECL_B, OLD))
-        _, out, _ = self.run_cli("status", "--json", "--home", str(home))
-        self.assertEqual(json.loads(out)["homes"][0]["state"], "stale")
-
-    def test_enable_skips_a_missing_default_home(self):
-        orca = self.user_home / ".config" / "orca" / "codex-accounts" / "acct" / "home"
-        orca.mkdir(parents=True)
-        (orca / "config.toml").write_text("")
-        code, out, _ = self.run_cli("enable", "--yes")
-        self.assertEqual(code, 0, out)
-        consent = json.loads(sync_mod.paths(self.env)["consent"].read_text())
-        self.assertEqual(consent["homes"], [str(orca.resolve())])
-
-    # A6
-    def test_external_write_between_read_and_exchange_is_restored(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        self.enable(trusted, stale)
-        theirs = table(KEY_A, DECL_A, OLD) + 'model = "written-by-codex"\n'
-
-        def external_write(path):
-            if Path(path).parent == stale:
-                Path(path).write_text(theirs)
-
-        with mock.patch.object(sync_mod, "before_swap", side_effect=external_write):
-            code, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual(code, 0)
-        self.assertEqual((stale / "config.toml").read_text(), theirs)
-        self.assertEqual(results_by_name(out)["stale"], "busy")
-        leftovers = [p.name for p in stale.iterdir() if p.name.startswith(".ccl-hook-trust-sync")]
-        self.assertEqual(leftovers, [])
-
-    def test_plain_rename_fallback_detects_external_write(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
-        self.enable(trusted, stale)
-        theirs = 'model = "written-by-codex"\n'
-
-        def external_write(path):
-            if Path(path).parent == stale:
-                Path(path).write_text(theirs)
-
-        with mock.patch.object(sync_mod, "exchange", return_value=False), \
-                mock.patch.object(sync_mod, "before_swap", side_effect=external_write):
-            _, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual((stale / "config.toml").read_text(), theirs)
-        self.assertEqual(results_by_name(out)["stale"], "busy")
-        with mock.patch.object(sync_mod, "exchange", return_value=False):
-            _, out, _ = self.run_cli("sync", "--json")
-        self.assertEqual(results_by_name(out)["stale"], "updated")
-        self.assertEqual(self.state(stale)[KEY_A]["trusted_content_hash"], self.current)
-
     # A8
-    def test_status_reports_stale_when_every_home_holds_the_same_old_value(self):
-        a = self.make_home("a", table(KEY_A, DECL_A, OLD))
-        b = self.make_home("b", table(KEY_A, DECL_A, OLD))
-        self.enable(a)
-        code, out, _ = self.run_cli("status", "--json", "--home", str(a), "--home", str(b))
-        self.assertEqual(code, 0)
-        data = json.loads(out)
-        self.assertTrue(data["consent"])
-        rows = {Path(r["home"]).name: r for r in data["homes"]}
-        self.assertEqual((rows["a"]["state"], rows["a"]["covered"]), ("stale", True))
-        self.assertEqual((rows["b"]["state"], rows["b"]["covered"]), ("stale", False))
-        code, text, _ = self.run_cli("status", "--home", str(a))
-        self.assertIn("consent: enabled", text)
-        self.assertIn("stale", text)
-
-    def test_status_after_sync_reports_in_sync_and_last_result(self):
-        trusted = self.make_home("trusted", table(KEY_A, DECL_A, self.current))
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
+    def test_status_reports_codex_states(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        partly = self.make_home("partly", self.approved(keys=(KEY_A,)) + self.stale(keys=(KEY_B,)))
         empty = self.make_home("empty", 'model = "m"\n')
         bare = self.root / "bare"
         bare.mkdir()
         (bare / "config.toml").write_text("")
         self.enable(trusted, stale)
-        self.run_cli("sync")
-        _, out, _ = self.run_cli(
-            "status", "--json", "--home", str(trusted), "--home", str(stale), "--home", str(empty), "--home", str(bare)
-        )
+        homes = []
+        for home in (trusted, stale, partly, empty, bare):
+            homes += ["--home", str(home)]
+        _, out, _ = self.run_cli("status", "--json", *homes)
         data = json.loads(out)
-        rows = {Path(r["home"]).name: r["state"] for r in data["homes"]}
-        self.assertEqual(rows, {"trusted": "in-sync", "stale": "in-sync", "empty": "no-approval", "bare": "no-plugin"})
+        rows = {Path(r["home"]).name: (r["state"], r["covered"]) for r in data["homes"]}
+        self.assertEqual(rows, {"trusted": ("in-sync", True), "stale": ("stale", True), "partly": ("stale", False),
+                                "empty": ("no-approval", False), "bare": ("no-plugin", False)})
+        _, text, _ = self.run_cli("status", *homes)
+        self.assertIn("consent: enabled", text)
+        self.env["PATH"] = "/usr/bin:/bin"
+        _, out, _ = self.run_cli("status", "--json", "--home", str(trusted))
+        self.assertEqual(json.loads(out)["homes"][0]["state"], "unknown:codex-unavailable")
+
+    def test_status_after_sync_shows_last_result_without_hashes(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        self.sync()
+        _, out, _ = self.run_cli("status", "--json", "--home", str(stale))
+        data = json.loads(out)
+        self.assertEqual(data["homes"][0]["state"], "in-sync")
         self.assertEqual(data["last_sync"]["status"], "synced")
         self.assertNotIn("sha256:", json.dumps(data["last_sync"]))
 
-    def test_status_writes_nothing(self):
-        stale = self.make_home("stale", table(KEY_A, DECL_A, OLD))
+    def test_status_writes_no_config(self):
+        stale = self.make_home("stale", self.stale())
         before = (stale / "config.toml").read_bytes()
         self.run_cli("status", "--home", str(stale))
         self.assertEqual((stale / "config.toml").read_bytes(), before)
         self.assertFalse(sync_mod.paths(self.env)["consent"].exists())
+        self.assertEqual(self.log_entries("write"), [])
 
 
 if __name__ == "__main__":
