@@ -11,6 +11,15 @@ PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." 2>/dev/null && pwd)"
 BOOTSTRAP="${PLUGIN_ROOT}/agent-context/session-start.md"
 CONTEXT="${PLUGIN_ROOT}/hooks/session-context.sh"
 
+# Opt-in Codex hook-trust sync (contract in hooks/AGENTS.md). Runs only after the
+# user consented with `codex-hook-trust-sync.py enable --yes`; detached, with all
+# three standard streams on /dev/null, so it never delays, blocks or prints into
+# session start. Without the consent file nothing is started.
+_trust_consent="${XDG_CONFIG_HOME:-${HOME:-}/.config}/ccl-skills/codex-hook-trust-sync.json"
+if [ -f "$_trust_consent" ] && command -v python3 >/dev/null 2>&1; then
+  (python3 -I "${SCRIPT_DIR}/codex-hook-trust-sync.py" sync --from-hook </dev/null >/dev/null 2>&1 &) 2>/dev/null
+fi
+
 # Fail SOFT, not SILENT. Dropping the whole routing layer with no signal anywhere
 # is indistinguishable from "no rules exist", and every other gate is built on top
 # of this injection. stderr does not pollute the JSON contract on stdout, so the
