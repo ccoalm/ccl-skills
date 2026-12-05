@@ -700,6 +700,12 @@ fi
 # answers by the behavior names the stub wrapper used and writes the same
 # state files, reading packet and profile from its stdin.
 python3 "$DIR/test_claude_packet.py" --write-fake "$WORK/harness/bin"
+# And OpenCode (slice 8b): a fake `opencode` CLI with a private user config
+# naming a DeepSeek model, never the user's own config or credentials.
+python3 "$DIR/test_opencode_packet.py" --write-fake "$WORK/harness/bin" \
+  --home "$WORK/opencode-config" "$WORK/opencode-data"
+export XDG_CONFIG_HOME="$WORK/opencode-config" XDG_DATA_HOME="$WORK/opencode-data"
+unset FAKE_OPENCODE_BEHAVIOR FAKE_OPENCODE_STATE OPENCODE_CONFIG
 
 cat >"$WORK/harness/scripts/candidate_stub.sh" <<'CLIENT_STUB'
 #!/usr/bin/env bash
@@ -740,12 +746,11 @@ done
 # family before inference (the controller no longer skips them by name).
 case "$client" in
   kimi) early_family=moonshot ;;
-  opencode) early_family=deepseek ;;
   codex) early_family=openai ;;
 esac
 # A case that names the reported family tests the controller's reply check, so
 # the early refusal keeps the client's own family.
-if [ "$client" != opencode ] && [ -n "$implementer" ] \
+if [ -n "$implementer" ] \
   && [ "$(python3 -I "$(dirname "$0")/reviewer_identity.py" family "$implementer")" = "$early_family" ]; then
   printf '{"reviewer":"%s","mode":"%s","status":"inconclusive","reason":"reviewer belongs to the implementer model family","reason_code":"same_family_as_implementer","candidate_ineligible":true,"cascade_eligible":true,"reviewer_family":"%s"}\n' "$client" "$mode" "$early_family"
   exit 2
@@ -769,7 +774,6 @@ native_skill_binding="not_requested"
 [ -z "$review_skills" ] || native_skill_binding="established"
 case "$client" in
   kimi) family=moonshot; provider=kimi-cli ;;
-  opencode) family=deepseek; provider=deepseek ;;
   codex) family=openai; provider=openai ;;
 esac
 # A case may name the family and model the wrapper reports (slice 3 identity rows).
@@ -822,9 +826,7 @@ esac
 exit 2
 CLIENT_STUB
 chmod +x "$WORK/harness/scripts/candidate_stub.sh"
-for client in kimi opencode; do
-  cp "$WORK/harness/scripts/candidate_stub.sh" "$WORK/harness/scripts/${client}_review.sh"
-done
+cp "$WORK/harness/scripts/candidate_stub.sh" "$WORK/harness/scripts/kimi_review.sh"
 
 printf 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n' >"$WORK/diff.patch"
 printf 'diff --git a/c b/c\n--- a/c\n+++ b/c\n@@ -1 +1 @@\n-x\n+aws_key = "AKIAIOSFODNN7EXAMPLE"\n' >"$WORK/secret-diff.patch"
@@ -1962,6 +1964,22 @@ EXPECTED_PARTS = {
         "CLAUDE_UNKEPT_DIAGNOSTIC",
         "CLAUDE_LENS",
         "claude_judge",
+        "OPENCODE_UNKEPT_DIAGNOSTIC",
+        "OPENCODE_FINDING_LIKE",
+        "_PUNCT",
+        "OPENCODE_CLEAN_ASSERTION",
+        "OPENCODE_STOPS",
+        "OPENCODE_CLEAN_MAX",
+        "OPENCODE_SCAN_LINES",
+        "OPENCODE_SCAN_WIDTH",
+        "OPENCODE_SCAN_MAX",
+        "_clipped",
+        "opencode_scanned",
+        "opencode_unclear",
+        "opencode_unclear_fields",
+        "opencode_concerns",
+        "opencode_unfenced",
+        "opencode_judge",
         "harness_scope_refusal",
         "packet_attempt",
     },
@@ -2518,10 +2536,12 @@ claude_profile_hash="$(cat "$WORK/state/claude_profile_hash")"
 check "all attempted clients receive the same staged review profile" \
   '[ "$claude_profile_hash" = "$(cat "$WORK/state/kimi_profile_hash")" ] && [ "$claude_profile_hash" = "$(cat "$WORK/state/opencode_profile_hash")" ] && json_fields "$out" review_profile_sha256="$claude_profile_hash" stage=build review_depth=build challenge_budget=0 reviewed_concerns.0=correctness'
 
-reset_case quota quota native_timeout passed
-out="$(run_gate --allow-fallback-egress)"; rc=$?
+# A wrapper's timeout receipt (its diagnostic fields) survives the gate; Kimi is
+# the remaining wrapper client.
+reset_case quota native_timeout passed
+out="$(CODE_REVIEW_CLIENT_ORDER=claude,kimi run_gate --allow-fallback-egress)"; rc=$?
 check "native owner-skill timeout receipt remains fail-closed and cascade-eligible through the gate" \
-  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi opencode " ] && json_fields "$out" status=inconclusive reason_code=timeout attempts.3.status=inconclusive attempts.3.reason=review_native_skill_stream_timeout attempts.3.reason_code=timeout attempts.3.cascade_eligible=true attempts.3.timeout_diagnostic.native_owner_skills_requested=true attempts.3.diagnostic_artifacts.retained=true'
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" status=inconclusive reason_code=timeout attempts.1.status=inconclusive attempts.1.reason=review_native_skill_stream_timeout attempts.1.reason_code=timeout attempts.1.cascade_eligible=true attempts.1.timeout_diagnostic.native_owner_skills_requested=true attempts.1.diagnostic_artifacts.retained=true'
 
 # A reviewer-local input ceiling is a client capability failure, not a candidate
 # defect. It must cascade; dropping capability_missing from the allowed set
@@ -2547,10 +2567,10 @@ out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "tool-boundary failure is terminal" \
   '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" reason_code=tool_boundary_violation'
 
-reset_case quota unavailable mismatch
+reset_case quota mismatch passed
 out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "mode attribution mismatch is terminal" \
-  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi opencode " ] && json_fields "$out" reason_code=binding_mismatch'
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" reason_code=binding_mismatch'
 
 reset_case quota passed passed
 out="$(run_gate --diff-file "$WORK/secret-diff.patch")"; rc=$?
@@ -2805,6 +2825,18 @@ for adapter_part in review_diff_clients.py review_diff_acp.py concern_excerpt.py
   control_out="$(run_codex_kimi)"; control_rc=$?
   check "slice 7 A19: a missing $adapter_part is a local_tool_failure; the full tree passes" \
     '[ "$part_aside" = 1 ] && [ "$rc" = 2 ] && json_fields "$out" reason_code=local_tool_failure && [ "$control_rc" = 0 ] && json_fields "$control_out" status=passed'
+done
+
+for adapter_part in review_diff_clients.py concern_excerpt.py; do
+  reset_case unavailable unavailable passed unavailable
+  part_aside=0
+  mv "$WORK/harness/scripts/$adapter_part" "$WORK/$adapter_part.aside" && part_aside=1
+  out="$(CODE_REVIEW_CLIENT_ORDER=opencode run_gate --allow-fallback-egress)"; rc=$?
+  [ "$part_aside" = 1 ] && mv "$WORK/$adapter_part.aside" "$WORK/harness/scripts/$adapter_part"
+  reset_case unavailable unavailable passed unavailable
+  control_out="$(CODE_REVIEW_CLIENT_ORDER=opencode run_gate --allow-fallback-egress)"; control_rc=$?
+  check "slice 8b A18: a missing $adapter_part is a local_tool_failure for OpenCode; the full tree passes" \
+    '[ "$part_aside" = 1 ] && [ "$rc" = 2 ] && json_fields "$out" reason_code=local_tool_failure && [ "$control_rc" = 0 ] && json_fields "$control_out" status=passed selected_client=opencode'
 done
 
 # An older reviewer_identity.py without a function the controller calls is the
@@ -4439,8 +4471,7 @@ wrapper_defaults_ok=1
 wrapper_defaults_seen=0
 for wrapper_default in \
   'claude_consult.py:^DEFAULT_TIMEOUT, MAX_TIMEOUT, MIN_TIMEOUT = 600, 1200, 5$' \
-  'kimi_review.sh:^TIMEOUT=600$' \
-  'opencode_review.sh:^BASE=.*; TIMEOUT="600"$'; do
+  'kimi_review.sh:^TIMEOUT=600$'; do
   wrapper_file="${wrapper_default%%:*}"
   wrapper_pattern="${wrapper_default#*:}"
   if grep -qE "$wrapper_pattern" "$DIR/$wrapper_file"; then
@@ -4451,7 +4482,7 @@ for wrapper_default in \
   fi
 done
 check "every wrapper declares the same direct-invocation budget as the gate default" \
-  '[ "$wrapper_defaults_ok" = 1 ] && [ "$wrapper_defaults_seen" = 3 ]'
+  '[ "$wrapper_defaults_ok" = 1 ] && [ "$wrapper_defaults_seen" = 2 ]'
 
 # Direct wrapper invocations share one decimal-string normalizer. Exercise the
 # boundary itself rather than grepping arithmetic fragments: shell integer
@@ -4477,7 +4508,7 @@ EOF
 wrapper_timeout_bindings_match=1
 wrapper_timeout_bindings_seen=0
 # claude_consult.py parses its own timeout (test_claude_packet.py, consult refusals).
-for wrapper_file in kimi_review.sh opencode_review.sh; do
+for wrapper_file in kimi_review.sh; do
   if grep -qF 'normalize_review_timeout "$' "$DIR/$wrapper_file"; then
     wrapper_timeout_bindings_seen=$((wrapper_timeout_bindings_seen + 1))
   else
@@ -4487,7 +4518,7 @@ for wrapper_file in kimi_review.sh opencode_review.sh; do
   fi
 done
 check "every wrapper accepts and clamps the full decimal-string timeout domain" \
-  '[ "$wrapper_timeout_inputs_match" = 1 ] && [ "$wrapper_timeout_bindings_match" = 1 ] && [ "$wrapper_timeout_bindings_seen" = 2 ]'
+  '[ "$wrapper_timeout_inputs_match" = 1 ] && [ "$wrapper_timeout_bindings_match" = 1 ] && [ "$wrapper_timeout_bindings_seen" = 1 ]'
 
 parser_total_timeout="$(python3 - "$DIR/review_gate.py" "$WORK" <<'PY'
 import importlib.util

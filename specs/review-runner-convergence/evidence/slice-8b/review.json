@@ -1,0 +1,229 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reject duplicate keys in OpenCode verdicts",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 885,
+      "body": "A reply can report a P1 finding, then repeat `status` as `passed` and `findings` as an empty list. The shared JSON parser keeps the last values, so the gate credits a clean pass and discards the finding. The strict parser used for the export does not inspect the JSON inside the assistant’s text."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve prose findings when the turn fails",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 834,
+      "body": "If OpenCode says that a transaction acknowledges success before its writes reach disk and then emits a quota error, the concern scanner sees neither a severity nor a locator. The malformed-prose safeguard runs only after transport failures have already returned, so Kimi can replace the finding with a pass. The quota regression test uses a tagged P1 with a locator and misses this case."
+    },
+    {
+      "severity": "P1",
+      "title": "Require the final stream event to prove completion",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2706,
+      "body": "A `retry` after `step_finish: stop` leaves the prior stop in `last`, so a run can hang with a retry pending and still receive credit from the earlier export. A `step_finish` carrying `reason: stop` also passes without a `step-finish` part. I confirmed both audit outcomes with synthetic events. The retry fixture only puts the retry before the successful finish."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind the exported answer to the packet turn and agent",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2745,
+      "body": "An export can place a clean assistant answer before the sole user message and still pass because the audit collects users and assistants independently. It also accepts an answer attributed to a different agent using the same model, even though only `ccl-review` had its permissions checked. I could not confirm that the installed CLI can emit either inconsistent transcript."
+    },
+    {
+      "severity": "P1",
+      "title": "Require a usable private config source before inference",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2566,
+      "body": "Both an empty source list and a list with a single empty path pass the config proof. In the second case, the empty path lands in `outside`, but joining it produces the success value. If the agent probe succeeds, the adapter sends the packet without positive evidence of its config source. I could not confirm that the installed CLI emits either listing."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep a late unclassified error terminal",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 696,
+      "body": "When OpenCode emits `stop`, then a typed server error with status 500 and exits 1, the adapter returns before marking the turn incomplete. The judge classifies it as a local failure and can retry the review, even though A7 requires a terminal `transport_unverifiable` result for this case. The existing fixture checks only that the first run did not complete."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve boundary violations after malformed stream lines",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2683,
+      "body": "An unreadable line followed by a `tool_use` or `background_wait` event is reported only as an unreadable stream because the parser stops at the first bad line. The lane still stops, but the result loses the affirmative boundary breach that the plan gives precedence. The tests exercise the two conditions in separate runs."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate the stream session ID before exporting",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2692,
+      "body": "A nonempty session ID containing an escaped NUL passes the stream audit. Passing it to the export subprocess raises `ValueError`, which escapes the attempt and leaves the caller without a JSON result. The installed CLI normally generates its own IDs. I could not confirm that it can emit this malformed one."
+    },
+    {
+      "severity": "P2",
+      "title": "Refuse malformed export messages and content",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2741,
+      "body": "An export with a valid user and assistant can also contain an unknown top-level message, which is silently discarded. A text part with a non-string value is also silently discarded if another part supplies a clean verdict. Both malformed records can pass despite the amendment requiring nested shapes to be audited. I could not confirm that the installed CLI emits either shape."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep unverified transport prose out of durable results",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 860,
+      "body": "An unknown stream event with a `result.concern_results` field is rejected, then rescanned as a structured verdict when the receipt is built. Its conclusion reaches `concern_excerpt`, subject to the excerpt’s bounds and redaction, even though it was never established as reviewer text. A launcher or malformed transport event could thereby persist local diagnostic prose."
+    },
+    {
+      "severity": "P2",
+      "title": "Use stderr heuristics only for failed runs",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2716,
+      "body": "A successful turn with a matching export is rejected if stderr contains a benign phrase such as “quota status unavailable.” The heuristic also runs for a signal-ended process, so an earlier quota warning can turn an operator interrupt into a fallback. The stderr fixture only covers a failed process."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize OpenCode’s typed usage-limit errors",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2640,
+      "body": "The installed CLI contains quota-specific error types such as `provider.model-budget-limit` and `provider.free-limit`. If one carries no HTTP status, the classifier treats it as an unclassified local failure, so the next configured reviewer is never tried. I confirmed the types in the installed binary, but did not observe a live provider response with the status omitted."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle controller interruption during the version probe",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1033,
+      "body": "If the controller receives SIGTERM while `--version` is running, it has yet to install the handler that calls `clients.interrupt()`. The probe runs in its own process group, so delivery to the controller PID can leave the probe running and produce no `operator_interrupt` result. The tests signal the probe itself or wait until inference before signaling the controller."
+    },
+    {
+      "severity": "P2",
+      "title": "Supervise the private project’s Git process group",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2942,
+      "body": "If `git init` runs through a launcher that spawns a child and hangs, `subprocess.run` times out and kills only the immediate process. A child can outlive the review attempt. A signal that kills Git itself also becomes `runtime_home_unavailable` through `CalledProcessError`, losing the required interrupt classification."
+    },
+    {
+      "severity": "P2",
+      "title": "Use one absolute OpenCode executable for probing and inference",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2800,
+      "body": "With a relative entry ahead of the installed binary on `PATH`, the version probe can run the executable that entry resolves to under `/`, while inference uses a different executable from an absolute entry. The gate can approve one binary’s version and send the packet to another. The relative-path test bypasses the snapshot and therefore cannot catch this."
+    },
+    {
+      "severity": "P2",
+      "title": "Report a missing OpenCode binary as unavailable",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1038,
+      "body": "On a host without OpenCode, the snapshot fails before the adapter can return `opencode_not_installed`. The controller reports `opencode_home_preferences_unreadable` with `capability_missing`, sending the operator to configuration troubleshooting for a missing executable."
+    },
+    {
+      "severity": "P2",
+      "title": "Refuse unusable OpenCode config overrides before launch",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2856,
+      "body": "If an explicit `OPENCODE_CONFIG` path has become a directory, the snapshot skips it and can send the packet to the provider from an earlier file. A malformed model field in a later JSON object can likewise leave the earlier selection in force. The malformed-override test covers broken JSON syntax only."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound configured attribution before recording it",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1042,
+      "body": "A configured model reference can contain newlines or a very long provider label and still name a recognizable model family. Even if OpenCode refuses to start with it, the controller copies the full reference into the attempt. The retired egress schema bounded these fields, so a malformed local preference can now place arbitrary text in durable attribution metadata."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound concern scanning by the gate deadline",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 796,
+      "body": "A long unbroken string in a malformed answer makes the locator regex rescan the remaining suffix at each position. In focused checks, doubling the input from 4,000 to 8,000 characters roughly quadrupled the time. A response that echoes a long packet line can therefore keep the controller busy well beyond a short attempt deadline after OpenCode has exited."
+    },
+    {
+      "severity": "P2",
+      "title": "Return a structured refusal for deeply nested output",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 834,
+      "body": "A sufficiently nested JSON object in the assistant’s text raises `RecursionError` in the concern scanner before the guarded verdict parser runs. The controller exits without an inconclusive payload. I reproduced the exception with a synthetic completed run."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent the missing-client test from launching the host’s OpenCode",
+      "file": "skills/code-review/scripts/test_review_client_order.sh",
+      "line": 405,
+      "body": "Renaming the fake leaves the rest of the host’s `PATH` searchable. On a developer machine with OpenCode installed, the test can run a real inference and can pass if that run fails for an unrelated reason. The assertion checks only that the gate is inconclusive and no other reviewer ran."
+    },
+    {
+      "severity": "P3",
+      "title": "Report the export timeout’s transport status",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 711,
+      "body": "When inference exits successfully and the export hangs, the attempt reports a timeout with `transport_exit_code: 0` from inference. The fake supports a hung export, but no test invokes that behavior to check its timeout, fallback and cleanup."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the strict UTF-8 test isolate decoding",
+      "file": "skills/code-review/scripts/test_opencode_packet.py",
+      "line": 308,
+      "body": "The invalid-byte fixture also omits the assistant, omits the user’s files field and supplies the wrong prompt. Reintroducing replacement decoding still leaves several independent reasons to reject it. A complete export whose sole difference is an invalid byte in place of a literal replacement character would exercise the amendment."
+    },
+    {
+      "severity": "P3",
+      "title": "Test pipe consumption independently of the export",
+      "file": "skills/code-review/scripts/test_opencode_packet.py",
+      "line": 565,
+      "body": "The partial-read fake exports only the prefix it read, so exact export comparison already rejects it. Removing the pipe-consumption requirement leaves the test green. The missing case is a short pipe read paired with an otherwise valid export that claims to contain the entire prompt."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify concurrent runtime isolation directly",
+      "file": "skills/code-review/scripts/test_opencode_packet.py",
+      "line": 624,
+      "body": "An implementation that serializes every call can pass because the test checks only completion and eventual cleanup. It never verifies overlap, distinct roots or each export’s runtime. The fake also shares a counter across the three calls, so one process can read it after another truncates it and fail with `int(\"\")`."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the OpenCode-specific coverage and helper refusals",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 389,
+      "body": "The register points to controller tests for A9 and A18, but the existing coverage and missing-helper cases select Codex. An OpenCode-specific branch that bypasses per-concern coverage or mishandles a missing helper could leave those cases green."
+    },
+    {
+      "severity": "P3",
+      "title": "Test the real prompt cap and each text refusal",
+      "file": "skills/code-review/scripts/test_opencode_packet.py",
+      "line": 838,
+      "body": "The cap test replaces the production limit with 4,000 bytes, and the passing controller case uses a packet of about 175 KB. A lowered production cap could reject the promised 240 KB prompt while both tests pass. The invalid-text case combines malformed UTF-8 and NUL, so either check alone can also keep it green."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the replacement remediation command runnable",
+      "file": "skills/skill-extraction-workflow/references/dual-track-review-gate.md",
+      "line": 220,
+      "body": "The documented `review_diff.py` example omits the required `--cwd` and `--intent` arguments. An operator following it reaches an argument-parser error before OpenCode is considered."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "5d1b27030998fb05a4cea2655fccb65eb33af9b0",
+  "head": "e36b27adc504949d6d8727d10b50351d54c95e8d",
+  "candidate_digest": "84b792cb77438a77db00962037e01179375032cb63a6a782b4443dc91ede5d12",
+  "worktree_clean": false,
+  "untracked_files": [],
+  "intent_sha256": "62f9088563cd7ac4a2fe35c4b801c8e1da804ddc709ba4e04fdd0ad40ad6ceef",
+  "elapsed_seconds": 445.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 445.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-04T23:05:50+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T230550Z-review-4112657.txt"
+}

@@ -129,7 +129,15 @@ EXEMPT = {
   "command:skills/code-review/scripts/test_classify_envelope.sh" =>
     "slice 8a of the review-runner convergence program deleted the Claude packet wrapper and the helpers and suites only it used: the packet controller drives Claude through its adapter, consult moved to claude_consult.py, and the superseding register row fires through test_claude_packet.py, which holds the isolation, failure-class and consult rules these rows recorded",
   "command:skills/code-review/scripts/test_parse_review_json.sh" =>
-    "slice 8a of the review-runner convergence program deleted the Claude packet wrapper and the helpers and suites only it used: the packet controller drives Claude through its adapter, consult moved to claude_consult.py, and the superseding register row fires through test_claude_packet.py, which holds the isolation, failure-class and consult rules these rows recorded"
+    "slice 8a of the review-runner convergence program deleted the Claude packet wrapper and the helpers and suites only it used: the packet controller drives Claude through its adapter, consult moved to claude_consult.py, and the superseding register row fires through test_claude_packet.py, which holds the isolation, failure-class and consult rules these rows recorded",
+  "command:skills/code-review/scripts/opencode_review.sh" =>
+    "slice 8b of the review-runner convergence program deleted the OpenCode packet wrapper and the parser, egress schema and suites only it used: the packet controller drives OpenCode through its adapter with the packet on stdin, and the superseding register row fires through test_opencode_packet.py, which holds the isolation, completion, family and failure-class rules these rows recorded",
+  "command:skills/code-review/scripts/parse_opencode_review.py" =>
+    "slice 8b of the review-runner convergence program deleted the OpenCode packet wrapper and the parser, egress schema and suites only it used: the packet controller drives OpenCode through its adapter with the packet on stdin, and the superseding register row fires through test_opencode_packet.py, which holds the isolation, completion, family and failure-class rules these rows recorded",
+  "command:skills/code-review/scripts/test_egress_schema.sh" =>
+    "slice 8b of the review-runner convergence program deleted the OpenCode packet wrapper and the parser, egress schema and suites only it used: the packet controller drives OpenCode through its adapter with the packet on stdin, and the superseding register row fires through test_opencode_packet.py, which holds the isolation, completion, family and failure-class rules these rows recorded",
+  "command:skills/code-review/scripts/test_opencode_review_retry.sh" =>
+    "slice 8b of the review-runner convergence program deleted the OpenCode packet wrapper and the parser, egress schema and suites only it used: the packet controller drives OpenCode through its adapter with the packet on stdin, and the superseding register row fires through test_opencode_packet.py, which holds the isolation, completion, family and failure-class rules these rows recorded"
 }.freeze
 
 # Recorded relocations. A file that MOVED keeps its rule text, but the append-only
@@ -642,7 +650,36 @@ EXEMPT_ROW_DIGESTS = {
     "49658ea14f60be8afc2128f57ef850beaafd1bcf060c25d000b23ea653624828"
   ],
   "command:skills/code-review/scripts/test_parse_review_json.sh" =>
-    "d02b4634138f487feb13be9f3452df535d17ffe36e9c4c57f6f7876395baa96b"
+    "d02b4634138f487feb13be9f3452df535d17ffe36e9c4c57f6f7876395baa96b",
+  "command:skills/code-review/scripts/opencode_review.sh" => [
+    "ac509a7fe7c167b952397bda7a19347d0eb0b9a903cd4ea45ff864a5fb8aab5e",
+    "11c11818acb0601614918792acf7970faba68e4de1837183ae675219703c5c93"
+  ],
+  "command:skills/code-review/scripts/parse_opencode_review.py" =>
+    "ad533dcb517fc51497ca76208c729511205d0d4a1fb5b1cc72b505f9345a9082",
+  "command:skills/code-review/scripts/test_egress_schema.sh" =>
+    "d1b84b431c1ca9e46d0f57917bff7c6c4e96077c062fdf2035ee588f8ea809c2",
+  "command:skills/code-review/scripts/test_opencode_review_retry.sh" => [
+    "9c931935a38cc2d576b5df8c1e7f3c43aa63f0375784b3c685a573a3cd54edc0",
+    "017090f29faceec95675d94005856660ab103d5f3e763477d36d5df307aa5e99",
+    "18d5989db6cdbd04a7594e814dbb00dc0944ac636c72a0aea4854eb625a4cee6",
+    "d8149267f5b381df79e96f73c9941db09e22c27e73a7adfe20a236f136a3037e",
+    "34fcf188b55b8610b37f0dfeca038fcdf028adb063962abf43f168cb799f76c2",
+    "ee5d4330335856a554829f34492cebcc591631dd96bf7ffe7cfee4841840c1a0",
+    "6f580259f803ed130c5dbda655f7d71edc8ff0124386d3250f2b4f8d34f5f88e",
+    "aeb7ce0b4939f96a3eca0478eb5b5e773dcb7625b26b7460f823319fc6f2d681",
+    "64fa8c780bf6a51bfa1cd93cb08fbcb04c03958dbeecaa7d02c44da378af3fd8",
+    "3679b1ee5186aaa208de13aeacc9bbb9a0da742bc516c6cec3828af0aa264f81",
+    "908ac4ac1370358f589c7d2ad1a38c56c4b2ecb93b7577a74c67f4f98ae78f4f",
+    "1bbf6245b5f2e4ce2acbb7b4314c11a902783732a7d9c2931436f9a2016752bd",
+    "cee19f4253522df58799ea871c9f5b37c06bfa709645ef7a2ed71952cba03e61",
+    "06e370d8c2aeb5baa1a0db3ce86232a8332aaca0112241c9edd4e1db088fd2c6",
+    "e3e8ee8aa1667fea9558aa24f32e37403ec9679b62bb368e73733487c846b6d8",
+    "2b12dc404046026b06d94f1cdba6a36082ff1282786b10fa3cb401820f369800",
+    "9df44c33cbbdb656e53515cf1365e98d856ae3cc9de12b20b64430c55ec59ab1",
+    "eb07215ab816d42762af176829e75b02a0ca72b8444a5d5c7347225a129e2178",
+    "a6461bf2054a3be4d25a673b7252f65bd3c98d88770dabca633053032a9650d7"
+  ]
 }.freeze
 # TRUST BOUNDARY. The count answers "one row"; it cannot answer "WHICH row", so
 # it is paired with the digest of the citing row in EXEMPT_ROW_DIGESTS above.

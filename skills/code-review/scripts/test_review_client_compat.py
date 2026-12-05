@@ -53,39 +53,6 @@ SPEC.loader.exec_module(PARSER)
 
 
 class ReviewClientCompatibilityTest(unittest.TestCase):
-    def test_gate_attempt_record_preserves_opencode_timeout_receipt(self) -> None:
-        result = {"attempts": [], "primary": None, "fallbacks": [], "fallback_attempt_count": 0}
-        payload = {
-            "status": "inconclusive",
-            "reason": "review_native_skill_stream_timeout",
-            "reason_code": "timeout",
-            "cascade_eligible": True,
-            "timeout_diagnostic": {
-                "stage": "review",
-                "native_owner_skills_requested": True,
-                "selected_skill_count": 1,
-            },
-            "diagnostic_artifacts": {
-                "requested": True,
-                "retained": True,
-                "directory_name": "opencode-review-timeout.fixture",
-            },
-        }
-
-        attempt = review_gate.record_attempt(result, "opencode", payload)
-
-        self.assertEqual(attempt["reason_code"], "timeout")
-        self.assertTrue(attempt["cascade_eligible"])
-        self.assertTrue(attempt["timeout_diagnostic"]["native_owner_skills_requested"])
-        self.assertTrue(attempt["diagnostic_artifacts"]["retained"])
-
-    def test_opencode_file_option_is_terminated_before_prompt(self) -> None:
-        wrapper = (SCRIPT_DIR / "opencode_review.sh").read_text(encoding="utf-8")
-        self.assertIn(
-            '--format json --file "$prompt_file" \\\n    -- "Review the attached bounded instruction and candidate packet."',
-            wrapper,
-        )
-
     def test_kimi_accepts_any_nonempty_version_value(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             packet = Path(temp_dir) / "packet.txt"
@@ -459,10 +426,7 @@ class ReviewClientCompatibilityTest(unittest.TestCase):
         self.assertIn("mcp__code_review_packet__read_packet", wrapper)
 
     def test_every_wrapper_guards_the_shared_timeout_normalizer(self) -> None:
-        for wrapper_name in (
-            "kimi_review.sh",
-            "opencode_review.sh",
-        ):
+        for wrapper_name in ("kimi_review.sh",):
             with self.subTest(wrapper=wrapper_name):
                 wrapper = (SCRIPT_DIR / wrapper_name).read_text(encoding="utf-8")
                 guard = '[ -f "$SCRIPT_DIR/normalize_review_timeout.sh" ]'
@@ -478,20 +442,13 @@ class ReviewClientCompatibilityTest(unittest.TestCase):
 
     def test_every_wrapper_rejects_below_minimum_timeout_at_runtime(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
-            opencode = Path(temp_dir) / "opencode"
-            opencode.write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")
-            opencode.chmod(0o755)
             environment = {**os.environ, "PATH": f"{temp_dir}:{os.environ['PATH']}"}
             # claude_consult.py, the remaining direct Claude entry point, has its
-            # own refusal case in test_claude_packet.py.
-            for wrapper_name in (
-                "kimi_review.sh",
-                "opencode_review.sh",
-            ):
+            # own refusal case in test_claude_packet.py; OpenCode runs through its
+            # adapter (test_opencode_packet.py).
+            for wrapper_name in ("kimi_review.sh",):
                 with self.subTest(wrapper=wrapper_name):
                     command = ["bash", str(SCRIPT_DIR / wrapper_name)]
-                    if wrapper_name == "opencode_review.sh":
-                        command.extend(("--implementer-family", "openai"))
                     command.extend(("--timeout", "4"))
                     completed = subprocess.run(
                         command,

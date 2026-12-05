@@ -9,8 +9,8 @@ review/challenge invocation itself.
 
 Kimi and Codex already follow this shape: each uses one formal invocation and
 audits its own event stream. OpenCode additionally runs the non-inference
-`opencode debug agent ccl-review` command to resolve its configured tool
-surface and optional model before the formal session.
+`opencode debug config` and `opencode debug agents` commands to prove its
+private config and its deny-all agent before the formal session.
 
 ## Claude evidence
 
@@ -34,23 +34,21 @@ controller or `claude_consult.py` then validates the answer against its schema.
 
 ## OpenCode evidence
 
-Before inference, `debug agent ccl-review` must resolve the required read
-tools and explicit `false` values for known write, execution, network,
-interactive, and subagent tools. If it resolves a configured model, the formal
-export must match it. A null model is valid and leaves default selection to the
-user's OpenCode configuration.
+Before inference, `debug config` must list only the private config, and `debug
+agents` must resolve the `ccl-review` agent to a `*`/`*` deny followed only by
+denies, so every action is denied; a resolved `allow` is a boundary violation.
 
-The formal run then binds one session ID to one export. Every assistant message
-must use the same provider/model, the exported family must differ from the
-implementer family, and only a stop-finished schema verdict may pass. No probe
-session or probe export exists.
+The formal run gets the prompt on stdin. Its event stream must hold only turn
+events of one session, no tool or background job, and end in a `step_finish`
+with reason `stop`. The export of that session must hold one user message equal
+to the prompt, answers from the launched model only, and a last answer finished
+with `stop`. No probe session or probe export exists.
 
 ## Verification
 
 - `test_claude_packet.py` asserts the exact argv and runtime surface of the
   Claude adapter's packet and consult turns.
 - `test_parse_probe_result.sh` exercises the stream-init and tool-use judge.
-- `test_opencode_review_retry.sh` asserts one conforming formal invocation and a
-  maximum of two only for bounded format repair.
-- `test_opencode_review_concurrency.sh` proves two wrappers overlap and export
-  exactly their two formal review sessions.
+- `test_opencode_packet.py` asserts the OpenCode adapter's argv, deny-all agent,
+  stream and export audits, and that concurrent packet turns use their own
+  private roots and export their own sessions.

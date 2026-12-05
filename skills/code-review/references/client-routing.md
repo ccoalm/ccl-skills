@@ -163,30 +163,20 @@ The shared repository never chooses a provider or model:
   included, and does not pass `--model`; its family is that model's (the OpenAI
   family when none is set), so a Codex pointed at a Claude model through a
   custom provider is Claude.
-- OpenCode runs the `ccl-review` agent without `--model`. A local
-  `agent.ccl-review.model` wins when configured; otherwise OpenCode selects
-  its ordinary default. This lane drives OpenCode 1's CLI (`run --dir`,
-  `debug agent NAME`, top-level `export`), which OpenCode 2 does not have: an
-  OpenCode 2 is refused, after the input checks and before any other OpenCode
-  call, as `opencode_version_unsupported` (`client_unavailable`,
-  cascade-eligible), so the gate moves to its next client. OpenCode 2 reviews
-  through the diff-first runner's adapter, and this lane moves onto that
-  adapter in `specs/review-runner-convergence/plan.md` slice 8.
+- OpenCode runs the model of the local `ccl-review` agent (`agent` or
+  `agents`) when one is configured, else the top-level `model`, read from the
+  user's global OpenCode config and passed with `-m`, so the run launches with
+  the model that was judged. It needs OpenCode 2.4 or a later 2.x; another
+  version is `client_version_unsupported` (`client_unavailable`,
+  cascade-eligible), and the gate moves to its next client.
 
-`opencode debug agent ccl-review` returns the agent's configured model or
-`null`; it is not a general default-model resolver. The wrapper therefore binds
-the exported review session's actual provider/model. When debug reports a
-configured model, the export must match it. Every assistant message must remain
-on the same actual provider/model. The local boundary probe uses at most 60
-seconds of the controller-granted wrapper timeout, and its elapsed time is
-charged against later run, retry, and export calls. Each call receives only the
-remaining wrapper timeout. Model runs also reserve 10% of the original budget,
-clamped to 3–10 seconds, so a completed session still has bounded time to export
-the verdict after a run-tail timeout. Timeout-tail recovery additionally
-requires the export's final assistant message to contain the exact frozen set
-of required concern conclusions; an ordinary stop/sentinel without that bound
-coverage remains a timeout. Legacy calls with no frozen concern set therefore
-never recover a verdict from exit 124.
+The attempt's family is that model's, by its model id (`openai/claude-opus` is
+Claude). Every answer in the exported session must come from that model,
+without its `#variant`; another model is `binding_mismatch`. The probes, the
+run and the export share the attempt's timeout, and the run leaves 10% of it,
+clamped to 3–10 seconds, for the export, so a turn that answered with a final
+`stop` and then hung is still exported and its verdict recorded with
+`transport_tail_timeout: true`.
 
 To make OpenCode reviews use a different model from everyday OpenCode work,
 configure only the local agent entry, using provider/model names that exist on
@@ -430,38 +420,19 @@ because host hooks execute outside the model tool-event audit. Every other
 `error` item stays fail-closed even when the last-message file is valid, and the
 text of every earlier agent message counts as concern evidence.
 
-OpenCode uses a private XDG data/state runtime for logs, sessions, and state.
-Only `auth.json` is linked to the user's normal credential file so a rotated
-OAuth refresh token is not stranded in a deleted private copy. The link is
-checked after every public debug/run/export command; replacement is terminal.
-The temporary `ccl-review` agent denies every built-in, plugin, and MCP tool by
-wildcard, then permits native skill loading only for the controller-selected
-skill names. The complete diff is already attached to the prompt, so workspace
-read/glob/grep access is neither needed nor available. The debug-agent boundary
-must resolve with `skill` as the only enabled capability when owner skills were
-selected; a zero-owner run requires `skill` to remain disabled. The parser gets
-that controller-owned expectation explicitly, so it cannot weaken an
-owner-aware run. OpenCode's inert `invalid` pseudo-tool may also be present
-because it only reports rejected tool calls. Boundary proofs, event streams,
-exports, and stderr stay outside the agent project directory.
-
-If `opencode run` reaches its deadline but the public session export already
-binds the same session/provider/model, the event stream itself ends with a
-matching `step_finish`/`step-finish: stop`, and the export contains the same
-final stop plus schema-valid review text, the parser accepts that verdict and
-records `transport_tail_timeout: true`. Export-only completion or any other
-incomplete evidence remains a timeout and may
-retain only the existing bounded, explicitly requested diagnostic evidence.
-HTTP 401/402/429 provider errors can arrive anywhere in a multi-event stream
-while stderr stays empty. The wrapper examines the entire bounded stream, so a
-later unrelated error cannot erase an earlier authentication, quota, or billing
-failure. Those failures remain fallback-eligible instead of becoming terminal
-`transport_unverifiable`.
-
-The OpenCode debug-agent surface is a mandatory local structural check; it does
-not invoke a model. OpenCode has no separate behavior-canary request. The formal
-review session and its export are the only model inference path.
-
-OpenCode calls use separate project/event/export and private XDG paths, so they
-run concurrently. The wrapper does not create a shared process lock or expose a
+OpenCode runs under a private XDG config/data/state/cache root that is deleted
+after the run. Its `auth.json` holds only the selected provider's API key,
+written rather than linked; an OAuth entry is not imported. The `ccl-review`
+agent's only permission is `*`/`*`/`deny`, so it can use no tool and load no
+skill, and owner skills are `unavailable` on OpenCode. Before the prompt is
+sent, `opencode debug config` must list only private sources and `opencode
+debug agents` must resolve the agent to deny every action; a listing that
+allows anything is `tool_boundary_violation`. The prompt goes on stdin. A tool
+or background-job event, or a tool part in the export, is terminal
+`tool_boundary_violation`; an unknown event, a second session, or an export
+that is unreadable or names another session is `transport_unverifiable`.
+Typed `error` events decide auth (401, 403, `provider.auth`) and quota (402,
+429) anywhere in the stream, stderr only when there was none, never model
+text; both stay fallback-eligible. Each run has its own root, so OpenCode
+reviews run concurrently.
 serialization setting.

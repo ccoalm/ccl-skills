@@ -109,7 +109,7 @@ test-regressions-fast: ## fast 回归 lane（CI regression-fast 并行 job；本
 	bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --fast
 
 # 两个分片按 CI 实测耗时均分（run 32593624728 量级：分片 1 ≈ init_policy_matrix
-# 251s + opencode_review_retry 86s + 小件；分片 2 ≈ review_gate 165s +
+# 251s + opencode_packet（替代 opencode_review_retry 86s）+ 小件；分片 2 ≈ review_gate 165s +
 # cli_review_wrappers 141s + claude_packet（替代 claude_review_probe 35s）+ 小件；各 ≈ 350s）。
 # 新增套件时按该基准挑分片，别都堆一边。
 # review_gate_abort_leak 独占一个 job，不进任何并行分片：它两条腿各要跑一整轮
@@ -124,11 +124,9 @@ test-code-review: test-code-review-1 test-code-review-2 test-code-review-abort-l
 test-code-review-1: ## code-review 分片 1（CI code-review-regressions-1 job）
 	bash scripts/run-parallel-suites.sh --label code_review_shard_1 \
 	  skills/code-review/scripts/test_concern_excerpt.sh \
-	  skills/code-review/scripts/test_parse_opencode_review.sh \
-	  skills/code-review/scripts/test_egress_schema.sh \
 	  skills/code-review/scripts/test_parse_probe_result.sh \
 	  skills/code-review/scripts/test_init_policy_matrix.sh \
-	  skills/code-review/scripts/test_opencode_review_retry.sh \
+	  skills/code-review/scripts/test_opencode_packet.py \
 	  skills/code-review/scripts/test_abort_leak_state_helpers.sh \
 	  skills/code-review/scripts/test_review_diff.sh \
 	  skills/code-review/scripts/test_review_diff_acp.py \
@@ -140,7 +138,6 @@ test-code-review-1: ## code-review 分片 1（CI code-review-regressions-1 job�
 test-code-review-2: ## code-review 分片 2（CI code-review-regressions-2 job）
 	bash scripts/run-parallel-suites.sh --label code_review_shard_2 \
 	  skills/code-review/scripts/test_claude_packet.py \
-	  skills/code-review/scripts/test_opencode_review_concurrency.sh \
 	  skills/code-review/scripts/test_review_gate.sh \
 	  skills/code-review/scripts/test_review_gate_fixture_reuse.sh \
 	  skills/code-review/scripts/test_update_review_plan_intent.sh \
