@@ -278,6 +278,7 @@ Rejected alternatives:
 | 8 | The same for Claude, Kimi and OpenCode, one PR each | 7 | new PRs |
 | 8d | The opt-in dsh client with packet input, still outside the default order ([slice-8d.md](slice-8d.md)) | 8 | new PR |
 | 8e | Gemini and Grok with packet input, through one ACP packet input both share; Grok's packet turn refused until a signed-in Grok is probed ([slice-8e.md](slice-8e.md)) | 8d | new PR |
+| 8f | Grok probed for packet input. Tools can be removed and the record shows the model request, but grok attaches any file a prompt names with `@<path>` without a tool call, so its packet refusal stays. The live Grok packet review stays deferred until grok can turn that off: it no longer waits for a user to sign in to grok ([slice-8f.md](slice-8f.md)) | 8e | new PR |
 | 9 | `WP-4b` PR 4 on what remains of the controller | 2, 8, 8d, 8e | `WP-4b` branch |
 
 Slices 0 and 1 touch the same two registration files
