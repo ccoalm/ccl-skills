@@ -7,6 +7,39 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$DIR/../../.." && pwd -P)"
 SKILL="$REPO_ROOT/skills/code-review/SKILL.md"
 GATE="$REPO_ROOT/skills/code-review/scripts/review_gate.py"
+# The controller keeps parts of itself in the files CONTROLLER_PARTS names, so
+# its source is the controller plus exactly those parts. A read loop, not
+# mapfile, so the macOS system Bash (3.2) runs it too; an inherited TMOUT
+# would time the read out.
+unset TMOUT
+GATE_SOURCES=()
+while IFS= read -r gate_source; do
+  GATE_SOURCES+=("$gate_source")
+done < <(python3 - "$GATE" <<'PY'
+import ast
+import sys
+from pathlib import Path
+
+gate = Path(sys.argv[1])
+(parts,) = [
+    ast.literal_eval(node.value)
+    for node in ast.parse(gate.read_text(encoding="utf-8")).body
+    if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", None) == "CONTROLLER_PARTS"
+]
+print(gate)
+for part in parts:
+    print(gate.parent / part)
+PY
+)
+
+# Every source is read: grep exits 2 on an unreadable file, which a bare `!`
+# would count as "no legacy name".
+gate_sources_name_the_order_variable() {
+  [ "${#GATE_SOURCES[@]}" -gt 1 ] || return 1
+  grep -q "CODE_REVIEW_CLIENT_ORDER" "${GATE_SOURCES[@]}" || return 1
+  grep -q "CLAUDE_CODE_REVIEW_CLIENT_ORDER" "${GATE_SOURCES[@]}"
+  [ "$?" = 1 ]
+}
 WAIT_REF="$REPO_ROOT/skills/code-review/references/timeout-auth-and-capabilities.md"
 QUICKSTART="$REPO_ROOT/skills/skill-extraction-workflow/references/extraction-quickstart.md"
 DUAL_TRACK="$REPO_ROOT/skills/skill-extraction-workflow/references/dual-track-review-gate.md"
@@ -22,7 +55,7 @@ check "frontmatter uses code-review" 'grep -q "^name: code-review$" "$SKILL"'
 check "Claude may route to the provider-neutral skill" \
   '[ -f "$SKILL" ] && ! grep -q "^disable-model-invocation:" "$SKILL"'
 check "client order uses the provider-neutral local variable" \
-  'grep -q "CODE_REVIEW_CLIENT_ORDER" "$GATE" && ! grep -q "CLAUDE_CODE_REVIEW_CLIENT_ORDER" "$GATE"'
+  'gate_sources_name_the_order_variable'
 check "owner wait contract records timeout as inconclusive" \
   'grep -Fq "the final status must say \`inconclusive\` with the timeout reason so downstream review or merge state cannot treat the missing lane as approval" "$SKILL"'
 check "owner wait contract polls the exact live handle" \

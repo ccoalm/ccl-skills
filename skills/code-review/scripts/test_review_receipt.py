@@ -6,6 +6,7 @@ The packet controller (review_gate.py) and the diff-first runner
 through it. Run directly: python3 test_review_receipt.py
 """
 import fcntl
+import ast
 import importlib.util
 import json
 import multiprocessing
@@ -373,12 +374,22 @@ class OneWriter(unittest.TestCase):
     GONE = ("read_receipt", "lock_receipts", "write_receipt", "prior_local_review", "conclusive_review_runs")
 
     def test_both_runners_write_through_the_module(self):
-        for name in ("review_gate.py", "review_diff.py"):
+        # The controller keeps parts of itself in sibling files (CONTROLLER_PARTS);
+        # none of them may hold a receipt writer either.
+        tree = ast.parse((HERE / "review_gate.py").read_text(encoding="utf-8"))
+        (parts,) = [
+            ast.literal_eval(node.value)
+            for node in tree.body
+            if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", None) == "CONTROLLER_PARTS"
+        ]
+        self.assertTrue(parts)
+        for name in ("review_gate.py", "review_diff.py", *parts):
             source = (HERE / name).read_text(encoding="utf-8")
             for fn in self.GONE:
                 self.assertIsNone(re.search(rf"^def {fn}\(", source, re.M), (name, fn))
-            self.assertIn("review_receipt", source, name)
             self.assertNotIn("fcntl.flock", source, name)
+        for name in ("review_gate.py", "review_diff.py"):
+            self.assertIn("review_receipt", (HERE / name).read_text(encoding="utf-8"), name)
 
 
 if __name__ == "__main__":

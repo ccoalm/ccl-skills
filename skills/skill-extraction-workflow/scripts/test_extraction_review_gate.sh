@@ -411,9 +411,10 @@ assert_rc "$rc" 0 "the evidence check accepts results written through the wrappe
 assert_contains "review_evidence_present_ok: 1 review, 1 challenge" "$checked" "both passes are counted"
 
 # ---------------------------------------------------------------------------
-# The controller's extraction lane has no caller (the wrapper runs
-# review_diff.py) and stays in the controller until slice 9 of the
-# review-runner-convergence plan, so its refusals stay covered here.
+# The controller's extraction lane had no caller (the wrapper runs
+# review_diff.py) and slice 9 of the review-runner-convergence plan retired it:
+# the controller refuses the option before any reviewer runs, and its staged
+# release guard still requires a challenge.
 # ---------------------------------------------------------------------------
 python3 - "$TMP/real.diff" "$TMP/real-plan.json" "$ROOT" <<'PY'
 import json
@@ -453,8 +454,8 @@ rows += [
     for o in owners if o not in covered
 ]
 plan_path.write_text(json.dumps({
-    "intent": "Prove the controller's extraction lane stays single-shot.",
-    "acceptance": ["Both passes reach the reviewer-selection boundary untracked."],
+    "intent": "Prove the controller refuses the retired extraction lane and keeps its staged risk guard.",
+    "acceptance": ["The retired option is refused before any reviewer runs."],
     "self_review": rows,
     "evidence": [{"id": "lane-probe", "result": "The real controller is invoked directly."}],
 }, indent=2) + "\n", encoding="utf-8")
@@ -475,56 +476,27 @@ real_args=(
   --review-plan-file "$TMP/real-plan.json" --review-harness
   --timeout 5 --total-timeout 5
 )
-for profile in build release shared-gate; do
-  risk_args=(--stage "$profile")
-  [ "$profile" = shared-gate ] && risk_args=(--stage build --risk-tag shared-gate)
-  for pass in review challenge; do
-    extra=(--challenge-budget 0)
-    [ "$pass" = challenge ] && extra=(--challenge-budget 1 --challenge-index 1 --focus "single-shot probe")
-    set +e
-    out="$(run_real_controller --review-lane extraction --mode "$pass" "${extra[@]}" \
-      "${real_args[@]}" "${risk_args[@]}" 2>&1)"
-    rc=$?
-    set -e
-    assert_rc "$rc" 2 "controller $profile $pass must stop before model inference: $out"
-    assert_contains '"reason_code":"no_independent_reviewer_available"' "$out" "controller $pass reaches reviewer selection"
-    assert_not_contains 'review_chain_required' "$out" "controller $pass needs no chain"
-    assert_contains '"review_lane":"extraction"' "$out" "$profile $pass binds the extraction lane"
-  done
-  if [ "$profile" != build ]; then
-    set +e
-    out="$(run_real_controller --mode review --challenge-budget 0 "${real_args[@]}" "${risk_args[@]}" 2>&1)"
-    rc=$?
-    set -e
-    assert_rc "$rc" 2 "staged $profile review still requires challenge capacity"
-    assert_contains 'release and high-risk review require at least one challenge' "$out" "staged risk guard remains active"
-  fi
-done
-
-for incompatible in '--review-chain-id probe' '--challenge-budget 1' '--wording-only-proof-file /missing'; do
-  set +e
-  # shellcheck disable=SC2086
-  out="$(run_real_controller --review-lane extraction --mode review --challenge-budget 0 \
-    "${real_args[@]}" --stage release $incompatible 2>&1)"
-  rc=$?
-  set -e
-  assert_rc "$rc" 2 "extraction rejects $incompatible"
-  assert_contains 'extraction runs separate single-shot review and challenge passes' "$out" "extraction configuration fails closed"
-done
-[ ! -e "$TMP/codex-invoked" ] || fail "same-family Codex executable was invoked"
-
-sed 's@skills/skill-extraction-workflow/scripts/extraction_review_gate.sh@src/example.py@g' \
-  "$TMP/real.diff" >"$TMP/ordinary.diff"
 for pass in review challenge; do
   extra=(--challenge-budget 0)
-  [ "$pass" = challenge ] && extra=(--challenge-budget 1 --focus "ordinary candidate")
+  [ "$pass" = challenge ] && extra=(--challenge-budget 1 --challenge-index 1 --focus "retired lane probe")
   set +e
-  out="$(run_real_controller "${real_args[@]}" --diff-file "$TMP/ordinary.diff" \
-    --review-lane extraction --mode "$pass" --stage release "${extra[@]}" 2>&1)"
+  out="$(run_real_controller --review-lane extraction --mode "$pass" "${extra[@]}" \
+    "${real_args[@]}" --stage release 2>&1)"
   rc=$?
   set -e
-  assert_rc "$rc" 2 "ordinary candidate cannot use extraction $pass"
-  assert_contains 'extraction lane requires controller-derived skill-extraction-workflow ownership' "$out" "candidate ownership is required"
+  assert_rc "$rc" 2 "controller refuses the retired extraction lane for $pass: $out"
+  assert_contains '"reason_code":"invalid_input"' "$out" "the retired lane is an input error ($pass)"
+  assert_contains 'unrecognized arguments: --review-lane' "$out" "the option itself is unknown ($pass)"
+done
+for profile in release shared-gate; do
+  risk_args=(--stage "$profile")
+  [ "$profile" = shared-gate ] && risk_args=(--stage build --risk-tag shared-gate)
+  set +e
+  out="$(run_real_controller --mode review --challenge-budget 0 "${real_args[@]}" "${risk_args[@]}" 2>&1)"
+  rc=$?
+  set -e
+  assert_rc "$rc" 2 "staged $profile review still requires challenge capacity"
+  assert_contains 'release and high-risk review require at least one challenge' "$out" "staged risk guard remains active"
 done
 [ ! -e "$TMP/codex-invoked" ] || fail "same-family Codex executable was invoked"
 
@@ -587,6 +559,8 @@ assert not re.search(r"skill-extraction lane[^.]*use `scripts/review_gate\.sh`",
 staged = (root / "skills/code-review/references/staged-review-contract.md").read_text(encoding="utf-8")
 assert "The extraction-owned wrapper selects `--review-lane extraction`" not in staged, \
     "staged-review-contract still says the wrapper selects the controller's extraction lane"
+assert "stays in the controller until" not in staged and "`--review-lane extraction` was removed" in staged, \
+    "staged-review-contract does not record that the controller's extraction lane was removed"
 runner_doc = (root / "skills/code-review/references/diff-first-runner.md").read_text(encoding="utf-8")
 assert "extraction_review_gate.sh" in runner_doc, "diff-first-runner.md does not name the extraction caller"
 
