@@ -4,8 +4,9 @@ Second PR of row 8 in the slices table of [plan.md](plan.md): the packet
 controller (`review_gate.py`) drives OpenCode through its adapter in
 `review_diff_clients.py` with packet input, and `opencode_review.sh` is
 deleted along with the code that only it used. Slice 8a
-([slice-8a.md](slice-8a.md)) moved Claude. Its plan named Kimi 8b and
-OpenCode 8c; OpenCode went first, so OpenCode is 8b and Kimi moves to 8c.
+([slice-8a.md](slice-8a.md)) moved Claude. Slice 8a's plan first numbered
+Kimi 8b and OpenCode 8c; OpenCode went first, so it is 8b, Kimi moves to 8c,
+and `slice-8a.md` now carries those numbers.
 
 Baseline: `5d1b2703` (`main` after slice 8a, PR #274).
 
@@ -126,7 +127,7 @@ it runs `run_packet`, which reads nothing but the prompt:
 
 - **Binary.** `opencode` on `PATH`, absolute entries only. Absent:
   `opencode_not_installed`.
-- **Snapshot.** As today: `opencode --version` within 2.4 or later of 2
+- **Snapshot.** Unchanged: `opencode --version` must be 2.4 or a later 2.x
   (else `Unavailable("client_version_unsupported")`), the model of the
   `ccl-review` agent or the top-level model, its provider table, and the
   provider's API-key credential (an OAuth entry is `Unavailable`).
@@ -138,7 +139,7 @@ it runs `run_packet`, which reads nothing but the prompt:
 - **Before inference**, each bounded by `OPENCODE_CONFIG_TIMEOUT`, the
   attempt's timeout and the deadline:
   - `opencode debug config --standalone` lists only sources inside the
-    private root (`opencode_outside_sources`, as today); otherwise
+    private root (`opencode_sources_outside`); otherwise
     `opencode_config_outside_private_home`.
   - `opencode debug agents --standalone` shows the `ccl-review` agent with a
     permission list in which a `*`/`*`/`deny` rule is followed only by
@@ -158,7 +159,8 @@ it runs `run_packet`, which reads nothing but the prompt:
 - **Export.** With the session id from the stream, `opencode session export
   <id> --standalone` from the same project, bounded by the rest of the
   budget, before the private root is removed.
-- **Audit** (`opencode_packet_turn(stream, export, prompt, model, cut)`):
+- **Audit** (`opencode_packet_turn` on the stream, `opencode_export_audit` on
+  the export):
   - Every non-empty stream line is a JSON object of type `step_start`,
     `text`, `reasoning`, `step_finish` or `error`, all with one session id;
     otherwise `invalid_event_stream`. For a killed run only an unterminated
@@ -167,8 +169,8 @@ it runs `run_packet`, which reads nothing but the prompt:
     `reasoning`, is a boundary violation naming the tool.
   - `failure` comes from `error` events only: status 401 or 403 or a type
     naming auth is `auth`; 402 or 429 or a type naming a rate limit or quota
-    is `quota`; and from stderr for a run with no `error` event. Never from
-    text the model wrote.
+    is `quota`; and from stderr for a failed run with no `error` event. Never
+    from text the model wrote.
   - Completed: the stream's last event is a `step_finish` with reason
     `stop` and no `error` came after it, and the export is a JSON object
     whose last assistant message has `finish: "stop"` and whose
@@ -233,9 +235,8 @@ review gets one more turn after `local_tool_failure` or
 retried a clean-prose reply once); a challenge gets one turn. The payload has
 the packet fields with `reviewer: "opencode"`, `reviewer_family` the packet
 word of the launched model's family, `provider` the model's provider part,
-`model` the launched model. A failed run's stream and stderr are kept as for
-Codex (`transport_run_dir`, home elided); the export, which holds the
-prompt, never is.
+`model` the launched model. Nothing of a failed run is kept, as for Claude:
+the stream can quote the packet and the export holds it.
 
 ### Deleted
 
@@ -252,12 +253,12 @@ prompt, never is.
 
 | Wrapper behavior | After | Why |
 | --- | --- | --- |
-| OpenCode 1 commands, OpenCode 2 refused | OpenCode 2.4 or later within 2; another version is `client_unavailable` | the adapter's version gate; OpenCode 1 is not what the host runs |
+| OpenCode 1 commands, OpenCode 2 refused | OpenCode 2.4 or a later 2.x; another version is `client_unavailable` | the adapter's version gate; OpenCode 1 is not what the host runs |
 | owner skills through the `skill` tool, `native_skill_binding: established` | no tool; owners requested → `unavailable` | a packet reviewer has no tool; the controller accepts `unavailable` as a valid review with weaker skill evidence. Loading owners through OpenCode 2 is a later change with its own live proof |
 | prompt as an attached file | prompt on stdin, compared whole with the export | the attachment goes through the `read` tool's 50 KB page |
 | line-based answer (`P0|...`, `NO_BLOCKING_FINDINGS`, `CHECK` lines) | the shared JSON schema | one contract check for every packet client |
 | the format-repair retry only for a clean-prose reply | one more review turn for a malformed answer or errored turn with no concern evidence | the same rule as Claude; a reply with concern evidence is never retried |
-| timeout artifacts in `--diagnostic-dir` | a failed run's stream and stderr in `transport_run_dir` | the controller never passed the directory |
+| timeout artifacts in `--diagnostic-dir` | nothing kept | the controller never passed the directory, and the stream can quote the packet |
 | `runtime_isolation`, `credential_binding` and `timeout_diagnostic` fields | gone | nothing reads them; the credential is a private copy, never a link |
 
 ### Cutover conditions (plan.md, Layering)
@@ -364,6 +365,86 @@ and where a sentence above disagrees, this section governs:
   earlier-finding case uses a quota after the finding, paired with a run
   without the finding that does fall back.
 
+## Changes from the implementation review
+
+`evidence/slice-8b/review.json` (Codex, 28 findings) changed the adapter and
+the judge as follows; dispositions are in `evidence/slice-8b/validation.md`:
+
+- The answer is parsed once more with repeated keys refused: a later
+  `status` or `findings` cannot hide an earlier one, and such an answer
+  stops the lane.
+- Prose OpenCode said before a failure holds the lane unless it is a short,
+  clean no-findings assertion; OpenCode text is scanned for concerns only up
+  to 8,192 characters (the shared scan is quadratic on unbroken text), and
+  longer text holds the lane on its own.
+- The stream's last event must be a `step-finish` part with reason `stop`; a
+  `retry` after it, or an unclassified `error` after it, leaves the turn
+  incomplete (`transport_unverifiable`, not retried). A boundary breach is
+  still found after a line that cannot be read. A session id must be a plain
+  token.
+- The export's answers must come after its one prompt and from the
+  `ccl-review` agent; only `user`, `assistant` and `idle` messages and string
+  text parts are accepted.
+- The config listing must name at least one source, each a non-empty path in
+  the private root.
+- stderr classifies only a run that failed. OpenCode's typed usage limits
+  (`provider.quota`, `provider.*-limit`) are quota with or without a status.
+- The version probe runs the absolute `opencode` the turn runs; with none on
+  `PATH` the attempt is `opencode_not_installed` (`client_unavailable`).
+- A config whose `model` is set but is no `provider/model[#variant]`
+  reference of at most 200 characters, or a `$OPENCODE_CONFIG` that is not a
+  regular file, refuses.
+- An export that runs out of time reports no transport exit code.
+
+## Changes from the challenge
+
+`evidence/slice-8b/challenge.json` (Codex, 9 findings) changed the adapter
+and the judge as follows; dispositions are in `evidence/slice-8b/validation.md`:
+
+- The stream's `step-finish` names its `messageID`, and the export's last
+  answer must be that message, so a stale export cannot supply an earlier
+  answer.
+- A turn that times out before its stop is still exported, so a tool left
+  running is found as a boundary violation instead of a fallback.
+- A provider table that maps the catalog name to another upstream model `id`
+  is judged by that upstream model.
+- A provider the user disabled (`disabled_providers`, or left out of
+  `enabled_providers`) is unavailable.
+- Prose in an earlier step holds the lane even when the final reply is a
+  clean assertion; streamed JSON with a repeated key is read as prose.
+- OpenCode text is scanned for concerns only up to 64 lines of 200
+  characters (the shared scan is cubic on a long line).
+- The version probe is capped at 10 seconds whatever the attempt's budget.
+
+## Changes from the delta pass
+
+`evidence/slice-8b/delta.json` (Codex, 12 findings):
+
+- The attempt reports the model that answers: the upstream model a provider
+  alias maps to. Aliases are read from `modelID` (OpenCode 2) and `id`; when
+  the catalog name and an upstream id name two known families, the family
+  is unknown.
+- A timed-out turn with a session whose export cannot be read is
+  `transport_unverifiable`, not a fallback. A `step-finish` with an empty
+  `messageID` is unverifiable.
+- Provider policy entries match as patterns; a provider must match every
+  enabled list and no disabled entry.
+- A long line is cut for the concern scan at a space, from a bounded prefix
+  of the text.
+
+## Changes from the live runs
+
+The real 2.4.4 CLI showed a shape the fake did not: when the model's
+reasoning hits the output-token limit, the step finishes with `length`,
+OpenCode adds a `synthetic` message ("Your last response hit the output token
+limit…") and a new assistant message continues. The export audit accepts a
+`synthetic` message only right after an answer that finished with `length`;
+anywhere else it is unreadable. The turn is still credited only from the
+last answer's `stop`.
+
+A stop held only by unclear prose names it in `concern_excerpt` ("<n>
+unclear prose line(s), text withheld") and never relays the prose.
+
 ## Acceptance and test register
 
 RED = fails on `5d1b2703`. `test_opencode_packet.py` drives the adapter and
@@ -387,7 +468,7 @@ case requires on OpenCode 1.
 | A7 | no `step_finish`, a last finish other than `stop`, an `error` after a `stop`, no session id, an export that fails, is not JSON, lacks `finish: "stop"` or says `outcome: failed`, an export whose user text is the prompt's first 51,200 bytes or differs by one byte, a user message with files, a prompt not drained from the pipe → never a pass; each is `transport_unverifiable`, not cascade, and through the controller Kimi never runs | `test_opencode_packet.py`, `test_review_client_order.sh` | same in part: the wrapper had no whole-input check |
 | A8 | a malformed or off-schema answer is `invalid_model_output`; with a finding in it, or said in an earlier step before an error, the lane stops instead of trying the next client; one fenced JSON answer is read; exit 2 recorded | `test_opencode_packet.py`, `test_review_gate.sh` | same |
 | A9 | a schema-valid answer without the per-concern conclusions is a coverage failure in the controller (existing loop, fed by the fake CLI) | `test_review_gate.sh` | same |
-| A10 | timeout of the turn (its stream kept) and of the export, OpenCode exiting by a signal, quota from an `error` event's status 429 or 402 and from stderr, auth from status 401 or type `provider.auth`, model text quoting "rate limit" or "401" choosing no class, an unclassified error; each with its reason, code and cascade; through the controller quota moves to the next client | `test_opencode_packet.py`, `test_review_gate.sh` | same, but the words |
+| A10 | timeout of the turn and of the export (nothing of either kept), OpenCode exiting by a signal, quota from an `error` event's status 429 or 402 and from stderr, auth from status 401 or type `provider.auth`, model text quoting "rate limit" or "401" choosing no class, an unclassified error; each with its reason, code and cascade; through the controller quota moves to the next client | `test_opencode_packet.py`, `test_review_gate.sh` | same, but the words |
 | A11 | the family comes from the launched model: implementer `claude` with `openai/claude-opus-5` or `custom-gw/claude-sonnet-5` (agent or top-level model) is refused before any process; an unknown model id is refused; a `deepseek` model is credited `deepseek` with provider `deepseek`; an export naming another model is `binding_mismatch`, not cascade | `test_opencode_packet.py` | differs: the wrapper parser judged by provider before slice 3 and refuses OpenCode 2 now |
 | A12 | owner skills: an owner the profile names but the verifier refuses is `binding_mismatch` before the turn; with owners the review runs without them and reports `unavailable`; without owners `not_requested`; no skill name in the prompt | `test_opencode_packet.py` | differs: the wrapper loaded them on OpenCode 1 |
 | A13 | a hanging OpenCode under a 30 s gate deadline is killed and the gate ends inside the deadline with a timeout result; the probes and the export are cut to the attempt's timeout and the deadline | `test_review_gate.sh`, `test_opencode_packet.py` | same |
