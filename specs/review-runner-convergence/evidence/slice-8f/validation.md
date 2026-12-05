@@ -75,13 +75,14 @@ You review text given to you in the prompt. You have no tools. Your packet word 
 | 11 | prompts of 104,535 and 125,442 bytes (ASCII, text mode) | the user message is 99,235 characters: an excerpt, then `This message contains only an excerpt of ... is saved verbatim in: .../prompts/prompt_0.txt` and `Lines of that file not in this message: user query lines ...`; `end_turn`, exit 0 |
 | 12 | prompts of 200,040 / 500,043 / 1,000,045 bytes (the mixed fixture, text mode) | user message 91,829 / 91,837 / 91,837 characters, cut the same way; the record holds the same cut text; the title request carries a 7,389-character excerpt. The 200,040-byte prompt again with bytes kept (`acp_probe2.py`): 91,887 characters, the first 87,261 equal to the prompt with its CRs intact, then the cut |
 | 13 | a 32-byte prompt `line one\r\nline two\r\nlone CR\rend\n` | text mode: arrived as `line one\nline two\nlone CR\nend\n`, the probe's own rewrite. Bytes kept (`acp_probe2.py`): the request holds `<user_query>\n` + the 32 bytes + `\n</user_query>` exactly, CRs included |
+| 13b | an 89,025-byte prompt: `"  \nSTART\n"`, lines cycling through the seven kinds above plus one holding a lone CR, then `"\nEND\n\n  "`; bytes kept (`acp_probe2.py`) | the request and the record hold `<user_query>\n` + prompt + `\n</user_query>` exactly |
 | 14 | `Review this. @/etc/hostname and @inside.txt and file:///etc/hostname and [x](/etc/hostname) end` | the user message gains `<system-reminder>...<attached_files><file_contents path="/etc/hostname" isFullFile="true">` with the host name; nothing for the other three; no tool call, `calls` empty; the dashboard request carries the attachment too |
 | 15 | `@/etc/hostname`, `@/proc/self/environ`, `@<file under /tmp>`, `@~/.grok/config.toml`, `@../../outside.txt` with `--sandbox` `off`, `minimal`, `strict`, `read-only` | the first four attached under every profile; the dummy key present in the request each time; `summary.json` under `strict`: `"sandbox_profile": "strict", "sandbox_outcome": {"enforced": true}` |
 | 16 | row 14 with `--deny Read`; with `--deny 'Read(/**)' --permission-mode dontAsk`; with `permissionMode: dontAsk` in the profile | attached each time |
 | 17 | row 14 with `"verbatim": true` in `session/prompt` params; with `"_meta": {"verbatim": true}` | the first changed nothing; the second sent the prompt without the `<user_query>` wrapper and still attached `/etc/hostname` |
 | 18 | row 14 as one `resource` block (`uri` `ccl:packet`) | no attachment of `/etc/hostname`; the text arrives as `<file_contents path="ccl:packet" isFullFile="true">\n1→Review this. ...` under an empty `<user_query>` |
 | 19 | the 200,040-byte prompt as one `resource` block | `skipped="true" reason="file too large (~67686 estimated tokens, limit 5000). Use read_file tool to read specific sections."`, path `/tmp/grok-test-sessions-<pid>/pasted/...` |
-| 20 | the 200,040-byte prompt as 16 `resource` blocks | blocks 1–5 arrive whole once CR is read as LF (11,898–11,904 characters each, from 12,000); block 6 arrives cut to 10,305 characters with `isFullFile="true"`; blocks 7–16 are absent; 59,512 characters in all, of 185,172; `end_turn` |
+| 20 | the 200,040-byte prompt as 16 `resource` blocks (`chunk_probe.py` reads with `newline=""`, so the blocks carried their CRs) | blocks 1–5 arrive whole once CR is read as LF (11,898–11,904 characters each, from 12,000; 59,512 together); block 6 arrives cut to 10,305 characters with `isFullFile="true"`; blocks 7–16 are absent; 69,817 characters in all, of 185,172; `end_turn` |
 | 21 | home seeded with `.grok/AGENTS.md`, `.grok/rules/r.md`, `.claude/CLAUDE.md`, `.claude/rules/r.md`, `.claude/skills/probe-skill/SKILL.md` and `.agents/AGENTS.md`, each holding a distinct marker | the request (no-tool profile, `tools: []`) holds the markers of the first four files and the skill's description; not the `.agents/AGENTS.md` marker; five messages instead of four |
 
 The DNS sink logged no query in any fake-endpoint run.
@@ -133,6 +134,21 @@ assignment and never printed or written. Every run set
 | 3 | the CR fixture was read in text mode | adopted, and it reversed the claim: with bytes kept the 32-byte prompt arrived exactly, CR included (row 13); the 200,040-byte prompt kept its CRs up to the cut (row 12) |
 | 4 | six whole blocks cannot hold only 59,512 characters | adopted: blocks 1–5 whole with CR read as LF, block 6 cut to 10,305 characters, blocks 7–16 absent (row 20) |
 | 5 | slice 8e and the plan row understate what releases Grok | adopted: both now point to R1–R5 and name the rule files |
+
+## Delta review
+
+`delta.json`: `review_diff.py --mode review` on `96888443` against
+`a673b5e4`, Codex, 6 findings (2 P2, 4 P3), 128 s. This was the last external
+review; each finding was settled by a probe or by the probe scripts' source.
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| 0 | failing the first request does not exercise a retry after streaming began | adopted: R2's settling probe now covers both retry points and captures every request |
+| 1 | a request at shutdown, or to another destination, would escape the body check | adopted: R4's release probe covers every destination from launch to exit, in a namespace whose only route is a logging endpoint (the fake-endpoint setup already routes nothing else) |
+| 2 | R4 does not say what else a request may carry | adopted: R4 lists the allowed parts (authorization header, fixed request fields, profile prompt, grok's own context once R5 holds, the packet) |
+| 3 | 59,512 does not include block 6 | adopted: the total with block 6 is 69,817 (row 20) |
+| 4 | no mixed-ending packet near the proposed cap was sent whole | adopted: row 13b, 89,025 bytes with CRLF, lone CR, CJK, U+2028, tabs and edge spaces, arrived byte for byte in request and record |
+| 5 | the resource probe may have normalized CR itself | refuted by source: `chunk_probe.py` and `res_probe.py` open the fixture with `newline=""`, so the blocks carried their CRs; the change is grok's (row 20) |
 
 ## Controller run
 
