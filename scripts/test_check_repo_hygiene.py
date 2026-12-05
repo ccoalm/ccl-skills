@@ -242,6 +242,8 @@ _SIBLINGS = {
         "review_gate_packet.py",
         "review_gate_clients.py",
         "review_gate_process.py",
+        "review_gate_plan.py",
+        "review_gate_result.py",
         "reviewer_identity.py",
     ),
 }

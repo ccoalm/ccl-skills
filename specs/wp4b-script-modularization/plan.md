@@ -28,6 +28,8 @@ Moving code shows up as a deletion plus an addition, so a PR's diff is about twi
 | 2 | `review_gate.py` part 1: egress/secret patterns and packet building | <= 180 KB | new Orca session |
 | 3 | `review_gate.py` part 2: client order, transport and process supervision | <= 180 KB | new Orca session |
 | 4 | `review_gate.py` part 3: plan/self-review validation and result emission | <= 180 KB | new Orca session |
+| 4b | `review_gate.py` part 4: review-profile freeze and owner selection (split off PR 4, see its section) | ~95 KB | new Orca session |
+| 4c | `review_gate.py` part 5: the wording-only proof (split off PR 4) | ~70 KB | new Orca session |
 | 5 | `check-ccl-skills.sh`: split checks into sourced `lib/` files | <= 180 KB | new Orca session |
 | 6 | `hooks/host-input.py` | <= 180 KB | new Orca session |
 | 7 | `hooks/guard-merge-authorization.sh` | <= 140 KB | new Orca session |
@@ -335,3 +337,137 @@ Handed over after PR #256 merged, and checked against the code on `c5cb781`:
 - **A part may bind a listed name to a non-callable.** Reproduced: a packet part that ends with `freeze_packet = None` passes the loader, and `review_gate.py --mode review` then exits 1 with a `TypeError` traceback and no result. The new parts inherit the same gap (`run = None`). Closing it needs a per-name kind rule in `CONTROLLER_PARTS` (function or constant), which changes the loader contract that PR 2 landed; it is left for a separate change.
 - Already recorded in the PR 2 section: the digest re-reads the part files rather than hashing the bytes that ran; a stripped docstring under `-OO` and a same-object rebinding pass the ownership check; a missing packet part also drops the egress names, by the all-or-nothing rule.
 - `specs/review-runner-convergence/plan.md` replaces the packet wrappers with diff-first client adapters. Before PR 4 moves more controller code, re-check that plan's slices 2 and 6 so PR 4 does not move code the layering replaces.
+
+## PR 4: `review_gate.py` part 3 (plan validation and result emission)
+
+### Measurement (on `6cd9f1e`)
+
+`review_gate.py` is 4,318 lines and 183,610 bytes. An AST walk over its top-level names (scratch script, not committed) gave the remaining concerns, with the comment lines directly above each name:
+
+| Concern | Lines on `6cd9f1e` | Bytes |
+| --- | --- | --- |
+| Plan loading and review-scope digests: `_bounded_text` to `_unique_json_object` | 1133–1292 | 6,062 |
+| Chain succession: `_load_prior_review_result`, `_stable_binding_matches`, `_validate_chain_succession` | 1295–1486 | 9,224 |
+| Completion and dispositions: `validate_completion_checkpoint`, `validate_finding_dispositions`, `resolve_challenge_index` | 3268–3596 | 15,788 |
+| Local receipt: `local_review_anchor` to `emit_concern_stop` | 934–1130 | 8,601 |
+| Result building: `self_review_gate`, `CHALLENGE_SLOT_ID`, `builds_synthetic_slot`, `composite_base` (not `emit`, 3169–3171, which stays) | 338–353, 3155–3166, 3174–3265 | 5,437 |
+| Review-profile freeze: `_walk_selected_regular_files`, `_hash_skill_package`, the stage and risk tables, `PLACEHOLDER_TEXT`, `FILE_TYPE_OWNERS`, `derive_owner_selection`, `freeze_review_profile` | 51–304, 880–931, 2403–3152 | 46,679 |
+| Wording-only proof: `_wording_only_error` to `_load_wording_only_proof` | 1489–2400 | 35,686 |
+| `main()` | 3676–4314 | 29,524 |
+
+The plan, receipt and result rows total about 45 KB. Moving all of "plan/self-review validation" would add the profile freeze, which checks the plan's `self_review` rows against the derived owners: about 92 KB moved and a diff near 185 KB before tests and this section, over the 200,000-byte packet. So PR 4 moves the first five rows (diff near 90 KB) and the program split gains two rows: 4b for the profile freeze and owner selection, 4c for the wording-only proof. Each re-measures before its first edit.
+
+After the lane retirement `review_gate.py` is 182,162 bytes; after the move it is 3,312 lines and 138,095 bytes, `review_gate_plan.py` 699 lines and 31,606 bytes, and `review_gate_result.py` 344 lines and 14,828 bytes.
+
+### Re-check against review-runner-convergence slices 2 and 6
+
+- Slice 2 is a measurement (`specs/review-runner-convergence/evidence/measurement.md`); it changed no code.
+- Slice 6 moved the receipt's read, count and locked replace into `review_receipt.py`, which both runners call. What stays in `review_gate.py` is the packet controller's own side: the anchor taken around the freeze, the no-follow walk to the git directory, the continuation checkpoint (only the packet controller adds to `conclusive_runs`; `review_diff.py` carries it) and the receipt fields it sends. `review_diff.py` has its own writer for its own result. None of it is duplicated in a shared module, so it moves as is.
+- Slices 7 to 8e replaced every packet wrapper with an adapter; the judging code moved into `review_gate_clients.py` with them. Decision 2 of that plan keeps the staged chain, `--mode complete` and `--review-harness` in the packet controller (consult now runs through `claude_consult.py`), so the plan, chain and completion validation stay in use and nothing scheduled replaces them.
+- Slice 5 moved the extraction lane to `review_diff.py`. The controller's `--review-lane extraction` lost its only caller and was left "until slice 9 reorganizes what remains of the controller" (`specs/review-runner-convergence/slice-5.md`, Out of scope). It is replaced code, so it is not moved: PR 4 retires it first, in its own commit (below), and the byte-for-byte move starts from that commit.
+
+### Retiring `--review-lane extraction` (first commit)
+
+The lane is the `--review-lane` option, `extraction_pass` and its three checks in `freeze_review_profile`, the `review_lane` key it adds to the bound review scope and the profile, and the matching branch in `_canonical_review_scope`. All of it goes; `staged` was the only other value and is the controller's only behavior, so the option goes too. After the change `--review-lane` is an unrecognized argument: `GateArgumentParser.error` turns it into an `invalid_input` result, exit 2, before any reviewer runs.
+
+- Callers: none. `extraction_review_gate.sh` runs `review_diff.py` and refuses `--review-l*` itself (`test_extraction_review_gate.sh` checks that). A prior result recorded by the lane carries `review_lane` in its scope, so the controller can no longer reconstruct its digest and refuses it as a predecessor; no chain can hold one, since the lane refused every chain option.
+- Tests: `test_review_gate.sh` (the probe that ran the lane) and `test_extraction_review_gate.sh` (the probes that called the controller with the lane) change to assert the refusal; the latter keeps its check that staged release review still needs a challenge. Both refusal checks run RED on `6cd9f1e`.
+- Docs: the `staged-review-contract.md` paragraph that described the lane says it was removed and where the extraction lane runs.
+- CLI contract record (`terminal-cli-dev` and `product-ui-ux-design` `delivery-contract.md`, loaded). `trigger_class`: `narrow-visible` (one option removed from a command-line surface; no layout, state or rendering). Surface: `review_gate.py` / `review_gate.sh` argv and `--help`. Consumer inventory: `git grep -- --review-lane` on `6cd9f1e` finds only the two test probes above, the wrapper's own refusal of the option and the contract paragraph; no recipe or caller passes it. Before: `--review-lane {staged,extraction}`, default `staged`. After: the option is absent from `--help`, and passing it gives the parser's existing unknown-argument result (`invalid_input`, exit 2, JSON on stdout, no reviewer started), the same as any unknown option. Unchanged: every other option, the staged behavior and the exit-code contract. `client_entry`: the rule applied is "a user-facing flag/default/action path is a terminal surface even when it emits only plain text"; decision: remove the option rather than keep an accepted no-op, so a stale caller fails visibly. Criteria, each with a deterministic oracle: refusal before any reviewer (the two probes), `--help` no longer lists `--review-lane` (checked in the same `test_review_gate.sh` probe), staged release guard intact (`test_extraction_review_gate.sh`). No judgment-bearing criterion, so the author verdict is `accepted` once those oracles pass on the candidate.
+
+### Compatibility of earlier results
+
+The controller digest covers every controller file, so this PR, like PRs 2 and 3 and any edit to the controller, makes a result recorded before it unusable as a chain predecessor or as the result `--mode complete` closes. That is the existing rule (`staged-review-contract.md`: an edit to the harness changes the controller identity, and chain succession and `complete` refuse earlier receipts); the recovery is a new review on the new controller. No test is added for it; the existing chain-succession cases cover a changed controller digest.
+
+### Module boundaries
+
+| New file | Holds |
+| --- | --- |
+| `skills/code-review/scripts/review_gate_plan.py` | `_bounded_text`, `_load_review_plan`, `_default_review_plan`, `_canonical_digest`, `_review_scope_digest`, `_canonical_review_scope`, `_unique_json_object`, `_load_prior_review_result`, `_stable_binding_matches`, `_validate_chain_succession`, `validate_completion_checkpoint`, `validate_finding_dispositions`, `resolve_challenge_index` |
+| `skills/code-review/scripts/review_gate_result.py` | `self_review_gate`, `local_review_anchor`, `stable_review_anchor`, `open_directory_without_links`, `REVIEW_CHECKPOINT_RUNS`, `RECEIPT_LOCK_GRACE`, `continuation_checkpoint`, `record_local_review`, `warn_receipt_not_updated`, `record_unsettled_review`, `emit_concern_stop`, `CHALLENGE_SLOT_ID`, `builds_synthetic_slot`, `composite_base` |
+
+The bodies move byte for byte, in their original order within each part, with the comment lines directly above them. Neither name starts with `test_`.
+
+`self_review_gate` goes with the result: it builds the result's `self_review_gate` field, and `composite_base`, `apply_gate_timeout` and `main()` call it. `main()` does not need it to report a part failure: the stored error is raised before any branch that calls it, and it is a `local_tool_failure`, which the pre-composite handler emits without a `self_review_gate` field.
+
+These names stay, each for a stated reason:
+
+- `emit`, `GateError`, `CompletionFindingsError`, the loaders and `read_bounded_regular_file`: `main()` uses them to report a part failure, as in PR 2 and PR 3.
+- The profile freeze and the wording-only proof: PRs 4b and 4c. Two things 4b must carry: `FILE_TYPE_OWNERS` has a hand-kept copy in `hooks/hazard_cards.py`, and `HazardHelperTests` in `hooks/test_skill_loading.py` finds the controller's copy by reading `review_gate.py` for its literal declaration, so the comment and the test follow the map; and `--print-required-concerns` runs before `main()` checks `_CONTROLLER_PART_ERROR` and reads `STAGE_CONCERNS` and `HIGH_RISK_TAGS`, so moving those tables needs that path to report a missing part instead of raising `NameError`. Two source checks also read `review_gate.py` alone and must widen to the parts, as `test_code_review_identity.sh` did in this PR: `test_review_gate.sh` counts the `"implementer-declared"` definition there, and `HazardHelperTests` above.
+- `build_parser`, `PRINT_REQUIRED_CONCERNS_FLAG`, `_print_required_concerns`: the command-line surface, beside `main()`.
+- `main()`, including the client loop that is the fallback state machine. It returns and continues from inside the loop over `main()`'s own locals, so moving it is a rewrite into a function with new plumbing for every `return emit(...)` and `continue`, not a byte-for-byte move. Decision: it stays in `review_gate.py`. After PR 4 it is about 640 of roughly 3,300 lines and fits one 800-line read window. A rewrite would need its own reason (a second caller of the loop, or a defect in it) and its own plan, behavior tests and review; no such reason exists now. The diff-first runner has its own loop.
+
+### Loading
+
+Both parts join `CONTROLLER_PARTS` after `review_gate_process.py`, plan first. The loader does not change: same path, reader, namespace, all-or-nothing rollback and exact-binding check.
+
+Load order does not matter (checked by an AST walk, scratch script): neither part's top-level statements call a controller function (they are three literal constants and `def`s whose defaults are all literals), and no top-level statement of `review_gate.py` reads a moved name at import time. Moved code resolves `GateError`, `git_output`, `load_review_receipt`, `read_bounded_regular_file`, `emit`, `MAX_PLAN_BYTES`, `MAX_RESULT_BYTES`, `apply_gate_timeout` (process part) and the other part's names at call time.
+
+Tests call `review_gate.record_local_review`, `review_gate.stable_review_anchor`, `review_gate.continuation_checkpoint`, `review_gate._load_prior_review_result`, `review_gate.builds_synthetic_slot` and `review_gate.validate_finding_dispositions`, and `main()` sees replaced helpers. All of these still resolve on the controller's namespace.
+
+Rejected alternatives:
+
+- **One part for plan and result.** About 45 KB in one file. Validation of caller-supplied plans and prior results changes for different reasons than the receipt and result shape, and one file per concern matches PRs 2 and 3.
+- **Moving the profile freeze too, as the program row's scope suggests.** Over the packet limit (Measurement).
+- **Extracting `main()`'s client loop.** A rewrite, as above.
+
+### Acceptance (decision table)
+
+| ID | Input | Verdict / observable |
+| --- | --- | --- |
+| E1 | Every suite under the test layers, on the candidate | the same exit status and `ok` or test count as on `6cd9f1e`; `test_review_gate.sh` and `test_review_receipt.py` widen existing checks and add none |
+| E2 | `review_gate.py` defines or assigns at top level any name listed for a new part | the split-boundary probe fails |
+| E3 | A new part defines an unlisted top-level name or misses a listed one, or the table differs from the probe's literal list | the same probe fails |
+| E4 | `read_bytes`/`read_text` appears in a new part | the open-once probe fails (its list comes from `CONTROLLER_PARTS`) |
+| E5 | A new part is missing, empty, a FIFO, a symlink, oversized, has a docstring, binds a foreign name, raises `SystemExit` or `GateError`, or shadows `SystemExit` | a `local_tool_failure` result naming the file, exit 2, no traceback. When `review_gate_result.py`, now the last part, fails while running, an importer finds no name from any part. With any one part missing, `review_diff.py` cannot redact a finding (the egress names roll back with it) and reports that instead of passing the text through: the redact cases cover every part in `CONTROLLER_PARTS`, not only the egress and packet parts. |
+| E6 | A replaced `review_gate.load_review_receipt` or `review_gate.git_output` | `record_local_review` and `local_review_anchor`, called through the module, reach the replacement (added to the split-boundary probe); every moved function's `__globals__` is the controller's namespace |
+| E7 | A part of the controller defines one of the old receipt functions or calls `fcntl.flock` | `test_review_receipt.py` `OneWriter` fails: its no-second-writer checks scan `review_gate.py` and every file in `CONTROLLER_PARTS`; its positive check (the source names `review_receipt`) stays on the two runners' entry files |
+| E7b | `review_gate.py --review-lane extraction` (any value) | `invalid_input`, exit 2, no reviewer started; the staged release guard still requires a challenge |
+| E8 | `npm ci`, `npm run build`, `npm pack` from a committed copy of the candidate | both new parts are in the tarball; the extracted `review_gate.py` loads all six parts under Python 3.12 and 3.14 |
+| E9 | `review_gate.py --help` under Python 3.12 and 3.14 | the controller's own description |
+
+### Test-layer decision
+
+| Layer | Decision | Command / reason |
+| --- | --- | --- |
+| unit / structural | add (widen) | `test_review_gate.sh`: `EXPECTED_PARTS` gains both parts, the probe calls the two receipt helpers with replaced controller helpers (E6), the redact cases cover every part (E5), and the fixture copy line copies the parts. Run RED on the unchanged controller (the table lacks the parts), then GREEN after the move. `test_review_receipt.py` `OneWriter` scans the parts too (E7), RED by a mutation, since on the unchanged tree there is nothing to find. The lane refusal (E7b) in `test_review_gate.sh` and `test_extraction_review_gate.sh` runs RED on `6cd9f1e`. |
+| integration/contract | run | Baseline (`git archive` of `6cd9f1e`) and candidate: `test_review_gate.sh`, `test_review_client_order.sh`, `test_review_diff.sh`, `test_review_gate_fixture_reuse.sh`, `test_update_review_plan_intent.sh`, `test_code_review_identity.sh`, `test_review_client_compat.py`, `test_review_receipt.py`, `test_abort_leak_readiness.py`, `test_codex_packet.py`, `hooks/test_skill_loading.py -k HazardHelper`, `test_extraction_review_gate.sh`, `scripts/test_check_repo_hygiene.py`. The fixtures that copy `review_gate.py` (`test_review_gate.sh`, `test_review_client_order.sh`, `_SIBLINGS` in `scripts/test_check_repo_hygiene.py`) copy the new parts. |
+| E2E/host smoke | run | `make test` lanes, regression-heavy and the CI `repository-gates` steps (with `check_review_evidence_present.py`) under Python 3.12; the fast, code-review and abort-leak lanes under Python 3.14; `npm pack` for E8. |
+| manual/exploratory | not applicable | no user-visible surface; `visible surface: no` |
+
+Killing mutations (disposable copies): `record_local_review` copied back into `review_gate.py`; `_validate_chain_succession` copied back; the plan part gains an unlisted name; `read_text` added to the result part; the result part dropped from `CONTROLLER_PARTS`; `emit` moved into the result part (the missing-part case must then fail); a `def write_receipt` added to the result part (E7); `local_review_anchor` calling a saved alias of `git_output` (E6); `--review-lane` restored to the parser (E7b). Each must turn a named check RED.
+
+### Implementation boundary
+
+- Baseline: this section, on branch `ccoalm/review-runner-slice9` from `6cd9f1e`.
+- Owners loaded in this session: `product-rd-workflow`, `python-service-dev` (implementation), `testing-strategy` (layers), `code-review`, `feature-risk-router`; `skill-extraction-workflow` before the register row.
+- Risk tags: `shared-gate` (`review_gate.py` is the review gate). `security-review`, change-triggered arm: the no-follow receipt write and the bounded reads of caller-supplied plans and prior results move into parts. No new loading path, input or sink is added, so the independent challenge carries the adversarial pass (`security-first-pass-only`).
+- Delegation: `local`. One slice: both parts come out of one file and share the loader, the probes and the registration files.
+- Test-case-first: the widened split-boundary probe runs RED before the move.
+- Implementer family: `claude` for every line of this PR, so both passes use `--implementer-family claude`.
+- Packet size: before each external pass the candidate is committed with no untracked file (`git status --porcelain --untracked-files=all` empty, whatever `status.showUntrackedFiles` says), and `git diff --no-ext-diff --no-textconv <base>` of it is measured: the same command `review_diff.py` sends its reviewer, so neither an external diff driver nor `--binary` changes the count; over 200,000 bytes, the PR is split before review rather than reviewed whole by a runner that does not cap it.
+- Gates: plan review of this section through `review_diff.py`; then review and challenge through `extraction_review_gate.sh` (`--implementer-family claude`), one delta pass if fixes follow; local lanes as listed; one `source-register.md` row; the slice 9 row in `specs/review-runner-convergence/plan.md`; a Ready PR, with no merge or npm release without the user's instruction.
+
+### Plan review (before implementation)
+
+`review_diff.py --mode review` on `9b084dec` against `6cd9f1e`: `findings`, Codex, 12 findings (5 P2, 7 P3), 254 s. Each was checked against the code on `6cd9f1e`.
+
+| Sev | Finding | Disposition |
+| --- | --- | --- |
+| P2 | A result recorded before the split stops working for chain succession and `complete`. | Accepted as documentation: Compatibility of earlier results. It is the existing controller-digest rule, already covered by the chain-succession cases that forge `review_controller_sha256`. |
+| P2 | With `review_gate_result.py` missing, `review_diff.py` loses the egress names; the redact probe breaks only the egress and packet parts. | Accepted: the redact cases cover every part (E5). |
+| P2 | The open-once probe misses a bound `read_text` saved under another name. | Not adopted here: the moved bodies are byte-identical, checked by the byte-identity check, so no read path is added or changed. The probe's reach is unchanged since PR 2; recorded under Follow-ups. |
+| P2 | The diff-first runner does not cap the packet. | Accepted: the packet is measured before each pass (Implementation boundary). |
+| P2 | `--implementer-family claude` is fixed in the plan. | Answered: the implementer family is `claude` (Implementation boundary). |
+| P3 | The result-building range included `emit`. | Accepted: the ranges exclude it; bytes recomputed. |
+| P3 | The retired extraction lane would be moved by the byte-for-byte cut, and consult no longer runs through the controller. | Accepted: the lane is retired first, in its own commit; the consult reason is removed. |
+| P3 | 4b: `--print-required-concerns` reads tables 4b would move, before the part check. | Accepted as a 4b requirement (names that stay). |
+| P3 | 4b: `HazardHelperTests` reads `FILE_TYPE_OWNERS` from `review_gate.py` by its literal declaration. | Accepted as a 4b requirement. |
+| P3 | E6 was only a namespace check. | Accepted: the probe calls both receipt helpers with replaced controller helpers. |
+| P3 | Widening `OneWriter` would make the plan part fail the positive `review_receipt` check. | Accepted: E7 keeps the positive check on the runners' entry files. |
+| P3 | `npm pack` packages the existing `dist`. | Accepted: E8 builds first, as PR 3 did. |
+
+### Follow-ups (not in this PR)
+
+- The open-once probe matches `.read_bytes(` and `.read_text(` calls by name; a bound method saved under another name would pass it. No controller file does this; the gap predates the split.
+- `review_diff.py` loads the whole controller to read the egress patterns, and only when it redacts a finding. With any part missing, a run whose reviewer answers `No findings.` still passes, and a run with a finding exits 2 without recording it. Reading the patterns from `review_gate_egress.py` alone would keep an unrelated missing part from costing a diff-first finding; that changes `review_diff.py` and is left for its own change.

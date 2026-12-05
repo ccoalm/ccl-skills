@@ -1,0 +1,123 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Plan for receipts issued before the split",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 402,
+      "body": "A user can save a passing receipt on `6cd9f1e`, update the skill without changing the candidate, and then have `--mode complete` reject that receipt. The move changes both the controller and selected-package digests. Running each suite entirely on its own revision misses this transition. Specify the expected rejection and recovery without weakening receipt verification."
+    },
+    {
+      "severity": "P2",
+      "title": "Test partial installs through the diff-first runner",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 406,
+      "body": "If an installation is missing `review_gate_result.py`, all-or-nothing rollback also removes the egress patterns that `review_diff.py` loads to redact findings. A clean review can succeed because it never loads those patterns, while a review with findings exits 2 with a traceback before saving its result. The existing diff-first fault probes break only the egress and packet parts, so widening the controller probes alone does not exercise this new dependency."
+    },
+    {
+      "severity": "P2",
+      "title": "Exercise the open-once contract for moved plan reads",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 405,
+      "body": "The existing probe rejects direct `.read_bytes()` and `.read_text()` calls but misses a bound method saved and called through a local variable. If `_load_review_plan` were to reopen the path that way after the bounded read, a plan swapped in between reads could supply the parsed bytes while the size and static link tests still pass. The existing live race cases cover diff and prior-result inputs, not the review plan."
+    },
+    {
+      "severity": "P2",
+      "title": "Measure the final review packet before dispatch",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 430,
+      "body": "The plan estimates the move and then routes implementation review through a diff-first wrapper that does not enforce the 200,000-byte cap. If test, evidence, or registration changes push the final packet over the limit, both review passes can still succeed. Add a byte check on the actual review input and split the PR if it exceeds the cap."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind the reviewer exclusion to the actual implementer",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 430,
+      "body": "If Codex implements the split, the hard-coded `--implementer-family claude` excludes Claude and can allow Codex to review its own implementation. The plan names implementation skills but does not establish which model family will implement the change. Use the actual family for both review passes."
+    },
+    {
+      "severity": "P3",
+      "title": "Exclude `emit` from the measured result cut",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 353,
+      "body": "The stated range includes `emit` at lines 3169–3171, even though the boundary table leaves it in the controller. Following the instruction to move the first five measured rows would either bind an unlisted name or remove the function needed to emit structured failures when a part is missing."
+    },
+    {
+      "severity": "P3",
+      "title": "Separate retained validation from the retired extraction route",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 364,
+      "body": "Slice 5 moved extraction to `review_diff.py` and left the old controller route until slice 9. The byte-for-byte cut now relocates the extraction-only branch in `_canonical_review_scope`, and the proposed parity run preserves direct-controller tests for the superseded route. Separate that compatibility decision from the live staged validation. Consult does not justify keeping controller code either, since it now runs through `claude_consult.py`."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve the concerns printer when moving the profile tables",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 354,
+      "body": "If PR 4b moves `STAGE_CONCERNS` and `HIGH_RISK_TAGS` as the measured group suggests, `--print-required-concerns` will depend on that part. The printer runs before `main()` checks `_CONTROLLER_PART_ERROR`, so a missing part would turn this command into a `NameError` traceback. Keep the printer’s dependencies available or explicitly handle partial installs on that path."
+    },
+    {
+      "severity": "P3",
+      "title": "Retarget the owner-map parity test with the map",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 380,
+      "body": "Updating the comment in `hazard_cards.py` will not update `HazardHelperTests`. The test reads `review_gate.py` directly and searches for the literal `FILE_TYPE_OWNERS` declaration. After PR 4b moves the declaration, the test raises `ValueError` even if the two owner maps still match."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise replacement calls in the moved helpers",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 407,
+      "body": "The namespace probe can pass even if `local_review_anchor` calls a saved alias of `git_output` and ignores a replacement installed on `review_gate.git_output`. Existing Git replacements exercise other paths, and the receipt tests patch the returned module rather than the controller’s loader. Widen an existing check to call both moved helpers with the replacements E6 promises."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the receipt delegation assertion scoped to the runners",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 416,
+      "body": "Extending the existing `OneWriter` loop to all parts also requires every part to contain `review_receipt`. A correct `review_gate_plan.py` has no reason to reference it, so the widened test would reject the intended split. Apply the no-duplicate-writer checks to all parts and keep the positive delegation check on the receipt-owning paths."
+    },
+    {
+      "severity": "P3",
+      "title": "Build candidate assets before packing them",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 418,
+      "body": "`npm pack` has no build hook and packages the existing `dist` tree. On a fresh checkout it omits the runtime assets, and on a previously built checkout it can package stale ones. Build from the candidate with the new files tracked, then verify the extracted tarball under both Python versions."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "6cd9f1ed47568460828666bc922c5dd13f590cf8",
+  "head": "9b084dec3acfe080d084ef31209a8df054c4efa5",
+  "candidate_digest": "b664009e5ac9245aef75e30c13a4a4d77ca573b3ab59bb023a489ff3b9eba898",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "66e1ddc090a535af599b8019203d2a83f63a1ebf786293a0b319b677910e4579",
+  "elapsed_seconds": 253.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 253.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-05T14:56:07+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T145607Z-review-3013714.txt"
+}

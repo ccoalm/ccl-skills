@@ -1,0 +1,53 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Scan only registered controller parts",
+      "file": "skills/code-review/scripts/test_code_review_identity.sh",
+      "line": 12,
+      "body": "An untracked `review_gate_backup.py` containing the legacy variable name makes the identity suite fail even though the controller never loads that file. The glob should use the file list in `CONTROLLER_PARTS`."
+    },
+    {
+      "severity": "P3",
+      "title": "Fail the identity check when a source cannot be read",
+      "file": "skills/code-review/scripts/test_code_review_identity.sh",
+      "line": 28,
+      "body": "If `review_gate_result.py` is unreadable, the positive grep can still match in `review_gate_clients.py`. The negative grep returns 2 for the read error, but `!` turns that into success, so the check passes without verifying that the unreadable part lacks the legacy name."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "45fd179dcb527fbff8b42c61581bbed44566eba8",
+  "head": "49a04266eb350fdbafe30bbea0e504908ab02c7c",
+  "candidate_digest": "a0a28b9983bda57c550a295a943672ff7212af3ce30ac5b6cafc17fe7324c9b8",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "69ffee0c023e1f05a716c95bd92fd89635e89a7f51096308cc53fcecb9136f30",
+  "elapsed_seconds": 81.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 81.5,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-05T15:31:25+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T153125Z-review-88234.txt"
+}

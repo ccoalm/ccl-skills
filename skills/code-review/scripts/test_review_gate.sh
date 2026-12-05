@@ -226,7 +226,8 @@ init_git_from_template() {
   cp -R "$WORK/git-template-repo/.git" "$1/.git"
 }
 cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DIR/review_gate_packet.py" \
-  "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/git_env.py" \
+  "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/review_gate_plan.py" \
+  "$DIR/review_gate_result.py" "$DIR/git_env.py" \
   "$DIR/reviewer_identity.py" "$DIR/review_receipt.py" "$DIR/review_diff_clients.py" \
   "$DIR/review_diff_acp.py" "$DIR/concern_excerpt.py" "$DIR/verify_native_skill_binding.py" \
   "$DIR/parse_probe_result.py" "$WORK/harness/scripts/"
@@ -1943,6 +1944,37 @@ EXPECTED_PARTS = {
         "apply_gate_timeout",
         "emit_with_gate_deadline",
     },
+    "review_gate_plan.py": {
+        "_bounded_text",
+        "_load_review_plan",
+        "_default_review_plan",
+        "_canonical_digest",
+        "_review_scope_digest",
+        "_canonical_review_scope",
+        "_unique_json_object",
+        "_load_prior_review_result",
+        "_stable_binding_matches",
+        "_validate_chain_succession",
+        "validate_completion_checkpoint",
+        "validate_finding_dispositions",
+        "resolve_challenge_index",
+    },
+    "review_gate_result.py": {
+        "self_review_gate",
+        "local_review_anchor",
+        "stable_review_anchor",
+        "open_directory_without_links",
+        "REVIEW_CHECKPOINT_RUNS",
+        "RECEIPT_LOCK_GRACE",
+        "continuation_checkpoint",
+        "record_local_review",
+        "warn_receipt_not_updated",
+        "record_unsettled_review",
+        "emit_concern_stop",
+        "CHALLENGE_SLOT_ID",
+        "builds_synthetic_slot",
+        "composite_base",
+    },
 }
 moved = set().union(*EXPECTED_PARTS.values())
 
@@ -2005,6 +2037,36 @@ for part_name, expected in EXPECTED_PARTS.items():
         if code is not None:
             assert Path(code.co_filename).name == part_name, (name, code.co_filename)
             assert value.__globals__ is vars(review_gate), name
+
+
+# Moved code calls the controller's helpers by name at call time, so a helper
+# replaced on review_gate reaches it; a saved alias (a default argument, say)
+# would keep calling the original.
+class Reached(Exception):
+    pass
+
+
+def reached(*args, **kwargs):
+    raise Reached
+
+
+for helper, call in (
+    ("git_output", lambda: review_gate.local_review_anchor(Path("."), 0.0)),
+    ("load_review_receipt", lambda: review_gate.record_local_review(
+        {"git_dir": "/", "git_dir_identity": [0, 0], "head": "0" * 40, "worktree_clean": True},
+        {"mode": "review", "status": "passed"},
+    )),
+):
+    original = getattr(review_gate, helper)
+    setattr(review_gate, helper, reached)
+    try:
+        call()
+    except Reached:
+        pass
+    else:
+        raise AssertionError(f"moved code did not reach the replaced {helper}")
+    finally:
+        setattr(review_gate, helper, original)
 print("controller_parts_ok")
 PY
 )"
@@ -2097,8 +2159,9 @@ driver = (
 # Loading is all or nothing. A rejected egress part has already defined its
 # patterns before the ownership check refuses it, and a good egress part loads
 # before the packet part is found missing or fails while running; the
-# controller keeps none of them.
-for fault in ("missing", "foreign-name", "packet-missing", "packet-raises"):
+# controller keeps none of them. Any part missing takes the patterns with it.
+part_missing = tuple(f"part-missing-{part}" for part in controller_parts)
+for fault in ("missing", "foreign-name", "packet-missing", "packet-raises", *part_missing):
     copy = work / f"partial-install-review-diff-{fault}"
     shutil.rmtree(copy, ignore_errors=True)
     shutil.copytree(harness, copy)
@@ -2111,6 +2174,8 @@ for fault in ("missing", "foreign-name", "packet-missing", "packet-raises"):
         egress.write_bytes(egress.read_bytes() + b"\nMAX_PACKET_BYTES = 1\n")
     elif fault == "packet-missing":
         (copy / "review_gate_packet.py").unlink()
+    elif fault in part_missing:
+        (copy / fault.removeprefix("part-missing-")).unlink()
     else:
         packet = copy / "review_gate_packet.py"
         packet.write_bytes(packet.read_bytes() + b'\nraise GateError("refused", "binding_mismatch")\n')
@@ -2568,13 +2633,15 @@ out="$(REVIEW_GATE_TEST_STATE="$WORK/state" "$WORK/harness/scripts/review_gate.s
 check "a credential-shaped --focus value blocks non-Claude egress without approval" \
   '[ "$rc" = 2 ] && [ "$(cat "$WORK/state/client_sequence")" = claude ] && json_fields "$out" reason_code=egress_denied egress.secret_scan.0=aws_access_key_id'
 
-# The extraction lane needs a skill-extraction-workflow file in the candidate; a
-# delta pass without one is refused before any reviewer runs, and the refusal
-# names where the delta-pass recipe for that case lives.
+# The extraction lane runs on review_diff.py (extraction_review_gate.sh); the
+# controller's own extraction lane had no caller left and is gone, so the option
+# is an unknown argument, refused before any reviewer runs, and --help no
+# longer offers it.
 reset_case passed unavailable unavailable
 out="$(run_gate --review-lane extraction --challenge-budget 0)"; rc=$?
-check "the extraction lane refuses a candidate it does not own and points at the delta-pass recipe" \
-  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" reason_code=invalid_input && printf "%s" "$out" | grep -q "dual-track-review-gate.md, delta pass"'
+help_out="$(python3 "$WORK/harness/scripts/review_gate.py" --help 2>&1)"; help_rc=$?
+check "the retired --review-lane option is refused before any reviewer runs and absent from --help" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" reason_code=invalid_input && printf "%s" "$out" | grep -q "unrecognized arguments: --review-lane" && [ "$help_rc" = 0 ] && printf "%s" "$help_out" | grep -q -- "--implementer-family" && printf "%s" "$help_out" | grep -q "^Freeze one review packet" && ! printf "%s" "$help_out" | grep -q -- "--review-lane"'
 
 reset_case passed unavailable unavailable
 out="$(run_gate --allow-fallback-egress)"; rc=$?

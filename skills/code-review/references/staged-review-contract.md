@@ -48,19 +48,13 @@ Two mechanics that cost time when they are discovered by experiment:
 
 ## Plan and owner binding
 
-`--review-lane extraction` has no caller: the extraction-owned wrapper runs its
-single-shot review and challenge on `review_diff.py`
-(`skill-extraction-workflow/references/dual-track-review-gate.md`). The lane
-stays in the controller until the controller's remaining code is reorganized
-(`specs/review-runner-convergence/plan.md`, slice 9). This lane retains the full stage and risk
-concerns and records the lane in the bound review scope. The actual candidate
-must derive `skill-extraction-workflow` ownership; a declared owner alone is
-insufficient. Extraction register changes provide that evidence for this
-repository's plugin runtime deliveries. The lane cannot use tracked-chain,
-wording-waiver or completion inputs.
-Its initial review does not carry challenge capacity because the extraction
-owner requires a separate challenge receipt; it never satisfies that challenge.
-The default `staged` lane retains its existing high-risk challenge requirement.
+The extraction-owned wrapper runs its single-shot review and challenge on
+`review_diff.py` (`skill-extraction-workflow/references/dual-track-review-gate.md`).
+The controller's own `--review-lane extraction` was removed once it had no
+caller (`specs/review-runner-convergence/plan.md`, slice 9): the controller
+refuses the option as an unknown argument. Release and high-risk review keep
+their challenge requirement, with the proof-bound wording-only single review
+below as the one exception.
 
 The plan is optional for `review` and `challenge` and required for `complete`.
 When supplied, the bounded UTF-8 plan contains exactly intent, acceptance,
