@@ -883,20 +883,12 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_concern_excerpt.sh",
         "skills/code-review/scripts/test_codex_packet.py",
         "skills/code-review/scripts/test_claude_packet.py",
-        "skills/code-review/scripts/test_opencode_review_retry.sh",
-    ),
-    "egress_schema.py": (
-        "skills/code-review/scripts/test_egress_schema.sh",
-        "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_opencode_packet.py",
     ),
     "init_policy_matrix.py": ("skills/code-review/scripts/test_init_policy_matrix.sh",),
     "kimi_packet_mcp.py": (
         "skills/code-review/scripts/test_kimi_packet_mcp.py",
         "skills/code-review/scripts/test_cli_review_wrappers.sh",
-    ),
-    "parse_opencode_review.py": (
-        "skills/code-review/scripts/test_parse_opencode_review.sh",
-        "skills/code-review/scripts/test_opencode_review_retry.sh",
     ),
     "parse_probe_result.py": (
         "skills/code-review/scripts/test_parse_probe_result.sh",
@@ -913,6 +905,7 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_review_scratch_cleanup.py",
         "skills/code-review/scripts/test_codex_packet.py",
         "skills/code-review/scripts/test_claude_packet.py",
+        "skills/code-review/scripts/test_opencode_packet.py",
         "skills/code-review/scripts/test_init_policy_matrix.sh",
         "skills/code-review/scripts/test_review_gate.sh",
         "skills/code-review/scripts/test_review_client_order.sh",
@@ -923,14 +916,10 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_review_diff.sh",
     ),
     "update_review_plan_intent.py": ("skills/code-review/scripts/test_update_review_plan_intent.sh",),
-    "opencode_review.sh": (
-        "skills/code-review/scripts/test_opencode_review_retry.sh",
-        "skills/code-review/scripts/test_opencode_review_concurrency.sh",
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-    ),
     "verify_native_skill_binding.py": (
         "skills/code-review/scripts/test_claude_packet.py",
         "skills/code-review/scripts/test_codex_packet.py",
+        "skills/code-review/scripts/test_opencode_packet.py",
         "skills/code-review/scripts/test_init_policy_matrix.sh",
     ),
     "kimi_review.sh": (
@@ -950,6 +939,12 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_review_gate.sh",
         "skills/code-review/scripts/test_review_client_order.sh",
         "skills/code-review/scripts/test_abort_leak_state_helpers.sh",
+    ),
+    # Its fake OpenCode CLI drives the controller suites.
+    "test_opencode_packet.py": (
+        "skills/code-review/scripts/test_opencode_packet.py",
+        "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_review_client_order.sh",
     ),
 }
 

@@ -1,9 +1,9 @@
 # skills/code-review/scripts Agent Contract
 
-Scripts here provide bounded, provider-neutral review/challenge wrappers and
-parsers for Kimi and OpenCode, plus the client adapters both runners use: the
-diff-first runner's clients, including the Gemini (Antigravity) and Grok
-clients it drives over the Agent Client Protocol, and the Codex and Claude
+Scripts here provide a bounded, provider-neutral review/challenge wrapper and
+parser for Kimi, plus the client adapters both runners use: the diff-first
+runner's clients, including the Gemini (Antigravity) and Grok clients it
+drives over the Agent Client Protocol, and the Codex, Claude and OpenCode
 adapters, which the packet controller drives with packet input. Claude
 consultation runs through `claude_consult.py` on the same Claude adapter.
 
@@ -106,8 +106,9 @@ Rules:
   `test_reviewer_identity.py`; a new runner or wrapper that judges
   independence joins those lists.
 - **Packet input means the reviewer reads only the packet.** The packet
-  controller drives Codex and Claude through their adapters
-  (`review_diff_clients.py` `Codex.run_packet` and `Claude.turn`,
+  controller drives Codex, Claude and OpenCode through their adapters
+  (`review_diff_clients.py` `Codex.run_packet`, `Claude.turn` and
+  `OpenCode.run_packet`,
   `packet_attempt` in `review_gate_clients.py`), not through a wrapper: the
   prompt carries the packet, and the reviewer gets no tool at all. Claude
   runs with `--tools ""`, an empty strict MCP config, no setting sources and
@@ -118,7 +119,18 @@ Rules:
   `tool_boundary_violation`, an init it cannot read is
   `transport_unverifiable`, and only drift alone falls back
   (`capability_missing`). A Claude stream echoes the packet, so a failed Claude
-  run keeps nothing on disk. For Codex: Keep every restriction verified from Codex itself before the turn (the
+  run keeps nothing on disk. OpenCode gets the prompt on stdin (never as an
+  argument, which holds at most 128 KiB) under an agent whose only permission
+  is `*`/`*`/`deny`; before the prompt is sent `debug config` must list only
+  private sources and `debug agents` must resolve that agent to deny every
+  action (a resolved `allow` is a terminal `tool_boundary_violation`).
+  `opencode_packet_turn` makes a tool or background job a terminal violation
+  and an unknown event or second session `transport_unverifiable`; a verdict
+  needs a last `step_finish` with reason `stop` and an exported session
+  (`opencode_export_audit`) bound to the streamed id, holding one user message
+  equal to the prompt and answers from the launched model only. Its malformed
+  prose stops the lane unless the whole reply is a clean no-findings
+  assertion, and a failed run keeps nothing on disk. For Codex: Keep every restriction verified from Codex itself before the turn (the
   `exec --disable hooks` and `features list` probes, `mcp list` under the
   private home printing `[]`), the empty private working directory, and the
   stream audit that makes any tool item or unknown event a terminal
@@ -128,9 +140,9 @@ Rules:
   prompt file read to its end and a stream drained to its end. An adapter takes over a client's packet lane only
   once it is restricted as that client's wrapper was; a terminal stop stays
   terminal, the per-concern checks stay in the controller, and the attempt
-  payload keeps the wrapper's fields and words. `test_codex_packet.py` and
-  `test_claude_packet.py` hold the fake Codex and Claude CLIs the controller
-  suites use; `init_policy_matrix.py` crosses the init policy through
+  payload keeps the wrapper's fields and words. `test_codex_packet.py`,
+  `test_claude_packet.py` and `test_opencode_packet.py` hold the fake Codex,
+  Claude and OpenCode CLIs the controller suites use; `init_policy_matrix.py` crosses the init policy through
   `claude_packet_turn` with the parser under test.
 - **`review_gate_*.py` files are parts of `review_gate.py`, not modules.**
   `CONTROLLER_PARTS` in `review_gate.py` names each part and every name it must
@@ -206,15 +218,12 @@ Rules:
   (`concern_excerpt.py`) — matched lines only, never the raw verdict, which may
   echo the packet and would widen the evidence row past the class a schema-valid
   `findings` result already persists. Wrapper run dirs are deleted on exit and the
-  gate unlinks the frozen packet, so anything not in the emitted payload is gone;
-  the OpenCode timeout path may additionally retain only its explicitly requested,
-  curated private diagnostic copy under the contract in
-  `../references/timeout-auth-and-capabilities.md`.
+  gate unlinks the frozen packet, so anything not in the emitted payload is gone.
   `test_concern_excerpt.sh` is the firing path; keep new stop paths covered by it.
 - **Timeout diagnostics separate portable summary from sensitive raw evidence.**
   The ordinary payload may keep bounded counts/types/booleans needed to classify
   a stall, but never raw event, log, prompt, diff, session-id, credential, or model
-  text. Raw OpenCode artifacts require an explicit private diagnostic directory,
+  text. Raw transport artifacts require an explicit private diagnostic directory,
   restrictive permissions with no extended ACL, a sensitivity marker,
   caller-owned retention, and a test proving credential bindings are excluded.
   A requested owner profile alone
@@ -245,10 +254,8 @@ Validation:
 - `bash skills/code-review/scripts/test_concern_excerpt.sh`
 - `python3 skills/code-review/scripts/test_claude_packet.py`
 - `bash skills/code-review/scripts/test_init_policy_matrix.sh`
-- `bash skills/code-review/scripts/test_parse_opencode_review.sh`
 - `bash skills/code-review/scripts/test_parse_probe_result.sh`
-- `bash skills/code-review/scripts/test_opencode_review_retry.sh`
-- `bash skills/code-review/scripts/test_opencode_review_concurrency.sh`
+- `python3 skills/code-review/scripts/test_opencode_packet.py`
 - `bash skills/code-review/scripts/test_review_gate.sh`
 - `bash skills/code-review/scripts/test_review_client_order.sh`
 - `bash skills/code-review/scripts/test_cli_review_wrappers.sh`

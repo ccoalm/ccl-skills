@@ -73,7 +73,6 @@ IDENTITY_LOADERS = (
     "skills/code-review/scripts/review_gate.py",
     "skills/code-review/scripts/review_diff_clients.py",
     "skills/code-review/scripts/parse_cli_review.py",
-    "skills/code-review/scripts/parse_opencode_review.py",
 )
 IDENTITY_CALLERS = IDENTITY_LOADERS + (
     "skills/code-review/scripts/review_gate_clients.py",

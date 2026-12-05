@@ -23,6 +23,16 @@ cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DI
 python3 "$DIR/test_codex_packet.py" --write-fake "$WORK/harness/bin"
 # Claude too (slice 8a): a fake `claude` CLI answering by the same behavior names.
 python3 "$DIR/test_claude_packet.py" --write-fake "$WORK/harness/bin"
+# And OpenCode (slice 8b): a fake `opencode` CLI with a private user config
+# naming a DeepSeek model; opencode_model below points it at another model.
+python3 "$DIR/test_opencode_packet.py" --write-fake "$WORK/harness/bin" \
+  --home "$WORK/opencode-config" "$WORK/opencode-data"
+export XDG_CONFIG_HOME="$WORK/opencode-config" XDG_DATA_HOME="$WORK/opencode-data"
+unset FAKE_OPENCODE_BEHAVIOR FAKE_OPENCODE_STATE OPENCODE_CONFIG
+opencode_model() {
+  python3 "$DIR/test_opencode_packet.py" --write-fake "$WORK/harness/bin" \
+    --home "$WORK/opencode-config" "$WORK/opencode-data" "$1"
+}
 mkdir -p "$WORK/codex-source" "$WORK/cache"
 printf 'model = "gpt-test"\n' >"$WORK/codex-source/config.toml"
 printf '{"tokens":{"access":"seeded"}}' >"$WORK/codex-source/auth.json"
@@ -61,7 +71,6 @@ behavior="$(cat "$state/${client}_behavior" 2>/dev/null || printf unavailable)"
 case "$client" in
   claude) family=claude; provider=anthropic; model=claude-local-default ;;
   kimi) family=moonshot; provider=kimi-cli; model=kimi-local-default ;;
-  opencode) family=deepseek; provider=deepseek; model=local-ccl-review ;;
   codex) family=openai; provider=openai; model=codex-local-default ;;
   *) exit 2 ;;
 esac
@@ -117,9 +126,7 @@ esac
 exit 2
 CLIENT_STUB
 chmod +x "$WORK/harness/scripts/client_stub.sh"
-for client in kimi opencode; do
-  cp "$WORK/harness/scripts/client_stub.sh" "$WORK/harness/scripts/${client}_review.sh"
-done
+cp "$WORK/harness/scripts/client_stub.sh" "$WORK/harness/scripts/kimi_review.sh"
 
 printf 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n' >"$WORK/diff.patch"
 printf 'diff --git a/c b/c\n--- a/c\n+++ b/c\n@@ -1 +1 @@\n-x\n+aws_key = "AKIAIOSFODNN7EXAMPLE"\n' >"$WORK/secret-diff.patch"
@@ -210,10 +217,12 @@ out="$(CODE_REVIEW_CLIENT_ORDER=opencode,claude,kimi,codex run_gate moonshot)"; 
 check "environment order may put OpenCode first" \
   '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/client_sequence")" = opencode ] && json_fields "$out" selected_client=opencode client_order.0=opencode'
 
-reset_case unavailable unavailable passed_grok unavailable
+opencode_model xai/grok-4
+reset_case unavailable unavailable passed unavailable
 out="$(CODE_REVIEW_CLIENT_ORDER=opencode run_gate claude)"; rc=$?
-check "OpenCode reviewer families accepted by its parser are accepted by the gate" \
-  '[ "$rc" = 0 ] && json_fields "$out" selected_client=opencode attempts.0.reviewer_family=grok'
+opencode_model deepseek/deepseek-v4-flash
+check "OpenCode is credited the family of the model it launches" \
+  '[ "$rc" = 0 ] && json_fields "$out" selected_client=opencode attempts.0.reviewer_family=grok attempts.0.model=xai/grok-4'
 
 reset_case passed passed unavailable unavailable
 out="$(CODE_REVIEW_CLIENT_ORDER=kimi,claude run_gate_no_egress deepseek --diff-file "$WORK/secret-diff.patch")"; rc=$?
@@ -278,16 +287,18 @@ out="$(CODE_REVIEW_CLIENT_ORDER=codex run_gate claude)"; rc=$?
 check "a Codex credential failure cannot request a host retry" \
   '[ "$rc" = 2 ] && json_fields "$out" reason_code=provider_unavailable next_action=stop_reviewer_lane attempts.0.reason=codex_auth_unavailable'
 
-reset_case unavailable unavailable same_family passed
+opencode_model custom-gw/claude-sonnet-5
+reset_case unavailable unavailable passed passed
 out="$(CODE_REVIEW_CLIENT_ORDER=opencode,codex run_gate claude)"; rc=$?
-check "same-family OpenCode result is rejected after attribution" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode codex " ] && json_fields "$out" skipped_clients.0.client=opencode skipped_clients.0.stage=postflight selected_client=codex'
+opencode_model deepseek/deepseek-v4-flash
+check "slice 8b A11: OpenCode on a Claude model behind a custom provider is refused before inference" \
+  '[ "$rc" = 0 ] && [ ! -e "$WORK/state/opencode_invoked" ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode codex " ] && json_fields "$out" skipped_clients.0.client=opencode skipped_clients.0.reason_code=same_family_as_implementer selected_client=codex'
 
-reset_case unavailable unavailable passed_same_family passed
-out="$(CODE_REVIEW_CLIENT_ORDER=opencode,codex run_gate openai)"; rc=$?
-# Codex of the implementer's family never starts (slice 7), so only OpenCode ran.
+reset_case unavailable passed_same_family unavailable passed
+out="$(CODE_REVIEW_CLIENT_ORDER=kimi,codex run_gate openai)"; rc=$?
+# Codex of the implementer's family never starts (slice 7), so only Kimi ran.
 check "successful same-family result is rejected by the gate postflight" \
-  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode " ] && json_fields "$out" skipped_clients.0.client=opencode skipped_clients.0.stage=postflight reason_code=same_family_as_implementer attempts.0.status=inconclusive attempts.0.reason_code=same_family_as_implementer'
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "kimi " ] && json_fields "$out" skipped_clients.0.client=kimi skipped_clients.0.stage=postflight reason_code=same_family_as_implementer attempts.0.status=inconclusive attempts.0.reason_code=same_family_as_implementer'
 
 # CODE_REVIEW_CLIENT_ORDER is shared with the diff-first runner, whose dsh,
 # gemini and grok clients the packet gate does not run: it passes them over.
@@ -363,6 +374,62 @@ for only_claude in unavailable passed; do
   check "slice 8a A20: CODE_REVIEW_CLIENT_ORDER=claude ($only_claude, implementer $family) never reaches another client" \
     '[ "$rc" = 2 ] && [ ! -e "$WORK/state/kimi_runs" ] && [ ! -e "$WORK/state/opencode_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" status=inconclusive'
 done
+
+# Slice 8b: OpenCode runs through its adapter with the fake CLI.
+# A provider alias to a Claude model is credited as Claude end to end: the
+# attempt reports the upstream model, so the controller's postflight agrees.
+cp "$WORK/opencode-config/opencode/opencode.json" "$WORK/opencode.json.saved"
+printf '%s' '{"model":"gw/review","provider":{"gw":{"models":{"review":{"modelID":"claude-sonnet-4-6"}}}}}' \
+  >"$WORK/opencode-config/opencode/opencode.json"
+reset_case unavailable passed passed unavailable
+out="$(CODE_REVIEW_CLIENT_ORDER=opencode run_gate openai)"; rc=$?
+cp "$WORK/opencode.json.saved" "$WORK/opencode-config/opencode/opencode.json"
+check "slice 8b A11: an OpenCode provider alias is credited as the upstream model's family through the controller" \
+  '[ "$rc" = 0 ] && json_fields "$out" selected_client=opencode attempts.0.reviewer_family=claude attempts.0.model=gw/claude-sonnet-4-6'
+
+reset_case unavailable passed boundary unavailable
+out="$(CODE_REVIEW_CLIENT_ORDER=opencode,kimi run_gate claude)"; rc=$?
+check "slice 8b A6: an OpenCode tool use is terminal and Kimi never runs" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/kimi_runs" ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode " ] && json_fields "$out" reason_code=tool_boundary_violation next_action=stop_reviewer_lane attempts.0.attempted_tool=read'
+for unverifiable in no_finish export_other_id unknown_event; do
+  reset_case unavailable passed "$unverifiable" unavailable
+  out="$(CODE_REVIEW_CLIENT_ORDER=opencode,kimi run_gate claude)"; rc=$?
+  check "slice 8b A7: an unverifiable OpenCode turn ($unverifiable) stops the lane and Kimi never runs" \
+    '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode " ] && json_fields "$out" reason_code=transport_unverifiable next_action=stop_reviewer_lane'
+done
+reset_case unavailable passed quota unavailable
+out="$(CODE_REVIEW_CLIENT_ORDER=opencode,kimi run_gate claude)"; rc=$?
+check "slice 8b A10: an OpenCode quota moves to the next listed client" \
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode kimi " ] && json_fields "$out" attempts.0.reason_code=quota selected_client=kimi'
+reset_case unavailable passed finding_then_quota unavailable
+out="$(CODE_REVIEW_CLIENT_ORDER=opencode,kimi run_gate claude)"; rc=$?
+check "slice 8b A8: a finding OpenCode said before its quota stops the lane" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/kimi_runs" ] && json_fields "$out" attempts.0.reason_code=quota attempts.0.concern_evidence=true'
+for only_opencode in unavailable same_family; do
+  reset_case passed passed unavailable passed
+  [ "$only_opencode" = same_family ] && { opencode_model custom-gw/claude-sonnet-5; printf passed >"$WORK/state/opencode_behavior"; }
+  out="$(CODE_REVIEW_CLIENT_ORDER=opencode run_gate claude)"; rc=$?
+  opencode_model deepseek/deepseek-v4-flash
+  check "slice 8b A20: CODE_REVIEW_CLIENT_ORDER=opencode ($only_opencode) never reaches another client" \
+    '[ "$rc" = 2 ] && [ ! -e "$WORK/state/opencode_invoked" ] && [ ! -e "$WORK/state/kimi_runs" ] && [ ! -e "$WORK/state/claude_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" status=inconclusive'
+done
+# Without the fake, PATH holds only the harness, the Python running this suite
+# and the system directories, so no OpenCode the host has installed can run.
+mv "$WORK/harness/bin/opencode" "$WORK/harness/bin/opencode.off"
+reset_case passed passed passed passed
+narrow_path="$WORK/harness/bin:$(dirname "$(command -v python3)"):/usr/bin:/bin"
+if PATH="$narrow_path" command -v opencode >/dev/null 2>&1; then
+  out='{"status":"host-opencode-on-the-narrowed-path"}'; rc=0
+else
+  out="$(PATH="$narrow_path" CODE_REVIEW_CLIENT_ORDER=opencode run_gate claude)"; rc=$?
+fi
+mv "$WORK/harness/bin/opencode.off" "$WORK/harness/bin/opencode"
+check "slice 8b A20: CODE_REVIEW_CLIENT_ORDER=opencode with OpenCode not installed never reaches another client" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/kimi_runs" ] && [ ! -e "$WORK/state/claude_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" status=inconclusive attempts.0.reason=opencode_not_installed attempts.0.reason_code=client_unavailable'
+reset_case unavailable passed partial_coverage unavailable
+out="$(CODE_REVIEW_CLIENT_ORDER=opencode,kimi run_gate claude)"; rc=$?
+check "slice 8b A9: an OpenCode answer without every concern conclusion is a coverage failure, not a pass" \
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode " ] && json_fields "$out" status=inconclusive attempts.0.client=opencode'
 
 printf '%s\n' '----'
 if [ "$fails" -eq 0 ]; then

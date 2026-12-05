@@ -581,27 +581,26 @@ class OpenCode(Client):
     config is read."""
     name = "opencode"
 
-    def snapshot(self):
-        version = opencode_version()
+    def snapshot(self, limit: float = 0):
+        version = opencode_version(limit or OPENCODE_PROBE_TIMEOUT)
         if opencode_release(version) is None:
             raise Unavailable("client_version_unsupported", version)
         model, key, table = opencode_config()
         credential = opencode_credential(model)
-        # A `provider/model#variant` reference: the variant names no family.
-        family = identity.family(model.split("#", 1)[0]) if model else None
+        # A `provider/model#variant` reference: the variant names no family,
+        # and a provider that maps the name to another upstream model is
+        # judged by the model it sends the request to.
+        family = opencode_family(model, table)[0] if model else None
         return family, model, (model, key, table, credential)
 
     def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
+        if context is not None and context.packet is not None:
+            return self.run_packet(snapshot, context.packet.prompt, timeout, meta, context.deadline)
         model, key, table, credential = snapshot
         meta.update(model=model or "")
         root = private_opencode_root(model, key, table, credential, [cwd, diff_dir])
         project = os.path.join(root, "project")
-        env = opencode_environment()
-        env.update(XDG_CONFIG_HOME=os.path.join(root, "config"), XDG_DATA_HOME=os.path.join(root, "data"),
-                   XDG_STATE_HOME=os.path.join(root, "state"), XDG_CACHE_HOME=os.path.join(root, "cache"),
-                   OPENCODE_DISABLE_PROJECT_CONFIG="1",
-                   OPENCODE_DISABLE_DEFAULT_PLUGINS="1", OPENCODE_DISABLE_CLAUDE_CODE="1",
-                   OPENCODE_DISABLE_AUTOUPDATE="1", OPENCODE_DISABLE_SHARE="1", OPENCODE_PURE="1")
+        env = opencode_child_environment(root)
         # --standalone: a private server for this one command. Without it the
         # CLI uses a shared background service, which would not see the
         # private config or data. --title: no title request carries the prompt.
@@ -618,6 +617,138 @@ class OpenCode(Client):
         # OpenCode resolves a relative path from its own project directory.
         run.completed, seen, run.answer = opencode_turn(run.answer, (context or Context("")).diff_file, project)
         run.read_diff, run.coverage = seen.complete(), seen.summary()
+        return run
+
+    def run_packet(self, snapshot, prompt: bytes, timeout, meta, deadline):
+        """One turn with packet input: an agent that may do nothing, the
+        prompt on stdin, and the exported session as the record of what ran.
+        The probes, the turn and the export share `timeout` and end by
+        `deadline`. Setup failures raise OSError."""
+        started = time.monotonic()
+        model, key, table, credential = snapshot
+        launched = model.split("#", 1)[0]  # a variant names no model
+        # The model that answers: the upstream one a provider alias maps to.
+        meta.update(model=opencode_family(model, table)[1], provider=launched.split("/", 1)[0])
+        binary = opencode_binary()
+        if binary is None:
+            return Run("missing", reason="opencode_not_installed")
+
+        def left() -> float:
+            return min(timeout - (time.monotonic() - started), deadline - time.monotonic())
+
+        if left() <= 0:
+            return Run("timeout")
+        try:
+            root = private_opencode_root(model, key, table, credential, [], tools=(),
+                                         limit=max(1.0, min(OPENCODE_CONFIG_TIMEOUT, left())))
+        except subprocess.TimeoutExpired:
+            return Run("timeout")
+        except subprocess.CalledProcessError as exc:
+            raise OSError("the private OpenCode project could not be made") from exc
+        try:
+            return self._packet_turn(binary, root, model, launched, prompt, timeout, left, meta)
+        finally:
+            with shielded():
+                shutil.rmtree(root, ignore_errors=True)  # it holds the credential and the session
+
+    def _packet_turn(self, binary, root, model, launched, prompt, timeout, left, meta):
+        project = os.path.join(root, "project")
+        env = opencode_child_environment(root)
+
+        def probe(args) -> Run:
+            limit = min(OPENCODE_CONFIG_TIMEOUT, left())
+            return run_child([binary, *args, "--standalone"], b"", project, env, limit) if limit > 0 else Run("timeout")
+
+        # Before any prompt is sent: every config source is the private one,
+        # and the agent OpenCode resolves denies every action.
+        done = probe(["debug", "config"])
+        if done.outcome == "interrupted":
+            return Run("interrupted", done.returncode)
+        outside = opencode_sources_outside(done.answer if done.outcome == "ran" and done.returncode == 0 else None,
+                                           root, named=True)
+        if outside:
+            return Run("missing", reason="opencode_config_outside_private_home", diagnostic=outside[:200])
+        done = probe(["debug", "agents"])
+        if done.outcome == "interrupted":
+            return Run("interrupted", done.returncode)
+        verdict = opencode_agent_denies_all(done.answer if done.outcome == "ran" and done.returncode == 0 else None)
+        if verdict is None:
+            return Run("missing", reason="opencode_agent_not_deny_all")
+        if verdict:
+            return Run("ran", 0, violation=verdict)
+        # The export needs a share of the budget once the turn ends.
+        reserve = min(10.0, max(3.0, timeout / 10))
+        budget = left() - reserve
+        if budget <= 0:
+            return Run("timeout")
+        cmd = [binary, "run", "--standalone", "--agent", OPENCODE_AGENT, "-m", model, "--title", "ccl-code-review",
+               "--format", "json"]
+        with PromptPipe(prompt) as feed:  # no prompt byte in argv: an argument holds at most 128 KiB
+            run = run_child(cmd, feed.reader, project, env, budget)
+            read_all = feed.consumed()
+        run.read_diff = read_all
+        if run.outcome == "ran":
+            run.stream, run.answer = run.answer, ""
+        audit = opencode_packet_turn(run.stream, run.stderr, cut=run.outcome != "ran",
+                                     failed=run.outcome == "ran" and run.returncode != 0)
+        run.violation, run.said, run.failure, run.reason = (audit["violation"], audit["said"], audit["failure"],
+                                                             audit["reason"])
+        if audit["late_error"] and not run.failure and not run.reason:
+            run.reason = "turn_incomplete"  # an error after the stop: the answer may not be the last word
+        if run.violation or run.reason or run.outcome == "interrupted":
+            return run
+        if run.outcome == "timeout" and not audit["completed"]:
+            # A tool that started and hung shows only in the session record.
+            limit = min(OPENCODE_CONFIG_TIMEOUT, left())
+            if audit["session"] and limit > 0:
+                exported = run_child([binary, "session", "export", audit["session"], "--standalone"], b"", project,
+                                     env, limit, raw=True)
+                record = (opencode_export_audit(exported.answer, audit["session"], prompt, launched)
+                          if exported.outcome == "ran" and exported.returncode == 0 else None)
+                if exported.outcome == "interrupted":
+                    return Run("interrupted", exported.returncode, said=run.said)
+                if record is None or record["reason"] == "export_unreadable":
+                    run.reason = "timeout_unaudited"  # whatever the turn did is unknown: never a fallback
+                else:
+                    run.violation = record["violation"]
+            elif audit["session"]:
+                run.reason = "timeout_unaudited"
+            return run  # no session: no turn started, so nothing ran
+        if run.outcome == "ran" and run.returncode != 0:
+            return run
+        if not audit["session"]:
+            run.reason = "session_missing"
+            return run
+        if not audit["completed"]:
+            run.reason = "turn_incomplete"
+            return run
+        # The exported session is the record of what ran: the prompt it holds,
+        # the model that answered and the final answer.
+        limit = left()
+        exported = (run_child([binary, "session", "export", audit["session"], "--standalone"], b"", project, env,
+                              limit, raw=True) if limit > 0 else Run("timeout"))
+        if exported.outcome == "interrupted":
+            return Run("interrupted", exported.returncode, said=run.said)
+        if exported.outcome == "timeout":
+            run.reason = "export_timeout"
+            return run
+        if exported.returncode != 0:
+            run.reason = "export_failed"
+            return run
+        record = opencode_export_audit(exported.answer, audit["session"], prompt, launched, audit["message"])
+        run.said = "\n".join(part for part in (run.said, opencode_said(record["answer"])) if part)
+        if record["violation"]:
+            run.violation = record["violation"]
+            return run
+        if record["reason"] == "input_mismatch":
+            run.read_diff = False
+            return run
+        if record["reason"]:
+            run.reason = record["reason"]
+            return run
+        run.completed, run.answer = True, record["answer"]
+        if run.outcome == "timeout":  # it answered, then did not exit: the answer stands
+            meta["transport_tail_timeout"] = True
         return run
 
 
@@ -1809,7 +1940,7 @@ def _decoded(value) -> str:
     return value.decode("utf-8", "replace") if isinstance(value, bytes) else (value or "")
 
 
-def run_child(cmd: list, stdin, cwd: str, env: dict, timeout: float) -> Run:
+def run_child(cmd: list, stdin, cwd: str, env: dict, timeout: float, raw: bool = False) -> Run:
     """Run one reviewer in its own process group and reap whatever it leaves.
 
     `stdin` is text, bytes passed through unchanged, or an open file the
@@ -1817,7 +1948,8 @@ def run_child(cmd: list, stdin, cwd: str, env: dict, timeout: float) -> Run:
     the child read). An interrupt is deferred while the child starts and while it is reaped, so
     a signal between its start and the wait, or a second one during the
     reap, cannot leave it running. A run that timed out or was interrupted
-    keeps its output in `stream`, never as an answer."""
+    keeps its output in `stream`, never as an answer. With `raw` (bytes
+    `stdin`) a run that ended keeps its stdout as bytes in `answer`."""
     proc = None
     try:
         with shielded():
@@ -1851,8 +1983,9 @@ def run_child(cmd: list, stdin, cwd: str, env: dict, timeout: float) -> Run:
     else:
         with shielded():
             reap(proc)  # descendants left in the reviewer's group
-    out, err = _decoded(out), _decoded(err)
+    out, err = (out if raw and isinstance(out, bytes) else _decoded(out)), _decoded(err)
     if proc.returncode in INTERRUPT_CODES or proc.returncode < 0:
+        out = _decoded(out)
         return Run("interrupted", proc.returncode, stderr=err, stream=out)
     return Run("ran", proc.returncode, out, err)
 
@@ -2411,6 +2544,25 @@ def opencode_environment() -> dict:
     return env
 
 
+def opencode_child_environment(root: str) -> dict:
+    """The environment of an OpenCode process confined to the private `root`."""
+    env = opencode_environment()
+    env.update(XDG_CONFIG_HOME=os.path.join(root, "config"), XDG_DATA_HOME=os.path.join(root, "data"),
+               XDG_STATE_HOME=os.path.join(root, "state"), XDG_CACHE_HOME=os.path.join(root, "cache"),
+               OPENCODE_DISABLE_PROJECT_CONFIG="1",
+               OPENCODE_DISABLE_DEFAULT_PLUGINS="1", OPENCODE_DISABLE_CLAUDE_CODE="1",
+               OPENCODE_DISABLE_AUTOUPDATE="1", OPENCODE_DISABLE_SHARE="1", OPENCODE_PURE="1")
+    return env
+
+
+def opencode_binary() -> Optional[str]:
+    """`opencode` on PATH, absolute entries only: a relative one would run
+    whatever `opencode` the caller's directory holds."""
+    entries = [entry for entry in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(entry)]
+    found = shutil.which("opencode", path=os.pathsep.join(entries))
+    return os.path.abspath(found) if found else None
+
+
 def opencode_outside_sources(root: str, project: str, env: dict, limit: float) -> str:
     """'' when `opencode debug config` lists only sources inside the private
     `root`, else what lies outside: a system-wide config, a project config
@@ -2422,19 +2574,271 @@ def opencode_outside_sources(root: str, project: str, env: dict, limit: float) -
                               stdin=subprocess.DEVNULL, cwd=project, env=env, timeout=limit)
     except subprocess.TimeoutExpired:
         return "its config sources could not be listed in time"
+    return opencode_sources_outside(done.stdout if done.returncode == 0 else None, root)
+
+
+def opencode_sources_outside(listing: Optional[str], root: str, named: bool = False) -> str:
+    """'' when `listing` (the output of `opencode debug config`) names only
+    sources inside `root`, else what lies outside or why it cannot be told.
+    With `named` (packet input) the listing must name at least one source."""
     try:
-        sources = json.loads(done.stdout) if done.returncode == 0 else None
+        sources = json.loads(listing) if listing is not None else None
     except ValueError:
         sources = None
-    if not isinstance(sources, list):
+    if not isinstance(sources, list) or (named and not sources):
         return "its config sources could not be listed"
     inside = os.path.realpath(root) + os.sep
     outside = []
     for source in sources:
         path = source.get("path") if isinstance(source, dict) else None
-        if not isinstance(path, str) or not (os.path.realpath(path) + os.sep).startswith(inside):
-            outside.append(str(path) if isinstance(path, str) else "a source with no path")
+        if not isinstance(path, str) or not path or not (os.path.realpath(path) + os.sep).startswith(inside):
+            outside.append(path if isinstance(path, str) and path else "a source with no path")
     return ", ".join(outside)
+
+
+TOOL_NAME = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
+# The message kinds of a turn with no tool. `synthetic` is OpenCode's own
+# continuation notice, accepted only right after an answer cut at the output
+# limit (`finish: length`).
+OPENCODE_EXPORT_MESSAGES = ("user", "assistant", "idle", "synthetic")
+# Events `opencode run --format json` writes for a turn with no tool; `retry`
+# is a provider retry OpenCode scheduled itself.
+OPENCODE_TURN_EVENTS = ("step_start", "text", "reasoning", "step_finish", "error", "retry")
+OPENCODE_AUTH = re.compile(r"(?<!\d)40[13](?!\d)|unauthori[sz]ed|authentication|not logged in|invalid api key",
+                           re.IGNORECASE)
+OPENCODE_QUOTA = re.compile(r"(?<!\d)4(?:02|29)(?!\d)|rate.?limit|quota|insufficient.?balance", re.IGNORECASE)
+
+
+def tool_name(value) -> str:
+    """A tool name fit for a result record, or `unnamed tool`."""
+    return value if isinstance(value, str) and TOOL_NAME.fullmatch(value) else "unnamed tool"
+
+
+def _strict(text: str):
+    """JSON in which a repeated key is an error: a later key could hide an earlier one."""
+    def pairs(items):
+        keys = [key for key, _ in items]
+        if len(keys) != len(set(keys)):
+            raise ValueError("duplicate key")
+        return dict(items)
+    return json.loads(text, object_pairs_hook=pairs)
+
+
+def opencode_agent_denies_all(listing: Optional[str]):
+    """Read `opencode debug agents`: '' when the `ccl-review` agent's resolved
+    permissions end in a `*`/`*` deny followed only by denies, so the last
+    matching rule denies every action; the action a later rule allows (or `*`
+    when nothing denies all) when they do not; None when the listing cannot
+    show it."""
+    try:
+        agents = _strict(listing) if listing is not None else None
+    except (ValueError, RecursionError):
+        return None
+    if isinstance(agents, dict):
+        agents = list(agents.values())
+    if not isinstance(agents, list):
+        return None
+    found = [agent for agent in agents if isinstance(agent, dict) and OPENCODE_AGENT in (agent.get("name"), agent.get("id"))]
+    rules = found[0].get("permissions") if len(found) == 1 else None
+    if not isinstance(rules, list) or not all(
+            isinstance(rule, dict) and all(isinstance(rule.get(k), str) for k in ("action", "resource", "effect"))
+            for rule in rules):
+        return None
+    last = max((i for i, rule in enumerate(rules) if (rule["action"], rule["resource"], rule["effect"]) == ("*", "*", "deny")),
+               default=None)
+    if last is None:
+        return "*"
+    for rule in rules[last + 1:]:
+        if rule["effect"] != "deny":
+            return tool_name(rule["action"])
+    return ""
+
+
+def _opencode_failure(error) -> str:
+    """`auth`, `quota` or `error` for an `error` event's payload: its status and type, never its message.
+    OpenCode names usage limits by type (`provider.quota`, `provider.rate-limit`,
+    `provider.free-limit`, `provider.model-budget-limit`, ...), with or without a status."""
+    if not isinstance(error, dict):
+        return "error"
+    status, kind = error.get("status"), error.get("type")
+    status = status if isinstance(status, int) and not isinstance(status, bool) else None
+    kind = kind.lower() if isinstance(kind, str) else ""
+    if status in (401, 403) or "auth" in kind:
+        return "auth"
+    if status in (402, 429) or "quota" in kind or "limit" in kind:
+        return "quota"
+    return "error"
+
+
+def opencode_said(text: str) -> str:
+    """What a step's text says as concern evidence: a JSON answer (fenced or
+    not) says only its findings, since its concern conclusions read like
+    finding lines; any other text says itself."""
+    found = re.fullmatch(r"\s*```(?:json)?[ \t]*\n(.*?)\n?```\s*", text or "", re.DOTALL)
+    try:
+        answer = _strict(found.group(1) if found else text)  # a repeated key could hide a finding
+    except (ValueError, RecursionError):
+        return text
+    if not isinstance(answer, dict):
+        return text
+    findings = answer.get("findings")
+    return json.dumps(findings) if findings else ""
+
+
+OPENCODE_SESSION = re.compile(r"[A-Za-z0-9_-]{1,128}")
+
+
+def opencode_packet_turn(stream: str, stderr: str = "", cut: bool = False, failed: bool = False) -> dict:
+    """Audit `opencode run --format json` under packet input.
+
+    Returns `violation` (a tool the turn used, or `background job`, found even
+    after a line that cannot be read), `reason` (`invalid_event_stream` for a
+    line, event or session id that cannot be audited), `failure` (`auth` or
+    `quota` from a typed `error` event, else, for a `failed` run only, from
+    stderr), `completed` (the last event is a `step-finish` part with reason
+    `stop`), `late_error` (an `error` came after a `stop`), `session` (the one
+    session id), and `said` (the text of every step; a finding said before a
+    failure is concern evidence)."""
+    out = {"violation": "", "reason": "", "failure": "", "completed": False, "late_error": False, "session": "",
+           "said": "", "message": ""}
+    lines = stream.split("\n")
+    sessions, steps, step, last, failures, stopped = set(), [], [], None, [], False
+    for index, line in enumerate(lines):
+        if not line.strip():
+            continue
+        try:
+            event = _strict(line)
+        except (ValueError, RecursionError):
+            event = None
+        if not isinstance(event, dict):
+            if cut and index == len(lines) - 1:  # the unterminated tail of a killed run
+                continue
+            out["reason"] = "invalid_event_stream"
+            continue  # nothing after it counts, but a boundary breach still decides first
+        kind, part = event.get("type"), event.get("part")
+        part = part if isinstance(part, dict) else {}
+        if kind == "tool_use":
+            out["violation"] = tool_name(part.get("tool"))
+            break
+        if kind == "background_wait":
+            out["violation"] = "background job"
+            break
+        if out["reason"]:
+            continue
+        sid = event.get("sessionID")
+        if kind not in OPENCODE_TURN_EVENTS or not isinstance(sid, str) or not OPENCODE_SESSION.fullmatch(sid):
+            out["reason"] = "invalid_event_stream"
+            continue
+        sessions.add(sid)
+        if kind == "step_start":
+            if step:
+                steps.append("".join(step))
+            step, last = [], "start"
+        elif kind == "text":
+            if isinstance(part.get("text"), str):
+                step.append(part["text"])
+            last = "text"
+        elif kind == "reasoning":
+            last = "reasoning"
+        elif kind == "step_finish":
+            if part.get("type") != "step-finish" or not isinstance(part.get("messageID"), str) or not part["messageID"]:
+                out["reason"] = "invalid_event_stream"
+                continue
+            last = "stop" if part.get("reason") == "stop" else "finish"
+            out["message"] = part["messageID"]
+            stopped = stopped or last == "stop"
+        elif kind == "error":
+            failures.append(_opencode_failure(event.get("error")))
+            out["late_error"] = out["late_error"] or stopped
+            last = "error"
+        elif kind == "retry":  # a provider retry still to come: the turn is not over
+            last = "retry"
+    if len(sessions) > 1:
+        out["reason"] = "invalid_event_stream"
+    out["said"] = "\n".join(part for part in map(opencode_said, steps + ["".join(step)]) if part)
+    if failures:
+        out["failure"] = "auth" if "auth" in failures else "quota" if "quota" in failures else ""
+    elif failed and OPENCODE_QUOTA.search(stderr or ""):
+        out["failure"] = "quota"
+    elif failed and OPENCODE_AUTH.search(stderr or ""):
+        out["failure"] = "auth"
+    out["session"] = next(iter(sessions)) if len(sessions) == 1 else ""
+    out["completed"] = last == "stop" and not out["reason"] and not out["violation"]
+    return out
+
+
+def opencode_export_audit(raw: bytes, session: str, prompt: bytes, launched: str, finished: str = "") -> dict:
+    """Audit `opencode session export`: the record of the session that ran.
+
+    `violation` names a tool part in an answer; `reason` is `export_unreadable`
+    (not UTF-8 JSON of the expected shape), `export_session_mismatch` (another
+    session), `model_mismatch` (an answer from a model other than `launched`),
+    `input_mismatch` (anything but one user message equal to the prompt, with
+    no files) or `export_incomplete` (no last answer finished with `stop`, or
+    an outcome other than `succeeded`); `answer` is the last answer's text."""
+    out = {"violation": "", "reason": "", "answer": ""}
+    try:
+        data = _strict((raw if isinstance(raw, bytes) else raw.encode()).decode("utf-8"))
+    except (ValueError, RecursionError):
+        data = None
+    info = data.get("info") if isinstance(data, dict) else None
+    messages = data.get("messages") if isinstance(data, dict) else None
+    if (not isinstance(info, dict) or not isinstance(messages, list)
+            or not all(isinstance(m, dict) and m.get("type") in OPENCODE_EXPORT_MESSAGES for m in messages)):
+        out["reason"] = "export_unreadable"
+        return out
+    if any(m["type"] == "synthetic" and (i == 0 or messages[i - 1]["type"] != "assistant"
+                                         or messages[i - 1].get("finish") != "length")
+           for i, m in enumerate(messages)):
+        out["reason"] = "export_unreadable"
+        return out
+    users = [m for m in messages if m["type"] == "user"]
+    answers = [m for m in messages if m["type"] == "assistant"]
+    for message in answers:
+        content = message.get("content")
+        if not isinstance(content, list) or not all(isinstance(p, dict) for p in content):
+            out["reason"] = "export_unreadable"
+            return out
+        for part in content:
+            if part.get("type") not in ("text", "reasoning"):
+                out["violation"] = tool_name(part.get("name") or part.get("tool"))
+                return out
+            if not isinstance(part.get("text"), str):
+                out["reason"] = "export_unreadable"
+                return out
+    # The answers belong to this turn: after its one prompt, from the agent
+    # whose permissions were proven.
+    first_user = next((i for i, m in enumerate(messages) if m["type"] == "user"), len(messages))
+    if any(m["type"] == "assistant" and (i < first_user or m.get("agent") != OPENCODE_AGENT)
+           for i, m in enumerate(messages)):
+        out["reason"] = "export_session_mismatch"
+        return out
+    if info.get("id") != session:
+        out["reason"] = "export_session_mismatch"
+        return out
+    for message in answers:
+        model = message.get("model")
+        named = (f"{model.get('providerID')}/{model.get('id')}" if isinstance(model, dict)
+                 and isinstance(model.get("providerID"), str) and isinstance(model.get("id"), str) else None)
+        if named != launched:
+            out["reason"] = "model_mismatch"
+            return out
+    try:
+        expected = prompt.decode("utf-8")
+    except UnicodeDecodeError:
+        expected = None
+    if len(users) != 1 or users[0].get("files") != [] or users[0].get("text") != expected:
+        out["reason"] = "input_mismatch"
+        return out
+    if not answers or answers[-1].get("finish") != "stop" or info.get("outcome", "succeeded") != "succeeded":
+        out["reason"] = "export_incomplete"
+        return out
+    if answers[-1].get("id") != finished:  # the answer the stream finished, not an earlier one
+        out["reason"] = "export_session_mismatch"
+        return out
+    out["answer"] = "".join(p["text"] for p in answers[-1]["content"]
+                            if p.get("type") == "text" and isinstance(p.get("text"), str))
+    return out
 
 
 def opencode_release(version: str):
@@ -2446,17 +2850,27 @@ def opencode_release(version: str):
     return release if release[0] == OPENCODE_VERSIONS[0] and release >= OPENCODE_VERSIONS else None
 
 
-def opencode_version() -> str:
+class ProbeInterrupted(OSError):
+    """A setup probe was ended by a signal: an interrupt, not an unusable client."""
+
+
+def opencode_version(limit: float = OPENCODE_PROBE_TIMEOUT) -> str:
     """The version `opencode --version` prints, e.g. `2.4.4`. Raises OSError when
-    it cannot run, fails, runs out of time or names none. It runs from `/`, so a
-    relative PATH entry never resolves into the checkout under review."""
-    limit = OPENCODE_PROBE_TIMEOUT
-    try:
-        done = subprocess.run(["opencode", "--version"], capture_output=True, text=True, cwd="/",
-                              stdin=subprocess.DEVNULL, env=opencode_environment(), timeout=limit)
-    except subprocess.TimeoutExpired as exc:
-        raise OSError(f"opencode --version took over {limit:.0f}s") from exc
-    text = done.stdout or ""
+    it cannot run, fails, runs out of time or names none, ProbeInterrupted when
+    a signal ended it. It runs from `/`, so a relative PATH entry never
+    resolves into the checkout under review, in its own process group, reaped
+    whole at `limit` seconds."""
+    binary = opencode_binary()  # the one the turn will run, never a relative PATH entry
+    if binary is None:
+        raise OSError("opencode is not installed")
+    done = run_child([binary, "--version"], "", "/", opencode_environment(), limit)
+    if done.outcome == "interrupted":
+        raise ProbeInterrupted("opencode --version was interrupted")
+    if done.outcome == "timeout":
+        raise OSError(f"opencode --version took over {limit:.0f}s")
+    if done.outcome == "missing":
+        raise OSError("opencode --version could not start")
+    text = done.answer or ""
     # The version OpenCode names itself with wins over any other number a
     # launcher prints first (`Runtime 1.0`, then `opencode v2.4.4`).
     found = (re.search(r"(?i)\bopencode\s+v?(\d+\.\d+[0-9A-Za-z.+-]*)", text)
@@ -2477,6 +2891,21 @@ def _model_ref(value):
             variant = value.get("variant")
             return f"{provider}/{model}" + (f"#{variant}" if isinstance(variant, str) and variant else "")
     return None
+
+
+MODEL_REF = re.compile(r"[A-Za-z0-9._:@+-]+/[A-Za-z0-9._:@+/-]+(?:#[A-Za-z0-9._:@+-]+)?")
+
+
+def _checked_model(data: dict, path: Path):
+    """The model `data` names, or None when it names none; a `model` that is
+    set but is no `provider/model[#variant]` reference refuses, rather than
+    leaving an earlier file's model in force."""
+    if "model" not in data:
+        return None
+    model = _model_ref(data["model"])
+    if model is None or len(model) > 200 or not MODEL_REF.fullmatch(model):
+        raise ValueError(f"{path.name} names a model that is not a provider/model reference")
+    return model
 
 
 def _merged(old, new):
@@ -2502,29 +2931,68 @@ def opencode_config():
     base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "opencode"
     paths = [base / name for name in ("opencode.json", "opencode.jsonc")]
     if os.environ.get("OPENCODE_CONFIG"):
-        paths.append(Path(os.environ["OPENCODE_CONFIG"]))
-    model, agent_model, tables = None, None, {}
+        override = Path(os.environ["OPENCODE_CONFIG"])
+        if override.exists() and not override.is_file():
+            raise ValueError("$OPENCODE_CONFIG is not a regular file")
+        paths.append(override)
+    model, agent_model, tables, disabled, enabled = None, None, {}, set(), []
     for path in paths:
-        try:
-            data = load_jsonc(path) if path.is_file() else None
-        except (OSError, ValueError):
-            data = None
-        if not isinstance(data, dict):
+        if not path.is_file():
             continue
-        model = _model_ref(data.get("model")) or model
+        # A config file that is there but cannot be read refuses: skipping it
+        # would launch with an earlier file's model instead of the user's.
+        data = load_jsonc(path)
+        if not isinstance(data, dict):
+            raise ValueError(f"{path.name} is not a JSON object")
+        model = _checked_model(data, path) or model
         for key in ("agent", "agents"):
             agents = data.get(key)
             entry = agents.get(OPENCODE_AGENT) if isinstance(agents, dict) else None
             if isinstance(entry, dict):
-                agent_model = _model_ref(entry.get("model")) or agent_model
+                agent_model = _checked_model(entry, path) or agent_model
         for key in ("provider", "providers"):
             if isinstance(data.get(key), dict):
                 for name, table in data[key].items():
                     _, earlier = tables.get(name, (key, None))
                     tables[name] = (key, _merged(earlier, table))
+        if isinstance(data.get("disabled_providers"), list):
+            disabled |= {name for name in data["disabled_providers"] if isinstance(name, str)}
+        if isinstance(data.get("enabled_providers"), list):
+            enabled.append({name for name in data["enabled_providers"] if isinstance(name, str)})
     model = agent_model or model
-    key, table = tables.get(model.split("/", 1)[0], (None, None)) if model else (None, None)
+    provider = model.split("/", 1)[0] if model else None
+    # OpenCode drops a disabled provider's models; the private config would not.
+    # Entries may be patterns; a provider passes only when no disabled entry
+    # matches it and every enabled list has one that does.
+    import fnmatch
+    if provider and (any(fnmatch.fnmatchcase(provider, name) for name in disabled)
+                     or any(not any(fnmatch.fnmatchcase(provider, name) for name in names) for names in enabled)):
+        raise Unavailable("provider_disabled", provider)
+    key, table = tables.get(provider, (None, None)) if model else (None, None)
     return model, key, table
+
+
+def opencode_upstream_models(model: str, table) -> list:
+    """The model ids a provider table may send upstream for `model`
+    (`provider/name[#variant]`): a `models` entry may map the catalog name to
+    another model through `modelID` (OpenCode 2) or `id`."""
+    name = model.split("#", 1)[0].split("/", 1)[1] if model and "/" in model else None
+    models = table.get("models") if isinstance(table, dict) else None
+    entry = models.get(name) if isinstance(models, dict) and name else None
+    if not isinstance(entry, dict):
+        return []
+    return [entry[key] for key in ("modelID", "id") if isinstance(entry.get(key), str) and entry[key]]
+
+
+def opencode_family(model: str, table):
+    """(family, the model that answers): the catalog name and every upstream id
+    that names a family must name the same one, else the family is unknown;
+    the answering model is the upstream one when the table names it."""
+    upstream = opencode_upstream_models(model, table)
+    base = model.split("#", 1)[0]
+    families = {identity.family(name) for name in [base, *upstream]} - {None}
+    answering = f"{base.split('/', 1)[0]}/{upstream[0]}" if upstream else base
+    return (families.pop() if len(families) == 1 else None), answering
 
 
 def opencode_credential(model):
@@ -2554,7 +3022,8 @@ def opencode_rule(action: str, resource: str, effect: str) -> dict:
     return {"action": action, "resource": resource, "effect": effect}
 
 
-def private_opencode_root(model: str, key, table, credential, read_dirs: list) -> str:
+def private_opencode_root(model: str, key, table, credential, read_dirs: list, tools=OPENCODE_TOOLS,
+                          limit: Optional[float] = None) -> str:
     """Return the root of a private XDG layout and project for an OpenCode run with read tools only.
 
     OpenCode imports `.opencode/plugin` code from its project directory and each
@@ -2563,23 +3032,25 @@ def private_opencode_root(model: str, key, table, credential, read_dirs: list) -
     directory it may only read. The config holds only the model, its provider
     table and one agent; the data directory's auth.json holds only the
     credential approved at snapshot, written rather than linked, so a login
-    changed since then is never imported."""
+    changed since then is never imported. With no `tools` the agent may do
+    nothing at all (packet input). `limit` bounds the `git init`."""
     root = scratch_dir("opencode-")
     try:
-        _fill_opencode_root(root, model, key, table, credential, read_dirs)
+        _fill_opencode_root(root, model, key, table, credential, read_dirs, tools, limit)
     except BaseException:
         shutil.rmtree(root, ignore_errors=True)  # it may hold a credential already
         raise
     return root
 
 
-def _fill_opencode_root(root: str, model: str, key, table, credential, read_dirs: list) -> None:
+def _fill_opencode_root(root: str, model: str, key, table, credential, read_dirs: list, tools, limit) -> None:
     provider = model.split("/", 1)[0]
     # Ordered: the last matching rule decides.
     permissions = [opencode_rule("*", "*", "deny")]
-    permissions += [opencode_rule(tool, "*", "allow") for tool in OPENCODE_TOOLS]
-    permissions.append(opencode_rule("external_directory", "*", "deny"))
-    permissions += [opencode_rule("external_directory", d + "/*", "allow") for d in read_dirs]
+    if tools:
+        permissions += [opencode_rule(tool, "*", "allow") for tool in tools]
+        permissions.append(opencode_rule("external_directory", "*", "deny"))
+        permissions += [opencode_rule("external_directory", d + "/*", "allow") for d in read_dirs]
     config = {"model": model, "small_model": model, "share": "disabled", "autoupdate": False,
               "agents": {OPENCODE_AGENT: {"mode": "primary", "description": "Read-only code review",
                                           "permissions": permissions}}}
@@ -2603,6 +3074,7 @@ def _fill_opencode_root(root: str, model: str, key, table, credential, read_dirs
         capture_output=True,
         stdin=subprocess.DEVNULL,
         env=git_environment(),
+        timeout=limit,
     )
     write_private(os.path.join(root, "config", "opencode", "opencode.json"), json.dumps(config))
     write_private(os.path.join(root, "data", "opencode", "auth.json"),

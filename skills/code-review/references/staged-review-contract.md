@@ -141,8 +141,9 @@ terminal local integrity error.
 Owner-aware wrappers receive only the canonical registry root, selected names,
 and their frozen hashes. They verify that binding, use the already-installed
 CCL skill registry through each client-native mechanism, and explicitly
-name the selected owners: Claude `--plugin-dir`, Kimi `--skills-dir`, OpenCode
-`skills.paths`, or Codex `$skill-name`. Skill bodies are never copied into the
+name the selected owners: Claude `--plugin-dir`, Kimi `--skills-dir`, or Codex
+`$skill-name`; OpenCode has no tool under packet input, so it reviews without
+them and reports `unavailable`. Skill bodies are never copied into the
 review profile or prompt. Each successful owner-aware wrapper adds a
 post-parse `native_skill_binding` receipt: `established` when the owners were
 natively bound, or `unavailable` when the wrapper reviewed the packet without
