@@ -193,6 +193,7 @@ All on this machine's dsh 0.2.2-rc.5 (`deepseek-official` /
 | 2 | `3be91330`; `review_gate_clients.py` | inconclusive `invalid_model_output` "review finding used an invalid schema", 60 s, `cascade_eligible: false`; packet `bc97eff4314c` |
 | 3 | the same command again | conclusive `findings` (4 P2), 42 s, `selected_client: dsh`, `reviewer_family: deepseek`, `model: deepseek-v4.1-flash`, `native_skill_binding: unavailable`, seven concern conclusions; packet `bc97eff4314c` |
 | 4 | `0ab9e136`; `review_gate_clients.py` | conclusive `findings` (2 P1, 1 P2), `selected_client: dsh`, `reviewer_family: deepseek`, `model: deepseek-v4.1-flash`, `native_skill_binding: unavailable`; packet `618bf3ebb424`. The real record passed the numbering rule and the stream `final` equalled the record's end |
+| 5 | `24d9d749`; `review_gate_clients.py` | inconclusive `invalid_model_output` "reviewer omitted or mismatched required per-concern conclusions", packet `cbf29908d001`. The record and stream audits passed (integer numbering, the `final` last and equal to the record as JSON); the answer broke the concern rules, as in runs 1 and 2. Its findings repeat run 4's |
 
 Between runs 2 and 3 a direct `packet_attempt` for dsh on the same packet
 (`probe.py` (not committed), answer saved privately and removed) returned
@@ -219,6 +220,10 @@ Run 4's findings, checked:
   returns None unless provider and model are non-empty strings, and the
   snapshot then refuses with `model_unresolved` before `packet_attempt` reads
   the provider.
+
+`review.json` as committed quoted a path template in backticks, which
+`check-spec-references.py` reads as a dead citation; only that pair of
+backticks was removed from the result file.
 
 ## Killing mutations
 

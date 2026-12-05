@@ -116,7 +116,7 @@
       "title": "Include conclusive review evidence required by CI",
       "file": "specs/review-runner-convergence/slice-8d.md",
       "line": 106,
-      "body": "The change modifies files under `skills/` but adds no conclusive review result under `specs/<round>/evidence/`. Running the same evidence checker used by the pull-request job against the supplied base returned `review_evidence_missing`."
+      "body": "The change modifies files under `skills/` but adds no conclusive review result under specs/<round>/evidence/. Running the same evidence checker used by the pull-request job against the supplied base returned `review_evidence_missing`."
     },
     {
       "severity": "P3",
