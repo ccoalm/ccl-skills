@@ -125,6 +125,8 @@ On this machine's agy 1.5.24 (session model `gemini-4-neon-high`), implementer
 | --- | --- | --- |
 | 1 | `de9112e0` | conclusive `findings` (4 P1, 1 P2), 330 s, `selected_client: gemini`, `reviewer_family: gemini`, `provider: antigravity`, `model: gemini-4-neon-high`, `native_skill_binding: unavailable`; packet `b260a567e7cb`. The canary passed and the real record passed the audit (agent system prompt, `manage_task` only, one generation, the exact wrapper) |
 | 2 | `7c51565a` | conclusive `findings` (3 P1, 2 P2), 397 s, the same identity fields; packet `14409a447bdd`. The real record passed the stricter audit: its model message equalled the streamed answer, its model `gemini-4-neon` the session's `gemini-4-neon-high` less the effort suffix, and its trailer matched agy's two sentences |
+| 3 | `8ecd8056` | conclusive `findings` (3 P1, 2 P2), 381 s, the same identity fields; packet `aab102fbd85f`. The real record passed the count-before-decode check and the stricter trailer |
+| 4 | `f5ab186e` | conclusive `findings` (3 P1, 1 P2), 520 s, the same identity fields; packet `87f7729f36d3`. Its findings repeat run 3's (the early returns, `CONTROLLER_PARTS`, the packet's evidence gap) except one P2: a packet over the shared 245,000-byte cap is refused by Gemini's own size check (`capability_missing`, cascade) rather than as `invalid_input`; the next listed client then refuses it as `invalid_input`, so the lane's outcome is unchanged |
 
 Run 1's findings, checked:
 
@@ -177,6 +179,47 @@ failing, one or more per adopted change from the challenge and live run 2.
 `many_messages` already fails there on the role check; it now pins the
 count-before-decode bound.
 
+## Delta pass
+
+`delta.json`: `review_diff.py --mode review` on `8ecd8056` against
+`7c51565a`, Codex, 9 findings (7 P2, 2 P3, no P0 or P1), 226 s. This was the
+last external review. Its findings, and live run 3's, are settled below with
+cases that failed on `8ecd8056`, or, for a test gap, a mutation the new case
+kills; the fixes are in the commit after `8ecd8056` and have no later external
+review.
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| 0 | a late finding on a long line is clipped out of the excerpt | deferred: the lane stops without fallback either way (the line is concern evidence); the scan bound is the shared one for prose clients, as in slice 8d's delta finding 8 |
+| 1 | text after a tool request can quote what the tool read into the stop's excerpt | adopted: a boundary stop records `concern_evidence` only, no excerpt (`finding_then_tool`) |
+| 2 | a refused model id can carry a credential-bearing string into the result | adopted: a refused model is reported only when it is a plain model id (`credential_model`) |
+| 3 | the reported model is not the one refused | adopted: the first refused model is the one reported (`second_model`) |
+| 4 | message chunks under another session id are dropped | deferred: the shared ACP transport filters by session for Kimi too; the record and the stream of the one session agy opened are what is audited |
+| 5 | the canary's stream is not bound to its answer | adopted (`canary_extra_text`) |
+| 6 | the trailer's time and model names accept other text | adopted: the time in ISO 8601 form; a model name at most six words, none ending in a period (`metadata_bad_time`, `metadata_extra_sentence`) |
+| 7 | the count guards are untested | adopted: decoding calls counted (`test_record_counts_come_before_decoding`), 65 tool declarations (`many_tools`); test gaps, killed by the mutations below |
+| 8 | the size cap is tested only with a raw diff over it | adopted: a diff under the cap whose prompt is over it (test gap) |
+
+Grok: no live run. `attempted:` `grok --version` `rc=127` on this host (not on `PATH`), and on the second
+development host the same; the unpacked 1.0.104 binary has no credentials
+(`session/new` returns "Authentication required"). Grok's packet turn is
+refused before launch, so its live evidence is deferred until a signed-in
+Grok CLI is available.
+
+Live run 3's findings, checked:
+
+- an agent killed by any signal is `operator_interrupt`, not cascade:
+  refuted as a defect; it is the conservative direction and Kimi's rule;
+- `CONTROLLER_PARTS` and the packet's evidence gap: as in runs 1 and 2;
+- the record audit runs before early returns that discard it: refuted; each
+  of those returns stops the lane;
+- `acp_judge`'s docstring says nothing of the run stays on disk: adopted;
+  agy keeps its own session record.
+
+`test_acp_packet.py` after these fixes, run against `8ecd8056`: 5 cases
+failing (the refused model, the canary stream, the two trailer values, the
+excerpt on a boundary stop).
+
 ## Killing mutations
 
 `walk.py` (not committed) copies `skills/` from a commit into a scratch
@@ -226,3 +269,61 @@ code and was walked with a unique anchor afterwards.
 | an unready ACP client checked after the text | `test_a20_an_acp_client_that_cannot_run_falls_back_before_the_text_check` |
 | a retried turn keeps the earlier family | `test_a8_a_retried_turn_reports_its_own_family` |
 | ACP clients kept out of the order | `test_review_client_compat.py` `test_environment_still_overrides_the_default` |
+
+`walk.py` on the delta-fix commit, for the mutations the last fixes and test
+gaps added: all 8 go RED.
+
+| Mutation | Test |
+| --- | --- |
+| a non-zero exit after the answer accepted (unique anchor) | `test_a10_failures` |
+| messages decoded before they are counted | `test_record_counts_come_before_decoding` |
+| the tool-declaration limit removed | `test_a21_the_record_is_read_field_by_field` |
+| agy's cap measured on the raw diff | `test_a17_sizes` |
+| an excerpt kept on a boundary stop | `test_a4_a_finding_said_before_a_tool_request_is_kept` |
+| the canary's stream not bound | `test_a3_a_canary_that_does_not_prove_the_agent_never_sends_the_packet` |
+| a refused model id reported raw | `test_a11_the_refused_model_is_reported_only_as_a_plain_id` |
+| the whole stream not bound to the answer | `test_a21_the_record_is_read_field_by_field` |
+
+## Target-output map
+
+| Owner or surface | Status |
+| --- | --- |
+| `code-review` scripts (`review_diff_clients.py`, `review_gate_clients.py`, `review_gate.py`) and `scripts/AGENTS.md` | updated |
+| `code-review/SKILL.md` (owner key) and `references/client-routing.md` | updated: the default order and the packet clients |
+| the daily ACP path (`AcpClient.run` without a packet) and `review_diff_acp.py` | unchanged (A18) |
+| the extraction lane | not-applicable: it runs `review_diff.py`, not the packet controller |
+| Grok's packet turn | deferred: refused before launch until a signed-in Grok is probed |
+| `skill-extraction-workflow/references/source-register.md` | updated: four impact-chain rows, one per round |
+| `Makefile`, `scripts/select-affected-tests.py` and its test | updated: the new suite registered |
+
+## R0
+
+The private R0 audit, run on its own (`R0_BASE=origin/main`), reports 17 hit
+lines on the delta-fix commit, every one on the token `dsh`, waived as a
+public CLI name in the review-client compatibility delivery; none other.
+
+## Local verification
+
+With `CCL_SKILL_BASE_REF=origin/main` and the private audit left to its own
+run (R0 above). The first pass ran on `f5ab186e`; two lanes failed there and
+were fixed before the final commit `08314153`, which differs from `f5ab186e`
+only in one fixture string of `test_acp_packet.py`:
+
+- `make test-repo-gates` stopped at `check-public-sanitization.py`: the
+  `credential_model` fixture held a `user:token@host` URL, read as an email
+  address. The fixture now uses a query-string URL;
+- `make test-code-review-1` failed `test_reviewer_identity.py`
+  `test_no_bytecode_written` on a `reviewer_identity` bytecode file written at
+  06:01 by an ad hoc family probe of this session (not committed), not by
+  any suite; the ignored `__pycache__` directories were removed.
+
+| Lane | Result |
+| --- | --- |
+| `make test-repo-gates` | rc=0, 430 s (on `08314153`) |
+| `make test-regressions-fast` | rc=0, 120 s |
+| `make test-code-review-1` | rc=0, 169 s (on `08314153`) |
+| `make test-code-review-2` | rc=0, 361 s (on `08314153`) |
+| `make test-code-review-abort-leak-1`, `-2` (in a user and PID namespace) | rc=0, 562 s and 356 s |
+| `test_check_ccl_regressions.sh --heavy-only` | rc=0, 57 s |
+| `test_check_skill_count.py`, `check-skill-count.py`, `check_review_evidence_present.py --base origin/main` | rc=0 each (on `08314153`) |
+| `test_acp_packet.py` | 43 of 43 |

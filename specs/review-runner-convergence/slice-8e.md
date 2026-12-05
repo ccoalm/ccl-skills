@@ -393,6 +393,24 @@ Each change below has a case that failed on `7c51565a`:
   cannot take whole moves to the next client whatever its bytes.
 - **A refused session's model is reported** in the payload.
 
+## Changes from the delta pass
+
+`evidence/slice-8e/delta.json` (Codex, 9 findings, none P0 or P1) on
+`8ecd8056` and the third live run; dispositions are in
+`evidence/slice-8e/validation.md`. This was the last external review; each
+change has a case that failed on `8ecd8056` or, for a test gap, a mutation
+the new case kills:
+
+- **A boundary stop records `concern_evidence` without an excerpt**: text
+  after the tool request may quote what the tool read.
+- **A refused session's model is the first one refused, and reported only as
+  a plain model id.**
+- **The canary's stream must be its answer alone.**
+- **The trailer's values have their exact forms**: an ISO 8601 local time;
+  a model name of at most six words, none ending in a period.
+- **Tests** pin the count-before-decode bound, the tool-declaration limit and
+  the size cap on a prompt that only its framing puts over it.
+
 ## Acceptance and test register
 
 RED = fails on `363f3130`. `test_acp_packet.py` drives the adapter and the

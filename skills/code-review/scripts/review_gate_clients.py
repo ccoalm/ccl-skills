@@ -1129,8 +1129,8 @@ def acp_judge(client: str, run: Any, mode: str, identity: tuple[Any, Any, Any], 
     back; then a boundary violation; then a stream or record that cannot be
     audited, and a model other than the canary's; then how the transport
     ended; then the whole-input check and the turn; then the answer. A finding
-    said before a failure keeps the lane from moving on. Nothing of the run
-    stays on disk."""
+    said before a failure keeps the lane from moving on. The gate keeps
+    nothing of the run; agy keeps its own session record, as for daily review."""
     label = client.capitalize()
     concerns = opencode_concerns(run.said)
 
@@ -1162,11 +1162,13 @@ def acp_judge(client: str, run: Any, mode: str, identity: tuple[Any, Any, Any], 
         return packet_payload(mode, "inconclusive", identity, reason="reviewer family could not be attributed",
                               reason_code="missing_or_unmapped_reviewer_family", cascade_eligible=True,
                               candidate_ineligible=True)
-    if run.violation:  # what it said before stays concern evidence
+    if run.violation:
+        # A finding said in the turn is recorded as concern evidence, but no
+        # excerpt: text after the tool request may quote what the tool read.
         return packet_payload(mode, "inconclusive", identity,
                               reason=f"{label} acted outside the packet-only boundary",
                               reason_code="tool_boundary_violation", attempted_tool=run.violation,
-                              **(concerns if concerns["concern_evidence"] else {}))
+                              **({"concern_evidence": True} if concerns["concern_evidence"] else {}))
     if run.failure == "auth":  # refused at session/new: nothing was sent
         return stop(f"{client}_auth_unavailable", "provider_unavailable", True)
     if run.reason in ("said_overflow", "stream_mismatch", "protocol_error", "invalid_record"):

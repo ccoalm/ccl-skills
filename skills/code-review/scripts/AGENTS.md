@@ -83,9 +83,11 @@ Rules:
   cannot load the agent, so a canary turn with no candidate byte must answer
   the word, and both turns' records (`agy_record`) must show the agent's
   system prompt, no declared tool but `manage_task`, one generation, the
-  whole prompt in the exact `<USER_REQUEST>` wrapper (agy cuts long messages
-  and still ends `end_turn`) and a model of the session's family. Any tool
-  request stops the lane. A client joins only after its restriction and
+  whole prompt in the exact `<USER_REQUEST>` wrapper followed only by agy's
+  own metadata (agy cuts long messages and still ends `end_turn`), the
+  session's model less agy's effort suffix, and an answer equal to everything
+  the turn streamed. Any tool request stops the lane, and a timeout after the
+  prompt never falls back. A client joins only after its restriction and
   record are probed on a signed-in CLI (`packet_ready`); Grok has not been.
 - **The Orca host (`review_diff_orca.py`) is opt-in and weaker.** Orca starts
   its agents with their own approval settings, so read-only rests on the
