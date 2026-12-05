@@ -281,6 +281,71 @@ the packet word of the session model's family, `provider` `antigravity`,
    `claude-opus-5-5-high` is refused before the prompt (A11); a Grok on `PATH`
    never receives a prompt (A20).
 
+## Changes from the plan review
+
+`evidence/slice-8e/plan-review.json` (Codex, 21 findings) was checked against
+the adapter, the ACP transport and the controller on `363f3130`, and against
+agy's record (its model request decoded as protobuf wire format, below);
+dispositions are in `evidence/slice-8e/validation.md`. Where sentences above
+disagree, this section governs:
+
+- **The record is read field by field, not searched.** `gen_metadata` holds
+  one protobuf row per generation. Decoded, field 1 is the model request:
+  `1.1` the system prompt, `1.2` the messages (`2` role, `3` text), `1.8` the
+  declared tools (`1` name), `1.19` the generation's model (`gemini-4-neon`
+  for a session on `gemini-4-neon-high`). The user message is
+  `<USER_REQUEST>\n` + prompt + `\n</USER_REQUEST>\n`, then agy's own
+  `<ADDITIONAL_METADATA>` (local time) and `<USER_SETTINGS_CHANGE>` (the model
+  picked) blocks. A cut prompt has no closing tag. The audit, for the canary
+  and the packet turn alike, requires:
+  - steps exactly `14, 15` and exactly one `gen_metadata` row (one
+    generation, so the streamed answer is that generation's);
+  - the system prompt exactly the project agent's, tagged with its name: the
+    packet process ran the no-tool agent too, not only the canary's;
+  - declared tools within `manage_task`: a CLI that kept the agent's prompt
+    but ignored its tool exclusions is refused before the packet is sent;
+  - exactly two messages, the user's then the model's; the user text the
+    exact wrapper around the whole prompt, followed only by those two
+    metadata blocks: whitespace added or removed, a cut, or any other added
+    context is a failure;
+  - the generation model's family equal to the session model's.
+  A field missing or of another shape is `invalid_record`; a user text that is
+  not the whole prompt is `read` false.
+- **A switch after the prompt is terminal.** Once the prompt is sent, a
+  session that reports another model is `binding_mismatch`, not cascade, and
+  what it said stays concern evidence; only a refusal before the prompt is
+  `candidate_ineligible`.
+- **A tool request decides before any refusal** in the packet process,
+  `session/new` included.
+- **Timeouts.** After the prompt, a timeout falls back only when the record
+  shows the user step alone (no response written) with the whole prompt and
+  the agent; anything else is `transport_unverifiable`. Streamed text past the
+  kept part makes any stop non-cascading, checked first.
+- **Exit status.** An `end_turn` answer followed by a non-zero exit is
+  `<client>_run_failed`; an agent killed after it answered keeps the answer
+  (`transport_tail_timeout`), as for Kimi.
+- **The implementer family is normalized** (`anthropic` is `claude`) before
+  the session model is compared with it.
+- **Bounded teardown.** The record is opened read-only with a one-second busy
+  timeout, and its `-wal` file counts toward the 64 MiB limit; the teardown
+  reserve (`ACP_TEARDOWN`, 12 s) covers the transport's grace periods.
+- **Setup failures** (the workspace or agent file cannot be written) are
+  `runtime_home_unavailable` (`local_tool_failure`) without a retry, as for
+  every client.
+- **Tests:** the existing controller suites get a fake `agy` and `grok` on
+  `PATH`, so a host agy is never launched and the default order's attempt
+  indexes are stated; truncation is tested below the cap (the fake cuts an
+  admitted prompt).
+- **Not adopted:** a candidate-supplied `agy` on an absolute `PATH` entry and
+  a record swapped between check and open are a hostile candidate or local
+  environment, outside the threat model, and every client resolves its binary
+  the same way. The packet text in agy's own conversation store is the
+  developer's candidate in the developer's store, as with daily review. An
+  allowlist of ACP notification kinds is not added: the record's steps and
+  declared tools are the authority, and the real agy's full event set has not
+  been enumerated. An interrupt between process start and the transport's
+  cleanup is the shared transport window 8d deferred.
+
 ## Acceptance and test register
 
 RED = fails on `363f3130`. `test_acp_packet.py` drives the adapter and the
@@ -314,6 +379,9 @@ controller drops both clients, so every new case fails.
 | A18 | slices 7–8d promises still hold; the daily ACP run (scratch copy, default agent, `plan` mode, diff-read coverage) is unchanged | `test_codex_packet.py`, `test_claude_packet.py`, `test_opencode_packet.py`, `test_kimi_packet.py`, `test_dsh_packet.py`, `test_review_diff.sh` | same (`pass-existing`) |
 | A19 | `CODE_REVIEW_CLIENT_ORDER=gemini` with agy missing, same-family or failing its canary is inconclusive and no other client runs | `test_review_client_order.sh` | differs: refused as naming no client |
 | A20 | Grok: with a working fake `grok` on `PATH`, a Grok packet attempt is `grok_packet_unverified`, cascade, and the fake saw no launch; without one, `grok_client_not_found` | `test_acp_packet.py`, `test_review_client_order.sh` | differs |
+| A21 | the record field by field: a system prompt other than the agent's (in the packet process), a declared tool other than `manage_task`, a third message, two generations, extra context after the user text, a generation model of another family → never a pass (`transport_unverifiable` or `binding_mismatch`, not cascade) | `test_acp_packet.py` | differs |
+| A22 | a tool request at `session/new` of the packet process, and a model switch after the prompt with a finding said, both stop the lane | `test_acp_packet.py` | differs |
+| A23 | a timeout after the prompt with a response step written, and streamed text past the kept part, never fall back; `end_turn` then exit 1 is `gemini_run_failed`; implementer `anthropic` refuses a Claude session | `test_acp_packet.py` | differs |
 
 Each named property gets a killing mutation, run in a disposable copy and
 recorded in `evidence/slice-8e/validation.md`: the canary skipped, the nonce
@@ -329,7 +397,8 @@ Existing expectations this slice changes:
 | --- | --- | --- |
 | `test_review_client_order.sh` | lists naming `gemini` or `grok` run them instead of dropping or refusing | they are packet clients |
 | `test_review_client_compat.py` | the narrowed default equals `CLIENT_ORDER` | every default client is a packet client |
-| `test_review_gate.sh` | its copy of the controller part's name list gains the ACP judge's names | the controller refuses a part that binds names it does not list |
+| `test_review_gate.sh` | its copy of the controller part's name list gains the ACP judge's names; a fake `agy` and `grok` on `PATH` with a private `HOME`; the 17 default-order cases that reach Kimi or OpenCode now pass Gemini (refused at session start) and Grok (refused before launch) first, so their sequences gain `gemini` and their attempt indexes after Codex move by two | the controller refuses a part that binds names it does not list; the default order gained two clients |
+| `test_dsh_packet.py` | `gemini,grok` alone is an order, still without dsh | they are packet clients |
 
 Test layers:
 
