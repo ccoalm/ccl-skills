@@ -51,7 +51,9 @@ def _load_by_path(path: Path, name: str, required: tuple) -> ModuleType:
 # it writes nothing into the installed tree.
 acp = _load_by_path(Path(__file__).resolve().parent / "review_diff_acp.py", "review_diff_acp", ("run",))
 
-CLIENT_ORDER = ("codex", "claude", "opencode", "kimi", "gemini", "grok")
+# The default reviewer order of both runners: the packet controller takes the
+# clients it runs from it, in this order (review_gate_clients.client_order).
+CLIENT_ORDER = ("claude", "codex", "gemini", "grok", "kimi", "opencode")
 # A client whose family is that of the model its session reports at run time.
 RUNTIME_FAMILY = "runtime"
 COPY_LIMIT = 512 * 1024 * 1024  # bytes of candidate files copied for an ACP reviewer

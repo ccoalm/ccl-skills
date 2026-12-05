@@ -54,8 +54,10 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   family is skipped. A client that can run any model (`opencode`) or `other`
   is refused with `implementer_family_ambiguous`; pass the family of the model
   it ran.
-- `--client-order` defaults to `codex,claude,opencode,kimi,gemini,grok`; `dsh`
-  runs only when named there. The runner reads only this
+- `--client-order` defaults to `claude,codex,gemini,grok,kimi,opencode`; the
+  opt-in client runs only when named there. Gemini and Grok load the user's
+  own configuration, hooks and MCP servers included (see their section below);
+  name an order without them to keep a change away from them. The runner reads only this
   option: `CODE_REVIEW_CLIENT_ORDER` reaches it through the extraction lane,
   which passes it on. Entries
   are trimmed and lower-cased; an empty list, an empty entry, a duplicate or an

@@ -6,6 +6,9 @@ set -uo pipefail
 # variables; the suite never inherits them.
 unset ANTHROPIC_MODEL ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL \
   ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_SMALL_FAST_MODEL KIMI_MODEL_NAME
+# The packet controller reads CODE_REVIEW_CLIENT_ORDER; a developer's own value
+# would replace the default order the cases below rely on. Cases set it per call.
+unset CODE_REVIEW_CLIENT_ORDER
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # The harness is laid out as an installed CCL plugin: WORK is its skill registry

@@ -697,7 +697,7 @@ expect_eq empty-reason "$(field "$out" reason_code)" empty_answer
 
 # 7. Interrupt is terminal: no fallback.
 repo="$(new_repo interrupt)"
-FAKE_CODEX=interrupt run_runner interrupt "$repo" --implementer-family kimi
+FAKE_CODEX=interrupt run_runner interrupt "$repo" --implementer-family kimi --client-order codex,claude,opencode
 expect_eq interrupt-rc "$rc" 2
 expect_eq interrupt-status "$(field "$out" status)" inconclusive
 [ ! -e "$FAKE_LOG.claude" ] && [ ! -e "$FAKE_LOG.opencode" ] || note_fail interrupt-fallback "another reviewer ran after an interrupt"
@@ -757,7 +757,7 @@ expect_eq holdpipe-reason "$(field "$out" reason_code)" reviewer_timeout
 
 # 8i. An interrupted reviewer leaves no descendants behind.
 repo="$(new_repo orphan)"
-FAKE_CODEX=orphan run_runner orphan "$repo" --implementer-family kimi
+FAKE_CODEX=orphan run_runner orphan "$repo" --implementer-family kimi --client-order codex,claude
 # The runner returns once it has sent SIGKILL to the group. The orphan, now
 # another process's child, exits and is reaped later: under heavy load that can
 # take longer than half a second, and kill -0 still succeeds on a zombie. So
@@ -793,7 +793,7 @@ fi
 # 9. Missing CLI is skipped.
 repo="$(new_repo missing)"
 rm "$work/bin/codex"
-run_runner missing "$repo" --implementer-family kimi
+run_runner missing "$repo" --implementer-family kimi --client-order codex,claude
 expect_eq missing-client "$(field "$out" selected_client)" claude
 make_fakes
 
@@ -818,18 +818,27 @@ FAKE_CODEX=failfinding run_runner carried "$repo" --implementer-family kimi --cl
 expect_eq carried-status "$(field "$out" status)" passed
 expect_eq carried-findings "$(field "$out" findings)" "[]"
 
-# 9d. Default order puts OpenCode before Kimi; every failure moves on.
+# 9d0. The default order is claude, codex, gemini, grok, kimi, opencode: with an
+# implementer of no client's family, every installed reviewer runs in that
+# order (gemini and grok are not installed here).
+repo="$(new_repo defaultorder)"
+FAKE_CLAUDE=fail FAKE_CODEX=failclean FAKE_OPENCODE=fail FAKE_KIMI=fail \
+  run_runner defaultorder "$repo" --implementer-family glm
+expect_eq defaultorder-rc "$rc" 2
+expect_eq defaultorder-attempts "$(clients "$out")" claude,codex,kimi,opencode
+
+# 9d. Default order puts Kimi before OpenCode; every failure moves on.
 repo="$(new_repo allfail)"
 FAKE_CODEX=failclean FAKE_OPENCODE=fail FAKE_KIMI=fail run_runner allfail "$repo" --implementer-family claude
 expect_eq allfail-rc "$rc" 2
-expect_eq allfail-attempts "$(clients "$out")" codex,opencode,kimi
+expect_eq allfail-attempts "$(clients "$out")" codex,kimi,opencode
 expect_eq allfail-reason "$(field "$out" reason_code)" reviewer_failed
 
 # 9e. OpenCode runs under a private config with read tools only.
 repo="$(new_repo opencode)"
 OPENCODE_CONFIG="$work/no-such-config.json" OPENCODE_CONFIG_DIR="$work/elsewhere" OPENCODE_CONFIG_CONTENT='{"plugin":["x"]}' \
   OPENCODE_PERMISSION='{"*":"allow"}' OPENCODE_CONFIG_PROJECT_DISABLE=false \
-  FAKE_CODEX=failclean run_runner opencode "$repo" --implementer-family claude
+  FAKE_CODEX=failclean run_runner opencode "$repo" --implementer-family claude --client-order codex,opencode,kimi
 expect_eq opencode-client "$(field "$out" selected_client)" opencode
 expect_eq opencode-family "$(field "$out" reviewer_family)" deepseek
 expect_eq opencode-attempts "$(clients "$out")" codex,opencode
@@ -901,7 +910,7 @@ c = json.load(open(sys.argv[1])); c["provider"]["deepseek"]["options"]["apiKey"]
 open(sys.argv[1], "w").write(json.dumps(c))
 PY
 printf '{\n  "model": "deepseek/deepseek-other", // pinned\n  "plugin": ["x"], /* last */\n}\n' >"$user_config/opencode/opencode.jsonc"
-FAKE_CODEX=failclean run_runner occomma "$repo" --implementer-family claude
+FAKE_CODEX=failclean run_runner occomma "$repo" --implementer-family claude --client-order codex,opencode,kimi
 expect_eq occomma-jsonc "$(field "$out" attempts.1.model 2>/dev/null || true)" deepseek/deepseek-other
 printf '{\n  // user theme\n  "$schema": "https://opencode.ai/config.json",\n  "plugin": ["other-plugin"],\n}\n' >"$user_config/opencode/opencode.jsonc"
 expect_eq occomma-key "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["provider"]["deepseek"]["options"]["apiKey"])' "$FAKE_LOG.opencode.config" 2>/dev/null || true)" "tok,}"
@@ -910,31 +919,33 @@ write_opencode_config deepseek/deepseek-chat
 # 9f. OpenCode's family comes from its model: same or unknown family is skipped.
 repo="$(new_repo ocfamily)"
 write_opencode_config anthropic/claude-test
-FAKE_CODEX=failclean run_runner ocfamily "$repo" --implementer-family claude
+FAKE_CODEX=failclean run_runner ocfamily "$repo" --implementer-family claude --client-order codex,opencode,kimi
 expect_eq ocfamily-attempts "$(clients "$out")" codex,kimi
 expect_eq ocfamily-skip "$(python3 -c 'import json,sys; print([s["reason"] for s in json.load(open(sys.argv[1]))["skipped"] if s["client"]=="opencode"])' "$out")" "['same_family']"
 write_opencode_config acme/house-model
-FAKE_CODEX=failclean run_runner ocunknown "$repo" --implementer-family claude
+FAKE_CODEX=failclean run_runner ocunknown "$repo" --implementer-family claude --client-order codex,opencode,kimi
 expect_eq ocunknown-attempts "$(clients "$out")" codex,kimi
 write_opencode_config deepseek/deepseek-chat
 run_runner deepseek "$repo" --implementer-family deepseek
-expect_eq deepseek-client "$(field "$out" selected_client)" codex
+expect_eq deepseek-client "$(field "$out" selected_client)" claude
 [ ! -e "$FAKE_LOG.opencode" ] || note_fail deepseek-skip "same-family opencode ran"
 
 # 9f1. The model id decides the family before the provider alias does.
 repo="$(new_repo ocprovider)"
 write_opencode_config openai/deepseek-chat
-FAKE_CODEX=failclean FAKE_CLAUDE=fail run_runner ocprovider "$repo" --implementer-family deepseek
+FAKE_CODEX=failclean FAKE_CLAUDE=fail run_runner ocprovider "$repo" --implementer-family deepseek \
+  --client-order codex,claude,opencode,kimi
 expect_eq ocprovider-attempts "$(clients "$out")" codex,claude,kimi
 # A provider name never establishes the family of an unknown model.
 write_opencode_config openai/house-model
-FAKE_CODEX=failclean run_runner ochouse "$repo" --implementer-family claude
+FAKE_CODEX=failclean run_runner ochouse "$repo" --implementer-family claude --client-order codex,opencode,kimi
 expect_eq ochouse-attempts "$(clients "$out")" codex,kimi
 write_opencode_config deepseek/deepseek-chat
 
 # 9f1b. Eligibility and launch use one config snapshot.
 repo="$(new_repo ocsnapshot)"
-FAKE_OC_CONFIG="$user_config/opencode/opencode.json" FAKE_CODEX=swapoc run_runner ocsnapshot "$repo" --implementer-family claude
+FAKE_OC_CONFIG="$user_config/opencode/opencode.json" FAKE_CODEX=swapoc run_runner ocsnapshot "$repo" --implementer-family claude \
+  --client-order codex,opencode
 case "$(cat "$FAKE_LOG.opencode" 2>/dev/null || true)" in
   *"-m deepseek/deepseek-chat"*) ;; *) note_fail ocsnapshot-model "opencode launched with a model other than the one judged independent" ;;
 esac
@@ -1152,6 +1163,7 @@ def boom(*a, **k):
     raise OSError("no space left")
 m.clients.private_opencode_root = boom
 sys.exit(m.main(sys.argv[2:]))' "$runner" --cwd "$repo" --base base-ref --intent x --implementer-family claude \
+  --client-order codex,opencode,kimi \
   --out "$work/out-setupfail.json" >/dev/null 2>"$work/stderr-setupfail"
 rc=$?
 set -e
@@ -1184,7 +1196,7 @@ FAKE_CODEX=failclean FAKE_OPENCODE=fail run_runner kimigateway "$repo" --impleme
 expect_eq kimigateway-attempts "$(clients "$out")" codex,opencode
 printf 'default_model = "r"\n\n[models.r]\nmodel = "k9"\nprovider = "p"\n\n[providers.p]\ntype = "kimi"\nbase_url = "https://api.moonshot.cn/v1"\n' >"$KIMI_CODE_HOME/config.toml"
 FAKE_CODEX=failclean FAKE_OPENCODE=fail run_runner kimifirstparty "$repo" --implementer-family claude
-expect_eq kimifirstparty-attempts "$(clients "$out")" codex,opencode,kimi
+expect_eq kimifirstparty-attempts "$(clients "$out")" codex,kimi
 # Valid TOML of an unexpected shape skips only Kimi; the run still answers.
 printf 'default_model = "r"\nmodels = "kimi-latest"\n' >"$KIMI_CODE_HOME/config.toml"
 run_runner kimiscalar "$repo" --implementer-family claude
@@ -1425,6 +1437,7 @@ has_line progress-passed "$err" '^review: passed, no findings from claude in [0-
 has_line progress-result "$err" "^  result: $work/out-trynext.json\$"
 # gemini and grok follow in the default order and are absent from the fake PATH.
 has_line progress-skipped "$work/stderr-samefamily" '^review: skipped codex \(same family as the implementer: gpt-test\), gemini \(not installed\), grok \(not installed\)$'
+has_line defaultorder-skipped "$work/stderr-defaultorder" '^review: skipped gemini \(not installed\), grok \(not installed\)$'
 has_line summary-findings "$work/stderr-findings" '^review: findings: 1 \(1 P1\) from codex in [0-9]+s$'
 has_line summary-failed "$work/stderr-stderr" '^review: inconclusive: no reviewer answered; the last one exited with an error$'
 has_line summary-failed-next "$work/stderr-stderr" '^  next: read the diagnostics file'

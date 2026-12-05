@@ -429,6 +429,16 @@ class AcpRunnerTests(unittest.TestCase):
         self.assertEqual(sum(1 for e in self.fx.agent_events() if e["kind"] == "cancel"), 2)
         self.assertEqual(proc.returncode, 2)
 
+    def test_default_order_runs_gemini_then_grok_after_claude_and_codex(self):
+        # No --client-order: Claude is the implementer's family, Codex, Kimi and
+        # OpenCode are not installed here, so the default order shows as Gemini
+        # then Grok tried, and the others skipped in their default places. The
+        # PATH holds only the fixture's tools, so no installed reviewer can run.
+        proc, result = self.fx.run(FAKE_ACP="crash", PATH=str(self.fx.bin))
+        self.assertEqual([a["client"] for a in result["attempts"]], ["gemini", "grok"], proc.stderr)
+        self.assertEqual([s["client"] for s in result["skipped"]], ["claude", "codex", "kimi", "opencode"])
+        self.assertEqual(proc.returncode, 2)
+
     def test_failures_are_never_verdicts(self):  # A6
         for mode, status in (("cancelled", "reviewer_failed"), ("crash", "reviewer_failed"),
                              ("nonjson", "reviewer_failed"), ("version2", "reviewer_launch_failed")):

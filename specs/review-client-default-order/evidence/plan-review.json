@@ -1,0 +1,87 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Account for the providers newly reached by default",
+      "file": "specs/review-client-default-order/plan.md",
+      "line": 85,
+      "body": "If Claude and Codex are unavailable and Kimi would have answered, the old default never sent that review to Gemini or Grok. The proposed default can send the diff and expose a scratch copy of the checkout to either client first. Both load the user’s hooks and MCP configuration. The plan treats egress as unchanged and does not cover this newly reachable path or tell existing callers who rely on the default how to preserve their approved provider list."
+    },
+    {
+      "severity": "P2",
+      "title": "Cover Orca’s same-family launch when promoting Gemini",
+      "file": "specs/review-client-default-order/plan.md",
+      "line": 55,
+      "body": "For a Gemini-authored change with Claude and Codex unavailable and OpenCode healthy, the old Orca default could finish at OpenCode. The new default starts Antigravity first and gives `worker-start` the review task before checking the model in the receipt. If that receipt names Gemini, the runner stops the worker, but the task has already been dispatched. I could not confirm whether the worker can read the checkout before it is stopped."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle mixed-version packet-gate installs",
+      "file": "specs/review-client-default-order/plan.md",
+      "line": 40,
+      "body": "If an update replaces `review_gate_clients.py` but leaves the base version of `review_diff_clients.py`, the existing loader accepts it. The proposed filter then silently changes the packet default to Codex, Claude, OpenCode, Kimi. An unset-order run can send a clean packet to Codex even when Claude is healthy, contrary to the plan’s claim that a partial install fails at load time."
+    },
+    {
+      "severity": "P2",
+      "title": "Test whether the promoted fallbacks exhaust the run budget",
+      "file": "specs/review-client-default-order/plan.md",
+      "line": 68,
+      "body": "On a Claude-authored change, Codex and Gemini can each spend the default 900 seconds, leaving Grok the remaining 600 seconds. If Grok hangs too, the run returns `total_timeout` without reaching a healthy Kimi or OpenCode. The old order reached those clients immediately after Codex. The proposed all-fail test omits both ACP clients and cannot expose this availability regression."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the full default with eligible fake reviewers",
+      "file": "specs/review-client-default-order/plan.md",
+      "line": 68,
+      "body": "Case 9d2 passes on the base commit because a Codex-family implementer already excludes Codex and runs Claude first. Case 9d excludes Claude and has no Gemini or Grok fake. Even with the tuple assertion passing, these tests would miss a runner that moved Codex ahead of Claude or left Gemini and Grok behind Kimi and OpenCode at runtime."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the promise that validation messages stay unchanged",
+      "file": "specs/review-client-default-order/plan.md",
+      "line": 78,
+      "body": "Running `review_diff.py` with `--client-order bogus` prints the names from `CLIENT_ORDER` in the error’s `known:` list. The tuple edit changes that diagnostic even though parsing and the exit code stay the same. I did not find a caller that matches the exact text, but the plan promises to preserve it."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "580245a8b9cc5d107be04fef3a7ef05813c618e7",
+  "head": "580245a8b9cc5d107be04fef3a7ef05813c618e7",
+  "candidate_digest": "dc6f4e99f845510408f46192fb8f681a202c426ec4bb91862749a2a8b81f37dd",
+  "worktree_clean": false,
+  "untracked_files": [
+    "specs/review-client-default-order/plan.md"
+  ],
+  "intent_sha256": "2e5edae827049f4b58601c5e4720ecd74b28b9fd1d60489f607c1e1fe51c56ab",
+  "elapsed_seconds": 164.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 164.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-05T03:53:25+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T035325Z-review-2902176.txt"
+}

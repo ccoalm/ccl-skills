@@ -871,5 +871,50 @@ class CompletionFindingDispositionTest(unittest.TestCase):
         self.assert_rejected()
 
 
+class ClientOrderDefaultTest(unittest.TestCase):
+    """One default client order: the diff-first runner's, narrowed for the packet controller."""
+
+    EXPECTED = ("claude", "codex", "gemini", "grok", "kimi", "opencode")
+
+    def setUp(self) -> None:
+        patcher = mock.patch.dict(os.environ)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop("CODE_REVIEW_CLIENT_ORDER", None)
+        self.adapters = review_gate.load_review_clients()
+
+    def test_runner_default_order(self) -> None:
+        self.assertEqual(self.adapters.CLIENT_ORDER, self.EXPECTED)  # the opt-in client is not in it
+
+    def test_packet_default_is_the_runner_default_narrowed(self) -> None:
+        narrowed = [c for c in self.adapters.CLIENT_ORDER if c in review_gate.SUPPORTED_CLIENTS]
+        self.assertEqual(review_gate.client_order(), narrowed)
+        self.assertEqual(sorted(narrowed), sorted(review_gate.SUPPORTED_CLIENTS))
+
+    def test_packet_default_follows_the_runner_default(self) -> None:
+        reordered = ("opencode", "gemini", "kimi", "codex", "grok", "claude")
+        with mock.patch.object(self.adapters, "CLIENT_ORDER", reordered):
+            self.assertEqual(review_gate.client_order(), ["opencode", "kimi", "codex", "claude"])
+
+    def test_adapters_without_a_default_order_fail_the_gate(self) -> None:
+        with mock.patch.object(self.adapters, "CLIENT_ORDER", None):
+            with self.assertRaises(review_gate.GateError) as caught:
+                review_gate.client_order()
+        self.assertEqual(caught.exception.reason_code, "local_tool_failure")
+
+    def test_packet_order_suites_ignore_an_exported_order(self) -> None:
+        # A developer's exported order must not replace the default these
+        # suites test: each unsets the variable before its first gate run.
+        for name in ("test_review_client_order.sh", "test_review_gate.sh"):
+            text = (SCRIPT_DIR / name).read_text(encoding="utf-8")
+            unset = text.find("\nunset CODE_REVIEW_CLIENT_ORDER\n")
+            self.assertGreater(unset, 0, name)
+            self.assertLess(unset, text.find("run_gate"), name)
+
+    def test_environment_still_overrides_the_default(self) -> None:
+        os.environ["CODE_REVIEW_CLIENT_ORDER"] = "kimi,grok,codex"
+        self.assertEqual(review_gate.client_order(), ["kimi", "codex"])
+
+
 if __name__ == "__main__":
     unittest.main()
