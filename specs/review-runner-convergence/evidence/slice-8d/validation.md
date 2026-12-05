@@ -194,6 +194,7 @@ All on this machine's dsh 0.2.2-rc.5 (`deepseek-official` /
 | 3 | the same command again | conclusive `findings` (4 P2), 42 s, `selected_client: dsh`, `reviewer_family: deepseek`, `model: deepseek-v4.1-flash`, `native_skill_binding: unavailable`, seven concern conclusions; packet `bc97eff4314c` |
 | 4 | `0ab9e136`; `review_gate_clients.py` | conclusive `findings` (2 P1, 1 P2), `selected_client: dsh`, `reviewer_family: deepseek`, `model: deepseek-v4.1-flash`, `native_skill_binding: unavailable`; packet `618bf3ebb424`. The real record passed the numbering rule and the stream `final` equalled the record's end |
 | 5 | `24d9d749`; `review_gate_clients.py` | inconclusive `invalid_model_output` "reviewer omitted or mismatched required per-concern conclusions", packet `cbf29908d001`. The record and stream audits passed (integer numbering, the `final` last and equal to the record as JSON); the answer broke the concern rules, as in runs 1 and 2. Its findings repeat run 4's |
+| 6 | `700f4315`; `review_gate_clients.py` | conclusive `findings` (1 P1, 2 P2), `selected_client: dsh`, `reviewer_family: deepseek`, `model: deepseek-v4.1-flash`, `native_skill_binding: unavailable`; packet `cbf29908d001`. The P1 (the controller lists no part names for the new judge) is refuted: `CONTROLLER_PARTS` in `review_gate.py`, outside that packet, names all three; the P2s repeat run 4's |
 
 Between runs 2 and 3 a direct `packet_attempt` for dsh on the same packet
 (`probe.py` (not committed), answer saved privately and removed) returned
@@ -317,6 +318,21 @@ waived it as a public CLI name in the review-client compatibility delivery
 (see `../slice-8a/validation.md`); no other hit after one test name was
 renamed.
 
+On `700f4315` the private audit reports 169 hit lines, every one on the same
+token; none other.
+
 ## Local verification
 
-PENDING
+On `700f4315`, with `CCL_SKILL_BASE_REF=origin/main` and the private audit
+left to its own run (R0 above):
+
+| Lane | Result |
+| --- | --- |
+| `make test-repo-gates` | rc=0, 450 s |
+| `make test-regressions-fast` | rc=0, 143 s |
+| `make test-code-review-1` | rc=0, 188 s |
+| `make test-code-review-2` | rc=0, 427 s |
+| `make test-code-review-abort-leak-1`, `-2` (in a user and PID namespace) | rc=0, 697 s and 352 s |
+| `test_check_ccl_regressions.sh --heavy-only` | rc=0, 74 s |
+| `test_check_skill_count.py`, `check-skill-count.py`, `check_review_evidence_present.py --base origin/main` | rc=0 each |
+| `test_dsh_packet.py` | 39 of 39 |
