@@ -49,6 +49,13 @@ unset FAKE_KIMI_BEHAVIOR FAKE_KIMI_STATE KIMI_BIN
 kimi_model() {
   python3 "$DIR/test_kimi_packet.py" --write-fake "$WORK/harness/bin" --home "$WORK/kimi-home" "$1"
 }
+# And the opt-in dsh client (slice 8d): a fake `dsh` CLI with a private dsh
+# home whose profile pins a DeepSeek model. It is on PATH in every case, so a
+# case that does not name dsh shows the gate never runs it.
+python3 "$DIR/test_dsh_packet.py" --write-fake "$WORK/harness/bin" --home "$WORK/dsh-home"
+export DSH_HOME="$WORK/dsh-home"
+unset FAKE_DSH_BEHAVIOR FAKE_DSH_STATE DSH_PERMISSION_MODE
+dsh_case() { printf '%s' "$1" >"$WORK/state/dsh_behavior"; }
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 
 
@@ -229,16 +236,21 @@ kimi_model kimi-for-coding
 check "slice 8c A11: Kimi on a GPT model never starts under an OpenAI implementer" \
   '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" skipped_clients.0.client=kimi skipped_clients.0.stage=postflight reason_code=same_family_as_implementer attempts.0.status=inconclusive attempts.0.reason_code=same_family_as_implementer attempts.0.model=gpt-5'
 
-# CODE_REVIEW_CLIENT_ORDER is shared with the diff-first runner, whose dsh,
-# gemini and grok clients the packet gate does not run: it passes them over.
+# CODE_REVIEW_CLIENT_ORDER is shared with the diff-first runner, whose gemini
+# and grok clients the packet gate does not run: it passes them over. dsh is a
+# packet client since slice 8d, run where the list names it.
 reset_case passed passed passed passed
 out="$(CODE_REVIEW_CLIENT_ORDER=dsh,codex,grok run_gate claude)"; rc=$?
-check "diff-first-only clients are passed over" \
-  '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/client_sequence")" = codex ] && json_fields "$out" selected_client=codex client_order.0=codex'
+check "slice 8d A15: a listed dsh runs first; diff-first-only clients are passed over" \
+  '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/client_sequence")" = dsh ] && json_fields "$out" selected_client=dsh client_order.0=dsh client_order.1=codex'
 reset_case passed passed passed passed
 out="$(CODE_REVIEW_CLIENT_ORDER=dsh,gemini run_gate claude)"; rc=$?
+check "slice 8d A15: dsh with a diff-first-only client runs dsh" \
+  '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/client_sequence")" = dsh ] && json_fields "$out" selected_client=dsh'
+reset_case passed passed passed passed
+out="$(CODE_REVIEW_CLIENT_ORDER=gemini,grok run_gate claude)"; rc=$?
 check "an order of diff-first-only clients names the packet clients" \
-  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" reason_code=invalid_input && printf "%s" "$out" | grep -q "claude, codex, kimi, opencode"'
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" reason_code=invalid_input && printf "%s" "$out" | grep -q "claude, codex, dsh, kimi, opencode"'
 
 for bad_order in 'claude,,kimi' 'claude,claude' 'claude,unknown' 'codex,typo,dsh' 'dsh,dsh,codex'; do
   reset_case passed passed passed passed
@@ -396,6 +408,59 @@ fi
 mv "$WORK/harness/bin/kimi.off" "$WORK/harness/bin/kimi"
 check "slice 8c A20: CODE_REVIEW_CLIENT_ORDER=kimi with Kimi not installed never reaches another client" \
   '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && [ ! -e "$WORK/state/claude_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" status=inconclusive attempts.0.reason=kimi_client_not_found attempts.0.reason_code=client_unavailable'
+
+# Slice 8d: the opt-in dsh client through its adapter.
+reset_case unavailable unavailable unavailable unavailable
+out="$(run_gate gemini)"; rc=$?
+check "slice 8d A15: with no order set, every default client failing never reaches dsh" \
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude codex kimi opencode " ] && [ ! -e "$WORK/state/dsh_dumps" ] && [ ! -e "$WORK/state/dsh_invoked" ] && json_fields "$out" status=inconclusive'
+reset_case passed passed passed passed
+out="$(CODE_REVIEW_CLIENT_ORDER=dsh run_gate claude)"; rc=$?
+check "slice 8d A15/A16: CODE_REVIEW_CLIENT_ORDER=dsh alone runs dsh through its adapter" \
+  '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/client_sequence")" = dsh ] && json_fields "$out" status=passed selected_client=dsh attempts.0.reviewer_family=deepseek attempts.0.client=dsh attempts.0.model=deepseek-v4.1-flash attempts.0.provider=deepseek-official packet_sha256="$(cat "$WORK/state/dsh_hash")"'
+for dsh_stop in tool_call:tool_boundary_violation stream_tool_call:tool_boundary_violation \
+    prompt_one_byte:transport_unverifiable no_record:transport_unverifiable max_tokens:transport_unverifiable \
+    model_other:binding_mismatch concern_cascade:invalid_model_output; do
+  reset_case unavailable unavailable unavailable passed
+  dsh_case "${dsh_stop%%:*}"
+  out="$(CODE_REVIEW_CLIENT_ORDER=dsh,codex run_gate claude)"; rc=$?
+  check "slice 8d A6/A7/A8: a dsh ${dsh_stop%%:*} stops the lane and Codex never runs" \
+    '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "dsh " ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" reason_code="${dsh_stop#*:}" next_action=stop_reviewer_lane attempts.0.cascade_eligible=false'
+done
+reset_case unavailable unavailable unavailable passed
+dsh_case quota
+out="$(CODE_REVIEW_CLIENT_ORDER=dsh,codex run_gate claude)"; rc=$?
+check "slice 8d A10: a dsh quota moves to the next listed client" \
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "dsh codex " ] && json_fields "$out" attempts.0.reason=dsh_quota attempts.0.reason_code=quota selected_client=codex'
+reset_case unavailable unavailable unavailable unavailable
+dsh_case partial_coverage
+out="$(CODE_REVIEW_CLIENT_ORDER=dsh,codex run_gate claude)"; rc=$?
+check "slice 8d A9: a dsh answer without every concern conclusion is a coverage failure, not a pass" \
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "dsh " ] && json_fields "$out" status=inconclusive attempts.0.client=dsh'
+# Slice 8d A19: CODE_REVIEW_CLIENT_ORDER=dsh never reaches an unlisted client.
+for only_dsh in same_family profile_extra; do
+  reset_case passed passed passed passed
+  if [ "$only_dsh" = same_family ]; then
+    out="$(CODE_REVIEW_CLIENT_ORDER=dsh run_gate deepseek)"; rc=$?
+  else
+    dsh_case profile_extra
+    out="$(CODE_REVIEW_CLIENT_ORDER=dsh run_gate claude)"; rc=$?
+  fi
+  check "slice 8d A19: CODE_REVIEW_CLIENT_ORDER=dsh ($only_dsh) never reaches another client" \
+    '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && [ ! -e "$WORK/state/claude_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && [ ! -e "$WORK/state/kimi_runs" ] && json_fields "$out" status=inconclusive attempts.0.client=dsh'
+done
+mv "$WORK/harness/bin/dsh" "$WORK/harness/bin/dsh.off"
+reset_case passed passed passed passed
+if PATH="$narrow_path" command -v dsh >/dev/null 2>&1; then
+  # The host installed dsh beside Python: this case cannot hide it.
+  mv "$WORK/harness/bin/dsh.off" "$WORK/harness/bin/dsh"
+  echo "ok   - slice 8d A19: dsh not installed (skipped: a host dsh is on the narrowed PATH)"
+else
+  out="$(PATH="$narrow_path" CODE_REVIEW_CLIENT_ORDER=dsh run_gate claude)"; rc=$?
+  mv "$WORK/harness/bin/dsh.off" "$WORK/harness/bin/dsh"
+  check "slice 8d A19: CODE_REVIEW_CLIENT_ORDER=dsh with dsh not installed never reaches another client" \
+    '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && [ ! -e "$WORK/state/claude_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" status=inconclusive attempts.0.reason=dsh_client_not_found attempts.0.reason_code=client_unavailable'
+fi
 
 printf '%s\n' '----'
 if [ "$fails" -eq 0 ]; then

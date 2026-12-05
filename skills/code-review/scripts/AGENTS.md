@@ -2,9 +2,10 @@
 
 Scripts here provide the client adapters both runners use: the diff-first
 runner's clients, including the Gemini (Antigravity) and Grok clients it
-drives over the Agent Client Protocol, and the Codex, Claude, OpenCode and
-Kimi adapters, which the packet controller drives with packet input; no
-client runs through a wrapper script. Claude
+drives over the Agent Client Protocol, and the Codex, Claude, OpenCode, Kimi
+and dsh adapters, which the packet controller drives with packet input (dsh
+only when `CODE_REVIEW_CLIENT_ORDER` names it); no client runs through a
+wrapper script. Claude
 consultation runs through `claude_consult.py` on the same Claude adapter.
 
 Rules:
@@ -52,8 +53,13 @@ Rules:
   when the session record shows that sandbox and policy, the prompt, the
   pinned model in every request, no tool but `glob`, `grep` and `read`
   offered or called, and one completed turn. stdout is never read for the
-  verdict: its tool results are cut. Keep it out of `CLIENT_ORDER` (opt-in)
-  and out of the packet gate until it has packet input through its adapter.
+  verdict: its tool results are cut. Keep it out of `CLIENT_ORDER` (opt-in):
+  the packet gate runs it only when `CODE_REVIEW_CLIENT_ORDER` names it. With
+  packet input the patch turns the file tools off too and empties the
+  persona; the patched dump must show the whole patch in force before the
+  prompt goes in on stdin, and the record must show the prompt byte for
+  byte, before any request, with no tool offered or used. A timed-out turn
+  that started never falls back: dsh batches its record writes.
 - **The ACP clients (`gemini`, `grok`) trade inherited config for a copy.**
   Neither CLI offers a credential-only home, so they load the user's own
   config, hooks and MCP servers included. Their boundary is layered instead
@@ -104,9 +110,9 @@ Rules:
   `test_reviewer_identity.py`; a new runner that judges independence joins
   those lists.
 - **Packet input means the reviewer reads only the packet.** The packet
-  controller drives Codex, Claude, OpenCode and Kimi through their adapters
-  (`review_diff_clients.py` `Codex.run_packet`, `Claude.turn`,
-  `OpenCode.run_packet` and `Kimi.run_packet`,
+  controller drives Codex, Claude, OpenCode, Kimi and dsh through their
+  adapters (`review_diff_clients.py` `Codex.run_packet`, `Claude.turn`,
+  `OpenCode.run_packet`, `Kimi.run_packet` and `Dsh.run_packet`,
   `packet_attempt` in `review_gate_clients.py`), not through a wrapper: the
   prompt carries the packet, and the reviewer gets no tool at all. Claude
   runs with `--tools ""`, an empty strict MCP config, no setting sources and
@@ -149,8 +155,9 @@ Rules:
   once it is restricted as that client's wrapper was; a terminal stop stays
   terminal, the per-concern checks stay in the controller, and the attempt
   payload keeps the wrapper's fields and words. `test_codex_packet.py`,
-  `test_claude_packet.py`, `test_opencode_packet.py` and `test_kimi_packet.py`
-  hold the fake Codex, Claude, OpenCode and Kimi CLIs the controller suites use; `init_policy_matrix.py` crosses the init policy through
+  `test_claude_packet.py`, `test_opencode_packet.py`, `test_kimi_packet.py`
+  and `test_dsh_packet.py` hold the fake Codex, Claude, OpenCode, Kimi and dsh
+  CLIs the controller suites use; `init_policy_matrix.py` crosses the init policy through
   `claude_packet_turn` with the parser under test.
 - **`review_gate_*.py` files are parts of `review_gate.py`, not modules.**
   `CONTROLLER_PARTS` in `review_gate.py` names each part and every name it must
@@ -267,6 +274,7 @@ Validation:
 - `bash skills/code-review/scripts/test_review_gate.sh`
 - `bash skills/code-review/scripts/test_review_client_order.sh`
 - `python3 skills/code-review/scripts/test_kimi_packet.py`
+- `python3 skills/code-review/scripts/test_dsh_packet.py`
 - `python3 skills/code-review/scripts/test_review_client_compat.py`
 - `bash skills/code-review/scripts/test_code_review_identity.sh`
 - `bash skills/code-review/scripts/test_review_diff.sh`

@@ -885,6 +885,7 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_claude_packet.py",
         "skills/code-review/scripts/test_opencode_packet.py",
         "skills/code-review/scripts/test_kimi_packet.py",
+        "skills/code-review/scripts/test_dsh_packet.py",
     ),
     "init_policy_matrix.py": ("skills/code-review/scripts/test_init_policy_matrix.sh",),
     "parse_probe_result.py": (
@@ -904,6 +905,7 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_claude_packet.py",
         "skills/code-review/scripts/test_opencode_packet.py",
         "skills/code-review/scripts/test_kimi_packet.py",
+        "skills/code-review/scripts/test_dsh_packet.py",
         "skills/code-review/scripts/test_init_policy_matrix.sh",
         "skills/code-review/scripts/test_review_gate.sh",
         "skills/code-review/scripts/test_review_client_order.sh",
@@ -919,6 +921,7 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_codex_packet.py",
         "skills/code-review/scripts/test_opencode_packet.py",
         "skills/code-review/scripts/test_kimi_packet.py",
+        "skills/code-review/scripts/test_dsh_packet.py",
         "skills/code-review/scripts/test_init_policy_matrix.sh",
     ),
     "test_abort_leak_readiness.py": ("skills/code-review/scripts/test_abort_leak_state_helpers.sh",),
@@ -939,6 +942,11 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
     "test_kimi_packet.py": (
         "skills/code-review/scripts/test_kimi_packet.py",
         "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_review_client_order.sh",
+    ),
+    # Its fake dsh CLI drives the client-order suite.
+    "test_dsh_packet.py": (
+        "skills/code-review/scripts/test_dsh_packet.py",
         "skills/code-review/scripts/test_review_client_order.sh",
     ),
 }

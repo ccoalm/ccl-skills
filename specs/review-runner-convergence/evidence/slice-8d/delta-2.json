@@ -1,0 +1,113 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Stop retries when a typed failure follows an undrained prompt",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1187,
+      "body": "If dsh reads only 1,024 bytes, records the full prompt, and exits with `QUOTA` without emitting answer text, the adapter clears `run.failure` but keeps `run_failed`. The controller treats that as `local_tool_failure` and retries dsh in review mode. A clean second turn can pass even with no other reviewer configured. The new short-read test never reaches the controller."
+    },
+    {
+      "severity": "P2",
+      "title": "Defer Ctrl-C until snapshot child creation and cleanup are safe",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2590,
+      "body": "A Ctrl-C after `Popen` starts the new process group but before it returns raises `KeyboardInterrupt` while `proc` is still `None`, leaving the handler with nothing to reap. `shielded()` only defers signals routed through `interrupt()`, which snapshot callers have not installed. The new test interrupts an already-running dump and does not exercise this window."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve integer-only validation of record sequence numbers",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1342,
+      "body": "A record whose first event has `\"seq\": -0.0` and whose remaining events are numbered normally now passes because Python compares `-0.0` equal to `0`. The previous integer check rejected it, and dsh’s own sequence validator rejects negative zero. The malformed record can still authorize quota fallback."
+    },
+    {
+      "severity": "P2",
+      "title": "Require the matching final to terminate the stream",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1508,
+      "body": "A valid record and matching `final` followed by a `turn_start` event for a second turn still pass because the parser discards every non-final event when checking termination. The stream shows a turn the record never audited. I confirmed the parser accepts this ordering, but did not confirm that stock dsh emits it without a launcher or stream fault."
+    },
+    {
+      "severity": "P2",
+      "title": "Compare the final reason without coercing JSON types",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1181,
+      "body": "A record ending in `QUOTA` with `providerRetryAfterMs` set to `1` matches a stream final with that field set to `true`, because Python considers the values equal. The adapter allows quota fallback despite the payload mismatch. The new fixture changes the error code, so it does not catch this case."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject deeply nested stream arrays without raising",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1465,
+      "body": "A stdout line containing a JSON array nested 10,000 levels deep raises `RecursionError` in `dsh_stream_text` before the stream damage check runs. I reproduced the exception. The new flat-array fixtures pass, but this array still escapes the attempt instead of producing `transport_unverifiable`."
+    },
+    {
+      "severity": "P3",
+      "title": "Test duplicate finals that both match the record",
+      "file": "skills/code-review/scripts/test_dsh_packet.py",
+      "line": 448,
+      "body": "The duplicate-final fixture appends an `aborted` final after the matching one. A regression that keeps only the last final still passes the test because `aborted` is rejected for the wrong reason. Two identical matching finals would test cardinality directly."
+    },
+    {
+      "severity": "P3",
+      "title": "Test whole-attempt inspection independently of the clipping marker",
+      "file": "skills/code-review/scripts/test_dsh_packet.py",
+      "line": 941,
+      "body": "Moving clipping back into `dsh_attempt_text` leaves the padded-finding test green because the new marker itself makes the clipped attempt nonblank. A padded attempt containing only whitespace, followed by a valid answer, would expose the regression by incorrectly rejecting that answer."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise deadline enforcement on the patched config dump",
+      "file": "skills/code-review/scripts/test_dsh_packet.py",
+      "line": 791,
+      "body": "The late-output fixture only leaves a helper holding stdout during `--dump-default-config`. Removing the new deadline check from `--patch --dump-config` leaves it green. With a turn budget longer than the probe limit, a patched launcher can print valid config and exit zero while its helper holds stdout past the limit, and the adapter can still send the packet."
+    },
+    {
+      "severity": "P3",
+      "title": "Limit the wire-model caveat to the native DeepSeek adapter",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 436,
+      "body": "The new text says no dsh record shows the model reported on the wire. On the pi-ai Anthropic route, a gateway that reports a different model in `message_start` has that value saved as `replayState.response.responseModel`, which the audit checks. The blanket caveat obscures a distinction that matters when diagnosing a binding mismatch."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "fd69dc6b9140ff96408383e6aa3bcea4ec534e7a",
+  "head": "0ab9e136265f780bf2db63fca9f2441bdd59daf0",
+  "candidate_digest": "b2fbad6375bc8f60a380095a8cc286b24bdb64bb25456eb07fb0df1138f84d2f",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "ad5b9ac1e6f848d5e3c1915a9628ca15b7fa5317cb524795956aef456d948368",
+  "elapsed_seconds": 284.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 284.6,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-05T09:41:52+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T094152Z-review-1235586.txt"
+}
