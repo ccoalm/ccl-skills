@@ -62,3 +62,76 @@ are in `slice-8e.md` (Changes from the plan review).
 | 18 | truncation never tested below the cap | adopted: the fake cuts an admitted prompt |
 | 19 | a setup `OSError` is not retried | adopted as wording: `runtime_home_unavailable` without retry, as every client |
 | 20 | the probe evidence is missing | adopted: this file |
+
+## RED on the baseline
+
+`test_acp_packet.py` from the implementation commit copied onto a `363f3130`
+tree: 35 cases, 34 failing. The one that passes is
+`test_a18_the_daily_path_is_unchanged` (pass-existing). Two cases (the
+hanging turn, SIGTERM during the turn) first passed on the baseline because
+its daily ACP path also launched the fake and hung; each now asserts the
+packet launch (`--agent ccl-packet-review` in the argv) and fails there.
+`test_select_affected_tests.py`: the two new assertions failed before the
+suite was registered.
+
+## Review
+
+`review.json`: `review_diff.py --mode review` on `de9112e0` against
+`363f3130`, Codex, 20 findings (9 P1, 7 P2, 4 P3), 239 s. Each was checked
+against the code on `de9112e0` and the decoded agy record; the fixes are in
+the commit after `de9112e0`, and `slice-8e.md` (Changes from the
+implementation review) lists them.
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| 0 | the packet process could still fall back to the default agent and receive the packet before the record refuses the verdict | not adopted: the agent file sits in the attempt's private workspace; removing it between two launches seconds apart is a hostile local environment. The record audit still refuses the verdict |
+| 1 | the streamed answer is not bound to the audited generation | adopted: the record's model message must equal the streamed answer (`record_other_answer`) |
+| 2 | only the generation model's family is compared | adopted: the exact model, allowing only agy's dropped effort suffix (`gen_model_sibling`) |
+| 3 | a model switch reported after `end_turn` is drained unchecked | not adopted: with finding 2 the record names the model that generated the answer; a later switch does not change who answered |
+| 4 | arbitrary text inside a metadata block, and extra user-message fields, pass | adopted: each block's content must match agy's own sentence, and the user message may carry only fields 2, 3, 4, 21 (`metadata_injected`, `user_extra_field`) |
+| 5 | unknown ACP notifications are dropped | not adopted, as for plan finding 5 |
+| 6 | a timeout with only the user step falls back although the model may have received less or run a tool | adopted: a timeout after the prompt never falls back (`hang_user_step` now `transport_unverifiable`) |
+| 7 | unreadable startup traffic before the prompt falls back | not adopted: before the prompt no candidate byte exists, and a tool request in the packet process decides first; an unusable client falls back |
+| 8 | a candidate-supplied `agy` on an absolute `PATH` entry | not adopted, as for plan finding 8 |
+| 9 | a signal during the timed-out turn's wind-down still falls back | adopted: the exit signal is checked before the timeout |
+| 10 | Grok or a missing agy before Codex refuses a non-UTF-8 packet as `invalid_input` | adopted: the controller refuses an ACP client that cannot run before the text check |
+| 11 | packet text stays in agy's conversation store | not adopted, as for plan finding 16 |
+| 12 | a short attempt's teardown can exceed its reserve | not adopted: the reserve and the controller's ten-second headroom are Kimi's; the packet turn ends by the gate deadline (A13) |
+| 13 | the trailer regex backtracks exponentially | adopted: a linear block parser (`agy_trailer`) |
+| 14 | protobuf parsing is unbounded in field count | adopted: `WIRE_FIELD_LIMIT` |
+| 15 | a raw ACP tool title reaches `attempted_tool` | adopted: a fixed category (`acp_tool_category`: read, shell, write, task, unrecognized tool) |
+| 16 | the record is checked and opened by path | not adopted: a replaced file is a hostile local environment |
+| 17 | varints of 2**64 and field numbers past 2**29 are accepted | adopted |
+| 18 | the concurrency test passes with no result | adopted: both results required |
+| 19 | `SKILL.md` still names the old default order | adopted |
+
+`test_acp_packet.py` after the fixes, run against `de9112e0`: 14 cases
+failing, one per adopted change (the field-by-field cases, the timeout, the
+fixed categories, the metadata block, bounded parsing, the canary signal, the
+fallback before the text check, the retried turn's family). The
+`packet_agent_other_prompt` case passes there: it is a test gap the mutation
+walk found (the system prompt check could be dropped while the lost-agent case
+still failed on its tools) and now kills that mutation.
+
+## Live runs
+
+On this machine's agy 1.5.24 (session model `gemini-4-neon-high`), implementer
+`claude`, `review_gate.sh --mode review --base 363f3130 --stage build
+--review-harness --timeout 1200 --total-timeout 3000` with
+`CODE_REVIEW_CLIENT_ORDER=gemini` and `--paths` naming
+`review_diff_clients.py` and `review_gate_clients.py`.
+
+| Run | Candidate | Result |
+| --- | --- | --- |
+| 1 | `de9112e0` | conclusive `findings` (4 P1, 1 P2), 330 s, `selected_client: gemini`, `reviewer_family: gemini`, `provider: antigravity`, `model: gemini-4-neon-high`, `native_skill_binding: unavailable`; packet `b260a567e7cb`. The canary passed and the real record passed the audit (agent system prompt, `manage_task` only, one generation, the exact wrapper) |
+
+Run 1's findings, checked:
+
+- `CONTROLLER_PARTS` does not name the new controller names: refuted;
+  `review_gate.py`, outside that packet, names all five;
+- a signal during the canary after its prompt is a capability failure that
+  falls back: adopted (`canary_killed`, `operator_interrupt`);
+- a retried review keeps the first turn's family when the second turn never
+  starts a session: adopted (`clean_prose_then_auth`);
+- the tests are outside the packet: by design for this run (two files);
+- the trailer regex can backtrack: adopted (review finding 13).

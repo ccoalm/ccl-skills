@@ -346,6 +346,34 @@ disagree, this section governs:
   been enumerated. An interrupt between process start and the transport's
   cleanup is the shared transport window 8d deferred.
 
+## Changes from the implementation review
+
+`evidence/slice-8e/review.json` (Codex, 20 findings) on `de9112e0` and the
+first live Gemini run; dispositions are in `evidence/slice-8e/validation.md`.
+Each change below has a case that failed on `de9112e0`:
+
+- **The answer is the audited generation's.** The record's model message must
+  equal the streamed answer, and its model must be the session's model
+  without agy's effort suffix, not merely of its family.
+- **Only agy's own metadata may follow the request.** Each trailer block's
+  content must match agy's sentence (the local time; the model picked), read
+  by a linear parser, and the user message may carry only fields 2, 3, 4 and
+  21.
+- **A timeout after the prompt never falls back.** The user step alone does
+  not show what the model received or whether a tool ran. This replaces the
+  plan review's `pending` rule.
+- **Signals first.** A signal that ends the canary or the packet process is
+  `operator_interrupt`, checked before timeouts and capability refusals.
+- **An ACP client that cannot run falls back before the text check**: a
+  missing agy or Grok's refusal is decided before a non-UTF-8 packet is
+  refused as `invalid_input`, so a listed client after it still runs.
+- **A retried turn reports its own family**, never the earlier turn's.
+- **Bounded parsing**: varints and field numbers in range, at most
+  `WIRE_FIELD_LIMIT` fields per message.
+- **`attempted_tool` is a fixed category** (`read`, `shell`, `write`, `task`,
+  `unrecognized tool`): an ACP title can carry packet text.
+- **`SKILL.md`** names the new default order.
+
 ## Acceptance and test register
 
 RED = fails on `363f3130`. `test_acp_packet.py` drives the adapter and the

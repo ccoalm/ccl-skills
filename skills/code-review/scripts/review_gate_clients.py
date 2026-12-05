@@ -1376,6 +1376,14 @@ def packet_attempt(
         return refuse("reviewer belongs to the implementer model family", "same_family_as_implementer", True,
                       identity, candidate_ineligible=True)
 
+    if client in ACP_CLIENTS:
+        # An ACP client that cannot take the packet is refused before the
+        # packet is checked as text, so a listed client after it still can.
+        if clients.acp_binary(adapter.binary) is None:
+            return refuse(f"{client}_client_not_found", "client_unavailable", True, identity)
+        if not adapter.packet_ready:
+            return refuse(f"{client}_packet_unverified", "capability_missing", True, identity)
+
     prompt = packet_prompt(mode, frozen[0], frozen[1], lenses, client)
     if len(prompt) > PACKET_PROMPT_LIMIT:
         return refuse("packet_too_large", "invalid_input", False, identity)
@@ -1420,8 +1428,8 @@ def packet_attempt(
             return refuse("review helper missing: parse_probe_result.py", "local_tool_failure", False, identity)
         except OSError:
             return refuse("runtime_home_unavailable", "local_tool_failure", False, identity)
-        if runtime and meta.get("model"):
-            word = identity_module.packet_word(identity_module.family(meta["model"]))
+        if runtime:  # this turn's session model, never an earlier turn's
+            word = identity_module.packet_word(identity_module.family(meta["model"])) if meta.get("model") else None
         identity = (word, meta.get("provider") or identity[1], meta.get("model") or model)
         host_retry = bool(args.host_remediation_attempted)
         if client == "codex":

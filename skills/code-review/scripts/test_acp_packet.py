@@ -56,7 +56,9 @@ CANARY = "Reply with your packet word and nothing else."  # review_diff_clients.
 KEPT = 191582  # bytes of a user message agy 1.5.24 hands its model
 METADATA = ("\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-05T05:59:13-05:00.\n"
             "</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nThe user changed setting `Model Selection` "
-            "from None to Gemini 4 Neon (High).\n</USER_SETTINGS_CHANGE>")
+            "from None to Gemini 4 Neon (High). No need to comment on this change if the user doesn't ask about "
+            "it. If reporting what model you are, please use a human readable name instead of the exact string."
+            "\n</USER_SETTINGS_CHANGE>")
 WHERE = hashlib.sha1(os.getcwd().encode()).hexdigest()
 MODEL = ["gemini-4-neon-high"]  # the session's model, once session/new reports it
 
@@ -94,6 +96,8 @@ def agent(args, packet_process):
     if not ("tools: []" in text and "excludeDefaultComponents: true" in text) or BEHAVIOR == "agent_keeps_tools":
         tools = default[0]
     body = text.split("\n---\n", 1)[1].strip()
+    if BEHAVIOR == "packet_agent_other_prompt" and packet_process:
+        body = "# other\nYou are another agent."
     body = body.split("\n", 1)[1].strip() if body.startswith("# ") else body
     return tools, f"<{name}>\n{body}\n</{name}>"
 
@@ -118,7 +122,7 @@ def concerns(profile_text):
     return results[:1] if BEHAVIOR == "partial_coverage" else results
 
 
-PROSE = {"malformed": "not json",
+PROSE = {"malformed": "not json", "clean_prose_then_auth": "No blocking findings.",
          "prose_finding": "The transaction commits before the writes reach disk. A power outage "
                           "discards them after the caller receives success.",
          "clean_prose": "No blocking findings.",
@@ -164,8 +168,8 @@ def vi(field, n):
     return varint(field << 3) + varint(n)
 
 
-def request(system, user, answer, tools, model, third=False):
-    messages = [vi(2, 1) + ld(3, user) + vi(4, 209) + ld(21, b"0123abcd"),
+def request(system, user, answer, tools, model, third=False, extra_field=False):
+    messages = [vi(2, 1) + ld(3, user) + vi(4, 209) + ld(21, b"0123abcd") + (ld(9, b"WORKSPACE") if extra_field else b""),
                 vi(2, 2) + ld(3, answer.encode()) + vi(18, 1)]
     if third:
         messages.append(vi(2, 1) + ld(3, b"<USER_REQUEST>\nmore\n</USER_REQUEST>"))
@@ -198,7 +202,11 @@ def write_record(sid, prompt, answer, tools, system, steps=None, packet=False):
             user = user.replace(data, prompt.strip().encode())
         elif BEHAVIOR == "extra_context":
             user += b"\n<WORKSPACE_FILES>\nsecret.txt: checkout file\n</WORKSPACE_FILES>"
-        model = "claude-opus-5-5" if BEHAVIOR == "gen_model_claude" else model
+        elif BEHAVIOR == "metadata_injected":
+            user = user.replace(b"\n</ADDITIONAL_METADATA>", b"\nsecret.txt: checkout file\n</ADDITIONAL_METADATA>")
+        model = {"gen_model_claude": "claude-opus-5-5", "gen_model_sibling": "gemini-4-carbon"}.get(BEHAVIOR, model)
+        if BEHAVIOR == "record_other_answer":
+            answer = json.dumps({"status": "findings", "findings": [FINDING], "concern_results": []})
         tools = tools + ["view_file"] if BEHAVIOR == "extra_tool" else tools
     db = sqlite3.connect(str(path))
     db.execute("create table steps (idx integer primary key, step_type integer not null default 0, "
@@ -212,7 +220,8 @@ def write_record(sid, prompt, answer, tools, system, steps=None, packet=False):
     if 15 in steps:
         gens = 2 if packet and BEHAVIOR == "two_gens" else 1
         for index in range(gens):
-            blob = request(system, user, answer, tools, model, third=packet and BEHAVIOR == "third_message")
+            blob = request(system, user, answer, tools, model, third=packet and BEHAVIOR == "third_message",
+                           extra_field=packet and BEHAVIOR == "user_extra_field")
             db.execute("insert into gen_metadata values (?, ?, ?)", (index, blob, len(blob)))
     if packet and BEHAVIOR == "record_big":
         db.execute("create table padding (data blob)")
@@ -252,6 +261,8 @@ def canary_turn(message, sid, tools, system):
     say(sid, answer)
     write_record(sid, CANARY, answer, tools, system)
     send({"id": message["id"], "result": {"stopReason": "max_tokens" if BEHAVIOR == "canary_stop" else "end_turn"}})
+    if BEHAVIOR == "canary_killed":
+        os.kill(os.getpid(), signal.SIGKILL)
 
 
 def packet_turn(message, sid, prompt, tools, system):
@@ -264,9 +275,10 @@ def packet_turn(message, sid, prompt, tools, system):
         if BEHAVIOR != "hang":
             write_record(sid, prompt, "", tools, system, steps=[14] if BEHAVIOR == "hang_user_step" else [14, 15])
         hang()
-    if BEHAVIOR in ("tool_call", "shell_call", "task_call"):
+    if BEHAVIOR in ("tool_call", "shell_call", "task_call", "titled_call", "odd_call"):
         title, kind = {"tool_call": ("view_file", "read"), "shell_call": ("run_command", "execute"),
-                       "task_call": ("manage_task", "other")}[BEHAVIOR]
+                       "task_call": ("manage_task", "other"), "titled_call": ("view_file secret_token_9", "read"),
+                       "odd_call": ("secret_token_9", "other")}[BEHAVIOR]
         update(sid, {"sessionUpdate": "tool_call", "toolCallId": "t1", "title": title, "kind": kind,
                      "status": "pending"})
     if BEHAVIOR == "permission":
@@ -330,7 +342,8 @@ def acp(args):
                              "status": "pending"})
                 send({"id": message["id"], "error": {"code": -32000, "message": "Authentication required"}})
                 continue
-            if BEHAVIOR == "auth_required":
+            if BEHAVIOR == "auth_required" or (BEHAVIOR == "clean_prose_then_auth"
+                                               and (STATE / "gemini_runs").is_file()):
                 send({"id": message["id"], "error": {"code": -32000, "message": "Authentication required"}})
                 continue
             if BEHAVIOR == "hang_packet_session" and packet_process:
@@ -568,6 +581,28 @@ class AdapterReadsOnlyThePacket(AcpCase):
                 self.assertTrue(run.violation, run)
                 self.assertFalse(run.completed)
 
+    def test_a4_a_tool_is_reported_by_a_fixed_category(self):
+        for behavior, category in (("tool_call", "read"), ("titled_call", "read"), ("shell_call", "shell"),
+                                   ("task_call", "task"), ("odd_call", "unrecognized tool")):
+            with self.subTest(behavior=behavior):
+                run, _ = self.adapter(behavior)
+                self.assertEqual(run.violation, category, run)
+
+    def test_record_parsing_is_bounded(self):
+        with self.assertRaises(ValueError):
+            clients.wire_fields(b"\x08" + b"\xff" * 9 + b"\x02")  # a varint of 2**64 or more
+        with self.assertRaises(ValueError):
+            clients.wire_fields(b"\x80\x80\x80\x80\x10\x00")  # field number 2**29
+        with mock.patch.object(clients, "WIRE_FIELD_LIMIT", 3):
+            with self.assertRaises(ValueError):
+                clients.wire_fields(b"\x08\x01" * 4)
+        block = (b"\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-05T05:59:13-05:00.\n"
+                 b"</ADDITIONAL_METADATA>")
+        self.assertTrue(clients.agy_trailer(block))
+        started = time.monotonic()
+        self.assertFalse(clients.agy_trailer(block * 2000 + b"x"))
+        self.assertLess(time.monotonic() - started, 1)
+
     def test_a22_a_tool_request_before_a_refusal_is_a_violation(self):
         run, _ = self.adapter("tool_at_session_new")
         self.assertTrue(run.violation, run)
@@ -593,9 +628,11 @@ class AdapterReadsOnlyThePacket(AcpCase):
 
     def test_a21_the_record_is_read_field_by_field(self):
         self.control()
-        for behavior, reason in (("packet_agent_lost", "invalid_record"), ("extra_tool", "invalid_record"),
-                                 ("third_message", "invalid_record"), ("two_gens", "invalid_record"),
-                                 ("gen_model_claude", "model_mismatch")):
+        for behavior, reason in (("packet_agent_lost", "invalid_record"), ("packet_agent_other_prompt", "invalid_record"),
+                                 ("extra_tool", "invalid_record"), ("third_message", "invalid_record"),
+                                 ("two_gens", "invalid_record"), ("user_extra_field", "invalid_record"),
+                                 ("record_other_answer", "invalid_record"), ("gen_model_claude", "model_mismatch"),
+                                 ("gen_model_sibling", "model_mismatch")):
             with self.subTest(behavior=behavior):
                 run, _ = self.adapter(behavior)
                 self.assertEqual(run.reason, reason, run)
@@ -604,7 +641,7 @@ class AdapterReadsOnlyThePacket(AcpCase):
     def test_a7_a_model_request_without_the_whole_prompt_is_never_complete(self):
         prompt = b"  PROMPT " + b"x" * 200 + b"  \n"
         self.control(prompt=prompt)
-        for behavior in ("truncated", "gen_one_byte", "gen_stripped", "extra_context"):
+        for behavior in ("truncated", "gen_one_byte", "gen_stripped", "extra_context", "metadata_injected"):
             with self.subTest(behavior=behavior):
                 run, _ = self.adapter(behavior, prompt=prompt)
                 self.assertIs(run.read_diff, False, run)
@@ -629,11 +666,9 @@ class AdapterReadsOnlyThePacket(AcpCase):
 
     def test_a23_timeouts_and_overflow(self):
         os.environ["REVIEW_GATE_TEST_HANG_SECONDS"] = "60"
-        for behavior in ("hang_user_step", "hang_packet_session"):  # nothing answered; nothing sent
-            with self.subTest(behavior=behavior):
-                run, _ = self.adapter(behavior, timeout=20)
-                self.assertEqual((run.outcome, run.reason), ("timeout", ""), run)
-        for behavior in ("hang", "hang_after_response"):
+        run, _ = self.adapter("hang_packet_session", timeout=20)  # before the prompt: nothing sent
+        self.assertEqual((run.outcome, run.reason), ("timeout", ""), run)
+        for behavior in ("hang", "hang_user_step", "hang_after_response"):
             with self.subTest(behavior=behavior):
                 run, _ = self.adapter(behavior, timeout=20)
                 self.assertEqual((run.outcome, run.reason), ("timeout", "timeout_unaudited"), run)
@@ -686,6 +721,7 @@ class AdapterReadsOnlyThePacket(AcpCase):
             thread.start()
         for thread in threads:
             thread.join()
+        self.assertEqual(len(results), 2, results)
         self.assertTrue(all(run.completed for run in results), results)
         sessions = [json.loads(line)["cwd"] for line in self.read("session_new").splitlines()]
         self.assertEqual(len(set(sessions)), 2, sessions)
@@ -784,6 +820,12 @@ class ControllerAttempt(AcpCase):
         self.assert_passes("clean_prose_retried")
         self.assertEqual(self.read("runs"), "2")
 
+    def test_a8_a_retried_turn_reports_its_own_family(self):
+        payload, rc = self.attempt("clean_prose_then_auth")
+        self.assert_stop(payload, rc, "provider_unavailable", cascade=True)
+        self.assertEqual(self.read("runs"), "1")
+        self.assertEqual((payload["reviewer_family"], payload["model"]), (None, None), payload)
+
     def test_a8_a_fenced_answer_is_read(self):
         payload, rc = self.attempt("fenced_findings")
         self.assertEqual((rc, payload["status"]), (0, "findings"), payload)
@@ -804,7 +846,12 @@ class ControllerAttempt(AcpCase):
         payload, rc = self.attempt("hang", timeout=20)
         self.assert_stop(payload, rc, "transport_unverifiable")
         payload, rc = self.attempt("hang_user_step", timeout=20)
+        self.assert_stop(payload, rc, "transport_unverifiable")
+        payload, rc = self.attempt("hang_packet_session", timeout=20)
         self.assert_stop(payload, rc, "timeout", cascade=True)
+        payload, rc = self.attempt("canary_killed")
+        self.assert_stop(payload, rc, "operator_interrupt")
+        self.assert_no_prompt()
         payload, rc = self.attempt("canary_hang", timeout=20)
         self.assertEqual((rc, payload.get("cascade_eligible")), (2, True), payload)
         self.assert_no_prompt()
@@ -865,6 +912,14 @@ class ControllerAttempt(AcpCase):
         self.assertEqual(self.read("argv"), "")
         payload, rc = self.attempt(packet=b"bad \xff byte")
         self.assert_stop(payload, rc, "invalid_input")
+
+    def test_a20_an_acp_client_that_cannot_run_falls_back_before_the_text_check(self):
+        payload, rc = self.attempt(client="grok", packet=b"bad \xff byte")
+        self.assert_stop(payload, rc, "capability_missing", cascade=True)
+        (self.bin / "agy").unlink()
+        payload, rc = self.attempt(packet=b"bad \xff byte")
+        self.assert_stop(payload, rc, "client_unavailable", cascade=True)
+        self.assertEqual(payload["reason"], "gemini_client_not_found")
 
     def test_a20_grok(self):
         payload, rc = self.attempt(client="grok")
