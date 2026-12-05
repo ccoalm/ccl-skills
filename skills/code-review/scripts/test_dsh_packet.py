@@ -1134,10 +1134,10 @@ class OptIn(unittest.TestCase):
             self.assertNotIn("dsh", gate.client_order())
             os.environ["CODE_REVIEW_CLIENT_ORDER"] = "dsh"
             self.assertEqual(gate.client_order(), ["dsh"])
+            # Since slice 8e the ACP clients are packet clients: a list of
+            # them alone is an order, and dsh is still not in it.
             os.environ["CODE_REVIEW_CLIENT_ORDER"] = "gemini,grok"
-            with self.assertRaises(gate.GateError) as caught:
-                gate.client_order()
-            self.assertIn("dsh", str(caught.exception))
+            self.assertEqual(gate.client_order(), ["gemini", "grok"])
 
 
 if __name__ == "__main__":

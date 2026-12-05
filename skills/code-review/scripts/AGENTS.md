@@ -1,11 +1,11 @@
 # skills/code-review/scripts Agent Contract
 
-Scripts here provide the client adapters both runners use: the diff-first
-runner's clients, including the Gemini (Antigravity) and Grok clients it
-drives over the Agent Client Protocol, and the Codex, Claude, OpenCode, Kimi
-and dsh adapters, which the packet controller drives with packet input (dsh
-only when `CODE_REVIEW_CLIENT_ORDER` names it); no client runs through a
-wrapper script. Claude
+Scripts here provide the client adapters both runners use: the Codex,
+Claude, OpenCode, Kimi, dsh, Gemini (Antigravity) and Grok adapters, the last
+two driven over the Agent Client Protocol. The packet controller drives each
+with packet input (dsh only when `CODE_REVIEW_CLIENT_ORDER` names it; Grok's
+packet turn is refused until a signed-in Grok has been probed); no client
+runs through a wrapper script. Claude
 consultation runs through `claude_consult.py` on the same Claude adapter.
 
 Rules:
@@ -76,6 +76,17 @@ Rules:
   does not watch paths outside the copy and the candidate.
   Any stop reason other than `end_turn`, a protocol violation, or a timeout
   is never a verdict. Their live transcript stays out of the result file.
+- **ACP packet input is one path (`AcpClient.run_packet`).** It runs in an
+  empty workspace holding only the client's restriction, never a copy: for
+  agy, a project agent with no tools whose system prompt holds a fresh packet
+  word. agy falls back to its full default agent without an error when it
+  cannot load the agent, so a canary turn with no candidate byte must answer
+  the word, and both turns' records (`agy_record`) must show the agent's
+  system prompt, no declared tool but `manage_task`, one generation, the
+  whole prompt in the exact `<USER_REQUEST>` wrapper (agy cuts long messages
+  and still ends `end_turn`) and a model of the session's family. Any tool
+  request stops the lane. A client joins only after its restriction and
+  record are probed on a signed-in CLI (`packet_ready`); Grok has not been.
 - **The Orca host (`review_diff_orca.py`) is opt-in and weaker.** Orca starts
   its agents with their own approval settings, so read-only rests on the
   prompt and the digest check; never make it the default, and always stop or
@@ -110,9 +121,10 @@ Rules:
   `test_reviewer_identity.py`; a new runner that judges independence joins
   those lists.
 - **Packet input means the reviewer reads only the packet.** The packet
-  controller drives Codex, Claude, OpenCode, Kimi and dsh through their
-  adapters (`review_diff_clients.py` `Codex.run_packet`, `Claude.turn`,
-  `OpenCode.run_packet`, `Kimi.run_packet` and `Dsh.run_packet`,
+  controller drives Codex, Claude, OpenCode, Kimi, dsh and Gemini through
+  their adapters (`review_diff_clients.py` `Codex.run_packet`, `Claude.turn`,
+  `OpenCode.run_packet`, `Kimi.run_packet`, `Dsh.run_packet` and
+  `AcpClient.run_packet`,
   `packet_attempt` in `review_gate_clients.py`), not through a wrapper: the
   prompt carries the packet, and the reviewer gets no tool at all. Claude
   runs with `--tools ""`, an empty strict MCP config, no setting sources and
@@ -155,9 +167,9 @@ Rules:
   once it is restricted as that client's wrapper was; a terminal stop stays
   terminal, the per-concern checks stay in the controller, and the attempt
   payload keeps the wrapper's fields and words. `test_codex_packet.py`,
-  `test_claude_packet.py`, `test_opencode_packet.py`, `test_kimi_packet.py`
-  and `test_dsh_packet.py` hold the fake Codex, Claude, OpenCode, Kimi and dsh
-  CLIs the controller suites use; `init_policy_matrix.py` crosses the init policy through
+  `test_claude_packet.py`, `test_opencode_packet.py`, `test_kimi_packet.py`,
+  `test_dsh_packet.py` and `test_acp_packet.py` hold the fake Codex, Claude,
+  OpenCode, Kimi, dsh, agy and Grok CLIs the controller suites use; `init_policy_matrix.py` crosses the init policy through
   `claude_packet_turn` with the parser under test.
 - **`review_gate_*.py` files are parts of `review_gate.py`, not modules.**
   `CONTROLLER_PARTS` in `review_gate.py` names each part and every name it must
@@ -275,6 +287,7 @@ Validation:
 - `bash skills/code-review/scripts/test_review_client_order.sh`
 - `python3 skills/code-review/scripts/test_kimi_packet.py`
 - `python3 skills/code-review/scripts/test_dsh_packet.py`
+- `python3 skills/code-review/scripts/test_acp_packet.py`
 - `python3 skills/code-review/scripts/test_review_client_compat.py`
 - `bash skills/code-review/scripts/test_code_review_identity.sh`
 - `bash skills/code-review/scripts/test_review_diff.sh`

@@ -717,6 +717,14 @@ python3 "$DIR/test_kimi_packet.py" --write-fake "$WORK/harness/bin" --home "$WOR
 export KIMI_CODE_HOME="$WORK/kimi-home"
 unset FAKE_KIMI_BEHAVIOR FAKE_KIMI_STATE KIMI_BIN KIMI_MODEL_NAME
 
+# And the ACP clients (slice 8e): a fake `agy` for Gemini, keeping its session
+# records under a private $HOME, and a fake `grok` that only records a launch,
+# so a host agy or grok is never started.
+python3 "$DIR/test_acp_packet.py" --write-fake "$WORK/harness/bin"
+export HOME="$WORK/home"
+mkdir -p "$HOME"
+unset FAKE_AGY_BEHAVIOR FAKE_AGY_STATE
+
 printf 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n' >"$WORK/diff.patch"
 printf 'diff --git a/c b/c\n--- a/c\n+++ b/c\n@@ -1 +1 @@\n-x\n+aws_key = "AKIAIOSFODNN7EXAMPLE"\n' >"$WORK/secret-diff.patch"
 awk 'BEGIN { for (i = 0; i < 180000; i++) printf "x" }' >"$WORK/large-diff.patch"
@@ -898,6 +906,8 @@ reset_case() {
   printf '%s' "$2" >"$WORK/state/kimi_behavior"
   printf '%s' "$3" >"$WORK/state/opencode_behavior"
   printf '%s' "${4:-unavailable}" >"$WORK/state/codex_behavior"
+  # Gemini (slice 8e): refused at session start unless a case says otherwise.
+  printf '%s' "${5:-unavailable}" >"$WORK/state/gemini_behavior"
 }
 
 run_gate_from() {
@@ -1083,7 +1093,7 @@ check "owner-guided self-review passes installed skill names without copying own
 reset_case unavailable passed unavailable
 out="$(run_gate --review-plan-file "$WORK/owner-review-plan.json" --allow-fallback-egress)"; rc=$?
 check "an owner-aware Kimi review records that no owner skill was reviewed natively" \
-  '[ "$rc" = 0 ] && json_fields "$out" selected_client=kimi attempts.2.client=kimi attempts.2.native_skill_binding=unavailable && [ "$(printf "%s" "$out" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get(\"reviewed_skills\", [])))")" = 0 ]'
+  '[ "$rc" = 0 ] && json_fields "$out" selected_client=kimi attempts.4.client=kimi attempts.4.native_skill_binding=unavailable && [ "$(printf "%s" "$out" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get(\"reviewed_skills\", [])))")" = 0 ]'
 
 # Owner count is independent of concern count: a cross-skill candidate can have
 # more owners than the eight known concerns without changing the review scope.
@@ -1192,7 +1202,7 @@ printf 'diff --git a/src/service.py b/src/service.py\n--- a/src/service.py\n+++ 
 reset_case quota passed unavailable
 out="$(run_gate --review-plan-file "$WORK/python-owner-review-plan.json" --allow-fallback-egress)"; rc=$?
 check "a fallback without a skill tool reviews without the owner skills and records none" \
-  '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/claude_review_skills")" = python-service-dev ] && [ "$(cat "$WORK/state/kimi_review_skills")" = "" ] && json_fields "$out" selected_client=kimi attempts.2.client=kimi attempts.2.native_skill_binding=unavailable && [ "$(printf "%s" "$out" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get(\"reviewed_skills\", [])))")" = 0 ]'
+  '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/claude_review_skills")" = python-service-dev ] && [ "$(cat "$WORK/state/kimi_review_skills")" = "" ] && json_fields "$out" selected_client=kimi attempts.4.client=kimi attempts.4.native_skill_binding=unavailable && [ "$(printf "%s" "$out" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get(\"reviewed_skills\", [])))")" = 0 ]'
 printf 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n' >"$WORK/diff.patch"
 
 mkdir -p "$WORK/alternate-registry"
@@ -1860,6 +1870,8 @@ EXPECTED_PARTS = {
     "review_gate_clients.py": {
         "SUPPORTED_CLIENTS",
         "PACKET_CLIENTS",
+        "ACP_CLIENTS",
+        "PROSE_CLIENTS",
         "WRAPPERS_WITHOUT_MODEL",
         "CANDIDATE_LOCAL_CODES",
         "CONTROLLER_OWNED_FIELDS",
@@ -1914,6 +1926,9 @@ EXPECTED_PARTS = {
         "DSH_UNKEPT_DIAGNOSTIC",
         "DSH_STOPS",
         "dsh_judge",
+        "ACP_UNKEPT_DIAGNOSTIC",
+        "ACP_STOPS",
+        "acp_judge",
         "harness_scope_refusal",
         "packet_attempt",
     },
@@ -2389,7 +2404,7 @@ check "missing coverage cannot widen egress for a secret-bearing diff without ap
 reset_case missing_coverage passed unavailable
 out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "a clean reply without per-concern conclusions cannot satisfy the gate" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" selected_client=kimi skipped_clients.0.reason_code=invalid_model_output'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude gemini kimi " ] && json_fields "$out" selected_client=kimi skipped_clients.0.reason_code=invalid_model_output'
 
 # The wire, not its ends: builds_synthetic_slot and normalize_concern_results are
 # each asserted directly, but only a run through the gate proves the flag is
@@ -2452,17 +2467,17 @@ out="$(run_gate --allow-fallback-egress)"; rc=$?
 # With the default implementer (openai), Codex runs and refuses itself as the
 # same family before inference, so it is one recorded attempt here.
 check "candidate-local Claude failure uses Kimi next" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" selected_client=kimi fallback_attempt_count=2 attempts.1.client=codex attempts.1.reason_code=same_family_as_implementer'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude gemini kimi " ] && json_fields "$out" selected_client=kimi fallback_attempt_count=4 attempts.1.client=codex attempts.1.reason_code=same_family_as_implementer'
 
 reset_case quota findings unavailable
 out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "selected fallback findings are promoted to the stable result contract" \
-  '[ "$rc" = 0 ] && json_fields "$out" status=findings selected_client=kimi selected_attempt_index=2 findings.0.severity=P1 findings.0.file=fallback.py primary.status=inconclusive fallbacks.0.client=codex fallbacks.1.status=findings'
+  '[ "$rc" = 0 ] && json_fields "$out" status=findings selected_client=kimi selected_attempt_index=4 findings.0.severity=P1 findings.0.file=fallback.py primary.status=inconclusive fallbacks.0.client=codex fallbacks.3.status=findings'
 
 reset_case quota quota passed
 out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "candidate-local Kimi failure continues to OpenCode" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi opencode " ] && json_fields "$out" selected_client=opencode fallback_attempt_count=3'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude gemini kimi opencode " ] && json_fields "$out" selected_client=opencode fallback_attempt_count=5'
 claude_hash="$(cat "$WORK/state/claude_hash")"
 check "all attempted clients receive the same frozen packet" \
   '[ "$claude_hash" = "$(cat "$WORK/state/kimi_hash")" ] && [ "$claude_hash" = "$(cat "$WORK/state/opencode_hash")" ] && json_fields "$out" packet_sha256="$claude_hash"'
@@ -2480,12 +2495,12 @@ check "all attempted clients receive the same staged review profile" \
 reset_case quota oversize_inline passed
 out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "a client-local input ceiling cascades instead of stopping the lane" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi opencode " ] && json_fields "$out" selected_client=opencode attempts.2.reason_code=capability_missing'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude gemini kimi opencode " ] && json_fields "$out" selected_client=opencode attempts.4.reason_code=capability_missing'
 
 reset_case quota concern_cascade passed
 out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "gate never cascades past explicit concern evidence" \
-  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" reason_code=invalid_model_output attempts.2.concern_evidence=true'
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude gemini kimi " ] && json_fields "$out" reason_code=invalid_model_output attempts.4.concern_evidence=true'
 
 # No client can reach the frozen packet's path since slice 8c (adapters get the
 # prompt, never the file), so the old wrapper-mutation case has no actor; the
@@ -2494,7 +2509,7 @@ check "gate never cascades past explicit concern evidence" \
 reset_case quota boundary passed
 out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "tool-boundary failure is terminal" \
-  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" reason_code=tool_boundary_violation'
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude gemini kimi " ] && json_fields "$out" reason_code=tool_boundary_violation'
 
 # A reply's mode cannot differ from the request since slice 8c: packet_attempt
 # sets the mode itself, so the old stub's mismatched mode has no producer.
@@ -2507,7 +2522,7 @@ check "secret-bearing non-Claude egress is denied unless approved" \
 reset_case quota passed passed
 out="$(run_gate)"; rc=$?
 check "a clean (secret-free) diff egresses to a non-Claude reviewer without the approval flag" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" selected_client=kimi egress.allowed=true egress.approval_flag=false'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude gemini kimi " ] && json_fields "$out" selected_client=kimi egress.allowed=true egress.approval_flag=false'
 
 reset_case quota passed passed
 out="$(run_gate --review-plan-file "$WORK/secret-plan.json")"; rc=$?
@@ -2517,7 +2532,7 @@ check "a secret in the review plan (which egresses in the profile) blocks non-Cl
 reset_case quota passed passed
 out="$(run_gate --diff-file "$WORK/secret-diff.patch" --allow-fallback-egress)"; rc=$?
 check "a secret-bearing diff egresses when the approval flag is passed" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" selected_client=kimi egress.allowed=true egress.approval_flag=true egress.secret_scan.0=aws_access_key_id'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude gemini kimi " ] && json_fields "$out" selected_client=kimi egress.allowed=true egress.approval_flag=true egress.secret_scan.0=aws_access_key_id'
 
 reset_case passed unavailable unavailable
 out="$(REVIEW_GATE_TEST_STATE="$WORK/state" "$WORK/harness/scripts/review_gate.sh" \
@@ -2544,7 +2559,7 @@ out="$(REVIEW_GATE_TEST_STATE="$WORK/state" "$WORK/harness/scripts/review_gate.s
   --implementer-family openai --focus "Requester: record the differences only")"; rc=$?
 profile="$(cat "$WORK/state/claude_profile" 2>/dev/null || true)"
 check "a fallback reviewer gets the same profile, --focus words included" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && [ "$(cat "$WORK/state/kimi_profile_hash")" = "$(cat "$WORK/state/claude_profile_hash")" ] && json_fields "$profile" "challenge_focus=Requester: record the differences only"'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude gemini kimi " ] && [ "$(cat "$WORK/state/kimi_profile_hash")" = "$(cat "$WORK/state/claude_profile_hash")" ] && json_fields "$profile" "challenge_focus=Requester: record the differences only"'
 
 reset_case quota passed passed
 out="$(REVIEW_GATE_TEST_STATE="$WORK/state" "$WORK/harness/scripts/review_gate.sh" \
@@ -2580,17 +2595,17 @@ check "Claude auth-path failure requests host retry first" \
 reset_case quota auth passed
 out="$(run_gate --allow-fallback-egress)"; rc=$?
 check "Kimi auth-path failure requests the same bounded host retry" \
-  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" reason_code=auth_path_unavailable next_action=host_retry'
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude gemini kimi " ] && json_fields "$out" reason_code=auth_path_unavailable next_action=host_retry'
 
 reset_case quota auth passed
 out="$(run_gate --host-remediation-attempted --allow-fallback-egress)"; rc=$?
 check "Kimi auth failure after host retry may use the next client" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi opencode " ]'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude gemini kimi opencode " ]'
 
 reset_case auth passed unavailable
 out="$(run_gate --host-remediation-attempted --allow-fallback-egress)"; rc=$?
 check "auth failure after host retry may use the next client" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ]'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude gemini kimi " ]'
 
 reset_case unavailable unavailable unavailable host_path
 out="$(CODE_REVIEW_CLIENT_ORDER=codex run_gate --implementer-family anthropic --allow-fallback-egress)"; rc=$?
@@ -4802,7 +4817,7 @@ if [ -n "$hang_child_pid" ]; then
   fi
 fi
 check "a timed-out primary lane leaves total budget for an independent fallback" \
-  '[ "$rc" = 0 ] && [ "$hang_child_gone" = 1 ] && [ -e "$WORK/state/kimi_timeout" ] && json_fields "$out" status=passed selected_client=kimi && [ "$(printf "%s" "$out" | python3 -c "import json,sys; value=json.load(sys.stdin); print(len(value[\"attempts\"]), sum(item.get(\"reason_code\") == \"timeout\" for item in value[\"skipped_clients\"]))")" = "3 1" ]'
+  '[ "$rc" = 0 ] && [ "$hang_child_gone" = 1 ] && [ -e "$WORK/state/kimi_timeout" ] && json_fields "$out" status=passed selected_client=kimi && [ "$(printf "%s" "$out" | python3 -c "import json,sys; value=json.load(sys.stdin); print(len(value[\"attempts\"]), sum(item.get(\"reason_code\") == \"timeout\" for item in value[\"skipped_clients\"]))")" = "5 1" ]'
 
 reset_case hang passed unavailable unavailable
 out="$(run_challenge_gate_budget --allow-fallback-egress --focus process-group-timeout --total-timeout 16)"; rc=$?
@@ -5110,7 +5125,7 @@ out="$(run_gate --allow-fallback-egress)"; rc=$?
 # shared answer schema, which has no stage or coverage field: an answer that
 # carries one is refused, and the result keeps the controller's own values.
 check "reviewer cannot self-report controller-owned stage or coverage fields" \
-  '[ "$rc" = 2 ] && json_fields "$out" stage=build review_depth=build owner_selection_source=implementer-declared selected_skills.0=code-review attempts.2.client=kimi attempts.2.reason_code=invalid_model_output && [ "$(printf "%s" "$out" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get(\"reviewed_skills\", [])))")" = 0 ] && ! grep -q spoofed <<<"$out" && ! grep -q "\"stage\":\"release\"" <<<"$out"'
+  '[ "$rc" = 2 ] && json_fields "$out" stage=build review_depth=build owner_selection_source=implementer-declared selected_skills.0=code-review attempts.4.client=kimi attempts.4.reason_code=invalid_model_output && [ "$(printf "%s" "$out" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get(\"reviewed_skills\", [])))")" = 0 ] && ! grep -q spoofed <<<"$out" && ! grep -q "\"stage\":\"release\"" <<<"$out"'
 
 rm -rf "$WORK/repo/skills"
 init_git_from_template "$WORK/repo"

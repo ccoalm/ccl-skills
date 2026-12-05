@@ -221,6 +221,14 @@ class SelectAffectedTestsUnit(unittest.TestCase):
         self.assertIn("skills/code-review/scripts/test_review_client_order.sh", joined)
         self.assertNotIn("abort-leak", plan["skipped_lanes"])
 
+    def test_the_fake_acp_clis_select_both_controller_suites(self):
+        mod = load_selector()
+        plan = mod.build_test_plan(["skills/code-review/scripts/test_acp_packet.py"], repo_root=REPO_ROOT,
+                                   include_slow=False)
+        joined = " ".join(plan["parallel_suites"])
+        for suite in ("test_acp_packet.py", "test_review_gate.sh", "test_review_client_order.sh"):
+            self.assertIn(f"skills/code-review/scripts/{suite}", joined)
+
     def test_narrow_hook_change_selects_only_target_hook_suite(self):
         mod = load_selector()
         plan = mod.build_test_plan(
@@ -1239,6 +1247,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
         self.assertIn("eval/test_owner_role_audit.py", universe)
         self.assertIn("skills/code-review/scripts/test_kimi_packet.py", universe)
         self.assertIn("skills/code-review/scripts/test_dsh_packet.py", universe)
+        self.assertIn("skills/code-review/scripts/test_acp_packet.py", universe)
         self.assertIn("skills/product-rd-workflow/scripts/test_check_agent_contract_coverage.sh", universe)
         self.assertIn("eval.test_owner_role_audit", mod._DEFAULT_EVAL_UNITTEST_MODULES)
         plan = mod.build_test_plan(["hooks/hooks.json"], repo_root=REPO_ROOT)

@@ -716,6 +716,8 @@ CONTROLLER_PARTS: dict[str, tuple[str, ...]] = {
     "review_gate_clients.py": (
         "SUPPORTED_CLIENTS",
         "PACKET_CLIENTS",
+        "ACP_CLIENTS",
+        "PROSE_CLIENTS",
         "WRAPPERS_WITHOUT_MODEL",
         "CANDIDATE_LOCAL_CODES",
         "CONTROLLER_OWNED_FIELDS",
@@ -770,6 +772,9 @@ CONTROLLER_PARTS: dict[str, tuple[str, ...]] = {
         "DSH_UNKEPT_DIAGNOSTIC",
         "DSH_STOPS",
         "dsh_judge",
+        "ACP_UNKEPT_DIAGNOSTIC",
+        "ACP_STOPS",
+        "acp_judge",
         "harness_scope_refusal",
         "packet_attempt",
     ),
