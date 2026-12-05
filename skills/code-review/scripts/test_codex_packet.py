@@ -1122,12 +1122,8 @@ class SharedJudging(unittest.TestCase):
 class Deleted(unittest.TestCase):
     def test_a15_the_codex_wrapper_and_its_parser_path_are_gone(self):
         self.assertFalse((HERE / "codex_review.sh").exists())
-        parser = (HERE / "parse_cli_review.py").read_text()
-        self.assertNotIn("audit_codex", parser)
-        self.assertIn('choices=("kimi",)', parser)
         controller = (HERE / "review_gate_clients.py").read_text() + (HERE / "review_gate.py").read_text()
         self.assertIn("packet_attempt", controller)
-        self.assertIn("kimi_packet_mcp.py", (HERE / "kimi_review.sh").read_text())
 
 
 if __name__ == "__main__":

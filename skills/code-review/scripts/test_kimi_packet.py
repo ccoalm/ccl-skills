@@ -44,7 +44,7 @@ STATE = Path(os.environ.get("FAKE_KIMI_STATE") or os.environ.get("REVIEW_GATE_TE
 FILE = STATE / "kimi_behavior"
 BEHAVIOR = os.environ.get("FAKE_KIMI_BEHAVIOR") or (FILE.read_text().strip() if FILE.is_file() else "passed")
 # Names the old stub answered to, mapped to what the adapter can observe.
-BEHAVIOR = {"boundary": "acp_tool_call", "unavailable": "emfile", "auth": "oauth_lock",
+BEHAVIOR = {"boundary": "acp_tool_call", "unavailable": "emfile", "auth": "oauth_lock", "auth_path": "oauth_lock",
             "oversize_inline": "session_model_other", "native_timeout": "hang",
             "missing_binding": "passed"}.get(BEHAVIOR, BEHAVIOR)
 FINDING = {"severity": "P1", "file": "fallback.py", "line": 7, "failure_path": "selected fallback finding",
@@ -166,6 +166,13 @@ def answer_text(profile, runs):
 
 
 def loop(kind, **fields):
+    # As Kimi Code writes them: step.begin and step.end share the step's uuid,
+    # and the step's parts name it as stepUuid.
+    step = fields.get("step")
+    if kind in ("step.begin", "step.end") and step is not None:
+        fields.setdefault("uuid", f"step-{step}")
+    elif step is not None:
+        fields.setdefault("stepUuid", f"step-{step}")
     return {"type": "context.append_loop_event", "agentId": "main",
             "event": {"type": kind, "uuid": os.urandom(4).hex(), "turnId": "0", **fields}}
 
@@ -182,6 +189,8 @@ def canary_record(prompt, model):
     records = [{"type": "metadata", "protocol_version": "1.5"},
                {"type": "profile.bind", "agentId": "main", "modelAlias": model},
                {"type": "turn.prompt", "agentId": "main", "input": [{"type": "text", "text": prompt}]},
+               {"type": "context.append_message", "agentId": "main",
+                "message": {"role": "user", "content": [{"type": "text", "text": prompt}]}},
                loop("step.begin", step=1), {"type": "llm.tools_snapshot", "agentId": "main", "tools": tools},
                part("text", "OK", 1), {"type": "usage.record", "agentId": "main", "model": model},
                loop("step.end", step=1, finishReason="end_turn"),
@@ -203,6 +212,8 @@ def write_record(prompt, text, model):
     if BEHAVIOR == "prompt_two_parts":
         turn["input"].append({"type": "text", "text": "extra"})
     tools = [{"name": "Read", "description": "read a file"}] if BEHAVIOR == "tools_offered" else []
+    if BEHAVIOR == "prompt_only_cut":
+        turn["input"] = [{"type": "text", "text": prompt[:-2]}]
     records = [
         {"type": "metadata", "protocol_version": "1.5"},
         {"type": "profile.bind", "agentId": "main", "modelAlias": model, "profileName": "agent",
@@ -226,8 +237,13 @@ def write_record(prompt, text, model):
                     part("text", PROSE["prose_finding"] if BEHAVIOR == "prose_then_clean_prose"
                          else "[P1] fallback.py:7 breaks fallback"),
                     loop("step.end", step=1, finishReason="max_tokens")]
-    snapshot = {"type": "llm.tools_snapshot", "agentId": "main", "tools": None if BEHAVIOR == "null_snapshot" else tools}
-    records += [loop("step.begin", step=2)] + ([] if BEHAVIOR == "missing_snapshot" else [snapshot]) + [
+    null = BEHAVIOR in ("null_snapshot", "quota_null_snapshot", "hang_null_snapshot")
+    snapshot = {"type": "llm.tools_snapshot", "agentId": "explore" if BEHAVIOR == "snapshot_other_agent" else "main",
+                "tools": None if null else tools}
+    if BEHAVIOR == "open_step":
+        records += [loop("step.begin", step=1), {"type": "llm.tools_snapshot", "agentId": "main", "tools": []}]
+    late_snapshot = BEHAVIOR in ("snapshot_after_text", "snapshot_other_agent")
+    records += [loop("step.begin", step=2)] + ([] if BEHAVIOR == "missing_snapshot" or late_snapshot else [snapshot]) + [
         part("think", "Reviewing the packet.", 2)]
     if BEHAVIOR == "orphan_result":
         records.append(loop("tool.result", toolCallId="t9", result={"output": "x"}))
@@ -242,25 +258,63 @@ def write_record(prompt, text, model):
         records.append(loop("content.part", step=2, part={"type": "tool_use", "name": "Bash"}))
     if BEHAVIOR == "loop_unknown":
         records.append(loop("mystery.event", step=2))
-    if BEHAVIOR == "finding_then_error":
+    if BEHAVIOR in FAILED_TURNS:  # a turn that failed wrote no answer
         return folder, records
     records.append(part("text", text, 2))
+    if late_snapshot:
+        records.append(snapshot)
     usage = "moonshot-cn/other-model" if BEHAVIOR == "record_model_other" else model
     records += [{"type": "usage.record", "agentId": "main", "model": usage, "usage": {"output": 10}},
-                loop("step.end", step=2, finishReason="max_tokens" if BEHAVIOR == "finish_other" else "end_turn")]
+                loop("step.end", step=2, finishReason="max_tokens" if BEHAVIOR == "finish_other" else "end_turn",
+                     **({"uuid": "step-other"} if BEHAVIOR == "step_end_other_uuid" else {}))]
     if BEHAVIOR != "no_turn_ended":
         records.append({"type": "turn.ended", "agentId": "main", "turnId": 0, "reason": "completed"})
     if BEHAVIOR != "no_prompt_completed":
         records.append({"type": "prompt.completed", "agentId": "main", "reason": "completed"})
+    if BEHAVIOR == "context_other_agent":
+        records[3]["agentId"] = "explore"
+    if BEHAVIOR in ("step_end_other_turn", "no_step_ids", "part_after_step_end"):
+        for item in records:
+            event = item.get("event") or {}
+            if BEHAVIOR == "step_end_other_turn" and event.get("type") == "step.end" and event.get("step") == 2:
+                event["turnId"] = "1"
+            if BEHAVIOR == "no_step_ids":
+                event.pop("stepUuid", None)
+                if event.get("type") in ("step.begin", "step.end"):
+                    event.pop("uuid", None)
+        if BEHAVIOR == "part_after_step_end":
+            text_parts = [item for item in records if (item.get("event") or {}).get("part", {}).get("type") == "text"]
+            records = [item for item in records if item not in text_parts]
+            end = next(i for i, item in enumerate(records) if (item.get("event") or {}).get("type") == "step.end")
+            records[end + 1:end + 1] = text_parts
+    if BEHAVIOR == "turn_ended_other_turn":
+        for item in records:
+            if item["type"] == "turn.ended":
+                item["turnId"] = 1
+    if BEHAVIOR == "context_after_steps":
+        moved = [item for item in records if item["type"] == "context.append_message"]
+        records = [item for item in records if item not in moved] + moved
+    if BEHAVIOR == "prompt_after_answer":
+        moved = [item for item in records if item["type"] in ("turn.prompt", "context.append_message")]
+        records = [item for item in records if item not in moved] + moved
     if BEHAVIOR == "step_after_end":
         records += [loop("step.begin", step=3), {"type": "llm.tools_snapshot", "agentId": "main", "tools": []},
-                    part("text", "P1 late.py:3 a later verdict", 3), loop("step.end", step=3, finishReason="end_turn")]
+                    part("text", LATE, 3), loop("step.end", step=3, finishReason="end_turn")]
     return folder, records
 
 
 def flush_record(folder, records):
     if BEHAVIOR == "no_record":
         return
+    if BEHAVIOR == "quota_step_without_snapshot":
+        records = [item for item in records if item["type"] != "llm.tools_snapshot"] + [part("text", "partial", 2)]
+    if BEHAVIOR == "quota_closed_step_without_snapshot":
+        records = [item for item in records if item["type"] != "llm.tools_snapshot"
+                   and (item.get("event") or {}).get("type") != "content.part"]
+        records += [{"type": "usage.record", "agentId": "main", "model": "x"}, loop("step.end", step=2, finishReason="end_turn")]
+    if BEHAVIOR == "record_finding_then_credential":
+        records = [item for item in records if (item.get("event") or {}).get("part", {}).get("type") != "text"]
+        records.insert(-3, part("text", "[P1] fallback.py:7 breaks fallback", 2))
     lines = [json.dumps(item) for item in records]
     if BEHAVIOR == "record_not_json":
         lines.insert(2, "{not json")
@@ -280,6 +334,14 @@ def flush_record(folder, records):
         (twin / "wire.jsonl").write_text("\n".join(lines) + "\n")
 
 
+FAILED_TURNS = ("quota", "auth_stderr", "emfile", "oauth_lock", "unknown_failure", "exit_75", "finding_then_error",
+                "stream_finding_then_error", "quota_null_snapshot", "offset_429_failure", "huge_chunk_then_quota",
+                "quota_step_without_snapshot", "finding_then_oauth_lock", "whitespace_chunk_then_quota",
+                "quota_closed_step_without_snapshot", "record_finding_then_credential")
+LATE = "P1 late.py:3 a later verdict"
+EARLIER = {"prose_then_clean_prose": PROSE["prose_finding"], "finding_then_pass": "[P1] fallback.py:7 breaks fallback"}
+
+
 def fail(stderr, code=-32603, message="Internal error"):
     sys.stderr.write(stderr + "\n")
     sys.stderr.flush()
@@ -292,14 +354,30 @@ def prompt_turn(message, model):
     prompt = "".join(block.get("text", "") for block in blocks if isinstance(block, dict))
     if prompt == CANARY:
         record("canaries", "canary\n", append=True)
+        if BEHAVIOR in ("canary_oauth_lock", "canary_emfile"):
+            stderr = ("Unable to prepare OAuth refresh lock: EPERM: operation not permitted"
+                      if BEHAVIOR == "canary_oauth_lock" else "Error: EMFILE: too many open files")
+            send({"id": message["id"], "error": fail(stderr)})
+            sys.exit(1)
+        if BEHAVIOR == "canary_tail_garbage":
+            canary_record(prompt, model)
+            update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "OK"}})
+            send({"id": message["id"], "result": {"stopReason": "end_turn"}})
+            sys.stdout.write('{"jsonrpc": "2.0", "method": "session/update", "method": "x"}\n')
+            sys.stdout.flush()
+            return
+        if BEHAVIOR == "canary_drops_allowlist":
+            config = HOME / "config.toml"
+            config.write_text(config.read_text().split("[tools]")[0])
         canary_record(prompt, model)
         update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "OK"}})
         send({"id": message["id"], "result": {"stopReason": "end_turn"}})
         return
     try:
         pgid = os.getpgid(0)
+        lstart = subprocess.run(["ps", "-o", "lstart=", "-p", str(pgid)], capture_output=True, text=True).stdout
         (STATE / "pgids").mkdir(parents=True, exist_ok=True)
-        (STATE / "pgids" / str(pgid)).write_text("x")
+        (STATE / "pgids" / str(pgid)).write_text(lstart)
     except OSError:
         pass
     record("invoked", "yes")
@@ -308,6 +386,7 @@ def prompt_turn(message, model):
     with open(STATE / "kimi_run_log", "a") as fh:
         fh.write("run\n")
     runs = (STATE / "kimi_run_log").read_text().count("run\n")
+    (STATE / "kimi_runs").write_text(str(runs))
     record("homes", str(HOME) + "\n", append=True)
     if BEHAVIOR == "slow_pass":
         record("spans", f"start {time.monotonic()}\n", append=True)
@@ -329,6 +408,48 @@ def prompt_turn(message, model):
         hang()
     if BEHAVIOR == "hang_no_record":
         hang()
+    if BEHAVIOR in ("hang_null_snapshot", "hang_creates_credential"):
+        if BEHAVIOR == "hang_creates_credential":
+            (HOME / "oauth").mkdir(exist_ok=True)
+        flush_record(folder, records[:3] + [loop("step.begin", step=2)]
+                     + [item for item in records if item["type"] == "llm.tools_snapshot"][-1:])
+        hang()
+    if BEHAVIOR == "hang_unknown_event":
+        flush_record(folder, records[:4] + [loop("step.begin", step=2), loop("mystery.event", step=2)])
+        hang()
+    if BEHAVIOR == "hang_empty_record":
+        (folder / "wire.jsonl").write_text("")
+        hang()
+    if BEHAVIOR == "hang_then_cancel_tool":
+        flush_record(folder, records[:3])
+        while True:
+            message = receive()
+            if message.get("method") == "session/cancel":
+                update({"sessionUpdate": "tool_call", "toolCallId": "0:t3", "title": "Bash", "kind": "execute",
+                        "status": "pending"})
+                time.sleep(0.2)
+                sys.exit(0)
+    if BEHAVIOR == "hang_then_cancel_garbage":
+        flush_record(folder, records[:3])
+        while True:
+            message = receive()
+            if message.get("method") == "session/cancel":
+                sys.stdout.write("{not json\n")
+                sys.stdout.flush()
+                time.sleep(0.2)
+                sys.exit(0)
+    if BEHAVIOR == "readonly_session_dir":
+        flush_record(folder, records)
+        update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}})
+        send({"id": message["id"], "result": {"stopReason": "end_turn"}})
+        folder.chmod(0o500)
+        return
+    if BEHAVIOR == "record_finding_then_credential":
+        (HOME / "oauth").mkdir(exist_ok=True)
+    if BEHAVIOR == "replace_credential_link":
+        link = HOME / "credentials"
+        link.unlink()
+        link.mkdir()
     if BEHAVIOR == "stream_finding_then_hang":
         update({"sessionUpdate": "agent_message_chunk",
                 "content": {"type": "text", "text": "[P1] fallback.py:7 breaks fallback"}})
@@ -341,6 +462,9 @@ def prompt_turn(message, model):
     if BEHAVIOR == "acp_tool_call":
         update({"sessionUpdate": "tool_call", "toolCallId": "0:t1", "title": "Read", "kind": "read",
                 "status": "pending"})
+    if BEHAVIOR == "acp_tool_call_other_session":
+        send({"method": "session/update", "params": {"sessionId": "session_other", "update": {
+            "sessionUpdate": "tool_call", "toolCallId": "0:t1", "title": "Read", "kind": "read", "status": "pending"}}})
     if BEHAVIOR in ("permission_request", "fs_request"):
         if BEHAVIOR == "permission_request":
             send({"id": 9001, "method": "session/request_permission", "params": {
@@ -357,21 +481,40 @@ def prompt_turn(message, model):
               "unknown_failure": ("something unexpected broke",),
               "exit_75": ("temporary failure",),
               "finding_then_error": ("Error: 429 Too Many Requests",),
-              "stream_finding_then_error": ("Error: 429 Too Many Requests",)}
+              "stream_finding_then_error": ("Error: 429 Too Many Requests",),
+              "quota_null_snapshot": ("Error: 429 Too Many Requests: rate limit reached",),
+              "offset_429_failure": ("SyntaxError: Unexpected token at byte offset 429",),
+              "huge_chunk_then_quota": ("Error: 429 Too Many Requests: rate limit reached",),
+              "quota_step_without_snapshot": ("Error: 429 Too Many Requests: rate limit reached",),
+              "finding_then_oauth_lock": ("Unable to prepare OAuth refresh lock: EPERM: operation not permitted",),
+              "whitespace_chunk_then_quota": ("Error: 429 Too Many Requests: rate limit reached",),
+              "quota_closed_step_without_snapshot": ("Error: 429 Too Many Requests: rate limit reached",),
+              "record_finding_then_credential": ("something unexpected broke",)}
     if BEHAVIOR in errors:
-        if BEHAVIOR in ("finding_then_error", "stream_finding_then_error"):
+        if BEHAVIOR in ("finding_then_error", "stream_finding_then_error", "finding_then_oauth_lock"):
             update({"sessionUpdate": "agent_message_chunk",
                     "content": {"type": "text", "text": "[P1] fallback.py:7 breaks fallback"}})
-        if BEHAVIOR != "stream_finding_then_error":
-            flush_record(folder, records)
+        if BEHAVIOR == "whitespace_chunk_then_quota":
+            update({"sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": " " * 1_100_000 + "[P1] fallback.py:7 breaks fallback"}})
+        if BEHAVIOR == "huge_chunk_then_quota":
+            update({"sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": "[P1] fallback.py:7 breaks fallback " + "x" * 1_200_000}})
+        flush_record(folder, records)
         send({"id": message["id"], "error": fail(*errors[BEHAVIOR])})
         sys.exit(75 if BEHAVIOR == "exit_75" else 1)
     update({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "Reviewing."}})
-    streamed = text + (" extra" if BEHAVIOR == "stream_mismatch" else "")
+    streamed = (EARLIER.get(BEHAVIOR, "") + text + (" extra" if BEHAVIOR == "stream_mismatch" else "")
+                + (LATE if BEHAVIOR == "step_after_end" else ""))
     for start in range(0, len(streamed), 4096):
         update({"sessionUpdate": "agent_message_chunk",
                 "content": {"type": "text", "text": streamed[start:start + 4096]}})
     flush_record(folder, records)
+    if BEHAVIOR == "dup_stop_reason":
+        sys.stdout.write('{"jsonrpc": "2.0", "id": %s, "result": {"stopReason": "cancelled", "stopReason": "end_turn"}}\n'
+                         % json.dumps(message["id"]))
+        sys.stdout.flush()
+        return
     send({"id": message["id"], "result": {"stopReason": "max_tokens" if BEHAVIOR == "no_end_turn" else "end_turn"}})
     if BEHAVIOR == "tail_tool_call":
         update({"sessionUpdate": "tool_call", "toolCallId": "0:t2", "title": "Bash", "kind": "execute",
@@ -388,7 +531,8 @@ def prompt_turn(message, model):
 def acp(args):
     # One attempt runs the canary process and then the packet process in one
     # private home; only the first finds no session directory there.
-    if os.environ.get("REVIEW_GATE_TEST_STATE") and not (HOME / "sessions").exists():
+    first = not (HOME / "sessions").exists()
+    if os.environ.get("REVIEW_GATE_TEST_STATE") and first:
         with open(Path(os.environ["REVIEW_GATE_TEST_STATE"]) / "client_sequence", "a") as fh:
             fh.write("kimi\n")
     record("argv", json.dumps(args))
@@ -418,8 +562,24 @@ def acp(args):
                     fail("Unable to prepare OAuth refresh lock: EACCES: permission denied")
                 send({"id": message["id"], "error": {"code": -32000, "message": "Authentication required"}})
                 continue
+            if BEHAVIOR == "tool_after_session_new_error" and not first:
+                send({"id": message["id"], "error": {"code": -32603, "message": "Internal error"}})
+                update({"sessionUpdate": "tool_call", "toolCallId": "0:t8", "title": "Read", "kind": "read",
+                        "status": "pending"})
+                continue
+            if BEHAVIOR == "tool_at_session_new" and not first:
+                update({"sessionUpdate": "tool_call", "toolCallId": "0:t9", "title": "Read", "kind": "read",
+                        "status": "pending"})
+                send({"id": message["id"], "error": {"code": -32603, "message": "Internal error"}})
+                continue
+            if BEHAVIOR == "signal_at_session_new" and not first:
+                os.kill(os.getpid(), signal.SIGKILL)
             (HOME / "sessions").mkdir(exist_ok=True)
-            current = "moonshot-cn/kimi-k3" if BEHAVIOR == "session_model_other" else model
+            current = ("moonshot-cn/kimi-k3" if BEHAVIOR == "session_model_other"
+                       or (BEHAVIOR == "second_session_other_model" and not first) else model)
+            if BEHAVIOR == "acp_tool_call_early" and not first:
+                update({"sessionUpdate": "tool_call", "toolCallId": "0:t0", "title": "Read", "kind": "read",
+                        "status": "pending"})
             send({"id": message["id"], "result": {"sessionId": SID, "configOptions": [
                 {"type": "select", "id": "model", "name": "Model", "category": "model", "currentValue": current,
                  "options": [{"value": current, "name": current}]}]}})
@@ -469,9 +629,10 @@ def write_fake(directory: Path) -> Path:
 
 
 def write_home(home: Path, model: str = "kimi-for-coding", alias: str = "") -> None:
-    """A Kimi Code home whose `default_model` alias selects `model`, with
-    hooks, MCP and skills the private home must not carry."""
-    alias = alias or f"kimi-code/{model}"
+    """A Kimi Code home whose `default_model` alias selects `model` (alias "-":
+    no `default_model`, so Kimi Code picks), with hooks, MCP and skills the
+    private home must not carry."""
+    key = f"kimi-code/{model}" if alias in ("", "-") else alias
     home.mkdir(parents=True, exist_ok=True)
     (home / "credentials").mkdir(exist_ok=True)
     (home / "credentials" / "kimi-code.json").write_text('{"token": "test"}')
@@ -479,11 +640,11 @@ def write_home(home: Path, model: str = "kimi-for-coding", alias: str = "") -> N
     (home / "mcp.json").write_text('{"mcpServers": {"x": {"command": "x"}}}')
     (home / "skills").mkdir(exist_ok=True)
     (home / "config.toml").write_text(
-        f'default_model = "{alias}"\n'
-        'extra_skill_dirs = ["~/elsewhere"]\n\n'
+        ("" if alias == "-" else f'default_model = "{key}"\n')
+        + 'extra_skill_dirs = ["~/elsewhere"]\n\n'
         '[[hooks]]\nevent = "PreToolUse"\ncommand = "/bin/true"\n\n'
         '[providers."managed:kimi-code"]\ntype = "kimi"\nbase_url = "https://api.kimi.com/coding/v1"\n\n'
-        f'[models."{alias}"]\nprovider = "managed:kimi-code"\nmodel = "{model}"\nmax_context_size = 262144\n')
+        f'[models."{key}"]\nprovider = "managed:kimi-code"\nmodel = "{model}"\nmax_context_size = 262144\n')
 
 
 def load(name: str):
@@ -624,13 +785,13 @@ class AdapterReadsOnlyThePacket(KimiCase):
         for word in ("hooks", "extra_skill_dirs", "Read"):
             self.assertNotIn(word, config)
         self.assertTrue(set(json.loads(self.read("home_entries"))) <= {
-            "config.toml", "credentials", "oauth", "device_id", "region", "no-skills", "sessions"}, self.read("home_entries"))
+            "config.toml", "credentials", "oauth", "device_id", "region", "no-skills", "sessions", "work"}, self.read("home_entries"))
         env = json.loads(self.read("env"))
         self.assertEqual(set(env), OWN_ENV)
         self.assertEqual(env["KIMI_CODE_WATCH"], "0")
         self.assertNotEqual(env["KIMI_CODE_HOME"], str(self.home))
 
-    def test_a3_a_session_model_or_protocol_mismatch_refuses_before_the_prompt(self):
+    def test_a3_a_session_model_or_protocol_mismatch_stops_ahead_of_any_candidate_byte(self):
         for behavior, reason in (("session_model_other", "kimi_session_model_mismatch"),
                                  ("protocol_2", "kimi_protocol_unsupported")):
             self.reset()
@@ -638,7 +799,7 @@ class AdapterReadsOnlyThePacket(KimiCase):
             self.assertEqual((run.outcome, run.reason), ("missing", reason), behavior)
             self.assert_no_prompt()
 
-    def test_a3_auth_required_refuses_before_the_prompt(self):
+    def test_a3_auth_required_stops_ahead_of_any_candidate_byte(self):
         run, _ = self.adapter("auth_required")
         self.assertEqual(run.failure, "auth", run)
         self.assert_no_prompt()
@@ -657,7 +818,7 @@ class AdapterReadsOnlyThePacket(KimiCase):
         self.assertEqual((run.outcome, run.reason), ("missing", "kimi_tool_capability_unverified"), run)
         self.assert_no_prompt()
 
-    def test_a3_a_cli_without_acp_refuses_before_the_prompt(self):
+    def test_a3_a_cli_without_acp_stops_ahead_of_any_candidate_byte(self):
         for behavior in ("acp_exit_early", "startup_429"):
             self.reset()
             run, _ = self.adapter(behavior)
@@ -667,7 +828,8 @@ class AdapterReadsOnlyThePacket(KimiCase):
 
     def test_a4_any_tool_use_is_a_boundary_violation(self):
         for behavior in ("acp_tool_call", "permission_request", "fs_request", "record_tool_call",
-                         "record_tool_part", "tools_offered", "second_agent", "orphan_result", "tail_tool_call"):
+                         "record_tool_part", "tools_offered", "second_agent", "orphan_result", "tail_tool_call",
+                         "acp_tool_call_other_session", "acp_tool_call_early"):
             self.reset()
             run, _ = self.adapter(behavior)
             self.assertTrue(run.violation, (behavior, run))
@@ -679,11 +841,33 @@ class AdapterReadsOnlyThePacket(KimiCase):
 
     def test_a5_missing_tool_evidence_or_a_damaged_record_is_unreadable(self):
         for behavior in ("missing_snapshot", "null_snapshot", "dup_key_record", "compaction", "stream_mismatch",
-                         "tail_not_json"):
+                         "tail_not_json", "snapshot_after_text", "snapshot_other_agent", "open_step", "dup_stop_reason",
+                         "step_end_other_uuid", "step_end_other_turn", "no_step_ids", "part_after_step_end"):
             self.reset()
             run, _ = self.adapter(behavior)
             self.assertIn(run.reason, ("invalid_record", "protocol_error"), (behavior, run))
             self.assertFalse(run.violation, (behavior, run))
+
+    def test_a3_a_canary_that_drops_the_allowlist_stops_the_attempt(self):
+        run, _ = self.adapter("canary_drops_allowlist")
+        self.assertEqual((run.outcome, run.reason), ("missing", "kimi_tool_capability_unverified"), run)
+        self.assert_no_prompt()
+
+    def test_a11_without_an_alias_both_sessions_must_run_one_model(self):
+        self.model("kimi-for-coding", "-")
+        run, meta = self.adapter()
+        self.assertEqual(run.returncode, 0, run)
+        self.assertEqual(meta["model"], "kimi-for-coding")
+        self.reset()
+        run, _ = self.adapter("second_session_other_model")
+        self.assertEqual((run.outcome, run.reason), ("missing", "kimi_session_model_mismatch"), run)
+        self.assert_no_prompt()
+
+    def test_a14_a_home_that_cannot_be_built_is_removed(self):
+        with mock.patch.object(clients, "write_private", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                self.adapter()
+        self.assertEqual(self.homes(), [])
 
     def test_a4_a_tool_name_is_bounded(self):
         run, _ = self.adapter("record_long_tool")
@@ -708,7 +892,8 @@ class AdapterReadsOnlyThePacket(KimiCase):
                          (0, True, True, ""), control)
         for behavior in ("no_end_turn", "finish_other", "no_turn_ended", "no_prompt_completed", "no_record",
                          "prompt_cut", "prompt_one_byte", "two_prompts", "prompt_two_parts", "context_mismatch",
-                         "step_after_end"):
+                         "step_after_end", "prompt_only_cut", "prompt_after_answer", "context_after_steps",
+                         "context_other_agent", "turn_ended_other_turn"):
             self.reset()
             run, _ = self.adapter(behavior, prompt=b"x" * 20_000 + b"\nend\n")
             self.assertFalse(run.completed and run.read_diff and not run.reason, (behavior, run))
@@ -746,14 +931,14 @@ class AdapterReadsOnlyThePacket(KimiCase):
             run, _ = self.adapter(behavior)
             self.assertEqual((run.outcome, run.returncode != 0, run.failure), ("ran", True, failure), behavior)
 
-    def test_a10_model_text_chooses_no_class(self):
+    def test_a10_words_the_reviewer_wrote_pick_no_failure(self):
         run, _ = self.adapter("text_quota")
         self.assertEqual((run.returncode, run.failure, run.completed), (0, "", True), run)
 
     def test_a11_a_recorded_model_other_than_the_launched_one_is_a_mismatch(self):
         run, meta = self.adapter("record_model_other")
         self.assertEqual(run.reason, "model_mismatch")
-        self.assertEqual(meta["model"], "kimi-code/kimi-for-coding")
+        self.assertEqual(meta["model"], "kimi-for-coding")  # the model id the alias selects
 
     def test_a13_a_hanging_turn_is_cut_to_the_attempt(self):
         started = time.monotonic()
@@ -818,7 +1003,7 @@ class ControllerAttempt(KimiCase):
         payload = self.assert_passes()
         self.assertEqual((payload["reviewer"], payload["reviewer_family"], payload["provider"], payload["model"],
                           payload["native_skill_binding"], payload["findings"]),
-                         ("kimi", "moonshot", "kimi-cli", "kimi-code/kimi-for-coding", "not_requested", []))
+                         ("kimi", "moonshot", "kimi-cli", "kimi-for-coding", "not_requested", []))
         self.assertEqual([item["concern"] for item in payload["concern_results"]], ["correctness", "safety"])
 
     def test_a1_the_prompt_carries_the_schema_and_sentinels(self):
@@ -975,7 +1160,7 @@ class ControllerAttempt(KimiCase):
                          ("kimi_auth_path_unavailable_after_host_retry", "auth_unavailable_after_host_retry",
                           True, "fallback"))
 
-    def test_a10_model_text_quoting_a_status_chooses_no_class(self):
+    def test_a10_reviewer_words_quoting_a_status_pick_no_failure(self):
         self.assert_passes("text_quota")
 
     def test_a10_a_timeout_falls_back_and_keeps_nothing(self):
@@ -1005,7 +1190,7 @@ class ControllerAttempt(KimiCase):
         self.assert_no_process()
         self.model("kimi-for-coding")
         payload = self.assert_passes(implementer="codex")
-        self.assertEqual((payload["reviewer_family"], payload["model"]), ("moonshot", "kimi-code/kimi-for-coding"))
+        self.assertEqual((payload["reviewer_family"], payload["model"]), ("moonshot", "kimi-for-coding"))
 
     def test_a11_a_recorded_model_switch_is_a_binding_mismatch(self):
         payload, rc = self.attempt("record_model_other")
@@ -1020,7 +1205,8 @@ class ControllerAttempt(KimiCase):
 
     def test_a12_owner_skills_are_unavailable_without_a_tool(self):
         profile = dict(PROFILE, selected_skills=[{"name": "code-review"}, {"name": "python-service-dev"}])
-        payload, rc = self.attempt(profile=profile, skills=["python-service-dev"])
+        with mock.patch.object(gate, "run", return_value=subprocess.CompletedProcess([], 0, b"", b"")):
+            payload, rc = self.attempt(profile=profile, skills=["python-service-dev"])
         self.assertEqual((rc, payload.get("native_skill_binding")), (0, "unavailable"), payload)
         prompt = (self.state / "kimi_prompt").read_text()
         head = prompt[:prompt.index("KIMI_REVIEW_PROFILE_")]
@@ -1080,16 +1266,138 @@ class ControllerAttempt(KimiCase):
             self.assert_no_process()
 
     def test_a17_a_crlf_packet_over_the_argument_limit_passes(self):
-        packet = b"diff --git a/x b/x\r\n" + b"+line\r\n" * 34_000 + b"END_OF_PACKET_MARKER\n"
+        packet = b"diff --git a/x b/x\r\n" + b"+line\r\n" * 25_000 + b"END_OF_PACKET_MARKER\n"
         self.assertGreater(len(packet), 131_072)
         self.assert_passes(packet=packet)
         self.assertIn(packet, (self.state / "kimi_prompt").read_bytes())
+
+    def test_a10_a_damaged_record_is_never_a_typed_fallback(self):
+        payload, rc = self.attempt("quota_null_snapshot")
+        self.assert_stop(payload, rc, "transport_unverifiable")
+        os.environ["REVIEW_GATE_TEST_HANG_SECONDS"] = "60"
+        for behavior in ("hang_null_snapshot", "hang_empty_record", "hang_unknown_event"):
+            self.reset()
+            payload, rc = self.attempt(behavior, timeout=5)
+            self.assert_stop(payload, rc, "transport_unverifiable")
+
+    def test_a4_a_tool_update_sent_after_the_cancel_is_a_violation(self):
+        payload, rc = self.attempt("hang_then_cancel_tool", timeout=5)
+        self.assert_stop(payload, rc, "tool_boundary_violation")
+
+    def test_a8_a_finding_in_an_oversized_chunk_before_a_failure_holds_the_lane(self):
+        payload, rc = self.attempt("huge_chunk_then_quota")
+        self.assertEqual((payload["reason_code"], payload["cascade_eligible"], payload.get("concern_evidence")),
+                         ("quota", False, True), payload)
+
+    def test_a10_canary_failures_keep_their_class(self):
+        payload, rc = self.attempt("canary_oauth_lock")
+        self.assertEqual((payload["reason_code"], payload["cascade_eligible"], payload.get("next_action")),
+                         ("auth_path_unavailable", False, "host_retry"), payload)
+        payload, rc = self.attempt("canary_emfile")
+        self.assert_stop(payload, rc, "client_unavailable", cascade=True)
+        self.assert_no_prompt()
+
+    def test_a10_a_number_in_a_failure_message_is_not_quota(self):
+        payload, rc = self.attempt("offset_429_failure")
+        self.assert_stop(payload, rc, "unknown_client_failure")
+
+    def test_a14_a_signal_while_the_packet_session_starts_is_an_interrupt(self):
+        payload, rc = self.attempt("signal_at_session_new")
+        self.assert_stop(payload, rc, "operator_interrupt")
+        self.assert_no_prompt()
+
+    def test_a2_credential_state_changed_in_the_run_stops_the_lane(self):
+        os.environ["REVIEW_GATE_TEST_HANG_SECONDS"] = "60"
+        payload, rc = self.attempt("hang_creates_credential", timeout=5)
+        self.assert_stop(payload, rc, "binding_mismatch")
+        payload, rc = self.attempt("replace_credential_link")
+        self.assert_stop(payload, rc, "binding_mismatch")
+        self.assertTrue((self.home / "credentials" / "kimi-code.json").is_file())
+
+    def test_a11_an_alias_is_reported_as_the_model_it_selects(self):
+        self.model("kimi-for-coding", "gw/claude-review")
+        payload = self.assert_passes()
+        self.assertEqual((payload["reviewer_family"], payload["model"]), ("moonshot", "kimi-for-coding"))
+
+    def test_a4_a_tool_asked_for_while_the_session_starts_is_a_violation(self):
+        payload, rc = self.attempt("tool_at_session_new")
+        self.assert_stop(payload, rc, "tool_boundary_violation")
+
+    def test_a10_a_failed_step_without_a_snapshot_is_never_a_typed_fallback(self):
+        payload, rc = self.attempt("quota_step_without_snapshot")
+        self.assert_stop(payload, rc, "transport_unverifiable")
+
+    def test_a10_an_unreadable_message_after_the_cancel_never_falls_back(self):
+        payload, rc = self.attempt("hang_then_cancel_garbage", timeout=5)
+        self.assert_stop(payload, rc, "transport_unverifiable")
+
+    def test_a3_an_unreadable_canary_message_stops_the_attempt(self):
+        payload, rc = self.attempt("canary_tail_garbage")
+        self.assert_stop(payload, rc, "capability_missing", cascade=True)
+        self.assertEqual(payload["reason"], "kimi_tool_capability_unverified")
+        self.assert_no_prompt()
+
+    def test_a8_a_finding_before_the_oauth_lock_asks_for_no_host_retry(self):
+        payload, rc = self.attempt("finding_then_oauth_lock")
+        self.assertEqual((payload["cascade_eligible"], payload.get("concern_evidence")), (False, True), payload)
+        self.assertNotIn("next_action", payload)
+        self.assertNotEqual(payload["reason_code"], "auth_path_unavailable")
+
+    def test_a8_a_finding_past_the_kept_stream_still_holds_the_lane(self):
+        payload, rc = self.attempt("whitespace_chunk_then_quota")
+        self.assertEqual((payload["reason_code"], payload["cascade_eligible"], payload.get("concern_evidence")),
+                         ("quota", False, True), payload)
+
+    def test_a14_a_read_only_session_directory_is_still_removed(self):
+        payload = self.assert_passes("readonly_session_dir")
+        self.assertEqual(self.homes(), [])
+
+    def test_a10_a_failed_closed_step_without_a_snapshot_is_never_a_typed_fallback(self):
+        payload, rc = self.attempt("quota_closed_step_without_snapshot")
+        self.assert_stop(payload, rc, "transport_unverifiable")
+
+    def test_a4_a_tool_update_after_a_session_error_is_a_violation(self):
+        payload, rc = self.attempt("tool_after_session_new_error")
+        self.assert_stop(payload, rc, "tool_boundary_violation")
+
+    def test_a2_a_credential_change_keeps_a_recorded_finding(self):
+        payload, rc = self.attempt("record_finding_then_credential")
+        self.assert_stop(payload, rc, "binding_mismatch")
+        self.assertTrue(payload.get("concern_evidence"), payload)
 
     def test_a20_a_missing_binary_is_unavailable(self):
         os.environ["PATH"] = "/usr/bin:/bin"
         payload, rc = self.attempt()
         self.assert_stop(payload, rc, "client_unavailable", cascade=True)
         self.assertEqual(payload["reason"], "kimi_client_not_found")
+
+
+class HomeRemoval(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="kimi-remove-test."))
+        self.addCleanup(lambda: subprocess.run(["chmod", "-R", "u+rwx", str(self.tmp)]) and None)
+        self.addCleanup(lambda: subprocess.run(["rm", "-rf", str(self.tmp)]))
+
+    def test_a14_a_home_replaced_by_a_link_changes_nothing_outside(self):
+        target = self.tmp / "outside"
+        (target / "inner").mkdir(parents=True)
+        (target / "inner").chmod(0o500)
+        target.chmod(0o750)
+        home = self.tmp / "home"
+        home.symlink_to(target)
+        clients.remove_home(str(home))
+        self.assertFalse(os.path.lexists(home))
+        self.assertEqual(((target / "inner").stat().st_mode & 0o777, target.stat().st_mode & 0o777), (0o500, 0o750))
+
+    def test_a14_an_unreadable_home_with_a_read_only_record_is_removed(self):
+        home = self.tmp / "home"
+        record = home / "sessions" / "wd" / "s" / "agents" / "main"
+        record.mkdir(parents=True)
+        (record / "wire.jsonl").write_text("{}\n")
+        record.chmod(0o500)
+        home.chmod(0o000)
+        clients.remove_home(str(home))
+        self.assertFalse(os.path.lexists(home))
 
 
 class Retired(unittest.TestCase):

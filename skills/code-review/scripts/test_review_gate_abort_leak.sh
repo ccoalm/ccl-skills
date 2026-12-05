@@ -64,7 +64,9 @@ case "$ABORT_LEAK_PROBE_LEG" in
 esac
 # Which fixture to orphan. The suite runs TWO of them — the fake Claude CLI the
 # controller drives through its adapter (test_claude_packet.py writes it into the
-# harness PATH) and the shared candidate stub the fallback clients run — and they carry
+# harness PATH) and the fake Kimi CLI the fallback cases hang (test_kimi_packet.py;
+# its hang runs under the budget-recording entrypoint, whose name holds
+# review_gate.py) — and they carry
 # the same hang behavior and the same lifetime bound. A probe pinned to one leaves the
 # other's bound revertible with the probe still green, so CI points its two jobs at
 # different fixtures.
@@ -73,7 +75,7 @@ case "$ABORT_LEAK_PROBE_CLIENT" in
   claude) PROBE_BEHAVIOR_FILE=claude_behavior; PROBE_WRAPPER=harness/bin/claude
           PROBE_BOUND_MARKER=claude_hang_bound_reached
           PROBE_STARTED_MARKER=claude_hang_started ;;
-  fallback) PROBE_BEHAVIOR_FILE=kimi_behavior; PROBE_WRAPPER=kimi_review.sh
+  fallback) PROBE_BEHAVIOR_FILE=kimi_behavior; PROBE_WRAPPER=harness/bin/kimi
             PROBE_BOUND_MARKER=kimi_hang_bound_reached
             PROBE_STARTED_MARKER=kimi_hang_started ;;
   *) echo "ABORT_LEAK_PROBE_CLIENT must be claude or fallback" >&2; exit 2 ;;

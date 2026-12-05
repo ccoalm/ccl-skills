@@ -451,10 +451,8 @@ Budget exhaustion triggers the method/authority checkpoint, not an automatic use
 Continue necessary bounded review; enter `awaiting_human` only for a genuine missing decision, explicit user limit or authority outside that scope.
 
 The current result envelope is schema 3. The generic per-invocation `--timeout`
-keeps its 600-second default and accepts 5..1200 seconds; direct wrappers clamp
-higher decimal values, including values beyond shell integer range, to 1200.
-Wrapper-internal sub-mode limits such as Kimi inline mode's 120-second cap stay
-separate. The controller bounds cumulative reviewer-lane execution with `--total-timeout`
+keeps its 600-second default and accepts 5..1200 seconds; `claude_consult.py`,
+the one direct entry point left, clamps higher values to 1200. The controller bounds cumulative reviewer-lane execution with `--total-timeout`
 (default 2400 seconds, accepted range 5..3600). Setup time reduces the budget,
 and git preflight subprocesses share its deadline; direct filesystem reads
 remain subject to the host's outer timeout. Each client receives the smaller of the requested per-invocation

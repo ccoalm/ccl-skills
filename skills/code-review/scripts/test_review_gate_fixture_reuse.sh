@@ -164,43 +164,8 @@ fi
 check "json_fields and json_lacks preserve exact type/null/has() parity with 0 python3 spawns" \
   '[ "$jf_ok" -eq 1 ]'
 
-# 5. The candidate stub avoids python3/awk forks across verdict and non-verdict
-# behaviors. Claude is a fake CLI (test_claude_packet.py), one Python process per
-# call by design, so only the shell stub is held to zero forks.
-python3 - "$TARGET" "$WORK/candidate_stub.sh" <<'PY'
-from pathlib import Path
-import re
-import sys
-
-src = Path(sys.argv[1]).read_text(encoding="utf-8")
-m2 = re.search(r"(?ms)<<'CLIENT_STUB'\n(.*?)\nCLIENT_STUB", src)
-assert m2, "missing stub heredoc"
-Path(sys.argv[2]).write_text(m2.group(1) + "\n", encoding="utf-8")
-PY
-chmod +x "$WORK/candidate_stub.sh"
-cp "$WORK/candidate_stub.sh" "$WORK/kimi_review.sh"
-chmod +x "$WORK/kimi_review.sh"
-
-printf 'diff --git a/a b/a\n' >"$WORK/stub.diff"
-printf '{"required_concerns":[{"id":"correctness"},{"id":"wording_only_boundary"}]}\n' >"$WORK/stub.profile"
-
-: >"$SHIM_LOG"
-stub_ok=0
-if (
-  export REVIEW_GATE_TEST_STATE="$WORK/state" SHIM_LOG
-  PATH="$WORK/shim-bin:$PATH"
-  printf 'quota' >"$WORK/state/kimi_behavior"
-  rc2=0
-  out2="$("$WORK/kimi_review.sh" --mode review --diff-file "$WORK/stub.diff" --review-profile-file "$WORK/stub.profile")" || rc2=$?
-  [ "$rc2" -eq 2 ] &&
-    json_fields "$out2" reviewer=kimi status=inconclusive reason_code=quota &&
-    printf 'passed' >"$WORK/state/kimi_behavior" &&
-    out6="$("$WORK/kimi_review.sh" --mode review --diff-file "$WORK/stub.diff" --review-profile-file "$WORK/stub.profile")" &&
-    json_fields "$out6" reviewer=kimi status=passed concern_results.0.concern=correctness
-); then
-  [ ! -s "$SHIM_LOG" ] && stub_ok=1
-fi
-check "the candidate stub runs with 0 python3/awk spawns across verdict and non-verdict behaviors" \
-  '[ "$stub_ok" -eq 1 ]'
+# 5. Retired: the shell candidate stub, the one fixture held to zero python3/awk
+# forks, went with the last wrapper (slice 8c). Every client in
+# test_review_gate.sh is now a fake CLI written by its *_packet.py suite.
 
 [ "$fails" -eq 0 ]

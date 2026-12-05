@@ -884,12 +884,9 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_codex_packet.py",
         "skills/code-review/scripts/test_claude_packet.py",
         "skills/code-review/scripts/test_opencode_packet.py",
+        "skills/code-review/scripts/test_kimi_packet.py",
     ),
     "init_policy_matrix.py": ("skills/code-review/scripts/test_init_policy_matrix.sh",),
-    "kimi_packet_mcp.py": (
-        "skills/code-review/scripts/test_kimi_packet_mcp.py",
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-    ),
     "parse_probe_result.py": (
         "skills/code-review/scripts/test_parse_probe_result.sh",
         "skills/code-review/scripts/test_claude_packet.py",
@@ -906,6 +903,7 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_codex_packet.py",
         "skills/code-review/scripts/test_claude_packet.py",
         "skills/code-review/scripts/test_opencode_packet.py",
+        "skills/code-review/scripts/test_kimi_packet.py",
         "skills/code-review/scripts/test_init_policy_matrix.sh",
         "skills/code-review/scripts/test_review_gate.sh",
         "skills/code-review/scripts/test_review_client_order.sh",
@@ -920,18 +918,9 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_claude_packet.py",
         "skills/code-review/scripts/test_codex_packet.py",
         "skills/code-review/scripts/test_opencode_packet.py",
+        "skills/code-review/scripts/test_kimi_packet.py",
         "skills/code-review/scripts/test_init_policy_matrix.sh",
     ),
-    "kimi_review.sh": (
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-        "skills/code-review/scripts/test_review_client_compat.py",
-    ),
-    "parse_cli_review.py": (
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-        "skills/code-review/scripts/test_concern_excerpt.sh",
-    ),
-    "classify_timeout_exit.sh": ("skills/code-review/scripts/test_cli_review_wrappers.sh",),
-    "normalize_review_timeout.sh": ("skills/code-review/scripts/test_cli_review_wrappers.sh",),
     "test_abort_leak_readiness.py": ("skills/code-review/scripts/test_abort_leak_state_helpers.sh",),
     # Its fake Claude CLI drives the controller suites and the abort-leak readiness test.
     "test_claude_packet.py": (
@@ -943,6 +932,12 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
     # Its fake OpenCode CLI drives the controller suites.
     "test_opencode_packet.py": (
         "skills/code-review/scripts/test_opencode_packet.py",
+        "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_review_client_order.sh",
+    ),
+    # Its fake Kimi CLI drives the controller suites and the abort-leak probe.
+    "test_kimi_packet.py": (
+        "skills/code-review/scripts/test_kimi_packet.py",
         "skills/code-review/scripts/test_review_gate.sh",
         "skills/code-review/scripts/test_review_client_order.sh",
     ),
@@ -1826,8 +1821,8 @@ def build_test_plan(
                         for suite in CODE_REVIEW_LEAF_MAP[fname]:
                             builder.add_suite(suite)
                         # The abort-leak probe orphans the controller suite's
-                        # fake Claude CLI, which test_claude_packet.py writes.
-                        if fname in ("test_review_gate.sh", "test_claude_packet.py"):
+                        # fake Claude and Kimi CLIs, which their *_packet.py suites write.
+                        if fname in ("test_review_gate.sh", "test_claude_packet.py", "test_kimi_packet.py"):
                             builder.abort_leak_needed = True
                     elif fname == "test_review_gate_abort_leak.sh":
                         builder.abort_leak_needed = True

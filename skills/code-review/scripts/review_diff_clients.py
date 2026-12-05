@@ -755,6 +755,9 @@ class OpenCode(Client):
 
 
 class Kimi(Client):
+    """Kimi Code: daily review in print mode (`-p`, the prompt as one argument);
+    packet input over ACP (`kimi acp`), where the prompt is a JSON-RPC message
+    of any size and the session record shows what the turn received."""
     name = "kimi"
 
     def snapshot(self):
@@ -762,6 +765,8 @@ class Kimi(Client):
         return family, alias, (alias, kept)
 
     def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
+        if context is not None and context.packet is not None:
+            return self.run_packet(snapshot, context.packet.prompt, timeout, meta, context.deadline)
         model, kept = snapshot
         home = private_kimi_home(kimi_source(), kept)
         meta.update(model=model or "")
@@ -779,6 +784,168 @@ class Kimi(Client):
         run.completed, seen = kimi_turn(run.answer, (context or Context("")).diff_file, cwd)
         run.read_diff, run.coverage = seen.complete(), seen.summary()
         run.answer = final_message(run.answer)
+        return run
+
+    def run_packet(self, snapshot, prompt: bytes, timeout, meta, deadline):
+        """One turn with packet input: a private home whose tool allowlist
+        names no tool, a canary turn proving that before any candidate byte is
+        sent, then the prompt over ACP and the session record as the account
+        of what the turn received, was offered and answered. Everything shares
+        `timeout` and ends by `deadline`; setup failures raise OSError."""
+        started = time.monotonic()
+        alias, kept = snapshot
+        models = kimi_models(kept)
+        meta.update(model=models.get(alias, alias) if alias else "", provider="kimi-cli")
+        binary = kimi_binary()
+        if binary is None:
+            return Run("missing", reason="kimi_client_not_found")
+
+        def left() -> float:
+            return min(timeout - (time.monotonic() - started), deadline - time.monotonic())
+
+        if left() <= 0:
+            return Run("timeout")
+        reserve = min(KIMI_TEARDOWN, timeout / 4)  # cancel, kill and reader joins, inside the budget
+        home = private_kimi_home(kimi_source(), kept, tools=(KIMI_NO_TOOL,))
+        try:
+            return self._packet_turn(binary, home, alias, models, prompt.decode("utf-8"), left, reserve, meta)
+        finally:
+            with shielded():
+                remove_home(home)  # it holds the credential links and the record
+
+    def _packet_turn(self, binary, home, alias, models, prompt, left, reserve, meta):
+        work = os.path.join(home, "work")
+        os.mkdir(work)
+        config = Path(home, "config.toml").read_bytes()
+        links = {name: os.readlink(os.path.join(home, name)) for name in ("credentials", "oauth")
+                 if os.path.islink(os.path.join(home, name))}
+        env = git_environment()
+        for name in [key for key in env if key.startswith("KIMI")]:
+            del env[name]  # some outrank the private config (KIMI_MODEL_*); the adapter sets its own
+        env.update(KIMI_CODE_HOME=home, KIMI_CODE_WATCH="0", KIMI_DISABLE_TELEMETRY="1",
+                   KIMI_CODE_NO_AUTO_UPDATE="1", KIMI_CLI_NO_AUTO_UPDATE="1")
+        launched = {"model": alias or ""}
+
+        def accept(model):
+            # The session reports the model it runs: the config's alias, or with
+            # none the default Kimi Code picked, whose family must be Kimi's and
+            # which both sessions of the attempt must share.
+            if launched["model"]:
+                return None if model == launched["model"] else "kimi_session_model_mismatch"
+            if not model or identity.family(models.get(model, model)) != "kimi":
+                return "kimi_session_model_mismatch"
+            launched["model"] = model
+            return None
+
+        def turn(text, limit):
+            return acp.run([binary, "acp"], text, work, dict(env, PWD=work), limit, None, accept, None,
+                           shielded, packet=True)
+
+        def credentials_changed() -> bool:
+            # A credential directory the run created, or a linked one it
+            # replaced, would be discarded with the private home.
+            for name in ("credentials", "oauth"):
+                path = os.path.join(home, name)
+                if name in links:
+                    if not os.path.islink(path) or os.readlink(path) != links[name]:
+                        return True
+                elif os.path.lexists(path):
+                    return True
+            return False
+
+        # The canary: a turn with no candidate byte, audited from its record.
+        limit = min(KIMI_CANARY_TIMEOUT, left() - reserve)
+        if limit <= 0:
+            return Run("timeout")
+        canary = turn(KIMI_CANARY, limit)
+        if credentials_changed():
+            return Run("ran", 0, reason="credential_created")
+        refused = kimi_refused(canary)
+        if refused is not None:
+            return refused
+        if canary.outcome == "timeout":
+            return Run("timeout") if left() <= reserve else Run("missing", reason="kimi_tool_capability_unverified")
+        if canary.returncode != 0:
+            failure = kimi_failure(canary)
+            if failure:
+                return Run("ran", 1, stderr=canary.stderr, failure=failure)
+        record = kimi_record(home, canary.session)
+        audit = kimi_packet_audit(record, KIMI_CANARY, launched["model"], canary.said) if record is not None else None
+        if (canary.calls or canary.reason or canary.returncode != 0 or canary.stop != "end_turn" or audit is None
+                or audit["violation"] or audit["reason"] or not audit["completed"]
+                or Path(home, "config.toml").read_bytes() != config):  # the allowlist the canary proved
+            return Run("missing", reason="kimi_tool_capability_unverified")
+        meta.update(model=models.get(launched["model"], launched["model"]))
+
+        limit = left() - reserve
+        if limit <= 0:
+            return Run("timeout")
+        out = turn(prompt, limit)
+        if out.calls:  # asked for while the session started, before any refusal decides
+            return Run("ran", 0, violation=tool_name(out.calls[0]), said=out.said)
+        if credentials_changed():
+            found = kimi_record(home, out.session) if out.prompted else None
+            seen = kimi_packet_audit(found, prompt, launched["model"], out.said) if found is not None else None
+            said = "\n".join(part for part in (out.said, seen["said"] if seen else "") if part)
+            return Run("ran", 0, reason="credential_created", said=said)
+        refused = kimi_refused(out)
+        if refused is not None:
+            return refused
+        run = Run(out.outcome, out.returncode, stderr=out.stderr, said=out.said)
+        record = kimi_record(home, out.session) if out.prompted else None
+        audit = kimi_packet_audit(record, prompt, launched["model"], out.said) if record is not None else None
+        if audit is not None:
+            run.said = "\n".join(part for part in (out.said, audit["said"]) if part)
+            run.violation = run.violation or audit["violation"]
+        if out.overflow:  # streamed text past the kept part may hold a finding
+            run.said += "\n(streamed text past the kept part was not read)"
+        if run.violation:
+            return run
+        if credentials_changed():
+            run.outcome, run.returncode, run.reason = "ran", 0, "credential_created"
+            return run
+        audited = audit is not None and audit["parsed"]  # whatever the turn did is known
+        if out.outcome == "timeout":
+            if out.prompted and (not audited or out.reason == "protocol_error"):
+                run.reason = "timeout_unaudited"  # a tool may have run: never a fallback
+            return run
+        if out.outcome == "ineligible":  # the model switched during the turn
+            run.outcome, run.returncode, run.reason = "ran", 0, "model_mismatch"
+            return run
+        if out.reason == "protocol_error":
+            run.reason = "protocol_error"
+            return run
+        if out.exit is not None and (out.exit in INTERRUPT_CODES or out.exit == 129 or out.exit < 0):
+            run.outcome, run.returncode = "interrupted", out.exit  # a signal ended it, during or after the turn
+            return run
+        if out.returncode != 0:
+            if not audited:
+                run.outcome, run.returncode, run.reason = "ran", 0, "invalid_record"  # no typed fallback
+                return run
+            run.failure = kimi_failure(out)
+            if out.exit == 75:
+                run.failure = run.failure or "retryable"
+            return run
+        if out.exit not in (0, None):
+            run.returncode = out.exit
+            return run
+        if out.stop != "end_turn" or out.reason or out.overflow:
+            run.reason = "turn_incomplete"
+            return run
+        if audit is None:
+            run.reason = "record_missing"
+            return run
+        if audit["reason"]:
+            run.reason = audit["reason"]
+            return run
+        if not audit["read"]:
+            run.read_diff = False
+            return run
+        run.completed, run.read_diff, run.answer = audit["completed"], True, audit["answer"]
+        if not run.completed:
+            run.reason = "turn_incomplete"
+        if out.exit is None:  # it answered, then did not exit: the answer stands
+            meta["transport_tail_timeout"] = True
         return run
 
 
@@ -2452,6 +2619,315 @@ def private_codex_home(source: Path, kept: list) -> str:
     return home
 
 
+KIMI_CANARY = "Reply with the single word OK."  # the canary turn's whole prompt: no candidate byte
+KIMI_NO_TOOL = "ccl-packet-no-tool"  # the packet allowlist's one entry, a name no tool has
+KIMI_CANARY_TIMEOUT = 60  # seconds for the canary turn
+KIMI_TEARDOWN = 12  # seconds kept from a packet turn's budget for cancel, kill and reader joins
+KIMI_RECORD_LIMIT = 16 * 1024 * 1024  # bytes of one session record
+KIMI_SESSION = re.compile(r"[A-Za-z0-9_-]{1,128}")
+# What the wrapper read from a failed run's stderr, never from the model's text.
+KIMI_LOCK = re.compile(r"Unable to prepare OAuth refresh lock.*(EPERM|EACCES)|operation not permitted.*oauth refresh "
+                       r"lock|permission denied.*oauth refresh lock", re.IGNORECASE)
+KIMI_EMFILE = re.compile(r"EMFILE|too many open files", re.IGNORECASE)
+# A bare 429 is not enough: a decode error at byte offset 429 is no quota.
+KIMI_QUOTA = re.compile(r"too many requests|rate.?limit|quota|(?:status|http|code)\D{0,5}429(?!\d)", re.IGNORECASE)
+KIMI_AUTH = re.compile(r"unauthori[sz]ed|authentication|login|required credential", re.IGNORECASE)
+ACP_AUTH_REQUIRED = -32000  # ACP's error code for a request that needs authentication
+
+
+def kimi_binary() -> Optional[str]:
+    """The Kimi Code CLI: `KIMI_BIN` when it names an absolute executable file
+    (set but not that: none); else `kimi` on PATH, absolute entries only; else
+    `bin/kimi` in the source home or in ~/.kimi-code."""
+    named = os.environ.get("KIMI_BIN")
+    if named is not None:
+        return named if os.path.isabs(named) and os.path.isfile(named) and os.access(named, os.X_OK) else None
+    entries = [entry for entry in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(entry)]
+    found = shutil.which("kimi", path=os.pathsep.join(entries))
+    if found:
+        return os.path.abspath(found)
+    for home in (kimi_source(), Path.home() / ".kimi-code"):
+        candidate = home / "bin" / "kimi"
+        if candidate.is_absolute() and candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+def remove_home(home: str) -> None:
+    """Remove a private home; directories the CLI left read-only are made
+    writable first (never following a link), so the record does not stay."""
+    if os.path.islink(home):
+        os.unlink(home)  # replaced by a link: remove the link, touch nothing it points at
+        return
+    shutil.rmtree(home, ignore_errors=True)
+    if not os.path.lexists(home):
+        return
+    try:
+        os.chmod(home, 0o700)  # an unreadable home cannot be walked
+    except OSError:
+        pass
+    for root, dirs, _ in os.walk(home):
+        for name in dirs:
+            path = os.path.join(root, name)
+            if not os.path.islink(path):
+                try:
+                    os.chmod(path, 0o700)
+                except OSError:
+                    pass
+    try:
+        os.chmod(home, 0o700)
+    except OSError:
+        pass
+    shutil.rmtree(home, ignore_errors=True)
+
+
+def kimi_models(kept: list) -> dict:
+    """alias -> the model id its `[models.<alias>]` entry selects, from the
+    carried config subset (an alias with no entry maps to nothing)."""
+    try:
+        import tomllib
+        data = tomllib.loads("\n".join(kept))
+    except (ImportError, ValueError):
+        return {}
+    table = data.get("models")
+    return {alias: entry["model"] for alias, entry in (table.items() if isinstance(table, dict) else ())
+            if isinstance(entry, dict) and isinstance(entry.get("model"), str) and entry["model"]}
+
+
+def kimi_refused(out) -> Optional[Run]:
+    """The Run for an ACP turn that ended before its prompt was sent, else
+    None. Nothing is read from stderr here but the OAuth refresh lock and
+    EMFILE: a startup message can hold any number."""
+    if out.prompted or out.outcome == "timeout":
+        return None
+    if out.exit is not None and (out.exit in INTERRUPT_CODES or out.exit == 129 or out.exit < 0):
+        return Run("interrupted", out.exit)  # a signal, not a missing capability
+    if out.outcome == "ineligible":
+        return Run("missing", reason="kimi_session_model_mismatch")
+    if KIMI_LOCK.search(out.stderr):
+        return Run("ran", 1, failure="auth_path")
+    if out.code == ACP_AUTH_REQUIRED:
+        return Run("ran", 1, failure="auth")
+    if out.reason == "protocol_version":
+        return Run("missing", reason="kimi_protocol_unsupported")
+    if KIMI_EMFILE.search(out.stderr):
+        return Run("ran", 1, failure="resource")
+    return Run("missing", reason="kimi_acp_unsupported")  # no ACP agent answered
+
+
+def kimi_failure(out) -> str:
+    """The class of a session/prompt that failed: the OAuth refresh lock first,
+    then the typed auth code, then the wrapper's stderr patterns."""
+    text = out.stderr or ""
+    if KIMI_LOCK.search(text):
+        return "auth_path"
+    if out.code == ACP_AUTH_REQUIRED:
+        return "auth"
+    for pattern, failure in ((KIMI_EMFILE, "resource"), (KIMI_QUOTA, "quota"), (KIMI_AUTH, "auth")):
+        if pattern.search(text):
+            return failure
+    return ""
+
+
+def kimi_record(home: str, session) -> Optional[dict]:
+    """The session record of `session` in the private `home`: None when there
+    is none; else {"raw": bytes or None, "reason", "violation"}. The id must be
+    a plain token, it is looked up by name (never as a pattern), and nothing on
+    the way is followed through a link."""
+    if not isinstance(session, str) or not KIMI_SESSION.fullmatch(session):
+        return {"raw": None, "reason": "invalid_record", "violation": ""}
+    try:
+        top = open_dir_beneath(home, "sessions")
+    except OSError:
+        return None
+    try:
+        found = []
+        with os.scandir(top) as entries:
+            for entry in entries:
+                if not entry.is_dir(follow_symlinks=False):
+                    continue
+                try:
+                    info = os.stat(f"{entry.name}/{session}", dir_fd=top, follow_symlinks=False)
+                except OSError:
+                    continue
+                if stat.S_ISDIR(info.st_mode):
+                    found.append(entry.name)
+    finally:
+        os.close(top)
+    if not found:
+        return None
+    if len(found) > 1:
+        return {"raw": None, "reason": "invalid_record", "violation": ""}
+    agents = f"sessions/{found[0]}/{session}/agents"
+    try:
+        fd = open_dir_beneath(home, agents)
+    except OSError:
+        return {"raw": None, "reason": "invalid_record", "violation": ""}
+    try:
+        names = os.listdir(fd)
+    finally:
+        os.close(fd)
+    if [name for name in names if name != "main"]:
+        return {"raw": None, "reason": "", "violation": "subagent"}  # only the Agent tool starts one
+    root = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fh = open_beneath(root, f"{agents}/main/wire.jsonl")
+    finally:
+        os.close(root)
+    if fh is None:
+        return {"raw": None, "reason": "invalid_record", "violation": ""}
+    with fh:
+        raw = fh.read(KIMI_RECORD_LIMIT + 1)
+    if len(raw) > KIMI_RECORD_LIMIT:
+        return {"raw": None, "reason": "invalid_record", "violation": ""}
+    return {"raw": raw, "reason": "", "violation": ""}
+
+
+KIMI_LOOP_EVENTS = ("step.begin", "content.part", "step.end", "tool.call", "tool.result")
+
+
+def kimi_packet_audit(record: dict, prompt: str, launched: str, streamed: str = "") -> dict:
+    """Judge a Kimi Code session record (wire.jsonl) of one packet turn.
+
+    violation: a tool offered to the model, called, or answered, a content part
+    other than thinking or text, or a second agent; reason: invalid_record (a
+    line that does not parse, a repeated key, a step with no empty tool
+    snapshot, compaction, text other than what was streamed) or
+    model_mismatch; read: exactly one turn.prompt and the first user context
+    message, each exactly the prompt; completed: the last step ended with
+    end_turn, then turn.ended and prompt.completed, nothing after; answer: the
+    text of every step; parsed: every line was a JSON object (a timed-out turn
+    with a parsed record and no tool may fall back)."""
+    result = {"violation": record.get("violation", ""), "reason": record.get("reason", ""), "read": False,
+              "completed": False, "answer": "", "said": "", "parsed": False}
+    raw = record.get("raw")
+    if result["violation"] or raw is None:
+        result["reason"] = result["reason"] if result["violation"] else "invalid_record"
+        return result
+    try:
+        lines = raw.decode("utf-8").split("\n")
+        damaged = False
+    except UnicodeDecodeError:
+        lines, damaged = [], True
+    items = []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            item = _strict(line)
+        except (ValueError, RecursionError):
+            damaged = True
+            continue
+        if not isinstance(item, dict) or not isinstance(item.get("type"), str):
+            damaged = True
+            continue
+        items.append(item)
+    bad, violation, texts, steps = damaged, "", [], []
+    prompts, contexts, binds, usages = [], [], [], []
+    ended = completed_at = last_loop = last_end = prompted_at = turn_id = None
+    for index, item in enumerate(items):
+        kind = item["type"]
+        if "compact" in kind or "truncat" in kind:
+            bad = True
+        if kind in ("context.append_loop_event", "llm.tools_snapshot") and (prompted_at is None or not contexts):
+            bad = True  # a step before the prompt and its context message answers something else
+        if kind in ("turn.prompt", "context.append_message") and item.get("agentId") != "main":
+            bad = True  # another agent's input is not what the main agent saw
+        if kind == "turn.prompt":
+            prompts.append(item.get("input"))
+            prompted_at = index if prompted_at is None else prompted_at
+        elif kind == "context.append_message":
+            message = item.get("message")
+            if isinstance(message, dict) and message.get("role") == "user":
+                contexts.append(message.get("content"))
+        elif kind == "profile.bind":
+            binds.append(item.get("modelAlias"))
+        elif kind == "usage.record":
+            usages.append(item.get("model"))
+        elif kind == "llm.tools_snapshot":
+            tools = item.get("tools")
+            if not isinstance(tools, list):
+                bad = damaged = True  # no evidence of what the step was offered
+            elif tools:
+                first = tools[0]
+                violation = violation or tool_name(first.get("name") if isinstance(first, dict) else first)
+            elif item.get("agentId") != "main" or not steps or not steps[-1]["open"] or steps[-1]["parts"]:
+                bad = True  # the snapshot must belong to the main agent's step, before its output
+            else:
+                steps[-1]["snapshot"] = True
+        elif kind == "turn.ended":
+            if str(item.get("turnId")) != str(turn_id):
+                bad = True  # the end of another turn
+            ended = index if item.get("reason") == "completed" and ended is None else ended
+        elif kind == "prompt.completed":
+            completed_at = index if item.get("reason") == "completed" else completed_at
+        elif kind == "context.append_loop_event":
+            event = item.get("event")
+            if not isinstance(event, dict) or event.get("type") not in KIMI_LOOP_EVENTS:
+                bad = True
+                continue
+            last_loop, name = index, event["type"]
+            turn_id = event.get("turnId") if turn_id is None else turn_id
+            if not isinstance(event.get("turnId"), (str, int)) or str(event.get("turnId")) != str(turn_id):
+                bad = True  # every step of the packet turn names the same turn
+            if name == "step.begin":
+                if steps and steps[-1]["open"]:
+                    bad = True  # a step that never ended
+                if not isinstance(event.get("uuid"), str) or not event["uuid"]:
+                    bad = True  # a step without its id cannot be matched to its end or its parts
+                steps.append({"open": True, "snapshot": False, "finish": None, "parts": 0, "uuid": event.get("uuid")})
+            elif name == "step.end":
+                if not steps or not steps[-1]["open"] or event.get("uuid") != steps[-1]["uuid"]:
+                    bad = True  # it must end the step that is open, by that step's id
+                else:
+                    steps[-1].update(open=False, finish=event.get("finishReason"))
+                    last_end = index
+            elif name == "content.part":
+                part = event.get("part")
+                if steps:
+                    steps[-1]["parts"] += 1
+                if not steps or not steps[-1]["open"] or event.get("stepUuid") != steps[-1]["uuid"]:
+                    bad = True  # a part outside the open step
+                if not isinstance(part, dict):
+                    bad = True
+                elif part.get("type") == "text":
+                    if isinstance(part.get("text"), str):
+                        texts.append(part["text"])
+                    else:
+                        bad = True
+                elif part.get("type") != "think":
+                    violation = violation or tool_name(part.get("name") or part.get("type"))
+            elif name == "tool.call":
+                violation = violation or tool_name(event.get("name"))
+            else:  # tool.result
+                violation = violation or "unnamed tool"
+    # parsed: every line read, every snapshot a list, and the prompt recorded
+    # once, so a turn that failed or timed out can be told free of tools.
+    # A step with no tool evidence is unproven, unless it is the last one, still
+    # open and silent (it failed before its request was built).
+    unproven = any(not step["snapshot"] and (step["parts"] or not step["open"] or step is not steps[-1])
+                   for step in steps)
+    # bad covers damage and structure (an unknown loop event, compaction, a misplaced snapshot).
+    result["said"], result["parsed"] = "\n".join(texts), not bad and len(prompts) == 1 and not unproven
+    if violation:
+        result["violation"] = violation
+        return result
+    answer = "".join(texts)
+    if bad or not steps or any(not step["snapshot"] or step["open"] for step in steps) or answer != streamed:
+        result["reason"] = "invalid_record"
+        return result
+    expected = [{"type": "text", "text": prompt}]
+    result["read"] = prompts == [expected] and bool(contexts) and contexts[0] == expected
+    if not binds or any(value != launched for value in binds + usages):
+        result["reason"] = "model_mismatch"
+        return result
+    result["answer"] = answer
+    result["completed"] = (steps[-1]["finish"] == "end_turn" and ended is not None and last_end is not None
+                           and last_end < ended and completed_at is not None and completed_at > ended
+                           and last_loop < ended)
+    return result
+
+
 def kimi_source() -> Path:
     return Path(os.environ.get("KIMI_CODE_HOME") or Path.home() / ".kimi-code")
 
@@ -2473,20 +2949,29 @@ def kimi_snapshot(source: Path):
     expected = {k: v for k, v in data.items() if k in KIMI_KEYS or k in KIMI_TABLES}
     if tomllib.loads("\n".join(kept)) != expected:
         raise ValueError("the Kimi Code config uses a form the carried subset cannot keep")
-    family, alias = identity.kimi_config_family(data, os.environ)
+    try:
+        family, alias = identity.kimi_config_family(data, os.environ)
+    except (TypeError, AttributeError) as exc:  # a table value of the wrong type
+        raise ValueError(f"the Kimi Code config has a value of the wrong type: {exc}") from None
     return family, alias, kept
 
 
-def private_kimi_home(source: Path, kept: list):
-    """Return the home for a Kimi Code run with read tools only and no hooks, MCP or skills."""
+def private_kimi_home(source: Path, kept: list, tools=READ_TOOLS):
+    """Return the home for a Kimi Code run offered `tools` only (read tools for
+    daily review, a name no tool has for packet input) and no hooks, MCP or skills."""
     home = scratch_dir("kimi-home-")
-    for name in KIMI_LINKS:
-        link_if_present(source / name, os.path.join(home, name))
-    kept = list(kept)
-    # A non-empty enabled list is Kimi Code's global tool allowlist.
-    kept += ["", "[tools]", "enabled = " + json.dumps(list(READ_TOOLS))]
-    write_private(os.path.join(home, "config.toml"), "\n".join(kept) + "\n")
-    os.mkdir(os.path.join(home, "no-skills"))
+    try:
+        for name in KIMI_LINKS:
+            link_if_present(Path(source).absolute() / name, os.path.join(home, name))
+        kept = list(kept)
+        # A non-empty enabled list is Kimi Code's global tool allowlist.
+        kept += ["", "[tools]", "enabled = " + json.dumps(list(tools))]
+        write_private(os.path.join(home, "config.toml"), "\n".join(kept) + "\n")
+        os.mkdir(os.path.join(home, "no-skills"))
+    except BaseException:
+        with shielded():
+            shutil.rmtree(home, ignore_errors=True)  # it may hold credential links already
+        raise
     return home
 
 

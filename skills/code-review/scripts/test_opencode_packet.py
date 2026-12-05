@@ -1182,9 +1182,7 @@ class Retired(unittest.TestCase):
                 "test_opencode_review_concurrency.sh", "test_egress_schema.sh")
         for name in gone:
             self.assertFalse((HERE / name).exists(), name)
-        for name in ("kimi_review.sh", "parse_cli_review.py", "normalize_review_timeout.sh",
-                     "classify_timeout_exit.sh", "kimi_packet_mcp.py"):
-            self.assertTrue((HERE / name).is_file(), name)
+        # Kimi's wrapper and its helpers went in slice 8c (test_kimi_packet.py).
         self.assertIn("opencode", gate.PACKET_CLIENTS)
         paths = [*HERE.glob("*.py"), *HERE.glob("*.sh"), HERE / "AGENTS.md", HERE.parent / "SKILL.md",
                  HERE.parent / "agents" / "openai.yaml", *(HERE.parent / "references").glob("*.md"),

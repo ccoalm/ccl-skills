@@ -142,14 +142,13 @@ test-code-review-2: ## code-review 分片 2（CI code-review-regressions-2 job�
 	  skills/code-review/scripts/test_review_gate_fixture_reuse.sh \
 	  skills/code-review/scripts/test_update_review_plan_intent.sh \
 	  skills/code-review/scripts/test_review_client_order.sh \
-	  skills/code-review/scripts/test_cli_review_wrappers.sh \
 	  skills/code-review/scripts/test_review_client_compat.py \
-	  skills/code-review/scripts/test_kimi_packet_mcp.py \
+	  skills/code-review/scripts/test_kimi_packet.py \
 	  skills/code-review/scripts/test_code_review_identity.sh
 
 # 覆盖结构：回收器是**一份共享代码**，leg 1 证一次即够；上界是**每个 stub 各一份**
-# （假 Claude CLI 与 fallback 共用的 candidate stub），故 leg 2 要对两个 fixture 各跑一次
-# ——实测：只把 candidate stub 的上界改回无界，leg2/fallback 红而 leg2/claude 仍绿。
+# （假 Claude CLI，与 fallback 用的假 Kimi CLI），故 leg 2 要对两个 fixture 各跑一次
+# ——实测（当时 fallback 还是 candidate stub）：只把 fallback 的上界改回无界，leg2/fallback 红而 leg2/claude 仍绿。
 test-code-review-abort-leak: test-code-review-abort-leak-1 test-code-review-abort-leak-2 ## 中断后不留 reviewer wrapper 的探针（本地全跑；CI 两个并行 job）
 
 test-code-review-abort-leak-1: ## 探针 leg 1（假 Claude CLI）+ leg 2（fallback stub）（CI code-review-abort-leak-1 job）

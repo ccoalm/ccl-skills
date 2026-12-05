@@ -41,95 +41,16 @@ printf 'model = "gpt-test"\n' >"$WORK/codex-source/config.toml"
 printf '{"tokens":{"access":"seeded"}}' >"$WORK/codex-source/auth.json"
 export PATH="$WORK/harness/bin:$PATH" CODEX_HOME="$WORK/codex-source" XDG_CACHE_HOME="$WORK/cache"
 unset FAKE_CODEX_BEHAVIOR FAKE_CODEX_STATE
+# And Kimi (slice 8c): a fake `kimi` CLI speaking ACP, with a private Kimi Code
+# home whose alias selects a Kimi model; kimi_model below points it elsewhere.
+python3 "$DIR/test_kimi_packet.py" --write-fake "$WORK/harness/bin" --home "$WORK/kimi-home"
+export KIMI_CODE_HOME="$WORK/kimi-home"
+unset FAKE_KIMI_BEHAVIOR FAKE_KIMI_STATE KIMI_BIN
+kimi_model() {
+  python3 "$DIR/test_kimi_packet.py" --write-fake "$WORK/harness/bin" --home "$WORK/kimi-home" "$1"
+}
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 
-cat >"$WORK/harness/scripts/client_stub.sh" <<'CLIENT_STUB'
-#!/usr/bin/env bash
-set -u
-state="$REVIEW_GATE_TEST_STATE"
-client="$(basename "$0" _review.sh)"
-mode="review"
-diff_file=""
-if [ "${1:-}" = "review" ] || [ "${1:-}" = "challenge" ]; then
-  mode="$1"
-  shift
-fi
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --mode) mode="$2"; shift 2 ;;
-    --diff-file) diff_file="$2"; shift 2 ;;
-    *) shift ;;
-  esac
-done
-
-n=$(( $(cat "$state/${client}_runs" 2>/dev/null || echo 0) + 1 ))
-printf '%s' "$n" >"$state/${client}_runs"
-printf '%s\n' "$client" >>"$state/client_sequence"
-printf '%s\n' "$mode" >"$state/${client}_mode"
-if [ -n "$diff_file" ] && [ -f "$diff_file" ]; then
-  shasum -a 256 "$diff_file" | awk '{print $1}' >"$state/${client}_hash"
-fi
-
-behavior="$(cat "$state/${client}_behavior" 2>/dev/null || printf unavailable)"
-case "$client" in
-  claude) family=claude; provider=anthropic; model=claude-local-default ;;
-  kimi) family=moonshot; provider=kimi-cli; model=kimi-local-default ;;
-  codex) family=openai; provider=openai; model=codex-local-default ;;
-  *) exit 2 ;;
-esac
-concern_results='[{"concern":"correctness","conclusion":"Checked routing correctness."},{"concern":"safety","conclusion":"Checked fail-closed safety."},{"concern":"failure_paths","conclusion":"Checked fallback failure paths."},{"concern":"tests_evidence","conclusion":"Checked deterministic test evidence."},{"concern":"compatibility","conclusion":"Checked client-order compatibility."},{"concern":"claim_strength","conclusion":"Checked that no claim reaches past the client-order fixture."}]'
-
-if [ "$client" = "claude" ]; then
-  case "$behavior" in
-    passed) printf '{"mode":"%s","concern_results":%s,"findings":[],"lens_id":"code-review:%s:no-tools","tool_identity":"code-review:no-tools"}\n' "$mode" "$concern_results" "$mode"; exit 0 ;;
-    quota) printf '{"mode":"%s","status":"inconclusive","reason":"quota","reason_code":"quota","fallback_eligible":true,"next_action":"fallback"}\n' "$mode"; exit 2 ;;
-    unavailable) printf '{"mode":"%s","status":"inconclusive","reason":"claude missing","reason_code":"client_unavailable","fallback_eligible":true,"next_action":"fallback"}\n' "$mode"; exit 2 ;;
-    boundary) printf '{"mode":"%s","status":"inconclusive","reason":"unsafe tools","reason_code":"tool_boundary_violation","fallback_eligible":false,"next_action":"stop_reviewer_lane"}\n' "$mode"; exit 2 ;;
-  esac
-fi
-
-case "$behavior" in
-  passed)
-    printf '{"reviewer":"%s","mode":"%s","status":"passed","reviewer_family":"%s","provider":"%s","model":"%s","concern_results":%s,"findings":[]}\n' "$client" "$mode" "$family" "$provider" "$model" "$concern_results"
-    exit 0
-    ;;
-  passed_grok)
-    printf '{"reviewer":"%s","mode":"%s","status":"passed","reviewer_family":"grok","provider":"xai","model":"grok-local","concern_results":%s,"findings":[]}\n' "$client" "$mode" "$concern_results"
-    exit 0
-    ;;
-  findings)
-    printf '{"reviewer":"%s","mode":"%s","status":"findings","reviewer_family":"%s","provider":"%s","model":"%s","concern_results":%s,"findings":[{"severity":"P1","file":"x","line":1,"failure_path":"breaks","smallest_fix":"fix"}]}\n' "$client" "$mode" "$family" "$provider" "$model" "$concern_results"
-    exit 0
-    ;;
-  unavailable)
-    printf '{"reviewer":"%s","mode":"%s","status":"inconclusive","reason":"client missing","reason_code":"client_unavailable","cascade_eligible":true}\n' "$client" "$mode"
-    exit 2
-    ;;
-  quota)
-    printf '{"reviewer":"%s","mode":"%s","status":"inconclusive","reason":"quota","reason_code":"quota","cascade_eligible":true}\n' "$client" "$mode"
-    exit 2
-    ;;
-  same_family)
-    printf '{"reviewer":"%s","mode":"%s","status":"inconclusive","reason":"same family","reason_code":"same_family_as_implementer","candidate_ineligible":true,"cascade_eligible":true,"reviewer_family":"openai"}\n' "$client" "$mode"
-    exit 2
-    ;;
-  passed_same_family)
-    printf '{"reviewer":"%s","mode":"%s","status":"passed","reviewer_family":"openai","provider":"openai","model":"local-default","concern_results":%s,"findings":[]}\n' "$client" "$mode" "$concern_results"
-    exit 0
-    ;;
-  boundary)
-    printf '{"reviewer":"%s","mode":"%s","status":"inconclusive","reason":"unsafe tools","reason_code":"tool_boundary_violation","cascade_eligible":false}\n' "$client" "$mode"
-    exit 2
-    ;;
-  auth_path)
-    printf '{"reviewer":"%s","mode":"%s","status":"inconclusive","reason":"unsupported host retry","reason_code":"auth_path_unavailable","cascade_eligible":true}\n' "$client" "$mode"
-    exit 2
-    ;;
-esac
-exit 2
-CLIENT_STUB
-chmod +x "$WORK/harness/scripts/client_stub.sh"
-cp "$WORK/harness/scripts/client_stub.sh" "$WORK/harness/scripts/kimi_review.sh"
 
 printf 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n' >"$WORK/diff.patch"
 printf 'diff --git a/c b/c\n--- a/c\n+++ b/c\n@@ -1 +1 @@\n-x\n+aws_key = "AKIAIOSFODNN7EXAMPLE"\n' >"$WORK/secret-diff.patch"
@@ -267,8 +188,10 @@ check "Claude implementer defaults to Codex review" \
 
 reset_case unavailable same_family passed unavailable
 out="$(CODE_REVIEW_CLIENT_ORDER=kimi,opencode run_gate moonshot)"; rc=$?
-check "Kimi's own same-family refusal is recorded and the next client runs" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "kimi opencode " ] && json_fields "$out" skipped_clients.0.client=kimi skipped_clients.0.stage=postflight skipped_clients.0.reason_code=same_family_as_implementer selected_client=opencode'
+# Slice 8c A11: Kimi is judged by the model its alias selects and never starts
+# for a same-family run; the attempt records the refusal.
+check "Kimi's same-family refusal is recorded, Kimi never starts, and the next client runs" \
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode " ] && json_fields "$out" skipped_clients.0.client=kimi skipped_clients.0.stage=postflight skipped_clients.0.reason_code=same_family_as_implementer selected_client=opencode'
 
 reset_case unavailable unavailable passed unavailable
 out="$(CODE_REVIEW_CLIENT_ORDER=kimi,opencode run_gate claude)"; rc=$?
@@ -283,7 +206,7 @@ check "Kimi auth-path code requests one bounded host retry" \
 reset_case unavailable auth_path unavailable unavailable
 out="$(CODE_REVIEW_CLIENT_ORDER=kimi run_gate claude --host-remediation-attempted)"; rc=$?
 check "Kimi auth-path retry is bounded to one host attempt" \
-  '[ "$rc" = 2 ] && json_fields "$out" reason_code=auth_path_unavailable next_action=stop_reviewer_lane'
+  '[ "$rc" = 2 ] && json_fields "$out" reason_code=auth_unavailable_after_host_retry attempts.0.next_action=fallback && ! json_fields "$out" next_action=host_retry'
 
 reset_case unavailable unavailable unavailable auth
 out="$(CODE_REVIEW_CLIENT_ORDER=codex run_gate claude)"; rc=$?
@@ -297,11 +220,14 @@ opencode_model deepseek/deepseek-v4-flash
 check "slice 8b A11: OpenCode on a Claude model behind a custom provider is refused before inference" \
   '[ "$rc" = 0 ] && [ ! -e "$WORK/state/opencode_invoked" ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode codex " ] && json_fields "$out" skipped_clients.0.client=opencode skipped_clients.0.reason_code=same_family_as_implementer selected_client=codex'
 
-reset_case unavailable passed_same_family unavailable passed
+kimi_model gpt-5
+reset_case unavailable passed unavailable passed
 out="$(CODE_REVIEW_CLIENT_ORDER=kimi,codex run_gate openai)"; rc=$?
-# Codex of the implementer's family never starts (slice 7), so only Kimi ran.
-check "successful same-family result is rejected by the gate postflight" \
-  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "kimi " ] && json_fields "$out" skipped_clients.0.client=kimi skipped_clients.0.stage=postflight reason_code=same_family_as_implementer attempts.0.status=inconclusive attempts.0.reason_code=same_family_as_implementer'
+kimi_model kimi-for-coding
+# Slice 8c A11: a Kimi alias selecting a GPT model is OpenAI's family, and
+# Codex of the implementer's family never starts (slice 7): no client runs.
+check "slice 8c A11: Kimi on a GPT model never starts under an OpenAI implementer" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" skipped_clients.0.client=kimi skipped_clients.0.stage=postflight reason_code=same_family_as_implementer attempts.0.status=inconclusive attempts.0.reason_code=same_family_as_implementer attempts.0.model=gpt-5'
 
 # CODE_REVIEW_CLIENT_ORDER is shared with the diff-first runner, whose dsh,
 # gemini and grok clients the packet gate does not run: it passes them over.
@@ -433,6 +359,43 @@ reset_case unavailable passed partial_coverage unavailable
 out="$(CODE_REVIEW_CLIENT_ORDER=opencode,kimi run_gate claude)"; rc=$?
 check "slice 8b A9: an OpenCode answer without every concern conclusion is a coverage failure, not a pass" \
   '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "opencode " ] && json_fields "$out" status=inconclusive attempts.0.client=opencode'
+
+# Slice 8c A6/A7: a Kimi boundary violation or unverifiable turn stops the lane.
+for kimi_stop in acp_tool_call:tool_boundary_violation record_tool_call:tool_boundary_violation \
+    prompt_one_byte:transport_unverifiable no_end_turn:transport_unverifiable; do
+  reset_case unavailable "${kimi_stop%%:*}" passed unavailable
+  out="$(CODE_REVIEW_CLIENT_ORDER=kimi,opencode run_gate claude)"; rc=$?
+  check "slice 8c A6/A7: a Kimi ${kimi_stop%%:*} stops the lane and OpenCode never runs" \
+    '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "kimi " ] && [ ! -e "$WORK/state/opencode_invoked" ] && json_fields "$out" reason_code="${kimi_stop#*:}" next_action=stop_reviewer_lane attempts.0.cascade_eligible=false'
+done
+reset_case unavailable quota passed unavailable
+out="$(CODE_REVIEW_CLIENT_ORDER=kimi,opencode run_gate claude)"; rc=$?
+check "slice 8c A10: a Kimi quota moves to the next listed client" \
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "kimi opencode " ] && json_fields "$out" attempts.0.reason=kimi_quota attempts.0.reason_code=quota selected_client=opencode'
+# Slice 8c A20: CODE_REVIEW_CLIENT_ORDER=kimi never reaches an unlisted client.
+for only_kimi in same_family model_override; do
+  reset_case passed passed passed passed
+  if [ "$only_kimi" = same_family ]; then
+    out="$(CODE_REVIEW_CLIENT_ORDER=kimi run_gate moonshot)"; rc=$?
+  else
+    out="$(KIMI_MODEL_NAME=kimi-k3 CODE_REVIEW_CLIENT_ORDER=kimi run_gate claude)"; rc=$?
+  fi
+  check "slice 8c A20: CODE_REVIEW_CLIENT_ORDER=kimi ($only_kimi) never reaches another client" \
+    '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && [ ! -e "$WORK/state/opencode_invoked" ] && [ ! -e "$WORK/state/claude_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" status=inconclusive attempts.0.client=kimi'
+done
+# Without the fake, and with a home holding no Kimi Code, no Kimi CLI the host
+# has installed can run (the adapter also looks in ~/.kimi-code/bin).
+mv "$WORK/harness/bin/kimi" "$WORK/harness/bin/kimi.off"
+reset_case passed passed passed passed
+mkdir -p "$WORK/no-kimi-user"
+if PATH="$narrow_path" command -v kimi >/dev/null 2>&1; then
+  out='{"status":"host-kimi-on-the-narrowed-path"}'; rc=0
+else
+  out="$(HOME="$WORK/no-kimi-user" PATH="$narrow_path" CODE_REVIEW_CLIENT_ORDER=kimi run_gate claude)"; rc=$?
+fi
+mv "$WORK/harness/bin/kimi.off" "$WORK/harness/bin/kimi"
+check "slice 8c A20: CODE_REVIEW_CLIENT_ORDER=kimi with Kimi not installed never reaches another client" \
+  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && [ ! -e "$WORK/state/claude_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" status=inconclusive attempts.0.reason=kimi_client_not_found attempts.0.reason_code=client_unavailable'
 
 printf '%s\n' '----'
 if [ "$fails" -eq 0 ]; then
