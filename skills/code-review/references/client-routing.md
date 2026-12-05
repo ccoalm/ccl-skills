@@ -17,6 +17,10 @@ order is:
 claude -> codex -> kimi -> opencode
 ```
 
+That is the diff-first runner's default order
+(`claude,codex,gemini,grok,kimi,opencode`, `CLIENT_ORDER` in
+`scripts/review_diff_clients.py`) without the clients this gate does not run.
+
 Teammates who prefer another order set one local variable; a subset is valid:
 
 ```bash

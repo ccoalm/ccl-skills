@@ -169,7 +169,15 @@ def default_client_family(client: str) -> str | None:
 def client_order() -> list[str]:
     raw = os.environ.get("CODE_REVIEW_CLIENT_ORDER")
     if raw is None:
-        return list(SUPPORTED_CLIENTS)
+        # One default for both runners: the diff-first one, narrowed to
+        # the clients this gate runs. main() has loaded the adapters already.
+        default = getattr(load_review_clients(), "CLIENT_ORDER", None)
+        if not isinstance(default, tuple):
+            raise GateError(
+                "review_diff_clients.py defines no CLIENT_ORDER; reinstall the code-review skill",
+                "local_tool_failure",
+            )
+        return [name for name in default if name in SUPPORTED_CLIENTS]
     selected = [item.strip().lower() for item in raw.split(",")]
     if not selected or any(not item for item in selected):
         raise GateError("CODE_REVIEW_CLIENT_ORDER contains an empty client")
