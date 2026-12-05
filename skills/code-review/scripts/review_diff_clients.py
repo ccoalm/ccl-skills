@@ -1178,7 +1178,7 @@ class Dsh(Client):
         if run.outcome == "interrupted":
             return run
         if (audit["reason"] in ("invalid_record", "model_mismatch") or dsh_stream_damaged(run.stream)
-                or (record is not None and dsh_stream_finals(run.stream) != [audit["final"]])):
+                or (record is not None and dsh_stream_finals(run.stream) != [dsh_json(audit["final"])])):
             run.reason = audit["reason"] if audit["reason"] in ("invalid_record", "model_mismatch") else "invalid_record"
             return run
         if record is None:
@@ -1187,6 +1187,9 @@ class Dsh(Client):
         run.read_diff = audit["read"] and drained
         # A typed failure falls back only for a turn that took the whole prompt off the pipe.
         run.failure = audit["failure"] if run.read_diff else ""
+        if not drained:
+            run.reason = "prompt_undrained"  # what the record shows is not what dsh read
+            return run
         if audit["reason"]:
             run.reason = audit["reason"]
             return run
@@ -1339,7 +1342,7 @@ def dsh_packet_audit(record: Optional[dict], prompt: str, config: dict) -> dict:
     # gap, a missing number or a later start is an event left out.
     numbered = events[1:] if events and events[0]["type"] == "session" and "seq" not in events[0] else events
     seqs = [event.get("seq") for event in numbered]
-    if seqs != list(range(len(seqs))) or any(isinstance(seq, bool) for seq in seqs):
+    if seqs != list(range(len(seqs))) or any(type(seq) is not int for seq in seqs):
         damaged = True
     sandbox = policy = None
     starts, prompts, requests, ends, texts, attempts = 0, 0, 0, [], [], []
@@ -1458,11 +1461,32 @@ def dsh_packet_audit(record: Optional[dict], prompt: str, config: dict) -> dict:
     return out
 
 
+def dsh_events(stream: str):
+    """The JSON objects of dsh's `--json` stream, in order. A line that is not
+    one, however deeply nested, is skipped here and left to
+    dsh_stream_damaged."""
+    for line in (stream or "").split("\n"):
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def dsh_json(value) -> str:
+    """A JSON value as compared across the record and the stream: `true` and
+    `1` differ, as they do in JSON."""
+    return json.dumps(value, sort_keys=True)
+
+
 def dsh_stream_text(stream: str) -> str:
     """The text events of dsh's `--json` stream, at most DSH_SAID_LIMIT
     characters: what the reviewer said even when no record shows it."""
     said = []
-    for event in _events(stream or ""):
+    for event in dsh_events(stream):
         if event.get("type") == "text" and isinstance(event.get("text"), str):
             said.append(event["text"])
     return dsh_bounded("\n".join(said))
@@ -1485,7 +1509,7 @@ def dsh_stream_violation(stream: str) -> str:
         if isinstance(pairs, _Pairs) and any(key == "type" and value in ("tool_call", "tool_result")
                                              for key, value in pairs):
             return dsh_tool(next((value for key, value in pairs if key == "tool"), None))
-    for event in _events(stream or ""):
+    for event in dsh_events(stream):
         if event.get("type") in ("tool_call", "tool_result"):
             return dsh_tool(event.get("tool"))
     return ""
@@ -1506,10 +1530,13 @@ def dsh_stream_damaged(stream: str) -> bool:
 
 
 def dsh_stream_finals(stream: str) -> list:
-    """The `final` events of dsh's `--json` stream, each as its reason and
-    text. A turn dsh finished prints exactly one."""
-    return [{"reason": event.get("reason"), "text": event.get("text")}
-            for event in _events(stream or "") if event.get("type") == "final"]
+    """The `final` events of dsh's `--json` stream, each as dsh_json of its
+    reason and text, and None last when the stream does not end with one. A
+    turn dsh finished prints exactly one, as its last line."""
+    events = list(dsh_events(stream))
+    finals = [dsh_json({"reason": event.get("reason"), "text": event.get("text")})
+              for event in events if event.get("type") == "final"]
+    return finals if events and events[-1].get("type") == "final" else finals + [None]
 
 
 def dsh_bounded(text: str) -> str:

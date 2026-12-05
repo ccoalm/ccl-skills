@@ -430,14 +430,18 @@ a test that failed on `3be91330`:
 dispositions are in `evidence/slice-8d/validation.md`. Each change below has
 a test that failed on `fd69dc6b`:
 
-- **The provider's own model counts only where dsh records it.** dsh's native
-  DeepSeek adapter ignores the model in the provider's `message_start` and
-  records the requested one, so for it the `replayState` check repeats the
-  request check. No dsh record shows the model on the wire; the binding rests
-  on the user's pinned profile, as it does for every packet client.
-- **A retried attempt is judged on its whole text**, before any clipping.
-  Clipped evidence carries a note of what it dropped, so text padded on both
-  sides never reads as blank and holds the lane before a failure.
+- **The provider's own model counts only where dsh records it.** On a pi-ai
+  route (the Anthropic Messages adapter, for one) the model the provider
+  reports in `message_start` is saved as `replayState.response.responseModel`,
+  and a model of another family is `binding_mismatch`. dsh's native DeepSeek
+  adapter reads `message_start` only for usage and records the requested
+  model, so there the check repeats the request check: on that route the
+  binding rests on the user's pinned profile, as it does for every packet
+  client.
+- **A retried attempt is judged on its whole text.** Evidence text over 1 MiB
+  keeps its head and tail (the challenge's rule) and now also a note of how
+  much it dropped, so text padded on both sides never reads as blank and holds
+  the lane before a failure.
 - **Numbering starts at 0 and covers every event** after the session header.
 - **The stream's `final` appears exactly once** and equals the record's whole
   end reason and the turn's last nonempty answer, as dsh-headless summarizes
@@ -449,9 +453,24 @@ a test that failed on `fd69dc6b`:
 - **Ctrl-C during a snapshot dump** kills the dump's process group.
 - **A dump that ran past its time** is refused, even when its launcher exited.
 
-The delta fixes are the fifth review run of a `shared-gate` change, so the
-review continuation checkpoint applies. Its record is in `validation.md`:
-what changed, why one more delta pass, and what that pass should check.
+The fixes are in `aaaa92cd`. The pass over them was the fifth review run of a
+`shared-gate` change, so the review continuation checkpoint applied; its
+record is in `validation.md`.
+
+## Changes from the fifth review run
+
+`evidence/slice-8d/delta-2.json` (Codex, 10 findings, none P0 or P1) on
+`0ab9e136`; dispositions are in `evidence/slice-8d/validation.md`. Each change
+below has a test that failed on `0ab9e136` or, for a test gap, a mutation the
+new case kills:
+
+- **The pipe must be drained.** A turn whose record shows the whole prompt
+  while dsh left part of it unread is `transport_unverifiable`
+  (`prompt_undrained`), with no failure class and no retry.
+- **Event numbers are integers**: `-0.0` is not `0`.
+- **The matching `final` is the stream's last line**, and the record and the
+  stream are compared as JSON, where `true` is not `1`.
+- **A deeply nested stream line** is unreadable, never an exception.
 
 ## Acceptance and test register
 

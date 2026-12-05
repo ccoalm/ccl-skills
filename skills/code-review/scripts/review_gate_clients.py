@@ -1043,6 +1043,7 @@ DSH_STOPS = {
     "turn_incomplete": "dsh turn did not complete",
     "timeout_unaudited": "dsh timed out and its session could not be audited",
     "retried": "dsh retried a cut answer within the turn",
+    "prompt_undrained": "dsh did not take the whole prompt off its input",
 }
 
 
@@ -1097,7 +1098,7 @@ def dsh_judge(run: Any, mode: str, identity: tuple[Any, Any, Any], host_retry: b
         return stop("dsh_process_interrupted", "operator_interrupt", False)
     # dsh exits 1 for every turn that does not complete, so an incomplete turn
     # or a missing record decides before the exit status.
-    if run.reason in ("turn_incomplete", "record_missing", "retried"):
+    if run.reason in ("turn_incomplete", "record_missing", "retried", "prompt_undrained"):
         return stop(DSH_STOPS[run.reason], "transport_unverifiable", False, transport=False)
     if run.reason == "run_failed" or run.returncode != 0:  # a failed turn with no typed code
         return stop("dsh_run_failed", "local_tool_failure", False)

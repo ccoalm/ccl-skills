@@ -33,7 +33,7 @@ review).
 | 9 | one budget handed to two dumps | adopted: the second dump gets the remainder |
 | 10 | the unclassified exit path is unreachable | adopted: corrected in the plan; reworked after the implementation review (finding 9) |
 | 11 | a spawn failure after the dumps reads as a missing record | adopted: `dsh_client_not_found`, `client_unavailable`, cascade |
-| 12 | dsh rewrites the profile's `cordis.yml` on every start | rejected: the file's content is a constant (`PROFILE_ROOT_CONFIG` in dsh's profile boot), the daily path writes it the same way, and the profile is the user's own |
+| 12 | dsh rewrites the profile's `cordis.yml` on every start | rejected: the file's content is a constant (`PROFILE_ROOT_CONFIG` (external) in dsh's profile boot), the daily path writes it the same way, and the profile is the user's own |
 | 13 | a deep line or a linked record escapes the reader | adopted: `RecursionError` caught, no-follow open, descriptor checks |
 | 14 | a model-chosen tool name reaches the result | adopted: `read`, `glob`, `grep`, `sandbox`, else `unrecognized tool` |
 | 15 | text checks run after the snapshot | adopted as wording: "before any dsh turn"; the snapshot's read-only dumps run first for every client |
@@ -114,14 +114,14 @@ in the diagnostics file.
 `delta.json`: `review_diff.py --mode review` on `fd69dc6b` against
 `3be91330`, Codex, 11 findings (2 P1, 7 P2, 2 P3), 228 s. Each was checked
 against the code and the installed dsh 0.2.2-rc.5 source; the fixes are in
-the commit after `fd69dc6b`, and `slice-8d.md` (Changes from the delta pass)
+`aaaa92cd`, and `slice-8d.md` (Changes from the delta pass)
 lists them. Every adopted fix has a case that failed on `fd69dc6b`
 (`test_dsh_packet.py`, 7 of 7 changed tests RED, then 38 of 38 green).
 
 | # | Finding | Disposition |
 | --- | --- | --- |
 | 0 | P1: padding on both sides of a retried attempt's finding clips it to blank, so the retry check misses it and a later clean verdict passes; with `QUOTA` the lane falls back | adopted: the retry check reads the whole text; clipped evidence carries a note of what it dropped, so it is never blank and holds the lane (`padded_both_attempt_pass`, `padded_both_attempt_quota`) |
-| 1 | P1: the native DeepSeek adapter records the requested model, not the one the provider reported | refuted as a defect, claim narrowed: confirmed in `dsh-llm-deepseek` (external), which reads `message_start` only for usage and passes the requested model on. No dsh record shows the model on the wire, so the check cannot be made stronger here; the binding rests on the user's pinned profile, as for every packet client (Codex, Kimi and OpenCode report their CLI's own attribution, never the wire). The code comment and `slice-8d.md` now say so |
+| 1 | P1: the native DeepSeek adapter records the requested model, not the one the provider reported | refuted as a defect, claim narrowed: confirmed in `dsh-llm-deepseek` (external), which reads `message_start` only for usage and passes the requested model on. On that route no dsh record shows the model on the wire, so the check cannot be made stronger; the binding rests on the user's pinned profile, as for every packet client (Codex, Kimi and OpenCode report their CLI's own attribution, never the wire). The code comment and `slice-8d.md` now say so |
 | 2 | P2: numbering may start after 0, and unnumbered events are ignored | adopted (`seq_from_six`, `seq_missing`) |
 | 3 | P2: a missing stream `final` is accepted, and of two finals the first decides | adopted: exactly one (`final_missing`, `final_twice`) |
 | 4 | P2: only the final's reason kind is compared | adopted: the whole reason and the turn's last nonempty answer, as `dsh-headless` (external) summarizes the turn (`final_other_code`, `final_other_text`) |
@@ -150,6 +150,35 @@ blocking issue, the method changes before any further run: a deep self-review
 of the whole record contract against `dsh-session` (external) rather than
 another patch.
 
+Outcome: the fifth run found no P0 or P1 (below), so no further run follows.
+Its findings are settled with tests that failed first, or with mutations the
+new cases kill.
+
+## Fifth review run
+
+`delta-2.json`: `review_diff.py --mode review` on `0ab9e136` against
+`fd69dc6b`, Codex, 10 findings (6 P2, 4 P3, no P0 or P1), 285 s, with the
+delta pass's findings in `--focus`. This was the last external run; the fixes
+below are in the commit after `0ab9e136` and have no later external review.
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| 0 | P2: a record showing the whole prompt with the pipe undrained ends `run_failed`, which the controller retries | adopted: `prompt_undrained`, `transport_unverifiable`, no retry (`test_a7_a_pipe_not_drained_is_not_an_answer`, through `dsh_judge`) |
+| 1 | P2: Ctrl-C inside `Popen`, before it returns, leaves nothing to reap | deferred: the window is the fork and exec handshake before any prompt byte exists; a dump started there holds no candidate data, and closing it needs a SIGINT handler around every snapshot, which all clients share |
+| 2 | P2: `seq` of `-0.0` equals 0 in Python | adopted: integers only (`seq_neg_zero`) |
+| 3 | P2: an event after the matching `final` is ignored | adopted: the final must be the last stream line (`final_not_last`) |
+| 4 | P2: `true` and `1` compare equal | adopted: compared as JSON (`final_type`) |
+| 5 | P2: a deeply nested stream array raises `RecursionError` | adopted (`stream_deep`) |
+| 6 | P3: two matching finals are not tested | adopted: `final_twice` now repeats the matching final; keeping only the last final goes RED |
+| 7 | P3: the whole-text retry check is tested only through the note | adopted: a blank padded attempt before a valid answer passes (`blank_padded_attempt_then_pass`); clipping inside the attempt text goes RED |
+| 8 | P3: the patched dump's deadline is untested | adopted (`dump_patched_exit_helper`, `test_a13_a_patched_dump_that_ran_over_its_time_sends_no_prompt`) |
+| 9 | P3: the wire-model caveat is wider than the native adapter | adopted: `slice-8d.md` names the pi-ai route, where `responseModel` is checked |
+
+Not adopted from this round's own checks: the private egress scan flags two
+fixture keys ending in `pass` in `test_dsh_packet.py`. The same keys exist in
+`test_kimi_packet.py` and `test_opencode_packet.py` on main, so they stay as
+the suites' shared convention.
+
 ## Live runs
 
 All on this machine's dsh 0.2.2-rc.5 (`deepseek-official` /
@@ -163,6 +192,7 @@ All on this machine's dsh 0.2.2-rc.5 (`deepseek-official` /
 | 1 | `935e20be`; `review_diff_clients.py`, `review_gate_clients.py`, `review_gate.py` | inconclusive `invalid_model_output` "review concern result used invalid values", 846 s, `cascade_eligible: false` with concern evidence; packet `f87125b36647`. The patched dump and the record audit passed; the answer broke the concern rules |
 | 2 | `3be91330`; `review_gate_clients.py` | inconclusive `invalid_model_output` "review finding used an invalid schema", 60 s, `cascade_eligible: false`; packet `bc97eff4314c` |
 | 3 | the same command again | conclusive `findings` (4 P2), 42 s, `selected_client: dsh`, `reviewer_family: deepseek`, `model: deepseek-v4.1-flash`, `native_skill_binding: unavailable`, seven concern conclusions; packet `bc97eff4314c` |
+| 4 | `0ab9e136`; `review_gate_clients.py` | conclusive `findings` (2 P1, 1 P2), `selected_client: dsh`, `reviewer_family: deepseek`, `model: deepseek-v4.1-flash`, `native_skill_binding: unavailable`; packet `618bf3ebb424`. The real record passed the numbering rule and the stream `final` equalled the record's end |
 
 Between runs 2 and 3 a direct `packet_attempt` for dsh on the same packet
 (`probe.py` (not committed), answer saved privately and removed) returned
@@ -180,6 +210,16 @@ Run 3's findings, checked:
 - `dsh_binary()` resolved twice in `packet_attempt`: adopted in `fd69dc6b`,
   resolved once.
 
+Run 4's findings, checked:
+
+- the adapter's packet hunk and the new tests are outside that one-file packet
+  (two findings): by design for this run, which proves the real CLI end to
+  end; the whole diff had the review, challenge and delta passes above;
+- `snapshot[0]["provider"]` read unguarded: refuted. `dsh_model_config`
+  returns None unless provider and model are non-empty strings, and the
+  snapshot then refuses with `model_unresolved` before `packet_attempt` reads
+  the provider.
+
 ## Killing mutations
 
 `walk.py` (not committed) copies `skills/` to a scratch directory per
@@ -188,7 +228,9 @@ is never edited. All 38 go RED (on `935e20be` for the first 19, on
 `3be91330` for the next 11 and the two whose text the fixes moved, on
 `fd69dc6b` for the last 8). The delta fixes add 11 more, walked on the fix
 commit: 10 go RED alone, and the retry check goes RED together with the
-note it overlaps.
+note it overlaps. The fifth run's fixes add 8 more, walked on the commit after
+`0ab9e136`: all 8 go RED, including the retry check alone, which the blank
+padded case now pins without the note.
 
 | Mutation | Test |
 | --- | --- |
@@ -241,6 +283,14 @@ note it overlaps.
 | a typed failure without the drained pipe | `test_a7_a_pipe_not_drained_is_not_an_answer` |
 | Ctrl-C during a dump not reaped | `test_a14_ctrl_c_during_a_dump_kills_what_it_started` |
 | a dump over its time accepted | `test_a13_a_dump_that_ran_over_its_time_is_refused` |
+| a non-integer `seq` accepted | `test_a5_an_unreadable_record_is_reported` |
+| a `final` that is not the last stream line accepted | same |
+| finals compared with Python equality | same |
+| a deeply nested stream line raises | same |
+| only the last `final` kept | same |
+| an undrained prompt not stopped | `test_a7_a_pipe_not_drained_is_not_an_answer` |
+| clipping moved back into the attempt text | `test_a8_a_retried_attempt_is_never_a_verdict` |
+| the patched dump's deadline check removed | `test_a13_a_patched_dump_that_ran_over_its_time_sends_no_prompt` |
 
 ## Target-output map
 
