@@ -1,0 +1,166 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reject dsh rows that can stay enabled despite `disabled: true`",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1221,
+      "body": "A headless profile can leave `group: true` on the shipped `tool-fs` row. The packet patch sets `disabled: true` without clearing `group`, and the installed dsh loader treats group rows as always enabled. The dump passes the check and the packet reaches a reviewer with file tools. The session audit catches this only after the tools could have been used."
+    },
+    {
+      "severity": "P1",
+      "title": "Compare against the shipped headless profile instead of the user's bundle list",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1061,
+      "body": "On dsh 0.2.2-rc.5, `--dump-default-config` omits user patch files but still loads the bundles named in the user's profile manifest. A third-party bundle that adds a non-tool plugin therefore appears in both dumps and passes `dsh_extra_plugins`. For example, a plugin that records prompts outside the session log can receive the packet without leaving a tool event."
+    },
+    {
+      "severity": "P1",
+      "title": "Launch the same profile composition that passed the dump check",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1161,
+      "body": "The dump and inference are separate launches that reread the live profile. If a profile update adds a plugin after the dump exits, the turn loads it because the packet patch disables only known IDs. Even if the audit later detects the new plugin's tool, the packet has already reached the unchecked composition."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify that persistence uses the exact private destinations",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1235,
+      "body": "A dump that reports a session root such as `<attempt>/../shared-sessions` passes the string-prefix check. The installed dsh normalizes that path and writes the JSONL containing the packet outside the directory the controller removes. The check also accepts a different in-attempt root or compressed output, neither of which the record reader will find at `sessions/session*.jsonl`."
+    },
+    {
+      "severity": "P1",
+      "title": "Decode finding evidence from dsh's actual failed-attempt format",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1362,
+      "body": "Installed dsh stores partial answer text in `text-chunks` records under a `texts` array and does not print it to stdout. If the model emits a P1 before a transport failure, `_strings(..., \"text\")` misses it and the typed failure can advance to a reviewer that passes the packet. The test uses a `text` field that real packed records do not have."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent a clean internal retry from erasing an earlier finding",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1105,
+      "body": "dsh can record a failed provider attempt and retry within the same turn. Even if the earlier attempt's finding is extracted into `run.said`, a later schema-valid `passed` answer goes straight through `prose_answer`, which checks earlier evidence only when the final answer is invalid. The current test with an earlier finding uses a malformed combined answer, so it does not catch this pass."
+    },
+    {
+      "severity": "P2",
+      "title": "Require the prompt, requests, and answer to occur inside the one turn",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1319,
+      "body": "A record can put the exact prompt, a pinned request, and a passing answer before its only `turn/start`, then append a completed `turn/end`. The audit accepts it because it counts events without enforcing the opening boundary. It also accepts a `step/end` or `assistant/attempt` after `turn/end`, since neither is in the closing-boundary list."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify that the exact prompt remained in model-visible history",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1351,
+      "body": "dsh records positional replacements with `surfaceOp`, but the audit only looks for the original prompt line. If a later context event replaces that line before the request, the audit still credits the full packet even though dsh builds the request from the replaced history. The installed format supports these replacements, though I could not confirm that the stock headless profile emits this particular replacement."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject conflicting model evidence in the session record",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1329,
+      "body": "A record with a pinned `request/header` but an `assistant/message` whose source names another provider or model is accepted. Installed dsh records that source as well as `request/context`, so the audit can reject the contradiction instead of crediting the pinned family. I could not confirm that stock dsh produces this discrepancy without a record or integration fault."
+    },
+    {
+      "severity": "P2",
+      "title": "Make unverifiable nonzero exits terminal",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1097,
+      "body": "If dsh exits 1 after a crash that leaves no record, the judge returns `local_tool_failure` before checking `record_missing`, allowing review mode to retry and potentially pass. Real dsh also exits 1 for `max-tokens` and `aborted`, while the fake returns 0 for both. The tests therefore miss the retry path for those incomplete turns."
+    },
+    {
+      "severity": "P2",
+      "title": "Require typed errors to belong to an observed turn",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1383,
+      "body": "A record containing a lone `turn/end` with `QUOTA` and no `turn/start` sets `run.failure` even though the audit marks the turn incomplete. The judge prioritizes the typed code and permits fallback. A truncated or inconsistent record can therefore trigger a cascade without proving that the error belongs to the packet turn."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not treat a damaged stream as proof that no turn started",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1178,
+      "body": "If the stream retains a `status` event for `turn_start` but loses or corrupts the `session` line, and the record has not flushed, a timeout can cascade. The stream helpers also skip malformed lines, so a successful record can pass despite an unreadable tool event on stdout. Stock dsh writes `session` first, but I could not confirm that supported launchers always preserve it."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish an unreadable record root from an absent record",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1251,
+      "body": "An inaccessible root or one replaced by a symlink returns the same `None` as a root that was never created. If the process times out without a usable session line, that can permit fallback even though the record location is untrustworthy. A read error after opening the file also escapes before the adapter inspects stdout for tool activity."
+    },
+    {
+      "severity": "P2",
+      "title": "Reap snapshot probe groups on timeout and interruption",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1047,
+      "body": "The packet controller runs both snapshot dumps through `subprocess.run` before installing its adapter signal handlers. If an installed dsh launcher starts a child during a dump, a timeout kills only the launcher and a SIGTERM sent to the controller alone can leave the probe running. The new interruption test sends its signal only after the turn starts."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle unreadable patched config without aborting the gate",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1146,
+      "body": "Invalid bytes in the patched dump can make the text-mode subprocess read raise `UnicodeDecodeError`. Unlike the snapshot probe, this path does not catch it and return a structured refusal, so a broken dsh dump can abort the gate without a verdict or fallback."
+    },
+    {
+      "severity": "P2",
+      "title": "Include conclusive review evidence required by CI",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 106,
+      "body": "The change modifies files under `skills/` but adds no conclusive review result under `specs/<round>/evidence/`. Running the same evidence checker used by the pull-request job against the supplied base returned `review_evidence_missing`."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve the daily dsh probe budget",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1057,
+      "body": "The daily adapter previously allowed up to 30 seconds for each dump. With no packet budget supplied, it now gives both dumps 30 seconds total. Two 20-second dumps that previously succeeded now make the daily reviewer unavailable, despite the daily path being out of scope."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the unreadable-directory fixture independent of process privileges",
+      "file": "skills/code-review/scripts/test_dsh_packet.py",
+      "line": 359,
+      "body": "Under root or a process with DAC override, `chmod(0)` does not prevent the record walker from listing the test directory. The valid record is accepted and the new test fails even though the reader correctly reports no I/O error."
+    },
+    {
+      "severity": "P3",
+      "title": "Isolate the missing-dsh test from host installations",
+      "file": "skills/code-review/scripts/test_review_client_order.sh",
+      "line": 454,
+      "body": "If dsh is installed next to Python in `/usr/local/bin`, the narrowed test PATH still finds it. The test then sets `rc=0` and immediately asserts `rc=2`, failing on a host where the opt-in reviewer is legitimately installed."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "059e3d04728fcd466fa9411a2ae7bdb2e697139c",
+  "head": "935e20be4dfa53728d85c9d9d21b48bdeec07746",
+  "candidate_digest": "772350f2206ad4134c27b1093f914ef807a6dd65ca942e7fcf0f6bbd0e621e53",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "e28f506bcc4328d1a948bf92e4b206f835f303efaad5f60be4e2c45fee5de051",
+  "elapsed_seconds": 354.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 354.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-05T08:40:51+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T084051Z-review-436521.txt"
+}

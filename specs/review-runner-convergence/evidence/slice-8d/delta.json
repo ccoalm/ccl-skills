@@ -1,0 +1,110 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Detect retried answers before clipping their text",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1440,
+      "body": "If a failed attempt puts a finding between two 600,000-character runs of whitespace, the clip removes the finding and leaves only whitespace. The retry check then misses the attempt and accepts a later clean verdict. If the turn instead ends in `QUOTA`, the same evidence loss lets the controller fall back to another reviewer."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify the model the provider actually reports",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1407,
+      "body": "The installed native DeepSeek Messages adapter discards the model returned in `message_start` and writes the requested model into replay state. A compatible gateway can report a different family on the wire while the record still names the pinned family, so the controller accepts a verdict under the wrong identity. The fake test injects `responseModel` directly into the record and never exercises this transport."
+    },
+    {
+      "severity": "P2",
+      "title": "Require a zero-based sequence on every record event",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1333,
+      "body": "A record whose first numbered event is `seq: 6` passes the new check if the remaining numbers are contiguous. Events without `seq` are also ignored, even though the real dsh format requires a number on every event after the session header. The test only introduces an interior jump, so it misses both cases."
+    },
+    {
+      "severity": "P2",
+      "title": "Require exactly one terminal stream event",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1488,
+      "body": "A completed record can still yield a pass when stdout is cut before `final`, because a missing final is explicitly allowed. A stream that emits `completed` and then a conflicting `aborted` final is also accepted because the parser returns the first one."
+    },
+    {
+      "severity": "P2",
+      "title": "Compare the final payload, not just its reason kind",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1180,
+      "body": "If the record ends with `error/QUOTA` but stdout ends with `error/UNKNOWN`, the check sees `error` on both sides and permits quota fallback. It likewise accepts a passing record when a `completed` final carries contradictory answer text. The installed dsh stream includes the full reason and the last committed nonempty answer, but the test changes only the reason kind."
+    },
+    {
+      "severity": "P2",
+      "title": "Require stdin drain before permitting typed fallback",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1186,
+      "body": "Extend the existing short-read fixture to log the whole prompt from its side file and end with `QUOTA` after consuming only 1,024 bytes from stdin. The adapter reports `read_diff=False` but still sets `run.failure`, and the judge authorizes fallback before checking `read_diff`. The new quota test only truncates the recorded prompt, so it misses this path."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject array-shaped stream lines without crashing",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1465,
+      "body": "A stdout line containing `[1, 2]` makes the new key scan unpack an integer and raise `TypeError`. This runs before stream validation, so the controller exits with a traceback instead of an inconclusive result. An array of key-value pairs has the reverse problem and can be misreported as a tool event."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep snapshot dumps supervised on Ctrl-C",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1199,
+      "body": "Both callers take the snapshot before installing the handler that raises `clients.Interrupted`. Pressing Ctrl-C while a dump hangs therefore raises `KeyboardInterrupt`, which `run_child` does not reap. The dump is in its own session and can keep running after the controller exits. The previous `subprocess.run` path killed at least the direct child on this exception."
+    },
+    {
+      "severity": "P2",
+      "title": "Scan retained tail text for the finding itself",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1060,
+      "body": "The tail kept by `dsh_bounded` starts after roughly 512 KiB, but the concern scanner only reads the first 256 KiB. In the new padded-quota fixture, the finding survives clipping but the result contains only “unclear prose line(s), text withheld,” with no file or line for the operator. The test checks the concern boolean, so it passes despite losing the excerpt."
+    },
+    {
+      "severity": "P3",
+      "title": "Reject snapshot dumps whose output did not finish in time",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1200,
+      "body": "If the second snapshot launcher prints a valid YAML prefix, exits zero, and leaves a helper holding stdout, `run_child` reaches the deadline and kills the helper but returns `ran` once the pipe drains. The snapshot can then use the partial dump as the shipped config. The previous snapshot rejected the timeout, and the new test only covers a launcher that stays alive."
+    },
+    {
+      "severity": "P3",
+      "title": "Include the cited challenge evidence",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 402,
+      "body": "The new change log cites a nine-finding challenge report, but `evidence/slice-8d/challenge.json` is absent from both the checkout and the saved diff. A reviewer following the citation cannot verify which findings the delta claims to resolve."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "3be913309e45ca018451f3f94570e327c0aec03d",
+  "head": "fd69dc6b9140ff96408383e6aa3bcea4ec534e7a",
+  "candidate_digest": "d6e68e04e662146217a36e341250513b8ee1cfd1337c63b3cfac15495772f63b",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "6514c1d4fe8136f6047190f66085c3832eaa8127996cd9d3e2a5716d5ef38930",
+  "elapsed_seconds": 227.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 227.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-05T09:21:14+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T092114Z-review-987497.txt"
+}
