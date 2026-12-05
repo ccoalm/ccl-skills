@@ -46,8 +46,8 @@ path-derived owners participate.
 The gate passes only selected owner names, the canonical registry root, and frozen
 hashes to wrappers. It never copies skill bodies or selected references into the
 review packet. Claude and Codex activate those installed skills through their
-native mechanisms; OpenCode and Kimi, which have no tool under packet input,
-review without them and report `unavailable`. After a valid wrapper verdict, `reviewed_skills`
+native mechanisms; OpenCode, Kimi, dsh and Gemini, which have no tool under
+packet input, review without them and report `unavailable`. After a valid wrapper verdict, `reviewed_skills`
 records only the owner names actually passed through native invocation; the
 general `code-review` baseline stays in `selected_skills` and is not counted as
 natively invoked. `skill_usage_evidence` distinguishes
@@ -56,7 +56,8 @@ unless a public client event/export proves activation. Reviewer prose and privat
 client databases are not accepted as proof. A client that cannot provide the native
 binding is ineligible and may fall through under the existing egress rules. The
 gate excludes same-family reviewers and stops on boundary failures. Default order is
-`claude,codex,kimi,opencode`; local
+`claude,codex,gemini,grok,kimi,opencode` (Grok's packet turn is refused until
+it has been probed); local
 `CODE_REVIEW_CLIENT_ORDER` may narrow/reorder it. Non-Claude egress is gated by a
 secret-scan tripwire, not a blanket approval: the frozen packet is scanned for
 high-signal credential material, and a clean packet may egress to a non-Claude
@@ -110,7 +111,7 @@ Run the script by path while keeping `--cwd` pointed at the product repository u
 
 **The packet is the reviewer's whole world — compose it deliberately.** Review and challenge are built packet-bounded — Claude, Codex, OpenCode and Kimi get the packet in their prompt and no tool. Treat the packet as the reviewer's whole world when deciding coverage: it is the only content bound by the packet hash and scanned before egress, so anything outside it is neither reliably visible to the reviewer nor covered by the verdict; a diff-only packet surfaces defects visible inside the changed lines and little else, and `--paths` only narrows it further. Whatever is absent from the packet is unreachable, not merely missed: a contradiction with an unchanged sibling clause, drift against a carrier outside the diff, or a silent weakening of upstream wording cannot be found by a reviewer who never saw the other side — that is the packet's shape, not the reviewer's weakness.
 
-- Codex, Claude, OpenCode and Kimi get the packet in their prompt and no tool; see [tool boundaries](references/development-completion.md#review-tools).
+- Codex, Claude, OpenCode, Kimi, dsh and Gemini get the packet in their prompt and no tool; see [tool boundaries](references/development-completion.md#review-tools).
 - To widen the packet, assemble it yourself and pass `--diff-file`, plus `--base` whenever the round must bind a landing candidate ([composition rules](references/staged-review-contract.md#the-packet-and-the-candidate)). It must name a regular file (no symlink or hardlink) holding text without NUL bytes. The gate hard-caps a packet at 200,000 bytes; split a larger candidate as described in the next bullet.
 - A verdict covers exactly the packet it was taken on; the receipt records `packet_sha256` for those bytes and `candidate_sha256` for the base-derived candidate that will land, equal unless the packet was widened. A candidate too large for one packet is split by file group or risk class into a partition that still covers the whole candidate — every part in some packet, none dropped — each partition's verdict recorded against its own packet hash, and the candidate-wide claim withheld until every partition is conclusive; one partition's `no blocking findings` is never a verdict on the landing candidate. Cross-partition contradictions are unreachable by construction, so repeat the shared canonical context in every partition's packet and review anything that spans partitions as its own packet.
 - Added context egresses to the selected reviewer exactly like the diff does, through the same credential tripwire — which catches machine-detectable secrets only. Paste rule text, carriers, and tool output; never paste credentials or material you would not send to that provider.

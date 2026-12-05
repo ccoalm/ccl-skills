@@ -1,0 +1,103 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Verify the restriction in the process that receives the packet",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1137,
+      "body": "The canary proves that the first agy process loaded the no-tool agent. The second process only has to report the same model before it receives the packet. The existing `packet_agent_lost` fixture demonstrates the gap: the second process silently loads the unrestricted agent and gets the packet anyway. Rejecting its record afterward cannot undo a file read."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject verdicts that omit streamed answer text",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1179,
+      "body": "If agy streams a clean JSON verdict, sends `end_turn`, and then streams a finding before closing stdout, the transport puts the finding in `out.said` but not `out.answer`. The adapter checks only the earlier answer against the record, and the judge accepts its valid JSON without checking the extra text. The gate reports `passed` despite receiving the finding."
+    },
+    {
+      "severity": "P1",
+      "title": "Exclude checkout-controlled ACP executables",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 3415,
+      "body": "An absolute `PATH` entry can point into the checkout under review. If that directory contains an executable named `agy`, the new default route launches it when Claude and Codex decline. The executable runs before the canary can validate anything and controls both the ACP stream and the database used to credit the review."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve streamed findings on tool-boundary stops",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1164,
+      "body": "If Gemini streams a finding and then requests a tool, the judge reports the boundary violation but drops the concern evidence it already computed. The controller stops fallback but does not replace an earlier passed receipt for the same HEAD, so the pull-request reminder can stay silent after Gemini reported a defect."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound protobuf work across the entire record",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 3561,
+      "body": "The field limit applies separately to each nested message, and the audit decodes every message before checking that there are exactly two. A record under the 64 MiB cap can contain 200 messages with 100,000 tiny fields each. The parser retains roughly 20 million Python tuples before rejecting the record, enough to kill a memory-limited gate instead of returning `transport_unverifiable`."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate model-selection values in the metadata trailer",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 130,
+      "body": "The model-name captures accept arbitrary text, including carriage returns. A record can put a carriage return and an extra instruction inside the purported model name and still pass `agy_record` with `read=True`. The audit thus credits input containing text beyond the frozen prompt and genuine metadata."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve protocol failures during auth refusals",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 3439,
+      "body": "If the packet process replies with an auth error and then emits malformed JSON followed by a tool update, the transport marks `protocol_error` and stops draining before the update. `acp_refused` discards that error and authorizes fallback as `provider_unavailable`, so the next reviewer can pass even though Gemini’s packet-session startup traffic could not be audited."
+    },
+    {
+      "severity": "P2",
+      "title": "Check Gemini’s size cap before decoding the packet",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1390,
+      "body": "With `CODE_REVIEW_CLIENT_ORDER=gemini,codex`, a 195 KB packet containing a non-UTF-8 byte returns terminal `invalid_input` when agy is installed. Gemini could not take that packet anyway, but its size-based fallback is checked only after decoding. Before this change, the same order skipped Gemini and let byte-oriented Codex attempt the packet."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep teardown within the attempt deadline",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1079,
+      "body": "A five-second attempt reserves only about 1.25 seconds for teardown. If agy returns near the turn deadline but does not exit, the transport can wait three more seconds before killing it. A helper holding both output pipes open adds further drain and join waits, which can exhaust the gate’s headroom and starve later reviewers."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep packet records out of ordinary agy history",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1088,
+      "body": "The adapter deletes only its scratch workspace. Agy writes the full packet and review-plan text to its normal conversation database, so private source remains in ordinary history even after a rejected or timed-out review that never produced a verdict."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "363f3130d0de5eab1892fd66d72e705ce0f5bd91",
+  "head": "7c51565aa4fd54576e40c71956f0925d9ceb1b14",
+  "candidate_digest": "cdf2f53ec3905a610bf694660ca31fb6853627e22edf8a7c4c27c2cebe41aca2",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "25d8a8bb9c1220741dd1a81d98446b037585bea27fc10a7ae78b0095784739a1",
+  "elapsed_seconds": 396.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 396.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-05T12:47:15+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T124715Z-challenge-710606.txt"
+}

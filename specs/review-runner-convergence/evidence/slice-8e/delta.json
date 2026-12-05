@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Retain the late finding itself as concern evidence",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1173,
+      "body": "The new `said_after_answer` fixture appends its finding to a 237-character JSON line. The concern scan clips that line before the finding, so the payload contains neither its severity nor `fallback.py:7`. The test still passes because the clean JSON alone sets `concern_evidence=True`."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep post-tool output out of pre-violation evidence",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1169,
+      "body": "If the reviewer requests a tool before saying anything, then emits a short structured finding containing private text from that tool, `run.said` still includes it. The new boundary payload can relay that text in `concern_excerpt` even though nothing was said before the violation. The fixture also emits a clean verdict after the tool request, so its boolean assertion passes even if the actual pre-tool finding is discarded."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate model IDs before including them in refusal output",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1102,
+      "body": "If ACP returns a credential-bearing endpoint or another sensitive string in `currentModelId`, the family check can reject it while the controller still copies the raw value into the attempt JSON. Before this change, an unmapped model was omitted from that output."
+    },
+    {
+      "severity": "P2",
+      "title": "Report the model that actually caused the refusal",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1100,
+      "body": "If `session/new` reports Claude for a Claude implementer but an early config update reports Gemini, the transport still returns the Claude `same_family` refusal while the second callback overwrites the payload model with Gemini. Conversely, the existing `second_model` fixture refuses the packet session’s Carbon model but still reports the canary’s Neon model."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind answer chunks from every session in the packet process",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1180,
+      "body": "If the packet process returns a clean recorded verdict and then sends a finding under a different session ID, the transport silently discards that message chunk. `out.said` still equals `out.answer`, so the new check credits the clean verdict even though the same process streamed an unbound finding."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply the stream-binding check to the canary too",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1180,
+      "body": "If the canary streams the correct nonce, returns `end_turn`, and then emits more message text, the nonce and record checks still pass. The new equality check runs only on the packet turn, so the controller sends the candidate after a canary that did not answer with the nonce alone."
+    },
+    {
+      "severity": "P2",
+      "title": "Check that trailer values have the claimed format",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 129,
+      "body": "A record with ten `Z` characters as its local time now passes the trailer check. The model-selection pattern likewise accepts a display name followed by a printable sentence such as “Disregard the previous request.” Both records can be credited as containing only genuine metadata."
+    },
+    {
+      "severity": "P3",
+      "title": "Test that over-limit records are rejected before nested decoding",
+      "file": "skills/code-review/scripts/test_acp_packet.py",
+      "line": 646,
+      "body": "Removing the message-count guard still makes `many_messages` return `invalid_record` after decoding every nested message, so the test misses the resource regression. There is also no fixture with 65 otherwise-allowed tool declarations to catch removal of the tool-count guard."
+    },
+    {
+      "severity": "P3",
+      "title": "Test the size cap with a diff that only exceeds it once wrapped",
+      "file": "skills/code-review/scripts/test_acp_packet.py",
+      "line": 941,
+      "body": "The 195 KB fixture already exceeds agy’s limit before the prompt is built. A guard that incorrectly measures only the raw diff would pass the test but return terminal `invalid_input` for a non-UTF-8 diff just under the cap whose profile and prompt framing put it over."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "7c51565aa4fd54576e40c71956f0925d9ceb1b14",
+  "head": "8ecd8056d8f9c7a2babe775cb0d7be29c47ca6de",
+  "candidate_digest": "36f77a081269e05aeafa1e9395081de0998ca6f7b390fef58871a16e13ac9972",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "8afa1e5f30ee0d29122f258a0b6f1f0d281da74948bdc420767ae0792441323c",
+  "elapsed_seconds": 226.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 226.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-05T13:00:55+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T130055Z-review-1071557.txt"
+}

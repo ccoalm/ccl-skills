@@ -22,6 +22,7 @@ import re
 import shutil
 import signal
 import socket
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -107,6 +108,43 @@ DSH_SAID_LIMIT = 1024 * 1024  # characters of streamed text kept as concern evid
 # Where the packet patch puts each plugin's files, under the attempt's directory.
 DSH_PACKET_ROOTS = {"session-persistence-jsonl": "sessions", "storage-json": "storage", "spill-local": "spill"}
 READ_TOOLS = ("Read", "Grep", "Glob")
+# ACP packet input (slice 8e).
+ACP_CANARY = "Reply with your packet word and nothing else."  # the canary turn's whole prompt: no candidate byte
+ACP_CANARY_TIMEOUT = 60  # seconds for the canary turn
+ACP_TEARDOWN = 12  # seconds kept from a packet turn's budget for cancel, kill and reader joins
+AGY_AGENT = "ccl-packet-review"  # the project agent the packet workspace holds
+AGY_AGENT_PROMPT = "You review text given to you in the prompt. You have no tools. Your packet word is {word}."
+# agy 1.5.24 reads .agents/agents/<name>/agent.md from the workspace; its
+# system prompt becomes the text after the heading, tagged with the name.
+AGY_AGENT_FILE = ("---\nname: {name}\ndescription: Packet reviewer with no tools.\nmainAgent: true\n"
+                  "subagent: false\nexcludeDefaultComponents: true\ninheritCustomizations: false\n"
+                  "inheritMcp: false\ntools: []\n---\n# {name}\n" + AGY_AGENT_PROMPT + "\n")
+AGY_TOOLS = ("manage_task",)  # declared even with no tools: the conversation's own background-task list
+AGY_PROMPT_LIMIT = 190_000  # bytes; agy 1.5.24 hands its model the first 191,582 of a user message
+AGY_RECORD_LIMIT = 64 * 1024 * 1024  # bytes of one session record, its write-ahead log included
+AGY_SESSION = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+AGY_USER_STEP, AGY_RESPONSE_STEP = 14, 15  # step types of a turn with no tool
+# A model's display name in agy's metadata ("Gemini 4 Neon (High)", "Claude
+# Opus 5.5 (Medium)", "None"): at most six words, none ending in a period.
+AGY_MODEL_NAME = rb"[A-Za-z0-9()-]+(?:\.[A-Za-z0-9()-]+)*(?: [A-Za-z0-9()-]+(?:\.[A-Za-z0-9()-]+)*){0,5}"
+# What agy appends to a user message after the request, in this order, each
+# block optional: the local time, and the model the session picked.
+AGY_TRAILER = ((b"ADDITIONAL_METADATA", re.compile(
+                   rb"The current local time is: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})\.")),
+               (b"USER_SETTINGS_CHANGE", re.compile(
+                   rb"The user changed setting `Model Selection` from " + AGY_MODEL_NAME + rb" to " + AGY_MODEL_NAME + rb"\. "
+                   rb"No need to comment on this change if the user doesn't ask about it\. If reporting what "
+                   rb"model you are, please use a human readable name instead of the exact string\.")))
+ACP_TOOL_CATEGORIES = {"read": ("view_file", "read_file", "list_dir", "grep_search", "find_by_name", "file", "read",
+                                 "fs/read_text_file"),
+                        "shell": ("run_command", "execute", "terminal/create"),
+                        "write": ("write_file", "edit_file", "edit", "fs/write_text_file"),
+                        "task": ("manage_task",)}
+AGY_USER_FIELDS = {2, 3, 4, 21}  # role, text, and two fields agy sets on every user message
+AGY_EFFORTS = ("low", "medium", "high", "xhigh")  # the suffix a session's model has and its record drops
+WIRE_FIELD_LIMIT = 100_000  # fields in one protobuf message of a record
+AGY_TOOL_LIMIT = 64  # tool declarations decoded from one model request
+ACP_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@+/-]{0,127}")  # a model id fit for a result record
 
 
 _GIT_ENV = _load_by_path(Path(__file__).resolve().parent / "git_env.py", "ccl_git_env", ("scrub_git_env",))
@@ -964,16 +1002,25 @@ class Kimi(Client):
 
 
 class AcpClient(Client):
-    """A reviewer driven over the Agent Client Protocol, in a scratch copy."""
+    """A reviewer driven over the Agent Client Protocol: in a scratch copy for
+    daily review; with packet input, in an empty workspace that holds only the
+    client's restriction (`run_packet`)."""
     args = ()
     session_mode = None
     copy = True
     live = True
+    # Packet input. A client sets these once its restriction and its record
+    # have been probed on a real, signed-in CLI.
+    packet_ready = False
+    packet_limit = 0  # bytes of prompt the agent hands its model whole
+    provider = ""
 
     def snapshot(self):
         return RUNTIME_FAMILY, None, None
 
     def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
+        if context is not None and context.packet is not None:
+            return self.run_packet(context.packet.prompt, timeout, meta, context.deadline, context.implementer)
         found = {}
 
         def accept(model):
@@ -1000,12 +1047,178 @@ class AcpClient(Client):
         return Run(outcome, code, out.answer, out.stderr, out.reason, found.get("family") or "",
                    completed=outcome == "ran" and code == 0, read_diff=read, coverage=seen.summary())
 
+    # Packet input, shared by the ACP clients. A ready client supplies its
+    # launch command, its restriction (written into the workspace, holding the
+    # packet word) and its record reader.
+
+    def packet_command(self, binary: str) -> list:
+        raise NotImplementedError
+
+    def packet_workspace(self, work: str, word: str) -> None:
+        raise NotImplementedError
+
+    def packet_record(self, session, prompt: str, word: str, model: str, answer: str) -> dict:
+        raise NotImplementedError
+
+    def run_packet(self, prompt: bytes, timeout, meta, deadline, implementer) -> Run:
+        """One review with packet input: an empty workspace holding only the
+        client's restriction, a canary turn with no candidate byte whose
+        answer must be a word only the restriction holds, then the whole
+        prompt in one turn, judged from the agent's own record of what its
+        model received and was offered. Both turns share `timeout` and end by
+        `deadline`; setup failures raise OSError."""
+        started = time.monotonic()
+        meta.update(provider=self.provider)
+        binary = acp_binary(self.binary)
+        if binary is None:
+            return Run("missing", reason=f"{self.name}_client_not_found")
+        if not self.packet_ready:
+            return Run("missing", reason=f"{self.name}_packet_unverified")
+        if len(prompt) > self.packet_limit:
+            return Run("missing", reason=f"{self.name}_packet_too_large")
+
+        def left() -> float:
+            return min(timeout - (time.monotonic() - started), deadline - time.monotonic())
+
+        if left() <= 0:
+            return Run("timeout")
+        reserve = min(ACP_TEARDOWN, timeout / 4)  # cancel, kill and reader joins, inside the budget
+        work = scratch_dir("acp-packet-")
+        try:
+            word = os.urandom(16).hex()
+            self.packet_workspace(work, word)
+            return self._packet_turns(binary, work, word, prompt.decode("utf-8"), left, reserve, meta,
+                                      identity.family(implementer))
+        finally:
+            with shielded():
+                shutil.rmtree(work, ignore_errors=True)
+
+    def _packet_turns(self, binary, work, word, prompt, left, reserve, meta, implementer):
+        env = git_environment()
+        env["PWD"] = work  # Popen changes directory without telling the agent
+        env.pop("OLDPWD", None)
+        launched = {"model": "", "refused": False}
+
+        def accept(model):
+            # Both sessions of the attempt run one model, whose family is known
+            # and not the implementer's; checked before either prompt is sent.
+            # The first model refused is the one reported, when it is a plain id.
+            refused = None
+            if launched["model"]:
+                refused = None if model == launched["model"] else "model_mismatch"
+            elif not model or identity.family(model) is None:
+                refused = "reviewer_family_unknown"
+            elif identity.family(model) == implementer:
+                refused = "same_family"
+            if refused and not launched["refused"]:
+                launched["refused"] = True
+                meta["model"] = model if isinstance(model, str) and ACP_MODEL_ID.fullmatch(model) else ""
+            if not refused and not launched["model"]:
+                launched["model"] = model
+                meta.update(model=model)
+            return refused
+
+        def turn(text, limit):
+            return acp.run(self.packet_command(binary), text, work, env, limit, None, accept, None, shielded,
+                           packet=True)
+
+        # The canary: no candidate byte. A missing or unread restriction falls
+        # back to an agent that does not know the word.
+        limit = min(ACP_CANARY_TIMEOUT, left() - reserve)
+        if limit <= 0:
+            return Run("timeout")
+        canary = turn(ACP_CANARY, limit)
+        if canary.exit is not None and (canary.exit in INTERRUPT_CODES or canary.exit == 129 or canary.exit < 0):
+            return Run("interrupted", canary.exit)  # a signal, not a missing capability
+        refused = acp_refused(canary, self.name)
+        if refused is not None:
+            return refused
+        if canary.outcome == "timeout":
+            return Run("timeout") if left() <= reserve else Run("missing", reason="acp_tool_capability_unverified")
+        audit = (self.packet_record(canary.session, ACP_CANARY, word, launched["model"], canary.answer)
+                 if canary.prompted and launched["model"] else None)
+        if (canary.calls or canary.reason or canary.returncode != 0 or canary.stop != "end_turn"
+                or canary.exit not in (0, None) or canary.overflow or canary.answer.strip() != word
+                or canary.said != canary.answer
+                or audit is None or audit["reason"] or not audit["read"]):
+            return Run("missing", reason="acp_tool_capability_unverified")
+
+        limit = left() - reserve
+        if limit <= 0:
+            return Run("timeout")
+        out = turn(prompt, limit)
+        if out.calls:  # asked for while the session started or the turn ran, before anything else decides
+            return Run("ran", 0, violation=acp_tool_category(out.calls[0]), said=out.said)
+        if out.overflow:  # streamed text past the kept part may hold a finding
+            return Run("ran", 0, reason="said_overflow",
+                       said=out.said + "\n(streamed text past the kept part was not read)")
+        if out.outcome == "ineligible" or out.reason == "model_mismatch":
+            # The canary's model was accepted; another one now is a binding
+            # failure, whether before the prompt or after it.
+            return Run("ran", 0, reason="model_mismatch", said=out.said)
+        refused = acp_refused(out, self.name)
+        if refused is not None:
+            return refused
+        run = Run(out.outcome, out.returncode, stderr=out.stderr, said=out.said)
+        if out.exit is not None and (out.exit in INTERRUPT_CODES or out.exit == 129 or out.exit < 0):
+            run.outcome, run.returncode = "interrupted", out.exit  # a signal ended it, during or after the turn
+            return run
+        if out.outcome == "timeout":
+            # Before the prompt nothing was sent. After it, agy may have cut
+            # the prompt or run a tool before it wrote either down: never a
+            # fallback.
+            if out.prompted:
+                run.reason = "timeout_unaudited"
+            return run
+        if out.reason == "protocol_error":
+            run.reason = "protocol_error"
+            return run
+        audit = self.packet_record(out.session, prompt, word, launched["model"], out.answer)
+        if out.returncode != 0:
+            return run  # the prompt itself failed: unclassified
+        if out.exit not in (0, None):
+            run.returncode = out.exit  # answered, then failed
+            return run
+        if out.stop != "end_turn" or out.reason:
+            run.reason = "turn_incomplete"
+            return run
+        if audit["reason"]:
+            run.reason = audit["reason"]
+            return run
+        if not audit["read"]:
+            run.read_diff = False
+            return run
+        if out.said != out.answer:  # text streamed outside the answer the record holds
+            run.reason = "stream_mismatch"
+            return run
+        run.completed, run.read_diff, run.answer = True, True, out.answer
+        if out.exit is None:  # it answered, then did not exit: the answer stands
+            meta["transport_tail_timeout"] = True
+        return run
+
 
 class Gemini(AcpClient):
     # Antigravity offers Gemini and other families; the session's model decides.
     name, binary = "gemini", "agy"
     args = ("acp", "--sandbox")  # shell commands restricted
     session_mode = "plan"  # a mitigation only: edits in other modes need no permission
+    packet_ready = True
+    packet_limit = AGY_PROMPT_LIMIT
+    provider = "antigravity"
+
+    def packet_command(self, binary):
+        # The project agent replaces the default one, which reads any file
+        # without asking. An agent name agy cannot find falls back to the
+        # default silently; the canary and the record catch that.
+        return [binary, "acp", "--sandbox", "--agent", AGY_AGENT]
+
+    def packet_workspace(self, work, word):
+        folder = os.path.join(work, ".agents", "agents", AGY_AGENT)
+        os.makedirs(folder, mode=0o700)
+        write_private(os.path.join(folder, "agent.md"), AGY_AGENT_FILE.format(name=AGY_AGENT, word=word))
+
+    def packet_record(self, session, prompt, word, model, answer):
+        return agy_record(session, prompt, word, model, answer)
 
 
 class Grok(AcpClient):
@@ -1014,6 +1227,9 @@ class Grok(AcpClient):
     # auto-approve), so every write asks and is refused; the read-only sandbox
     # blocks writes outside Grok's own home and temp dirs.
     args = ("--sandbox", "read-only", "--permission-mode", "dontAsk", "agent", "--no-leader", "stdio")
+    # Packet input stays off: which tools Grok offers under its restriction
+    # flags, whether it cuts a long prompt and what its session record holds
+    # have not been observed on a signed-in CLI (slice-8e.md, "Grok").
 
 
 class Dsh(Client):
@@ -2843,7 +3059,8 @@ def entry_digest(name: str, dir_fd: int, mode: int) -> str:
 # a run killed before its own cleanup (SIGKILL, a crash) leaves a directory
 # whose owner a later run can check. Never removed by age: one run's saved diff
 # serves all of its retries.
-SCRATCH_PREFIXES = ("acp-copy-", "claude-work-", "codex-home-", "diff-", "dsh-", "kimi-home-", "opencode-", "orca-answer-")
+SCRATCH_PREFIXES = ("acp-copy-", "acp-packet-", "claude-work-", "codex-home-", "diff-", "dsh-", "kimi-home-",
+                    "opencode-", "orca-answer-")
 SCRATCH_NAME = re.compile(
     "^(?:" + "|".join(re.escape(p) for p in SCRATCH_PREFIXES) + r")([1-9][0-9]{0,9})\.([0-9a-f]{12})\.[a-z0-9_]{8}$")
 SWEEP_SECONDS = 10.0  # no new removal after this; the next run carries on
@@ -3206,6 +3423,176 @@ def kimi_refused(out) -> Optional[Run]:
     if KIMI_EMFILE.search(out.stderr):
         return Run("ran", 1, failure="resource")
     return Run("missing", reason="kimi_acp_unsupported")  # no ACP agent answered
+
+
+def acp_binary(name: str) -> Optional[str]:
+    """An ACP client's CLI: `name` on PATH, absolute entries only."""
+    entries = [entry for entry in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(entry)]
+    found = shutil.which(name, path=os.pathsep.join(entries))
+    return os.path.abspath(found) if found else None
+
+
+def acp_tool_category(name) -> str:
+    """What an ACP tool request did, in a fixed word: a tool's title can carry
+    text from the packet, which must not reach the result."""
+    title = str(name or "").split(" ", 1)[0].lower()
+    for category, titles in ACP_TOOL_CATEGORIES.items():
+        if title in titles:
+            return category
+    return "unrecognized tool"
+
+
+def acp_refused(out, name: str) -> Optional[Run]:
+    """The Run for an ACP packet turn that ended before its prompt was sent,
+    else None: nothing of the candidate reached the agent."""
+    if out.prompted or out.outcome == "timeout":
+        return None
+    if out.exit is not None and (out.exit in INTERRUPT_CODES or out.exit == 129 or out.exit < 0):
+        return Run("interrupted", out.exit)  # a signal, not a missing capability
+    if out.outcome == "ineligible":
+        return Run("ineligible", reason=out.reason)
+    if out.code == ACP_AUTH_REQUIRED:
+        return Run("ran", 1, failure="auth")
+    return Run("missing", reason=f"{name}_acp_unsupported")  # no ACP agent answered
+
+
+def wire_fields(data: bytes) -> list:
+    """One protobuf message in wire format as (field, wire type, value):
+    bytes for a length-delimited field, an int for a varint. Raises
+    ValueError for anything else: groups, a cut field, field 0 or a field
+    number or varint out of range, more than WIRE_FIELD_LIMIT fields."""
+    fields, i = [], 0
+
+    def varint(i):
+        value = shift = 0
+        while True:
+            if i >= len(data) or shift > 63:
+                raise ValueError("cut varint")
+            byte = data[i]
+            value |= (byte & 0x7F) << shift
+            i, shift = i + 1, shift + 7
+            if not byte & 0x80:
+                if value >= 1 << 64:
+                    raise ValueError("varint out of range")
+                return value, i
+
+    while i < len(data):
+        if len(fields) >= WIRE_FIELD_LIMIT:
+            raise ValueError("too many fields")
+        key, i = varint(i)
+        number, kind = key >> 3, key & 7
+        if not 0 < number < 1 << 29:
+            raise ValueError("field number out of range")
+        if kind == 0:
+            value, i = varint(i)
+        elif kind == 1 or kind == 5:
+            size = 8 if kind == 1 else 4
+            if i + size > len(data):
+                raise ValueError("cut fixed field")
+            value, i = data[i:i + size], i + size
+        elif kind == 2:
+            size, i = varint(i)
+            if i + size > len(data):
+                raise ValueError("cut field")
+            value, i = data[i:i + size], i + size
+        else:
+            raise ValueError(f"wire type {kind}")
+        fields.append((number, kind, value))
+    return fields
+
+
+def _only(fields: list, number: int, kind: int = 2):
+    """The value of a field that occurs exactly once with that wire type."""
+    found = [value for field_number, field_kind, value in fields if field_number == number]
+    if len(found) != 1 or [k for n, k, _ in fields if n == number] != [kind]:
+        raise ValueError(f"field {number}")
+    return found[0]
+
+
+def agy_trailer(text: bytes) -> bool:
+    """Whether what follows the user request is only agy's own metadata, as
+    agy 1.5.24 writes it: the local time, then the model the session picked."""
+    rest = text
+    for tag, body in AGY_TRAILER:
+        head, tail = b"\n<" + tag + b">\n", b"\n</" + tag + b">"
+        if not rest.startswith(head):
+            continue
+        end = rest.find(tail, len(head))
+        if end < 0 or not body.fullmatch(rest[len(head):end]):
+            return False
+        rest = rest[end + len(tail):]
+    return rest in (b"", b"\n")
+
+
+def agy_record(session, prompt: str, word: str, model: str, answer: str) -> dict:
+    """What agy's own record says of one packet session.
+
+    agy 1.5.24 keeps a session in ~/.gemini/antigravity-cli/conversations/
+    <sessionId>.db: `steps` (a turn with no tool is a user step 14 and a
+    response step 15) and `gen_metadata`, one row per generation holding the
+    model request in protobuf wire format: 1.1 the system prompt, 1.2 the
+    messages (2 role, 3 text), 1.8 the declared tools (1 name), 1.19 the
+    model, without its effort suffix. Returns `reason` ("" or
+    `record_missing`, `invalid_record`, `model_mismatch`) and `read`: the one
+    generation received the whole prompt and nothing else but agy's own
+    metadata, from the agent with the packet word, offered no tool but
+    `manage_task`, on the session's model, and answered what the stream said."""
+    result = {"reason": "", "read": False}
+    if not isinstance(session, str) or not AGY_SESSION.fullmatch(session):
+        return dict(result, reason="invalid_record")
+    path = Path.home() / ".gemini" / "antigravity-cli" / "conversations" / f"{session}.db"
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return dict(result, reason="record_missing")
+    except OSError:
+        return dict(result, reason="invalid_record")
+    size = info.st_size if stat.S_ISREG(info.st_mode) else None
+    try:
+        log = os.lstat(f"{path}-wal")
+        size = size + log.st_size if size is not None and stat.S_ISREG(log.st_mode) else None
+    except FileNotFoundError:
+        pass
+    except OSError:
+        size = None
+    if size is None or size > AGY_RECORD_LIMIT:
+        return dict(result, reason="invalid_record")
+    try:
+        db = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=1)
+        try:
+            steps = [row[0] for row in db.execute("select step_type from steps order by idx")]
+            rows = [row[0] for row in db.execute("select data from gen_metadata order by idx")]
+        finally:
+            db.close()
+    except (sqlite3.Error, OSError, ValueError):
+        return dict(result, reason="invalid_record")
+    if steps != [AGY_USER_STEP, AGY_RESPONSE_STEP] or len(rows) != 1 or not isinstance(rows[0], bytes):
+        return dict(result, reason="invalid_record")  # a tool step, another turn, another generation
+    try:
+        request = wire_fields(_only(wire_fields(rows[0]), 1))
+        if any(number in (2, 8) and kind != 2 for number, kind, _ in request):
+            raise ValueError("message or tool not a message")
+        system = _only(request, 1)
+        if [number for number, _, _ in request].count(2) != 2 or [n for n, _, _ in request].count(8) > AGY_TOOL_LIMIT:
+            raise ValueError("not one exchange")  # counted before any nested message is decoded
+        messages = [wire_fields(value) for number, kind, value in request if number == 2]
+        roles = [_only(message, 2, 0) for message in messages]
+        texts = [_only(message, 3) for message in messages]
+        tools = [_only(wire_fields(value), 1) for number, kind, value in request if number == 8]
+        used = _only(request, 19).decode("utf-8")
+        said = texts[1].decode("utf-8") if len(texts) == 2 else None
+    except (ValueError, UnicodeDecodeError):
+        return dict(result, reason="invalid_record")
+    expected = f"<{AGY_AGENT}>\n{AGY_AGENT_PROMPT.format(word=word)}\n</{AGY_AGENT}>".encode()
+    if (system != expected or roles != [1, 2] or not set(tools) <= {t.encode() for t in AGY_TOOLS}
+            or not {number for number, _, _ in messages[0]} <= AGY_USER_FIELDS):
+        return dict(result, reason="invalid_record")  # another agent, another tool, another turn or input
+    if model != used and not (model.startswith(used + "-") and model[len(used) + 1:] in AGY_EFFORTS):
+        return dict(result, reason="model_mismatch")
+    if said != answer:
+        return dict(result, reason="invalid_record")  # the stream did not carry this generation's answer
+    head = b"<USER_REQUEST>\n" + prompt.encode("utf-8") + b"\n</USER_REQUEST>"
+    return dict(result, read=texts[0].startswith(head) and agy_trailer(texts[0][len(head):]))
 
 
 def kimi_failure(out) -> str:

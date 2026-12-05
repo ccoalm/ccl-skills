@@ -10,16 +10,22 @@ The gate freezes one bounded packet and verifies its SHA-256 before and after
 every attempted client. A mutation stops with `binding_mismatch` before another
 client runs.
 
-The optional clients are `claude`, `kimi`, `opencode`, and `codex`. Their default
-order is:
+The optional clients are `claude`, `codex`, `gemini`, `grok`, `kimi` and
+`opencode`. Their default order is:
 
 ```text
-claude -> codex -> kimi -> opencode
+claude -> codex -> gemini -> grok -> kimi -> opencode
 ```
 
-That is the diff-first runner's default order
-(`claude,codex,gemini,grok,kimi,opencode`, `CLIENT_ORDER` in
-`scripts/review_diff_clients.py`) without the clients this gate does not run.
+That is the diff-first runner's default order (`CLIENT_ORDER` in
+`scripts/review_diff_clients.py`); every client in it is a packet client.
+Gemini (the Antigravity CLI, `agy`) runs a project agent with no file or shell
+tool in an empty workspace, proven by a canary turn before the packet is sent,
+and its session record must show the whole prompt reached the model; agy cuts
+a user message after about 191 KB, so a packet prompt over 190,000 bytes moves
+to the next client. Its family is the model its session reports. Grok is
+listed but its packet turn is refused before launch (`grok_packet_unverified`)
+until a signed-in Grok CLI has been probed.
 
 Teammates who prefer another order set one local variable; a subset is valid:
 
@@ -28,9 +34,7 @@ export CODE_REVIEW_CLIENT_ORDER=claude,opencode,kimi,codex
 ```
 
 Empty entries, duplicates, and unknown clients fail before inference. The same
-variable orders the extraction lane's diff-first runner, so the gate accepts
-that runner's own clients (`gemini`, `grok`) in it and passes over them; a
-list naming none of the packet clients fails before inference. dsh is a packet
+variable orders the extraction lane's diff-first runner. dsh is a packet
 client but opt-in: the default order leaves it out, so the gate runs it only
 when the variable names it (`CODE_REVIEW_CLIENT_ORDER=dsh` alone is valid). Its
 family comes from the model its profile pins.

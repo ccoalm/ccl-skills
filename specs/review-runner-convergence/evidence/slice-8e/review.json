@@ -1,0 +1,173 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Verify the restriction in the process that receives the packet",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1122,
+      "body": "The canary and review run in different agy processes. If the second process silently falls back to the default agent but reports the same model, it receives the packet with file tools available before the record audit rejects it. The existing `packet_agent_lost` fake exercises this path but only checks that the verdict is rejected, not that the unrestricted agent never receives the packet."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind the credited verdict to the audited generation",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1168,
+      "body": "`agy_record` accepts a response step with no payload and never compares the recorded response text with `out.answer`. If agy records a finding for the full-packet generation but emits a stale clean verdict over ACP, the gate can credit the clean verdict. The fake writes the same answer to both channels, so it cannot catch that disagreement. I could not confirm whether the released CLI can produce it."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify the actual generation model, not just its family",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 3535,
+      "body": "If both sessions announce `gemini-4-neon-high` but the packet record names `gemini-4-carbon`, the audit succeeds and the gate credits Neon. The test only substitutes a model from another family. Comparing the canonical model IDs would still allow agy’s known omission of the effort suffix without accepting a different model."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject model switches observed while draining the ACP tail",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1128,
+      "body": "If agy streams a clean verdict, replies `end_turn`, then reports a model switch before closing stdout, the transport collects the update after its only switch check. The adapter can credit the verdict if the database still names the initial model. The existing switch test sends the update before `end_turn`. I could not confirm whether released agy emits switches in this order."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject unverified context in the model request",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 3538,
+      "body": "A record containing the exact packet plus workspace text inside an `ADDITIONAL_METADATA` block still passes. The regex accepts arbitrary block contents, and the parser also ignores extra fields inside the user message. The existing extra-context test only appends an unrecognized tag. I confirmed both record shapes pass the audit, but could not confirm whether released agy puts outside context in either location."
+    },
+    {
+      "severity": "P1",
+      "title": "Stop on tool activity the ACP audit cannot interpret",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1098,
+      "body": "If an agy release reports a background read in an unrecognized notification and does not add a separate step for it, the transport drops the event and a `14, 15` record can still earn a pass. I confirmed the transport ignores unknown notifications and malformed update payloads, but could not confirm that released agy reports reads in either shape."
+    },
+    {
+      "severity": "P1",
+      "title": "Require evidence of what happened before cascading a packet timeout",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 3515,
+      "body": "A timed-out session can save the full text in step `14`, dispatch a truncated request or run a tool, then die before persisting generation metadata or later steps. The user-step substring alone marks this `pending`, letting the next reviewer pass. The probe already shows that step `14` retains the full text when the model receives less. I could not confirm when agy flushes the remaining rows on cancellation."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep unreadable ACP startup traffic terminal",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 3409,
+      "body": "If the packet process emits malformed JSON during `session/new`, or emits it while winding down after an auth error, the transport sets `protocol_error`. The adapter then classifies the outcome as unsupported or auth unavailable because no prompt was sent, allowing Codex to pass even though Gemini’s boundary traffic could not be audited."
+    },
+    {
+      "severity": "P1",
+      "title": "Refuse a reviewer executable supplied by the candidate checkout",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 3404,
+      "body": "A project environment that puts its absolute `bin` directory on `PATH` can make the new default Gemini route launch a checkout-provided `agy`. That program runs before any canary check and controls both the ACP stream and the database used to credit the review. The relative-`PATH` test does not cover an absolute checkout path."
+    },
+    {
+      "severity": "P2",
+      "title": "Check for interruption before treating a timeout as fallback-eligible",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1137,
+      "body": "If an operator terminates agy while it winds down after the request deadline, the transport can capture the signal in `out.exit`. With a user-only record, the adapter returns a cascade-eligible timeout before checking that exit, so a later reviewer can pass after the operator stopped Gemini. The signal fixture only covers termination after an answer."
+    },
+    {
+      "severity": "P2",
+      "title": "Refuse unavailable ACP clients before validating their text encoding",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1382,
+      "body": "With `CODE_REVIEW_CLIENT_ORDER=grok,codex` and a raw diff containing a non-UTF-8 byte, Grok returns terminal `invalid_input` before reaching its unconditional unavailable refusal. The gate accepted that ordered list before the change and let byte-oriented Codex attempt the packet. The same regression occurs with an absent agy before Codex."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep packet records out of the ordinary agy history",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1075,
+      "body": "Only the scratch workspace is removed. If Gemini receives a packet with private source or review-plan text, its normal conversation database retains the full prompt after success, rejection, or a timeout that leaves only the user step. This creates a persistent copy even when the controller reports no verdict and removes its frozen packet."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound teardown and audit by the actual attempt deadline",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1066,
+      "body": "A five-second attempt reserves about one second, but an agy that ignores cancellation can consume three seconds in `_packet_finish` alone, before process joins or SQLite auditing. Helpers holding the pipes open extend this further. The tests permit a 20-second attempt to take up to 30 seconds and do not exercise that teardown path."
+    },
+    {
+      "severity": "P2",
+      "title": "Parse the metadata trailer without exponential backtracking",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 128,
+      "body": "A malformed record with repeated metadata blocks followed by unexpected text makes the nested regex search exponentially many ways to split the blocks before rejecting them. I reproduced the growth with an in-memory check. A small record can therefore strand the gate past its deadline despite the database size limit."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound protobuf parsing work independently of database size",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 3459,
+      "body": "A corrupt but under-limit record can contain millions of tiny protobuf fields. `wire_fields` materializes each as a Python tuple before the audit rejects the shape, so a database below 64 MiB can exhaust memory or exceed the gate deadline instead of yielding `transport_unverifiable`. The oversize tests only exercise the file-size check."
+    },
+    {
+      "severity": "P2",
+      "title": "Report a fixed tool category instead of a raw ACP title",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1124,
+      "body": "An ACP tool title can contain a short packet-derived identifier that passes `tool_name`’s character filter. The judge then publishes it verbatim as `attempted_tool` in the result, despite withholding raw transport data. The boundary tests only require the field to be nonempty, so they do not verify that it contains a safe category."
+    },
+    {
+      "severity": "P3",
+      "title": "Validate the same SQLite snapshot that the audit reads",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 3505,
+      "body": "The adapter checks the database and WAL by path, then reopens the database by path and runs three separate reads. A replacement between the check and open bypasses the regular-file and size checks. A concurrent writer changing the steps between queries can also leave the pending branch indexing an empty payload list. The tests cover static links, but not either race."
+    },
+    {
+      "severity": "P3",
+      "title": "Reject out-of-range protobuf varints and field numbers",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 3432,
+      "body": "The decoder accepts a tenth varint byte greater than one and does not enforce protobuf’s field-number maximum. I confirmed it accepts a value of `2**64`. An out-of-range field alongside the expected fields can therefore be ignored and a malformed record credited rather than rejected."
+    },
+    {
+      "severity": "P3",
+      "title": "Require both concurrent adapter calls to succeed in the test",
+      "file": "skills/code-review/scripts/test_acp_packet.py",
+      "line": 689,
+      "body": "If both worker threads raise after starting distinct sessions, `results` stays empty and `all(...)` passes. The session log can still show two workspaces and both can be cleaned up, so the test reports success despite neither review completing."
+    },
+    {
+      "severity": "P3",
+      "title": "Update the skill’s documented default egress order",
+      "file": "skills/code-review/references/client-routing.md",
+      "line": 18,
+      "body": "The routing reference names the new order, but `skills/code-review/SKILL.md` still tells callers the default goes from Codex directly to Kimi. A caller relying on that list can leave the order unset and send a packet to Antigravity after Claude and Codex decline, even though Gemini was absent from the documented route they used."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "363f3130d0de5eab1892fd66d72e705ce0f5bd91",
+  "head": "de9112e0992bd1c5852b676775ef37bb41bdb486",
+  "candidate_digest": "acfa77261cbdf25b2ea9ffbdaf3569c290e469be5d2a34e45adae2630aa13bb9",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "df898705917c1204cea3f6df8e6b693a80fd4a64e36f9d4490217d14b239bb15",
+  "elapsed_seconds": 238.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 238.6,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-05T12:16:58+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T121658Z-review-169111.txt"
+}

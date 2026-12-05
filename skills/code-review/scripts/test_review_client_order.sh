@@ -56,6 +56,14 @@ python3 "$DIR/test_dsh_packet.py" --write-fake "$WORK/harness/bin" --home "$WORK
 export DSH_HOME="$WORK/dsh-home"
 unset FAKE_DSH_BEHAVIOR FAKE_DSH_STATE DSH_PERMISSION_MODE
 dsh_case() { printf '%s' "$1" >"$WORK/state/dsh_behavior"; }
+# And the ACP clients (slice 8e): a fake `agy` for Gemini, which keeps its
+# session records under $HOME, and a fake `grok` that only records a launch,
+# so a host agy or grok is never started.
+python3 "$DIR/test_acp_packet.py" --write-fake "$WORK/harness/bin"
+export HOME="$WORK/home"
+mkdir -p "$HOME"
+unset FAKE_AGY_BEHAVIOR FAKE_AGY_STATE
+gemini_case() { printf '%s' "$1" >"$WORK/state/gemini_behavior"; }
 cp "$DIR/../SKILL.md" "$WORK/harness/SKILL.md"
 
 
@@ -97,6 +105,9 @@ reset_case() {
   printf '%s' "$2" >"$WORK/state/kimi_behavior"
   printf '%s' "$3" >"$WORK/state/opencode_behavior"
   printf '%s' "$4" >"$WORK/state/codex_behavior"
+  # Gemini (slice 8e): refused at session start unless a case says otherwise,
+  # so a case written for the other clients moves past it.
+  printf '%s' "${5:-unavailable}" >"$WORK/state/gemini_behavior"
 }
 
 run_gate() {
@@ -141,7 +152,7 @@ PY
 reset_case quota passed unavailable unavailable
 out="$(run_gate openai)"; rc=$?
 check "default order selects Kimi CLI before OpenCode" \
-  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude kimi " ] && json_fields "$out" selected_client=kimi client_order.0=claude client_order.1=codex client_order.2=kimi client_order.3=opencode'
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude gemini kimi " ] && json_fields "$out" selected_client=kimi client_order.0=claude client_order.1=codex client_order.2=gemini client_order.3=grok client_order.4=kimi client_order.5=opencode'
 
 reset_case unavailable unavailable passed unavailable
 out="$(CODE_REVIEW_CLIENT_ORDER=opencode,claude,kimi,codex run_gate moonshot)"; rc=$?
@@ -247,10 +258,10 @@ reset_case passed passed passed passed
 out="$(CODE_REVIEW_CLIENT_ORDER=dsh,gemini run_gate claude)"; rc=$?
 check "slice 8d A15: dsh with a diff-first-only client runs dsh" \
   '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/client_sequence")" = dsh ] && json_fields "$out" selected_client=dsh'
-reset_case passed passed passed passed
+reset_case passed passed passed passed passed
 out="$(CODE_REVIEW_CLIENT_ORDER=gemini,grok run_gate claude)"; rc=$?
-check "an order of diff-first-only clients names the packet clients" \
-  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && json_fields "$out" reason_code=invalid_input && printf "%s" "$out" | grep -q "claude, codex, dsh, kimi, opencode"'
+check "slice 8e A15: an order of only the ACP clients runs them" \
+  '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/client_sequence")" = gemini ] && json_fields "$out" selected_client=gemini client_order.0=gemini client_order.1=grok'
 
 for bad_order in 'claude,,kimi' 'claude,claude' 'claude,unknown' 'codex,typo,dsh' 'dsh,dsh,codex'; do
   reset_case passed passed passed passed
@@ -267,7 +278,7 @@ check "unmapped implementer family fails before wrappers" \
 reset_case quota boundary passed unavailable
 out="$(run_gate deepseek)"; rc=$?
 check "tool-boundary failure is terminal" \
-  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude codex kimi " ] && [ ! -e "$WORK/state/opencode_runs" ] && json_fields "$out" reason_code=tool_boundary_violation'
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude codex gemini kimi " ] && [ ! -e "$WORK/state/opencode_runs" ] && json_fields "$out" reason_code=tool_boundary_violation'
 
 reset_case quota quota passed unavailable
 out="$(run_gate gemini)"; rc=$?
@@ -413,7 +424,7 @@ check "slice 8c A20: CODE_REVIEW_CLIENT_ORDER=kimi with Kimi not installed never
 reset_case unavailable unavailable unavailable unavailable
 out="$(run_gate gemini)"; rc=$?
 check "slice 8d A15: with no order set, every default client failing never reaches dsh" \
-  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude codex kimi opencode " ] && [ ! -e "$WORK/state/dsh_dumps" ] && [ ! -e "$WORK/state/dsh_invoked" ] && json_fields "$out" status=inconclusive'
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "claude codex gemini kimi opencode " ] && [ ! -e "$WORK/state/dsh_dumps" ] && [ ! -e "$WORK/state/dsh_invoked" ] && json_fields "$out" status=inconclusive'
 reset_case passed passed passed passed
 out="$(CODE_REVIEW_CLIENT_ORDER=dsh run_gate claude)"; rc=$?
 check "slice 8d A15/A16: CODE_REVIEW_CLIENT_ORDER=dsh alone runs dsh through its adapter" \
@@ -461,6 +472,53 @@ else
   check "slice 8d A19: CODE_REVIEW_CLIENT_ORDER=dsh with dsh not installed never reaches another client" \
     '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && [ ! -e "$WORK/state/claude_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" status=inconclusive attempts.0.reason=dsh_client_not_found attempts.0.reason_code=client_unavailable'
 fi
+
+# Slice 8e: Gemini through the shared ACP packet input; Grok refused before launch.
+reset_case unavailable unavailable unavailable unavailable passed
+out="$(run_gate claude)"; rc=$?
+check "slice 8e A15/A16: with no order set, the gate reaches Gemini after Codex (Claude is the implementer)" \
+  '[ "$rc" = 0 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "codex gemini " ] && json_fields "$out" status=passed selected_client=gemini attempts.1.client=gemini attempts.1.reviewer_family=gemini attempts.1.provider=antigravity attempts.1.model=gemini-4-neon-high packet_sha256="$(cat "$WORK/state/gemini_hash")"'
+reset_case passed passed passed passed passed
+out="$(CODE_REVIEW_CLIENT_ORDER=gemini run_gate claude)"; rc=$?
+check "slice 8e A15: CODE_REVIEW_CLIENT_ORDER=gemini alone runs Gemini" \
+  '[ "$rc" = 0 ] && [ "$(cat "$WORK/state/client_sequence")" = gemini ] && json_fields "$out" status=passed selected_client=gemini'
+for gemini_stop in tool_call:tool_boundary_violation truncated:transport_unverifiable \
+  packet_agent_lost:transport_unverifiable second_model:binding_mismatch prose_finding:invalid_model_output; do
+  reset_case passed passed passed passed "${gemini_stop%%:*}"
+  out="$(CODE_REVIEW_CLIENT_ORDER=gemini,codex run_gate claude)"; rc=$?
+  check "slice 8e A6/A7/A8: a Gemini ${gemini_stop%%:*} stops the lane and Codex never runs" \
+    '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "gemini " ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" reason_code="${gemini_stop#*:}" next_action=stop_reviewer_lane attempts.0.cascade_eligible=false'
+done
+reset_case passed passed passed passed partial_coverage
+out="$(CODE_REVIEW_CLIENT_ORDER=gemini,codex run_gate claude)"; rc=$?
+check "slice 8e A9: a Gemini answer without every concern conclusion is a coverage failure, not a pass" \
+  '[ "$rc" = 2 ] && [ "$(tr "\n" " " < "$WORK/state/client_sequence")" = "gemini " ] && json_fields "$out" status=inconclusive attempts.0.client=gemini'
+reset_case passed passed passed passed agent_ignored
+out="$(CODE_REVIEW_CLIENT_ORDER=gemini,codex run_gate claude)"; rc=$?
+check "slice 8e A3: a canary without the packet word sends nothing and moves to the next listed client" \
+  '[ "$rc" = 0 ] && [ ! -e "$WORK/state/gemini_invoked" ] && json_fields "$out" selected_client=codex attempts.0.reason=acp_tool_capability_unverified attempts.0.reason_code=capability_missing'
+# Slice 8e A19: CODE_REVIEW_CLIENT_ORDER=gemini never reaches an unlisted client.
+for only_gemini in claude_model canary_wrong; do
+  reset_case passed passed passed passed "$only_gemini"
+  out="$(CODE_REVIEW_CLIENT_ORDER=gemini run_gate claude)"; rc=$?
+  check "slice 8e A19: CODE_REVIEW_CLIENT_ORDER=gemini ($only_gemini) never reaches another client" \
+    '[ "$rc" = 2 ] && [ ! -e "$WORK/state/gemini_invoked" ] && [ ! -e "$WORK/state/claude_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && [ ! -e "$WORK/state/kimi_runs" ] && json_fields "$out" status=inconclusive attempts.0.client=gemini'
+done
+mv "$WORK/harness/bin/agy" "$WORK/harness/bin/agy.off"
+if PATH="$narrow_path" command -v agy >/dev/null 2>&1; then
+  mv "$WORK/harness/bin/agy.off" "$WORK/harness/bin/agy"
+  echo "ok   - slice 8e A19: agy not installed (skipped: a host agy is on the narrowed PATH)"
+else
+  reset_case passed passed passed passed passed
+  out="$(PATH="$narrow_path" CODE_REVIEW_CLIENT_ORDER=gemini run_gate claude)"; rc=$?
+  mv "$WORK/harness/bin/agy.off" "$WORK/harness/bin/agy"
+  check "slice 8e A19: CODE_REVIEW_CLIENT_ORDER=gemini with agy not installed never reaches another client" \
+    '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && [ ! -e "$WORK/state/claude_runs" ] && json_fields "$out" status=inconclusive attempts.0.reason=gemini_client_not_found attempts.0.reason_code=client_unavailable'
+fi
+reset_case passed passed passed passed passed
+out="$(CODE_REVIEW_CLIENT_ORDER=grok,codex run_gate claude)"; rc=$?
+check "slice 8e A20: a listed Grok is never launched and the gate moves to the next listed client" \
+  '[ "$rc" = 0 ] && [ ! -e "$WORK/state/grok_launched" ] && json_fields "$out" selected_client=codex attempts.0.client=grok attempts.0.reason=grok_packet_unverified attempts.0.reason_code=capability_missing'
 
 printf '%s\n' '----'
 if [ "$fails" -eq 0 ]; then

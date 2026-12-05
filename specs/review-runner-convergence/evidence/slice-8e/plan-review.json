@@ -1,0 +1,180 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Verify the packet session before sending candidate bytes",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 149,
+      "body": "The canary proves something about the first process, but the second process only has to report the same model. If the agent file is removed or becomes unreadable between launches, the second agy can silently start the unrestricted default agent and receive the packet. A3 only tests fallback in the canary process, so it would miss this case."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify effective tool restrictions independently of the nonce",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 140,
+      "body": "A CLI can load the custom system prompt but ignore its tool exclusions. Because the canary only asks for the nonce, that CLI can echo it without invoking a tool and produce the expected `14, 15` steps. This passes both audits even when the review model was offered file or shell tools. The probes already show that the nonce can coexist with `manage_task`."
+    },
+    {
+      "severity": "P1",
+      "title": "Compare the complete model input, not a metadata substring",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 162,
+      "body": "A request containing the exact prompt plus extra whitespace or an additional message with outside context passes a substring check. So does a record that stores the full prompt in a diagnostic field while the actual user message is truncated. Audit the exact user input at the model-request field and reject unexpected context. A7’s added-whitespace case already contradicts the proposed check."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind the streamed verdict to the generation that received the full packet",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 164,
+      "body": "The record permits multiple response steps, but the plan never ties `said` to the response from the generation whose request contained the full packet. If a full-input generation is abandoned and a later generation answers from reduced input, the first request can satisfy the audit and the second response can earn the pass. The supplied probes do not establish whether agy writes records in this shape."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify the model used for the credited answer",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 152,
+      "body": "Both sessions can report an eligible Gemini model at startup, then the packet session can switch models. The ACP transport checks switches before draining the tail, so a switch update emitted after the `end_turn` reply is collected but never evaluated. The planned record audit does not check the generation model either, so an answer from the implementer’s family could be credited as independent."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject ACP traffic the packet audit cannot interpret",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 17,
+      "body": "Packet mode rejects malformed JSON and duplicate keys, but silently ignores unknown notification types and malformed `session/update` payloads. If an agy version reports a background read in a new notification and does not write it as a separate step, a valid pass and a `14, 15` record can still be credited. I could confirm the transport ignores those notifications, but not whether a released agy emits such an event."
+    },
+    {
+      "severity": "P1",
+      "title": "Give boundary evidence precedence over startup refusals",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 192,
+      "body": "The packet process can emit a tool update and then return an authentication error from `session/new`. ACP can return both `missing` and a recorded call, but the proposed judge cascades on `missing` before inspecting the call, allowing Codex to pass after a Gemini boundary violation. A4 and A6 need a combined refusal-and-tool case to catch that ordering."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep findings from a session that becomes ineligible after prompting",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 198,
+      "body": "A packet session can stream a finding and then switch to the implementer’s model. If it is returned as `candidate_ineligible`, the unchanged gate loop skips it before checking `concern_evidence` or `cascade_eligible`, so a later reviewer can replace the finding with a pass. Reserve that skip path for pre-prompt refusals and treat a post-prompt model change as terminal."
+    },
+    {
+      "severity": "P1",
+      "title": "Refuse candidate-controlled ACP executables",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 119,
+      "body": "An absolute `PATH` entry can still point inside the reviewed checkout, for example when a project adds its own `bin` directory to `PATH`. If that directory supplies `agy`, the gate launches candidate code before the canary and then trusts its stream and database. Making the executable path absolute does not establish that the executable is independent of the candidate."
+    },
+    {
+      "severity": "P2",
+      "title": "Require complete audit evidence before cascading a packet timeout",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 207,
+      "body": "A timed-out session can have a parseable `14, 15` record and no recorded call while `gen_metadata` shows a cut prompt. The timeout branch cascades before the whole-input check makes truncation terminal. It can also miss a finding persisted in the response step but never streamed. A10 does not distinguish a merely readable record from one that verifies the timed-out turn."
+    },
+    {
+      "severity": "P2",
+      "title": "Treat dropped streamed text as unresolved concern evidence",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 215,
+      "body": "If agy sends enough whitespace to fill the kept stream, then emits a finding and times out, ACP returns a harmless-looking `said` prefix with `overflow=True`. The proposed timeout branch runs before the overflow check and can cascade on a clean-looking record. Check overflow before any fallback and test a finding beyond the kept prefix."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle process exit separately from the ACP result",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 210,
+      "body": "ACP sets `returncode=0` when it receives the prompt reply and keeps the process status separately in `exit`. An agent can return a valid `end_turn` verdict and then exit nonzero, or close stdout and require teardown without a known exit. The packet judge specifies signals and RPC errors but no rule for those exit states, so an implementation can credit the answer based on the wrong zero."
+    },
+    {
+      "severity": "P2",
+      "title": "Normalize the implementer family before the pre-send check",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 152,
+      "body": "`packet_attempt` passes the raw family argument into `Context`, while the daily ACP callback compares it directly with the canonical model family. Reusing that comparison with `--implementer-family anthropic` and a Claude-backed agy would send the packet before the controller’s later normalized check rejects the verdict. A11’s use of `claude` would not catch the alias case."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound teardown and record auditing inside the deadline",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 147,
+      "body": "ACP starts its finish and reader-join grace periods after the turn deadline. A helper holding both pipes open can push teardown past the controller’s ten seconds of headroom, and a locked database adds another wait after that. A13’s ordinary hanging process does not exercise either path."
+    },
+    {
+      "severity": "P2",
+      "title": "Cover interrupts during process setup",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 310,
+      "body": "`review_diff_acp.run` starts the child and constructs its readers before entering the `finally` that kills the process group. A SIGTERM in that window can produce `operator_interrupt` while leaving agy running. A14 only sends its signal during the turn, after cleanup is already armed."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind SQLite validation to the file actually queried",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 158,
+      "body": "Checking that the final `.db` name is a regular, small file and then opening it by path leaves a swap window. A concurrent process can replace the file after the check, and the main-file limit does not bound WAL data that SQLite may use. A5 only tests static links and oversized main files, not what SQLite actually reads."
+    },
+    {
+      "severity": "P2",
+      "title": "Define retention for packet-bearing session records",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 156,
+      "body": "Agy writes the full prompt to its normal conversations database, including when it truncates the model input. Removing the workspace leaves those packet bytes in the user’s ordinary session store after success, rejection, or timeout. The plan does not isolate the records or specify retention and cleanup for this new copy."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep existing gate tests isolated from live ACP clients",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 332,
+      "body": "`test_review_gate.sh` unsets the order, inherits the host’s `PATH`, and expects Kimi at attempt index 2 in several cases. Adding Gemini and Grok shifts those indexes even when neither CLI is installed. On a host with agy installed, the same fixtures can launch it instead. Updating only the controller symbol list fixes neither problem."
+    },
+    {
+      "severity": "P2",
+      "title": "Exercise truncation below the adapter cap",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 303,
+      "body": "Every prompt admitted by the adapter is at most 190,000 bytes, so its first 191,582 bytes are still the entire prompt. A test using a longer prompt stops at the size check and never tests the record audit. Use an earlier synthetic cutoff within an admitted prompt, or test the record reader directly with the larger fixture."
+    },
+    {
+      "severity": "P2",
+      "title": "Make the promised local-failure retry reachable",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 222,
+      "body": "If workspace creation or agent-file setup raises `OSError`, `packet_attempt` returns `local_tool_failure` immediately, before its retry check. The plan does not specify a different path for ACP setup failures. A transient first-attempt setup error therefore stops the lane without the retry the plan promises."
+    },
+    {
+      "severity": "P2",
+      "title": "Include the probe evidence used to justify cutover",
+      "file": "specs/review-runner-convergence/slice-8e.md",
+      "line": 47,
+      "body": "The cited validation file is absent from the saved change and the checkout. If the real database encodes request text in multiple fields or records tool offerings separately, the proposed fake can reproduce the plan’s assumptions and pass while the real audit is wrong. Include sanitized evidence showing which fields are authoritative before using them to credit a live verdict."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "363f3130d0de5eab1892fd66d72e705ce0f5bd91",
+  "head": "a5cac2a5929ae9bd6fb0f3028a6efe76fc48a692",
+  "candidate_digest": "ba431a89f65dc2a869fbfc73e5ac36c5292d4ccfda589b6c6f863cb738349695",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "6b10990107fcfbb8ea7506caa6cf6fbd4cb3f477492d9643ea1a4c742a5e2d0a",
+  "elapsed_seconds": 204.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 203.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-05T11:07:45+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T110745Z-review-3454390.txt"
+}

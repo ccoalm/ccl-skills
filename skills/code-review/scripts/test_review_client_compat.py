@@ -459,14 +459,17 @@ class ClientOrderDefaultTest(unittest.TestCase):
     def test_packet_default_is_the_runner_default_narrowed(self) -> None:
         narrowed = [c for c in self.adapters.CLIENT_ORDER if c in review_gate.SUPPORTED_CLIENTS]
         self.assertEqual(review_gate.client_order(), narrowed)
-        # Every packet client but the opt-in one, which only an explicit order names.
+        # Every packet client but the opt-in one, which only an explicit order
+        # names: since slice 8e the ACP clients are packet clients too, so the
+        # narrowed default is the whole runner default.
         self.assertEqual(sorted(narrowed), sorted(set(review_gate.SUPPORTED_CLIENTS) - {"dsh"}))
+        self.assertEqual(tuple(narrowed), self.EXPECTED)
         self.assertIn("dsh", review_gate.SUPPORTED_CLIENTS)
 
     def test_packet_default_follows_the_runner_default(self) -> None:
         reordered = ("opencode", "gemini", "kimi", "codex", "grok", "claude")
         with mock.patch.object(self.adapters, "CLIENT_ORDER", reordered):
-            self.assertEqual(review_gate.client_order(), ["opencode", "kimi", "codex", "claude"])
+            self.assertEqual(review_gate.client_order(), list(reordered))
 
     def test_adapters_without_a_default_order_fail_the_gate(self) -> None:
         with mock.patch.object(self.adapters, "CLIENT_ORDER", None):
@@ -485,7 +488,7 @@ class ClientOrderDefaultTest(unittest.TestCase):
 
     def test_environment_still_overrides_the_default(self) -> None:
         os.environ["CODE_REVIEW_CLIENT_ORDER"] = "kimi,grok,codex"
-        self.assertEqual(review_gate.client_order(), ["kimi", "codex"])
+        self.assertEqual(review_gate.client_order(), ["kimi", "grok", "codex"])
 
 
 if __name__ == "__main__":
