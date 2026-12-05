@@ -89,6 +89,8 @@ def dump(entries):
     for entry in entries:
         lines.append(f"- id: {entry['id']}")
         lines.append(f"  name: '{entry.get('name', '')}'")
+        if entry.get("group"):
+            lines.append("  group: true")
         if "disabled" in entry:
             value = entry["disabled"]
             lines.append(f"  disabled: {value}" if isinstance(value, str) else f"  disabled: {json.dumps(value)}")
@@ -194,7 +196,10 @@ def answer_text(profile, runs):
 
 
 def ev(kind, data=None):
-    return {"type": kind, "data": data or {}}
+    event = {"type": kind, "data": data or {}}
+    if kind in ("system/message", "user/message", "assistant/message"):
+        event["surfaceOp"] = "append"  # as dsh 0.2.2 records message events
+    return event
 
 
 def events_for(prompt, text, provider, model, tools):
@@ -220,7 +225,24 @@ def events_for(prompt, text, provider, model, tools):
            ev("user/message", user),
            ev("user/message", {"content": [{"type": "text", "text": "<system-reminder>cwd</system-reminder>"}],
                                "source": {"kind": "runtime-context"}, "role": "user"}),
-           ev("request/header", {"header": header, "reason": "initial"})]
+           ev("request/header", {"header": header, "reason": "initial"}),
+           ev("request/context", {"provider": provider, "contextWindow": 1000000,
+                                  "model": "deepseek-other" if BEHAVIOR == "context_other_model" else model})]
+    if BEHAVIOR == "request_before_prompt":
+        index = next(i for i, item in enumerate(pre) if item["type"] == "user/message")
+        pre.insert(index, ev("request/header", {"header": dict(header), "reason": "initial"}))
+    if BEHAVIOR == "content_before_turn":
+        start = next(i for i, item in enumerate(pre) if item["type"] == "turn/start")
+        moved = [item for item in pre[start + 1:] if item["type"] in ("user/message", "request/header")]
+        pre = [item for item in pre if item not in moved]
+        start = next(i for i, item in enumerate(pre) if item["type"] == "turn/start")
+        pre[start:start] = moved
+    if BEHAVIOR == "surface_replace":
+        for item in pre:
+            if item["type"] == "user/message" and item["data"]["source"]["kind"] == "user":
+                item["surfaceOp"] = "replace"
+    if BEHAVIOR == "lone_quota_end":
+        pre = [item for item in pre if item["type"] != "turn/start"]
     if BEHAVIOR == "no_policy":
         pre = [item for item in pre if item["type"] not in ("sandbox/mode", "approval/policy")]
     if BEHAVIOR == "answer_before_prompt":
@@ -250,16 +272,19 @@ def events_for(prompt, text, provider, model, tools):
                  ev("tool/result", {"message": {"toolCallId": "c1", "content": [{"type": "text", "text": "h"}]}})]
     if BEHAVIOR == "tool_result_only":
         body.append(ev("tool/result", {"message": {"toolCallId": "c9", "content": []}}))
-    if BEHAVIOR == "attempt_finding_then_quota":
+    if BEHAVIOR in ("attempt_finding_then_quota", "attempt_then_pass"):
+        # As dsh-llm compacts a stream: runs of text deltas in `texts`.
         body.append(ev("assistant/attempt", {"turn": 1, "step": 1, "stream": [
-            {"type": "text", "index": 0, "text": "[P1] fallback.py:7 breaks fallback"}]}))
+            {"type": "reasoning-chunks", "time0": 1, "index": 0, "dt": [], "texts": ["Looking."], "lastTime": 1},
+            {"type": "text-chunks", "time0": 2, "index": 1, "dt": [3], "texts": ["[P1] fallback.py:7 ",
+                                                                               "breaks fallback"], "lastTime": 5}]}))
     if BEHAVIOR in ("finding_then_quota", "earlier_finding"):
         body.append(ev("assistant/message", {"turn": 1, "step": 1, "message": {
             "role": "assistant", "content": [{"type": "text", "text": "[P1] fallback.py:7 breaks fallback"}]}}))
     end = {"kind": "completed"}
     errors = {"auth": "AUTH", "quota": "QUOTA", "rate_limit": "RATE_LIMIT", "server": "SERVER",
               "finding_then_quota": "QUOTA", "untyped_error": "UNKNOWN", "stderr_429": "PI_AI_ERROR",
-              "attempt_finding_then_quota": "QUOTA"}
+              "attempt_finding_then_quota": "QUOTA", "lone_quota_end": "QUOTA"}
     if BEHAVIOR in errors:
         end = {"kind": "error", "error": {"code": errors[BEHAVIOR], "message": "provider said no"}}
     elif BEHAVIOR == "max_tokens":
@@ -267,11 +292,14 @@ def events_for(prompt, text, provider, model, tools):
     elif BEHAVIOR == "aborted":
         end = {"kind": "aborted"}
     if end["kind"] == "completed" or BEHAVIOR == "max_tokens":
+        source = {"provider": provider, "model": "deepseek-other" if BEHAVIOR == "source_other_model" else model}
         body.append(ev("assistant/message", {"turn": 1, "step": 1, "message": {"role": "assistant", "content": [
-            {"type": "reasoning", "text": "Reviewing."}, {"type": "text", "text": text}]}}))
+            {"type": "reasoning", "text": "Reviewing."}, {"type": "text", "text": text}], "source": source}}))
     post = [ev("step/end", {"turn": 1, "step": 1})]
     if BEHAVIOR != "no_turn_end":
         post.append(ev("turn/end", {"turn": 1, "reason": end}))
+    if BEHAVIOR == "step_end_after_end":
+        post.append(ev("step/end", {"turn": 1, "step": 2}))
     if BEHAVIOR == "event_after_end":
         post.append(ev("assistant/message", {"turn": 1, "step": 2, "message": {
             "role": "assistant", "content": [{"type": "text", "text": "late"}]}}))
@@ -307,6 +335,9 @@ def run(args):
     record("cwd_entries", json.dumps(sorted(os.listdir(os.getcwd()))))
     record("env", json.dumps({key: value for key, value in os.environ.items() if key.startswith("DSH")}))
     if BEHAVIOR == "hang_no_record":
+        hang()
+    if BEHAVIOR == "hang_status_only":
+        print(json.dumps({"type": "status", "phase": "turn_start", "turn": 1}), flush=True)
         hang()
     data = sys.stdin.buffer.read(1024) if BEHAVIOR == "short_read" else sys.stdin.buffer.read()
     prompt = data.decode("utf-8", "surrogateescape")
@@ -345,6 +376,8 @@ def run(args):
     print(json.dumps({"type": "session", "sessionId": SID, "cwd": os.getcwd()}), flush=True)
     if BEHAVIOR == "hang_session_no_record":
         hang()
+    if BEHAVIOR == "stream_garbage":
+        print("{not json", flush=True)
     text = answer_text(profile, runs)
     events, end = events_for(prompt, text, provider, model, tools)
     if BEHAVIOR in ("hang", "hang_tool", "hang_garbage"):
@@ -356,6 +389,10 @@ def run(args):
         hang()
     if BEHAVIOR != "no_record":
         write_record(root, events)
+    if BEHAVIOR == "sessions_link":
+        elsewhere = Path(root).parent / "elsewhere"
+        os.rename(root, elsewhere)
+        os.symlink(elsewhere, root)
     if BEHAVIOR == "unreadable_dir":
         locked = Path(root) / "locked"
         locked.mkdir()
@@ -374,7 +411,8 @@ def run(args):
         sys.stderr.write("Error: 429 Too Many Requests: unauthorized\n")
     if end["kind"] == "error":
         sys.stderr.write(f"dsh: {end['error']['code']}: provider said no\n")
-        sys.exit(1)
+    if end["kind"] != "completed" or BEHAVIOR == "no_turn_end":
+        sys.exit(1)  # dsh-headless exits 1 for every turn that did not complete
     if BEHAVIOR == "exit_nonzero":
         sys.exit(3)
 
@@ -384,13 +422,15 @@ def main():
     if args[:1] in (["--version"], ["-V"]):
         print("0.2.2-rc.5")
         return
-    if BEHAVIOR == "slow_dumps" and ("--dump-config" in args or "--dump-default-config" in args):
+    if BEHAVIOR == "slow_dumps" and "--dump-default-config" in args:
         time.sleep(0.7)
     if "--dump-default-config" in args:
         dump(shipped())
         return
     if "--dump-config" in args:
         record("dumps", " ".join(a for a in args if a.startswith("--")) + "\n", append=True)
+        if BEHAVIOR == "slow_dumps":
+            time.sleep(0.7)
         entries = shipped()
         if BEHAVIOR == "profile_extra":
             entries.append({"id": "tool-extra", "name": "@someone/dsh-tool-extra"})
@@ -409,6 +449,16 @@ def main():
             for entry in entries:
                 if BEHAVIOR in changes and entry["id"] == changes[BEHAVIOR][0]:
                     entry["config"] = changes[BEHAVIOR][1]
+            for entry in entries:
+                if BEHAVIOR == "dump_patched_group" and entry["id"] == "tool-fs":
+                    entry["group"] = True
+                if BEHAVIOR in ("dump_patched_dotdot", "dump_patched_gzip") and entry["id"] == "session-persistence-jsonl":
+                    root = entry["config"]["root"]
+                    entry["config"] = ({"root": root + "/../shared", "compression": "none"}
+                                       if BEHAVIOR == "dump_patched_dotdot" else dict(entry["config"], compression="gzip"))
+            if BEHAVIOR == "dump_bad_bytes":
+                sys.stdout.flush()
+                sys.stdout.buffer.write(b"# \xff\xfe\n")
             if BEHAVIOR == "dump_patched_extra":
                 entries.append({"id": "bridge", "name": "@someone/dsh-bridge"})
             if BEHAVIOR == "dump_patched_model":
@@ -611,7 +661,8 @@ class AdapterReadsOnlyThePacket(DshCase):
 
     def test_a2_a_patched_dump_that_still_offers_a_tool_stops_before_the_prompt(self):
         for behavior in ("dump_ignores_patch", "dump_patched_mcp", "dump_patched_model", "patched_dump_fail",
-                         "dump_patched_persona", "dump_patched_upload", "dump_patched_root", "dump_patched_extra"):
+                         "dump_patched_persona", "dump_patched_upload", "dump_patched_root", "dump_patched_extra",
+                         "dump_patched_group", "dump_patched_dotdot", "dump_patched_gzip", "dump_bad_bytes"):
             self.reset()
             run, _ = self.adapter(behavior)
             self.assertEqual((run.outcome, run.reason), ("missing", "dsh_packet_boundary_unverified"), behavior)
@@ -628,7 +679,11 @@ class AdapterReadsOnlyThePacket(DshCase):
 
     def test_a5_an_unreadable_record_is_reported(self):
         for behavior in ("record_not_json", "record_not_object", "dup_key_line", "two_records", "compaction",
-                         "other_source", "other_turn", "answer_before_prompt", "unreadable_dir"):
+                         "other_source", "other_turn", "answer_before_prompt", "unreadable_dir",
+                         "request_before_prompt", "content_before_turn", "surface_replace", "lone_quota_end",
+                         "sessions_link", "stream_garbage"):
+            if behavior == "unreadable_dir" and os.geteuid() == 0:
+                continue  # a privileged process lists a mode-0 directory
             self.reset()
             run, _ = self.adapter(behavior)
             self.assertEqual((run.reason, run.completed), ("invalid_record", False), behavior)
@@ -642,7 +697,7 @@ class AdapterReadsOnlyThePacket(DshCase):
             run, _ = self.adapter(behavior, prompt=b" " + b"x" * 20_000 + b"\n")
             self.assertFalse(run.read_diff, behavior)
             self.assertFalse(run.completed, behavior)
-        for behavior in ("max_tokens", "aborted", "no_turn_end", "event_after_end", "no_record"):
+        for behavior in ("max_tokens", "aborted", "no_turn_end", "event_after_end", "step_end_after_end", "no_record"):
             self.reset()
             run, _ = self.adapter(behavior)
             self.assertFalse(run.completed, behavior)
@@ -672,10 +727,14 @@ class AdapterReadsOnlyThePacket(DshCase):
         clients.CLIENTS["dsh"].snapshot(limit=2.0)  # the control: both fit
         with self.assertRaises(OSError):
             clients.CLIENTS["dsh"].snapshot(limit=1.0)
+        with mock.patch.object(clients, "DSH_PROBE_TIMEOUT", 1.0):
+            clients.CLIENTS["dsh"].snapshot()  # the daily path: each dump keeps its own allowance
 
     def test_a11_a_request_naming_another_model_is_a_binding_mismatch(self):
-        run, _ = self.adapter("model_other")
-        self.assertEqual(run.reason, "model_mismatch")
+        for behavior in ("model_other", "context_other_model", "source_other_model"):
+            self.reset()
+            run, _ = self.adapter(behavior)
+            self.assertEqual(run.reason, "model_mismatch", behavior)
 
     def test_a14_the_attempt_directory_is_removed_on_every_outcome(self):
         for behavior in ("passed", "tool_call", "no_record", "untyped_error", "dump_ignores_patch"):
@@ -728,6 +787,8 @@ class ControllerAttempt(DshCase):
         self.assert_passes(packet=DIFF + b"+" * 20_000 + b"\n")
         for behavior in ("record_not_json", "dup_key_line", "two_records", "compaction", "other_source",
                          "max_tokens", "aborted", "no_turn_end", "event_after_end", "no_record", "prompt_cut",
+                         "request_before_prompt", "content_before_turn", "surface_replace", "lone_quota_end",
+                         "step_end_after_end", "stream_garbage",
                          "prompt_one_byte", "prompt_stripped", "two_user_prompts", "prompt_two_parts"):
             self.reset()
             payload, rc = self.attempt(behavior, packet=DIFF + b"+" * 20_000 + b"\n")
@@ -778,6 +839,11 @@ class ControllerAttempt(DshCase):
     def test_a10_reply_text_never_picks_a_failure_class(self):
         self.assert_passes("text_quota")
 
+    def test_a8_a_finding_in_a_retried_attempt_never_yields_to_a_later_pass(self):
+        payload, rc = self.attempt("attempt_then_pass")
+        self.assertEqual((rc, payload["reason_code"], payload["cascade_eligible"], payload.get("concern_evidence")),
+                         (2, "invalid_model_output", False, True), payload)
+
     def test_a10_a_finding_before_a_quota_stops_the_lane(self):
         for behavior in ("finding_then_quota", "attempt_finding_then_quota"):
             self.reset()
@@ -788,6 +854,7 @@ class ControllerAttempt(DshCase):
     def test_a10_timeouts(self):
         os.environ["REVIEW_GATE_TEST_HANG_SECONDS"] = "60"
         for behavior, code, cascade in (("hang", "transport_unverifiable", False), ("hang_no_record", "timeout", True),
+                                        ("hang_status_only", "transport_unverifiable", False),
                                         ("hang_session_no_record", "transport_unverifiable", False),
                                         ("hang_garbage", "transport_unverifiable", False),
                                         ("hang_tool", "tool_boundary_violation", False)):

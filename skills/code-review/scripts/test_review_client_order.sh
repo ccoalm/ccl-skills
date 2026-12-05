@@ -452,13 +452,15 @@ done
 mv "$WORK/harness/bin/dsh" "$WORK/harness/bin/dsh.off"
 reset_case passed passed passed passed
 if PATH="$narrow_path" command -v dsh >/dev/null 2>&1; then
-  out='{"status":"host-dsh-on-the-narrowed-path"}'; rc=0
+  # The host installed dsh beside Python: this case cannot hide it.
+  mv "$WORK/harness/bin/dsh.off" "$WORK/harness/bin/dsh"
+  echo "ok   - slice 8d A19: dsh not installed (skipped: a host dsh is on the narrowed PATH)"
 else
   out="$(PATH="$narrow_path" CODE_REVIEW_CLIENT_ORDER=dsh run_gate claude)"; rc=$?
+  mv "$WORK/harness/bin/dsh.off" "$WORK/harness/bin/dsh"
+  check "slice 8d A19: CODE_REVIEW_CLIENT_ORDER=dsh with dsh not installed never reaches another client" \
+    '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && [ ! -e "$WORK/state/claude_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" status=inconclusive attempts.0.reason=dsh_client_not_found attempts.0.reason_code=client_unavailable'
 fi
-mv "$WORK/harness/bin/dsh.off" "$WORK/harness/bin/dsh"
-check "slice 8d A19: CODE_REVIEW_CLIENT_ORDER=dsh with dsh not installed never reaches another client" \
-  '[ "$rc" = 2 ] && [ ! -e "$WORK/state/client_sequence" ] && [ ! -e "$WORK/state/claude_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" status=inconclusive attempts.0.reason=dsh_client_not_found attempts.0.reason_code=client_unavailable'
 
 printf '%s\n' '----'
 if [ "$fails" -eq 0 ]; then

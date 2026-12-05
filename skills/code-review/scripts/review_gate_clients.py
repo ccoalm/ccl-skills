@@ -1094,10 +1094,12 @@ def dsh_judge(run: Any, mode: str, identity: tuple[Any, Any, Any], host_retry: b
         return stop("dsh_timeout", "timeout", True)
     if run.outcome == "interrupted" or run.returncode in PACKET_EXIT_INTERRUPTS:
         return stop("dsh_process_interrupted", "operator_interrupt", False)
-    if run.returncode != 0:
-        return stop("dsh_run_failed", "local_tool_failure", False)
+    # dsh exits 1 for every turn that does not complete, so an incomplete turn
+    # or a missing record decides before the exit status.
     if run.reason in ("turn_incomplete", "record_missing"):
         return stop(DSH_STOPS[run.reason], "transport_unverifiable", False, transport=False)
+    if run.reason == "run_failed" or run.returncode != 0:  # a failed turn with no typed code
+        return stop("dsh_run_failed", "local_tool_failure", False)
     if run.read_diff is False:
         return stop("dsh did not receive the whole packet", "transport_unverifiable", False, transport=False)
     if not run.completed:

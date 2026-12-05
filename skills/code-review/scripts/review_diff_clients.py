@@ -104,6 +104,8 @@ DSH_FAILURES = {**dict.fromkeys(("AUTH", "MISSING_CREDENTIAL", "INVALID_CREDENTI
                 **dict.fromkeys(("QUOTA", "ACCOUNT_QUOTA", "RATE_LIMIT"), "quota"),
                 **dict.fromkeys(("SERVER", "TRANSPORT", "TIMEOUT", "STREAM_CLOSED", "EMPTY_RESPONSE"), "retryable")}
 DSH_SAID_LIMIT = 1024 * 1024  # characters of streamed text kept as concern evidence
+# Where the packet patch puts each plugin's files, under the attempt's directory.
+DSH_PACKET_ROOTS = {"session-persistence-jsonl": "sessions", "storage-json": "storage", "spill-local": "spill"}
 READ_TOOLS = ("Read", "Grep", "Glob")
 
 
@@ -1035,9 +1037,12 @@ class Dsh(Client):
     name = "dsh"
 
     def snapshot(self, limit: float = 0, binary: str = "dsh"):
+        """With `limit` (packet input) both dumps share it; without, each dump
+        gets DSH_PROBE_TIMEOUT, as the daily path always has."""
         scratch = scratch_dir("dsh-")
         try:
             os.makedirs(os.path.join(scratch, "work"))
+            shared = bool(limit)
             limit = min(limit, DSH_PROBE_TIMEOUT) if limit else DSH_PROBE_TIMEOUT
             started = time.monotonic()
             # The profile as it is, without the runner's patch: a patch entry
@@ -1045,7 +1050,7 @@ class Dsh(Client):
             # longer show the profile's own settings carried into the launch.
             try:
                 done = subprocess.run([binary, "--profile", "headless", "--dump-config"],
-                                      capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                                      capture_output=True, text=True, stdin=subprocess.DEVNULL, start_new_session=True,
                                       cwd=os.path.join(scratch, "work"), env=git_environment(), timeout=limit)
             except subprocess.TimeoutExpired as exc:
                 raise OSError(f"dsh --dump-config took over {limit:.0f}s") from exc
@@ -1054,12 +1059,13 @@ class Dsh(Client):
             composed = dsh_composed(done.stdout)
             # The shipped composition, without the user's layer or the patch,
             # in what is left of the same budget.
-            limit -= time.monotonic() - started
-            if limit <= 0:
-                raise OSError(f"dsh --dump-config took over {DSH_PROBE_TIMEOUT:.0f}s")
+            if shared:
+                limit -= time.monotonic() - started
+                if limit <= 0:
+                    raise OSError(f"dsh --dump-config took over {DSH_PROBE_TIMEOUT:.0f}s")
             try:
                 shipped = subprocess.run([binary, "--profile", "headless", "--dump-default-config"],
-                                         capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                                         capture_output=True, text=True, stdin=subprocess.DEVNULL, start_new_session=True,
                                          cwd=os.path.join(scratch, "work"), env=git_environment(), timeout=limit)
             except subprocess.TimeoutExpired as exc:
                 raise OSError(f"dsh --dump-default-config took over {limit:.0f}s") from exc
@@ -1143,13 +1149,17 @@ class Dsh(Client):
         limit = min(DSH_PROBE_TIMEOUT, left())
         if limit <= 0:
             return Run("timeout")
-        dumped = run_child([binary, "--profile", "headless", "--patch", patch, "--dump-config"], "", work, env, limit)
+        dumped = run_child([binary, "--profile", "headless", "--patch", patch, "--dump-config"], b"", work, env, limit,
+                           raw=True)
         if dumped.outcome == "interrupted":
             return Run("interrupted", dumped.returncode)
         if dumped.outcome == "timeout":
             return Run("timeout")
-        problem = dsh_packet_boundary(dumped.answer if dumped.outcome == "ran" and dumped.returncode == 0 else None,
-                                      config, default, home)
+        try:
+            text = dumped.answer.decode("utf-8") if dumped.outcome == "ran" and dumped.returncode == 0 else None
+        except (AttributeError, UnicodeDecodeError):
+            text = None
+        problem = dsh_packet_boundary(text, config, default, home)
         if problem:
             return Run("missing", reason="dsh_packet_boundary_unverified", diagnostic=problem[:200])
         budget = left()
@@ -1174,19 +1184,19 @@ class Dsh(Client):
         if run.outcome == "timeout":
             # dsh batches its record writes, so a killed turn's record can end
             # before a tool request it made: only a turn that never started
-            # (no record, no session on the stream) may fall back.
-            if record is not None or dsh_stream_session(run.stream):
+            # (no record, nothing at all on the stream) may fall back.
+            if record is not None or (run.stream or "").strip():
                 run.reason = "timeout_unaudited"
             return run
         if run.outcome == "interrupted":
             return run
-        if audit["reason"] in ("invalid_record", "model_mismatch"):
-            run.reason = audit["reason"]
+        if audit["reason"] in ("invalid_record", "model_mismatch") or dsh_stream_damaged(run.stream):
+            run.reason = audit["reason"] or "invalid_record"
             return run
-        run.failure = audit["failure"]
         if record is None:
             run.reason = "record_missing"
             return run
+        run.failure = audit["failure"]
         run.read_diff = audit["read"] and drained
         if audit["reason"]:
             run.reason = audit["reason"]
@@ -1218,6 +1228,10 @@ def dsh_packet_boundary(text: Optional[str], config: dict, default: dict, home: 
         composed = dsh_composed(text)
     except ValueError as exc:
         return str(exc)
+    grouped = [plugin for plugin, entry in composed.items() if entry.get("group") or isinstance(entry.get("config"), list)]
+    if grouped:
+        # A group row is enabled with all it holds, and the rows it holds are not checked here.
+        return "group rows: " + ", ".join(sorted(grouped))
     enabled = [plugin for plugin, entry in composed.items() if entry.get("disabled") is not True and (
         (plugin.startswith("tool-") and plugin != DSH_EXECUTOR)
         or "mcp" in f"{plugin} {entry.get('name') or ''}".lower()
@@ -1229,11 +1243,12 @@ def dsh_packet_boundary(text: Optional[str], config: dict, default: dict, home: 
         return "not shipped: " + extra
     if dsh_plain(composed, "session-log-deepseek").get("enabled") is not False:
         return "the session-log upload is not off"
-    inside = os.path.join(home, "")
-    for plugin in ("session-persistence-jsonl", "storage-json", "spill-local"):
+    for plugin, folder in DSH_PACKET_ROOTS.items():
         root = dsh_plain(composed, plugin).get("root")
-        if not isinstance(root, str) or not os.path.join(root, "").startswith(inside):
-            return f"{plugin} keeps its files outside the attempt"
+        if root != os.path.join(home, folder):  # exactly where the record is read and the home removed
+            return f"{plugin} keeps its files elsewhere"
+    if dsh_plain(composed, "session-persistence-jsonl").get("compression") != "none":
+        return "the session record is compressed"
     persona = dsh_plain(composed, "system-prompt")
     if persona.get("personaPrefix") or persona.get("personaSuffix") or (composed.get("system-prompt") or {}).get(
             "config") not in (None, {}):
@@ -1248,8 +1263,10 @@ def dsh_packet_record(root: str) -> Optional[dict]:
     """The attempt's one session record: None when there is none; else
     {"raw": bytes or None}, None for more than one, one that is not a regular
     file, or one over DSH_RECORD_LIMIT. Nothing is followed through a link."""
-    if not os.path.isdir(root) or os.path.islink(root):
+    if not os.path.lexists(root):
         return None
+    if os.path.islink(root) or not os.path.isdir(root):
+        return {"raw": None}  # something is there that is not the record directory
     found, unreadable = [], []
     for top, dirs, files in os.walk(root, onerror=unreadable.append):  # never into linked directories
         found += [os.path.join(top, name) for name in files if name.startswith("session") and name.endswith(".jsonl")]
@@ -1263,10 +1280,13 @@ def dsh_packet_record(root: str) -> Optional[dict]:
         fd = os.open(found[0], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
         return {"raw": None}
-    with os.fdopen(fd, "rb") as fh:
-        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
-            return {"raw": None}
-        raw = fh.read(DSH_RECORD_LIMIT + 1)
+    try:
+        with os.fdopen(fd, "rb") as fh:
+            if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+                return {"raw": None}
+            raw = fh.read(DSH_RECORD_LIMIT + 1)
+    except OSError:
+        return {"raw": None}
     return {"raw": None if len(raw) > DSH_RECORD_LIMIT else raw}
 
 
@@ -1308,18 +1328,26 @@ def dsh_packet_audit(record: Optional[dict], prompt: str, config: dict) -> dict:
             continue
         events.append(event)
     sandbox = policy = None
-    starts, prompts, requests, ends, texts, attempts = 0, 0, 0, [], [], []
+    starts, prompts, requests, ends, texts = 0, 0, 0, [], []
     read, other_model, after_end = False, False, False
+    pinned = (config["provider"], config["model"])
     for event in events:
         kind = event["type"]
         data = event.get("data") if isinstance(event.get("data"), dict) else {}
         turn = data.get("turn")
         if isinstance(turn, bool) or (turn is not None and turn != 1):
             damaged = True
-        if ends and kind in DSH_TURN_EVENTS:
+        if event.get("surfaceOp", "append") != "append":
+            damaged = True  # a positional rewrite of the history the request is built from
+        if ends and kind in DSH_PACKET_TURN_EVENTS:
             after_end = True
+        if not starts and kind in DSH_PACKET_TURN_EVENTS and kind != "turn/start":
+            damaged = True  # the turn's content must sit inside its one turn
         if kind.startswith("compaction"):
             damaged = True
+        elif kind == "request/context":
+            if (data.get("provider"), data.get("model")) != pinned:
+                other_model = True
         elif kind == "request/header":
             header = data.get("header") if isinstance(data.get("header"), dict) else {}
             tools = header.get("tools", [])  # a request offering no tool omits the field
@@ -1330,7 +1358,7 @@ def dsh_packet_audit(record: Optional[dict], prompt: str, config: dict) -> dict:
             requests += 1
             if not prompts:
                 damaged = True  # a request before the prompt: its answer is not about the packet
-            if (used.get("provider"), used.get("model")) != (config["provider"], config["model"]):
+            if (used.get("provider"), used.get("model")) != pinned:
                 other_model = True
         elif kind == "tool/call":
             out["violation"] = out["violation"] or dsh_tool(data.get("name"))
@@ -1359,17 +1387,22 @@ def dsh_packet_audit(record: Optional[dict], prompt: str, config: dict) -> dict:
             elif source.get("kind") != "runtime-context":
                 damaged = True
         elif kind == "assistant/attempt":
-            attempts.append(_strings(data.get("stream"), "text"))  # a response a failure cut off
+            # A response a failure cut off, which dsh may retry within the turn:
+            # its text joins the answer, so a finding in it never yields to a later pass.
+            texts.append(dsh_attempt_text(data.get("stream")))
         elif kind == "assistant/message":
             if not prompts:
                 damaged = True
             message = data.get("message") if isinstance(data.get("message"), dict) else {}
+            source = message.get("source") if isinstance(message.get("source"), dict) else {}
+            if source and (source.get("provider"), source.get("model")) != pinned:
+                other_model = True
             parts = message.get("content") if isinstance(message.get("content"), list) else []
             texts.append("".join(part["text"] for part in parts if isinstance(part, dict)
                                  and part.get("type") == "text" and isinstance(part.get("text"), str)))
         elif kind == "turn/end":
             ends.append(data.get("reason") if isinstance(data.get("reason"), dict) else {})
-    out["said"] = "\n".join(part for part in attempts + texts if part)[:DSH_SAID_LIMIT]
+    out["said"] = "\n".join(part for part in texts if part)[:DSH_SAID_LIMIT]
     if out["violation"]:
         return out
     if damaged or starts > 1:
@@ -1380,10 +1413,14 @@ def dsh_packet_audit(record: Optional[dict], prompt: str, config: dict) -> dict:
         out["reason"] = "model_mismatch"
         return out
     out["read"] = read and prompts == 1
-    if len(ends) == 1 and ends[0].get("kind") == "error":
+    inside = starts == 1 and len(ends) == 1 and not after_end
+    if inside and ends[0].get("kind") == "error":
+        # A failed turn: its typed code classifies it; an untyped one is a failed run.
         error = ends[0].get("error") if isinstance(ends[0].get("error"), dict) else {}
         out["failure"] = DSH_FAILURES.get(error.get("code"), "") if isinstance(error.get("code"), str) else ""
-    if starts != 1 or requests == 0 or len(ends) != 1 or ends[0].get("kind") != "completed" or after_end:
+        out["reason"] = "run_failed"
+        return out
+    if not inside or requests == 0 or ends[0].get("kind") != "completed":
         out["reason"] = "turn_incomplete"
         return out
     out["answer"] = "".join(texts)
@@ -1409,27 +1446,40 @@ def dsh_stream_violation(stream: str) -> str:
     return ""
 
 
+def dsh_stream_damaged(stream: str) -> bool:
+    """Whether a line of dsh's `--json` stream is not a JSON object: an
+    unreadable line could be a tool event."""
+    for line in (stream or "").split("\n"):
+        if not line.strip():
+            continue
+        try:
+            if not isinstance(json.loads(line), dict):
+                return True
+        except (ValueError, RecursionError):
+            return True
+    return False
+
+
+def dsh_attempt_text(stream) -> str:
+    """The answer text in the compact stream of an `assistant/attempt`, as dsh
+    joins it (@deepseek-ai/dsh-llm joinAssistantStreamText): every
+    `text-chunks` record's `texts` and every raw `text-delta` chunk."""
+    parts = []
+    for record in stream if isinstance(stream, list) else ():
+        if not isinstance(record, dict):
+            continue
+        if record.get("type") == "text-chunks" and isinstance(record.get("texts"), list):
+            parts += [text for text in record["texts"] if isinstance(text, str)]
+        elif record.get("type") == "chunk" and isinstance(record.get("chunk"), dict) \
+                and record["chunk"].get("type") == "text-delta" and isinstance(record["chunk"].get("text"), str):
+            parts.append(record["chunk"]["text"])
+    return "".join(parts)[:DSH_SAID_LIMIT]
+
+
 def dsh_tool(name) -> str:
     """A tool name fit for a result: one of dsh's file tools, else a fixed
     label, since a model-chosen name could carry text from the packet."""
     return name if name in DSH_TOOLS else "unrecognized tool"
-
-
-def _strings(value, key: str, depth: int = 0) -> str:
-    """Every string under `key` in a nested JSON value, joined, bounded."""
-    if depth > 32:
-        return ""
-    if isinstance(value, dict):
-        return "".join(item if name == key and isinstance(item, str) else _strings(item, key, depth + 1)
-                       for name, item in value.items())[:DSH_SAID_LIMIT]
-    if isinstance(value, list):
-        return "".join(_strings(item, key, depth + 1) for item in value)[:DSH_SAID_LIMIT]
-    return ""
-
-
-def dsh_stream_session(stream: str) -> bool:
-    """Whether dsh's `--json` stream says a session started."""
-    return any(event.get("type") == "session" for event in _events(stream or ""))
 
 
 def dsh_patch(home: str, config=None, fs=None, packet: bool = False) -> str:
@@ -1670,6 +1720,9 @@ def _dsh_event(index, event, ends, other, calls, seen, said, wanted, config, dif
     return sandbox, policy, turns, requests, prompted, last_result, last_answer, answer
 
 
+# Events of a packet turn: none may come before its turn/start or after its turn/end.
+DSH_PACKET_TURN_EVENTS = ("turn/start", "step/start", "step/end", "system/message", "user/message", "request/header",
+                          "request/context", "assistant/message", "assistant/attempt", "tool/call", "tool/result")
 # After the turn ends nothing of the turn may follow.
 DSH_TURN_EVENTS = ("turn/start", "step/start", "user/message", "request/header", "assistant/message",
                    "tool/call", "tool/result")

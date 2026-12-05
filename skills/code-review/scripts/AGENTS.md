@@ -2,9 +2,10 @@
 
 Scripts here provide the client adapters both runners use: the diff-first
 runner's clients, including the Gemini (Antigravity) and Grok clients it
-drives over the Agent Client Protocol, and the Codex, Claude, OpenCode and
-Kimi adapters, which the packet controller drives with packet input; no
-client runs through a wrapper script. Claude
+drives over the Agent Client Protocol, and the Codex, Claude, OpenCode, Kimi
+and dsh adapters, which the packet controller drives with packet input (dsh
+only when `CODE_REVIEW_CLIENT_ORDER` names it); no client runs through a
+wrapper script. Claude
 consultation runs through `claude_consult.py` on the same Claude adapter.
 
 Rules:
@@ -109,9 +110,9 @@ Rules:
   `test_reviewer_identity.py`; a new runner that judges independence joins
   those lists.
 - **Packet input means the reviewer reads only the packet.** The packet
-  controller drives Codex, Claude, OpenCode and Kimi through their adapters
-  (`review_diff_clients.py` `Codex.run_packet`, `Claude.turn`,
-  `OpenCode.run_packet` and `Kimi.run_packet`,
+  controller drives Codex, Claude, OpenCode, Kimi and dsh through their
+  adapters (`review_diff_clients.py` `Codex.run_packet`, `Claude.turn`,
+  `OpenCode.run_packet`, `Kimi.run_packet` and `Dsh.run_packet`,
   `packet_attempt` in `review_gate_clients.py`), not through a wrapper: the
   prompt carries the packet, and the reviewer gets no tool at all. Claude
   runs with `--tools ""`, an empty strict MCP config, no setting sources and

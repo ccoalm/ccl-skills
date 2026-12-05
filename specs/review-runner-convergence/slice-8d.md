@@ -355,6 +355,48 @@ section governs:
   every default client fail cascade-eligibly before checking that the fake dsh
   saw neither a dump nor a turn.
 
+## Changes from the implementation review
+
+`evidence/slice-8d/review.json` (Codex, 19 findings) was checked against the
+code on `935e20be` and the installed dsh source; dispositions are in
+`evidence/slice-8d/validation.md`. Each change below has a test that failed
+on `935e20be`:
+
+- **dsh exits 1 for every turn that does not complete** (`dsh-headless`
+  `io.exit(kind === "completed" ? 0 : 1)`), so an incomplete turn and a
+  missing record are `transport_unverifiable` before the exit status is read;
+  only a failed turn with an untyped code is `dsh_run_failed`. The fake exits
+  the same way.
+- **A failed attempt's text is read as dsh stores it**: `text-chunks` records
+  with a `texts` array and raw `text-delta` chunks
+  (`joinAssistantStreamText` in `dsh-llm`). That text joins the answer as well
+  as `said`, so a finding in an attempt dsh retried never yields to the later
+  passing answer.
+- **The turn's content sits inside its one turn**: no message, request or
+  answer before `turn/start`, and nothing of the turn (a `step/end` or
+  `assistant/attempt` included) after `turn/end`. A typed error counts only
+  for that one turn.
+- **No rewritten history**: a record event whose `surfaceOp` is not `append`
+  (dsh records message events with `append`) is `invalid_record`.
+- **Every model field agrees**: `request/context` and an assistant message's
+  `source` must name the pinned provider and model too.
+- **The patched dump's roots are exact**: the session, storage and spill
+  roots must equal `<attempt>/sessions`, `storage` and `spill`, and the
+  session record is uncompressed. A group row (a `group` key or a list
+  config) is refused: its nested rows are not checked.
+- **The patched dump is read as bytes**: undecodable output is a refusal, not
+  a traceback.
+- **A timeout falls back only with nothing on the stream and no record**; a
+  stream line that is not a JSON object makes a finished turn unverifiable.
+- **The record directory**: a link or non-directory where it should be, or a
+  read error, is `invalid_record`, never "no record".
+- **Probes**: the snapshot's dumps run in their own process group, so a
+  timeout kills what the launcher started; the daily path keeps 30 seconds
+  for each dump (the shared budget applies only with packet input).
+- **Tests**: the unreadable-directory case is skipped for a privileged
+  process; the missing-dsh order case is skipped, not failed, when the host has
+  dsh beside Python.
+
 ## Acceptance and test register
 
 RED = fails on `059e3d04`. `test_dsh_packet.py` drives the adapter and the
