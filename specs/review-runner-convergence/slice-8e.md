@@ -482,8 +482,9 @@ Test layers:
 
 Local: the layers above and the impact chain with
 `CCL_SKILL_BASE_REF=origin/main`. CI: the same lanes on the PR. No deploy.
-Deferred: Grok's live packet run, until a signed-in Grok CLI exists on a
-development host.
+Deferred: Grok's live packet run. Slice 8f ([slice-8f.md](slice-8f.md))
+probed grok and keeps the refusal for a reason sign-in does not fix: grok
+attaches files a prompt names with `@<path>`.
 
 Stop conditions: a promise that can only be kept by giving the packet
 reviewer a tool or the checkout; agy ignoring the project agent with no way to

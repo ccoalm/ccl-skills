@@ -9,24 +9,37 @@ grok 1.0.104 (`c886b8920efa`), the npm package `@xai-official/grok` (external),
 linked at `~/.local/bin/grok`. The probe scripts live in the session scratch
 directory and are not committed:
 
-- `fake_xai.py` (not committed): a fake xAI endpoint on `127.0.0.1:18080`. It
-  logs every request (method, path, headers with `authorization` redacted,
-  body) and answers `/v1/models`, `/v1/api-key`, `/v1/responses` and
-  `/v1/chat/completions` in their stream formats.
-- `dns_log.py` (not committed): a DNS sink on `127.0.0.1:53` that logs query
+- `fake_xai.py` (not committed): a fake xAI endpoint on loopback port 18080.
+  It logs every request (method, path, headers with `authorization` redacted,
+  body). It answers `/v1/models` with one model, `/v1/api-key` with an enabled
+  key, and `/v1/responses` and `/v1/chat/completions` as server-sent event
+  streams: `response.created` ... `response.output_text.delta` ...
+  `response.completed`, or `chat.completion.chunk` lines and `[DONE]`.
+- `dns_log.py` (not committed): a DNS sink on loopback port 53 that logs query
   names and answers REFUSED.
 - `inner.sh` and `probe.sh` (not committed): `unshare -rnm`, loopback up,
-  `/etc/resolv.conf` bound to the sink, a fresh `HOME`,
-  `XAI_API_KEY=dummy-probe-key` (external) and
-  `GROK_XAI_API_BASE_URL=http://127.0.0.1:18080/v1` (external), with
-  `env -i` around grok.
-- `acp_probe.py`, `acp_probe2.py`, `res_probe.py`, `chunk_probe.py` (not
-  committed): one turn through this checkout's `review_diff_acp.run(...,
-  packet=True)`. The variants add `session/new` or `session/prompt` fields,
-  or send the packet as ACP `resource` blocks.
+  `/etc/resolv.conf` bound to the sink, a fresh `HOME` (optionally seeded by
+  copying a prepared directory), a dummy `XAI_API_KEY` (external) and
+  `GROK_XAI_API_BASE_URL` (external) set to the fake's `/v1`, `env -i` around
+  grok.
+- `acp_probe.py` (not committed): one turn through this checkout's
+  `review_diff_acp.run(..., packet=True)`, the prompt file's text as its one
+  `text` block. `acp_probe2.py` (not committed) merges given JSON into the
+  `session/new` or `session/prompt` params. `res_probe.py` (not committed)
+  replaces the prompt with
+  `[{"type": "resource", "resource": {"uri": <uri>, "mimeType": "text/plain", "text": <file text>}}]`.
+  `chunk_probe.py` (not committed) sends a `text` block reading "The packet is
+  in the attached resources, in order." followed by one such resource per
+  12,000-character slice, `uri` `ccl-packet-001`, `ccl-packet-002`, and so on.
 - `connect_log.py` and `live.sh` (not committed): the live turns, through a
-  CONNECT proxy on `127.0.0.1:18899` that logs each target; `ss -tnp` was
+  CONNECT proxy on loopback port 18899 that logs each target; `ss -tnp` was
   sampled every 0.3 s for grok sockets.
+
+Fixtures: the large prompts are `"  \nSTART-MARKER\n"`, then numbered lines
+cycling through seven kinds (plain, two leading spaces, three trailing
+spaces, tab-separated, CJK, a U+2028 inside the line, a line ending in CR),
+until the size is reached, then `"\nEND-MARKER\n\n  "`. The ASCII prompts are
+lines `line NNNNNN abcdefghij`. The mention prompts are quoted in the rows.
 
 The ACP command was `grok agent --agent-profile <file> --no-leader stdio`
 unless a row says otherwise. The profile used from row 6 on:
@@ -46,9 +59,9 @@ You review text given to you in the prompt. You have no tools. Your packet word 
 
 | # | Run | Result |
 | --- | --- | --- |
-| 1 | `grok -p "Say hi"`, model list `grok-code-fast-1` | `GET /v1/models`, `GET /v1/api-key`, `GET /`, then `POST /v1/responses` (title, 1,177 B, model `grok-4.6`) and `POST /v1/chat/completions` (turn, 48,595 B, model `grok-code-fast-1`), rc=1 because the first fake answered chat completions with 404 |
+| 1 | headless `grok -p "Say hi"`, model list `grok-code-fast-1` | `GET /v1/models`, `GET /v1/api-key`, `GET /`, then `POST /v1/responses` (title, 1,177 B, model `grok-4.6`) and `POST /v1/chat/completions` (turn, 48,595 B, model `grok-code-fast-1`), rc=1 because the first fake answered chat completions with 404 |
 | 2 | the same, model list `grok-4.6` | three `POST /v1/responses`: title (1,177 B, tool `session_title`), turn (48,414 B, 26 tools), dashboard line (1,466 B, the prompt and the answer); rc=0; DNS sink: no query |
-| 3 | ACP, `grok --sandbox read-only --permission-mode dontAsk agent --no-leader stdio` (the daily command) | `end_turn`, exit 0, session model `grok-4.6`; 26 tools offered; prompt sent as `<user_query>\nSay hi\n\n</user_query>` for the prompt `Say hi\n` |
+| 3 | ACP, `grok --sandbox read-only --permission-mode dontAsk agent --no-leader stdio` (the daily command) | the same three GETs and three POSTs; `end_turn`, exit 0, session model `grok-4.6`; 26 tools offered; prompt sent as `<user_query>\nSay hi\n\n</user_query>` for the prompt `Say hi\n` |
 | 4 | row 3 with `--tools todo_write`, with `--disallowed-tools` naming all 26, with `--tools ""` (all before `agent`) | each still offered the same 26 tools; no warning on stderr |
 | 5 | profiles: `tools: []`; `tools: todo_write`; `tools: none`; `tools: todo_write` + `mcpInheritance: none`; `tools: todo_write` + `disallowed-tools: ...`; `tools: ask_user_question` | 26 / `todo_write, search_tool, use_tool` / 22 / the same three / the same three / `search_tool, use_tool, ask_user_question` |
 | 6 | `tools: todo_write` + `disallowedTools: search_tool, use_tool`; then + `todo_write` in `disallowedTools` | `[todo_write]`; then `tools: []` in the request |
@@ -57,14 +70,16 @@ You review text given to you in the prompt. You have no tools. Your packet word 
 | 9 | the record of a row-6 turn | `chat_history.jsonl` types `system, user, user, user, assistant` (`model_id` `grok-4.6`), `tool_definitions.json` `[]`, `system_prompt.txt`, `summary.json`; the texts equal the request's |
 | 10 | prompts of 62,721 and 94,070 bytes (ASCII lines) | the request and the record hold `<user_query>\n` + prompt + `\n</user_query>` exactly |
 | 11 | prompts of 104,535 and 125,442 bytes (ASCII) | the user message is 99,235 characters: an excerpt, then `This message contains only an excerpt of ... is saved verbatim in: .../prompts/prompt_0.txt` and `Lines of that file not in this message: user query lines ...`; `end_turn`, exit 0 |
-| 12 | prompts of 200,040 / 500,043 / 1,000,045 bytes with CRLF, CJK, U+2028, tabs, edge spaces | user message 91,829 / 91,837 / 91,837 characters, cut the same way; the record holds the same cut text; the first difference from the prompt is at character 118, where `\r\n` became `\n`; the title request carries a 7,389-character excerpt |
-| 13 | `Review this. @/etc/hostname and @inside.txt and file:///etc/hostname and [x](/etc/hostname) end` | the user message gains `<system-reminder>...<attached_files><file_contents path="/etc/hostname" isFullFile="true">` with the host name; nothing for the other three; no tool call, `calls` empty; the dashboard request carries the attachment too |
-| 14 | `@/etc/hostname`, `@/proc/self/environ`, `@<file under /tmp>`, `@~/.grok/config.toml`, `@../../outside.txt` with `--sandbox` `off`, `minimal`, `strict`, `read-only` | the first four attached under every profile; `dummy-probe-key` present in the request each time; `summary.json` under `strict`: `"sandbox_profile": "strict", "sandbox_outcome": {"enforced": true}` |
-| 15 | row 13 with `--deny Read`; with `--deny 'Read(/**)' --permission-mode dontAsk`; with `permissionMode: dontAsk` in the profile | attached each time |
-| 16 | row 13 with `"verbatim": true` in `session/prompt` params; with `"_meta": {"verbatim": true}` | the first changed nothing; the second sent the prompt without the `<user_query>` wrapper and still attached `/etc/hostname` |
-| 17 | row 13 as one `resource` block (`uri` `ccl:packet`) | no attachment of `/etc/hostname`; the text arrives as `<file_contents path="ccl:packet" isFullFile="true">\n1→Review this. ...` under an empty `<user_query>` |
-| 18 | the 200,040-byte prompt as one `resource` block | `skipped="true" reason="file too large (~67686 estimated tokens, limit 5000). Use read_file tool to read specific sections."`, path `/tmp/grok-test-sessions-<pid>/pasted/...` |
-| 19 | the 200,040-byte prompt as 16 `resource` blocks of 12,000 characters after a short text block | 6 `file_contents` entries reach the model (59,512 characters rebuilt of 185,172); `end_turn` |
+| 12 | prompts of 200,040 / 500,043 / 1,000,045 bytes (the mixed fixture) | user message 91,829 / 91,837 / 91,837 characters, cut the same way; the record holds the same cut text; the first difference from the prompt is at character 118, where `\r\n` became `\n`; the title request carries a 7,389-character excerpt |
+| 13 | a 32-byte prompt `line one\r\nline two\r\nlone CR\rend\n` | sent as `line one\nline two\nlone CR\nend\n` inside the wrapper; the record the same |
+| 14 | `Review this. @/etc/hostname and @inside.txt and file:///etc/hostname and [x](/etc/hostname) end` | the user message gains `<system-reminder>...<attached_files><file_contents path="/etc/hostname" isFullFile="true">` with the host name; nothing for the other three; no tool call, `calls` empty; the dashboard request carries the attachment too |
+| 15 | `@/etc/hostname`, `@/proc/self/environ`, `@<file under /tmp>`, `@~/.grok/config.toml`, `@../../outside.txt` with `--sandbox` `off`, `minimal`, `strict`, `read-only` | the first four attached under every profile; the dummy key present in the request each time; `summary.json` under `strict`: `"sandbox_profile": "strict", "sandbox_outcome": {"enforced": true}` |
+| 16 | row 14 with `--deny Read`; with `--deny 'Read(/**)' --permission-mode dontAsk`; with `permissionMode: dontAsk` in the profile | attached each time |
+| 17 | row 14 with `"verbatim": true` in `session/prompt` params; with `"_meta": {"verbatim": true}` | the first changed nothing; the second sent the prompt without the `<user_query>` wrapper and still attached `/etc/hostname` |
+| 18 | row 14 as one `resource` block (`uri` `ccl:packet`) | no attachment of `/etc/hostname`; the text arrives as `<file_contents path="ccl:packet" isFullFile="true">\n1→Review this. ...` under an empty `<user_query>` |
+| 19 | the 200,040-byte prompt as one `resource` block | `skipped="true" reason="file too large (~67686 estimated tokens, limit 5000). Use read_file tool to read specific sections."`, path `/tmp/grok-test-sessions-<pid>/pasted/...` |
+| 20 | the 200,040-byte prompt as 16 `resource` blocks | 6 `file_contents` entries reach the model (59,512 characters rebuilt of 185,172); `end_turn` |
+| 21 | home seeded with `.grok/AGENTS.md`, `.grok/rules/r.md`, `.claude/CLAUDE.md`, `.claude/rules/r.md`, `.claude/skills/probe-skill/SKILL.md` and `.agents/AGENTS.md`, each holding a distinct marker | the request (no-tool profile, `tools: []`) holds the markers of the first four files and the skill's description; not the `.agents/AGENTS.md` marker; five messages instead of four |
 
 The DNS sink logged no query in any fake-endpoint run.
 
@@ -80,11 +95,30 @@ assignment and never printed or written. Every run set
 
 | # | Run | Result |
 | --- | --- | --- |
-| L1 | the row-6 profile with a fresh random nonce; prompt `Reply with your packet word and nothing else.` | answer equal to the nonce, `end_turn`, exit 0, no tool call; 5 CONNECTs, all `api.umodelverse.ai:443`; every grok socket sampled went to the proxy |
-| L2 | the same profile; prompt naming a synthetic file outside the workspace with `@<absolute path>` and asking for the random word in it | the model answered the word; no tool call; the record's last user message carries `<attached_files>`; `tool_definitions.json` `[]`; 5 CONNECTs, all `api.umodelverse.ai:443` |
+| L1 | the row-6 profile with a fresh random nonce; prompt `Reply with your packet word and nothing else.` | answer equal to the nonce, `end_turn`, exit 0, no tool call. Record (directory named by the ACP session id): types `system, user, user, user, reasoning, assistant`; `tool_definitions.json` `[]`; the assistant entry's text equals the streamed answer and its `model_id` is `grok-4.7`, the session's model. 5 CONNECTs, all `api.umodelverse.ai:443`; the 36 grok sockets sampled all went to the proxy |
+| L2 | the same profile; prompt naming a synthetic file outside the workspace with `@<absolute path>` and asking for the random word in it | the model answered the word; no tool call; the record's last user message carries `<attached_files>`; `tool_definitions.json` `[]`; assistant entry equal to the answer, `model_id` `grok-4.7`; 5 CONNECTs, all `api.umodelverse.ai:443` |
+
+## Plan review
+
+`plan-review.json`: `review_diff.py --mode review` on `6b5c0da2` against
+`6cd9f1ed`, Codex, 11 findings (1 P1, 6 P2, 4 P3), 158 s.
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| 0 | loopback URLs fail the public-sanitization gate | adopted: `python3 -B scripts/check-public-sanitization.py .` reported `private-url-host` in both files; the endpoints are now described by port |
+| 1 | R1 open until the canary's record shows the restriction | adopted: L1's record checked (`tool_definitions.json` `[]`); R1 names the audit of both processes |
+| 2 | R2 must bind the answering generation | adopted: L1 and L2 records checked (answer and model); retries stated as unobserved |
+| 3 | R3 needs byte-exact preservation below the cap | adopted: row 13 shows CR rewritten in a 32-byte prompt; R3 now needs a pre-launch check |
+| 4 | R4 should cover inherited context | adopted as R5, from row 21 |
+| 5 | B3 with a real key on a candidate that names `/proc/self/environ` | adopted: B3 runs with a dummy key and a dead endpoint |
+| 6 | the probes cannot be rebuilt from the record | adopted in part: payload shapes and fixtures described above. The scripts stay uncommitted, as the task asked |
+| 7 | request and flag claims mix routes; socket sampling has gaps | adopted: row 1 names the route, row 17 of the plan limits the deny-rule claim, row 2 states the sampling gap |
+| 8 | the release form should take a per-client cap | adopted |
+| 9 | the controller section is a placeholder | adopted: filled below after the run |
+| 10 | the adapter comment and slice 8e's verification text still name sign-in | adopted for slice 8e's text. The comment in `review_diff_clients.py` is not changed: any code edit needs an impact-chain RED-baseline row with a changed test, and a comment has no behavior to make RED; `slice-8f.md` records it for the next Grok code change |
 
 ## Controller run
 
 Filled in after the implementation: one `review_gate.sh` review of this
-slice's candidate with `CODE_REVIEW_CLIENT_ORDER=grok`, the gateway key and
-base URL exported.
+slice's candidate with `CODE_REVIEW_CLIENT_ORDER=grok`, the real grok on
+`PATH`, a dummy key and a dead loopback endpoint.
