@@ -119,6 +119,20 @@ assignment and never printed or written. Every run set
 
 ## Controller run
 
-Filled in after the implementation: one `review_gate.sh` review of this
-slice's candidate with `CODE_REVIEW_CLIENT_ORDER=grok`, the real grok on
-`PATH`, a dummy key and a dead loopback endpoint.
+B3, on `f89eb8f6` against `6cd9f1ed`: `review_gate.sh --mode review --cwd
+<worktree> --base 6cd9f1ed --implementer-family claude` with
+`CODE_REVIEW_CLIENT_ORDER=grok` (external name), grok 1.0.104 on `PATH`, a dummy
+`XAI_API_KEY` and `GROK_XAI_API_BASE_URL` (both external) set to a loopback
+port nothing listens on.
+
+- rc=2 after 0.74 s; `status` `inconclusive`, `reason_code`
+  `capability_missing`, `next_action` `stop_reviewer_lane`,
+  `client_order` `["grok"]`, packet `9385dd82ff43`, egress secret scan `[]`.
+- One attempt: `client` `grok`, `reason` `grok_packet_unverified`,
+  `cascade_eligible` true; no other client ran.
+- No `grok-native` process in `pgrep` samples taken every 0.2 s for the whole
+  run, and `~/.grok/sessions` held no session before or after.
+
+## Local verification
+
+Filled in before push.
