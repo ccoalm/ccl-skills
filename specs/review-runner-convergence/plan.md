@@ -276,7 +276,9 @@ Rejected alternatives:
 | 6 | Shared judging, result and receipt code used by both runners, with the receipt written under one lock so a packet pass and a diff-first pass finishing together cannot lose `conclusive_runs` | 3, 4 | new PR |
 | 7 | Packet input for the client adapters; the controller drives Codex through its adapter, and `codex_review.sh` with its parser pieces is deleted | 2, 6 | new PR |
 | 8 | The same for Claude, Kimi and OpenCode, one PR each | 7 | new PRs |
-| 9 | `WP-4b` PR 4 on what remains of the controller | 2, 8 | `WP-4b` branch |
+| 8d | The opt-in dsh client with packet input, still outside the default order ([slice-8d.md](slice-8d.md)) | 8 | new PR |
+| 8e | Gemini and Grok with packet input, through one ACP packet input both share | 8d | new PR |
+| 9 | `WP-4b` PR 4 on what remains of the controller | 2, 8, 8d, 8e | `WP-4b` branch |
 
 Slices 0 and 1 touch the same two registration files
 (`scripts/test_check_repo_hygiene.py` `_SIBLINGS`, the source register); the
