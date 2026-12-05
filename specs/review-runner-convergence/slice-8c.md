@@ -361,8 +361,9 @@ failed run is kept: the record and the ACP stream quote the packet.
 `evidence/slice-8c/plan-review.json` (Codex, 28 findings) was checked against
 the wrapper, `parse_cli_review.py`, `review_diff_acp.py` and the adapter on
 `580245a8` and against the probe records; the dispositions are in
-`evidence/slice-8c/validation.md`. The design above is amended as follows, and
-where a sentence above disagrees, this section governs:
+`evidence/slice-8c/validation.md`. The design above is amended as follows;
+where sentences disagree, this section governs the design above, and each
+later "Changes from" section governs the ones before it:
 
 - **A canary turn before the packet.** Before any candidate byte is sent, the
   adapter runs a separate `kimi acp` process in the same private home with
@@ -429,8 +430,8 @@ where a sentence above disagrees, this section governs:
 - **Credential directories created in the run.** A `credentials` or `oauth`
   entry in the private home that was not linked at setup is
   `kimi_credential_dir_created` (`binding_mismatch`, not cascade): Kimi wrote
-  credential state that removing the home would discard. Link targets and
-  modes are not checked (threat model).
+  credential state that removing the home would discard. Modes are not
+  checked (threat model).
 - **The binary rule keeps the wrapper's layouts.** `KIMI_BIN` when it is an
   absolute executable file; else an absolute `kimi` on `PATH`; else
   `bin/kimi` in the source home or in `~/.kimi-code`.
@@ -446,6 +447,79 @@ where a sentence above disagrees, this section governs:
   controller suites' `mismatch` behavior and the stub-only contract of
   `test_review_gate_fixture_reuse.sh` are retired rather than mapped onto the
   fake (an ACP answer has no mode).
+
+## Changes from the implementation review
+
+`evidence/slice-8c/review.json` (Codex, 25 findings) changed the transport,
+the adapter and the audit as follows; dispositions are in
+`evidence/slice-8c/validation.md`:
+
+- The record's steps and tool snapshots must come after its `turn.prompt`; a
+  snapshot must be the main agent's, inside a step and before that step's
+  output; a step that never ends makes the record unreadable.
+- A record is `parsed` only when every line reads, every snapshot is a list
+  and the prompt is recorded once. A failed or timed-out turn falls back, or
+  takes a typed failure class, only with a parsed tool-free record; otherwise
+  it is `transport_unverifiable`.
+- The packet transport records a tool update whatever session it names, or
+  before `session/new` answers; refuses an ACP message with a repeated key;
+  keeps reading after a `session/cancel`; keeps the first 1 MiB of streamed
+  text and flags the rest, and an overflow is never a verdict.
+- The canary's failures keep their class (the OAuth refresh lock asks for the
+  host retry, `EMFILE` is `client_unavailable`), and the config the canary
+  proved must be unchanged before the packet turn starts.
+- A signal while a session starts is `operator_interrupt`, never a missing
+  capability. A bare `429` in a message is not quota.
+- A credential link replaced in the run, or a credential directory created,
+  stops the lane on every path, the canary's and a timeout included.
+- Without a configured alias, the canary and the packet session must report
+  the same model. The attempt reports the model id the alias selects, so a
+  postflight check never reads an alias as a model.
+- A private home that cannot be built is removed; the daily ACP path records
+  no tool calls (packet input only, bounded).
+- The abort-leak probe is selected when the fake Kimi CLI changes.
+
+## Changes from the challenge
+
+`evidence/slice-8c/challenge.json` (Codex, 11 findings) and the live run's
+P1 changed the audit and the transport as follows; dispositions are in
+`evidence/slice-8c/validation.md`:
+
+- Steps must follow the first user context message as well as `turn.prompt`;
+  `step.end` and every content part must name the open step's id.
+- A record counts as audited for a failed or timed-out turn only when it has
+  no damaged or structural defect (an unknown loop event, compaction, a
+  misplaced snapshot), records the prompt once, and every step with output
+  has its empty tool snapshot.
+- A tool asked for while the packet session starts, or credential state
+  changed by then, decides before any refusal.
+- An unreadable message after the canary's answer or after a cancel stops the
+  attempt (the canary as `kimi_tool_capability_unverified`, the turn as
+  `transport_unverifiable`).
+- With concern evidence, the OAuth refresh lock stops the lane as
+  `provider_unavailable` (not cascade) and asks for no host retry; streamed
+  text past the kept 1 MiB counts as unclear prose.
+- Removing the private home makes read-only directories writable (never
+  following a link) and retries, so the record does not stay behind.
+
+## Changes from the delta pass
+
+`evidence/slice-8c/delta.json` (Codex, 12 findings), the last external
+review; each change below has a test that failed before it:
+
+- When the drain grace ends, the agent's process group is killed and its
+  output is read to the end; what it already wrote is never left unread, and
+  an agent that keeps writing cannot hold the run open. A pre-prompt JSON-RPC
+  error is drained the same way, so a tool update sent with it is seen.
+- The record's `turn.prompt` and user context message must be the main
+  agent's; every loop event names the packet turn's id, as does `turn.ended`;
+  a step and its parts need a non-empty id, and a part must fall inside its
+  open step.
+- Only the last step, still open and silent, may lack a tool snapshot in a
+  record that counts as audited.
+- A credential change still carries the record's text as concern evidence.
+- Removing the private home never follows a link at its root, and opens an
+  unreadable root before walking it.
 
 ## Acceptance and test register
 

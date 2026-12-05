@@ -1,0 +1,208 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Bind the prompt and completion markers to the answering turn",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2815,
+      "body": "The audit credits a record where the answer, `step.end`, `turn.ended`, and `prompt.completed` all precede the only `turn.prompt` and matching user context. I confirmed that this ordering sets both `read` and `completed` to true. A stale answer can therefore pass using prompt evidence appended after it was produced."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify that the model received the packet tail",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2815,
+      "body": "Both byte comparisons use Kimi’s local history, not the input the provider received. If a smaller-context configuration clips the request after those records are written, Kimi can return a valid pass without seeing the last hunk. The old tail receipt would catch that omission. The probe covers one large-context configuration, and I could not confirm whether supported configurations clip silently."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind each empty tool snapshot to the step it certifies",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2771,
+      "body": "An empty snapshot is credited to whichever step was opened last, without checking its agent or whether it preceded the model’s output. A record can contain a verdict followed by an empty snapshot from a different agent and still satisfy the answering step’s no-tool check. The same audit accepts an earlier step that never closed if a later step ends normally."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify that the canary’s tool policy survives into the packet process",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 848,
+      "body": "The adapter starts a second process in the canary’s writable home without checking that the allowlist survived. If the canary exits after rewriting the config without the allowlist, its clean record still authorizes the packet. The second process can then perform an unmediated read before the formal audit rejects it. I could not confirm whether a supported Kimi release rewrites this config on exit."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject tool updates outside the expected ACP session",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 324,
+      "body": "A tool update with a missing or different session ID is silently dropped, as is a tool update sent before `session/new` returns. If a CLI logging change emits a `tool_call` in one of those shapes and the expected session’s record otherwise looks clean, the packet can pass despite explicit tool evidence in the ACP stream."
+    },
+    {
+      "severity": "P1",
+      "title": "Stop fallback when a failed packet turn has an unreadable record",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 890,
+      "body": "If the packet turn returns a quota error after writing a corrupt record or a malformed tool snapshot, the adapter classifies the quota before checking `audit[\"reason\"]`. OpenCode can then replace the attempt with a pass even though Kimi’s tool activity could not be audited. The existing no-record quota fixture does not cover a record that exists and is demonstrably damaged."
+    },
+    {
+      "severity": "P1",
+      "title": "Require usable no-tool evidence before cascading a timeout",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 875,
+      "body": "An empty record or a record with an open step and `tools: null` is syntactically parsed even though the audit marks it `invalid_record`. I confirmed both shapes return `parsed=True`. The timeout branch uses only that flag, so either can authorize fallback without evidence that the in-flight step was tool-free."
+    },
+    {
+      "severity": "P1",
+      "title": "Read cancellation updates before deciding a timeout can fall back",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 618,
+      "body": "After sending `session/cancel`, the transport waits for the process but never dispatches any more queued messages. If Kimi flushes a finding or tool update in response to cancellation and its record still contains only a clean prefix, those updates are discarded and the next reviewer can pass."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject ambiguous ACP completion responses",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 310,
+      "body": "The record parser rejects duplicate keys, but the ACP parser silently keeps the last value. A response containing `stopReason` twice, first as `cancelled` and then as `end_turn`, supplies positive completion evidence to the adapter. Given an otherwise clean record, the gate credits an ambiguous response."
+    },
+    {
+      "severity": "P1",
+      "title": "Fail closed when streamed evidence exceeds the retention limit",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 354,
+      "body": "An ACP message can fit the 8 MiB frame limit yet exceed the 1 MiB text limit, in which case the entire chunk disappears from `said`. If it contains a finding and is followed by quota before the record flushes, fallback sees no concern. An oversized chunk after `end_turn` is also dropped without invalidating a verdict, because overflow is checked before the tail is drained."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve typed failures raised during the canary prompt",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 843,
+      "body": "If `session/new` succeeds but the canary’s `session/prompt` hits an OAuth refresh-lock denial, `kimi_refused` declines to classify it because the prompt was sent. The canary then returns `capability_missing` and can fall back instead of requesting the required host retry. An `EMFILE` during the canary prompt similarly loses its host-resource classification."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not classify arbitrary RPC prose as a recoverable provider failure",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2643,
+      "body": "`out.stderr` includes the synthesized JSON-RPC error message, and the quota regex matches bare `429` anywhere. A failed packet request reporting an internal decode error at byte offset 429 is therefore classified as quota and can fall back, even with no actual quota diagnostic. The startup and reviewer-text tests do not exercise this path."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve operator interrupts before the prompt is sent",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2637,
+      "body": "If the Kimi process is killed while creating the packet session, ACP captures the signal exit but `kimi_refused` never checks it. The adapter reports `kimi_acp_unsupported` and the gate can launch another reviewer after an interruption."
+    },
+    {
+      "severity": "P2",
+      "title": "Check credential writes before returning any canary or timeout failure",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 874,
+      "body": "If the canary migrates a legacy credential into a new private directory and then fails, the early return never checks that directory. If the packet turn creates it and hangs, the timeout return precedes the check as well. Cleanup discards the new credential state, and either route can fall back without reporting the binding failure."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify that linked credential state still points to the user’s store",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 870,
+      "body": "The new check only looks for names that were absent at setup. If the CLI replaces an existing credential symlink with a directory during rotation, a clean turn can pass and cleanup deletes the replacement, leaving the user’s original store stale. The same removal of post-run checks lets newly loosened credential permissions go unreported. Neither scenario requires a hostile invoker."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate the source home before linking credential entries",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2858,
+      "body": "A relocated `credentials` symlink pointing to an unrelated directory is now linked into Kimi’s writable auth surface, and a regular file is accepted under the same name. A relative `KIMI_CODE_HOME` can instead produce links that resolve beneath the scratch home rather than the selected source. The old packet wrapper rejected these layouts before launch."
+    },
+    {
+      "severity": "P2",
+      "title": "Attribute the verdict to the packet session’s model",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 853,
+      "body": "With no configured alias, the canary can report one Kimi model and the packet session another. Both are admitted, and the audit checks the second model, but `meta[\"model\"]` is set before the packet session starts. A conclusive receipt can name the canary model rather than the one that reviewed the packet."
+    },
+    {
+      "severity": "P2",
+      "title": "Classify Kimi by the configured model without reclassifying its alias",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1180,
+      "body": "An alias such as `claude-review` can legitimately select a Kimi model. The adapter admits it as Moonshot and verifies the alias, but puts that alias in `model`. Gate postflight interprets the alias as a Claude model and discards the independent verdict as contradictory. The old Kimi result did not supply an alias for postflight to reinterpret."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve supported quoted Kimi configuration keys",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2843,
+      "body": "A valid configuration using a quoted `\"default_model\"` key worked through the old wrapper’s decoded-key filter. The shared textual filter drops it, so the new snapshot rejects the same configured installation and a Kimi-only gate cannot run."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound teardown by the remaining deadline",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 805,
+      "body": "A five-second attempt reserves only 1.25 seconds, but cancellation alone can wait three seconds. If a detached helper also holds stdout and stderr open, the two reader joins can add another six seconds before audit and cleanup. The normal hanging fake closes both pipes on group kill and does not verify this deadline edge."
+    },
+    {
+      "severity": "P2",
+      "title": "Register private-home cleanup before seeding it",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 806,
+      "body": "If config writing, link creation, or an interrupt fails after `scratch_dir` creates the home, `private_kimi_home` never returns and the caller’s cleanup block is never entered. A partial config containing provider settings and credential links can remain on disk. Cleanup also suppresses removal errors after a turn, allowing a packet record to remain without being reported."
+    },
+    {
+      "severity": "P2",
+      "title": "Limit packet evidence collection to packet mode",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 363,
+      "body": "The shared connection now appends every tool title or update to an unbounded `calls` list even in daily Gemini and Grok reviews, which never use it. A long tool-heavy turn can retain arbitrarily more data than the bounded daily tool tracker, including repeated updates for the same tool."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the input and completion fixtures isolate the checks they claim to test",
+      "file": "skills/code-review/scripts/test_kimi_packet.py",
+      "line": 197,
+      "body": "The truncated and one-byte cases change both the recorded prompt and the context, so dropping the prompt content comparison alone stays green. The late-step case adds text to the record but not the ACP stream, so it still fails on text mismatch if the completion-order check is removed."
+    },
+    {
+      "severity": "P3",
+      "title": "Record the fake Kimi process group’s actual identity",
+      "file": "skills/code-review/scripts/test_kimi_packet.py",
+      "line": 307,
+      "body": "The fake writes a placeholder to the group record, while the suite reaper requires the leader’s actual start time. It discards the record even while the leader is live. A descendant whose argv does not carry the test workspace path can then escape both the group-based cleanup and the path-based leak check."
+    },
+    {
+      "severity": "P3",
+      "title": "Select the abort-leak probe when the fake Kimi fixture changes",
+      "file": "scripts/select-affected-tests.py",
+      "line": 1825,
+      "body": "The selector recognizes the fake Kimi dependency for ordinary suites but only enables the slow abort probe for the fake Claude or the shell suite. If a change removes the fake Kimi hang’s lifetime bound, affected tests with `--include-slow` omit the fallback probe that would detect it."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "580245a8b9cc5d107be04fef3a7ef05813c618e7",
+  "head": "e12695d081c3f49a05b3f74619c069aa90786b01",
+  "candidate_digest": "45ce4172dc59196ece966336a2478dbf2b396c9158141dc674f263923f6924ef",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "091c4090ea097e2450444a0cbaeb7e2b691844b627ec53df5f2a057294df9155",
+  "elapsed_seconds": 257.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 257.4,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-05T05:00:05+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T050005Z-review-62404.txt"
+}

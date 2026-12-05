@@ -1,0 +1,117 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reject malformed messages in the ACP deadline drain",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 684,
+      "body": "If the grace expires with `[]` queued ahead of a tool notification, the drain stops without setting `protocol_error` or reading the tool notification. It also silently skips the `too_long` marker. A clean-looking record can still earn a verdict, and an otherwise audited cancellation can cascade. I reproduced both decoding gaps with an expired reader and a preloaded queue."
+    },
+    {
+      "severity": "P1",
+      "title": "Treat a momentarily empty ACP queue as inconclusive",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 681,
+      "body": "The stdout reader can already have a tool notification in its local batch while blocked on the 32-entry queue. If the deadline drain consumes the queued notifications before that reader runs again, `get_nowait()` sees an empty queue and stops. The adapter can then credit the verdict even though the tool notification was already read from stdout."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind completion markers to the active turn",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2861,
+      "body": "A `step.end` carrying the expected UUID but a different `turnId` closes the step, and a `turn.ended` for that other turn satisfies completion. I verified that both substitutions leave the record marked complete. The new UUID check does not establish that the packet turn itself finished."
+    },
+    {
+      "severity": "P1",
+      "title": "Require real step IDs and reject parts after step closure",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2870,
+      "body": "Removing `uuid` from both step boundaries and `stepUuid` from the verdict part still earns a completed audit because the missing values compare equal. Moving a correctly identified verdict part after `step.end` but before `turn.ended` also passes because the part check never requires the step to be open."
+    },
+    {
+      "severity": "P1",
+      "title": "Require the packet context to belong to the audited agent",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2829,
+      "body": "A record can put the exact packet in an early user-context event tagged for another agent and then log the main agent’s verdict. The new ordering check accepts that event as proof that the main agent saw the packet before inference. I did not confirm that live Kimi can emit this mixed-agent record, but the audit accepts it."
+    },
+    {
+      "severity": "P1",
+      "title": "Require tool evidence for steps that ran without producing parts",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2887,
+      "body": "A failed turn can record `step.begin`, model usage, and `step.end`, then report quota without logging a content part or tool snapshot. The audit still sets `parsed=True`, allowing a typed fallback with no evidence of what tools the completed step was offered."
+    },
+    {
+      "severity": "P1",
+      "title": "Drain formal startup output before classifying a refusal",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 884,
+      "body": "If formal `session/new` returns an error and an asynchronous tool notification follows it in the same stdout batch, the transport returns from the startup error without draining that notification. `out.calls` is empty, so the new check still lets the attempt cascade as an ordinary capability or authentication failure."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve record-only findings when credential state changes",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 886,
+      "body": "If Kimi persists a finding in `wire.jsonl` but does not stream it, then creates an OAuth directory, the new early return skips the record audit and reports only the credential mismatch. Previously that path preserved the record text. Without `concern_evidence`, the terminal stop leaves an earlier pass receipt intact."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound the post-deadline ACP drain",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 672,
+      "body": "After grace expires, the drain keeps consuming messages as long as the reader keeps the queue nonempty. An agent that continues emitting notifications can keep the controller in this loop indefinitely, preventing it from reaching the process-group kill and exceeding the attempt deadline."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep cleanup chmods inside the original private home",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2659,
+      "body": "If the private home path is replaced with a symlink before cleanup, the initial `rmtree` leaves it alone, but `os.walk` follows the symlink passed as its root. The retry can chmod directories in the target tree and then chmod the target root itself. The old cleanup did not change permissions outside the private home."
+    },
+    {
+      "severity": "P2",
+      "title": "Repair the root before walking an unreadable private home",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2668,
+      "body": "If Kimi leaves the home itself unreadable and a nested session directory read-only, the first removal and the walk cannot enumerate the root. The code then fixes only the root, and the final removal silently leaves the nested packet record behind."
+    },
+    {
+      "severity": "P2",
+      "title": "Make the unknown-event test fail for the right reason",
+      "file": "skills/code-review/scripts/test_kimi_packet.py",
+      "line": 390,
+      "body": "The `hang_unknown_event` fixture omits the user context message before adding the unknown event. The new context-order check already makes that record unauditable, so the test still passes if unknown loop events are mistakenly accepted again."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "a1ca7a0173ed89bfd2346e3bc54e0a27fbd0bccc",
+  "head": "fb5bca1e0cbd1df7f5bb10eba016c5b108d550d6",
+  "candidate_digest": "b7ef5cc819ff196a01b2b68f127d4b0bffe47ce5bcff5ce291bcb38e42b04a21",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "a4218ce730bd979c1b0f00d187d30c71348f31775f1616d4651690eab14a8373",
+  "elapsed_seconds": 171.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 171.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-05T06:19:23+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T061923Z-review-1211461.txt"
+}
