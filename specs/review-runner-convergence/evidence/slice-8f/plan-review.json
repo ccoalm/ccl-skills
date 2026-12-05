@@ -1,0 +1,116 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Remove the loopback URLs that fail the repository gate",
+      "file": "specs/review-runner-convergence/evidence/slice-8f/validation.md",
+      "line": 21,
+      "body": "`python3 -B scripts/check-public-sanitization.py .` exits 1 on the fake-endpoint URL here and its duplicate in `slice-8f.md:29`. The `repository-gates` job runs this checker through `make test-repo-gates`, so the candidate fails B4 as written."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep R1 open until the canary verifies the tool restriction",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 71,
+      "body": "A Grok build could load the profile body, ignore `disallowedTools`, and still answer the nonce without calling a tool. L1 would pass that probe. Slice 8e explicitly audits the canary’s declared tools before sending candidate bytes. The live canary record is not shown to have been checked, and the proposed adapter must also verify the restriction held in the separate packet process."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind R2 to the request that produced the credited answer",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 72,
+      "body": "One assistant entry and one tool snapshot do not establish that the record identifies the generation that answered. A retry could send a different prompt or use a different model, then leave only the final exchange in the history. The recorded fake-endpoint comparison does not show whether Grok’s record distinguishes that case or whether the recorded answer and model match the ACP stream, both of which slice 8e checks."
+    },
+    {
+      "severity": "P2",
+      "title": "Require exact prompt preservation under R3",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 73,
+      "body": "The only whole-prompt controls below the proposed cap use ASCII lines, and the larger mixed-text probe shows CRLF becoming LF. A small line-ending-sensitive diff could arrive altered without a truncation notice. The evidence does not establish whether normalization also happens below the cap, so require a byte-exact comparison and test mixed text under the cap before calling R3 met."
+    },
+    {
+      "severity": "P2",
+      "title": "Test R4 against inherited context as well as file mentions",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 74,
+      "body": "Even if mention expansion is disabled, the observed `<rules>` block could carry text from host configuration into the request. The probes do not establish where that block comes from or what a populated Grok home contributes. A release probe that only checks for missing attachments could therefore pass while unrelated local content still reaches the model."
+    },
+    {
+      "severity": "P2",
+      "title": "Isolate the controller smoke test from real credentials",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 128,
+      "body": "B3 proposes reviewing this very diff with a real gateway key in the environment. If the refusal regresses and the packet reaches Grok, the diff already contains the file mention used in the environment-read probe. I could not confirm that Grok parses the mention in its Markdown context, but the test should detect a launch without giving a broken path real credentials or live egress."
+    },
+    {
+      "severity": "P2",
+      "title": "Supply the inputs needed to reproduce the probes",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 126,
+      "body": "A fresh checkout cannot reproduce the resource-block result from the recorded commands and counts. The unchanged ACP transport emits one `text` block, and the scratch scripts that changed the RPC payload and generated the fixtures are absent. Without a sanitized harness or exact payloads and fixture-generation commands, a reviewer cannot check that the missing content was dropped by Grok rather than by the probe."
+    },
+    {
+      "severity": "P3",
+      "title": "Limit the request and flag claims to what was measured",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 46,
+      "body": "The startup and request sequences combine headless `grok -p` evidence with ACP observations, and the unchanged 26-tool result does not cover `--deny`. A deny rule could affect ordinary tool execution without affecting attachment preprocessing. Likewise, 300 ms socket samples cannot exclude a short direct connection. The summary should distinguish those observations instead of presenting them as a complete ACP trace."
+    },
+    {
+      "severity": "P3",
+      "title": "Use the existing per-client cap when evaluating a safe input form",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 85,
+      "body": "A future form that preserved every byte up to a smaller limit would fail this release rule even though the controller already supports smaller client caps and cascades on overflow, as Gemini does at 190,000 bytes. The one chunking run also does not establish a universal six-block ceiling. Keep the observed limit separate from the acceptance rule."
+    },
+    {
+      "severity": "P3",
+      "title": "Record the controller refusal result or mark it pending",
+      "file": "specs/review-runner-convergence/evidence/slice-8f/validation.md",
+      "line": 88,
+      "body": "The controller section contains a placeholder, so it does not show that the run reached `attempts[0]` and returned `grok_packet_unverified`. An earlier preflight error would also yield no Grok launch. Record the exit status, attempt reason, and launch observation, or leave B3 explicitly pending."
+    },
+    {
+      "severity": "P3",
+      "title": "Synchronize the documented reason for refusing Grok",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 98,
+      "body": "The scope says the adapter comment now points to slice 8f, but the diff does not touch it, and slice 8e still says sign-in is the prerequisite in its verification section. A maintainer following those locations could repeat the completed probes and treat sign-in plus tool and record verification as sufficient, missing the unresolved pre-request file read."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "6cd9f1ed47568460828666bc922c5dd13f590cf8",
+  "head": "6b5c0da25ee8da5b77cd2df20cb16b6f3babbe01",
+  "candidate_digest": "4873793eaf588a25c8d1dfa9a323e894d208d37e434ca79e1740ff0060ca0ffe",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "13f4067b8b7a4a60653e23dc3fb2237f0b31d166601b5121f83dd7c13f4e4e1a",
+  "elapsed_seconds": 157.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 157.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-05T15:07:32+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T150732Z-review-3162605.txt"
+}
