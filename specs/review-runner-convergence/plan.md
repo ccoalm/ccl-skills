@@ -141,7 +141,7 @@ One implementation per concern, used by both runners:
 | Client | which CLI, its private home and config subset, its model and family | one adapter per CLI in `review_diff_clients.py` |
 | Transport | running one turn to a deadline and returning a `Run` | the process path in `review_diff_clients.py`; `review_diff_acp.py` |
 | Host | where the turn runs: locally through the transports above, or as an Orca worker that starts the CLI itself and owns that session, so the runner sees only its status and answer file | `review_diff.py` (local); `review_diff_orca.py` |
-| Input | checkout, scratch copy, or packet; chosen per run, except that a local ACP client always runs in a scratch copy | the runner that calls the client |
+| Input | checkout, scratch copy, or packet; chosen per run, except that a local ACP client runs in a scratch copy for daily review and in an empty workspace with packet input (slice 8e) | the runner that calls the client |
 | Policy | family and independence, verdict rules, result and receipt | `reviewer_identity.py`; the judging and recording code, shared |
 | Orchestration | single-shot review or challenge; the staged chain, complete mode, consult | `review_diff.py`; `review_gate.py` |
 
@@ -277,7 +277,7 @@ Rejected alternatives:
 | 7 | Packet input for the client adapters; the controller drives Codex through its adapter, and `codex_review.sh` with its parser pieces is deleted | 2, 6 | new PR |
 | 8 | The same for Claude, Kimi and OpenCode, one PR each | 7 | new PRs |
 | 8d | The opt-in dsh client with packet input, still outside the default order ([slice-8d.md](slice-8d.md)) | 8 | new PR |
-| 8e | Gemini and Grok with packet input, through one ACP packet input both share | 8d | new PR |
+| 8e | Gemini and Grok with packet input, through one ACP packet input both share; Grok's packet turn refused until a signed-in Grok is probed ([slice-8e.md](slice-8e.md)) | 8d | new PR |
 | 9 | `WP-4b` PR 4 on what remains of the controller | 2, 8, 8d, 8e | `WP-4b` branch |
 
 Slices 0 and 1 touch the same two registration files
