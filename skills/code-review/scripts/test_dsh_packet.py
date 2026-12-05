@@ -280,6 +280,10 @@ def events_for(prompt, text, provider, model, tools):
         body.append(ev("assistant/attempt", {"turn": 1, "step": 1, "stream": [
             {"type": "text-chunks", "time0": 2, "index": 0, "dt": [], "lastTime": 2,
              "texts": [" " * 1_100_000 + "[P1] fallback.py:7 breaks fallback"]}]}))
+    if BEHAVIOR in ("padded_both_attempt_quota", "padded_both_attempt_pass"):
+        body.append(ev("assistant/attempt", {"turn": 1, "step": 1, "stream": [
+            {"type": "text-chunks", "time0": 2, "index": 0, "dt": [], "lastTime": 2,
+             "texts": [" " * 600_000 + "[P1] fallback.py:7 breaks fallback" + " " * 600_000]}]}))
     if BEHAVIOR in ("attempt_finding_then_quota", "attempt_then_pass"):
         # As dsh-llm compacts a stream: runs of text deltas in `texts`.
         body.append(ev("assistant/attempt", {"turn": 1, "step": 1, "stream": [
@@ -293,7 +297,8 @@ def events_for(prompt, text, provider, model, tools):
     errors = {"auth": "AUTH", "quota": "QUOTA", "rate_limit": "RATE_LIMIT", "server": "SERVER",
               "finding_then_quota": "QUOTA", "untyped_error": "UNKNOWN", "stderr_429": "PI_AI_ERROR",
               "attempt_finding_then_quota": "QUOTA", "lone_quota_end": "QUOTA", "cut_prompt_quota": "QUOTA",
-              "padded_attempt_quota": "QUOTA"}
+              "padded_attempt_quota": "QUOTA", "padded_both_attempt_quota": "QUOTA", "short_read_quota": "QUOTA",
+              "final_other_code": "QUOTA"}
     if BEHAVIOR in errors:
         end = {"kind": "error", "error": {"code": errors[BEHAVIOR], "message": "provider said no"}}
     elif BEHAVIOR == "max_tokens":
@@ -322,9 +327,9 @@ def write_record(root, events):
     folder = Path(root) / ("--" + re.sub(r"[^A-Za-z0-9]", "-", os.getcwd()) + "--") / SID
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "session.lock").write_text("")
-    seq = 0
+    seq = 6 if BEHAVIOR == "seq_from_six" else 0
     for item in events:
-        if item["type"] != "session":
+        if item["type"] != "session" and not (BEHAVIOR == "seq_missing" and item["type"] == "request/context"):
             item["seq"] = seq
             seq += 2 if BEHAVIOR == "seq_gap" and item["type"] == "request/header" else 1
     lines = [json.dumps(item, ensure_ascii=False) for item in events]
@@ -356,9 +361,10 @@ def run(args):
     if BEHAVIOR == "hang_status_only":
         print(json.dumps({"type": "status", "phase": "turn_start", "turn": 1}), flush=True)
         hang()
-    data = sys.stdin.buffer.read(1024) if BEHAVIOR == "short_read" else sys.stdin.buffer.read()
+    short = BEHAVIOR in ("short_read", "short_read_quota")
+    data = sys.stdin.buffer.read(1024) if short else sys.stdin.buffer.read()
     prompt = data.decode("utf-8", "surrogateescape")
-    if BEHAVIOR == "short_read":
+    if short:
         prompt = Path(os.environ["FAKE_DSH_FULL_PROMPT"]).read_text(encoding="utf-8")
     (STATE / "dsh_prompt").write_bytes(data)
     record("invoked", "yes")
@@ -423,8 +429,25 @@ def run(args):
             for part in item["data"]["message"]["content"]:
                 if part.get("type") == "text":
                     print(json.dumps({"type": "text", "text": part["text"]}), flush=True)
+    if BEHAVIOR == "stream_array":
+        print("[1, 2]", flush=True)
+    if BEHAVIOR == "stream_pairs":
+        print('[["type", "tool_call"], ["tool", "read"]]', flush=True)
     final = {"kind": "aborted"} if BEHAVIOR == "final_aborted" else end
-    print(json.dumps({"type": "final", "sessionId": SID, "reason": final, "text": text}), flush=True)
+    if BEHAVIOR == "final_other_code":
+        final = {"kind": "error", "error": {"code": "UNKNOWN", "message": "provider said no"}}
+    # As dsh-headless summarizes the turn: its last nonempty answer text.
+    summary = ""
+    for item in events:
+        if item["type"] == "assistant/message":
+            summary = "".join(part["text"] for part in item["data"]["message"]["content"]
+                              if part.get("type") == "text") or summary
+    if BEHAVIOR != "final_missing":
+        print(json.dumps({"type": "final", "sessionId": SID, "reason": final,
+                          "text": "another answer" if BEHAVIOR == "final_other_text" else summary}), flush=True)
+    if BEHAVIOR == "final_twice":
+        print(json.dumps({"type": "final", "sessionId": SID, "reason": {"kind": "aborted"}, "text": summary}),
+              flush=True)
     if BEHAVIOR == "stream_dup_type":
         print('{"type": "tool_call", "tool": "read", "type": "text", "text": "x"}', flush=True)
     if BEHAVIOR == "stderr_429":
@@ -446,6 +469,10 @@ def main():
         time.sleep(0.7)
     if "--dump-default-config" in args:
         dump(shipped())
+        if BEHAVIOR == "dump_exit_helper":
+            sys.stdout.flush()
+            helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+            record("helper_pid", str(helper.pid))
         return
     if "--dump-config" in args:
         record("dumps", " ".join(a for a in args if a.startswith("--")) + "\n", append=True)
@@ -705,7 +732,9 @@ class AdapterReadsOnlyThePacket(DshCase):
         for behavior in ("record_not_json", "record_not_object", "dup_key_line", "two_records", "compaction",
                          "other_source", "other_turn", "answer_before_prompt", "unreadable_dir",
                          "request_before_prompt", "content_before_turn", "surface_replace", "lone_quota_end",
-                         "sessions_link", "stream_garbage", "seq_gap", "final_aborted"):
+                         "sessions_link", "stream_garbage", "seq_gap", "final_aborted", "seq_from_six",
+                         "seq_missing", "final_missing", "final_twice", "final_other_text", "final_other_code",
+                         "stream_array", "stream_pairs"):
             if behavior == "unreadable_dir" and os.geteuid() == 0:
                 continue  # a privileged process lists a mode-0 directory
             self.reset()
@@ -739,6 +768,9 @@ class AdapterReadsOnlyThePacket(DshCase):
         run, _ = self.adapter("short_read", prompt=prompt)
         self.assertFalse(run.read_diff, run)
         self.assertFalse(run.completed, run)
+        self.reset()
+        run, _ = self.adapter("short_read_quota", prompt=prompt)  # a typed failure on a cut prompt
+        self.assertEqual((run.read_diff, run.failure), (False, ""), run)
 
     def test_a10_failures_come_from_the_turn_end_code_only(self):
         for behavior, failure in (("auth", "auth"), ("quota", "quota"), ("rate_limit", "quota"),
@@ -755,6 +787,28 @@ class AdapterReadsOnlyThePacket(DshCase):
         self.assertLess(time.monotonic() - started, 20)
         time.sleep(0.5)
         self.assertFalse(alive(int(self.read("helper_pid"))), "the dump's helper survived")
+
+    def test_a13_a_dump_that_ran_over_its_time_is_refused(self):
+        self.behave("dump_exit_helper")
+        with self.assertRaises(OSError):
+            clients.CLIENTS["dsh"].snapshot(limit=2.0)
+        time.sleep(0.5)
+        self.assertFalse(alive(int(self.read("helper_pid"))), "the dump's helper survived")
+
+    def test_a14_ctrl_c_during_a_dump_kills_what_it_started(self):
+        self.behave("dump_hang_helper")
+
+        def interrupt(*_):
+            raise KeyboardInterrupt
+
+        previous = signal.signal(signal.SIGALRM, interrupt)
+        self.addCleanup(signal.signal, signal.SIGALRM, previous)
+        signal.setitimer(signal.ITIMER_REAL, 1.5)
+        with self.assertRaises(KeyboardInterrupt):
+            clients.CLIENTS["dsh"].snapshot(limit=30.0)
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        time.sleep(0.5)
+        self.assertFalse(alive(int(self.read("helper_pid"))), "the dump's helper survived Ctrl-C")
 
     def test_a13_the_snapshot_dumps_share_one_budget(self):
         self.behave("slow_dumps")
@@ -822,7 +876,7 @@ class ControllerAttempt(DshCase):
         for behavior in ("record_not_json", "dup_key_line", "two_records", "compaction", "other_source",
                          "max_tokens", "aborted", "no_turn_end", "event_after_end", "no_record", "prompt_cut",
                          "request_before_prompt", "content_before_turn", "surface_replace", "lone_quota_end",
-                         "step_end_after_end", "stream_garbage",
+                         "step_end_after_end", "stream_garbage", "final_other_code", "final_missing",
                          "prompt_one_byte", "prompt_stripped", "two_user_prompts", "prompt_two_parts"):
             self.reset()
             payload, rc = self.attempt(behavior, packet=DIFF + b"+" * 20_000 + b"\n")
@@ -884,9 +938,12 @@ class ControllerAttempt(DshCase):
                          (2, "transport_unverifiable", False, True), payload)
         payload, rc = self.attempt("attempt_pass_then_empty")  # a pass, cut, then no answer text
         self.assert_stop(payload, rc, "transport_unverifiable")
+        payload, rc = self.attempt("padded_both_attempt_pass")  # a finding padded past the evidence limit
+        self.assert_stop(payload, rc, "transport_unverifiable")
 
     def test_a10_a_finding_before_a_quota_stops_the_lane(self):
-        for behavior in ("finding_then_quota", "attempt_finding_then_quota", "padded_attempt_quota"):
+        for behavior in ("finding_then_quota", "attempt_finding_then_quota", "padded_attempt_quota",
+                         "padded_both_attempt_quota"):
             self.reset()
             payload, rc = self.attempt(behavior)
             self.assertEqual((payload["reason_code"], payload["cascade_eligible"], payload.get("concern_evidence")),

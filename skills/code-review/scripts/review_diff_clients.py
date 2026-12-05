@@ -1135,11 +1135,12 @@ class Dsh(Client):
         limit = min(DSH_PROBE_TIMEOUT, left())
         if limit <= 0:
             return Run("timeout")
+        began = time.monotonic()
         dumped = run_child([binary, "--profile", "headless", "--patch", patch, "--dump-config"], b"", work, env, limit,
                            raw=True)
         if dumped.outcome == "interrupted":
             return Run("interrupted", dumped.returncode)
-        if dumped.outcome == "timeout":
+        if dumped.outcome == "timeout" or time.monotonic() - began >= limit:  # as in dsh_dump
             return Run("timeout")
         try:
             text = dumped.answer.decode("utf-8") if dumped.outcome == "ran" and dumped.returncode == 0 else None
@@ -1177,14 +1178,15 @@ class Dsh(Client):
         if run.outcome == "interrupted":
             return run
         if (audit["reason"] in ("invalid_record", "model_mismatch") or dsh_stream_damaged(run.stream)
-                or (record is not None and dsh_stream_final(run.stream) not in (None, audit["end"]))):
+                or (record is not None and dsh_stream_finals(run.stream) != [audit["final"]])):
             run.reason = audit["reason"] if audit["reason"] in ("invalid_record", "model_mismatch") else "invalid_record"
             return run
         if record is None:
             run.reason = "record_missing"
             return run
-        run.failure = audit["failure"]
         run.read_diff = audit["read"] and drained
+        # A typed failure falls back only for a turn that took the whole prompt off the pipe.
+        run.failure = audit["failure"] if run.read_diff else ""
         if audit["reason"]:
             run.reason = audit["reason"]
             return run
@@ -1196,8 +1198,11 @@ def dsh_dump(cmd: list, scratch: str, limit: float) -> str:
     """The stdout of one config dump, run in its own process group from the
     scratch directory's `work`; the group is killed when it runs over
     `limit`. Raises OSError for a dump that did not finish with exit 0."""
+    started = time.monotonic()
     done = run_child(cmd, b"", os.path.join(scratch, "work"), git_environment(), limit, raw=True)
-    if done.outcome == "timeout":
+    # A launcher that exited while a helper held its stdout past the limit
+    # reads as ended once the reap drains the pipe: its output may be cut.
+    if done.outcome == "timeout" or time.monotonic() - started >= limit:
         raise OSError(f"{cmd[-1]} took over {limit:.0f}s")
     if done.outcome != "ran" or done.returncode != 0:
         raise OSError(f"{cmd[-1]} exited {done.returncode}")
@@ -1307,7 +1312,7 @@ def dsh_packet_audit(record: Optional[dict], prompt: str, config: dict) -> dict:
     class of a failed turn's typed error code, never from text; answer: the
     text of every assistant message; parsed: every line read."""
     out = {"violation": "", "reason": "", "read": False, "answer": "", "said": "", "failure": "", "parsed": False,
-           "end": ""}
+           "final": None}
     if record is None:
         return out
     try:
@@ -1330,13 +1335,15 @@ def dsh_packet_audit(record: Optional[dict], prompt: str, config: dict) -> dict:
             damaged = True
             continue
         events.append(event)
-    seqs = [event["seq"] for event in events if "seq" in event]
-    numbered = all(isinstance(seq, int) and not isinstance(seq, bool) for seq in seqs)
-    if seqs and (not numbered or seqs != list(range(seqs[0], seqs[0] + len(seqs)))):
-        damaged = True  # dsh numbers every event in order: a gap is an event left out
+    # dsh numbers every event after the session header from 0, in order: a
+    # gap, a missing number or a later start is an event left out.
+    numbered = events[1:] if events and events[0]["type"] == "session" and "seq" not in events[0] else events
+    seqs = [event.get("seq") for event in numbered]
+    if seqs != list(range(len(seqs))) or any(isinstance(seq, bool) for seq in seqs):
+        damaged = True
     sandbox = policy = None
     starts, prompts, requests, ends, texts, attempts = 0, 0, 0, [], [], []
-    read, other_model, after_end = False, False, False
+    read, other_model, after_end, last_text, last_reason = False, False, False, "", None
     pinned = (config["provider"], config["model"])
     for event in events:
         kind = event["type"]
@@ -1396,7 +1403,7 @@ def dsh_packet_audit(record: Optional[dict], prompt: str, config: dict) -> dict:
         elif kind == "assistant/attempt":
             # A response a failure cut off, which dsh may retry within the turn:
             # what it said is evidence, never part of a verdict.
-            attempts.append(dsh_attempt_text(data.get("stream")))
+            attempts.append(dsh_attempt_text(data.get("stream")))  # whole: bounded only as evidence
         elif kind == "assistant/message":
             if not prompts:
                 damaged = True
@@ -1406,15 +1413,23 @@ def dsh_packet_audit(record: Optional[dict], prompt: str, config: dict) -> dict:
                 other_model = True
             replay = source.get("replayState") if isinstance(source.get("replayState"), dict) else {}
             response = replay.get("response") if isinstance(replay.get("response"), dict) else {}
-            for key in ("model", "responseModel"):  # what the provider reported it ran
+            # What a pi-ai adapter says the provider ran. dsh's native DeepSeek
+            # adapter writes the requested model here, so for it this repeats
+            # the request check: no record shows the model on the wire.
+            for key in ("model", "responseModel"):
                 if isinstance(response.get(key), str) and identity.family(response[key]) != identity.family(pinned[1]):
                     other_model = True
             parts = message.get("content") if isinstance(message.get("content"), list) else []
             texts.append("".join(part["text"] for part in parts if isinstance(part, dict)
                                  and part.get("type") == "text" and isinstance(part.get("text"), str)))
+            last_text = texts[-1] or last_text
         elif kind == "turn/end":
             ends.append(data.get("reason") if isinstance(data.get("reason"), dict) else {})
+            last_reason = data.get("reason")
     out["said"] = dsh_bounded("\n".join(part for part in attempts + texts if part))
+    # What dsh's `--json` stream ends with: the turn's end reason and its last
+    # nonempty answer (dsh-headless summarize).
+    out["final"] = {"reason": last_reason, "text": last_text}
     if out["violation"]:
         return out
     if damaged or starts > 1:
@@ -1426,7 +1441,6 @@ def dsh_packet_audit(record: Optional[dict], prompt: str, config: dict) -> dict:
         return out
     out["read"] = read and prompts == 1
     inside = starts == 1 and len(ends) == 1 and not after_end
-    out["end"] = ends[-1].get("kind") or "" if ends else ""
     if inside and ends[0].get("kind") == "error":
         # A failed turn: its typed code classifies it; an untyped one is a failed run.
         error = ends[0].get("error") if isinstance(ends[0].get("error"), dict) else {}
@@ -1454,16 +1468,22 @@ def dsh_stream_text(stream: str) -> str:
     return dsh_bounded("\n".join(said))
 
 
+class _Pairs(list):
+    """A JSON object's key-value pairs in order, repeated keys kept: never an
+    array, which loads as a plain list."""
+
+
 def dsh_stream_violation(stream: str) -> str:
     """The tool a `tool_call` or `tool_result` event of dsh's `--json` stream
-    names, else ''. A line with a repeated key is read with every key."""
+    names, else ''. A line with a repeated key is read with every key; a line
+    that is not an object is left to dsh_stream_damaged."""
     for line in (stream or "").split("\n"):
         try:
-            pairs = json.loads(line, object_pairs_hook=lambda items: items) if line.strip() else []
+            pairs = json.loads(line, object_pairs_hook=_Pairs) if line.strip() else []
         except (ValueError, RecursionError):
             continue
-        if isinstance(pairs, list) and any(key == "type" and value in ("tool_call", "tool_result")
-                                           for key, value in pairs if isinstance(key, str)):
+        if isinstance(pairs, _Pairs) and any(key == "type" and value in ("tool_call", "tool_result")
+                                             for key, value in pairs):
             return dsh_tool(next((value for key, value in pairs if key == "tool"), None))
     for event in _events(stream or ""):
         if event.get("type") in ("tool_call", "tool_result"):
@@ -1485,14 +1505,11 @@ def dsh_stream_damaged(stream: str) -> bool:
     return False
 
 
-def dsh_stream_final(stream: str):
-    """The `reason.kind` of the `final` event of dsh's `--json` stream, None
-    when there is none."""
-    for event in _events(stream or ""):
-        if event.get("type") == "final":
-            reason = event.get("reason") if isinstance(event.get("reason"), dict) else {}
-            return reason.get("kind") or ""
-    return None
+def dsh_stream_finals(stream: str) -> list:
+    """The `final` events of dsh's `--json` stream, each as its reason and
+    text. A turn dsh finished prints exactly one."""
+    return [{"reason": event.get("reason"), "text": event.get("text")}
+            for event in _events(stream or "") if event.get("type") == "final"]
 
 
 def dsh_bounded(text: str) -> str:
@@ -1501,11 +1518,13 @@ def dsh_bounded(text: str) -> str:
     if len(text) <= DSH_SAID_LIMIT:
         return text
     half = DSH_SAID_LIMIT // 2
-    return text[:half] + "\n" + text[-half:]
+    # The note keeps clipped text from reading as blank when padding fills
+    # both ends: unread text before a failure holds the lane.
+    return text[:half] + f"\n[ccl: {len(text) - 2 * half} characters not kept]\n" + text[-half:]
 
 
 def dsh_attempt_text(stream) -> str:
-    """The answer text in the compact stream of an `assistant/attempt`, as dsh
+    """The whole answer text in the compact stream of an `assistant/attempt`, as dsh
     joins it (@deepseek-ai/dsh-llm joinAssistantStreamText): every
     `text-chunks` record's `texts` and every raw `text-delta` chunk."""
     parts = []
@@ -1517,7 +1536,7 @@ def dsh_attempt_text(stream) -> str:
         elif record.get("type") == "chunk" and isinstance(record.get("chunk"), dict) \
                 and record["chunk"].get("type") == "text-delta" and isinstance(record["chunk"].get("text"), str):
             parts.append(record["chunk"]["text"])
-    return dsh_bounded("".join(parts))
+    return "".join(parts)
 
 
 def dsh_tool(name) -> str:
@@ -2575,7 +2594,7 @@ def run_child(cmd: list, stdin, cwd: str, env: dict, timeout: float, raw: bool =
                                     text=isinstance(stdin, str), start_new_session=True)
     except OSError as exc:
         return Run("missing", stderr=str(exc))
-    except Interrupted:
+    except (Interrupted, KeyboardInterrupt):  # Ctrl-C before a caller installed its handler
         if proc is not None:
             with shielded():
                 reap(proc)
@@ -2592,7 +2611,7 @@ def run_child(cmd: list, stdin, cwd: str, env: dict, timeout: float, raw: bool =
             _undrained.discard(proc.pid)
             # A cut-off answer is never read.
             return Run("timeout", stderr=_decoded(err), stream=_decoded(out))
-    except Interrupted:
+    except (Interrupted, KeyboardInterrupt):
         with shielded():
             reap(proc)
         raise

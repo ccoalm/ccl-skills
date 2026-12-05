@@ -424,6 +424,35 @@ a test that failed on `3be91330`:
   through the same supervised child process as the turn, whose group is
   killed on timeout.
 
+## Changes from the delta pass
+
+`evidence/slice-8d/delta.json` (Codex, 11 findings) on `fd69dc6b`;
+dispositions are in `evidence/slice-8d/validation.md`. Each change below has
+a test that failed on `fd69dc6b`:
+
+- **The provider's own model counts only where dsh records it.** dsh's native
+  DeepSeek adapter ignores the model in the provider's `message_start` and
+  records the requested one, so for it the `replayState` check repeats the
+  request check. No dsh record shows the model on the wire; the binding rests
+  on the user's pinned profile, as it does for every packet client.
+- **A retried attempt is judged on its whole text**, before any clipping.
+  Clipped evidence carries a note of what it dropped, so text padded on both
+  sides never reads as blank and holds the lane before a failure.
+- **Numbering starts at 0 and covers every event** after the session header.
+- **The stream's `final` appears exactly once** and equals the record's whole
+  end reason and the turn's last nonempty answer, as dsh-headless summarizes
+  it.
+- **A typed failure needs the drained pipe too**: a turn that did not take the
+  whole prompt off stdin gets no failure class.
+- **A stream line that is a JSON array** is unreadable, never a tool event
+  and never a crash.
+- **Ctrl-C during a snapshot dump** kills the dump's process group.
+- **A dump that ran past its time** is refused, even when its launcher exited.
+
+The delta fixes are the fifth review run of a `shared-gate` change, so the
+review continuation checkpoint applies. Its record is in `validation.md`:
+what changed, why one more delta pass, and what that pass should check.
+
 ## Acceptance and test register
 
 RED = fails on `059e3d04`. `test_dsh_packet.py` drives the adapter and the
