@@ -168,4 +168,17 @@ loopback port nothing listens on.
 
 ## Local verification
 
-Filled in before push.
+On `a9deeec9`, base `6cd9f1ed` (`origin/main`, fetched before the run):
+
+| Check | Result |
+| --- | --- |
+| `make -k test` with `CCL_SKILL_BASE_REF=origin/main` | rc=0: `repo_gates_ok` (38 suites), `regression_fast_lane_ok` (47), `code_review_shard_1_ok` (11), `code_review_shard_2_ok` (10), `review_gate_abort_leak_ok` for leg 1 (claude), leg 2 (fallback) and leg 2 (claude) |
+| A20 inside it | `test_acp_packet.py` status=0 (211 s), `test_review_client_order.sh` status=0 (135 s) |
+| `python3 scripts/test_check_skill_count.py`, `python3 scripts/check-skill-count.py .` | rc=0, `skill_count_ok` (33) |
+| `python3 skills/skill-extraction-workflow/scripts/check_review_evidence_present.py --repo-root . --base <merge base>` | rc=0, `review_evidence_not_required`: nothing under `skills/` or `hooks/` changed |
+| `check-ccl-skills.sh` with the private alias audit | `alias_audit_ok`, `r0_status=private-ok`, `ccl_skill_check_clean_ok` |
+| `regression-heavy` | outside this change's lanes: the repository contract asks for it when shared skill text or a validator changes, and neither did |
+
+The commit that adds this section comes after the last external review
+(the delta review on `96888443`) and holds only this record and the delta
+dispositions it settles.
