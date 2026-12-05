@@ -306,8 +306,11 @@ public CLI name in the review-client compatibility delivery; none other.
 
 With `CCL_SKILL_BASE_REF=origin/main` and the private audit left to its own
 run (R0 above). The first pass ran on `f5ab186e`; two lanes failed there and
-were fixed before the final commit `08314153`, which differs from `f5ab186e`
-only in one fixture string of `test_acp_packet.py`:
+were fixed in `08314153`, which differs from `f5ab186e` only in one fixture
+string of `test_acp_packet.py`. The delta-fix commit was then amended once
+more, adding this record and one corrected sentence in `scripts/AGENTS.md`
+(the ACP bullet now names the exact-model and stream-equals-answer checks),
+and `make test-repo-gates` ran again on that tree:
 
 - `make test-repo-gates` stopped at `check-public-sanitization.py`: the
   `credential_model` fixture held a `user:token@host` URL, read as an email
@@ -317,9 +320,12 @@ only in one fixture string of `test_acp_packet.py`:
   06:01 by an ad hoc family probe of this session (not committed), not by
   any suite; the ignored `__pycache__` directories were removed.
 
+`f5ab186e` and `08314153` are earlier states of the delta-fix commit; the
+amendments above replaced them, so neither is on the pushed branch.
+
 | Lane | Result |
 | --- | --- |
-| `make test-repo-gates` | rc=0, 430 s (on `08314153`) |
+| `make test-repo-gates` | rc=0, 430 s (on `08314153`); rc=0, 336 s on the head that adds this record |
 | `make test-regressions-fast` | rc=0, 120 s |
 | `make test-code-review-1` | rc=0, 169 s (on `08314153`) |
 | `make test-code-review-2` | rc=0, 361 s (on `08314153`) |
