@@ -8,8 +8,7 @@ what its session record holds. This slice observes them and decides whether
 to drop or narrow the refusal.
 
 Result: **the refusal stays.** Grok can run with no tool at all, and its
-record shows what the model received, including a cut or a rewrite of the
-prompt. But Grok reads any file the prompt names with `@<path>` and attaches
+record shows what the model received, including a cut of the prompt. But Grok reads any file the prompt names with `@<path>` and attaches
 the file's text to the model request, with no tool call. No flag, deny rule,
 sandbox profile or prompt shape that fits a packet turns this off. A packet is
 the candidate's own text, so a candidate could have Grok send any readable
@@ -55,15 +54,15 @@ Results, with commands and counts in the validation file:
 | 9 | other context the model receives, empty home | a `<user_info>` message (OS, shell, workspace path, date, and a `<rules>` block holding one rule grok ships by default) and a `<system-reminder>` listing grok's bundled `deep-research` workflow; the prompt arrives as `<user_query>\n` + prompt + `\n</user_query>` |
 | 10 | the same with a seeded home | text from `~/.grok/AGENTS.md`, `~/.grok/rules/*.md`, `~/.claude/CLAUDE.md`, `~/.claude/rules/*.md` and the name and description of a skill in `~/.claude/skills/` reach the request under the no-tool profile; `~/.agents/AGENTS.md` does not |
 | 11 | the session record | `$HOME/.grok/sessions/<cwd, percent-encoded>/<session id>/`, the directory named by the ACP session id: `chat_history.jsonl` (system, the user messages, `reasoning`, the assistant message with `model_id`), `system_prompt.txt`, `tool_definitions.json`, `prompts/`, `summary.json` (sandbox profile and whether it was enforced). Each probe's record held what its request held, the cuts and attachments of rows 13–15 included. Retries were not provoked, so whether a retried generation leaves its own entry is unobserved |
-| 12 | prompts of 62,721 / 94,070 bytes (ASCII, LF) | arrived whole, byte for byte |
+| 12 | prompts of 62,721 / 94,070 bytes (ASCII, LF) | arrived whole |
 | 13 | prompts of 104,535 / 125,442 / 200,040 / 500,043 / 1,000,045 bytes | **cut**: the model gets about the first 92–99 K characters, then a note that the rest "is saved verbatim in" `.../prompts/prompt_0.txt` and an instruction to read the missing lines from it. The turn still ends `end_turn`, exit 0 |
-| 14 | CR in the prompt: CRLF and a lone CR, in a 32-byte prompt and in the large ones | each becomes LF before the request, at every size |
+| 14 | CR in the prompt: CRLF and a lone CR, in a 32-byte prompt | kept: the request holds the prompt byte for byte. (A first run reported them rewritten; that was the probe script reading the file in text mode.) Inside a `resource` block CR does become LF (row 20) |
 | 15 | `@/etc/hostname`, `@/proc/self/environ`, `@<file under /tmp>`, `@~/.grok/config.toml` in the prompt | **each file is read by grok itself and attached** to the user message as `<attached_files><file_contents path=... isFullFile="true">`; no tool call, no ACP tool update, no permission request. `/proc/self/environ` put the API key into the request. `@inside.txt` (missing), `file:///etc/hostname` and `[x](/etc/hostname)` attached nothing |
 | 16 | row 15 under `--sandbox read-only`, `strict`, `minimal` | the same four files attached. Under `strict` the record's `summary.json` says `enforced: true`: the sandbox does not cover this reader, or it allows these paths |
 | 17 | row 15 with `--deny Read`, `--deny 'Read(/**)'`, or `permissionMode: dontAsk` in the profile | still attached. Whether these rules govern ordinary tool calls was not probed |
 | 18 | `session/prompt` with `_meta: {"verbatim": true}` | drops the `<user_query>` wrapper and still attaches the files |
 | 19 | the packet as an ACP `resource` block instead of `text` | no mention is read, but the text comes back line-numbered (`1→...`), and a resource over about 5,000 estimated tokens (~13.6 K characters) is skipped: the model gets `skipped="true" reason="file too large ... Use read_file tool"`, and the text is spilled to `/tmp/grok-test-sessions-<pid>/pasted/` |
-| 20 | a 200,040-byte packet as 16 resource blocks of 12,000 characters (one run) | 6 attachments reached the model and 10 were dropped silently; `end_turn` |
+| 20 | a 200,040-byte packet as 16 resource blocks of 12,000 characters (one run) | blocks 1–5 arrived whole but with CR turned into LF, block 6 arrived cut to 10,305 characters while still marked `isFullFile="true"`, blocks 7–16 were dropped silently; `end_turn` |
 | 21 | row 15 live (`grok-4.7`) with a synthetic file holding a random word | the model answered the word; no tool call; `tool_definitions.json` `[]` |
 
 ## What would release the refusal
@@ -71,12 +70,12 @@ Results, with commands and counts in the validation file:
 | Condition | Status |
 | --- | --- |
 | R1. The reviewer runs with no file or shell tool, proven before any candidate byte and again for the packet process | **met as observed**: a profile with an empty tool set (row 5), a nonce canary whose record shows no declared tool (row 8), and a missing or bad profile fails loudly (row 7). An adapter would audit `tool_definitions.json` and the system prompt for both the canary and the packet session, as 8e does for agy |
-| R2. The record binds the answer: the declared tools, the system prompt, the user message, and one answer equal to the stream on the session's model | **met for the turns observed** (rows 8, 11): one assistant entry, equal to the streamed answer, `model_id` the session model. Retries were not observed; an adapter would refuse a record with more than one assistant entry |
-| R3. The model receives the packet byte for byte, or the turn is never a pass | **met only with a pre-launch check**: grok rewrites every CR (row 14) and cuts prompts over about 94–104 KB (row 13). Both show in the record, so a record audit refuses the turn. To let the next client take such a packet instead, an adapter would refuse a packet holding a CR, or one over a cap under 94,070 bytes, before launch, as 8e's 190,000-byte agy cap does |
-| R4. Nothing outside the packet reaches the model: the client reads no file named in the prompt, or the packet can be sent in a form it does not read | **not met**: `@<path>` is read and sent with no tool call (rows 15, 21). The flag, deny-rule and sandbox routes all failed to stop it (rows 16–18). The only form it does not read held ~13.6 K characters per block, and in one run took 6 of 16 blocks, dropping the rest silently (rows 19–20). The record shows the attachment, so an audit could refuse the turn, but only after the file has gone to the provider |
+| R2. The record binds the answer to the generation that produced it: the declared tools, the system prompt, the user message that generation received, and one answer equal to the stream on the session's model | **open**: in the turns observed (rows 8, 11) the record held one assistant entry, equal to the streamed answer, with the session's model. But it keeps one entry per message, not per request, and retries were not provoked. A retry that sent a shortened prompt might leave the original user entry and only the final answer, so the record alone does not yet show what the answering generation received. Settling it needs a probe that forces a retry (the fake endpoint failing the first turn request) and shows how the record changes |
+| R3. The model receives the packet byte for byte, or the turn is never a pass | **met with a size cap**: prompts up to 94,070 bytes arrived whole, CR included (rows 12, 14); larger ones are cut (row 13), and the cut shows in the record, so a record audit refuses the turn. To let the next client take a larger packet instead, an adapter would refuse a packet over a cap under 94,070 bytes before launch, as 8e's 190,000-byte agy cap does |
+| R4. Nothing outside the packet leaves in any request: the client reads no file named in the prompt, or the packet can be sent in a form it does not read | **not met**: `@<path>` is read and sent with no tool call (rows 15, 21), in the turn request and again in the dashboard-line request (row 1). The flag, deny-rule and sandbox routes all failed to stop it (rows 16–18). The only form it does not read held ~13.6 K characters per block and, in one run, delivered five blocks whole, one cut and ten not at all, silently (rows 19–20). The record shows the attachment, so an audit could refuse the turn, but only after the file has gone to the provider. A release probe must check the body of every request grok sends in the turn (title, turn, dashboard line), not only the turn and its record |
 | R5. No local instruction text reaches the reviewer beyond grok's own fixed context | **not met as probed**: the user's grok and Claude-compatible rule files and skill listings enter the request under the no-tool profile (row 10). A private grok home, or the compatibility scans switched off, would have to be shown to remove them |
 
-R4 alone keeps the refusal. Narrowing it to packets with no `@` mention was
+R4 alone keeps the refusal; R2 and R5 are open as well. Narrowing it to packets with no `@` mention was
 rejected: every unified diff has `@@` hunk headers, and grok's mention syntax
 is not documented. A filter would have to guess every form grok accepts,
 and one missed form sends a readable file, the API key included, to the
@@ -84,12 +83,12 @@ provider. Releasing Grok needs one of:
 
 - a grok option, honored under `agent stdio`, that turns off `@` file
   attachments in prompts. The probe that shows it is row 15 attaching
-  nothing;
+  nothing to any request;
 - or a prompt form that grok does not parse for mentions and that carries,
   byte for byte, every packet up to a per-client cap. A packet over the cap
   would move to the next client, as for agy.
 
-Either one then needs R3 and R5 settled and the adapter 8e describes for
+Either one then needs R2 and R5 settled, R3's cap, and the adapter 8e describes for
 agy: the launch command (`agent --agent-profile <workspace file> --no-leader
 stdio`, profile as in rows 5–6), a record reader for `chat_history.jsonl` and
 `tool_definitions.json`, and the canary.
@@ -157,8 +156,8 @@ probe runs. The sections above already include them:
   the public-sanitization gate refuses;
 - R1 and R2 cite the live canary's record (declared tools, answer, model) and
   state what was not observed (retries);
-- R3 is met only with a pre-launch check: a 32-byte probe showed CR rewritten
-  below the cut;
+- R3 needs a pre-launch size cap (the CR rewrite the plan review asked
+  about turned out to be the probe's; see the challenge below);
 - R5 is new: a seeded home showed rule files and skill listings entering the
   request;
 - B3 runs without the gateway key;
@@ -166,6 +165,21 @@ probe runs. The sections above already include them:
   socket sampling cannot see; the release form takes a per-client cap;
 - slice 8e's "Verification" now points here. The adapter comment is left
   as it is (Boundary record, Out of scope).
+
+## Changes from the challenge
+
+`evidence/slice-8f/challenge.json` (Codex, 6 findings) on `a673b5e4`;
+dispositions in the validation file:
+
+- the evidence names are marked `(external)` one by one, which the evidence
+  gate requires;
+- row 14 is corrected: grok keeps CR. The probe script had read the fixture
+  in text mode, so the earlier "CR becomes LF" came from Python, not grok;
+- row 20 records which resource blocks arrived and how;
+- R2 is open: the record keeps one entry per message, and retries were not
+  provoked;
+- R4 covers every request grok sends in a turn, the dashboard line included;
+- slice 8e's "Grok" section and the plan row name every open condition.
 
 ## Follow-up outside this slice
 

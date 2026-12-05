@@ -178,9 +178,11 @@ offered under `--tools`/`--disallowed-tools`, a long prompt, the session
 record), then Grok's launch command, restriction and record reader in the
 same `run_packet`. That is recorded as deferred evidence, not done.
 
-Slice 8f ([slice-8f.md](slice-8f.md)) ran those probes. Grok can run with no
-tool, and its record shows the model request. But it attaches any file the
-prompt names with `@<path>`, with no tool call, so the refusal stays.
+Slice 8f ([slice-8f.md](slice-8f.md)) ran those probes, and the unblocking
+step above no longer suffices. Grok can run with no tool, and its record
+shows the model request. But it attaches any file the prompt names with
+`@<path>`, with no tool call, and the user's rule files reach the request.
+What would release the refusal is slice 8f's R1–R5, not sign-in.
 
 ### Controller: ACP clients through `packet_attempt`
 
