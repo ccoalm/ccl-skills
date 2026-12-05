@@ -124,6 +124,7 @@ On this machine's agy 1.5.24 (session model `gemini-4-neon-high`), implementer
 | Run | Candidate | Result |
 | --- | --- | --- |
 | 1 | `de9112e0` | conclusive `findings` (4 P1, 1 P2), 330 s, `selected_client: gemini`, `reviewer_family: gemini`, `provider: antigravity`, `model: gemini-4-neon-high`, `native_skill_binding: unavailable`; packet `b260a567e7cb`. The canary passed and the real record passed the audit (agent system prompt, `manage_task` only, one generation, the exact wrapper) |
+| 2 | `7c51565a` | conclusive `findings` (3 P1, 2 P2), 397 s, the same identity fields; packet `14409a447bdd`. The real record passed the stricter audit: its model message equalled the streamed answer, its model `gemini-4-neon` the session's `gemini-4-neon-high` less the effort suffix, and its trailer matched agy's two sentences |
 
 Run 1's findings, checked:
 
@@ -135,3 +136,93 @@ Run 1's findings, checked:
   starts a session: adopted (`clean_prose_then_auth`);
 - the tests are outside the packet: by design for this run (two files);
 - the trailer regex can backtrack: adopted (review finding 13).
+
+Run 2's findings, checked:
+
+- `CONTROLLER_PARTS`: refuted, as in run 1;
+- the controller does not recheck the family after the turn: refuted; the
+  adapter refuses an unknown or same-family session before the prompt with
+  the implementer family normalized (`anthropic` case, A11), and the packet
+  session must run the canary's model;
+- the tests are outside the packet: by design;
+- a UTC host may write the local time with `Z`: adopted (`metadata_utc`);
+- a refused session's model is not reported: adopted; the payload now names
+  it (`claude_model` cases).
+
+## Challenge
+
+`challenge.json`: `review_diff.py --mode challenge` on `7c51565a` against
+`363f3130`, Codex, 10 findings (3 P1, 7 P2), 397 s. Two earlier attempts with
+a `--focus` worded as attack questions ended inconclusive (`reviewer_failed`,
+Codex exit 1 after 167 s and on the rerun, no answer); the counted run asked
+the same questions as correctness checks, as in slice 8d. The fixes are in
+the commit after `7c51565a`; `slice-8e.md` (Changes from the challenge) lists
+them.
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| 0 | the packet process could load the default agent and read a file before the record refuses the verdict | not adopted, as for review finding 0: a hostile local environment; the record still refuses the verdict |
+| 1 | text streamed after `end_turn` is in `said` but not in the answer the record binds | adopted: the whole stream must equal the answer (`said_after_answer`, `stream_mismatch`, not cascade, concern evidence kept) |
+| 2 | a checkout-controlled `agy` on `PATH` | not adopted, as for plan finding 8 |
+| 3 | a boundary stop drops a finding said before it | adopted: concern evidence kept on the stop (`finding_then_tool`) |
+| 4 | the field limit is per message, so a record of many messages is decoded before it is refused | adopted: the request's message and tool counts are checked before any nested message is decoded (`many_messages`, `AGY_TOOL_LIMIT`) |
+| 5 | a model name in the trailer may carry a carriage return and more text | adopted: printable ASCII without angle brackets (`metadata_cr`) |
+| 6 | malformed JSON after an auth refusal falls back | not adopted, as for review finding 7: no candidate byte exists before the prompt |
+| 7 | a non-UTF-8 packet too large for agy is refused as `invalid_input` | adopted: the agy size cap is checked before the text check (A17) |
+| 8 | teardown inside a short attempt | not adopted, as for review finding 12 |
+| 9 | packet text in agy's conversation store | not adopted, as for plan finding 16 |
+
+`test_acp_packet.py` after these fixes, run against `7c51565a`: 9 cases
+failing, one or more per adopted change from the challenge and live run 2.
+`many_messages` already fails there on the role check; it now pins the
+count-before-decode bound.
+
+## Killing mutations
+
+`walk.py` (not committed) copies `skills/` from a commit into a scratch
+directory per mutation, applies one change and runs the named test; the tree
+under review is never edited.
+
+On `de9112e0`, 20 of 25 applied: 18 went RED. `the system prompt check
+dropped` survived (the lost-agent case changed the declared tools too), which
+added `packet_agent_other_prompt`; the order mutation targeted the wrong suite
+and moved to `test_review_client_compat.py`. On `7c51565a`, 34 of 35 applied
+and all 34 went RED; the non-zero-exit mutation's anchor also matched Kimi's
+code and was walked with a unique anchor afterwards.
+
+| Mutation | Test |
+| --- | --- |
+| the canary's word check dropped | `test_a3_a_canary_that_does_not_prove_the_agent_never_sends_the_packet` |
+| `tools: []` removed from the agent file | `test_a1_runs_the_no_tool_agent_in_an_empty_workspace_with_the_whole_prompt` |
+| the agent runs outside the empty workspace | same |
+| the record's prompt check dropped | `test_a7_a_model_request_without_the_whole_prompt_is_never_complete` |
+| the prompt compared after `strip()` | same |
+| the trailer grammar dropped | same |
+| metadata block content unchecked | same |
+| other step types accepted | `test_a5_an_unreadable_record_is_never_complete` |
+| a tool request accepted | `test_a4_any_tool_request_is_a_boundary_violation` |
+| a tool request before a refusal ignored | `test_a22_a_tool_request_before_a_refusal_is_a_violation` |
+| a raw tool title reported | `test_a4_a_tool_is_reported_by_a_fixed_category` |
+| a boundary stop cascading | `test_a4_a6_a_boundary_violation_is_terminal` |
+| the family judged by the client name | `test_a11_the_family_comes_from_the_session_model` |
+| the implementer family not normalized | same |
+| the canary's model match dropped | same |
+| the agy size cap removed | `test_a17_a_prompt_over_the_agy_cap_starts_nothing` |
+| Grok allowed to launch | `test_a20_grok_never_launches_with_packet_input` |
+| the system prompt check dropped | `test_a21_the_record_is_read_field_by_field` |
+| the declared tool check dropped | same |
+| extra user-message fields accepted | same |
+| two generations accepted | same |
+| the record model compared by family | same |
+| the streamed answer not bound to the record | same |
+| overflowed text accepted | `test_a23_timeouts_and_overflow` |
+| a started timeout falls back | same |
+| a timeout before the prompt is unaudited | same |
+| a signal ending the canary falls back | `test_a10_transport_failures` |
+| the write-ahead log not counted | `test_a5_an_oversized_record_or_log_is_unreadable` |
+| varints past 64 bits accepted | `test_record_parsing_is_bounded` |
+| field numbers past 2**29 accepted | same |
+| the field count unbounded | same |
+| an unready ACP client checked after the text | `test_a20_an_acp_client_that_cannot_run_falls_back_before_the_text_check` |
+| a retried turn keeps the earlier family | `test_a8_a_retried_turn_reports_its_own_family` |
+| ACP clients kept out of the order | `test_review_client_compat.py` `test_environment_still_overrides_the_default` |

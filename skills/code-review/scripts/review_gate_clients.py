@@ -1116,6 +1116,7 @@ ACP_STOPS = {
     "turn_incomplete": "{label} turn did not end in end_turn",
     "timeout_unaudited": "{label} timed out and its session could not be audited",
     "said_overflow": "{label} streamed more text than is kept",
+    "stream_mismatch": "{label} streamed text its record does not hold",
 }
 
 
@@ -1161,13 +1162,14 @@ def acp_judge(client: str, run: Any, mode: str, identity: tuple[Any, Any, Any], 
         return packet_payload(mode, "inconclusive", identity, reason="reviewer family could not be attributed",
                               reason_code="missing_or_unmapped_reviewer_family", cascade_eligible=True,
                               candidate_ineligible=True)
-    if run.violation:
+    if run.violation:  # what it said before stays concern evidence
         return packet_payload(mode, "inconclusive", identity,
                               reason=f"{label} acted outside the packet-only boundary",
-                              reason_code="tool_boundary_violation", attempted_tool=run.violation)
+                              reason_code="tool_boundary_violation", attempted_tool=run.violation,
+                              **(concerns if concerns["concern_evidence"] else {}))
     if run.failure == "auth":  # refused at session/new: nothing was sent
         return stop(f"{client}_auth_unavailable", "provider_unavailable", True)
-    if run.reason in ("said_overflow", "protocol_error", "invalid_record"):
+    if run.reason in ("said_overflow", "stream_mismatch", "protocol_error", "invalid_record"):
         return stop(ACP_STOPS[run.reason].format(label=label), "transport_unverifiable", False, transport=False)
     if run.reason == "model_mismatch":
         return stop(f"{label} answered with a model other than the one its canary ran", "binding_mismatch",
@@ -1385,6 +1387,9 @@ def packet_attempt(
             return refuse(f"{client}_packet_unverified", "capability_missing", True, identity)
 
     prompt = packet_prompt(mode, frozen[0], frozen[1], lenses, client)
+    if client in ACP_CLIENTS and len(prompt) > adapter.packet_limit:
+        # Larger than the agent hands its model whole: the next client may take it.
+        return refuse(f"{client}_packet_too_large", "capability_missing", True, identity)
     if len(prompt) > PACKET_PROMPT_LIMIT:
         return refuse("packet_too_large", "invalid_input", False, identity)
     if client == "claude" or client in PROSE_CLIENTS:

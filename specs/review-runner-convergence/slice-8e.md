@@ -374,6 +374,25 @@ Each change below has a case that failed on `de9112e0`:
   `unrecognized tool`): an ACP title can carry packet text.
 - **`SKILL.md`** names the new default order.
 
+## Changes from the challenge
+
+`evidence/slice-8e/challenge.json` (Codex, 10 findings) on `7c51565a` and the
+second live Gemini run; dispositions are in `evidence/slice-8e/validation.md`.
+Each change below has a case that failed on `7c51565a`:
+
+- **The whole stream is the answer.** Text streamed outside the answer the
+  record binds (after `end_turn`, for one) is `transport_unverifiable`, not
+  cascade, and stays concern evidence.
+- **A boundary stop keeps what was said before it** as concern evidence.
+- **Counted before decoded.** The model request must hold exactly two
+  messages and at most `AGY_TOOL_LIMIT` tool declarations before any nested
+  message is decoded.
+- **The trailer's values are plain.** A model name is printable ASCII
+  without angle brackets; the local time may end in `Z`.
+- **agy's size cap is checked before the text check**, so a packet agy
+  cannot take whole moves to the next client whatever its bytes.
+- **A refused session's model is reported** in the payload.
+
 ## Acceptance and test register
 
 RED = fails on `363f3130`. `test_acp_packet.py` drives the adapter and the

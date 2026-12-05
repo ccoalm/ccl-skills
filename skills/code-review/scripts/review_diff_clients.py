@@ -126,9 +126,9 @@ AGY_SESSION = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 AGY_USER_STEP, AGY_RESPONSE_STEP = 14, 15  # step types of a turn with no tool
 # What agy appends to a user message after the request, in this order, each
 # block optional: the local time, and the model the session picked.
-AGY_TRAILER = ((b"ADDITIONAL_METADATA", re.compile(rb"The current local time is: [0-9T:.+-]{10,40}\.")),
+AGY_TRAILER = ((b"ADDITIONAL_METADATA", re.compile(rb"The current local time is: [0-9TZ:.+-]{10,40}\.")),
                (b"USER_SETTINGS_CHANGE", re.compile(
-                   rb"The user changed setting `Model Selection` from [^\n<>]{1,80} to [^\n<>]{1,80}\. "
+                   rb"The user changed setting `Model Selection` from [ -;=?-~]{1,80} to [ -;=?-~]{1,80}\. "
                    rb"No need to comment on this change if the user doesn't ask about it\. If reporting what "
                    rb"model you are, please use a human readable name instead of the exact string\.")))
 ACP_TOOL_CATEGORIES = {"read": ("view_file", "read_file", "list_dir", "grep_search", "find_by_name", "file", "read",
@@ -139,6 +139,7 @@ ACP_TOOL_CATEGORIES = {"read": ("view_file", "read_file", "list_dir", "grep_sear
 AGY_USER_FIELDS = {2, 3, 4, 21}  # role, text, and two fields agy sets on every user message
 AGY_EFFORTS = ("low", "medium", "high", "xhigh")  # the suffix a session's model has and its record drops
 WIRE_FIELD_LIMIT = 100_000  # fields in one protobuf message of a record
+AGY_TOOL_LIMIT = 64  # tool declarations decoded from one model request
 
 
 _GIT_ENV = _load_by_path(Path(__file__).resolve().parent / "git_env.py", "ccl_git_env", ("scrub_git_env",))
@@ -1098,13 +1099,13 @@ class AcpClient(Client):
             # and not the implementer's; checked before either prompt is sent.
             if launched["model"]:
                 return None if model == launched["model"] else "model_mismatch"
+            meta.update(model=model)  # reported even when refused
             family = identity.family(model) if model else None
             if family is None:
                 return "reviewer_family_unknown"
             if family == implementer:
                 return "same_family"
             launched["model"] = model
-            meta.update(model=model)
             return None
 
         def turn(text, limit):
@@ -1175,6 +1176,9 @@ class AcpClient(Client):
             return run
         if not audit["read"]:
             run.read_diff = False
+            return run
+        if out.said != out.answer:  # text streamed outside the answer the record holds
+            run.reason = "stream_mismatch"
             return run
         run.completed, run.read_diff, run.answer = True, True, out.answer
         if out.exit is None:  # it answered, then did not exit: the answer stands
@@ -3558,6 +3562,8 @@ def agy_record(session, prompt: str, word: str, model: str, answer: str) -> dict
         if any(number in (2, 8) and kind != 2 for number, kind, _ in request):
             raise ValueError("message or tool not a message")
         system = _only(request, 1)
+        if [number for number, _, _ in request].count(2) != 2 or [n for n, _, _ in request].count(8) > AGY_TOOL_LIMIT:
+            raise ValueError("not one exchange")  # counted before any nested message is decoded
         messages = [wire_fields(value) for number, kind, value in request if number == 2]
         roles = [_only(message, 2, 0) for message in messages]
         texts = [_only(message, 3) for message in messages]
