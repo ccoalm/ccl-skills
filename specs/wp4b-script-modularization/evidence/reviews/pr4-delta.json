@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Limit the exit-2 claim to runs that return findings",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 473,
+      "body": "If an install omits `review_gate_result.py` and the reviewer returns `No findings.`, `review_diff.py` never loads the redaction patterns. It records `passed` and exits 0. A finding triggers redaction and exits 2 without being recorded. Qualify both the follow-up and the challenge disposition. The existing probe calls `redact()` directly, so it does not test the clean-verdict path."
+    },
+    {
+      "severity": "P3",
+      "title": "Acknowledge the new independent replacement path for the digest race",
+      "file": "specs/wp4b-script-modularization/evidence/pr4-validation.md",
+      "line": 113,
+      "body": "If an installer replaces only `review_gate_plan.py` after it loads but before profile freeze, the gate hashes the new file and runs the old completion validator. The race predates the split, but replacing the plan code while leaving `review_gate.py` untouched is a new way to trigger it."
+    },
+    {
+      "severity": "P3",
+      "title": "Mark the delta pass pending until its evidence is recorded",
+      "file": "specs/wp4b-script-modularization/evidence/pr4-validation.md",
+      "line": 116,
+      "body": "The validation log says section 12 covers the accepted fix, but the file ends at that sentence and contains no section 12. Someone checking whether the fix received the required delta pass cannot verify its result from the cited evidence."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "f9facb3099b8343f3159d811cd5d4f6193a1043c",
+  "head": "4b7acb2210b44ac913d43049f2151cf690de838e",
+  "candidate_digest": "212728d3c0ab5285d71506be9b21de5b13944a0c989f0513a9940c70fddcd6a4",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "ce5a3a85859c6e00a43686edbf75b1bd9f892fbe0030719fc06602cb06b61a32",
+  "elapsed_seconds": 80.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 80.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-05T15:23:30+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T152330Z-review-3557256.txt"
+}

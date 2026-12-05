@@ -1,0 +1,81 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep diff-first redaction independent of the new controller parts",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 789,
+      "body": "If an upgrade installs the new controller but omits `review_gate_result.py`, the loader rolls back the egress patterns that `review_diff.py` imports. A reviewer can finish and return valid findings, only for redaction to raise `AttributeError`. The runner then exits 2 with a generic traceback and no finding receipt. The added fault probe passes because it treats that exception as success without exercising the runner’s verdict path."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject non-callable bindings in the new plan part",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 787,
+      "body": "If a damaged `review_gate_plan.py` binds `resolve_challenge_index` to `None`, the loader accepts it because it checks names, not types. The next review raises `TypeError` during argument parsing and exits 1 without the promised `local_tool_failure` JSON. The partial-install probe does not cover a correctly named binding with the wrong type."
+    },
+    {
+      "severity": "P2",
+      "title": "Supply the review evidence required by CI",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1024,
+      "body": "Both new register rows point to `pr4-validation.md`, which is absent, and the candidate adds no conclusive review receipt. Running the PR’s evidence checker against the requested base returned `review_evidence_missing` and exit 1, so the submitted change would fail that CI step."
+    },
+    {
+      "severity": "P2",
+      "title": "Measure the exact saved packet, including untracked files",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 448,
+      "body": "With 190,000 bytes of tracked changes and 20,000 bytes of new untracked files, the prescribed `git diff --binary <base>` check passes. The diff-first runner appends the untracked files and sends a packet over the 200,000-byte limit because it does not enforce that cap itself."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve the documented wording-only challenge waiver",
+      "file": "skills/code-review/references/staged-review-contract.md",
+      "line": 55,
+      "body": "A reader following the new blanket statement can conclude that a release review always needs a challenge. The controller still accepts budget zero for an exact candidate with a valid Markdown punctuation-only proof, so the new wording can send an eligible change through an unnecessary challenge."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert that the help command succeeds",
+      "file": "skills/code-review/scripts/test_review_gate.sh",
+      "line": 2642,
+      "body": "If `--help` regresses to printing argparse’s missing-required-arguments usage and exiting 2, the new check still passes. That usage contains `--implementer-family` and omits `--review-lane`, and the test checks neither the help command’s exit status nor its description."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "6cd9f1ed47568460828666bc922c5dd13f590cf8",
+  "head": "8fea012850068dfacb4196e687b20fd6cf1dadd1",
+  "candidate_digest": "1adc60da280df19625a401b87271797c5a20e60cf3aaf6c1980b78c2a809ca29",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "8245ee78f991eec0126391b1fd86c6a5e6a1528aa5768e94e8585860305bf47e",
+  "elapsed_seconds": 182.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 182.5,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-05T15:16:09+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T151609Z-review-3349631.txt"
+}

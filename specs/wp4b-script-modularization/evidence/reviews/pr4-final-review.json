@@ -1,0 +1,81 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep diff-first redaction independent of the staged controller parts",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 789,
+      "body": "If an upgrade omits `review_gate_result.py`, the loader rolls back the egress patterns even though their file is intact. A diff-first run can return `passed` on a clean answer, but a valid finding raises `AttributeError` during redaction and exits 2 without saving the finding or replacing an earlier passing receipt. The new probe treats that exception as success."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject a non-callable challenge-index resolver during loading",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 787,
+      "body": "If a damaged `review_gate_plan.py` binds `resolve_challenge_index` to `None`, the loader accepts it because it checks names, not types. The parser then raises `TypeError` and the CLI exits 1 without JSON. The resolver was previously defined in the controller itself, and the partial-install test does not cover a correctly named binding with the wrong type."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the identity test compatible with Bash 3.2",
+      "file": "skills/code-review/scripts/test_code_review_identity.sh",
+      "line": 12,
+      "body": "On macOS with the system Bash, `mapfile` is unavailable. The test cannot populate `GATE_SOURCES`, so the identity check fails on an otherwise valid checkout and turns `make test-code-review-2` red."
+    },
+    {
+      "severity": "P3",
+      "title": "Bind the controller digest to the validator bytes that ran",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 774,
+      "body": "The digest already reread controller source, but the split makes it possible to replace the validators without touching the entry point. If an installer replaces only `review_gate_plan.py` after a completion process loads it but before profile freeze hashes it, the process can match a receipt issued with the replacement while applying the old validation rules. I confirmed the separate reads, not a live installer interleaving."
+    },
+    {
+      "severity": "P3",
+      "title": "Measure the diff the reviewer will actually receive",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 448,
+      "body": "A clean checkout can have an external diff driver that emits a short summary. The prescribed `git diff --binary` then measures the summary, while `review_diff.py` disables external drivers and sends the full patch. A patch over 200,000 bytes can pass the new preflight without being split."
+    },
+    {
+      "severity": "P3",
+      "title": "Record validation for the conflict-resolved candidate",
+      "file": "specs/wp4b-script-modularization/evidence/pr4-validation.md",
+      "line": 179,
+      "body": "The section labeled “Final candidate” records the pre-rebase tree. Both branches changed the convergence plan, so the saved passes cannot establish coverage of the combined slice table. The presence-only CI check still passes on those older receipts. I found no post-rebase result in the submitted evidence."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "802af4d90335bfa640af169709ad04909b8b7c09",
+  "head": "d3a1877440a4844789cfca4ad74c71d7d4dcac60",
+  "candidate_digest": "9e5f801672f997ac8e8995bd98315f3460297aba6a7e15f7a95fa10c8fff726a",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "16c164b620145d6017ac1ef2df04edd38efcb1b2ef6966e95d0e8eaec02289ad",
+  "elapsed_seconds": 258.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 258.3,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-05T16:40:49+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T164049Z-review-2210392.txt"
+}
