@@ -292,15 +292,15 @@ failed run is kept: the record and the ACP stream quote the packet.
 | print mode, prompt as an argument: inline up to 16,000 bytes, MCP `read_packet` chunks above | ACP, the whole prompt in one `session/prompt` at every size | the argument limit forced two paths; ACP has none, and the record shows the turn received the prompt whole |
 | receipt line copied from the packet's end, MCP chunk coverage | `turn.prompt` equal to the prompt byte for byte | a direct check of what the turn received (C12) |
 | 120-second cap on inline runs | the attempt's timeout | the cap bounded a prompt visible in argv; no prompt byte is in argv now |
-| capability canary turn before the packet | the turn's own `llm.tools_snapshot` must be empty, and any tool call is terminal | the record of the reviewing turn proves what that turn was offered; a canary proves only another turn. Prevention stays the allowlist. Rejected: a canary session first (an extra inference per attempt for weaker evidence) |
+| capability canary turn before the packet | kept, as an ACP canary turn audited from its record (Changes from the plan review); the packet turn's own `llm.tools_snapshot` must also be empty | the canary stops a release that ignores the allowlist before candidate bytes are sent; the turn's own record proves what the reviewing turn was offered |
 | `kimi doctor config` admission and its `[watch]` retry | none; `KIMI_CODE_WATCH=0` stays in the environment | the probe shows `doctor` accepts a misspelled allowlist key, so it proves nothing |
 | family re-read from the launched config | the session's reported model checked before the prompt and the record's models after | the session reports the model it runs, which is stronger than re-reading the file |
 | a copy of the whole home minus a deny list | the config subset and four links (the daily adapter's home) | the copy carried state the reviewer never needs |
-| credential link, identity and mode checks after the run | none | they defend against a hostile local environment, which the plan's threat model excludes; the daily adapter links the same way |
-| `KIMI_BIN` and `~/.kimi-code/bin/kimi` fallbacks | absolute `kimi` on `PATH` | one binary rule for both runners |
+| credential link, identity and mode checks after the run | only a credential directory created in the run is caught | link swaps and loosened modes defend against a hostile local environment, which the plan's threat model excludes; the daily adapter links the same way. A created directory is an ordinary CLI write the cleanup would lose |
+| `KIMI_BIN` and `~/.kimi-code/bin/kimi` fallbacks | kept for packet input (Changes from the plan review) | a gate launched from a non-interactive shell may not have the home's `bin` on `PATH` |
 | owner skills through `--skills-dir`, `native_skill_binding: established` | no tool; owners requested → `unavailable` | as for OpenCode: a packet reviewer has no tool, and the controller accepts `unavailable` as a valid review with weaker skill evidence |
 | line-based answer | the shared JSON schema | one contract check for every packet client |
-| `kimi_run_failed`/`unknown_client_failure`; exit 75 → `provider_unavailable`; an unsupported agent file | `kimi_run_failed`/`local_tool_failure` with one more review turn; no agent file | the same rule as Claude and OpenCode; exit 75 and the agent file belonged to print mode |
+| an unsupported agent file | no agent file | the agent file belonged to MCP delivery |
 
 ### Size limits (plan.md, Current state)
 
@@ -356,6 +356,97 @@ failed run is kept: the record and the ACP stream quote the packet.
    (A11); a record whose `turn.prompt` is the prompt's first 16,000 bytes is
    never a pass (A7).
 
+## Changes from the plan review
+
+`evidence/slice-8c/plan-review.json` (Codex, 28 findings) was checked against
+the wrapper, `parse_cli_review.py`, `review_diff_acp.py` and the adapter on
+`580245a8` and against the probe records; the dispositions are in
+`evidence/slice-8c/validation.md`. The design above is amended as follows, and
+where a sentence above disagrees, this section governs:
+
+- **A canary turn before the packet.** Before any candidate byte is sent, the
+  adapter runs a separate `kimi acp` process in the same private home with
+  one short prompt (`KIMI_CANARY`) and audits its record: at least one
+  `llm.tools_snapshot`, every one an empty list, no `tool.call` or
+  `tool.result`, and `end_turn`. Anything else is
+  `kimi_tool_capability_unverified` (`capability_missing`, cascade, the
+  wrapper's words): the packet was never sent. A release that ignores the
+  allowlist is then caught before the candidate reaches a model with tools.
+  The packet turn's own record is still audited the same way.
+- **Tool evidence is required, not only tool use refused.** Every step of the
+  packet turn must be followed by an `llm.tools_snapshot` whose `tools` is an
+  empty list; a missing or non-list snapshot is `invalid_record`, and a
+  `tool.result` anywhere is a violation.
+- **The context message too.** Besides `turn.prompt`, the first user
+  `context.append_message` (the history the request is built from) must hold
+  exactly the prompt; a record type naming compaction or truncation is
+  `invalid_record`. What Kimi does between that history and the provider
+  request is not in the record; the cap (245,000 bytes, about 70,000 tokens)
+  is far below the configured context, and the probe's 270,106-byte prompt
+  was answered from its last line.
+- **Order.** The turn's records end in its last `step.end` (`end_turn`), then
+  `turn.ended` and `prompt.completed`; a loop event after `turn.ended` is
+  `turn_incomplete`.
+- **The answer is every step's text.** The answer is the `text` parts of all
+  steps in order (a continuation after an output limit joins the cut step),
+  and it must equal the text streamed over ACP; otherwise `invalid_record`. A
+  finding in one step and a passing JSON in another therefore never parse as
+  a pass.
+- **The stream keeps what was said.** In packet mode the ACP transport
+  returns every streamed message chunk on every outcome, timeout and failure
+  included, and `said` joins it with the record's text, so a finding streamed
+  before a failure holds the lane even when no record was written.
+- **A timeout after the prompt is audited.** A turn that times out after
+  `session/prompt` was sent reads the record: a tool in it is a violation; no
+  record or an unreadable one is `transport_unverifiable` (not cascade, as
+  8b's `timeout_unaudited`); a readable record with no tool is
+  `kimi_timeout`, cascade.
+- **Messages after `end_turn` are read.** After the response the transport
+  keeps reading the agent's output until it exits within the grace; a tool
+  update there is a violation and a damaged line `protocol_error`. The
+  agent's own exit status is kept apart from the ACP result: exit 0 is
+  required, a signal is `kimi_process_interrupted`, another code
+  `kimi_run_failed`; an agent that does not exit within the grace is killed
+  and a complete record still counts (`transport_tail_timeout: true`, as in
+  8b).
+- **Strict record reading.** Each record line is parsed with repeated keys
+  refused. The session id must be a plain token (`[A-Za-z0-9_-]{1,128}`); the
+  record is found by listing `sessions/*/` directories for that literal name
+  and opened beneath the private home without following a link.
+- **Stop reasons are typed.** `max_tokens`, `cancelled` or any stop other
+  than `end_turn` is `turn_incomplete` (`transport_unverifiable`, no further
+  turn), never a failed run.
+- **Before the prompt, nothing is guessed from text.** An agent that exits
+  or closes its output before answering `initialize` or `session/new` (a
+  CLI without `acp`) is `kimi_acp_unsupported` (`capability_missing`,
+  cascade). stderr is classified only for a failed `session/prompt`, so a
+  startup message holding "429" cannot read as quota. The OAuth refresh-lock
+  message decides before a typed `-32000`, so a lock failure still asks for
+  the host retry.
+- **The wrapper's failure codes stay.** An unclassified failed turn is
+  `kimi_run_failed`/`unknown_client_failure`, not cascade, with no further
+  turn; exit 75 is `kimi_retryable_failure`/`provider_unavailable`, cascade.
+- **Credential directories created in the run.** A `credentials` or `oauth`
+  entry in the private home that was not linked at setup is
+  `kimi_credential_dir_created` (`binding_mismatch`, not cascade): Kimi wrote
+  credential state that removing the home would discard. Link targets and
+  modes are not checked (threat model).
+- **The binary rule keeps the wrapper's layouts.** `KIMI_BIN` when it is an
+  absolute executable file; else an absolute `kimi` on `PATH`; else
+  `bin/kimi` in the source home or in `~/.kimi-code`.
+- **Config shapes that raise.** A config whose tables have values of the
+  wrong type (`provider = ["x"]`) is `kimi_config_unreadable`, never a
+  traceback.
+- **Teardown is inside the budget.** The packet turn's timeout leaves a
+  teardown reserve (cancel grace, kill, reader joins) so the attempt ends by
+  the gate deadline.
+- **Register wording.** "Before any process" for A11 means no Kimi process
+  (the verifier may run); A9 uses a non-empty, schema-valid proper subset of
+  the required concerns; A18 is `pass-existing` coverage, not RED; the
+  controller suites' `mismatch` behavior and the stub-only contract of
+  `test_review_gate_fixture_reuse.sh` are retired rather than mapped onto the
+  fake (an ACP answer has no mode).
+
 ## Acceptance and test register
 
 RED = fails on `580245a8`. `test_kimi_packet.py` drives the adapter and the
@@ -387,7 +478,7 @@ requires.
 | A15 | the seven deleted files are gone; no script, reference, `Makefile` list or package list names them as runnable; the controller builds no wrapper command | `test_kimi_packet.py` source check, existing suites, `npm --prefix packages/ccl-skills-npm test` | differs |
 | A16 | a passing Kimi attempt has the packet payload fields (`reviewer`, `reviewer_family`, `provider`, `model`, `concern_results`, `findings`, `native_skill_binding`) and the controller result keeps its shape | `test_review_gate.sh`, `test_kimi_packet.py` | differs in `model` |
 | A17 | a prompt over 245,000 bytes is `packet_too_large`, `invalid_input`, not cascade; a 240,000-byte prompt with CRLF lines (over the 131,072-byte argument limit) reaches `session/prompt` byte for byte and passes; a prompt that is not UTF-8 or holds NUL is `invalid_input` | `test_kimi_packet.py` | differs: MCP chunks |
-| A18 | a missing `review_diff_clients.py`, `review_diff_acp.py` or `concern_excerpt.py` is a `local_tool_failure` result for a Kimi-only order, paired with a control run that passes | `test_review_gate.sh` | differs |
+| A18 | a missing `review_diff_clients.py`, `review_diff_acp.py` or `concern_excerpt.py` is a `local_tool_failure` result for a Kimi-only order, paired with a control run that passes | `test_review_gate.sh` | same (`pass-existing`) |
 | A19 | slices 7, 8a and 8b promises still hold; the daily Kimi argv is unchanged; Gemini and Grok still get the boundary note and the one follow-up turn | `test_codex_packet.py`, `test_claude_packet.py`, `test_opencode_packet.py`, `test_review_diff.sh`, `test_review_diff_acp.py` | same |
 | A20 | `CODE_REVIEW_CLIENT_ORDER=kimi` with Kimi not installed, same-family, or `KIMI_MODEL_NAME` set is inconclusive and no other client runs | `test_review_client_order.sh` | same |
 

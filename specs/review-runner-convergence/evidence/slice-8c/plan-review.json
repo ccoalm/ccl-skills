@@ -1,0 +1,229 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Verify that Kimi cannot use tools before sending the packet",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 295,
+      "body": "If an ACP-capable release ignores the generated allowlist, the first candidate prompt can trigger an unmediated `Read` before the record audit detects it. The plan’s own probe shows that ACP does not ask permission for this read. The old canary could catch that configuration failure before candidate bytes reached the model. Rejecting the verdict afterward cannot undo the read or its disclosure."
+    },
+    {
+      "severity": "P1",
+      "title": "Require positive no-tools evidence for every model request",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 194,
+      "body": "A record can contain the exact prompt and valid completion markers but omit `llm.tools_snapshot`, supply `tools: null`, or contain only an orphaned `tool.result`. None is explicitly rejected by the proposed rules. A logging regression could therefore turn missing evidence of isolation into a pass. A4 tests a non-empty snapshot and a `tool.call`, but would miss each of these cases."
+    },
+    {
+      "severity": "P1",
+      "title": "Prove the answering model received the packet tail",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 293,
+      "body": "If Kimi records the complete `session/prompt` on receipt but truncates or compacts it before the provider request, the record can match byte for byte and the model can still issue a valid pass without seeing the last hunk. The probe demonstrates delivery for one configuration, not that `turn.prompt` records the inference input. A7 only alters the recorded prompt, so it would miss downstream truncation that the old tail receipt could detect."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind the completion markers and answer to one ordered turn",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 207,
+      "body": "A record with one matching prompt, completed turn markers, and then an extra text step ending in `end_turn` meets the listed predicates. The last-step rule can take that extra step as the verdict even though the completion markers precede it. A7 removes individual markers but does not test valid markers in the wrong order or a step appended after completion."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve findings from earlier steps even if the last step passes",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 210,
+      "body": "If one step reports a concrete finding and a later step emits schema-valid passed JSON, `said` is only consulted for failures. The new judge can pass and discard the earlier finding. The old parser combined assistant text before judging, so a finding followed by a no-findings verdict was not a clean pass. A8 only tests an earlier finding followed by an error."
+    },
+    {
+      "severity": "P1",
+      "title": "Retain ACP concern text when the session record never flushes",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 262,
+      "body": "A fake can stream a finding, then time out or return a quota error before writing `wire.jsonl`. The base ACP transport drops accumulated answer text on those exits. If `said` comes only from the record, Kimi appears to have said nothing and OpenCode can replace the finding with a pass. A8 needs a case where the ACP stream is the only surviving source of concern evidence."
+    },
+    {
+      "severity": "P1",
+      "title": "Do not cascade after an unaudited prompt turn",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 245,
+      "body": "Kimi can start processing the prompt, hang, and be killed before a usable record is flushed. The proposed timeout branch wins over the missing-record check and permits fallback, even though the audit cannot establish whether Kimi ran an unmediated tool. The base OpenCode adapter distinguishes an unauditable timeout after a session starts from an ordinary timeout. A13’s hanging fake does not require that distinction."
+    },
+    {
+      "severity": "P2",
+      "title": "Drain ACP messages through shutdown",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 158,
+      "body": "The base `Connection.request` stops dispatching messages at the matching response. If Kimi sends a `tool_call_update` or malformed line immediately after `end_turn`, closing stdin and waiting for exit does not inspect that queued message. A clean record can then produce a pass. A4 and A5 need tail-message cases, not just messages sent before the response."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the applied model rather than matching the alias in every field",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 205,
+      "body": "With a custom alias such as `team-review` pointing at a Kimi model, the session and `profile.bind` can report `team-review` while `usage.record.model` reports the resolved model ID. The proposed equality check would reject the correct run. The probe does not establish what `usage.record.model` contains when alias and model ID differ, and the no-alias branch likewise does not define what value the record must match."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject ambiguous JSON in the audit record",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 197,
+      "body": "A snapshot line with two `tools` keys, first non-empty and then empty, is a JSON object with a string `type`. Python’s default decoder silently keeps the empty list, so the proposed audit can pass it. A5 does not test duplicate record keys, even though A8 explicitly rejects duplicate keys in the less-trusted verdict."
+    },
+    {
+      "severity": "P2",
+      "title": "Open only the exact session’s record beneath the private home",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 188,
+      "body": "The base ACP transport accepts any string as `sessionId`. If the adapter interpolates it into the proposed glob, `*` can select one unrelated session and still meet the one-match test. Likewise, an ordinary regular-file check follows a symlink out of the private home. A5’s two-record case would miss both. Require a literal session ID and a bounded, no-follow open beneath the private home."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate credential targets before linking them",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 174,
+      "body": "If a user’s relocated `credentials` symlink accidentally points to a general-purpose directory, the daily helper links it into the review home as long as it exists. The wrapper rejects an external target without a credential-tree marker, as well as non-directory entries, before starting Kimi. The new plan drops that validation and can place an unrelated directory under a name the CLI treats as writable credential state."
+    },
+    {
+      "severity": "P2",
+      "title": "Detect credential changes before accepting a verdict or fallback",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 299,
+      "body": "A CLI update can create `credentials/` while migrating legacy `oauth/`, or rotate a linked credential with more permissive modes. Neither requires a hostile local environment. The old wrapper detects the new entry before cleanup can silently discard it and reports loosened permissions before returning a verdict. The new plan permits a pass in both cases and A2 only inspects the starting layout."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve documented Kimi executable discovery",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 300,
+      "body": "A Kimi-only gate launched from a non-interactive shell may not have the standard `~/.kimi-code/bin` directory on `PATH`. It works on the baseline but becomes `kimi_client_not_found` after the cutover. A caller using the documented `KIMI_BIN` override to bypass a broken shim would also silently run the shim instead. A20 tests a missing binary but not either supported installation layout."
+    },
+    {
+      "severity": "P2",
+      "title": "Admit unsupported ACP as a client capability failure",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 248,
+      "body": "An installed CLI that supports the old print path but rejects `acp` exits before `initialize`. The base transport returns a generic failed run for that EOF, not a protocol-version mismatch, so the new judge retries and then stops rather than moving to the next configured reviewer. A3 only covers an agent that understands ACP well enough to answer with the wrong version."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep malformed Kimi configuration inside the structured failure path",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 225,
+      "body": "A syntactically valid TOML model entry with `provider = [\"team\"]` raises `TypeError` when `kimi_config_family` uses the list as a provider-map key. The wrapper converts the identity helper’s nonzero exit into `kimi_config_unreadable`. The base in-process `packet_attempt` snapshot handler does not catch `TypeError`, so following that pattern can exit without the gate’s JSON result."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve valid Kimi TOML that the daily snapshot cannot copy",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 171,
+      "body": "A standard TOML assignment such as `\"default_model\" = \"team-review\"` is recognized by the wrapper’s decoded-key filtering but omitted by the daily adapter’s textual top-level key filter. `kimi_snapshot` then raises because the carried preferences differ from the parsed source. Reusing it unchanged makes a previously usable packet configuration fail admission, and the fake’s ordinary bare-key config would not catch it."
+    },
+    {
+      "severity": "P2",
+      "title": "Reserve the deadline for ACP cancellation, reaping, and audit",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 385,
+      "body": "The base transport can spend five seconds cancelling, another five waiting during `stop_agent`, and up to five seconds on each reader join. A detached helper holding stdout and stderr open can consume more than the controller’s ten seconds of headroom, before record audit or cleanup. A normal hanging fake whose pipes close on group kill can pass A13 even with that overrun."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish incomplete ACP turns from generic process failures",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 250,
+      "body": "The base ACP transport represents a valid `max_tokens` or `cancelled` response as a synthetic exit 1. Unless the stop reason gets a separate typed outcome, the proposed ordering treats it as `kimi_run_failed` and retries before reaching the no-`end_turn` rule. A7 requires this exact case to return `transport_unverifiable` without a replacement turn."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve interruptions and exit status after an ACP response",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 246,
+      "body": "Kimi can send `end_turn`, then die by SIGTERM while shutting down. The base transport has already assigned synthetic return code zero, so merely adding shutdown grace leaves the judge free to pass a run that A10 says is an operator interruption. Capture the actual exit separately from both the ACP result and the signal sent by the controller, and test a signal after the response as well as during it."
+    },
+    {
+      "severity": "P2",
+      "title": "Separate OAuth lock failures from generic authentication failures",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 236,
+      "body": "If session creation returns `-32000` and stderr also contains the exact OAuth refresh-lock `EACCES` diagnostic, the proposed typed-auth precedence permits provider fallback without the required host retry. The probe only establishes how a missing credential is reported, so I could not confirm whether Kimi emits both signals for a lock failure. A10’s isolated auth and lock fixtures would both pass without deciding this overlap."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent generic stderr from turning an unknown failure into fallback",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 213,
+      "body": "A pre-prompt startup error such as a JSON decode failure at byte offset 429 matches the wrapper’s formal quota regex if copied into ACP. The wrapper deliberately did not use that regex for capability-probe failures. The new generic stderr rule can classify the unrelated error as quota and let OpenCode pass. A10’s check for numbers in model text does not cover numbers in actual stderr or synthesized RPC diagnostics."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep unexplained failures terminal unless a retry is justified",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 263,
+      "body": "If Kimi exits with an unknown error before flushing any output, the wrapper returns terminal `unknown_client_failure`. The plan turns the same failure into `local_tool_failure` and permits a second review turn to pass. An empty failed stream is not evidence that the first run was safe to replace. A10 should distinguish this case from a positively identified recoverable error and assert the number of turns."
+    },
+    {
+      "severity": "P2",
+      "title": "Retain or verify the retryable-exit contract",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 303,
+      "body": "The wrapper explicitly allows a CLI exit of 75 to reach the next reviewer. If Kimi or a host launcher uses the same temporary-failure exit for `kimi acp` before answering, the plan instead retries Kimi and stops. I could not confirm the claim that exit 75 is exclusive to print mode. The probe and A10 do not exercise it."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the preflight subprocess assertions consistent",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 383,
+      "body": "A11 requires same-family and environment-override refusals before any process, but the prescribed `packet_attempt` order runs the Python skill verifier first. The input validation promise has the same conflict. A fake that only counts Kimi invocations can pass while a literal subprocess assertion fails. Specify no Kimi launch if the verifier is meant to run first."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the coverage test reach the controller’s concern check",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 381,
+      "body": "Omitting `concern_results` or returning an empty list is rejected by `packet_contract`, before the controller compares required concern IDs. An assertion that the result is merely inconclusive can stay green if that controller check is removed. Use a non-empty, schema-valid proper subset and assert the specific controller coverage failure."
+    },
+    {
+      "severity": "P3",
+      "title": "Do not claim A18 as a baseline failure",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 390,
+      "body": "On `580245a8`, `main()` already loads `review_diff_clients.py` and `concern_excerpt.py` before client selection, and the adapter eagerly loads `review_diff_acp.py`. Removing any one already produces a structured `local_tool_failure` for a Kimi-only order. A18 is useful preservation coverage, but those assertions do not demonstrate a RED test for the cutover."
+    },
+    {
+      "severity": "P3",
+      "title": "Replace wrapper-only fixtures at the boundary they actually test",
+      "file": "specs/review-runner-convergence/slice-8c.md",
+      "line": 405,
+      "body": "The old `mismatch` fixture controls the returned payload’s `mode`, but an ACP answer has no mode and `packet_attempt` sets it itself. Keeping the same fake behavior cannot exercise the controller’s attribution check. Likewise, `test_review_gate_fixture_reuse.sh` directly invokes the shell stub and requires zero Python or awk spawns, a contract its Python ACP replacement cannot satisfy. Move those assertions to the controller payload seam or retire the obsolete fixture contract explicitly."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "580245a8b9cc5d107be04fef3a7ef05813c618e7",
+  "head": "33d8eab860054532e41099bffc5be7bdc3cbf299",
+  "candidate_digest": "3aa54e0eea8f0f9104be70f6a9371051c5d89154ed0d3e14940144a798cb7c08",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "49ba81d8d7f7c6be85e363568a969e73b1a4682becd32a41ba3669e36772d2bb",
+  "elapsed_seconds": 248.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 248.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-05T03:41:49+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T034149Z-review-2824246.txt"
+}
