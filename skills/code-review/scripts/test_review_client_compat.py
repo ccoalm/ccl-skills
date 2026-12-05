@@ -459,7 +459,9 @@ class ClientOrderDefaultTest(unittest.TestCase):
     def test_packet_default_is_the_runner_default_narrowed(self) -> None:
         narrowed = [c for c in self.adapters.CLIENT_ORDER if c in review_gate.SUPPORTED_CLIENTS]
         self.assertEqual(review_gate.client_order(), narrowed)
-        self.assertEqual(sorted(narrowed), sorted(review_gate.SUPPORTED_CLIENTS))
+        # Every packet client but the opt-in one, which only an explicit order names.
+        self.assertEqual(sorted(narrowed), sorted(set(review_gate.SUPPORTED_CLIENTS) - {"dsh"}))
+        self.assertIn("dsh", review_gate.SUPPORTED_CLIENTS)
 
     def test_packet_default_follows_the_runner_default(self) -> None:
         reordered = ("opencode", "gemini", "kimi", "codex", "grok", "claude")

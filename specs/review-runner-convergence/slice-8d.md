@@ -82,7 +82,7 @@ record what the turn received and was offered.
 | Field | Value |
 | --- | --- |
 | Active baseline | `plan.md` (slices table, Layering cutover conditions, Decision 2, 4, 5, Controls C1–C13, Reviewer identity); slices 7, 8a, 8b, 8c as precedents; this file |
-| Scope | `review_diff_clients.py` (`Dsh.run_packet`, a packet patch, the patched-config check, `dsh_packet_audit`, `dsh_binary`, the snapshot bounded and given the resolved binary); `review_gate_clients.py` (`dsh` in `SUPPORTED_CLIENTS`, out of `diff_first_only`, `dsh_judge`, the dsh branch of `packet_attempt`); `review_gate.py` comments where they list packet clients; tests (`test_dsh_packet.py` new, `test_review_client_order.sh`, `test_review_gate.sh` where it lists the controller's names, `test_review_client_compat.py`, `test_kimi_packet.py` `Retired`, `Makefile` and `scripts/select-affected-tests.py` lists and their tests); `scripts/AGENTS.md`, `SKILL.md` and the references that list the packet gate's clients; `plan.md` slices table; one source-register row |
+| Scope | `review_diff_clients.py` (`Dsh.run_packet`, a packet patch, the patched-config check, `dsh_packet_audit`, `dsh_binary`, the snapshot bounded and given the resolved binary); `review_gate_clients.py` (`dsh` in `SUPPORTED_CLIENTS`, out of `diff_first_only`, `dsh_judge`, the dsh branch of `packet_attempt`); `review_gate.py` (`CONTROLLER_PARTS` names the new judge); tests (`test_dsh_packet.py` new, `test_review_client_order.sh`, `test_review_gate.sh` where it lists the controller's names, `test_review_client_compat.py`, `Makefile` and `scripts/select-affected-tests.py` lists and their tests); `scripts/AGENTS.md`, `SKILL.md` and the references that list the packet gate's clients; `plan.md` slices table; one source-register row |
 | Out of scope | Gemini and Grok packet input (8e). The default order (`CLIENT_ORDER` unchanged, dsh not added). The daily dsh path (`Dsh.run` without a packet, `dsh_record`). The user's dsh profile, patch file and credentials. The result envelope, receipt and staged-chain semantics |
 | Implementation owner | `python-service-dev` (loaded) |
 | Delegation | `local` (`multi-agent-delegation` loaded): the adapter's packet turn, the record audit, the controller branch and the fake CLI share one contract (the `Run` fields, the attempt payload, the fake's behavior names and record format), so the fan-out gate's independence item fails |
@@ -292,6 +292,69 @@ record and the stream quote the packet.
    is never a pass (A7); with `CODE_REVIEW_CLIENT_ORDER` unset, a working dsh
    on `PATH` is never launched (A15).
 
+## Changes from the plan review
+
+`evidence/slice-8d/plan-review.json` (Codex, 18 findings) was checked against
+the adapter and controller on `059e3d04` and against the installed dsh
+0.2.2-rc.5 source (`@deepseek-ai/dsh-system-prompt`, `dsh-agent-loop`,
+`dsh-session-persistence-jsonl`, `dsh-headless`); dispositions are in
+`evidence/slice-8d/validation.md`. Where sentences above disagree, this
+section governs:
+
+- **The patched dump proves the whole patch took.** Besides the tool rule it
+  must show every `DSH_OFF` plugin and both file tools `disabled: true`, the
+  session-log upload `enabled: false`, the session, storage and spill roots
+  inside the attempt's directory, an empty persona, and no enabled plugin the
+  shipped composition lacks or ships as another package (`dsh_extra_plugins`
+  again, on the composition that will launch). The snapshot keeps the shipped
+  dump for that.
+- **No inherited persona.** The packet patch sets the `system-prompt` plugin's
+  config to `{}`, so a `personaPrefix` or `personaSuffix` from the user's
+  profile never reaches the reviewing model; the patched dump must show both
+  empty.
+- **Positive policy at turn start.** The audit requires `sandbox/mode`
+  `read-only` and `approval/policy` `never` recorded before `turn/start`; a
+  record missing either is a violation named `sandbox` (as is a change during
+  the turn).
+- **Order.** The user message holding the prompt must come before the first
+  `request/header`, and every assistant message after it; otherwise
+  `invalid_record`.
+- **A timed-out turn never falls back once it started.** dsh batches its
+  record writes, so a killed turn's record can stop before a tool request it
+  made. A timeout is `dsh_timeout` (cascade) only when neither the record nor
+  the `--json` stream shows a session; a tool in either is a violation; any
+  other timeout is `transport_unverifiable`, not cascade.
+- **The stream counts too.** A `tool_call` or `tool_result` event in the
+  `--json` stream is a violation, as in the record.
+- **Failed attempts keep what they said.** dsh stores a response cut by a
+  failure as `assistant/attempt` (its `stream` field), with no `text` event on
+  stdout; every text string in it joins `said`, so a finding said before a
+  failure still holds the lane.
+- **Unclassified failures are reachable.** A non-zero exit that is not a typed
+  failure, a timeout or a signal is `dsh_run_failed` (`local_tool_failure`),
+  before the turn-completion checks; a failed turn with an untyped code takes
+  this path. A launch failure after the dumps (`run_child` cannot start dsh) is
+  `dsh_client_not_found` (`client_unavailable`, cascade), never a missing
+  record.
+- **Each probe gets what is left.** The two snapshot dumps share one budget:
+  the second gets the first's remainder. The patched dump and the turn each
+  take the attempt's remaining time.
+- **Reading the record fails closed.** A directory under the record root that
+  cannot be listed, a line nested too deep to parse, a record that is a link
+  or not a regular file (checked on the opened descriptor) are
+  `invalid_record`.
+- **Tool names in results are known names.** `attempted_tool` is the name when
+  it is one of dsh's file tools (`read`, `glob`, `grep`), `sandbox` for a
+  policy change, else `unrecognized tool`: a model-chosen name could carry
+  text from the packet into the result.
+- **Wording.** "Before any process" for the text and size checks means before
+  any dsh turn: the snapshot's read-only dumps run first, as for every client.
+  A9 (coverage) and the default-order case run through the whole controller in
+  `test_review_client_order.sh`; the coverage case uses a non-empty,
+  schema-valid proper subset of the concerns, and the default-order case makes
+  every default client fail cascade-eligibly before checking that the fake dsh
+  saw neither a dump nor a turn.
+
 ## Acceptance and test register
 
 RED = fails on `059e3d04`. `test_dsh_packet.py` drives the adapter and the
@@ -312,8 +375,8 @@ fails.
 | A5 | a record line that is not a JSON object, a repeated key, two records, a compaction event, an unknown user-message source → `transport_unverifiable`, not cascade | `test_dsh_packet.py` | differs |
 | A6 | through the controller with `CODE_REVIEW_CLIENT_ORDER=dsh,codex`: a boundary violation stops the lane and Codex never runs | `test_review_client_order.sh` | differs: dsh is dropped and Codex runs |
 | A7 | no completed `turn/end` (`max-tokens`, `aborted`, `error` without a typed code), events of the turn after it, no record, a user message that is the prompt's first 16,000 bytes or differs by one byte or by surrounding whitespace, two user messages from `user`, a second text part, a pipe not drained → never a pass; each is `transport_unverifiable`, not cascade; each case opens with a control run that passes | `test_dsh_packet.py`, `test_review_client_order.sh` | differs |
-| A8 | a malformed or off-schema answer is `invalid_model_output`; with a finding in it, or in an earlier assistant message, the lane stops; one fenced JSON answer is read; a repeated key stops the lane; only a short clean no-findings assertion may retry; exit 2 recorded | `test_dsh_packet.py`, `test_review_gate.sh` | differs |
-| A9 | a schema-valid answer without the per-concern conclusions is a coverage failure in the controller (existing loop, fed by the fake CLI) | `test_review_gate.sh` | differs |
+| A8 | a malformed or off-schema answer is `invalid_model_output`; with a finding in it, or in an earlier assistant message, the lane stops; one fenced JSON answer is read; a repeated key stops the lane; only a short clean no-findings assertion may retry; exit 2 recorded | `test_dsh_packet.py`, `test_review_client_order.sh` | differs |
+| A9 | a schema-valid answer without the per-concern conclusions is a coverage failure in the controller (existing loop, fed by the fake CLI) | `test_review_client_order.sh` | differs |
 | A10 | timeout with an audited record (cascade) and with a started turn but no record (not cascade); dsh exiting by a signal; `AUTH`/`QUOTA`/`RATE_LIMIT`/`SERVER` codes in `turn/end`; model text and stderr quoting "429" or "unauthorized" choosing no class; an unclassified failure; each with its reason, code and cascade; through the controller quota moves to the next listed client | `test_dsh_packet.py`, `test_review_client_order.sh` | differs |
 | A11 | the family comes from the pinned model: implementer `claude` with a profile whose model is `claude-opus-5` is refused before any dsh turn; an unknown model id is refused; a DeepSeek model is credited `deepseek` with model and provider from the profile; a request naming another model is `binding_mismatch`, not cascade | `test_dsh_packet.py` | differs |
 | A12 | owner skills: an owner the profile names but the verifier refuses is `binding_mismatch` before the turn; with owners the review runs without them and reports `unavailable`; without owners `not_requested`; no skill-loading instruction outside the profile | `test_dsh_packet.py` | differs |
@@ -339,7 +402,7 @@ Existing expectations this slice changes:
 | --- | --- | --- |
 | `test_review_client_order.sh` | `dsh,codex,grok` runs dsh first instead of dropping it; `dsh,gemini` runs dsh instead of refusing | dsh is a packet client |
 | `test_review_client_compat.py` | the narrowed default still equals the default's packet clients, which now excludes dsh only because `CLIENT_ORDER` lacks it | the opt-in rule, stated directly |
-| `test_kimi_packet.py` `Retired` | `PACKET_CLIENTS == SUPPORTED_CLIENTS` unchanged; the client set named there gains dsh | one more packet client |
+| `test_review_gate.sh` | its copy of the controller part's name list gains `DSH_UNKEPT_DIAGNOSTIC`, `DSH_STOPS`, `dsh_judge` | the controller refuses a part that binds names it does not list |
 
 Test layers:
 

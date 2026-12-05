@@ -29,8 +29,11 @@ export CODE_REVIEW_CLIENT_ORDER=claude,opencode,kimi,codex
 
 Empty entries, duplicates, and unknown clients fail before inference. The same
 variable orders the extraction lane's diff-first runner, so the gate accepts
-that runner's own clients (`dsh`, `gemini`, `grok`) in it and passes over
-them; a list naming none of the four packet clients fails before inference.
+that runner's own clients (`gemini`, `grok`) in it and passes over them; a
+list naming none of the packet clients fails before inference. dsh is a packet
+client but opt-in: the default order leaves it out, so the gate runs it only
+when the variable names it (`CODE_REVIEW_CLIENT_ORDER=dsh` alone is valid). Its
+family comes from the model its profile pins.
 There is no per-invocation client-order flag, provider list, model list, or
 shared Kimi/DeepSeek chain.
 
