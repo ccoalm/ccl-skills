@@ -397,6 +397,33 @@ on `935e20be`:
   process; the missing-dsh order case is skipped, not failed, when the host has
   dsh beside Python.
 
+## Changes from the challenge
+
+`evidence/slice-8d/challenge.json` (Codex, 9 findings) on `3be91330`;
+dispositions are in `evidence/slice-8d/validation.md`. Each change below has
+a test that failed on `3be91330`:
+
+- **The provider's own model counts.** An assistant message's
+  `replayState.response` `model` or `responseModel` must be of the pinned
+  model's family: a gateway that answers with another model is
+  `binding_mismatch`.
+- **A retried attempt is never a verdict.** An `assistant/attempt` holding
+  text in a completed turn makes the turn `transport_unverifiable`; its text
+  stays concern evidence only (this replaces the implementation review's rule
+  that joined it to the answer).
+- **No gaps.** dsh numbers every record event in order (`seq`); a gap is
+  `invalid_record`.
+- **A typed failure falls back only for the whole prompt.** Otherwise the
+  failed turn is `transport_unverifiable`.
+- **The stream and the record agree**: the `--json` stream's `final` must end
+  as the record does; a stream line with a repeated key is unreadable, and a
+  `tool_call` key anywhere in it is a violation.
+- **Long text keeps its tail**: evidence over 1 MiB keeps its head and its
+  tail, so padding cannot push a finding out.
+- **A hanging dump takes what it started with it**: the snapshot dumps run
+  through the same supervised child process as the turn, whose group is
+  killed on timeout.
+
 ## Acceptance and test register
 
 RED = fails on `059e3d04`. `test_dsh_packet.py` drives the adapter and the

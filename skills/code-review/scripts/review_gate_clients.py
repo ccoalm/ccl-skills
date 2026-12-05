@@ -1042,6 +1042,7 @@ DSH_STOPS = {
     "record_missing": "dsh session record was missing",
     "turn_incomplete": "dsh turn did not complete",
     "timeout_unaudited": "dsh timed out and its session could not be audited",
+    "retried": "dsh retried a cut answer within the turn",
 }
 
 
@@ -1096,7 +1097,7 @@ def dsh_judge(run: Any, mode: str, identity: tuple[Any, Any, Any], host_retry: b
         return stop("dsh_process_interrupted", "operator_interrupt", False)
     # dsh exits 1 for every turn that does not complete, so an incomplete turn
     # or a missing record decides before the exit status.
-    if run.reason in ("turn_incomplete", "record_missing"):
+    if run.reason in ("turn_incomplete", "record_missing", "retried"):
         return stop(DSH_STOPS[run.reason], "transport_unverifiable", False, transport=False)
     if run.reason == "run_failed" or run.returncode != 0:  # a failed turn with no typed code
         return stop("dsh_run_failed", "local_tool_failure", False)
@@ -1246,7 +1247,8 @@ def packet_attempt(
         return refuse("opencode_not_installed", "client_unavailable", True)
     if client == "kimi" and clients.kimi_binary() is None:
         return refuse("kimi_client_not_found", "client_unavailable", True)
-    if client == "dsh" and clients.dsh_binary() is None:
+    dsh = clients.dsh_binary() if client == "dsh" else None
+    if client == "dsh" and dsh is None:
         return refuse("dsh_client_not_found", "client_unavailable", True)
     probe: dict[str, Any] = {}
     if client == "opencode":
@@ -1254,7 +1256,7 @@ def packet_attempt(
         probe = {"limit": min(clients.OPENCODE_PROBE_TIMEOUT, step())}
     elif client == "dsh":
         # dsh's snapshot dumps its config twice; each dump is bounded the same way.
-        probe = {"limit": min(clients.DSH_PROBE_TIMEOUT, step()), "binary": clients.dsh_binary()}
+        probe = {"limit": min(clients.DSH_PROBE_TIMEOUT, step()), "binary": dsh}
     try:
         family, model, snapshot = adapter.snapshot(**probe)
     except clients.ProbeInterrupted:

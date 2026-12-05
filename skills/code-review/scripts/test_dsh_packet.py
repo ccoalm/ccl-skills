@@ -204,8 +204,8 @@ def ev(kind, data=None):
 
 def events_for(prompt, text, provider, model, tools):
     seen = prompt
-    if BEHAVIOR == "prompt_cut":
-        seen = prompt[:16000]
+    if BEHAVIOR in ("prompt_cut", "cut_prompt_quota"):
+        seen = prompt[:len(prompt) // 2]
     elif BEHAVIOR == "prompt_one_byte":
         seen = prompt[:-1] + ("y" if prompt.endswith("x") else "x")
     elif BEHAVIOR == "prompt_stripped":
@@ -272,6 +272,14 @@ def events_for(prompt, text, provider, model, tools):
                  ev("tool/result", {"message": {"toolCallId": "c1", "content": [{"type": "text", "text": "h"}]}})]
     if BEHAVIOR == "tool_result_only":
         body.append(ev("tool/result", {"message": {"toolCallId": "c9", "content": []}}))
+    if BEHAVIOR == "attempt_pass_then_empty":
+        body.append(ev("assistant/attempt", {"turn": 1, "step": 1, "stream": [
+            {"type": "text-chunks", "time0": 2, "index": 0, "dt": [], "texts": [text], "lastTime": 2}]}))
+        text = ""
+    if BEHAVIOR == "padded_attempt_quota":
+        body.append(ev("assistant/attempt", {"turn": 1, "step": 1, "stream": [
+            {"type": "text-chunks", "time0": 2, "index": 0, "dt": [], "lastTime": 2,
+             "texts": [" " * 1_100_000 + "[P1] fallback.py:7 breaks fallback"]}]}))
     if BEHAVIOR in ("attempt_finding_then_quota", "attempt_then_pass"):
         # As dsh-llm compacts a stream: runs of text deltas in `texts`.
         body.append(ev("assistant/attempt", {"turn": 1, "step": 1, "stream": [
@@ -284,7 +292,8 @@ def events_for(prompt, text, provider, model, tools):
     end = {"kind": "completed"}
     errors = {"auth": "AUTH", "quota": "QUOTA", "rate_limit": "RATE_LIMIT", "server": "SERVER",
               "finding_then_quota": "QUOTA", "untyped_error": "UNKNOWN", "stderr_429": "PI_AI_ERROR",
-              "attempt_finding_then_quota": "QUOTA", "lone_quota_end": "QUOTA"}
+              "attempt_finding_then_quota": "QUOTA", "lone_quota_end": "QUOTA", "cut_prompt_quota": "QUOTA",
+              "padded_attempt_quota": "QUOTA"}
     if BEHAVIOR in errors:
         end = {"kind": "error", "error": {"code": errors[BEHAVIOR], "message": "provider said no"}}
     elif BEHAVIOR == "max_tokens":
@@ -292,7 +301,10 @@ def events_for(prompt, text, provider, model, tools):
     elif BEHAVIOR == "aborted":
         end = {"kind": "aborted"}
     if end["kind"] == "completed" or BEHAVIOR == "max_tokens":
-        source = {"provider": provider, "model": "deepseek-other" if BEHAVIOR == "source_other_model" else model}
+        source = {"provider": provider, "model": "deepseek-other" if BEHAVIOR == "source_other_model" else model,
+                  "replayState": {"response": {"kind": "messages", "version": 1, "model": model}}}
+        if BEHAVIOR == "replay_other_model":
+            source["replayState"]["response"]["responseModel"] = "claude-opus-5"
         body.append(ev("assistant/message", {"turn": 1, "step": 1, "message": {"role": "assistant", "content": [
             {"type": "reasoning", "text": "Reviewing."}, {"type": "text", "text": text}], "source": source}}))
     post = [ev("step/end", {"turn": 1, "step": 1})]
@@ -310,6 +322,11 @@ def write_record(root, events):
     folder = Path(root) / ("--" + re.sub(r"[^A-Za-z0-9]", "-", os.getcwd()) + "--") / SID
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "session.lock").write_text("")
+    seq = 0
+    for item in events:
+        if item["type"] != "session":
+            item["seq"] = seq
+            seq += 2 if BEHAVIOR == "seq_gap" and item["type"] == "request/header" else 1
     lines = [json.dumps(item, ensure_ascii=False) for item in events]
     if BEHAVIOR in ("record_not_json", "hang_garbage"):
         lines.insert(3, "{not json")
@@ -406,7 +423,10 @@ def run(args):
             for part in item["data"]["message"]["content"]:
                 if part.get("type") == "text":
                     print(json.dumps({"type": "text", "text": part["text"]}), flush=True)
-    print(json.dumps({"type": "final", "sessionId": SID, "reason": end, "text": text}), flush=True)
+    final = {"kind": "aborted"} if BEHAVIOR == "final_aborted" else end
+    print(json.dumps({"type": "final", "sessionId": SID, "reason": final, "text": text}), flush=True)
+    if BEHAVIOR == "stream_dup_type":
+        print('{"type": "tool_call", "tool": "read", "type": "text", "text": "x"}', flush=True)
     if BEHAVIOR == "stderr_429":
         sys.stderr.write("Error: 429 Too Many Requests: unauthorized\n")
     if end["kind"] == "error":
@@ -429,6 +449,10 @@ def main():
         return
     if "--dump-config" in args:
         record("dumps", " ".join(a for a in args if a.startswith("--")) + "\n", append=True)
+        if BEHAVIOR == "dump_hang_helper" and "--patch" not in args:
+            helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+            record("helper_pid", str(helper.pid))
+            time.sleep(60)
         if BEHAVIOR == "slow_dumps":
             time.sleep(0.7)
         entries = shipped()
@@ -669,7 +693,7 @@ class AdapterReadsOnlyThePacket(DshCase):
             self.assert_no_turn()
 
     def test_a4_tool_use_in_the_record_is_a_violation(self):
-        for behavior, tool in (("tool_offered", "read"), ("tool_call", "read"),
+        for behavior, tool in (("tool_offered", "read"), ("tool_call", "read"), ("stream_dup_type", "read"),
                                ("tool_result_only", "unrecognized tool"), ("odd_tool_name", "unrecognized tool"),
                                ("stream_tool_call", "read"), ("sandbox_change", "sandbox"),
                                ("approval_change", "sandbox"), ("no_policy", "sandbox")):
@@ -681,7 +705,7 @@ class AdapterReadsOnlyThePacket(DshCase):
         for behavior in ("record_not_json", "record_not_object", "dup_key_line", "two_records", "compaction",
                          "other_source", "other_turn", "answer_before_prompt", "unreadable_dir",
                          "request_before_prompt", "content_before_turn", "surface_replace", "lone_quota_end",
-                         "sessions_link", "stream_garbage"):
+                         "sessions_link", "stream_garbage", "seq_gap", "final_aborted"):
             if behavior == "unreadable_dir" and os.geteuid() == 0:
                 continue  # a privileged process lists a mode-0 directory
             self.reset()
@@ -701,7 +725,8 @@ class AdapterReadsOnlyThePacket(DshCase):
             self.reset()
             run, _ = self.adapter(behavior)
             self.assertFalse(run.completed, behavior)
-            self.assertIn(run.reason, ("turn_incomplete", "record_missing"), behavior)
+            # a record with no end beside a stream `final` is also unreadable as a whole
+            self.assertIn(run.reason, ("turn_incomplete", "record_missing", "invalid_record"), behavior)
 
     def test_a7_a_pipe_not_drained_is_not_an_answer(self):
         prompt = b"y" * 300_000
@@ -722,6 +747,15 @@ class AdapterReadsOnlyThePacket(DshCase):
             run, _ = self.adapter(behavior)
             self.assertEqual((run.failure, run.returncode), (failure, 1), behavior)
 
+    def test_a13_a_hanging_dump_is_killed_with_what_it_started(self):
+        self.behave("dump_hang_helper")
+        started = time.monotonic()
+        with self.assertRaises(OSError):
+            clients.CLIENTS["dsh"].snapshot(limit=2.0)
+        self.assertLess(time.monotonic() - started, 20)
+        time.sleep(0.5)
+        self.assertFalse(alive(int(self.read("helper_pid"))), "the dump's helper survived")
+
     def test_a13_the_snapshot_dumps_share_one_budget(self):
         self.behave("slow_dumps")
         clients.CLIENTS["dsh"].snapshot(limit=2.0)  # the control: both fit
@@ -731,7 +765,7 @@ class AdapterReadsOnlyThePacket(DshCase):
             clients.CLIENTS["dsh"].snapshot()  # the daily path: each dump keeps its own allowance
 
     def test_a11_a_request_naming_another_model_is_a_binding_mismatch(self):
-        for behavior in ("model_other", "context_other_model", "source_other_model"):
+        for behavior in ("model_other", "context_other_model", "source_other_model", "replay_other_model"):
             self.reset()
             run, _ = self.adapter(behavior)
             self.assertEqual(run.reason, "model_mismatch", behavior)
@@ -836,16 +870,23 @@ class ControllerAttempt(DshCase):
             self.assert_stop(payload, rc, code, cascade)
             self.assertEqual(payload["reason"], reason, behavior)
 
+    def test_a10_a_typed_failure_falls_back_only_for_the_whole_prompt(self):
+        self.assert_passes()
+        payload, rc = self.attempt("cut_prompt_quota", packet=DIFF + b"+" * 4_000 + b"\n")
+        self.assert_stop(payload, rc, "transport_unverifiable")
+
     def test_a10_reply_text_never_picks_a_failure_class(self):
         self.assert_passes("text_quota")
 
-    def test_a8_a_finding_in_a_retried_attempt_never_yields_to_a_later_pass(self):
-        payload, rc = self.attempt("attempt_then_pass")
+    def test_a8_a_retried_attempt_is_never_a_verdict(self):
+        payload, rc = self.attempt("attempt_then_pass")  # a finding, cut, then a clean pass
         self.assertEqual((rc, payload["reason_code"], payload["cascade_eligible"], payload.get("concern_evidence")),
-                         (2, "invalid_model_output", False, True), payload)
+                         (2, "transport_unverifiable", False, True), payload)
+        payload, rc = self.attempt("attempt_pass_then_empty")  # a pass, cut, then no answer text
+        self.assert_stop(payload, rc, "transport_unverifiable")
 
     def test_a10_a_finding_before_a_quota_stops_the_lane(self):
-        for behavior in ("finding_then_quota", "attempt_finding_then_quota"):
+        for behavior in ("finding_then_quota", "attempt_finding_then_quota", "padded_attempt_quota"):
             self.reset()
             payload, rc = self.attempt(behavior)
             self.assertEqual((payload["reason_code"], payload["cascade_eligible"], payload.get("concern_evidence")),
