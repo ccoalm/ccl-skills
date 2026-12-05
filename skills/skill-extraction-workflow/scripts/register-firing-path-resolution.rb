@@ -137,7 +137,13 @@ EXEMPT = {
   "command:skills/code-review/scripts/test_egress_schema.sh" =>
     "slice 8b of the review-runner convergence program deleted the OpenCode packet wrapper and the parser, egress schema and suites only it used: the packet controller drives OpenCode through its adapter with the packet on stdin, and the superseding register row fires through test_opencode_packet.py, which holds the isolation, completion, family and failure-class rules these rows recorded",
   "command:skills/code-review/scripts/test_opencode_review_retry.sh" =>
-    "slice 8b of the review-runner convergence program deleted the OpenCode packet wrapper and the parser, egress schema and suites only it used: the packet controller drives OpenCode through its adapter with the packet on stdin, and the superseding register row fires through test_opencode_packet.py, which holds the isolation, completion, family and failure-class rules these rows recorded"
+    "slice 8b of the review-runner convergence program deleted the OpenCode packet wrapper and the parser, egress schema and suites only it used: the packet controller drives OpenCode through its adapter with the packet on stdin, and the superseding register row fires through test_opencode_packet.py, which holds the isolation, completion, family and failure-class rules these rows recorded",
+  "command:skills/code-review/scripts/kimi_review.sh" =>
+    "slice 8c of the review-runner convergence program deleted the Kimi packet wrapper and the parser, packet MCP server, timeout helpers and suites only it used: the packet controller drives Kimi through its adapter over ACP with the whole prompt in one message, and the superseding register row fires through test_kimi_packet.py, which holds the isolation, delivery, completion, family and failure-class rules these rows recorded",
+  "command:skills/code-review/scripts/parse_cli_review.py" =>
+    "slice 8c of the review-runner convergence program deleted the Kimi packet wrapper and the parser, packet MCP server, timeout helpers and suites only it used: the packet controller drives Kimi through its adapter over ACP with the whole prompt in one message, and the superseding register row fires through test_kimi_packet.py, which holds the isolation, delivery, completion, family and failure-class rules these rows recorded",
+  "command:skills/code-review/scripts/test_cli_review_wrappers.sh" =>
+    "slice 8c of the review-runner convergence program deleted the Kimi packet wrapper and the parser, packet MCP server, timeout helpers and suites only it used: the packet controller drives Kimi through its adapter over ACP with the whole prompt in one message, and the superseding register row fires through test_kimi_packet.py, which holds the isolation, delivery, completion, family and failure-class rules these rows recorded"
 }.freeze
 
 # Recorded relocations. A file that MOVED keeps its rule text, but the append-only
@@ -679,6 +685,25 @@ EXEMPT_ROW_DIGESTS = {
     "9df44c33cbbdb656e53515cf1365e98d856ae3cc9de12b20b64430c55ec59ab1",
     "eb07215ab816d42762af176829e75b02a0ca72b8444a5d5c7347225a129e2178",
     "a6461bf2054a3be4d25a673b7252f65bd3c98d88770dabca633053032a9650d7"
+  ],
+  "command:skills/code-review/scripts/kimi_review.sh" => [
+    "f3001c2d3a96e85988a73c1c22b99d26a8eaeadf61773d99764f777b120dea86",
+    "4fef4e8225a95e587a134e43745d6473737bc7c766fe402b1e8e0eec08e9ff6c",
+    "12f3c991c11253ee99390bd87e1bb0628adc072b8c20f56610ca0bef54471b2f"
+  ],
+  "command:skills/code-review/scripts/parse_cli_review.py" =>
+    "13cd531e46ebdd1d02329e40a6457dc246eb285d210ffed575089dbe43956287",
+  "command:skills/code-review/scripts/test_cli_review_wrappers.sh" => [
+    "1e87cf4be9a903b65ba7cb9a8925aa5b0ca58cfe720613f9eb4db580ad69139e",
+    "52947508e4c6e7e20151e4c1f30f41427a0c82e331db8c3f03a3a117621d62d2",
+    "fad79cec71f81a40c1995d7fa4514ee3209c13c3a35d0bfd3fee8cb09a45ae3e",
+    "be358bcec40e2f781f81587bf809707eb371898af8cf78d5941bb7deaae113f1",
+    "993dba7cd8a60c801a3c91b08b541ede9c39c9fd077dc69b2a4785eea11faf56",
+    "38aa0024ea0c3d73ff6dfed0b23a2001a02e44873aaf257bc00bb583ae7e9561",
+    "377667cec0515ec32277609e9b50d954ef326f72d55fcabb7476134d49bff36a",
+    "bced6c784da7022aae115470be6213f25ee48dc0177a57eb17f9de28178d7b14",
+    "f0dc5e00f8f362f96e4c5de04b2137446fed9788aca13f337934aaec1bbeefcf",
+    "58aca01ae50d8956cb6858fe56baeeb338048d7e3eb4f5b7821e4671a48a32f0"
   ]
 }.freeze
 # TRUST BOUNDARY. The count answers "one row"; it cannot answer "WHICH row", so

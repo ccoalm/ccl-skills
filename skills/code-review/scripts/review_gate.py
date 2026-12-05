@@ -729,7 +729,6 @@ CONTROLLER_PARTS: dict[str, tuple[str, ...]] = {
         "normalize_concern_results",
         "record_attempt",
         "record_skip",
-        "wrapper_command",
         "PACKET_PROMPT_LIMIT",
         "PACKET_CHALLENGE_CHECKS",
         "PACKET_READING",
@@ -764,6 +763,10 @@ CONTROLLER_PARTS: dict[str, tuple[str, ...]] = {
         "opencode_concerns",
         "opencode_unfenced",
         "opencode_judge",
+        "prose_answer",
+        "KIMI_UNKEPT_DIAGNOSTIC",
+        "KIMI_STOPS",
+        "kimi_judge",
         "harness_scope_refusal",
         "packet_attempt",
     ),
@@ -3894,19 +3897,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 continue
 
-            # Codex and Claude run through their adapters (review_diff_clients.py),
-            # which report a missing CLI themselves; the other clients through a wrapper.
-            wrapper = script_dir / f"{client}_review.sh"
-            if client not in PACKET_CLIENTS and (not wrapper.is_file() or not os.access(wrapper, os.X_OK)):
-                record_skip(
-                    result,
-                    client,
-                    "client_unavailable",
-                    f"{client} review wrapper is unavailable",
-                    "preflight",
-                )
-                last_reason_code = "client_unavailable"
-                continue
+            # Every client runs through its adapter (review_diff_clients.py),
+            # which reports a missing CLI itself.
             # The tripwire spares only a Claude client that runs a Claude model;
             # one pointed at another family's model crosses a provider boundary.
             if (
@@ -3952,35 +3944,17 @@ def main(argv: list[str] | None = None) -> int:
                     for item in profile["selected_skills"]
                     if item["name"] != "code-review"
                 ]
-                if client in PACKET_CLIENTS:
-                    completed = packet_attempt(
-                        script_dir,
-                        client,
-                        args,
-                        packet_path,
-                        profile_path,
-                        wrapper_timeout,
-                        gate_deadline,
-                        script_dir.parent.parent,
-                        review_skills,
-                    )
-                else:
-                    completed = run(
-                        wrapper_command(
-                            script_dir,
-                            client,
-                            args,
-                            packet_path,
-                            profile_path,
-                            wrapper_timeout,
-                            script_dir.parent.parent,
-                            review_skills,
-                        ),
-                        timeout_seconds=reviewer_lane_timeout_seconds(
-                            wrapper_timeout, remaining_seconds, args.mode
-                        ),
-                        timeout_reason_code="timeout",
-                    )
+                completed = packet_attempt(
+                    script_dir,
+                    client,
+                    args,
+                    packet_path,
+                    profile_path,
+                    wrapper_timeout,
+                    gate_deadline,
+                    script_dir.parent.parent,
+                    review_skills,
+                )
                 verify_packet(
                     packet_path,
                     packet_hash,

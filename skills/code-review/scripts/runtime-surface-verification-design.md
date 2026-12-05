@@ -7,10 +7,18 @@ A cooperative canary describes only that response, adds latency and cost, and
 cannot turn the wrapper into a hard sandbox. Gate evidence comes from the formal
 review/challenge invocation itself.
 
-Kimi and Codex already follow this shape: each uses one formal invocation and
-audits its own event stream. OpenCode additionally runs the non-inference
-`opencode debug config` and `opencode debug agents` commands to prove its
-private config and its deny-all agent before the formal session.
+Codex follows this shape: one formal invocation that audits its own event
+stream. OpenCode additionally runs the non-inference `opencode debug config`
+and `opencode debug agents` commands to prove its private config and its
+deny-all agent before the formal session.
+
+Kimi is the one exception, for a reason the decision above does not cover: it
+has no non-inference command that shows the tools it will offer (`kimi doctor
+config` accepts a misspelled allowlist key), and its session record lists the
+offered tools only once a step starts. So before the candidate is sent it runs
+one canary turn with no candidate byte in it and judges Kimi's own record of
+that turn (`llm.tools_snapshot` empty, no tool call), never the model's words.
+The formal turn's record is audited the same way.
 
 ## Claude evidence
 

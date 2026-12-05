@@ -87,14 +87,6 @@ def _delegating_target(func_name: str, body: str = "return _git_env.scrub_git_en
 
 IDENTITY_HELPER = "skills/code-review/scripts/reviewer_identity.py"
 _IDENTITY_LOAD = 'IDENTITY_PATH = Path(__file__).with_name("reviewer_identity.py")\n'
-_IDENTITY_SHELL = (
-    "#!/usr/bin/env bash\n"
-    'IDENTITY="$SCRIPT_DIR/reviewer_identity.py"\n'
-    'IMPL_CANON="$(python3 -I "$IDENTITY" family "$IMPL_FAMILY")"\n'
-    'case "$MODE" in\n  review|challenge) ;;\nesac\n'
-)
-
-
 def _canonical_identity_helper(*, drop: str | None = None) -> str:
     parts = {
         "FAMILIES": 'FAMILIES = frozenset({"claude", "codex", "kimi", "gemini"})\n',
@@ -186,8 +178,6 @@ def _minimal_clean_repo_files() -> dict[str, str | bytes]:
             + (_IDENTITY_LOAD if loader else "")
             + ("def normalize_family(v):\n    return identity.packet_word(identity.family(v))\n" if judge else "")
         )
-    for rel in MODULE.IDENTITY_SHELL_CALLERS:
-        files[rel] = _IDENTITY_SHELL
     return files
 
 
@@ -607,7 +597,6 @@ class RepoHygieneTest(unittest.TestCase):
     def test_reviewer_identity_has_one_owner(self) -> None:
         orca = "skills/code-review/scripts/review_diff_orca.py"
         clients = "skills/code-review/scripts/review_diff_clients.py"
-        shell = "skills/code-review/scripts/kimi_review.sh"
         cases = {
             "helper missing": ({IDENTITY_HELPER: None}, f"identity-missing-helper: {IDENTITY_HELPER}"),
             "helper without a name": (
@@ -632,39 +621,6 @@ class RepoHygieneTest(unittest.TestCase):
             ),
             "caller missing": ({orca: None}, f"identity-missing-target: {orca}"),
             "unparsable caller": ({orca: "def broken(:\n"}, f"identity-parse-error: {orca}"),
-            "shell family case table": (
-                {shell: _IDENTITY_SHELL + 'case "$X" in\n  anthropic|claude) C=claude ;;\nesac\n'},
-                f"identity-shell-table: {shell}:8",
-            ),
-            "shell that never calls it": (
-                {shell: "#!/usr/bin/env bash\nFAMILY=openai\n"},
-                f"identity-not-loaded: {shell}",
-            ),
-            "shell that names it but never runs it": (
-                {shell: '#!/usr/bin/env bash\nIDENTITY="$SCRIPT_DIR/reviewer_identity.py"\n# "$IDENTITY" family x\n'},
-                f"identity-not-called: {shell}",
-            ),
-            "quoted shell family case table": (
-                {shell: _IDENTITY_SHELL + 'case "$X" in\n  "anthropic"|\'claude\') C=claude ;;\nesac\n'},
-                f"identity-shell-table: {shell}:8",
-            ),
-            "shell family table in separate arms": (
-                {shell: _IDENTITY_SHELL + 'case "$X" in\n  anthropic) C=claude ;;\n  claude) C=claude ;;\nesac\n'},
-                f"identity-shell-table: {shell}:8",
-            ),
-            "separate arms closed by a commented esac": (
-                {shell: _IDENTITY_SHELL + 'case "$X" in # map\n  anthropic) C=claude ;;\n  claude) C=claude ;;\nesac # done\n'},
-                f"identity-shell-table: {shell}:8",
-            ),
-            "separate arms around a nested case": (
-                {shell: _IDENTITY_SHELL + 'case "$X" in\n  anthropic) C=claude ;;\n  other)\n    case "$Y" in\n'
-                        '      z) ;;\n    esac ;;\n  claude) C=claude ;;\nesac\n'},
-                f"identity-shell-table: {shell}:8",
-            ),
-            "separate arms never closed": (
-                {shell: _IDENTITY_SHELL + 'case "$X" in\n  anthropic) C=claude ;;\n  claude) C=claude ;;\n'},
-                f"identity-shell-table: {shell}:8",
-            ),
             "loader that names it but never calls it": (
                 {clients: _IDENTITY_LOAD + "def model_family(m):\n    return None\n"},
                 f"identity-not-called: {clients}",
@@ -681,15 +637,12 @@ class RepoHygieneTest(unittest.TestCase):
 
     def test_reviewer_identity_spares_unrelated_names(self) -> None:
         orca = "skills/code-review/scripts/review_diff_orca.py"
-        shell = "skills/code-review/scripts/kimi_review.sh"
-        # Client-to-agent tables, a scalar marker named after a family, and case
-        # arms over modes or one family word are not family tables.
+        # Client-to-agent tables and a scalar marker named after a family are
+        # not family tables.
         self.assertEqual(self._identity_findings(**{
             orca: 'AGENTS = {"claude": "claude", "gemini": "antigravity"}\nRUNTIME_FAMILY = "runtime"\n'
                   'FAMILY_FIELDS = ("implementer_family", "reviewer_family")\n'
                   'def family_of(x):\n    return identity.family(x)\n',
-            shell: _IDENTITY_SHELL + 'case "$C" in\n  claude) ;;\n  kimi|other) ;;\nesac\n'
-                   'case "$A" in # one\n  anthropic) ;;\nesac # one\ncase "$B" in # two\n  claude) ;;\nesac\n',
         }), "")
 
     def test_display_sharing_catches_inline_duplicate_and_missing_import(self) -> None:

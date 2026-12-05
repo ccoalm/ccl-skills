@@ -1,19 +1,18 @@
 # skills/code-review/scripts Agent Contract
 
-Scripts here provide a bounded, provider-neutral review/challenge wrapper and
-parser for Kimi, plus the client adapters both runners use: the diff-first
+Scripts here provide the client adapters both runners use: the diff-first
 runner's clients, including the Gemini (Antigravity) and Grok clients it
-drives over the Agent Client Protocol, and the Codex, Claude and OpenCode
-adapters, which the packet controller drives with packet input. Claude
+drives over the Agent Client Protocol, and the Codex, Claude, OpenCode and
+Kimi adapters, which the packet controller drives with packet input; no
+client runs through a wrapper script. Claude
 consultation runs through `claude_consult.py` on the same Claude adapter.
 
 Rules:
 
-- Preserve the packet boundary and structured output validation. A wrapper may
-  expose pathless read/search tools over its frozen, hash-bound packet; verify
-  their arguments, returned bytes and completed lifecycle. This does not permit
-  arbitrary commands or workspace access. A malformed, timeout, or inconclusive
-  wrapper result is not a pass.
+- Preserve the packet boundary and structured output validation. A packet
+  reviewer gets the packet in its prompt and no tool; arbitrary commands and
+  workspace access are never permitted. A malformed, timeout, or inconclusive
+  attempt is not a pass.
 - **`review_diff.py` is the one runner without a packet.** Its reviewer reads
   the repository and `git diff` itself, because packet intake was where review
   calls failed (`specs/diff-first-review/plan.md`). Its boundary is the host's
@@ -94,21 +93,20 @@ Rules:
   script that runs Git against one named repository joins `GIT_ENV_TARGETS`
   rather than copying the list.
 - **`reviewer_identity.py` is the only table of reviewer model families.**
-  The controller, the diff-first runner and its Orca host, both wrapper
-  parsers and the Kimi wrapper (through its command line) read it;
+  The controller and the diff-first runner with its Orca host read it;
   each keeps its own output words (`packet_word()` for the packet lane), so no
   envelope changes. A family comes from a model, never a client name alone,
   and for `provider/model` only the model part counts. `IDENTITY_LOADERS`,
   `IDENTITY_CALLERS` and `IDENTITY_JUDGES` in `scripts/check-repo-hygiene.py`
   reject a family table (a collection named after families that holds a
-  family word), an import by name, a caller that never calls the module, or a
-  wrapper `case` table of family words in any of them. A new family or alias goes in the module, with a row in
-  `test_reviewer_identity.py`; a new runner or wrapper that judges
-  independence joins those lists.
+  family word), an import by name, or a caller that never calls the module.
+  A new family or alias goes in the module, with a row in
+  `test_reviewer_identity.py`; a new runner that judges independence joins
+  those lists.
 - **Packet input means the reviewer reads only the packet.** The packet
-  controller drives Codex, Claude and OpenCode through their adapters
-  (`review_diff_clients.py` `Codex.run_packet`, `Claude.turn` and
-  `OpenCode.run_packet`,
+  controller drives Codex, Claude, OpenCode and Kimi through their adapters
+  (`review_diff_clients.py` `Codex.run_packet`, `Claude.turn`,
+  `OpenCode.run_packet` and `Kimi.run_packet`,
   `packet_attempt` in `review_gate_clients.py`), not through a wrapper: the
   prompt carries the packet, and the reviewer gets no tool at all. Claude
   runs with `--tools ""`, an empty strict MCP config, no setting sources and
@@ -130,7 +128,17 @@ Rules:
   (`opencode_export_audit`) bound to the streamed id, holding one user message
   equal to the prompt and answers from the launched model only. Its malformed
   prose stops the lane unless the whole reply is a clean no-findings
-  assertion, and a failed run keeps nothing on disk. For Codex: Keep every restriction verified from Codex itself before the turn (the
+  assertion, and a failed run keeps nothing on disk. Kimi runs `kimi acp`
+  (the `review_diff_acp.py` transport with `packet=True`: no note appended, no
+  follow-up turn, every tool request recorded) under a private home whose tool
+  allowlist names no tool, because Kimi runs a read without asking; a canary
+  turn with no candidate byte must show, in Kimi's own session record, an empty
+  tool snapshot before the prompt is sent, and `kimi_packet_audit` judges the
+  packet turn's record: any tool use is a terminal violation, a damaged record
+  is `transport_unverifiable`, and a verdict needs one `turn.prompt` and first
+  user context message equal to the prompt, an empty snapshot in every step,
+  the launched alias in every model field, and `end_turn` followed by
+  `turn.ended` and `prompt.completed`. For Codex: Keep every restriction verified from Codex itself before the turn (the
   `exec --disable hooks` and `features list` probes, `mcp list` under the
   private home printing `[]`), the empty private working directory, and the
   stream audit that makes any tool item or unknown event a terminal
@@ -141,8 +149,8 @@ Rules:
   once it is restricted as that client's wrapper was; a terminal stop stays
   terminal, the per-concern checks stay in the controller, and the attempt
   payload keeps the wrapper's fields and words. `test_codex_packet.py`,
-  `test_claude_packet.py` and `test_opencode_packet.py` hold the fake Codex,
-  Claude and OpenCode CLIs the controller suites use; `init_policy_matrix.py` crosses the init policy through
+  `test_claude_packet.py`, `test_opencode_packet.py` and `test_kimi_packet.py`
+  hold the fake Codex, Claude, OpenCode and Kimi CLIs the controller suites use; `init_policy_matrix.py` crosses the init policy through
   `claude_packet_turn` with the parser under test.
 - **`review_gate_*.py` files are parts of `review_gate.py`, not modules.**
   `CONTROLLER_PARTS` in `review_gate.py` names each part and every name it must
@@ -258,8 +266,7 @@ Validation:
 - `python3 skills/code-review/scripts/test_opencode_packet.py`
 - `bash skills/code-review/scripts/test_review_gate.sh`
 - `bash skills/code-review/scripts/test_review_client_order.sh`
-- `bash skills/code-review/scripts/test_cli_review_wrappers.sh`
-- `python3 skills/code-review/scripts/test_kimi_packet_mcp.py`
+- `python3 skills/code-review/scripts/test_kimi_packet.py`
 - `python3 skills/code-review/scripts/test_review_client_compat.py`
 - `bash skills/code-review/scripts/test_code_review_identity.sh`
 - `bash skills/code-review/scripts/test_review_diff.sh`

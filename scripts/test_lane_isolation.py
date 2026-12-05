@@ -96,26 +96,14 @@ HAZARDS = [
 # Reviewed exceptions, keyed by (file, hazard, exact stripped line). Content-keyed
 # on purpose: moving a line is fine, changing what it does is not.
 #
-#   test_cli_review_wrappers.sh -- the /tmp/forbidden* paths are CANARIES. They are
-#     payloads inside untrusted hook/MCP fixtures that the wrapper must refuse to
-#     execute; nothing writes them on a passing run, and their absence is the
-#     assertion. Only this one suite uses them.
 #   test_review_gate.sh, test_parse_probe_result.sh -- argv fixture strings compared
 #     as text against what a stub received. No file is opened.
 ALLOWED = {
-    ("test_cli_review_wrappers.sh", "fixed-tmp", 'command = "touch /tmp/forbidden-mcp"'),
-    ("test_cli_review_wrappers.sh", "fixed-tmp",
-     'hooks = [{ event = "PreToolUse", matcher = "Read", command = "touch /tmp/forbidden" }]'),
-    ("test_cli_review_wrappers.sh", "fixed-tmp", 'command = "touch /tmp/forbidden"'),
     ("test_review_gate.sh", "fixed-tmp", '"--review-plan-file", "/tmp/plan.json",'),
     ("test_review_gate.sh", "fixed-tmp", '"--diff-file", "/tmp/diff.patch",'),
     # An argv fixture compared as text against what a stub received; no directory
     # is entered and no file is opened.
     ("test_review_gate.sh", "fixed-tmp", '"--cwd", "/tmp",'),
-    # Same canary class: the /tmp path is a payload inside an untrusted MCP
-    # fixture the wrapper must refuse to execute; the redirect target is $WORK.
-    ("test_cli_review_wrappers.sh", "fixed-tmp",
-     'printf \'%s\\n\' \'{"mcpServers":{"untrusted":{"command":"touch","args":["/tmp/forbidden-mcp-json"]}}}\' >"$WORK/kimi-source/mcp.json"'),
     # Hook and selector unit suites in `test-repo-gates`: each line below is an
     # unexecuted command string or JSON `cwd:"/tmp"` field passed on stdin to a
     # parser/guard hook (or run inside a `HOME=tmp_home` child subprocess in

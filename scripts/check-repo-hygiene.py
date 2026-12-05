@@ -65,14 +65,12 @@ GIT_ENV_TARGETS = (
 )
 
 # Reviewer independence is decided in one table. Loaders read the helper by
-# path; every caller (loaders included) keeps no module-level family table, and
-# the shell wrappers call the helper instead of a `case` table of family names.
+# path, and every caller (loaders included) keeps no module-level family table.
 IDENTITY_HELPER = "skills/code-review/scripts/reviewer_identity.py"
 IDENTITY_HELPER_NAMES = ("FAMILIES", "ALIASES", "family", "reviewer_family", "packet_word")
 IDENTITY_LOADERS = (
     "skills/code-review/scripts/review_gate.py",
     "skills/code-review/scripts/review_diff_clients.py",
-    "skills/code-review/scripts/parse_cli_review.py",
 )
 IDENTITY_CALLERS = IDENTITY_LOADERS + (
     "skills/code-review/scripts/review_gate_clients.py",
@@ -83,15 +81,6 @@ IDENTITY_CALLERS = IDENTITY_LOADERS + (
 # review_gate.py reaches it through its clients part.
 IDENTITY_JUDGES = tuple(rel for rel in IDENTITY_CALLERS if rel != "skills/code-review/scripts/review_gate.py")
 IDENTITY_FUNCTIONS = frozenset({"family", "reviewer_family", "packet_word", "kimi_config_family"})
-IDENTITY_SHELL_CALLERS = (
-    "skills/code-review/scripts/kimi_review.sh",
-)
-_SHELL_CASE_ARM = re.compile(
-    r"""^\s*\(?\s*(["']?[A-Za-z0-9_.-]+["']?(?:\s*\|\s*["']?[A-Za-z0-9_.-]+["']?)+)\s*\)"""
-)
-# One label per arm: separate arms naming families also make a table.
-_SHELL_SINGLE_ARM = re.compile(r"""^\s*\(?\s*["']?([A-Za-z0-9_.-]+)["']?\s*\)""")
-_SHELL_IDENTITY_CALL = re.compile(r"""\$\{?IDENTITY\}?"?\s+(?:family|reviewer|kimi-config)\b""")
 _COLLECTION_NODES = (ast.Dict, ast.Set, ast.List, ast.Tuple, ast.DictComp, ast.SetComp, ast.ListComp,
                      ast.GeneratorExp)
 _COLLECTION_CALLS = frozenset({"dict", "set", "frozenset", "tuple", "list"})
@@ -499,47 +488,6 @@ def check_reviewer_identity_delegation(root: Path) -> list[str]:
         if rel in IDENTITY_LOADERS and not _names_identity_file(tree):
             findings.append(f"identity-not-loaded: {rel}: load {IDENTITY_HELPER} by path")
 
-    for rel in IDENTITY_SHELL_CALLERS:
-        target = root / rel
-        if target.is_symlink() or not target.is_file():
-            findings.append(f"identity-missing-target: {rel}")
-            continue
-        text = target.read_text(encoding="utf-8", errors="replace")
-        if "reviewer_identity.py" not in text:
-            findings.append(f"identity-not-loaded: {rel}: call {IDENTITY_HELPER}")
-        elif not any(
-            _SHELL_IDENTITY_CALL.search(line) for line in text.splitlines() if not line.lstrip().startswith("#")
-        ):
-            findings.append(f"identity-not-called: {rel}: run {IDENTITY_HELPER}")
-        # One-word family arms per open `case` block (a stack, so nested and
-        # sibling blocks never pool their arms); an unclosed block counts at EOF.
-        blocks: list[list[tuple[int, str]]] = []
-
-        def close(arms: list[tuple[int, str]]) -> None:
-            if len(arms) >= 2:
-                names = ", ".join(sorted({word for _, word in arms}))
-                findings.append(f"identity-shell-table: {rel}:{arms[0][0]}: names {names}")
-
-        for lineno, line in enumerate(text.splitlines(), 1):
-            code = line.split("#", 1)[0].strip() if not line.lstrip().startswith("#") else ""
-            if re.match(r"^case\b.*\bin$", code):
-                blocks.append([])
-                continue
-            if re.match(r"^esac\b", code):
-                if blocks:
-                    close(blocks.pop())
-                continue
-            match = _SHELL_CASE_ARM.match(line)
-            if match:
-                words = {w.strip().strip("\"'").lower() for w in match.group(1).split("|")}
-                if len(words & vocabulary) >= 2:
-                    findings.append(f"identity-shell-table: {rel}:{lineno}: names {', '.join(sorted(words & vocabulary))}")
-                continue
-            single = _SHELL_SINGLE_ARM.match(line)
-            if single and blocks and single.group(1).lower() in vocabulary:
-                blocks[-1].append((lineno, single.group(1).lower()))
-        for arms in blocks:
-            close(arms)
     return findings
 
 

@@ -37,7 +37,6 @@ function buildMiniSmokeRepo(sandbox) {
 		"packages/opencode-plugin/ccl-skills.ts",
 		"packages/opencode-plugin/commands/ccl-install-skills.md",
 		"scripts/owner-dispatch/owner-dispatch.sh",
-		"skills/code-review/scripts/normalize_review_timeout.sh",
 		"skills/code-review/scripts/update_review_plan_intent.py",
 		".worktree-only",
 		"packages/ccl-skills-npm/package.json",

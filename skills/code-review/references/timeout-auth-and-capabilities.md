@@ -44,7 +44,7 @@ diffs were roughly 89, 247, and 419 seconds, so a smaller default silently
 converts a working reviewer into an inconclusive timeout; because a timeout is
 cascade-eligible, spending wall-clock is recoverable while a premature timeout
 quietly loses that lane's verdict. Lower it explicitly with `--timeout` when a
-fast bound matters more than lane coverage. It makes no separate model behavior-probe request. Challenge makes one invocation; review and consult may make up to two only through their existing bounded result-recovery paths. The wrapper rejects timeout values below 5 seconds and normalizes every larger decimal, including values beyond shell integer range, to at most 1200 seconds. Wrapper-internal sub-mode limits remain separate; Kimi inline review still caps argv-exposed work at 120 seconds. The bound is per invocation, not per wrapper run: an outer timeout must cover `timeout` for challenge and up to `2 * timeout` for review or consult, and must never kill the wrapper and then treat the killed output as success. With defaults, allow about ten minutes for challenge and up to twenty minutes for review or consult. If the command is still running but silent, poll the same execution handle again.
+fast bound matters more than lane coverage. It makes no separate model behavior-probe request. Challenge makes one invocation; review and consult may make up to two only through their existing bounded result-recovery paths. The gate rejects timeout values below 5 seconds or above 1200 seconds. The bound is per invocation, not per wrapper run: an outer timeout must cover `timeout` for challenge and up to `2 * timeout` for review or consult, and must never kill the wrapper and then treat the killed output as success. With defaults, allow about ten minutes for challenge and up to twenty minutes for review or consult. If the command is still running but silent, poll the same execution handle again.
 
 The controller separately enforces a cumulative reviewer-lane budget.
 `--total-timeout` defaults to 2400 seconds and accepts 5 to 3600. Its clock
@@ -93,13 +93,12 @@ On this machine, Claude Code and Kimi Code may be logged in locally while a
 sandboxed child cannot reach their host-owned auth paths. Classify auth failures
 by evidence, not by one invocation path.
 
-Kimi has one additional exact false-negative shape: before any model output,
-preparing the OAuth refresh lock fails with `EPERM` or `EACCES` through the
-private runtime-home binding. Preserve the whole source `credentials/` and
-`oauth/` bindings—never copy or disable that lock—and use the same single
-`--host-remediation-attempted` rerun described below. A second lock-path failure
-is `auth_unavailable_after_host_retry` and may cascade; unrelated exit-1 errors
-remain fail-closed.
+Kimi has one additional exact false-negative shape: preparing the OAuth refresh
+lock fails with `EPERM` or `EACCES` through the private home's credential links.
+Preserve the `credentials/` and `oauth/` links (never copy or disable that lock)
+and use the same single `--host-remediation-attempted` rerun described below. A
+second lock-path failure is `auth_unavailable_after_host_retry` and may cascade;
+unclassified failures stay fail-closed (`unknown_client_failure`).
 
 Codex has a separate sandbox-path false negative: its in-process app-server may
 fail before inference with exact `Operation not permitted` evidence while both

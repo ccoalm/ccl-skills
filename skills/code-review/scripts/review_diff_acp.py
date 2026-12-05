@@ -13,6 +13,13 @@ is one layer of the read-only boundary, not all of it: some agents write
 without asking, so the caller also runs the agent in a scratch copy and checks
 the copy and the candidate afterwards. A timed-out, cancelled, crashed or
 garbled turn carries no answer.
+
+With `packet` (packet input for the packet controller) the prompt is sent as
+is, there is no follow-up turn, every tool call, permission request or other
+agent request is recorded for the caller to judge, the JSON-RPC error code is
+kept, every streamed message chunk is returned whatever the outcome, and
+after the turn the agent's output is read until it exits, so a message sent
+after the response is still seen and the agent's own exit status is known.
 """
 # Loaded by path and never registered in sys.modules, so no string annotations
 # (and no `from __future__ import annotations`) in dataclasses here.
@@ -39,6 +46,8 @@ ANSWER_LIMIT = 1024 * 1024  # characters of answer; a longer answer voids the tu
 TRANSCRIPT_LIMIT = 8 * 1024 * 1024  # bytes written to the live transcript
 STDERR_LIMIT = 20000  # bytes of the agent's stderr kept for diagnostics (the tail)
 CANCEL_GRACE = 5  # seconds an agent gets to wind down after session/cancel
+PACKET_GRACE = 3  # packet input: seconds an agent gets to exit after its turn, and to wind down after a cancel
+SAID_LIMIT = 1024 * 1024  # characters of streamed message text kept for the caller (packet input)
 # Never `reject_always`: a remembered refusal would outlive the review in the
 # agent's own settings. Without `reject_once` the request is cancelled instead.
 REJECT_KIND = "reject_once"
@@ -66,6 +75,16 @@ class Outcome:
     model: str = ""
     reason: str = ""
     reads: list = field(default_factory=list)  # {"paths", "output"} of read tool calls that completed
+    # Packet input only.
+    said: str = ""  # every message chunk the agent streamed, on every outcome
+    stop: str = ""  # the turn's stopReason
+    session: str = ""  # the session id session/new returned
+    calls: list = field(default_factory=list)  # tools the agent called or asked for, in order
+    prompted: bool = False  # session/prompt was sent
+    exit: Optional[int] = None  # the agent's own exit status after the turn; None when it was killed
+    code: Optional[int] = None  # the JSON-RPC error code of a refused request
+    stage: str = ""  # the request that failed: initialize, session/new or session/prompt
+    overflow: bool = False  # streamed message text went past SAID_LIMIT; `said` keeps its first part
 
 
 class AgentGone(Exception):
@@ -78,6 +97,10 @@ class ProtocolError(Exception):
 
 class RpcError(Exception):
     """The agent answered one of our requests with a JSON-RPC error."""
+
+    def __init__(self, message: str, code=None):
+        super().__init__(message)
+        self.code = code if isinstance(code, int) and not isinstance(code, bool) else None
 
 
 class Expired(Exception):
@@ -176,8 +199,8 @@ class Connection:
     behind still holds the pipe would hang the run. Each reader thread holds its
     pipe object, so the pipe cannot be closed under it by garbage collection."""
 
-    def __init__(self, proc, transcript: Transcript, answer: AnswerState):
-        self.proc, self.transcript, self.answer = proc, transcript, answer
+    def __init__(self, proc, transcript: Transcript, answer: AnswerState, packet: bool = False):
+        self.proc, self.transcript, self.answer, self.packet = proc, transcript, answer, packet
         self.lines = queue.Queue(maxsize=QUEUE_LIMIT)
         self.stopping = threading.Event()
         self.next_id = 0
@@ -188,6 +211,8 @@ class Connection:
         self.models = []  # models the agent switched to during the turn
         self.tools = {}  # toolCallId -> {"kind", "paths", "status", "content", "raw"}, read evidence
         self.kept = 0  # characters of read output held in self.tools
+        self.said, self.said_size, self.said_overflow = [], 0, False  # every message chunk (packet input)
+        self.calls = []  # tools called or asked for, whatever session they name (packet input)
         os.set_blocking(proc.stdin.fileno(), False)
         self.reader = threading.Thread(target=self._read, args=(proc.stdout,), daemon=True)
         self.reader.start()
@@ -259,7 +284,8 @@ class Connection:
             elif message.get("id") == wanted:
                 if message.get("error") is not None:
                     error = message["error"] if isinstance(message["error"], dict) else {}
-                    raise RpcError(f"{method}: {error.get('message', 'error')} ({error.get('code')})")
+                    raise RpcError(f"{method}: {error.get('message', 'error')} ({error.get('code')})",
+                                   error.get("code"))
                 result = message.get("result")
                 if not isinstance(result, dict):
                     raise ProtocolError(f"{method}: result is not an object")
@@ -282,9 +308,9 @@ class Connection:
             if not line.strip():
                 continue
             try:
-                message = json.loads(line.decode("utf-8"))
+                message = json.loads(line.decode("utf-8"), object_pairs_hook=_unique if self.packet else None)
             except (UnicodeDecodeError, ValueError, RecursionError):
-                raise ProtocolError("a line that is not JSON") from None
+                raise ProtocolError("a line that is not JSON, or one with a repeated key") from None
             if not isinstance(message, dict):
                 raise ProtocolError("a JSON-RPC message that is not an object")
             return message
@@ -299,6 +325,9 @@ class Connection:
         if message.get("id") is None:  # a notification
             update = params.get("update")
             if method == "session/update" and isinstance(update, dict):
+                if (self.packet and not self.ours(params)
+                        and update.get("sessionUpdate") in ("tool_call", "tool_call_update")):
+                    self.note_call(update.get("title") or update.get("kind") or update.get("toolCallId"))
                 if self.ours(params):
                     self.update(update)
                 elif (self.session is None and update.get("sessionUpdate") == "config_option_update"
@@ -310,6 +339,7 @@ class Connection:
             options = params.get("options") if isinstance(params.get("options"), list) else []
             if self.ours(params):
                 self.denied += 1
+            self.note_call(tool_call.get("title") or tool_call.get("kind"))
             kind = tool_call.get("kind") if isinstance(tool_call.get("kind"), str) else "unknown"
             title = str(tool_call.get("title") or tool_call.get("toolCallId") or "")
             self.transcript.line(f"- permission for {kind} `{title}`: refused")
@@ -317,6 +347,7 @@ class Connection:
             return
         # File system, terminal and anything else: this client offers none of it.
         self.denied += 1
+        self.note_call(method)
         self.send({"id": message["id"], "error": {"code": METHOD_NOT_FOUND, "message": f"{method} is not offered"}})
 
     def update(self, update: dict) -> None:
@@ -324,10 +355,17 @@ class Connection:
         content = update.get("content") if isinstance(update.get("content"), dict) else {}
         text = content.get("text") if content.get("type") == "text" and isinstance(content.get("text"), str) else ""
         if kind == "agent_message_chunk":
+            if self.packet:
+                kept = text[:max(0, SAID_LIMIT - self.said_size)]
+                self.said.append(kept)
+                self.said_size += len(kept)
+                self.said_overflow = self.said_overflow or len(kept) < len(text)
             self.answer.message(text)
             self.transcript.write(text, "reviewer")
         elif kind == "agent_thought_chunk":
             self.transcript.write(text, "thinking")
+        if kind in ("tool_call", "tool_call_update"):
+            self.note_call(update.get("title") or update.get("kind") or update.get("toolCallId"))
         if kind in ("tool_call", "tool_call_update") and isinstance(update.get("toolCallId"), str):
             self.track(update)
         if kind == "tool_call":
@@ -346,6 +384,11 @@ class Connection:
             self.transcript.line("**plan**\n" + "\n".join(
                 f"- [{e.get('status', '')}] {e.get('content', '')}" for e in entries))
 
+
+    def note_call(self, name) -> None:
+        """Record a tool the agent called or asked for (packet input only; bounded)."""
+        if self.packet and len(self.calls) < TOOL_LIMIT:
+            self.calls.append(str(name) if name else "unnamed tool")
 
     def track(self, update: dict) -> None:
         """Keep each tool call's kind, the paths it names, its last status and
@@ -386,6 +429,14 @@ class Connection:
                 for call in self.tools.values() if call["kind"] == "read" and call["status"] == "completed"]
 
 
+def _unique(pairs):
+    """A JSON object in which a repeated key is an error (packet input)."""
+    keys = [key for key, _ in pairs]
+    if len(keys) != len(set(keys)):
+        raise ValueError("repeated key")
+    return dict(pairs)
+
+
 def session_model(result: dict) -> str:
     """The model a new session runs: the models state, else the model config option."""
     models = result.get("models")
@@ -402,7 +453,7 @@ def session_model(result: dict) -> str:
 
 def run(cmd: list, prompt: str, cwd: str, env: dict, timeout: int, transcript_path: Optional[str],
         accept_model: Callable[[str], Optional[str]], mode: Optional[str] = None,
-        shield: Callable = nullcontext) -> Outcome:
+        shield: Callable = nullcontext, packet: bool = False) -> Outcome:
     """Run one review turn. accept_model(model) returns None to go ahead or the
     reason the session's model may not review. An interrupt propagates after the
     agent's process group is killed; `shield()` wraps that teardown so a second
@@ -418,10 +469,13 @@ def run(cmd: list, prompt: str, cwd: str, env: dict, timeout: int, transcript_pa
     errors = Tail()  # only the tail is kept, however much the agent writes
     drain = threading.Thread(target=errors.drain, args=(proc.stderr,), daemon=True)
     drain.start()
-    conn = Connection(proc, transcript, AnswerState())
+    conn = Connection(proc, transcript, AnswerState(), packet)
     outcome = None
     try:
-        outcome = _turn(conn, prompt, cwd, deadline, accept_model, mode)
+        if packet:
+            outcome = _packet_turn(conn, prompt, cwd, deadline, accept_model)
+        else:
+            outcome = _turn(conn, prompt, cwd, deadline, accept_model, mode)
         return outcome
     finally:
         with shield():
@@ -432,13 +486,16 @@ def run(cmd: list, prompt: str, cwd: str, env: dict, timeout: int, transcript_pa
             # own and keeps its pipe open, since closing an fd another thread is
             # reading could hand that number to an unrelated file.
             for thread, pipe in ((conn.reader, proc.stdout), (drain, proc.stderr)):
-                thread.join(timeout=5)
+                thread.join(timeout=PACKET_GRACE if packet else 5)
                 if not thread.is_alive():
                     pipe.close()
             transcript.close()
             tail = errors.text()
             if outcome is not None and tail:  # still the object being returned
                 outcome.stderr = f"{outcome.stderr}\n{tail}".strip()
+            if outcome is not None and packet:
+                outcome.said, outcome.calls = "".join(conn.said), list(conn.calls)
+                outcome.overflow = conn.said_overflow
 
 
 def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
@@ -525,6 +582,129 @@ def _turn(conn: Connection, prompt: str, cwd: str, deadline: float,
         except subprocess.TimeoutExpired:
             code = None
         return Outcome("ran", code if code else 1, stderr=str(exc))
+
+
+def _packet_turn(conn: Connection, prompt: str, cwd: str, deadline: float,
+                 accept_model: Callable[[str], Optional[str]]) -> Outcome:
+    """One packet turn: the prompt as is, no follow-up, everything recorded.
+
+    Before session/prompt is sent a failure is `missing` (with the JSON-RPC
+    code, or the protocol version, or the agent gone) or `ineligible`; after
+    it, `ran` with `returncode` 0 when the prompt was answered (whatever its
+    stopReason) and 1 when it failed, or `timeout`."""
+    proc = conn.proc
+    out = Outcome("ran")
+    stage = "initialize"
+    try:
+        init = conn.request("initialize", {
+            "protocolVersion": PROTOCOL_VERSION,
+            "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False},
+            "clientInfo": {"name": "ccl-code-review", "version": "1"}}, deadline)
+        if init.get("protocolVersion") != PROTOCOL_VERSION:
+            return Outcome("missing", stage=stage, reason="protocol_version",
+                           stderr=f"agent speaks ACP protocol version {init.get('protocolVersion')!r}")
+        stage = "session/new"
+        new = conn.request("session/new", {"cwd": cwd, "mcpServers": []}, deadline)
+        session = new.get("sessionId")
+        if not isinstance(session, str):
+            raise ProtocolError("session/new returned no sessionId")
+        conn.session = out.session = session
+        for early_session, update in conn.early:
+            if early_session == session:
+                conn.update(update)
+        conn.early = []
+        out.model = model = session_model(new)
+        refused = accept_model(model)
+        switched = switched_model(conn, accept_model)
+        if refused or switched:
+            return switched or Outcome("ineligible", model=model, reason=refused, session=session)
+        stage = out.stage = "session/prompt"
+        out.prompted = True
+        try:
+            done = conn.request("session/prompt", {
+                "sessionId": session, "prompt": [{"type": "text", "text": prompt}]}, deadline)
+            out.returncode, out.stop = 0, str(done.get("stopReason"))
+            out.answer = conn.answer.answer()
+            if conn.answer.overflow:
+                out.reason = "answer_overflow"
+        except RpcError as exc:
+            out.returncode, out.code, out.stderr = 1, exc.code, str(exc)
+        switched = switched_model(conn, accept_model)
+        if switched:
+            out.outcome, out.model, out.reason = "ineligible", switched.model, switched.reason
+        _packet_finish(conn, out)
+        return out
+    except Expired:
+        timed_out = Outcome("timeout", session=out.session, prompted=out.prompted, stage=stage)
+        if out.session:
+            try:
+                conn.notify("session/cancel", {"sessionId": out.session}, time.monotonic() + PACKET_GRACE)
+            except (AgentGone, Expired):
+                pass
+            _packet_finish(conn, timed_out)  # what it sends while it winds down is still read
+        return timed_out
+    except RpcError as exc:
+        refused = Outcome("missing", stderr=str(exc), code=exc.code, stage=stage)
+        _packet_finish(conn, refused)  # a tool update it sent with or after the error is still read
+        return refused
+    except (ProtocolError, TypeError, AttributeError, KeyError) as exc:
+        return Outcome("ran", 1, stderr=f"protocol error: {exc}", reason="protocol_error", stage=stage,
+                       session=out.session, prompted=out.prompted)
+    except AgentGone as exc:
+        try:
+            code = proc.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            code = None
+        if not out.prompted:
+            return Outcome("missing", stderr=str(exc), reason="agent_gone", stage=stage, exit=code)
+        return Outcome("ran", 1, stderr=str(exc), reason="agent_gone", stage=stage, session=out.session,
+                       prompted=True, exit=code)
+
+
+def _packet_finish(conn: Connection, out: Outcome) -> None:
+    """After the turn: close the agent's stdin and read what it still sends.
+    When it has not closed its output within the grace, its process group is
+    killed and the output is read to its end, so nothing it already wrote is
+    left unread and a chatty agent cannot hold the run open. Keeps the agent's
+    own exit status (None when it had to be killed)."""
+    proc = conn.proc
+    until = time.monotonic() + PACKET_GRACE
+    try:
+        proc.stdin.close()
+    except (OSError, ValueError):
+        pass
+    killed = False
+    while True:
+        try:
+            message = conn.receive(until)
+        except AgentGone:
+            break
+        except Expired:
+            if killed:
+                out.reason = out.reason or "protocol_error"  # a helper outside the group holds the output
+                break
+            killed = True
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            until = time.monotonic() + PACKET_GRACE
+            continue
+        except ProtocolError:
+            out.reason = out.reason or "protocol_error"
+            break
+        if message.get("method") is not None:
+            try:
+                conn.handle(message)  # a late request is recorded, then refused if the agent still listens
+            except (AgentGone, Expired):
+                pass
+    if killed:
+        out.exit = None
+        return
+    try:
+        out.exit = proc.wait(timeout=max(0.0, until - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        out.exit = None
 
 
 def switched_model(conn: Connection, accept_model: Callable[[str], Optional[str]]) -> Optional[Outcome]:

@@ -11,19 +11,28 @@ import time
 import unittest
 
 SCRIPTS = Path(__file__).resolve().parent
-CONTROLLER = """import os, subprocess, sys
-if os.environ["SYNTHETIC_STUB_BODY"]:
-    command = ["bash", "-c", 'eval "$SYNTHETIC_STUB_BODY"', os.environ["WRAPPER_ARG"],
-               "review", "--diff-file", os.environ["PACKET"],
-               "--review-profile-file", os.environ["PROFILE"]]
+CONTROLLER = """import json, os, subprocess, sys
+kimi = os.environ["FAKE_KIND"] == "kimi"
+if kimi:  # the fake Kimi CLI over ACP, run as the adapter runs it
+    command = ["python3", os.environ["WRAPPER_ARG"], "acp"]
 else:  # the fake Claude CLI, run as the adapter runs it
     command = ["python3", os.environ["WRAPPER_ARG"], "-p", "--tools", "", "--output-format", "stream-json"]
 p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
 print(p.pid, flush=True)
-p.stdin.write(sys.stdin.readline().encode())
-p.stdin.flush()
-if not os.environ["SYNTHETIC_STUB_BODY"]:
+def send(message):
+    p.stdin.write((json.dumps(dict(message, jsonrpc="2.0")) + "\\n").encode())
+    p.stdin.flush()
+if kimi:
+    send({"id": 1, "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {}}})
+    send({"id": 2, "method": "session/new", "params": {"cwd": os.getcwd(), "mcpServers": []}})
+line = sys.stdin.readline()  # the barrier
+if kimi:
+    send({"id": 3, "method": "session/prompt", "params": {"sessionId": "s", "prompt": [
+        {"type": "text", "text": "Review this diff.\\nsynthetic packet\\n"}]}})
+else:
+    p.stdin.write(line.encode())
+    p.stdin.flush()
     p.stdin.close()
 p.wait(timeout=30)
 """
@@ -42,18 +51,15 @@ class ReadinessTests(unittest.TestCase):
                 # its whole stdin (the prompt) before it acts, which is the barrier.
                 subprocess.run(["python3", str(SCRIPTS / "test_claude_packet.py"), "--write-fake",
                                 str(work / "harness/bin")], check=True)
-                body = ""
                 wrapper_arg = str(work / "harness/bin/claude")
                 ready = state / "pgids"
             else:
-                suite = (SCRIPTS / "test_review_gate.sh").read_text()
-                body = suite.split("<<'CLIENT_STUB'\n", 1)[1].split("\nCLIENT_STUB\n", 1)[0]
-                behavior = 'behavior="$(cat "$state/${client}_behavior")"'
-                self.assertEqual(body.count(behavior), 1)
-                # An input barrier fixes the schedule before the real stub reads behavior.
-                body = body.replace(behavior, "read -r startup_barrier\n" + behavior, 1)
-                wrapper_arg = str(work / "harness/scripts" / f"{client}_review.sh")
-                ready = state / f"{client}_profile_hash"
+                # The fake Kimi CLI (test_kimi_packet.py) with its own Kimi Code
+                # home. The barrier holds the packet prompt, which starts the hang.
+                subprocess.run(["python3", str(SCRIPTS / "test_kimi_packet.py"), "--write-fake",
+                                str(work / "harness/bin"), "--home", str(work / "kimi-home")], check=True)
+                wrapper_arg = str(work / "harness/bin/kimi")
+                ready = state / "kimi_argv"
             (state / f"{client}_behavior").write_text("hang")
             packet = root / "packet.patch"
             packet.write_text("synthetic packet\n")
@@ -63,7 +69,8 @@ class ReadinessTests(unittest.TestCase):
                 "PATH": os.environ["PATH"],
                 "REVIEW_GATE_TEST_STATE": str(state),
                 "REVIEW_GATE_TEST_HANG_SECONDS": "20",
-                "SYNTHETIC_STUB_BODY": body,
+                "FAKE_KIND": client,
+                "KIMI_CODE_HOME": str(work / "kimi-home"),
                 "WRAPPER_ARG": wrapper_arg,
                 "PACKET": str(packet),
                 "PROFILE": str(profile),
@@ -103,7 +110,7 @@ class ReadinessTests(unittest.TestCase):
         variables = {
             "PROBE_TMP": str(root),
             "PROBE_TMP_REAL": str(root),
-            "PROBE_WRAPPER": "harness/bin/claude" if client == "claude" else f"{client}_review.sh",
+            "PROBE_WRAPPER": f"harness/bin/{client}",
             "PROBE_BEHAVIOR_FILE": f"{client}_behavior",
             "PROBE_STARTED_MARKER": f"{client}_hang_started",
         }

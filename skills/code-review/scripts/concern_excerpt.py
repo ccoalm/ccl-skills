@@ -13,8 +13,8 @@ model prose that may echo the packet. Matched lines only, capped in count and
 width, keeps the excerpt inside the class a schema-valid `findings` result already
 persists (severity, file, line, failure path, smallest fix).
 
-This module owns the concern pattern; `parse_cli_review.py` imports it rather than
-keeping a second copy.
+This module owns the concern pattern; the packet controller's judges
+(`review_gate_clients.py`) read it rather than keeping a second copy.
 """
 
 from __future__ import annotations

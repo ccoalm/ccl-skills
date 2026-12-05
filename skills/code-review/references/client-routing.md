@@ -42,11 +42,11 @@ counts. Codex is classified by its adapter (`scripts/review_diff_clients.py`)
 from the model in the private home it launches with, read as TOML with a
 selected `profile` resolved (no model set is Codex's default, the OpenAI
 family); Kimi by the model its
-`default_model` alias selects (the diff-first runner's rule, checked again on
-the config the run launches with; with `KIMI_MODEL_NAME` set it is unknown),
-and OpenCode by the
-model id that actually ran, never its provider id. Codex never starts for a
-same-family run, and Kimi refuses one in its wrapper, before inference. Claude
+`default_model` alias selects (the diff-first runner's rule; the ACP session
+must report that alias before the prompt is sent and the session record must
+name it after; with `KIMI_MODEL_NAME` set it is unknown), and OpenCode by the
+model id that actually ran, never its provider id. Neither Codex nor Kimi
+starts for a same-family run. Claude
 runs the model `ANTHROPIC_MODEL` and the alias override variables select (its
 own default when none is set), so the gate classifies them the same way as the
 diff-first runner, skips a same-family or unknown-family Claude before launch,
@@ -62,12 +62,10 @@ configuration. A false assertion can defeat same-family exclusion, so this gate
 is a collaboration control for trusted local agents, not a boundary against a
 hostile invoker.
 
-Kimi performs this family exclusion before it creates or seeds a private runtime
-home. A runtime copy or permission failure is client-local `client_unavailable`
-and may continue to the next configured reviewer after cleanup.
-Binary discovery and configuration-home selection are intentionally independent:
-a standard binary may use a custom `KIMI_CODE_HOME`; set an absolute `KIMI_BIN`
-when the binary itself must be pinned.
+Kimi's family exclusion runs before any Kimi process or private home exists.
+Binary discovery and configuration-home selection are independent: a standard
+binary may use a custom `KIMI_CODE_HOME`; set an absolute `KIMI_BIN` when the
+binary itself must be pinned.
 
 ## Continuation Rules
 
@@ -79,30 +77,26 @@ contains no concern evidence. If malformed output still contains a severity and
 file/line-shaped concern, the lane stops so another client cannot launder that
 finding into a pass.
 
-Kimi keeps composed prompts up to `MAX_INLINE_PROMPT_BYTES` inline. Larger
-packets, up to the wrapper's global packet limit, use a private explicit agent
-that exposes only a generated stdio MCP server's
-`read_packet(byte_offset, max_bytes)`. Candidate bytes never enter the agent
-system prompt or process argv. The tool accepts no path, rechecks the frozen
-packet SHA-256 on every call, and returns UTF-8-safe chunks with exact byte
-ranges until the parser proves complete coverage. The parser verifies every
-chunk body against the frozen packet bytes, so even a physical line larger than
-one bounded 48 KB tool result remains reviewable without trusting claimed
-offsets. Non-UTF-8 large packets still degrade before alternate delivery. The
-gate never synthesizes candidate-wide claims from partitions.
+Kimi gets the whole prompt at every packet size in one ACP `session/prompt`
+message (`kimi acp`), never in argv, so there is no inline limit and no
+chunked delivery; the session record must show that the turn received the
+prompt byte for byte. The gate never synthesizes candidate-wide claims from
+partitions.
 
-`EMFILE` or `too many open files` from either Kimi preflight or the formal run is
-classified as fallback-eligible `kimi_host_resource_exhausted` with
-`client_unavailable`. It is a local CLI/runtime failure, not OAuth, provider
-authentication, or a model verdict.
+`EMFILE` or `too many open files` in the stderr of a failed Kimi turn is
+fallback-eligible `kimi_host_resource_exhausted` with `client_unavailable`.
+It is a local CLI/runtime failure, not OAuth, provider authentication, or a
+model verdict.
 
 Packet/input/binding/tool-boundary failures are terminal. Unknown errors and
 legacy inconclusive objects without machine fields are also terminal. Claude or
 Kimi `auth_path_unavailable`, and Codex's exact sandbox-only in-process
 app-server `EPERM` as `host_path_unavailable`, request one host rerun of the same
 gate and packet with `--host-remediation-attempted`; the gate never elevates
-itself. Kimi emits its code only for an exact pre-inference OAuth refresh-lock
-`EPERM`/`EACCES`. A second Codex occurrence becomes
+itself. Kimi's adapter emits its code for the OAuth refresh-lock
+`EPERM`/`EACCES` message, which decides before a typed auth error; after the
+host rerun it becomes `auth_unavailable_after_host_retry` and may cascade. A
+second Codex occurrence becomes
 `host_path_unavailable_after_host_retry` and may cascade; other Codex exit-1
 failures remain terminal. A different non-Claude authentication failure remains
 a candidate-local provider failure and may continue to the next approved client.
@@ -199,15 +193,13 @@ that machine:
 If the entry is absent, leave it absent; the wrapper deliberately does not
 invent a default.
 
-Executable discovery does not select a provider or model. The Kimi wrapper
-uses an absolute executable `KIMI_BIN` when explicitly set; otherwise it checks
-`PATH`, `$KIMI_CODE_HOME/bin/kimi` when configured, and finally
-`~/.kimi-code/bin/kimi`, the standard Kimi Code install path. Every resolved
-path must be absolute and executable before the wrapper changes workspace. A
-relative PATH hit is ignored and discovery continues to the validated home
-candidates; an explicit relative, missing, or non-executable `KIMI_BIN` fails
-before inference. An executable PATH hit keeps normal shell precedence;
-operators bypass a broken executable shim with explicit `KIMI_BIN`.
+Executable discovery does not select a provider or model. The Kimi adapter
+(`kimi_binary`) uses an absolute executable `KIMI_BIN` when it is set;
+otherwise an absolute `PATH` entry's `kimi`, then `bin/kimi` in the source
+home (`KIMI_CODE_HOME`) and in `~/.kimi-code`. A relative PATH entry is never
+used; a relative, missing or non-executable `KIMI_BIN` is
+`kimi_client_not_found` before any process. Operators bypass a broken
+executable shim with an explicit `KIMI_BIN`.
 
 ## Client Tool Boundaries
 
@@ -256,131 +248,54 @@ repository update. A new tool, authority mode, or unreviewed schema may still
 make the lane unavailable by design, because those surfaces can carry
 capability rather than vocabulary.
 
-Kimi retains the user's credentials and ordinary provider/model settings by
-seeding a private writable runtime home from the validated source home. Session,
-log, history, telemetry, update, workspace-index, binary, hook, MCP, plugin,
-skill, agent, and `AGENTS.md` inputs are excluded so the formal reviewer cannot
-inherit executable extensions. Controller-selected native skill names must
-match the package-name grammar before they can enter the generated agent body.
-The `credentials/` and legacy `oauth/`
-directories are never copied: each validated one is linked back to its
-user-owned path, because the CLI persists OAuth credentials with an atomic
-tmp/fsync/rename write and uses the legacy path for cross-process refresh
-locking. A private copy or private lock would silently discard rotation or
-split mutual exclusion. A
-validated home without a credential directory
-(configuration-marker-only) has no credentials to rotate, and the
-non-interactive review lane cannot complete an interactive OAuth login, so
-nothing credential-bearing is lost there. The wrapper never creates
-credential directories in the user's home; a validated home with only one of
-the two directories links that directory alone. If the CLI then writes the
-sibling path during the run (a legacy-token migration between credential
-paths), the write lands in the discarded runtime home and the run is
-terminal `kimi_credential_dir_created` on a writable home — deliberately
-loud, with the operator remediation of running the CLI once interactively so
-the migration persists before re-running the review — and cascade-eligible
-`client_unavailable` on a non-writable home, where the write was never
-persistable. A symlinked `credentials/`
-or `oauth/` entry is resolved to its real directory and the runtime name
-links to the resolved path, so a relocated credential store keeps working
-provided the home is still independently recognizable as a Kimi home — the
-entry marker gate accepts only a kimi/moonshot `config.toml` marker or a
-`kimi-code*` marker file under a non-symlinked credential directory, so a
-home whose only marker sits behind the relocated symlink fails
-`invalid_kimi_home` and cascades before the resolve-and-link phase; a
-resolution outside the source home must point at a credential-shaped tree (a
-non-linked `kimi-code*` or `mcp` entry), and an entry that is a regular file
-or a symlink that does not resolve to a real directory is rejected before
-inference as fallback-eligible `client_unavailable` rather than silently
-omitted. Binding integrity is verified before run-failure classification,
-matching the packet-mutation check: a replaced or missing credential link, a
-drift toward more permissive bits on the linked directory, or an unlinked
-credential entry (a file, directory, or symlink) created during the run is terminal
-`binding_mismatch` against the exact seed-time recorded link set, even when
-the run itself fails for a recoverable reason. The wrapper never chmods
-user-owned credential state: it cannot distinguish a session fault from a
-deliberate concurrent user change, so a drift toward more permissive bits is
-reported terminally as `kimi_credential_mode_loosened` and remediation is
-left to the owner, while a tightening or same-permissiveness difference is
-cascade-eligible `kimi_credential_mode_changed` and never reverted. Mode
-comparison machinery failure is checked again with an independent shell bitmask:
-confirmed loosening stays terminal, confirmed non-loosening is cascade-eligible
-`kimi_credential_mode_check_failed`, and an unclassifiable fallback is terminal.
-Mode
-verification covers the top-level credential directory only; nested
-directory modes and file content stay inside the trusted-input boundary. A
-post-run credential scan that itself fails (an unreadable subtree) is
-cascade-eligible `kimi_credential_scan_failed`, not a binding replacement. Known
-residuals, accepted by the risk owner at landing: the loose-file baseline is
-newline-delimited, so a credential filename itself containing a newline can
-misattribute the baseline (such names are outside any realistic credential
-configuration); and a resolution fault while seeding an ordinary entry is
-reported as `kimi_runtime_home_copy_failed` (correct cascade classification,
-imprecise reason label). The
-created-directory case is gate-terminal by design, not cascade-eligible: a
-packet-only review lane has no legitimate path that writes fresh OAuth
-credentials, so a new credential directory is both anomalous and
-unpersistable, and crediting that run would report a silent credential loss
-as green; the valid review result is deliberately discarded with it. On a
-non-writable source home the same artifact is instead cascade-eligible
-`client_unavailable`, because the write was never persistable there.
-Cleanup
-never follows the links or repairs permissions through them. Content inside the linked store is
-a trusted-input boundary exactly like the OpenCode `auth.json` link: the
-wrapper deliberately keeps no snapshot, because restoring one could revert a
-legitimate rotation. Non-credential mutable runtime state never
-requires writes to the source home. The source must be a directory with a
-non-symlink Kimi-specific
-marker: `config.toml` with a Kimi/Moonshot `default_model`, provider, or model
-entry, a bare `default_model` paired with a Kimi/Moonshot `base_url`, or a
-non-symlink `credentials/kimi-code*` or `oauth/kimi-code*` file.
-Comments and unrelated free text do not count. A missing, uninitialized,
-or broad unrelated path fails this client before copying or inference and remains
-eligible to continue to the next configured client. Top-level symlinks are never
-seeded into the private runtime home. Recursive copies preserve nested symlinks
-without dereferencing their targets and preserve regular-file source modes;
-owner-write repair applies only to real directories, not regular files or symlink
-targets. The wrapper registers removal of the private home before
-seeding, restores removal access on real runtime directories during cleanup,
-including partial copy failure and trappable signal paths, and emits at most one
-terminal inconclusive result when those paths overlap. `SIGKILL`
-or a host crash cannot run cleanup and may leave the private home in `TMPDIR`;
-operators treat that as infrastructure cleanup evidence, never review success.
-The formal run removes inherited hooks, permissions, MCP, plugins, skills,
-agents, and workspace instructions from the private runtime. Its generated
-config preserves only provider, model, and thinking settings, then installs a
-non-matching global tool allowlist for no-tools delivery. `kimi doctor config`
-validates that config. For both inline and MCP delivery, a bounded cooperative
-probe attempts forbidden Read/Glob/Grep calls and rejects any observed tool
-activity before candidate content is sent; MCP's one packet reader remains
-separately constrained by the generated agent, server, and formal parser.
+Kimi has no wrapper either: the controller drives it through its adapter
+(`Kimi.run_packet` in `scripts/review_diff_clients.py`, `packet_attempt` and
+`kimi_judge` in `review_gate_clients.py`) over the Agent Client Protocol
+(`kimi acp`, the transport in `review_diff_acp.py` with its packet switch). The
+private home holds only the config subset the daily adapter carries (model,
+provider and thinking settings) and links to `credentials`, `oauth`,
+`device_id` and `region`, so a token refresh lands in the user's own store; no
+hook, MCP server, skill, plugin or agent definition is carried, and inherited
+`KIMI_*` variables are removed. Its tool allowlist names one entry,
+`ccl-packet-no-tool`, which no tool has, so the model is offered no tool. Kimi
+runs a read without asking for permission, so the allowlist is the boundary
+and refusing ACP permission requests is not.
 
-Packets at or below 16 KB stay in the no-tools prompt. Every larger packet uses
-a mode-0600 explicit agent whose frontmatter enables only
-`mcp__code_review_packet__read_packet`; candidate bytes remain in the private
-packet file rather than gaining system-prompt authority. Generated MCP config
-binds its pathless server to the one private packet path and hash. The wrapper
-hashes the frozen packet and every generated agent/MCP artifact before and
-after inference.
-It also executes the server's packet validation before Kimi starts, including
-the UTF-8 chunk bound. The agent/MCP user prompt never reveals the packet
-receipt; the reviewer must obtain it from the packet tail. Mutation is terminal
-`binding_mismatch`.
+Before any candidate byte is sent, a canary turn (`KIMI_CANARY`) runs in the
+same home and its session record must show an empty `llm.tools_snapshot` and
+no tool call; otherwise the attempt is `kimi_tool_capability_unverified`
+(`capability_missing`, cascade). The session must report the config's alias
+(`kimi_session_model_mismatch` otherwise), and a CLI that cannot speak ACP is
+`kimi_acp_unsupported`; both cascade, since no prompt was sent. The packet turn
+is then judged from the ACP stream and the session record
+(`sessions/<workdir>/<session>/agents/main/wire.jsonl`, found by the literal
+session id and opened without following a link):
 
-The stream parser accepts only safe Kimi metadata and final assistant text for
-no-tools transports. MCP delivery additionally accepts only the exact pathless
-tool schema and packet-matching byte chunks; arbitrary paths, other tools, and
-incomplete coverage are terminal. A verdict is accepted only when its first
-line echoes the packet-specific receipt and the remaining text matches the
-review contract. Pre-inference setup and the capability probe are charged
-against the controller-granted lane budget, and the probe itself is capped at
-60 seconds. MCP review receives
-the remaining budget up to the wrapper's 1200-second ceiling; inline
-review is additionally capped at 120 seconds because its bounded prompt remains
-visible in process argv. Both
-use a one-second forced-kill grace; a deadline timeout may cascade, while an
-early process signal remains terminal operator interruption. Generated-config or
-unsupported explicit-agent input failures remain explicit inconclusive results.
+- any tool call, permission or `fs` request, `tool.call` or `tool.result`, a
+  content part other than thinking or text, a non-empty tool snapshot or a
+  second agent is a terminal `tool_boundary_violation`;
+- a line that does not parse (repeated keys refused), a step without an empty
+  tool snapshot, a compaction record, text other than what was streamed, or a
+  damaged ACP line is `transport_unverifiable`;
+- a verdict needs exactly one `turn.prompt` and a first user context message
+  each equal to the prompt, a model equal to the launched alias in every
+  record, the stop reason `end_turn` in the ACP response and the last step,
+  then `turn.ended` and `prompt.completed`, and nothing after them;
+- the answer is every step's text; a finding streamed or said before a failure
+  holds the lane.
+
+Failures are classified from the JSON-RPC error code (`-32000`, auth) and,
+for a failed `session/prompt` only, from stderr (the OAuth refresh lock,
+`EMFILE`, quota, auth) or exit 75 (`kimi_retryable_failure`); an unclassified
+failure is terminal `unknown_client_failure`. A timeout after the prompt is
+audited: a tool in the record is a violation, an unreadable or missing record
+is `transport_unverifiable`, and only a readable tool-free record falls back
+as `kimi_timeout`. A `credentials` or `oauth` entry created in the private
+home during the run is `kimi_credential_dir_created` (`binding_mismatch`):
+removing the home would discard that write. Owner skills need Kimi's `Skill`
+tool, so owners asked for report `native_skill_binding=unavailable`. The home,
+which holds the credential links and the record, is removed on every outcome,
+and nothing of a failed run is kept.
 
 Codex has no wrapper: the controller drives it through its adapter in
 `scripts/review_diff_clients.py` with packet input (`packet_attempt` in
