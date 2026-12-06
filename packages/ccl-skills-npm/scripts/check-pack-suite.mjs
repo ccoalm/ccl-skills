@@ -84,6 +84,11 @@ for (const file of ["guard-merge-authorization.sh", "merge-guard-scan.sh", "merg
 		assertRequiredAssetOmissionFails("marketplace/plugins/ccl-skills/hooks/" + file);
 	});
 }
+for (const file of ["parse_probe_result.py", "probe_envelope.py", "probe_init_policy.py"]) {
+	test("packed verifier requires probe parser asset " + file, () => {
+		assertRequiredAssetOmissionFails("marketplace/plugins/ccl-skills/skills/code-review/scripts/" + file);
+	});
+}
 test("packed verifier binds the executable JavaScript runtime", () => {
 	const t = mkdtempSync(join(tmpdir(), "packed-runtime-mutation-"));
 	cpSync("dist", t, { recursive: true });

@@ -951,3 +951,102 @@ the shared hook owner and the npm adapter uses the existing Node/TypeScript
 installer contract. Visible surface: no change on a complete installation.
 The module-loading and override failures are test-first. The existing
 behavior suite covers the valid-install contract.
+
+## PR 8 — Probe result parser modules
+
+Base: `origin/main` at `d8b13055` (#287 merged with eight successful
+checks). The branch starts with an empty diff. The parser is 1,279 lines
+and 53,987 bytes. The goal is to make envelope parsing and init policy
+independently reviewable without changing what a reviewer or caller sees
+on a complete installation.
+
+### Design and ownership
+
+This is a mechanical refactor of a shared-gate implementation. The
+`shared-gate` tag requires a plan review, implementation review and
+challenge. The risk is a changed verdict or a partial installation, not
+a new security boundary. No permissions, credentials, tool controls,
+data visibility, external schema, or untrusted-input sink changes. No
+new sensitive inputs. Keep the existing refusal precedence, strict
+duplicate-key rejection, and diagnostic redaction. The installed skill
+directory, not stdout, cwd or module search order, selects the code.
+
+The product workflow owns delivery, the extraction workflow owns the
+shared gate, Python owns the implementation, and testing and code review
+own verification and the independent passes. This is one coupled slice
+executed locally in the independent feature worktree. No visible UI
+change, business state, new telemetry, migration, deployment, or new
+enforcement gate. Existing reported verdicts serve as the observable
+signals. Compare baseline and candidate startup and matrix timings to
+check the fixed cost of loading the siblings. The previous complete
+installation is the rollback unit.
+
+| File | Responsibility |
+| --- | --- |
+| `parse_probe_result.py` | CLI and flags, JSONL capture recognition, pass/failure precedence, and existing caller-facing attributes. |
+| `probe_envelope.py` | Strict JSON decoding, envelope selection and validation, legacy reply checks, and auth/quota diagnostics. |
+| `probe_init_policy.py` | Init field rules, tool aggregation, and safe capability identifiers. |
+
+Move complete declarations, preserving bodies and their policy comments.
+The two siblings need only the standard library. Keep stream recognition
+and end-to-end verdict assembly in the entrypoint, where their precedence
+is visible together. Load the siblings independently from fixed paths
+beside the physical entrypoint using the existing code-review convention
+of executing compiled source in a module namespace. Neither alter
+`sys.path` nor write bytecode. Reject unreadable or broken siblings;
+standalone execution must return 2 with a reinstall diagnostic on stderr.
+Module execution must raise `ImportError` so the controller and adapter
+keep their install-failure classification. Do not turn an incomplete installation
+into an invalid-stream verdict or a success.
+
+Preserve the attributes the adapter checks in `probe_parser`, including
+`QUOTA` and the six-set return from `init_surface_state`. The policy
+matrix must keep exercising CLI and in-process entrypoints with
+`__file__` set correctly. Its mutations run against full disposable
+copies and must still cause real verdict mismatches, not loader errors.
+Update the gate and client-order fixture copies. Select the parser, matrix, Claude adapter, gate and client-order suites
+for changes to any parser runtime file. Update the nearest script contract.
+The npm build already selects tracked non-test skill files. Add the entrypoint
+and siblings to the pack verifier's independent required set, with omission
+checks that rebuild the inventory. Run the bundled entrypoint after an offline
+npm install.
+
+The Claude calibration adapter passes the same parser CLI as a subprocess.
+Keep that invocation unchanged. Its advisory runner fingerprint currently
+hashes only the entrypoint. Include both module hashes for the bundled
+validator and retain the existing hash for standalone fixture validators.
+
+### Acceptance and verification
+
+| Layer | Decision and assertion |
+| --- | --- |
+| Unit | Run `bash skills/code-review/scripts/test_parse_probe_result.sh` and `bash skills/code-review/scripts/test_init_policy_matrix.sh`. The existing oracle and all killing mutations must still work. |
+| Contract | Run `python3 skills/code-review/scripts/test_claude_packet.py`, `test_review_gate.sh`, and `test_review_client_order.sh`. Keep policy drift, invalid input, real violation and local install failure distinct. Add test-first missing/broken sibling and foreign-cwd cases to the existing suites. A decoy on the search path must not execute. |
+| Differential | Use real CLI subprocesses with synthetic plain text, JSON envelopes and JSONL. Compare exit, stdout and stderr for pass, refusal, malformed or duplicate records, auth/quota/timeout, bad options, and runtime-surface modes. Run the adapter, matrix and calibration subprocess path as independent checks. Compare exception classes for baseline paths that already raise. |
+| Host smoke | Run `make npm-pack-verify`. Install the built tarball offline into a temporary prefix, verify all three files, and run the same CLI comparison from outside the installation and checkout. No global install or live model input. |
+| Exploratory | Compare moved declarations to the baseline, run a physical entrypoint alias and search-path decoy, and check candidate and review-packet sizes. |
+
+Capture the baseline before editing, then run the new layout regression
+against the monolith to prove it detects absent module admission. The
+behavioral contract on complete installs is a semantic control. Self-audit
+the candidate before review, resolve findings, then challenge the fixed
+candidate. A subsequent implementation fix receives one batched delta
+review. Aim for a full diff of at most 110 KB and measure it. Any packet
+sent to a reviewer is at most 200,000 bytes.
+
+Local gates are the focused suites, `make test`, the heavy regression
+lane, npm archive and install checks, skill count, and review-evidence
+and shared Git surface checks against freshly fetched main. Push only
+with local gates complete. Open a Ready PR to main and follow CI on the
+published candidate. Deployment and merge are outside this slice.
+
+### Plan review
+
+The independent Claude plan review found two P2 and two P3 issues. The
+pack inventory alone cannot prove closure, so the verifier and omission
+tests now cover every parser file. The calibration fingerprint must change
+when either bundled sibling changes. Affected-test routing must include
+the gate fixtures. An incomplete installation uses exit 2 from the CLI and
+raises `ImportError` under path loading. These changes are limited to the
+dependencies introduced by the split. No other review, eval or installer
+behavior is in scope.

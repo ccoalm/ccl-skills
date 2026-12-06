@@ -26,6 +26,10 @@ import trial
 RESULT_CONTRACT = "skill-effectiveness-reviewer-calibration-result-v1"
 CODEX_RUNNER_CONTRACT = "codex-cli-reviewer-calibration-v1"
 CLAUDE_RUNNER_CONTRACT = "claude-cli-reviewer-calibration-v1"
+DEFAULT_CLAUDE_RUNTIME_VALIDATOR = (
+    Path(__file__).resolve().parents[2]
+    / "skills" / "code-review" / "scripts" / "parse_probe_result.py"
+)
 KIMI_RUNNER_CONTRACT = "kimi-cli-reviewer-calibration-v1"
 OPENCODE_RUNNER_CONTRACT = "opencode-cli-reviewer-calibration-v1"
 SAFE_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -469,6 +473,20 @@ def run_codex_reviewer_calibration(
     )
 
 
+def _runtime_validator_hash(validator: Path) -> str:
+    siblings = tuple(
+        validator.with_name(name) for name in ("probe_envelope.py", "probe_init_policy.py")
+    )
+    # The bundled path must have its modules. A relocated full copy can be
+    # recognized by its two siblings, even if the entrypoint was renamed.
+    bundled = validator == DEFAULT_CLAUDE_RUNTIME_VALIDATOR.resolve()
+    if not bundled and not all(path.is_file() for path in siblings):
+        return provider_probe._hash_file(validator)
+    return trial.canonical_hash({
+        path.name: provider_probe._hash_file(path) for path in (validator, *siblings)
+    })
+
+
 def run_claude_reviewer_calibration(
     *,
     claude_path: Path,
@@ -505,6 +523,7 @@ def run_claude_reviewer_calibration(
     runtime_validator = claude_provider.resolve_runtime_validator(
         runtime_validator_path
     )
+    validator_hash = _runtime_validator_hash(runtime_validator)
     environment = claude_provider.provider_environment()
     executable_hash = provider_probe._hash_file(executable)
     cli_version = provider_probe._codex_version(
@@ -535,7 +554,7 @@ def run_claude_reviewer_calibration(
             "bounded_runner_hash": provider_probe._hash_file(
                 Path(provider_probe.__file__).resolve()
             ),
-            "runtime_validator_hash": provider_probe._hash_file(runtime_validator),
+            "runtime_validator_hash": validator_hash,
         }
     )
     return _persist_calibration(
