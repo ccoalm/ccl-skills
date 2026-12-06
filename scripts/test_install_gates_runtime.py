@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+HOST_INPUT_FILES = ('host-input.py', 'host_input_paths.py', 'host_input_prose.py', 'host_input_records.py')
 
 
 class InstalledRuntimeTests(unittest.TestCase):
@@ -18,7 +19,7 @@ class InstalledRuntimeTests(unittest.TestCase):
             source, target = root / 'source', root / 'target'
             for relative in ('scripts/install-gates.sh',
                              'scripts/owner-dispatch/owner-dispatch.sh',
-                             'hooks/host-input.py'):
+                             *(f'hooks/{name}' for name in HOST_INPUT_FILES)):
                 destination = source / relative
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / relative, destination)
@@ -41,7 +42,10 @@ class InstalledRuntimeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             helper = target / 'hooks/host-input.py'
             self.assertTrue(helper.is_file(), 'installed owner engine is missing its normalizer')
-            self.assertEqual(helper.read_bytes(), (ROOT / 'hooks/host-input.py').read_bytes())
+            for name in HOST_INPUT_FILES:
+                with self.subTest(runtime=name):
+                    self.assertEqual((target / 'hooks' / name).read_bytes(),
+                                     (ROOT / 'hooks' / name).read_bytes())
             self.assertIn('install-gates:machinery', (target / 'hooks/AGENTS.md').read_text())
             parsed = subprocess.run(['python3', str(helper), 'paths'], input=json.dumps({
                 'cwd': str(target), 'tool_name': 'apply_patch', 'tool_input': {

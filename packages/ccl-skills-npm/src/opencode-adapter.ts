@@ -110,7 +110,15 @@ function source(context: OpenCodeContext) {
 	if (!existsSync(skills) || !lstatSync(skills).isDirectory() || !existsSync(commands) || !lstatSync(commands).isDirectory() || !existsSync(hooks) || !lstatSync(hooks).isDirectory() || !existsSync(ownerDispatch) || !lstatSync(ownerDispatch).isDirectory() || !existsSync(agentContext) || !lstatSync(agentContext).isDirectory())
 		throw new Error("invalid CCL_SKILLS_REPO: skills, OpenCode commands, or hook runtime are missing");
 	regular(plugin); regular(bootstrap);
-	for (const helper of ["host-input.py", "skill-loading.py"]) regular(join(hooks, helper));
+	const runtimeHelpers = ["host-input.py", "skill-loading.py"];
+	for (const helper of runtimeHelpers) regular(join(hooks, helper));
+	// A split override must carry its own closure. Older, monolithic checkouts have no parts.
+	if (!override || readFileSync(join(hooks, "host-input.py"), "utf8").includes("\n# CCL host-input runtime: split\n")) {
+		for (const helper of ["host_input_paths.py", "host_input_prose.py", "host_input_records.py"]) {
+			regular(join(hooks, helper));
+			runtimeHelpers.push(helper);
+		}
+	}
 	// Optional: skill-loading.py runs without it, and an override checkout may predate it.
 	const hazardCards = join(hooks, "hazard_cards.py");
 	if (existsSync(hazardCards) || !override) regular(hazardCards);
@@ -123,7 +131,8 @@ function source(context: OpenCodeContext) {
 	regular(policy);
 	entries.push({ source: "agent-context/session-policy.md", destination: "ccl-skills/session-policy.md", sha256: sha256(policy), mode: regular(policy).mode & 0o777 });
 	entries.push(...walk(commands, "packages/opencode-plugin/commands", "commands").filter((entry) => /^commands\/ccl-[^/]+\.md$/.test(entry.destination)));
-	entries.push(...walk(hooks, "hooks", "ccl-skills/runtime/hooks").filter((entry) => ["hooks/hooks.json", "hooks/host-input.py", "hooks/skill-loading.py", "hooks/hazard_cards.py"].includes(entry.source) || /^hooks\/(?!test_)[^/]+\.sh$/.test(entry.source)));
+	entries.push(...walk(hooks, "hooks", "ccl-skills/runtime/hooks", (path) =>
+		path === "hooks.json" || path === "hazard_cards.py" || runtimeHelpers.includes(path) || /^(?!test_)[^/]+\.sh$/.test(path)));
 	entries.push(...walk(ownerDispatch, "scripts/owner-dispatch", "ccl-skills/runtime/scripts/owner-dispatch").filter((entry) => entry.source === "scripts/owner-dispatch/owner-dispatch.sh"));
 	entries.push(...walk(agentContext, "agent-context", "ccl-skills/runtime/agent-context").filter((entry) => /^agent-context\/(session-start|session-policy|subagent-start)\.md$/.test(entry.source)));
 	entries = entries.sort((a, b) => a.destination.localeCompare(b.destination));

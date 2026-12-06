@@ -161,6 +161,9 @@ test("OpenCode installs bundled skills and preserves shared files on uninstall",
 		"hooks/hazard_cards.py",
 		"hooks/hooks.json",
 		"hooks/host-input.py",
+		"hooks/host_input_paths.py",
+		"hooks/host_input_prose.py",
+		"hooks/host_input_records.py",
 		"hooks/skill-loading.py",
 		...readdirSync(join(pluginAssets, "hooks"), { withFileTypes: true })
 			.filter((entry) => entry.isFile() && entry.name.endsWith(".sh") && !entry.name.startsWith("test_"))
@@ -581,7 +584,8 @@ test("OpenCode collision and invalid override fail before writes", () => {
 	assert.equal(existsSync(join(g.home, ".config/opencode")), false);
 	const source = join(g.root, "incomplete-source");
 	cpSync(join(assets, "marketplace/plugins/ccl-skills"), source, { recursive: true });
-	for (const omitted of ["hooks/host-input.py", "hooks/skill-loading.py", "agent-context/session-policy.md"]) {
+	const parts = ["hooks/host_input_paths.py", "hooks/host_input_prose.py", "hooks/host_input_records.py"];
+	for (const omitted of ["hooks/host-input.py", ...parts, "hooks/skill-loading.py", "agent-context/session-policy.md"]) {
 		const path = join(source, omitted);
 		rmSync(path);
 		result = runOpenCode("install", {}, { home: g.home, assets, env: { ...g.env, CCL_SKILLS_REPO: source } });
@@ -589,6 +593,12 @@ test("OpenCode collision and invalid override fail before writes", () => {
 		assert.equal(existsSync(join(g.home, ".config/opencode")), false);
 		copyFileSync(join(assets, "marketplace/plugins/ccl-skills", omitted), path);
 	}
+	for (const part of parts) rmSync(join(source, part));
+	const override = { home: g.home, assets, env: { ...g.env, CCL_SKILLS_REPO: source } };
+	assert.equal(runOpenCode("install", {}, override).status, "invalid-source-override");
+	assert.equal(existsSync(join(g.home, ".config/opencode")), false);
+	writeFileSync(join(source, "hooks/host-input.py"), "# Legacy monolithic normalizer fixture\n");
+	assert.equal(runOpenCode("install", {}, override).status, "installed");
 });
 
 test("production CLI honors an invalid CCL_SKILLS_REPO override before writes", () => {

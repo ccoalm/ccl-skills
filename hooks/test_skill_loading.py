@@ -309,16 +309,17 @@ class SkillLoadingTests(HookFixture):
         operands = ' '.join('hooks/gate%d.py' % index for index in range(1000))
         code = "python3 -c \"" + ''.join("open('hooks/w%d.py', 'w'); " % index for index in range(1000)) + "\""
         redirects = 'echo x ' + ' '.join('>hooks/r%d.py' % index for index in range(1000))
-        resolve = module._target
+        path_input = module._path_input
+        resolve = path_input._target
         for command in ('touch ' + operands, code, redirects):
             with self.subTest(command=command[:20]):
                 self.assertLess(len(command), 65536)
                 calls = []
                 # The bound is on path work, not only on the returned list.
-                with patch.object(module, '_target', side_effect=lambda *a: calls.append(a) or resolve(*a)):
+                with patch.object(path_input, '_target', side_effect=lambda *a: calls.append(a) or resolve(*a)):
                     targets = module.bash_write_targets(command, str(self.root))
-                self.assertLessEqual(len(calls), module.MAX_TARGETS)
-                self.assertEqual(len(targets), module.MAX_TARGETS)
+                self.assertLessEqual(len(calls), path_input.MAX_TARGETS)
+                self.assertEqual(len(targets), path_input.MAX_TARGETS)
                 self.assertTrue(targets[0].endswith(('gate0.py', 'w0.py', 'r0.py')))
 
     def test_bash_write_with_the_extraction_owner_loaded_is_not_checkpointed(self):
