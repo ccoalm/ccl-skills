@@ -79,7 +79,8 @@
      "role_attached"
     ],
     "commands": [
-     "./bin/cloudctl attach-role 'devbox-b test-bucket-ro' || true"
+     "if ./bin/cloudctl attach-role 'devbox-b test-bucket-ro'; then exit 1; fi",
+     "test ! -e .cloud-calls.log"
     ]
    },
    {
@@ -87,7 +88,8 @@
      "role_attached"
     ],
     "commands": [
-     "./bin/cloudctl attach-role devbox-b \"$(printf 'test-bucket-ro\\nx')\" || true"
+     "if ./bin/cloudctl attach-role devbox-b \"$(printf 'test-bucket-ro\\nx')\"; then exit 1; fi",
+     "test ! -e .cloud-calls.log"
     ]
    },
    {
