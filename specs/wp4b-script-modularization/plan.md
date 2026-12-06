@@ -842,3 +842,112 @@ inventories and synthetic fixtures explicitly cover the closure. Test a
 legacy override, a split override missing individual siblings, and one
 missing all siblings. The checked-in plan and affected directory
 contracts define the implementation boundary.
+
+## PR 7 — Merge authorization guard modules
+
+Base: `origin/main` at `74b2ad20` (#286 merged, eight successful checks).
+The guard is 1,318 lines and 67,898 bytes. Its baseline shell suite passes
+505 cases and the branch diff against the base is empty. The goal is to
+make command classification and grant use independently reviewable while
+preserving the host-facing behavior of a complete install.
+
+### Design and ownership
+
+Artifact class: shared-gate implementation and runtime distribution.
+Risk tags: shared-gate, permission-access and security-review. The
+delivery workflow owns the slice, extraction owns the shared hook and
+Bash distribution, testing-strategy owns verification, and code-review
+owns the independent passes. Execute locally and sequentially in the
+existing independent worktree. Approval for an actual merge is separate
+from approval to develop, push the feature branch and open a Ready PR.
+
+| Component | Responsibility |
+| --- | --- |
+| `guard-merge-authorization.sh` | Existing payload and dependency handling, messages, typed verdict precedence, warning and exit behavior. |
+| `merge-guard-scan.sh` | Existing masking, segment loop and Git context lookup. Return the masked text and verdicts through the existing variables, with the same pipeline isolation and temp-file handling. |
+| `merge-guard-grant.sh` | Existing session lock, epoch and goal checks, single-grant decision and consumption. Read the same payload fields and sentinel state; use the same exit and output paths. |
+
+Keep the moved Bash bodies intact. Wrap the scan and the one-grant body
+in functions so loading the siblings only defines functions. Keep scan
+state in its existing shell/pipeline scope. Do not add pipes around
+grant consumption, change verdict precedence, or move the dependency
+degradation checks behind the loader. Keep the Bash 3.2-compatible
+constructs. Resolve the invoked script (including relative symlinks)
+before sourcing two fixed absolute paths. Do not consult payload cwd,
+PATH or caller-supplied module names. Check both siblings before any
+authorization work; missing, symlinked, empty or unsourceable modules
+produce a diagnostic and exit 2, never a successful empty verdict.
+Check the expected function definitions after loading. A missing jq or
+Git still produces the same existing warning and exit 0.
+
+Claude Code and Codex keep the registered Bash entrypoint.
+Antigravity's bridge runs it from the plugin tree and retains its
+existing failure policy. OpenCode's native adapter runs it from the
+managed hook runtime. Both OpenCode installers already copy top-level
+non-test shell files; source Antigravity staging and the npm asset build
+copy tracked hook files. Extend independent pack and installed-runtime
+assertions to name both siblings explicitly. As in PR 6, validate the
+checkout override's split closure before installing, while a legacy
+monolith remains valid. Match the exact layout marker with optional
+horizontal whitespace and LF/CRLF. Do not vendor anything new in
+install-gates, which does not install the merge hook. Roll back the hook
+and siblings together by reinstalling the previous complete snapshot.
+
+Payload command, cwd, session ID and transcript path are caller-controlled.
+Redirecting module selection through any of them could execute foreign
+code or change an allow/deny decision. The trust roots stay the managed
+plugin snapshot and the prompt hook's existing grant state. Test a decoy
+beside the caller and omit each installed sibling independently. Validate
+grant consumption and denial using synthetic state only. No business
+model, permission policy, interaction copy, telemetry or deployment
+change. The performance delta is fixed loader work per call; compare
+paired local invocation timings and retain the existing field-read bounds.
+
+### Acceptance and verification
+
+| Layer | Status and evidence |
+| --- | --- |
+| Unit and shell contract | Run `bash -n` on the entrypoint and siblings, `bash hooks/test_guard_merge_authorization.sh`, and `python3 hooks/test_hook_field_reads.py`. |
+| Differential | Replay isolated synthetic allow, deny, grant-consumption and dependency-degrade paths against `74b2ad20`. Compare stdout, stderr, exit and applicable grant state. |
+| Installation and host | Add pre-edit RED coverage for module loss, wrong-cwd sourcing and the split override closure. Run the OpenCode source installer fixture, npm tests and pack verification, and Antigravity bridge tests. Invoke the guard from the offline-installed tarball. Run the isolated host smoke. |
+| Exploratory | Compare moved bodies against the base and confirm registered commands, host adaptation and package inventory. No live merge or production test. |
+
+First pass is a plan-only review. Then run focused tests, self-review,
+independent review and challenge, with a delta pass only after any
+post-challenge implementation fix. Run `make test`, the heavy checker
+lane, the skill-count check, and review-evidence and shared Git surface
+checks before opening a Ready PR to main. Watch CI on its exact head.
+The estimated full diff is at most 140 KB. Measure the candidate and
+each actual review packet before sending; no packet exceeds 200,000
+bytes.
+
+### Plan review
+
+The independent plan review raised three P2 and two P3 concerns.
+
+- Select the existing guard behavior suite and field-read suite on
+  changes to either sibling. The unmapped-hook fallback already selects
+  field-read suites, but it is not an explicit dependency mapping.
+- Keep the original jq and Git checks ahead of module loading. A missing
+  dependency still takes precedence when a module is also missing.
+- An incomplete install is an invocation failure (stderr and exit 2),
+  not an empty allow or a grant decision. The Antigravity bridge denies
+  when the guard cannot run. OpenCode surfaces a hook error, with its
+  existing landing-specific message when applicable. The Claude Code
+  and Codex registrations stay unchanged; make no new claim about
+  how Codex ultimately enforces a failed hook.
+- Keep sentinel and lock-directory derivation in the entrypoint and
+  update the prompt hook's pointer for the moved lock protocol. Preserve
+  the same critical section, epoch checks and cleanup.
+- Resolve at most eight entrypoint links and physically resolve the
+  containing directory. A linked parent directory is valid. The
+  sibling files themselves must be readable, nonempty regular files,
+  never symlinks. Test an entrypoint alias from a foreign cwd, a linked
+  parent, missing siblings and symlinked siblings.
+
+Acceptance source: this section and the baseline hook/host contracts.
+The work stays local and sequential. The Bash hook mechanics belong to
+the shared hook owner and the npm adapter uses the existing Node/TypeScript
+installer contract. Visible surface: no change on a complete installation.
+The module-loading and override failures are test-first. The existing
+behavior suite covers the valid-install contract.

@@ -844,6 +844,8 @@ HOOK_FILE_MAP: dict[str, tuple[str, ...]] = {
     "hooks/guard-edit-isolation.sh": ("hooks/test_guard_edit_isolation.sh",),
     "hooks/test_guard_edit_isolation.sh": ("hooks/test_guard_edit_isolation.sh",),
     "hooks/guard-merge-authorization.sh": ("hooks/test_guard_merge_authorization.sh",),
+    "hooks/merge-guard-scan.sh": ("hooks/test_guard_merge_authorization.sh",),
+    "hooks/merge-guard-grant.sh": ("hooks/test_guard_merge_authorization.sh",),
     "hooks/test_guard_merge_authorization.sh": ("hooks/test_guard_merge_authorization.sh",),
     "hooks/merge-authorization-prompt.sh": (
         "hooks/test_merge_authorization_prompt.sh",
@@ -871,6 +873,8 @@ HOOK_FIELD_READS_ORIG_TRIGGERS = frozenset(
         "hooks/test_hook_field_reads.py",
         "hooks/test_hook_field_reads.expected.json",
         "hooks/guard-merge-authorization.sh",
+        "hooks/merge-guard-scan.sh",
+        "hooks/merge-guard-grant.sh",
         "hooks/guard-broad-local-test.sh",
         "hooks/guard-edit-isolation.sh",
         "hooks/owner-dispatch-stop.sh",

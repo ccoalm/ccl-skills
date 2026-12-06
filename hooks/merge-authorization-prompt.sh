@@ -69,8 +69,8 @@ fi
 [ -z "$sid" ] && exit 0
 case "$sid" in */*|*..*) exit 0 ;; esac   # session_id is a path component
 
-# KEEP IN SYNC with hooks/guard-merge-authorization.sh (sentinel path, lock
-# protocol).
+# KEEP IN SYNC with guard-merge-authorization.sh (sentinel path) and
+# merge-guard-grant.sh (lock and epoch protocol).
 auth_dir="${TMPDIR:-/tmp}/ccl-skills-merge-auth-$(id -u)"
 sentinel="$auth_dir/$sid"
 lock_dir="$auth_dir/$sid.lock"

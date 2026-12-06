@@ -34,6 +34,11 @@ Rules:
   `host_input_prose.py`, and `host_input_records.py` by file path. Install the
   four files together. Missing or unusable siblings are runtime failures,
   not valid empty parse results.
+- Install `guard-merge-authorization.sh` with its adjacent
+  `merge-guard-scan.sh` and `merge-guard-grant.sh`. Register only the
+  entrypoint. A broken module is a hook invocation failure, not an empty
+  authorization decision. The existing missing-jq or missing-Git warning
+  still takes precedence.
 - `host-input.py` reads a Codex code-mode turn (tools wrapped in an `exec`
   script) only through its completed `event_msg` `item_completed` records,
   never the script text: a `FileChange` adds its paths to the edit paths, and a

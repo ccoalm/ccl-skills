@@ -2161,6 +2161,12 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             self.assertIn(field_cmd, plan["serial_commands"], msg=orig_target)
             self.assertNotIn("hooks/test_hook_field_reads.py", plan["parallel_suites"], msg=orig_target)
 
+        for module in ("hooks/merge-guard-scan.sh", "hooks/merge-guard-grant.sh"):
+            plan = mod.build_test_plan([module], repo_root=REPO_ROOT)
+            self.assertIn("hooks/test_guard_merge_authorization.sh", plan["parallel_suites"], msg=module)
+            self.assertIn(field_cmd, plan["serial_commands"], msg=module)
+            self.assertNotIn(rem_cmd, plan["serial_commands"], msg=module)
+
         unmapped_plan = mod.build_test_plan(["hooks/unmapped-new-hook.sh"], repo_root=REPO_ROOT)
         self.assertIn(field_cmd, unmapped_plan["serial_commands"])
         self.assertIn(rem_cmd, unmapped_plan["serial_commands"])

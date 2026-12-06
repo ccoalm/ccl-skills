@@ -79,6 +79,11 @@ for (const file of ["host-input.py", "host_input_paths.py", "host_input_prose.py
 		assertRequiredAssetOmissionFails("marketplace/plugins/ccl-skills/hooks/" + file);
 	});
 }
+for (const file of ["guard-merge-authorization.sh", "merge-guard-scan.sh", "merge-guard-grant.sh"]) {
+	test("packed verifier requires merge guard asset " + file, () => {
+		assertRequiredAssetOmissionFails("marketplace/plugins/ccl-skills/hooks/" + file);
+	});
+}
 test("packed verifier binds the executable JavaScript runtime", () => {
 	const t = mkdtempSync(join(tmpdir(), "packed-runtime-mutation-"));
 	cpSync("dist", t, { recursive: true });

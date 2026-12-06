@@ -305,6 +305,14 @@ class CommandTests(BridgeCase):
     def command(self, line, cwd):
         return self.edit('run_command', {'CommandLine': line}, cwd)
 
+    def test_missing_merge_module_is_a_hook_failure(self):
+        copy = self.tmp / 'plugin'
+        self.copy_runtime_hooks(copy / 'hooks')
+        (copy / 'hooks/merge-guard-scan.sh').unlink(missing_ok=True)
+        result = self.bridge('PreToolUse', self.command('ls -la', self.tmp), root=copy)
+        self.assertEqual(result['decision'], 'deny')
+        self.assertIn('guard-merge-authorization.sh could not run', result['reason'])
+
     def test_every_command_fails_closed_when_merge_guard_cannot_run(self):
         copy = self.tmp / 'plugin'
         self.copy_runtime_hooks(copy / 'hooks')
