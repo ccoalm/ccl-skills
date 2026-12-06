@@ -1,0 +1,102 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Read the wait field Orca actually emits",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 372,
+      "body": "Orca 1.4.284’s default `worker-show --json` flattens `observation.agentWait` into `waitingOnHuman`. The runner does not request `--full` and only searches for `agentWait`, so a worker that Orca reports as waiting can still consume the entire attempt. The fake CLI returns the full-response shape without requiring `--full`, so both wait tests pass despite this mismatch."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle hook-review blocks reported by worker-start",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 336,
+      "body": "Orca 1.4.284 can report a startup hook prompt as a `starting` receipt with `blockedReason` and a nonzero exit. The runner recovers the dispatch ID but returns `reviewer_launch_failed` or `reviewer_timeout` before it ever polls. A Codex worker blocked before it becomes ready is therefore not skipped with the hook-review reason. The test only puts the prompt on `worker-show` after a successful start."
+    },
+    {
+      "severity": "P2",
+      "title": "Reserve time for Codex to review after sync",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 409,
+      "body": "With a 20-second attempt, polling ends after 15 seconds. A consented sync that takes four seconds leaves 11 seconds for a healthy worker that previously finished in 12. With a timeout of 13 seconds or less, the ten-second grace leaves no time to invoke the checker at all, so the runner records `timeout` and launches without ever trying to sync."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound the diagnostic read independently of the review deadline",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 423,
+      "body": "After two wait observations, a slow or wedged `worker-read` can delay the stop by up to another 60 seconds, or use all the remaining polling time on a short attempt. If the attempt is capped by the total deadline, the diagnostic call and cleanup can leave no time for the fallback reviewer. The fake `worker-read` always responds immediately."
+    },
+    {
+      "severity": "P2",
+      "title": "Protect checker cleanup from interrupts during launch",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 229,
+      "body": "If SIGINT or SIGTERM arrives after Python creates the checker process but before `Popen` returns, the runner raises `Interrupted` before it has saved the process handle or entered the cleanup block. The checker is in its own session and can keep syncing consented homes after the review exits. The hanging-checker test only exercises cancellation after launch."
+    },
+    {
+      "severity": "P2",
+      "title": "Report missing review evidence before landing",
+      "file": "specs/review-runner-hook-trust/plan.md",
+      "line": 66,
+      "body": "The repository’s evidence check against the supplied base returns `review_evidence_missing`. The change touches five paths under `skills/` but includes no conclusive result under this round’s `evidence/` directory, so the candidate fails the repository gate listed in the plan."
+    },
+    {
+      "severity": "P3",
+      "title": "Confirm both polls refer to the same unresolved wait",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 373,
+      "body": "If Orca clears one startup prompt and a different transient prompt appears before the next poll, the counter reaches two even though neither prompt persisted across polls. The runner stops a worker that could have continued. The fixture only covers one prompt followed by settlement or an uninterrupted wait, so it does not catch this case."
+    },
+    {
+      "severity": "P3",
+      "title": "Classify the current hook prompt from Orca’s reason",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 427,
+      "body": "Orca can identify the current wait as `agent-hooks-review-prompt` or `codex-hooks-review-prompt`, neither of which matches the runner’s regex. If the terminal read fails or omits the heading, the result becomes a generic input wait despite the structured reason. Conversely, an unrelated approval can be mislabeled as a Codex hook review if an earlier terminal line contains “Hooks need review.”"
+    },
+    {
+      "severity": "P3",
+      "title": "Ensure timeout cleanup reaches surviving checker helpers",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 209,
+      "body": "If the checker exits on SIGTERM but a same-group helper ignores it, `proc.wait()` succeeds and the loop skips SIGKILL. The runner closes its pipe and proceeds even though the helper is still alive. I could not confirm that the stock checker spawns such a same-group helper, but the timeout test only checks the checker PID and would not detect one."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "7f518588657d736915475198a65b7957a3ba9ca2",
+  "head": "252c0c6e6502cc88f443459b892c8dbdf720e40a",
+  "candidate_digest": "7e37a8d2b021e897ac70e5f61f991b93387e96bc78193a0959aaf544eb7928d6",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "e6d8d738da06e5f06495b6677502bcb83deea9f567c16be0638d16003d33f478",
+  "elapsed_seconds": 166.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 166.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-06T18:32:00+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T183200Z-review-3753021.txt"
+}

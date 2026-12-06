@@ -73,7 +73,9 @@ TRANSIENT = {"reviewer_timeout", "total_timeout", "reviewer_launch_failed", "rev
 # An answer from a turn that did not finish, or that never read the saved diff,
 # is not a verdict.
 UNVERIFIED = {"turn_incomplete", "diff_not_read"}
-PASSED_OVER = {"same_family", "reviewer_family_unknown", "prompt_names_file"}
+PASSED_OVER = {"same_family", "reviewer_family_unknown", "prompt_names_file",
+               # --host orca: the worker stopped on a prompt only a person can answer
+               "codex_hook_review_pending", "reviewer_waits_for_input"}
 DIAG_LIMIT = 20000  # bytes of answer and of stderr kept in the private diagnostics file
 READ_PAGE = 16000  # bytes per page the prompt asks a reviewer to read the saved diff in
 
@@ -645,6 +647,11 @@ FAILURE_TEXT = {"reviewer_timeout": "timed out", "reviewer_launch_failed": "coul
                 "prompt_names_file": "was passed over (drop the @ from --intent, --focus or the path to let it "
                                      "review): its prompt holds an @, which it reads as a file to send to its "
                                      "model,",
+                "codex_hook_review_pending": "was passed over: it stopped on \"Hooks need review\" (approve the "
+                                             "hooks once in Codex in the home Orca starts it in; "
+                                             "hooks/codex-hook-trust-sync.py enable can copy approvals to your "
+                                             "other homes),",
+                "reviewer_waits_for_input": "was passed over: it stopped on a prompt only a person can answer,",
                 "reviewer_failed": "exited with an error", "empty_answer": "gave an empty answer",
                 "unparseable_answer": "gave an answer not in the required form",
                 "operator_interrupt": "was interrupted", "total_timeout": "ran out of the total deadline",

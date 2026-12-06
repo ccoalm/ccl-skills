@@ -25,11 +25,24 @@ that cannot be confirmed is reported on stderr.
 The boundary is weaker than the local one: Orca starts its agents with their
 own approval settings, so read-only rests on the prompt and on the runner's
 post-run digest check. That is why this host is opt-in.
+
+A worker never gets an answer to a prompt only a person can answer, such as
+Codex's "Hooks need review" in a home whose ccl-skills hooks wait for
+approval. Orca reports such a wait on the worker (`waitingOnHuman`); the same
+wait seen on two polls in a row stops the worker and passes the reviewer over
+at once instead of at its deadline, as `codex_hook_review_pending` for the hook
+review (also when Orca reports the start itself blocked on it) and
+`reviewer_waits_for_input` otherwise. Orca, not this
+host, knows which Codex home, binary and configuration a worker starts with,
+so the prompt itself is the signal. Before a Codex worker starts, the plugin's
+hook trust sync runs (hooks/codex-hook-trust-sync.py `sync`); it does nothing
+unless the user consented to syncing, and this host never enables it.
 """
 # Loaded by path and never registered in sys.modules, so no string annotations
 # (and no `from __future__ import annotations`) in dataclasses here.
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -46,6 +59,23 @@ REAP_TIMEOUT = 5  # seconds to drain a killed call's pipes
 POLL_SECONDS = 2
 ANSWER_LIMIT = 1024 * 1024
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
+WAIT_POLLS = 2  # polls in a row a worker must be parked on the same prompt before it is passed over
+WAIT_READ_LINES = "40"  # last lines of worker output read when Orca's wait reason does not name the prompt
+WAIT_READ_SECONDS = 10  # at most this long for that read
+# Orca names the prompt (`codex-hooks-review-prompt`, `agent-hooks-review-prompt`);
+# Codex's own heading is "Hooks need review".
+HOOK_REVIEW = re.compile(r"hooks?[- ]review|hooks? need review", re.IGNORECASE)
+# The hook trust checker in the plugin tree that holds this skill.
+TRUST_CHECKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir,
+                             "hooks", "codex-hook-trust-sync.py")
+SYNC_SECONDS = 60  # at most this much of an attempt goes to the sync
+# Seconds a stopped sync gets to stop its own Codex app-server: more than the
+# checker's own wait before it kills an app-server that ignores SIGTERM.
+TERM_GRACE = 10
+# Sync results recorded as they are; anything else is recorded as `unknown`,
+# so no free text from the checker reaches the result.
+SYNC_STATUSES = ("synced", "in-sync", "no-difference", "needs-approval", "incomplete", "consent-invalid", "busy",
+                 "interrupted")
 
 
 class OrcaError(Exception):
@@ -141,6 +171,128 @@ def find_dispatch(payload) -> Optional[str]:
     return None
 
 
+def find_key(payload, key: str, depth: int = 0):
+    """The first value stored under `key` anywhere in a parsed JSON payload."""
+    if depth > 8:
+        return None
+    if isinstance(payload, dict):
+        if key in payload:
+            return payload[key]
+        payload = list(payload.values())
+    if isinstance(payload, list):
+        for item in payload:
+            found = find_key(item, key, depth + 1)
+            if found is not None:
+                return found
+    return None
+
+
+def strings(payload, depth: int = 0):
+    """Every string in a parsed JSON payload."""
+    if depth > 8:
+        return
+    if isinstance(payload, str):
+        yield payload
+    elif isinstance(payload, dict):
+        for value in payload.values():
+            yield from strings(value, depth + 1)
+    elif isinstance(payload, list):
+        for value in payload:
+            yield from strings(value, depth + 1)
+
+
+def person_wait(shown: dict) -> Optional[str]:
+    """The prompt a worker is parked on that only a person can answer, as
+    Orca reports it in `worker-show`, or None. The concise view (the default)
+    carries `waitingOnHuman` ("<reason> (via <source>)"; `unknown` when Orca
+    could not look, absent when it looked and found none); the full record
+    carries `observation.agentWait` ({reason, source})."""
+    text = shown.get("waitingOnHuman")
+    if isinstance(text, str) and text and text != "unknown":
+        return text
+    wait = find_key(shown, "agentWait")
+    if isinstance(wait, dict):
+        return f"{wait.get('reason') or 'interactive prompt'} (via {wait.get('source')})"
+    return None
+
+
+def blocked_on_hook_review(payload) -> bool:
+    """Whether a worker-start answer names the hooks review prompt as the
+    start's own `blockedReason`: top-level in a receipt, or in a failure's
+    `error.data`. A `blockedReason` nested deeper (setup steps) is not the
+    worker's."""
+    payload = payload if isinstance(payload, dict) else {}
+    error = payload.get("error") if isinstance(payload.get("error"), dict) else {}
+    data = error.get("data") if isinstance(error.get("data"), dict) else {}
+    return any(isinstance(reason, str) and bool(HOOK_REVIEW.search(reason))
+               for reason in (payload.get("blockedReason"), data.get("blockedReason")))
+
+
+def stop_group(proc: subprocess.Popen) -> None:
+    """Stop a checker and its process group: SIGTERM first, on which it stops
+    the Codex app-server it runs in another session, then SIGKILL to the whole
+    group, so a member that outlived the checker goes too."""
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except OSError:
+        pass
+    try:
+        proc.wait(timeout=TERM_GRACE)
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+        pass
+    try:  # a process in uninterruptible I/O is not reapable at once; never wait on it unbounded
+        proc.wait(timeout=REAP_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        pass  # it was killed; the kernel reaps it once its I/O returns
+    if proc.stdout is not None:
+        try:
+            proc.stdout.close()
+        except OSError:
+            pass
+
+
+def run_checker(args: list, env: dict, deadline: float, shielded):
+    """(exit code, its JSON object or None) for one hook trust checker call
+    ended by `deadline`; the code is None when it ran out of time. A checker
+    stopped for time or by an interrupt is stopped under `shielded()`, so a
+    second interrupt cannot leave it or its app-server running."""
+    left = deadline - time.monotonic()
+    if left <= 0:
+        return None, None
+    proc = None
+    try:
+        with shielded():  # an interrupt now waits until the handle is held, so cleanup can reach it
+            # -I, as the session-start hook runs it: no PYTHONPATH, user site or
+            # script-directory import can run code before it reads consent.
+            proc = subprocess.Popen([sys.executable, "-I", TRUST_CHECKER, *args], stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                                    errors="replace", env=env, start_new_session=True)
+    except OSError:
+        return -1, None
+    except BaseException:  # the deferred interrupt, raised once the handle was held
+        if proc is not None:
+            with shielded():
+                stop_group(proc)
+        raise
+    try:
+        stdout, _ = proc.communicate(timeout=left)
+    except BaseException as exc:
+        with shielded():
+            stop_group(proc)
+        if isinstance(exc, subprocess.TimeoutExpired):
+            return None, None
+        raise
+    try:
+        data = json.loads(stdout)
+    except (ValueError, RecursionError):
+        data = None
+    return proc.returncode, data if isinstance(data, dict) else None
+
+
 def parse_models(specs: list) -> dict:
     """`NAME=ID[:EFFORT]` -> {name: (id, effort)}; raises ValueError on a bad spec.
 
@@ -224,10 +376,15 @@ class Worker:
         # Every exit leaves the worker either released (settled) or stopped.
         dispatch, settled = None, False
         try:
+            if self.name == "codex":
+                self.sync_hook_trust(meta, deadline)
             try:
                 receipt = self.orca(*args, stdin=spec, deadline=end - reserve / 2)
             except OrcaError as exc:
                 dispatch = find_dispatch(exc.payload)  # a failed start can still leave a worker
+                if blocked_on_hook_review(exc.payload):
+                    meta["waiting_on"] = "hook-review"
+                    return clients.Run("ineligible", reason="codex_hook_review_pending")
                 if time.monotonic() >= deadline:
                     return clients.Run("timeout")
                 return clients.Run("missing", stderr=str(exc))
@@ -237,6 +394,9 @@ class Worker:
             dispatch = receipt.get("dispatchId")
             if not isinstance(dispatch, str) or not dispatch:
                 return clients.Run("missing", stderr="worker-start returned no dispatchId")
+            if blocked_on_hook_review(receipt):  # a live worker Orca already saw parked on it
+                meta["waiting_on"] = "hook-review"
+                return clients.Run("ineligible", reason="codex_hook_review_pending")
             model = receipt.get("model") if isinstance(receipt.get("model"), str) else ""
             meta.update(model=model or self.model or "")
             # The model Orca reports wins over the one requested; one it names
@@ -246,7 +406,7 @@ class Worker:
             if family is None or family == context.implementer:
                 return clients.Run("ineligible", reason="same_family" if family else "reviewer_family_unknown",
                                    family=family or "")
-            state = ""
+            state, waits, last_wait = "", 0, None
             while True:
                 if time.monotonic() >= deadline:  # the rest of the attempt is teardown's
                     return clients.Run("timeout", family=family)
@@ -260,6 +420,13 @@ class Worker:
                 if shown.get("stage") == "settled":
                     settled = True
                     break
+                # Only the same wait seen on WAIT_POLLS polls in a row counts, so
+                # a prompt Orca answers itself, or one replaced by another, passes.
+                wait = person_wait(shown)
+                waits = waits + 1 if wait is not None and wait == last_wait else 1 if wait is not None else 0
+                last_wait = wait
+                if waits >= WAIT_POLLS:
+                    return self.passed_over_waiting(dispatch, wait, meta, deadline, family)
                 left = deadline - time.monotonic()
                 if left <= 0:
                     return clients.Run("timeout", family=family)
@@ -282,6 +449,51 @@ class Worker:
                     # including on timeout, a refused model or an interrupt.
                     self.close(dispatch, settled, end)
                 shutil.rmtree(box, ignore_errors=True)
+
+    def sync_hook_trust(self, meta: dict, deadline: float) -> None:
+        """Run the plugin's hook trust sync before a Codex worker starts, so an
+        approval the user gave in one Codex home reaches the others when the
+        user consented to syncing; without consent it reports `disabled`,
+        starts no Codex and writes nothing. Bounded by SYNC_SECONDS and by the
+        deadline less the time a stopped sync needs; the worker starts either
+        way, and a worker that then stops on the prompt is passed over."""
+        if not os.path.isfile(TRUST_CHECKER):
+            meta["hook_trust_sync"] = "checker-missing"
+            return
+        # A quarter of the working time at most, so the review keeps the rest,
+        # and never so late that stopping and reaping the sync would pass the deadline.
+        now = time.monotonic()
+        budget = min(SYNC_SECONDS, (deadline - now) / 4, deadline - now - TERM_GRACE - REAP_TIMEOUT)
+        if budget < 1:
+            meta["hook_trust_sync"] = "skipped"
+            return
+        code, report = run_checker(["sync", "--json"], self.clients.git_environment(), now + budget,
+                                   self.clients.shielded)
+        status = report.get("status") if report else None
+        if code is None:
+            meta["hook_trust_sync"] = "timeout"
+        elif status == "disabled":
+            meta["hook_trust_sync"] = "not-enabled"
+        else:
+            meta["hook_trust_sync"] = status if status in SYNC_STATUSES else "failed" if code else "unknown"
+
+    def passed_over_waiting(self, dispatch: str, wait: str, meta: dict, deadline: float, family):
+        """The run for a worker parked on a prompt only a person can answer,
+        which a review never gets; the caller's cleanup stops the worker. The
+        prompt is a hook review when Orca's reason names one; when its reason
+        names no prompt, the last lines of the worker's output decide."""
+        hook = bool(HOOK_REVIEW.search(wait))
+        if not hook and not re.search(r"-prompt\b", wait):
+            try:
+                output = self.orca("orchestration", "worker-read", "--dispatch", dispatch, "--source", "terminal",
+                                   "--limit", WAIT_READ_LINES,
+                                   deadline=min(deadline, time.monotonic() + WAIT_READ_SECONDS))
+            except OrcaError:
+                output = {}
+            hook = any(HOOK_REVIEW.search(text) for text in strings(output))
+        meta["waiting_on"] = "hook-review" if hook else "input"
+        reason = "codex_hook_review_pending" if hook else "reviewer_waits_for_input"
+        return self.clients.Run("ineligible", reason=reason, family=family)
 
     def close(self, dispatch: str, settled: bool, end: float) -> None:
         """Release a settled worker; stop any other, then try a release in case

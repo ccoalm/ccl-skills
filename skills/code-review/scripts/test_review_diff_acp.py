@@ -5,10 +5,12 @@ A fake ACP agent and a fake `orca` CLI, written into a temp dir at run time,
 stand in for the real tools; FAKE_* variables choose their behavior and they
 log what they saw. Run directly: python3 test_review_diff_acp.py
 """
+import contextlib
 import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -216,6 +218,15 @@ if args[:2] == ["orchestration", "worker-start"]:
     log.write(json.dumps({"spec": spec}) + "\n"); log.flush()
     if os.environ.get("FAKE_ORCA_START") == "fail":  # failed, yet the worker exists
         fail("start_failed", stage="failed", residualResources=[{"kind": "dispatch", "dispatchId": "ctx_9"}])
+    if os.environ.get("FAKE_ORCA_START") == "hookblocked":  # the start stopped on Codex's hook review
+        fail("start_blocked", dispatchId="ctx_8", state="starting", blockedReason="codex-hooks-review-prompt")
+    if os.environ.get("FAKE_ORCA_START") == "hookreceipt":  # a live worker parked on it, reported as success
+        out({"dispatchId": "ctx_7", "taskId": "task_7", "state": "starting",
+             "blockedReason": "codex-hooks-review-prompt", "model": "gpt-6"})
+        sys.exit(0)
+    if os.environ.get("FAKE_ORCA_START") == "otherblocked":  # a failed start whose text merely mentions hooks
+        fail("start_failed", dispatchId="ctx_6", message="hooks need review was dismissed earlier",
+             blockedReason="agent-sign-in-prompt")
     if os.environ.get("FAKE_ORCA_START") == "hang":
         time.sleep(30)
     if os.environ.get("FAKE_ORCA_START") == "late":  # creates the worker late, then answers
@@ -236,6 +247,7 @@ if args[:2] == ["orchestration", "worker-start"]:
         text = "x" * (1024 * 1024 + 1) if mode == "long" else os.environ.get("FAKE_ORCA_ANSWER", "No findings.")
         open(m.group(1), "w").write(text)
     open(state_file, "w").write("started")
+    open(state_file + ".agent", "w").write(args[args.index("--agent") + 1])
     receipt = {"dispatchId": "ctx_1", "taskId": "task_1", "state": "ready", "agent": args[args.index("--agent") + 1]}
     model = os.environ.get("FAKE_ORCA_MODEL", "gpt-6")
     if model:
@@ -246,9 +258,35 @@ elif args[:2] == ["orchestration", "worker-show"]:
         helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
         open(state_file + ".pid", "w").write(str(helper.pid))
         time.sleep(60)
+    # FAKE_ORCA_WAIT: the worker of FAKE_ORCA_WAIT_AGENT (default: any) is
+    # parked on the prompt FAKE_ORCA_WAIT_REASON names ("always"), only on the
+    # first poll ("once"), or on a different prompt each poll ("changing").
+    # Like the real CLI, the default view reports it as `waitingOnHuman` and
+    # `--full` as `observation.agentWait`.
+    full = "--full" in args
+    waiting = os.environ.get("FAKE_ORCA_WAIT")
+    agent = open(state_file + ".agent").read() if os.path.exists(state_file + ".agent") else ""
+    if waiting and os.environ.get("FAKE_ORCA_WAIT_AGENT", agent) == agent:
+        polls_file = state_file + ".polls"
+        polls = int(open(polls_file).read()) if os.path.exists(polls_file) else 0
+        open(polls_file, "w").write(str(polls + 1))
+        if waiting in ("always", "changing") or polls == 0:
+            reason = os.environ.get("FAKE_ORCA_WAIT_REASON", "agent-approval-prompt")
+            if waiting == "changing":
+                reason = f"agent-approval-prompt-{polls}"
+            view = {"dispatchId": "ctx_1", "state": "running", "stage": "running"}
+            if full:
+                view["observation"] = {"agentWait": {"source": "prompt-text", "reason": reason}}
+            else:
+                view["waitingOnHuman"] = f"{reason} (via prompt-text)"
+            out(view)
+            sys.exit(0)
     hang = mode == "hang"
     out({"dispatchId": "ctx_1", "state": "running" if hang else "succeeded",
          "stage": "running" if hang else "settled"})
+elif args[:2] == ["orchestration", "worker-read"]:
+    out({"dispatchId": "ctx_1", "source": "terminal",
+         "lines": os.environ.get("FAKE_ORCA_SCREEN", "").split("\n")})
 elif args[:2] in (["orchestration", "worker-stop"], ["orchestration", "worker-release"]):
     if os.environ.get("FAKE_ORCA_" + args[1].split("-")[1].upper()) == "slow":
         time.sleep(20)
@@ -257,6 +295,34 @@ elif args[:2] in (["orchestration", "worker-stop"], ["orchestration", "worker-re
     out({"dispatchId": args[args.index("--dispatch") + 1], "status": "ok"})
 else:
     sys.exit(64)
+'''
+
+
+# Stands in for hooks/codex-hook-trust-sync.py: logs its arguments and answers
+# `sync` per FAKE_TRUST* (a sync with consent leaves a state file next to the log).
+FAKE_TRUST = r'''
+import json, os, sys, time
+log_path = os.environ["FAKE_TRUST_LOG"]
+args = sys.argv[1:]
+with open(log_path, "a") as log:
+    log.write(json.dumps(args) + "\n")
+with open(os.environ["FAKE_ORCA_LOG"], "a") as log:  # orders the checker among the orca calls
+    log.write(json.dumps({"trust": args}) + "\n")
+mode = os.environ.get("FAKE_TRUST", "")
+if mode == "hang":
+    open(log_path + ".pid", "w").write(str(os.getpid()))
+    time.sleep(60)
+if mode == "fail":
+    sys.exit(1)
+if args[0] != "sync":
+    sys.exit(2)  # the runner runs nothing else
+if os.environ.get("FAKE_TRUST_CONSENT") != "1":  # the real sync without consent: reports disabled, changes nothing
+    print(json.dumps({"status": "disabled", "writes": 0, "conflicts": 0, "homes": []}))
+    sys.exit(0)
+open(log_path + ".state", "w").write("synced")
+print(json.dumps({"status": os.environ.get("FAKE_TRUST_SYNC_STATUS", "synced"), "writes": 1, "conflicts": 0,
+                  "homes": []}))
+sys.exit(int(os.environ.get("FAKE_TRUST_SYNC_EXIT", "0")))
 '''
 
 
@@ -272,6 +338,8 @@ class Fixture:
         self.bin.mkdir()
         self.agent_log = self.root / "agent.log"
         self.orca_log = self.root / "orca.log"
+        self.trust_log = self.root / "trust.log"
+        self.runner = RUNNER
         write_exe(self.bin / "fake_agent.py", FAKE_AGENT)
         for name in ("agy", "grok"):
             write_exe(self.bin / name, f"import os, runpy; os.environ['FAKE_ACP_BINARY'] = {name!r}; "
@@ -296,14 +364,14 @@ class Fixture:
         env = {"PATH": f"{self.bin}:{os.path.dirname(sys.executable)}:/usr/bin:/bin",
                "HOME": str(self.root / "home"), "XDG_CACHE_HOME": str(self.root / "cache"),
                "FAKE_ACP_LOG": str(self.agent_log), "FAKE_ORCA_LOG": str(self.orca_log),
-               "FAKE_ORCA_STATE": str(self.root / "orca-state")}
+               "FAKE_ORCA_STATE": str(self.root / "orca-state"), "FAKE_TRUST_LOG": str(self.trust_log)}
         env.update(extra)
         return env
 
     def run(self, *args, **env):
         out = self.root / "result.json"
         out.unlink(missing_ok=True)  # a run that writes none must not read as the last one's
-        cmd = [sys.executable, str(RUNNER), "--cwd", str(self.repo), "--base", self.base,
+        cmd = [sys.executable, str(self.runner), "--cwd", str(self.repo), "--base", self.base,
                "--intent", "return 2 instead of 1", "--implementer-family", "claude",
                "--out", str(out), "--timeout", "20", *args]
         proc = subprocess.run(cmd, capture_output=True, text=True, env=self.env(**env), timeout=120)
@@ -319,6 +387,24 @@ class Fixture:
         if not self.orca_log.exists():
             return []
         return [json.loads(line) for line in self.orca_log.read_text().splitlines()]
+
+    def trust_calls(self):
+        if not self.trust_log.exists():
+            return []
+        return [json.loads(line) for line in self.trust_log.read_text().splitlines()]
+
+    def plugin_tree(self, checker: bool = True) -> None:
+        """Run the runner from a copied plugin tree whose hook trust checker is
+        the fake (or absent), as an installed plugin lays the two out."""
+        plugin = self.root / "plugin"
+        scripts = plugin / "skills" / "code-review" / "scripts"
+        scripts.mkdir(parents=True)
+        for source in HERE.glob("*.py"):
+            shutil.copy2(source, scripts / source.name)
+        (plugin / "hooks").mkdir()
+        if checker:
+            write_exe(plugin / "hooks" / "codex-hook-trust-sync.py", FAKE_TRUST)
+        self.runner = scripts / "review_diff.py"
 
     def close(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -724,6 +810,7 @@ class AcpRunnerTests(unittest.TestCase):
 class OrcaHostTests(unittest.TestCase):
     def setUp(self):
         self.fx = Fixture()
+        self.fx.plugin_tree()
 
     def tearDown(self):
         self.fx.close()
@@ -743,7 +830,7 @@ class OrcaHostTests(unittest.TestCase):
         self.assertEqual(start[start.index("--effort") + 1], "high")
         self.assertEqual(start[start.index("--worktree") + 1], "current")
         self.assertEqual(calls[-1][:2], ["orchestration", "worker-release"])
-        spec = next(c["spec"] for c in self.fx.orca_calls() if isinstance(c, dict))
+        spec = next(c["spec"] for c in self.fx.orca_calls() if isinstance(c, dict) and "spec" in c)
         self.assertIn("Do not modify", spec)
         self.assertIn(f"The repository under review is {os.path.realpath(self.fx.repo)}:", spec)
 
@@ -889,6 +976,180 @@ class OrcaHostTests(unittest.TestCase):
         self.assertNotIn({"git_namespace": "leak"}, self.fx.orca_calls())
         for c in self.calls():
             self.assertEqual(c[c.index("--environment") + 1], "local", c)
+
+    # Codex hook trust and prompts only a person can answer (specs/review-runner-hook-trust/plan.md B1-B7).
+
+    def started(self):
+        return [c for c in self.calls() if c[:2] == ["orchestration", "worker-start"]]
+
+    def attempt(self, result, client="codex"):
+        return next(a for a in result["attempts"] if a["client"] == client)
+
+    def trust_commands(self):
+        return [c[0] for c in self.fx.trust_calls()]
+
+    def test_codex_worker_runs_the_sync_before_it_starts(self):  # B1
+        proc, result = self.orca("--client-order", "codex", "--timeout", "40")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(self.trust_commands(), ["sync"])  # never `enable`, never anything else
+        log = self.fx.orca_calls()
+        sync = log.index({"trust": ["sync", "--json"]})
+        start = next(i for i, c in enumerate(log) if isinstance(c, list) and c[:2] == ["orchestration", "worker-start"])
+        self.assertLess(sync, start)
+        self.assertEqual(self.attempt(result)["hook_trust_sync"], "not-enabled")
+        # Without consent the sync changed nothing, as the real one does.
+        self.assertFalse(Path(str(self.fx.trust_log) + ".state").exists())
+
+    def test_sync_with_consent_records_its_result(self):  # B2
+        proc, result = self.orca("--client-order", "codex", "--timeout", "40", FAKE_TRUST_CONSENT="1")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(self.attempt(result)["hook_trust_sync"], "synced")
+        self.assertTrue(Path(str(self.fx.trust_log) + ".state").exists())
+
+    def test_sync_output_is_recorded_as_a_fixed_word(self):  # B2
+        cases = ({"FAKE_TRUST_SYNC_STATUS": "incomplete", "FAKE_TRUST_SYNC_EXIT": "1"}, "incomplete"), \
+                ({"FAKE_TRUST_SYNC_STATUS": "/home/someone/private"}, "unknown"), \
+                ({"FAKE_TRUST_SYNC_STATUS": "/home/someone/private", "FAKE_TRUST_SYNC_EXIT": "1"}, "failed"), \
+                ({"FAKE_TRUST": "fail"}, "failed")
+        for env, recorded in cases:
+            with self.subTest(**env):
+                self.fx.orca_log.unlink(missing_ok=True)
+                proc, result = self.orca("--client-order", "codex", "--timeout", "40", FAKE_TRUST_CONSENT="1",
+                                         **env)
+                self.assertEqual(self.attempt(result)["hook_trust_sync"], recorded, proc.stderr)
+                self.assertEqual(len(self.started()), 1)  # a failed sync never stops the worker
+
+    def test_without_the_checker_the_worker_still_starts(self):  # B2
+        shutil.rmtree(self.fx.root / "plugin")
+        self.fx.plugin_tree(checker=False)
+        proc, result = self.orca("--client-order", "codex")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(self.attempt(result)["hook_trust_sync"], "checker-missing")
+
+    def test_checker_that_cannot_start_is_a_failed_sync(self):  # B2
+        import review_diff_orca as orca
+        with mock.patch.object(orca.subprocess, "Popen", side_effect=OSError("no interpreter")):
+            self.assertEqual(orca.run_checker(["sync"], {}, time.monotonic() + 5, contextlib.nullcontext),
+                             (-1, None))
+
+    def test_a_hanging_sync_is_stopped_and_the_worker_still_starts(self):  # B3
+        proc, result = self.orca("--client-order", "codex", "--timeout", "30", FAKE_TRUST="hang")
+        attempt = self.attempt(result)
+        self.assertEqual((result["status"], attempt["hook_trust_sync"]), ("passed", "timeout"), proc.stderr)
+        # Working time 22.5 s: the sync gets a quarter of it, 5.6 s.
+        self.assertLess(attempt["elapsed_seconds"], 12, proc.stderr)
+        pid = int(Path(str(self.fx.trust_log) + ".pid").read_text())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+
+    def test_a_worker_on_the_hook_review_prompt_is_passed_over_at_once(self):  # B4
+        proc, result = self.orca("--client-order", "codex,gemini", "--timeout", "60", FAKE_ORCA_WAIT="always",
+                                 FAKE_ORCA_WAIT_AGENT="codex", FAKE_ORCA_WAIT_REASON="codex-hooks-review-prompt")
+        attempt = self.attempt(result)
+        self.assertEqual((attempt["status"], attempt["waiting_on"]), ("codex_hook_review_pending", "hook-review"),
+                         proc.stderr)
+        self.assertLess(attempt["elapsed_seconds"], 15, proc.stderr)
+        self.assertIn(["orchestration", "worker-stop"], [c[:2] for c in self.calls()])
+        self.assertNotIn(["orchestration", "worker-read"], [c[:2] for c in self.calls()])  # Orca named it
+        self.assertEqual(result["selected_client"], "gemini")
+        self.assertIn("Hooks need review", proc.stderr)
+
+    def test_a_hook_review_orca_does_not_name_is_read_from_the_output(self):  # B4
+        proc, result = self.orca("--client-order", "codex", "--timeout", "60", FAKE_ORCA_WAIT="always",
+                                 FAKE_ORCA_WAIT_REASON="permission",
+                                 FAKE_ORCA_SCREEN="Hooks need review\n20 hooks are new or changed")
+        self.assertEqual(self.attempt(result)["status"], "codex_hook_review_pending", proc.stderr)
+        read = next(c for c in self.calls() if c[:2] == ["orchestration", "worker-read"])
+        self.assertEqual(read[read.index("--limit") + 1], "40")
+
+    def test_a_start_blocked_on_the_hook_review_is_passed_over(self):  # B4
+        proc, result = self.orca("--client-order", "codex", FAKE_ORCA_START="hookblocked")
+        attempt = self.attempt(result)
+        self.assertEqual((attempt["status"], attempt["waiting_on"]), ("codex_hook_review_pending", "hook-review"),
+                         proc.stderr)
+        stops = [c for c in self.calls() if c[:2] == ["orchestration", "worker-stop"]]
+        self.assertEqual([c[c.index("--dispatch") + 1] for c in stops], ["ctx_8"])
+
+    def test_a_successful_start_blocked_on_the_hook_review_is_passed_over(self):  # B4
+        proc, result = self.orca("--client-order", "codex", FAKE_ORCA_START="hookreceipt")
+        self.assertEqual(self.attempt(result)["status"], "codex_hook_review_pending", proc.stderr)
+        self.assertNotIn(["orchestration", "worker-show"], [c[:2] for c in self.calls()])
+        stops = [c for c in self.calls() if c[:2] == ["orchestration", "worker-stop"]]
+        self.assertEqual([c[c.index("--dispatch") + 1] for c in stops], ["ctx_7"])
+
+    def test_only_the_blocked_reason_names_a_blocked_start(self):  # B4
+        proc, result = self.orca("--client-order", "codex", FAKE_ORCA_START="otherblocked")
+        self.assertEqual(self.attempt(result)["status"], "reviewer_launch_failed", proc.stderr)
+
+    def test_the_sync_runs_isolated_from_the_caller_environment(self):  # B1
+        import review_diff_orca as orca
+        with mock.patch.object(orca.subprocess, "Popen", side_effect=OSError("stop here")) as popen:
+            orca.run_checker(["sync", "--json"], {}, time.monotonic() + 5, contextlib.nullcontext)
+        self.assertEqual(popen.call_args.args[0][:2], [sys.executable, "-I"])
+
+    def test_a_sync_that_cannot_be_reaped_is_left_after_a_bounded_wait(self):  # B3
+        import review_diff_orca as orca
+
+        class Stuck:  # SIGKILLed but in uninterruptible I/O: never reapable within the wait
+            pid, stdout = 2 ** 22 + 7, None
+
+            def wait(self, timeout=None):
+                if timeout is None:
+                    raise AssertionError("unbounded wait")
+                raise subprocess.TimeoutExpired("sync", timeout)
+
+        with mock.patch.object(orca.os, "killpg") as killpg, mock.patch.object(orca, "TERM_GRACE", 0.01), \
+             mock.patch.object(orca, "REAP_TIMEOUT", 0.01):
+            orca.stop_group(Stuck())  # returns: the waits are bounded
+        self.assertEqual([c.args[1] for c in killpg.call_args_list], [signal.SIGTERM, signal.SIGKILL])
+
+    def test_a_blocked_reason_nested_in_setup_is_not_the_worker_s(self):  # B4
+        import review_diff_orca as orca
+        self.assertFalse(orca.blocked_on_hook_review(
+            {"dispatchId": "ctx_1", "state": "ready", "setup": {"blockedReason": "agent-hooks-review-prompt"}}))
+        self.assertTrue(orca.blocked_on_hook_review({"blockedReason": "codex-hooks-review-prompt"}))
+        self.assertTrue(orca.blocked_on_hook_review(
+            {"ok": False, "error": {"data": {"blockedReason": "codex-hooks-review-prompt"}}}))
+
+    def test_a_worker_on_another_person_prompt_is_passed_over(self):  # B5
+        # Orca names the prompt, so an earlier hook heading in the output does not relabel it.
+        proc, result = self.orca("--client-order", "gemini", "--timeout", "60", FAKE_ORCA_WAIT="always",
+                                 FAKE_ORCA_SCREEN="Hooks need review\n(answered)\nAllow once?")
+        attempt = self.attempt(result, "gemini")
+        self.assertEqual((attempt["status"], attempt["waiting_on"]), ("reviewer_waits_for_input", "input"),
+                         proc.stderr)
+        self.assertLess(attempt["elapsed_seconds"], 15, proc.stderr)
+        self.assertEqual(result["reason_code"], "no_eligible_reviewer")
+
+    def test_the_full_record_reports_a_wait_too(self):  # B4
+        import review_diff_orca as orca
+        full = {"state": "running", "observation": {"agentWait": {"source": "prompt-text",
+                                                                  "reason": "codex-hooks-review-prompt"}}}
+        self.assertEqual(orca.person_wait(full), "codex-hooks-review-prompt (via prompt-text)")
+        for clear in ({"state": "running"}, {"waitingOnHuman": "unknown"},
+                      {"observation": {"agentWait": None}}):
+            self.assertIsNone(orca.person_wait(clear), clear)
+
+    def test_a_wait_seen_once_is_not_acted_on(self):  # B6
+        proc, result = self.orca("--client-order", "codex", FAKE_ORCA_WAIT="once",
+                                 FAKE_ORCA_WAIT_REASON="codex-hooks-review-prompt")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+
+    def test_a_different_wait_on_each_poll_is_not_acted_on(self):  # B6
+        proc, result = self.orca("--client-order", "codex", "--timeout", "8", FAKE_ORCA_WAIT="changing")
+        self.assertEqual(self.attempt(result)["status"], "reviewer_timeout", proc.stderr)
+
+    def test_a_short_attempt_skips_the_sync(self):  # B3
+        # 16 s: polling ends at 12 s, too soon to stop (10 s) and reap (5 s) a sync before it.
+        proc, result = self.orca("--client-order", "codex", "--timeout", "16")
+        self.assertEqual(self.attempt(result)["hook_trust_sync"], "skipped", proc.stderr)
+        self.assertEqual(self.fx.trust_calls(), [])
+
+    def test_other_workers_run_no_sync(self):  # B7
+        proc, result = self.orca("--client-order", "gemini", "--model", "gemini=gemini-4-neon-high")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(self.fx.trust_calls(), [])
+        self.assertNotIn("hook_trust_sync", self.attempt(result, "gemini"))
 
     def test_answer_over_the_limit_is_a_failure_not_a_verdict(self):
         proc, result = self.orca("--client-order", "codex", FAKE_ORCA="long")
