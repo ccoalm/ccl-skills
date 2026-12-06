@@ -173,8 +173,23 @@ dispatch stops it. Each attempt holds back a quarter of its budget, at most
 20 s, for that: polling ends before it, a slow start may run into half of
 it so a worker created late is still found, and the stop and release calls
 end with the attempt; a stop cut there is not followed by a release. A start
-killed before it printed anything cannot be found and is left to Orca. Every call pins `--environment local`, since the answer file exists only
+killed before it printed anything cannot be found and is left to Orca. Every orchestration call pins `--environment local`, since the answer file exists only
 on this machine. An answer over 1 MiB counts as a failed run, not a verdict.
+A worker parked on the same prompt only a person can answer on two polls in a
+row (Orca reports it in `worker-show` as `waitingOnHuman`) is stopped and
+passed over at once instead of at its deadline: `codex_hook_review_pending`
+when Orca's reason names a hooks review prompt, or names no prompt and the
+worker's last 40 lines show Codex's "Hooks need review"; a start Orca reports
+blocked on that prompt counts too; `reviewer_waits_for_input` for any other
+prompt. The attempt records `waiting_on`, and the next reviewer runs. Before a
+Codex worker starts, the runner runs `hooks/codex-hook-trust-sync.py sync`
+from its plugin tree, within a quarter of the attempt's working time (at most
+60 s, and only when 15 s remain afterwards to stop and reap it), so an approval given
+in one Codex home reaches the others when the user enabled that sync; without
+it the sync does nothing, and the runner never enables it. The attempt records
+the result as `hook_trust_sync` (`not-enabled`, the sync's status, `timeout`,
+`skipped`, `failed`, `unknown` or `checker-missing`); the worker starts
+whatever it is.
 A stop or release that cannot be confirmed prints
 `orca: worker <dispatch> may still be running: <reason>` on stderr. Clients
 map to Orca agents `claude`, `codex`, `antigravity` (for `gemini`), `grok` and
@@ -231,7 +246,8 @@ was written.
   `reviewer_launch_failed`, `reviewer_failed` (non-zero exit), `empty_answer`
   or `unparseable_answer` when every reviewer failed, `operator_interrupt`
   (exit 130, 137 or 143, or a signal to the runner), or `no_eligible_reviewer`
-  (also when all attempts were passed over for their run-time model or prompt),
+  (also when all attempts were passed over for their run-time model, their
+  prompt or a prompt only a person can answer),
   `total_timeout`, `turn_incomplete`, `diff_not_read`, `empty_candidate` or
   `untracked_not_regular`.
   Each attempt's own status is in `attempts`. A failed attempt's text is never
