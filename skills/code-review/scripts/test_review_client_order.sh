@@ -18,7 +18,7 @@ fails=0
 mkdir -p "$WORK/harness/scripts" "$WORK/state" "$WORK/repo"
 cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DIR/review_gate_packet.py" \
   "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/review_gate_plan.py" \
-  "$DIR/review_gate_result.py" "$DIR/git_env.py" \
+  "$DIR/review_gate_result.py" "$DIR/review_gate_profile.py" "$DIR/git_env.py" \
   "$DIR/reviewer_identity.py" "$DIR/review_receipt.py" "$DIR/review_diff_clients.py" \
   "$DIR/review_diff_acp.py" "$DIR/concern_excerpt.py" "$DIR/verify_native_skill_binding.py" \
   "$DIR/parse_probe_result.py" "$WORK/harness/scripts/"

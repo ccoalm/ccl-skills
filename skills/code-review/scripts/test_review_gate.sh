@@ -227,7 +227,7 @@ init_git_from_template() {
 }
 cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DIR/review_gate_packet.py" \
   "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/review_gate_plan.py" \
-  "$DIR/review_gate_result.py" "$DIR/git_env.py" \
+  "$DIR/review_gate_result.py" "$DIR/review_gate_profile.py" "$DIR/git_env.py" \
   "$DIR/reviewer_identity.py" "$DIR/review_receipt.py" "$DIR/review_diff_clients.py" \
   "$DIR/review_diff_acp.py" "$DIR/concern_excerpt.py" "$DIR/verify_native_skill_binding.py" \
   "$DIR/parse_probe_result.py" "$WORK/harness/scripts/"
@@ -1975,6 +1975,17 @@ EXPECTED_PARTS = {
         "builds_synthetic_slot",
         "composite_base",
     },
+    "review_gate_profile.py": {
+        "_walk_selected_regular_files",
+        "_hash_skill_package",
+        "STAGE_CONCERNS",
+        "REPOSITORY_CONTRACT_CONCERN",
+        "HIGH_RISK_TAGS",
+        "PLACEHOLDER_TEXT",
+        "FILE_TYPE_OWNERS",
+        "derive_owner_selection",
+        "freeze_review_profile",
+    },
 }
 moved = set().union(*EXPECTED_PARTS.values())
 
@@ -2012,6 +2023,9 @@ assert {name: set(names) for name, names in review_gate.CONTROLLER_PARTS.items()
 )
 controller_tree, controller_names = bound_names(controller)
 assert not controller_names & moved, sorted(controller_names & moved)
+# Count the fallback label across exactly the sources the controller loads.
+sources = [controller, *(controller.parent / name for name in review_gate.CONTROLLER_PARTS)]
+assert sum(path.read_text(encoding="utf-8").count('"implementer-declared"') for path in sources) == 1
 # The parts run in the controller's namespace, so a part docstring would
 # replace the controller's own, which is the --help description.
 assert review_gate.__doc__ == ast.get_docstring(controller_tree, clean=False), review_gate.__doc__
@@ -2143,6 +2157,28 @@ for part in controller_parts:
         assert result["reason_code"] == "local_tool_failure", (part, fault, result)
         assert part in result["reason"], (part, fault, result["reason"])
         assert "Traceback" not in proc.stderr, (part, fault, proc.stderr)
+
+        if fault == "missing":
+            query = subprocess.run(
+                [sys.executable, "-I", str(copy / "review_gate.py"), "--print-required-concerns"],
+                capture_output=True, text=True, timeout=60,
+            )
+            assert query.returncode == 2, (part, query.stdout, query.stderr)
+            assert json.loads(query.stdout) == result, (part, query.stdout)
+            assert not query.stderr, (part, query.stderr)
+
+# A healthy concern query needs controller parts but no review helpers.
+def concerns(install):
+    return subprocess.run(
+        [sys.executable, "-I", str(install / "review_gate.py"), "--print-required-concerns"],
+        check=True, capture_output=True, text=True, timeout=60,
+    ).stdout
+
+copy = work / "partial-install-printer-without-helper"
+shutil.copytree(harness, copy)
+(copy / "reviewer_identity.py").unlink()
+expected_concerns = concerns(harness)
+assert expected_concerns.strip() and concerns(copy) == expected_concerns
 
 driver = (
     "import importlib.util, sys\n"
@@ -5988,9 +6024,6 @@ PY
 untracked_exact_rc=$?
 check "untracked unsafe types, bytes, sizes, races, and parent links fail closed" \
   '[ "$untracked_exact_rc" = 0 ] && [ "$untracked_exact_probe" = untracked_exact_inputs_ok ]'
-
-check "owner selection source has one controller-owned definition" \
-  '[ "$(grep -c '\''"implementer-declared"'\'' "$DIR/review_gate.py")" = 1 ]'
 
 # The acceptance object for wrapper cleanup is a clean process table, not a green
 # case: every case above can pass while a wrapper the controller failed to reap is

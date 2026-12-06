@@ -471,3 +471,71 @@ Killing mutations (disposable copies): `record_local_review` copied back into `r
 
 - The open-once probe matches `.read_bytes(` and `.read_text(` calls by name; a bound method saved under another name would pass it. No controller file does this; the gap predates the split.
 - `review_diff.py` loads the whole controller to read the egress patterns, and only when it redacts a finding. With any part missing, a run whose reviewer answers `No findings.` still passes, and a run with a finding exits 2 without recording it. Reading the patterns from `review_gate_egress.py` alone would keep an unrelated missing part from costing a diff-first finding; that changes `review_diff.py` and is left for its own change.
+
+## PR 4b — Review profile and owner selection
+
+On `9b1795c2` the controller has 3,312 lines (138,095 bytes). Its profile
+code is still used by the staged runner after convergence slice 9. Three
+ranges, including the owner-map comment, belong together:
+
+| Lines (inclusive) | Bytes | Responsibility |
+| --- | ---: | --- |
+| 51–304 | 10,113 | Select and hash regular skill files, define stage concerns, repository-contract concern, high-risk tags and placeholder text |
+| 889–944 | 2,144 | Map candidate paths to owners and record the reason for each selection |
+| 1861–2586 | 33,522 | Bind the review plan, packet, controller identity and selected skill sources into the frozen profile |
+
+Total 45,779 bytes. A scratch index with just those removals and additions
+gave a 94,892-byte Git diff. For each external pass, measure the clean,
+committed candidate using `git diff --no-ext-diff --no-textconv` against
+the runner's base and require at most 200,000 bytes. The complete passes
+use the merge base with current main. A post-challenge delta uses the
+challenged commit. Record each actual size with its verdict.
+
+### Design and acceptance
+
+Append `review_gate_profile.py` to `CONTROLLER_PARTS` with nine bindings:
+`_walk_selected_regular_files`, `_hash_skill_package`, `STAGE_CONCERNS`,
+`REPOSITORY_CONTRACT_CONCERN`, `HIGH_RISK_TAGS`, `PLACEHOLDER_TEXT`,
+`FILE_TYPE_OWNERS`, `derive_owner_selection` and `freeze_review_profile`.
+Move their bytes in source order. The existing bounded loader provides
+the controller globals, verifies ownership and rolls back all bindings on
+failure. Keep the parser and the error emitter in the entry file. Dispatch
+the concern printer only after a successful part load. A broken install
+then follows the existing pre-parser JSON error path for either invocation.
+A healthy concern query still works without review arguments or helpers.
+
+The CLI contract is identical for healthy installs. For each missing part,
+both entry paths must emit the same inconclusive result with
+`local_tool_failure`, the missing filename, exit 2 and no traceback.
+The profile content, policy, owner selection and file bounds stay the same.
+As on the earlier splits, changing the controller digest requires restarting
+a staged chain begun on the previous controller. The wording proof and the
+reviewer loop remain in the entry file.
+
+The runtime and tests are one local implementation slice. It changes a shared
+gate and moves the existing no-follow reads of caller-selected files.
+The trust root stays the bounded reader and the installed controller, with
+the same limits, symlink exclusions and skill registry. The partial-install
+probe and the existing unsafe-file cases cover broken or substituted inputs.
+No new permissions, persistent business state, requests or telemetry. The
+extra bounded part read occurs once per controller load.
+
+| Layer | Local check and expected result |
+| --- | --- |
+| Structural and unit | Pin the nine names in the split-boundary probe. Compare all three moved byte ranges with the base. Run the partial-install probe RED before the change and GREEN afterwards. Check the hook's mirror against the new source and count the exact implementer-declared literal across the entry file and parts. |
+| Integration | Copy the new file in the controller, client-order and hygiene fixtures. Run the controller and client-order suites, receipt, identity, hazard helper and hygiene tests. Keep the existing all-part rollback and replaced-helper probes. |
+| Package and repository | Build and pack a clean candidate copy, import the shipped controller and query its concerns. Run `make test`, regression-heavy, the skill-count and review-evidence checks, and the shared Git surface gate. Run the split-boundary and partial-install probes and packed CLI under Python 3.12 and 3.14 locally. CI runs its configured jobs with the runner's system Python. |
+| Manual / deployment | No interactive UI or deployed service. Invoke the real CLI in both intact and incomplete installations. |
+
+Independent plan review precedes the move. Review the full implementation,
+apply verified findings, then challenge the candidate. Review any subsequent
+implementation fixes together against the challenged commit.
+
+### Plan review
+
+The review of `ca643184` (5,149 bytes against `9b1795c2`) raised three
+P2 findings. The partial-install probe will invoke the printer for every
+missing part and compare its JSON with the ordinary entry's result. A
+separate case will remove a review helper with all parts present and compare
+the printer output with the intact install. The two Python versions above
+cover the annotated owner map and the loader's version-specific handling.
