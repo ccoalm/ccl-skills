@@ -1,0 +1,46 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Refuse pre-existing sibling files before vendoring them",
+      "file": "scripts/install-gates.sh",
+      "line": 252,
+      "body": "On a product repository that already contains an untracked, user-authored `hooks/host_input_paths.py`, `host_input_prose.py`, or `host_input_records.py`, running the updated owner-dispatch installer silently replaces that file through `safe_copy`; the new ownership list also excludes it from the user-file check. The previous installer left these names untouched, so this loses user content without a backup, and the fresh-target tests do not cover the collision."
+    },
+    {
+      "severity": "P2",
+      "title": "Detect split overrides independently of LF-only marker bytes",
+      "file": "packages/ccl-skills-npm/src/opencode-adapter.ts",
+      "line": 116,
+      "body": "A valid split `CCL_SKILLS_REPO` checkout whose `host-input.py` has CRLF line endings does not contain the exact LF-delimited marker, so the adapter treats it as a legacy monolith, omits all three siblings, and reports a successful installation. Every subsequent invocation of the installed normalizer exits 1 because its required siblings are absent; the override tests use only LF copies."
+    }
+  ],
+  "selected_client": "kimi",
+  "reviewer_family": "kimi",
+  "implementer_family": "codex",
+  "base": "7835db8b8db1ed74723782057e1a8d915fca9a75",
+  "head": "e585783b406844ba9a35a0a201a1255f53f3baee",
+  "candidate_digest": "aff934703f0861699b41899b657f1bfa88012901713ba0ed0d2d974b9487cdf7",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "cd3f39d2397b5ae91e5043e2891ae160e47e8015561654bf9072f6e96c0f9fc4",
+  "elapsed_seconds": 883.3,
+  "attempts": [
+    {
+      "client": "kimi",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 883.0,
+      "model": "kimi-code/k3.1-pro"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-06T08:54:34+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T085434Z-review-3180964.txt"
+}

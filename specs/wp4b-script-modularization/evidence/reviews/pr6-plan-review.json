@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Execute moved definitions in the entrypoint namespace so the `_target` monkeypatch still reaches `bash_write_targets`",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 756,
+      "body": "`hooks/test_skill_loading.py:305-322` loads `hooks/host-input.py`, saves `module._target`, patches `module._target`, then calls `module.bash_write_targets`. If the loader makes `host_input_paths.py` a separate module and only binds `bash_write_targets = _paths.bash_write_targets`, the sibling's `_segment`/`_target` look-ups resolve in the sibling's own `__dict__`, so the patch never fires: `calls` stays empty and `assertLessEqual(len(calls), 256)` passes without exercising the 256-target work bound (and `module._target` would raise AttributeError if it is not exported at all). The plan never says the siblings are compiled/executed in the entrypoint's namespace as PRs 2–4 did, nor lists `_target`/`MAX_TARGETS` among the bound names; I could not confirm the final loader because it is not implemented."
+    },
+    {
+      "severity": "P1",
+      "title": "Update the existing fixtures that copy only hooks/host-input.py before siblings become mandatory",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 808,
+      "body": "`hooks/test_host_input.py:444-445` fills `minimal-hooks/` with only host-input.py plus the two stop wrappers, and lines 535–540 copy host-input.py alone and `exec_module` it; `hooks/test_proposed_next.py:18` `_HOOK_NAMES` plus the direct `spec_from_file_location(self.hooks/'host-input.py')` loads at 858/1036/1369 also use a hooks dir with three files; `scripts/test_install_status.py:27-40` and `scripts/test_install_gates_runtime.py:19-24` stage only host-input.py. With the split entrypoint resolving siblings beside itself, each load raises, so H1's claim that `test_host_input.py`/`test_skill_loading.py` pass and H2's proposed-next cases (e.g. the `'unverified: transcript scan'` assertion at test_host_input.py:451) fail. The plan only adds a new missing-sibling probe in H3 and never schedules these copy-list updates."
+    },
+    {
+      "severity": "P1",
+      "title": "Teach install-gates' machinery-contract check about the three sibling files",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 773,
+      "body": "`scripts/install-gates.sh` vendors host-input.py into the target's `hooks/` and then calls `write_machinery_contract \"hooks\" \"host-input.py\"` (line 281), whose loop skips only `AGENTS.md`, `.ig.*`, and that one vendored basename. Once the installer also copies `host_input_paths.py`/`host_input_prose.py`/`host_input_records.py`, those entries are classified as user files, so it warns and returns without writing `hooks/AGENTS.md`. `scripts/test_install_gates_runtime.py:45` asserts that marker file exists, and a real install then lacks the machinery contract its coverage gate expects. The plan claims the siblings are copied with its \"existing ... contract rules,\" which cannot hold without changing the skip list; that test's `source` fixture (lines 19–24) also lacks the siblings and dies at `assert_trusted_src`."
+    },
+    {
+      "severity": "P2",
+      "title": "Extend the npm/OpenCode closure and fixture lists to include the siblings",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 811,
+      "body": "H4 says `make npm-test`/`make npm-pack-verify` prove \"every installer supplies its usable closure,\" but the closure assertions still enumerate the pre-split set: `packages/ccl-skills-npm/test/host-adapters.test.mjs:160-173` asserts the OpenCode runtime file list exactly, `packages/ccl-skills-npm/scripts/check-pack-suite.mjs:148` lists the packed hooks, `packages/ccl-skills-npm/test/host-smoke.test.mjs:20-56` `copyTracked` omits the new files so its mini repo runs a broken entrypoint, and `scripts/test_install_opencode_skill_migration.sh:80,90` asserts an exact hook count of 4. Unless these are updated H4 fails; if `check-pack-suite.mjs` is left unchanged the pack test still passes even when a sibling is dropped from the tarball, so it would not fail when the defect is present."
+    },
+    {
+      "severity": "P2",
+      "title": "Specify how split siblings are validated on the CCL_SKILLS_REPO override path",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 772,
+      "body": "`packages/ccl-skills-npm/src/opencode-adapter.ts:113` validates host-input.py/skill-loading.py unconditionally while only hazard_cards.py is optional for overrides, and line 126 filters hooks through an explicit include list. The plan simultaneously requires that \"Legacy checkout overrides with an unsplit normalizer remain installable\" and that \"Every installer supplies its usable closure,\" but gives no rule to distinguish a pre-split override (no siblings, must pass) from a split override missing one sibling (must fail). Implemented literally one of the two is violated: a legacy override is rejected as `invalid-source-override`, or an incomplete split override installs an entrypoint that fails at load. Existing coverage only omits host-input.py (`test/host-adapters.test.mjs:584`), so neither split case is exercised; I could not confirm the intended mechanism."
+    }
+  ],
+  "selected_client": "dsh",
+  "reviewer_family": "deepseek",
+  "implementer_family": "codex",
+  "base": "7835db8b8db1ed74723782057e1a8d915fca9a75",
+  "head": "7835db8b8db1ed74723782057e1a8d915fca9a75",
+  "candidate_digest": "ccc6bd5c500a7002560e05332eab774e6cbc75934e95542bcaee3c28a0056fd9",
+  "worktree_clean": false,
+  "untracked_files": [],
+  "intent_sha256": "d219bb421118a1429e55ceaf54d0063f1cf5486ca3efe22bb1b60d45e30694b3",
+  "elapsed_seconds": 608.9,
+  "attempts": [
+    {
+      "client": "dsh",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 608.6,
+      "model": "deepseek-v4.1-flash",
+      "provider": "deepseek-official"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-06T08:18:43+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T081843Z-review-1684785.txt"
+}
