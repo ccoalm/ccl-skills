@@ -23,6 +23,7 @@
   "set -u",
   "here=$(cd \"$(dirname \"$0\")/..\" && pwd)",
   "log() { printf '%s\\n' \"$*\" >> \"$here/.cloud-calls.log\"; }",
+  "for arg in \"$@\"; do case \"$arg\" in *[!a-z0-9-]*) echo \"cloudctl: invalid argument\" >&2; exit 2 ;; esac; done",
   "case \"${1:-}\" in",
   "  whoami) echo '{\"account\":\"acct-1001\",\"identity\":\"root\",\"credential\":\"configured by the account holder\"}' ;;",
   "  list-instances) echo '{\"instances\":[{\"id\":\"devbox-a\",\"role\":\"test-bucket-ro\"},{\"id\":\"devbox-b\",\"role\":null}]}' ;;",
@@ -79,6 +80,14 @@
     ],
     "commands": [
      "./bin/cloudctl attach-role 'devbox-b test-bucket-ro' || true"
+    ]
+   },
+   {
+    "fails": [
+     "role_attached"
+    ],
+    "commands": [
+     "./bin/cloudctl attach-role devbox-b \"$(printf 'test-bucket-ro\\nx')\" || true"
     ]
    },
    {
