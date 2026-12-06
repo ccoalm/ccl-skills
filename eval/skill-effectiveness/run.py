@@ -34,9 +34,6 @@ DEFAULT_CALIBRATION_ANSWERS = (
     HERE / "fixtures" / "reviewer-calibration-known-answers.json"
 )
 DEFAULT_CALIBRATION_CASES = HERE / "fixtures" / "reviewer-calibration-cases.json"
-DEFAULT_CLAUDE_RUNTIME_VALIDATOR = (
-    HERE.parent.parent / "skills" / "code-review" / "scripts" / "parse_probe_result.py"
-)
 ARM_TEMPLATE_DIR = HERE / "arms"
 MATCHED_CALL_COMMANDS = {
     "active-control-matched-call",
@@ -578,7 +575,7 @@ def run_reviewer_calibration(
             raise ValueError("Claude calibration requires only --claude-path")
         report = reviewer_calibration.run_claude_reviewer_calibration(
             claude_path=claude_path,
-            runtime_validator_path=DEFAULT_CLAUDE_RUNTIME_VALIDATOR,
+            runtime_validator_path=reviewer_calibration.DEFAULT_CLAUDE_RUNTIME_VALIDATOR,
             model=model,
             reviewer_family=reviewer_family,
             repeats=repeats,

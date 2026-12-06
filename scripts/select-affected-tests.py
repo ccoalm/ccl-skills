@@ -892,6 +892,14 @@ HOOK_FIELD_READS_REMAINING_TRIGGERS = frozenset(
     }
 )
 
+PROBE_PARSER_SUITES = (
+    "skills/code-review/scripts/test_parse_probe_result.sh",
+    "skills/code-review/scripts/test_claude_packet.py",
+    "skills/code-review/scripts/test_init_policy_matrix.sh",
+    "skills/code-review/scripts/test_review_gate.sh",
+    "skills/code-review/scripts/test_review_client_order.sh",
+)
+
 CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
     "claude_consult.py": ("skills/code-review/scripts/test_claude_packet.py",),
     "concern_excerpt.py": (
@@ -904,11 +912,9 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_acp_packet.py",
     ),
     "init_policy_matrix.py": ("skills/code-review/scripts/test_init_policy_matrix.sh",),
-    "parse_probe_result.py": (
-        "skills/code-review/scripts/test_parse_probe_result.sh",
-        "skills/code-review/scripts/test_claude_packet.py",
-        "skills/code-review/scripts/test_init_policy_matrix.sh",
-    ),
+    "parse_probe_result.py": PROBE_PARSER_SUITES,
+    "probe_envelope.py": PROBE_PARSER_SUITES,
+    "probe_init_policy.py": PROBE_PARSER_SUITES,
     "review_diff.py": (
         "skills/code-review/scripts/test_review_diff.sh",
         "skills/code-review/scripts/test_review_client_compat.py",

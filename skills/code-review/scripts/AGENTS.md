@@ -187,6 +187,13 @@ Rules:
   is a `local_tool_failure` result, never exit 1, so what `main()` needs to
   report one (`GateError`, `emit`, `load_git_env`, `read_bounded_regular_file`
   and the loader) never moves into a part.
+- **Keep the probe parser runtime together.** `parse_probe_result.py`
+  owns CLI and verdict ordering. `probe_envelope.py` owns strict JSON and
+  envelope rules. `probe_init_policy.py` owns init and tool inspection.
+  The entrypoint loads the siblings by physical file path and re-exports
+  the functions the Claude adapter requires. A missing or broken sibling
+  is a load failure, not a probe verdict. Copy all three files into
+  installed and mutation fixtures.
 - **Never pin a lane to a CLI version's vocabulary — reading it or writing it.**
   `parse_probe_result.py`
   gates on *shape*, not on field/value names: the isolation proof is the exact

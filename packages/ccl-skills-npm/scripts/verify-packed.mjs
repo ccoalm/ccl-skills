@@ -23,6 +23,7 @@ for(const path of [
 ])required.push(checkerScripts+"/"+path)
 for(const path of ["host-input.py", "host_input_paths.py", "host_input_prose.py", "host_input_records.py"])required.push("marketplace/plugins/ccl-skills/hooks/"+path)
 for(const path of ["guard-merge-authorization.sh", "merge-guard-scan.sh", "merge-guard-grant.sh"])required.push("marketplace/plugins/ccl-skills/hooks/"+path)
+for(const path of ["parse_probe_result.py", "probe_envelope.py", "probe_init_policy.py"])required.push("marketplace/plugins/ccl-skills/skills/code-review/scripts/"+path)
 for(const p of required)if(!files.some(f=>f.path===p))fail(`missing runtime closure: ${p}`)
 const marketplace=JSON.parse(readFileSync(join(root,required[0]),"utf8"));if(marketplace.name!=="ccl-skills-npm"||marketplace.plugins?.[0]?.source?.path!=="./plugins/ccl-skills")fail("marketplace target mismatch")
 const claudeMarketplace=JSON.parse(readFileSync(join(root,required[1]),"utf8"));if(claudeMarketplace.name!=="ccl-skills-npm"||claudeMarketplace.plugins?.[0]?.source!=="./plugins/ccl-skills")fail("Claude marketplace target mismatch")

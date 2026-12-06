@@ -230,7 +230,7 @@ cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DI
   "$DIR/review_gate_result.py" "$DIR/review_gate_profile.py" "$DIR/review_gate_wording.py" \
   "$DIR/git_env.py" "$DIR/reviewer_identity.py" "$DIR/review_receipt.py" "$DIR/review_diff_clients.py" \
   "$DIR/review_diff_acp.py" "$DIR/concern_excerpt.py" "$DIR/verify_native_skill_binding.py" \
-  "$DIR/parse_probe_result.py" "$WORK/harness/scripts/"
+  "$DIR/parse_probe_result.py" "$DIR/probe_envelope.py" "$DIR/probe_init_policy.py" "$WORK/harness/scripts/"
 # The controller drives Codex through its adapter (review_diff_clients.py), so
 # Codex is a fake CLI on PATH with a private source home, never the user's.
 python3 "$DIR/test_codex_packet.py" --write-fake "$WORK/harness/bin"
@@ -2879,7 +2879,7 @@ if [ -n "$codex_hang_pid" ] && ! kill -0 "$codex_hang_pid" 2>/dev/null; then cod
 check "slice 7 A13: a hanging Codex is killed inside the gate's total deadline" \
   '[ "$rc" = 2 ] && [ "$codex_elapsed" -le 32 ] && [ "$codex_hang_gone" = 1 ] && json_fields "$out" status=inconclusive attempts.0.reason=codex_timeout'
 
-for adapter_part in review_diff_clients.py review_diff_acp.py concern_excerpt.py parse_probe_result.py; do
+for adapter_part in review_diff_clients.py review_diff_acp.py concern_excerpt.py parse_probe_result.py probe_envelope.py probe_init_policy.py; do
   reset_case unavailable passed unavailable passed
   part_aside=0
   mv "$WORK/harness/scripts/$adapter_part" "$WORK/$adapter_part.aside" && part_aside=1

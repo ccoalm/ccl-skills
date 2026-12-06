@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -5856,6 +5857,27 @@ command = "ambient-hook"
             evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
             self.assertEqual("claude", report["provider"])
             self.assertEqual("claude-code test-1.0", report["provider_cli_version"])
+            parser_dir = TRIAL_DIR.parent.parent / "skills" / "code-review" / "scripts"
+            parser_hash = self.trial.canonical_hash({
+                name: "sha256:" + hashlib.sha256((parser_dir / name).read_bytes()).hexdigest()
+                for name in ("parse_probe_result.py", "probe_envelope.py", "probe_init_policy.py")
+            })
+            self.assertEqual(
+                self.trial.canonical_hash({
+                    "runner_contract": report["runner_contract"],
+                    "module_hash": "sha256:" + hashlib.sha256(
+                        (TRIAL_DIR / "reviewer_calibration.py").read_bytes()
+                    ).hexdigest(),
+                    "provider_adapter_hash": "sha256:" + hashlib.sha256(
+                        (TRIAL_DIR / "claude_provider.py").read_bytes()
+                    ).hexdigest(),
+                    "bounded_runner_hash": "sha256:" + hashlib.sha256(
+                        (TRIAL_DIR / "provider_probe.py").read_bytes()
+                    ).hexdigest(),
+                    "runtime_validator_hash": parser_hash,
+                }),
+                report["runner_hash"],
+            )
             self.assertEqual("claude-test-exact", report["model"])
             self.assertEqual(
                 "claude-cli-reviewer-calibration-v1",

@@ -465,4 +465,43 @@ run_reason_runtime_surface '' 0 $'{"type":"system","subtype":"init","permissionM
 run_reason_runtime_surface '' 0 $'{"type":"system","subtype":"init","permissionMode":"default","tools":[],"mcp_servers":[{"name":"x"}],"slash_commands":["init","brand-new-builtin"],"skills":["brand-new-skill"],"plugins":[{"name":"ccl-skills"}]}\n{"type":"result","subtype":"success","is_error":false,"result":"ok"}' 'unexpected_customizations=mcp_servers'
 run_reason 0 $'{"type":"system","subtype":"init","permissionMode":"default","tools":[],"mcp_servers":[],"slash_commands":["init","brand-new-builtin"],"skills":["brand-new-skill"],"plugins":[{"name":"ccl-skills"}]}\n{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","input":{}}]}}\n{"type":"result","subtype":"success","is_error":false,"result":"ok"}' 'runtime capability surface is not empty'
 
+# The installed layout must work through an alias beside decoy modules without
+# importing them or emitting bytecode. A broken install is an invocation error,
+# not a parser refusal, even if the capture itself says "ok".
+runtime="$tmp_dir/runtime"
+foreign="$tmp_dir/foreign"
+mkdir "$runtime" "$foreign"
+cp "$parser" "$runtime/"
+ln -s ../runtime/parse_probe_result.py "$foreign/parser.py"
+printf 'ok\n' > "$tmp_dir/stdout"
+: > "$tmp_dir/stderr"
+layout_fail=0
+for sibling in probe_envelope.py probe_init_policy.py; do
+  printf 'raise AssertionError("search-path decoy executed")\n' > "$foreign/$sibling"
+  if [ -f "$script_dir/$sibling" ]; then
+    cp "$script_dir/$sibling" "$runtime/$sibling.saved"
+  fi
+  for broken in missing syntax; do
+    if [ "$broken" = syntax ]; then printf 'def broken(\n' > "$runtime/$sibling"; fi
+    rc=0
+    python3 "$runtime/parse_probe_result.py" 0 "$tmp_dir/stdout" "$tmp_dir/stderr" \
+      >"$tmp_dir/layout_out" 2>"$tmp_dir/layout_err" || rc=$?
+    if [ "$rc" -ne 2 ] || [ -s "$tmp_dir/layout_out" ] ||
+      ! grep -Fq "$sibling" "$tmp_dir/layout_err"; then
+      printf 'expected exit 2 and a diagnostic for %s %s, got %s\n' "$broken" "$sibling" "$rc" >&2
+      layout_fail=1
+    fi
+  done
+  if [ -f "$runtime/$sibling.saved" ]; then
+    mv "$runtime/$sibling.saved" "$runtime/$sibling"
+  fi
+done
+[ "$layout_fail" = 0 ]
+(
+  cd "$foreign"
+  PYTHONPATH="$foreign" python3 parser.py 0 "$tmp_dir/stdout" "$tmp_dir/stderr"
+)
+test ! -e "$runtime/__pycache__"
+test ! -e "$foreign/__pycache__"
+
 printf 'parse_probe_result_tests_ok\n'

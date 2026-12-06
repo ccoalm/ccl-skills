@@ -16,10 +16,20 @@
 set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 parser="$script_dir/parse_probe_result.py"
+policy="$script_dir/probe_init_policy.py"
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
 
-pristine_digest="$(shasum -a 256 "$parser" | awk '{print $1}')"
+parser_digests() {
+  shasum -a 256 "$parser" "$policy" "$script_dir/probe_envelope.py"
+}
+pristine_digest="$(parser_digests)"
+
+copy_parser() {
+  local dest="$tmp_dir/$1"
+  mkdir "$dest" && cp "$parser" "$policy" "$script_dir/probe_envelope.py" "$dest/" || return 1
+  printf '%s/parse_probe_result.py\n' "$dest"
+}
 
 # control: the real parser must satisfy the oracle. The case count is captured
 # because every mutant must run the SAME number of cases -- a mutant that dies
@@ -87,7 +97,7 @@ if [ "$spawn_count" -gt 6 ]; then
   exit 1
 fi
 
-cli_divergent="$tmp_dir/mutant_cli_divergent.py"
+cli_divergent="$(copy_parser mutant_cli_divergent)"
 python3 - "$parser" "$cli_divergent" <<'PY'
 import sys
 from pathlib import Path
@@ -107,7 +117,7 @@ if cli_div_out="$(python3 "$script_dir/init_policy_matrix.py" "$cli_divergent" 2
   exit 1
 fi
 
-state_probe="$tmp_dir/parser_single_use_globals.py"
+state_probe="$(copy_parser parser_single_use_globals)"
 python3 - "$parser" "$state_probe" <<'PY'
 import sys
 from pathlib import Path
@@ -137,8 +147,9 @@ fi
 # check.
 mutate_and_expect_mismatch() {
   local name="$1" find="$2" replace="$3" out
-  local mutant="$tmp_dir/mutant_$name.py"
-  if ! python3 - "$parser" "$mutant" "$find" "$replace" <<'PY'
+  local mutant
+  mutant="$(copy_parser "mutant_$name")" || return 1
+  if ! python3 - "$policy" "${mutant%/*}/probe_init_policy.py" "$find" "$replace" <<'PY'
 import sys
 from pathlib import Path
 
@@ -297,8 +308,8 @@ register_mutation drift-on-vocabulary \
                     unknown_fields.add(field)'
 
 # Dispatch the registered walk with bounded concurrency. The mutants are
-# independent by construction: each writes its own `mutant_<name>.py` copy under
-# $tmp_dir and runs the oracle against that copy, sharing nothing writable. Only
+# independent by construction: each creates its own directory under $tmp_dir
+# and runs the oracle against that copy, sharing nothing writable. Only
 # the SCHEDULE changes -- every assertion in mutate_and_expect_mismatch still runs
 # once per mutant. This suite was CI's slowest single entry (pure subprocess time,
 # zero sleeps), so serial dispatch left the runner's other cores idle.
@@ -360,7 +371,7 @@ if [ "$walk_failed" -ne 0 ]; then
   exit 1
 fi
 
-if [ "$(shasum -a 256 "$parser" | awk '{print $1}')" != "$pristine_digest" ]; then
+if [ "$(parser_digests)" != "$pristine_digest" ]; then
   printf 'the mutation walk modified the real parser; every mutation must stay in a copy\n' >&2
   exit 1
 fi
