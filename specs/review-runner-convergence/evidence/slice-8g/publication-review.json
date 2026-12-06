@@ -1,0 +1,71 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Honor multi-character Git prefixes in untracked diff assertions",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1273,
+      "body": "With synthetic global settings `diff.srcPrefix=source/` and `diff.dstPrefix=dest/`, the runner inherits that configuration and emits the complete header `diff --git source/src/new_module.py dest/src/new_module.py`. The new regex accepts only no prefix or a one-character prefix, so the ordinary and sibling checks fail despite the reviewer receiving the complete diff."
+    },
+    {
+      "severity": "P3",
+      "title": "Do not describe a prompt-skipped Grok as uninstalled",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 524,
+      "body": "With Grok as the only requested reviewer and synthetic intent `mail ops@example.invalid`, this return produces `no_eligible_reviewer`; the summary consequently says there is “no installed reviewer of another model family” and recommends installing one. Grok is installed and could perform the review after removing `@`, so the final diagnosis and primary next action are incorrect."
+    }
+  ],
+  "selected_client": "kimi",
+  "reviewer_family": "kimi",
+  "implementer_family": "codex",
+  "base": "ae92939b386abadb32a2ea465c2fbd9355ff1174",
+  "head": "510aa4023707dff4c60564b0649351ac8f8e3ef3",
+  "candidate_digest": "bfc294798ad1ee654badcc4f4ac42994e315bb0da406a2791582bb261777962e",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "87fe3ffd0c9a8e9ce5e3b0f036d4641a16c9e2ef49a19f7f024d16cd3535d345",
+  "elapsed_seconds": 774.6,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "reviewer_failed",
+      "returncode": 1,
+      "elapsed_seconds": 1.2
+    },
+    {
+      "client": "gemini",
+      "status": "diff_not_read",
+      "returncode": 0,
+      "elapsed_seconds": 3.6,
+      "model": "gemini-4-neon"
+    },
+    {
+      "client": "grok",
+      "status": "reviewer_launch_failed",
+      "returncode": null,
+      "elapsed_seconds": 2.3
+    },
+    {
+      "client": "kimi",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 767.2,
+      "model": "kimi-code/k3.1-pro"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family",
+      "model": "gpt-6.2-astra"
+    }
+  ],
+  "recorded_at": "2026-12-06T00:19:50+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T001950Z-review-1997391.txt"
+}

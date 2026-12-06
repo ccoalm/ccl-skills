@@ -1262,11 +1262,39 @@ FAKE_CODEX=failclean FAKE_OPENCODE=fail FAKE_KIMI=preamble run_runner kimipreamb
 expect_eq kimipreamble-status "$(field "$out" status 2>/dev/null || true)" passed
 grep -q 'read by a program' "$FAKE_LOG.codex.prompt" 2>/dev/null || note_fail prompt-final "prompt does not say the final message is parsed"
 
-# 10. Untracked files are named; a dirty tree is reported as such.
+# 10. Untracked files reach the reviewer in the saved diff and are counted,
+# never named, in the prompt (a name is candidate text; slice 8g); a dirty
+# tree is reported as such.
 repo="$(new_repo untracked)"
 printf 'x = 1\n' >"$repo/src/new_module.py"
 FAKE_CODEX=passed run_runner untracked "$repo" --implementer-family claude
-grep -q 'src/new_module.py' "$FAKE_LOG.codex.prompt" || note_fail untracked-prompt "untracked file not named in the prompt"
+# Ask Git for the header of the known fixture path under this repository's
+# display settings. Prefixes and quoting can vary independently of the path.
+has_untracked_header() {
+  python3 -I - "$script_dir" "$repo" "$1" "$FAKE_LOG.codex.difftext" <<'PY'
+import subprocess
+import sys
+from pathlib import Path
+
+scripts, repo, name, saved_diff = sys.argv[1:]
+sys.path.insert(0, scripts)
+from git_env import scrub_git_env
+
+expected = subprocess.run(
+    ["git", "-C", repo, "diff", "--no-index", "--no-ext-diff", "--no-textconv", "--", "/dev/null", name],
+    env=scrub_git_env(), stdout=subprocess.PIPE,
+)
+header = expected.stdout.partition(b"\n")[0]
+if expected.returncode != 1 or not header.startswith(b"diff --git "):
+    sys.exit(1)
+sys.exit(header not in Path(saved_diff).read_bytes().splitlines())
+PY
+}
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.noprefix GIT_CONFIG_VALUE_0=true has_untracked_header src/new_module.py \
+  || note_fail untracked-diff "untracked file not in the saved diff"
+grep -q '^+x = 1$' "$FAKE_LOG.codex.difftext" || note_fail untracked-diff-body "untracked file's contents not in the saved diff"
+if grep -q 'new_module' "$FAKE_LOG.codex.prompt"; then note_fail untracked-prompt "untracked file named in the prompt"; fi
+grep -q '1 new untracked file' "$FAKE_LOG.codex.prompt" || note_fail untracked-count "prompt does not count the untracked file"
 expect_eq untracked-clean "$(field "$out" worktree_clean)" false
 [ -n "$(field "$out" candidate_digest)" ] || note_fail untracked-digest "candidate digest missing"
 new_blob="$(git -C "$repo" hash-object src/new_module.py)"
@@ -1285,7 +1313,10 @@ PATH="$TEST_PATH" CODEX_HOME="$work/user-codex-home" XDG_CACHE_HOME="$work/cache
 set -e
 unset FAKE_CODEX
 expect_eq hidden-clean "$(field "$work/out-hidden.json" worktree_clean)" false
-grep -q 'lib/sibling.py' "$FAKE_LOG.codex.prompt" 2>/dev/null || note_fail hidden-untracked "sibling untracked file not named"
+has_untracked_header lib/sibling.py \
+  && grep -q '^+y = 2$' "$FAKE_LOG.codex.difftext" \
+  || note_fail hidden-untracked "sibling untracked file not in the saved diff"
+if grep -q 'sibling' "$FAKE_LOG.codex.prompt" 2>/dev/null; then note_fail hidden-named "sibling untracked file named in the prompt"; fi
 
 # 10c. Repository git config never executes candidate scripts.
 repo="$(new_repo gitexec)"
@@ -1309,11 +1340,15 @@ git -C "$repo" config filter.multi.clean "$(printf 'cat\n  \nexit 0')"
 FAKE_CODEX=passed run_runner multiline "$repo" --implementer-family claude
 expect_eq multiline-status "$(field "$out" status)" passed
 
-# 10e. A non-ASCII untracked file is named and its edits are seen.
+# 10e. A non-ASCII untracked file reaches the saved diff and its edits are seen.
 repo="$(new_repo unicode)"
 printf 'z = 3\n' >"$repo/src/é.py"
 FAKE_CODEX=unicode run_runner unicode "$repo" --implementer-family claude
-grep -q 'src/é.py' "$FAKE_LOG.codex.prompt" || note_fail unicode-named "non-ASCII untracked file not named"
+# git quotes a non-ASCII path in the diff header with octal escapes unless
+# core.quotePath is off.
+{ grep -qF 'src/\303\251.py' "$FAKE_LOG.codex.difftext" || grep -qF 'src/é.py' "$FAKE_LOG.codex.difftext"; } \
+  && grep -q '^+z = 3$' "$FAKE_LOG.codex.difftext" || note_fail unicode-diff "non-ASCII untracked file not in the saved diff"
+if grep -q 'src/é.py' "$FAKE_LOG.codex.prompt"; then note_fail unicode-named "non-ASCII untracked file named in the prompt"; fi
 expect_eq unicode-reason "$(field "$out" reason_code)" candidate_changed
 
 # 10f. A commit made during the review changes the candidate.

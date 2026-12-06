@@ -1,0 +1,88 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Check the final Orca worker prompt before starting Grok",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 530,
+      "body": "The guard checks the base prompt, but `Worker.run()` appends the resolved repository path and answer path afterward. If a workspace moves under an `@`-bearing directory and leaves a symlink at its old location, the base prompt can pass while the final worker spec contains `@`. I confirmed the runner calls `worker-start` in that case with a mocked path resolution, but did not confirm whether Orca’s Grok invocation expands the added text."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject unsafe intent and focus before copying the candidate",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 522,
+      "body": "A local Grok attempt with `@` in `--focus` still copies and hashes the candidate before checking the prompt. A candidate containing `.ccl-code-review-change.diff` makes setup fail first, recording `reviewer_launch_failed` instead of `prompt_names_file`. A slow copy can also consume the remaining deadline and prevent the fallback reviewer from starting."
+    },
+    {
+      "severity": "P3",
+      "title": "Explain when prompt safety leaves no eligible reviewer",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 646,
+      "body": "With Grok as the only installed reviewer in the requested order, an intent containing an email address skips Grok. The attempt says it would read a file even though the guard only detected an `@`, and the summary says to install a reviewer from another family. Neither message tells the caller that rephrasing the intent would let the installed reviewer run."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the untracked diff assertions independent of Git display settings",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1271,
+      "body": "A developer with `diff.noprefix=true` gets a valid new-file diff without `a/` and `b/`, so the new assertions fail even though the reviewer receives the file. Likewise, `core.quotePath=false` can print the non-ASCII filename literally instead of using the octal escapes required by the new Unicode check. The fixture inherits those settings."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify the untracked hunks in the diff the ACP reviewer reads",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 500,
+      "body": "If the ACP copy of the saved diff drops one of the two mention-bearing hunks, the fake agent still reads the shortened diff in full and returns `passed`. The prompt still reports three files, so A1 passes, and the shell checks only exercise Codex’s diff. The sibling shell check also accepts a header with no file contents."
+    },
+    {
+      "severity": "P3",
+      "title": "Test the Grok guard beyond the focus flag",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 821,
+      "body": "Both refusal tests put `@` only in `--focus`, and only the local test verifies that Grok runs with a clean prompt. A guard that checks focus alone would pass both tests while missing an `@` in intent or a path. A guard that skips every Orca Grok attempt would also pass the Orca test."
+    },
+    {
+      "severity": "P3",
+      "title": "Limit the documented guarantee to automatic filename insertion",
+      "file": "specs/review-runner-convergence/slice-8g.md",
+      "line": 116,
+      "body": "The spec says candidate text reaches Grok only through tool reads, but a caller can quote a candidate filename or excerpt without an `@` in `--intent`, and the runner sends it directly. P3 also tested only eight startup filenames in the local scratch copy, so it does not establish the same boundary for an Orca worker in a real checkout. I could not confirm which workspace files Orca’s Grok invocation loads."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "802af4d90335bfa640af169709ad04909b8b7c09",
+  "head": "a9421acf7801e46d4bb58df719c903423d552511",
+  "candidate_digest": "2c9f1438aac38dc8186dbd76062aaf43c43ba793063fdfaa0c2749b18699627a",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "3f668f4385208e13dd5159fa36f2740eb87c8ccce4efe4b68c9292ced8e9dd6d",
+  "elapsed_seconds": 288.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 288.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-05T16:51:24+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T165124Z-review-2579302.txt"
+}

@@ -1,0 +1,81 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Reject an unsafe cache path before copying the candidate",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 523,
+      "body": "With `XDG_CACHE_HOME` under a directory containing `@` and clean intent and focus, both the saved diff and the eventual copy are under that directory. The base skips Grok immediately. The new code copies and hashes the checkout before refusing it. A candidate containing `.ccl-code-review-change.diff` now produces `reviewer_launch_failed` instead of `prompt_names_file`, and a slow copy can consume the deadline before the fallback reviewer starts."
+    },
+    {
+      "severity": "P3",
+      "title": "Match diff headers only at the start of a line",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 513,
+      "body": "Run the test with `TMPDIR` under a directory named `diff --git scratch`. The outside-file fixture includes that directory name in its valid diff header. Splitting on the bare substring breaks the header apart, so the new assertion reports missing contents even though the reviewer read the complete diff."
+    },
+    {
+      "severity": "P3",
+      "title": "Require a fresh verdict for the renamed checkout",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 550,
+      "body": "The fixture reuses `result.json`, and the preceding run already wrote `passed`. If the runner regresses by rejecting `repo@2` during checkout validation and exits before writing a result, the fixture returns the old JSON and the new assertion passes without Grok reviewing the renamed checkout."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the early intent check with a copy that fails",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 532,
+      "body": "The copy-collision case supplies `@` only through `--focus`. If the early guard stops checking `--intent`, the ordinary intent case still passes because the post-copy guard refuses it. With the same intent and a candidate-owned `.ccl-code-review-change.diff`, the runner would fail before reaching that guard and report `reviewer_launch_failed`."
+    },
+    {
+      "severity": "P3",
+      "title": "Check Git’s configured prefix separately from the file path",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1273,
+      "body": "With `diff.noprefix=true`, a malformed patch naming `src/src/new_module.py` instead of `src/new_module.py` still passes the new check. The regex consumes the extra `src/` as a prefix, and the separate body check passes if the content is unchanged. The sibling-file check has the same blind spot."
+    },
+    {
+      "severity": "P3",
+      "title": "Limit the trusted-workspace conclusion to the launches actually probed",
+      "file": "specs/review-runner-convergence/slice-8g.md",
+      "line": 40,
+      "body": "P6 is described as P5 after trusting the checkout, but it used five of P5’s eight rule files and ran the daily ACP command directly. A trusted Orca worktree can supply candidate rules outside the checked worker spec. The evidence does not establish whether Orca’s launcher expands mentions in that startup text, so it does not support the conclusion that the prompt is the only surface to guard."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "2e265e1a3f6b760db423ebc204665192725655f3",
+  "head": "873b65e9e464551455eddc8817d043f9d08f0f25",
+  "candidate_digest": "3db06a5c69dbff2a0e9ea2a7dec28cf575ce80149f93d73a04d2823e208b951c",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "b3695cc3f6736c84ff0a1c3d96034905c43c3c1ea31f21863c62d05ce230d62d",
+  "elapsed_seconds": 157.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 157.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-05T17:12:46+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T171246Z-review-3092535.txt"
+}
