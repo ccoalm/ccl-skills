@@ -75,6 +75,17 @@ expect_module_error "$installed/lib/$module"
 printf '%s\n' 'missing module fails closed'
 mv "$scratch/real-module" "$installed/lib/$module"
 
+# A late missing or empty module still blocks after earlier diagnostics.
+late_module="$installed/lib/route-existence.sh"
+mv "$late_module" "$scratch/late-module"
+run "$checker"
+expect_module_error "$late_module"
+grep -qx 'r0_status=public-fallback' "$scratch/stdout" || fail "the late failure must follow earlier phases"
+: > "$late_module"
+run "$checker"
+expect_module_error "$late_module"
+mv "$scratch/late-module" "$late_module"
+
 run "$relative_scripts/check-ccl-skills.sh"
 expect_installed "relative checker with a foreign cwd and CDPATH"
 cp "$scratch/stdout" "$scratch/direct.stdout"
