@@ -643,7 +643,8 @@ over 200,000 bytes.
 | `leakage-checks.sh` | 740–850 / 6,796 | Evidence-card, label inventory and R0 checks. Sets the R0 status consumed by the final token. |
 | `route-existence.sh` | 851–1085 / 16,094 | Ruby route scan and its infrastructure-error mapping. Leaves `route_check_rc` for the later combined verdict. |
 
-Move these bodies byte for byte. The entrypoint retains environment and
+Move the bodies byte for byte, omitting only the blank separator at the
+end of each measured range. The entrypoint retains environment and
 argument checks, the initial validation call, and the order above. Source
 each module as a top-level Bash command in the same shell, outside
 conditionals, preserving errexit, traps, status variables, and channels.

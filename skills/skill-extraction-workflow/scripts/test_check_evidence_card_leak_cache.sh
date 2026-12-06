@@ -5,7 +5,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 DETECTOR="$SCRIPT_DIR/check-evidence-card-leak.sh"
-CHECKER="$SCRIPT_DIR/check-ccl-skills.sh"
+CHECKER="$SCRIPT_DIR/lib/leakage-checks.sh"
 
 [ -f "$DETECTOR" ] || { echo "FAIL: missing detector: $DETECTOR" >&2; exit 1; }
 [ -f "$CHECKER" ] || { echo "FAIL: missing checker: $CHECKER" >&2; exit 1; }
@@ -208,7 +208,7 @@ else
 fi
 
 # 9. check-ccl-skills.sh invokes --self-test-cached
-if grep -q -- '--self-test-cached' "$CHECKER"; then
+if grep -Fq 'bash "$evidence_card_script" --self-test-cached' "$CHECKER"; then
   ok "check-ccl-skills.sh invokes check-evidence-card-leak.sh --self-test-cached"
 else
   bad "check-ccl-skills.sh still invokes uncached --self-test"

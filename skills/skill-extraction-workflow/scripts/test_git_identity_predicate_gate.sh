@@ -50,7 +50,7 @@ section=$TMP/gate-section.sh
   # no-match under `set -e`) still passes every probe here.
   echo 'set -euo pipefail'
   echo 'root="$1"'
-  awk '/^# Anti-pattern 27 —/{p=1} p; /^echo "git_identity_predicate_scan_ok"$/{if(p) exit}' "$CHECKER"
+  awk '/^# Anti-pattern 27 —/{p=1} p; /^echo "git_identity_predicate_scan_ok"$/{if(p) exit}' "$(dirname "$CHECKER")/lib/shell-scans.sh"
 } > "$section"
 grep -q 'git_identity_predicate_scan_ok' "$section" \
   || { echo "FAIL: could not extract the gate section from $CHECKER (anchor moved?)" >&2; exit 1; }

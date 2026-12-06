@@ -3,9 +3,10 @@
 # Under a POSIX/unset locale Ruby defaults to US-ASCII, so a gate that reads the
 # UTF-8 skill text (or runs a `ruby -e` program with UTF-8 literals) crashed with
 # "invalid byte sequence in US-ASCII" before checking anything, while CI (which
-# runs C.UTF-8) stayed green. Each ruby-invoking script pins `RUBYOPT=-Ku`.
+# runs C.UTF-8) stayed green. Each Ruby entrypoint pins the encoding.
 #   (1) every tracked live shell script (skills/, hooks/, scripts/) and every
-#       Makefile target that invokes ruby carries the pin, and no other literal RUBYOPT mention drops it; the
+#       Makefile target that invokes ruby carries the pin. Checker modules inherit
+#       the entrypoint pin, and no other literal RUBYOPT mention drops it. The
 #       classifier is held by pinned bypass and near-miss rows; frozen evidence
 #       under specs/ and eval/ is exempt;
 #   (2) validate-skill.sh passes on a UTF-8 fixture under LC_ALL=C;
@@ -124,11 +125,20 @@ tracked="$(git -C "$ROOT" ls-files -- 'skills/*.sh' 'hooks/*.sh' 'scripts/*.sh')
 [ -n "$tracked" ] || fail "git ls-files listed no tracked scripts under $ROOT; leg 1 would pass vacuously"
 missing=""
 dropped=""
+checker_dir=skills/skill-extraction-workflow/scripts
 while IFS= read -r rel; do
-  # A bare `ruby` word: catches `ruby -e`, `ruby<<`, `ruby;`, `${RUBY:-ruby}`;
-  # leaves `rubygems` / `ruby-build` alone. Over-matching only over-requires the pin.
-  grep -qE '(^|[^a-z_])ruby([^a-z0-9_.-]|$)' "$ROOT/$rel" || continue
-  grep -qxF "$PIN" "$ROOT/$rel" || missing="$missing\n  $rel"
+  case "$rel" in
+    "$checker_dir"/lib/*.sh)
+      # All source-only checker modules can affect later Ruby calls.
+      pin_owner="$checker_dir/check-ccl-skills.sh"
+      ;;
+    *)
+      # A bare ruby word catches direct invocations without matching ruby-build.
+      grep -qE '(^|[^a-z_])ruby([^a-z0-9_.-]|$)' "$ROOT/$rel" || continue
+      pin_owner="$rel"
+      ;;
+  esac
+  grep -qxF "$PIN" "$ROOT/$pin_owner" || missing="$missing\n  $rel"
   # This file names RUBYOPT in its own patterns and rows, so only its pin is checked.
   [ "$rel" = "skills/skill-extraction-workflow/scripts/test_locale_independent_gates.sh" ] && continue
   while IFS= read -r hit; do
