@@ -757,6 +757,33 @@ class ProposedNextTests(unittest.TestCase):
                     self.assertIn('reserves for someone else still goes to them', result['reason'])
                     self.assertIn('a named approval stays a precondition of the step it gates', result['reason'])
 
+    def test_user_grant_on_own_account_is_not_a_blocker_in_both_reminders(self):
+        # Observed loop: the user authorized a permission change on an account their own
+        # configured credential administers as root, the agent confirmed both facts, and
+        # every turn still ended on "blocked: … missing a verifiable owner authorization".
+        # Nobody in the session could supply such a record, so the stop repeated forever.
+        for events in ([], self.claude_load()):
+            self.events(events)
+            for text in (
+                    'Root identity verified and your authorization received.\n'
+                    'proposed-next: blocked: attach the read-only role to the dev host and verify — '
+                    'missing a verifiable resource-owner authorization record',
+                    '已核实当前凭据是主账号身份，也收到了你的授权。\n'
+                    'proposed-next: blocked: 绑定只读角色并验证读取 — 缺少可核验的资源负责人授权'):
+                with self.subTest(text=text):
+                    result = self.run_hook(dict(self.payload, last_assistant_message=text))
+                    self.assert_block(result)
+                    self.assertIn('When the user has explicitly authorized an action, or made its intent and '
+                                  'target clear', result['reason'])
+                    self.assertIn('and the configured credentials or tools can perform it, run it', result['reason'])
+                    self.assertIn('state its scope and rollback in one sentence, then do it', result['reason'])
+                    self.assertIn('never ask for an added "I authorize", an authorization record, identity '
+                                  'proof or someone else\'s sign-off', result['reason'])
+                    # A real missing permission or an ambiguous target is still reported, naming it.
+                    self.assertIn('Write blocked: for it only when the access itself is missing or the target '
+                                  'is ambiguous and the evidence cannot settle it, naming the missing item',
+                                  result['reason'])
+
     def test_diagnosis_scope_and_question_turn_are_named_in_both_reminders(self):
         # Observed stops after a verified root cause: the agent read "missing
         # authority" as "you only asked me to investigate", and a clarifying
