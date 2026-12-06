@@ -1,0 +1,56 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "passed",
+  "reason_code": null,
+  "findings": [],
+  "selected_client": "kimi",
+  "reviewer_family": "kimi",
+  "implementer_family": "codex",
+  "base": "9b1795c272928e9fbed3be47df21329908692332",
+  "head": "647a4f9e36a5b7d2888042d5041f3f9e2f8cfc08",
+  "candidate_digest": "6f9d567cf39c3cfaae489e983f7ca67ab3605261ae9cfbbce67f7949e4d1c45f",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "d231a04b0f6529d30a52f074e431b0efbaa8532eca2a59e5c41eed55fb59fac1",
+  "elapsed_seconds": 776.4,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "reviewer_failed",
+      "returncode": 1,
+      "elapsed_seconds": 1.0
+    },
+    {
+      "client": "gemini",
+      "status": "diff_not_read",
+      "returncode": 0,
+      "elapsed_seconds": 3.1,
+      "model": "gemini-4-neon"
+    },
+    {
+      "client": "grok",
+      "status": "reviewer_launch_failed",
+      "returncode": null,
+      "elapsed_seconds": 1.9
+    },
+    {
+      "client": "kimi",
+      "status": "passed",
+      "returncode": 0,
+      "elapsed_seconds": 770.2,
+      "model": "kimi-code/k3.1-pro"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family",
+      "model": "gpt-6.2-sol"
+    }
+  ],
+  "recorded_at": "2026-12-06T01:52:53+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T015253Z-challenge-523933.txt"
+}
