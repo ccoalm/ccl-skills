@@ -500,6 +500,20 @@ done
 (
   cd "$foreign"
   PYTHONPATH="$foreign" python3 parser.py 0 "$tmp_dir/stdout" "$tmp_dir/stderr"
+  # A direct script run can put the real script directory first on sys.path.
+  # Load as the packet adapter does, with the foreign directory on sys.path.
+  PYTHONPATH="$foreign" python3 - parser.py 0 "$tmp_dir/stdout" "$tmp_dir/stderr" <<'PY'
+import sys
+from pathlib import Path
+from types import ModuleType
+
+sys.argv = sys.argv[1:]
+entry = Path(sys.argv[0])
+module = ModuleType("parser_under_test")
+module.__file__ = str(entry)
+exec(compile(entry.read_bytes(), str(entry), "exec", dont_inherit=True), module.__dict__)
+raise SystemExit(module.main())
+PY
 )
 test ! -e "$runtime/__pycache__"
 test ! -e "$foreign/__pycache__"

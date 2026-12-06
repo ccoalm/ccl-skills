@@ -474,11 +474,16 @@ def run_codex_reviewer_calibration(
 
 
 def _runtime_validator_hash(validator: Path) -> str:
-    if validator != DEFAULT_CLAUDE_RUNTIME_VALIDATOR:
+    siblings = tuple(
+        validator.with_name(name) for name in ("probe_envelope.py", "probe_init_policy.py")
+    )
+    # The bundled path must have its modules. A relocated full copy can be
+    # recognized by its two siblings, even if the entrypoint was renamed.
+    bundled = validator == DEFAULT_CLAUDE_RUNTIME_VALIDATOR.resolve()
+    if not bundled and not all(path.is_file() for path in siblings):
         return provider_probe._hash_file(validator)
     return trial.canonical_hash({
-        name: provider_probe._hash_file(validator.with_name(name))
-        for name in (validator.name, "probe_envelope.py", "probe_init_policy.py")
+        path.name: provider_probe._hash_file(path) for path in (validator, *siblings)
     })
 
 

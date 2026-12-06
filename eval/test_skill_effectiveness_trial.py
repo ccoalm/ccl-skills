@@ -5923,6 +5923,42 @@ command = "ambient-hook"
                 )
                 self.assertEqual(expected_cases, request["cases"])
 
+    def test_claude_reviewer_calibration_binds_relocated_parser_siblings(self):
+        calibration = load_run_module().reviewer_calibration
+        original = calibration.DEFAULT_CLAUDE_RUNTIME_VALIDATOR
+        siblings = ("probe_envelope.py", "probe_init_policy.py")
+        with tempfile.TemporaryDirectory() as directory:
+            dest = Path(directory)
+            copied = dest / original.name
+            for name in (original.name, *siblings):
+                (dest / name).write_bytes(original.with_name(name).read_bytes())
+            original_hash = calibration._runtime_validator_hash(original)
+            self.assertEqual(original_hash, calibration._runtime_validator_hash(copied))
+            for name in siblings:
+                with self.subTest(sibling=name):
+                    part = dest / name
+                    pristine = part.read_bytes()
+                    part.write_bytes(pristine + b"\n# fixture change\n")
+                    self.assertNotEqual(original_hash, calibration._runtime_validator_hash(copied))
+                    part.write_bytes(pristine)
+            alias = dest / "validator-alias.py"
+            alias.symlink_to(copied)
+            (dest / siblings[0]).unlink()
+            with mock.patch.object(calibration, "DEFAULT_CLAUDE_RUNTIME_VALIDATOR", alias):
+                with self.assertRaises(FileNotFoundError):
+                    calibration._runtime_validator_hash(copied)
+
+    def test_claude_reviewer_calibration_hashes_standalone_validator(self):
+        calibration = load_run_module().reviewer_calibration
+        with tempfile.TemporaryDirectory() as directory:
+            validator = Path(directory) / "validator.py"
+            source = b"raise SystemExit(0)\n"
+            validator.write_bytes(source)
+            self.assertEqual(
+                "sha256:" + hashlib.sha256(source).hexdigest(),
+                calibration._runtime_validator_hash(validator),
+            )
+
     def test_claude_reviewer_calibration_fails_closed_on_runtime_or_model_drift(self):
         for behavior, expected_error in (
             ("quota", "provider process failed: quota_unavailable"),
