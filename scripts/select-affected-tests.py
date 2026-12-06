@@ -805,15 +805,26 @@ def sibling_suites(
     return found, had_unsafe
 
 
+HOST_INPUT_SUITES = (
+    "hooks/test_host_input.py",
+    "hooks/test_skill_loading.py",
+    "hooks/test_task_entry.py",
+    "hooks/test_proposed_next.py",
+    "hooks/test_headless_background_stop.sh",
+    "hooks/test_guard_edit_isolation.sh",
+    "hooks/test_agy_bridge.py",
+    "scripts/test_install_gates_runtime.py",
+    "scripts/test_install_opencode_skill_migration.sh",
+)
+
+
 HOOK_FILE_MAP: dict[str, tuple[str, ...]] = {
-    "hooks/host-input.py": (
-        "hooks/test_host_input.py",
-        "hooks/test_skill_loading.py",
-        "hooks/test_task_entry.py",
-        "hooks/test_proposed_next.py",
-        "hooks/test_headless_background_stop.sh",
-        "hooks/test_guard_edit_isolation.sh",
-    ),
+    **dict.fromkeys((
+        "hooks/host-input.py",
+        "hooks/host_input_paths.py",
+        "hooks/host_input_prose.py",
+        "hooks/host_input_records.py",
+    ), HOST_INPUT_SUITES),
     "hooks/test_host_input.py": ("hooks/test_host_input.py",),
     "hooks/skill-loading.py": (
         "hooks/test_skill_loading.py",

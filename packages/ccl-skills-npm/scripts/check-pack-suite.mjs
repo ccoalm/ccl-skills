@@ -74,6 +74,11 @@ for (const file of [
 		assertRequiredAssetOmissionFails("marketplace/plugins/ccl-skills/skills/skill-extraction-workflow/scripts/" + file);
 	});
 }
+for (const file of ["host-input.py", "host_input_paths.py", "host_input_prose.py", "host_input_records.py"]) {
+	test("packed verifier requires host input asset " + file, () => {
+		assertRequiredAssetOmissionFails("marketplace/plugins/ccl-skills/hooks/" + file);
+	});
+}
 test("packed verifier binds the executable JavaScript runtime", () => {
 	const t = mkdtempSync(join(tmpdir(), "packed-runtime-mutation-"));
 	cpSync("dist", t, { recursive: true });

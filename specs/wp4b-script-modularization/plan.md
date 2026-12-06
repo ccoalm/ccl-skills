@@ -736,3 +736,109 @@ resolve the entrypoint. The integration test checks the five ordered
 phase markers, installed path decoys, and resolution failure. Move
 source-reading fixtures to their module owners and give the patched
 Markdown-reference checker fixture its matching module copy.
+
+## PR 6 — Host input modules
+
+### Boundary and design
+
+Base: `origin/main` at `7835db8b` (#285 merged with all eight checks
+successful). `hooks/host-input.py` measures 1,940 lines and 97,717 bytes.
+Extract these contiguous slices, leaving the summary, state, CLI dispatch,
+optional helpers, and all caller-facing entry names at the original path.
+
+| Sibling file | Baseline lines | Responsibility |
+| --- | --- | --- |
+| `host_input_paths.py` | 306–756 (21,475 bytes) | Edit and patch paths, Bash tokenization, bounded literal target inference. |
+| `host_input_prose.py` | 31–247 (12,160 bytes) | Recognize continuation, handoff, announcements and permission questions without treating quoted prose as instructions. |
+| `host_input_records.py` | 844–946 (4,463 bytes) | Completed Codex record primitives, shell argv/cwd, compaction and midtask evidence. |
+
+Move the definitions unchanged with their required standard-library imports.
+The entrypoint loads each sibling by exact file path anchored at its
+resolved location, then binds the names it and existing Python callers use.
+The siblings do not import each other. Retain the canonical contract lookup,
+the optional notice-state import and all exception handling for hook inputs
+at the entrypoint. No search through cwd, `sys.path` or host input, and no
+bytecode writes beside installed assets. For an incomplete runtime, a CLI
+load failure is an unsuccessful invocation, not a valid empty path result.
+A direct Python import reports the load failure. The consumer still owns
+its existing fallback behavior.
+
+An importable package would add path setup to shell and standalone
+importlib callers. Generating a monolith from modules would add a build
+step for checkout and source installs. Use file-relative imports and ship
+the small fixed closure instead. Keep the three siblings adjacent to the
+entrypoint in npm, Antigravity, and source snapshots. npm pack verification
+requires the complete closure independently of its generated inventory.
+The OpenCode source and npm installers copy all three. Legacy checkout
+overrides with an unsplit normalizer remain installable. A layout marker
+in the split entrypoint distinguishes a split override with all siblings
+missing from an intact older override. The vendored
+owner-dispatch installer validates and copies the siblings using its
+existing safe copy and contract rules. Roll back the entrypoint and
+siblings together. Do not change host hook registration, hook policy or
+release metadata.
+
+The measured move is under 41 KB. Two copies plus unified diff prefixes
+and integration changes should stay below 150 KB. Measure the actual
+candidate against the 180 KB planning budget and each actual review
+packet against the hard 200,000-byte limit before dispatch.
+
+### Risk, ownership and verification
+
+This is a shared-gate implementation and distribution change. Product
+workflow owns sequencing, extraction owns the shared gate and evidence,
+Python owns the normalizer, npm TypeScript/Node owns the copy adapter,
+testing owns layer selection, and independent review owns the external
+passes. The hooks and package agents' contracts apply. Execute sequentially
+in the named isolated worktree, since fixtures and installer copies depend
+on the same file layout. Functional inventory exemption applies only
+to the behavior-preserving moves. No domain model, telemetry, user-visible
+surface, permission rule, data migration or live rollout changes.
+
+Caller-controlled inputs are the payload, transcript, cwd and invocation
+path, not which source module executes. Resolving a sibling from the
+caller's directory could change verdicts or run unrelated code with hook
+permissions. The trust root is the installed entrypoint and its owned
+adjacent assets. Verify that a same-named decoy in cwd or on
+`PYTHONPATH` cannot win. No sensitive input, authority or output changes
+are intended. The extra local import work is fixed per invocation;
+measure representative subprocess paths under the same environment and
+retain the existing parser work bounds.
+
+| ID | Layer and command | Observable result |
+| --- | --- | --- |
+| H1 | Run `python3 hooks/test_host_input.py` and `python3 hooks/test_skill_loading.py` | Existing paths, transcript and context contracts pass, including malformed or unsupported evidence and bounded processing. |
+| H2 | Run `python3 hooks/test_proposed_next.py` and `bash hooks/test_headless_background_stop.sh`; compare baseline and candidate through registered shell/Python entrypoints | Match separate stdout, stderr and exit status for normal and exceptional synthetic PreToolUse and Stop payloads. Exercise a real allow/deny or quiet/block pair per changed decision path. |
+| H3 | Add a foreign-cwd standalone CLI and import probe in `hooks/test_host_input.py`; omit each required sibling in a disposable copy | The complete copy uses only its own siblings, even via an entrypoint symlink. Each missing sibling returns a failure, not a success result. Expect RED on the unsplit baseline for dependency-loss assertions before implementation. |
+| H4 | Run `python3 scripts/test_install_gates_runtime.py`, `bash scripts/test_install_opencode_skill_migration.sh`, `make npm-test` and `make npm-pack-verify`; run hooks from installed copies | Every installer supplies its usable closure. Compare an installed hook on the exact tarball with the baseline on equivalent synthetic fixtures. |
+| H5 | Manual/exploratory source comparison and paired timings | Verify the moved bodies and entrypoint bindings against base and characterize import overhead. No live model, customer data or deployment needed to validate this local hook refactor. |
+
+Existing unit tests are reused for parser and classifier boundaries.
+Register the installation failure and decoy cases before first runtime
+edit. Check focused lanes first, then `make test`, the heavy checker lane,
+npm package lanes and the skill-count check. Run shared Git surface and
+review-evidence checks against refreshed main. Plan review precedes code;
+deep self-review precedes independent review, then challenge the fixed
+candidate and run a delta pass only if implementation changes afterward.
+Record measurements, cases, receipts and dispositions in PR 6 evidence.
+Open a Ready PR against main and watch all checks on the final head.
+Merge and release are outside this slice.
+
+### Plan review
+
+The loader keeps independent module namespaces. The bounded path-work
+test patches the resolver in the path module where the function actually
+runs. Sharing the entrypoint's globals would preserve that private test
+coupling at the cost of module isolation. The installed and in-process
+fixtures that previously copied only the entrypoint now copy the fixed
+closure. The owner-dispatch installer validates the source closure before
+target writes and stages the entrypoint last. Before the first split
+install it refuses differing contents at any newly reserved sibling path.
+The installer writes its ownership receipt after vendoring the full runtime.
+The receipt permits refreshes without scaffolding. Merely copying a split
+entrypoint into a target does not establish ownership.
+The npm adapter recognizes the marker with LF or CRLF line endings. npm and OpenCode asset
+inventories and synthetic fixtures explicitly cover the closure. Test a
+legacy override, a split override missing individual siblings, and one
+missing all siblings. The checked-in plan and affected directory
+contracts define the implementation boundary.

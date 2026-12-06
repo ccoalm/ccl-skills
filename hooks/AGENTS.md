@@ -30,6 +30,10 @@ Rules:
   and class; a card the host then drops is not shown again in that epoch.
   OpenCode appends the card lines of an edit's owner-dispatch result to that
   edit's tool output.
+- `host-input.py` loads its adjacent `host_input_paths.py`,
+  `host_input_prose.py`, and `host_input_records.py` by file path. Install the
+  four files together. Missing or unusable siblings are runtime failures,
+  not valid empty parse results.
 - `host-input.py` reads a Codex code-mode turn (tools wrapped in an `exec`
   script) only through its completed `event_msg` `item_completed` records,
   never the script text: a `FileChange` adds its paths to the edit paths, and a

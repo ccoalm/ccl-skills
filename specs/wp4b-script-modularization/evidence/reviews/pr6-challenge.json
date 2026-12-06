@@ -1,0 +1,39 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Tolerate horizontal whitespace around the split-layout marker",
+      "file": "packages/ccl-skills-npm/src/opencode-adapter.ts",
+      "line": 116,
+      "body": "A split override remains valid Python when the marker comment is indented or has a trailing space/tab, but this exact regex then selects the legacy-monolith path. A fresh install omits all three siblings even when present; a subsequent ordinary Edit reaches `skill-loading.py`, whose normalizer import raises `ImportError`, and its main routine preserves the existing policy output instead of issuing the first-edit checkpoint, allowing the edit without that expected verdict."
+    }
+  ],
+  "selected_client": "kimi",
+  "reviewer_family": "kimi",
+  "implementer_family": "codex",
+  "base": "7835db8b8db1ed74723782057e1a8d915fca9a75",
+  "head": "2714de90a39371e9385aed11c1fa8084ec214e9e",
+  "candidate_digest": "72bbaa486c5226a68061430ff85e4e060c4ce5416a6ef8f23a18fcc55b1aaa7c",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "5e45d3f7d441521272d0dfe3525dc1cbe3ee14bceb40290df2ac76a7ddfc07da",
+  "elapsed_seconds": 1053.2,
+  "attempts": [
+    {
+      "client": "kimi",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 1053.1,
+      "model": "kimi-code/k3.1-pro"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-06T10:16:44+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T101644Z-challenge-537834.txt"
+}

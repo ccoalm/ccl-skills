@@ -15,7 +15,8 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-_HOOK_NAMES = ('host-input.py', 'skill-loading.py', 'proposed-next-stop.sh')
+_HOOK_NAMES = ('host-input.py', 'host_input_paths.py', 'host_input_prose.py', 'host_input_records.py',
+               'skill-loading.py', 'proposed-next-stop.sh')
 _HOOK_BYTES = {
     name: (ROOT / 'hooks' / name).read_bytes()
     for name in _HOOK_NAMES

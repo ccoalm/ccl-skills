@@ -264,6 +264,11 @@ class SelectAffectedTestsUnit(unittest.TestCase):
         ):
             self.assertIn(expected, plan["parallel_suites"])
 
+        for part in ("hooks/host_input_paths.py", "hooks/host_input_prose.py", "hooks/host_input_records.py"):
+            with self.subTest(part=part):
+                part_plan = mod.build_test_plan([part], repo_root=REPO_ROOT)
+                self.assertEqual(part_plan["parallel_suites"], plan["parallel_suites"])
+
         sl_plan = mod.build_test_plan(["hooks/skill-loading.py"], repo_root=REPO_ROOT)
         self.assertIn("hooks/test_agy_bridge.py", sl_plan["parallel_suites"])
 

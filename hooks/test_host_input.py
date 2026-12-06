@@ -7,11 +7,77 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+HOST_INPUT_PARTS = ('host_input_paths.py', 'host_input_prose.py', 'host_input_records.py')
+
+
+class StandaloneHostInputTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.runtime = self.root / 'installed'
+        self.foreign = self.root / 'foreign'
+        self.runtime.mkdir()
+        self.foreign.mkdir()
+        self.entry = self.runtime / 'host-input.py'
+        hooks = ROOT / 'hooks'
+        shutil.copy2(hooks / self.entry.name, self.entry)
+        for name in HOST_INPUT_PARTS:
+            if (hooks / name).exists():  # Also admit the monolith as a RED control.
+                shutil.copy2(hooks / name, self.runtime)
+            (self.foreign / name).write_text('raise RuntimeError("foreign module must not run")\n')
+        self.payload = {'tool_name': 'apply_patch', 'cwd': str(self.foreign),
+                        'tool_input': {'command': '*** Begin Patch\n*** Delete File: file.py\n*** End Patch'}}
+        self.expected = {'paths': [str(self.foreign / 'file.py')], 'malformed_patch': False}
+        self.env = dict(os.environ, PYTHONPATH=str(self.foreign))
+
+    def run_cli(self, entry):
+        return subprocess.run([sys.executable, str(entry), 'paths'], input=json.dumps(self.payload),
+                              text=True, capture_output=True, cwd=self.foreign, env=self.env, timeout=5)
+
+    def test_standalone_cli_and_import_ignore_foreign_modules(self):
+        alias = self.foreign / self.entry.name
+        alias.symlink_to(self.entry)
+        cli = self.run_cli(alias)
+        self.assertEqual((cli.returncode, cli.stderr), (0, ''))
+        self.assertEqual(json.loads(cli.stdout), self.expected)
+        script = """import importlib.util, json, sys
+before = list(sys.path)
+spec = importlib.util.spec_from_file_location('isolated_normalizer', sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+assert sys.path == before
+print(json.dumps(module.paths(json.load(sys.stdin))))
+"""
+        imported = subprocess.run([sys.executable, '-c', script, str(alias)],
+                                  input=json.dumps(self.payload), text=True, capture_output=True,
+                                  cwd=self.foreign, env=self.env, timeout=5)
+        self.assertEqual((imported.returncode, imported.stderr), (0, ''))
+        self.assertEqual(json.loads(imported.stdout), self.expected)
+        self.assertFalse((self.runtime / '__pycache__').exists())
+
+    def test_missing_sibling_exits_without_a_verdict(self):
+        self.assertEqual(self.run_cli(self.entry).returncode, 0)
+        for name in HOST_INPUT_PARTS:
+            with self.subTest(module=name):
+                part = self.runtime / name
+                saved = part.read_bytes() if part.exists() else None
+                part.unlink(missing_ok=True)
+                try:
+                    run = self.run_cli(self.entry)
+                    self.assertEqual((run.returncode, run.stdout, run.stderr), (1, '', ''))
+                finally:
+                    if saved is not None:
+                        part.write_bytes(saved)
+
 
 
 class HostInputTests(unittest.TestCase):
@@ -441,7 +507,7 @@ class HostInputTests(unittest.TestCase):
         self.assertEqual(list(victim.iterdir()), [])
         runtime = self.root / 'minimal-hooks'
         runtime.mkdir()
-        for name in ('host-input.py', 'proposed-next-stop.sh', 'skill-extraction-gate-stop.sh'):
+        for name in ('host-input.py', *HOST_INPUT_PARTS, 'proposed-next-stop.sh', 'skill-extraction-gate-stop.sh'):
             shutil.copy2(ROOT / 'hooks' / name, runtime / name)
         for body in (None, 'raise RuntimeError("synthetic-private-detail")\n', 'invalid syntax !\n'):
             helper = runtime / 'skill-loading.py'
@@ -534,7 +600,8 @@ class ContextTranscriptTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         module_path = self.root / 'hooks/host-input.py'
         module_path.parent.mkdir()
-        module_path.write_bytes((ROOT / 'hooks/host-input.py').read_bytes())
+        for name in (module_path.name, *HOST_INPUT_PARTS):
+            shutil.copy2(ROOT / 'hooks' / name, module_path.parent)
         spec = importlib.util.spec_from_file_location('host_input', module_path)
         self.helper = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.helper)
