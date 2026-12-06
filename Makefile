@@ -88,6 +88,7 @@ test-repo-gates: ## 仓库确定性 gate 与脚本/Python 回归（CI repository
 	  hooks/test_remind_unverified_cli_flag.sh \
 	  hooks/test_remind_untracked_background.sh \
 	  hooks/test_session_start.sh \
+	  hooks/test_codex_hook_trust_sync.py \
 	  skills/testing-strategy/scripts/client-terminal-ansi-check.test.sh \
 	  skills/testing-strategy/scripts/lang-basics-ast-check.test.sh \
 	  skills/testing-strategy/scripts/lang-basics-go-check.test.sh \

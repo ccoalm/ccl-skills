@@ -87,6 +87,24 @@ Rules:
   stall bounds, peak RSS and jq-spawn counts for `skill-extraction-gate-stop.sh`,
   `remind-review-covers-head.sh`, `remind-post-merge-cleanup.sh`,
   `merge-authorization-prompt.sh` and `remind-unverified-cli-flag.sh`.
+- `session-start.sh` starts `codex-hook-trust-sync.py sync --from-hook` only
+  when the user's consent file
+  (`${XDG_CONFIG_HOME:-~/.config}/ccl-skills/codex-hook-trust-sync.json`,
+  written by `enable --yes`) exists, detached with all standard streams on
+  `/dev/null`; it adds no hook entry. The sync reads personal Codex config and
+  writes it only through Codex: it starts `codex app-server` per consented home,
+  copies an approval Codex reports as `trusted` in one home into homes where the
+  same hook is `modified` or `untrusted` with the same `currentHash`, and writes
+  only `trusted_hash` and `trusted_content_hash` of `ccl-skills@ccl-skills:` and
+  `ccl-skills@ccl-skills-npm:` entries with `config/batchWrite` and the
+  `expectedVersion` it read (spec `specs/codex-hook-trust-sync/plan.md`). It
+  never edits `config.toml` itself. Failures degrade silently: a missing or
+  failing `codex`, an unreadable config, an unconsented or moved home, a changed
+  source or a concurrent writer skips that home and is recorded only in
+  `${XDG_STATE_HOME:-~/.local/state}/ccl-skills/codex-hook-trust-sync.last.json`;
+  a hook run that finds the lock held exits without touching that file, so it
+  keeps the last completed run's result. A manual `sync` exits 1 whenever the
+  result is `incomplete`.
 
 Validation:
 
@@ -99,3 +117,6 @@ Validation:
   field reads change (`REQUIRE_BASELINE=1` requires `788470c` in local git
   history rather than falling back on shallow clones); regenerate
   `test_hook_field_reads.expected.json` only from the pinned baseline
+- `python3 hooks/test_codex_hook_trust_sync.py` and
+  `bash hooks/test_session_start.sh` when the hook-trust sync or its start
+  changes
