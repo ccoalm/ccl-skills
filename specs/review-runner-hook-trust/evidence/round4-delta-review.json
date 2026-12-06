@@ -1,0 +1,67 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Reserve time for the post-SIGKILL reap",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 461,
+      "body": "With a 16-second attempt and negligible setup time, the working deadline is 12 seconds. The checker gets 2 seconds to run, then can spend 10 seconds waiting after SIGTERM and another 5 after SIGKILL. The runner starts the worker at about second 17, after the attempt has already expired. The new reap test exercises `stop_group` alone, so it cannot catch this overrun."
+    },
+    {
+      "severity": "P2",
+      "title": "Read the startup block reason from the receipt itself",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 222,
+      "body": "A ready receipt with no top-level `blockedReason` but with `setup.blockedReason` set to `agent-hooks-review-prompt` makes the runner stop a usable worker and skip the reviewer. The recursive lookup reproduces this misclassification with a synthetic receipt. I confirmed that Orca includes nested setup data in the receipt, but not that 1.4.284 puts a `blockedReason` there."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the reap-timeout warning from blocking cleanup",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 245,
+      "body": "If the runner’s stderr is a full pipe and its reader stops draining it, the flushed warning can block indefinitely after the bounded wait expires. Even if the checker becomes reapable a moment later, the runner remains stuck writing the warning before it can resume or finish cleanup."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert that SIGKILL is sent before giving up on the checker",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 1099,
+      "body": "Removing the SIGKILL call would leave this test green. It mocks `killpg` without checking the signals sent, and the separate hanging-checker test uses a process that exits on SIGTERM. A checker that ignores SIGTERM could therefore be left running without either test catching the regression."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "8092b605ddd26e55536330627bb91cddb7a7228d",
+  "head": "a737eba1c89d88ade1cb56d6844fa55c105ab7dd",
+  "candidate_digest": "3150481a3348f80acb5b1ccb9e51712f9257db475ecc2f3aeb6b14a015aa8208",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "5271e5ad71f4da5f14e950aa971d33d1d6cd68e6b25e66be0df4d073a87f1c6e",
+  "elapsed_seconds": 93.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 93.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-06T18:46:36+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T184636Z-review-3837594.txt"
+}

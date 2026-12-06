@@ -1,0 +1,165 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Run only a trusted checker before hook approval",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 214,
+      "body": "When the skill is installed without its plugin tree, the runner executes whichever matching script in a candidate home’s plugin cache has the newest modification time. It does not verify that the cache entry belongs to the active plugin, that the user approved it, or even that the script is not a symlink. An inactive or unapproved cache entry can therefore run with the reviewer runner’s privileges before either the consent or trust check happens."
+    },
+    {
+      "severity": "P1",
+      "title": "Check the home after Orca’s launch-time preparation",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 292,
+      "body": "Orca 1.4.284 mirrors system configuration and links plugin resources into managed and shared homes during launch. A managed home can report `error:no-config` or `no-plugin` before `worker-start`, then acquire an enabled ccl-skills plugin without matching approval during launch. The preflight permits that worker and can still hit the hook prompt. I confirmed the Orca preparation path, but did not reproduce the resulting TUI prompt."
+    },
+    {
+      "severity": "P2",
+      "title": "Check the real system home when Orca can fall back to it",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 196,
+      "body": "If a managed account remains selected but its home is invalid, Orca can clear the selection during launch and use the real system home. With a clean shared runtime home and stale hooks in `~/.codex`, both account reads can still return the managed ID, the runner can approve the shared home alone, and the worker can open in the unchecked system home."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve the same Orca profile as the CLI",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 194,
+      "body": "Orca’s CLI uses `ORCA_USER_DATA_PATH` or its platform default. The runner instead prefers `ORCA_USER_DATA` and has no default. If both variables are set and the former points to an old profile, the runner can approve that profile’s home while `worker-start` uses a different one. If both are unset, a valid managed-account reviewer is skipped even when Orca can resolve its profile and launch it."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve the account for the worker’s actual runtime",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 175,
+      "body": "The account lookup always reads the `host` slot, but Orca tracks separate Codex selections for WSL. If `--worktree current` resolves to a WSL workspace with a different selection, the host account can pass while the worker’s WSL home remains unchecked. I confirmed the separate runtime selections and launch routing in Orca, but did not run a WSL worker."
+    },
+    {
+      "severity": "P2",
+      "title": "Probe hooks in the worker’s startup workspace",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 292,
+      "body": "The checker calls `hooks/list` with the Codex home as its working directory. The worker starts in the caller’s Orca workspace, which can also differ from the checkout named by `--cwd`. A trusted project configuration in that startup workspace can enable a ccl-skills hook that the home-only probe never sees. The runner accepts `no-plugin` and starts a worker that can still prompt for approval."
+    },
+    {
+      "severity": "P2",
+      "title": "Check trust with the Codex executable Orca will launch",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 248,
+      "body": "The checker resolves `codex` from the runner’s `PATH`, while Orca supports a separate launch command. If the runner’s binary supports `hooks/list` but does not load a plugin that Orca’s configured binary loads, the probe can return `no-plugin` rather than an error and let a worker with stale trust start. I confirmed the two executable-selection paths, but did not reproduce the mismatch with a specific pair of Codex versions."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind the checked account to the worker launch",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 400,
+      "body": "If the user switches accounts after the second `account list` returns but before Orca prepares the worker, the start request carries no expected account and can launch in the new, unchecked home. The account-switch test changes the response on the second read, so it does not catch a switch at this boundary."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep unrelated consented homes from consuming the reviewer budget",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 287,
+      "body": "Both calls can spend the same deadline on homes that Orca will not use. `sync` can wait up to ten seconds for its lock, and `status --home` still probes every other consented home before returning JSON. With a healthy candidate and one unrelated home whose app-server stalls, a short attempt can skip Codex without obtaining the candidate’s trust result. The fake checker never appends consented homes to the requested list."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep checker teardown within the attempt deadline",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 224,
+      "body": "A four-second attempt starts teardown after about three seconds, then can wait another ten seconds. Even the real checker can spend five seconds stopping an app-server that ignores SIGTERM. This can exhaust the total budget before the next reviewer runs. The timeout test uses a checker that exits on SIGTERM and permits nearly twice the configured attempt duration, so it misses the overrun."
+    },
+    {
+      "severity": "P2",
+      "title": "Shield checker cleanup from repeated interrupts",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 256,
+      "body": "A second interrupt can unwind `stop_group` before it signals the checker or while it is waiting to escalate to SIGKILL. The final worker cleanup only removes the scratch directory when no dispatch exists, so the checker or its app-server can outlive the interrupted review."
+    },
+    {
+      "severity": "P3",
+      "title": "Reject conflicting status rows for the same home",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 298,
+      "body": "If a checker returns both `stale` and `in-sync` rows for the same candidate and exits zero, the dictionary keeps only the last row. The home passes even though its trust report is contradictory. The malformed-output test covers a non-list `homes` value, not duplicate rows."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep raw checker strings out of review results",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 298,
+      "body": "The checker incorporates app-server error codes into its state strings, and the runner copies those strings and arbitrary sync statuses into the shareable result. If an alternate executable or checker puts a private path or other sensitive text in one of those fields, truncating it still publishes the prefix. The result should use fixed classifications for unexpected values."
+    },
+    {
+      "severity": "P3",
+      "title": "Report a checker that disappears during discovery as unverified",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 218,
+      "body": "If a plugin update removes a cached checker after `isfile` succeeds but before `getmtime` runs, the resulting `OSError` is recorded as `reviewer_launch_failed`. No worker was attempted, and the result lacks the promised `hook_trust` reason."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve or document the Python requirement for Orca Codex",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 248,
+      "body": "On Python 3.10, Orca Codex could previously run with an explicit model and no local config to parse. The new preflight runs the checker under the same interpreter, and the checker exits before either operation because it requires Python 3.11. The worker is then skipped even in a home with no plugin, and the fake checker does not catch this dependency."
+    },
+    {
+      "severity": "P3",
+      "title": "Give users a status command that inspects the blocked home",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 652,
+      "body": "For a user who has not enabled sync, plain `status` reports discovered homes as `not-inspected` and may omit the shared runtime home entirely. The runner’s suggested command therefore cannot diagnose the very skip it reports. Inspecting an uncovered home requires `status --home <path>`."
+    },
+    {
+      "severity": "P3",
+      "title": "Document the no-config exception consistently",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1034,
+      "body": "The source register says only `in-sync` and `no-plugin` permit launch, but the code and plan also permit `error:no-config`. A maintainer using the register as the behavior contract would incorrectly treat a worker launch from a home without `config.toml` as a regression."
+    },
+    {
+      "severity": "P2",
+      "title": "Include conclusive review evidence before submitting this candidate",
+      "file": "specs/review-runner-hook-trust/plan.md",
+      "line": 17,
+      "body": "The saved change touches five paths under `skills/` but contains no conclusive review result under a round’s `evidence/` directory. Running the repository’s evidence check against the supplied base returned `review_evidence_missing`. The candidate as supplied would fail the PR gate."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "7f518588657d736915475198a65b7957a3ba9ca2",
+  "head": "82b8add6dd1fc141c001c251a5bbf3e00ac14378",
+  "candidate_digest": "d9ae042890b40f36bf1d6b7a9dfc0549ad501c76083896175a60e60381c50c9d",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "16d15f78c9989c16a0c30249beec9da862197ed6618a779aa0d3921e3774e693",
+  "elapsed_seconds": 259.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 259.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-06T18:18:41+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T181841Z-review-3730308.txt"
+}
