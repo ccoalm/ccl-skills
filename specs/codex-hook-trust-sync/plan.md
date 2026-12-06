@@ -7,9 +7,24 @@ Codex asks the user to approve plugin hooks before they run, and keeps the appro
 Observed on one machine (private, sanitized):
 
 - The Git marketplace install follows `main`. Each merge changes the bundle, so all 20 ccl-skills hooks turn `modified` together and the next interactive Codex start stops on "Hooks need review: 20 hooks are new or changed" until someone answers. `main` took 3–8 merges a day in the week before.
-- Orca runs Codex with one `CODEX_HOME` per account (`~/.config/orca/codex-accounts/<id>/home`). Those homes symlink `plugins` to the default home's `plugins`, so they execute the same files, but each keeps its own `config.toml`. One approval has to be repeated in every home. A Codex reviewer started by an orchestrator in a stale home waits on the prompt until its start deadline and fails.
+- Orca runs Codex with one `CODEX_HOME` per account (`~/.config/orca/codex-accounts/<id>/home`). On that machine those homes symlink `plugins` to the default home's `plugins`, so they execute the same files, but each keeps its own `config.toml`. One approval has to be repeated in every home. A Codex reviewer started by an orchestrator in a stale home waits on the prompt until its start deadline and fails.
 - `hooks/list` through `codex app-server` (Codex 0.174.0) showed the same 20 hooks `trusted` in one home and `modified` in the other, with identical `trusted_hash` values and different `trusted_content_hash` values. A Python port of the fingerprint reproduced the trusted home's stored value byte for byte.
 - Codex's own config writer (`codex-rs/core/src/config/edit.rs`, `apply_blocking_to_resolved_file`) reads, edits in memory and replaces the file with `write_atomically`, with no cross-process lock. Concurrent Codex sessions already race on the same file; there is no lock a third writer could join.
+
+How Orca 1.4.284 builds an account home (read from its bundled `codex-config-mirror` module and run against disposable homes):
+
+- Before each launch with a non-default account, Orca regenerates the account home's `config.toml` from `~/.codex/config.toml`. For `hooks.state` it keeps every key the account home already holds and only adds the keys it lacks. Plugin approvals given inside an account home are not written back to `~/.codex`; Orca writes back only approvals of hooks declared in a home's `hooks.json`.
+- Orca copies the plugin's `enabled` flag but not the plugin files. An account home runs ccl-skills hooks only if its `plugins` already holds the plugin. A home with the config alone has no ccl-skills hooks, and `plugin/reconcile` installs nothing there.
+- Consequence: when account homes share the default home's plugin directory, every ccl-skills update leaves them holding the old approval, which Orca keeps, so they prompt again. A simulation with Orca's own sync function and real Codex 0.174.0 showed exactly this: after Orca's sync the account home was `stale`; after `sync` it was `in-sync`; after Orca's next sync it stayed `in-sync`, with all 20 entries kept.
+- Scope that follows: this sync helps only homes that run the same plugin files as a home where Codex trusts them. A home that installed its own copy of the plugin has a different bundle fingerprint (`.git` included), so nothing is copied and the result is `needs-approval`.
+
+Alternatives checked against Codex 0.174.0 (source at tag `rust-v0.174.0` and real runs):
+
+- Hook state is read only from the user layer and the session-flag layer (`codex-rs/hooks/src/config_rules.rs`, `hook_states_from_stack`). The system layer (`/etc/codex/config.toml`) and managed layers cannot hold a shared approval. Plugin hooks are never `managed`; only hooks declared in system, MDM or requirements layers are (`discovery.rs`).
+- A launch-time session flag works without writing any file: `codex -c 'hooks.state={"<key>"={trusted_content_hash="…"}, …}'` made all 20 hooks `trusted` with `config.toml` unchanged. The per-key form `-c hooks.state."<key>".trusted_content_hash=…` does not work, because the flag parser splits the key at the dot in `hooks.json`. This path removes the residual windows, but only a launcher that controls Codex's arguments can use it.
+- `--dangerously-bypass-hook-trust` skips trust and the startup review for every hook of every plugin in that run, so it fits only automation whose hook sources are already vetted.
+- Codex has no app-server request that approves a hook, and `config/batchWrite` offers only `expectedVersion` as a precondition.
+- Upstream tracks the general problem as openai/codex issue 58011 (open): trust is isolated per `CODEX_HOME`, and there is no supported way to seed it.
 
 `specs/155-codex-auto-update` listed trust approval as a non-goal; this spec covers that gap, only for copying a decision the user already made.
 
@@ -223,7 +238,7 @@ Seven review rounds on this change returned blocking findings (five before the h
 - What recurred: (a) windows between a check and Codex's write (rounds 3, 4, 6, 7). Each fix narrowed one window and the next round found the remaining one, because Codex has no write conditioned on trust state, only on the file version. (b) Result reporting that claimed more than happened (rounds 4, 6, 7). (c) Process lifecycle under failure (rounds 3, 4, 7).
 - Root cause of (a): the only atomic precondition Codex offers is `expectedVersion`, and a plugin change does not change the file. No client-side check can close that; it can only move the window. Every remaining window has the same bounded consequence: an approval for a bundle that was not current at the last judgment may be replaced, so the user sees one prompt they would otherwise have avoided. No path grants trust Codex did not judge, and none writes outside consent.
 - Decision: keep the design (Codex judges and writes); stop adding window checks; record (a) as residual risk for the user's acceptance at merge. Fix (b) and (c), which are deterministic and testable, and treat any further report-or-lifecycle gap the same way. The simpler alternatives were rejected again for the same reasons as before: filling only absent entries removes the main use case (every update leaves existing, stale entries), and direct `config.toml` writes were the abandoned first design.
-- What would change this decision: a Codex API that writes conditioned on trust state or bundle identity (then bind the write to it), or field reports of approvals lost to the window.
+- What would change this decision: a Codex API that writes conditioned on trust state or bundle identity (then bind the write to it), or field reports of approvals lost to the window. For Orca users, the sync becomes unnecessary if Orca refreshes stale shared plugin approvals from `~/.codex` when it regenerates an account home (Context). For a launcher that controls Codex's arguments, the session-flag form in Context avoids writing at all.
 
 ### Delta review over the round-7 fixes (last external pass)
 
