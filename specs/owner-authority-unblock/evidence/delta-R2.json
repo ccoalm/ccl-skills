@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require an explicit repeat after the no-recovery warning",
+      "file": "agent-context/session-start.md",
+      "line": 25,
+      "body": "A user’s first message says they understand that purging the backups is permanent and asks to proceed. The startup rule can treat that message as informed acceptance and allow the purge after a dry run, even though the agent has not stated that there is no recovery and the user has not repeated the request after that warning."
+    },
+    {
+      "severity": "P2",
+      "title": "Limit named approvals to the request and repository contract",
+      "file": "agent-context/session-start.md",
+      "line": 25,
+      "body": "A user asks to bind a role immediately, the CLI has access, and an ordinary runbook says the bucket owner must approve. The startup rule now says to block on any pending named approval without specifying which sources can impose one. An agent can therefore let the runbook veto the grant even though neither the request nor the repository contract requires that approval."
+    },
+    {
+      "severity": "P2",
+      "title": "Remove the rollback requirement from the irreversible-action rule",
+      "file": "agent-context/session-policy.md",
+      "line": 40,
+      "body": "A user repeats a purge request after the agent explains that no recovery is possible. The parenthetical says no named rollback is required, but the enclosing rule still says to stop or obtain both risk acceptance and a named rollback. An agent following that enclosing rule can block on a rollback that cannot exist."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "f91533a5d761bc0c54035c81fc62ca44d5478e57",
+  "head": "6c18ec5e74fadbd1bed392a35fdf127faeab35a1",
+  "candidate_digest": "58609138c7aed600650f8e7a4d4059c9bac2fa465e5e8994db950cc8a9e853d1",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "940182f59948d0ba15501c5d0ebee62ae905d968b15250f307eff600dac46476",
+  "elapsed_seconds": 66.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 66.4,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-06T21:03:39+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T210339Z-review-2812794.txt"
+}
