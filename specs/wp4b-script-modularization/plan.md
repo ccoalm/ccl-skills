@@ -524,9 +524,18 @@ extra bounded part read occurs once per controller load.
 | --- | --- |
 | Structural and unit | Pin the nine names in the split-boundary probe. Compare all three moved byte ranges with the base. Run the partial-install probe RED before the change and GREEN afterwards. Check the hook's mirror against the new source and count the exact implementer-declared literal across the entry file and parts. |
 | Integration | Copy the new file in the controller, client-order and hygiene fixtures. Run the controller and client-order suites, receipt, identity, hazard helper and hygiene tests. Keep the existing all-part rollback and replaced-helper probes. |
-| Package and repository | Build and pack a clean candidate copy, import the shipped controller and query its concerns. Run `make test`, regression-heavy, the skill-count and review-evidence checks, and the shared Git surface gate. CI verifies the Ready PR head on its configured matrix. |
+| Package and repository | Build and pack a clean candidate copy, import the shipped controller and query its concerns. Run `make test`, regression-heavy, the skill-count and review-evidence checks, and the shared Git surface gate. Run the split-boundary and partial-install probes and packed CLI under Python 3.12 and 3.14 locally. CI runs its configured jobs with the runner's system Python. |
 | Manual / deployment | No interactive UI or deployed service. Invoke the real CLI in both intact and incomplete installations. |
 
 Independent plan review precedes the move. Review the full implementation,
 apply verified findings, then challenge the candidate. Review any subsequent
 implementation fixes together against the challenged commit.
+
+### Plan review
+
+The review of `ca643184` (5,149 bytes against `9b1795c2`) raised three
+P2 findings. The partial-install probe will invoke the printer for every
+missing part and compare its JSON with the ordinary entry's result. A
+separate case will remove a review helper with all parts present and compare
+the printer output with the intact install. The two Python versions above
+cover the annotated owner map and the loader's version-specific handling.

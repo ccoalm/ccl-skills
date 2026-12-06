@@ -23,7 +23,7 @@ Rules:
   (skipped before import when `CCL_DISABLE_HAZARD_CARDS` is `1`/`true`/`yes`/`on`;
   any helper failure leaves the checkpoint decision unchanged). The first-edit
   `deny` names unloaded candidate stack owners from `FILE_TYPE_OWNERS` (kept
-  equal to `review_gate.py`'s map), and for edit tools both that `deny` and
+  equal to `review_gate_profile.py`'s map), and for edit tools both that `deny` and
   later `allow` results carry fixed-text hazard cards (`<= 1,200B`) for the
   classes the payload's edit text or target path matches; shell commands get
   no cards. The helper never reads the target file. Each card is claimed when emitted, at most once per actor, context epoch

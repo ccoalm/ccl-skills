@@ -978,7 +978,7 @@ class HazardHelperTests(unittest.TestCase):
         self.cards = load_module('hazard_cards_test', ROOT / 'hooks/hazard_cards.py')
 
     def test_owner_map_matches_the_review_gate(self):
-        source = (ROOT / 'skills/code-review/scripts/review_gate.py').read_text()
+        source = (ROOT / 'skills/code-review/scripts/review_gate_profile.py').read_text()
         block = source[source.index('FILE_TYPE_OWNERS: dict'):]
         block = block[block.index('{'):block.index('\n}\n') + 2]
         self.assertEqual(ast.literal_eval(block), self.cards.FILE_TYPE_OWNERS)
