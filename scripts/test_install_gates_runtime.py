@@ -54,6 +54,48 @@ class InstalledRuntimeTests(unittest.TestCase):
             self.assertEqual(json.loads(parsed.stdout), {
                 'paths': [str(target / 'file.py')], 'malformed_patch': False})
 
+    def test_new_sibling_collision_refuses_before_target_writes(self):
+        for name in HOST_INPUT_FILES[1:]:
+            with self.subTest(module=name), tempfile.TemporaryDirectory() as temporary:
+                target = self._repo(temporary)
+                sibling = target / 'hooks' / name
+                sibling.parent.mkdir()
+                sibling.write_text('# product-owned helper\n')
+                result = self._run_installer(target, '--gates', 'owner-dispatch', '--ci-platform', 'none')
+                self.assertEqual(sibling.read_text(), '# product-owned helper\n')
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f'hooks/{name}', result.stderr)
+                self.assertFalse((target / '.owner-dispatch.json').exists())
+                self.assertFalse((target / 'scripts/owner-dispatch/owner-dispatch.sh').exists())
+                self.assertFalse((target / 'hooks/host-input.py').exists())
+
+    def test_copied_split_entrypoint_does_not_claim_sibling_ownership(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = self._repo(temporary)
+            entrypoint = target / 'hooks/host-input.py'
+            entrypoint.parent.mkdir()
+            shutil.copyfile(ROOT / 'hooks/host-input.py', entrypoint)
+            sibling = entrypoint.with_name('host_input_paths.py')
+            sibling.write_text('# still product-owned\n')
+            result = self._run_installer(target, '--gates', 'owner-dispatch', '--ci-platform', 'none')
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn('hooks/host_input_paths.py', result.stderr)
+            self.assertEqual(sibling.read_text(), '# still product-owned\n')
+            self.assertFalse((target / '.owner-dispatch.json').exists())
+
+    def test_previously_vendored_sibling_refreshes_without_scaffolding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = self._repo(temporary)
+            args = ('--gates', 'owner-dispatch', '--ci-platform', 'none', '--no-scaffold')
+            first = self._run_installer(target, *args)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertFalse((target / 'hooks/AGENTS.md').exists())
+            sibling = target / 'hooks/host_input_paths.py'
+            sibling.write_text('# prior vendored revision\n')
+            refreshed = self._run_installer(target, *args)
+            self.assertEqual(refreshed.returncode, 0, refreshed.stderr)
+            self.assertEqual(sibling.read_bytes(), (ROOT / 'hooks' / sibling.name).read_bytes())
+
     # owner-dispatch is in-session only: a committed per-change map made parallel merge
     # requests conflict, so the installer emits no CI job and no map key for it.
     @staticmethod
@@ -69,9 +111,12 @@ class InstalledRuntimeTests(unittest.TestCase):
                        env=self._env(), check=True, capture_output=True)
         return target
 
+    def _run_installer(self, target, *args):
+        return subprocess.run(['bash', str(ROOT / 'scripts/install-gates.sh'), str(target), *args],
+                              env=self._env(), capture_output=True, text=True)
+
     def _install(self, target, *args):
-        result = subprocess.run(['bash', str(ROOT / 'scripts/install-gates.sh'), str(target), *args],
-                                env=self._env(), capture_output=True, text=True)
+        result = self._run_installer(target, *args)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((target / 'scripts/owner-dispatch/owner-dispatch.sh').is_file())
         self.assertTrue((target / 'hooks/host-input.py').is_file())

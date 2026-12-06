@@ -832,8 +832,12 @@ runs. Sharing the entrypoint's globals would preserve that private test
 coupling at the cost of module isolation. The installed and in-process
 fixtures that previously copied only the entrypoint now copy the fixed
 closure. The owner-dispatch installer validates the source closure before
-target writes, stages the entrypoint last, and allows exactly the declared
-owned filenames in its directory contract. npm and OpenCode asset
+target writes and stages the entrypoint last. Before the first split
+install it refuses differing contents at any newly reserved sibling path.
+The installer writes its ownership receipt after vendoring the full runtime.
+The receipt permits refreshes without scaffolding. Merely copying a split
+entrypoint into a target does not establish ownership.
+The npm adapter recognizes the marker with LF or CRLF line endings. npm and OpenCode asset
 inventories and synthetic fixtures explicitly cover the closure. Test a
 legacy override, a split override missing individual siblings, and one
 missing all siblings. The checked-in plan and affected directory

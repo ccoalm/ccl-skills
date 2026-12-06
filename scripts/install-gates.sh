@@ -64,6 +64,8 @@ SELF_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd -P)"
 AGENTS_SRC="$SELF_DIR/../skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh"
 OD_SRC="$SELF_DIR/owner-dispatch/owner-dispatch.sh"
 HOST_INPUT_FILES=(host_input_paths.py host_input_prose.py host_input_records.py host-input.py)
+HOST_INPUT_RECEIPT=.ccl-host-input-vendored
+HOST_INPUT_RECEIPT_MARKER="install-gates:host-input"
 CP_SRC="$SELF_DIR/control-plane/control-plane.sh"
 
 die() { printf 'install-gates: %s\n' "$*" >&2; exit 1; }
@@ -192,6 +194,31 @@ TOP="$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null)" \
 [ "$TOP" = "$TARGET" ] \
   || die "target is not the repo ROOT (toplevel is $TOP). Run against the repo root, once per repo."
 
+
+if want owner-dispatch; then
+  assert_in_target "$TARGET/hooks/host-input.py"
+  receipt="$TARGET/hooks/$HOST_INPUT_RECEIPT"
+  assert_in_target "$receipt"
+  owns_siblings=0
+  if [ -e "$receipt" ]; then
+    [ -f "$receipt" ] && grep -qxF "$HOST_INPUT_RECEIPT_MARKER" "$receipt" \
+      || die "refusing to replace an unrecognized host input receipt: hooks/$HOST_INPUT_RECEIPT"
+    owns_siblings=1
+  fi
+  # Before migrating a monolithic runtime, none of the sibling names belongs to
+  # this installer. Accept identical bytes so an interrupted copy can be retried.
+  for name in "${HOST_INPUT_FILES[@]}"; do
+    [ "$name" != host-input.py ] || continue
+    dest="$TARGET/hooks/$name"
+    assert_in_target "$dest"
+    [ -e "$dest" ] || continue
+    [ -f "$dest" ] || die "refusing: destination exists and is not a regular file: hooks/$name"
+    if [ "$owns_siblings" = 0 ] && ! cmp -s "$SELF_DIR/../hooks/$name" "$dest"; then
+      die "refusing to replace an existing file before installing split host input: hooks/$name"
+    fi
+  done
+fi
+
 note "install-gates → $TARGET  (gates: $GATES; warn-only)"
 # Best run on a clean, dedicated branch (worktree-isolation): warn (don't block) if dirty, so
 # the installer's new files aren't tangled into unrelated uncommitted work.
@@ -251,6 +278,7 @@ if want owner-dispatch; then
   for name in "${HOST_INPUT_FILES[@]}"; do
     vendor_script "$SELF_DIR/../hooks/$name" "hooks/$name"
   done
+  safe_write "$receipt" "$HOST_INPUT_RECEIPT_MARKER"$'\n'
 fi
 want control-plane && vendor_script "$CP_SRC" "scripts/control-plane/control-plane.sh"
 
@@ -291,7 +319,7 @@ No product code lives in this directory.
 if [ "$SCAFFOLD" = 1 ]; then
   want agents && write_machinery_contract "tools" "agents-file-coverage-gate" "check-agent-contract-coverage.sh"
   want owner-dispatch && write_machinery_contract "scripts/owner-dispatch" "owner-dispatch" "owner-dispatch.sh"
-  want owner-dispatch && write_machinery_contract "hooks" "host input normalization" "${HOST_INPUT_FILES[@]}"
+  want owner-dispatch && write_machinery_contract "hooks" "host input normalization" "${HOST_INPUT_FILES[@]}" "$HOST_INPUT_RECEIPT"
   want control-plane && write_machinery_contract "scripts/control-plane" "control-plane" "control-plane.sh"
 fi
 

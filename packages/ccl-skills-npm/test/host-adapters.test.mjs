@@ -601,6 +601,22 @@ test("OpenCode collision and invalid override fail before writes", () => {
 	assert.equal(runOpenCode("install", {}, override).status, "installed");
 });
 
+test("OpenCode copies a CRLF split override closure and refuses a missing sibling", () => {
+	const f = fixture(), source = join(f.root, "crlf-source");
+	cpSync(join(assets, "marketplace/plugins/ccl-skills"), source, { recursive: true });
+	const entry = join(source, "hooks/host-input.py");
+	writeFileSync(entry, readFileSync(entry, "utf8").replace(/\n/g, "\r\n"));
+	const relative = "hooks/host_input_prose.py", sibling = join(source, relative);
+	rmSync(sibling);
+	const context = { home: f.home, assets, env: { ...f.env, CCL_SKILLS_REPO: source } };
+	assert.equal(runOpenCode("install", {}, context).status, "invalid-source-override");
+	assert.equal(existsSync(join(f.home, ".config/opencode")), false);
+	copyFileSync(join(assets, "marketplace/plugins/ccl-skills", relative), sibling);
+	assert.equal(runOpenCode("install", {}, context).status, "installed");
+	const installed = join(f.home, ".config/opencode/ccl-skills/runtime", relative);
+	assert.deepEqual(readFileSync(installed), readFileSync(sibling));
+});
+
 test("production CLI honors an invalid CCL_SKILLS_REPO override before writes", () => {
 	const f = fixture(), missing = join(f.root, "missing");
 	const result = spawnSync(process.execPath, ["dist/cli.js", "install", "--host", "opencode", "--json"], {
