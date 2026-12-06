@@ -601,11 +601,14 @@ test("OpenCode collision and invalid override fail before writes", () => {
 	assert.equal(runOpenCode("install", {}, override).status, "installed");
 });
 
-test("OpenCode copies a CRLF split override closure and refuses a missing sibling", () => {
+for (const [layout, marker, eol] of [
+	["CRLF", "# CCL host-input runtime: split", "\r\n"],
+	["space-padded", " \t# CCL host-input runtime: split\t ", "\n"],
+]) test(`OpenCode copies a ${layout} split override closure and refuses a missing sibling`, () => {
 	const f = fixture(), source = join(f.root, "crlf-source");
 	cpSync(join(assets, "marketplace/plugins/ccl-skills"), source, { recursive: true });
 	const entry = join(source, "hooks/host-input.py");
-	writeFileSync(entry, readFileSync(entry, "utf8").replace(/\n/g, "\r\n"));
+	writeFileSync(entry, readFileSync(entry, "utf8").replace("# CCL host-input runtime: split", marker).replace(/\n/g, eol));
 	const relative = "hooks/host_input_prose.py", sibling = join(source, relative);
 	rmSync(sibling);
 	const context = { home: f.home, assets, env: { ...f.env, CCL_SKILLS_REPO: source } };

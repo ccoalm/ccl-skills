@@ -113,7 +113,7 @@ function source(context: OpenCodeContext) {
 	const runtimeHelpers = ["host-input.py", "skill-loading.py"];
 	for (const helper of runtimeHelpers) regular(join(hooks, helper));
 	// A split override must carry its own closure. Older, monolithic checkouts have no parts.
-	if (!override || /^# CCL host-input runtime: split\r?$/m.test(readFileSync(join(hooks, "host-input.py"), "utf8"))) {
+	if (!override || /^[ \t]*# CCL host-input runtime: split[ \t]*\r?$/m.test(readFileSync(join(hooks, "host-input.py"), "utf8"))) {
 		for (const helper of ["host_input_paths.py", "host_input_prose.py", "host_input_records.py"]) {
 			regular(join(hooks, helper));
 			runtimeHelpers.push(helper);
