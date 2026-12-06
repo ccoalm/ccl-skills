@@ -1,0 +1,31 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "orca",
+  "mode": "challenge",
+  "status": "passed",
+  "reason_code": null,
+  "findings": [],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "74b2ad20a1afe26c4145bb3e0c8c7963175fbaac",
+  "head": "15fac6011f75c3abb73fd4486cca1c8d127cde1b",
+  "candidate_digest": "993fffbac4d1d187bf0d0dfc039ede3ea7b86ee648305ae8fd63da469727ef45",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "26ca8a403bf38f6af6c0fd8c45c3637e9d486509c4ec98f084b15688455a705a",
+  "elapsed_seconds": 239.1,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "passed",
+      "returncode": 0,
+      "elapsed_seconds": 239.1,
+      "model": "sonnet"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-06T11:39:14+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T113914Z-challenge-2016790.txt"
+}

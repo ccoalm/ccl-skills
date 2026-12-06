@@ -34,3 +34,45 @@ state or real merge commands executed against a platform.
 
 The technical plan and hook contract were read back for clarity against
 the source, including the installation error and rollback boundaries.
+
+## Reviewed candidate and installation
+
+Implementation: `15fac6011f75c3abb73fd4486cca1c8d127cde1b`. The full
+implementation diff was 135,849 bytes. The plan-only review used a
+5,781-byte diff and its five dispositions are in the plan. Review and
+challenge via `review_diff.py` returned rc=0, no findings, on the same
+implementation commit (Claude Sonnet, external). No implementation edits
+followed the challenge.
+
+- `make npm-test`: rc=0, 459 passed, three platform skips.
+- `make npm-pack-verify`: rc=0, 23 passed, including entrypoint and module
+  omission checks against an updated package inventory.
+- `make npm-host-smoke`: rc=0 on the isolated four-host smoke, using
+  OpenCode 1.19.6 (external).
+- `npm run build` and `node scripts/pack-artifact.mjs` in the package:
+  rc=0 for the clean implementation commit. The archive SHA-256 was
+  `32c46e0d8eca4440316514ed89b144aec45e2c4d12f6b6340fe3eb067e6fcfcd`.
+  `npm install --offline --ignore-scripts --no-audit --no-fund` returned
+  rc=0 on that archive. All three installed hook files matched the source
+  bytes and the 18-case differential replay (not committed) returned rc=0
+  from the installed guard.
+- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`:
+  rc=0, nine suites.
+
+## Local verification environment
+
+Three earlier full runs returned rc=2. A Make command-line job override
+propagated to the nested selector fixture. Using an environment prefix
+cleared that assertion, but exposed the original checkout's bridge file
+mode (0600 rather than 0644). An isolated checkout with umask 022 passed
+the bridge mode assertion. The shared Git surface check also requires a
+branch name, so the verification checkout uses a named branch at the
+reviewed implementation commit. No assertions or executable files were
+changed to resolve these environment failures.
+
+`CCL_BROAD_TEST_REASON=repo-required SUITE_JOBS=4 make -j4 test` returned
+rc=0 on the named checkout. It passed 38 repository suites, 48 fast
+regression suites, both review shards, and all three abort-leak probes.
+The field-read suites matched 576 original and 532 remaining fixture
+cases. `python3 scripts/test_check_skill_count.py` and
+`python3 scripts/check-skill-count.py .` both returned rc=0.
