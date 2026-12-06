@@ -1,0 +1,32 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "passed",
+  "reason_code": null,
+  "findings": [],
+  "selected_client": "dsh",
+  "reviewer_family": "deepseek",
+  "implementer_family": "codex",
+  "base": "8af5907d19801fcad9f5a64ea466f6c6a20d77be",
+  "head": "98f1e22cc93cc6663cd46eab4e28b11b95b8838f",
+  "candidate_digest": "ccad3b25a2a97c224cf50d8187839737c8d78cc31789ae3dfafc80e448c2d35d",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "bc2d3e4be28519fa5090b78953a8c7e00f883553cc94571a9db839f62d5128a2",
+  "elapsed_seconds": 701.6,
+  "attempts": [
+    {
+      "client": "dsh",
+      "status": "passed",
+      "returncode": 0,
+      "elapsed_seconds": 701.3,
+      "model": "deepseek-v4.1-flash",
+      "provider": "deepseek-official"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-06T04:47:42+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T044742Z-challenge-3534881.txt"
+}

@@ -539,3 +539,85 @@ missing part and compare its JSON with the ordinary entry's result. A
 separate case will remove a review helper with all parts present and compare
 the printer output with the intact install. The two Python versions above
 cover the annotated owner map and the loader's version-specific handling.
+
+## PR 4c — Wording-only proof
+
+### Boundary
+
+Base: `8af5907d` (PR #283, `origin/main`). The controller is 2,285
+lines and 92,831 bytes. Move line 43 (the 38-byte proof size limit) and
+lines 644–1555 (35,686 bytes of proof implementation) byte for byte
+into `review_gate_wording.py`. A scratch index measured 75,464 bytes for
+the move and registry entry alone. Measure every clean committed review
+candidate against the actual runner base with
+`git diff --no-ext-diff --no-textconv`. Do not send any diff over 200,000
+bytes.
+
+Append the wording part to `CONTROLLER_PARTS`. It owns the proof size
+limit (`MAX_WORDING_ONLY_PROOF_BYTES`) and 17 proof functions.
+`_HTML_CODE_CONTAINER` and `_PLAIN_PROSE_BLOCK_PREFIX` use the existing
+`re` global. `_PLAIN_PROSE_FORBIDDEN` and `_MEANING_PUNCTUATION` are
+immutable character sets. At call time the part uses the
+controller's standard-library names, `GateError`, the packet and bound
+source size limits, and `read_bounded_regular_file`. It also calls
+`decode_git_c_path` from the packet part and `_canonical_digest` from the
+plan part. Keep the imports in the controller. The existing profile
+caller resolves `_load_wording_only_proof` in the same namespace after
+all parts load. No new loader, import path, or contract is needed.
+`main()`, the parser, the loader, and the error emitter stay in place.
+PR 5 is separate.
+
+This is a shared-gate implementation with unchanged verdict semantics,
+owned by code-review with python-service-dev for implementation and
+testing-strategy for acceptance. The slice is local and sequential:
+fixture changes depend on the same registry and acceptance boundary.
+The nearest script contract already covers the new part. Review the
+plan before implementation, then run independent review and challenge
+against the committed runtime and test candidate. Batch any fixes after
+challenge for one delta review. Keep receipts in the adjacent evidence
+directory and sync convergence slice 9 and the source register.
+
+The caller controls the proof, candidate packet and projected Markdown.
+A forged proof could otherwise waive a required challenge. The trusted
+controller still verifies exact candidate binding, scope, and content
+through the same bounded reads and checks. Test a stale hash and linked
+proof, and require refusal before reviewer dispatch. The new sibling
+uses the same bounded path loader, binding checks and rollback. Challenge
+covers this failure boundary without changing privilege, data visibility
+or egress. No business model, telemetry, UI, or deployed behavior changes.
+Loading adds one bounded sibling read. Existing staged chains must
+restart when their controller digest changes, as for the earlier splits.
+
+### Acceptance and test layers
+
+| ID | Given | Expected evidence |
+| --- | --- | --- |
+| F1 | Baseline and candidate sources | Both ranges byte-identical. Each moved name binds only in its registered part, functions use controller globals, and CLI parsing and `main()` are unchanged. The split-boundary check fails on the unsplit controller. |
+| F2 | Valid punctuation and token proofs, including a base-derived candidate | Existing end-to-end fixtures pass with the same normalized scope, replacement counts, and semantic boundary concern. |
+| F3 | Stale hash, linked or malformed proof, forbidden scope, or attempt to open tracked review capacity | The same `wording_only_proof_invalid` result and exit 2 before reviewer dispatch. The valid single review still cannot become a complete checkpoint. |
+| F4 | Missing or broken wording part in an installed copy | Review returns exit 2 and `local_tool_failure` naming that part. Missing-part concern printing returns the same result. A last-part evaluation failure rolls back every part binding, and redaction does not pass a finding through if a part is missing. |
+| F5 | Clean npm tarball | The part ships under the controller's sibling path. The isolated packed CLI matches baseline help and concern output, and an import resolves the wording functions from the installed part. Verify on Python 3.12 and 3.14. |
+
+Local checks: extend the split-boundary probe in `test_review_gate.sh`
+and register the sibling in its copy list, the one in
+`test_review_client_order.sh`, and `_SIBLINGS` in
+`scripts/test_check_repo_hygiene.py`. Compare both source ranges from
+`git show 8af5907d:skills/code-review/scripts/review_gate.py` directly
+against the new part, and compare the remaining controller after removing
+only the new registry entry. Run the full controller and client-order
+suites on base and candidate. Run `test_review_receipt.py`,
+`scripts/test_check_repo_hygiene.py`, `scripts/check-repo-hygiene.py`,
+`make test`, the heavy lane, and the skill-count, shared Git surface
+and PR review-evidence checks against `origin/main`. Build and pack a
+clean candidate copy. Mutate a disposable copy to put a moved name back
+in the controller and confirm the structural probe rejects it. No
+interactive or deployed acceptance is required. CI must finish on the
+Ready PR to main. No merge or release is part of this slice.
+
+
+### Plan review
+
+dsh reviewed `b5dcf056` (5,238 bytes) before implementation. The two
+P2 findings are covered by the three fixture copy lists and the direct
+byte-range comparison above. The P3 finding is covered by naming the
+two regexes and the two character sets separately.
