@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Extend the client-order and hygiene fixture copy lists for the new part",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 599,
+      "body": "The \"Local checks\" paragraph schedules the fixture-copy extension only inside `test_review_gate.sh` and lists `test_review_client_order.sh` and `scripts/test_check_repo_hygiene.py` as plain runs. Both of those copy `review_gate.py` from hand-written lists (`test_review_client_order.sh:19-21`, `_SIBLINGS` at `scripts/test_check_repo_hygiene.py:240-247`). If an implementer follows the plan literally, the client-order harness reds loudly (its copied controller cannot load its parts), but the hygiene sandbox still passes: `_run_scrub`'s `_sandbox_layout` copies the real controller without `review_gate_wording.py`, `_load_controller_parts` only stores `_CONTROLLER_PART_ERROR` instead of raising, and `_SCRUB_DRIVER` then calls `git_environment`, which lives in the controller and needs no part, so `GitEnvScrubBehaviorTest`'s routing assertions all hold while the sandbox exercises a broken install. I could not run the suite to confirm the sandbox outcome end to end, but `_SCRUB_OPTIONS` names `review_gate.py` and the driver imports the copied controller."
+    },
+    {
+      "severity": "P2",
+      "title": "Add a byte-range comparison for the two moved ranges",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 593,
+      "body": "F1 requires \"Both ranges byte-identical\", but the only structural check the plan schedules (`controller_parts_probe` plus the mutation at lines 605-606) compares names, `CONTROLLER_PARTS` membership, `__globals__` and `co_filename`; no step compares `git show 8af5907d:skills/code-review/scripts/review_gate.py` lines 43 and 644–1555 against `review_gate_wording.py`, unlike PR 4b's plan (\"Compare all three moved byte ranges with the base\"). Scenario: while moving, an implementer reorders or drops a branch inside `_parse_canonical_wording_packet` or `_advance_fenced_code_state` in a shape the existing wording fixtures do not exercise; the move is no longer byte-identical, yet the structural probe and the F1 evidence still pass and the gate's scope validation silently weakens."
+    },
+    {
+      "severity": "P3",
+      "title": "Name the four non-function bindings in the registry description",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 557,
+      "body": "The section calls the part's constants \"four pattern constants\" whose \"initializers use the existing `re` global\", but only `_HTML_CODE_CONTAINER` and `_PLAIN_PROSE_BLOCK_PREFIX` are `re.compile(...)`; `_PLAIN_PROSE_FORBIDDEN` (review_gate.py:911) and `_MEANING_PUNCTUATION` (review_gate.py:942) are `frozenset`s. Because the loader requires each part to bind exactly its registered names, a registry derived from \"the pattern constants\" omits those two frozensets and the part then fails to load (\"does not define `_MEANING_PUNCTUATION`, `_PLAIN_PROSE_FORBIDDEN`\"); leaving them in the controller instead fails the probe's `not controller_names & moved`. The stated total (1 + 4 + 17 = 22) is correct, but unlike the PR 4/PR 4b tables the plan never names the four non-function bindings."
+    }
+  ],
+  "selected_client": "dsh",
+  "reviewer_family": "deepseek",
+  "implementer_family": "codex",
+  "base": "8af5907d19801fcad9f5a64ea466f6c6a20d77be",
+  "head": "b5dcf05676973b63c06b0d7cc028c3962d67636b",
+  "candidate_digest": "2e908e4b4766377c98972da9d4bd887622e52381dbbc37952dffe7ce99f86ae5",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "7c5956ff55b64020774831f2515b876e15d33b5d0e147bf808eccb097a84a1c7",
+  "elapsed_seconds": 953.5,
+  "attempts": [
+    {
+      "client": "dsh",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 953.2,
+      "model": "deepseek-v4.1-flash",
+      "provider": "deepseek-official"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-06T03:40:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T034027Z-review-2308245.txt"
+}
