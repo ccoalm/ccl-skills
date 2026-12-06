@@ -206,6 +206,29 @@ class SelectAffectedTestsUnit(unittest.TestCase):
         self.assertNotIn("test_review_gate_abort_leak.sh", joined)
         self.assertNotIn("test_guard_merge_authorization.sh", joined)
 
+    def test_the_fake_kimi_cli_selects_the_abort_leak_probe(self):
+        mod = load_selector()
+        plan = mod.build_test_plan(["skills/code-review/scripts/test_kimi_packet.py"], repo_root=REPO_ROOT,
+                                   include_slow=False)
+        self.assertIn("abort-leak", plan["skipped_lanes"])
+
+    def test_the_fake_dsh_cli_selects_the_client_order_suite(self):
+        mod = load_selector()
+        plan = mod.build_test_plan(["skills/code-review/scripts/test_dsh_packet.py"], repo_root=REPO_ROOT,
+                                   include_slow=False)
+        joined = " ".join(plan["parallel_suites"])
+        self.assertIn("skills/code-review/scripts/test_dsh_packet.py", joined)
+        self.assertIn("skills/code-review/scripts/test_review_client_order.sh", joined)
+        self.assertNotIn("abort-leak", plan["skipped_lanes"])
+
+    def test_the_fake_acp_clis_select_both_controller_suites(self):
+        mod = load_selector()
+        plan = mod.build_test_plan(["skills/code-review/scripts/test_acp_packet.py"], repo_root=REPO_ROOT,
+                                   include_slow=False)
+        joined = " ".join(plan["parallel_suites"])
+        for suite in ("test_acp_packet.py", "test_review_gate.sh", "test_review_client_order.sh"):
+            self.assertIn(f"skills/code-review/scripts/{suite}", joined)
+
     def test_narrow_hook_change_selects_only_target_hook_suite(self):
         mod = load_selector()
         plan = mod.build_test_plan(
@@ -240,6 +263,11 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             "hooks/test_guard_edit_isolation.sh",
         ):
             self.assertIn(expected, plan["parallel_suites"])
+
+        for part in ("hooks/host_input_paths.py", "hooks/host_input_prose.py", "hooks/host_input_records.py"):
+            with self.subTest(part=part):
+                part_plan = mod.build_test_plan([part], repo_root=REPO_ROOT)
+                self.assertEqual(part_plan["parallel_suites"], plan["parallel_suites"])
 
         sl_plan = mod.build_test_plan(["hooks/skill-loading.py"], repo_root=REPO_ROOT)
         self.assertIn("hooks/test_agy_bridge.py", sl_plan["parallel_suites"])
@@ -1222,7 +1250,9 @@ class SelectAffectedTestsUnit(unittest.TestCase):
         self.assertIn("hooks/test_agy_bridge.py", hook_suites)
         self.assertIn("eval/test_design_judge.py", universe)
         self.assertIn("eval/test_owner_role_audit.py", universe)
-        self.assertIn("skills/code-review/scripts/test_kimi_packet_mcp.py", universe)
+        self.assertIn("skills/code-review/scripts/test_kimi_packet.py", universe)
+        self.assertIn("skills/code-review/scripts/test_dsh_packet.py", universe)
+        self.assertIn("skills/code-review/scripts/test_acp_packet.py", universe)
         self.assertIn("skills/product-rd-workflow/scripts/test_check_agent_contract_coverage.sh", universe)
         self.assertIn("eval.test_owner_role_audit", mod._DEFAULT_EVAL_UNITTEST_MODULES)
         plan = mod.build_test_plan(["hooks/hooks.json"], repo_root=REPO_ROOT)
@@ -2130,6 +2160,12 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             plan = mod.build_test_plan([orig_target], repo_root=REPO_ROOT)
             self.assertIn(field_cmd, plan["serial_commands"], msg=orig_target)
             self.assertNotIn("hooks/test_hook_field_reads.py", plan["parallel_suites"], msg=orig_target)
+
+        for module in ("hooks/merge-guard-scan.sh", "hooks/merge-guard-grant.sh"):
+            plan = mod.build_test_plan([module], repo_root=REPO_ROOT)
+            self.assertIn("hooks/test_guard_merge_authorization.sh", plan["parallel_suites"], msg=module)
+            self.assertIn(field_cmd, plan["serial_commands"], msg=module)
+            self.assertNotIn(rem_cmd, plan["serial_commands"], msg=module)
 
         unmapped_plan = mod.build_test_plan(["hooks/unmapped-new-hook.sh"], repo_root=REPO_ROOT)
         self.assertIn(field_cmd, unmapped_plan["serial_commands"])

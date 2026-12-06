@@ -303,7 +303,7 @@ run_ok 0 $'{"type":"system","subtype":"init","tools":[],"mcp_servers":[],"slash_
 run_ok_expected_tools 'Read,Grep,Glob' 0 $'{"type":"system","subtype":"init","tools":["Read","Grep","Glob"],"mcp_servers":[],"slash_commands":[],"skills":[],"plugins":[],"permissionMode":"plan"}\n{"type":"result","subtype":"success","is_error":false,"result":"ok"}'
 # permissionMode stays value-pinned: it changes what the runtime may do without
 # any tool being added. It must report as a BREACHED boundary, not as schema
-# drift — the drift class is fallback-eligible in claude_review.sh, so routing a
+# drift — the drift class is fallback-eligible in the Claude adapter, so routing a
 # real privilege escalation through it would downgrade "stop the lane" to "try
 # another client".
 # Authority must be STATED, not merely benign. An init that stops reporting it
@@ -464,5 +464,58 @@ run_reason_runtime_surface '' 0 $'{"type":"system","subtype":"init","permissionM
 run_reason_runtime_surface '' 0 $'{"type":"system","subtype":"init","permissionMode":"bypassPermissions","tools":[],"mcp_servers":[],"slash_commands":["init","brand-new-builtin"],"skills":["brand-new-skill"],"plugins":[{"name":"ccl-skills"}]}\n{"type":"result","subtype":"success","is_error":false,"result":"ok"}' 'unsafe_values=permissionMode'
 run_reason_runtime_surface '' 0 $'{"type":"system","subtype":"init","permissionMode":"default","tools":[],"mcp_servers":[{"name":"x"}],"slash_commands":["init","brand-new-builtin"],"skills":["brand-new-skill"],"plugins":[{"name":"ccl-skills"}]}\n{"type":"result","subtype":"success","is_error":false,"result":"ok"}' 'unexpected_customizations=mcp_servers'
 run_reason 0 $'{"type":"system","subtype":"init","permissionMode":"default","tools":[],"mcp_servers":[],"slash_commands":["init","brand-new-builtin"],"skills":["brand-new-skill"],"plugins":[{"name":"ccl-skills"}]}\n{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","input":{}}]}}\n{"type":"result","subtype":"success","is_error":false,"result":"ok"}' 'runtime capability surface is not empty'
+
+# The installed layout must work through an alias beside decoy modules without
+# importing them or emitting bytecode. A broken install is an invocation error,
+# not a parser refusal, even if the capture itself says "ok".
+runtime="$tmp_dir/runtime"
+foreign="$tmp_dir/foreign"
+mkdir "$runtime" "$foreign"
+cp "$parser" "$runtime/"
+ln -s ../runtime/parse_probe_result.py "$foreign/parser.py"
+printf 'ok\n' > "$tmp_dir/stdout"
+: > "$tmp_dir/stderr"
+layout_fail=0
+for sibling in probe_envelope.py probe_init_policy.py; do
+  printf 'raise AssertionError("search-path decoy executed")\n' > "$foreign/$sibling"
+  if [ -f "$script_dir/$sibling" ]; then
+    cp "$script_dir/$sibling" "$runtime/$sibling.saved"
+  fi
+  for broken in missing syntax; do
+    if [ "$broken" = syntax ]; then printf 'def broken(\n' > "$runtime/$sibling"; fi
+    rc=0
+    python3 "$runtime/parse_probe_result.py" 0 "$tmp_dir/stdout" "$tmp_dir/stderr" \
+      >"$tmp_dir/layout_out" 2>"$tmp_dir/layout_err" || rc=$?
+    if [ "$rc" -ne 2 ] || [ -s "$tmp_dir/layout_out" ] ||
+      ! grep -Fq "$sibling" "$tmp_dir/layout_err"; then
+      printf 'expected exit 2 and a diagnostic for %s %s, got %s\n' "$broken" "$sibling" "$rc" >&2
+      layout_fail=1
+    fi
+  done
+  if [ -f "$runtime/$sibling.saved" ]; then
+    mv "$runtime/$sibling.saved" "$runtime/$sibling"
+  fi
+done
+[ "$layout_fail" = 0 ]
+(
+  cd "$foreign"
+  PYTHONPATH="$foreign" python3 parser.py 0 "$tmp_dir/stdout" "$tmp_dir/stderr"
+  # A direct script run can put the real script directory first on sys.path.
+  # Load as the packet adapter does, with the foreign directory on sys.path.
+  PYTHONPATH="$foreign" python3 - parser.py 0 "$tmp_dir/stdout" "$tmp_dir/stderr" <<'PY'
+import sys
+from pathlib import Path
+from types import ModuleType
+
+sys.argv = sys.argv[1:]
+entry = Path(sys.argv[0])
+module = ModuleType("parser_under_test")
+module.__file__ = str(entry)
+exec(compile(entry.read_bytes(), str(entry), "exec", dont_inherit=True), module.__dict__)
+raise SystemExit(module.main())
+PY
+)
+test ! -e "$runtime/__pycache__"
+test ! -e "$foreign/__pycache__"
 
 printf 'parse_probe_result_tests_ok\n'

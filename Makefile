@@ -110,8 +110,8 @@ test-regressions-fast: ## fast 回归 lane（CI regression-fast 并行 job；本
 	bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --fast
 
 # 两个分片按 CI 实测耗时均分（run 32593624728 量级：分片 1 ≈ init_policy_matrix
-# 251s + opencode_review_retry 86s + 小件；分片 2 ≈ review_gate 165s +
-# cli_review_wrappers 141s + claude_review_probe 35s + 小件；各 ≈ 350s）。
+# 251s + opencode_packet（替代 opencode_review_retry 86s）+ 小件；分片 2 ≈ review_gate 165s +
+# cli_review_wrappers 141s + claude_packet（替代 claude_review_probe 35s）+ 小件；各 ≈ 350s）。
 # 新增套件时按该基准挑分片，别都堆一边。
 # review_gate_abort_leak 独占一个 job，不进任何并行分片：它两条腿各要跑一整轮
 # test_review_gate.sh 并等到某个 hang 用例在飞，与别的套件抢同一台 runner 时
@@ -124,43 +124,41 @@ test-code-review: test-code-review-1 test-code-review-2 test-code-review-abort-l
 
 test-code-review-1: ## code-review 分片 1（CI code-review-regressions-1 job）
 	bash scripts/run-parallel-suites.sh --label code_review_shard_1 \
-	  skills/code-review/scripts/test_classify_envelope.sh \
 	  skills/code-review/scripts/test_concern_excerpt.sh \
-	  skills/code-review/scripts/test_parse_opencode_review.sh \
-	  skills/code-review/scripts/test_egress_schema.sh \
 	  skills/code-review/scripts/test_parse_probe_result.sh \
 	  skills/code-review/scripts/test_init_policy_matrix.sh \
-	  skills/code-review/scripts/test_parse_review_json.sh \
-	  skills/code-review/scripts/test_opencode_review_retry.sh \
+	  skills/code-review/scripts/test_opencode_packet.py \
 	  skills/code-review/scripts/test_abort_leak_state_helpers.sh \
 	  skills/code-review/scripts/test_review_diff.sh \
 	  skills/code-review/scripts/test_review_diff_acp.py \
 	  skills/code-review/scripts/test_review_scratch_cleanup.py \
-	  skills/code-review/scripts/test_reviewer_identity.py
+	  skills/code-review/scripts/test_reviewer_identity.py \
+	  skills/code-review/scripts/test_review_receipt.py \
+	  skills/code-review/scripts/test_codex_packet.py
 
 test-code-review-2: ## code-review 分片 2（CI code-review-regressions-2 job）
 	bash scripts/run-parallel-suites.sh --label code_review_shard_2 \
-	  skills/code-review/scripts/test_claude_review_probe.sh \
-	  skills/code-review/scripts/test_opencode_review_concurrency.sh \
+	  skills/code-review/scripts/test_claude_packet.py \
 	  skills/code-review/scripts/test_review_gate.sh \
 	  skills/code-review/scripts/test_review_gate_fixture_reuse.sh \
 	  skills/code-review/scripts/test_update_review_plan_intent.sh \
 	  skills/code-review/scripts/test_review_client_order.sh \
-	  skills/code-review/scripts/test_cli_review_wrappers.sh \
 	  skills/code-review/scripts/test_review_client_compat.py \
-	  skills/code-review/scripts/test_kimi_packet_mcp.py \
+	  skills/code-review/scripts/test_kimi_packet.py \
+	  skills/code-review/scripts/test_dsh_packet.py \
+	  skills/code-review/scripts/test_acp_packet.py \
 	  skills/code-review/scripts/test_code_review_identity.sh
 
 # 覆盖结构：回收器是**一份共享代码**，leg 1 证一次即够；上界是**每个 stub 各一份**
-# （claude stub 与 fallback 共用的 candidate stub），故 leg 2 要对两个 stub 各跑一次
-# ——实测：只把 candidate stub 的上界改回无界，leg2/fallback 红而 leg2/claude 仍绿。
+# （假 Claude CLI，与 fallback 用的假 Kimi CLI），故 leg 2 要对两个 fixture 各跑一次
+# ——实测（当时 fallback 还是 candidate stub）：只把 fallback 的上界改回无界，leg2/fallback 红而 leg2/claude 仍绿。
 test-code-review-abort-leak: test-code-review-abort-leak-1 test-code-review-abort-leak-2 ## 中断后不留 reviewer wrapper 的探针（本地全跑；CI 两个并行 job）
 
-test-code-review-abort-leak-1: ## 探针 leg 1（claude stub）+ leg 2（fallback stub）（CI code-review-abort-leak-1 job）
+test-code-review-abort-leak-1: ## 探针 leg 1（假 Claude CLI）+ leg 2（fallback stub）（CI code-review-abort-leak-1 job）
 	ABORT_LEAK_PROBE_LEG=1 ABORT_LEAK_PROBE_CLIENT=claude bash skills/code-review/scripts/test_review_gate_abort_leak.sh
 	ABORT_LEAK_PROBE_LEG=2 ABORT_LEAK_PROBE_CLIENT=fallback bash skills/code-review/scripts/test_review_gate_abort_leak.sh
 
-test-code-review-abort-leak-2: ## 探针 leg 2（claude stub）：不可 trap 的中断由 fixture 自身上界兜住（CI code-review-abort-leak-2 job）
+test-code-review-abort-leak-2: ## 探针 leg 2（假 Claude CLI）：不可 trap 的中断由 fixture 自身上界兜住（CI code-review-abort-leak-2 job）
 	ABORT_LEAK_PROBE_LEG=2 ABORT_LEAK_PROBE_CLIENT=claude bash skills/code-review/scripts/test_review_gate_abort_leak.sh
 
 test-check-ccl-regressions: ## 运行 check-ccl-skills shell wrapper 全量回归（CI changes-gated 同入口）

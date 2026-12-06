@@ -164,56 +164,8 @@ fi
 check "json_fields and json_lacks preserve exact type/null/has() parity with 0 python3 spawns" \
   '[ "$jf_ok" -eq 1 ]'
 
-# 5. Stub wrappers avoid python3/awk forks across quota, passed, placeholder_coverage, missing_wording_boundary, extra_coverage.
-python3 - "$TARGET" "$WORK/claude_stub.sh" "$WORK/candidate_stub.sh" <<'PY'
-from pathlib import Path
-import re
-import sys
-
-src = Path(sys.argv[1]).read_text(encoding="utf-8")
-m1 = re.search(r"(?ms)<<'CLAUDE_STUB'\n(.*?)\nCLAUDE_STUB", src)
-m2 = re.search(r"(?ms)<<'CLIENT_STUB'\n(.*?)\nCLIENT_STUB", src)
-assert m1 and m2, "missing stub heredocs"
-Path(sys.argv[2]).write_text(m1.group(1) + "\n", encoding="utf-8")
-Path(sys.argv[3]).write_text(m2.group(1) + "\n", encoding="utf-8")
-PY
-chmod +x "$WORK/claude_stub.sh" "$WORK/candidate_stub.sh"
-cp "$WORK/candidate_stub.sh" "$WORK/kimi_review.sh"
-chmod +x "$WORK/kimi_review.sh"
-
-printf 'diff --git a/a b/a\n' >"$WORK/stub.diff"
-printf '{"required_concerns":[{"id":"correctness"},{"id":"wording_only_boundary"}]}\n' >"$WORK/stub.profile"
-
-: >"$SHIM_LOG"
-stub_ok=0
-if (
-  export REVIEW_GATE_TEST_STATE="$WORK/state" SHIM_LOG
-  PATH="$WORK/shim-bin:$PATH"
-  printf 'quota' >"$WORK/state/claude_behavior"
-  printf 'quota' >"$WORK/state/kimi_behavior"
-  rc1=0
-  out1="$("$WORK/claude_stub.sh" review --diff-file "$WORK/stub.diff" --review-profile-file "$WORK/stub.profile")" || rc1=$?
-  rc2=0
-  out2="$("$WORK/kimi_review.sh" --mode review --diff-file "$WORK/stub.diff" --review-profile-file "$WORK/stub.profile")" || rc2=$?
-  [ "$rc1" -eq 2 ] && [ "$rc2" -eq 2 ] &&
-    json_fields "$out1" status=inconclusive reason_code=quota &&
-    json_fields "$out2" reviewer=kimi status=inconclusive reason_code=quota &&
-    printf 'passed' >"$WORK/state/claude_behavior" &&
-    out3="$("$WORK/claude_stub.sh" review --diff-file "$WORK/stub.diff" --review-profile-file "$WORK/stub.profile")" &&
-    json_fields "$out3" concern_results.0.concern=correctness concern_results.1.concern=wording_only_boundary &&
-    printf 'missing_wording_boundary' >"$WORK/state/claude_behavior" &&
-    out4="$("$WORK/claude_stub.sh" review --diff-file "$WORK/stub.diff" --review-profile-file "$WORK/stub.profile")" &&
-    [ "$(jq '.concern_results | length' <<<"$out4")" -eq 1 ] &&
-    printf 'extra_coverage' >"$WORK/state/claude_behavior" &&
-    out5="$("$WORK/claude_stub.sh" review --diff-file "$WORK/stub.diff" --review-profile-file "$WORK/stub.profile")" &&
-    json_fields "$out5" concern_results.2.concern=invented &&
-    printf 'passed' >"$WORK/state/kimi_behavior" &&
-    out6="$("$WORK/kimi_review.sh" --mode review --diff-file "$WORK/stub.diff" --review-profile-file "$WORK/stub.profile")" &&
-    json_fields "$out6" reviewer=kimi status=passed concern_results.0.concern=correctness
-); then
-  [ ! -s "$SHIM_LOG" ] && stub_ok=1
-fi
-check "claude and candidate stubs run with 0 python3/awk spawns across verdict and non-verdict behaviors" \
-  '[ "$stub_ok" -eq 1 ]'
+# 5. Retired: the shell candidate stub, the one fixture held to zero python3/awk
+# forks, went with the last wrapper (slice 8c). Every client in
+# test_review_gate.sh is now a fake CLI written by its *_packet.py suite.
 
 [ "$fails" -eq 0 ]

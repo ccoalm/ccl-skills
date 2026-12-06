@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Assert the checker modules in the packed npm artifact",
+      "file": "packages/ccl-skills-npm/scripts/verify-packed.mjs",
+      "line": 13,
+      "body": "`build-assets.mjs` derives the asset set from `git ls-files`, and `verify-packed.mjs` only compares the tarball against that same generated `release.json` plus a fixed `required` list that names no `skills/skill-extraction-workflow/scripts/lib/**` file; nothing in `check-pack-suite.mjs` or the new `test_check_ccl_module_loading.sh` (which tests a `cp -R` checkout copy, not the extracted tarball) runs the packed checker. If any of the five modules is absent from the index at build time (unstaged, `.gitignore`d, or dropped by the `REPO_TEST_ASSET_RE` filter), `release.json` and the tarball still agree and `npm run test:pack` stays green while the installed `check-ccl-skills.sh` exits 2 with `checker_module_infra_failed`; the plan's C5 (\"all runtime modules present alongside the entrypoint; packed entrypoint matches checkout behavior\") is therefore unverified. I could not confirm whether a manual tarball check ran, because no PR-5 evidence file is in this diff."
+    },
+    {
+      "severity": "P3",
+      "title": "Cover a missing non-first module in the loading test",
+      "file": "skills/skill-extraction-workflow/scripts/test_check_ccl_module_loading.sh",
+      "line": 15,
+      "body": "The loader validates and sources modules one at a time, so an installation missing a later module still executes the earlier ones before exiting 2, and the test only removes `skill-metadata.sh` (the first entry). Concretely, deleting `route-existence.sh` from the installed `lib/` makes the checker run `skill-metadata.sh`, `content-scans.sh`, `shell-scans.sh` and `leakage-checks.sh` — including the caller-supplied `ALIAS_AUDIT_CMD` and both R0 scanners — and print `frontmatter_name_description_ok`, `entrypoint_and_reference_domain_scan_ok`, `recurring_antipattern_scan_ok`, `liveness_predicate_scan_ok` and `r0_status=public-fallback` before exiting 2, so a consumer reading those per-section \"checked and clean\" markers sees four gates as passed for an incomplete install; the new test would not fail for that case, nor for an empty/unreadable later module, because it never exercises a module other than the first. I could not confirm whether any other suite asserts a missing later module; `route_check_rc` is also left unset on this path, so only the exit code carries the failure."
+    }
+  ],
+  "selected_client": "dsh",
+  "reviewer_family": "deepseek",
+  "implementer_family": "codex",
+  "base": "d232d6ba70072f67b80c9c866fa60fc23725ada5",
+  "head": "f323ce103f8d3a6e7af7d0a0e7e7f6d89212e78d",
+  "candidate_digest": "ffd0522214ccda4127dbd51dd91fb3f577f86232d3aa5992b1450f0c9d486aa4",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "ada874af62d900414674e62d2b83c76969eb95251eea2752e9da1571159cc519",
+  "elapsed_seconds": 1358.1,
+  "attempts": [
+    {
+      "client": "dsh",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 1357.8,
+      "model": "deepseek-v4.1-flash",
+      "provider": "deepseek-official"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-06T07:03:44+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T070344Z-review-717967.txt"
+}

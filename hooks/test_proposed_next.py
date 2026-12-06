@@ -15,7 +15,8 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-_HOOK_NAMES = ('host-input.py', 'skill-loading.py', 'proposed-next-stop.sh')
+_HOOK_NAMES = ('host-input.py', 'host_input_paths.py', 'host_input_prose.py', 'host_input_records.py',
+               'skill-loading.py', 'proposed-next-stop.sh')
 _HOOK_BYTES = {
     name: (ROOT / 'hooks' / name).read_bytes()
     for name in _HOOK_NAMES
@@ -195,6 +196,65 @@ class ProposedNextTests(unittest.TestCase):
         self.assertEqual(value.get('decision'), 'block', value)
         self.assertEqual(set(value), {'decision', 'reason'})
         self.assertIn('proposed-next:', value['reason'])
+
+    def test_codex_actionless_remedy_followup(self):
+        def record(kind, **fields):
+            return {'type': 'event_msg', 'payload': {'type': kind, **fields}}
+
+        def user(text):
+            item = {'type': 'UserMessage', 'content': [{'type': 'text', 'text': text}]}
+            return record('item_completed', item=item)
+
+        start = record('task_started')
+        command = record('item_completed', item={'type': 'CommandExecution', 'status': 'completed',
+                                                  'command': ['bash', '-c', 'true'], 'exit_code': 0,
+                                                  'aggregated_output': ''})
+        prior = [start, user('为什么导入会失败？'), command]
+        remedy = user('简短点，怎么解决？')
+        final = dict(self.payload, last_assistant_message='改导入器，加一个回归用例。')
+        self.events(prior + [start, remedy])
+        fixed = dict(final, turn_id='repair-followup')
+        self.assertEqual(self.run_shell_hook(fixed).get('decision'), 'block')
+        self.assertEqual(self.run_shell_hook(fixed), {})
+        self.assertEqual(self.run_shell_hook(dict(final, stop_hook_active=True)), {})
+        status = dict(final, last_assistant_message='改导入器，加回归测试。\nproposed-next: none — status only')
+        self.assertEqual(self.run_hook(status).get('decision'), 'block')
+        self.events([_IGNORED_EVENT] * 20001 + [{'type': 'compacted', 'payload': {}}] + prior + [start, remedy])
+        self.assertEqual(self.run_hook(final).get('decision'), 'block')
+        unresolved = dict(final, last_assistant_message='导入路径尚未验证通过。')
+        for request, expected in [('修复导入器', 'block'), ('只汇报修复状态', None),
+                                  ('看看当前的导入配置', None), ('列出所有配置', None),
+                                  ('现在默认走哪个代理？', None), ('配置文件在哪里？', None)]:
+            self.events([start, user(request), command])
+            self.assertEqual(self.run_hook(unresolved).get('decision'), expected)
+        self.events([start, user('修复导入器'), command])
+        self.assertEqual(self.run_hook(dict(final, last_assistant_message='导入已验证通过。')), {})
+        self.assertEqual(self.run_hook(dict(final, last_assistant_message='> 导入路径尚未验证通过。')), {})
+        self.events(self.edit_events() + [start, user('修复导入器'), command])
+        self.assert_decision_recheck(dict(final, last_assistant_message='导入尚未跑通。要我继续改数据库吗？'))
+        self.events([start, user('修复导入器'), command])
+        for report in ('修复前导入尚未跑通，修改后已全部通过。', 'Earlier the tests were still failing; now green.'):
+            self.assertEqual(self.run_hook(dict(final, last_assistant_message=report)), {})
+        self.events(prior + [start, remedy, command])
+        self.assertEqual(self.run_hook(final).get('decision'), 'block')
+        for advice in ('- 建议调整导入器。', '1. Consider patching the importer.'):
+            self.assertEqual(self.run_hook(dict(final, last_assistant_message=advice)).get('decision'), 'block')
+        self.assert_decision_recheck(dict(final, last_assistant_message='改导入器即可，要我直接修复吗？'))
+        self.events([start, user('修复导入器'), command])
+        for outstanding in ('Earlier the tests were still failing. The tests are still failing now.',
+                            '合并之前，集成测试尚未验证通过。'):
+            self.assertEqual(self.run_hook(dict(final, last_assistant_message=outstanding)).get('decision'), 'block')
+        self.assertEqual(self.run_hook(dict(final, last_assistant_message='已修好并通过验证。')), {})
+        for events in (prior + [start, user('只说方案，怎么解决？')],
+                       prior + [start, remedy, user('先别改')],
+                       prior + [start, user('先看状态'), start, remedy],
+                       [start, user('列出文件'), command, start, remedy],
+                       [start, user('为什么导入会失败？'), start, remedy],
+                       prior + [start, {'type': 'response_item', 'payload': {
+                           'type': 'function_call_output', 'output': json.dumps(remedy)}}]):
+            with self.subTest(events=events):
+                self.events(events)
+                self.assertEqual(self.run_hook(final), {})
 
     def test_native_claude_and_codex_completed_owner(self):
         for host, events in [('claude', self.claude_load()), ('codex', self.codex_read())]:

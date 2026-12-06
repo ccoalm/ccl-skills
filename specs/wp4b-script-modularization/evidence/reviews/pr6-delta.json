@@ -1,0 +1,31 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "passed",
+  "reason_code": null,
+  "findings": [],
+  "selected_client": "kimi",
+  "reviewer_family": "kimi",
+  "implementer_family": "codex",
+  "base": "2714de90a39371e9385aed11c1fa8084ec214e9e",
+  "head": "1d103fc04c40cae624675c1ab31cb760a743ce1e",
+  "candidate_digest": "59fc6b6f8b0d80878fd6ff8676901bd1641dc5de9edfb6dc94aa7d2751facf6f",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "9e5bb09eeefc717525482d46de23a1501d24c877fce923d0637e826a69e9643c",
+  "elapsed_seconds": 308.1,
+  "attempts": [
+    {
+      "client": "kimi",
+      "status": "passed",
+      "returncode": 0,
+      "elapsed_seconds": 308.1,
+      "model": "kimi-code/k3.1-pro"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-06T10:23:37+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T102337Z-review-597761.txt"
+}

@@ -1,0 +1,71 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Prevent mixed-version packet routing during OpenCode downgrades",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 180,
+      "body": "The supported npm OpenCode downgrade replaces shared files one at a time, with `review_diff_clients.py` replaced before `review_gate_clients.py`. A gate started in that window accepts the old tuple and tries Codex before Claude. With no override and both reviewers eligible, a clean packet goes to Codex even though both complete releases route it to Claude first."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep real reviewer binaries out of the default-order tests",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 436,
+      "body": "The fixture leaves the Python executable’s directory, `/usr/bin`, and `/bin` on `PATH`. If Codex is installed in one of those directories, the new default-order test launches it instead of recording it as skipped. The new shell case can likewise launch a real `agy` or `grok` installed in `/usr/bin` or `/bin`."
+    },
+    {
+      "severity": "P3",
+      "title": "Test ACP ordering against an eligible Kimi or OpenCode",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 437,
+      "body": "A runner that delays Gemini and Grok until after Kimi and OpenCode would pass both new default-order tests. The ACP test has neither competing reviewer, the shell test has neither ACP reviewer, and checking separate `attempts` and `skipped` lists cannot establish the relative launch order."
+    },
+    {
+      "severity": "P3",
+      "title": "Prevent child Bash shells from restoring the test client order",
+      "file": "skills/code-review/scripts/test_review_client_order.sh",
+      "line": 11,
+      "body": "If a CI startup file named by `BASH_ENV` exports `CODE_REVIEW_CLIENT_ORDER` as empty, the suite unsets it but each `review_gate.sh` child sources the file again. The gate then rejects the empty order before routing, while the new compatibility check still passes because it only looks for the `unset` line. The same leak affects `test_review_gate.sh`."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "580245a8b9cc5d107be04fef3a7ef05813c618e7",
+  "head": "c56cd46408ca6e1860600188b94c16e23f33775d",
+  "candidate_digest": "d32e6730aefe6c0f81a8cef666234f545dfeb1a9f250290baad3878c5368af3f",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "9c443565f13ad8271d998252288c2ee18f2beb3cb6488a723aa737ed62923ad7",
+  "elapsed_seconds": 233.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 232.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-05T04:32:58+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T043258Z-challenge-3548854.txt"
+}

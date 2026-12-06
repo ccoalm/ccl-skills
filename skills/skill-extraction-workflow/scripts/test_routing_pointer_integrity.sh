@@ -62,7 +62,7 @@ check_threshold_consistency() { # <root> <label> — the description-length numb
   #     forcing an unrelated edit to this file.
   local root="$1" label="$2"
   local doc="$root/skills/skill-extraction-workflow/references/description-authoring.md"
-  local exe="$root/skills/skill-extraction-workflow/scripts/check-ccl-skills.sh"
+  local exe="$root/skills/skill-extraction-workflow/scripts/lib/skill-metadata.sh"
   for f in "$doc" "$exe"; do
     if [ ! -f "$f" ]; then
       echo "FAIL: $label target file missing ($f)" >&2; fail=1; return

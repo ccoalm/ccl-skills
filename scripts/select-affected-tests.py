@@ -805,15 +805,26 @@ def sibling_suites(
     return found, had_unsafe
 
 
+HOST_INPUT_SUITES = (
+    "hooks/test_host_input.py",
+    "hooks/test_skill_loading.py",
+    "hooks/test_task_entry.py",
+    "hooks/test_proposed_next.py",
+    "hooks/test_headless_background_stop.sh",
+    "hooks/test_guard_edit_isolation.sh",
+    "hooks/test_agy_bridge.py",
+    "scripts/test_install_gates_runtime.py",
+    "scripts/test_install_opencode_skill_migration.sh",
+)
+
+
 HOOK_FILE_MAP: dict[str, tuple[str, ...]] = {
-    "hooks/host-input.py": (
-        "hooks/test_host_input.py",
-        "hooks/test_skill_loading.py",
-        "hooks/test_task_entry.py",
-        "hooks/test_proposed_next.py",
-        "hooks/test_headless_background_stop.sh",
-        "hooks/test_guard_edit_isolation.sh",
-    ),
+    **dict.fromkeys((
+        "hooks/host-input.py",
+        "hooks/host_input_paths.py",
+        "hooks/host_input_prose.py",
+        "hooks/host_input_records.py",
+    ), HOST_INPUT_SUITES),
     "hooks/test_host_input.py": ("hooks/test_host_input.py",),
     "hooks/skill-loading.py": (
         "hooks/test_skill_loading.py",
@@ -833,6 +844,8 @@ HOOK_FILE_MAP: dict[str, tuple[str, ...]] = {
     "hooks/guard-edit-isolation.sh": ("hooks/test_guard_edit_isolation.sh",),
     "hooks/test_guard_edit_isolation.sh": ("hooks/test_guard_edit_isolation.sh",),
     "hooks/guard-merge-authorization.sh": ("hooks/test_guard_merge_authorization.sh",),
+    "hooks/merge-guard-scan.sh": ("hooks/test_guard_merge_authorization.sh",),
+    "hooks/merge-guard-grant.sh": ("hooks/test_guard_merge_authorization.sh",),
     "hooks/test_guard_merge_authorization.sh": ("hooks/test_guard_merge_authorization.sh",),
     "hooks/merge-authorization-prompt.sh": (
         "hooks/test_merge_authorization_prompt.sh",
@@ -862,6 +875,8 @@ HOOK_FIELD_READS_ORIG_TRIGGERS = frozenset(
         "hooks/test_hook_field_reads.py",
         "hooks/test_hook_field_reads.expected.json",
         "hooks/guard-merge-authorization.sh",
+        "hooks/merge-guard-scan.sh",
+        "hooks/merge-guard-grant.sh",
         "hooks/guard-broad-local-test.sh",
         "hooks/guard-edit-isolation.sh",
         "hooks/owner-dispatch-stop.sh",
@@ -879,35 +894,29 @@ HOOK_FIELD_READS_REMAINING_TRIGGERS = frozenset(
     }
 )
 
+PROBE_PARSER_SUITES = (
+    "skills/code-review/scripts/test_parse_probe_result.sh",
+    "skills/code-review/scripts/test_claude_packet.py",
+    "skills/code-review/scripts/test_init_policy_matrix.sh",
+    "skills/code-review/scripts/test_review_gate.sh",
+    "skills/code-review/scripts/test_review_client_order.sh",
+)
+
 CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
-    "classify_envelope.py": (
-        "skills/code-review/scripts/test_classify_envelope.sh",
-        "skills/code-review/scripts/test_claude_review_probe.sh",
-        "skills/code-review/scripts/test_review_gate.sh",
-    ),
+    "claude_consult.py": ("skills/code-review/scripts/test_claude_packet.py",),
     "concern_excerpt.py": (
         "skills/code-review/scripts/test_concern_excerpt.sh",
-        "skills/code-review/scripts/test_claude_review_probe.sh",
-        "skills/code-review/scripts/test_opencode_review_retry.sh",
-    ),
-    "egress_schema.py": (
-        "skills/code-review/scripts/test_egress_schema.sh",
-        "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_codex_packet.py",
+        "skills/code-review/scripts/test_claude_packet.py",
+        "skills/code-review/scripts/test_opencode_packet.py",
+        "skills/code-review/scripts/test_kimi_packet.py",
+        "skills/code-review/scripts/test_dsh_packet.py",
+        "skills/code-review/scripts/test_acp_packet.py",
     ),
     "init_policy_matrix.py": ("skills/code-review/scripts/test_init_policy_matrix.sh",),
-    "kimi_packet_mcp.py": (
-        "skills/code-review/scripts/test_kimi_packet_mcp.py",
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-    ),
-    "parse_opencode_review.py": (
-        "skills/code-review/scripts/test_parse_opencode_review.sh",
-        "skills/code-review/scripts/test_opencode_review_retry.sh",
-    ),
-    "parse_probe_result.py": (
-        "skills/code-review/scripts/test_parse_probe_result.sh",
-        "skills/code-review/scripts/test_claude_review_probe.sh",
-    ),
-    "parse_review_json.py": ("skills/code-review/scripts/test_parse_review_json.sh",),
+    "parse_probe_result.py": PROBE_PARSER_SUITES,
+    "probe_envelope.py": PROBE_PARSER_SUITES,
+    "probe_init_policy.py": PROBE_PARSER_SUITES,
     "review_diff.py": (
         "skills/code-review/scripts/test_review_diff.sh",
         "skills/code-review/scripts/test_review_client_compat.py",
@@ -916,42 +925,62 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_review_diff.sh",
         "skills/code-review/scripts/test_review_client_compat.py",
         "skills/code-review/scripts/test_review_scratch_cleanup.py",
+        "skills/code-review/scripts/test_codex_packet.py",
+        "skills/code-review/scripts/test_claude_packet.py",
+        "skills/code-review/scripts/test_opencode_packet.py",
+        "skills/code-review/scripts/test_kimi_packet.py",
+        "skills/code-review/scripts/test_dsh_packet.py",
+        "skills/code-review/scripts/test_acp_packet.py",
+        "skills/code-review/scripts/test_init_policy_matrix.sh",
+        "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_review_client_order.sh",
+    ),
+    "review_receipt.py": (
+        "skills/code-review/scripts/test_review_receipt.py",
+        "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_review_diff.sh",
     ),
     "update_review_plan_intent.py": ("skills/code-review/scripts/test_update_review_plan_intent.sh",),
-    "opencode_review.sh": (
-        "skills/code-review/scripts/test_opencode_review_retry.sh",
-        "skills/code-review/scripts/test_opencode_review_concurrency.sh",
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-    ),
-    "claude_review.sh": (
-        "skills/code-review/scripts/test_claude_review_probe.sh",
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-        "skills/code-review/scripts/test_init_policy_matrix.sh",
-        "skills/code-review/scripts/test_concern_excerpt.sh",
-    ),
-    "run_claude_capture.py": (
-        "skills/code-review/scripts/test_claude_review_probe.sh",
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-    ),
     "verify_native_skill_binding.py": (
-        "skills/code-review/scripts/test_claude_review_probe.sh",
+        "skills/code-review/scripts/test_claude_packet.py",
+        "skills/code-review/scripts/test_codex_packet.py",
+        "skills/code-review/scripts/test_opencode_packet.py",
+        "skills/code-review/scripts/test_kimi_packet.py",
+        "skills/code-review/scripts/test_dsh_packet.py",
+        "skills/code-review/scripts/test_acp_packet.py",
         "skills/code-review/scripts/test_init_policy_matrix.sh",
     ),
-    "codex_review.sh": (
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-        "skills/code-review/scripts/test_review_client_compat.py",
-    ),
-    "kimi_review.sh": (
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-        "skills/code-review/scripts/test_review_client_compat.py",
-    ),
-    "parse_cli_review.py": (
-        "skills/code-review/scripts/test_cli_review_wrappers.sh",
-        "skills/code-review/scripts/test_concern_excerpt.sh",
-    ),
-    "classify_timeout_exit.sh": ("skills/code-review/scripts/test_cli_review_wrappers.sh",),
-    "normalize_review_timeout.sh": ("skills/code-review/scripts/test_cli_review_wrappers.sh",),
     "test_abort_leak_readiness.py": ("skills/code-review/scripts/test_abort_leak_state_helpers.sh",),
+    # Its fake Claude CLI drives the controller suites and the abort-leak readiness test.
+    "test_claude_packet.py": (
+        "skills/code-review/scripts/test_claude_packet.py",
+        "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_review_client_order.sh",
+        "skills/code-review/scripts/test_abort_leak_state_helpers.sh",
+    ),
+    # Its fake OpenCode CLI drives the controller suites.
+    "test_opencode_packet.py": (
+        "skills/code-review/scripts/test_opencode_packet.py",
+        "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_review_client_order.sh",
+    ),
+    # Its fake Kimi CLI drives the controller suites and the abort-leak probe.
+    "test_kimi_packet.py": (
+        "skills/code-review/scripts/test_kimi_packet.py",
+        "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_review_client_order.sh",
+    ),
+    # Its fake dsh CLI drives the client-order suite.
+    "test_dsh_packet.py": (
+        "skills/code-review/scripts/test_dsh_packet.py",
+        "skills/code-review/scripts/test_review_client_order.sh",
+    ),
+    # Its fake agy and Grok CLIs drive the controller suites.
+    "test_acp_packet.py": (
+        "skills/code-review/scripts/test_acp_packet.py",
+        "skills/code-review/scripts/test_review_gate.sh",
+        "skills/code-review/scripts/test_review_client_order.sh",
+    ),
 }
 
 
@@ -1831,7 +1860,9 @@ def build_test_plan(
                     if fname in CODE_REVIEW_LEAF_MAP:
                         for suite in CODE_REVIEW_LEAF_MAP[fname]:
                             builder.add_suite(suite)
-                        if fname == "test_review_gate.sh":
+                        # The abort-leak probe orphans the controller suite's
+                        # fake Claude and Kimi CLIs, which their *_packet.py suites write.
+                        if fname in ("test_review_gate.sh", "test_claude_packet.py", "test_kimi_packet.py"):
                             builder.abort_leak_needed = True
                     elif fname == "test_review_gate_abort_leak.sh":
                         builder.abort_leak_needed = True

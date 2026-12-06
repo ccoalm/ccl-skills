@@ -1,0 +1,110 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require the packet to enter model context before inference",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2869,
+      "body": "If Kimi logs `turn.prompt` at ingress but starts inference before appending the user message, the gate still credits the verdict when the full context message is appended after `prompt.completed`. The audit checks the message text but not when it entered context, so the model can pass a packet it never saw."
+    },
+    {
+      "severity": "P1",
+      "title": "Match completion markers to the active turn and step",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2839,
+      "body": "If the packet step streams a verdict but never finishes, a delayed `step.end` for a different turn and step closes the open step anyway. With the other completion markers and an ACP `end_turn`, the audit accepts the verdict because it ignores the recorded turn and step identifiers."
+    },
+    {
+      "severity": "P1",
+      "title": "Do not credit a verdict with unread ACP messages",
+      "file": "skills/code-review/scripts/review_diff_acp.py",
+      "line": 675,
+      "body": "If the drain deadline expires with a `tool_call` still queued behind other notifications, the transport stops reading and reports no error. The adapter can then credit a clean-looking record even though the ACP stream already contains evidence of a tool call."
+    },
+    {
+      "severity": "P1",
+      "title": "Check formal startup for boundary and credential violations before falling back",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 884,
+      "body": "After a clean canary, the formal process can request a tool during `session/new` and then refuse the session. The transport records the request, but `kimi_refused` returns a cascade-eligible capability failure before the adapter checks it. The same early return skips the credential check if startup created an OAuth directory that cleanup then discards."
+    },
+    {
+      "severity": "P1",
+      "title": "Require a tool audit before allowing typed fallback",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 900,
+      "body": "A formal turn can log a step with no tool snapshot and then return a quota error. The record is marked `parsed` because its JSON is readable and it contains one prompt, even though the audit marks it `invalid_record`. The adapter ignores that result and lets the next client pass without knowing what tools Kimi was offered."
+    },
+    {
+      "severity": "P1",
+      "title": "Honor protocol errors discovered during cancellation",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 901,
+      "body": "If Kimi sends a malformed ACP message while winding down after `session/cancel`, the drain records `protocol_error`. The adapter takes the timeout branch first and, given a parseable session record, allows fallback even though the unreadable stream could have contained a tool request."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject an unreadable canary stream before sending the packet",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 874,
+      "body": "A canary can emit `end_turn` and a clean record, followed by an ACP message with duplicate keys. The transport flags the protocol error, but the canary never checks it and launches the formal turn with candidate bytes."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve concern evidence before offering an OAuth host retry",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1007,
+      "body": "If Kimi streams a finding and a later step fails to acquire the OAuth refresh lock, the judge attaches concern evidence but still emits `auth_path_unavailable`. The controller handles that code before the concern stop, so it leaves any earlier pass receipt intact and invites a retry whose later fallback can replace the finding."
+    },
+    {
+      "severity": "P2",
+      "title": "Block fallback when discarded stream text could contain a finding",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 918,
+      "body": "If an oversized message contains only whitespace in the retained prefix and a finding in the discarded tail, a subsequent quota error can cascade. When the CLI fails before persisting the finding, neither the retained stream nor the record contains it, and this branch ignores the overflow flag."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep teardown within the requested attempt timeout",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 808,
+      "body": "With `--timeout 5`, the adapter reserves at most 1.25 seconds for teardown. A formal process that reaches its deadline and ignores cancellation still gets a fresh three-second drain window, taking the attempt to roughly 6.75 seconds even when the kill and reader joins are immediate."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not silently leave packet records on disk when cleanup fails",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 814,
+      "body": "If the CLI leaves its session directory readable but not writable, the audit can succeed while `rmtree` cannot unlink `wire.jsonl`. The gate returns the verdict without reporting that the full packet and private config remain in the runtime home."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "eac3a893355a52d7dc8a58fad3d9f0a90503a298",
+  "head": "a1ca7a0173ed89bfd2346e3bc54e0a27fbd0bccc",
+  "candidate_digest": "0df7d9357e2ce4709851496d04854411685c07b40b39c185df244a8f6500b4ec",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "1648c21ff8b4a4bddf2fbdc3e33fcd6445f0f9ce521cd81dab2f82878a77308f",
+  "elapsed_seconds": 290.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 290.5,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-05T05:37:18+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T053718Z-challenge-793346.txt"
+}

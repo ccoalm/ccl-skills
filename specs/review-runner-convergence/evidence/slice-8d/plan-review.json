@@ -1,0 +1,159 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Verify the exact plugin composition that launches",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 147,
+      "body": "The patched check only rejects `tool-*` IDs, MCP names, and a changed model. If the user adds a non-`tool-*` plugin after the snapshot, the patched check can admit it even if it supplies tools or forwards the packet independently. Also, the installed dsh’s `--dump-default-config` loads bundles from the current profile manifest, so comparing against that dump alone does not establish that an enabled package shipped with dsh. Verify package identities against a trusted baseline and launch from the same verified composition."
+    },
+    {
+      "severity": "P1",
+      "title": "Check that the launch actually disables upload and compaction",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 149,
+      "body": "If dsh applies the file-tool settings but ignores the patch entry for `session-log-deepseek`, the proposed dump check still passes. That plugin has previously been observed uploading session data, and the tool-free turn record does not prove it stayed off. A2 checks what the adapter wrote but does not require rejection when the effective dump shows upload, compaction, or a nonprivate session root."
+    },
+    {
+      "severity": "P1",
+      "title": "Remove inherited reviewer instructions from the packet turn",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 154,
+      "body": "The installed dsh lets the shipped `system-prompt` plugin inject a profile’s `personaPrefix` or `personaSuffix` into the model’s system message. A profile used for another workflow can tell the model to treat the input as already reviewed and return a clean verdict. The proposed checks accept that configuration and its record as long as the packet appears verbatim and no tools are offered."
+    },
+    {
+      "severity": "P1",
+      "title": "Require positive proof of the sandbox and approval policy at turn start",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 168,
+      "body": "A record that omits both policy events, or records `workspace-write` and `ask` before `turn/start` without replacing them, contains no unsafe policy event at or after the start. It can satisfy the proposed audit and pass. The current daily parser checks the effective policy when the turn starts. A4 should cover missing and unsafe initial values, not only changes during the turn."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind the exact packet to the request that produced the verdict",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 173,
+      "body": "A record can place a tool-free request and a passing assistant answer before the exact prompt, then end `completed`. The proposed checks still find one prompt, a matching request header, and a completed end. Require the prompt to be on the model-visible session surface before the answering request, then bind the answer to that turn and request. A7 currently covers events after completion and changed prompt bytes, but not this ordering."
+    },
+    {
+      "severity": "P1",
+      "title": "Stop fallback when a timed-out turn cannot be fully audited",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 216,
+      "body": "dsh buffers session writes, so a kill can leave a parseable prefix that ends before a forbidden tool request or call was persisted. The proposed rule can treat that prefix as tool-free and let Codex pass. It can also miss a `tool_call` already present on stdout because the plan only reads stdout for `session` and `text`. Missing stdout and disk markers are not positive proof that no turn started."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve findings from failed assistant streams",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 181,
+      "body": "In the installed dsh, a response that emits a finding and then hits a transport failure can be stored as `assistant/attempt`, not `assistant/message`. The JSON projection emits no `text` event for that failed attempt. The proposed `said` extraction loses the finding and lets the typed failure cascade to Codex, whose clean verdict can stand."
+    },
+    {
+      "severity": "P2",
+      "title": "Give operator interrupts precedence over typed fallback",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 213,
+      "body": "If dsh records `QUOTA` and is interrupted during teardown, the proposed order classifies it as cascade-eligible quota before checking the process exit. The installed launcher also handles SIGTERM by exiting zero, so a fake that only exits 143 does not reproduce that path. Test a typed terminal record paired with an interrupt and require that no later reviewer runs."
+    },
+    {
+      "severity": "P2",
+      "title": "Supervise dsh probes as well as the review turn",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 205,
+      "body": "The current packet controller installs its interrupt handlers only around `adapter.run`, while `Dsh.snapshot` uses separate `subprocess.run` calls. A SIGTERM sent to the controller PID during a hanging dump can terminate the controller without an `operator_interrupt` envelope or leave the probe alive. A14 signals only during the turn and would miss this."
+    },
+    {
+      "severity": "P2",
+      "title": "Recompute the remaining budget before every dsh subprocess",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 139,
+      "body": "The existing `Dsh.snapshot` computes one timeout and gives it to both dumps. Passing a single `step()` value into that shape lets two slow but successful probes spend the same remaining allowance twice. The patched dump and turn need the same cumulative accounting. A13’s single hanging turn would not expose a budget overrun caused by several individually successful steps."
+    },
+    {
+      "severity": "P2",
+      "title": "Make unclassified exit handling reachable",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 223,
+      "body": "A tool-free, fully delivered turn that ends `error` with an unknown code is `turn_incomplete` and stops before the `dsh_run_failed` branch. A nonzero exit with no record stops there too. Thus an ordinary unclassified exit cannot take the planned local-failure retry, and A7 and A10 can appear green while testing different interpretations of that contract."
+    },
+    {
+      "severity": "P2",
+      "title": "Separate launch failure from a missing record after launch",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 200,
+      "body": "If dsh disappears after the dumps succeed, `run_child` returns `outcome=\"missing\"`. The proposed judge has no branch for that result, so it can report `record_missing` and stop `dsh,codex` even though dsh never received the packet. A19 covers absence at initial discovery, not failure to spawn after discovery."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep profile preparation out of the shared dsh home",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 157,
+      "body": "The installed dsh rewrites the profile’s `cordis.yml` even for `--dump-config`. Redirecting session, storage, and spill paths does not isolate that write. An opt-in packet review can therefore fail against a read-only profile or race another invocation preparing the same profile. A14’s fake can produce distinct attempt directories without exercising this shared write."
+    },
+    {
+      "severity": "P2",
+      "title": "Fail closed on record read and parse errors",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 160,
+      "body": "A deeply nested JSONL line can fit under 16 MiB and still make Python’s decoder raise `RecursionError`, which the current attempt handler does not catch. Also, reusing the daily reader’s path-based walk and open can follow a session-file symlink or silently skip an unreadable subtree. Treat these as unverifiable records and enforce the regular-file and size checks on the opened descriptor."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep model-supplied tool names out of persisted diagnostics",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 167,
+      "body": "A model can put a credential copied from the packet into a tool name. Many credential formats fit the allowed 64-character alphabet, and `record_attempt` preserves `attempted_tool` in the result. Deleting the record and stream does not remove that copy. Emit known tool names or a fixed label for unrecognized names."
+    },
+    {
+      "severity": "P3",
+      "title": "Reject invalid packet text before spawning dsh",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 203,
+      "body": "The input section promises rejection before any process, but the controller sequence does the dsh snapshot before checking UTF-8, NULs, or size. A malformed packet can therefore launch both probes and trigger profile preparation before it is rejected. A17 should assert that no dsh subprocess started, not just that the final code is `invalid_input`."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the coverage test reach controller validation",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 316,
+      "body": "An answer with no `concern_results` or an empty list fails in `packet_contract` before the controller checks required concerns. A test that only expects an inconclusive result would pass even if the controller’s coverage check were removed. Supply a nonempty, schema-valid list missing one required concern and assert the controller’s coverage rejection."
+    },
+    {
+      "severity": "P3",
+      "title": "Exhaust the default order in the opt-in test",
+      "file": "specs/review-runner-convergence/slice-8d.md",
+      "line": 322,
+      "body": "The existing default-order shell case stops after Kimi passes. A regression that appends dsh as a last resort in the controller loop can leave both that case and the `CLIENT_ORDER` assertion green. Make every default client fail in a cascade-eligible way, then assert that the fake dsh saw neither a probe nor a turn."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "059e3d04728fcd466fa9411a2ae7bdb2e697139c",
+  "head": "19bc35ea996fd1c1089cba3e9f3d810650f18f68",
+  "candidate_digest": "0e76ad45e3b160ca44aedce74319e317d4be80d515c2478b65fd1edf1ee25528",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "ceb3542eff7955dd558ee9ab4cfd94d9f1909be483320abc930f906f0f100c09",
+  "elapsed_seconds": 1145.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 1145.6,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-05T08:18:10+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T081810Z-review-4131640.txt"
+}

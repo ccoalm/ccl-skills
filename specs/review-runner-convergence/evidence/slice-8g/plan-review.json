@@ -1,0 +1,88 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Treat `--intent` and `--focus` as untrusted at the Grok boundary",
+      "file": "specs/review-runner-convergence/slice-8g.md",
+      "line": 108,
+      "body": "The documented workflow asks callers to quote requester text in `--intent` and carry prior findings verbatim into `--focus`. An agent can copy a candidate filename or a finding that quotes it into either field. Grok then receives the same active mention after the filename list is removed, even though the caller intended to describe the defect, not attach a local file. A1 supplies neither input."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify that Grok cannot read outside the review copy on the model’s behalf",
+      "file": "specs/review-runner-convergence/slice-8g.md",
+      "line": 36,
+      "body": "P2 shows that one tool response did not automatically expand its mentions. It does not show what happens when candidate text persuades the model to issue a separate `read_file` call for the process environment or an outside file. The daily adapter still offers reads, and the prior probe did not establish whether ordinary reads are blocked. If Grok completes the read without asking ACP for permission, the file can reach the provider with no attachment marker."
+    },
+    {
+      "severity": "P2",
+      "title": "Probe candidate-controlled instructions loaded at startup",
+      "file": "specs/review-runner-convergence/slice-8g.md",
+      "line": 100,
+      "body": "The ACP runner starts Grok in a copy that retains tracked and unignored files. Slice 8f already showed that Grok sends compatible instruction files from the user’s home without a model-initiated read. A candidate that adds a workspace instruction file could therefore reach the model before any diff read. Workspace discovery and mention handling were not confirmed, so the plan cannot conclude that candidate text reaches Grok only through the diff."
+    },
+    {
+      "severity": "P2",
+      "title": "Update the shell tests that require filenames in the prompt",
+      "file": "specs/review-runner-convergence/slice-8g.md",
+      "line": 81,
+      "body": "The proposed shared `build_prompt` change will fail three existing checks in `test_review_diff.sh`, which require an ordinary untracked path, a sibling path when `--cwd` is a subdirectory, and a non-ASCII path to appear in the Codex prompt. The plan calls for that suite and `make test` to pass but leaves those assertions outside the edit scope."
+    },
+    {
+      "severity": "P2",
+      "title": "Assert that the ACP reviewer receives every new-file diff hunk",
+      "file": "specs/review-runner-convergence/slice-8g.md",
+      "line": 118,
+      "body": "The fake agent can return `passed` after reading every line of a saved diff that omits an untracked file. The cited copy test only checks that files exist in the workspace, and the prompt count cannot distinguish untracked files from staged additions because both use `new file mode`. A2 needs to check the expected paths and contents in the diff the fake actually reads."
+    },
+    {
+      "severity": "P2",
+      "title": "Require a real review turn before accepting the fixed-run probe",
+      "file": "specs/review-runner-convergence/slice-8g.md",
+      "line": 119,
+      "body": "A3 lists only what must be absent, so a run that fails at startup or sends only a title request could look clean. Require a captured review-turn body with the expected prompt and count, then check all captured bodies for the secret markers and attachments. The expected authorization header must be excluded from the dummy-key absence check."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the real saved diff in P2 and identify the fixture location",
+      "file": "specs/review-runner-convergence/evidence/slice-8g/validation.md",
+      "line": 45,
+      "body": "The record says the candidate changed only `a.txt` but does not explain how `tooltext.txt` was made visible in the scratch session. An untracked fixture in the repository would itself enter the baseline prompt, while an outside fixture would exercise a different access boundary. The one-line fixture also misses the mention-bearing diff headers the fix relies on. Record the exact synthetic fixture and have the fake model read the runner’s saved diff."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "802af4d90335bfa640af169709ad04909b8b7c09",
+  "head": "f799236e376b3a55f287e6ba43f64564b800915e",
+  "candidate_digest": "096fa661e801ba7b263cac0dfd433c911d4c089bf86ae8db173fee7ffc8a3971",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "b076eef71e58b6e3c85de1e8ff6ad29a9e78f41e51aeea3a8a8f7c71ca9df826",
+  "elapsed_seconds": 116.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 116.6,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-05T16:34:20+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T163420Z-review-2168346.txt"
+}

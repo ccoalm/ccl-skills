@@ -40,700 +40,6 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 import review_gate
 
-# The unpatched runner, for the controller's own git reads under the provider mock.
-REAL_RUN = review_gate.run
-import kimi_packet_mcp
-
-SPEC = importlib.util.spec_from_file_location(
-    "parse_cli_review", SCRIPT_DIR / "parse_cli_review.py"
-)
-assert SPEC is not None and SPEC.loader is not None
-PARSER = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(PARSER)
-
-
-class ReviewClientCompatibilityTest(unittest.TestCase):
-    def test_gate_attempt_record_preserves_opencode_timeout_receipt(self) -> None:
-        result = {"attempts": [], "primary": None, "fallbacks": [], "fallback_attempt_count": 0}
-        payload = {
-            "status": "inconclusive",
-            "reason": "review_native_skill_stream_timeout",
-            "reason_code": "timeout",
-            "cascade_eligible": True,
-            "timeout_diagnostic": {
-                "stage": "review",
-                "native_owner_skills_requested": True,
-                "selected_skill_count": 1,
-            },
-            "diagnostic_artifacts": {
-                "requested": True,
-                "retained": True,
-                "directory_name": "opencode-review-timeout.fixture",
-            },
-        }
-
-        attempt = review_gate.record_attempt(result, "opencode", payload)
-
-        self.assertEqual(attempt["reason_code"], "timeout")
-        self.assertTrue(attempt["cascade_eligible"])
-        self.assertTrue(attempt["timeout_diagnostic"]["native_owner_skills_requested"])
-        self.assertTrue(attempt["diagnostic_artifacts"]["retained"])
-
-    def test_opencode_file_option_is_terminated_before_prompt(self) -> None:
-        wrapper = (SCRIPT_DIR / "opencode_review.sh").read_text(encoding="utf-8")
-        self.assertIn(
-            '--format json --file "$prompt_file" \\\n    -- "Review the attached bounded instruction and candidate packet."',
-            wrapper,
-        )
-
-    def test_kimi_accepts_any_nonempty_version_value(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
-            packet = Path(temp_dir) / "packet.txt"
-            packet.write_text("candidate\n", encoding="utf-8")
-            args = argparse.Namespace(
-                client="kimi",
-                mode="review",
-                reviewer_family="moonshot",
-                provider="kimi",
-                model="configured-model",
-                packet=str(packet),
-            )
-            events = [
-                {"role": "meta", "type": "system.version", "version": "future"},
-                {
-                    "role": "assistant",
-                    "tool_calls": [
-                        {
-                            "type": "function",
-                            "id": "read-1",
-                            "function": {
-                                "name": "mcp__code_review_packet__read_packet",
-                                "arguments": {
-                                    "byte_offset": 0,
-                                    "max_bytes": 46_000,
-                                },
-                            },
-                        }
-                    ],
-                },
-                {
-                    "role": "tool",
-                    "tool_call_id": "read-1",
-                    "content": "PACKET_CHUNK 0:10/10\ncandidate\n",
-                },
-                {"role": "assistant", "content": "NO_BLOCKING_FINDINGS"},
-            ]
-
-            text, failure = PARSER.kimi_text(args, events)
-
-            self.assertIsNone(failure)
-            self.assertEqual(text, "NO_BLOCKING_FINDINGS")
-
-    def test_kimi_rejects_a_packet_chunk_with_mismatched_bytes(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
-            packet = Path(temp_dir) / "packet.txt"
-            packet.write_text("candidate\n", encoding="utf-8")
-            args = argparse.Namespace(
-                client="kimi",
-                mode="review",
-                reviewer_family="moonshot",
-                provider="kimi",
-                model="configured-model",
-                packet=str(packet),
-            )
-            events = [
-                {
-                    "role": "assistant",
-                    "tool_calls": [
-                        {
-                            "type": "function",
-                            "id": "read-1",
-                            "function": {
-                                "name": "mcp__code_review_packet__read_packet",
-                                "arguments": {"byte_offset": 0, "max_bytes": 46_000},
-                            },
-                        }
-                    ],
-                },
-                {
-                    "role": "tool",
-                    "tool_call_id": "read-1",
-                    "content": "PACKET_CHUNK 0:10/10\nCandidate\n",
-                },
-                {"role": "assistant", "content": "NO_BLOCKING_FINDINGS"},
-            ]
-
-            text, failure = PARSER.kimi_text(args, events)
-
-            self.assertIsNone(text)
-            self.assertEqual(failure["reason_code"], "invalid_model_output")
-
-    def test_kimi_rejects_noncontiguous_packet_ranges(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
-            packet = Path(temp_dir) / "packet.txt"
-            packet.write_text("abcdefghij", encoding="utf-8")
-            args = argparse.Namespace(
-                client="kimi",
-                mode="review",
-                reviewer_family="moonshot",
-                provider="kimi",
-                model="configured-model",
-                packet=str(packet),
-            )
-            events = []
-            for index, (start, end) in enumerate(((0, 4), (5, 10)), start=1):
-                call_id = f"read-{index}"
-                events.extend(
-                    [
-                        {
-                            "role": "assistant",
-                            "tool_calls": [
-                                {
-                                    "type": "function",
-                                    "id": call_id,
-                                    "function": {
-                                        "name": "mcp__code_review_packet__read_packet",
-                                        "arguments": {
-                                            "byte_offset": start,
-                                            "max_bytes": end - start,
-                                        },
-                                    },
-                                }
-                            ],
-                        },
-                        {
-                            "role": "tool",
-                            "tool_call_id": call_id,
-                            "content": f"PACKET_CHUNK {start}:{end}/10\n"
-                            + packet.read_text(encoding="utf-8")[start:end],
-                        },
-                    ]
-                )
-            events.append({"role": "assistant", "content": "NO_BLOCKING_FINDINGS"})
-
-            text, failure = PARSER.kimi_text(args, events)
-
-            self.assertIsNone(text)
-            self.assertEqual(failure["reason_code"], "invalid_model_output")
-
-    def test_kimi_accepts_exact_end_confirmation_after_full_coverage(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
-            packet = Path(temp_dir) / "packet.txt"
-            packet.write_text("candidate\n", encoding="utf-8")
-            args = argparse.Namespace(
-                client="kimi",
-                mode="review",
-                reviewer_family="moonshot",
-                provider="kimi",
-                model="configured-model",
-                packet=str(packet),
-            )
-            events = [
-                {
-                    "role": "assistant",
-                    "tool_calls": [
-                        {
-                            "type": "function",
-                            "id": "read-1",
-                            "function": {
-                                "name": "mcp__code_review_packet__read_packet",
-                                "arguments": {"byte_offset": 0, "max_bytes": 46_000},
-                            },
-                        }
-                    ],
-                },
-                {
-                    "role": "tool",
-                    "tool_call_id": "read-1",
-                    "content": "PACKET_CHUNK 0:10/10\ncandidate\n",
-                },
-                {
-                    "role": "assistant",
-                    "tool_calls": [
-                        {
-                            "type": "function",
-                            "id": "read-eof",
-                            "function": {
-                                "name": "mcp__code_review_packet__read_packet",
-                                "arguments": {"byte_offset": 10, "max_bytes": 46_000},
-                            },
-                        }
-                    ],
-                },
-                {
-                    "role": "tool",
-                    "tool_call_id": "read-eof",
-                    "content": "PACKET_CHUNK 10:10/10\n",
-                },
-                {"role": "assistant", "content": "NO_BLOCKING_FINDINGS"},
-            ]
-
-            text, failure = PARSER.kimi_text(args, events)
-
-            self.assertIsNone(failure)
-            self.assertEqual(text, "NO_BLOCKING_FINDINGS")
-
-    def test_kimi_rejects_unknown_nonempty_metadata_container(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
-            packet = Path(temp_dir) / "packet.txt"
-            packet.write_text("candidate\n", encoding="utf-8")
-            args = argparse.Namespace(
-                client="kimi",
-                mode="review",
-                reviewer_family="moonshot",
-                provider="kimi",
-                model="configured-model",
-                packet=str(packet),
-            )
-            text, failure = PARSER.kimi_text(
-                args,
-                [
-                    {
-                        "role": "meta",
-                        "type": "future.capabilities",
-                        "capabilities": ["shell"],
-                    }
-                ],
-            )
-
-            self.assertIsNone(text)
-            self.assertEqual(failure["reason_code"], "tool_boundary_violation")
-
-    def test_kimi_rejects_unknown_scalar_metadata(self) -> None:
-        event = {"role": "meta", "type": "future.notice", "value": "text"}
-
-        self.assertFalse(PARSER.is_safe_kimi_metadata_event(event))
-
-    def test_kimi_bounds_version_metadata_size(self) -> None:
-        event = {"role": "meta", "type": "system.version", "version": "v" * 257}
-
-        self.assertFalse(PARSER.is_safe_kimi_metadata_event(event))
-
-    def test_kimi_accepts_complete_resume_hint_only(self) -> None:
-        event = {
-            "role": "meta",
-            "type": "session.resume_hint",
-            "session_id": "session-1",
-            "command": "kimi -r session-1",
-            "content": "resume",
-        }
-
-        self.assertEqual(PARSER.safe_kimi_metadata_kind(event), "resume")
-        del event["session_id"]
-        self.assertIsNone(PARSER.safe_kimi_metadata_kind(event))
-
-    def test_kimi_distinguishes_call_container_from_call_boundary_errors(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
-            packet = Path(temp_dir) / "packet.txt"
-            packet.write_text("candidate\n", encoding="utf-8")
-            args = argparse.Namespace(
-                client="kimi",
-                mode="review",
-                reviewer_family="moonshot",
-                provider="kimi",
-                model="configured-model",
-                packet=str(packet),
-            )
-
-            _, container_failure = PARSER.kimi_text(
-                args, [{"role": "assistant", "tool_calls": "invalid"}]
-            )
-            _, call_failure = PARSER.kimi_text(
-                args,
-                [
-                    {
-                        "role": "assistant",
-                        "tool_calls": [
-                            {
-                                "type": "function",
-                                "function": {
-                                    "name": "mcp__code_review_packet__read_packet"
-                                },
-                            }
-                        ],
-                    }
-                ],
-            )
-
-            self.assertEqual(container_failure["reason_code"], "invalid_model_output")
-            self.assertEqual(call_failure["reason_code"], "tool_boundary_violation")
-
-    def test_kimi_inline_delivery_succeeds_without_tools(self) -> None:
-        args = argparse.Namespace(
-            client="kimi",
-            mode="review",
-            reviewer_family="moonshot",
-            provider="kimi-cli",
-            model="",
-        )
-        events = [
-            {"role": "meta", "type": "system.version", "version": "future"},
-            {"role": "assistant", "content": "NO_BLOCKING_FINDINGS"},
-        ]
-
-        text, failure = PARSER.kimi_inline_text(args, events)
-
-        self.assertIsNone(failure)
-        self.assertEqual(text, "NO_BLOCKING_FINDINGS")
-
-    def test_kimi_inline_delivery_rejects_any_tool_call(self) -> None:
-        args = argparse.Namespace(
-            client="kimi",
-            mode="review",
-            reviewer_family="moonshot",
-            provider="kimi-cli",
-            model="",
-        )
-        events = [
-            {
-                "role": "assistant",
-                "tool_calls": [
-                    {
-                        "type": "function",
-                        "id": "read-1",
-                        "function": {"name": "Read", "arguments": {}},
-                    }
-                ],
-            }
-        ]
-
-        _, failure = PARSER.kimi_inline_text(args, events)
-
-        self.assertEqual(failure["reason_code"], "tool_boundary_violation")
-
-    def test_kimi_inline_schema_drift_can_cascade(self) -> None:
-        args = argparse.Namespace(
-            client="kimi",
-            mode="review",
-            reviewer_family="moonshot",
-            provider="kimi-cli",
-            model="",
-        )
-        events = [
-            {
-                "role": "assistant",
-                "content": "NO_BLOCKING_FINDINGS",
-                "tool_calls": None,
-            }
-        ]
-
-        _, failure = PARSER.kimi_inline_text(args, events)
-
-        self.assertEqual(failure["reason_code"], "invalid_model_output")
-        self.assertTrue(failure["cascade_eligible"])
-
-    def test_kimi_inline_requires_terminal_packet_receipt(self) -> None:
-        args = argparse.Namespace(
-            client="kimi",
-            mode="review",
-            reviewer_family="moonshot",
-            provider="kimi-cli",
-            model="",
-            packet_receipt="KIMI_PACKET_RECEIPT_expected",
-        )
-
-        text, failure = PARSER.kimi_inline_text(
-            args,
-            [
-                {
-                    "role": "assistant",
-                    "content": "KIMI_PACKET_RECEIPT_expected\nNO_BLOCKING_FINDINGS",
-                }
-            ],
-        )
-
-        self.assertIsNone(failure)
-        self.assertEqual(text, "NO_BLOCKING_FINDINGS")
-
-    def test_kimi_bounds_inline_argv_exposure_and_file_backs_large_packets(self) -> None:
-        wrapper = (SCRIPT_DIR / "kimi_review.sh").read_text(encoding="utf-8")
-
-        self.assertIn('. "$SCRIPT_DIR/normalize_review_timeout.sh"', wrapper)
-        self.assertIn('TIMEOUT="$(normalize_review_timeout "$TIMEOUT")"', wrapper)
-        self.assertIn("visible in process argv", wrapper)
-        self.assertIn("MAX_INLINE_PROMPT_BYTES=16000", wrapper)
-        self.assertIn('[ "$FORMAL_TIMEOUT" -le 120 ] || FORMAL_TIMEOUT=120', wrapper)
-        self.assertIn("PACKET_DELIVERY=mcp", wrapper)
-        self.assertNotIn("PACKET_DELIVERY=agent-file", wrapper)
-        self.assertIn('--agent-file "$AGENT_FILE"', wrapper)
-        self.assertIn("mcp__code_review_packet__read_packet", wrapper)
-
-    def test_every_wrapper_guards_the_shared_timeout_normalizer(self) -> None:
-        for wrapper_name in (
-            "claude_review.sh",
-            "codex_review.sh",
-            "kimi_review.sh",
-            "opencode_review.sh",
-        ):
-            with self.subTest(wrapper=wrapper_name):
-                wrapper = (SCRIPT_DIR / wrapper_name).read_text(encoding="utf-8")
-                if wrapper_name == "claude_review.sh":
-                    guard = '[ -f "$script_dir/normalize_review_timeout.sh" ]'
-                    source = '. "$script_dir/normalize_review_timeout.sh"'
-                    missing_contract = (
-                        'emit_inconclusive_payload "Claude review helper missing: '
-                        'normalize_review_timeout.sh" local_tool_failure false '
-                        "stop_reviewer_lane"
-                    )
-                    missing_contracts = (missing_contract,)
-                else:
-                    guard = '[ -f "$SCRIPT_DIR/normalize_review_timeout.sh" ]'
-                    source = '. "$SCRIPT_DIR/normalize_review_timeout.sh"'
-                    missing_contracts = (
-                        "timeout_normalizer_missing",
-                        "local_tool_failure false",
-                    )
-                self.assertIn(guard, wrapper)
-                for missing_contract in missing_contracts:
-                    self.assertIn(missing_contract, wrapper)
-                self.assertLess(wrapper.index(guard), wrapper.index(source))
-
-    def test_every_wrapper_rejects_below_minimum_timeout_at_runtime(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
-            opencode = Path(temp_dir) / "opencode"
-            opencode.write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")
-            opencode.chmod(0o755)
-            environment = {**os.environ, "PATH": f"{temp_dir}:{os.environ['PATH']}"}
-            for wrapper_name in (
-                "claude_review.sh",
-                "codex_review.sh",
-                "kimi_review.sh",
-                "opencode_review.sh",
-            ):
-                with self.subTest(wrapper=wrapper_name):
-                    command = ["bash", str(SCRIPT_DIR / wrapper_name)]
-                    if wrapper_name == "claude_review.sh":
-                        command.append("review")
-                    elif wrapper_name == "opencode_review.sh":
-                        command.extend(("--implementer-family", "openai"))
-                    command.extend(("--timeout", "4"))
-                    completed = subprocess.run(
-                        command,
-                        check=False,
-                        capture_output=True,
-                        text=True,
-                        env=environment,
-                    )
-                    self.assertEqual(completed.returncode, 2, completed.stderr)
-                    payload = json.loads(completed.stdout)
-                    self.assertEqual(payload["status"], "inconclusive")
-                    self.assertEqual(payload["reason_code"], "invalid_input")
-                    expected_reason = (
-                        "--timeout must be an integer of at least 5 seconds"
-                        if wrapper_name == "claude_review.sh"
-                        else "invalid_timeout"
-                    )
-                    self.assertEqual(payload["reason"], expected_reason)
-                    eligibility = payload.get(
-                        "fallback_eligible", payload.get("cascade_eligible")
-                    )
-                    self.assertFalse(eligibility)
-
-
-class CodexPacketAuditTest(unittest.TestCase):
-    def setUp(self) -> None:
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.packet = Path(temporary.name) / "packet.txt"
-        self.packet.write_text("candidate\n", encoding="utf-8")
-        result = Path(temporary.name) / "result.txt"
-        result.write_text("NO_BLOCKING_FINDINGS\n", encoding="utf-8")
-        self.digest = hashlib.sha256(self.packet.read_bytes()).hexdigest()
-        self.args = argparse.Namespace(
-            client="codex",
-            mode="review",
-            reviewer_family="openai",
-            provider="codex-cli",
-            model="",
-            result_file=str(result),
-            packet=str(self.packet),
-            packet_sha256=self.digest,
-        )
-
-    @staticmethod
-    def completed_events(*items: dict) -> list[dict]:
-        return [
-            {"type": "thread.started", "thread_id": "synthetic-review"},
-            {"type": "turn.started"},
-            *items,
-            {
-                "type": "item.completed",
-                "item": {
-                    "id": "verdict",
-                    "type": "agent_message",
-                    "text": "NO_BLOCKING_FINDINGS",
-                },
-            },
-            {"type": "turn.completed"},
-        ]
-
-    @staticmethod
-    def read_event() -> dict:
-        return {
-            "type": "item.completed",
-            "item": {
-                "id": "read-1",
-                "type": "mcp_tool_call",
-                "server": "code_review_packet",
-                "tool": "read_packet",
-                "arguments": {"byte_offset": 0, "max_bytes": 46_000},
-                "status": "completed",
-                "result": {
-                    "content": [
-                        {"type": "text", "text": "PACKET_CHUNK 0:10/10\ncandidate\n"}
-                    ],
-                    "structured_content": None,
-                },
-                "error": None,
-            },
-        }
-
-    def assert_inconclusive(self, events: list[dict], reason: str | None = None) -> None:
-        failure = PARSER.audit_codex(self.args, events)
-        self.assertIsNotNone(failure)
-        self.assertEqual(failure["status"], "inconclusive")
-        if reason is not None:
-            self.assertEqual(failure["reason_code"], reason)
-
-    def test_codex_packet_accepts_verified_read(self) -> None:
-        failure = PARSER.audit_codex(
-            self.args, self.completed_events(self.read_event())
-        )
-
-        self.assertIsNone(failure)
-
-    def test_codex_packet_accepts_verified_search(self) -> None:
-        event = self.read_event()
-        arguments = {"query": "candidate", "byte_offset": 0, "limit": 2}
-        response = kimi_packet_mcp.search_packet(self.packet, self.digest, arguments)
-        self.assertFalse(response["isError"])
-        event["item"].update(tool="search_packet", arguments=arguments)
-        event["item"]["result"]["content"] = response["content"]
-
-        failure = PARSER.audit_codex(self.args, self.completed_events(event))
-
-        self.assertIsNone(failure)
-
-    def test_codex_packet_accepts_started_updated_completed_read(self) -> None:
-        completed = self.read_event()
-        started = copy.deepcopy(completed)
-        started["type"] = "item.started"
-        started["item"].update(status="in_progress", result=None)
-        updated = copy.deepcopy(started)
-        updated["type"] = "item.updated"
-
-        failure = PARSER.audit_codex(
-            self.args, self.completed_events(started, updated, completed)
-        )
-
-        self.assertIsNone(failure)
-
-    def test_codex_inline_accepts_completion_without_tools(self) -> None:
-        self.args.packet = None
-        self.args.packet_sha256 = None
-
-        self.assertIsNone(PARSER.audit_codex(self.args, self.completed_events()))
-
-    def test_codex_inline_rejects_packet_tool_without_binding(self) -> None:
-        self.args.packet = None
-        self.args.packet_sha256 = None
-
-        self.assert_inconclusive(
-            self.completed_events(self.read_event()), "tool_boundary_violation"
-        )
-
-    def test_codex_packet_rejects_unapproved_tool_surfaces(self) -> None:
-        read = self.read_event()["item"]
-        items = (
-            {**read, "server": "other_packet_server"},
-            {**read, "tool": "write_packet"},
-            {**read, "tool": "read_file"},
-            {
-                "id": "shell-1",
-                "type": "command_execution",
-                "command": "printf synthetic",
-                "aggregated_output": "synthetic",
-                "status": "completed",
-                "exit_code": 0,
-            },
-        )
-        for item in items:
-            with self.subTest(item_type=item["type"], tool=item.get("tool")):
-                event = {"type": "item.completed", "item": item}
-                self.assert_inconclusive(
-                    self.completed_events(event), "tool_boundary_violation"
-                )
-
-    def test_codex_packet_rejects_forged_read_and_search_results(self) -> None:
-        for tool, arguments in (
-            ("read_packet", {"byte_offset": 0, "max_bytes": 46_000}),
-            ("search_packet", {"query": "candidate", "byte_offset": 0, "limit": 2}),
-        ):
-            with self.subTest(tool=tool):
-                event = self.read_event()
-                event["item"].update(tool=tool, arguments=arguments)
-                event["item"]["result"]["content"] = [
-                    {"type": "text", "text": "forged packet contents"}
-                ]
-                self.assert_inconclusive(self.completed_events(event))
-
-    def test_codex_packet_rejects_changed_digest_bound_file(self) -> None:
-        event = self.read_event()
-        self.packet.write_text("Candidate\n", encoding="utf-8")
-
-        self.assert_inconclusive(self.completed_events(event))
-
-    def test_codex_packet_rejects_missing_read_completion(self) -> None:
-        event = self.read_event()
-        event["type"] = "item.started"
-        event["item"].update(status="in_progress", result=None)
-
-        self.assert_inconclusive(self.completed_events(event))
-
-    def test_codex_packet_rejects_malformed_and_extra_arguments(self) -> None:
-        cases = (
-            ("read_packet", None),
-            ("read_packet", []),
-            ("read_packet", {"byte_offset": 0}),
-            ("read_packet", {"byte_offset": 0, "max_bytes": 46_000, "path": "other"}),
-            ("search_packet", {"query": "candidate", "limit": 2}),
-            (
-                "search_packet",
-                {"query": "candidate", "byte_offset": 0, "limit": 2, "path": "other"},
-            ),
-        )
-        for tool, arguments in cases:
-            with self.subTest(tool=tool, arguments=arguments):
-                event = self.read_event()
-                event["item"].update(tool=tool, arguments=arguments)
-                self.assert_inconclusive(self.completed_events(event))
-
-    def test_codex_packet_accepts_verified_argument_error_then_retry(self) -> None:
-        retry = self.read_event()
-        retry["item"]["id"] = "read-retry"
-        error = self.read_event()
-        error["item"]["arguments"] = {"byte_offset": 11, "max_bytes": 46_000}
-        error["item"]["result"]["content"] = [
-            {"type": "text", "text": "packet chunk starts beyond end"}
-        ]
-
-        failure = PARSER.audit_codex(self.args, self.completed_events(error, retry))
-
-        self.assertIsNone(failure)
-
-    def test_codex_packet_transport_failure_stays_inconclusive_after_retry(self) -> None:
-        for status, result, error in (
-            ("failed", None, {"message": "transport closed"}),
-            ("completed", None, {"message": "transport closed"}),
-            ("completed", None, None),
-        ):
-            with self.subTest(status=status, error=error):
-                failed = self.read_event()
-                failed["item"].update(status=status, result=result, error=error)
-                retry = self.read_event()
-                retry["item"]["id"] = "read-retry"
-                self.assert_inconclusive(self.completed_events(failed, retry))
-
 
 class CompletionFindingDispositionTest(unittest.TestCase):
     """Exercise real receipt and completion validation without external models."""
@@ -767,7 +73,7 @@ class CompletionFindingDispositionTest(unittest.TestCase):
         self.final_review_status = final_status
         self.duplicate_findings = duplicate_findings
         self.distinct_finding = distinct_finding
-        self.provider_calls: list[list[str]] = []
+        self.provider_calls: list[list[str]] = []  # (client, mode) of each packet attempt
         self.profiles: list[dict] = []
         self.receipt_paths = [self.root / "review.json", self.root / "challenge.json"]
         self.receipts = []
@@ -798,19 +104,16 @@ class CompletionFindingDispositionTest(unittest.TestCase):
         canonical = json.dumps(finding, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
-    def wrapper_result(self, command: list[str], **kwargs: object) -> subprocess.CompletedProcess:
-        # Only the provider boundary is replaced. Packet, profile, chain and
-        # completion validation execute normally, and so do the controller's own
-        # git reads (contract discovery, the local review receipt); no provider
-        # subprocess is launched.
-        if command[0] == "git":
-            return REAL_RUN(command, **kwargs)
-        self.assertTrue(command[0].endswith("kimi_review.sh"), command[0])
-        self.provider_calls.append(list(command))
-        profile_path = Path(command[command.index("--review-profile-file") + 1])
+    def provider_result(self, script_dir: Path, client: str, args: argparse.Namespace, packet_path: Path,
+                        profile_path: Path, *rest: object) -> subprocess.CompletedProcess:
+        # Only the provider boundary (the client's packet attempt) is replaced.
+        # Packet, profile, chain and completion validation execute normally, and
+        # so do the controller's own git reads; no provider subprocess is launched.
+        self.assertEqual(client, "kimi")
+        self.provider_calls.append([client, args.mode])
         profile = json.loads(profile_path.read_text(encoding="utf-8"))
         self.profiles.append(profile)
-        mode = command[command.index("--mode") + 1]
+        mode = args.mode
         payload = {
             "reviewer": "kimi", "reviewer_family": "moonshot", "provider": "kimi-cli",
             "model": "synthetic", "mode": mode, "status": "findings",
@@ -830,7 +133,7 @@ class CompletionFindingDispositionTest(unittest.TestCase):
             if self.distinct_finding:
                 payload["findings"].append({**payload["findings"][0],
                                             "failure_path": "A distinct synthetic failure on the same line."})
-        return subprocess.CompletedProcess(command, 0, json.dumps(payload).encode("utf-8"), b"")
+        return subprocess.CompletedProcess([client], 0, json.dumps(payload).encode("utf-8"), b"")
 
     base_repo: Path | None = None
 
@@ -877,7 +180,7 @@ class CompletionFindingDispositionTest(unittest.TestCase):
 
     def invoke(self, mode: str, extra: list[str]) -> tuple[int, dict]:
         output = io.StringIO()
-        with (mock.patch.object(review_gate, "run", side_effect=self.wrapper_result),
+        with (mock.patch.object(review_gate, "packet_attempt", side_effect=self.provider_result),
               mock.patch.object(review_gate, "client_order", return_value=["kimi"]),
               contextlib.redirect_stdout(output)):
             code = review_gate.main(self.arguments(mode) + extra)
@@ -1136,6 +439,56 @@ class CompletionFindingDispositionTest(unittest.TestCase):
         manifest["review_result_sha256"].reverse()
         self.write_json(self.dispositions, manifest)
         self.assert_rejected()
+
+
+class ClientOrderDefaultTest(unittest.TestCase):
+    """One default client order: the diff-first runner's, narrowed for the packet controller."""
+
+    EXPECTED = ("claude", "codex", "gemini", "grok", "kimi", "opencode")
+
+    def setUp(self) -> None:
+        patcher = mock.patch.dict(os.environ)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop("CODE_REVIEW_CLIENT_ORDER", None)
+        self.adapters = review_gate.load_review_clients()
+
+    def test_runner_default_order(self) -> None:
+        self.assertEqual(self.adapters.CLIENT_ORDER, self.EXPECTED)  # the opt-in client is not in it
+
+    def test_packet_default_is_the_runner_default_narrowed(self) -> None:
+        narrowed = [c for c in self.adapters.CLIENT_ORDER if c in review_gate.SUPPORTED_CLIENTS]
+        self.assertEqual(review_gate.client_order(), narrowed)
+        # Every packet client but the opt-in one, which only an explicit order
+        # names: since slice 8e the ACP clients are packet clients too, so the
+        # narrowed default is the whole runner default.
+        self.assertEqual(sorted(narrowed), sorted(set(review_gate.SUPPORTED_CLIENTS) - {"dsh"}))
+        self.assertEqual(tuple(narrowed), self.EXPECTED)
+        self.assertIn("dsh", review_gate.SUPPORTED_CLIENTS)
+
+    def test_packet_default_follows_the_runner_default(self) -> None:
+        reordered = ("opencode", "gemini", "kimi", "codex", "grok", "claude")
+        with mock.patch.object(self.adapters, "CLIENT_ORDER", reordered):
+            self.assertEqual(review_gate.client_order(), list(reordered))
+
+    def test_adapters_without_a_default_order_fail_the_gate(self) -> None:
+        with mock.patch.object(self.adapters, "CLIENT_ORDER", None):
+            with self.assertRaises(review_gate.GateError) as caught:
+                review_gate.client_order()
+        self.assertEqual(caught.exception.reason_code, "local_tool_failure")
+
+    def test_packet_order_suites_ignore_an_exported_order(self) -> None:
+        # A developer's exported order must not replace the default these
+        # suites test: each unsets the variable before its first gate run.
+        for name in ("test_review_client_order.sh", "test_review_gate.sh"):
+            text = (SCRIPT_DIR / name).read_text(encoding="utf-8")
+            unset = text.find("\nunset CODE_REVIEW_CLIENT_ORDER\n")
+            self.assertGreater(unset, 0, name)
+            self.assertLess(unset, text.find("run_gate"), name)
+
+    def test_environment_still_overrides_the_default(self) -> None:
+        os.environ["CODE_REVIEW_CLIENT_ORDER"] = "kimi,grok,codex"
+        self.assertEqual(review_gate.client_order(), ["kimi", "grok", "codex"])
 
 
 if __name__ == "__main__":

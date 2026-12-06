@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reject provider overrides that replace packet input",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 639,
+      "body": "The packet adapter copies the selected provider table into its private config. An OpenAI Responses model configured with a static `body.input` can replace the outgoing packet with a saved test prompt. The session still records the original stdin, so the export comparison can credit a verdict on input the model never received."
+    },
+    {
+      "severity": "P1",
+      "title": "Resolve provider model aliases before judging independence",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2795,
+      "body": "OpenCode can register `gateway/deepseek-review` with an upstream `modelID` of `claude-sonnet-4-6`. The gate classifies the catalog name as DeepSeek, and the export reports that same catalog name even though the request uses the upstream Claude model. A Claude implementer can therefore receive credit for an independent review by Claude."
+    },
+    {
+      "severity": "P1",
+      "title": "Honor the user's disabled-provider policy",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 639,
+      "body": "If a developer adds a provider to `disabled_providers` while leaving it selected for `ccl-review`, OpenCode normally removes that provider from its available models. The packet adapter rebuilds the config without that policy and imports the provider's stored API credential, so it can send the private diff to a provider the developer disabled."
+    },
+    {
+      "severity": "P1",
+      "title": "Audit recorded tool activity before falling back",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 697,
+      "body": "OpenCode emits `tool_use` when a tool finishes or fails. If a tool starts and hangs, the session can contain a running tool part while stdout has neither `tool_use` nor a final `stop`. The adapter skips the export and returns a fallback-eligible timeout, allowing a later client's pass to replace the boundary violation."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind the streamed stop to the exported assistant message",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 720,
+      "body": "If the stream finishes assistant message `msg_new` but a stale export of the same session ends with an earlier clean `msg_old`, both checks succeed. The adapter credits `msg_old` even when `msg_new` contained a finding. The stream exposes `part.messageID`, but the adapter only compares session IDs."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve earlier prose findings during format repair",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 946,
+      "body": "If an earlier step says that a power outage can discard acknowledged writes and the exported final reply says “No blocking findings,” the prose has no severity or locator for the shared scanner to match. The malformed-answer branch applies OpenCode's stricter check only to the final reply, so a retry or fallback can replace the finding with a pass."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve findings in malformed JSON before quota fallback",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2657,
+      "body": "If a streamed answer contains a populated `findings` key followed by a second, empty `findings` key and the provider then returns 429, `opencode_said` keeps the empty value. The duplicate-key check only runs on the final answer, so the quota path can discard the first finding and accept a clean fallback."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep concern scanning within the gate deadline",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 846,
+      "body": "The 8,192-character cap still admits cubic backtracking in the locator scan. A 2,000-character line of repeated `a.` took about 11 seconds in the new judge's concern scan. This runs after the subprocess deadline has stopped applying, so a longer reply can hold the gate well past its total timeout."
+    },
+    {
+      "severity": "P2",
+      "title": "Cap the version probe independently of the review budget",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1093,
+      "body": "With a 120-second challenge and `opencode,kimi` selected, a hung `opencode --version` can consume practically the entire usable budget. The probe then reports a fallback-eligible failure, but the gate has too little time left to start Kimi. The deleted wrapper capped the version probe at 10 seconds before its kill grace."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "5d1b27030998fb05a4cea2655fccb65eb33af9b0",
+  "head": "168c056c17051351da86d03aefb1cc533c84fb7f",
+  "candidate_digest": "ffbb4ea5458dc04d1ccbe106c0d8903115c27a28b3c0058142510e1620abb3ea",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "4ed3dbb2839069798d7724da6fff9d49912fd4d5d8b90eef1984c4e9349ee7d4",
+  "elapsed_seconds": 464.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 464.3,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-04T23:48:57+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T234857Z-challenge-185596.txt"
+}

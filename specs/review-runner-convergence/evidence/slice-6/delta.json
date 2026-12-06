@@ -1,0 +1,113 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve time for worker-stop when a helper holds a pipe",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 91,
+      "body": "With a 12-second attempt, a start that prints its dispatch and hangs leaves about 1.5 seconds at the start cutoff. If a detached helper holds a pipe open, the 0.5-second drain leaves only about one second for a stop that needs 1.15 seconds. The worker can remain running. The new test uses an immediate stop and passes in this scenario."
+    },
+    {
+      "severity": "P2",
+      "title": "Recover stdout from an interrupted start’s drain timeout",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 94,
+      "body": "If `worker-start` flushes its dispatch, leaves a detached helper holding a pipe, and the runner receives SIGTERM, the interrupt carries no stdout. The drain timeout carries the complete dispatch, but the handler discards it. The runner returns `operator_interrupt` without calling `worker-stop`."
+    },
+    {
+      "severity": "P2",
+      "title": "Protect the dispatch until the worker registers it",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 226,
+      "body": "A SIGTERM after `communicate()` returns but before `Worker.run()` assigns `dispatch` reaches cleanup with no worker ID, even though the full receipt was read. A second signal during the drain can likewise interrupt recovery before the ID is attached to the first exception. In either case the worker escapes teardown."
+    },
+    {
+      "severity": "P2",
+      "title": "Match relative result paths from existing receipts",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 791,
+      "body": "Record a pass with the previous version using `--out review.json`, then upgrade and retry from the same directory with the same option. If the retry times out, it overwrites the result, but the receipt comparison sees the old relative path and the new absolute path as different and keeps the pass. The added test seeds its pass with the new writer and misses the upgrade case."
+    },
+    {
+      "severity": "P2",
+      "title": "Warn when the receipt directory cannot be opened",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 1004,
+      "body": "If a receipt directory containing a same-HEAD pass is searchable but lacks directory read permission, the PR reminder can read the known receipt file while the gate’s directory open fails with `EACCES`. A concern stop then leaves the old pass in place without a warning. The new write-failure test injects its error after the directory has opened."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the gate’s exit status when the warning pipe breaks",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 1017,
+      "body": "If a receipt write fails and the reader of stderr has already exited, the warning write raises `BrokenPipeError`. Catching it still leaves a failed flush at interpreter shutdown. A subprocess probe emitted valid JSON on stdout but exited with status 120 instead of the intended gate status."
+    },
+    {
+      "severity": "P3",
+      "title": "Detect result overwrites through case-insensitive path aliases",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 791,
+      "body": "On a case-insensitive macOS volume, a pass written to `Review.json` and a transient retry written to `review.json` use the same directory entry. `realpath()` preserves the spelling of a regular filename there, so the receipt comparison can keep the pass after the retry overwrites its result."
+    },
+    {
+      "severity": "P3",
+      "title": "Record the destination used by the result write",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 791,
+      "body": "If `out` is a symlink to directory A, a retry can overwrite `out/review.json` in A just before another process retargets `out` to directory B. Resolving the path after the write records B, so the stale pass pointing to A survives. Before this change, reusing the same output spelling invalidated the pass."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep output decoding from changing the worker’s input",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 74,
+      "body": "With `LC_ALL=C` and `PYTHONUTF8=0`, a non-ASCII review intent is sent to Orca with question marks in place of characters because `errors=\"replace\"` also applies to stdin. The previous code surfaced the encoding error. The changed runner can issue a verdict based on an altered prompt."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve interrupts when partial JSON exceeds the decoder’s nesting limit",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 105,
+      "body": "On Python 3.11, interrupting a configured Orca launcher after it prints an excessively nested JSON payload causes `json.loads()` during cleanup to raise `RecursionError` and mask the operator interrupt. A subprocess probe reproduced the exception with a launcher fixture. I could not confirm that the stock Orca CLI emits payloads that deeply nested."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "f2dd35ac841d3b53bc96d1d72b030e33f21a276b",
+  "head": "84033b0ad5be829501089bbcb46a199cd83652ec",
+  "candidate_digest": "1843c8e8a8b03cc5508efc21c33079020167d83592e207670219306561ae1667",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "f3583ad6f0e8dd98baeed46c25ccd01aac148f0397bc759626f85142bd3edcda",
+  "elapsed_seconds": 249.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 249.6,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T08:07:55+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T080755Z-review-4193197.txt"
+}

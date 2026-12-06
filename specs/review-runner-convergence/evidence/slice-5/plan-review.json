@@ -1,0 +1,176 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Use an extraction candidate that exceeded the packet cap before review",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 188,
+      "body": "PR #241’s recorded review and challenge covered `4505ba16`, whose diff from the first parent is 196,043 bytes. The merge reaches 240,620 bytes after the old receipts and validation log are added. Replaying that merge can pass the size check with a change the packet lane already reviewed whole, while exposing the new challenge to the previous verdicts."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the historical implementer family before the replay",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 192,
+      "body": "The historical passes selected Claude, and the controller at that revision excluded Claude for Claude-authored work. The saved receipts do not identify the actual implementer family. If Codex wrote the change, the proposed `--implementer-family claude` would exclude the original independent reviewer and let a Codex review count as independent."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep historical smoke results out of the branch’s review evidence",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 193,
+      "body": "If the live replay’s raw review JSON is committed under `evidence/slice-5/`, `check_review_evidence_present.py` can accept it as the branch’s required review even when the wrapper change itself has no conclusive review. The checker accepts eligible schema-3 results by path, mode, and status without comparing the reviewed commit."
+    },
+    {
+      "severity": "P2",
+      "title": "Specify complete invocations for both live passes",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 190,
+      "body": "A replay following the listed arguments exits 2 before launching a reviewer unless the operator supplies `--cwd` and `--intent`. The runner requires both. The challenge also needs the focus prescribed by the caller text. Give each pass an explicit command and a distinct output path outside the detached checkout."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the meaning of configured client lists",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 93,
+      "body": "With `CODE_REVIEW_CLIENT_ORDER='Claude, codex'`, the packet controller normalizes the first entry and tries Claude first. The proposed verbatim handoff silently skips `Claude` because the runner only trims whitespace, so it sends the candidate to Codex first. The same handoff silently accepts malformed lists the controller currently rejects."
+    },
+    {
+      "severity": "P2",
+      "title": "Test client order and exhaustion after a client starts",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 161,
+      "body": "A6 can pass when the wrapper returns an unrelated inconclusive result or honors the list only until a listed reviewer fails at runtime. Assert `no_eligible_reviewer` and the Claude `not_installed` skip, then exercise an ordered two-client list and a sole listed client that starts and fails. An installed unlisted client should remain untouched in both exhaustion cases, including an explicitly empty order."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject unfocused extraction challenges",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 90,
+      "body": "The controller rejects a challenge with absent or empty `--focus`. The new contract forwards it to a runner that accepts the call and can produce a conclusive generic challenge. A2 supplies a valid focus, so it would pass even if the wrapper credited an unfocused challenge."
+    },
+    {
+      "severity": "P2",
+      "title": "Carry stage and risk concerns into the new caller instructions",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 113,
+      "body": "A release or shared-gate caller following the plan can send a one-sentence intent and a generic focus. The runner can then return a verdict without being asked to examine the high-risk boundary or exercise the extraction workflow’s required gate-fireability probe. C8 moves responsibility for that coverage into the caller text, and the proposed edits give callers no concrete replacement for it."
+    },
+    {
+      "severity": "P2",
+      "title": "Update the completion runbook’s extraction entry point",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 76,
+      "body": "`development-completion.md` directly instructs extraction callers to invoke `review_gate.sh` with risk tags. Leaving that instruction in place sends agents following the main completion runbook through the staged controller, where a shared-gate review can demand a tracked chain and still hit the packet cap."
+    },
+    {
+      "severity": "P2",
+      "title": "Migrate the packet-only instructions throughout the caller docs",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 110,
+      "body": "An agent can follow the new invocation and still encounter the dual-track runbook’s packet-binding and packet-only fallback requirements or the quickstart’s requirement for packet/profile binding. The diff-first result has no packet/profile hash. The entry-line-only edit also leaves `code-review/SKILL.md` telling review and challenge callers to widen input with `--diff-file`, which the extraction runner rejects."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep pass outputs outside the candidate until the challenge finishes",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 126,
+      "body": "If the first `--out` writes directly into the candidate’s evidence directory, the next pass includes that result in its saved diff even while the file is untracked. The challenge then receives the review’s findings in its input, defeating the existing unprimed-challenge requirement."
+    },
+    {
+      "severity": "P2",
+      "title": "Exercise the evidence checker with a change that requires review",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 167,
+      "body": "A12 can return green in a throwaway repository that changes only a top-level fixture file because the checker exits 0 when no `skills/` or `hooks/` path changed. Even with a qualifying change, it exits 0 with zero challenges. Assert the checker reports one review and one challenge from the two distinct committed wrapper results."
+    },
+    {
+      "severity": "P2",
+      "title": "Test a delta with no extraction-owned files",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 127,
+      "body": "The docs probe can pass while a wrapper that drops `--base` reviews the whole branch, or while the new path still refuses a delta outside the extraction skill. Use a baseline with an earlier change and a later delta in an unrelated file, then assert the reviewer receives only the later diff and the result records the requested base."
+    },
+    {
+      "severity": "P2",
+      "title": "Account for setup that can outlive the total timeout",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 23,
+      "body": "The plan says the runner already carries C9, but candidate binding and the initial tracked diff call Git without subprocess timeouts. If `git status` stalls before reviewer selection, extraction can exceed `--total-timeout` without emitting a result. The packet controller currently passes its remaining preflight budget to Git."
+    },
+    {
+      "severity": "P3",
+      "title": "Refuse the completion dispositions flag at the wrapper boundary",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 87,
+      "body": "The controller treats `--finding-dispositions-file` as a completion-chain input and refuses it in extraction. The proposed wrapper prefixes miss both the full spelling and `--fi=...`. A4 can pass while the wrapper starts the runner for either spelling and relies on its current parser to reject the flag."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish wrapper help from runner availability",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 137,
+      "body": "An installation can contain the wrapper while missing `review_diff.py` or one of its required sibling modules. Wrapper-only `--help` can still exit 0, so the documented availability check gives a false positive. A9 and A10 can both pass without exercising that combination."
+    },
+    {
+      "severity": "P3",
+      "title": "Document exit 2 with no result file",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 101,
+      "body": "With an unknown `--base`, the runner exits 2 before writing either the stdout summary or `--out`. A caller following the unconditional output contract can try to parse empty stdout or open a stale file from an earlier pass. A3 covers only conclusive outcomes."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the baseline review-plan requirement",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 20,
+      "body": "The extraction runbook requires an explicit self-review plan, but the baseline controller can synthesize a `derived-default` plan when the flag is absent, including for extraction. Treating the runbook requirement as parser enforcement can lead the migration to drop the caller-side self-review obligation along with the flag."
+    },
+    {
+      "severity": "P3",
+      "title": "Rewire the existing controller profile matrix explicitly",
+      "file": "specs/review-runner-convergence/slice-5.md",
+      "line": 170,
+      "body": "The current positive build, release, and shared-gate probes run both modes through `$WRAPPER` with controller-only flags. Keeping those calls makes them fail at argument parsing after the cutover. Deleting them loses coverage of the retained controller lane. Point those probes directly at `review_gate.sh` with the explicit extraction lane and the appropriate single-shot flags."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "92fe153c73d99c28302c46765f2bca97683fea09",
+  "head": "d1c0a92365212a74b5a47c9f797b07271e4a6219",
+  "candidate_digest": "7c0758cc785b6e32a13fbb385e01c04e04875ff0dab9152e2eb8cefb0211ecac",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "3e23e3543d1a1703dd5fa56b7a9cdf76f46a57c48a3b85fb85f10546ac4f538d",
+  "elapsed_seconds": 250.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 250.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T09:37:58+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T093758Z-review-1941263.txt"
+}

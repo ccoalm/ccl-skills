@@ -44,7 +44,7 @@ diffs were roughly 89, 247, and 419 seconds, so a smaller default silently
 converts a working reviewer into an inconclusive timeout; because a timeout is
 cascade-eligible, spending wall-clock is recoverable while a premature timeout
 quietly loses that lane's verdict. Lower it explicitly with `--timeout` when a
-fast bound matters more than lane coverage. It makes no separate model behavior-probe request. Challenge makes one invocation; review and consult may make up to two only through their existing bounded result-recovery paths. The wrapper rejects timeout values below 5 seconds and normalizes every larger decimal, including values beyond shell integer range, to at most 1200 seconds. Wrapper-internal sub-mode limits remain separate; Kimi inline review still caps argv-exposed work at 120 seconds. The bound is per invocation, not per wrapper run: an outer timeout must cover `timeout` for challenge and up to `2 * timeout` for review or consult, and must never kill the wrapper and then treat the killed output as success. With defaults, allow about ten minutes for challenge and up to twenty minutes for review or consult. If the command is still running but silent, poll the same execution handle again.
+fast bound matters more than lane coverage. It makes no separate model behavior-probe request. Challenge makes one invocation; review and consult may make up to two only through their existing bounded result-recovery paths. The gate rejects timeout values below 5 seconds or above 1200 seconds. The bound is per invocation, not per wrapper run: an outer timeout must cover `timeout` for challenge and up to `2 * timeout` for review or consult, and must never kill the wrapper and then treat the killed output as success. With defaults, allow about ten minutes for challenge and up to twenty minutes for review or consult. If the command is still running but silent, poll the same execution handle again.
 
 The controller separately enforces a cumulative reviewer-lane budget.
 `--total-timeout` defaults to 2400 seconds and accepts 5 to 3600. Its clock
@@ -79,56 +79,13 @@ Any timeout is an inconclusive result, not an empty-finding result. The final st
 
 The wrapper traps TERM/INT and emits an inconclusive JSON result when the shell gives it a recoverable termination signal. SIGKILL and host crashes cannot be trapped, so callers must still treat non-zero exit without valid JSON as inconclusive/manual-review-required, never as success.
 
-### OpenCode native-skill timeout diagnostics
+### OpenCode timeouts
 
-An OpenCode review timeout after an owner-aware run has emitted stream events is
-reported as `reason: review_native_skill_stream_timeout` while retaining the
-existing `reason_code: timeout` category and cascade eligibility. The specific
-reason is evidence-scoped: selected native owner skills plus a valid event with
-a non-empty session identifier and structured stream `part.type`. Empty output,
-non-JSON bytes, and session creation without model-step progress remain the
-generic `review_timeout`; the wrapper must not infer a native-skill stall from
-the requested profile alone.
-
-On a best-effort basis, an OpenCode review-run timeout attaches a bounded
-`timeout_diagnostic` summary:
-stage, selected-skill count, capped event/log observations and byte counts,
-whether a session identifier was observed, and explicit scan-truncated flags. It
-contains no event text, stderr text, log text, session identifier, prompt, diff,
-credential, or model reply, so it can survive the private runtime cleanup
-without widening the ordinary result's evidence class.
-
-For a deeper local investigation, pass `--diagnostic-dir` with an existing,
-absolute, writable, non-symlink directory owned by the invoking user and not
-group- or world-writable, with no extended ACL. Only on a review-run timeout,
-the wrapper creates one mode-0700 child and copies the public event/export
-captures, their stderr captures, the validated agent-boundary output, and regular
-OpenCode log files as mode-0600 files. It never copies `auth.json`, credential
-links, the wrapper prompt file, or the frozen diff as standalone files; event,
-export, and log content may still contain candidate or model data. The result
-reports only the child directory name (the caller already owns the parent) and marks it
-`contains_sensitive_review_data:true`; the caller owns access, retention,
-redaction, and deletion. Credential files are not copied, but captured stderr
-and logs may themselves contain API keys, OAuth material, or other secrets; the
-caller must inspect and redact them before sharing. Files larger than 5 MiB, or
-larger than the remaining 20 MiB copied-payload budget, are skipped entirely;
-at most 5000 runtime-log-tree entries and 1000 regular log files are inspected
-for copying. The manifest and result report only that artifacts or logs were
-skipped, not a per-file list. If summary
-enrichment fails, the wrapper returns the original inconclusive timeout result
-and removes any unreported diagnostic child. No diagnostic child is created on
-success.
-Removal depends on the wrapper's exit and signal handlers. A SIGKILL or host
-crash can strand an unnamed mode-0700 `opencode-review-timeout.*` child, so the
-caller must periodically sweep unreported entries in the diagnostic parent.
-Every successfully enriched review-run timeout also carries a
-`diagnostic_artifacts` object reporting `requested` and `retained`. Requested
-retention that cannot be completed reports `error:retention_failed` with no
-directory name. Successful retention additionally reports `directory_name`,
-`contains_sensitive_review_data`, `credential_files_copied`, `retention_owner`,
-`artifacts_truncated`, and `logs_truncated`.
-Raw artifacts are diagnosis evidence only and cannot reconstruct a missing
-terminal verdict or authorize fallback, merge, or completion.
+An OpenCode packet run that times out is `opencode_timeout` (`timeout`,
+fallback-eligible unless something it said carries concern evidence). Nothing
+of the run is kept: its stream can quote the packet. A run that ended its turn
+with `stop` and then hung is still exported, and with a complete export its
+verdict stands with `transport_tail_timeout: true`.
 
 ## Auth And CLI Pitfalls
 
@@ -136,13 +93,12 @@ On this machine, Claude Code and Kimi Code may be logged in locally while a
 sandboxed child cannot reach their host-owned auth paths. Classify auth failures
 by evidence, not by one invocation path.
 
-Kimi has one additional exact false-negative shape: before any model output,
-preparing the OAuth refresh lock fails with `EPERM` or `EACCES` through the
-private runtime-home binding. Preserve the whole source `credentials/` and
-`oauth/` bindings—never copy or disable that lock—and use the same single
-`--host-remediation-attempted` rerun described below. A second lock-path failure
-is `auth_unavailable_after_host_retry` and may cascade; unrelated exit-1 errors
-remain fail-closed.
+Kimi has one additional exact false-negative shape: preparing the OAuth refresh
+lock fails with `EPERM` or `EACCES` through the private home's credential links.
+Preserve the `credentials/` and `oauth/` links (never copy or disable that lock)
+and use the same single `--host-remediation-attempted` rerun described below. A
+second lock-path failure is `auth_unavailable_after_host_retry` and may cascade;
+unclassified failures stay fail-closed (`unknown_client_failure`).
 
 Codex has a separate sandbox-path false negative: its in-process app-server may
 fail before inference with exact `Operation not permitted` evidence while both
@@ -155,13 +111,13 @@ client; unrelated Codex exit-1 failures remain fail-closed.
 Use this bounded host-remediation procedure for either failure class:
 
 1. For Claude, run `claude auth status` first. If it reports logged in, classify the failed invocation as an auth-path false negative; use `claude --version` only to confirm the binary/version when auth status is unavailable or fails.
-2. For Codex, require the wrapper's exact pre-inference app-server `EPERM` classification with empty event/result evidence. Any non-empty inference evidence or broader exit-1 remains terminal.
+2. For Codex, require the controller's exact pre-inference app-server `EPERM` classification with empty event/result evidence. Any non-empty inference evidence or broader exit-1 remains terminal.
 3. Confirm a real host/outside-sandbox runner is available, such as an approved unrestricted shell path in the current Codex session. Without it, keep the gate at `next_action=host_retry`; do not reinterpret the path failure as provider unavailability.
 4. Rerun the same `review_gate.sh` command through that host path with `--host-remediation-attempted`, preserving the frozen packet or unchanged base/paths, mode, focus, timeout, implementer family, and egress approval. The gate passes the bounded marker to the affected wrapper; it does not elevate itself.
 5. If the host rerun returns `auth_unavailable_after_host_retry` or `host_path_unavailable_after_host_retry`, the gate may try the next client in the effective `CODE_REVIEW_CLIENT_ORDER`, subject to the egress secret-scan tripwire (a clean packet egresses automatically; a scan hit needs `--allow-fallback-egress`). If no fallback is valid, the lane remains inconclusive. Do not manually invoke raw provider commands for review/challenge as a fallback.
 6. For Claude only, tell the user to log in again only if `claude auth status` also reports logged out, or the same wrapper command fails from the host/local login path. Never repeat host remediation for either client.
 
-Do not manually substitute a raw `claude -p` command for review/challenge after an auth false negative. Raw commands are easy to leave without the wrapper's outer timeout, JSON schema validation, untracked-file handling, and fail-closed classification; a hung or prose-only raw run remains inconclusive. The only exception is wrapper debugging in the same turn: record the wrapper bug being reproduced, edit `scripts/claude_review.sh` or its parser/tests, and do not report the raw run as a review result.
+Do not manually substitute a raw `claude -p` command for review/challenge after an auth false negative. Raw commands are easy to leave without the wrapper's outer timeout, JSON schema validation, untracked-file handling, and fail-closed classification; a hung or prose-only raw run remains inconclusive. The only exception is adapter debugging in the same turn: record the bug being reproduced, edit the Claude adapter in `scripts/review_diff_clients.py` or its tests, and do not report the raw run as a review result.
 
 For challenge mode, require `--tools ""` and the included diff packet as the whole review surface; this keeps adversarial passes bounded and avoids silent repo exploration hangs. If the installed Claude CLI does not advertise `--tools`, challenge exits inconclusive and must not be reported as passing or as no findings. The formal invocation's own stream-json init must prove the exact tool surface and empty inherited MCP/skill/command/plugin surfaces before its result can be accepted. A permission denial, unexpected tool use, missing init evidence, or schema drift fails closed; auth/quota evidence remains separately classified. If the challenge run hits an auth false negative, do not spend another Claude invocation inside the same wrapper run; report inconclusive and rerun once from the host path (optionally with `--direct`). Review mode uses the same no-tool, diff-packet-only surface. Repository consult uses `--tools Read,Grep,Glob`, `--permission-mode plan`, and `--add-dir <REPO_ROOT>`; treat those read tools as workspace scoping, not as proof that absolute-path reads are impossible, keep sensitive/harness paths outside `<REPO_ROOT>`, and fail closed if the exact positive read-only surface is unavailable. Prompt-only consult uses `--tools ""` and no `--add-dir`; it requires the needed evidence pasted into `--extra` (the legacy `--allow-prompt-only-advisory` opt-in is accepted for back-compat but no longer required), and the final JSON carries `status: "evidence_only"`, `consult_scope: "prompt-only"`, `advisory: true`, `untrusted_evidence: true`, and `gate_eligible: false` as the guard. Consult findings use scope-specific statuses: repository findings use `status: "findings"` and prompt-only findings use `status: "prompt_only_findings"`; all consult results exit `2`, all consult statuses carry `gate_eligible:false`, and prompt-only findings still require controller-side verification before they affect a landing decision. The prompt boundary is not a sandbox.
 
@@ -174,6 +130,6 @@ Current Claude Code CLIs expose capabilities that *could* harden this harness, b
 - **`--bare` (minimal mode), when advertised**: skips hooks, LSP, plugin sync, auto-memory, background prefetches, keychain reads, and `CLAUDE.md` auto-discovery (skills still resolve), and forces Anthropic auth to be `ANTHROPIC_API_KEY` (or `apiKeyHelper` via `--settings`) — OAuth and keychain are not read. It is therefore forbidden in the normal owner-aware wrapper path, which must preserve the user's existing OAuth/keychain login through `--safe-mode` plus explicit `--plugin-dir`. Two narrow, guarded uses remain outside that normal path:
   - **Isolation**: it can suppress ambient context the Harness Exclusion section guards against — BUT only when every safety boundary the review depends on is wrapper-owned and independently enforced. Do not use `--bare` to skip hooks/plugins that themselves enforce safety (DLP, tool-deny, audit/logging, policy/model enforcement, org prompt boundaries); confirm none of the skipped mechanisms is a required control before relying on it. Skipping ambient noise is fine; skipping a guardrail is not.
   - **Sandbox auth**: the host/OAuth rerun remains the PREFERRED remedy for the keychain false-negative. `--bare` + `ANTHROPIC_API_KEY` is a security-sensitive last resort, not a default, because it pushes a credential into exactly the sandbox/review path this skill treats as hostile. Allowed only if the wrapper injects an ephemeral, least-privilege key through a non-logged env path, never writes it to settings, prompt files, logs, or shell history, and treats missing safe-injection as inconclusive rather than exporting a long-lived key. Do not adopt `apiKeyHelper`/on-disk secret config unless the wrapper owns and validates it.
-- **`--output-format stream-json --verbose` — ADOPTED as the default capture**: paired with `--json-schema` when local help advertises schema support and covered by fixture tests (`test_parse_review_json.sh`, `test_classify_envelope.sh`, and `test_parse_probe_result.sh`). The stream envelope is NOT the review schema, so `extract_payload` in `parse_review_json.py` unwraps `structured_output` (or the nested `result` JSON string) and rejects any envelope flagged by `is_error`, `subtype != success`, `api_error_status`, `permission_denials`, or a non-`completed` `terminal_reason`; `classify_envelope.py` turns those same fields into auth/quota/permission/error reasons. Never let the envelope's own success shape (for example `{"result": "...LGTM..."}`) be read as a passing review. The init record from this same formal stream is also the runtime tool-surface evidence; no separate model request is made.
+- **`--output-format stream-json --verbose` — ADOPTED as the default capture**: always paired with `--json-schema` (a CLI without it is `capability_missing`), and covered by fixture tests (`test_claude_packet.py`, `test_parse_probe_result.sh`, `test_init_policy_matrix.sh`). The stream envelope is NOT the review schema, so `claude_packet_turn` in `review_diff_clients.py` takes the answer from `structured_output` (or the `result` string) only from a final result that is structurally clean: no `is_error`, a success subtype, no `api_error_status`, no `permission_denials`, a `terminal_reason` absent or `completed` and a `stop_reason` absent or `end_turn`; the same fields, stderr and non-JSON lines give the auth and quota classes, never model text. Never let the envelope's own success shape (for example `{"result": "...LGTM..."}`) be read as a passing review. The init record from this same formal stream is also the runtime tool-surface evidence; no separate model request is made.
 - **`--fallback-model`, when advertised**: auto-switches when the default model is overloaded or not available (`--print` only). When the team has an approved pinned review model, silent fallback is forbidden unless the fallback target is also explicitly approved for this harness; an unexpected fallback makes the result inconclusive / manual-review-required, not pass or no-findings. Reporting the model used preserves attribution but not approval.
 - **`--max-budget-usd`, when advertised**: caps spend per invocation, but budget exhaustion is an inconclusive output condition, not a clean stop — it can truncate generation into empty, partial, or tail-only output. The wrapper must detect a budget-limit stop reason / usage metadata where available; output produced under a hit or ambiguous cap is inconclusive. Never set a cap low enough to preempt the Output Validity rules or the Wait Policy above.

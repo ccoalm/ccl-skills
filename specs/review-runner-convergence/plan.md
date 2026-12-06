@@ -141,7 +141,7 @@ One implementation per concern, used by both runners:
 | Client | which CLI, its private home and config subset, its model and family | one adapter per CLI in `review_diff_clients.py` |
 | Transport | running one turn to a deadline and returning a `Run` | the process path in `review_diff_clients.py`; `review_diff_acp.py` |
 | Host | where the turn runs: locally through the transports above, or as an Orca worker that starts the CLI itself and owns that session, so the runner sees only its status and answer file | `review_diff.py` (local); `review_diff_orca.py` |
-| Input | checkout, scratch copy, or packet; chosen per run, except that a local ACP client always runs in a scratch copy | the runner that calls the client |
+| Input | checkout, scratch copy, or packet; chosen per run, except that a local ACP client runs in a scratch copy for daily review and in an empty workspace with packet input (slice 8e) | the runner that calls the client |
 | Policy | family and independence, verdict rules, result and receipt | `reviewer_identity.py`; the judging and recording code, shared |
 | Orchestration | single-shot review or challenge; the staged chain, complete mode, consult | `review_diff.py`; `review_gate.py` |
 
@@ -276,7 +276,11 @@ Rejected alternatives:
 | 6 | Shared judging, result and receipt code used by both runners, with the receipt written under one lock so a packet pass and a diff-first pass finishing together cannot lose `conclusive_runs` | 3, 4 | new PR |
 | 7 | Packet input for the client adapters; the controller drives Codex through its adapter, and `codex_review.sh` with its parser pieces is deleted | 2, 6 | new PR |
 | 8 | The same for Claude, Kimi and OpenCode, one PR each | 7 | new PRs |
-| 9 | `WP-4b` PR 4 on what remains of the controller | 2, 8 | `WP-4b` branch |
+| 8d | The opt-in dsh client with packet input, still outside the default order ([slice-8d.md](slice-8d.md)) | 8 | new PR |
+| 8e | Gemini and Grok with packet input, through one ACP packet input both share; Grok's packet turn refused until a signed-in Grok is probed ([slice-8e.md](slice-8e.md)) | 8d | new PR |
+| 8f | Grok probed for packet input. Tools can be removed and the record shows the model request, but grok attaches any file a prompt names with `@<path>` without a tool call, and the user's rule files reach the request, so its packet refusal stays. The live Grok packet review stays deferred until slice 8f's release conditions R1–R5 hold, not until a user signs in to grok ([slice-8f.md](slice-8f.md)) | 8e | new PR |
+| 8g | Count untracked files in the daily prompt and keep their names and contents in the saved diff ([slice-8g.md](slice-8g.md)) | 8f | new PR |
+| 9 | `WP-4b` PR 4 on what remains of the controller: the plan, chain and completion validation and the result and receipt code move into two parts, and the controller's unused `--review-lane extraction` is removed; `WP-4b` PR 4b moves the profile freeze and owner selection to `review_gate_profile.py`; PR 4c moves the wording-only proof to `review_gate_wording.py` while keeping `main()` in the controller ([WP-4b plan](../wp4b-script-modularization/plan.md#pr-4c--wording-only-proof)) | 2, 8, 8d, 8e | branch `ccoalm/review-runner-slice9` |
 
 Slices 0 and 1 touch the same two registration files
 (`scripts/test_check_repo_hygiene.py` `_SIBLINGS`, the source register); the

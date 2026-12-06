@@ -63,7 +63,9 @@ SCRIPT_PATH="$(realpath "${BASH_SOURCE[0]}" 2>/dev/null)" || { echo "install-gat
 SELF_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd -P)"
 AGENTS_SRC="$SELF_DIR/../skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh"
 OD_SRC="$SELF_DIR/owner-dispatch/owner-dispatch.sh"
-HOST_INPUT_SRC="$SELF_DIR/../hooks/host-input.py"
+HOST_INPUT_FILES=(host_input_paths.py host_input_prose.py host_input_records.py host-input.py)
+HOST_INPUT_RECEIPT=.ccl-host-input-vendored
+HOST_INPUT_RECEIPT_MARKER="install-gates:host-input"
 CP_SRC="$SELF_DIR/control-plane/control-plane.sh"
 
 die() { printf 'install-gates: %s\n' "$*" >&2; exit 1; }
@@ -175,8 +177,12 @@ want agents || want owner-dispatch || want control-plane || die "--gates must in
 command -v git >/dev/null 2>&1 || die "git required"
 command -v realpath >/dev/null 2>&1 || die "realpath required"
 want agents && assert_trusted_src "$AGENTS_SRC"
-want owner-dispatch && assert_trusted_src "$OD_SRC"
-want owner-dispatch && assert_trusted_src "$HOST_INPUT_SRC"
+if want owner-dispatch; then
+  assert_trusted_src "$OD_SRC"
+  for name in "${HOST_INPUT_FILES[@]}"; do
+    assert_trusted_src "$SELF_DIR/../hooks/$name"
+  done
+fi
 want control-plane && assert_trusted_src "$CP_SRC"
 
 [ -d "$TARGET" ] || die "target is not a directory: $TARGET"
@@ -187,6 +193,31 @@ TOP="$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null)" \
   || die "target is not a (non-bare) git repository root: $TARGET — run per member repo for a group checkout"
 [ "$TOP" = "$TARGET" ] \
   || die "target is not the repo ROOT (toplevel is $TOP). Run against the repo root, once per repo."
+
+
+if want owner-dispatch; then
+  assert_in_target "$TARGET/hooks/host-input.py"
+  receipt="$TARGET/hooks/$HOST_INPUT_RECEIPT"
+  assert_in_target "$receipt"
+  owns_siblings=0
+  if [ -e "$receipt" ]; then
+    [ -f "$receipt" ] && cmp -s "$receipt" <(printf '%s\n' "$HOST_INPUT_RECEIPT_MARKER") \
+      || die "refusing to replace an unrecognized host input receipt: hooks/$HOST_INPUT_RECEIPT"
+    owns_siblings=1
+  fi
+  # Before migrating a monolithic runtime, none of the sibling names belongs to
+  # this installer. Accept identical bytes so an interrupted copy can be retried.
+  for name in "${HOST_INPUT_FILES[@]}"; do
+    [ "$name" != host-input.py ] || continue
+    dest="$TARGET/hooks/$name"
+    assert_in_target "$dest"
+    [ -e "$dest" ] || continue
+    [ -f "$dest" ] || die "refusing: destination exists and is not a regular file: hooks/$name"
+    if [ "$owns_siblings" = 0 ] && ! cmp -s "$SELF_DIR/../hooks/$name" "$dest"; then
+      die "refusing to replace an existing file before installing split host input: hooks/$name"
+    fi
+  done
+fi
 
 note "install-gates → $TARGET  (gates: $GATES; warn-only)"
 # Best run on a clean, dedicated branch (worktree-isolation): warn (don't block) if dirty, so
@@ -242,7 +273,13 @@ vendor_script() { # $1 trusted-src  $2 dest-rel-under-target
 }
 want agents && vendor_script "$AGENTS_SRC" "tools/check-agent-contract-coverage.sh"
 want owner-dispatch && vendor_script "$OD_SRC" "scripts/owner-dispatch/owner-dispatch.sh"
-want owner-dispatch && vendor_script "$HOST_INPUT_SRC" "hooks/host-input.py"
+if want owner-dispatch; then
+  # Refresh the normalizer entrypoint only after its new dependencies are present.
+  for name in "${HOST_INPUT_FILES[@]}"; do
+    vendor_script "$SELF_DIR/../hooks/$name" "hooks/$name"
+  done
+  safe_write "$receipt" "$HOST_INPUT_RECEIPT_MARKER"$'\n'
+fi
 want control-plane && vendor_script "$CP_SRC" "scripts/control-plane/control-plane.sh"
 
 # The vendored dirs hold ONLY a gate engine, but the coverage scan treats any .sh dir as
@@ -251,35 +288,39 @@ want control-plane && vendor_script "$CP_SRC" "scripts/control-plane/control-pla
 # AGENTS.md is absent / an untouched scaffolder stub / our own marker. A user-authored
 # contract (no marker) or a dir holding the user's own files is never overwritten.
 MACHINERY_MARKER="install-gates:machinery"
-write_machinery_contract() { # $1 dir-rel  $2 vendored-basename  $3 human-name
-  local dir="$TARGET/$1" f="$TARGET/$1/AGENTS.md" e bn
+write_machinery_contract() { # dir-rel human-name vendored-basename...
+  local relative="$1" human_name="$2" dir="$TARGET/$1" f="$TARGET/$1/AGENTS.md" e bn owned
+  shift 2
   for e in "$dir"/* "$dir"/.*; do
     [ -e "$e" ] || [ -L "$e" ] || continue   # skip literal-glob non-matches; keep broken symlinks
     bn="$(basename "$e")"
-    case "$bn" in .|..|AGENTS.md|.ig.*|"$2") continue ;; esac   # .ig.* = a stale installer temp, not user data
+    case "$bn" in .|..|AGENTS.md|.ig.*) continue ;; esac   # .ig.* = a stale installer temp, not user data
+    for owned in "$@"; do
+      [ "$bn" != "$owned" ] || continue 2
+    done
     # ANY remaining entry (file, dir, symlink, fifo, …) means the user owns this dir
-    warn "$1/ holds your own files — not writing a machinery contract; add $1/AGENTS.md yourself"; return 0
+    warn "$relative/ holds your own files — not writing a machinery contract; add $relative/AGENTS.md yourself"; return 0
   done
   # Overwrite ONLY our own machinery contract (or write when absent). Anything else — a
   # user-authored file, OR a scaffolder stub the user has since filled but left the marker in —
   # is treated as user content and never clobbered.
   if [ -e "$f" ] && ! has_marker "$f" "$MACHINERY_MARKER"; then
-    info "$1/AGENTS.md is user-authored — left untouched"; return 0
+    info "$relative/AGENTS.md is user-authored — left untouched"; return 0
   fi
   safe_write "$f" "<!-- $MACHINERY_MARKER -->
-# Agent Contract — vendored gate engine ($3)
+# Agent Contract — vendored gate engine ($human_name)
 
 This directory holds a gate engine vendored from ccl-skills by install-gates.
 Do NOT edit it here — update upstream in ccl-skills and re-run install-gates to refresh.
 No product code lives in this directory.
 "
-  ok "wrote $1/AGENTS.md (machinery contract — satisfies coverage; do not put product code here)"
+  ok "wrote $relative/AGENTS.md (machinery contract — satisfies coverage; do not put product code here)"
 }
 if [ "$SCAFFOLD" = 1 ]; then
-  want agents && write_machinery_contract "tools" "check-agent-contract-coverage.sh" "agents-file-coverage-gate"
-  want owner-dispatch && write_machinery_contract "scripts/owner-dispatch" "owner-dispatch.sh" "owner-dispatch"
-  want owner-dispatch && write_machinery_contract "hooks" "host-input.py" "host input normalization"
-  want control-plane && write_machinery_contract "scripts/control-plane" "control-plane.sh" "control-plane"
+  want agents && write_machinery_contract "tools" "agents-file-coverage-gate" "check-agent-contract-coverage.sh"
+  want owner-dispatch && write_machinery_contract "scripts/owner-dispatch" "owner-dispatch" "owner-dispatch.sh"
+  want owner-dispatch && write_machinery_contract "hooks" "host input normalization" "${HOST_INPUT_FILES[@]}" "$HOST_INPUT_RECEIPT"
+  want control-plane && write_machinery_contract "scripts/control-plane" "control-plane" "control-plane.sh"
 fi
 
 # ----- CI fragment (warn-only; you flip to blocking by hand) ------------------

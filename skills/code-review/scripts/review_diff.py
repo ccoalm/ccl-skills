@@ -18,7 +18,6 @@ to stderr. Exit codes: 0 passed, 1 findings, 2 inconclusive or not run.
 # string annotations.
 import argparse
 import datetime
-import fcntl
 import functools
 import hashlib
 import importlib.util
@@ -54,8 +53,12 @@ try:
     # review_diff_clients.py loads git_env.py and reviewer_identity.py by path, no bytecode.
     git_env = clients._GIT_ENV
     orca = _load_sibling("review_diff_orca")
+    # The worktree receipt, written through the module the packet controller
+    # uses too; by path and without bytecode, like reviewer_identity.py.
+    receipts = clients._load_by_path(HERE / "review_receipt.py", "ccl_review_receipt",
+                                     ("update", "ReceiptLocked", "LOCK_WAIT"))
 except Exception as exc:  # a partial install; entry() reports it rather than exit 1
-    clients, git_env, orca, CLIENTS_ERROR = None, None, None, exc
+    clients, git_env, orca, receipts, CLIENTS_ERROR = None, None, None, None, exc
 
 SCHEMA_VERSION = 3  # the envelope check_review_evidence_present.py accepts
 FINDING = re.compile(r"^\s*\[(P[0-3])\]\s+(.+?)\s+[—–-]{1,2}\s+(\S+?):(\d+)\s*$")
@@ -70,10 +73,9 @@ TRANSIENT = {"reviewer_timeout", "total_timeout", "reviewer_launch_failed", "rev
 # An answer from a turn that did not finish, or that never read the saved diff,
 # is not a verdict.
 UNVERIFIED = {"turn_incomplete", "diff_not_read"}
-RECEIPT_LIMIT = 1024 * 1024
-LOCK_WAIT = 30  # seconds to wait for the packet controller's receipt lock
-PASSED_OVER = {"same_family", "reviewer_family_unknown"}
+PASSED_OVER = {"same_family", "reviewer_family_unknown", "prompt_names_file"}
 DIAG_LIMIT = 20000  # bytes of answer and of stderr kept in the private diagnostics file
+READ_PAGE = 16000  # bytes per page the prompt asks a reviewer to read the saved diff in
 
 def git_environment(base_env: Optional[dict] = None) -> dict:
     """Return an environment with inherited Git repository/config routing stripped."""
@@ -300,9 +302,27 @@ def build_prompt(mode: str, candidate: Candidate, intent: str, focus: str, diff_
         "Read every line of the saved diff, in pages if it is long: an answer counts only",
         "when your reads returned the whole diff.",
     ]
+    # Tell the reviewer the bound its reads are judged by: without it a reviewer
+    # pages by line count, overshoots on long lines, and the runner discounts
+    # those pages (a Codex read over CODEX_PAGE bytes may have been cut).
+    try:
+        data = Path(diff_file).read_bytes()
+    except OSError:
+        data = None
+    if data:
+        count = data.count(b"\n")
+        lines += [
+            f"The saved diff is {len(data)} bytes in {count} lines. Read it in pages of at most "
+            f"{READ_PAGE} bytes each, choosing line ranges by their byte size when lines are long; a line "
+            f"longer than that is a page of its own. A read of several lines that returns more than "
+            f"{clients.CODEX_PAGE} bytes does not count as read.",
+        ]
     if candidate.untracked:
-        lines.append("These new untracked files are part of the change; the saved diff shows them:")
-        lines += [f"- {p}" for p in candidate.untracked]
+        # Keep candidate-controlled names in the saved diff. Some reviewers
+        # interpret file references in their initial prompt before the turn.
+        count = len(candidate.untracked)
+        lines.append(f"The change adds {count} new untracked file{'' if count == 1 else 's'}; "
+                     "the saved diff names and shows each one.")
     lines += ["", f"What the change is meant to do: {intent}", ""]
     lines.append(CHALLENGE_BRIEF if mode == "challenge" else REVIEW_BRIEF)
     if focus:
@@ -385,20 +405,9 @@ def redact_finding(finding: dict) -> dict:
 
 def judge(run) -> tuple:
     """Return (status, findings, reason) for one run; a failed run's text is never a verdict."""
-    if run.outcome == "interrupted":
-        return None, [], "operator_interrupt"
-    if run.outcome == "timeout":
-        return None, [], "reviewer_timeout"
-    if run.outcome == "missing":
-        return None, [], "reviewer_launch_failed"
-    if run.outcome == "ineligible":  # the model it reported at run time
-        return None, [], run.reason
-    if run.returncode != 0:
-        return None, [], "reviewer_failed"
-    if not run.completed:
-        return None, [], "turn_incomplete"
-    if run.read_diff is False:
-        return None, [], "diff_not_read"
+    failure = clients.run_failure(run)
+    if failure is not None:
+        return None, [], failure
     if not run.answer.strip():
         return None, [], "empty_answer"
     status, findings = parse_answer(run.answer)
@@ -505,6 +514,14 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
     copy, pane = None, None
     try:
         cwd, prompt, diff_file = setup.candidate.root, setup.prompt(), setup.diff_file
+        # A client that sends files its prompt names never gets an @. Only the
+        # caller's text can hold one: refuse any @ rather than guess the
+        # client's mention forms, before a copy is built. The prompt in a copy
+        # holds the runner's text, the base commit, --intent, --focus and two
+        # paths in the cache directory the saved diff is in; a client run in
+        # the checkout (an Orca worker) checks the spec it sends itself.
+        if client.name in clients.MENTION_READERS and "@" in setup.intent + setup.focus + setup.diff_file:
+            return clients.Run("ineligible", reason="prompt_names_file")
         if client.copy:
             copy = clients.copy_candidate(setup.candidate.root, setup.candidate.git, clients.COPY_LIMIT)
             diff_file = os.path.join(copy, COPY_DIFF)
@@ -618,10 +635,16 @@ def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,
 
 SKIP_TEXT = {"not_installed": "not installed", "config_unreadable": "config unreadable",
              "reviewer_family_unknown": "model family unknown", "same_family": "same family as the implementer",
-             "not_offered_by_host": "not offered by the host"}
+             "not_offered_by_host": "not offered by the host",
+             "client_version_unsupported": "OpenCode {detail}; needs OpenCode 2.4 or a later 2.x",
+             "credential_import_unsafe": "its {detail} credential is not an API key",
+             "model_unresolved": "no plain default model in its config"}
 FAILURE_TEXT = {"reviewer_timeout": "timed out", "reviewer_launch_failed": "could not start",
                 "same_family": "runs a model of the implementer's family, passed over",
                 "reviewer_family_unknown": "runs a model of unknown family, passed over",
+                "prompt_names_file": "was passed over (drop the @ from --intent, --focus or the path to let it "
+                                     "review): its prompt holds an @, which it reads as a file to send to its "
+                                     "model,",
                 "reviewer_failed": "exited with an error", "empty_answer": "gave an empty answer",
                 "unparseable_answer": "gave an answer not in the required form",
                 "operator_interrupt": "was interrupted", "total_timeout": "ran out of the total deadline",
@@ -684,7 +707,7 @@ class Progress:
 
     def skipped(self, skipped: list) -> None:
         def why(s):
-            text = SKIP_TEXT.get(s["reason"], s["reason"])
+            text = SKIP_TEXT.get(s["reason"], s["reason"]).replace("{detail}", s.get("detail") or "?")
             return f"{text}: {s['model']}" if s.get("model") else text
 
         if skipped:
@@ -718,6 +741,10 @@ class Progress:
         else:
             fallback = READ_DIAGNOSTICS if result.get("diagnostics_path") else NO_DIAGNOSTICS
             what, action = INCONCLUSIVE_TEXT.get(reason, (None, fallback))
+            if reason == "no_eligible_reviewer" and any(
+                    a["status"] == "prompt_names_file" for a in result["attempts"]):
+                what = "no eligible reviewer for this prompt"
+                action = "remove the @ from the intent, focus or path, or select another reviewer with --client-order"
             if what is None:
                 what = f"no reviewer answered; the last one {FAILURE_TEXT.get(reason, reason)}"
             self.say(f"inconclusive: {what}")
@@ -785,100 +812,33 @@ def record(args, candidate: Candidate, review: Review, implementer: str, skipped
     write_json(out, result)
     receipt = {k: result[k] for k in ("head", "worktree_clean", "mode", "status", "recorded_at",
                                        "candidate_digest", "selected_client", "runner", "host")}
-    receipt["result_path"] = str(out)
-    last = store / "last-review.json"
+    # Canonical, so a later run naming the same file another way (relative,
+    # through a link) is seen to have overwritten this result.
+    receipt["result_path"] = os.path.realpath(out)
     store.mkdir(parents=True, exist_ok=True)
-    # The packet controller locks this directory around its read-increment-
-    # replace; the same lock keeps a run finishing alongside it from losing
-    # its count or replacing a receipt it was about to keep.
+    # A run that failed for reasons unrelated to the change keeps an earlier
+    # verdict; every attempt must have failed that way (or been passed over for
+    # its model), so an earlier answer that may hide a finding still replaces
+    # it. The count is carried, never added to: the continuation checkpoint
+    # counts the packet controller's runs.
+    keep = (final == "inconclusive" and review.reason in TRANSIENT
+            and all(a.status in TRANSIENT or a.status in PASSED_OVER for a in review.attempts))
     # The result is already saved; a receipt that cannot be updated costs a
     # warning, never the verdict.
     try:
         lock_fd = os.open(store, os.O_RDONLY | os.O_DIRECTORY)
-    except OSError as exc:
-        to_stderr(f"review_diff: the receipt was not updated: {exc}")
-    else:
         try:
-            if lock_receipts(lock_fd):
-                write_receipt(last, receipt, final, review)
-            else:
-                to_stderr(f"review_diff: the receipt lock stayed held for {LOCK_WAIT}s; the receipt was not updated")
-        except (OSError, UnicodeError) as exc:
-            to_stderr(f"review_diff: the receipt was not updated: {exc}")
+            receipts.update(lock_fd, receipt, counts=False, keep_verdict=keep)
         finally:
             os.close(lock_fd)
+    except receipts.ReceiptLocked:
+        to_stderr(f"review_diff: the receipt lock stayed held for {receipts.LOCK_WAIT}s; the receipt was not updated")
+    except OSError as exc:
+        to_stderr(f"review_diff: the receipt was not updated: {exc}")
     shown = dict(result, result_path=str(out))
     if noisy:
         shown["diagnostics_file"] = str(diag)
     return shown
-
-
-def lock_receipts(fd: int) -> bool:
-    """Take the receipt directory's lock, waiting at most LOCK_WAIT seconds."""
-    end = time.monotonic() + LOCK_WAIT
-    while True:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return True
-        except BlockingIOError:
-            pass
-        left = end - time.monotonic()
-        if left <= 0:
-            return False
-        time.sleep(min(0.2, left))
-
-
-def read_receipt(last: Path) -> dict:
-    """The current receipt, or {} when it is missing, not a regular file, too
-    large or unreadable. Opened without blocking, then checked, then read with
-    a byte limit, so a FIFO or a growing file cannot hold the verdict back."""
-    try:
-        fd = os.open(last, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
-    except OSError:
-        return {}
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            return {}
-        data = os.read(fd, RECEIPT_LIMIT + 1)
-    except OSError:
-        return {}
-    finally:
-        os.close(fd)
-    if len(data) > RECEIPT_LIMIT:
-        return {}
-    try:
-        loaded = json.loads(data.decode("utf-8"))
-    except (ValueError, RecursionError):
-        return {}
-    return loaded if isinstance(loaded, dict) else {}
-
-
-def write_receipt(last: Path, receipt: dict, final: str, review: Review) -> None:
-    """Replace the receipt unless only transient failures would overwrite a verdict.
-
-    The caller holds the receipt directory's lock."""
-    previous = read_receipt(last)
-    # A run that failed for reasons unrelated to the change is no verdict, so it
-    # never replaces one; an answer that may hide a finding still does. The
-    # count and chain start the packet controller keeps are carried, not reset.
-    # Every attempt must have failed transiently (or been passed over for its
-    # model): an earlier answer that may hide a finding still counts.
-    transient = all(a.status in TRANSIENT or a.status in PASSED_OVER for a in review.attempts)
-    # A kept receipt must still point at its own result, not one this run
-    # just overwrote through the same --out.
-    if not (final == "inconclusive" and review.reason in TRANSIENT and transient
-            and previous.get("status") in ("passed", "findings")
-            and previous.get("result_path") != receipt["result_path"]):
-        if isinstance(previous.get("conclusive_runs"), int):
-            receipt["conclusive_runs"] = previous["conclusive_runs"]
-        first = previous.get("first_recorded_at")
-        if isinstance(first, str) and first.isprintable():
-            try:
-                first.encode("utf-8")
-                receipt["first_recorded_at"] = first
-            except UnicodeEncodeError:
-                pass
-        write_json(last, receipt)
 
 
 def emit(result: dict) -> None:
@@ -932,6 +892,20 @@ def parse_args(argv):
     args = ap.parse_args(argv)
     if args.total_timeout < 1:
         ap.error("--total-timeout must be at least 1 second")
+    # The order is the developer's list of reviewers: read it as the packet
+    # controller reads CODE_REVIEW_CLIENT_ORDER, and refuse a list that would
+    # otherwise run silently shorter or in another order.
+    order = [name.strip().lower() for name in args.client_order.split(",")]
+    unknown = [name for name in order if name and name not in clients.CLIENTS]
+    if order == [""]:
+        ap.error("--client-order is empty")
+    if "" in order:
+        ap.error(f"--client-order has an empty entry: {args.client_order!r}")
+    if len(set(order)) != len(order):
+        ap.error(f"--client-order names a client twice: {args.client_order!r}")
+    if unknown:
+        ap.error(f"--client-order names an unknown client {unknown[0]!r}; known: {', '.join(clients.CLIENT_ORDER)}")
+    args.client_order = ",".join(order)
     args.host = (args.host or os.environ.get("CODE_REVIEW_HOST") or "local").strip()
     if args.host not in HOST_CHOICES:
         ap.error(f"--host must be one of {', '.join(HOST_CHOICES)}, not {args.host!r}")
@@ -1008,16 +982,23 @@ def main(argv=None) -> int:
         named = clients.identity.family(args.implementer_family)
         implementer = named or args.implementer_family.strip().lower()
         host = orca.host(clients, command, args.models) if args.host == "orca" else None
-        reviewers, skipped = clients.select_reviewers(args.client_order, implementer, host)
+        reviewers, skipped = [], []
         reason = None if named else "implementer_family_ambiguous"
         if expired:
-            reviewers, reason = [], "total_timeout"
+            reason = "total_timeout"
         elif irregular:
-            reviewers, reason = [], "untracked_not_regular"
+            reason = "untracked_not_regular"
             progress.say("not regular files: " + ", ".join(irregular[:10])
                          + (f" and {len(irregular) - 10} more" if len(irregular) > 10 else ""))
         elif os.path.getsize(diff_file) == 0:
-            reviewers, reason = [], "empty_candidate"
+            reason = "empty_candidate"
+        else:
+            # Only a candidate a reviewer could review is worth the probes
+            # selection makes (OpenCode's version, dsh's config), and they do
+            # not spend the reviewer attempts' budget.
+            selecting = time.monotonic()
+            reviewers, skipped = clients.select_reviewers(args.client_order, implementer, host)
+            deadline += time.monotonic() - selecting
         setup = Setup(args.mode, candidate, args.intent, args.focus, diff_file, implementer,
                       watch_mode(args.watch, progress))
         progress.started(candidate, files)
@@ -1047,8 +1028,9 @@ def main(argv=None) -> int:
 
 def entry() -> int:
     """main() under one rule: exit 1 means recorded findings and nothing else."""
-    if clients is None:
-        to_stderr(f"review_diff: cannot load review_diff_clients.py, review_diff_orca.py, git_env.py or reviewer_identity.py next to {Path(__file__).name}: "
+    if clients is None or receipts is None:
+        to_stderr("review_diff: cannot load review_diff_clients.py, review_diff_orca.py, git_env.py, "
+                  f"reviewer_identity.py or review_receipt.py next to {Path(__file__).name}: "
                   f"{CLIENTS_ERROR}")
         to_stderr("  next: reinstall the code-review skill so all its files are present, then rerun")
         return 2

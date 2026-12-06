@@ -1,0 +1,106 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep inherited ACP integrations off unapproved review paths",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 56,
+      "body": "If Claude and Codex are unavailable and Kimi would have answered, the new default can start Gemini or Grok first with the saved diff and a copy of the checkout. Both load the user’s hooks and MCP configuration, unlike Kimi’s isolated setup. A developer’s configured integration can now receive repository contents on a run that previously never started it. I could not confirm which hooks run before the session’s model is checked."
+    },
+    {
+      "severity": "P2",
+      "title": "Check Orca reviewer independence before dispatching the task",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 56,
+      "body": "On a Gemini-authored change with `--host orca`, unavailable Claude and Codex, and healthy OpenCode, the old default could finish at OpenCode without starting Antigravity. The new default sends Antigravity the task, including the review intent and checkout location, before the start receipt reveals that the model is Gemini. Stopping the worker cannot retract the task. I could not confirm whether the worker can read the checkout before it is stopped."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject incompatible adapter defaults before routing packets",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 174,
+      "body": "The new packet controller accepts the base commit’s adapter and silently derives `codex,claude,opencode,kimi`. With the override unset, an eligible Codex can receive a clean packet that previously went to Claude first. I confirmed the mixed pair produces that order, though I did not confirm that a supported installer can leave that pair behind. An adapter that passes the existing loader checks but lacks `CLIENT_ORDER` instead raises an uncaught `AttributeError`."
+    },
+    {
+      "severity": "P2",
+      "title": "Reserve time for healthy reviewers later in the default order",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 56,
+      "body": "On a Claude-authored change, Codex and Gemini can each consume 900 seconds, then Grok can exhaust the remaining 600 seconds. The run returns `total_timeout` without trying a healthy Kimi or OpenCode that the old default would have reached immediately after Codex."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the OpenCode family tests sensitive to an incorrect classification",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 937,
+      "body": "If OpenCode incorrectly classifies `openai/deepseek-chat` as Codex-family, the `ocprovider` case still passes because Kimi answers before OpenCode can run. The old order would have attempted OpenCode and failed the assertion. The `ochouse` and `ocunknown` cases similarly no longer prove that their OpenCode models were skipped."
+    },
+    {
+      "severity": "P3",
+      "title": "Test fallback when the first reviewer is missing",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 796,
+      "body": "The missing-CLI case removes Codex but only checks that Claude answers. Claude now answers first even if Codex is installed, so the case can pass with a runner that fails to move on when its first configured reviewer is missing."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise Gemini and Grok in the default-order integration test",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 828,
+      "body": "A runner that moved Gemini and Grok behind Kimi and OpenCode during selection would still pass the new shell case because both ACP clients are absent. The tuple test and the ACP tests with explicit orders would also pass. The existing ACP fakes can exercise the default without contacting either provider."
+    },
+    {
+      "severity": "P3",
+      "title": "Point the source-register entry at the packet tests it claims",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1014,
+      "body": "The declared firing command is only `test_review_diff.sh`. Restoring an independent packet default or deleting both packet-suite environment resets leaves that command green because it does not exercise either behavior. The entry’s executable evidence does not cover the packet claims it records."
+    },
+    {
+      "severity": "P3",
+      "title": "Record implementation review evidence before landing",
+      "file": "specs/review-client-default-order/evidence/validation.md",
+      "line": 49,
+      "body": "The only stored review covers the plan before the scripts changed. The PR evidence check accepts this snapshot as one review and zero challenges because it does not bind the result to the implementation. Landing on that green check would leave the changed routing code without a recorded implementation review or challenge."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "580245a8b9cc5d107be04fef3a7ef05813c618e7",
+  "head": "a814ec6ab8923eb7777451a57c18219818cb9e13",
+  "candidate_digest": "08d0592cd5ae614c294df05a402fb3e3272c67b54f5b2bed14d18201fce5af9a",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "5cccae7399feb66a81af67aca1f3cca69cf6b907136b32975c903a2044abde0a",
+  "elapsed_seconds": 254.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 253.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-05T04:18:35+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T041835Z-review-3111771.txt"
+}

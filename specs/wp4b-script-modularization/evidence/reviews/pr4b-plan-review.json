@@ -1,0 +1,78 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Exercise concern queries in the partial-install probe",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 525,
+      "body": "The existing probe invokes only `review_gate.py --mode review` (`skills/code-review/scripts/test_review_gate.sh:2138`), and the plan does not explicitly add `--print-required-concerns` fault cases. Merely rerunning it leaves the current early dispatch free to regress: with `review_gate_profile.py` missing, the query raises `NameError` for the rolled-back concern tables, producing a traceback and exit 1 instead of JSON and exit 2. The existing probe also passes on the base, so the promised RED requires this new assertion."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify healthy concern queries without helper modules",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 505,
+      "body": "An implementation can place the printer after the existing `load_git_env()`, `load_reviewer_identity()`, and other helper loads, satisfy the missing-part check, yet violate the stated helper-independence contract. With intact controller parts but `reviewer_identity.py` absent, `--print-required-concerns` would return `local_tool_failure` rather than concerns. The planned package and integration queries use complete installations, while existing missing-helper tests invoke review mode, so none catches this regression."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore explicit Python 3.14 validation instead of relying on CI",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 527,
+      "body": "The current CI workflow has no Python version matrix; its jobs use the runner’s unversioned system `python3`. Consequently, the stated gates can all run under 3.12 without exercising 3.14, unlike PR 4’s explicit dual-version checks. This matters for the new annotated `FILE_TYPE_OWNERS`: module-level annotations are exactly what produces the version-specific `__conditional_annotations__` binding addressed by the loader. A regression in that handling could reject the profile part under 3.14 while every planned check remains green."
+    }
+  ],
+  "selected_client": "kimi",
+  "reviewer_family": "kimi",
+  "implementer_family": "codex",
+  "base": "9b1795c272928e9fbed3be47df21329908692332",
+  "head": "ca643184603c7e71c77772c80f969994afebdd4f",
+  "candidate_digest": "e7f9e63c8c1bcd23564b6ae691d7f8e720845c178608bd12d86ae850793a7e31",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "4333ab4cf8113f627082fe347501dc79a516a4f63de1a0be82b59d0237d76794",
+  "elapsed_seconds": 725.9,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "reviewer_failed",
+      "returncode": 1,
+      "elapsed_seconds": 0.9
+    },
+    {
+      "client": "gemini",
+      "status": "diff_not_read",
+      "returncode": 0,
+      "elapsed_seconds": 3.2,
+      "model": "gemini-4-neon"
+    },
+    {
+      "client": "grok",
+      "status": "reviewer_launch_failed",
+      "returncode": null,
+      "elapsed_seconds": 1.8
+    },
+    {
+      "client": "kimi",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 719.9,
+      "model": "kimi-code/k3.1-pro"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family",
+      "model": "gpt-6.2-astra"
+    }
+  ],
+  "recorded_at": "2026-12-06T01:26:41+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T012641Z-review-4072468.txt"
+}

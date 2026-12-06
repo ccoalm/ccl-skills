@@ -251,7 +251,7 @@ pruned_count="$(find "$PRUNE_DIR" -maxdepth 1 -type f -name '*.ok' | wc -l | tr 
 
 # 7h: check-ccl-skills.sh uses --self-test-cached while Makefile test-repo-gates keeps uncached --self-test.
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd -P)"
-grep -q 'bash "\$generic_r0_scan" --self-test-cached' "$SCRIPT_DIR/check-ccl-skills.sh" \
+grep -q 'bash "\$generic_r0_scan" --self-test-cached' "$SCRIPT_DIR/lib/leakage-checks.sh" \
   || fail "check-ccl-skills.sh must invoke generic-r0-leak-scan.sh --self-test-cached"
 grep -q 'generic-r0-leak-scan.sh --self-test$' "$REPO_ROOT/Makefile" \
   || fail "Makefile test-repo-gates must run uncached generic-r0-leak-scan.sh --self-test"

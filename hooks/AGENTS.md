@@ -23,13 +23,22 @@ Rules:
   (skipped before import when `CCL_DISABLE_HAZARD_CARDS` is `1`/`true`/`yes`/`on`;
   any helper failure leaves the checkpoint decision unchanged). The first-edit
   `deny` names unloaded candidate stack owners from `FILE_TYPE_OWNERS` (kept
-  equal to `review_gate.py`'s map), and for edit tools both that `deny` and
+  equal to `review_gate_profile.py`'s map), and for edit tools both that `deny` and
   later `allow` results carry fixed-text hazard cards (`<= 1,200B`) for the
   classes the payload's edit text or target path matches; shell commands get
   no cards. The helper never reads the target file. Each card is claimed when emitted, at most once per actor, context epoch
   and class; a card the host then drops is not shown again in that epoch.
   OpenCode appends the card lines of an edit's owner-dispatch result to that
   edit's tool output.
+- `host-input.py` loads its adjacent `host_input_paths.py`,
+  `host_input_prose.py`, and `host_input_records.py` by file path. Install the
+  four files together. Missing or unusable siblings are runtime failures,
+  not valid empty parse results.
+- Install `guard-merge-authorization.sh` with its adjacent
+  `merge-guard-scan.sh` and `merge-guard-grant.sh`. Register only the
+  entrypoint. A broken module is a hook invocation failure, not an empty
+  authorization decision. The existing missing-jq or missing-Git warning
+  still takes precedence.
 - `host-input.py` reads a Codex code-mode turn (tools wrapped in an `exec`
   script) only through its completed `event_msg` `item_completed` records,
   never the script text: a `FileChange` adds its paths to the edit paths, and a

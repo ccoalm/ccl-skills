@@ -1,0 +1,67 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep diff-first redaction independent of the new result part",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 789,
+      "body": "If an upgrade omits `review_gate_result.py`, the controller rolls back the egress patterns that `review_diff.py` needs. A clean answer still returns a passing verdict because it never invokes redaction, but a valid finding raises `AttributeError` after the reviewer finishes. The runner exits 2 without saving the finding or updating the receipt. The widened probe treats that exception as success."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject non-callable plan bindings during loading",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 787,
+      "body": "If a damaged `review_gate_plan.py` binds `resolve_challenge_index` to `None`, the loader accepts it because the name is present. A normal review then raises `TypeError` during argument parsing and exits 1 without a `local_tool_failure` result. That exit code is reserved for findings, and the partial-install probe does not cover this case."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind the controller digest to the plan code that actually ran",
+      "file": "skills/code-review/scripts/review_gate.py",
+      "line": 774,
+      "body": "If a gate process loads the plan part just before an installer replaces it, profile freeze hashes the replacement from disk while the process still calls the old validators. A completion run can then match a receipt issued under the new controller digest while applying the old completion rules. The digest no longer proves which validator made the decision."
+    },
+    {
+      "severity": "P3",
+      "title": "Measure the exact diff the reviewer will read",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 448,
+      "body": "With Git’s `status.showUntrackedFiles=no`, the prescribed status check can report a clean tree despite untracked files. A 190,000-byte tracked diff and a 20,000-byte untracked patch pass the preflight, but `review_diff.py` enumerates untracked files explicitly and appends them, exceeding the 200,000-byte limit."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "6cd9f1ed47568460828666bc922c5dd13f590cf8",
+  "head": "f9facb3099b8343f3159d811cd5d4f6193a1043c",
+  "candidate_digest": "6055edd3f376e2e9fd074d446998b6509fee29c6d7a4dd4fa4485c706d897840",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "faaa0481ac0afe2f2cb148b330636137388adaf314a57024e9d6574fc08cc5c4",
+  "elapsed_seconds": 201.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 201.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-05T15:21:28+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T152128Z-challenge-3394290.txt"
+}

@@ -1,0 +1,38 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "selected_client": "claude",
+  "head": "0bf4315a36c90986c7d912adceb803484292b8c7",
+  "base": "0bf4315a36c90986c7d912adceb803484292b8c7",
+  "candidate_digest": "4a413dcbda20dc264bba6167c6b579856a9ba857a4fe5e2c85a111f0ca97407a",
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Run the remedy check before the status-only early return",
+      "file": "hooks/host-input.py",
+      "line": 1774
+    },
+    {
+      "severity": "P2",
+      "title": "Apply the remedy follow-up check when the transcript is truncated",
+      "file": "hooks/host-input.py",
+      "line": 1805
+    },
+    {
+      "severity": "P3",
+      "title": "Make the fake-request-in-tool-output case a real negative control",
+      "file": "hooks/test_proposed_next.py",
+      "line": 132
+    },
+    {
+      "severity": "P3",
+      "title": "Confirm the Codex native shapes the trigger relies on",
+      "file": "hooks/host-input.py",
+      "line": 1058
+    }
+  ]
+}

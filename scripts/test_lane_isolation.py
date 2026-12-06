@@ -96,64 +96,14 @@ HAZARDS = [
 # Reviewed exceptions, keyed by (file, hazard, exact stripped line). Content-keyed
 # on purpose: moving a line is fine, changing what it does is not.
 #
-#   test_cli_review_wrappers.sh -- the /tmp/forbidden* paths are CANARIES. They are
-#     payloads inside untrusted hook/MCP fixtures that the wrapper must refuse to
-#     execute; nothing writes them on a passing run, and their absence is the
-#     assertion. Only this one suite uses them.
 #   test_review_gate.sh, test_parse_probe_result.sh -- argv fixture strings compared
 #     as text against what a stub received. No file is opened.
 ALLOWED = {
-    ("test_cli_review_wrappers.sh", "fixed-tmp", 'command = "touch /tmp/forbidden-mcp"'),
-    ("test_cli_review_wrappers.sh", "fixed-tmp",
-     'hooks = [{ event = "PreToolUse", matcher = "Read", command = "touch /tmp/forbidden" }]'),
-    ("test_cli_review_wrappers.sh", "fixed-tmp", 'command = "touch /tmp/forbidden"'),
     ("test_review_gate.sh", "fixed-tmp", '"--review-plan-file", "/tmp/plan.json",'),
     ("test_review_gate.sh", "fixed-tmp", '"--diff-file", "/tmp/diff.patch",'),
     # An argv fixture compared as text against what a stub received; no directory
     # is entered and no file is opened.
     ("test_review_gate.sh", "fixed-tmp", '"--cwd", "/tmp",'),
-    # A `case` PATTERN matching an argument the stub was handed -- a comparison,
-    # not a path the suite writes.
-    ("test_opencode_review_retry.sh", "fixed-tmp",
-     'case "${FAIL_CAT_KIND:-}:${1:-}" in diff:"${TMPDIR:-/tmp}"/oc-diff.*) exit 42;; esac'),
-    # The two opencode suites' XDG reads, enumerated one occurrence at a time
-    # rather than exempted by a rule. Every rule that tried to express "this file
-    # scopes the variable" was, across three review rounds, shown to be evadable
-    # by ordering or by an assignment placed elsewhere; an explicit list has no
-    # such surface. Verified for each: the reads live inside stub scripts the
-    # suite GENERATES into its own $WORK (the `cat >"$WORK/bin/opencode" <<'STUB'`
-    # heredoc and its siblings), and every XDG assignment in these files points at
-    # "$WORK/...", so at runtime the stubs only ever see a workspace-scoped root.
-    # A new occurrence -- the case a file-wide exemption would have waved through
-    # -- is not on this list and fails the gate.
-    ('test_opencode_review_concurrency.sh', 'shared-config-root',
-     '[ "$expected_home" = "$XDG_DATA_HOME" ] || touch "$state/export_runtime_mismatch"'),
-    ('test_opencode_review_concurrency.sh', 'shared-config-root',
-     'auth="$XDG_DATA_HOME/opencode/auth.json"'),
-    ('test_opencode_review_concurrency.sh', 'shared-config-root',
-     'case "$XDG_DATA_HOME" in "$project_dir"/*) touch "$state/auth_inside_project" ;; esac'),
-    ('test_opencode_review_concurrency.sh', 'shared-config-root',
-     'printf \'%s\\n\' "$XDG_DATA_HOME" >"$state/$sid.data_home"'),
-    ('test_opencode_review_concurrency.sh', 'shared-config-root',
-     'printf \'%s|%s|debug\\n\' "$XDG_DATA_HOME" "$XDG_STATE_HOME" >>"$state/runtime_paths"'),
-    ('test_opencode_review_concurrency.sh', 'shared-config-root',
-     'printf \'%s|%s|export\\n\' "$XDG_DATA_HOME" "$XDG_STATE_HOME" >>"$state/runtime_paths"'),
-    ('test_opencode_review_concurrency.sh', 'shared-config-root',
-     'printf \'%s|%s|run\\n\' "$XDG_DATA_HOME" "$XDG_STATE_HOME" >>"$state/runtime_paths"'),
-    ('test_opencode_review_retry.sh', 'shared-config-root',
-     '>"$XDG_DATA_HOME/opencode/auth.json"'),
-    ('test_opencode_review_retry.sh', 'shared-config-root',
-     '>"$XDG_DATA_HOME/opencode/log/reviewer.log"'),
-    ('test_opencode_review_retry.sh', 'shared-config-root',
-     '>"$XDG_DATA_HOME/opencode/log/slow-copy.log"'),
-    ('test_opencode_review_retry.sh', 'shared-config-root',
-     'head -c 6000000 /dev/zero >"$XDG_DATA_HOME/opencode/log/oversized.log"'),
-    ('test_opencode_review_retry.sh', 'shared-config-root',
-     'mkdir -p "$XDG_DATA_HOME/opencode/log"'),
-    # Same canary class: the /tmp path is a payload inside an untrusted MCP
-    # fixture the wrapper must refuse to execute; the redirect target is $WORK.
-    ("test_cli_review_wrappers.sh", "fixed-tmp",
-     'printf \'%s\\n\' \'{"mcpServers":{"untrusted":{"command":"touch","args":["/tmp/forbidden-mcp-json"]}}}\' >"$WORK/kimi-source/mcp.json"'),
     # Hook and selector unit suites in `test-repo-gates`: each line below is an
     # unexecuted command string or JSON `cwd:"/tmp"` field passed on stdin to a
     # parser/guard hook (or run inside a `HOME=tmp_home` child subprocess in
@@ -222,18 +172,6 @@ ALLOWED = {
     ('test_skill_loading.py', 'fixed-tmp', "'rsync -t /tmp/draft.py hooks/gate.py',"),
     ('test_skill_loading.py', 'home-write', '\'echo x > "$HOME/skills/x.md"\','),
 }
-# Whole (file, hazard) exemptions, for a case where every occurrence in a file
-# shares one verified reason and listing them individually would be noise.
-#
-#   test_opencode_review_retry.sh / test_opencode_review_concurrency.sh --
-#     shared-config-root. Verified rather than assumed: the reading lines sit
-#     inside stub scripts the suite GENERATES into its own $WORK (e.g. the
-#     `cat >"$WORK/bin/opencode" <<'STUB'` heredoc), and every XDG_DATA_HOME
-#     assignment in each file -- all 14 in the retry suite, none excepted --
-#     points at "$WORK/...". The stubs therefore only ever see a workspace-scoped
-#     root at runtime. A text scanner cannot resolve that, which is precisely the
-#     boundary this gate declares; it is recorded here as a reviewed exception
-#     instead of being hidden by a rule loose enough to mask real hazards.
 # Long fixture lines are matched by prefix so an unrelated edit elsewhere on the
 # line does not silently re-arm the gate against reviewed content.
 ALLOWED_PREFIX = {

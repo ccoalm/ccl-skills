@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Check the model the provider actually reports",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1398,
+      "body": "An Anthropic-compatible gateway can accept a Claude model ID but report `deepseek-chat` in `assistant/message.data.message.source.replayState.response.responseModel`. dsh records the requested Claude ID in the fields the audit checks. The gate can therefore credit a passing DeepSeek response as an independent Claude review of a DeepSeek implementer."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject auxiliary inference from user-installed dsh bundles",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1241,
+      "body": "In dsh 0.2.2, `--dump-default-config` still includes bundles installed in the user's headless profile. With the experimental session-titles bundle installed, both dumps contain `optional-session-title-all-prompts`, which the packet patch leaves enabled. For a small packet, that plugin can send the prompt to a separately configured title model. The audit ignores the resulting `session/title-llm-request`, so the gate can still pass the review."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep failed-attempt text out of the verdict",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1392,
+      "body": "If a provider streams valid passing JSON and then fails, dsh stores that JSON in `assistant/attempt` and can retry. If the retry completes with reasoning but no answer text, the audit uses the discarded JSON as the verdict and passes the review. Failed-attempt text should count as concern evidence, not as the answer to a completed turn."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject gaps in the dsh session record",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1329,
+      "body": "Remove a second `request/header` that offered `read`, leaving the first tool-free header and the later passing answer intact. dsh 0.2.2's own reader rejects the resulting `seq` gap, but the packet audit ignores sequence numbers and passes. Since `read` was offered but never called, stdout contains no tool event to catch the omission."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the prompt before allowing a typed failure to fall back",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 1089,
+      "body": "A record with a truncated user message, a pinned request, and a `turn/end` carrying `QUOTA` sets `read_diff=False`. The quota branch runs before that check and marks the attempt cascade-eligible. With `CODE_REVIEW_CLIENT_ORDER=dsh,codex`, Codex can then pass the lane even though the dsh request used the wrong input."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject a verdict that contradicts dsh’s final event",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1204,
+      "body": "A record containing passing JSON and a completed `turn/end` is accepted even if stdout’s `final` event for the same session says `aborted`. The adapter checks stdout for tool events and JSON syntax, but never reconciles its terminal status with the record."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent evidence truncation from enabling fallback",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1476,
+      "body": "A failed `assistant/attempt` can contain 1 MiB of whitespace followed by a finding and still fit under the record limit. The evidence cap retains only the whitespace, and dsh does not project failed-attempt text onto stdout. If the turn then ends with `QUOTA`, the finding is lost and the next client may run."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject duplicate keys in dsh stream events",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1456,
+      "body": "A stream line with `type` set first to `tool_call` for `read` and then to `text` is accepted as a text event. Both stream checks use last-key-wins JSON parsing, so a clean-looking record can pass even though the ambiguous stream is not valid audit evidence."
+    },
+    {
+      "severity": "P3",
+      "title": "Reap the entire process group when a dsh probe times out",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1052,
+      "body": "If a dsh launcher starts a helper and hangs during `--dump-config`, `subprocess.run` kills only the direct child on timeout. `start_new_session=True` creates a process group but does not kill it. The helper can survive while the gate reports dsh unavailable and moves on."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "059e3d04728fcd466fa9411a2ae7bdb2e697139c",
+  "head": "3be913309e45ca018451f3f94570e327c0aec03d",
+  "candidate_digest": "fc4b2fbe57dd3b9b7dccdcaf6d02a05bfd76f21a7149c1a8fb1107bcc4ade10b",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "5a1a9a83fb3241b99e33262f9f8a50411950c335296df8dfe720b43bbcd61b6c",
+  "elapsed_seconds": 354.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 354.4,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-05T09:07:30+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T090730Z-challenge-652659.txt"
+}

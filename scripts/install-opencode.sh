@@ -238,6 +238,8 @@ sync_runtime() {
   case "$stage" in "$data_dir"/.runtime-stage.*) ;; *) return 1 ;; esac
   mkdir -p "$stage/hooks" "$stage/scripts/owner-dispatch" "$stage/agent-context" || { rm -rf -- "$stage"; return 1; }
   cp "$REPO_ROOT/hooks/hooks.json" "$REPO_ROOT/hooks/host-input.py" \
+    "$REPO_ROOT/hooks/host_input_paths.py" "$REPO_ROOT/hooks/host_input_prose.py" \
+    "$REPO_ROOT/hooks/host_input_records.py" \
     "$REPO_ROOT/hooks/skill-loading.py" "$REPO_ROOT/hooks/hazard_cards.py" \
     "$stage/hooks/" || { rm -rf -- "$stage"; return 1; }
   for src in "$REPO_ROOT"/hooks/*.sh; do

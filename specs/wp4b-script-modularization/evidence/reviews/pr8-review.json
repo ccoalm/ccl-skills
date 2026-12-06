@@ -1,0 +1,45 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Compare resolved paths before choosing the three-file calibration fingerprint",
+      "file": "eval/skill-effectiveness/reviewer_calibration.py",
+      "line": 477,
+      "body": "`_runtime_validator_hash` checks `validator != DEFAULT_CLAUDE_RUNTIME_VALIDATOR`, but the two sides are built differently. `validator` comes from `claude_provider.resolve_runtime_validator`, which calls `resolve(strict=True)` on the whole path. `DEFAULT_CLAUDE_RUNTIME_VALIDATOR` only resolves the repo root (`parents[2]`) and adds `skills/code-review/scripts/parse_probe_result.py` as plain text. If any part of that suffix is a symlink, the paths differ and the code silently falls back to hashing only the entrypoint. Edits to `probe_envelope.py` or `probe_init_policy.py` then leave `runner_hash` unchanged, which is the gap the plan review asked to close. The same fallback hits any caller that passes another full copy of the parser, such as the npm-installed one: it loads its siblings at run time, but they are not in the fingerprint. I did not confirm that any current checkout has a symlink in that suffix; `run.py` only passes the default. The new trial test only checks the default path, so it would not catch either case."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the search-path decoy test actually reach the decoy",
+      "file": "skills/code-review/scripts/test_parse_probe_result.sh",
+      "line": 1769,
+      "body": "The decoy case runs `PYTHONPATH=\"$foreign\" python3 parser.py` through a symlink. CPython resolves the symlink and puts the real script directory (`$runtime`, which by then holds the real siblings) at `sys.path[0]`, ahead of PYTHONPATH. Suppose a regression replaced `_load_sibling` with a plain `import probe_envelope` wrapped in the same ImportError→exit-2 handler. It would still pass the missing and syntax cases (exit 2, sibling named on stderr). It would also pass the decoy case, because the real module in `$runtime` is found before the decoy in `$foreign`. Only the `__pycache__` check would still catch it, and that check passes whenever the environment sets `PYTHONDONTWRITEBYTECODE`. Meanwhile the adapter's in-process path load has no script directory at `sys.path[0]`, so that regression would import whatever module of that name the search path finds. So the claim that \"a decoy on the search path must not execute\" is not really tested; the decoy needs to be reachable, for example by loading the entrypoint in-process with `$foreign` on `sys.path`."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "d8b130559deee9a6068ce3717fdd0f6f487cbf1a",
+  "head": "082e15e1e268f81d1c88d86b5e9cacfc1c1adaf1",
+  "candidate_digest": "f84a1c10a7af5e396d7450e33872eef07b93dbdce79b261162681c7eeaaafcf2",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "19f1bc970e2a25680f5a1de2a90ca4d0342e9ec45b45a21e617672f89458706b",
+  "elapsed_seconds": 135.8,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 135.7
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-06T13:04:43+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T130443Z-review-4173564.txt"
+}

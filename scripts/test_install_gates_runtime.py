@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+HOST_INPUT_FILES = ('host-input.py', 'host_input_paths.py', 'host_input_prose.py', 'host_input_records.py')
 
 
 class InstalledRuntimeTests(unittest.TestCase):
@@ -18,7 +19,7 @@ class InstalledRuntimeTests(unittest.TestCase):
             source, target = root / 'source', root / 'target'
             for relative in ('scripts/install-gates.sh',
                              'scripts/owner-dispatch/owner-dispatch.sh',
-                             'hooks/host-input.py'):
+                             *(f'hooks/{name}' for name in HOST_INPUT_FILES)):
                 destination = source / relative
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / relative, destination)
@@ -41,7 +42,10 @@ class InstalledRuntimeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             helper = target / 'hooks/host-input.py'
             self.assertTrue(helper.is_file(), 'installed owner engine is missing its normalizer')
-            self.assertEqual(helper.read_bytes(), (ROOT / 'hooks/host-input.py').read_bytes())
+            for name in HOST_INPUT_FILES:
+                with self.subTest(runtime=name):
+                    self.assertEqual((target / 'hooks' / name).read_bytes(),
+                                     (ROOT / 'hooks' / name).read_bytes())
             self.assertIn('install-gates:machinery', (target / 'hooks/AGENTS.md').read_text())
             parsed = subprocess.run(['python3', str(helper), 'paths'], input=json.dumps({
                 'cwd': str(target), 'tool_name': 'apply_patch', 'tool_input': {
@@ -49,6 +53,65 @@ class InstalledRuntimeTests(unittest.TestCase):
                 text=True, capture_output=True, check=True)
             self.assertEqual(json.loads(parsed.stdout), {
                 'paths': [str(target / 'file.py')], 'malformed_patch': False})
+
+    def test_first_install_preserves_existing_siblings(self):
+        for name in HOST_INPUT_FILES[1:]:
+            with self.subTest(module=name), tempfile.TemporaryDirectory() as temporary:
+                target = self._repo(temporary)
+                sibling = target / 'hooks' / name
+                sibling.parent.mkdir()
+                sibling.write_text('# product-owned helper\n')
+                result = self._run_installer(target, '--gates', 'owner-dispatch', '--ci-platform', 'none')
+                self.assertEqual(sibling.read_text(), '# product-owned helper\n')
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f'hooks/{name}', result.stderr)
+                self.assertFalse((target / '.owner-dispatch.json').exists())
+                self.assertFalse((target / 'scripts/owner-dispatch/owner-dispatch.sh').exists())
+                self.assertFalse((target / 'hooks/host-input.py').exists())
+
+    def test_copied_split_entrypoint_does_not_claim_sibling_ownership(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = self._repo(temporary)
+            entrypoint = target / 'hooks/host-input.py'
+            entrypoint.parent.mkdir()
+            shutil.copyfile(ROOT / 'hooks/host-input.py', entrypoint)
+            sibling = entrypoint.with_name('host_input_paths.py')
+            sibling.write_text('# still product-owned\n')
+            result = self._run_installer(target, '--gates', 'owner-dispatch', '--ci-platform', 'none')
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn('hooks/host_input_paths.py', result.stderr)
+            self.assertEqual(sibling.read_text(), '# still product-owned\n')
+            self.assertFalse((target / '.owner-dispatch.json').exists())
+
+    def test_receipt_must_match_in_full(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = self._repo(temporary)
+            hooks = target / 'hooks'
+            hooks.mkdir()
+            receipt = hooks / '.ccl-host-input-vendored'
+            unrelated = 'Product note\ninstall-gates:host-input\n'
+            receipt.write_text(unrelated)
+            sibling = hooks / 'host_input_paths.py'
+            sibling.write_text('# product-owned helper\n')
+            result = self._run_installer(target, '--gates', 'owner-dispatch', '--ci-platform', 'none')
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn(receipt.name, result.stderr)
+            self.assertEqual(receipt.read_text(), unrelated)
+            self.assertEqual(sibling.read_text(), '# product-owned helper\n')
+            self.assertFalse((target / '.owner-dispatch.json').exists())
+
+    def test_previously_vendored_sibling_refreshes_without_scaffolding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = self._repo(temporary)
+            args = ('--gates', 'owner-dispatch', '--ci-platform', 'none', '--no-scaffold')
+            first = self._run_installer(target, *args)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertFalse((target / 'hooks/AGENTS.md').exists())
+            sibling = target / 'hooks/host_input_paths.py'
+            sibling.write_text('# prior vendored revision\n')
+            refreshed = self._run_installer(target, *args)
+            self.assertEqual(refreshed.returncode, 0, refreshed.stderr)
+            self.assertEqual(sibling.read_bytes(), (ROOT / 'hooks' / sibling.name).read_bytes())
 
     # owner-dispatch is in-session only: a committed per-change map made parallel merge
     # requests conflict, so the installer emits no CI job and no map key for it.
@@ -65,9 +128,12 @@ class InstalledRuntimeTests(unittest.TestCase):
                        env=self._env(), check=True, capture_output=True)
         return target
 
+    def _run_installer(self, target, *args):
+        return subprocess.run(['bash', str(ROOT / 'scripts/install-gates.sh'), str(target), *args],
+                              env=self._env(), capture_output=True, text=True)
+
     def _install(self, target, *args):
-        result = subprocess.run(['bash', str(ROOT / 'scripts/install-gates.sh'), str(target), *args],
-                                env=self._env(), capture_output=True, text=True)
+        result = self._run_installer(target, *args)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((target / 'scripts/owner-dispatch/owner-dispatch.sh').is_file())
         self.assertTrue((target / 'hooks/host-input.py').is_file())

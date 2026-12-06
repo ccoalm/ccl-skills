@@ -1,0 +1,64 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Match the read limit to each reviewer’s coverage rules",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 317,
+      "body": "A Codex reviewer can follow the new instruction and return a 33,002-byte diff line on its own, yet the runner still discards that read and marks the attempt `diff_not_read`. A Claude read that returns 35,150 bytes across several intact lines receives credit despite the prompt saying it cannot count. The prompt test checks for the byte limit without checking either case."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve valid runner values that start with chain-option prefixes",
+      "file": "skills/skill-extraction-workflow/scripts/extraction_review_gate.sh",
+      "line": 64,
+      "body": "The runner accepts `--focus '--co must be refused at the wrapper'` as a focus value. The widened `--co*` check rejects it before the runner starts. The new tests cover forbidden option spellings but miss valid quoted values with the same prefixes."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply the runner’s default order to extraction fallbacks",
+      "file": "skills/skill-extraction-workflow/references/dual-track-review-gate.md",
+      "line": 220,
+      "body": "If `CODE_REVIEW_CLIENT_ORDER` is unset and the extraction wrapper cannot start, the new rule requires a fallback client from a variable with no entries. An operator following it can leave the gate blocked even when an approved independent client is available in the runner’s default order."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "c66de8514e730a117b4050f72f404c2db0642bad",
+  "head": "747223ac5288f3b5de9c7c7c5963a940a532ef6b",
+  "candidate_digest": "6adccbbe52198e4212a31619f91f19ac46a4f59e2372af1c80d65bbc081812a8",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "43f1b582278fc305585dbce2014e94139699ce790e4f8b2324767d2918381ca0",
+  "elapsed_seconds": 113.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 113.6,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T11:21:21+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T112121Z-review-3400309.txt"
+}

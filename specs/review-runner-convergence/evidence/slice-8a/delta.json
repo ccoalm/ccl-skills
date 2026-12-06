@@ -1,0 +1,183 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Bind the verdict to the model that produced it",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1168,
+      "body": "An OpenAI implementer can receive a Claude-attributed pass when a GPT message submits `StructuredOutput` and a later Claude message only says “done.” The last model wins regardless of which message supplied the verdict. An unmapped final model can also erase a known GPT attribution because the controller falls back to the declared family."
+    },
+    {
+      "severity": "P1",
+      "title": "Audit the directory selected by Glob’s pattern",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1236,
+      "body": "With `path` omitted, an absolute Glob pattern can select a sibling checkout. The installed CLI derives its search directory from the absolute pattern, while the audit checks only `path` and `file_path`. I confirmed the directory selection in the CLI code but did not verify whether plan mode permits every such search. If it returns matches, the consult can receive repository-scope credit for using them."
+    },
+    {
+      "severity": "P1",
+      "title": "Fail closed when the harness scope probe times out",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 789,
+      "body": "Run from a subdirectory of the harness checkout that sits alongside `skills`, without `--review-harness`. If `git rev-parse` times out, the pathname fallback treats that subdirectory as the root and admits the attempt. A successful Git probe rejects the same request, and a fast reviewer can finish in the time left after the probe."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve concern evidence from off-schema finding fields",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1184,
+      "body": "If Claude emits a malformed finding whose `title` contains `P1 src/a.py:4 fails on empty input`, then hits quota, the new formatter discards the title and emits `finding None:None`. The base retained the title and held the lane. The new output allows fallback to replace that concern with a clean verdict."
+    },
+    {
+      "severity": "P1",
+      "title": "Match tool results to audited tool calls",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1233,
+      "body": "A packet stream can declare only `StructuredOutput`, emit a user `tool_result` for a tool-use ID that never appeared, and finish with a valid pass. The audit accepts the result solely because its block type is allowed. I confirmed that the parser credits this stream, but did not confirm that the installed CLI can emit an orphaned result during an ordinary run."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep malformed event records out of the startup exemption",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1251,
+      "body": "A BOM-prefixed init that declares `Bash`, followed by a quota diagnostic on stderr, leaves no parsed events. The prefix check misses the init and allows quota fallback. A JSON array containing an init record has the same effect, even though the stream contract requires one object per line."
+    },
+    {
+      "severity": "P2",
+      "title": "Match consult path normalization to the CLI",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1115,
+      "body": "A Grep request for `~/notes.md` is resolved by Claude against the home directory, while the audit checks a literal `~` directory under the checkout. The CLI also trims surrounding whitespace, which the audit preserves. I confirmed the CLI normalization, but did not verify whether plan mode authorizes a particular outside read. If it succeeds, the audit can credit the resulting consult."
+    },
+    {
+      "severity": "P2",
+      "title": "Check read scope against the path used at execution time",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1115,
+      "body": "If a repository symlink points outside when Claude reads it and is retargeted inside before the turn exits, the post-turn `realpath` check sees only the inside target. A concurrent checkout update can therefore make a successful outside read appear in scope."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle malformed event types without aborting the audit",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1230,
+      "body": "A JSON event with `\"type\":[]` raises `TypeError` during dictionary membership testing. If it follows a recorded forbidden tool call, the exception suppresses that violation and leaves both entry points without their structured refusal."
+    },
+    {
+      "severity": "P2",
+      "title": "Refuse malformed tool paths without raising",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1115,
+      "body": "A `Read` record whose `file_path` contains an embedded NUL makes `realpath` raise `ValueError`. The exception escapes consult and prevents it from returning JSON, even if the CLI denied the read or the stream already shows another boundary breach."
+    },
+    {
+      "severity": "P2",
+      "title": "Support prompt pipes with high-numbered descriptors",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1022,
+      "body": "When the writer receives file descriptor 1100 on Linux, `select.select` raises `ValueError` in the writer thread. Claude receives EOF with zero prompt bytes, while the previous writer could use the same descriptor. The pipe’s empty unread count in this case also invalidates the validation note’s claim that checking writer completion is redundant."
+    },
+    {
+      "severity": "P2",
+      "title": "Remove exactly one Git output terminator",
+      "file": "skills/code-review/scripts/claude_consult.py",
+      "line": 325,
+      "body": "If a checkout’s directory name ends in a newline and a sibling exists without that newline, `rstrip(\"\\n\")` selects the sibling. Consult then checks and passes the sibling checkout to Claude. The harness check makes the same mistake and also translates carriage returns through `text=True`."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound ASCII status conversion before auditing the stream",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1100,
+      "body": "A result with a 5,000-digit ASCII status string passes the new regex and raises `ValueError` under Python’s default integer conversion limit. The exception occurs before the tool audit, so a stream that already declares a forbidden tool still produces no structured refusal."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject unverifiable consult activity before offering host retry",
+      "file": "skills/code-review/scripts/claude_consult.py",
+      "line": 234,
+      "body": "An assistant event followed by a 401 and no init now audits as `init_unverifiable`, but consult checks auth first and tells the operator to rerun from the host. With a nonzero exit and no captured text, the same missing isolation evidence can also be retried automatically as a local tool failure."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the first consult answer when it reports a finding in prose",
+      "file": "skills/code-review/scripts/claude_consult.py",
+      "line": 381,
+      "body": "A first structured reply can put `P1 src/a.py:4 fails on empty input` in `answer`, leave `findings` empty, and add an extra top-level field. The audit leaves `run.said` empty, so consult retries and can return a clean second answer. The new retry test only puts the finding in the `findings` array."
+    },
+    {
+      "severity": "P2",
+      "title": "Include first-turn findings in the consult refusal",
+      "file": "skills/code-review/scripts/claude_consult.py",
+      "line": 262,
+      "body": "The new fixture supplies a valid P1 finding alongside an invalid extra field. The retry guard prevents a second turn, but the emitted refusal drops the finding and gives the operator only a generic schema error. The test stays green because it checks the reason and run count rather than the finding."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep transport diagnostics from blocking a consult retry",
+      "file": "skills/code-review/scripts/claude_consult.py",
+      "line": 381,
+      "body": "After a valid init, a transient execution error with `result: \"socket closed\"` and no assistant answer is copied into `run.said`. The new guard suppresses the retry even though the first turn produced no answer or finding. The existing transient-error fixture uses an empty result string and misses this case."
+    },
+    {
+      "severity": "P2",
+      "title": "Exercise duplicate-key startup failure before any valid event",
+      "file": "skills/code-review/scripts/test_claude_packet.py",
+      "line": 276,
+      "body": "The `dup_bash_then_quota_text` fixture emits a valid init before the duplicate-key record. The base implementation already rejects that stream because it has a parsed event, so the test stays green if the startup-exemption fix is reverted."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep malformed block payloads out of diagnostics",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1235,
+      "body": "If a malformed block supplies an object as its `type`, the audit interpolates the whole object into the violation. A short credential-like value in that object can survive `safe_identifier` and appear in the emitted `attempted_tool` field. The diagnostic should carry a fixed label for a wrongly typed block."
+    },
+    {
+      "severity": "P3",
+      "title": "Treat descendants of the filesystem root as in scope",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1117,
+      "body": "For a repository rooted at `/`, the prefix check looks for `//`. An ordinary in-repository read such as `/src/main.py` is therefore reported as a boundary violation."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "7f7757e5e973e650c781406575fc5cce92b1e559",
+  "head": "108e481e1cbc1db137f544c6474e1356fd4ea65a",
+  "candidate_digest": "ab9de845a7be05e6efbbbe0480ea4f58fb47427b52d51b6c758f04a7005849ba",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "bcd363b42d0099e59c411e20647b767a21b1437ed24c868ec5690a3b9c46b5d5",
+  "elapsed_seconds": 278.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 278.4,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T18:40:42+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T184042Z-review-3115158.txt"
+}

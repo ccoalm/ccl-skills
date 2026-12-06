@@ -119,7 +119,31 @@ EXEMPT = {
   "file:skills/defect-diagnosis/SKILL.md#must not be filed under a sibling stack's architecture skill" =>
     "the architecture-skill merge gave Node.js/TypeScript architecture a named owner (software-architecture, read with its Node.js/TypeScript part), so the no-sibling wording was replaced; the superseding register row anchors the new route and its guard against borrowing the Go or Python stack defaults",
   "file:skills/llm-inference-integration/SKILL.md#never to a Node architecture sibling" =>
-    "the architecture-skill merge gave Node.js/TypeScript architecture a named owner (software-architecture, read with its Node.js/TypeScript part), so the no-sibling wording was replaced; the superseding register row anchors the new route and its guard against borrowing the Go or Python stack defaults"
+    "the architecture-skill merge gave Node.js/TypeScript architecture a named owner (software-architecture, read with its Node.js/TypeScript part), so the no-sibling wording was replaced; the superseding register row anchors the new route and its guard against borrowing the Go or Python stack defaults",
+  "command:skills/code-review/scripts/codex_review.sh" =>
+    "slice 7 of the review-runner convergence program deleted the Codex packet wrapper: the packet controller drives Codex through its adapter, and the superseding register row fires through test_codex_packet.py, which holds the transport-failure, kept-diagnostics and home-elision rules these rows recorded",
+  "command:skills/code-review/scripts/claude_review.sh" =>
+    "slice 8a of the review-runner convergence program deleted the Claude packet wrapper and the helpers and suites only it used: the packet controller drives Claude through its adapter, consult moved to claude_consult.py, and the superseding register row fires through test_claude_packet.py, which holds the isolation, failure-class and consult rules these rows recorded",
+  "command:skills/code-review/scripts/test_claude_review_probe.sh" =>
+    "slice 8a of the review-runner convergence program deleted the Claude packet wrapper and the helpers and suites only it used: the packet controller drives Claude through its adapter, consult moved to claude_consult.py, and the superseding register row fires through test_claude_packet.py, which holds the isolation, failure-class and consult rules these rows recorded",
+  "command:skills/code-review/scripts/test_classify_envelope.sh" =>
+    "slice 8a of the review-runner convergence program deleted the Claude packet wrapper and the helpers and suites only it used: the packet controller drives Claude through its adapter, consult moved to claude_consult.py, and the superseding register row fires through test_claude_packet.py, which holds the isolation, failure-class and consult rules these rows recorded",
+  "command:skills/code-review/scripts/test_parse_review_json.sh" =>
+    "slice 8a of the review-runner convergence program deleted the Claude packet wrapper and the helpers and suites only it used: the packet controller drives Claude through its adapter, consult moved to claude_consult.py, and the superseding register row fires through test_claude_packet.py, which holds the isolation, failure-class and consult rules these rows recorded",
+  "command:skills/code-review/scripts/opencode_review.sh" =>
+    "slice 8b of the review-runner convergence program deleted the OpenCode packet wrapper and the parser, egress schema and suites only it used: the packet controller drives OpenCode through its adapter with the packet on stdin, and the superseding register row fires through test_opencode_packet.py, which holds the isolation, completion, family and failure-class rules these rows recorded",
+  "command:skills/code-review/scripts/parse_opencode_review.py" =>
+    "slice 8b of the review-runner convergence program deleted the OpenCode packet wrapper and the parser, egress schema and suites only it used: the packet controller drives OpenCode through its adapter with the packet on stdin, and the superseding register row fires through test_opencode_packet.py, which holds the isolation, completion, family and failure-class rules these rows recorded",
+  "command:skills/code-review/scripts/test_egress_schema.sh" =>
+    "slice 8b of the review-runner convergence program deleted the OpenCode packet wrapper and the parser, egress schema and suites only it used: the packet controller drives OpenCode through its adapter with the packet on stdin, and the superseding register row fires through test_opencode_packet.py, which holds the isolation, completion, family and failure-class rules these rows recorded",
+  "command:skills/code-review/scripts/test_opencode_review_retry.sh" =>
+    "slice 8b of the review-runner convergence program deleted the OpenCode packet wrapper and the parser, egress schema and suites only it used: the packet controller drives OpenCode through its adapter with the packet on stdin, and the superseding register row fires through test_opencode_packet.py, which holds the isolation, completion, family and failure-class rules these rows recorded",
+  "command:skills/code-review/scripts/kimi_review.sh" =>
+    "slice 8c of the review-runner convergence program deleted the Kimi packet wrapper and the parser, packet MCP server, timeout helpers and suites only it used: the packet controller drives Kimi through its adapter over ACP with the whole prompt in one message, and the superseding register row fires through test_kimi_packet.py, which holds the isolation, delivery, completion, family and failure-class rules these rows recorded",
+  "command:skills/code-review/scripts/parse_cli_review.py" =>
+    "slice 8c of the review-runner convergence program deleted the Kimi packet wrapper and the parser, packet MCP server, timeout helpers and suites only it used: the packet controller drives Kimi through its adapter over ACP with the whole prompt in one message, and the superseding register row fires through test_kimi_packet.py, which holds the isolation, delivery, completion, family and failure-class rules these rows recorded",
+  "command:skills/code-review/scripts/test_cli_review_wrappers.sh" =>
+    "slice 8c of the review-runner convergence program deleted the Kimi packet wrapper and the parser, packet MCP server, timeout helpers and suites only it used: the packet controller drives Kimi through its adapter over ACP with the whole prompt in one message, and the superseding register row fires through test_kimi_packet.py, which holds the isolation, delivery, completion, family and failure-class rules these rows recorded"
 }.freeze
 
 # Recorded relocations. A file that MOVED keeps its rule text, but the append-only
@@ -608,7 +632,79 @@ EXEMPT_ROW_DIGESTS = {
   "file:skills/defect-diagnosis/SKILL.md#must not be filed under a sibling stack's architecture skill" =>
     "0976c129bfec4c415fc1a0e0e06ce59954bdac348b82363c61670d0daa5a0fdf",
   "file:skills/llm-inference-integration/SKILL.md#never to a Node architecture sibling" =>
-    "fb4cf36af0fd812d9581129e8ac53ed4bc7fae17ab6b73ae209ca924eb49916c"
+    "fb4cf36af0fd812d9581129e8ac53ed4bc7fae17ab6b73ae209ca924eb49916c",
+  "command:skills/code-review/scripts/codex_review.sh" => [
+    "6e022b57b18aa839d3783d0c0a86b5fb2e68ec1a13cfdb10159c39c29f808a09",
+    "8cd54086a44cf795e7cada8d7c7f306fa54125c2ce3196a764e6bb5145f0789a",
+    "3d1483da033db78392823c26d7cd12fa025ca03937f38cc5244f85967d27ceb4",
+    "f5914eb88de6fb64071202b938439fd48d72d94155a1798045fa34e34f032e6a",
+    "ab16109673347cc8d5a4c656a7b5d8e7659a2c2acdd0a4d221c21b1745220be8",
+    "ee842c3711f2bfa6a8a546add50a96a12461b711455dd46e6b075fbd204c7145",
+    "69bfb1cea216c3778aaacb976519187db7a35980132b8eebcd9f09996c1aee25"
+  ],
+  "command:skills/code-review/scripts/claude_review.sh" => [
+    "dda3a5a4de7d888a7f81aaceb115cc463af56a1fea9f8522e519d06e124fc44f",
+    "aa7d1f75b82930199badf937b710eb70e56c02be7be531e1c374e368470b8547"
+  ],
+  "command:skills/code-review/scripts/test_claude_review_probe.sh" => [
+    "a9a07b6248a668961fa2de7fb62c601041364975e97276fabc526109d8d116f1",
+    "db7b592410218cc8e682d362fb65f1ccb93657ed3876701b572a9271bd291380"
+  ],
+  "command:skills/code-review/scripts/test_classify_envelope.sh" => [
+    "ad77b2f500b89851ef264a55b0db7ad94dc64d4bf375ad9cbde55b046758e7ca",
+    "b19a241db285bd641806c38d5b667a4d8e00339dda1fb728fc157ad0f720e411",
+    "49658ea14f60be8afc2128f57ef850beaafd1bcf060c25d000b23ea653624828"
+  ],
+  "command:skills/code-review/scripts/test_parse_review_json.sh" =>
+    "d02b4634138f487feb13be9f3452df535d17ffe36e9c4c57f6f7876395baa96b",
+  "command:skills/code-review/scripts/opencode_review.sh" => [
+    "ac509a7fe7c167b952397bda7a19347d0eb0b9a903cd4ea45ff864a5fb8aab5e",
+    "11c11818acb0601614918792acf7970faba68e4de1837183ae675219703c5c93"
+  ],
+  "command:skills/code-review/scripts/parse_opencode_review.py" =>
+    "ad533dcb517fc51497ca76208c729511205d0d4a1fb5b1cc72b505f9345a9082",
+  "command:skills/code-review/scripts/test_egress_schema.sh" =>
+    "d1b84b431c1ca9e46d0f57917bff7c6c4e96077c062fdf2035ee588f8ea809c2",
+  "command:skills/code-review/scripts/test_opencode_review_retry.sh" => [
+    "9c931935a38cc2d576b5df8c1e7f3c43aa63f0375784b3c685a573a3cd54edc0",
+    "017090f29faceec95675d94005856660ab103d5f3e763477d36d5df307aa5e99",
+    "18d5989db6cdbd04a7594e814dbb00dc0944ac636c72a0aea4854eb625a4cee6",
+    "d8149267f5b381df79e96f73c9941db09e22c27e73a7adfe20a236f136a3037e",
+    "34fcf188b55b8610b37f0dfeca038fcdf028adb063962abf43f168cb799f76c2",
+    "ee5d4330335856a554829f34492cebcc591631dd96bf7ffe7cfee4841840c1a0",
+    "6f580259f803ed130c5dbda655f7d71edc8ff0124386d3250f2b4f8d34f5f88e",
+    "aeb7ce0b4939f96a3eca0478eb5b5e773dcb7625b26b7460f823319fc6f2d681",
+    "64fa8c780bf6a51bfa1cd93cb08fbcb04c03958dbeecaa7d02c44da378af3fd8",
+    "3679b1ee5186aaa208de13aeacc9bbb9a0da742bc516c6cec3828af0aa264f81",
+    "908ac4ac1370358f589c7d2ad1a38c56c4b2ecb93b7577a74c67f4f98ae78f4f",
+    "1bbf6245b5f2e4ce2acbb7b4314c11a902783732a7d9c2931436f9a2016752bd",
+    "cee19f4253522df58799ea871c9f5b37c06bfa709645ef7a2ed71952cba03e61",
+    "06e370d8c2aeb5baa1a0db3ce86232a8332aaca0112241c9edd4e1db088fd2c6",
+    "e3e8ee8aa1667fea9558aa24f32e37403ec9679b62bb368e73733487c846b6d8",
+    "2b12dc404046026b06d94f1cdba6a36082ff1282786b10fa3cb401820f369800",
+    "9df44c33cbbdb656e53515cf1365e98d856ae3cc9de12b20b64430c55ec59ab1",
+    "eb07215ab816d42762af176829e75b02a0ca72b8444a5d5c7347225a129e2178",
+    "a6461bf2054a3be4d25a673b7252f65bd3c98d88770dabca633053032a9650d7"
+  ],
+  "command:skills/code-review/scripts/kimi_review.sh" => [
+    "f3001c2d3a96e85988a73c1c22b99d26a8eaeadf61773d99764f777b120dea86",
+    "4fef4e8225a95e587a134e43745d6473737bc7c766fe402b1e8e0eec08e9ff6c",
+    "12f3c991c11253ee99390bd87e1bb0628adc072b8c20f56610ca0bef54471b2f"
+  ],
+  "command:skills/code-review/scripts/parse_cli_review.py" =>
+    "13cd531e46ebdd1d02329e40a6457dc246eb285d210ffed575089dbe43956287",
+  "command:skills/code-review/scripts/test_cli_review_wrappers.sh" => [
+    "1e87cf4be9a903b65ba7cb9a8925aa5b0ca58cfe720613f9eb4db580ad69139e",
+    "52947508e4c6e7e20151e4c1f30f41427a0c82e331db8c3f03a3a117621d62d2",
+    "fad79cec71f81a40c1995d7fa4514ee3209c13c3a35d0bfd3fee8cb09a45ae3e",
+    "be358bcec40e2f781f81587bf809707eb371898af8cf78d5941bb7deaae113f1",
+    "993dba7cd8a60c801a3c91b08b541ede9c39c9fd077dc69b2a4785eea11faf56",
+    "38aa0024ea0c3d73ff6dfed0b23a2001a02e44873aaf257bc00bb583ae7e9561",
+    "377667cec0515ec32277609e9b50d954ef326f72d55fcabb7476134d49bff36a",
+    "bced6c784da7022aae115470be6213f25ee48dc0177a57eb17f9de28178d7b14",
+    "f0dc5e00f8f362f96e4c5de04b2137446fed9788aca13f337934aaec1bbeefcf",
+    "58aca01ae50d8956cb6858fe56baeeb338048d7e3eb4f5b7821e4671a48a32f0"
+  ]
 }.freeze
 # TRUST BOUNDARY. The count answers "one row"; it cannot answer "WHICH row", so
 # it is paired with the digest of the citing row in EXEMPT_ROW_DIGESTS above.

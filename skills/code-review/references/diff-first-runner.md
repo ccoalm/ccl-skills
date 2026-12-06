@@ -11,6 +11,12 @@ the opt-in Orca host is `scripts/review_diff_orca.py`. Why it exists and what
 it replaced: `specs/diff-first-review/plan.md`; the ACP clients, live
 transcript and Orca host: `specs/acp-visible-review/plan.md`.
 
+The skill-extraction lane calls the runner through
+`skill-extraction-workflow/scripts/extraction_review_gate.sh`, which adds
+`--host local` (and `--client-order "$CODE_REVIEW_CLIENT_ORDER"` when that is
+set) after the caller's arguments, refuses `--host`, `--client-order` and the
+packet controller's chain options, and requires a `--focus` for a challenge.
+
 ## Use
 
 ```bash
@@ -33,8 +39,9 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   with HEAD; any other revision, such as the commit a delta pass names, is
   diffed directly, so a delta pass after a rebase also shows a change the
   rebase lost. New untracked files are added to the saved diff as new files
-  and named in the prompt; one git cannot read stops the run before any
-  reviewer starts. A binary file, tracked or new, shows only git's `Binary
+  and counted, never named, in the prompt: a file name is the candidate's own
+  text, and Grok sends any file its prompt names with `@<path>` to its model.
+  One git cannot read stops the run before any reviewer starts. A binary file, tracked or new, shows only git's `Binary
   files ... differ` line, as in any `git diff`. Every reviewer reads that saved diff rather than
   running `git diff` themselves, because repository git config could replace
   their output.
@@ -48,7 +55,14 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   family is skipped. A client that can run any model (`opencode`) or `other`
   is refused with `implementer_family_ambiguous`; pass the family of the model
   it ran.
-- `--client-order` defaults to `codex,claude,opencode,kimi,gemini,grok`. Installed clients
+- `--client-order` defaults to `claude,codex,gemini,grok,kimi,opencode`; the
+  opt-in client runs only when named there. Gemini and Grok load the user's
+  own configuration, hooks and MCP servers included (see their section below);
+  name an order without them to keep a change away from them. The runner reads only this
+  option: `CODE_REVIEW_CLIENT_ORDER` reaches it through the extraction lane,
+  which passes it on. Entries
+  are trimmed and lower-cased; an empty list, an empty entry, a duplicate or an
+  unknown client is a usage error (exit 2) before any reviewer starts. Installed clients
   of another family run in that order until one answers: a timeout, failed
   exit, empty or unparseable answer moves on to the next. An interrupt, a
   changed candidate, the total deadline, or an answer with a line that opens
@@ -57,7 +71,9 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   finding, and one such line voids findings that did parse; an interrupt that arrives while an attempt
   is being torn down (its pane, scratch copy or Orca worker) takes effect once
   that teardown is done. OpenCode's family comes only from the model
-  part of `provider/model` in the user's OpenCode config: `openai/deepseek-chat`
+  part of `provider/model` in the user's OpenCode config (the `ccl-review`
+  agent's model under `agent` or `agents` when one is set, else `model`):
+  `openai/deepseek-chat`
   is DeepSeek, and `openai/house-model` is unknown, because a provider name says
   nothing about the model it serves. Kimi's comes from the model id that its
   `default_model` alias selects in the parsed `models` table (header, inline or
@@ -73,20 +89,42 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   family. A Claude alias (`sonnet`, `best`, ..., with or without `[1m]`) or
   its default counts as Claude only when every `ANTHROPIC_DEFAULT_*MODEL` and
   `ANTHROPIC_SMALL_FAST_MODEL` override that is set names a Claude model too;
-  otherwise it is unknown.
+  otherwise it is unknown. dsh's comes from the model of
+  `agent-default-model` in the composed config `dsh --profile headless
+  --dump-config` prints with the runner's patch; a computed (`!!js`) model or
+  provider is skipped as `model_unresolved`.
   Any other unknown model is skipped, and so is a client whose config cannot be
-  read or parsed (Kimi needs Python 3.11 or later for `tomllib`). Eligibility
+  read or parsed (Kimi, and Codex with a non-empty config, need Python 3.11
+  or later for `tomllib`; Codex's config is read as TOML with a selected
+  `profile` resolved, as Codex reads it; dsh needs PyYAML). Eligibility
   and launch use one read of that config. The result lists skipped clients and
   why under `skipped`.
+- OpenCode must be 2.4 or a later 2.x (`opencode --version`); any other
+  version is skipped as `client_version_unsupported` with the version it
+  printed, and stderr says `skipped opencode (OpenCode 1.19.0; needs OpenCode
+  2.4 or a later 2.x)`. 2.4.0 and 2.4.4 were verified live; 2.2.0 did not import the private
+  `auth.json` (HTTP 401), 2.3 is unverified, and OpenCode 3 and later are
+  refused until verified. The probe runs on the local host only: an Orca
+  worker starts OpenCode its own way. A selected
+  provider whose `auth.json` entry is not an API key (an OAuth login) is
+  skipped as `credential_import_unsafe`, see Boundary.
 - `gemini` (the Antigravity CLI, `agy`) and `grok` can each run models of more
   than one family, so their family is that of the model the session reports
   when it starts, checked before the prompt is sent. A session of the
   implementer's or an unknown family ends that attempt as `same_family` or
   `reviewer_family_unknown`, and the next client runs, as if it had been
   skipped; `attempts[].model` shows the model it reported.
+- `grok` reads any file its prompt names with `@<path>` and sends it to its
+  model, with no tool call and under any sandbox. A Grok attempt whose prompt
+  holds an `@` anywhere (from `--intent`, `--focus` or a path) is passed over
+  as `prompt_names_file` before Grok starts, on either host, and the next
+  client runs. Keep `@` out of the intent and focus, quoted candidate text
+  included, when Grok should review.
 - `--timeout` is per reviewer attempt (default 900 s). `--total-timeout`
   (default 2400 s) bounds the reviewer attempts: an attempt is cut to what is
-  left of it, and none starts once it has passed (`total_timeout`). Setup and
+  left of it, and none starts once it has passed (`total_timeout`). Reviewer
+  selection (OpenCode's version probe, up to 10 s, and dsh's two config
+  dumps, up to 30 s each), setup and
   teardown around an attempt and the receipt lock wait (up to 30 s) are not
   cut, so set the host's own command timeout at least 60 s above
   `--total-timeout`.
@@ -95,8 +133,11 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   candidate with an untracked entry that is not a regular file, such as a
   symlink or a nested repository, which no reviewer could see
   (`untracked_not_regular`).
-- `--out` names the result file, for example under the round's `evidence/`
-  directory; the default is under `<git-dir>/ccl-code-review/results/`.
+- `--out` names the result file; the default is under
+  `<git-dir>/ccl-code-review/results/`. Keep it outside the worktree until
+  the last pass of a round: an untracked file there is part of the next
+  pass's saved diff, so a review result would reach the challenge. Copy the
+  results into the round's `evidence/` directory afterwards.
 - `--watch auto|tmux|none` (default `auto`) and `--host local|orca` (default
   `$CODE_REVIEW_HOST`, else `local`) are described below; `--model
   NAME=ID[:EFFORT]` applies only to the Orca host.
@@ -127,8 +168,12 @@ reviewer as a visible Orca worker in the caller's Orca workspace instead
 need not manage, and tells the worker to work there): it starts
 the worker with the prompt plus a private answer file to write, waits for the
 worker to settle, reads the file and releases the worker so its tab closes; a
-timeout, a refused model or a failed start that still names a dispatch stops
-it. Every call pins `--environment local`, since the answer file exists only
+timeout, a refused model or a failed or killed start that still printed a
+dispatch stops it. Each attempt holds back a quarter of its budget, at most
+20 s, for that: polling ends before it, a slow start may run into half of
+it so a worker created late is still found, and the stop and release calls
+end with the attempt; a stop cut there is not followed by a release. A start
+killed before it printed anything cannot be found and is left to Orca. Every call pins `--environment local`, since the answer file exists only
 on this machine. An answer over 1 MiB counts as a failed run, not a verdict.
 A stop or release that cannot be confirmed prints
 `orca: worker <dispatch> may still be running: <reason>` on stderr. Clients
@@ -186,7 +231,7 @@ was written.
   `reviewer_launch_failed`, `reviewer_failed` (non-zero exit), `empty_answer`
   or `unparseable_answer` when every reviewer failed, `operator_interrupt`
   (exit 130, 137 or 143, or a signal to the runner), or `no_eligible_reviewer`
-  (also when every attempt that ran was passed over for its run-time model),
+  (also when all attempts were passed over for their run-time model or prompt),
   `total_timeout`, `turn_incomplete`, `diff_not_read`, `empty_candidate` or
   `untracked_not_regular`.
   Each attempt's own status is in `attempts`. A failed attempt's text is never
@@ -203,8 +248,19 @@ was written.
   - Claude (`stream-json`): a `result` event of subtype `success` with stop
     reason `end_turn`, and `Read` or `Grep` results on the diff;
   - OpenCode (`--format json`): the last step finishing with its own `stop`,
-    and completed `read` or `grep` parts on the diff, a relative path taken
-    from OpenCode's own project directory;
+    no completed tool other than `read`, `grep`, `glob` or `list` (one would
+    mean its permissions did not hold), and completed `read` or `grep` parts
+    on the diff, a relative path taken from OpenCode's own project directory;
+  - dsh: its session record, not stdout (whose tool results are cut at about
+    8 KiB), shows one turn, in the `read-only` sandbox with approval policy
+    `never` from its start, a user text block equal to the prompt, every
+    model request naming the pinned provider and model and offering only
+    `glob`, `grep` and `read`, no call to another tool, no compaction, an
+    answer after the last tool result and a `turn/end` that completed, with
+    nothing of the turn before its start or after its end; reads are `read`
+    or `grep` calls on the diff with their full results, one per call, a
+    multi-line result over 32 KiB not counting. A record that fails any of
+    these is `turn_incomplete`, and the private diagnostics say which;
   - Kimi: the `session.resume_hint` line, printed only after a completed
     turn, and `Read` or `Grep` results on the diff;
   - Gemini and Grok: `end_turn`, and completed tool calls of kind `read`
@@ -220,7 +276,11 @@ was written.
   and neither is a line the tool cut (Claude Code and OpenCode cut at 2000
   characters): a diff with a longer line falls to a client that shows it
   whole, and one with a line over 32 KiB has none. A line that occurs twice counts once. The prompt tells the reviewer
-  that only a read of the whole diff counts, in pages if it is long.
+  that only a read of the whole diff counts, gives the diff's size in bytes
+  and lines, and asks for pages of at most 16,000 bytes (a longer line is a page of its
+  own), saying that a read of several lines over 32 KiB does not count: a reviewer that pages by line count overshoots
+  where lines are long, and its re-reads of the discounted pages can leave
+  lines out.
   Otherwise the attempt is `turn_incomplete` or `diff_not_read` and the next
   client runs, unless its answer, or what it said in a turn that did not
   finish, carries a finding-like line, which ends the run as an unparseable
@@ -250,12 +310,17 @@ every attempt failed for reasons unrelated to the change (a timeout, a failed
 launch or exit, an interrupt, an empty answer, an empty candidate, an untracked entry that is not a regular file) does not
 replace a conclusive receipt, unless it overwrote that receipt's own result
 file through the same `--out`; a run with any answer that may hide a finding
-does. The
-`conclusive_runs` count and `first_recorded_at` the packet controller writes
-are carried forward, under the same directory lock that controller takes; if
-that lock stays held for 30 s the receipt is left as it is and stderr says
-so, as it does when the receipt directory cannot be opened; the verdict is
-emitted either way. The default result and diagnostics file names carry the
+does. Both runners write the receipt through `scripts/review_receipt.py`,
+under one lock on the receipt directory, so the rule is the same for the
+packet controller, whose inconclusive stops on concern evidence or on
+findings that missed its deadline also replace the receipt. The
+`conclusive_runs` count counts the packet controller's conclusive runs; a
+diff-first run carries it, and with `first_recorded_at` it survives either
+runner. Nothing is written or removed without the lock: if it stays held
+for 30 s (the packet controller waits no longer than its own deadline, but
+at least 2 s), the
+receipt is left as it is and stderr says so, as it does when the receipt
+directory cannot be opened; the verdict is emitted either way. The default result and diagnostics file names carry the
 process id, so two runs in the same second do not share them.
 
 ## Boundary
@@ -282,13 +347,29 @@ process id, so two runs in the same second do not share them.
 - Claude gets `Read`, `Grep` and `Glob` only, `--add-dir` for the saved diff,
   `--permission-mode dontAsk`, no setting sources and no MCP servers. It has no
   shell, because git can write files (`git diff --output=...`).
-- OpenCode runs `opencode run --agent ccl-review -m <model>` with private
-  config, data and state dirs. The config carries only the model, its
-  provider's table and a `ccl-review` agent whose permissions deny everything
-  except `read`, `grep`, `glob`, `list` and reading the repository and the
-  saved diff's directory; project config, default and external plugins,
-  Claude Code files, MCP servers and the user's plugins never load.
-  `auth.json` is a link to the user's own. OpenCode imports `.opencode/plugin`
+- OpenCode 2 runs `opencode run --standalone --agent ccl-review -m <model>
+  --title ccl-code-review` with private config, data, state and cache dirs.
+  `--standalone` gives the command a private server: without it the CLI uses
+  a shared background service, which would not see those dirs. The title
+  keeps the prompt out of a title request. The config carries only the model,
+  its provider's table and a `ccl-review` agent whose ordered `permissions`
+  deny everything, then allow `read`, `grep`, `glob`, `list` and reading the
+  repository and the saved diff's directory; project config, default and
+  external plugins, Claude Code files, MCP servers and the user's plugins
+  never load, and inherited `OPENCODE_CONFIG*` and `OPENCODE_PERMISSION` are
+  removed. Before the prompt is sent, `opencode debug config` must list no
+  config source outside the private home (a system-wide config, say), or
+  the attempt fails and the next client runs. OpenCode 2 imports `auth.json`
+  into its own database the first
+  time it starts with an empty data dir, so the private `auth.json` is
+  written, mode 600, with only the selected provider's entry as read at
+  selection (none when the user's has none), never linked: a login changed
+  since is never imported, and no other provider's key reaches the reviewer.
+  An OAuth entry would be refreshed in that private database and lost with
+  it, which can invalidate the user's login, so that provider is skipped
+  (`credential_import_unsafe`). Credentials only in OpenCode 2's own store,
+  not in `auth.json`, are not imported: that attempt fails and the next
+  client runs. OpenCode imports `.opencode/plugin`
   code from its project directory and each parent up to the git root, and no
   flag turns that off, so its project is a private empty git repository and
   the repository under review is read as an outside directory by path.
@@ -308,7 +389,8 @@ process id, so two runs in the same second do not share them.
   client offers no file-system or terminal capability and refuses every
   permission request, once and never with a remembered refusal. Agents read
   their working directory without asking, so a refusal stops only a shell,
-  an edit, a fetch or a read outside the copy. Until `session/new` names the
+  an edit, a fetch or, for Antigravity, a read outside the copy: Grok's
+  `read_file` read a file outside its copy without asking (slice 8g, P2). Until `session/new` names the
   session, no update is taken as the review's. A model the agent switches to
   is checked after each turn, before any follow-up prompt reaches it. That is not enough on its own: live probes showed
   Antigravity editing workspace files without asking
@@ -349,6 +431,32 @@ process id, so two runs in the same second do not share them.
   stopped reading. A process the agent moved out of its group is not killed;
   if it keeps the agent's pipes open the runner leaves them to it and moves on.
   The answer is the message text after the last tool call.
+- dsh runs `dsh --profile headless --patch P --json --permission-mode
+  read-only --approval-policy never -`, the prompt on stdin, with
+  `DSH_PERMISSION_MODE=read-only`, from an empty private directory: dsh reads
+  a `.env` from where it starts, so it never starts in the candidate, and it
+  reads the repository by path, like Claude and OpenCode. dsh loads the
+  user's own profile (credentials and model settings live there), so before
+  launch the profile's composed config, without the runner's patch, is
+  compared with the composition dsh ships
+  (`--dump-default-config`): an enabled plugin the shipped set lacks, or
+  ships as another package, means the user's layer added a channel, and dsh
+  is skipped as `boundary_unverified`. The private patch, applied after the
+  profile, turns off the shell, background
+  jobs, web search and fetch, skills, subagents and workflows, todo and goal
+  tools, changing its working directory, MCP resources, the candidate's
+  `AGENTS.md` as instructions, the session title request, telemetry, remote
+  access, the API gateway, feedback, the result pruner, compaction and the
+  session-log upload; leaves the file tools read-only, keeping the profile's
+  own read limits; keeps sessions (uncompressed) and storage in the
+  attempt's directory, deleted afterwards; and pins the provider and model
+  judged at selection. The sandbox is OS-level read-only, and with approval
+  policy `never` no escalation is requested. What the model was offered and
+  ran is then checked from the session record (Outcomes), which also catches
+  a profile changed between that check and the launch. Like Claude Code and
+  OpenCode, dsh's read cuts lines at 2,000 characters unless the profile
+  raises the limit. Every dsh start regenerates its profile's own `cordis.yml`.
+  The Orca host offers no dsh agent (`not_offered_by_host`).
 - The Orca host's boundary is weaker: Orca starts its agents with their own
   approval settings, so read-only rests on the prompt and on the digest check.
   Use it when seeing the reviewer work matters more than that boundary.
@@ -359,8 +467,9 @@ process id, so two runs in the same second do not share them.
 - The reviewer can read what the user can read and sends it to its provider.
   The prompt tells it not to quote secret values.
 - Every client counts by its model: Codex by its configured model, Claude by
-  `ANTHROPIC_MODEL`, OpenCode and Kimi by model id, Gemini and Grok by the
-  model their session reports; Codex and Claude with no model set count as
+  `ANTHROPIC_MODEL`, OpenCode and Kimi by model id, dsh by its default
+  model's id, pinned at launch and checked in every request, Gemini and Grok
+  by the model their session reports; Codex and Claude with no model set count as
   their own default model's family. A provider alias that
   hides the real model (a proxy named after nothing) is skipped as unknown,
   or counted by the word it does contain; check `attempts[].model` when that

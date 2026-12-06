@@ -1,0 +1,78 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Keep wrapped Git executable on the fixture-only PATH",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 437,
+      "body": "The fixture symlinks whichever `git` the parent finds. If that executable is a wrapper with a `#!/usr/bin/env bash` shebang, fixture setup succeeds on the parent PATH, but the runner cannot find `bash` on the fixture-only PATH. It fails before reviewer selection and leaves no result for the test to assert against."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise Claude’s same-family skip with a fixture executable",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 437,
+      "body": "The isolated bin contains no `claude`, so the runner now always skips Claude as `not_installed`, even on a host where this case previously found Claude and skipped it as `same_family`. Checking only the skipped names lets a regression that admits same-family Claude reviewers pass this case."
+    },
+    {
+      "severity": "P3",
+      "title": "Record the provider change during a supported downgrade",
+      "file": "specs/review-client-default-order/evidence/validation.md",
+      "line": 116,
+      "body": "The OpenCode installer replaces shared files individually. If the gate starts after the old adapters land but before the old controller does, the new controller reads the Codex-first tuple. For an unflagged packet with both reviewers eligible, a successful Codex response sends the packet to OpenAI and ends the run without invoking Claude. Both complete versions would send it to Claude first, so the consequence is a different recipient, not just a different sequence."
+    },
+    {
+      "severity": "P3",
+      "title": "Test ACP priority against an eligible Kimi or OpenCode reviewer",
+      "file": "specs/review-client-default-order/evidence/validation.md",
+      "line": 118,
+      "body": "If the runner moved ACP reviewers behind eligible non-ACP reviewers after selection, the tuple test would still pass. The ACP case has neither Kimi nor OpenCode available, and the shell case has neither ACP reviewer available, so both runtime tests would still pass while a real default run could reach Kimi first."
+    },
+    {
+      "severity": "P3",
+      "title": "Treat Bash startup files as an unresolved test isolation gap",
+      "file": "specs/review-client-default-order/evidence/validation.md",
+      "line": 119,
+      "body": "If a developer or CI job points `BASH_ENV` at a file that exports an empty `CODE_REVIEW_CLIENT_ORDER`, each child `review_gate.sh` shell sources it again after the suite’s `unset`. The gate rejects the empty order before routing, but the compatibility test still passes because it only checks for the `unset` line."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "c56cd46408ca6e1860600188b94c16e23f33775d",
+  "head": "296b4e384782c9f5d26be2e968237435fe35c22e",
+  "candidate_digest": "5bb350b7986236e7d142ebd40e5435212999165cf5a6506310f390c245b3514e",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "7fa653fad65bf7fd3eea141a8bdbc3c4376e360459285aa31f643518a1f7be00",
+  "elapsed_seconds": 122.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 122.5,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-05T04:36:09+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T043609Z-review-3577565.txt"
+}

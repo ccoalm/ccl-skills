@@ -1,0 +1,159 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Keep failed isolation proofs terminal",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 149,
+      "body": "If `debug agents` succeeds but reports an `allow` for `read` after the wildcard deny, A3 requires the controller to try Kimi. The baseline wrapper treats that affirmative evidence of an unsafe tool surface as a terminal `tool_boundary_violation`. With `opencode,kimi`, the proposed result lets a clean Kimi verdict replace the boundary failure."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind the export to the streamed session",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 158,
+      "body": "If `session export` returns another session from the same model with the same prompt and a clean verdict, the proposed audit can pass it. The baseline parser compares the exported ID with the streamed ID and rejects both mismatched and missing export IDs. A5 tests conflicting stream IDs, leaving both export regressions uncovered."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve terminal handling of malformed concern prose",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 230,
+      "body": "An OpenCode reply such as “The transaction commits before the writes reach disk. A power outage discards them after the caller receives success” contains a concrete finding and triggers no `concern_excerpt` pattern. The baseline wrapper stops on this reply because it is outside the narrow clean-prose retry allowlist. The proposed rule can retry it or cascade to Kimi and replace the finding with a pass."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize OpenCode’s native retry event",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 162,
+      "body": "The installed CLI emits a `retry` event when it schedules another provider attempt. A transient provider error followed by a successful retry and a valid export would therefore produce terminal `invalid_event_stream` under the proposed allowlist. A clean live smoke run and the listed fake events would miss this."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve completed verdicts after a run-tail timeout",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 210,
+      "body": "If OpenCode emits its final `stop` and then hangs while shutting down, the export reserve can still retrieve the same session with the whole prompt and every required concern conclusion. The baseline parser credits that verdict and records the tail timeout. The proposed judge returns `timeout` before considering the completion evidence, and A10 never exercises the recoverable case."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile provider failures with the incomplete-turn oracle",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 326,
+      "body": "The plan’s invalid-key probe exits 1 with a typed 401 and no positive `step_finish`. A7 requires a terminal `transport_unverifiable` for a missing finish, while the judge and A10 require a cascade-eligible `provider_unavailable` for this run. Specify which evidence takes precedence and test the overlapping cases, including a typed error after a `stop`."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep raw OpenCode diagnostics opt-in",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 236,
+      "body": "A failed reviewer can quote candidate text into a stream event, and a provider or launcher can include sensitive details in stderr. The plan saves both on ordinary controller runs. The baseline controller never requested raw artifacts, and the wrapper required an explicitly requested private directory with caller-owned retention. A10 only checks that the stream is kept."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound tool names before recording them",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 205,
+      "body": "A malformed export can put a multiline string or a large block of arbitrary text in a tool-name field. Copying it to `attempted_tool` would put that content in the durable attempt record. The deleted egress schema bounded export-derived tool metadata, while A4 could pass with an ordinary tool name even if the new field accepts arbitrary text."
+    },
+    {
+      "severity": "P2",
+      "title": "Charge version and project setup to the gate deadline",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 195,
+      "body": "A previous reviewer can leave OpenCode with a five-second attempt budget. The reused version probe can still wait ten seconds, and the private project’s `git init` has no timeout. A13 can pass with a hanging inference on a fresh 30-second gate while setup overruns the remaining budget after fallback."
+    },
+    {
+      "severity": "P2",
+      "title": "Supervise setup probes and retain their interrupt classification",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 138,
+      "body": "If `--version` is killed by a signal, the reused helper raises `OSError`, which the plan routes as cascade-eligible rather than preserving the wrapper’s terminal `operator_interrupt`. If `debug config` starts a child, its existing subprocess timeout kills only the immediate process. A14 covers interruption during inference, and the named abort-leak probe targets Claude or Kimi, so neither case is covered."
+    },
+    {
+      "severity": "P2",
+      "title": "Audit export bytes and nested shapes before issuing a verdict",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 174,
+      "body": "An export such as `{\"info\":[],\"messages\":[null]}` is valid JSON and a top-level object, so A7’s non-JSON case can pass while a nested lookup raises instead of emitting an inconclusive envelope. Reusing `run_child` also replaces invalid UTF-8. With a literal replacement character in the prompt, an invalid export byte can decode to that same character and pass the purported exact comparison."
+    },
+    {
+      "severity": "P2",
+      "title": "Attribute the controller result to the variant-free model",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 234,
+      "body": "With `openai/o1#sonnet`, the snapshot attributes `openai/o1` to OpenAI and the export can match it exactly. The proposed payload reports the full launch reference, which the unchanged controller reclassifies as Claude because it sees `sonnet`. An independent verdict is then skipped as unattributed. A11 and A16 use unqualified model references and miss the regression."
+    },
+    {
+      "severity": "P2",
+      "title": "Refuse malformed OpenCode config overrides",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 196,
+      "body": "If a valid global config selects one provider and the caller’s `OPENCODE_CONFIG` override becomes unreadable or contains malformed JSON, the existing `opencode_config()` suppresses the error and retains the earlier selection. Reusing that snapshot can send the packet to the earlier provider despite the plan’s promised refusal. The register has no malformed-override case."
+    },
+    {
+      "severity": "P2",
+      "title": "Update the lane-isolation exception table when deleting suites",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 242,
+      "body": "Removing the retry and concurrency suites leaves exact entries for both in `scripts/test_lane_isolation.py`. The checker fails on stale entries, so the proposed deletions break `make test` unless the cutover also updates that table."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve a concurrent packet isolation test",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 243,
+      "body": "The deleted concurrency suite proves overlapping OpenCode calls use distinct XDG roots and that each export uses its own run’s runtime. The proposed cases can all run serially. An implementation that reuses a private runtime could pass the register and then let overlapping reviews mix session state or remove each other’s runtime."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the pre-inference assertions match the planned command order",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 330,
+      "body": "A same-family request executes the verifier and `opencode --version` before the planned family check. The text-input check also follows the snapshot. A literal assertion that no process starts fails a conforming implementation. Assert which setup commands may run and verify that inference and prompt delivery never occur on these refusals."
+    },
+    {
+      "severity": "P3",
+      "title": "Test owner loading independently of profile contents",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 331,
+      "body": "The frozen profile includes owner names in `selected_skills`, and A1 requires that profile on stdin. A12’s literal “no skill name in the prompt” therefore fails a correctly isolated owner-aware run. Check that the instruction outside the profile adds no owner-loading directive and that the verdict reports `unavailable`."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the earlier-finding case exercise an otherwise eligible fallback",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 327,
+      "body": "If A8 uses an unclassified error after emitting a finding, the judge already stops on `local_tool_failure`. A regression that discards every earlier step can still pass that test. Use a quota or auth failure that cascades in a paired run without a finding, then assert that the earlier finding blocks both retry and fallback."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "5d1b27030998fb05a4cea2655fccb65eb33af9b0",
+  "head": "ccd60cb006f82a84114755be490557260a81ba7e",
+  "candidate_digest": "f3fcf0a15dda36b1331183364e72a438f3437abd5d350f553127c6f7e05f3eee",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "abb3b9fc1078cbf1603f621a44ec9159c557608cce571c37be4cf515fe815969",
+  "elapsed_seconds": 356.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 356.5,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-04T22:02:32+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T220232Z-review-3328441.txt"
+}

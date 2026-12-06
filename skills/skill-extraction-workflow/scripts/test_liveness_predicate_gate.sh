@@ -33,7 +33,7 @@ section=$TMP/gate-section.sh
   # still passes every probe here.
   echo 'set -euo pipefail'
   echo 'root="$1"'
-  awk '/^# Anti-pattern 28 —/{p=1} p; /^echo "liveness_predicate_scan_ok"$/{if(p) exit}' "$CHECKER"
+  awk '/^# Anti-pattern 28 —/{p=1} p; /^echo "liveness_predicate_scan_ok"$/{if(p) exit}' "$(dirname "$CHECKER")/lib/shell-scans.sh"
 } > "$section"
 grep -q 'liveness_predicate_scan_ok' "$section" \
   || { echo "FAIL: could not extract the gate section from $CHECKER (anchor moved?)" >&2; exit 1; }

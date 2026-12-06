@@ -7,6 +7,7 @@ log what they saw. Run directly: python3 test_review_diff_acp.py
 """
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -98,6 +99,7 @@ for line in sys.stdin:
             text = ""
         if mode == "partial":
             text = text.split("\n")[0]
+        note("read", text=text)
         shown = "\n".join(f"{n}: {line}" for n, line in enumerate(text.split("\n"), 1))
         raw = {"description": diff} if mode == "rawdesc" else {"Path": read}
         update(sid, sessionUpdate="tool_call", toolCallId=f"t1-{prompts[0]}", title="Read change.diff", kind="read",
@@ -210,11 +212,24 @@ def fail(code, **data):
     print(json.dumps({"ok": False, "error": {"code": code, "message": code, "data": data}}))
     sys.exit(1)
 if args[:2] == ["orchestration", "worker-start"]:
-    spec = sys.stdin.read()
+    spec = sys.stdin.buffer.read().decode("utf-8", "replace")
     log.write(json.dumps({"spec": spec}) + "\n"); log.flush()
     if os.environ.get("FAKE_ORCA_START") == "fail":  # failed, yet the worker exists
         fail("start_failed", stage="failed", residualResources=[{"kind": "dispatch", "dispatchId": "ctx_9"}])
     if os.environ.get("FAKE_ORCA_START") == "hang":
+        time.sleep(30)
+    if os.environ.get("FAKE_ORCA_START") == "late":  # creates the worker late, then answers
+        time.sleep(float(os.environ.get("FAKE_ORCA_START_DELAY", "0")))
+    if os.environ.get("FAKE_ORCA_START") in ("printhang", "printhelper", "printbad"):  # prints, never exits
+        open(state_file, "w").write("started")
+        out({"dispatchId": "ctx_5", "taskId": "task_5", "state": "ready", "model": "gpt-6"})
+        sys.stdout.flush()
+        if os.environ["FAKE_ORCA_START"] == "printbad":  # a cut multibyte character on stderr
+            sys.stderr.buffer.write(b"\xe2\x82")
+            sys.stderr.flush()
+        if os.environ["FAKE_ORCA_START"] == "printhelper":  # a helper outside the group keeps the pipe open
+            helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=True)
+            open(state_file + ".pid", "w").write(str(helper.pid))
         time.sleep(30)
     m = re.search(r"write your final answer to this file: (\S+)", spec)
     if m and mode in ("answer", "long"):
@@ -235,6 +250,8 @@ elif args[:2] == ["orchestration", "worker-show"]:
     out({"dispatchId": "ctx_1", "state": "running" if hang else "succeeded",
          "stage": "running" if hang else "settled"})
 elif args[:2] in (["orchestration", "worker-stop"], ["orchestration", "worker-release"]):
+    if os.environ.get("FAKE_ORCA_" + args[1].split("-")[1].upper()) == "slow":
+        time.sleep(20)
     if os.environ.get("FAKE_ORCA_" + args[1].split("-")[1].upper()) == "fail":
         fail(args[1].split("-")[1] + "_unknown", processAction=None)
     out({"dispatchId": args[args.index("--dispatch") + 1], "status": "ok"})
@@ -285,6 +302,7 @@ class Fixture:
 
     def run(self, *args, **env):
         out = self.root / "result.json"
+        out.unlink(missing_ok=True)  # a run that writes none must not read as the last one's
         cmd = [sys.executable, str(RUNNER), "--cwd", str(self.repo), "--base", self.base,
                "--intent", "return 2 instead of 1", "--implementer-family", "claude",
                "--out", str(out), "--timeout", "20", *args]
@@ -414,6 +432,16 @@ class AcpRunnerTests(unittest.TestCase):
         self.assertEqual(sum(1 for e in self.fx.agent_events() if e["kind"] == "cancel"), 2)
         self.assertEqual(proc.returncode, 2)
 
+    def test_default_order_runs_gemini_then_grok_after_claude_and_codex(self):
+        # No --client-order: Claude is the implementer's family, Codex, Kimi and
+        # OpenCode are not installed here, so the default order shows as Gemini
+        # then Grok tried, and the others skipped in their default places. The
+        # PATH holds only the fixture's tools, so no installed reviewer can run.
+        proc, result = self.fx.run(FAKE_ACP="crash", PATH=str(self.fx.bin))
+        self.assertEqual([a["client"] for a in result["attempts"]], ["gemini", "grok"], proc.stderr)
+        self.assertEqual([s["client"] for s in result["skipped"]], ["claude", "codex", "kimi", "opencode"])
+        self.assertEqual(proc.returncode, 2)
+
     def test_failures_are_never_verdicts(self):  # A6
         for mode, status in (("cancelled", "reviewer_failed"), ("crash", "reviewer_failed"),
                              ("nonjson", "reviewer_failed"), ("version2", "reviewer_launch_failed")):
@@ -462,6 +490,63 @@ class AcpRunnerTests(unittest.TestCase):
         argv = next(e for e in self.fx.agent_events() if e["kind"] == "argv")["argv"]
         self.assertEqual(argv, ["--sandbox", "read-only", "--permission-mode", "dontAsk",
                                 "agent", "--no-leader", "stdio"])
+
+    def test_prompt_names_no_untracked_file(self):  # slice 8g A1
+        # Package and contact-style names are data only, including punctuation.
+        names = ["@scope/module.txt", "notes/team@example.invalid", "new.txt"]
+        for name, body in zip(names[:2], ("module line", "team line")):
+            (self.fx.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.fx.repo / name).write_text(body + "\n")
+        for client in ("grok", "gemini"):
+            self.fx.agent_log.unlink(missing_ok=True)
+            proc, result = self.fx.run("--client-order", client, FAKE_ACP_MODEL="grok-4.7-build-fast")
+            self.assertEqual(result["status"], "passed", proc.stderr)
+            text = next(e for e in self.fx.agent_events()
+                        if e.get("method") == "session/prompt")["params"]["prompt"][0]["text"]
+            for name in names:
+                self.assertNotIn(name, text, client)
+            self.assertNotIn("@", text, client)
+            self.assertIn("3 new untracked files", text, client)
+            # The diff the reviewer read in its copy still holds each new file.
+            read = next(e for e in self.fx.agent_events() if e.get("kind") == "read")["text"]
+            parts = {part.split("\n", 1)[0]: part for part in re.split(r"^diff --git ", read, flags=re.M)[1:]}
+            for name, body in zip(names, ("module line", "team line", "new file")):
+                self.assertIn(f"\n+{body}\n", parts.get(f"a/{name} b/{name}", ""), client)
+
+    def test_grok_is_passed_over_when_its_prompt_holds_an_at_sign(self):  # slice 8g A5
+        for extra in (["--focus", "notes for team@example.invalid"], ["--intent", "mail ops@example.com"]):
+            self.fx.agent_log.unlink(missing_ok=True)
+            proc, result = self.fx.run("--client-order", "grok,gemini", *extra, FAKE_ACP_MODEL="grok-4.7-build-fast")
+            self.assertEqual([(a["client"], a["status"]) for a in result["attempts"]],
+                             [("grok", "prompt_names_file"), ("gemini", "passed")], proc.stderr)
+            self.assertEqual(result["selected_client"], "gemini")
+            prompts = [e for e in self.fx.agent_events() if e.get("method") == "session/prompt"]
+            self.assertEqual(len(prompts), 1)  # Gemini's alone; Grok was never started
+            self.assertFalse(any(e.get("kind") == "argv" and e["argv"][:1] == ["--sandbox"]
+                                 for e in self.fx.agent_events()))
+        self.assertIn("drop the @", proc.stderr)
+        # Refused before the copy is made: a copy that cannot be built (the
+        # candidate has its own file of the saved diff's name) does not hide
+        # it. An @ in the cache directory would be in the copy's prompt.
+        (self.fx.repo / ".ccl-code-review-change.diff").write_text("x\n")
+        for extra, env in ((["--focus", "@x"], {}), (["--intent", "@x"], {}),
+                           ([], {"XDG_CACHE_HOME": str(self.fx.root / "c@che")})):
+            proc, result = self.fx.run("--client-order", "grok", *extra, FAKE_ACP_MODEL="grok-4.7-build-fast", **env)
+            self.assertEqual(result["attempts"][0]["status"], "prompt_names_file", (extra, env, proc.stderr))
+            self.assertEqual(result["reason_code"], "no_eligible_reviewer")
+            self.assertIn("inconclusive: no eligible reviewer for this prompt", proc.stderr)
+            self.assertIn("next: remove the @", proc.stderr)
+        (self.fx.repo / ".ccl-code-review-change.diff").unlink()
+        proc, result = self.fx.run("--client-order", "grok", "--focus", "notes for the team",
+                                   FAKE_ACP_MODEL="grok-4.7-build-fast")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        # A checkout under an @ directory: Grok runs in a copy, whose prompt
+        # never names the checkout.
+        moved = self.fx.root / "repo@2"
+        self.fx.repo.rename(moved)
+        self.fx.repo = moved
+        proc, result = self.fx.run("--client-order", "grok", FAKE_ACP_MODEL="grok-4.7-build-fast")
+        self.assertEqual(result["status"], "passed", proc.stderr)
 
     def test_gemini_session_is_switched_to_plan_mode(self):
         self.fx.run("--client-order", "gemini")
@@ -760,6 +845,44 @@ class OrcaHostTests(unittest.TestCase):
             os.kill(pid, 9)
             self.fail(f"helper {pid} outlived the killed orca call")
 
+    def test_grok_worker_is_passed_over_when_its_prompt_holds_an_at_sign(self):  # slice 8g A5
+        proc, result = self.orca("--client-order", "grok,codex", "--focus", "notes for team@example.invalid")
+        self.assertEqual([(a["client"], a["status"]) for a in result["attempts"]],
+                         [("grok", "prompt_names_file"), ("codex", "passed")], proc.stderr)
+        starts = [c for c in self.calls() if "worker-start" in c]
+        self.assertEqual([c[c.index("--agent") + 1] for c in starts], ["codex"])
+        # With no @ the Grok worker starts.
+        proc, result = self.orca("--client-order", "grok", "--focus", "notes for the team",
+                                 FAKE_ORCA_MODEL="grok-4.7-build-fast")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(result["selected_client"], "grok")
+        # The worker runs in the checkout itself, so a checkout under an @
+        # directory is named in its prompt and refused.
+        moved = self.fx.root / "repo@2"
+        self.fx.repo.rename(moved)
+        self.fx.repo = moved
+        proc, result = self.orca("--client-order", "grok", FAKE_ORCA_MODEL="grok-4.7-build-fast")
+        self.assertEqual(result["attempts"][0]["status"], "prompt_names_file", proc.stderr)
+
+    def test_grok_worker_spec_is_checked_after_the_runner_completes_it(self):  # slice 8g A5
+        # The worker's spec adds the repository's real path; one under an @
+        # directory (the checkout moved there, its old path a link) is refused
+        # before the worker starts.
+        target = self.fx.root / "at@dir"
+        real = os.path.realpath
+        def fake_realpath(path, *a, **k):
+            return str(target) if str(path) == str(self.fx.repo) else real(path, *a, **k)
+        sys.path.insert(0, str(HERE))
+        import review_diff_clients as clients
+        import review_diff_orca as orca
+        worker = orca.Worker(clients, "grok", ["orca"], None, None)
+        meta = {}
+        with mock.patch.object(orca.os.path, "realpath", fake_realpath), \
+             mock.patch.object(orca, "call", side_effect=AssertionError("worker started")):
+            run = worker.run(None, "prompt", str(self.fx.repo), str(self.fx.root), 30, meta,
+                             clients.Context("claude", "review", None, ""))
+        self.assertEqual((run.outcome, run.reason), ("ineligible", "prompt_names_file"))
+
     def test_orca_calls_drop_git_routing_and_stay_local(self):
         proc, result = self.orca("--client-order", "codex", GIT_NAMESPACE="leak")
         self.assertEqual(result["status"], "passed", proc.stderr)
@@ -794,6 +917,70 @@ class OrcaHostTests(unittest.TestCase):
                                  FAKE_ORCA_MODEL="house-proxy")
         self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
         self.assertIn(["orchestration", "worker-stop"], [c[:2] for c in self.calls()])
+
+    def test_slow_stop_ends_near_the_attempt_end(self):  # slice 6, A9
+        t0 = time.monotonic()
+        proc, result = self.orca("--client-order", "codex", "--timeout", "4", FAKE_ORCA="hang",
+                                 FAKE_ORCA_STOP="slow")
+        elapsed = time.monotonic() - t0
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        self.assertLess(elapsed, 8, proc.stderr)
+        calls = [c[:2] for c in self.calls()]
+        self.assertEqual(calls[-1], ["orchestration", "worker-stop"], calls)  # no release after a cut stop
+        self.assertIn("  orca: worker ctx_1 may still be running: ", proc.stderr)
+
+    def test_late_start_still_has_its_worker_stopped(self):  # slice 6, A10
+        # The start may run past the working deadline, so a worker created
+        # late is still returned, and stopped.
+        proc, result = self.orca("--client-order", "codex", "--timeout", "8", FAKE_ORCA="hang",
+                                 FAKE_ORCA_START="late", FAKE_ORCA_START_DELAY="6.5")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        stops = [c for c in self.calls() if c[:2] == ["orchestration", "worker-stop"]]
+        self.assertEqual([c[c.index("--dispatch") + 1] for c in stops], ["ctx_1"], proc.stderr)
+
+    def test_killed_start_that_printed_its_dispatch_stops_it(self):  # slice 6, A10
+        proc, result = self.orca("--client-order", "codex", "--timeout", "4", FAKE_ORCA_START="printhang")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        stops = [c for c in self.calls() if c[:2] == ["orchestration", "worker-stop"]]
+        self.assertEqual([c[c.index("--dispatch") + 1] for c in stops], ["ctx_5"], proc.stderr)
+
+    def test_killed_start_keeps_its_dispatch_when_a_helper_holds_the_pipe(self):  # slice 6 review 3
+        try:
+            proc, result = self.orca("--client-order", "codex", "--timeout", "4", FAKE_ORCA_START="printhelper")
+        finally:
+            pid_file = Path(str(self.fx.root / "orca-state") + ".pid")
+            if pid_file.exists():
+                try:
+                    os.kill(int(pid_file.read_text()), 9)
+                except ProcessLookupError:
+                    pass
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        stops = [c for c in self.calls() if c[:2] == ["orchestration", "worker-stop"]]
+        self.assertEqual([c[c.index("--dispatch") + 1] for c in stops], ["ctx_5"], proc.stderr)
+        # Draining the held pipe does not spend the teardown reserve (challenge 1).
+        self.assertLess(result["attempts"][0]["elapsed_seconds"], 6.5, proc.stderr)
+        self.assertNotIn("may still be running", proc.stderr)
+
+    def test_killed_start_with_a_cut_character_on_stderr_stops_its_worker(self):  # challenge 4
+        proc, result = self.orca("--client-order", "codex", "--timeout", "4", FAKE_ORCA_START="printbad")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        stops = [c for c in self.calls() if c[:2] == ["orchestration", "worker-stop"]]
+        self.assertEqual([c[c.index("--dispatch") + 1] for c in stops], ["ctx_5"], proc.stderr)
+
+    def test_the_prompt_reaches_orca_unchanged_under_a_c_locale(self):  # delta 8
+        proc, result = self.orca("--client-order", "codex", "--intent", "réviser la clé", LC_ALL="C", LANG="C",
+                                 PYTHONUTF8="0")
+        spec = next(c["spec"] for c in self.fx.orca_calls() if isinstance(c, dict) and "spec" in c)
+        self.assertIn("réviser la clé", spec, proc.stderr)
+
+    def test_an_orca_run_writes_an_informal_receipt(self):  # slice 6, A11
+        proc, result = self.orca("--client-order", "codex", "--model", "codex=gpt-6.2-sol:high")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        git_dir = subprocess.run(["git", "-C", str(self.fx.repo), "rev-parse", "--absolute-git-dir"],
+                                 capture_output=True, text=True, check=True).stdout.strip()
+        receipt = json.loads(Path(git_dir, "ccl-code-review", "last-review.json").read_text())
+        self.assertEqual((receipt["runner"], receipt["host"], receipt["status"]),
+                         ("review_diff", "orca", "passed"))
 
     def test_start_past_the_deadline_is_a_timeout(self):
         proc, result = self.orca("--client-order", "codex", "--timeout", "3", FAKE_ORCA_START="hang")

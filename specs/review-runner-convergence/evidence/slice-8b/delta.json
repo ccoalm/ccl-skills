@@ -1,0 +1,117 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Report the upstream model to the controller",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 594,
+      "body": "When `gw/deepseek-review` maps to Claude and the implementer is OpenAI, the snapshot correctly admits the reviewer as Claude. The attempt still reports `gw/deepseek-review` as its model. The controller infers DeepSeek from that name, treats the disagreement as an unattributed reviewer, and discards the verdict even if it contains findings. The snapshot-only test misses this postflight rejection."
+    },
+    {
+      "severity": "P1",
+      "title": "Resolve aliases using the provider schema OpenCode loads",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2962,
+      "body": "OpenCode 2 uses `modelID` under `providers`, while the helper reads only the legacy `id` field. A native `deepseek-review` entry with `modelID: \"claude-sonnet-4-6\"` is credited as DeepSeek and can review a Claude implementer. Conversely, an ignored legacy `id` under `providers` can make the adapter credit an independent family even though OpenCode uses the catalog model."
+    },
+    {
+      "severity": "P1",
+      "title": "Block fallback when a timed-out session cannot be audited",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 703,
+      "body": "If a tool starts and hangs without emitting a `tool_use` event, a failed, unreadable, or timed-out export leaves `run.violation` empty. The judge then treats the attempt as an ordinary cascade-eligible timeout, allowing the next reviewer to pass despite the unaudited tool activity."
+    },
+    {
+      "severity": "P2",
+      "title": "Require a nonempty streamed message ID",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2733,
+      "body": "A stop event with `messageID: \"\"` marks the turn complete. Because the export comparison runs only when the ID is truthy, an earlier assistant answer from the same session can still supply the verdict. The stale-message test uses a nonempty ID and misses this bypass."
+    },
+    {
+      "severity": "P2",
+      "title": "Match OpenCode’s provider patterns",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2949,
+      "body": "With `enabled_providers: [\"gw-*\"]` and model `gw-prod/deepseek-v4-flash`, OpenCode’s policy matcher allows the provider, but exact set membership rejects it. The inverse occurs with `disabled_providers: [\"gw-*\"]`, where the private run can send the packet to a provider OpenCode would block."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply OpenCode’s precedence across provider policy files",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2945,
+      "body": "If global `opencode.json` enables only `deepseek` and `opencode.jsonc` enables only `openai`, OpenCode’s policy evaluation gives the first document’s matching rules priority. The adapter keeps only the second allowlist, so it refuses a selected DeepSeek model that OpenCode would allow."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep clipped locators from naming the wrong line",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 830,
+      "body": "When the 200-character cutoff falls after the first digit of `foo.py:1982`, a timeout or quota result reports `foo.py:1`. If the locator begins beyond the cutoff, it disappears entirely even though the lane still stops for concern evidence. Both cases lose evidence the previous scan preserved."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound line splitting before allocating scan input",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 830,
+      "body": "A large reply containing millions of short lines creates a Python string for every line before the slice keeps the first 64. That extra allocation can exhaust memory before the judge emits a result. The single-line stress test cannot detect this regression."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep duplicate-key JSON out of structured concern excerpts",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2668,
+      "body": "A streamed reply can put a P1 finding in its first `findings` key, repeat the key with an empty list, add a clean concern conclusion, and then hit quota. The lane stops, but the excerpt parser reparses the reply with last-key-wins semantics and can show only the clean conclusion. The operator loses the finding that justified the stop."
+    },
+    {
+      "severity": "P3",
+      "title": "Test timeout auditing with an unfinished session",
+      "file": "skills/code-review/scripts/test_opencode_packet.py",
+      "line": 249,
+      "body": "The running-tool fixture exports `finish: \"stop\"` and `outcome: \"succeeded\"` even though the process hangs before a finish event. A regression that checks for successful completion before inspecting tool parts would pass this test and miss the tool in an actual unfinished session."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert the ten-second probe cap directly",
+      "file": "skills/code-review/scripts/test_opencode_packet.py",
+      "line": 945,
+      "body": "A regression that raises the version-probe cap to 20 seconds still satisfies the test’s 25-second limit and starts no inference. The test also passes if the version probe is skipped entirely."
+    },
+    {
+      "severity": "P3",
+      "title": "Include the cited challenge artifact",
+      "file": "specs/review-runner-convergence/slice-8b.md",
+      "line": 401,
+      "body": "The slice and validation record cite `challenge.json` as the basis for nine dispositions, but the saved change and checkout contain no such file. A reader cannot verify those dispositions against the recorded challenge."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "168c056c17051351da86d03aefb1cc533c84fb7f",
+  "head": "9722a4a36d9b6ce8b127fc27afc4d84fbaf810df",
+  "candidate_digest": "4f4b2ce51af6bf6ebbb029dfec142ab8bda974cef49611afcc8a8cee27335325",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "64c2827c34eb1c578512389078c84a8d97de565581acebc26af00f53d699d0e0",
+  "elapsed_seconds": 279.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 278.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-05T00:12:28+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T001228Z-review-227992.txt"
+}

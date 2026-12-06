@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -5856,6 +5857,27 @@ command = "ambient-hook"
             evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
             self.assertEqual("claude", report["provider"])
             self.assertEqual("claude-code test-1.0", report["provider_cli_version"])
+            parser_dir = TRIAL_DIR.parent.parent / "skills" / "code-review" / "scripts"
+            parser_hash = self.trial.canonical_hash({
+                name: "sha256:" + hashlib.sha256((parser_dir / name).read_bytes()).hexdigest()
+                for name in ("parse_probe_result.py", "probe_envelope.py", "probe_init_policy.py")
+            })
+            self.assertEqual(
+                self.trial.canonical_hash({
+                    "runner_contract": report["runner_contract"],
+                    "module_hash": "sha256:" + hashlib.sha256(
+                        (TRIAL_DIR / "reviewer_calibration.py").read_bytes()
+                    ).hexdigest(),
+                    "provider_adapter_hash": "sha256:" + hashlib.sha256(
+                        (TRIAL_DIR / "claude_provider.py").read_bytes()
+                    ).hexdigest(),
+                    "bounded_runner_hash": "sha256:" + hashlib.sha256(
+                        (TRIAL_DIR / "provider_probe.py").read_bytes()
+                    ).hexdigest(),
+                    "runtime_validator_hash": parser_hash,
+                }),
+                report["runner_hash"],
+            )
             self.assertEqual("claude-test-exact", report["model"])
             self.assertEqual(
                 "claude-cli-reviewer-calibration-v1",
@@ -5900,6 +5922,42 @@ command = "ambient-hook"
                     invocation["prompt"].split("CALIBRATION_INPUT=", 1)[1]
                 )
                 self.assertEqual(expected_cases, request["cases"])
+
+    def test_claude_reviewer_calibration_binds_relocated_parser_siblings(self):
+        calibration = load_run_module().reviewer_calibration
+        original = calibration.DEFAULT_CLAUDE_RUNTIME_VALIDATOR
+        siblings = ("probe_envelope.py", "probe_init_policy.py")
+        with tempfile.TemporaryDirectory() as directory:
+            dest = Path(directory)
+            copied = dest / original.name
+            for name in (original.name, *siblings):
+                (dest / name).write_bytes(original.with_name(name).read_bytes())
+            original_hash = calibration._runtime_validator_hash(original)
+            self.assertEqual(original_hash, calibration._runtime_validator_hash(copied))
+            for name in siblings:
+                with self.subTest(sibling=name):
+                    part = dest / name
+                    pristine = part.read_bytes()
+                    part.write_bytes(pristine + b"\n# fixture change\n")
+                    self.assertNotEqual(original_hash, calibration._runtime_validator_hash(copied))
+                    part.write_bytes(pristine)
+            alias = dest / "validator-alias.py"
+            alias.symlink_to(copied)
+            (dest / siblings[0]).unlink()
+            with mock.patch.object(calibration, "DEFAULT_CLAUDE_RUNTIME_VALIDATOR", alias):
+                with self.assertRaises(FileNotFoundError):
+                    calibration._runtime_validator_hash(copied)
+
+    def test_claude_reviewer_calibration_hashes_standalone_validator(self):
+        calibration = load_run_module().reviewer_calibration
+        with tempfile.TemporaryDirectory() as directory:
+            validator = Path(directory) / "validator.py"
+            source = b"raise SystemExit(0)\n"
+            validator.write_bytes(source)
+            self.assertEqual(
+                "sha256:" + hashlib.sha256(source).hexdigest(),
+                calibration._runtime_validator_hash(validator),
+            )
 
     def test_claude_reviewer_calibration_fails_closed_on_runtime_or_model_drift(self):
         for behavior, expected_error in (

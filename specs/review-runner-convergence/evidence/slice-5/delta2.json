@@ -1,0 +1,50 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve the original client order across fallback",
+      "file": "skills/skill-extraction-workflow/references/dual-track-review-gate.md",
+      "line": 280,
+      "body": "If `CODE_REVIEW_CLIENT_ORDER=claude` is scoped to the wrapper command and the wrapper cannot start, the variable is unset in the shell that launches the alternate. Step 4 allows that alternate to use the default order, so it can send the whole candidate to Codex even though the original pass authorized only Claude."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "747223ac5288f3b5de9c7c7c5963a940a532ef6b",
+  "head": "ba912f9b0f9a5e274e9baf17eeaa271e1768fcd9",
+  "candidate_digest": "c1624723a64846c5d2fa5eb48b293819e17d34f5b08ec80d6a8bb51313f09e27",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "cede8278697d47f1ba1d49d6bf1ce2bdd3232a631d856bf5ad2313a04c1ef7f1",
+  "elapsed_seconds": 108.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 107.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T12:02:07+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T120207Z-review-4107375.txt"
+}

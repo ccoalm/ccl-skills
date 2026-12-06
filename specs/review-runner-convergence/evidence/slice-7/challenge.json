@@ -1,0 +1,113 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Verify packet consumption before crediting Codex",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 395,
+      "body": "A launcher can read a prefix of stdin and seek to EOF before forwarding that prefix to Codex. The shared file offset reaches the expected length, so the gate can record a clean verdict against a packet whose tail never reached the reviewer."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind the verdict to the completed turn",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 819,
+      "body": "A stream containing `turn.completed` followed by an `item.completed` tagged `agent_message` with no text satisfies both completion flags. If the last-message file contains a schema-valid pass, the gate credits it even though the stream never shows that turn completing an answer."
+    },
+    {
+      "severity": "P1",
+      "title": "Make damaged streams terminal before classifying transport failures",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 658,
+      "body": "If Codex reports dropped events and then exits with a quota error, the quota branch allows fallback before the stream-gap stop is reached. A timeout also allows fallback after a newline-terminated malformed event because the timeout path discards the audit reason. In both cases a later client can return a pass after Codex lost auditable evidence."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve captured events when a descendant holds a pipe open",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1016,
+      "body": "If Codex emits a tool event and hangs while a helper in another session keeps stderr open, the second `communicate()` times out and cleanup replaces both captured streams with empty strings. The gate sees a cascade-eligible timeout and can accept the next client's verdict despite having already received the tool event."
+    },
+    {
+      "severity": "P1",
+      "title": "Include last-message findings in transport stops",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 620,
+      "body": "If Codex writes a finding to its last-message file but the corresponding stdout event is absent, a subsequent quota exit still permits fallback because the transport check scans only the stream messages. If Codex hangs after writing the file, the adapter skips reading it and deletes it during cleanup, allowing a later clean review to replace the finding."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve a rotated credential before deleting the private home",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 333,
+      "body": "If a refresh replaces the private `auth.json` symlink with a regular file and invalidates the previous refresh token, the adapter detects the replacement and then deletes the only fresh credential. The user's original file stays stale, leaving them unable to refresh their session."
+    },
+    {
+      "severity": "P2",
+      "title": "Refuse ambiguous model configuration without a TOML parser",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 1409,
+      "body": "On Python 3.10, the line filter drops valid quoted `\"model\"` and `\"model_provider\"` keys. A developer who configured a private gateway can have the review silently sent to the default OpenAI provider when default credentials are available. The deleted packet wrapper refused configured runs when TOML parsing was unavailable."
+    },
+    {
+      "severity": "P2",
+      "title": "Reap Codex when cancellation arrives during timeout handling",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 981,
+      "body": "If SIGTERM arrives after `communicate()` times out but while `proc.poll()` runs, the signal handler raises outside the interrupt cleanup branch. The gate returns `operator_interrupt` and removes the private home while the Codex process group is still running."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound concern scanning by the gate deadline",
+      "file": "skills/code-review/scripts/review_gate_clients.py",
+      "line": 620,
+      "body": "The controller scans every agent message synchronously after the child finishes, even for a successful turn. The concern regex took about 2.6 seconds on a single 12,000-character line of repeated letters and scaled quadratically. A roughly 50,000-character line can keep a 30-second gate running past its deadline before it emits a result."
+    },
+    {
+      "severity": "P2",
+      "title": "Treat a probe's exit 129 as an operator interruption",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 357,
+      "body": "When a launcher reports a probe child's SIGHUP as exit 129, the probe treats it as a missing capability and lets the next client run. The same exit code during the formal turn is terminal."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "bb3cc417c50cf0921c855998e7866a5b901d3f7a",
+  "head": "a875090cd0e136f697225f390b3e9704a4c6bb5d",
+  "candidate_digest": "54933c0b14d96f0d2a99896622dfea1c102281be8e99402467c3f841f6ded99b",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "01cb2505b2d46f5bb40f96c45fa78583f0f9b113889fa6bfb28f650eb1bccf13",
+  "elapsed_seconds": 339.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 339.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T13:37:26+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T133726Z-challenge-1873515.txt"
+}

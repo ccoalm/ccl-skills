@@ -48,16 +48,13 @@ Two mechanics that cost time when they are discovered by experiment:
 
 ## Plan and owner binding
 
-The extraction-owned wrapper selects `--review-lane extraction` for its separate
-single-shot review and challenge. This lane retains the full stage and risk
-concerns and records the lane in the bound review scope. The actual candidate
-must derive `skill-extraction-workflow` ownership; a declared owner alone is
-insufficient. Extraction register changes provide that evidence for this
-repository's plugin runtime deliveries. The lane cannot use tracked-chain,
-wording-waiver or completion inputs.
-Its initial review does not carry challenge capacity because the extraction
-owner requires a separate challenge receipt; it never satisfies that challenge.
-The default `staged` lane retains its existing high-risk challenge requirement.
+The extraction-owned wrapper runs its single-shot review and challenge on
+`review_diff.py` (`skill-extraction-workflow/references/dual-track-review-gate.md`).
+The controller's own `--review-lane extraction` was removed once it had no
+caller (`specs/review-runner-convergence/plan.md`, slice 9): the controller
+refuses the option as an unknown argument. Release and high-risk review keep
+their challenge requirement, with the proof-bound wording-only single review
+below as the one exception.
 
 The plan is optional for `review` and `challenge` and required for `complete`.
 When supplied, the bounded UTF-8 plan contains exactly intent, acceptance,
@@ -138,8 +135,9 @@ terminal local integrity error.
 Owner-aware wrappers receive only the canonical registry root, selected names,
 and their frozen hashes. They verify that binding, use the already-installed
 CCL skill registry through each client-native mechanism, and explicitly
-name the selected owners: Claude `--plugin-dir`, Kimi `--skills-dir`, OpenCode
-`skills.paths`, or Codex `$skill-name`. Skill bodies are never copied into the
+name the selected owners: Claude `--plugin-dir`, Kimi `--skills-dir`, or Codex
+`$skill-name`; OpenCode has no tool under packet input, so it reviews without
+them and reports `unavailable`. Skill bodies are never copied into the
 review profile or prompt. Each successful owner-aware wrapper adds a
 post-parse `native_skill_binding` receipt: `established` when the owners were
 natively bound, or `unavailable` when the wrapper reviewed the packet without
@@ -447,10 +445,8 @@ Budget exhaustion triggers the method/authority checkpoint, not an automatic use
 Continue necessary bounded review; enter `awaiting_human` only for a genuine missing decision, explicit user limit or authority outside that scope.
 
 The current result envelope is schema 3. The generic per-invocation `--timeout`
-keeps its 600-second default and accepts 5..1200 seconds; direct wrappers clamp
-higher decimal values, including values beyond shell integer range, to 1200.
-Wrapper-internal sub-mode limits such as Kimi inline mode's 120-second cap stay
-separate. The controller bounds cumulative reviewer-lane execution with `--total-timeout`
+keeps its 600-second default and accepts 5..1200 seconds; `claude_consult.py`,
+the one direct entry point left, clamps higher values to 1200. The controller bounds cumulative reviewer-lane execution with `--total-timeout`
 (default 2400 seconds, accepted range 5..3600). Setup time reduces the budget,
 and git preflight subprocesses share its deadline; direct filesystem reads
 remain subject to the host's outer timeout. Each client receives the smaller of the requested per-invocation

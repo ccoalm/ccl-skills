@@ -125,21 +125,21 @@ clean_out="$(printf 'I am unable to comply.\n' | python3 "$DIR/concern_excerpt.p
 check "CLI reports no concern evidence on clean refusal" \
   '[ -n "$clean_out" ] && python3 -c "import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if d[\"concern_evidence\"] is False and d[\"concern_excerpt\"] == [] else 1)" "$clean_out"'
 
-# --- parser payload wiring ------------------------------------------------
+# --- packet judge payload wiring -------------------------------------------
+# Every packet client's malformed answer (Kimi's included since slice 8c) is
+# judged by the controller's packet_invalid, which reads the shared helper.
 payload_probe() {
   DIR="$DIR" python3 - "$1" <<'PY' 2>/dev/null
-import argparse
+import importlib.util
 import os
 import sys
 
-sys.path.insert(0, os.environ["DIR"])
-import parse_cli_review as p  # noqa: E402
-
-args = argparse.Namespace(
-    client="codex", mode="review", reviewer_family="openai",
-    provider="openai", model=None,
-)
-payload = p.invalid_model_output(args, "review verdict violated the output contract", sys.argv[1])
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("review_gate", os.path.join(os.environ["DIR"], "review_gate.py"))
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
+payload = gate.packet_invalid("review", ("moonshot", "kimi-cli", None),
+                              "review verdict violated the output contract", sys.argv[1])
 print(bool(eval(os.environ["EXPR"])))
 PY
 }
@@ -150,39 +150,37 @@ pcheck() {
   check "$1" "[ \"$out\" = True ]"
 }
 
-pcheck "parser stop payload carries the excerpt" \
+pcheck "packet stop payload carries the excerpt" \
   'P0 auth bypass at src/a.go:7' \
   'payload["concern_evidence"] is True and payload["concern_excerpt"] == ["1 concern-shaped line(s), text withheld; severities: P0; locators: src/a.go:7"]'
 
-pcheck "parser stop payload still refuses to cascade" \
+pcheck "packet stop payload still refuses to cascade" \
   'P0 auth bypass at src/a.go:7' \
   'payload["cascade_eligible"] is False and payload["reason_code"] == "invalid_model_output"'
 
-pcheck "parser omits excerpt fields when there is no concern evidence" \
+pcheck "packet stop payload without concern evidence may cascade" \
   'I am unable to comply.' \
   'payload["concern_evidence"] is False and "concern_excerpt" not in payload and payload["cascade_eligible"] is True'
 
-pcheck "parser flags a truncated excerpt" \
+pcheck "packet stop payload flags a truncated excerpt" \
   "$(python3 -c 'print("\n".join("P1 finding %d" % i for i in range(40)))')" \
   'payload["concern_excerpt_truncated"] is True and payload["concern_excerpt"][0].startswith("40 concern-shaped line(s)")'
 
 # --- wrapper wiring -------------------------------------------------------
-check "claude wrapper feeds its concern stop through the shared helper" \
-  'grep -q "concern_excerpt.py" "$DIR/claude_review.sh"'
-# Here-string, not a pipe: under pipefail the second `grep -q` exits on its match
-# while the first may still be writing, and SIGPIPE would turn the match into a FAIL.
-check "claude wrapper no longer stops without an excerpt" \
-  'grep -q "concern_excerpt" <<<"$(grep -A8 "Claude returned concern evidence" "$DIR/claude_review.sh")"'
-# Either branch of the Claude stop must be scanned: the reply text (concern regex)
-# or the raw output ("concern_results"). Scanning one leaves the other empty.
-check "claude wrapper scans both files that can trip its stop" \
-  'grep -q "concern_excerpt.py\" \"\$reply_text_file\" \"\$output_file\"" "$DIR/claude_review.sh"'
+# Claude runs through its adapter now (slice 8a): the packet controller judges its
+# turn (review_gate_clients.py, claude_judge) and test_claude_packet.py drives it.
+# Every concern stop there reads its evidence through the shared helper, from
+# what the reviewer said and what it answered, each on its own.
+check "claude judge feeds its concern stops through the shared helper" \
+  'grep -q "concerns = packet_concerns(run.answer, run.said)" "$DIR/review_gate_clients.py"'
+# Codex runs through its adapter now; the packet controller judges its turn
+# (review_gate_clients.py, codex_judge) and test_codex_packet.py drives it.
 check "codex item-level error names the underlying message" \
-  'grep -q "bounded_reason_detail(message)" "$DIR/parse_cli_review.py"'
+  'grep -q "bounded_reason_detail(run.diagnostic)" "$DIR/review_gate_clients.py"'
 # Untrusted client text must not land in `reason`, which consumers display and
 # compare; it gets its own labelled field.
 check "client diagnostic is a separate field, not the reason string" \
-  'grep -q "payload\[\"client_diagnostic\"\] = bounded_reason_detail(message)" "$DIR/parse_cli_review.py"'
+  'grep -q "client_diagnostic=load_concern_excerpt().bounded_reason_detail(run.diagnostic)" "$DIR/review_gate_clients.py"'
 
 # The benign skills-context-budget notice must match by shape. Pinning its exact
 # sentence is what took every Codex lane down when upstream dropped "2%".
@@ -191,10 +189,13 @@ benign_probe() {
 import os
 import sys
 
-sys.path.insert(0, os.environ["DIR"])
-import parse_cli_review as p  # noqa: E402
+import importlib.util
 
-print(bool(p.is_benign_codex_error(sys.argv[1])))
+spec = importlib.util.spec_from_file_location("review_diff_clients", os.path.join(os.environ["DIR"], "review_diff_clients.py"))
+clients = importlib.util.module_from_spec(spec)
+sys.dont_write_bytecode = True
+spec.loader.exec_module(clients)
+print(bool(clients.codex_benign_error(sys.argv[1])))
 PY
 }
 check "benign notice matches the current CLI wording" \

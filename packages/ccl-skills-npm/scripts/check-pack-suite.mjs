@@ -36,46 +36,59 @@ test("packed verifier passes and rejects mutation", () => {
 	assert.notEqual(p.status, 0);
 	assert.match(p.stderr, /mismatch/);
 });
-test("packed verifier requires the shared review timeout helper", () => {
-	const t = mkdtempSync(join(tmpdir(), "packed-required-helper-"));
-	const copiedDist = join(t, "dist"),
-		assets = join(copiedDist, "assets");
-	cpSync("dist", copiedDist, { recursive: true });
-	const helperPath = "marketplace/plugins/ccl-skills/skills/code-review/scripts/normalize_review_timeout.sh";
-	rmSync(join(assets, helperPath));
-	const releasePath = join(assets, "release.json"),
-		release = JSON.parse(readFileSync(releasePath, "utf8"));
-	release.files = release.files.filter((entry) => entry.path !== helperPath);
-	release.snapshotHash = createHash("sha256")
-		.update(JSON.stringify({ version: release.version, files: release.files }))
-		.digest("hex");
-	writeFileSync(releasePath, JSON.stringify(release));
-	const p = spawnSync(process.execPath, ["scripts/verify-packed.mjs", assets], {
-		encoding: "utf8",
-	});
-	assert.notEqual(p.status, 0);
-	assert.match(p.stderr, new RegExp(`missing runtime closure: ${helperPath}`));
-});
+function assertRequiredAssetOmissionFails(path) {
+	const temp = mkdtempSync(join(tmpdir(), "packed-required-asset-"));
+	try {
+		const copiedDist = join(temp, "dist");
+		const assets = join(copiedDist, "assets");
+		cpSync("dist", copiedDist, { recursive: true });
+		rmSync(join(assets, path));
+		const releasePath = join(assets, "release.json");
+		const release = JSON.parse(readFileSync(releasePath, "utf8"));
+		release.files = release.files.filter((entry) => entry.path !== path);
+		release.snapshotHash = createHash("sha256")
+			.update(JSON.stringify({ version: release.version, files: release.files }))
+			.digest("hex");
+		writeFileSync(releasePath, JSON.stringify(release));
+		const result = spawnSync(process.execPath, ["scripts/verify-packed.mjs", assets], {
+			encoding: "utf8",
+		});
+		assert.equal(result.status, 1, path);
+		assert.ok(result.stderr.includes("missing runtime closure: " + path), result.stderr);
+	} finally {
+		rmSync(temp, { recursive: true, force: true });
+	}
+}
 test("packed verifier requires the review plan intent updater", () => {
-	const t = mkdtempSync(join(tmpdir(), "packed-required-updater-"));
-	const copiedDist = join(t, "dist"),
-		assets = join(copiedDist, "assets");
-	cpSync("dist", copiedDist, { recursive: true });
-	const updaterPath = "marketplace/plugins/ccl-skills/skills/code-review/scripts/update_review_plan_intent.py";
-	rmSync(join(assets, updaterPath));
-	const releasePath = join(assets, "release.json"),
-		release = JSON.parse(readFileSync(releasePath, "utf8"));
-	release.files = release.files.filter((entry) => entry.path !== updaterPath);
-	release.snapshotHash = createHash("sha256")
-		.update(JSON.stringify({ version: release.version, files: release.files }))
-		.digest("hex");
-	writeFileSync(releasePath, JSON.stringify(release));
-	const p = spawnSync(process.execPath, ["scripts/verify-packed.mjs", assets], {
-		encoding: "utf8",
-	});
-	assert.notEqual(p.status, 0);
-	assert.match(p.stderr, new RegExp(`missing runtime closure: ${updaterPath}`));
+	assertRequiredAssetOmissionFails("marketplace/plugins/ccl-skills/skills/code-review/scripts/update_review_plan_intent.py");
 });
+for (const file of [
+	"check-ccl-skills.sh",
+	"lib/skill-metadata.sh",
+	"lib/content-scans.sh",
+	"lib/shell-scans.sh",
+	"lib/leakage-checks.sh",
+	"lib/route-existence.sh",
+]) {
+	test("packed verifier requires checker asset " + file, () => {
+		assertRequiredAssetOmissionFails("marketplace/plugins/ccl-skills/skills/skill-extraction-workflow/scripts/" + file);
+	});
+}
+for (const file of ["host-input.py", "host_input_paths.py", "host_input_prose.py", "host_input_records.py"]) {
+	test("packed verifier requires host input asset " + file, () => {
+		assertRequiredAssetOmissionFails("marketplace/plugins/ccl-skills/hooks/" + file);
+	});
+}
+for (const file of ["guard-merge-authorization.sh", "merge-guard-scan.sh", "merge-guard-grant.sh"]) {
+	test("packed verifier requires merge guard asset " + file, () => {
+		assertRequiredAssetOmissionFails("marketplace/plugins/ccl-skills/hooks/" + file);
+	});
+}
+for (const file of ["parse_probe_result.py", "probe_envelope.py", "probe_init_policy.py"]) {
+	test("packed verifier requires probe parser asset " + file, () => {
+		assertRequiredAssetOmissionFails("marketplace/plugins/ccl-skills/skills/code-review/scripts/" + file);
+	});
+}
 test("packed verifier binds the executable JavaScript runtime", () => {
 	const t = mkdtempSync(join(tmpdir(), "packed-runtime-mutation-"));
 	cpSync("dist", t, { recursive: true });

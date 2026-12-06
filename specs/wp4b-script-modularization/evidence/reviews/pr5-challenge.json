@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Resolve the leak detector and R0 fallback from the installation, not the inspected tree",
+      "file": "skills/skill-extraction-workflow/scripts/lib/leakage-checks.sh",
+      "line": 92,
+      "body": "The module now ships from the installation, but it still executes `$root/skills/skill-extraction-workflow/scripts/generic-r0-leak-scan.sh` (line 92) and `$root/skills/skill-extraction-workflow/scripts/check-evidence-card-leak.sh` (line 10). Point the installed checker at any tree that supplies a no-op `generic-r0-leak-scan.sh`/`check-evidence-card-leak.sh` (e.g. `exit 0`), and the R0 public fallback and the evidence-card preflight pass without scanning anything; the module still prints `r0_status=public-fallback` and the run reaches the interim/clean token. This is the same in-tree-copy hazard the retained entrypoint explicitly guards for `check-sync-pointers.sh` (\"never from the judged tree — an in-tree copy could be doctored to `exit 0`\"), left in place for the two leak gates while moving them into `lib/`."
+    },
+    {
+      "severity": "P2",
+      "title": "Add the checker's target-local runtime helpers to the verified npm closure",
+      "file": "packages/ccl-skills-npm/scripts/verify-packed.mjs",
+      "line": 16,
+      "body": "The new `required.push(...)` loop asserts only `check-ccl-skills.sh` plus the five `lib/*.sh` modules. The checker also needs `validate-skill.sh` (check-ccl-skills.sh:13/46), `check-evidence-card-leak.sh` and `generic-r0-leak-scan.sh` (leakage-checks.sh:10/92). Those are staged only because `build-assets.mjs` copies every tracked `skills/` file: if one is dropped by a build rule/ignore change, both the walked inventory and `release.files` drop it together, so the inventory/snapshot/runtime checks stay green and `verify-packed` + `test:pack` pass — while the shipped checker exits 2 (`missing_validate_script` / `missing_evidence_card_leak_script`) on every root. The omission is exactly what this new independent closure check exists to catch, and the pack-suite only exercises the six listed names."
+    }
+  ],
+  "selected_client": "dsh",
+  "reviewer_family": "deepseek",
+  "implementer_family": "codex",
+  "base": "d232d6ba70072f67b80c9c866fa60fc23725ada5",
+  "head": "15680a82f12bb26282605087a287150135689f85",
+  "candidate_digest": "b9331b1b361b69f41958a3d4af417464f452259b1df3ddb02ae8b50e8ce2d427",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "37c415df6a8e455a27cf60e41059bc122584cf6920bd76dcbc9a2444703fb319",
+  "elapsed_seconds": 1508.5,
+  "attempts": [
+    {
+      "client": "dsh",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 1508.2,
+      "model": "deepseek-v4.1-flash",
+      "provider": "deepseek-official"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-06T07:46:52+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T074652Z-challenge-1645142.txt"
+}

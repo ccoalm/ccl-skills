@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P0",
+      "title": "Keep the resolver and validation call in the entrypoint",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 640,
+      "body": "The table moves baseline lines 43–274 into `skill-metadata.sh`, but line 43 is `cd \"$(dirname \"$checker_source\")\" && pwd -P` and line 44 is the closing `}` of `resolve_checker_scripts_dir()` (defined at line 25), while line 46 is the `validate-skill.sh` call the same paragraph (line 646) says the entrypoint retains. Following the range literally leaves the entrypoint with an unterminated function (bash reads to EOF and fails to parse), and `skill-metadata.sh` starts with a stray `}`/`cd` that fails when sourced. The plan's 61,041-byte total is the sum of 43–1085, so the stated ranges, not a corrected 47/48 start, are what it intends; fix the first boundary to 47/48 and recompute the byte figures."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject symlinked modules and a symlinked lib directory explicitly",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 652,
+      "body": "The guard is specified as \"a nonempty readable regular file\", but `-f`/`-s`/`-r` follow symlinks, so a module whose path is a symlink to an attacker-owned regular file passes, and checking `$dir/lib/$name` cannot see that `lib` itself is a symlink. C4 (line 683) expects a symlinked module to exit 2 with \"no execution of the replacement\", yet a guard implemented exactly as described would `source` the replacement and set `r0_clean_landing_status` from the decoy path, i.e. the symlink bypass the plan claims to close stays open; the plan needs an explicit `[[ -L ]]`/physical-path check (and a resolver-failure check) before the `-f/-s/-r` test. I could not confirm the final guard code because implementation has not started, but the described primitive is insufficient for the stated acceptance."
+    },
+    {
+      "severity": "P2",
+      "title": "Add a mechanical check that every lib module is sourced by the entrypoint",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 672,
+      "body": "The plan says only \"Keep test anchors that inspect moved source pointed at its new owner\", so suites that read the checker body must be repointed (e.g. `test_git_identity_predicate_gate.sh:53`, `test_liveness_predicate_gate.sh:36`, `test_check_ccl_route_drift.sh:422`, `test_routing_pointer_integrity.sh:93-94`, `test_generic_r0_leak_scan.sh:254`, `test_check_evidence_card_leak_cache.sh:211`, `test_entrypoint_domain_scan_terms.sh:46`). Once repointed at a module file those anchors assert only that text exists in the module, not that the entrypoint sources it: delete `source .../leakage-checks.sh` from the entrypoint (leaving the module present) and the `--self-test-cached` grep still passes, while the evidence-card self-test silently stops running; C4 only exercises a missing module and C6 is verified by manual byte comparison, so nothing mechanically fails. Behavioral heavy-lane suites will catch some dropped sources, so the residual fast-lane gap is what I could not fully bound."
+    },
+    {
+      "severity": "P3",
+      "title": "Fail closed when the module-directory resolver returns non-zero",
+      "file": "specs/wp4b-script-modularization/plan.md",
+      "line": 654,
+      "body": "`resolve_checker_scripts_dir` returns 1 with empty stdout after its 8-hop symlink limit (check-ccl-skills.sh:30-33), and every existing call site uses `if ! dir=\"$(...)\"; then ...; fi`. If the guard instead assigns `module_dir=\"$(resolve_checker_scripts_dir \"${BASH_SOURCE[0]}\")\"` unchecked, an empty prefix turns the module path into `/lib/<name>.sh`; a readable same-named file at that root-anchored path (e.g. a container image or a writable `/lib` on a shared host) would be sourced and run with the checker's privileges, and a 9-hop symlink chain is exactly the C3 \"symlink chain\" case. The plan requires exit 2 for missing/symlinked modules but never states that a resolver failure must be an installation error before the path is composed; I could not confirm the final guard because it is not implemented yet."
+    }
+  ],
+  "selected_client": "dsh",
+  "reviewer_family": "deepseek",
+  "implementer_family": "codex",
+  "base": "d232d6ba70072f67b80c9c866fa60fc23725ada5",
+  "head": "d232d6ba70072f67b80c9c866fa60fc23725ada5",
+  "candidate_digest": "cf167ce2ed5f4932708a0196d7f447fd701cb1bb1624d25e6629cbbcbc6c0687",
+  "worktree_clean": false,
+  "untracked_files": [],
+  "intent_sha256": "d13a3500c51b8a2ee33de97211cea50aeaba1c6cee7fb81c3a2b5fcfbcc2f564",
+  "elapsed_seconds": 791.4,
+  "attempts": [
+    {
+      "client": "dsh",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 791.1,
+      "model": "deepseek-v4.1-flash",
+      "provider": "deepseek-official"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-06T05:47:19+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T054719Z-review-3667926.txt"
+}

@@ -1,0 +1,225 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Bind dsh’s reviewer family to the model that runs",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 212,
+      "body": "`select_reviewers()` snapshots every client before the first attempt. If the user changes the headless profile while an earlier reviewer runs, dsh reloads the new model while the receipt credits the old family. A same-family review can therefore pass as independent. Pin the inspected route at launch and verify it against the private session’s `request/header` records, which contain the provider and model."
+    },
+    {
+      "severity": "P1",
+      "title": "Establish dsh’s plugin boundary before starting the process",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 210,
+      "body": "A user-installed plugin under a new ID passes every listed disabled-plugin check. It can act at startup or replace the implementation registered as `read`, so D3 can see only permitted tool names even after a write or network request. The scratch-copy digest cannot detect effects outside the copy. Verify the enabled plugin implementations in the composition that actually boots."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep the dsh review prompt under runner control",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 216,
+      "body": "The installed headless runner uses `headless-runner.config.task` in preference to stdin. A profile can set that field to a different task that reads `.ccl-code-review-change.diff` and returns `No findings.` D5 would confirm the intended prompt was piped in, and coverage would pass, although dsh never received the review instructions. Pin the task source and require a fresh session."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify the effective dsh sandbox and reject escalation unconditionally",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 215,
+      "body": "`--permission-mode read-only` selects a profile-defined preset. A profile can map that name to a wider sandbox, and `--approval-policy ask` delegates requests to any configured machine answerer. The stock headless profile’s lack of an answerer does not hold for the user profiles this design loads. D5 checks the arguments while either override is active. Verify the resolved preset and use `never` to reject approval requests."
+    },
+    {
+      "severity": "P1",
+      "title": "Scrub OpenCode configuration overrides from every packet-lane invocation",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 181,
+      "body": "The wrapper currently inherits `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`, and `OPENCODE_CONFIG_CONTENT`. A private `XDG_CONFIG_HOME` leaves those alternate inputs available to the standalone process. An inherited config can load a plugin during `debug agents`, before the permission check even runs. P5 can pass by inspecting the generated file alone. Exercise debug, run, and export with a conflicting inherited config."
+    },
+    {
+      "severity": "P1",
+      "title": "Audit OpenCode tool events against each lane’s allowed operations",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 173,
+      "body": "`opencode_turn()` ignores tool events other than reads and searches. The packet parser inspects events for session identity and terminal stop, then judges exported text. A stream containing a forbidden tool call followed by a complete diff read and a clean answer can therefore pass. Neither O1 nor P3 tests the promised event-stream check. Include an unexpected tool call in an otherwise valid transcript for each lane."
+    },
+    {
+      "severity": "P1",
+      "title": "Check the effective permission for each selected skill",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 192,
+      "body": "The sequence `* * deny`, `skill demo allow`, `skill demo deny` satisfies the proposed predicate. Under the documented last-match rule, `demo` is disabled. The wrapper can still grant `native_skill_binding=established` when the reviewer returns valid CHECK lines. P3 needs a selected skill whose allow is shadowed by a later deny."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind selected skill names to the verified packages OpenCode resolves",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 182,
+      "body": "The verifier hashes the package under the controller’s registry root, while the proposed boundary checks only the skill name. OpenCode describes configured skill paths as additional discovery paths. If a home-discovered skill has the same name and wins resolution, the gate credits a different package. The collision precedence could not be confirmed from the repository. Test competing packages with distinct contents and verify which one the reviewer receives."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve the configured agent-model binding in the plural debug response",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 195,
+      "body": "After boundary validation, `judge()` reopens the boundary file and reads `.model` from its root. With `debug agents`, it must use the selected `ccl-review` entry there too. Otherwise the final judge can fail on the collection shape or skip the configured-model comparison. A session consistently using the wrong provider/model passes P4’s history-consistency case. Keep a V2 case where every assistant message agrees with the others but disagrees with the agent."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind credential approval to the bytes OpenCode imports",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 150,
+      "body": "The proposed check inspects the provider entry and leaves a live link for OpenCode to import later. A concurrent login can replace an API-key entry with OAuth between those operations. The link still points to the expected pathname and O4 still passes, yet a refreshed credential can be lost with the private database. Import an immutable snapshot containing only the approved credential."
+    },
+    {
+      "severity": "P1",
+      "title": "Handle packet reviews with no configured OpenCode model",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 150,
+      "body": "The packet parser explicitly supports a null agent model and binds OpenCode’s ordinary default from the export. When neither config location names a model, `credential_safe(provider)` has no provider to inspect before importing the linked file. Treating that as safe can admit an OAuth-backed default. Requiring a provider unconditionally also breaks the existing default-model path. Specify and test both an API-only default and an unresolved default with OAuth present."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve a reported dsh finding when the turn subsequently fails",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 219,
+      "body": "dsh exits 1 for an aborted or errored turn. `judge()` maps that exit to `reviewer_failed` before inspecting completion, and `run_attempts()` applies its finding-preservation rule only to unparseable or unverified answers. Collecting earlier text alone therefore lets the next client replace a reported P1 with a clean pass. Test that sequence with two clients and assert the second never starts."
+    },
+    {
+      "severity": "P1",
+      "title": "Disable dsh’s independent session-log upload",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 69,
+      "body": "The shipped headless composition inherits `session-log-deepseek`, enabled by default. On the official provider route it adds a session-log suffix to model requests independently of telemetry and feedback. The listed patch can pass every tool check while uploading that additional record. Verify the session-log contribution is disabled in the effective composition."
+    },
+    {
+      "severity": "P2",
+      "title": "Isolate dsh profile preparation and storage as well as its JSONL sessions",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 214,
+      "body": "In the installed CLI, `--dump-config` calls `prepareProfile()`, which writes the profile’s `cordis.yml`. A normal headless run also checkpoints session projections under `$DSH_HOME/storages`. Redirecting only `session-persistence-jsonl` can therefore modify the user’s profile during a skipped preflight and leave review state behind after cleanup. Test with a read-only source profile and check for writes outside the private root."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep candidate `.env` files out of dsh’s launch configuration",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 216,
+      "body": "The scratch copy includes tracked `.env` files. dsh’s normal launch reads `.env` from its invocation directory, while `--dump-config` skips that step. A tracked `.env` containing a reserved bootstrap variable makes a review fail after a successful preflight. A project-supplied provider credential can also override the user’s home-file default. Make the copy available for review without using its `.env` to configure the reviewer."
+    },
+    {
+      "severity": "P2",
+      "title": "Parse ordinary dsh `!!js` fields without evaluating them",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 209,
+      "body": "The stock headless composition uses `!!js` for its task, output mode, and workspace root even when the model is a literal string. PyYAML’s `safe_load` rejects the whole document on those tags. Converting tagged values indiscriminately to strings instead defeats D4’s computed-model check. Add a positive fixture from an ordinary tagged dump and retain tag identity on fields used for authorization."
+    },
+    {
+      "severity": "P2",
+      "title": "Size dsh read pages for its JSON projection limit",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 220,
+      "body": "The runner asks for 16,000-byte pages, but dsh caps each projected `tool_result.result` string at 8 KiB, including line numbers and wrappers. A reviewer can follow the prompt exactly and still receive `diff_not_read` because the coverage parser never sees the page tail. D2’s small fixture misses this. Test a multi-page diff and a single line exceeding the projection cap, using lossless session evidence where necessary."
+    },
+    {
+      "severity": "P2",
+      "title": "Require a terminal dsh result bound to the current session",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 218,
+      "body": "Taking the last `final` anywhere in the stream can credit a completed record followed by a new session, a partial turn, or an error. The opening and final events both carry `sessionId`. D2 should reject mismatched IDs, trailing events, missing finals, and incomplete reads even when the stream contains `No findings.`"
+    },
+    {
+      "severity": "P2",
+      "title": "Charge executable preflights to the remaining review deadline",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 142,
+      "body": "With `--total-timeout 5`, eager selection can spend 20 seconds probing OpenCode or 30 seconds dumping dsh config before the first eligible reviewer starts. Selection also precedes the empty-candidate check, and its exception handler does not catch `TimeoutExpired` or `CalledProcessError`. A broken later client can thus delay or abort a usable earlier one. Bound probes by the remaining deadline and test timeout, failed exit, and unreadable version output."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve invalid-input precedence in the packet version check",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 177,
+      "body": "Immediately after `command -v opencode`, the wrapper has yet to validate its timeout or load the timeout helper. An installed old or malfunctioning binary can turn `--timeout 4` into a cascade-eligible version skip instead of `invalid_input`. The existing wrapper compatibility test exercises this case with a binary that exits 99. Validate the request before probing the version."
+    },
+    {
+      "severity": "P2",
+      "title": "Enforce and test the stated OpenCode version range",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 143,
+      "body": "`MIN_MAJOR = 2` with a below-minimum check admits OpenCode 3 and later into a parser and permission boundary designed for 2.x. At the lower end, all live evidence is for 2.4.4, so compatibility with 2.0.0 remains unverified. Test the actual supported floor and an unsupported future major in both lanes."
+    },
+    {
+      "severity": "P2",
+      "title": "Classify structured provider errors before session export can mask them",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 199,
+      "body": "Changing the status-field path only helps when `classify_run_failure()` runs. A structured 401 with a session ID followed by a failed export currently becomes terminal `review_export_failed`. An error with exit 0 and no session ID becomes `review_session_missing`. P6 should exercise both paths and assert the next packet client runs."
+    },
+    {
+      "severity": "P2",
+      "title": "Map unsafe credentials to a cascade-eligible packet reason code",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 259,
+      "body": "The gate requires both `cascade_eligible=true` and a `reason_code` in `CANDIDATE_LOCAL_CODES`. `credential_import_unsafe` is absent from that set. O4 can verify that the wrapper skipped OpenCode while an `opencode,codex` packet review still stops before Codex. Specify the machine code separately from the explanatory reason and test the cascade through the gate."
+    },
+    {
+      "severity": "P2",
+      "title": "Implement the documented client-order environment setting for direct daily runs",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 225,
+      "body": "`review_diff.py` defaults `--client-order` directly from `CLIENT_ORDER`. Only `extraction_review_gate.sh` translates `CODE_REVIEW_CLIENT_ORDER` into that option. A direct daily invocation with `CODE_REVIEW_CLIENT_ORDER=dsh` therefore runs the ordinary default clients, potentially sending the change to a provider the caller excluded. D1 uses the flag and L4 uses the wrapper, so both miss the direct invocation."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve strict packet-order validation when filtering clients",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 232,
+      "body": "The instruction to error only when no packet client remains would accept `codex,typo`; filtering first can also hide the duplicate in `dsh,dsh,codex`. The existing contract rejects unknown, duplicate, and empty entries before inference. Validate the full list first, then remove only recognized diff-first-only clients. G1 covers neither mixed invalid case."
+    },
+    {
+      "severity": "P2",
+      "title": "Make the diff-first authentication diagnosis reachable",
+      "file": "specs/review-client-compatibility/plan.md",
+      "line": 249,
+      "body": "The plan promises `provider_auth_unavailable` when a credential exists only in OpenCode 2’s store, but leaves diff-first judging unchanged. That runner records a nonzero exit as `reviewer_failed`, or an exit-zero error stream as `turn_incomplete`. P6 exercises only the packet wrapper. Test the daily runner’s recorded reason and fallback with no importable credential."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "0bf4315a36c90986c7d912adceb803484292b8c7",
+  "head": "109e0691698f9da0286be16c9e9024bd6ff31c6f",
+  "candidate_digest": "cb4e8416a49bc8b68bbcc9279bca689f364482b57ff3c6bcdac0bd4e2bd736a8",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "348e4d0eecf022ddce20a42544cb038a9119fceb05c951b5d0b3df0e8e5f6925",
+  "elapsed_seconds": 444.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 443.8,
+      "model": "gpt-6.2-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "grok",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-04T14:18:44+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-04T141844Z-review-2860753.txt"
+}

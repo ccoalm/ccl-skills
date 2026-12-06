@@ -67,6 +67,72 @@ PD_FEAT2_CWD="$tmp/wt-pd-feature2"
 
 pass=0; fail=0
 
+# Run a copied hook through a relative alias and a linked parent directory.
+runtime="$tmp/runtime with spaces"; caller="$tmp/caller"
+mkdir "$runtime" "$caller"
+entry=guard-merge-authorization.sh
+parts=(merge-guard-scan.sh merge-guard-grant.sh)
+cp "$GUARD" "$runtime/$entry"
+for part in "${parts[@]}"; do
+  [ ! -f "$(dirname "$GUARD")/$part" ] || cp "$(dirname "$GUARD")/$part" "$runtime/$part"
+  printf 'echo unexpected-module >&2\n' >"$caller/$part"
+done
+ln -s "$runtime" "$tmp/linked-runtime"
+ln -s "../linked-runtime/$entry" "$caller/guard"
+payload=$(jq -nc --arg cwd "$caller" '{cwd:$cwd,tool_input:{command:"gh pr merge 11 --merge"}}')
+runtime_probe() {
+  runtime_rc=0
+  (cd "$caller" && TMPDIR="$tmp" CDPATH="$tmp" bash "${1:-./guard}" <<<"$payload") \
+    >"$tmp/runtime.out" 2>"$tmp/runtime.err" || runtime_rc=$?
+}
+mkdir -p "$tmp/physical/inner" "$tmp/installed"
+ln -s "$runtime" "$tmp/physical/installed"
+ln -s "$tmp/physical/inner" "$tmp/linked-inner"
+ln -s "../installed/$entry" "$tmp/physical/inner/guard"
+for alias in ./guard "$tmp/linked-inner/guard"; do
+  runtime_probe "$alias"
+  if [ "$runtime_rc" -eq 0 ] && [ ! -s "$tmp/runtime.err" ] \
+      && jq -e '.hookSpecificOutput.permissionDecision == "deny"' "$tmp/runtime.out" >/dev/null; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL linked entrypoint ${alias##*/} must use its physical runtime directory (got $runtime_rc)" >&2
+  fi
+done
+for part in "${parts[@]}"; do
+  [ ! -f "$runtime/$part" ] || mv "$runtime/$part" "$tmp/runtime-backup"
+  for fault in missing linked empty syntax; do
+    case "$fault" in
+      linked) ln -s "$caller/$part" "$runtime/$part" ;;
+      empty) : >"$runtime/$part" ;;
+      syntax) printf '(\n' >"$runtime/$part" ;;
+    esac
+    runtime_probe
+    if [ "$runtime_rc" -eq 2 ] && [ ! -s "$tmp/runtime.out" ] \
+        && grep -Fq "$part" "$tmp/runtime.err" && ! grep -Fq unexpected-module "$tmp/runtime.err"; then
+      pass=$((pass+1))
+    else
+      fail=$((fail+1)); echo "FAIL $fault runtime module $part: expected exit 2 and no decision (got $runtime_rc)" >&2
+    fi
+    rm -f "$runtime/$part"
+  done
+  [ ! -f "$tmp/runtime-backup" ] || mv "$tmp/runtime-backup" "$runtime/$part"
+done
+
+# A missing module must not change the pre-existing missing-jq warning.
+mkdir "$tmp/no-jq"
+ln -s "$(command -v cat)" "$tmp/no-jq/cat"
+rm -f "$runtime/${parts[0]}"
+runtime_rc=0
+bash_bin=$(command -v bash)
+PATH="$tmp/no-jq" "$bash_bin" "$runtime/$entry" <<<"$payload" \
+  >"$tmp/runtime.out" 2>"$tmp/runtime.err" || runtime_rc=$?
+if [ "$runtime_rc" -eq 0 ] && [ ! -s "$tmp/runtime.err" ] \
+    && jq -e '.systemMessage | contains("jq not found")' "$tmp/runtime.out" >/dev/null; then
+  pass=$((pass+1))
+else
+  fail=$((fail+1)); echo "FAIL missing jq warning must take precedence over missing module" >&2
+fi
+
 probe() { # probe <expect deny|allow> <cwd> <command>
   local expect="$1" cwd="$2" cmd="$3" out got
   out=$(jq -nc --arg c "$cmd" --arg w "$cwd" '{tool_input:{command:$c},cwd:$w}' | bash "$GUARD")

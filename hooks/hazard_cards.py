@@ -18,7 +18,7 @@ MAX_SCAN_BYTES = 32 * 1024
 MAX_CARD_BYTES = 1200
 MAX_CHUNKS = 64
 
-# Kept equal to skills/code-review/scripts/review_gate.py FILE_TYPE_OWNERS
+# Kept equal to skills/code-review/scripts/review_gate_profile.py FILE_TYPE_OWNERS
 # (hooks/test_skill_loading.py pins the parity).
 FILE_TYPE_OWNERS: dict[str, tuple[str, ...]] = {
     '.dart': ('app-cross-platform-dev',),

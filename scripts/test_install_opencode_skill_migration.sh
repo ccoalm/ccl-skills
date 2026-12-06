@@ -77,8 +77,11 @@ test ! -e "$native_root/go-microservice-architecture"
 test -f "$compat_root/python-service-architecture/KEEP"
 
 runtime="$TEST_HOME/.config/opencode/ccl-skills/runtime"
-expected_hook_count=4
-cmp "$REPO_ROOT/hooks/host-input.py" "$runtime/hooks/host-input.py"
+host_input_files=(host-input.py host_input_paths.py host_input_prose.py host_input_records.py)
+expected_hook_count=$((3 + ${#host_input_files[@]}))
+for name in "${host_input_files[@]}"; do
+  cmp "$REPO_ROOT/hooks/$name" "$runtime/hooks/$name"
+done
 cmp "$REPO_ROOT/hooks/skill-loading.py" "$runtime/hooks/skill-loading.py"
 cmp "$REPO_ROOT/hooks/hazard_cards.py" "$runtime/hooks/hazard_cards.py"
 cmp "$REPO_ROOT/hooks/hooks.json" "$runtime/hooks/hooks.json"
@@ -95,6 +98,14 @@ cmp "$REPO_ROOT/agent-context/session-policy.md" "$TEST_HOME/.config/opencode/cc
 cmp "$REPO_ROOT/agent-context/session-start.md" "$TEST_HOME/.config/opencode/ccl-skills/bootstrap.md"
 cmp "$REPO_ROOT/agent-context/subagent-start.md" "$runtime/agent-context/subagent-start.md"
 cmp "$REPO_ROOT/scripts/owner-dispatch/owner-dispatch.sh" "$runtime/scripts/owner-dispatch/owner-dispatch.sh"
+
+merge_guard="$runtime/hooks/guard-merge-authorization.sh"
+for name in merge-guard-scan.sh merge-guard-grant.sh; do
+  cmp "$REPO_ROOT/hooks/$name" "$runtime/hooks/$name"
+done
+printf '%s\n' '{"tool_input":{"command":"gh pr merge 11 --merge"}}' \
+  | TMPDIR="$TEST_HOME" bash "$merge_guard" \
+  | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null
 
 # Exercise the installed canonical guard, not the repository copy. A missing
 # normalizer also denies patches, so require the protected-checkout reason.
@@ -118,7 +129,9 @@ mkdir -p "$project_source/scripts/owner-dispatch"
 cp "$REPO_ROOT/scripts/owner-dispatch/owner-dispatch.sh" "$project_source/scripts/owner-dispatch/"
 HOME="$TEST_HOME" bash "$project_source/scripts/install-opencode.sh" --project > "$TEST_HOME/project-install.out"
 project_data="$project_source/.opencode/ccl-skills"
-cmp "$REPO_ROOT/hooks/host-input.py" "$project_data/runtime/hooks/host-input.py"
+for name in "${host_input_files[@]}"; do
+  cmp "$REPO_ROOT/hooks/$name" "$project_data/runtime/hooks/$name"
+done
 cmp "$REPO_ROOT/agent-context/session-policy.md" "$project_data/runtime/agent-context/session-policy.md"
 cmp "$REPO_ROOT/agent-context/session-policy.md" "$project_data/session-policy.md"
 cmp "$REPO_ROOT/agent-context/session-start.md" "$project_data/bootstrap.md"

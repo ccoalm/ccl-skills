@@ -1,0 +1,81 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Exercise a retry that rebuilds the model request",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 73,
+      "body": "Failing the first HTTP request can trigger a resend of the same payload without exercising recovery after a generation has started. That probe could pass even if an interrupted-stream retry drops part of the packet and leaves the original user entry beside the final answer. The evidence does not establish whether Grok retries that way. Capture both requests and verify that the record identifies which one produced the accepted answer."
+    },
+    {
+      "severity": "P2",
+      "title": "Check egress through process shutdown before clearing R4",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 75,
+      "body": "A client could send clean title, turn, and dashboard bodies but queue a separate request containing attachment text during shutdown. The loopback fake would not see a request to another destination, and the live proxy and socket samples cannot rule out a short direct connection. No such request was confirmed, but the probe needs to account for all destinations through process exit."
+    },
+    {
+      "severity": "P3",
+      "title": "Define which non-packet data R4 permits",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 75,
+      "body": "Even an attachment-free run sends an authorization header and the fixed reviewer profile. The new requirement says nothing outside the packet may leave in any request, so a literal check rejects a safe run, while the prescribed body-only check silently exempts all headers. Specify which fields are allowed and check the full request against that rule."
+    },
+    {
+      "severity": "P3",
+      "title": "Reconcile the resource-block lengths with the reported total",
+      "file": "specs/review-runner-convergence/evidence/slice-8f/validation.md",
+      "line": 84,
+      "body": "The first five blocks alone total 59,490–59,520 characters. Adding the reported 10,305-character sixth block brings the total to 69,795–69,825, not 59,512. A maintainer cannot reproduce the claimed cutoff from these counts, and the available record does not show which figure is wrong."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify mixed line endings near the proposed size cap",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 74,
+      "body": "The 94,070-byte fixture was ASCII with LF endings. The only complete CR-preserving fixture was 32 bytes, and the larger mixed fixture was cut. A 90 KB mixed packet could therefore pass the proposed pre-launch check and still be transformed or cut, causing a terminal audit failure instead of fallback. The probes do not establish whether that happens."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify where resource-block line endings change",
+      "file": "specs/review-runner-convergence/slice-8f.md",
+      "line": 59,
+      "body": "The resource result describes what arrived at the endpoint but does not establish that the outbound ACP resource blocks still contained CR. If the chunk probe normalized its input before sending, Grok could preserve the resource text exactly and still produce the reported result. Capture the resource blocks as sent before attributing the conversion to resource handling."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "a673b5e4ecf1fd0635e52ec419e3d864579bad1d",
+  "head": "96888443ea2b64e0e3eb94850ae562fa7bd80a28",
+  "candidate_digest": "5fea428fd1f57334498102cf4fbc8ea3911385ade167d86d9ac3aac2086b637b",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "f8cb59ec27d0ed7f5008cf0372e51843429d9ad45992e934c69a62e2e4e4479c",
+  "elapsed_seconds": 127.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 127.5,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-05T15:18:05+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T151805Z-review-3375781.txt"
+}
