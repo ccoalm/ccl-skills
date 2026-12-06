@@ -620,6 +620,28 @@ for (const [layout, marker, eol] of [
 	assert.deepEqual(readFileSync(installed), readFileSync(sibling));
 });
 
+test("OpenCode refuses incomplete split merge guards but accepts a legacy override", () => {
+	const f = fixture(), source = join(f.root, "merge-source");
+	cpSync(join(assets, "marketplace/plugins/ccl-skills"), source, { recursive: true });
+	const hook = join(source, "hooks/guard-merge-authorization.sh");
+	const parts = ["hooks/merge-guard-scan.sh", "hooks/merge-guard-grant.sh"];
+	const context = { home: f.home, assets, env: { ...f.env, CCL_SKILLS_REPO: source } };
+	const runtime = join(f.home, ".config/opencode/ccl-skills/runtime");
+	writeFileSync(hook, "#!/usr/bin/env bash\n \t# CCL merge guard runtime: split\t \r\n");
+	for (const path of parts) writeFileSync(join(source, path), "# synthetic merge module\n");
+	for (const path of parts) {
+		rmSync(join(source, path));
+		assert.equal(runOpenCode("install", {}, context).status, "invalid-source-override", path);
+		assert.equal(existsSync(runtime), false);
+		writeFileSync(join(source, path), "# synthetic merge module\n");
+	}
+	for (const path of parts) rmSync(join(source, path));
+	assert.equal(runOpenCode("install", {}, context).status, "invalid-source-override");
+	assert.equal(existsSync(runtime), false);
+	writeFileSync(hook, "#!/usr/bin/env bash\n# synthetic legacy monolith\n");
+	assert.equal(runOpenCode("install", {}, context).status, "installed");
+});
+
 test("production CLI honors an invalid CCL_SKILLS_REPO override before writes", () => {
 	const f = fixture(), missing = join(f.root, "missing");
 	const result = spawnSync(process.execPath, ["dist/cli.js", "install", "--host", "opencode", "--json"], {

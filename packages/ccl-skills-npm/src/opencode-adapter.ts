@@ -119,6 +119,15 @@ function source(context: OpenCodeContext) {
 			runtimeHelpers.push(helper);
 		}
 	}
+	const mergeGuard = join(hooks, "guard-merge-authorization.sh");
+	if (!override || existsSync(mergeGuard)) {
+		regular(mergeGuard);
+		if (!override || /^[ \t]*# CCL merge guard runtime: split[ \t]*\r?$/m.test(readFileSync(mergeGuard, "utf8"))) {
+			for (const part of ["merge-guard-scan.sh", "merge-guard-grant.sh"]) {
+				if (regular(join(hooks, part)).size === 0) throw new Error(`empty merge guard module: ${part}`);
+			}
+		}
+	}
 	// Optional: skill-loading.py runs without it, and an override checkout may predate it.
 	const hazardCards = join(hooks, "hazard_cards.py");
 	if (existsSync(hazardCards) || !override) regular(hazardCards);

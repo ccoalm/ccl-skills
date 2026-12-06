@@ -99,6 +99,14 @@ cmp "$REPO_ROOT/agent-context/session-start.md" "$TEST_HOME/.config/opencode/ccl
 cmp "$REPO_ROOT/agent-context/subagent-start.md" "$runtime/agent-context/subagent-start.md"
 cmp "$REPO_ROOT/scripts/owner-dispatch/owner-dispatch.sh" "$runtime/scripts/owner-dispatch/owner-dispatch.sh"
 
+merge_guard="$runtime/hooks/guard-merge-authorization.sh"
+for name in merge-guard-scan.sh merge-guard-grant.sh; do
+  cmp "$REPO_ROOT/hooks/$name" "$runtime/hooks/$name"
+done
+printf '%s\n' '{"tool_input":{"command":"gh pr merge 11 --merge"}}' \
+  | TMPDIR="$TEST_HOME" bash "$merge_guard" \
+  | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null
+
 # Exercise the installed canonical guard, not the repository copy. A missing
 # normalizer also denies patches, so require the protected-checkout reason.
 protected="$TEST_HOME/protected"

@@ -206,7 +206,7 @@ opencode_install_json=$(node "$cli_v1" install --host opencode --json)
 grep -q '"status":"installed"' <<< "$opencode_install_json"
 expected_skills=$(find "$tmp/install-v1/node_modules/@ccoalm/ccl-skills/dist/assets/marketplace/plugins/ccl-skills/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ')
 [ "$(find "$HOME/.config/opencode/skills" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')" = "$expected_skills" ]
-for runtime_asset in hooks/hooks.json hooks/guard-merge-authorization.sh hooks/merge-authorization-prompt.sh agent-context/subagent-start.md scripts/owner-dispatch/owner-dispatch.sh; do
+for runtime_asset in hooks/hooks.json hooks/guard-merge-authorization.sh hooks/merge-guard-scan.sh hooks/merge-guard-grant.sh hooks/merge-authorization-prompt.sh agent-context/subagent-start.md scripts/owner-dispatch/owner-dispatch.sh; do
   test -f "$HOME/.config/opencode/ccl-skills/runtime/$runtime_asset"
 done
 stage=opencode-plugin-load-v1
