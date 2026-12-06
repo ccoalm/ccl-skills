@@ -127,7 +127,7 @@ merge_guard_directory() {
     esac
   done
   [ -f "$path" ] || return 1
-  CDPATH= cd -- "$(dirname "$path")" && pwd -P
+  CDPATH= cd -P -- "$(dirname "$path")" && pwd -P
 }
 
 if ! merge_guard_dir=$(merge_guard_directory "${BASH_SOURCE[0]}") || [ -z "$merge_guard_dir" ]; then

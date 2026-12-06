@@ -82,16 +82,22 @@ ln -s "../linked-runtime/$entry" "$caller/guard"
 payload=$(jq -nc --arg cwd "$caller" '{cwd:$cwd,tool_input:{command:"gh pr merge 11 --merge"}}')
 runtime_probe() {
   runtime_rc=0
-  (cd "$caller" && TMPDIR="$tmp" CDPATH="$tmp" bash ./guard <<<"$payload") \
+  (cd "$caller" && TMPDIR="$tmp" CDPATH="$tmp" bash "${1:-./guard}" <<<"$payload") \
     >"$tmp/runtime.out" 2>"$tmp/runtime.err" || runtime_rc=$?
 }
-runtime_probe
-if [ "$runtime_rc" -eq 0 ] && [ ! -s "$tmp/runtime.err" ] \
-    && jq -e '.hookSpecificOutput.permissionDecision == "deny"' "$tmp/runtime.out" >/dev/null; then
-  pass=$((pass+1))
-else
-  fail=$((fail+1)); echo "FAIL linked entrypoint must use only its own runtime" >&2
-fi
+mkdir -p "$tmp/physical/inner" "$tmp/installed"
+ln -s "$runtime" "$tmp/physical/installed"
+ln -s "$tmp/physical/inner" "$tmp/linked-inner"
+ln -s "../installed/$entry" "$tmp/physical/inner/guard"
+for alias in ./guard "$tmp/linked-inner/guard"; do
+  runtime_probe "$alias"
+  if [ "$runtime_rc" -eq 0 ] && [ ! -s "$tmp/runtime.err" ] \
+      && jq -e '.hookSpecificOutput.permissionDecision == "deny"' "$tmp/runtime.out" >/dev/null; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL linked entrypoint ${alias##*/} must use its physical runtime directory (got $runtime_rc)" >&2
+  fi
+done
 for part in "${parts[@]}"; do
   [ ! -f "$runtime/$part" ] || mv "$runtime/$part" "$tmp/runtime-backup"
   for fault in missing linked empty syntax; do

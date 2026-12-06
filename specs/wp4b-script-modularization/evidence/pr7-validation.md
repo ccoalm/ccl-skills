@@ -40,9 +40,9 @@ the source, including the installation error and rollback boundaries.
 Implementation: `15fac6011f75c3abb73fd4486cca1c8d127cde1b`. The full
 implementation diff was 135,849 bytes. The plan-only review used a
 5,781-byte diff and its five dispositions are in the plan. Review and
-challenge via `review_diff.py` returned rc=0, no findings, on the same
-implementation commit (Claude Sonnet, external). No implementation edits
-followed the challenge.
+challenge via `review_diff.py` returned rc=0 with no findings on the same
+implementation commit (Claude Sonnet, external, Orca advisory results).
+The landing gate also requires a local controller receipt.
 
 - `make npm-test`: rc=0, 459 passed, three platform skips.
 - `make npm-pack-verify`: rc=0, 23 passed, including entrypoint and module
@@ -76,3 +76,12 @@ regression suites, both review shards, and all three abort-leak probes.
 The field-read suites matched 576 original and 532 remaining fixture
 cases. `python3 scripts/test_check_skill_count.py` and
 `python3 scripts/check-skill-count.py .` both returned rc=0.
+
+## Physical entrypoint resolution
+
+A local review identified a relative link whose target contains `..`
+after a symlinked directory. When both the logical and physical parents
+exist, Bash's logical `cd` can choose the wrong module directory.
+A disposable probe (not committed) returned rc=2 before the fix and
+rc=0 with physical `cd`. The guard suite exercises both a simple
+relative alias and the alias with two distinct parent paths.
