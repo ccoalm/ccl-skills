@@ -51,3 +51,9 @@ change after the initial review. The fix adds no provider action, changes
 no parser verdict, and updates the scope and coverage of calibration and
 the loader regression. The source register carries the correction in
 the same round as its test change.
+
+The first `make npm-test` failed (rc=2) because the synthetic host-smoke
+checkout did not copy the three required parser files. That fixture now
+copies all three and leaves its assertions unchanged. Its focused
+`node --test test/host-smoke.test.mjs` passed (rc=0, two tests).
+The earlier challenge was interrupted (rc=2) when this fix became necessary.
