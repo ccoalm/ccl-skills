@@ -227,8 +227,8 @@ init_git_from_template() {
 }
 cp "$DIR/review_gate.sh" "$DIR/review_gate.py" "$DIR/review_gate_egress.py" "$DIR/review_gate_packet.py" \
   "$DIR/review_gate_clients.py" "$DIR/review_gate_process.py" "$DIR/review_gate_plan.py" \
-  "$DIR/review_gate_result.py" "$DIR/review_gate_profile.py" "$DIR/git_env.py" \
-  "$DIR/reviewer_identity.py" "$DIR/review_receipt.py" "$DIR/review_diff_clients.py" \
+  "$DIR/review_gate_result.py" "$DIR/review_gate_profile.py" "$DIR/review_gate_wording.py" \
+  "$DIR/git_env.py" "$DIR/reviewer_identity.py" "$DIR/review_receipt.py" "$DIR/review_diff_clients.py" \
   "$DIR/review_diff_acp.py" "$DIR/concern_excerpt.py" "$DIR/verify_native_skill_binding.py" \
   "$DIR/parse_probe_result.py" "$WORK/harness/scripts/"
 # The controller drives Codex through its adapter (review_diff_clients.py), so
@@ -1985,6 +1985,30 @@ EXPECTED_PARTS = {
         "FILE_TYPE_OWNERS",
         "derive_owner_selection",
         "freeze_review_profile",
+    },
+    "review_gate_wording.py": {
+        "MAX_WORDING_ONLY_PROOF_BYTES",
+        "_wording_only_error",
+        "_decode_canonical_git_path",
+        "_split_canonical_git_paths",
+        "_validate_wording_markdown_path",
+        "_advance_frontmatter_state",
+        "_validate_changed_markdown_line",
+        "_leading_markdown_indent",
+        "_strip_markdown_indent",
+        "_split_markdown_list_item",
+        "_fence_marker",
+        "_advance_fenced_code_state",
+        "_HTML_CODE_CONTAINER",
+        "_PLAIN_PROSE_BLOCK_PREFIX",
+        "_PLAIN_PROSE_FORBIDDEN",
+        "_advance_html_code_state",
+        "_MEANING_PUNCTUATION",
+        "_anchored_meaning_marks",
+        "_numeric_token_signature",
+        "_plain_prose_punctuation_change",
+        "_parse_canonical_wording_packet",
+        "_load_wording_only_proof",
     },
 }
 moved = set().union(*EXPECTED_PARTS.values())

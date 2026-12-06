@@ -554,8 +554,10 @@ candidate against the actual runner base with
 bytes.
 
 Append the wording part to `CONTROLLER_PARTS`. It owns the proof size
-limit, four pattern constants and the 17 proof functions. The pattern
-initializers use the existing `re` global. At call time the part uses the
+limit (`MAX_WORDING_ONLY_PROOF_BYTES`) and 17 proof functions.
+`_HTML_CODE_CONTAINER` and `_PLAIN_PROSE_BLOCK_PREFIX` use the existing
+`re` global. `_PLAIN_PROSE_FORBIDDEN` and `_MEANING_PUNCTUATION` are
+immutable character sets. At call time the part uses the
 controller's standard-library names, `GateError`, the packet and bound
 source size limits, and `read_bounded_regular_file`. It also calls
 `decode_git_c_path` from the packet part and `_canonical_digest` from the
@@ -596,9 +598,14 @@ restart when their controller digest changes, as for the earlier splits.
 | F4 | Missing or broken wording part in an installed copy | Review returns exit 2 and `local_tool_failure` naming that part. Missing-part concern printing returns the same result. A last-part evaluation failure rolls back every part binding, and redaction does not pass a finding through if a part is missing. |
 | F5 | Clean npm tarball | The part ships under the controller's sibling path. The isolated packed CLI matches baseline help and concern output, and an import resolves the wording functions from the installed part. Verify on Python 3.12 and 3.14. |
 
-Local checks: extend the structural and fixture-copy probes in
-`test_review_gate.sh`, and run the whole suite on base and candidate.
-Run `test_review_client_order.sh`, `test_review_receipt.py`,
+Local checks: extend the split-boundary probe in `test_review_gate.sh`
+and register the sibling in its copy list, the one in
+`test_review_client_order.sh`, and `_SIBLINGS` in
+`scripts/test_check_repo_hygiene.py`. Compare both source ranges from
+`git show 8af5907d:skills/code-review/scripts/review_gate.py` directly
+against the new part, and compare the remaining controller after removing
+only the new registry entry. Run the full controller and client-order
+suites on base and candidate. Run `test_review_receipt.py`,
 `scripts/test_check_repo_hygiene.py`, `scripts/check-repo-hygiene.py`,
 `make test`, the heavy lane, and the skill-count, shared Git surface
 and PR review-evidence checks against `origin/main`. Build and pack a
@@ -606,3 +613,11 @@ clean candidate copy. Mutate a disposable copy to put a moved name back
 in the controller and confirm the structural probe rejects it. No
 interactive or deployed acceptance is required. CI must finish on the
 Ready PR to main. No merge or release is part of this slice.
+
+
+### Plan review
+
+dsh reviewed `b5dcf056` (5,238 bytes) before implementation. The two
+P2 findings are covered by the three fixture copy lists and the direct
+byte-range comparison above. The P3 finding is covered by naming the
+two regexes and the two character sets separately.
