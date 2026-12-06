@@ -57,3 +57,31 @@ checkout did not copy the three required parser files. That fixture now
 copies all three and leaves its assertions unchanged. Its focused
 `node --test test/host-smoke.test.mjs` passed (rc=0, two tests).
 The earlier challenge was interrupted (rc=2) when this fix became necessary.
+
+## Verified candidate
+
+Claude challenge via `extraction_review_gate.sh --mode challenge` passed
+on `42323308` (rc=0, no findings). The reviewed diff was 103,001 bytes.
+Only review and validation records follow this candidate.
+
+- `CCL_BROAD_TEST_REASON=repo-required SUITE_JOBS=4 make -j4 test`
+  (rc=0): 38 repository suites, 48 fast suites, both review shards and
+  three abort-leak probes. The init matrix matched 405 cases and retained
+  seven killing mutations.
+- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`
+  (rc=0): nine suites.
+- `make npm-test` (rc=0): 459 passed, three platform skips.
+  `make npm-pack-verify` (rc=0): 26 passed.
+- `npm run build` and `node scripts/pack-artifact.mjs` (rc=0) produced
+  a clean archive pinned to the candidate. SHA-256
+  `d5da5a8b65054d704d78bde8c68ce7ea7e7c22012a642250371ef8c86956fae7`.
+  `npm install --offline --ignore-scripts --no-audit --no-fund` (rc=0):
+  all three installed files matched, and the 45-case replay (not
+  committed) matched both source executions (rc=0).
+- `check-ccl-skills.sh` (rc=0) reported `alias_audit_ok`.
+  `python3 scripts/check-skill-count.py .` (rc=0) verified 33 skills.
+
+Single-run init matrix medians were 1.83 s before and 3.87 s after
+(three interleaved local runs). CLI subprocess medians were 149 ms at
+baseline and 142 ms from the checkout under the same load. The matrix
+recompiles the split modules per namespace; no startup speedup is claimed.
