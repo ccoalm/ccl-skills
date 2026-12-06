@@ -54,7 +54,7 @@ class InstalledRuntimeTests(unittest.TestCase):
             self.assertEqual(json.loads(parsed.stdout), {
                 'paths': [str(target / 'file.py')], 'malformed_patch': False})
 
-    def test_new_sibling_collision_refuses_before_target_writes(self):
+    def test_first_install_preserves_existing_siblings(self):
         for name in HOST_INPUT_FILES[1:]:
             with self.subTest(module=name), tempfile.TemporaryDirectory() as temporary:
                 target = self._repo(temporary)
@@ -81,6 +81,23 @@ class InstalledRuntimeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn('hooks/host_input_paths.py', result.stderr)
             self.assertEqual(sibling.read_text(), '# still product-owned\n')
+            self.assertFalse((target / '.owner-dispatch.json').exists())
+
+    def test_receipt_must_match_in_full(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = self._repo(temporary)
+            hooks = target / 'hooks'
+            hooks.mkdir()
+            receipt = hooks / '.ccl-host-input-vendored'
+            unrelated = 'Product note\ninstall-gates:host-input\n'
+            receipt.write_text(unrelated)
+            sibling = hooks / 'host_input_paths.py'
+            sibling.write_text('# product-owned helper\n')
+            result = self._run_installer(target, '--gates', 'owner-dispatch', '--ci-platform', 'none')
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn(receipt.name, result.stderr)
+            self.assertEqual(receipt.read_text(), unrelated)
+            self.assertEqual(sibling.read_text(), '# product-owned helper\n')
             self.assertFalse((target / '.owner-dispatch.json').exists())
 
     def test_previously_vendored_sibling_refreshes_without_scaffolding(self):

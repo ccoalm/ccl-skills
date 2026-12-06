@@ -201,7 +201,7 @@ if want owner-dispatch; then
   assert_in_target "$receipt"
   owns_siblings=0
   if [ -e "$receipt" ]; then
-    [ -f "$receipt" ] && grep -qxF "$HOST_INPUT_RECEIPT_MARKER" "$receipt" \
+    [ -f "$receipt" ] && cmp -s "$receipt" <(printf '%s\n' "$HOST_INPUT_RECEIPT_MARKER") \
       || die "refusing to replace an unrecognized host input receipt: hooks/$HOST_INPUT_RECEIPT"
     owns_siblings=1
   fi
