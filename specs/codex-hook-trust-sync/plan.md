@@ -170,9 +170,9 @@ After this fifth round with blocking findings the external review loop stopped, 
 
 ## Handover round (2026-12-06)
 
-The user handed the pull request over with "continue and complete it on this branch", which is the decision the previous paragraph left open. The branch was rebased onto current `main` (clean, both suites green). CI `repository-gates` failed only on `review_evidence_missing`: the five earlier rounds ran as Orca child sessions, and the evidence gate does not count Orca-hosted results. This round runs the review on the local controller and commits its result.
+The pull request changed hands with authority to finish it on this branch, which settles the further-review question the previous paragraph left open. Current `main` was merged into the branch without conflicts; both suites stayed green. CI `repository-gates` failed only on `review_evidence_missing`: the five earlier rounds ran as Orca child sessions, and the evidence gate does not count Orca-hosted results. This round runs the review on the local controller and commits its result.
 
-Extraction charter for this round, written before any edit in it:
+Extraction charter for this round:
 
 | Field | Answer |
 | --- | --- |
@@ -218,7 +218,7 @@ Reviewer: codex through `review_gate.sh`, tracked chain index 2, on the round-6 
 
 ### Method checkpoint after round 7
 
-Seven review rounds on this change have returned blocking findings (five before the handover, two after), past the five-round limit for high-risk work, so this round stopped to re-examine the method instead of answering only the latest findings.
+Seven review rounds on this change returned blocking findings (five before the handover, two after), past the five-round limit for high-risk work, so the method was re-examined before any further fix.
 
 - What recurred: (a) windows between a check and Codex's write (rounds 3, 4, 6, 7). Each fix narrowed one window and the next round found the remaining one, because Codex has no write conditioned on trust state, only on the file version. (b) Result reporting that claimed more than happened (rounds 4, 6, 7). (c) Process lifecycle under failure (rounds 3, 4, 7).
 - Root cause of (a): the only atomic precondition Codex offers is `expectedVersion`, and a plugin change does not change the file. No client-side check can close that; it can only move the window. Every remaining window has the same bounded consequence: an approval for a bundle that was not current at the last judgment may be replaced, so the user sees one prompt they would otherwise have avoided. No path grants trust Codex did not judge, and none writes outside consent.
@@ -248,4 +248,16 @@ Reviewer: codex through `review_diff.py` (local host), diff `1d897b46..816f5086`
 
 ### Final validation
 
-Filled in from the runs on the final candidate; see the commit that adds this section for the candidate id.
+Candidate `44ea1007` (clean checkout). The commit after it touches only documentation: this section, wording in this spec, and the README paragraph.
+
+| Layer | Command | Result |
+| --- | --- | --- |
+| Unit | `python3 hooks/test_codex_hook_trust_sync.py` | 64 tests OK |
+| Integration | `bash hooks/test_session_start.sh` | 44 passed, 0 failed |
+| Mutation | each fix of rounds 6, 7 and the delta undone in a copy, owning test run | every mutation RED, unmutated control green |
+| Host smoke | `specs/codex-hook-trust-sync/evidence/real-codex-smoke.sh` with real Codex 0.174.0 | `smoke_ok`; status before A `in-sync`, B `stale`, C `stale`; `session-start.sh` alone gives `needs-approval`, 1 write (A `unchanged`, B `updated`, C `needs-approval`); status after A and B `in-sync`, C `stale`; the steady-state manual sync writes nothing and leaves B byte-identical; B changed only the two trust fields of 20 ccl-skills entries, mode 600; C byte-identical; a stale `expectedVersion` refused `configVersionConflict` |
+| Repository gates | `make -k test-repo-gates` with `CCL_SKILL_BASE_REF=origin/main` | `repo_gates_ok: 39 suites`; the only failures are two `eval` permission assertions caused by this host's umask 0077. The same two modules pass (94 tests OK) from a `git archive` of the candidate extracted and run under umask 022, as CI checks out |
+| CI repository-gates steps | `check_review_evidence_present.py --base origin/main`, `scripts/test_check_skill_count.py`, `scripts/check-skill-count.py` | `review_evidence_present_ok: 2 review, 1 challenge`; OK; `skill_count_ok` |
+| R0 | `check-ccl-skills.sh` with the private alias audit | `ccl_skill_check_clean_ok` |
+
+Open for the user at merge: the residual check-to-write window (Method checkpoint after round 7), alongside the A5 residual accepted on 2026-12-04.
