@@ -85,3 +85,46 @@ exist, Bash's logical `cd` can choose the wrong module directory.
 A disposable probe (not committed) returned rc=2 before the fix and
 rc=0 with physical `cd`. The guard suite exercises both a simple
 relative alias and the alias with two distinct parent paths.
+
+Against the initial guard, `bash hooks/test_guard_merge_authorization.sh`
+returned rc=1 with only the physical-parent case failing. With the fix
+it returned rc=0 with 516 checks. The 18-case supplemental replay
+(not committed) still matched the original behavior. The checked-in
+guard, bridge and field-read suites are the maintained regression tests.
+
+## Formal review on the fixed runtime
+
+Fixed implementation: `e1b89783d66ab53ae55f6a6d665cb7c8ce35a8ad`.
+The source and test diff was 126,330 bytes. The complete diff plus
+unchanged host excerpts sent to each controller run was 147,525 bytes.
+Both formal receipts bind to candidate SHA-256
+`7fc13520ca21bc366beb3fb687f3da099e1a6bf026a775c0b51295c7324022a9`.
+
+`review_gate.sh --mode review` returned rc=0 with no findings.
+`review_gate.sh --mode challenge` returned rc=0 with one P2 evidence
+finding and no code finding. The earlier Orca receipts reviewed the
+initial implementation only, and are labeled advisory. The formal
+receipts cover the fixed implementation, including physical directory
+resolution. The supplemental replay is not a checked-in test. This
+resolution changes only evidence, so there is no subsequent code delta
+to review.
+
+The clean fixed implementation archive from `npm run build` and
+`node scripts/pack-artifact.mjs` verified and packed (rc=0).
+Its SHA-256 was
+`edda3aa104660ec57fd1d3e3bf6818142dd36a97dac73cc2aa2941c6166ac650`.
+Offline installation returned rc=0, all three installed hook files matched
+the build source, and the 18-case replay (not committed) matched again.
+
+`make npm-test`, `make npm-pack-verify`, and `make npm-host-smoke`
+again returned rc=0. The heavy lane returned rc=0 with nine suites after
+rerunning with `gc.autoDetach=false` (external Git configuration).
+The first heavy run returned rc=1 during disposable fixture cleanup
+after its assertions had passed. That fixture's remaining Git log
+showed concurrent repacking. No repository test was changed or skipped.
+
+`CCL_BROAD_TEST_REASON=repo-required SUITE_JOBS=4 make -j4 test` returned
+rc=0 again on the fixed implementation in a clean named checkout.
+The run covered 38 repository suites, 48 fast regression suites,
+both code-review shards, all three abort-leak probes, and both
+field-read differential suites.
