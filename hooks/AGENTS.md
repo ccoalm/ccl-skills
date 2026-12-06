@@ -98,10 +98,13 @@ Rules:
   only `trusted_hash` and `trusted_content_hash` of `ccl-skills@ccl-skills:` and
   `ccl-skills@ccl-skills-npm:` entries with `config/batchWrite` and the
   `expectedVersion` it read (spec `specs/codex-hook-trust-sync/plan.md`). It
-  never edits `config.toml` itself. Failures degrade silently: a held lock, a
-  missing or failing `codex`, an unreadable config, an unconsented or moved
-  home, a changed source or a concurrent writer skips that home and is recorded
-  only in `${XDG_STATE_HOME:-~/.local/state}/ccl-skills/codex-hook-trust-sync.last.json`.
+  never edits `config.toml` itself. Failures degrade silently: a missing or
+  failing `codex`, an unreadable config, an unconsented or moved home, a changed
+  source or a concurrent writer skips that home and is recorded only in
+  `${XDG_STATE_HOME:-~/.local/state}/ccl-skills/codex-hook-trust-sync.last.json`;
+  a hook run that finds the lock held exits without touching that file, so it
+  keeps the last completed run's result. A manual `sync` exits 1 whenever the
+  result is `incomplete`.
 
 Validation:
 

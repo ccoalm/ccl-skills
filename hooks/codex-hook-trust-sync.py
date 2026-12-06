@@ -54,6 +54,11 @@ class CodexError(Exception):
     """Codex refused a request or could not answer; the argument is a short reason."""
 
 
+class CodexNoAnswer(CodexError):
+    """No usable answer arrived (timeout, exit, oversized or malformed reply): unlike a refusal,
+    the request may or may not have taken effect."""
+
+
 # Test seams: before_write runs before the write session starts, before_commit inside it,
 # after the target snapshot and right before the final rechecks.
 def before_write(home):
@@ -271,7 +276,7 @@ class CodexSession:
         while data:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise CodexError("timeout")
+                raise CodexNoAnswer("timeout")
             if not select.select([], [fd], [], remaining)[1]:
                 continue
             try:
@@ -279,7 +284,7 @@ class CodexSession:
             except BlockingIOError:
                 continue
             except OSError:
-                raise CodexError("exited")
+                raise CodexNoAnswer("exited")
             data = data[written:]
 
     def call(self, method, params):
@@ -303,23 +308,23 @@ class CodexSession:
                         raise CodexError(str(reason or (error.get("code") if isinstance(error, dict) else "error")))
                     result = message.get("result")
                     if not isinstance(result, dict):
-                        raise CodexError("bad-response")
+                        raise CodexNoAnswer("bad-response")
                     return result
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise CodexError("timeout")
+                raise CodexNoAnswer("timeout")
             ready, _, _ = select.select([fd], [], [], remaining)
             if not ready:
                 continue
             try:
                 chunk = os.read(fd, 1 << 16)
             except OSError:
-                raise CodexError("exited")
+                raise CodexNoAnswer("exited")
             if not chunk:
-                raise CodexError("exited")
+                raise CodexNoAnswer("exited")
             self.buffer += chunk
             if len(self.buffer) > MAX_MESSAGE:
-                raise CodexError("oversized")
+                raise CodexNoAnswer("oversized")
 
     def hooks(self):
         """{key: (trustStatus, currentHash)} for the ccl-skills plugin hooks Codex loads in this home."""
@@ -372,6 +377,13 @@ class CodexSession:
 
 def open_codex(binary, home, env):
     return CodexSession(binary, home, env)
+
+
+def find_codex(env):
+    """The ``codex`` on PATH as an absolute path: the session runs with the home as its working
+    directory, where a relative PATH hit would name a different file or none."""
+    binary = shutil.which("codex", path=env.get("PATH"))
+    return os.path.abspath(binary) if binary else None
 
 
 def plan_copies(views):
@@ -436,17 +448,28 @@ def write_home(binary, env, home, planned, sources):
     the write: only keys Codex still reports modified or untrusted with the planned currentHash
     are written, bound to that snapshot's version.
     """
+    def still_wanted(hooks, keys):
+        return {key: planned[key][0] for key in keys
+                if hooks.get(key, (None, None))[0] in ("modified", "untrusted") and hooks[key][1] == planned[key][1]}
+
     before_write(home)
     recheck(env, home, {key: values for key, (values, _) in planned.items()}, sources)
     with open_codex(binary, home, env) as codex:
         version, hooks, _ = codex.snapshot()
-        wanted = {key: values for key, (values, current) in planned.items()
-                  if hooks.get(key, (None, None))[0] in ("modified", "untrusted") and hooks[key][1] == current}
+        wanted = still_wanted(hooks, planned)
         if not wanted:
             return "busy"
         before_commit(home)
         recheck(env, home, wanted, sources)
-        codex.write(version, wanted)
+        # Codex judges the target once more right before the write: a bundle that changed back to
+        # one the target already trusts leaves config.toml (and expectedVersion) unchanged.
+        if still_wanted(codex.hooks(), wanted) != wanted:
+            return "busy"
+        try:
+            codex.write(version, wanted)
+        except CodexNoAnswer:
+            # Sent, but no answer: Codex may have committed it. Not retried; the next sync re-judges.
+            return "write-unknown"
         try:
             after = codex.hooks()
         except Exception:  # the write already happened; only its confirmation is missing
@@ -486,7 +509,7 @@ def run_sync(env, from_hook):
             report["status"] = "no-difference"
             results.update({home: "unchanged" for home in files})
         else:
-            binary = shutil.which("codex", path=env.get("PATH"))
+            binary = find_codex(env)
             views = {}
             for home in files:
                 if not binary:
@@ -520,10 +543,12 @@ def run_sync(env, from_hook):
                 results[home] = outcome
                 if outcome in ("updated", "written-untrusted", "written-unconfirmed"):
                     report["writes"] += 1
-            if report["writes"]:
-                report["status"] = "synced"
-            elif changes or conflicts or any(r == "busy" or r.startswith("skipped:") for r in results.values()):
+            # Anything short of a confirmed copy in every planned home outranks the writes made.
+            unresolved = any(r != "updated" for h, r in results.items() if h in changes)
+            if conflicts or unresolved or any(r == "busy" or r.startswith("skipped:") for r in results.values()):
                 report["status"] = "incomplete"
+            elif report["writes"]:
+                report["status"] = "synced"
             elif not any_source:
                 report["status"] = "nothing-to-copy"
             else:
@@ -559,12 +584,16 @@ def run_status(env, homes):
     for home in covered:
         if home not in targets:
             targets.append(home)
-    binary = shutil.which("codex", path=env.get("PATH"))
+    binary = find_codex(env)
+    explicit = set(unique_real(homes or []))
     rows = []
     for home in targets:
         try:
             file_values(home, check_owner=False)
-            if not binary:
+            if home not in covered and home not in explicit:
+                # Discovered but never listed: no Codex starts there unless named with --home (A2).
+                state = "not-inspected"
+            elif not binary:
                 state = "unknown:codex-unavailable"
             else:
                 with open_codex(binary, home, env) as codex:
@@ -675,7 +704,8 @@ def main(argv=None, env=None):
         print(f"{report['status']}: {report['writes']} written, {report['conflicts']} conflicting keys")
         for row in report["homes"]:
             print(f"  {row['result']:<28} {row['home']}")
-    return 0
+    # A caller can rely on exit 0 meaning nothing was left skipped, busy, conflicting or unconfirmed.
+    return 1 if report["status"] == "incomplete" else 0
 
 
 if __name__ == "__main__":

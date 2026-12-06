@@ -127,6 +127,8 @@ def batch_write(params):
     os.chmod(temp, 0o600)
     os.replace(temp, config)
     note({"write": home, "edits": params["edits"]})
+    if mode == "drop-write-ack":
+        os._exit(0)  # the write is committed, the reply never arrives
     return {"status": "ok", "version": version()}, None
 def answer(request):
     method, params = request.get("method"), request.get("params") or {}
@@ -216,8 +218,10 @@ class TrustSyncTests(unittest.TestCase):
 
     def sync(self):
         code, out, err = self.run_cli("sync", "--json")
-        self.assertEqual(code, 0, out + err)
-        return json.loads(out)
+        report = json.loads(out)
+        # A manual sync exits 1 exactly when propagation could not be completed or confirmed.
+        self.assertEqual(code, 1 if report["status"] == "incomplete" else 0, out + err)
+        return report
 
     def enable(self, *homes):
         args = []
@@ -549,6 +553,54 @@ class TrustSyncTests(unittest.TestCase):
         self.assertEqual((stale / "config.toml").read_bytes(), before)
         self.assertEqual(self.log_entries("write"), [])
 
+    def test_target_trusted_again_inside_the_write_session_is_not_overwritten(self):
+        # The bundle reverts after the in-session snapshot: config.toml and its version are
+        # unchanged, so only a fresh Codex judgment right before the write can catch it.
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        before = (stale / "config.toml").read_bytes()
+
+        def revert_bundle(home):
+            if Path(home) == stale:
+                plugin = stale / "plugins" / "ccl-skills.json"
+                plugin.write_text(json.dumps(dict(json.loads(plugin.read_text()), bundle=OLD)))
+
+        with mock.patch.object(sync_mod, "before_commit", side_effect=revert_bundle):
+            report = self.sync()
+        self.assertEqual(results_by_name(json.dumps(report))["stale"], "busy")
+        self.assertEqual((stale / "config.toml").read_bytes(), before)
+        self.assertEqual(self.log_entries("write"), [])
+
+    def test_relative_path_entry_runs_the_codex_the_parent_found(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        self.env["PATH"] = f"{self.bin.name}:/usr/bin:/bin"
+        cwd = os.getcwd()
+        os.chdir(self.root)
+        self.addCleanup(os.chdir, cwd)
+        report = self.sync()
+        self.assertEqual(results_by_name(json.dumps(report))["stale"], "updated")
+
+    def test_write_committed_without_an_answer_is_reported_unresolved(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        self.env["FAKE_CODEX_MODE"] = "drop-write-ack"
+        report = self.sync()
+        self.assertEqual(results_by_name(json.dumps(report))["stale"], "write-unknown")
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual(len(self.log_entries("write")), 1)
+
+    def test_a_write_next_to_a_skipped_home_is_incomplete_not_synced(self):
+        trusted = self.make_home("trusted", self.approved())
+        broken = self.make_home("broken", "[hooks.state\n")
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, broken, stale)
+        report = self.sync()
+        self.assertEqual((report["status"], report["writes"]), ("incomplete", 1))
+
     def test_target_on_another_bundle_at_write_time_is_not_written(self):
         # Still modified, but currentHash changed: the planned value is for the old bundle.
         trusted = self.make_home("trusted", self.approved())
@@ -857,6 +909,16 @@ class TrustSyncTests(unittest.TestCase):
         self.env["PATH"] = "/usr/bin:/bin"
         _, out, _ = self.run_cli("status", "--json", "--home", str(trusted))
         self.assertEqual(json.loads(out)["homes"][0]["state"], "unknown:codex-unavailable")
+
+    def test_status_starts_no_codex_in_a_discovered_uncovered_home(self):
+        covered = self.make_home("covered", self.approved())
+        discovered = self.make_home("discovered", self.stale())
+        self.enable(covered)
+        self.env["CODEX_HOME"] = str(discovered)
+        _, out, _ = self.run_cli("status", "--json")
+        rows = {Path(r["home"]).name: r["state"] for r in json.loads(out)["homes"]}
+        self.assertEqual(rows, {"discovered": "not-inspected", "covered": "in-sync"})
+        self.assertNotIn(str(discovered), [e["start"] for e in self.log_entries("start")])
 
     def test_status_after_sync_shows_last_result_without_hashes(self):
         trusted = self.make_home("trusted", self.approved())

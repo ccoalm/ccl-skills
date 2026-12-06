@@ -867,7 +867,8 @@ HOOK_FILE_MAP: dict[str, tuple[str, ...]] = {
     "hooks/session-start.sh": ("hooks/test_session_start.sh", "hooks/test_skill_loading.py"),
     "hooks/test_session_start.sh": ("hooks/test_session_start.sh",),
     "hooks/codex-hook-trust-sync.py": ("hooks/test_codex_hook_trust_sync.py", "hooks/test_session_start.sh"),
-    "hooks/test_codex_hook_trust_sync.py": ("hooks/test_codex_hook_trust_sync.py",),
+    # test_session_start.sh imports the fake codex from this file.
+    "hooks/test_codex_hook_trust_sync.py": ("hooks/test_codex_hook_trust_sync.py", "hooks/test_session_start.sh"),
 }
 
 HOOK_FIELD_READS_ORIG_TRIGGERS = frozenset(
