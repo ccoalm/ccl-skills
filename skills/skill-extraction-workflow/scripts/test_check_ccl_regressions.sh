@@ -16,6 +16,7 @@
 #   - test_teardown_guard_pins.sh
 #   - test_check_ccl_size_budget.sh
 #   - test_check_ccl_skill_catalog.sh
+#   - test_check_ccl_module_loading.sh
 #   - test_generic_r0_leak_scan.sh
 #   - test_check_evidence_card_leak_cache.sh
 #   - test_shared_git_surface_gate.sh
@@ -127,6 +128,7 @@ fast_tests=(
   # unevaluated sentinel, ARG_MAX batching): no host logs, seconds.
   test_reference_access_census.sh
   test_check_ccl_skill_catalog.sh
+  test_check_ccl_module_loading.sh
   test_check_mr_target_freshness.sh
   test_generic_r0_leak_scan.sh
   test_check_evidence_card_leak_cache.sh

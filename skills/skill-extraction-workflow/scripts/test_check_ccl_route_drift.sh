@@ -320,7 +320,10 @@ git -C "$REPO2" commit -qam "fixture: broken citation in bootstrap"
 git -C "$REPO2" branch -f fixture-base2 mdexempt-base
 git -C "$REPO2" switch -q -c mdexempt-work
 git -C "$REPO2" branch --set-upstream-to=fixture-base2 mdexempt-work >/dev/null
-PROBE_CHECK="$REPO2/skills/skill-extraction-workflow/scripts/check-ccl-skills-mdexempt-probe.sh"
+PROBE_SCRIPTS="$REPO2/skills/skill-extraction-workflow/scripts"
+mkdir -p "$PROBE_SCRIPTS/lib"
+cp "$SCRIPT_DIR"/lib/*.sh "$PROBE_SCRIPTS/lib/"
+PROBE_CHECK="$PROBE_SCRIPTS/check-ccl-skills-mdexempt-probe.sh"
 python3 - "$CHECK_SCRIPT" "$PROBE_CHECK" <<'PY'
 import sys
 src, dst = sys.argv[1], sys.argv[2]
@@ -419,7 +422,7 @@ assert_contains "sync_reference_blocking_failed" "$out2" "verdict reaches proces
 # body between them must be apostrophe-free. The opening anchor tolerates extra
 # -r requires so adding one does not silently disarm this guard (it did: adding
 # -rdigest made the sed range empty, which this case caught as a moved anchor).
-ruby_block="$(sed -n "/^ruby -rset .*-e '/,/^' \"\$root\"/p" "$CHECK_SCRIPT")"
+ruby_block="$(sed -n "/^ruby -rset .*-e '/,/^' \"\$root\"/p" "$SCRIPT_DIR/lib/route-existence.sh")"
 [ -n "$ruby_block" ] || fail "route-drift ruby block not found; anchor moved?"
 case "$(printf '%s\n' "$ruby_block" | sed '1d;$d')" in
   *"'"*) fail "apostrophe inside the single-quoted ruby block (syntax-fatal; keep the block apostrophe-free)" ;;

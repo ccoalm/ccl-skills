@@ -621,3 +621,118 @@ dsh reviewed `b5dcf056` (5,238 bytes) before implementation. The two
 P2 findings are covered by the three fixture copy lists and the direct
 byte-range comparison above. The P3 finding is covered by naming the
 two regexes and the two character sets separately.
+
+## PR 5 — Shell checker modules
+
+### Boundary and design
+
+Baseline: `origin/main` at `d232d6ba` (#284 merged). The Bash checker is
+1,838 lines and 104,354 bytes (`wc -lc`). The move takes the first 60,909
+bytes of checks in five contiguous sections. At two copies plus unified
+diff prefixes and test/plan overhead, estimate 155 KB against the 180 KB
+budget. Measure the actual full candidate and every review input before
+dispatch. If the candidate exceeds the planning budget, keep the route
+block in the entrypoint and update this boundary. Do not send a packet
+over 200,000 bytes.
+
+| Module under `scripts/lib/` | Baseline lines / bytes | Existing responsibility and state |
+| --- | --- | --- |
+| `skill-metadata.sh` | 48–274 / 12,077 | Ruby catalog, frontmatter, and Codex overlay checks. Reads `root`, aggregates Ruby diagnostics and aborts at the current boundary. |
+| `content-scans.sh` | 275–452 / 10,139 | Public domain proxy, long digit and reserved-field checks. Reads `root`. |
+| `shell-scans.sh` | 453–739 / 15,803 | Fullwidth variable, Git identity and process liveness scans. Keeps both scratch-file cleanup paths in one module. |
+| `leakage-checks.sh` | 740–850 / 6,796 | Evidence-card, label inventory and R0 checks. Sets the R0 status consumed by the final token. |
+| `route-existence.sh` | 851–1085 / 16,094 | Ruby route scan and its infrastructure-error mapping. Leaves `route_check_rc` for the later combined verdict. |
+
+Move the bodies byte for byte, omitting only the blank separator at the
+end of each measured range. The entrypoint retains environment and
+argument checks, the initial validation call, and the order above. Source
+each module as a top-level Bash command in the same shell, outside
+conditionals, preserving errexit, traps, status variables, and channels.
+Do not dispatch the modules as child programs. A small guard resolves a
+constant module name to an absolute filename and checks for a nonempty
+readable regular file. Reject symlinked modules and a symlinked `lib/`
+explicitly with `-L` before using tests that follow links. Resolve the
+directory once for module loading from `BASH_SOURCE[0]` through the
+existing eight-hop resolver. A failed or empty resolution or missing or
+linked module is an installation error (exit 2). Do not construct a module
+path after resolution fails. Make the directory change immune to `CDPATH`.
+Do not use cwd, `root`, `PATH` source lookup or an environment override
+as a module location. No extra language runtime or helper process per
+module.
+
+Remaining boundary: the baseline's 1086–1838 (Markdown references,
+semantic sync, shared process and contract anchors, register/impact-chain
+and other closing checks plus verdict) stays in the entrypoint. Keep the
+deferred combined verdict, its EXIT trap, and the original calls to
+target-local and checker-local helpers. A later split can handle that
+region separately. The module guard does not sandbox checked trees:
+existing target-local validators still require a trusted target.
+
+This is a gate implementation under `skill-extraction-workflow` with
+`shared-gate` risk and no intended verdict changes for a complete
+installation. The active contracts are this plan and the checker script
+directory contract. A new `lib/AGENTS.md` describes the source-only
+boundary. Keep test anchors that inspect moved source pointed at its new
+owner. The npm build already includes tracked non-test files recursively
+under skills. No build rule change is needed. Check the exact tarball.
+
+### Acceptance and verification
+
+| ID | Input | Expected observable result |
+| --- | --- | --- |
+| C1 | Same clean target and environment on baseline and candidate | Equal stdout, stderr, order and exit 0. Interim remains distinct from private R0 clean. |
+| C2 | Same missing root, failing validation, positive finding, late route violation and gate infrastructure failure | Exact baseline channels and status for each input, including exit 1 versus 2. Route failure still reaches the deferred verdict. |
+| C3 | Explicit other root, a foreign cwd, and a relative/absolute symlink chain to the checker | Same result as direct invocation. Decoy module directories in the target, cwd, and link location never run, even with inherited path settings. |
+| C4 | Disposable candidate missing a required module, or a module replaced by a symlink | Exit 2 with module name on stderr, no clean verdict, and no execution of the replacement. The missing-module case must fail its test on the unsplit baseline. |
+| C5 | Exact npm tarball built from tracked candidate | All runtime modules present alongside the entrypoint; packed entrypoint matches checkout behavior on the same independent target. |
+| C6 | Sourced bodies and entrypoint | Moved bytes and execution sequence match the baseline. No copied body remains inline or dormant. The entrypoint regression checks the ordered observable markers for all five modules. |
+
+| Layer | Decision |
+| --- | --- |
+| Unit | Not applicable to the refactor itself. Existing independent helper suites remain unchanged. |
+| Integration/contract | Add `test_check_ccl_module_loading.sh` to the fast regression runner. Record RED before implementation and exercise missing/symlinked, an over-limit link chain, and decoy paths in a disposable copy. Compare baseline and candidate on paired targets, preserving separate stdout/stderr and rc (C1–C4, C6). |
+| Installed smoke | Run package build/tests and `npm run test:pack`. Extract that exact artifact and run its checker from outside the checkout with an explicit target (C5). |
+| Manual/deployed | No UI, deploy or operator acceptance. Inspect the diff and compare the moved slices byte for byte. |
+
+The caller supplies its root, cwd and symlink name. Those can change the
+target data or how the installed entrypoint is reached, not the origin
+of code it sources. A forged module location could execute local code
+with the checker's permissions or falsely certify a repository. Trust
+the physical installed entrypoint and its adjacent owned files. The
+negative checks use harmless marker scripts to detect a decoy source.
+No identity, billing, persistent writes, secret handling or sensitive
+data flow changes. Existing output is the observable contract. Runtime
+cost is five bounded local module opens plus one directory resolution,
+with the same scans and no user-facing interaction changes.
+
+### Implementation boundary and gates
+
+One local sequential slice, with dependent test and package verification.
+No separate business, backend, UI or stack design. The script contract
+and Bash mechanics are local to the extraction gate; product workflow
+owns the cross-stage boundary, testing owns the acceptance matrix, and
+code review owns independent review. Exemption from functional feature
+inventory is for the mechanical move only. The new installation-failure
+boundary is test-first. No new policy, matcher, rule or rollout. Roll
+back the checker and modules together.
+
+Review this section before implementation. Run focused regressions,
+`make test`, the heavy checker lane, the skill count and shared Git
+surface gates, and the review-evidence gate against the refreshed target.
+After deep self-review run independent review, then challenge with
+findings resolved, and one delta pass for changes after challenge when
+needed. Put validation and receipts in the adjacent evidence directory.
+Update the shared source register with the verified firing path. Open a
+Ready PR against main and wait for CI on its head. No merge or release.
+
+### Plan review
+
+Independent review identified an incorrect first slice (P0), the explicit
+link checks needed to implement the rejection policy (P1), a missing
+module reachability assertion (P2), and the resolver failure path (P3).
+The first slice now starts at the Ruby command on line 48. The loader
+rejects symlinks before it checks regular files and stops on failure to
+resolve the entrypoint. The integration test checks the five ordered
+phase markers, installed path decoys, and resolution failure. Move
+source-reading fixtures to their module owners and give the patched
+Markdown-reference checker fixture its matching module copy.

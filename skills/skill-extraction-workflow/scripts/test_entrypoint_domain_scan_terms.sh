@@ -47,7 +47,7 @@ pattern="$(
     rest = substr($0, index($0, "rg -n \047") + 7)
     j = index(rest, "\047 \"$root\""); if (j == 0) next
     print substr(rest, 1, j - 1); exit
-  }' "$CHECK_SCRIPT"
+  }' "$SCRIPT_DIR/lib/content-scans.sh"
 )"
 [ -n "$pattern" ] || fail "could not extract the domain-scan pattern from $CHECK_SCRIPT (line shape changed?)"
 
