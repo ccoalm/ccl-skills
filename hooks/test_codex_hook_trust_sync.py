@@ -14,6 +14,7 @@ import io
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -515,12 +516,120 @@ class TrustSyncTests(unittest.TestCase):
     def test_incomplete_hooks_list_answers_are_refused(self):
         session = sync_mod.CodexSession.__new__(sync_mod.CodexSession)
         session.home = "/h"
+
+        def row(key=KEY_A, plugin="ccl-skills@ccl-skills", status="trusted"):
+            return {"key": key, "pluginId": plugin, "trustStatus": status, "currentHash": "sha256:h"}
+
         for answer in ({"data": []},
                        {"data": [{"cwd": "/h", "hooks": [{"key": KEY_A, "pluginId": "ccl-skills@ccl-skills"}]}]},
-                       {"data": [{"cwd": "/h", "hooks": ["junk"]}]}):
+                       {"data": [{"cwd": "/h", "hooks": ["junk"]}]},
+                       {"data": [{"cwd": "/elsewhere", "hooks": [row()], "errors": []}]},
+                       {"data": [{"cwd": "/h", "hooks": [row()], "errors": ["hooks.json: bad"]}]},
+                       {"data": [{"cwd": "/h", "hooks": [row(plugin="other@market")], "errors": []}]},
+                       {"data": [{"cwd": "/h", "hooks": [row(), row(status="modified")], "errors": []}]},
+                       {"data": [{"cwd": "/h", "hooks": [row(status="approved-ish")], "errors": []}]}):
             session.call = lambda method, params, answer=answer: answer
             with self.assertRaises(sync_mod.CodexError, msg=answer):
                 session.hooks()
+        session.call = lambda method, params: {"data": [{"cwd": "/h", "hooks": [row(status="managed")], "errors": []}]}
+        self.assertEqual(session.hooks(), {KEY_A: ("managed", "sha256:h")})
+
+    def test_a_home_left_with_an_uncovered_hook_after_its_copy_needs_approval(self):
+        # KEY_B has no trusted source anywhere; KEY_A is copied into the target.
+        source = self.make_home("source", self.approved(keys=(KEY_A,)) + self.stale(keys=(KEY_B,)))
+        target = self.make_home("target", self.stale())
+        self.enable(source, target)
+        report = self.sync()
+        self.assertEqual(results_by_name(json.dumps(report)),
+                         {"source": "needs-approval", "target": "updated-needs-approval"})
+        self.assertEqual((report["status"], report["writes"]), ("needs-approval", 1))
+
+    def test_a_hook_that_appears_during_the_write_session_is_reported(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+
+        def add_hook(home):
+            if Path(home) == stale:
+                plugin = stale / "plugins" / "ccl-skills.json"
+                data = json.loads(plugin.read_text())
+                data["hooks"][KEY_A.replace("pre_tool_use", "post_tool_use")] = "sha256:" + "f" * 64
+                plugin.write_text(json.dumps(data))
+
+        with mock.patch.object(sync_mod, "before_commit", side_effect=add_hook):
+            report = self.sync()
+        self.assertEqual(results_by_name(json.dumps(report))["stale"], "updated-needs-approval")
+        self.assertEqual(report["status"], "needs-approval")
+
+    def with_terminate_handler(self):
+        previous = {sig: signal.signal(sig, sync_mod.terminate) for sig in (signal.SIGTERM, signal.SIGHUP)}
+        self.addCleanup(lambda: [signal.signal(sig, handler) for sig, handler in previous.items()])
+
+    def assert_gone(self, pid, what):
+        for _ in range(50):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.1)
+        os.kill(pid, 9)
+        self.fail(what)
+
+    def test_termination_during_close_still_kills_the_group(self):
+        home = self.make_home("home", self.stale())
+        pid_file = self.root / "close.pid"
+        env = dict(self.env, FAKE_CODEX_MODE="stubborn-child", FAKE_CODEX_CHILD_PID=str(pid_file))
+        session = sync_mod.CodexSession(str(self.bin / "codex"), str(home), env)
+        self.with_terminate_handler()
+        real_signal_group = session.signal_group
+
+        def signal_then_terminated(sig):
+            real_signal_group(sig)
+            if sig == signal.SIGTERM:
+                os.kill(os.getpid(), signal.SIGTERM)  # arrives in the middle of cleanup
+
+        session.signal_group = signal_then_terminated
+        with self.assertRaises(SystemExit):
+            session.close()
+        self.assert_gone(int(pid_file.read_text().split()[0]), "a SIGTERM-ignoring child survived an interrupted close")
+
+    def test_termination_right_after_launch_still_stops_the_server(self):
+        home = self.make_home("home", self.stale())
+        self.with_terminate_handler()
+        real_popen = sync_mod.subprocess.Popen
+        started = []
+
+        def popen_then_terminated(*args, **kwargs):
+            proc = real_popen(*args, **kwargs)
+            started.append(proc)
+            os.kill(os.getpid(), signal.SIGTERM)  # before the session registered its cleanup
+            return proc
+
+        with mock.patch.object(sync_mod.subprocess, "Popen", popen_then_terminated):
+            with self.assertRaises(SystemExit):
+                sync_mod.CodexSession(str(self.bin / "codex"), str(home), dict(self.env))
+        try:
+            self.assertIsNotNone(started[0].wait(10), "the app-server outlived a termination at launch")
+        finally:
+            if started[0].poll() is None:
+                os.killpg(started[0].pid, 9)
+
+    def test_an_interrupted_write_is_recorded(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        real_write = sync_mod.CodexSession.write
+
+        def write_then_terminated(session, version, values):
+            real_write(session, version, values)
+            raise SystemExit(143)
+
+        with mock.patch.object(sync_mod.CodexSession, "write", write_then_terminated):
+            with self.assertRaises(SystemExit):
+                self.run_cli("sync")
+        last = json.loads(sync_mod.paths(self.env)["last"].read_text())
+        self.assertEqual(last["status"], "interrupted")
+        self.assertEqual({Path(r["home"]).name: r["result"] for r in last["homes"]}["stale"], "interrupted")
 
     def test_terminated_helper_stops_its_app_server(self):
         trusted = self.make_home("trusted", self.approved())
@@ -529,6 +638,7 @@ class TrustSyncTests(unittest.TestCase):
         env = dict(self.env, FAKE_CODEX_MODE="hang")
         helper = subprocess.Popen([sys.executable, "-I", "-B", str(SCRIPT), "sync"], env=env,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server = None
         try:
             for _ in range(100):
                 if self.log_entries("start"):
@@ -538,18 +648,16 @@ class TrustSyncTests(unittest.TestCase):
             time.sleep(0.5)  # the helper is now waiting on a request the server never answers
             helper.terminate()
             helper.wait(15)
+            self.assert_gone(server, "the app-server outlived a terminated helper")
         finally:
             if helper.poll() is None:
                 helper.kill()
-        for _ in range(50):
-            try:
-                os.kill(server, 0)
-            except ProcessLookupError:
-                break
-            time.sleep(0.1)
-        else:
-            os.killpg(server, 9)
-            self.fail("the app-server outlived a terminated helper")
+                helper.wait(5)
+            if server is not None:
+                try:
+                    os.killpg(server, 9)  # the whole group, in case a descendant survived
+                except (ProcessLookupError, PermissionError):
+                    pass
 
     def test_npm_marketplace_is_synced(self):
         trusted = self.make_home("trusted", self.approved(keys=(NPM_KEY,)), markets=("ccl-skills-npm",))

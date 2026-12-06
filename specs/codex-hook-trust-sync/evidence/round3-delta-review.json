@@ -1,0 +1,131 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Complete process-group cleanup when termination interrupts `close()`",
+      "file": "hooks/codex-hook-trust-sync.py",
+      "line": 736,
+      "body": "If SIGTERM or SIGHUP arrives during normal cleanup after `self.closed` is set but before the group receives SIGKILL, `SystemExit` skips the rest of that cleanup. The `finally` block only waits for the leader. A descendant that ignores SIGTERM survives, and another call to `close()` would return immediately. The new test signals a helper blocked in a request, so it misses this case."
+    },
+    {
+      "severity": "P2",
+      "title": "Guard app-server launch against termination before cleanup is registered",
+      "file": "hooks/codex-hook-trust-sync.py",
+      "line": 215,
+      "body": "If the helper receives SIGTERM or SIGHUP after `Popen` has started the detached app-server but before `self.proc` is assigned or the cleanup `try` begins, the handler unwinds without calling `close()`. A server that does not exit on stdin EOF can remain running. The test waits until well after launch and cannot catch this window."
+    },
+    {
+      "severity": "P2",
+      "title": "Record interrupted writes as unresolved",
+      "file": "hooks/codex-hook-trust-sync.py",
+      "line": 477,
+      "body": "If Codex commits a batch and the helper receives SIGTERM before the acknowledgment or confirmation, `SystemExit` bypasses both write-outcome handlers and `record_last()`. The next `status` can show the previous successful run with no indication that the interrupted run changed a config."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate the requested cwd and reject hook-list entry errors",
+      "file": "hooks/codex-hook-trust-sync.py",
+      "line": 337,
+      "body": "A nonempty reply containing only another cwd, or the right cwd with `hooks: []` and nonempty `errors`, passes the new validation and becomes `no-plugin`. If the response contains a trusted subset plus an error, that subset can drive planning or confirmation as if the inspection were complete. The regression test supplies neither wrong-cwd nor errored replies."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject contradictory or incomplete ccl-skills hook rows",
+      "file": "hooks/codex-hook-trust-sync.py",
+      "line": 345,
+      "body": "A row with a ccl-skills key but a missing or mismatched `pluginId` is silently dropped. If that row describes the only stale hook, the remaining trusted rows make the home appear `in-sync`. Duplicate keys also silently overwrite earlier judgments, and an unknown status string is treated as a user-approval problem instead of an invalid response."
+    },
+    {
+      "severity": "P2",
+      "title": "Identify homes that still need approval after a successful copy",
+      "file": "hooks/codex-hook-trust-sync.py",
+      "line": 559,
+      "body": "If a target has one stale hook that can be copied and another with no matching source, the overall result is `needs-approval` but the target's row says `updated`. If another home is skipped, the overall status becomes `incomplete` and the outstanding approval disappears from the report entirely. The new test puts the copy and the uncovered hook in different homes, so it passes with this defect."
+    },
+    {
+      "severity": "P2",
+      "title": "Recheck uncovered hooks in the post-write view",
+      "file": "hooks/codex-hook-trust-sync.py",
+      "line": 485,
+      "body": "If a new ccl-skills hook appears in the target after planning but the planned keys still confirm at their planned hashes, the helper already has a post-write reply showing the new hook is untrusted. It ignores that row and can return `synced` with exit 0 because `unapproved` was calculated from the earlier snapshot."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the approval advisory when trust tables converge",
+      "file": "hooks/codex-hook-trust-sync.py",
+      "line": 516,
+      "body": "Let C run a different bundle but already hold A's trust table, and let B start with an older table for A's bundle. The first sync updates B and reports that C needs approval. The next sync takes the equal-table shortcut and replaces that advisory with `no-difference` and `unchanged` for every home, even though C still needs approval."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent the smoke fixture from editing the installed hook through a symlink",
+      "file": "specs/codex-hook-trust-sync/evidence/real-codex-smoke.sh",
+      "line": 15,
+      "body": "`cp -a` preserves symlinks. If the installed `local` directory is a symlink, or `hooks/session-start.sh` links to an external file, the append that creates the second bundle can follow that link and modify the installed hook or its checkout. I confirmed the copy-and-append behavior, not that Codex creates such links in a standard installation."
+    },
+    {
+      "severity": "P2",
+      "title": "Assert the native status, steady-state, and config-preservation claims",
+      "file": "specs/codex-hook-trust-sync/evidence/real-codex-smoke.sh",
+      "line": 55,
+      "body": "The smoke only prints the before and after statuses. Its manual sync check accepts any status or write count that exits 0, and its TOML check allows any field inside a ccl-skills entry to change as well as changes to unchecked settings such as `[plugins]`. A run can therefore print `smoke_ok` after another write or after changing settings the smoke claims to preserve."
+    },
+    {
+      "severity": "P2",
+      "title": "Leave final-candidate validation open until the evidence exists",
+      "file": "specs/codex-hook-trust-sync/plan.md",
+      "line": 217,
+      "body": "The disposition marks the evidence finding fixed by pointing to a `Final validation` section that does not exist. The committed challenge reports blocking findings on the base candidate. The smoke's final `rev-parse HEAD` also labels a dirty checkout with the same candidate ID as a clean run, so its output cannot resolve the missing candidate binding."
+    },
+    {
+      "severity": "P3",
+      "title": "Resolve the smoke work directory before creating plugin links",
+      "file": "specs/codex-hook-trust-sync/evidence/real-codex-smoke.sh",
+      "line": 40,
+      "body": "Passing `./smoke-work` as the documented new directory makes A's `plugins` link resolve to `smoke-work/A/smoke-work/shared1`, not the shared fixture. The link is dangling, so the smoke fails even when the installed plugin and approvals are valid."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the smoke's version-check import from writing into the checkout",
+      "file": "specs/codex-hook-trust-sync/evidence/real-codex-smoke.sh",
+      "line": 83,
+      "body": "The direct `importlib` load runs without `-B`. On a writable checkout with default Python settings, it can create or refresh `hooks/__pycache__` outside the disposable work directory, contrary to the smoke's documented write boundary."
+    },
+    {
+      "severity": "P3",
+      "title": "Always clean up the subprocesses in the termination test",
+      "file": "hooks/test_codex_hook_trust_sync.py",
+      "line": 541,
+      "body": "If a regression makes `helper.wait(15)` time out, the `finally` block kills the helper without reaping it and the exception skips the app-server cleanup below. The test can leave behind the detached server it was designed to catch. It also monitors only the leader, so it passes if termination kills the leader but leaves a descendant alive."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "1d897b46f09c9d23d508c714cc73cc82b1ab5ac7",
+  "head": "816f5086ea986b580f618cfbe50a147e0e0fd2dc",
+  "candidate_digest": "af2164d12c4272e8628566c346463fbccf44b0dcec0dbd0e1492a10ec2989749",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "cbc74a6fe72e2431914bbf869c562f74fea92164bf9251c63221f40df5a958f8",
+  "elapsed_seconds": 121.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 121.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-06T15:26:15+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T152615Z-review-1812446.txt"
+}

@@ -18,6 +18,7 @@ Subcommands: ``status``, ``enable --yes``, ``disable``, ``sync``.
 ``sync --from-hook`` is the session-start path: non-blocking, silent, exit 0.
 """
 import argparse
+import contextlib
 import fcntl
 import json
 import os
@@ -44,6 +45,27 @@ REQUEST_TIMEOUT = 30
 MAX_MESSAGE = 16 << 20
 # os.waitid is missing on macOS builds of CPython; close() then reaps the leader before the final SIGKILL.
 HAVE_WAITID = hasattr(os, "waitid")
+# Codex's hooks/list trustStatus values (app-server schema HookTrustStatus); managed hooks need no approval.
+TRUST_STATUSES = ("trusted", "managed", "modified", "untrusted")
+APPROVED = ("trusted", "managed")
+# Termination signals the CLI turns into SystemExit (see terminate()).
+TERMINATION = (signal.SIGTERM, signal.SIGHUP)
+
+
+@contextlib.contextmanager
+def termination_deferred():
+    """Hold SIGTERM/SIGHUP while a step that must not be cut short runs; a pending one is
+    delivered (and raises SystemExit) right after it."""
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, TERMINATION)
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+
+
+def unblock_termination():
+    """Popen preexec_fn: the app-server must not inherit the held termination signals."""
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, TERMINATION)
 
 
 class Skip(Exception):
@@ -211,10 +233,19 @@ class CodexSession:
         self.buffer = b""
         child = dict(env)
         child["CODEX_HOME"] = home
-        # Own process group, so close() also stops anything the server started.
-        self.proc = subprocess.Popen([binary, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL, env=child, cwd=home, start_new_session=True)
+        # Termination is held from before the launch until the cleanup below is in place, so a
+        # signal in between still stops the server: a held one is delivered inside the try.
+        previous = signal.pthread_sigmask(signal.SIG_BLOCK, TERMINATION)
         try:
+            # Own process group, so close() also stops anything the server started.
+            self.proc = subprocess.Popen([binary, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL, env=child, cwd=home, start_new_session=True,
+                                         preexec_fn=unblock_termination)
+        except BaseException:
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+            raise
+        try:
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous)
             # A server that stops reading must not block us: writes go through the same deadline as reads.
             os.set_blocking(self.proc.stdin.fileno(), False)
             self.call("initialize", {"clientInfo": {"name": "ccl-hook-trust-sync", "version": str(VERSION)}})
@@ -243,6 +274,11 @@ class CodexSession:
             return True
 
     def close(self):
+        # Cleanup runs to the end even when termination arrives meanwhile; it is delivered after.
+        with termination_deferred():
+            self._close()
+
+    def _close(self):
         if self.closed:
             return
         self.closed = True
@@ -331,24 +367,27 @@ class CodexSession:
         result = self.call("hooks/list", {"cwds": [self.home]})
         found = {}
         entries = result.get("data")
-        # An answer that cannot be read completely must not pass for "no ccl-skills hooks here".
-        if not isinstance(entries, list) or not entries:
+        # An answer that cannot be read completely must not pass for "no ccl-skills hooks here":
+        # exactly the requested cwd, no load errors, and every ccl-skills row whole and consistent.
+        if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
             raise CodexNoAnswer("bad-response")
-        for entry in entries:
-            hooks = entry.get("hooks") if isinstance(entry, dict) else None
-            if not isinstance(hooks, list):
+        mine = [entry for entry in entries if entry.get("cwd") == self.home]
+        if len(mine) != 1 or not isinstance(mine[0].get("hooks"), list):
+            raise CodexNoAnswer("bad-response")
+        if mine[0].get("errors"):
+            raise CodexNoAnswer("hook-errors")
+        for hook in mine[0]["hooks"]:
+            if not isinstance(hook, dict):
                 raise CodexNoAnswer("bad-response")
-            for hook in hooks:
-                if not isinstance(hook, dict):
-                    raise CodexNoAnswer("bad-response")
-                key, plugin = hook.get("key"), hook.get("pluginId")
-                if plugin not in PLUGIN_IDS:
-                    continue
-                status, current = hook.get("trustStatus"), hook.get("currentHash")
-                if not (isinstance(key, str) and key.startswith(plugin + ":")
-                        and isinstance(status, str) and isinstance(current, str) and current):
-                    raise CodexNoAnswer("bad-response")
-                found[key] = (status, current)
+            key, plugin = hook.get("key"), hook.get("pluginId")
+            claimed = plugin in PLUGIN_IDS
+            if not claimed and not is_ccl_key(key):
+                continue
+            status, current = hook.get("trustStatus"), hook.get("currentHash")
+            if not (claimed and isinstance(key, str) and key.startswith(plugin + ":") and key not in found
+                    and status in TRUST_STATUSES and isinstance(current, str) and current):
+                raise CodexNoAnswer("bad-response")
+            found[key] = (status, current)
         return found
 
     def read(self):
@@ -482,8 +521,11 @@ def write_home(binary, env, home, planned, sources):
             after = codex.hooks()
         except Exception:  # the write already happened; only its confirmation is missing
             return "written-unconfirmed"
-    confirmed = all(after.get(key) == ("trusted", planned[key][1]) for key in wanted)
-    return "updated" if confirmed else "written-untrusted"
+    if not all(after.get(key) == ("trusted", planned[key][1]) for key in wanted):
+        return "written-untrusted"
+    # The post-write view is the newest: a hook it shows unapproved still needs the user.
+    leftover = any(status not in APPROVED for key, (status, _) in after.items() if key not in wanted)
+    return "updated-needs-approval" if leftover else "updated"
 
 
 def run_sync(env, from_hook):
@@ -504,77 +546,91 @@ def run_sync(env, from_hook):
         if consent.get("invalid"):
             report["status"] = "consent-invalid"
             return record_last(env, report)
-        results, files = {}, {}
-        for home in consent["homes"]:
-            try:
-                files[home] = file_values(home)
-            except Skip as reason:
-                results[home] = f"skipped:{reason}"
-            except Exception:
-                results[home] = "skipped:error"
-        changes, any_source = {}, False
-        if len({json.dumps(sorted(v.items())) for v in files.values()}) <= 1:
-            # Every usable home holds the same entries: nothing can differ, so no Codex starts.
-            report["status"] = "no-difference"
-            results.update({home: "unchanged" for home in files})
-        else:
-            binary = find_codex(env)
-            views = {}
-            for home in files:
-                if not binary:
-                    results[home] = "skipped:codex-unavailable"
-                    continue
-                try:
-                    with open_codex(binary, home, env) as codex:
-                        _, hooks, values = codex.snapshot()
-                    views[home] = {"hooks": hooks, "values": values}
-                except Skip as reason:
-                    results[home] = f"skipped:{reason}"
-                except CodexError as reason:
-                    results[home] = f"skipped:codex-{reason}"
-                except Exception:
-                    results[home] = "skipped:error"
-            changes, sources, conflicts, _ = plan_copies(views)
-            report["conflicts"] = len(conflicts)
-            # Hooks Codex does not trust and no copy covers: only the user's own approval can fix them.
-            unapproved = {home for home, view in views.items()
-                          if any(status != "trusted" and key not in changes.get(home, {})
-                                 for key, (status, _) in view["hooks"].items())}
-            for home, view in views.items():
-                wanted = changes.get(home)
-                if not wanted:
-                    if home in unapproved:
-                        results[home] = "needs-approval"
-                    else:
-                        results[home] = "unchanged" if view["hooks"] else "no-plugin"
-                    continue
-                try:
-                    outcome = write_home(binary, env, home, wanted, sources[home])
-                except Skip as reason:
-                    outcome = f"skipped:{reason}"
-                except CodexError as reason:
-                    outcome = "busy" if str(reason) in ("configVersionConflict", "changed") else f"skipped:codex-{reason}"
-                except Exception:
-                    outcome = "skipped:error"
-                results[home] = outcome
-                if outcome in ("updated", "written-untrusted", "written-unconfirmed"):
-                    report["writes"] += 1
-            # Anything short of a confirmed copy in every planned home outranks the writes made.
-            unresolved = any(r != "updated" for h, r in results.items() if h in changes)
-            if conflicts or unresolved or any(r == "busy" or r.startswith("skipped:") for r in results.values()):
-                report["status"] = "incomplete"
-            elif unapproved:
-                report["status"] = "needs-approval"
-            elif report["writes"]:
-                report["status"] = "synced"
-            else:
-                report["status"] = "in-sync"
-        if report["status"] == "no-difference" and any(r.startswith("skipped:") for r in results.values()):
-            report["status"] = "incomplete"
+        results = {}
+        try:
+            sync_homes(env, consent["homes"], report, results)
+        except (SystemExit, KeyboardInterrupt):
+            # Terminated mid-run: a write may already be committed, so the record must not keep
+            # claiming the previous run's result.
+            report["status"] = "interrupted"
+            report["homes"] = [{"home": h, "result": results.get(h, "interrupted")} for h in consent["homes"]]
+            record_last(env, report)
+            raise
         report["homes"] = [{"home": h, "result": results[h]} for h in consent["homes"]]
         return record_last(env, report)
     finally:
         lock.__exit__(None, None, None)
+
+
+def sync_homes(env, homes, report, results):
+    """Plan and write for the consented ``homes``; fills ``results`` per home and the report counts."""
+    files = {}
+    for home in homes:
+        try:
+            files[home] = file_values(home)
+        except Skip as reason:
+            results[home] = f"skipped:{reason}"
+        except Exception:
+            results[home] = "skipped:error"
+    if len({json.dumps(sorted(v.items())) for v in files.values()}) <= 1:
+        # Every usable home holds the same entries: nothing can be copied, so no Codex starts.
+        # This makes no claim about trust; `status` asks Codex for that.
+        results.update({home: "unchanged" for home in files})
+        skipped = any(r.startswith("skipped:") for r in results.values())
+        report["status"] = "incomplete" if skipped else "no-difference"
+        return
+    binary = find_codex(env)
+    views = {}
+    for home in files:
+        if not binary:
+            results[home] = "skipped:codex-unavailable"
+            continue
+        try:
+            with open_codex(binary, home, env) as codex:
+                _, hooks, values = codex.snapshot()
+            views[home] = {"hooks": hooks, "values": values}
+        except Skip as reason:
+            results[home] = f"skipped:{reason}"
+        except CodexError as reason:
+            results[home] = f"skipped:codex-{reason}"
+        except Exception:
+            results[home] = "skipped:error"
+    changes, sources, conflicts, _ = plan_copies(views)
+    report["conflicts"] = len(conflicts)
+    # Hooks Codex does not approve and no copy covers: only the user's own approval can fix them.
+    unapproved = {home for home, view in views.items()
+                  if any(status not in APPROVED and key not in changes.get(home, {})
+                         for key, (status, _) in view["hooks"].items())}
+    for home, view in views.items():
+        wanted = changes.get(home)
+        if not wanted:
+            if home in unapproved:
+                results[home] = "needs-approval"
+            else:
+                results[home] = "unchanged" if view["hooks"] else "no-plugin"
+            continue
+        results[home] = "interrupted"  # replaced below unless the run is terminated inside the write
+        try:
+            outcome = write_home(binary, env, home, wanted, sources[home])
+        except Skip as reason:
+            outcome = f"skipped:{reason}"
+        except CodexError as reason:
+            outcome = "busy" if str(reason) in ("configVersionConflict", "changed") else f"skipped:codex-{reason}"
+        except Exception:
+            outcome = "skipped:error"
+        results[home] = outcome
+        if outcome in ("updated", "updated-needs-approval", "written-untrusted", "written-unconfirmed"):
+            report["writes"] += 1
+    # Anything short of a confirmed copy in every planned home outranks the writes made.
+    unresolved = any(r not in ("updated", "updated-needs-approval") for h, r in results.items() if h in changes)
+    if conflicts or unresolved or any(r == "busy" or r.startswith("skipped:") for r in results.values()):
+        report["status"] = "incomplete"
+    elif any(r in ("needs-approval", "updated-needs-approval") for r in results.values()):
+        report["status"] = "needs-approval"
+    elif report["writes"]:
+        report["status"] = "synced"
+    else:
+        report["status"] = "in-sync"
 
 
 def record_last(env, report):
@@ -590,7 +646,7 @@ def summarize(hooks):
     if not hooks:
         return "no-plugin"
     statuses = {status for status, _ in hooks.values()}
-    if statuses == {"trusted"}:
+    if statuses <= set(APPROVED):
         return "in-sync"
     if "trusted" not in statuses and "modified" not in statuses:
         return "no-approval"
