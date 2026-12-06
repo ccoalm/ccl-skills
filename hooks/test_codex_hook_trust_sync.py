@@ -14,6 +14,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import time
@@ -43,7 +44,7 @@ def note(entry):
     if log:
         with open(log, "a") as handle:
             handle.write(json.dumps(entry) + "\n")
-note({"start": home})
+note({"start": home, "pid": os.getpid()})
 mode = os.environ.get("FAKE_CODEX_MODE", "")
 if mode == "exit":
     sys.exit(3)
@@ -220,7 +221,7 @@ class TrustSyncTests(unittest.TestCase):
         code, out, err = self.run_cli("sync", "--json")
         report = json.loads(out)
         # A manual sync exits 1 exactly when propagation could not be completed or confirmed.
-        self.assertEqual(code, 1 if report["status"] == "incomplete" else 0, out + err)
+        self.assertEqual(code, 1 if report["status"] in ("incomplete", "consent-invalid") else 0, out + err)
         return report
 
     def enable(self, *homes):
@@ -398,7 +399,8 @@ class TrustSyncTests(unittest.TestCase):
         b = self.make_home("b", table(KEY_A, DECL[KEY_A], "sha256:" + "9" * 64))
         self.enable(a, b)
         report = self.sync()
-        self.assertEqual(report["status"], "nothing-to-copy")
+        self.assertEqual(report["status"], "needs-approval")
+        self.assertEqual(set(results_by_name(json.dumps(report)).values()), {"needs-approval"})
         self.assertEqual(self.log_entries("write"), [])
 
     def test_overall_status_reports_conflicts_and_skips_as_incomplete(self):
@@ -445,8 +447,109 @@ class TrustSyncTests(unittest.TestCase):
         elsewhere = self.make_home("elsewhere", self.stale(), bundle="v2")
         self.enable(trusted, elsewhere)
         report = self.sync()
-        self.assertEqual(results_by_name(json.dumps(report))["elsewhere"], "unchanged")
+        # Stale with no trusted source for its own bundle: reported, never filled from another bundle.
+        self.assertEqual(results_by_name(json.dumps(report))["elsewhere"], "needs-approval")
+        self.assertEqual(report["status"], "needs-approval")
         self.assertEqual(self.log_entries("write"), [])
+
+    def test_a_stale_home_without_a_source_is_not_reported_in_sync(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        elsewhere = self.make_home("elsewhere", self.stale(), bundle="v2")
+        self.enable(trusted, stale, elsewhere)
+        report = self.sync()
+        self.assertEqual(results_by_name(json.dumps(report)),
+                         {"trusted": "unchanged", "stale": "updated", "elsewhere": "needs-approval"})
+        self.assertEqual((report["status"], report["writes"]), ("needs-approval", 1))
+        self.assertEqual(self.sync()["status"], "needs-approval")
+
+    def test_invalid_consent_fails_a_manual_sync_and_is_recorded(self):
+        consent = sync_mod.paths(self.env)["consent"]
+        consent.parent.mkdir(parents=True)
+        consent.write_text("{not json")
+        report = self.sync()
+        self.assertEqual(report["status"], "consent-invalid")
+        last = json.loads(sync_mod.paths(self.env)["last"].read_text())
+        self.assertEqual(last["status"], "consent-invalid")
+
+    def test_a_planned_key_that_drops_out_blocks_the_home(self):
+        # Only KEY_B's declaration changes: it stays modified but no longer matches the plan.
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+
+        def redeclare_b(home):
+            if Path(home) == stale:
+                plugin = stale / "plugins" / "ccl-skills.json"
+                data = json.loads(plugin.read_text())
+                data["hooks"][KEY_B] = "sha256:" + "e" * 64
+                plugin.write_text(json.dumps(data))
+
+        with mock.patch.object(sync_mod, "before_write", side_effect=redeclare_b):
+            report = self.sync()
+        self.assertEqual(results_by_name(json.dumps(report))["stale"], "busy")
+        self.assertEqual(self.log_entries("write"), [])
+
+    def test_confirmation_requires_the_planned_hash(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        real_write, real_hooks = sync_mod.CodexSession.write, sync_mod.CodexSession.hooks
+        wrote = []
+
+        def write(session, version, values):
+            wrote.append(session.home)
+            return real_write(session, version, values)
+
+        def hooks(session):
+            found = real_hooks(session)
+            if session.home in wrote:  # trusted, but for a bundle other than the planned one
+                return {key: (status, "sha256:other") for key, (status, _) in found.items()}
+            return found
+
+        with mock.patch.object(sync_mod.CodexSession, "write", write), \
+                mock.patch.object(sync_mod.CodexSession, "hooks", hooks):
+            report = self.sync()
+        self.assertEqual(results_by_name(json.dumps(report))["stale"], "written-untrusted")
+
+    def test_incomplete_hooks_list_answers_are_refused(self):
+        session = sync_mod.CodexSession.__new__(sync_mod.CodexSession)
+        session.home = "/h"
+        for answer in ({"data": []},
+                       {"data": [{"cwd": "/h", "hooks": [{"key": KEY_A, "pluginId": "ccl-skills@ccl-skills"}]}]},
+                       {"data": [{"cwd": "/h", "hooks": ["junk"]}]}):
+            session.call = lambda method, params, answer=answer: answer
+            with self.assertRaises(sync_mod.CodexError, msg=answer):
+                session.hooks()
+
+    def test_terminated_helper_stops_its_app_server(self):
+        trusted = self.make_home("trusted", self.approved())
+        stale = self.make_home("stale", self.stale())
+        self.enable(trusted, stale)
+        env = dict(self.env, FAKE_CODEX_MODE="hang")
+        helper = subprocess.Popen([sys.executable, "-I", "-B", str(SCRIPT), "sync"], env=env,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(100):
+                if self.log_entries("start"):
+                    break
+                time.sleep(0.1)
+            server = self.log_entries("start")[0]["pid"]
+            time.sleep(0.5)  # the helper is now waiting on a request the server never answers
+            helper.terminate()
+            helper.wait(15)
+        finally:
+            if helper.poll() is None:
+                helper.kill()
+        for _ in range(50):
+            try:
+                os.kill(server, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            os.killpg(server, 9)
+            self.fail("the app-server outlived a terminated helper")
 
     def test_npm_marketplace_is_synced(self):
         trusted = self.make_home("trusted", self.approved(keys=(NPM_KEY,)), markets=("ccl-skills-npm",))
