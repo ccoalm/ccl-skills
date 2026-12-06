@@ -28,3 +28,26 @@ with both modules (rc=0), including the alias and search-path decoy.
 The slot is a maintenance change. It reduces the source that must be read
 to inspect one policy, but does not claim measured agent performance or a
 change to review behavior.
+
+## Implementation review and fixes
+
+Claude (external) reviewed `082e15e1` through
+`extraction_review_gate.sh --mode review`. It returned rc=1 with two P3
+findings. Both were confirmed.
+
+- The calibration receipt now binds both sibling hashes for relocated
+  complete parsers and resolves the default path before comparing it.
+  An independent validator still uses its single-file hash. The relocated
+  test failed with the old fingerprint (rc=1). The four focused Claude
+  calibration tests passed afterward (rc=0).
+- The decoy check now path-loads the parser in process from a foreign
+  directory. In a disposable copy, replacing the loader with a plain
+  import produced the decoy assertion (rc=1) even with bytecode disabled.
+  `bash skills/code-review/scripts/test_parse_probe_result.sh` on the
+  unmutated candidate passed (rc=0).
+
+The correction is in `c1e58d4f`. The production parser modules did not
+change after the initial review. The fix adds no provider action, changes
+no parser verdict, and updates the scope and coverage of calibration and
+the loader regression. The source register carries the correction in
+the same round as its test change.
