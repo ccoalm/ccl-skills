@@ -777,8 +777,10 @@ class ProposedNextTests(unittest.TestCase):
                                   'target clear', result['reason'])
                     self.assertIn('and the configured credentials or tools can perform it, run it', result['reason'])
                     self.assertIn('state its scope and rollback in one sentence, then do it', result['reason'])
-                    self.assertIn('never ask for an added "I authorize", an authorization record, identity '
-                                  'proof or someone else\'s sign-off', result['reason'])
+                    self.assertIn('never ask for an added "I authorize", an authorization record or identity '
+                                  'proof', result['reason'])
+                    # A repository-named approval keeps gating its own step (sole-owner text above).
+                    self.assertNotIn("someone else's sign-off", result['reason'])
                     # A real missing permission or an ambiguous target is still reported, naming it.
                     self.assertIn('Write blocked: for it only when the access itself is missing or the target '
                                   'is ambiguous and the evidence cannot settle it, naming the missing item',

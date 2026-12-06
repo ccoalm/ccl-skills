@@ -704,7 +704,7 @@ NOT_BLOCKERS = (
     'When the user has explicitly authorized an action, or made its intent and target clear (such as "give '
     'them access" or "use this CLI to do it"), and the configured credentials or tools can perform it, run '
     'it: state its scope and rollback in one sentence, then do it; never ask for an added "I authorize", an '
-    'authorization record, identity proof or someone else\'s sign-off. Write blocked: for it only when the '
+    'authorization record or identity proof. Write blocked: for it only when the '
     'access itself is missing or the target is ambiguous and the evidence cannot settle it, naming the '
     'missing item. '
     'A next step you can perform yourself is not a blocker, whatever it costs in time or runs: a fix with its '
