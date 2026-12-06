@@ -73,7 +73,7 @@ TRANSIENT = {"reviewer_timeout", "total_timeout", "reviewer_launch_failed", "rev
 # An answer from a turn that did not finish, or that never read the saved diff,
 # is not a verdict.
 UNVERIFIED = {"turn_incomplete", "diff_not_read"}
-PASSED_OVER = {"same_family", "reviewer_family_unknown"}
+PASSED_OVER = {"same_family", "reviewer_family_unknown", "prompt_names_file"}
 DIAG_LIMIT = 20000  # bytes of answer and of stderr kept in the private diagnostics file
 READ_PAGE = 16000  # bytes per page the prompt asks a reviewer to read the saved diff in
 
@@ -318,8 +318,11 @@ def build_prompt(mode: str, candidate: Candidate, intent: str, focus: str, diff_
             f"{clients.CODEX_PAGE} bytes does not count as read.",
         ]
     if candidate.untracked:
-        lines.append("These new untracked files are part of the change; the saved diff shows them:")
-        lines += [f"- {p}" for p in candidate.untracked]
+        # Keep candidate-controlled names in the saved diff. Some reviewers
+        # interpret file references in their initial prompt before the turn.
+        count = len(candidate.untracked)
+        lines.append(f"The change adds {count} new untracked file{'' if count == 1 else 's'}; "
+                     "the saved diff names and shows each one.")
     lines += ["", f"What the change is meant to do: {intent}", ""]
     lines.append(CHALLENGE_BRIEF if mode == "challenge" else REVIEW_BRIEF)
     if focus:
@@ -511,6 +514,14 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
     copy, pane = None, None
     try:
         cwd, prompt, diff_file = setup.candidate.root, setup.prompt(), setup.diff_file
+        # A client that sends files its prompt names never gets an @. Only the
+        # caller's text can hold one: refuse any @ rather than guess the
+        # client's mention forms, before a copy is built. The prompt in a copy
+        # holds the runner's text, the base commit, --intent, --focus and two
+        # paths in the cache directory the saved diff is in; a client run in
+        # the checkout (an Orca worker) checks the spec it sends itself.
+        if client.name in clients.MENTION_READERS and "@" in setup.intent + setup.focus + setup.diff_file:
+            return clients.Run("ineligible", reason="prompt_names_file")
         if client.copy:
             copy = clients.copy_candidate(setup.candidate.root, setup.candidate.git, clients.COPY_LIMIT)
             diff_file = os.path.join(copy, COPY_DIFF)
@@ -631,6 +642,9 @@ SKIP_TEXT = {"not_installed": "not installed", "config_unreadable": "config unre
 FAILURE_TEXT = {"reviewer_timeout": "timed out", "reviewer_launch_failed": "could not start",
                 "same_family": "runs a model of the implementer's family, passed over",
                 "reviewer_family_unknown": "runs a model of unknown family, passed over",
+                "prompt_names_file": "was passed over (drop the @ from --intent, --focus or the path to let it "
+                                     "review): its prompt holds an @, which it reads as a file to send to its "
+                                     "model,",
                 "reviewer_failed": "exited with an error", "empty_answer": "gave an empty answer",
                 "unparseable_answer": "gave an answer not in the required form",
                 "operator_interrupt": "was interrupted", "total_timeout": "ran out of the total deadline",
@@ -727,6 +741,10 @@ class Progress:
         else:
             fallback = READ_DIAGNOSTICS if result.get("diagnostics_path") else NO_DIAGNOSTICS
             what, action = INCONCLUSIVE_TEXT.get(reason, (None, fallback))
+            if reason == "no_eligible_reviewer" and any(
+                    a["status"] == "prompt_names_file" for a in result["attempts"]):
+                what = "no eligible reviewer for this prompt"
+                action = "remove the @ from the intent, focus or path, or select another reviewer with --client-order"
             if what is None:
                 what = f"no reviewer answered; the last one {FAILURE_TEXT.get(reason, reason)}"
             self.say(f"inconclusive: {what}")

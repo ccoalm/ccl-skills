@@ -1,0 +1,67 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Check the prompt Grok will actually receive",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 523,
+      "body": "A local review of `/work/repo@2` with clean intent, focus, and cache paths skips Grok because the preliminary prompt names the real checkout. The ACP launch would instead use a scratch copy, and its prompt would contain no `@`. If Grok is the only eligible reviewer, the run ends inconclusive even though the prompt it would send is safe."
+    },
+    {
+      "severity": "P2",
+      "title": "Account for trusted workspace instructions in the Grok boundary",
+      "file": "specs/review-runner-convergence/slice-8g.md",
+      "line": 123,
+      "body": "In an Orca worktree that Grok already trusts, a candidate can edit `AGENTS.md` without putting an `@` in the checked worker spec. Grok 1.0.104 loads repository rules into a startup project-instructions message, so candidate text can reach the model before any diff read. The fresh-home probes do not cover this route or establish whether mentions in that message expand."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the untracked-header tests independent of Git prefixes",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1272,
+      "body": "A developer with `diff.mnemonicPrefix=true` in `~/.gitconfig` gets valid `1/` and `2/` prefixes from the runner’s `git diff --no-index`. The new ordinary and sibling assertions accept only `a/` and `b/` or no prefixes, so the suite fails even though the reviewer receives both files correctly."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify each untracked file’s contents in the ACP regression test",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 515,
+      "body": "If a regression leaves `new.txt`’s diff header intact but drops its contents, the fake reviewer reads the shortened diff and returns `passed`. The test still sees all three headers and both `+x` lines, so it passes even though the reviewer missed one of the new files’ contents."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "802af4d90335bfa640af169709ad04909b8b7c09",
+  "head": "2e265e1a3f6b760db423ebc204665192725655f3",
+  "candidate_digest": "3f637d92e79af709ffbb92d2b64a1b4b0246772aa7a26eb34fb88ff5fc0ff3d1",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "35ff46267e0545ea9a21dcbb998c5bb0935652449da570dc0cfcbcce81d14f48",
+  "elapsed_seconds": 322.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 322.6,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-05T17:04:15+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-05T170415Z-challenge-2917163.txt"
+}

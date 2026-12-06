@@ -39,8 +39,9 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   with HEAD; any other revision, such as the commit a delta pass names, is
   diffed directly, so a delta pass after a rebase also shows a change the
   rebase lost. New untracked files are added to the saved diff as new files
-  and named in the prompt; one git cannot read stops the run before any
-  reviewer starts. A binary file, tracked or new, shows only git's `Binary
+  and counted, never named, in the prompt: a file name is the candidate's own
+  text, and Grok sends any file its prompt names with `@<path>` to its model.
+  One git cannot read stops the run before any reviewer starts. A binary file, tracked or new, shows only git's `Binary
   files ... differ` line, as in any `git diff`. Every reviewer reads that saved diff rather than
   running `git diff` themselves, because repository git config could replace
   their output.
@@ -113,6 +114,12 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   implementer's or an unknown family ends that attempt as `same_family` or
   `reviewer_family_unknown`, and the next client runs, as if it had been
   skipped; `attempts[].model` shows the model it reported.
+- `grok` reads any file its prompt names with `@<path>` and sends it to its
+  model, with no tool call and under any sandbox. A Grok attempt whose prompt
+  holds an `@` anywhere (from `--intent`, `--focus` or a path) is passed over
+  as `prompt_names_file` before Grok starts, on either host, and the next
+  client runs. Keep `@` out of the intent and focus, quoted candidate text
+  included, when Grok should review.
 - `--timeout` is per reviewer attempt (default 900 s). `--total-timeout`
   (default 2400 s) bounds the reviewer attempts: an attempt is cut to what is
   left of it, and none starts once it has passed (`total_timeout`). Reviewer
@@ -224,7 +231,7 @@ was written.
   `reviewer_launch_failed`, `reviewer_failed` (non-zero exit), `empty_answer`
   or `unparseable_answer` when every reviewer failed, `operator_interrupt`
   (exit 130, 137 or 143, or a signal to the runner), or `no_eligible_reviewer`
-  (also when every attempt that ran was passed over for its run-time model),
+  (also when all attempts were passed over for their run-time model or prompt),
   `total_timeout`, `turn_incomplete`, `diff_not_read`, `empty_candidate` or
   `untracked_not_regular`.
   Each attempt's own status is in `attempts`. A failed attempt's text is never
@@ -382,7 +389,8 @@ process id, so two runs in the same second do not share them.
   client offers no file-system or terminal capability and refuses every
   permission request, once and never with a remembered refusal. Agents read
   their working directory without asking, so a refusal stops only a shell,
-  an edit, a fetch or a read outside the copy. Until `session/new` names the
+  an edit, a fetch or, for Antigravity, a read outside the copy: Grok's
+  `read_file` read a file outside its copy without asking (slice 8g, P2). Until `session/new` names the
   session, no update is taken as the review's. A model the agent switches to
   is checked after each turn, before any follow-up prompt reaches it. That is not enough on its own: live probes showed
   Antigravity editing workspace files without asking

@@ -212,6 +212,11 @@ class Worker:
                 "Do not modify anything except one file: when you are done, "
                 f"write your final answer to this file: {answer}\n"
                 "Write only the answer in the output format above to that file, then stop.\n")
+        if self.name in clients.MENTION_READERS and "@" in spec:
+            # The runner checked the prompt; this checks what the worker adds
+            # (the repository's real path, the answer file).
+            shutil.rmtree(box, ignore_errors=True)
+            return clients.Run("ineligible", reason="prompt_names_file")
         args = ["orchestration", "worker-start", "--spec-file", "-", "--agent", AGENTS[self.name],
                 "--worktree", "current", "--task-title", f"code {context.mode} ({self.name})"]
         if self.model:

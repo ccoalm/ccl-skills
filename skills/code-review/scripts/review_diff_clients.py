@@ -55,6 +55,10 @@ acp = _load_by_path(Path(__file__).resolve().parent / "review_diff_acp.py", "rev
 # The default reviewer order of both runners: the packet controller takes the
 # clients it runs from it, in this order (review_gate_clients.client_order).
 CLIENT_ORDER = ("claude", "codex", "gemini", "grok", "kimi", "opencode")
+# Clients that read a file their prompt names with @<path> and send it to
+# their model, with no tool call and under any sandbox (slice 8f, rows
+# 15-18). They never get a prompt holding an @ (slice 8g).
+MENTION_READERS = frozenset({"grok"})
 # A client whose family is that of the model its session reports at run time.
 RUNTIME_FAMILY = "runtime"
 COPY_LIMIT = 512 * 1024 * 1024  # bytes of candidate files copied for an ACP reviewer

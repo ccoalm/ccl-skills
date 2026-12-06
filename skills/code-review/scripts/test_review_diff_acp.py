@@ -7,6 +7,7 @@ log what they saw. Run directly: python3 test_review_diff_acp.py
 """
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -98,6 +99,7 @@ for line in sys.stdin:
             text = ""
         if mode == "partial":
             text = text.split("\n")[0]
+        note("read", text=text)
         shown = "\n".join(f"{n}: {line}" for n, line in enumerate(text.split("\n"), 1))
         raw = {"description": diff} if mode == "rawdesc" else {"Path": read}
         update(sid, sessionUpdate="tool_call", toolCallId=f"t1-{prompts[0]}", title="Read change.diff", kind="read",
@@ -300,6 +302,7 @@ class Fixture:
 
     def run(self, *args, **env):
         out = self.root / "result.json"
+        out.unlink(missing_ok=True)  # a run that writes none must not read as the last one's
         cmd = [sys.executable, str(RUNNER), "--cwd", str(self.repo), "--base", self.base,
                "--intent", "return 2 instead of 1", "--implementer-family", "claude",
                "--out", str(out), "--timeout", "20", *args]
@@ -487,6 +490,63 @@ class AcpRunnerTests(unittest.TestCase):
         argv = next(e for e in self.fx.agent_events() if e["kind"] == "argv")["argv"]
         self.assertEqual(argv, ["--sandbox", "read-only", "--permission-mode", "dontAsk",
                                 "agent", "--no-leader", "stdio"])
+
+    def test_prompt_names_no_untracked_file(self):  # slice 8g A1
+        # Package and contact-style names are data only, including punctuation.
+        names = ["@scope/module.txt", "notes/team@example.invalid", "new.txt"]
+        for name, body in zip(names[:2], ("module line", "team line")):
+            (self.fx.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.fx.repo / name).write_text(body + "\n")
+        for client in ("grok", "gemini"):
+            self.fx.agent_log.unlink(missing_ok=True)
+            proc, result = self.fx.run("--client-order", client, FAKE_ACP_MODEL="grok-4.7-build-fast")
+            self.assertEqual(result["status"], "passed", proc.stderr)
+            text = next(e for e in self.fx.agent_events()
+                        if e.get("method") == "session/prompt")["params"]["prompt"][0]["text"]
+            for name in names:
+                self.assertNotIn(name, text, client)
+            self.assertNotIn("@", text, client)
+            self.assertIn("3 new untracked files", text, client)
+            # The diff the reviewer read in its copy still holds each new file.
+            read = next(e for e in self.fx.agent_events() if e.get("kind") == "read")["text"]
+            parts = {part.split("\n", 1)[0]: part for part in re.split(r"^diff --git ", read, flags=re.M)[1:]}
+            for name, body in zip(names, ("module line", "team line", "new file")):
+                self.assertIn(f"\n+{body}\n", parts.get(f"a/{name} b/{name}", ""), client)
+
+    def test_grok_is_passed_over_when_its_prompt_holds_an_at_sign(self):  # slice 8g A5
+        for extra in (["--focus", "notes for team@example.invalid"], ["--intent", "mail ops@example.com"]):
+            self.fx.agent_log.unlink(missing_ok=True)
+            proc, result = self.fx.run("--client-order", "grok,gemini", *extra, FAKE_ACP_MODEL="grok-4.7-build-fast")
+            self.assertEqual([(a["client"], a["status"]) for a in result["attempts"]],
+                             [("grok", "prompt_names_file"), ("gemini", "passed")], proc.stderr)
+            self.assertEqual(result["selected_client"], "gemini")
+            prompts = [e for e in self.fx.agent_events() if e.get("method") == "session/prompt"]
+            self.assertEqual(len(prompts), 1)  # Gemini's alone; Grok was never started
+            self.assertFalse(any(e.get("kind") == "argv" and e["argv"][:1] == ["--sandbox"]
+                                 for e in self.fx.agent_events()))
+        self.assertIn("drop the @", proc.stderr)
+        # Refused before the copy is made: a copy that cannot be built (the
+        # candidate has its own file of the saved diff's name) does not hide
+        # it. An @ in the cache directory would be in the copy's prompt.
+        (self.fx.repo / ".ccl-code-review-change.diff").write_text("x\n")
+        for extra, env in ((["--focus", "@x"], {}), (["--intent", "@x"], {}),
+                           ([], {"XDG_CACHE_HOME": str(self.fx.root / "c@che")})):
+            proc, result = self.fx.run("--client-order", "grok", *extra, FAKE_ACP_MODEL="grok-4.7-build-fast", **env)
+            self.assertEqual(result["attempts"][0]["status"], "prompt_names_file", (extra, env, proc.stderr))
+            self.assertEqual(result["reason_code"], "no_eligible_reviewer")
+            self.assertIn("inconclusive: no eligible reviewer for this prompt", proc.stderr)
+            self.assertIn("next: remove the @", proc.stderr)
+        (self.fx.repo / ".ccl-code-review-change.diff").unlink()
+        proc, result = self.fx.run("--client-order", "grok", "--focus", "notes for the team",
+                                   FAKE_ACP_MODEL="grok-4.7-build-fast")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        # A checkout under an @ directory: Grok runs in a copy, whose prompt
+        # never names the checkout.
+        moved = self.fx.root / "repo@2"
+        self.fx.repo.rename(moved)
+        self.fx.repo = moved
+        proc, result = self.fx.run("--client-order", "grok", FAKE_ACP_MODEL="grok-4.7-build-fast")
+        self.assertEqual(result["status"], "passed", proc.stderr)
 
     def test_gemini_session_is_switched_to_plan_mode(self):
         self.fx.run("--client-order", "gemini")
@@ -784,6 +844,44 @@ class OrcaHostTests(unittest.TestCase):
         else:
             os.kill(pid, 9)
             self.fail(f"helper {pid} outlived the killed orca call")
+
+    def test_grok_worker_is_passed_over_when_its_prompt_holds_an_at_sign(self):  # slice 8g A5
+        proc, result = self.orca("--client-order", "grok,codex", "--focus", "notes for team@example.invalid")
+        self.assertEqual([(a["client"], a["status"]) for a in result["attempts"]],
+                         [("grok", "prompt_names_file"), ("codex", "passed")], proc.stderr)
+        starts = [c for c in self.calls() if "worker-start" in c]
+        self.assertEqual([c[c.index("--agent") + 1] for c in starts], ["codex"])
+        # With no @ the Grok worker starts.
+        proc, result = self.orca("--client-order", "grok", "--focus", "notes for the team",
+                                 FAKE_ORCA_MODEL="grok-4.7-build-fast")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(result["selected_client"], "grok")
+        # The worker runs in the checkout itself, so a checkout under an @
+        # directory is named in its prompt and refused.
+        moved = self.fx.root / "repo@2"
+        self.fx.repo.rename(moved)
+        self.fx.repo = moved
+        proc, result = self.orca("--client-order", "grok", FAKE_ORCA_MODEL="grok-4.7-build-fast")
+        self.assertEqual(result["attempts"][0]["status"], "prompt_names_file", proc.stderr)
+
+    def test_grok_worker_spec_is_checked_after_the_runner_completes_it(self):  # slice 8g A5
+        # The worker's spec adds the repository's real path; one under an @
+        # directory (the checkout moved there, its old path a link) is refused
+        # before the worker starts.
+        target = self.fx.root / "at@dir"
+        real = os.path.realpath
+        def fake_realpath(path, *a, **k):
+            return str(target) if str(path) == str(self.fx.repo) else real(path, *a, **k)
+        sys.path.insert(0, str(HERE))
+        import review_diff_clients as clients
+        import review_diff_orca as orca
+        worker = orca.Worker(clients, "grok", ["orca"], None, None)
+        meta = {}
+        with mock.patch.object(orca.os.path, "realpath", fake_realpath), \
+             mock.patch.object(orca, "call", side_effect=AssertionError("worker started")):
+            run = worker.run(None, "prompt", str(self.fx.repo), str(self.fx.root), 30, meta,
+                             clients.Context("claude", "review", None, ""))
+        self.assertEqual((run.outcome, run.reason), ("ineligible", "prompt_names_file"))
 
     def test_orca_calls_drop_git_routing_and_stay_local(self):
         proc, result = self.orca("--client-order", "codex", GIT_NAMESPACE="leak")
