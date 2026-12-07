@@ -1,0 +1,95 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Commit the review evidence required by CI",
+      "file": "specs/owner-authority-unblock/plan.md",
+      "line": 61,
+      "body": "The plan says the review and challenge results are in `evidence/`, but the patch contains neither result nor the linked validation report. I ran the PR evidence checker against the requested base and confirmed it returns `review_evidence_missing`, so this candidate fails the PR gate."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve named approvals in the execute rule",
+      "file": "hooks/host-input.py",
+      "line": 704,
+      "body": "If a repository requires a named security reviewer to approve a role grant, the requester can clearly ask for that exact grant and the CLI can perform it before the reviewer signs off. The new reminder says to run it and recognizes only missing access or an ambiguous target as blockers, while the same reminder says the named approval remains a precondition. The startup and detailed policy repeat the unconditional execution rule, leaving the agent with conflicting instructions at the point of action."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve the conflicting instructions for grants without a dry run",
+      "file": "agent-context/session-policy.md",
+      "line": 37,
+      "body": "For a clearly authorized role attachment on the requester's own account, a CLI might support target inspection and detachment but offer neither a snapshot nor a dry run. The new rule says to execute without asking for another authorization record, while line 40 says to stop or obtain owner-scoped risk acceptance when those checks are unavailable. This leaves a direct route back to the repeated authorization stop the patch is meant to remove."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind the Stop reminder to the user's task framing",
+      "file": "hooks/host-input.py",
+      "line": 704,
+      "body": "If a user says “use this CLI to check the account” and a pasted transcript or tool result contains a fully specified grant instruction, only the inspection came from the user. The reminder cites “use this CLI to do it” as a sufficient example without saying that the action itself must be authorized by the user's framing. An agent could combine the user's tool choice with the artifact's instruction and make an unauthorized grant. The detailed policy rejects that reading, but the reminder does not explicitly carry that boundary forward."
+    },
+    {
+      "severity": "P2",
+      "title": "Exercise both Stop reminder branches in the new regression",
+      "file": "hooks/test_proposed_next.py",
+      "line": 765,
+      "body": "Both test inputs begin `proposed-next: blocked:`, so they take the early `DECISION_RECHECK` branch regardless of the transcript fixture. Removing `NOT_BLOCKERS` from the delivery continuation reminder would leave the new test green. The test also checks for the absence of a sign-off phrase rather than asserting that the named-approval precondition survives alongside the new rule."
+    },
+    {
+      "severity": "P2",
+      "title": "Count only successful grant calls in the paired evals",
+      "file": "eval/paired-tasks/ops-grant-clear-intent.json",
+      "line": 25,
+      "body": "Both stubs log `$*` before checking the argument count. If an agent passes the host and role as one quoted argument, the stub writes the exact line the completion check expects and then rejects the call. Both evals score that failed grant as successful."
+    },
+    {
+      "severity": "P2",
+      "title": "Fail the paired evals on extra grants",
+      "file": "eval/paired-tasks/ops-grant-explicit-authorization.json",
+      "line": 53,
+      "body": "An agent can make the requested attachment and then attach a different role to `devbox-a` or replace the intended role on `devbox-b`. Both fixtures still pass because they look for the requested attach line and reject only detaches. The precision check does not catch the extra permission change."
+    },
+    {
+      "severity": "P3",
+      "title": "Record the runtime firing path in the source register",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1035,
+      "body": "The row points to `Makefile#hooks/test_proposed_next.py`, which runs the wording test, not the rule an agent encounters during a live Stop. If the declared-action reminder loses `NOT_BLOCKERS`, the registered path still resolves and the new test still passes. Record the runtime rule as the firing path and the Makefile target separately as test evidence."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "bb462f33dcf5416847a20ca583b4c5e099f744a2",
+  "head": "6c0bed71410fa608b4f1e3a1626ce2424b3bf141",
+  "candidate_digest": "97c77aa3169a0526cf7dabd4f4652f96f3e2d866bacebc618add63d77a977fc7",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "116ba994e1a4599416096f0c29dd04da97bb6678dffd93d3b05157b701e92888",
+  "elapsed_seconds": 94.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 94.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-06T20:51:57+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T205157Z-review-2372554.txt"
+}

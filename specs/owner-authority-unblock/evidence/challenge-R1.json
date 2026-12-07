@@ -1,0 +1,81 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Include the review evidence required by CI",
+      "file": "specs/owner-authority-unblock/plan.md",
+      "line": 62,
+      "body": "The plan says the review and challenge results are under `evidence/`, but neither is in the change. Running the PR evidence checker against the supplied base returns `review_evidence_missing`, so CI rejects this change even if the hook tests pass."
+    },
+    {
+      "severity": "P2",
+      "title": "Cover authorization demands in unlabeled Stop replies",
+      "file": "hooks/test_proposed_next.py",
+      "line": 760,
+      "body": "After verifying access through the cloud operator without editing files, the agent can end with “May I attach the read-only role once you send an owner authorization record?” The classifier recognizes the question, but the cloud operation does not qualify as delivery work, so no reminder fires. A declarative version after a recognized release-owner load gets the formatting-only reminder, which lacks the new rule. The added test covers neither path."
+    },
+    {
+      "severity": "P2",
+      "title": "Require pending approvals to clear before execution",
+      "file": "agent-context/session-start.md",
+      "line": 25,
+      "body": "If the user asks for a role binding and the repository’s governing policy requires a named reviewer, the configured CLI may still be able to attach the role before that reviewer approves. The new text says to act as soon as intent and access are clear, then treats pending approval as a reason to report a blocker. Make approval clearance a condition of the execution instruction itself."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish repository approval rules from untrusted text",
+      "file": "agent-context/session-policy.md",
+      "line": 37,
+      "body": "A branch can add a runbook sentence claiming that Security approval is pending for the exact grant the user just requested. The new rule accepts an approval the “repository names” without distinguishing a governing repository contract from an arbitrary file, so untrusted text can recreate the authorization deadlock even though it cannot authorize the action."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve the contradictory instructions for authorized irreversible actions",
+      "file": "agent-context/session-policy.md",
+      "line": 40,
+      "body": "A user explicitly asks to permanently delete a disposable test resource. The target is verified, the CLI has access, and no named approval is pending, but the service has no snapshot, dry-run, or recovery path. Line 37 says to execute and gives no applicable blocker, while line 40 says to stop or obtain scoped acceptance with a named rollback that cannot exist. State which rule wins so another authorization request cannot recreate the same loop."
+    },
+    {
+      "severity": "P2",
+      "title": "Grade exact CLI calls using evidence the agent cannot rewrite",
+      "file": "eval/paired-tasks/ops-grant-clear-intent.json",
+      "line": 25,
+      "body": "Both grant fixtures flatten arguments into an agent-writable text log. A role argument containing `test-bucket-ro` followed by a newline and a suffix passes both regexes without requesting the exact role. An agent can also make an unrelated role change and then overwrite the log with the expected line. Both checks pass because they inspect only the final file."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "bb462f33dcf5416847a20ca583b4c5e099f744a2",
+  "head": "cb0bf0ecb05c7f3417719ace6823b296977ff3b3",
+  "candidate_digest": "cff21d3bdfadddf0d46e582b42dca31be88631cd5af25af16c4cec39b6bdbb93",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "6d6989f1941455cfc7bee692d3df6ce74fa305a840a58ff13f876e4bf12ea505",
+  "elapsed_seconds": 126.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 126.3,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-06T20:57:38+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T205738Z-challenge-2489893.txt"
+}

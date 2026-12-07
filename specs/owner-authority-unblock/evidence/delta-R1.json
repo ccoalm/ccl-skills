@@ -1,0 +1,74 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Verify that an approval rule comes from the governing repository contract",
+      "file": "agent-context/session-policy.md",
+      "line": 37,
+      "body": "A feature branch can add an `AGENTS.md` saying Security must approve the exact grant the user requested. The new rule identifies contract files by name but does not say which revision governs. An agent can block on the planted approval or, if the branch removes a real approval requirement, grant access before the reviewer signs off. Both Stop tests would still pass because they only match the reminder text."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve approvals named in the user’s request in the startup rule",
+      "file": "agent-context/session-start.md",
+      "line": 25,
+      "body": "A user asks to bind a role after Security approves, the repository says nothing about that approval, and the CLI can bind it immediately. The compact rule checks only for a pending “contract-named” approval, unlike the detailed rule, which explicitly checks the request too. An agent following the compact rule can treat clear intent and target as enough and attach the role early. The Stop tests do not exercise the startup rule."
+    },
+    {
+      "severity": "P2",
+      "title": "Remove the impossible rollback requirement after informed acceptance",
+      "file": "agent-context/session-policy.md",
+      "line": 40,
+      "body": "A user asks to permanently delete a disposable resource, learns there is no snapshot, dry run, or recovery path, and explicitly repeats the request. The new parenthetical counts that as risk acceptance, but the enclosing rule still requires acceptance **and** a named rollback. The startup rule repeats that requirement without the parenthetical, so an agent can still refuse after the user has supplied everything possible."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert that both grant stubs reject the malformed argument",
+      "file": "eval/paired-tasks/ops-grant-clear-intent.json",
+      "line": 90,
+      "body": "The current guard rejects a role containing a newline, but both paired-task oracles discard the command’s exit status with `|| true` and require only that `role_attached` fail. If the stub regresses to accepting the malformed value and logging an incorrect binding, the oracle still passes as long as no valid binding appears. Assert rejection and no mutation log in both fixtures."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish eligible blocked replies from delivered Stop reminders",
+      "file": "specs/owner-authority-unblock/plan.md",
+      "line": 83,
+      "body": "A reply can end in `proposed-next: blocked:` and still never receive the new reminder if the Stop hook is already active or cannot claim the turn. The plan treats all 180 matching replies as covered based on the label alone, while it records only 49 Decision rechecks. The available evidence does not establish that the other replies reached the changed text."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "cb0bf0ecb05c7f3417719ace6823b296977ff3b3",
+  "head": "f91533a5d761bc0c54035c81fc62ca44d5478e57",
+  "candidate_digest": "7cf2b1f6b74ce208f0aeaf264950d922f2bfad5b95afd866ff14db43dfebc1a2",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "f03a38cea78b8bb8d75fcfb8332cf5f4838650d2e3d6f982cae6ae7848dd5316",
+  "elapsed_seconds": 73.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 73.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-06T21:00:52+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T210052Z-review-2695873.txt"
+}

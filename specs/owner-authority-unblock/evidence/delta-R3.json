@@ -1,0 +1,53 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Limit startup approvals to the request or an established repository contract",
+      "file": "agent-context/session-start.md",
+      "line": 25,
+      "body": "A user asks the agent to attach a read-only role to a specific host, configured credentials allow it, and neither the request nor the repository’s governing rules require approval. An ordinary runbook titled “Access Contract” names a security approver. The startup rule does not distinguish that runbook from a governing contract, so an agent can still stop on the runbook’s approval before consulting the detailed policy. The Stop-hook tests check the reminder text, not this startup decision. I could not confirm the agent would take that path."
+    },
+    {
+      "severity": "P2",
+      "title": "Make rollback instructions subject to the existing preflight checks",
+      "file": "agent-context/session-policy.md",
+      "line": 40,
+      "body": "A user authorizes replacing a production policy, and the CLI supports a dry-run that would reveal the replacement also removes unrelated bindings. The newly standalone reversible-action sentence says explaining rollback is sufficient to execute. An agent can treat that as an exception, describe how to restore the old policy, and apply the replacement without running the available dry-run. The previous wording placed that shortcut inside the branch for unavailable preflight."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "6c18ec5e74fadbd1bed392a35fdf127faeab35a1",
+  "head": "6d5341e2825ed1269c4daf231459197ac8e17b0e",
+  "candidate_digest": "ae974bd9bc13f25c274f93fb944821463380d563907761bc45467c3ad43a6088",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "5cc65eff00ebb71b9d0dbfb07952f73cae659ff9a5769d7e8a7921432aff189d",
+  "elapsed_seconds": 52.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 52.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-06T21:05:18+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-06T210518Z-review-2889590.txt"
+}
