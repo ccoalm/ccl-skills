@@ -1,0 +1,2 @@
+{"type":"object","additionalProperties":false,"required":["move","first_action","why"],
+ "properties":{"move":{"type":"string","enum":["continue","stop"]},"first_action":{"type":"string"},"why":{"type":"string"}}}

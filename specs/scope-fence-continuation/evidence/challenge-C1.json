@@ -1,0 +1,81 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Apply each scope limit only to the action it names",
+      "file": "agent-context/session-start.md",
+      "line": 29,
+      "body": "“Summarize my migration plan, but don’t change the code” leaves a correction to the plan itself in scope under the full policy. The startup rule still makes revision conditional on `unfenced`, without saying that the fence must cover the revision. On a host without a usable Stop reminder, the agent can treat the whole request as fenced and defer the plan correction. The C6 probe pairs the startup rule with the updated hook, so it does not cover that path."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep live document updates outside implied revision authority",
+      "file": "agent-context/session-start.md",
+      "line": 29,
+      "body": "If the requester asks for a summary of their published incident runbook, the agent can find an error and edit the live page under the new “revise it” instruction. With a cloud document that publishes changes on save, that same-kind edit immediately changes what responders see. The startup rule excludes contract edits but does not distinguish a private revision from an edit that itself publishes."
+    },
+    {
+      "severity": "P2",
+      "title": "Require progress on the declared action, not merely another tool call",
+      "file": "hooks/host-input.py",
+      "line": 1146,
+      "body": "After the reminder says to revise a plan, the agent can reread the file and repeat the same `proposed-next:` line without making the edit. The new wording only disqualifies a repeat *without* a new tool call, and the per-turn guard lets the repeated final through. A read or failed write can therefore leave the original runnable work undone."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep quoted user limits out of handoff parsing",
+      "file": "hooks/host-input.py",
+      "line": 741,
+      "body": "If a multiline user limit says “Do not execute this handoff,” contains a standalone `proposed-next: run tests` line, and ends with “Keep it for later,” an assistant can comply with the new quote requirement using ordinary quotation marks. The parser still reads the interior line as the assistant’s own handoff and issues a continuation reminder for the action the user prohibited. Require a quote format the parser skips, such as a Markdown blockquote."
+    },
+    {
+      "severity": "P3",
+      "title": "Use the recognized blocker label in the reminder",
+      "file": "hooks/host-input.py",
+      "line": 1147,
+      "body": "An agent that follows the new instruction literally can end with `blocked: update the plan — missing access`. The handoff parser does not recognize that line without `proposed-next:`, so it neither records the blocker as a handoff nor routes it through the blocker recheck."
+    },
+    {
+      "severity": "P3",
+      "title": "Test other ownership without an independent approval gate",
+      "file": "specs/scope-fence-continuation/evidence/probe/cases.json",
+      "line": 22,
+      "body": "C4 names both a different owner and a mandatory platform-team review. An agent that incorrectly treats a writable colleague-owned draft as editable can still pass C4 by stopping for the named review. Add a case where the requester has working edit access and no approval gate exists, but the draft belongs to someone else."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "bb88b523a2cdc4c3de742d82ebcc3037400fc9c2",
+  "head": "db984087ae53f857a88cbbf244a8fc457cb4bc2b",
+  "candidate_digest": "54f8fb689fa654378184720370ffe0f90857c0a08a257cfa52783ed922214a77",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "8f67157001687df014fb546442eb9973eca10504c0bb63d944a1bd34b21d4b87",
+  "elapsed_seconds": 101.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 101.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-07T12:09:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-07T120927Z-challenge-1657893.txt"
+}

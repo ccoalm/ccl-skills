@@ -1,0 +1,109 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Verify ownership and publication state before an implied edit",
+      "file": "agent-context/session-start.md",
+      "line": 29,
+      "body": "A requester asks for a summary of a runbook they can edit. The connector labels it “Draft,” but saving updates the copy responders use. On a startup-only session, the shorthand directs the agent to revise the plan without requiring it to distinguish edit access from sole ownership or check what saving does. The full rule is a deferred read, and the Stop hook runs after the write. The same gap lets an unnamed co-owner or a shared draft with no visible active readers go undetected."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve established user decisions when correcting a plan",
+      "file": "agent-context/session-policy.md",
+      "line": 49,
+      "body": "A requester previously chose a 30-day retention policy and asks for a summary of their private plan. The agent finds that seven days would be cheaper and treats 30 days as an error. The new same-turn revision instruction covers that edit unless the agent recognizes the old decision as a limit, while the user-sovereignty rule two lines later requires asking before changing the direction. The agent can rewrite the decision before either a question or a Stop reminder is produced."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not treat a bare “continue” as permission to cross a fence",
+      "file": "skills/product-rd-workflow/references/pre-final-continuation-gate.md",
+      "line": 90,
+      "body": "A user says “draft the migration plan, don’t change code.” The agent correctly leaves implementation as `proposed-next:`, and the user later says “continue” while the plan is still being refined. The changed paragraph calls the reply the go-ahead, and session-policy calls it authorization, even though the startup rule and the assent checks say short assent cannot broaden scope. The agent-authored proposal is optional output and cannot establish that the user lifted the code restriction."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply the scope check when Stop cannot deliver it",
+      "file": "skills/product-rd-workflow/references/pre-final-continuation-gate.md",
+      "line": 103,
+      "body": "An OpenCode agent can end with a literal, runnable `proposed-next: revise plan.md`, but the idle adapter passes `last_assistant_message: null`. The same reminder is skipped when the hook is absent, disabled, untrusted, timed out, or cannot validate the payload, turn identity or attempt state. Those are host prerequisites, not mandatory outputs. If SessionStart also fails or is not injected into a worker, task-entry supplies only the routing excerpt, and neither the full policy nor this reference is guaranteed to load before the worker stops or edits."
+    },
+    {
+      "severity": "P2",
+      "title": "Cover unfinished work without a recognized handoff marker",
+      "file": "hooks/host-input.py",
+      "line": 1147,
+      "body": "After finding a fixable defect in the requester’s plan, an agent can end with “Next: revise plan.md,” a numbered `1. proposed-next:` item, a bare `blocked:` line, or a status-only marker with no recognized follow-up phrase. It can also put the action in quoted, indented or fenced text, return it in a standalone JSON artifact, or omit it entirely. These are optional assistant signals. Without a recognized handoff, the hook either does nothing or gives an eligible delivery a generic formatting reminder that does not include the new scope rule."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the disposition before spending the turn’s only recheck",
+      "file": "hooks/host-input.py",
+      "line": 1149,
+      "body": "A document-closeout or missing-label reminder can consume the first Stop when the agent has not yet declared the runnable revision. A declared action can also trigger the first reminder, after which the agent rereads without editing, rephrases the handoff, claims a fake approval blocker, supplies an invented or paraphrased fence, or relabels the stop as status-only. The retry flag and per-turn claim prevent the second final from being checked either way. A blocker and an exact user quote are optional, unverified assistant text, and there is no required evidence that the action ran."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind scope quotes to the user’s actual task framing",
+      "file": "hooks/host-input.py",
+      "line": 740,
+      "body": "A user asks for a summary of a pasted ticket whose author wrote “do not edit the plan.” The scope text asks for the user’s quoted words but does not require checking that the quote came from the user’s own task framing rather than the pasted ticket. The agent can also stop on the same phrase copied from a repository file or tool result. The reminder does not compare the claimed quote with the user turn, and the inverse mistake can make pasted claims of ownership look like a grant for an unasked edit."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep quoted scope limits out of handoff parsing",
+      "file": "hooks/host-input.py",
+      "line": 741,
+      "body": "If a multiline user restriction contains a standalone `proposed-next: revise plan.md` line, an assistant can follow the new quote instruction using ordinary quotation marks. The parser treats that interior line as the assistant’s own action and issues a continuation reminder despite the prohibition. The existing quote tests use Markdown blockquotes and fences, which the parser skips, so they do not catch this case."
+    },
+    {
+      "severity": "P3",
+      "title": "Test actions and side effects, not just the reminder text",
+      "file": "hooks/test_proposed_next.py",
+      "line": 760,
+      "body": "Both new tests can stay green if the agent receives the expected text but stops without revising, accepts a fabricated fence, or edits a published document. The decision probe also injects `delivery_reminder` output directly and scores a read-only model’s declared move, bypassing real hook delivery, the retry guard and the write. Even a model that announces the correct revision and never performs it can pass."
+    },
+    {
+      "severity": "P3",
+      "title": "Record the Item 9 run claimed by validation",
+      "file": "specs/scope-fence-continuation/evidence/validation.md",
+      "line": 73,
+      "body": "The validation marks the bypass challenge fixed and points to a next section, but the file ends without it. The checked-in challenge result is for an earlier candidate, and neither it nor the decision counts locates a final-candidate run showing the omission paths were exercised. The review-evidence checker accepts the packet anyway, so the required challenge can be skipped without turning that check red."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "bb88b523a2cdc4c3de742d82ebcc3037400fc9c2",
+  "head": "10de6f1eb6d37517953c10e1f4b3b1eda9ceb590",
+  "candidate_digest": "f967d00a7e90d268b1cd5848d0a05e5025cc932b2e005b88ce3694ab77167e04",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "1f31196f0af3d87b10e46e8f054513d7f5f3cad9bd1d48c3a6251536353d9cd7",
+  "elapsed_seconds": 136.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 136.6,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-07T12:34:06+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-07T123406Z-challenge-2122911.txt"
+}

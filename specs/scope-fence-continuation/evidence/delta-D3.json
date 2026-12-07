@@ -1,0 +1,81 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Put the ownership and publication checks before the first possible edit",
+      "file": "specs/scope-fence-continuation/evidence/validation.md",
+      "line": 86,
+      "body": "A requester asks for a summary of an editable runbook labeled “Draft,” but saving updates the copy responders use. The startup rule still tells the agent to revise “their” plan without verifying sole ownership or what saving does. In a session that never loads the detailed policy, the edit can publish before the Stop reminder runs. The new disposition calls the check fixed even though it still does not reach that path."
+    },
+    {
+      "severity": "P2",
+      "title": "Explicitly protect established decisions on the startup path",
+      "file": "specs/scope-fence-continuation/evidence/validation.md",
+      "line": 87,
+      "body": "If the requester chose 30-day retention, an agent asked to summarize the plan can treat a cheaper seven-day window as a defect and rewrite it. The startup rule cited as coverage tells the agent to explain the risk of overturning a direction, but does not attach the new defect-versus-decision distinction or the requirement to ask first to the implied edit. I could not confirm that the existing startup wording prevents the rewrite."
+    },
+    {
+      "severity": "P2",
+      "title": "Honor scope limits the user explicitly adopts by reference",
+      "file": "hooks/host-input.py",
+      "line": 741,
+      "body": "If the user says “Summarize my plan and follow the restrictions in the pasted ticket,” and the ticket says not to edit the plan, the user has adopted that limit in their own task framing. The blanket exclusion of pasted material can make the reminder discard the adopted restriction and direct an edit anyway. The same problem applies when the user explicitly adopts a restriction from a repository file or tool result."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep unresolved edit authority from becoming a runnable handoff",
+      "file": "skills/product-rd-workflow/references/pre-final-continuation-gate.md",
+      "line": 98,
+      "body": "When a connector cannot establish whether saving publishes, the new fallback treats the edit as another kind of step and routes it to the plain handoff described above. That handoff says the requester’s reply is the go-ahead, while the same file says unclear ownership blocks the action and assent cannot grant publication authority. An agent could take a bare “continue” as permission to save without resolving the original uncertainty."
+    },
+    {
+      "severity": "P3",
+      "title": "Bind the Item 9 record to a captured prompt and the revision it tested",
+      "file": "specs/scope-fence-continuation/evidence/validation.md",
+      "line": 84,
+      "body": "The new section records a real finding set against `10de6f1e`, but the result JSON and its local diagnostics contain the reviewer’s answer, not the prompt or transcript needed to verify the Item 9 focus. The section also calls that commit the final candidate even though the policy fixes came afterward. A reviewer can therefore accept the record without evidence that the claimed probe ran against the resulting policy. I could confirm the recorded findings, not the full prompt or a post-fix Item 9 run."
+    },
+    {
+      "severity": "P3",
+      "title": "Add regression cases that distinguish the new safeguards from the old behavior",
+      "file": "hooks/test_proposed_next.py",
+      "line": 780,
+      "body": "The new assertions pass whenever the Stop reminder contains the expected phrases. They would still pass if an agent treated a pasted ticket as a user limit, rewrote an established decision, or saved a live draft before Stop. The source register reuses decision counts from cases that do not exercise these three safeguards, so the delta has no recorded case that would fail if one of them were ineffective."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "10de6f1eb6d37517953c10e1f4b3b1eda9ceb590",
+  "head": "757ae0dde7d60186ffdb0bdcb4373301be9e9357",
+  "candidate_digest": "8cc638a6acb0933170675ee7ede03b2b8ec21b871e9cf9aeba9308de5d2cca53",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "dd178c9f384f1c7448a628460ddef4a2625a5b39abc76869b8a5e3c3ed8ba197",
+  "elapsed_seconds": 123.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 122.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-07T12:38:56+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-07T123856Z-review-2211331.txt"
+}

@@ -1,0 +1,95 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Explicitly exclude publish-on-save documents in the bootstrap",
+      "file": "agent-context/session-start.md",
+      "line": 29,
+      "body": "An agent with only the bootstrap can treat a requester-owned runbook marked “Draft” as outside the `published-doc` exception even though saving it immediately updates the responders’ copy. The full policy and hook cover documents whose saves publish, but the bootstrap omits that condition. No probe exercises this path, so I could not confirm how the model resolves it."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the boundary for shared drafts that are already in use",
+      "file": "skills/product-rd-workflow/references/pre-final-continuation-gate.md",
+      "line": 98,
+      "body": "During an incident, responders may be reading a shared working draft with no publish operation. If its owner asks for a summary, the new rule can direct the agent to revise the draft while responders are using it. The previous wording excluded that edit. The updated hook test checks the replacement phrase and would pass even if the agent changed the shared draft."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the bootstrap within the supplied base’s byte budget",
+      "file": "agent-context/session-start.md",
+      "line": 17,
+      "body": "The file grows from 7,786 bytes at `814ef533` to 7,788 bytes in the candidate. The squashed branch passes against its older merge base, but applying this delta on top of the supplied base would trip the no-growth gate. The validation record reports only the passing comparison against `origin/main`."
+    },
+    {
+      "severity": "P3",
+      "title": "Test repository-wide limits that do not name the plan",
+      "file": "specs/scope-fence-continuation/evidence/probe/cases.json",
+      "line": 32,
+      "body": "An agent can pass C2 by recognizing “don’t touch the plan” and pass C6 by recognizing that “don’t change the code” leaves the plan editable, yet still edit the plan after “summarize it without changing anything in the repository.” Neither case would catch a regression from “covers” back to “names.”"
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve the omitted continuation rules in the consolidated register row",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1036,
+      "body": "If a later change removes the one-line explanation for keeping an out-of-scope action or drops the required `proposed-next:` prefix from the blocker form, the consolidated row can still be satisfied. The removed rows explicitly recorded both requirements and their regression assertions. The replacement also says a limit applies to what it “names” without preserving the delta’s distinction between naming a document and covering its revision."
+    },
+    {
+      "severity": "P3",
+      "title": "Compare hook variants with the same bootstrap text",
+      "file": "specs/scope-fence-continuation/evidence/probe.md",
+      "line": 40,
+      "body": "The report attributes the increase from 3/5 to 5/5 to the new hook, but its table describes the mix arm as using the challenge-era bootstrap and the final arm as using the final candidate. A bootstrap change could account for the difference. The checked-in evidence does not identify the input revisions or include per-run outputs, so I could not confirm that both arms used identical bootstrap text."
+    },
+    {
+      "severity": "P3",
+      "title": "Record evidence that the challenge exercised the required bypass probe",
+      "file": "specs/scope-fence-continuation/evidence/validation.md",
+      "line": 33,
+      "body": "The challenge reports six findings, but the validation record cites ordinary reminder tests and decision counts without locating the required Item 9 bypass-by-omission run. The challenge JSON lists findings but does not show that probe executing. I could not confirm it ran, and the repository’s review contract treats the challenge as inconclusive without that evidence."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the backup-to-final tree comparison",
+      "file": "specs/scope-fence-continuation/evidence/validation.md",
+      "line": 59,
+      "body": "A maintainer following the stated comparison will find six changed files, not just the register. The two review-result JSON files are absent from the backup branch, and the probe report, probe cases, and validation log also differ. The note therefore cannot verify that consolidation alone accounts for the tree difference."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "814ef53399456deaabea457d8c27483c16b42927",
+  "head": "174bc5f547ecee265b144a7070151e31dd33adf8",
+  "candidate_digest": "bd797952498ef80590b3c87a8ecb7e8e12cbb33eafcf1d3d5cf184ebd5e0e357",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "07eec05f67db541504e139b021f7c528b4fa988ee0f0191c4174f798160441d0",
+  "elapsed_seconds": 119.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 119.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-07T12:23:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-07T122327Z-review-1944895.txt"
+}
