@@ -100,6 +100,35 @@ Codex asks you to review the plugin hooks again after every update, separately i
 
 For npm installs, Claude and Codex register package-owned local marketplaces and consume their plugin hooks. OpenCode installs its skills, native plugin, and hook runtime into host-visible shared paths after collision checks. npm uninstall retains those shared files and reports them for manual cleanup.
 
+### Separate Codex skills and hooks
+
+Build a local marketplace from a committed checkout to keep ordinary reference
+and tool updates out of the hook fingerprint. The hook bundle includes the
+runtime scripts, routing text, and canonical `SKILL.md` files used to verify
+skill reads. Changes to any of those files can still require approval.
+
+```bash
+market="$HOME/.local/share/ccl-skills/codex-$(git rev-parse --short HEAD)"
+mkdir -p "$(dirname "$market")" &&
+  python3 scripts/build-codex-marketplace.py "$market" &&
+  codex plugin marketplace add "$market" &&
+  codex plugin add ccl-skills@ccl-skills-split &&
+  codex plugin add ccl-hooks@ccl-skills-split
+```
+
+Build into a new directory and keep it while the marketplace is registered.
+For migration, stop the legacy Codex auto-updater if enabled. After the split
+install succeeds, remove the old Codex plugin by its listed ID
+(`ccl-skills@ccl-skills` or `ccl-skills@ccl-skills-npm`) to avoid duplicate
+hooks. Reopen Codex and approve the new hook plugin in `/hooks` in each
+Codex home. The legacy approval sync covers the two legacy IDs.
+
+To update, build the new commit into its own directory first. Run
+`codex plugin marketplace remove ccl-skills-split`, register the new directory,
+then run both plugin add commands again. Keep the previous directory until
+the update is verified. To roll back, repeat the marketplace remove, add, and
+both plugin add commands using the previous directory.
+
 Claude keeps one cache directory per installed version and they accumulate. `make prune-cache` removes the stale ones and keeps the active version; it refuses to delete anything when it cannot determine which version is active.
 
 ## Install the gates into your own repository

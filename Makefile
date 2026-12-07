@@ -68,6 +68,7 @@ test-repo-gates: ## 仓库确定性 gate 与脚本/Python 回归（CI repository
 	  scripts/test_install_opencode_skill_migration.sh \
 	  scripts/test_install_antigravity.sh \
 	  scripts/test_install_status.py \
+	  scripts/test_build_codex_marketplace.py \
 	  scripts/test_install_gates_runtime.py \
 	  scripts/test_select_affected_tests.py \
 	  skills/skill-extraction-workflow/scripts/test_eval_runtime.py \
