@@ -54,10 +54,6 @@
   - P3 登记行提到的 C7 未入库：fixed，cases.json 已含 C7，最终探针见 probe.md。
 - 修复提交：8b686985（本地备份分支，推送前已压缩）
 
-## 推送前的提交整理
-
-各轮修复都改了 product-rd 的续跑门，门禁把每个这样的提交算作一轮、要求各自的登记行，且后一轮改掉的锚点会让前一轮的登记行失效。推送前把改动压成「代码 + 一条登记行」与「specs 证据」两个提交。压缩那一步本身，在 specs 目录之外只改了登记表（四行合为一行）：压缩完成时，对本地备份分支做排除 specs 目录的 git diff，只列出该文件；specs 下的差异是同时补入的评审结果与证据。各次评审所看的提交保留在本地备份分支。
-
 ## Delta pass 2（delta 1 修复与压缩之后）
 
 - Reviewed commit: 174bc5f5；packet: git diff 814ef533..174bc5f5
@@ -71,8 +67,7 @@
   - P3 合并后的登记行丢了细节：fixed，补回按覆盖而非点名判定、保留范围外动作的一句话说明、带标签的阻塞格式与断言清单。
   - P3 mix 臂与最终臂的 session-start 不同：fixed，用最终 session-start 重跑 mix 臂，见 probe.md。
   - P3 challenge 未显式探查 item 9（门禁可触发性 / 省略绕过）：fixed，对最终候选重跑 challenge，focus 显式写 item 9，见下一节。
-  - P3 备份比对说明不准确：fixed，见上一节。
-
+  - P3 备份比对说明不准确：fixed，见「提交整理」一节。
 
 ## Challenge pass 2（显式 item 9；评审对象是 challenge 2 修复之前的候选 10de6f1e）
 
@@ -120,3 +115,16 @@
   - P3 探针只断言 move：accepted，限制写在 probe.md；C10 的 first_action 已人工核对。
   - P3 需要单独测最终启动层：fixed，见 start-mix-final3。
 - 之后只改了本目录下的证据记录（不含可执行内容），按评审规则不再需要 delta 复查。
+
+## 提交整理
+
+各轮修复都改了 product-rd 的续跑门。门禁把每个这样的提交算作一轮，要求各自的登记行，而后一轮改掉的锚点会让前一轮的登记行失效。所以每次送 delta 复查前、以及推送前，都把改动重新压成「代码 + 一条登记行」与「specs 证据」两个提交，登记行写最终规则。各次评审所看的提交（952b1f8b、db984087、814ef533、174bc5f5、10de6f1e、757ae0dd、0d15b0f8）都保留在本地备份分支 backup-scope-fence-*，没有推送。
+
+## 合入前的最终检查
+
+- 候选：代码提交 27aea7c7、证据提交 67e7d9e1、版本号提交 0e355d71（npm 包 0.18.19，只改版本字段）。
+- make -k test：除上文那两个文件权限断言外全部通过，abort-leak 两条腿本次直接通过。
+- regression-heavy：9 个套件通过。
+- npm 包：npm ci 后 npm test 459/459、test:pack 26/26，均在 umask 022 下运行；umask 0077 下构建产物权限为 0600，被打包检查拒绝，origin/main 上同样如此。
+- 评审证据在场检查与共享 Git 文案检查（含 PR 正文）通过。
+- PR #292 的 CI 8 项全部通过后合入，合并提交 d8838cd2 与 PR head 内容一致；在其上打 ccl-skills-v0.18.19，npm 发布流水线成功，registry 上 latest 为 0.18.19。
