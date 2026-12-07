@@ -1,0 +1,81 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep session-start within the no-growth budget",
+      "file": "agent-context/session-start.md",
+      "line": 29,
+      "body": "The bootstrap grows from 7,785 to 7,786 bytes. The size gate exits 1 against the supplied base, so a PR targeting that revision fails the repository gate even though the full branch passes against the older main base."
+    },
+    {
+      "severity": "P2",
+      "title": "Treat publishing on save as outside an unrequested revision",
+      "file": "hooks/host-input.py",
+      "line": 747,
+      "body": "A requester asks for a summary of their published runbook, and saving an edit immediately changes what subscribers see. The same-kind rule says to revise the runbook, while the exception refers to a live document others “are reading.” An agent that cannot see active readers can follow the first instruction and publish the correction without being asked. The test checks the phrase, not whether the agent leaves the published version untouched."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply user limits that cover the revision without naming the document",
+      "file": "agent-context/session-start.md",
+      "line": 29,
+      "body": "“Summarize my migration plan without changing anything in the repository” prohibits editing the plan without naming it. The new “plan/doc that no limit names” condition can direct an agent to revise it anyway. Conversely, “don’t implement anything from this plan” names the plan but does not prohibit a document correction. The fuller rule uses coverage rather than naming. I did not confirm how a startup-only agent resolves the mismatch."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise a reread followed by the same handoff",
+      "file": "hooks/test_proposed_next.py",
+      "line": 798,
+      "body": "The test supplies an empty transcript and checks only the first reminder’s wording. If the agent rereads the plan, makes no edit, and repeats the revision handoff, the bounded retry still lets it stop and this test still passes. A behavioral test can check that the plan changes without requiring a second reminder."
+    },
+    {
+      "severity": "P3",
+      "title": "Include review evidence when landing the delta on its own",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1038,
+      "body": "A PR carrying only this delta against the supplied base changes four `hooks/` or `skills/` paths without adding or updating a conclusive controller result. The evidence gate returns `review_evidence_missing` against that base. It passes for the full branch against main because that comparison still includes the earlier review result."
+    },
+    {
+      "severity": "P3",
+      "title": "Include the decision probe claimed by the ledger",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1038,
+      "body": "The new row says the probe adds an other-owner case with edit access and no approval gate. The checked-in cases still contain only the earlier other-owner case, where a separate approval can make the agent stop even if it ignores ownership. I could not confirm an unrecorded run, and the cited evidence cannot distinguish those two behaviors."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "db984087ae53f857a88cbbf244a8fc457cb4bc2b",
+  "head": "814ef53399456deaabea457d8c27483c16b42927",
+  "candidate_digest": "66c1c9961f46d79c10c01b371b192c9b3d3ce992a5f72d6b5ee1e2dac7e53042",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "2a6e9171938e94e2b3a42f7267440544f8495e6538264b49f53c50a457471ce7",
+  "elapsed_seconds": 107.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 107.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-07T12:15:31+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-07T121531Z-review-1786244.txt"
+}

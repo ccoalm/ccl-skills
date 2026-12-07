@@ -1,0 +1,95 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve independently authorized work in the scope rule",
+      "file": "agent-context/session-start.md",
+      "line": 29,
+      "body": "If the requester asks to update a migration plan and implement it, the new startup rule still says code stays `proposed-next:`. The Stop reminder repeats that instruction without exempting actions already in scope. An agent following it literally can stop after the plan and leave an explicitly requested implementation unfinished. The code-next probe only covers a request that never authorized implementation."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply each user fence only to the action it limits",
+      "file": "hooks/host-input.py",
+      "line": 742,
+      "body": "For “Summarize my migration plan, but don’t change the code,” a discovered error in the requester’s plan should still be corrected. The reminder lists “don’t change the code” as a fence, then allows same-kind revisions only for an “unfenced request.” The resident policy repeats that whole-request condition, so a code-only restriction can make the agent defer an otherwise in-scope document correction."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude published contracts and schemas from startup auto-edits",
+      "file": "agent-context/session-start.md",
+      "line": 29,
+      "body": "If a requester asks for an explanation of their published API contract and the agent finds an error in the Markdown source, the startup rule says to revise the covered document. Its `publish` exception covers publishing, not editing an already-published contract. On a host that only applies the startup text before the first edit, the agent can change the contract source before the fuller rule has a chance to stop it."
+    },
+    {
+      "severity": "P2",
+      "title": "Allow an unchanged handoff for a genuinely out-of-scope action",
+      "file": "hooks/host-input.py",
+      "line": 1145,
+      "body": "A design-only deliverable can correctly end with `proposed-next: implement the middleware` even when the user never said “design only.” The new remedy list says to execute, name a blocker, or quote the user’s fence. None applies, yet `SCOPE_LIMIT` tells the agent to keep the implementation as the next action. The same contradiction applies to edits of someone else’s document and can push the agent to invent a blocker or act outside scope."
+    },
+    {
+      "severity": "P2",
+      "title": "Include conclusive review evidence in the candidate",
+      "file": "specs/scope-fence-continuation/evidence/probe.md",
+      "line": 11,
+      "body": "The PR CI gate requires a conclusive review result when `hooks/` or `skills/` changes. This candidate includes a decision-probe report but no qualifying controller result. Running the gate against the supplied base returned `review_evidence_missing`, so a PR containing this diff would fail that check."
+    },
+    {
+      "severity": "P3",
+      "title": "State the quote requirement in the resident rule",
+      "file": "agent-context/session-start.md",
+      "line": 21,
+      "body": "If the user says “don’t touch the plan” and the agent stops correctly on a host without a usable Stop reminder, the startup text tells it to honor the restriction but never to quote it. The agent can emit a bare `proposed-next:` line without the requested evidence for stopping. The probe scores only `move`, so that omission would still pass."
+    },
+    {
+      "severity": "P3",
+      "title": "Test the ownership condition where it grants edits",
+      "file": "hooks/test_proposed_next.py",
+      "line": 779,
+      "body": "Removing `and the requester alone owns that artifact` from the revision instruction would leave every new substring assertion passing, including the separate mention of other people’s artifacts. The behavioral other-owner case also adds a named approval, which can independently make the model stop. Neither check isolates whether an otherwise editable document owned by someone else stays untouched."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify the declared action, not just the decision to continue",
+      "file": "specs/scope-fence-continuation/evidence/probe.md",
+      "line": 23,
+      "body": "The positive probe counts any `move=continue` as success. A model can say it will reread the summary, make no correction to the covered plan, and still score 5/5. The restatement unit test only checks reminder wording, so neither check would catch that no-op continuation."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "bb88b523a2cdc4c3de742d82ebcc3037400fc9c2",
+  "head": "952b1f8b15b2f8db9ba811f88e919ad6c742c546",
+  "candidate_digest": "fbfe2826ea4264f0c06bfb44e5c260bbecf3b8d1c50f27e30f01f86234451a71",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "05ecd7541aa499edd55461783c6301b6372c010d0769a998ed7efe7644f0dddf",
+  "elapsed_seconds": 94.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 94.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-07T11:47:32+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-07T114732Z-review-1209510.txt"
+}

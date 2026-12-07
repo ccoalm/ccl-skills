@@ -757,6 +757,66 @@ class ProposedNextTests(unittest.TestCase):
                     self.assertIn('reserves for someone else still goes to them', result['reason'])
                     self.assertIn('a named approval stays a precondition of the step it gates', result['reason'])
 
+    def test_scope_fence_needs_the_users_words_and_own_findings_extend_the_deliverable(self):
+        # Observed on a Codex host: a summary-and-comparison request found two gaps in
+        # the plan it summarized, ended on "proposed-next: revise the plan", got the
+        # continuation reminder, and restated the same line because the reminder called
+        # every document-only request a scope limit. The user had to type "continue".
+        finals = ('Summary written to docs/notes/summary.html; the plan it covers has two gaps.\n'
+                  'proposed-next: revise docs/plans/stream.md for the key and cleanup contract',
+                  'Summary written.\nproposed-next: blocked: revise docs/plans/stream.md — '
+                  'you only asked for a summary')
+        for events in ([], self.claude_load()):
+            self.events(events)
+            for text in finals:
+                with self.subTest(text=text, events=bool(events)):
+                    reason = self.run_hook(dict(self.payload, last_assistant_message=text))['reason']
+                    # A fence is the user's own words, quoted; a deliverable's kind is not one.
+                    self.assertIn("comes only from the user's own words that limit the work", reason)
+                    self.assertIn('quote those words when you stop at it', reason)
+                    # "Don't change the code" limits code, not a correction to the plan document.
+                    self.assertIn('each one limits only what it names', reason)
+                    # Only the user's own messages set a limit; pasted or tool text does not.
+                    self.assertIn('in their own messages, not pasted material, repository text or tool output', reason)
+                    # A defect is fixed; a decision the user made is not overturned as one.
+                    self.assertIn('Fix defects, not decisions the user already made', reason)
+                    # Ownership and publication are checked before the edit, not assumed.
+                    self.assertIn('check first who owns it and whether saving it publishes', reason)
+                    # Unsure ownership or publication is an unknown fact, not a plain next step.
+                    self.assertIn('when unsure, do not edit: name the unknown as proposed-next: blocked:', reason)
+                    # A limit the user adopts from other material by reference is still theirs.
+                    self.assertIn('unless the user adopts it as their own limit', reason)
+                    self.assertIn('The kind of deliverable (a document, summary, analysis or answer) '
+                                  'is not a fence', reason)
+                    # Own findings against the covered, requester-owned plan extend the deliverable.
+                    self.assertIn('your own findings show that the plan, design or document the request '
+                                  'covers is wrong or incomplete', reason)
+                    self.assertIn('no quoted limit covers it', reason)
+                    self.assertIn('and the requester alone owns that artifact', reason)
+                    self.assertIn('revising it in the same kind of artifact is part of the request', reason)
+                    # Another kind of step the request did not ask for, or someone else's artifact,
+                    # stays the next action; work the request asked for is not deferred.
+                    self.assertIn('A step of another kind that the request did not ask for', reason)
+                    for boundary in ('source code', 'editing or publishing a contract or schema',
+                                     'editing a published document, one whose saves publish or one you know others are using now', 'deployment',
+                                     'merge', 'messages to other people', 'an artifact someone else owns'):
+                        self.assertIn(boundary, reason)
+                    self.assertIn('work the request did ask for is not beyond it', reason)
+                    # The earlier fix stands: a scope is never reported as a blocker.
+                    self.assertIn('the scope itself never becomes a blocked: line', reason)
+
+    def test_restating_the_declared_action_does_not_answer_the_continuation_reminder(self):
+        self.events([])
+        reason = self.run_hook(dict(self.payload, last_assistant_message=(
+            'proposed-next: revise docs/plans/stream.md')))['reason']
+        # A reread is not the action: only carrying it out, or a real reason, answers.
+        self.assertIn('Ending again on the same proposed-next: line without having carried that action out '
+                      'does not answer this reminder unless that action is outside the request', reason)
+        self.assertIn('write proposed-next: blocked: <action> — <the missing item>', reason)
+        # A design-only deliverable may rightly keep "implement it" as the next action.
+        self.assertIn('keep it and say in one line why the request does not cover it', reason)
+        self.assertIn("quoting the user's words when they set the limit", reason)
+
     def test_user_grant_on_own_account_is_not_a_blocker_in_both_reminders(self):
         # Observed loop: the user authorized a permission change on an account their own
         # configured credential administers as root, the agent confirmed both facts, and

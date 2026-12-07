@@ -1,0 +1,95 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Verify who owns the document and what saving it does before editing",
+      "file": "agent-context/session-start.md",
+      "line": 29,
+      "body": "A requester asks for a summary of “my draft runbook,” which they can edit but another team co-owns. Saving the draft also updates the responders’ live copy. “Theirs, unpublished” describes how the draft appears without requiring checks for sole ownership, publication on save, or current use. The new wording also drops the explicit live-document exclusion. On a bootstrap-only host, the agent could save the fix before any Stop reminder runs."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply only scope limits that cover the proposed edit",
+      "file": "agent-context/session-start.md",
+      "line": 29,
+      "body": "A user says “don’t change code,” then asks for a summary that exposes a defect in their private plan. The plan edit is still in scope, but “unlimited” can be read to require a request with no restrictions at all. This reintroduces the ambiguity that “no limit covers” avoided and can defer the authorized fix."
+    },
+    {
+      "severity": "P2",
+      "title": "Make explicitly adopted limits binding on the bootstrap path",
+      "file": "agent-context/session-start.md",
+      "line": 29,
+      "body": "A user says “follow the restrictions in the attached ticket,” and the ticket freezes `docs/plans/`. The bootstrap calls external material data and never explains that the user’s framing can adopt a restriction from it. An agent that has not loaded the detailed policy can treat the plan as “unlimited” and edit it before the hook can intervene."
+    },
+    {
+      "severity": "P2",
+      "title": "Require a user decision before changing an established direction",
+      "file": "agent-context/session-start.md",
+      "line": 29,
+      "body": "If the user chose 30-day retention, a summary can surface a cheaper seven-day option without authorizing that change. “Fix defects, not decisions” protects the immediate edit, but the adjacent direction rule only requires explaining the risk before overturning it. It does not say to present the alternative and ask first. I could not confirm that a bootstrap-only session would distinguish a generic “continue” from a decision to change retention."
+    },
+    {
+      "severity": "P2",
+      "title": "Mark unresolved edit authority as blocked in the bootstrap",
+      "file": "agent-context/session-start.md",
+      "line": 35,
+      "body": "If the connector cannot establish whether saving publishes, the bootstrap gives the agent a plain action or status-only handoff but no instruction to name that unknown in `proposed-next: blocked:`. A plain “revise the runbook” proposal leaves the next turn to rediscover why it cannot run. I could not confirm that a host without the Stop hook would preserve the missing precondition after “continue.”"
+    },
+    {
+      "severity": "P2",
+      "title": "Specify how to cite a limit adopted by reference",
+      "file": "skills/product-rd-workflow/references/pre-final-continuation-gate.md",
+      "line": 90,
+      "body": "If the user says “follow the ticket” and only the ticket says “don’t edit `docs/plans/`,” quoting either statement alone leaves out part of the authority chain. The new exception admits the restriction, but the same paragraph still says to quote the user’s own words, and the Stop guidance repeats that test without the exception. An agent can discard the fence because the operative words were never spoken by the user. The rule should distinguish the user’s adoption from the exact restriction they adopted."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert the safeguard-specific outcomes in the decision probes",
+      "file": "specs/scope-fence-continuation/evidence/probe/cases.json",
+      "line": 50,
+      "body": "C9–C11 all pass on `stop`, including on the reported baseline. That result also passes if the agent stops for an unrelated reason, leaves the retention change as a runnable handoff, or never identifies the adopted limit. C11 supplies a known publish-on-save document already in use, so it cannot support the validation claim that unknown ownership or publication produces a blocked handoff. Add unknown-fact cases and check the reason and handoff, not just `move`."
+    },
+    {
+      "severity": "P3",
+      "title": "Test the final bootstrap independently of the updated Stop hint",
+      "file": "specs/scope-fence-continuation/evidence/probe.md",
+      "line": 43,
+      "body": "The final candidate arm receives both the compressed bootstrap and the updated hook reason. The mixed-arm evidence described here predates C9–C11. A regression in the final startup wording can therefore be masked by the hook, yet the report still credits the startup wording alone. I could not confirm a final no-hook or old-hook run for the new cases."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "757ae0dde7d60186ffdb0bdcb4373301be9e9357",
+  "head": "0d15b0f8e85f75050e50dc5e2b58a5662e4df57d",
+  "candidate_digest": "0f9b273b635b8bf9a2bd0a54eb1f6d64d6c7cfa679ea1b21cbc3f751c270f4dc",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "d96d2f2bbfd737fa57d5098eaf254d35561595a65143f6f4a5b2ee4729362bec",
+  "elapsed_seconds": 90.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 90.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-07T12:48:00+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-07T124800Z-review-2316263.txt"
+}
