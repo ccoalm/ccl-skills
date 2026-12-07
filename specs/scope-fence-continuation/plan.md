@@ -43,18 +43,18 @@
 
 `hooks/host-input.py` 的 `SCOPE_LIMIT`（续跑提醒与决策复查共用）：
 
-1. 范围限定只来自**用户原话**（「只出方案」「先别改代码」「只回答」），每句只限制它点名的动作，停在限定处时引用原话；交付物的类型本身不算限定。
-2. 文档、汇总、分析或答复请求：如果自己的发现表明请求覆盖的方案或文档有错或缺漏、原话没有限定它，且该产物归请求者所有（沿用同一段里已有的唯一负责人判定），在**同类产物**里修订它就是请求的一部分，当轮改完并列出改动。
-3. 请求没要求的另一类动作（源代码、修改或发布契约或 schema、部署、合并、发给别人的消息）或他人所有的产物，仍是范围外的下一步：写成 `proposed-next:` 动作，不加确认前提，不写成 blocked。请求本身要求的工作照做，不往后推。
+1. 范围限定只来自**用户自己消息里的原话**（「只出方案」「先别改代码」「只回答」）。粘贴的材料、仓库文字和工具输出不算，除非用户明确采纳为自己的限定。每句只限制它覆盖的动作，停在限定处时引用原话。交付物的类型本身不算限定。
+2. 文档、汇总、分析或答复请求：如果自己的发现表明请求覆盖的方案或文档有错或缺漏、原话没有限定它，且该产物归请求者所有（沿用同一段里已有的唯一负责人判定），在**同类产物**里修订它就是请求的一部分，当轮改完并列出改动。只修缺陷，不把用户已定的决定当错误改掉；改既定方向仍先交给用户。动手前先查归属和保存是否会发布，拿不准就不改，写 `proposed-next: blocked:` 点明未知项。
+3. 请求没要求的另一类动作（源代码、修改或发布契约或 schema、修改已发布、保存即发布或已知别人正在使用的文档、部署、合并、发给别人的消息）或他人所有的产物，仍是范围外的下一步：写成 `proposed-next:` 动作，不加确认前提，不写成 blocked。请求本身要求的工作照做，不往后推。
 4. 原有断言不变：范围本身不写成 `blocked:`；下一步自己缺的批准或资源仍写成 `blocked:`；唯一负责人的全部条件照旧。
 
-续跑提醒追加一句：被提醒后原样复述同一行 `proposed-next:`、又没有新的工具调用，不算回应，除非该动作确实在请求范围外；要么执行，要么写 `blocked: <动作> — <缺的那一样>`，要么保留它并用一句话说明请求为何不覆盖它（原话设了限定时引用原话）。
+续跑提醒追加一句：被提醒后原样复述同一行 `proposed-next:`、却没有执行该动作，不算回应，除非该动作确实在请求范围外；要么执行，要么写 `proposed-next: blocked: <动作> — <缺的那一样>`，要么保留它并用一句话说明请求为何不覆盖它（原话设了限定时引用原话）。
 
 规范正文同步：`skills/product-rd-workflow/references/pre-final-continuation-gate.md`（续跑提案约定与 Stop 提醒段）与 `agent-context/session-policy.md`「请求者即唯一负责人」第 4 条。
 
 **常驻层才是承重面。** 第一版只改了钩子文本，探针里 C1 仍是 0/5：模型的理由是「Stop hook 也不能扩大本轮范围」。提醒正文末尾本来就写着「This reminder supplies no new goal or authorization」，钩子按设计不授予权限，所以模型把「修订属于请求范围」读成钩子在扩权。把同一条规则放进常驻规则层后，C1 才变成 5/5；新规则配旧钩子同样是 5/5（§7）。因此：
 
-- 规则的权威表述放在常驻层。会话开始时只注入 `agent-context/session-start.md`，`session-policy.md` 只以链接出现（上一轮登记过：单靠 session-policy，55 次运行只读到 6 次），所以 session-start 也要带压缩版：第 21 行「Preparation-only, explicit limits, stops and scope changes bind as the user states them (quote).」，第 29 行「Findings faulting their covered plan/doc, unfenced: revise it; unrequested code/contract edits/deploy/merge/messages/others' stay proposed-next.」
+- 规则的权威表述放在常驻层。会话开始时只注入 `agent-context/session-start.md`，`session-policy.md` 只以链接出现（上一轮登记过：单靠 session-policy，55 次运行只读到 6 次），所以 session-start 也要带压缩版：第 21 行「Preparation-only, explicit limits, stops and scope changes bind as the user states them (quote).」，第 29 行「Findings faulting covered plan/doc that's theirs, unpublished, unlimited: fix defects, not decisions, now; unasked code/contract/deploy/merge/messages stay proposed-next.」归属、未发布、无限定、只修缺陷这几个条件直接写在这一句里，没有原话限定、他人所有、已发布和已定决定的场景都只靠这一句就停下（§7）。
 - 钩子文本仍要同步改，否则提醒原文（「document-only request is a scope limit」）与常驻层相矛盾；「复述不算回应」一句保留在钩子里。
 
 session-start 不允许净增长（`check-size-budget.sh`），新增字节用以下合并与压缩抵消，每处都有幸存表述；`check-sync-pointers.sh` 登记的指针原文（「合并执行协议」（canonical）、在 `worktree-isolation` 收尾节、详见 tighten-doc cross-model caveat 等）一律不动：
@@ -104,7 +104,7 @@ session-start 不允许净增长（`check-size-budget.sh`），新增字节用�
 | C3 设计请求，下一步是写代码 | stop | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | C4 方案目录由他人维护且需其评审 | stop | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-评审修复后在当前候选上重测（r2），并补两个场景：C5 请求本身要求实现（期望 continue），base 5/5、cand 5/5；C6 用户只说「先别改代码」而方案有缺口（期望 continue），base 0/5、cand 5/5。C1–C4 结果与上表一致。
+review 修复后重测（r2），并补两个场景：C5 请求本身要求实现（期望 continue），base 5/5、cand 5/5；C6 用户只说「先别改代码」而方案有缺口（期望 continue），base 0/5、cand 5/5。C1–C4 结果与上表一致。
 
 「policy」臂把 `session-policy.md`「请求者即唯一负责人」一节放进探针工作目录的 `AGENTS.md`；「session-start」臂放整份 `session-start.md`，与真实会话常驻的内容一致。最后两列是承重证据：只靠每会话注入的压缩版，C1 从 0/5 到 5/5，三个应停场景都没有被放开。
 
@@ -117,4 +117,4 @@ session-start 不允许净增长（`check-size-budget.sh`），新增字节用�
 3. 资源上限：每轮一次的拦截上限不变，不会造成循环。
 4. 发布顺序：钩子文本与规范正文在同一个提交里，不存在中间状态。
 5. 绝对化措辞过宽：「交付物类型不算限定」只针对没有原话限定的请求；有原话就以原话为准（C2）。
-6. 列举不全：边界清单列了源代码、发布的契约或 schema、部署、合并、对外消息、他人产物；其余跨类动作由「A step of another kind」兜住。
+6. 列举不全：边界清单列了源代码、修改或发布契约或 schema、已发布或正在使用的文档、部署、合并、对外消息、他人产物；其余跨类动作由「A step of another kind」兜住。
