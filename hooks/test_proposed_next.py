@@ -1334,7 +1334,9 @@ class ProposedNextTests(unittest.TestCase):
             # The wrong-quote block says what to add in one sentence, not the long recheck.
             reason = self.run_hook(dict(self.payload, last_assistant_message=cases['quote not found'][0]))['reason']
             self.assertLess(len(reason), 600)
-            self.assertIn('quote the exact words (at least six characters) that reserve this decision', reason)
+            self.assertIn('end with proposed-next: blocked: reserved — 「<their exact words, at least six '
+                          'characters>」 (<where>), or run the step if nothing reserves it.', reason)
+            self.assertEqual(reason.count('. '), 0, reason)  # one sentence
         # Tool output is not a source: the words appear only in a command's result.
         self.events(self.design_turn('claude', '先给鉴权方案。') + [
             {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 't', 'name': 'Bash',
@@ -1344,6 +1346,74 @@ class ProposedNextTests(unittest.TestCase):
         result = self.run_hook(dict(self.payload, last_assistant_message=(
             'proposed-next: blocked: reserved — 「' + reserve + '」 (notes)')))
         self.assertTrue(result['reason'].startswith('Reserved-wait check'), result)
+
+    def test_reserved_wait_edges(self):
+        reserve = 'Let me choose the schema before you implement'
+        quiet, recheck, correct = {}, 'Decision recheck', 'Reserved-wait check'
+        line = 'proposed-next: blocked: reserved — 「' + reserve + '」 (user message)'
+        cases = (
+            # A reservation the user sent while the agent was working counts.
+            ('mid-turn message', self.design_turn('claude', 'Draft the schema options.') + [
+                {'type': 'attachment', 'attachment': {'type': 'queued_command', 'commandMode': 'prompt',
+                 'origin': {'kind': 'human'}, 'source_uuid': 'q1', 'prompt': reserve}}],
+             'Two schemas fit: wide rows or a child table. Which one?\n' + line, quiet),
+            # Advice on the choice is part of the question; a recommended run is work.
+            ('advice on the choice', self.design_turn('claude', reserve),
+             'I recommend the compact layout. Which do you prefer, compact or detailed?\n' + line, quiet),
+            ('recommended run', self.design_turn('claude', reserve),
+             'I recommend we run the benchmark first. Which do you prefer, compact or detailed?\n' + line, recheck),
+            # Runnable work after the quote on the reserved line itself.
+            ('step on the reserved line', self.design_turn('claude', reserve),
+             line + " — next, I'll run the tests", recheck),
+            # A done label whose text announces a step.
+            ('done label announcing a step', self.design_turn('codex', 'status?'),
+             'proposed-next: done — 我来跑测试', recheck),
+            # Words the user only quoted are not their reservation.
+            ('quoted material', self.design_turn('claude', 'The ticket title is "' + reserve + '". Fix it.'),
+             'Which schema, wide or child table?\n' + line, correct),
+            # Every reserved line is checked; a free-form blocker beside one keeps its recheck.
+            ('one unsupported reservation', self.design_turn('claude', reserve),
+             line + '\nproposed-next: blocked: reserved — 「the team owns this choice」 (AGENTS.md)', correct),
+            ('free-form blocker beside it', self.design_turn('claude', reserve),
+             line + '\nproposed-next: blocked: deploy — needs approval', recheck),
+            # A quote containing double quotes is read whole; an empty quote is corrected.
+            ('inner double quotes', self.design_turn('claude', 'I choose between "blue" and "green" later'),
+             'Blue or green?\nproposed-next: blocked: reserved — 「I choose between "blue" and "green"」 (user)', quiet),
+            ('empty quote', self.design_turn('claude', reserve),
+             'Which one?\nproposed-next: blocked: reserved — 「」 (user)', correct),
+            # A status answer that asks the user to choose, phrased as a permission question.
+            ('permission-phrased choice', self.design_turn('claude', 'layout?'),
+             'Should I use the compact layout or the detailed layout?\nproposed-next: none — awaiting your decision', quiet),
+            # Alternatives mentioned without a choice question do not make it one.
+            ('no choice question', self.design_turn('claude', 'access?'),
+             'The A or B tradeoff is settled. The log said "Why?".\nproposed-next: none — awaiting your access grant',
+             recheck),
+        )
+        for name, events, final, expected in cases:
+            with self.subTest(name):
+                self.events(events)
+                result = self.run_hook(dict(self.payload, last_assistant_message=final))
+                if expected == quiet:
+                    self.assertEqual(result, {})
+                else:
+                    self.assert_block(result)
+                    self.assertTrue(result['reason'].startswith(expected), result['reason'][:80])
+
+    def test_reserved_wait_reads_the_active_global_instructions_safely(self):
+        home = self.root / 'home'
+        codex_home = self.root / 'codex-home'
+        (home / '.claude' / 'rules').mkdir(parents=True)
+        codex_home.mkdir()
+        (codex_home / 'AGENTS.md').write_text('Schema changes are decided by the owner.\n', encoding='utf-8')
+        os.mkfifo(home / '.claude' / 'rules' / 'pipe.md')  # never opened: not a regular file
+        self.env = dict(self.env, HOME=str(home), CODEX_HOME=str(codex_home))
+        self.events(self.design_turn('codex', 'Plan the schema.'))
+        final = ('Wide rows or a child table?\nproposed-next: blocked: reserved — 「Schema changes are decided by the '
+                 'owner」 (CODEX_HOME AGENTS.md)')
+        self.assertEqual(self.run_shell_hook(dict(self.payload, last_assistant_message=final)), {})
+        os.chmod(home / '.claude' / 'rules', 0)
+        self.addCleanup(os.chmod, home / '.claude' / 'rules', 0o755)
+        self.assertEqual(self.run_shell_hook(dict(self.payload, last_assistant_message=final)), {})
 
     def test_reserved_wait_quoted_from_the_committed_repository_contract(self):
         main, lane, git = self.merge_repo()
@@ -1372,7 +1442,7 @@ class ProposedNextTests(unittest.TestCase):
                 self.assert_block(result)
                 self.assertTrue(result['reason'].startswith(reminder), result['reason'][:60])
                 self.assertIn('proposed-next: blocked: refused — <the refusal a tool returned when you ran the '
-                              'step>', result['reason'])
+                              'step, secrets redacted>', result['reason'])
                 self.assertIn('proposed-next: blocked: reserved — 「<the exact words of the user or of a '
                               'contract file>」 (<where>)', result['reason'])
                 self.assertIn('Your own judgment that a step needs permission, might lack access or cannot be '

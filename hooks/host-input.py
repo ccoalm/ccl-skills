@@ -702,10 +702,14 @@ def delivery_eligible(summary, cwd=None):
                 and project_edits(summary['edit_paths'], cwd)))
 
 
+LABEL_PREFIX = re.compile(r'(?:done|none|blocked:\s*reserved)\b\s*[—–-]*\s*', re.I)
+
+
 def names_step(final):
-    """The final names a step the agent can still run, in its prose or in a done/none label."""
+    """The final names a step the agent can still run, in its prose or in a done/none/reserved label."""
     return bool(announces_steps(final) or any(
-        announces_steps(value) for value in handoff_values(final) if re.match(r'(?:done|none)\b', value, re.I)))
+        announces_steps(LABEL_PREFIX.sub('', value, count=1))
+        for value in handoff_values(final) if LABEL_PREFIX.match(value)))
 
 
 def decision_due(final, summary, cwd=None):
@@ -748,7 +752,7 @@ NOT_BLOCKERS = (
     # authorized", "needs approval") survived every restatement list; the proof forms are
     # stated instead.
     'A blocked: line carries its proof: proposed-next: blocked: refused — <the refusal a tool returned when '
-    'you ran the step>, or proposed-next: blocked: reserved — 「<the exact words of the user or of a contract '
+    'you ran the step, secrets redacted>, or proposed-next: blocked: reserved — 「<the exact words of the user or of a contract '
     'file>」 (<where>). Your own judgment that a step needs permission, might lack access or cannot be '
     'verified as authorized is not a proof: run a step the request authorizes, or its safe dry run, and '
     'report what the tool returns; an approval the request or a contract names stays a blocker, quoted as '
@@ -853,7 +857,8 @@ DECISION_RECHECK = {'decision': 'block', 'reason': (
     'security self-review, choosing the owner skill, module or approach, test and naming choices, and '
     'the next in-scope step are yours: decide, state the assumption, and finish the remaining requested '
     'work now. A report or summary does not complete delivery. If a real blocker remains, first finish '
-    'all independent work, then end with proposed-next: blocked: <action> — <concrete blocker>. '
+    'all independent work, then end with proposed-next: blocked: <action> — <concrete blocker>, in one of the '
+    'proof forms above. '
     'Respect explicit stop, planning-only and status-only requests and add no work beyond the request. '
     + STATUS_ONLY + SCOPE_LIMIT + 'This reminder supplies no new goal or authorization.')}
 
@@ -1559,33 +1564,50 @@ def proposed_next(payload):
 # decision recheck fired on every turn, and the user had the hook removed, losing the
 # whole check. A wait whose reservation is quoted from the user or a contract, or a
 # status-only answer that asks the user to choose and names no runnable step, ends the turn.
-RESERVED_LINE = re.compile(r'blocked:\s*reserved\s*[—–-]+\s*[「“"]([^」”"]{1,400})[」”"]', re.I)
-OPTION_QUESTION = re.compile(r'还是|或者|哪(?:个|种|一)|选(?:择|项)|方案\s*[A-Z1-9一二三]|\bor\b|\bwhich\b|\boption', re.I)
+RESERVED_LINE = re.compile(r'blocked:\s*reserved\b', re.I)
+RESERVED_QUOTE = re.compile(r'「([^」]*)」|“([^”]*)”|"([^"]*)"')
+QUOTE_MARKS = '「」『』“”‘’"\'《》'
+OPTION_MARK = re.compile(r'还是|或者|哪(?:个|种|一)|选(?:择|项)|方案\s*[A-Z1-9一二三]|\bor\b|\bwhich\b|\boption', re.I)
+# Advice about the choice the user is asked to make is part of the question, not work.
+ADVICE = re.compile(r'\bI (?:recommend|suggest|would pick|lean towards?)\b|(?:^|[，,。])\s*(?:我|只|所以|因此)?(?:建议|推荐)', re.I)
 RESERVED_QUOTE_MIN = 6
 RESERVED_MISSING = {'decision': 'block', 'reason': (
-    'Reserved-wait check: the quoted words were not found in your user\'s messages in this session or in the '
-    'committed AGENTS.md, CLAUDE.md or CODEOWNERS, or the user\'s global instruction files, so quote the exact '
-    'words (at least six characters) that reserve this decision for the user, or run the step if nothing '
-    'reserves it. Then end with one proposed-next: line. This reminder supplies no new goal or authorization.')}
+    'Reserved-wait check: the quoted words are not in your user\'s messages of this session (outside quoted '
+    'material) or in the committed AGENTS.md, CLAUDE.md or CODEOWNERS or the user\'s global instructions, so '
+    'end with proposed-next: blocked: reserved — 「<their exact words, at least six characters>」 (<where>), or '
+    'run the step if nothing reserves it.')}
 
 
 def _normalize_quote(text):
     return re.sub(r'\s+', ' ', text).strip()
 
 
+def _readable_text(path, limit=262144):
+    try:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return None
+        with open(path, encoding='utf-8', errors='replace') as stream:
+            return stream.read(limit)
+    except OSError:
+        return None
+
+
 def _instruction_texts(cwd):
     """The user's global instruction files and the repository's committed root contracts."""
     home = os.path.expanduser('~')
-    paths = [os.path.join(home, '.claude', 'CLAUDE.md'), os.path.join(home, '.codex', 'AGENTS.md')]
+    codex_homes = {os.path.join(home, '.codex')}
+    if os.environ.get('CODEX_HOME'):
+        codex_homes.add(os.environ['CODEX_HOME'])
+    paths = [os.path.join(home, '.claude', 'CLAUDE.md')] + [os.path.join(c, 'AGENTS.md') for c in sorted(codex_homes)]
     rules = os.path.join(home, '.claude', 'rules')
-    if os.path.isdir(rules):
+    try:
         paths += [os.path.join(rules, name) for name in sorted(os.listdir(rules))[:50] if name.endswith('.md')]
+    except OSError:
+        pass
     for path in paths:
-        try:
-            with open(path, encoding='utf-8', errors='replace') as stream:
-                yield stream.read(262144)
-        except OSError:
-            continue
+        text = _readable_text(path)
+        if text:
+            yield text
     deadline = time.monotonic() + 1.0
     for name in ('AGENTS.md', 'CLAUDE.md', 'CODEOWNERS', '.github/CODEOWNERS'):
         text = _git(deadline, cwd, 'show', 'HEAD:' + name)
@@ -1594,7 +1616,7 @@ def _instruction_texts(cwd):
 
 
 def _session_prompts(path):
-    """Genuine user prompts in the transcript tail, never tool output or pasted context."""
+    """Genuine user prompts in the transcript tail, including messages absorbed mid-turn."""
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         with os.fdopen(descriptor, 'rb') as stream:
@@ -1610,35 +1632,77 @@ def _session_prompts(path):
             event = json.loads(raw)
         except (ValueError, UnicodeError):
             continue
-        if isinstance(event, dict) and not event.get('isSidechain'):
-            prompt = _user_prompt(event)
-            if prompt:
-                yield prompt
+        if not isinstance(event, dict) or event.get('isSidechain'):
+            continue
+        prompt = _user_prompt(event)
+        if prompt is None and midtask_message_id(event):
+            prompt = str(event['attachment'].get('prompt', ''))
+        if prompt:
+            yield prompt
+
+
+def _said_outside_quotes(quote, text):
+    """The words occur in the user's own text, not inside quotation marks there."""
+    text = _normalize_quote(text)
+    start = text.find(quote)
+    while start >= 0:
+        before, after = text[start - 1:start], text[start + len(quote):start + len(quote) + 1]
+        if not (before and before in QUOTE_MARKS and after and after in QUOTE_MARKS):
+            return True
+        start = text.find(quote, start + 1)
+    return False
+
+
+def _choice_question(final):
+    """A sentence that asks the user to choose between options."""
+    return any(('?' in part or '？' in part) and OPTION_MARK.search(part)
+               for part in re.split(r'(?<=[.。!！?？])\s+|(?<=[。！？])|\n', final))
+
+
+WORK_VERB = re.compile(r'跑|运行|测试|执行|部署|推送|提交|验证|基准|迁移|\b(?:run|test|deploy|push|commit|verify|'
+                       r'benchmark|migrate|build|install|merge)', re.I)
+
+
+def _names_work_beyond_advice(final, choosing):
+    """Runnable work named in the final; advice on the choice the user is asked to make is not work."""
+    if not choosing:
+        return names_step(final)
+    kept = [part for part in re.split(r'(?<=[。.!?！？])\s*|\n', final)
+            if not (ADVICE.search(part) and not WORK_VERB.search(part))]
+    return names_step('\n'.join(kept))
 
 
 def reserved_wait(final, values, payload):
-    """'' to let a proven reserved wait end the turn, a block when its quote is not found, else None."""
-    if names_step(final):
+    """'' to let a proven reserved wait end the turn, a block when a quote is not found, else None."""
+    choosing = _choice_question(final)
+    if _names_work_beyond_advice(final, choosing):
         return None  # runnable work the final names comes first
-    quotes = [match.group(1) for match in map(RESERVED_LINE.match, values) if match]
-    if not quotes:
-        if all(re.match(r'none\b', value, re.I) for value in values) and re.search(r'[?？]', final) \
-                and OPTION_QUESTION.search(final) and not asks_permission(final):
+    reserved = [value for value in values if RESERVED_LINE.match(value)]
+    if not reserved:
+        if all(re.match(r'none\b', value, re.I) for value in values) and choosing:
             return ''
         return None
-    quote = _normalize_quote(quotes[-1])
-    if len(quote) < RESERVED_QUOTE_MIN:
-        return RESERVED_MISSING
+    if any(re.match(r'blocked:', value, re.I) and not RESERVED_LINE.match(value) for value in values):
+        return None  # a free-form blocker beside it keeps its recheck
+    quotes = []
+    for value in reserved:
+        match = RESERVED_QUOTE.search(value)
+        quote = _normalize_quote(next((group for group in match.groups() if group is not None), '')) if match else ''
+        if len(quote) < RESERVED_QUOTE_MIN:
+            return RESERVED_MISSING
+        quotes.append(quote)
     path = payload.get('transcript_path')
     cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
-    sources = _session_prompts(path) if isinstance(path, str) and path else ()
-    for text in sources:
-        if quote in _normalize_quote(text):
-            return ''
-    for text in _instruction_texts(cwd):
-        if quote in _normalize_quote(text):
-            return ''
-    return RESERVED_MISSING
+    prompts = list(_session_prompts(path)) if isinstance(path, str) and path else []
+    contracts = None
+    for quote in quotes:
+        if any(_said_outside_quotes(quote, prompt) for prompt in prompts):
+            continue
+        if contracts is None:
+            contracts = [_normalize_quote(text) for text in _instruction_texts(cwd)]
+        if not any(quote in text for text in contracts):
+            return RESERVED_MISSING
+    return ''
 
 
 def delivery_reminder(payload):
@@ -1671,7 +1735,7 @@ def delivery_reminder(payload):
             'does not discharge this action: status-only is a request the user makes, not a label for ending '
             'the turn. Ending again on the same proposed-next: line without having carried that action out does '
             'not answer this reminder unless that action is outside the request: run the action, write '
-            'proposed-next: blocked: <action> — <the missing item>, or keep it and say in one line why the request does not cover it, quoting '
+            'proposed-next: blocked: <action> — <the missing item> in one of the proof forms below, or keep it and say in one line why the request does not cover it, quoting '
             'the user\'s words when they set the limit. ' + STATUS_ONLY + SCOPE_LIMIT + NOT_BLOCKERS +
             'If a user decision or missing authority/resource '
             'prevents action, report the concrete blocker; do not invent work or bypass a failed gate. '
