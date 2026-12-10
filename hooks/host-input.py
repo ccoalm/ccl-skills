@@ -1148,6 +1148,7 @@ KEEP_WORKTREE = re.compile(
     r'|\b(?:do\s*n[o\']?t|never)\s+touch\s+(?:the\s+|this\s+|that\s+|my\s+|its\s+)?(?:worktree|checkout|branch)\b'
     r'|(?:worktree|工作树|分支).{0,12}(?:保留|留着|留给我看|别动|不要动)|(?:保留|留着).{0,12}(?:worktree|工作树|分支)'
     r'|留给我看|只合并|(?:先别|不要|别|不用|先不|不)\s*(?:清理|删)', re.I)
+KEEP_NEAR_NAME = re.compile(r'\b(?:keep|leave|stay|stays|do\s*n[o\']?t|never)\b|保留|留着|留给|别|不要|不用|先不', re.I)
 PERMANENT_BRANCHES = {'main', 'master', 'dev', 'develop', 'development', 'trunk', 'staging', 'production'}
 PERMANENT_WORDS = re.compile(r'release|integration|stable|hotfix', re.I)
 GIT_MERGE_SKIP = {'--abort', '--continue', '--quit', '--skip', '-h', '--help'}
@@ -1190,12 +1191,19 @@ def _merge_segments(command, cwd):
     integrated the worktree's branch before any cleanup, and the hook deletes
     nothing. A merge followed by `||` or `&` is skipped, since its failure or
     completion is hidden from the call's exit status. Its directory is the call's,
-    or the `cd <dir>` joined to it by `&&`.
+    or the `cd <dir>` joined to it by `&&`; after any other `cd` it is unknown and
+    nothing counts. Here-document bodies are data, not commands.
     """
-    found = []
+    found, moved, heredoc = [], False, None
     if not isinstance(command, str) or len(command) > 65536:
         return found
     for line in command.splitlines():
+        if heredoc is not None:
+            if line.strip() == heredoc:
+                heredoc = None
+            continue
+        opener = re.search(r'<<-?\s*[\'"]?([A-Za-z_][A-Za-z0-9_]*)', line)
+        heredoc = opener.group(1) if opener else None
         try:
             lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
             lexer.whitespace_split = True
@@ -1209,8 +1217,10 @@ def _merge_segments(command, cwd):
                 here = (os.path.normpath(os.path.join(cwd, os.path.expanduser(previous[1])))
                         if joined == '&&' and len(previous) == 2 and previous[0] == 'cd' else cwd)
                 hit = _merge_invocation(segment, here) if segment else None
-                if hit and _separator(token) not in ('||', '&'):
+                if hit and not moved and _separator(token) not in ('||', '&'):
                     found.append(hit)
+                if segment[:1] in (['cd'], ['pushd'], ['popd']) and token and '&&' not in token:
+                    moved = True
                 previous, joined, segment = segment, _separator(token), []
             else:
                 segment.append(token)
@@ -1238,7 +1248,15 @@ def _merge_invocation(words, cwd):
                            for word in words[index + 2:]}
                 if options & PLATFORM_QUEUED:
                     return None
-                return ('platform', cwd, ())
+                selector = ''
+                for position, word in enumerate(words[index + 2:], index + 2):
+                    if word in ('--repo', '-R') and position + 1 < len(words):
+                        selector = words[position + 1]
+                    elif word.startswith('--repo='):
+                        selector = word[len('--repo='):]
+                    elif word.startswith(('https://', 'http://')) and not words[position - 1].startswith('-'):
+                        selector = word
+                return ('platform', cwd, (selector,) if selector else ())
         return None
     if tool != 'git':
         return None
@@ -1266,6 +1284,24 @@ def _merge_invocation(words, cwd):
     return ('local', cwd, tuple(sources)) if sources else None
 
 
+def _same_repository(remote, selector):
+    """Whether a --repo/URL selector names the repository `remote` points to."""
+    def parts(value):
+        value = re.sub(r'\.git$', '', value.strip().rstrip('/'))
+        value = re.split(r'/(?:-/)?(?:pull|merge_requests)/', value)[0]
+        match = (re.match(r'^[a-z+]+://(?:[^@/]+@)?([^/:]+)(?::\d+)?/(.+)$', value)
+                 or re.match(r'^(?:[^@/]+@)?([^/:]+):(.+)$', value))
+        if match:
+            return match.group(1).lower(), match.group(2).lower()
+        pieces = value.split('/')
+        if len(pieces) >= 3 and '.' in pieces[0]:
+            return pieces[0].lower(), '/'.join(pieces[1:]).lower()
+        return None, value.lower()
+    remote_host, remote_path = parts(remote)
+    host, path = parts(selector)
+    return path == remote_path and (host is None or remote_host is None or host == remote_host)
+
+
 def _result_text(value):
     if isinstance(value, str):
         return value
@@ -1279,14 +1315,14 @@ def _turn_merges(path, cwd):
     descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
     with os.fdopen(descriptor, 'rb') as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-            return [], False
+            return [], []
         size = os.fstat(stream.fileno()).st_size
         stream.seek(max(0, size - MERGE_TAIL_BYTES))
         data = stream.read(MERGE_TAIL_BYTES)
     if size > MERGE_TAIL_BYTES:
         data = data.partition(b'\n')[2]
     if not MERGE_HINT.search(data):
-        return [], False
+        return [], []
     turn, prompts = [], []
     for raw in reversed(data.splitlines()):
         try:
@@ -1306,7 +1342,7 @@ def _turn_merges(path, cwd):
             prompts.append(str(event['attachment'].get('prompt', '')))
         turn.append(event)
     else:
-        return [], False  # no turn start in the window: the turn cannot be bounded
+        return [], []  # no turn start in the window: the turn cannot be bounded
     calls, results, merges = {}, {}, []
     for event in reversed(turn):
         if event.get('type') == 'turn_context' and isinstance(event.get('payload'), dict):
@@ -1333,7 +1369,10 @@ def _turn_merges(path, cwd):
                                                  codex_directory(args.get('workdir'), cwd))
         elif isinstance(payload, dict) and payload.get('type') == 'function_call_output':
             output = payload.get('output')
-            results[payload.get('call_id')] = (successful_output(output), _result_text(output))
+            # Exit 0 is success even with an empty body: a non-interactive gh merge prints nothing.
+            exited = isinstance(output, str) and bool(re.search(r'^Process exited with code 0$', output.partition(
+                '\nOutput:\n')[0], re.M)) and 'Warning: truncated output' not in output
+            results[payload.get('call_id')] = (exited, _result_text(output))
         finished = codex_completed_item(event)
         if finished is not None and finished.get('type') == 'CommandExecution':
             command = codex_shell_command(finished.get('command'))
@@ -1378,7 +1417,7 @@ def _git(deadline, directory, *args):
 
 
 def _worktrees(deadline, directory):
-    """Registered worktrees as (path, branch, is_main), main checkout first; None when unreadable."""
+    """Registered worktrees as (path, branch, is_main, locked), main checkout first; None when unreadable."""
     listing = _git(deadline, directory, 'worktree', 'list', '--porcelain', '-z')
     if listing is None:
         return None
@@ -1392,10 +1431,11 @@ def _worktrees(deadline, directory):
             branch = fields.get('branch', '')
             branch = branch[len('refs/heads/'):] if branch.startswith('refs/heads/') else ''
             # The first record is the main checkout even when it is a bare repository.
-            if 'prunable' not in fields and 'locked' not in fields:
-                entries.append((fields['worktree'], '' if 'bare' in fields else branch, not entries))
+            if 'prunable' not in fields:
+                entries.append((fields['worktree'], '' if 'bare' in fields else branch, not entries,
+                                'locked' in fields))
             elif not entries:
-                entries.append((fields['worktree'], '', True))
+                entries.append((fields['worktree'], '', True, False))
         fields = {}
     return entries
 
@@ -1429,26 +1469,31 @@ def post_merge_note(payload):
         defaults = repositories[main_path]
         protected = defaults | PERMANENT_BRANCHES
 
-        def due(branch):
-            return bool(branch) and branch not in protected and not PERMANENT_WORDS.search(branch)
+        def due(branch, locked):
+            return (bool(branch) and not locked and branch not in protected
+                    and not PERMANENT_WORDS.search(branch))
         if kind == 'platform':
             # The merge ran in this worktree; the reminder asks to confirm it was this branch's PR.
-            for worktree, branch, is_main in entries:
-                if not is_main and worktree == top and due(branch):
+            if sources:
+                remote = (_git(deadline, top, 'remote', 'get-url', 'origin') or '').strip()
+                if not remote or not _same_repository(remote, sources[0]):
+                    continue  # the PR belongs to a repository this checkout does not track
+            for worktree, branch, is_main, locked in entries:
+                if not is_main and worktree == top and due(branch, locked):
                     targets[worktree] = branch
             continue
         # A local merge integrates its source into another, non-default branch; the default
         # branch needs the platform's merge evidence.
-        target = next((branch for worktree, branch, _ in entries if worktree == top), '')
+        target = next((branch for worktree, branch, _, _ in entries if worktree == top), '')
         if not target or target in defaults:
             continue
-        for worktree, branch, is_main in entries:
-            if (not is_main and branch in sources and branch != target and due(branch)
+        for worktree, branch, is_main, locked in entries:
+            if (not is_main and branch in sources and branch != target and due(branch, locked)
                     and _git(deadline, top, 'merge-base', '--is-ancestor', branch, 'HEAD') is not None):
                 targets[worktree] = branch
-    # A user prompt that names the worktree or its branch is left to the agent to read.
+    # A prompt that names the worktree or its branch with a keep or negation word keeps it.
     targets = {worktree: branch for worktree, branch in targets.items()
-               if not any(worktree in prompt or re.search(r'(?<![\w/.-])' + re.escape(branch) + r'(?![\w/.-])', prompt)
+               if not any((worktree in prompt or branch in prompt) and KEEP_NEAR_NAME.search(prompt)
                           for prompt in prompts)}
     # A call the budget cut short reads like "no such ref", so a spent budget vouches for nothing.
     if not targets or time.monotonic() >= deadline:

@@ -64,11 +64,13 @@ Rules:
   still registered, it blocks once with the `worktree-isolation` teardown
   steps, conditional on the merge having integrated that branch. The command
   match is best effort and the hook deletes nothing: it skips a merge followed
-  by `||` or `&`, takes the call's directory or a `cd <dir> &&` right before the
-  merge, and skips queued merges. Permanent, integration, release and
-  `origin/HEAD` branches, locked worktrees, a turn it cannot bound in the last
-  1 MiB of the transcript (the window the turn claim reads), and this turn's
-  keep words or a prompt naming the worktree or branch stay quiet. All git
+  by `||` or `&`, here-document bodies, queued merges, a merge after a separate
+  `cd`, and a `--repo` or PR URL that does not match `origin`; the directory is
+  the call's or a `cd <dir> &&` right before the merge. Permanent, integration,
+  release and `origin/HEAD` branches, locked worktrees (still valid merge
+  targets), a turn it cannot bound in the last 1 MiB of the transcript (the
+  window the turn claim reads), and this turn's keep words, or a keep word with
+  the worktree's path or branch, stay quiet. All git
   calls share one 1.5 s budget inside the hook's 5 s host timeout; a spent
   budget or any failure is silent. It runs first in the hook, shares the turn's
   one claim with the other reminders, and survives a delivery scan that

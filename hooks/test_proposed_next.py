@@ -1040,6 +1040,13 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertIn('Orca or another tool having created it for this session, or this session '
                               'closing later is not a blocker', reason)
         more = {
+            'same repository by URL': self.claude_merge(
+                'gh pr merge https://example.invalid/team/project/pull/7 --squash', lane),
+            'silent codex output': self.codex_merge('glab mr merge 7', lane)[:3] + [
+                {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'm1',
+                 'output': 'Process exited with code 0\nOutput:\n'}}],
+            'user asks to remove it by path': self.claude_merge('gh pr merge 7', lane,
+                                                                prompt=f'Merge PR 7, then remove {lane}'),
             'merge before another command under set -e': self.codex_merge(
                 'set -euo pipefail\nglab mr merge 7 --sha abc\ngit status --short', lane, code_mode=True),
             'silent gh output': self.claude_merge('gh pr merge 7 --squash', lane)[:2] + [
@@ -1143,6 +1150,12 @@ class ProposedNextTests(unittest.TestCase):
             'user says not to remove it': self.claude_merge('gh pr merge 7', lane,
                                                             prompt='Merge PR 7, but do not remove the worktree'),
             'user says merge only': self.codex_merge('glab mr merge 7', lane, prompt='Merge only. No cleanup yet.'),
+            'another repository': self.claude_merge('gh pr merge 7 --repo other-org/project', lane),
+            'merge text in a here-document': self.claude_merge(
+                "git commit --allow-empty -F - <<'EOF'\ngh pr merge 7 runs after review\nEOF", lane),
+            'another repository by URL': self.claude_merge(
+                'gh pr merge https://example.invalid/other-org/project/pull/7', lane),
+            'separate cd before the merge': self.claude_merge(f'cd {main}; gh pr merge 7', lane),
             'user names the worktree path': self.claude_merge('gh pr merge 7', lane,
                                                               prompt=f"Merge PR 7, but don't touch {lane}"),
             'user names the branch': self.codex_merge('glab mr merge 7', lane,
@@ -1181,6 +1194,15 @@ class ProposedNextTests(unittest.TestCase):
         self.events(self.claude_merge('gh pr merge 7', locked_lane))
         result = self.run_hook(dict(self.payload, cwd=str(locked_lane), last_assistant_message=final))
         self.assertNotIn('Post-merge cleanup:', result.get('reason', ''))
+        # A locked target worktree is still a valid merge target.
+        lock_main, lock_lane, lock_git = self.merge_repo()
+        lock_integ = lock_main.parent / 'integ'
+        lock_git('worktree', 'add', '-q', '-b', 'dev', str(lock_integ), 'main')
+        lock_git('merge', '-q', '--no-ff', '-m', 'merge lane', 'feature/lane', cwd=lock_integ)
+        lock_git('worktree', 'lock', str(lock_integ))
+        self.events(self.claude_merge('git merge feature/lane', lock_integ))
+        result = self.run_hook(dict(self.payload, cwd=str(lock_integ), last_assistant_message=final))
+        self.assertIn(f'{lock_lane} (branch feature/lane)', result.get('reason', ''))
         # A local merge into a development branch that did not integrate the source is quiet.
         dev_main, dev_lane, dev_git = self.merge_repo()
         integ = dev_main.parent / 'integ'
