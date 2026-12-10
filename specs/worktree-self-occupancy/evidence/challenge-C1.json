@@ -1,0 +1,130 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Resolve the platform merge’s source before naming a worktree",
+      "file": "hooks/host-input.py",
+      "line": 1444,
+      "body": "Running `gh pr merge 7 --repo other/project` from a linked checkout makes the hook name that checkout as PR 7’s source without checking the repository, branch, or SHA. The reverse also fails: merging PR 7 from the main checkout never triggers cleanup for its actual linked source. The reminder’s branch-and-SHA check is insufficient when two forks have the same branch name at the same commit."
+    },
+    {
+      "severity": "P2",
+      "title": "Require completion evidence for platform merges",
+      "file": "hooks/host-input.py",
+      "line": 1356,
+      "body": "On a repository that requires a merge queue, `gh pr merge 7 >/dev/null 2>/dev/null` can exit 0 after enqueueing. A Claude Bash result or Codex command-completion record can report that success with no output. The queue regex then has nothing to match, and the hook says the merge completed while the PR is still open."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify that shell syntax actually ran the merge",
+      "file": "hooks/host-input.py",
+      "line": 1236,
+      "body": "The parser credits `set -e` followed by `false && gh pr merge 7` and then `echo done`, although Bash skips the merge and exits 0. It also credits `echo \";\" gh pr merge 7` because tokenization loses the semicolon’s quoting and treats an argument as a command boundary."
+    },
+    {
+      "severity": "P2",
+      "title": "Track the working directory of the executed command",
+      "file": "hooks/host-input.py",
+      "line": 1220,
+      "body": "With `false && cd /linked/other; gh pr merge 7`, the merge runs from the original directory, but the parser records `/linked/other`. A multi-line subshell also leaks its `cd` into later commands because the directory stack resets on each line. Either shape can make the reminder name an unrelated worktree."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish an integrated source from the current target",
+      "file": "hooks/host-input.py",
+      "line": 1452,
+      "body": "In an unmerged `feature/lane` worktree, `git merge feature/lane` exits 0 with “Already up to date.” Since the branch is trivially an ancestor of its own `HEAD`, the hook names the current worktree for cleanup even though nothing integrated it into another branch. The same ancestry check also triggers after a local merge into the default branch without the required platform evidence."
+    },
+    {
+      "severity": "P2",
+      "title": "Honor keep instructions that name the checkout differently",
+      "file": "hooks/host-input.py",
+      "line": 1144,
+      "body": "“Merge PR 7, then leave `/tmp/lane` checked out for QA” does not match the keep regex, so the hook still issues a cleanup block. Conversely, “Merge PR 7, but do not touch production” matches the generic `do not touch` pattern and suppresses cleanup even though the instruction does not protect the worktree."
+    },
+    {
+      "severity": "P2",
+      "title": "Check occupancy before issuing the cleanup block",
+      "file": "hooks/host-input.py",
+      "line": 1447,
+      "body": "If another agent is still working in the actual merged source, the hook adds it to `targets` and blocks on cleanup anyway. The reminder asks the receiving agent to rediscover the occupancy, but the gate has already fired on a worktree that must be kept. The same happens while a deploy is still running there."
+    },
+    {
+      "severity": "P2",
+      "title": "Protect the actual remote default branch",
+      "file": "hooks/host-input.py",
+      "line": 1416,
+      "body": "A repository can have `lts` as its platform default while its local `origin/HEAD` is missing or still points to the previous default. If `lts` is checked out in a linked worktree and its promotion PR merges, the hook treats it as temporary and names it for cleanup. The local symref is the only remote-default evidence the check consults."
+    },
+    {
+      "severity": "P2",
+      "title": "Match Codex polling completions to the originating merge",
+      "file": "hooks/host-input.py",
+      "line": 1337,
+      "body": "When `exec_command` returns a session ID and `write_stdin` later polls it to exit 0, the function-call records put the completion under the poll’s call ID. Without a separate completed `CommandExecution` record, the hook rejects the initial running result, ignores the poll as a command, and never credits the successful merge."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize the merge completed after conflict resolution",
+      "file": "hooks/host-input.py",
+      "line": 1272,
+      "body": "If `git merge feature/lane` fails with a conflict, the agent resolves it, and `git merge --continue` exits 0 in the same turn, neither call can qualify. The first failed and the second is explicitly skipped, so the still-registered source gets no cleanup block even though it is now integrated."
+    },
+    {
+      "severity": "P2",
+      "title": "Reserve host time for the existing Stop reminders",
+      "file": "hooks/host-input.py",
+      "line": 1476,
+      "body": "The two-second deadline starts after `stop_summary` and is independent of the five-second host deadline. On a slow filesystem, a summary taking just over three seconds followed by a Git call using its full allowance can time out the hook before it emits an otherwise ready decision or mid-task reminder."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve the delivery-overflow notice when cleanup cannot block",
+      "file": "hooks/host-input.py",
+      "line": 1485,
+      "body": "On an oversized transcript, a cleanup candidate suppresses `TranscriptTruncated` before the hook knows whether it can claim the turn. If the turn was already claimed and no mid-task message is pending, the result becomes `None`. The user gets neither cleanup nor the delivery-overflow notice that the existing path would emit."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve the canonical ignored-artifact decision rules",
+      "file": "hooks/host-input.py",
+      "line": 1171,
+      "body": "The reminder tells the agent to scan and “keep costly artifacts,” but omits the requirement to keep uncertain artifacts and report how each nonempty entry was handled. A scan can exit 0 and show an unfamiliar ignored data directory. Following the abbreviated reminder, an agent can discard it as ordinary output, and `git worktree remove` will not protect it."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "8a4866c54328667b2c901966dea466f507ddb94c",
+  "head": "92e025d43c2efe406c9fd6446415ddd5fd125a46",
+  "candidate_digest": "55d1db96e97f07ee05123cbe6ea677f013878d320bd5e92304d0ee2ed2fb89bf",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "8126b58c437a72cc87fdc94bbcb1f536aac041bf9b4f8d3298141b5041c92d8f",
+  "elapsed_seconds": 141.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 141.6,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T06:19:49+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T061949Z-challenge-678625.txt"
+}

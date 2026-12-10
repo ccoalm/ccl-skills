@@ -1,0 +1,172 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Bind platform merges to the actual source worktree",
+      "file": "hooks/host-input.py",
+      "line": 1398,
+      "body": "Run `gh pr merge 42 --squash` from feature A’s worktree when PR 42 is for feature B. The hook names A for cleanup and never identifies B because it discards the PR number, repository, and head SHA. An explicit PR URL or `--repo` can even point to a different repository. The positive fixtures return a generic `Merged` result, so they cannot catch the mismatch."
+    },
+    {
+      "severity": "P1",
+      "title": "Require a completed platform merge before blocking",
+      "file": "hooks/host-input.py",
+      "line": 1212,
+      "body": "On GitHub, a plain `gh pr merge 42` can successfully enqueue a PR on a branch that requires a merge queue. `gh pr merge 42 --disable-auto` can also succeed without merging anything. The hook treats both as completed merges. The queue tests only cover explicit scheduling flags, not a successful command whose result says no merge occurred."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify the merge command ran and succeeded inside compound shell calls",
+      "file": "hooks/host-input.py",
+      "line": 1307,
+      "body": "`gh pr merge 42 || true` returns zero even when the merge fails. In `false && gh pr merge 42; true`, the merge never runs. The parser credits both because it treats the tool call’s overall success as success for every merge-shaped segment. It also misses a successful merge followed by an unrelated failing command."
+    },
+    {
+      "severity": "P1",
+      "title": "Honor explicit instructions to leave the worktree alone",
+      "file": "hooks/host-input.py",
+      "line": 1142,
+      "body": "“Merge PR 42, but do not remove the worktree” and “Merge only. No cleanup yet.” do not match the keep pattern. The hook blocks and recommends removal anyway. The tests cover “keep the worktree” but not these equally explicit limits."
+    },
+    {
+      "severity": "P1",
+      "title": "Protect repository-specific permanent and integration branches",
+      "file": "hooks/host-input.py",
+      "line": 1377,
+      "body": "A repository can use `qa/integration` as a long-lived promotion branch, or have `origin/HEAD` point to `stable` while the primary checkout is detached. Neither source is protected by the fixed name list or the primary checkout’s current branch, so the hook recommends cleaning it up after a promotion. Testing only `develop` and `release/2026-12` does not cover either case."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply keep instructions only to the worktree they govern",
+      "file": "hooks/host-input.py",
+      "line": 1310,
+      "body": "If the user previously said “keep the worktree” about feature A, a later merge of feature B gets no reminder as long as that earlier prompt is in the tail. Even a later instruction to clean up A cannot override the earlier match. Quoted examples and “do not keep the worktree” can also silence the check because it looks for matching words without checking what the user instructed."
+    },
+    {
+      "severity": "P2",
+      "title": "Read keep instructions sent during a running turn",
+      "file": "hooks/host-input.py",
+      "line": 1314,
+      "body": "While a Claude merge is running, the user can send “keep the worktree.” The host records that as a human `queued_command` attachment, a format the neighboring Stop logic already recognizes. The merge check ignores it and issues a cleanup block after the merge succeeds."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the cleanup check when the delivery scan overflows",
+      "file": "hooks/host-input.py",
+      "line": 1428,
+      "body": "In a transcript over 16 MiB with no usable compaction boundary, the user prompt and successful merge can both fit in the last 4 MiB. If the agent ends with “Merged.” and the delivery scan cannot establish eligibility, it raises `TranscriptTruncated` and exits before the independent merge check runs."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep an earlier delivery reminder from consuming the cleanup attempt",
+      "file": "hooks/host-input.py",
+      "line": 1446,
+      "body": "If the agent first tries to stop before merging, the delivery reminder can use the turn’s claim. The agent then merges during that continuation and stops with the source worktree still registered. The cleanup check finds it but cannot block after the earlier claim, and the host retry flag can skip the check entirely. The positive test gives each invocation a fresh synthetic turn and never exercises this sequence."
+    },
+    {
+      "severity": "P2",
+      "title": "Use a turn claim that covers the same transcript window as merge detection",
+      "file": "hooks/host-input.py",
+      "line": 1445,
+      "body": "On Claude, if 2 MiB of tool output follows the user’s prompt, the merge check can still find the prompt and merge in its 4 MiB window, while the 1 MiB claim lookup cannot. The hook emits an advisory instead of blocking. The same downgrade happens on Codex if a Stop payload omits `turn_id`. The new tests supply synthetic IDs and do not establish whether all supported Codex Stop payloads supply one."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve shell working directories without leaking subshell changes",
+      "file": "hooks/host-input.py",
+      "line": 1188,
+      "body": "From worktree B, run `(cd /repo/worktree-a); gh pr merge 42`. The actual merge runs in B, but the parser carries the subshell’s `cd` forward and recommends removing A. The test for `cd <worktree> && glab mr merge` covers only a directory change that really does carry forward."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve local merge sources as refs and check the target that was merged into",
+      "file": "hooks/host-input.py",
+      "line": 1406,
+      "body": "`git merge refs/heads/feature/lane` succeeds, but the hook compares the literal operand to `feature/lane` and misses its worktree. A successful merge followed by a checkout switch can also be missed because the hook checks whatever `HEAD` points to at Stop, not the branch that received the merge."
+    },
+    {
+      "severity": "P2",
+      "title": "Require evidence of integration in the current turn for local merges",
+      "file": "hooks/host-input.py",
+      "line": 1407,
+      "body": "If `feature/lane` was already an ancestor of the target before this turn, `git merge --squash feature/lane` can exit zero without integrating anything new. The hook still says this turn merged and blocks. The squash fixture only covers a source that was not already an ancestor. The reminder also presents ancestry as sufficient for a local merge into the default branch, where the teardown rule requires platform merge evidence."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize valid merge commands before filtering the transcript",
+      "file": "hooks/host-input.py",
+      "line": 1253,
+      "body": "A successful `git -C \"/repo/main checkout\" merge feature/lane` can be discarded before tokenization because the raw JSON prefilter refuses to cross the quoted path. Separately, `git merge -S feature/lane` loses the source because the parser treats bare `-S` as taking a separate value, though its optional key ID must be attached."
+    },
+    {
+      "severity": "P2",
+      "title": "Track a merge through the tool action that finishes it",
+      "file": "hooks/host-input.py",
+      "line": 1288,
+      "body": "When Codex `exec_command` yields a running session and `write_stdin` later reports exit zero, the original merge call has no successful output and the completion is not linked back to it. Similarly, a conflicted local merge finished by `git merge --continue` is excluded even if Git integrates the source in that same turn. The fixtures only cover merges completed in the original invocation."
+    },
+    {
+      "severity": "P2",
+      "title": "Enforce the timeout across the whole Stop check",
+      "file": "hooks/host-input.py",
+      "line": 1390,
+      "body": "The two-second budget starts after the earlier Stop checks and transcript parsing, while `realpath` and `isdir` can block outside any subprocess timeout. A slow mount can therefore cause the host to kill the entire Stop hook, including other reminders. The timeout test runs one fast platform lookup and sets the budget to zero. It would still pass if every lookup received a fresh two-second timeout."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep occupancy and integration checks explicit in the cleanup reminder",
+      "file": "hooks/host-input.py",
+      "line": 1158,
+      "body": "A merged worktree can still have a non-agent process writing through its path. The new reminder gives a direct deletion checklist but names only other agents and unfinished migrations or deploys, although the teardown rule requires checking for any process still using the path. The `NOT_BLOCKERS` wording likewise tells the agent to remove the worktree after the ignored-file scan without restating the integration check. The tests verify the removal commands but not these prerequisites."
+    },
+    {
+      "severity": "P3",
+      "title": "Parse worktree inventory without changing paths or mislabeling linked checkouts",
+      "file": "hooks/host-input.py",
+      "line": 1368,
+      "body": "In a bare repository, skipping the bare record makes the first linked checkout appear to be the main checkout, so a merged feature there is ignored. Non-NUL porcelain output can also quote paths containing characters such as newlines or backslashes. The hook compares the quoted representation to the real directory and misses the worktree."
+    },
+    {
+      "severity": "P3",
+      "title": "Inspect and report every eligible source before consuming the one Stop block",
+      "file": "hooks/host-input.py",
+      "line": 1391,
+      "body": "If the only surviving source worktree belongs to the ninth merge in a batch, the hook never checks it. If four eligible worktrees remain, the reason names only three and gives no indication that another was omitted. The one-block policy then leaves the omitted cleanup for a later turn."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "8a4866c54328667b2c901966dea466f507ddb94c",
+  "head": "9e5b47ae8f5dc8b14e314120f51d2e7ff311168c",
+  "candidate_digest": "c24054794cfff3cfb10fc7dcac182d27285726f807e88eb3ddb48d00b85d3052",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "6bbc10e295bbcffc7c8daf08751585e886f1c0d42309f9befb9fb22a85d6aa56",
+  "elapsed_seconds": 141.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 140.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T06:09:05+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T060905Z-review-117241.txt"
+}

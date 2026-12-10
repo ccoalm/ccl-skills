@@ -1,0 +1,116 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Verify the PR’s source repository before naming a worktree",
+      "file": "hooks/host-input.py",
+      "line": 1481,
+      "body": "From `org-a/product` on `feature/lane`, merge a PR in `org-a/product` whose source is `org-b/product:feature/lane` at the same SHA. The new `origin` check passes because it checks the PR’s destination repository. The reminder’s source-branch and SHA checks also pass, so an agent following it can remove the clean checkout and delete its local branch if the branch’s upstream is at that tip. A silent Codex result now reaches this path where the base rejected it."
+    },
+    {
+      "severity": "P1",
+      "title": "Parse repository selectors in every supported position",
+      "file": "hooks/host-input.py",
+      "line": 1252,
+      "body": "From `org-a/product`, run `gh -R org-b/product pr merge 7 --squash` or `gh pr merge --squash https://github.com/org-b/product/pull/7`. Both select the other repository, but the first selector is before `pr merge` and the second follows a boolean flag, so neither is checked. With matching branch names and SHAs, the reminder can lead to teardown of the wrong checkout. The new tests cover only selectors placed where this parser recognizes them. [GitHub CLI merge options](https://cli.github.com/manual/gh_pr_merge)"
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve the complete repository path when comparing selectors",
+      "file": "hooks/host-input.py",
+      "line": 1291,
+      "body": "With GitLab `origin` at `team/pull/project-a`, merge an MR selected by the URL for `team/pull/project-b`. The normalizer cuts both paths at `/pull/` and declares them equal. If the projects have the same source ref and SHA, the reminder can lead to removal of `project-a`’s checkout even though only `project-b` merged. The same comparison also discards explicit ports from HTTP URLs, so it cannot distinguish two forge instances sharing a hostname."
+    },
+    {
+      "severity": "P2",
+      "title": "Require evidence that the platform merged the request in this turn",
+      "file": "hooks/host-input.py",
+      "line": 1373,
+      "body": "A noninteractive Codex call to `gh pr merge 7` on a queue-required branch can exit zero with no output after enqueueing. Retrying an already-merged PR with stderr redirected can produce the same result, and in that case the reminder’s merged-state check can pass on the old merge. The new silent-output fixture has no platform state, so it cannot distinguish either case from a completed merge in this turn. [GitHub CLI queue and merge handling](https://raw.githubusercontent.com/cli/cli/v2.103.1/pkg/cmd/pr/merge/merge.go#L324-L367) [Non-TTY output handling](https://raw.githubusercontent.com/cli/cli/v2.103.1/pkg/cmd/pr/merge/merge.go#L515-L543)"
+    },
+    {
+      "severity": "P2",
+      "title": "Attribute a silent shell result to the merge command itself",
+      "file": "hooks/host-input.py",
+      "line": 1373,
+      "body": "On `dev`, with `feature/lane` integrated in a previous turn, run `true || git merge feature/lane` as a Codex function call. The shell exits zero silently without invoking Git. The delta now accepts that result, the parser credits the skipped merge, and current ancestry passes the cleanup check. A failed merge followed by a successful silent command has the same problem if the merge’s output is redirected."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the local merge target at the time of integration",
+      "file": "hooks/host-input.py",
+      "line": 1487,
+      "body": "With no `origin/HEAD`, run `git merge -q feature/lane && git switch -q -c dev` from the primary checkout on `main`. A silent Codex result now qualifies, and the Stop-time listing sees `dev`, so ancestry suffices even though the merge targeted `main` and required platform evidence. The new locked-target fixture checks current ancestry but would also pass if the integration happened in an earlier turn and the recorded merge was a no-op."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not reject valid fork merges because the base repository differs from `origin`",
+      "file": "hooks/host-input.py",
+      "line": 1479,
+      "body": "With `origin` pointing to `alice/product`, merge a PR from that fork’s `feature/lane` into `upstream/product` using its explicit PR URL. The source really is the linked checkout’s branch, but comparing the base repository in the URL to `origin` suppresses the reminder. The new same-repository URL test never exercises this distinction."
+    },
+    {
+      "severity": "P2",
+      "title": "Parse here-document openers and terminators as shell syntax",
+      "file": "hooks/host-input.py",
+      "line": 1202,
+      "body": "A script that prints the literal text `<<EOF` and then runs a real merge loses the reminder because the scanner enters a nonexistent here-document. Conversely, an indented ` EOF` inside a plain `<<EOF` body is data to Bash, but `strip()` closes the scanner’s document early and lets a later `gh pr merge 7` line count as a command. The new test covers only one unindented delimiter."
+    },
+    {
+      "severity": "P2",
+      "title": "Track directory changes according to shell scope and execution",
+      "file": "hooks/host-input.py",
+      "line": 1222,
+      "body": "Run `(cd /tmp/main); gh pr merge 7` from a linked checkout. The subshell does not change the merge’s directory, but the new sticky `moved` flag suppresses the valid reminder. Conversely, `cd /tmp/main && git status; gh pr merge 7` really does move the shell, but the scanner forgets that move and names the linked checkout. The subshell test starts from the primary checkout, so it cannot catch the first regression."
+    },
+    {
+      "severity": "P2",
+      "title": "Match a keep instruction to the worktree it refers to",
+      "file": "hooks/host-input.py",
+      "line": 1496,
+      "body": "“Merge PR 7 and remove its checkout. Keep `feature/lane-v2` for QA” suppresses cleanup of `feature/lane` because the new check matches substrings. In the other direction, “Preserve `/tmp/lane` for debugging” now produces a cleanup block because `preserve` is absent from the keep vocabulary. The added path-removal test exercises neither case."
+    },
+    {
+      "severity": "P2",
+      "title": "Budget repository probes against the entire Stop hook",
+      "file": "hooks/host-input.py",
+      "line": 1478,
+      "body": "On a slow filesystem, the new synchronous `remote get-url origin` probe can extend a previously short check to nearly 1.5 seconds. If the following transcript scans take 3.7 seconds, the host’s five-second timeout can discard an otherwise-ready Stop reminder. The existing budget test exercises `post_merge_note` alone, so it cannot detect the combined timeout."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "cfd71c51547f89ec9584d79ae3c70ceb0b32bfa6",
+  "head": "bd7335513a7c1da028fbb401c33ca5c157b73afa",
+  "candidate_digest": "4a757e735c98c1d02948b70cc62f64034c0db8d9c044811a0a38d197a63a7339",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "aac12314c320fbb752829ce543ae6de62c30dbb68b00285f3f57f5167bb71085",
+  "elapsed_seconds": 170.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 170.4,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T06:43:54+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T064354Z-review-2246731.txt"
+}
