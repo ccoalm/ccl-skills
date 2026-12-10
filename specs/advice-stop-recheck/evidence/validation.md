@@ -63,3 +63,15 @@ After the C1 fixes: `python3 -m unittest -q hooks.test_proposed_next hooks.test_
 | An apostrophe inside a single curly quote ends the quote early | not adopted | rare shape; the outcome is one bounded extra recheck |
 
 After the D1 fixes: `python3 -m unittest -q hooks.test_proposed_next hooks.test_host_input` ran 143 tests, OK. The sweep over the same 320 stops is unchanged (the same 9 turns differ from base); one turn added later by a live session is silent and is a legitimate wait for merge confirmation.
+
+## Final candidate
+
+Code commit `1908d0cf` (records added on top). Runs on this host:
+
+- `make -k test` (default umask 0077, load average 150–550): `test-regressions-fast` passed (`regression_fast_lane_ok: 48 suites`), `test-code-review-1` passed (`code_review_shard_1_ok: 11 suites`), rc=2 from two other lanes:
+  - `test-repo-gates`: `scripts/test_run_parallel_suites.sh` reported "jobs=4 took 4s for two 2s suites"; it needs two 2-second jobs to finish under 4 s, and passed twice when rerun alone.
+  - `test-code-review-2`: two deadline cases in `skills/code-review/scripts/test_review_gate.sh`.
+  - Neither suite reads a file this branch changes.
+- `eval.test_skill_effectiveness_trial` `test_trial_artifact_is_hash_bound_atomic_and_resumable` fails under umask 0077 and passes under 022 on the same tree (a permission assertion; CI checks out with the default umask).
+- Rerun with umask 022, load average about 9: `make -k test-repo-gates test-code-review-2` rc=0 (`repo_gates_ok: 40 suites`, `code_review_shard_2_ok: 10 suites`).
+- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`: rc=0 (`regression_heavy_lane_ok: 9 suites`).
