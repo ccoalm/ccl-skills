@@ -1,0 +1,21 @@
+# Validation — worktree-self-occupancy
+
+Base: `origin/main` at `8a4866c5`, confirmed with `git ls-remote origin refs/heads/main` at 2026-12-10T06:05Z and contained in HEAD.
+
+## Behavioral evidence (RED-baseline)
+
+- New cases in `hooks/test_proposed_next.py`, run with the candidate test file against the base hook (`git worktree add --detach … origin/main`, test file copied in): 13 subtest failures. `test_merge_then_stop_with_the_source_worktree_left_gets_one_cleanup_block` fails for the Claude `gh pr merge` fixture, the Claude `cd … && glab mr merge` fixture, the Codex `exec_command` fixture and the Codex code-mode fixture; `test_own_session_in_the_worktree_is_not_a_cleanup_blocker_in_both_reminders` fails on all four restatements under both event sets. The exceptions test passes on base, as it must (base never reminds).
+- Mutation walk on the candidate, each in a disposable copy with the unmutated suite green: dropping the keep-words check, the queued-merge check, the Claude tool-error check, the Codex code-mode exit check, the release-name check, the permanent-branch check, the ancestor check, the earlier-turn keep scan, and the turn boundary each turn the exceptions test red at the named case. Two guards that no mutant could reach were removed instead of kept untested: an explicit `--squash` skip (the ancestor check already rejects a squash) and an `isdir` re-check (porcelain already drops `prunable` entries).
+- Replay of recorded private sessions (offline, not committed; fresh `TMPDIR` per stop): the 7 Codex post-merge stops ending on "blocked: … the current session still uses the worktree" from 5 sessions. Every one already received a Stop reminder live (continuation or decision recheck) and the stop was restated. Base reminders name the self-occupancy case 0/7; candidate 7/7.
+- Replay of the Stop check's transcript half over the last 12 days of Claude transcripts and the December Codex rollouts. Repository state cannot be replayed, because those worktrees have been removed since, so a merge found in the turn counts as a firing when the agent did not run `worktree remove` itself in that turn:
+  - Stops whose next user message was 「清理worktree」: Claude 66 of 96 fire, Codex 8 of 11. In the other 29 Claude and 3 Codex turns the agent had run `worktree remove` (repository state then decides), and 1 Claude turn was silenced by keep words (see below).
+  - Stops with a different next message: Claude 211, Codex 9 fire on the transcript half. Of the Claude ones, 17 merged only a remote-tracking ref (`origin/…`), which no linked worktree carries, so the repository half stays quiet; the rest are platform (112), local (59) or mixed (23) merges whose worktree may or may not have still existed. Under the teardown rule a surviving source worktree is owed cleanup in that turn either way; the cost of a firing is one bounded block per user turn.
+  - The keep-words match first used a bare 「保留」 and silenced one 「清理worktree」 turn because an earlier prompt said 保留 about something else. It now requires 保留/留着 within 12 characters of worktree/工作树/分支; a new positive subtest pins that unrelated 保留 does not silence the check.
+- Added Stop-hook time of `post_merge_note` on the six largest transcripts (40–84 MB, none with a merge in the last turn): 23–55 ms. Git calls share one 2 s budget inside the hook's 5 s host timeout; a subtest pins that an exhausted budget is silent.
+- `hooks/remind-post-merge-cleanup.sh` was left unchanged: its text never mentions occupancy, and `hooks/test_hook_remaining_field_reads.py` compares its stdout with baseline `788470c` (an added line failed `stall/post-merge/nuls differs from baseline`).
+
+## Local checks
+
+- `python3 -m unittest -q hooks.test_proposed_next hooks.test_host_input`: 146 tests OK before the self-review fixes below; the merge cases rerun OK after each fix.
+- `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` with `CCL_SKILL_BASE_REF=origin/main`, `R0_BASE=origin/main` and the private alias audit: `alias_audit_ok`, `r0_status=private-ok`, `ccl_skill_check_clean_ok`, rc=0.
+- Self-review fixes before the first external pass: a shared 2 s git budget (the hook's host timeout is 5 s for the whole Stop hook), `--auto=false` read as an immediate merge, keep words tied to the worktree, byte prefilter widened for multi-byte gaps.
