@@ -86,3 +86,9 @@ All on the final candidate (rebased on `f2bb4d2b`), Python 3.11.2 unless noted.
 - `scripts/check-release-version.py`: `release_version_ok: 0.19.0` (the version `main` already carries; no further bump).
 - `CCL_SKILL_BASE_REF=origin/main make -k test`: every suite passes except `skills/skill-extraction-workflow/scripts/test_skill_paired_eval.py`, which needs `tarfile.FilterError` (Python 3.12+); this file is unchanged here, and under uv Python 3.12 it runs `Ran 67 tests … OK`.
 - `git diff --check`: clean.
+
+## Private R0 audit (maintainer host, after the PR opened)
+
+- First run on `5204ff6f`, with the maintainer's private alias audit set in `ALIAS_AUDIT_CMD` and `R0_BASE=origin/main`: rc 1, `r0_private_audit_hits` on five added lines. Every hit was the generic session-id pattern matching inside an identifier (`closes_session`, and a test name containing `parses_in`); the project alias patterns matched none of the added lines.
+- The identifiers were renamed without a behavior change (`declares_close`, `test_alias_reads_only_the_final_with_a_linear_parse`). On the rename commit: `python3 -m unittest hooks.test_proposed_next` 125 tests OK; `bash hooks/test_session_start.sh` `PASS=44 FAIL=0`; the same check-ccl-skills.sh run gives rc 0, `r0_private_audit_ok`, `r0_status=private-ok`, `evidence_claims_ok`, `bootstrap_size_delta_ok`, `ccl_skill_check_clean_ok`.
+- Release note: `0.19.0` is already tagged and published at this branch's base, and this change alters the Stop verdict and the always-on bootstrap, so the next npm release that carries it takes the next minor version (`docs/npm-release.md`). The version is not changed here because no release is part of this round.
