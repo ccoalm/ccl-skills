@@ -1,5 +1,7 @@
 # Validation — advice-stop-recheck
 
+Commit ids in the review sections name the reviewed candidates. The branch was squashed into two commits afterwards, so those ids are not on its final history; each review JSON records its own base, head and candidate digest.
+
 ## Behavioral evidence (RED-baseline)
 
 - Base: `origin/main` at `8d1e8739`. The two new tests in `hooks/test_proposed_next.py` (`test_recommended_or_open_steps_after_tool_work_recheck_with_status_only_defined`, `test_continuation_reminder_defines_status_only`) were run with `hooks/host-input.py` and `hooks/host_input_prose.py` checked out from the base: 17 subtest failures (16 recommendation/open-step finals across the Claude and Codex fixtures, plus the missing status-only definition). With the candidate files: pass.
@@ -26,7 +28,7 @@
 ## Local checks
 
 - `python3 -m unittest -q hooks.test_proposed_next`: 99 tests OK on the candidate after the R1 fixes.
-- `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` with `CCL_SKILL_BASE_REF=origin/main` and the private alias audit: `alias_audit_ok`, `r0_status=private-ok`, rc=0 (run on `f239f5b6`; rerun on the final candidate is recorded below).
+- `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` with `CCL_SKILL_BASE_REF=origin/main` and the private alias audit: `alias_audit_ok`, `r0_status=private-ok`, rc=0 on `f239f5b6`. The final-candidate run is under "Final candidate".
 
 ## Challenge C1 (adversarial, Codex)
 
