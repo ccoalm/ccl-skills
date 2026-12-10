@@ -1,0 +1,18 @@
+## @ccoalm/ccl-skills 0.19.0
+
+This release changes when the Stop hook lets a turn end on every host, so it is a minor version.
+
+### Changed
+
+- A final that names a step the agent can still run — a recommendation, something not done yet (「还没做」, 「尚未推送」), an announced next step, including inside a `done —` or `none —` label — now gets the one decision recheck even when the turn shows no tool work. Nothing running is not the same as nothing to do.
+- A `blocked:` line states its proof: `blocked: refused — <the refusal a tool returned>` or `blocked: reserved — 「<exact words>」 (<where>)`. The agent's own judgment that a step needs permission is not a proof; both Stop reminders say so.
+- A wait on a decision the user reserved ends the turn with no recheck when its quote is found in a user message of the session or in the committed root `AGENTS.md`, `CLAUDE.md` or `CODEOWNERS`, or the user's global instruction files, and the final names no runnable step. A `none` status answer that asks the user to choose between options, with no runnable step, also ends the turn. A design Q&A no longer gets a recheck on every turn.
+- `proposed-next: done — <evidence>` is a status label.
+
+### If you removed the Stop hook locally
+
+Some installs removed the `proposed-next-stop.sh` entry from the plugin's `hooks.json` after repeated rechecks in decision Q&A, which also makes `ccl-skills update` refuse because the installed snapshot changed. To restore it:
+
+1. Put back the original `hooks.json` (from the backup you kept, or delete your edited copy).
+2. Run `ccl-skills update --yes --host claude`.
+3. Run `ccl-skills doctor --host claude` to check the installation.
