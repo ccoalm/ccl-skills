@@ -2449,7 +2449,7 @@ class ProposedNextTests(unittest.TestCase):
         self.assertEqual(self.run_hook(dict(
             self.payload, last_assistant_message='Done.\nnext: rerun the smoke test')), {})
 
-    def test_decision_recheck_names_the_handoff_style_only_for_decisions(self):
+    def test_decision_recheck_names_the_handoff_style(self):
         wait = dict(self.payload,
                     last_assistant_message='Build ready.\nproposed-next: blocked: deploy — waiting for your approval')
         default = str(self.root / 'agent-context' / 'session-policy.md') + ' §Handoff style'
@@ -2468,10 +2468,16 @@ class ProposedNextTests(unittest.TestCase):
         self.assertIn(default, self.run_hook(wait)['reason'])
         custom.unlink()
         self.events(self.tool_only_events('claude'))
-        result = self.run_hook(dict(self.payload, last_assistant_message="Patch applied. Next, I'll rerun the suite."))
-        self.assert_block(result)
-        self.assertIn('Decision recheck', result['reason'])
-        self.assertNotIn('handoff style', result['reason'])
+        # The detectors miss many hand-backs (a question after a named step is read as the step), so
+        # every decision recheck names the style; an announced step only gets a sentence it can skip.
+        for final in ("Patch applied. Next, I'll rerun the suite.",
+                      '两处冲突已在本地复现。下一步是在源分支解开冲突，验证后推送。要我现在处理吗？'):
+            with self.subTest(final=final):
+                result = self.run_hook(dict(self.payload, last_assistant_message=final))
+                self.assert_block(result)
+                self.assertIn('Decision recheck', result['reason'])
+                self.assertIn('handoff style', result['reason'])
+                self.assertEqual(result['reason'].count('handoff style'), 1)
         # A declared action gets the continuation reminder; the hand-back it may end on next is
         # past the turn's one reminder, so the continuation reminder names the style too.
         result = self.run_hook(dict(self.payload, last_assistant_message=(

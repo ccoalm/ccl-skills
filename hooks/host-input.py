@@ -957,12 +957,14 @@ DECISION_RECHECK = {'decision': 'block', 'reason': (
     + STATUS_ONLY + SCOPE_LIMIT + 'This reminder supplies no new goal or authorization.')}
 
 
-def decision_recheck(final, values=()):
-    """The decision recheck. A stop that asks, hands back or waits also learns where the handoff
-    style lives; an announced-step stop is not a decision and gets the recheck unchanged."""
-    if waits_on_user(values) or asks_permission(final) or hands_back(final):
-        return {'decision': 'block', 'reason': DECISION_RECHECK['reason'] + style_note()}
-    return DECISION_RECHECK
+def decision_recheck(final=None, values=()):
+    """The decision recheck, naming where the handoff style lives right after its first sentence.
+
+    Every decision recheck names it: the detectors miss many hand-backs (a question after a named
+    step reads as the step), and an announced-step stop only gets a sentence it can skip. It sits
+    after the opening sentence because the recheck is long and its end is read least."""
+    head, _, rest = DECISION_RECHECK['reason'].partition('. ')
+    return {'decision': 'block', 'reason': head + '.' + style_note() + ' ' + rest}
 
 
 def running_tasks(payload):
