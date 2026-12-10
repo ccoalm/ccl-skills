@@ -1,0 +1,102 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Stop scanning at the newest hook prompt",
+      "file": "hooks/host-input.py",
+      "line": 1917,
+      "body": "If this hook issues a continuation reminder and another hook then issues a different prompt, with no tool call between them, the scan skips the newer prompt and blocks on the older reminder. The other-hook test uses no preceding reminder, so it passes despite this bug."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify which hook issued the reminder",
+      "file": "hooks/host-input.py",
+      "line": 1920,
+      "body": "An unrelated hook can quote `Decision recheck:` in its feedback and trigger a re-stop even when this hook never issued a reminder. The matcher looks for a substring in the entire prompt and does not check the issuing hook or where the header appears."
+    },
+    {
+      "severity": "P2",
+      "title": "Check false-flag retries even when the delivery scan overflows",
+      "file": "hooks/host-input.py",
+      "line": 1546,
+      "body": "In a rollout over 20,000 records, an explicit action can trigger a continuation reminder without a delivery scan. If the agent then drops the action and returns a plain status line, the same retry gets a re-stop block with `stop_hook_active: true` but only an overflow advisory with `false`, even though the reminder is still present in the bounded tail."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not let a reserved line hide a separately declared action",
+      "file": "hooks/host-input.py",
+      "line": 1936,
+      "body": "After a reminder, a final can quote a genuine instruction not to touch the branch in a reserved line and separately declare `proposed-next: run the tests`. The new call treats the whole final as a proven wait. The original delivery check only calls `reserved_wait` when there is no actionable handoff, so it would not waive the test action."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the user's scope in the re-stop instruction",
+      "file": "hooks/host-input.py",
+      "line": 1860,
+      "body": "If the user explicitly says not to touch the branch and the agent repeats that limit while mentioning conflict resolution as a possible next step, the hook replies “Run the step now.” The final disclaimer grants no authority, but the action instruction no longer says to proceed only if the step is already authorized, as the original reminder does."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not let output formatting bypass the re-stop",
+      "file": "hooks/host-input.py",
+      "line": 1930,
+      "body": "An agent can replace the same plain-text status with `{\"status\":\"stopping\"}` or a fenced status block after the reminder. The hook returns before checking the rollout, so that retry ends the turn without a tool call or either of the specified quiet endings."
+    },
+    {
+      "severity": "P3",
+      "title": "Enforce the cap before the false-flag delivery path",
+      "file": "hooks/host-input.py",
+      "line": 1559,
+      "body": "If temporary state is cleared between the initial block and the re-stop, the re-stop can claim its own marker in the recreated directory. A third stop reported as `false` can then claim the now-missing initial delivery marker and block again, even when the rollout already contains the re-stop prompt. The cap tests keep both markers intact and do not append the delivered re-stop prompt."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep a complete record at the start of the tail",
+      "file": "hooks/host-input.py",
+      "line": 1909,
+      "body": "When the 1 MiB cutoff lands exactly after a newline, the first record in the tail is complete. If that record is the qualifying hook prompt and only reasoning and assistant messages follow, the scan still discards it and misses the re-stop."
+    },
+    {
+      "severity": "P3",
+      "title": "Account for tool starts that have not completed",
+      "file": "hooks/host-input.py",
+      "line": 1888,
+      "body": "If a Codex rollout contains a tool `item_started` after the reminder but no completion or function-call response item before Stop, the scan treats the retry as tool-free. I could not confirm whether a supported Codex version can invoke Stop with only that start record flushed. The new test covers a completed call and output pair, not this case."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "f2bb4d2bfbe54f7705948047e7717f9000aadfef",
+  "head": "f10d616968d6447347ff5161673092acc3a4983f",
+  "candidate_digest": "0ab1c0ea295c3df2e04c3c87ea4d545839a057d8e593d6e0e24093af8e9caf4b",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "fde88f8d27caa0c2da068e23746193d0c280fcd16a2791b27a757a30395833dc",
+  "elapsed_seconds": 195.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 191.5,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T19:32:36+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T193236Z-review-1049324.txt"
+}

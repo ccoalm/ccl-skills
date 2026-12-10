@@ -76,6 +76,21 @@ Rules:
   budget or any failure is silent. It runs first in the hook, shares the turn's
   one claim with the other reminders, and survives a delivery scan that
   overflows; when it cannot block, the overflow still surfaces.
+- On Codex, a stop whose previous stop in the same user turn drew this hook's
+  continuation reminder or decision recheck, with no tool record (started or
+  completed; a `Plan` item is not one) since, gets one `Re-stop check:` block,
+  whichever way the host reports the retry and even when the delivery scan
+  overflows. A per-user-turn claim and the delivered re-stop prompt itself cap
+  it, so the stop after it always ends the turn. A hook prompt (one message can
+  carry several, XML-escaped) is this hook's only when its Stop run id names the
+  `hooks.json` beside this script and its text starts with one of this hook's
+  reason heads; a header counts only at a reason or sentence start. It stays
+  quiet when the final is a proven reserved wait or option-question answer with
+  no declared action and no contradicting session close, at most eight handoff
+  values (a bare quote of the user's words, a `done —` or `none —` relabel or a
+  machine-shaped final is not), or when the turn or claim state cannot be
+  established. It reads only Codex rollout records; Claude Code transcripts and
+  Antigravity, whose bridge never reports a retry, are unchanged.
 - In the `proposed-next` Stop recheck, a final that names a step the agent can
   still run (announced, recommended or open, also inside a `done —`/`none —`
   label) is rechecked without work evidence; hand-backs and permission

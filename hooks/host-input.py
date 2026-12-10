@@ -7,6 +7,7 @@ read only through its `event_msg` `item_completed` records, never the script
 text. Unsupported evidence remains unverifiable.
 """
 import hashlib
+import html
 import importlib.util
 import json
 import os
@@ -1680,9 +1681,20 @@ def post_merge_note(payload):
 
 
 def proposed_next(payload):
-    if (not isinstance(payload, dict) or payload.get('hook_event_name') != 'Stop'
-            or payload.get('stop_hook_active') is not False):
+    if not isinstance(payload, dict) or payload.get('hook_event_name') != 'Stop':
         return None
+    if payload.get('stop_hook_active') is True:
+        return restop_reminder(payload)
+    if payload.get('stop_hook_active') is not False:
+        return None
+    # Two reminders per user turn: once the re-stop check was delivered and nothing ran since, the
+    # next stop ends the turn, even when the host reports it as a first stop and the claims are gone.
+    path = payload.get('transcript_path')
+    try:
+        if isinstance(path, str) and path and restop_state(path) == 'capped':
+            return None
+    except Exception:  # advisory: a failed read leaves the existing checks in place
+        pass
     # First, so its git budget sits early in the host's 5 s for the whole hook.
     try:
         cleanup = post_merge_note(payload)
@@ -1704,6 +1716,10 @@ def proposed_next(payload):
         # The close check reads only the final and the Stop input, so an oversized session keeps it.
         close = with_close_conflicts(payload, None)
         if not (later or cleanup or close):
+            # The re-stop check reads its own bounded window, so a long rollout keeps it too.
+            restopped = restop_reminder(payload)
+            if restopped:
+                return restopped
             raise
         truncated, result = error, close
     if note:
@@ -1713,14 +1729,21 @@ def proposed_next(payload):
     if cleanup:
         result = {'decision': 'block', 'reason': cleanup + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': cleanup}
+    restop = result is None
     if result and result.get('decision') == 'block':
         turn = stop_turn(payload)
         claimed = claim_notice(payload, 'delivery-recheck', turn) if turn is not None else None
         if claimed is False:
-            result = None
+            result, restop = None, True
         elif claimed is None:
             result = {'systemMessage': 'Delivery recheck skipped: user turn or attempt state is unavailable. '
                       'This advisory check does not prevent stopping or establish completion or authority.'}
+    if restop:
+        # A host that reports the retry as a first stop still gets the re-stop check, which reads
+        # its own bounded window, so a spent cleanup over an overflowing scan does not mask it.
+        restopped = restop_reminder(payload)
+        if restopped:
+            result = restopped
     if truncated is None:
         later = checked_midtask_note(payload, summary)
     if not later:
@@ -2021,6 +2044,155 @@ def delivery_reminder(payload):
         'An input you can look up yourself, or a choice you are already authorized to make and the evidence '
         'settles, is not a blocker; approval, access or a material tradeoff still is. '
         'This reminder supplies no new goal or authorization.')}
+
+
+# Observed on Codex: after the continuation reminder, and after the decision recheck in the
+# next turn, the agent stopped again with no tool call, once repeating the action with a reason
+# the reminder rules out and once dropping the question for a status line; the host retry flag
+# and the per-turn claim let both stops end the turn. In a replay of local transcripts, about half
+# of such Codex re-stops were followed by the user pushing the agent to act, against under 1% on
+# Claude Code, where they were background, orchestration or merge waits; so the check reads only
+# Codex records. It reads transcript structure only: this hook's own reminder headers in Codex
+# hook prompts, tool records and user prompts.
+FIRST_REMINDERS = ('Delivery continuation reminder:', 'Decision recheck:')
+RESTOP_HEADER = 'Re-stop check:'
+CODEX_HOOK_PROMPT = '<hook_prompt'
+# A Plan item is rendered from the reply's own text, not a tool call.
+CODEX_QUIET_ITEMS = {'Reasoning', 'AgentMessage', 'HookPrompt', 'Plan'}
+CODEX_QUIET_RESPONSES = {'message', 'reasoning'}
+CODEX_TURN_START = {'task_started', 'turn_started'}
+RESTOP_REMINDER = {'decision': 'block', 'reason': (
+    RESTOP_HEADER + ' you stopped again right after this hook\'s reminder without a tool call, and this stop '
+    'still ends on the handoff that reminder answered. Rewording the same action, dropping or relabelling the '
+    'proposed-next: line, replacing it with a status line, or giving a reason the reminder already rules out '
+    'does not answer it, and quoting the request back is not a limit on it. If the step is authorized and '
+    'runnable, run it now; respect explicit stop, planning-only and status-only requests. If a real blocker '
+    'stands, end on proposed-next: blocked: reserved — 「<the user\'s or a contract\'s exact words that reserve '
+    'it>」 (<where>), or proposed-next: blocked: refused — <the refusal a tool returned>. This is the last '
+    'reminder in this user turn: the next stop ends it. '
+    'This reminder supplies no new goal or authorization.')}
+
+
+# A Stop prompt from this hook names this plugin's hooks.json in its run id and starts with one of
+# this hook's reason heads: a reminder, or a note this hook puts in front of one. One Codex message
+# can carry several prompts, each XML-escaped.
+CODEX_PROMPT_ELEMENT = re.compile(r'<hook_prompt\b([^>]*)>(.*?)</hook_prompt>', re.S)
+CODEX_STOP_RUN = re.compile(r'\bhook_run_id="stop:\d+:([^"]+)"')
+OWN_STOP_HEADS = FIRST_REMINDERS + (RESTOP_HEADER, 'Post-merge cleanup:', 'Document closeout:',
+                                    'Later-message recheck:')
+# A header counts at the start of a reason or of a sentence after a note, never inside a name.
+REASON_START = r'(?:^|[.!?。]\s+)'
+FIRST_AT = re.compile(REASON_START + '(?:' + '|'.join(map(re.escape, FIRST_REMINDERS)) + ')')
+RESTOP_AT = re.compile(REASON_START + re.escape(RESTOP_HEADER))
+# More handoff values than this are not verified one by one inside the Stop timeout.
+RESTOP_VERIFIED_VALUES = 8
+
+
+def _restop_record(event):
+    """('feedback', text), 'reply', 'tool', 'boundary' or None for one Codex rollout record."""
+    if not isinstance(event, dict):
+        return None
+    kind = event.get('type')
+    if kind in ('user', 'assistant'):
+        return 'boundary'  # a Claude Code transcript: this check does not apply there
+    payload = event.get('payload') if isinstance(event.get('payload'), dict) else {}
+    if kind == 'response_item':
+        if payload.get('type') not in CODEX_QUIET_RESPONSES:
+            return 'tool'
+        if payload.get('type') == 'message' and payload.get('role') == 'user':
+            parts = payload.get('content') if isinstance(payload.get('content'), list) else []
+            text = ''.join(part['text'] for part in parts if isinstance(part, dict)
+                           and part.get('type') == 'input_text' and isinstance(part.get('text'), str))
+            return ('feedback', text) if text.lstrip().startswith(CODEX_HOOK_PROMPT) else 'boundary'
+        if payload.get('type') == 'message' and payload.get('role') == 'assistant':
+            return 'reply'
+        return None
+    if kind == 'event_msg':
+        if _user_prompt(event, legacy=True) is not None or payload.get('type') in CODEX_TURN_START:
+            return 'boundary'
+        item = payload.get('item') if isinstance(payload.get('item'), dict) else {}
+        if payload.get('type') in ('item_started', 'item_completed') and item.get('type') not in CODEX_QUIET_ITEMS:
+            return 'tool'
+        return None
+    return 'boundary' if kind in ('turn_context', 'compacted') else None
+
+
+def _own_stop_prompts(text):
+    """The bodies of this hook's Stop prompts in one Codex user message."""
+    manifest = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hooks.json'))
+    bodies = []
+    for attributes, body in CODEX_PROMPT_ELEMENT.findall(text):
+        run = CODEX_STOP_RUN.search(attributes)
+        if run and os.path.realpath(html.unescape(run.group(1))) == manifest:
+            body = html.unescape(body).strip()
+            if body.startswith(OWN_STOP_HEADS):
+                bodies.append(body)
+    return bodies
+
+
+def restop_state(path):
+    """'capped' when the latest stop drew this hook's re-stop check, 'reminded' when it drew its
+    continuation or decision reminder, each with no tool call since; else None."""
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(descriptor, 'rb') as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                return None
+            # One byte more, so a window that starts exactly at a record keeps that record.
+            start = max(0, info.st_size - MERGE_TAIL_BYTES - 1)
+            stream.seek(start)
+            tail = stream.read(MERGE_TAIL_BYTES + 1)
+    except OSError:
+        return None
+    if start:
+        tail = tail.partition(b'\n')[2]
+    if CODEX_HOOK_PROMPT.encode() not in tail:
+        return None  # no hook feedback in the window: skip the parse on every ordinary stop
+    prompts = []
+    for raw in reversed(tail.splitlines()):
+        try:
+            record = _restop_record(json.loads(raw))
+        except ValueError:
+            continue
+        if record in ('tool', 'boundary'):
+            return None
+        if record == 'reply' and prompts:
+            break  # the stop these prompts answered
+        if isinstance(record, tuple):
+            prompts.append(record[1])
+    own = [body for text in prompts for body in _own_stop_prompts(text)]
+    if any(RESTOP_AT.search(body) for body in own):
+        return 'capped'
+    return 'reminded' if any(FIRST_AT.search(body) for body in own) else None
+
+
+def restop_reminder(payload):
+    """One more block for a stop that answered this hook's reminder with no tool call; capped per user turn."""
+    try:
+        final = payload.get('last_assistant_message')
+        path = payload.get('transcript_path')
+        # A machine-shaped final is not exempt: the stop before it was not, or no reminder fired.
+        if (not isinstance(final, str) or not final.strip()
+                or not isinstance(path, str) or not path or restop_state(path) != 'reminded'):
+            return None
+        values = handoff_values(final)
+        # Only a proven reserved wait or an option-question status answer ends the turn here, as in
+        # delivery_reminder: never beside a declared action. A quote of the user's words alone does
+        # not: the observed re-stop quoted the request itself.
+        # A done — or none — relabel is not proof the step ran; work delivered in the reply itself
+        # costs one more reminder, and the cap then ends the turn.
+        # A wait the session-close check contradicts is not proven either.
+        if (values and len(values) <= RESTOP_VERIFIED_VALUES and not handoff(final, actionable_only=True)
+                and not session_close_recheck(payload, final, values)
+                and reserved_wait(final, values, payload) == ''):
+            return None
+        turn = stop_turn(payload)
+        if turn is None or claim_notice(payload, 'delivery-restop', turn) is not True:
+            return None
+        return dict(RESTOP_REMINDER)
+    except Exception:  # advisory: a failed check never blocks
+        return None
 
 
 def main():

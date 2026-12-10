@@ -1,0 +1,74 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Attribute each Stop prompt fragment separately",
+      "file": "hooks/host-input.py",
+      "line": 1895,
+      "body": "Codex 0.175.0 can put multiple Stop prompts in one user message. If a foreign hook's `Decision recheck:` prompt comes first and this plugin's genuine continuation reminder comes second, the parser joins both fragments and rejects the whole message based on the first path. The retry ends without the re-stop check. The same-stop test uses separate messages, so it misses this case. [Codex fragment serialization](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/protocol/src/items.rs#L717-L735)"
+    },
+    {
+      "severity": "P2",
+      "title": "Decode the Stop run ID before comparing paths",
+      "file": "hooks/host-input.py",
+      "line": 1914,
+      "body": "If the plugin is installed under a directory such as `R&D`, Codex serializes that part of the run ID as `R&amp;D`. The new comparison treats the escaped text as a literal filesystem path and rejects the plugin's own reminder, so a no-tool retry ends without a re-stop block. [Codex XML serialization](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/protocol/src/items.rs#L775-L783)"
+    },
+    {
+      "severity": "P2",
+      "title": "Require a valid completion label before waiving the re-stop",
+      "file": "hooks/host-input.py",
+      "line": 1975,
+      "body": "After a reminder to run the tests, an agent can stop on `proposed-next: done with diagnosis, run the tests`. The existing handoff parser classifies this as an action, but the new exemption accepts any value starting with `done` and lets the turn end. Bare `proposed-next: done` also passes without the evidence required by the plan."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep blocking when a done label contradicts a pending action",
+      "file": "hooks/host-input.py",
+      "line": 1975,
+      "body": "After a reminder to run the test suite, `I will run the test suite.` followed by `proposed-next: done — diagnosis complete` ends the turn without running anything. `names_step()` recognizes this commitment at the start of a label but not in ordinary prose, so the new exemption lets a valid-looking label hide unfinished work."
+    },
+    {
+      "severity": "P3",
+      "title": "Test the non-Stop event with the plugin's own manifest path",
+      "file": "hooks/test_proposed_next.py",
+      "line": 2421,
+      "body": "The non-Stop fixture uses a foreign manifest path. If the matcher regresses to accept `post_tool_use` prompts from this plugin, the test still passes because the foreign path independently rejects the fixture. Use the same manifest path as the positive Stop fixture so only the event type differs."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "a07aea6633197b37af5586cd83e864528f2d678b",
+  "head": "528cdbc9e29570e2b2e44fb680603a21ab449811",
+  "candidate_digest": "913948dd7723dd22c43296dc31ac2f795776a9a49a1ec615a9c9aa01a3de42ad",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "602658e438dc8c2d49481037b13a0803348b70a5bd92d44e400909476b54120b",
+  "elapsed_seconds": 136.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 135.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T20:02:45+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T200245Z-review-2503407.txt"
+}

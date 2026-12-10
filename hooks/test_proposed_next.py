@@ -2500,6 +2500,317 @@ class ProposedNextTests(unittest.TestCase):
         self.assertIn('Delivery continuation reminder', result['reason'])
         self.assertIn('If you hand a decision back after this recheck', result['reason'])
         self.assertIn(default, result['reason'])
+    # A stop right after this hook's continuation or decision reminder, with no tool call in
+    # between, that still ends on a handoff gets one more reminder; the stop after it ends the turn.
+    RESTOP_ACTION = 'proposed-next: merge the target branch into the feature branch and resolve the conflicts'
+
+    def codex_user(self, text):
+        return {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+            'type': 'UserMessage', 'content': [{'type': 'text', 'text': text}]}}}
+
+    def codex_hook_prompt(self, reason, source=None):
+        source = str(self.hooks / 'hooks.json') if source is None else source
+        text = '<hook_prompt hook_run_id="stop:1:' + source + '">' + reason + '</hook_prompt>'
+        return [{'type': 'response_item', 'payload': {'type': 'message', 'role': 'user',
+                 'content': [{'type': 'input_text', 'text': text}]}},
+                {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                    'type': 'HookPrompt', 'fragments': [{'text': reason}]}}},
+                {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {'type': 'Reasoning'}}},
+                {'type': 'response_item', 'payload': {'type': 'reasoning', 'summary': []}}]
+
+    def codex_tool(self, call_id='probe'):
+        return [{'type': 'response_item', 'payload': {'type': 'function_call', 'name': 'exec_command',
+                 'call_id': call_id, 'arguments': json.dumps({'cmd': 'git status'})}},
+                {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': call_id,
+                 'output': 'Process exited with code 0\nOutput:\nclean'}}]
+
+    def claude_user(self, text, prompt='prompt-one'):
+        return {'type': 'user', 'uuid': 'u-' + prompt, 'promptId': prompt,
+                'message': {'role': 'user', 'content': text}}
+
+    def claude_feedback(self, reason, prompt='prompt-one'):
+        return {'type': 'user', 'isMeta': True, 'uuid': 'feedback-' + prompt, 'promptId': prompt,
+                'message': {'role': 'user', 'content': 'Stop hook feedback:\n' + reason}}
+
+    def claude_tool(self):
+        return [{'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 'probe',
+                 'name': 'Bash', 'input': {'command': 'git status'}}]}},
+                {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 'probe',
+                 'is_error': False, 'content': 'clean'}]}}]
+
+    def first_reminder(self, payload):
+        result = self.run_hook(payload, fresh_turn=False)
+        self.assert_block(result)
+        return result['reason']
+
+    def assert_restop_reminder(self, value):
+        self.assert_block(value)
+        self.assertIn('Re-stop check', value['reason'])
+        self.assertIn('without a tool call', value['reason'])
+        self.assertIn('If the step is authorized and runnable, run it now', value['reason'])
+        self.assertIn('last reminder', value['reason'])
+        self.assertIn('supplies no new goal or authorization', value['reason'])
+
+    def test_codex_restop_on_the_same_action_after_the_continuation_reminder(self):
+        prompt = self.codex_user('Find out why the feature branch cannot merge.')
+        first = dict(self.payload, turn_id='codex-turn-one', last_assistant_message=(
+            'The branch conflicts with the target branch in 13 files.\n\n' + self.RESTOP_ACTION))
+        self.events([prompt] + self.codex_tool() + [self.assistant(first['last_assistant_message'])])
+        reason = self.first_reminder(first)
+        self.assertIn('Delivery continuation reminder', reason)
+        restop = ('The 13 conflicts are confirmed. The request did not ask for the conflicts to be resolved.\n\n'
+                  + self.RESTOP_ACTION)
+        self.events([prompt] + self.codex_tool() + [self.assistant(first['last_assistant_message'])]
+                    + self.codex_hook_prompt(reason) + [self.assistant(restop)])
+        # Codex may report the retry either way; the turn claim is what bounds it.
+        for flag in (True, False):
+            with self.subTest(stop_hook_active=flag):
+                retry = dict(first, turn_id='codex-turn-one-' + str(flag), stop_hook_active=flag,
+                             last_assistant_message=restop)
+                if not flag:
+                    # The first reminder of this turn already fired.
+                    self.run_hook(dict(first, turn_id=retry['turn_id']), fresh_turn=False)
+                self.assert_restop_reminder(self.run_hook(retry, fresh_turn=False))
+                # Hard cap: the stop after the second reminder always ends the turn.
+                self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
+                self.assertEqual(self.run_hook(dict(retry, last_assistant_message='Stopping.'),
+                                               fresh_turn=False), {})
+
+    def test_codex_restop_that_drops_the_question_after_the_decision_recheck(self):
+        earlier = [self.codex_user('Find out why the feature branch cannot merge.')] + self.codex_tool() + [
+            self.assistant('Conflicts in 13 files.\n\n' + self.RESTOP_ACTION)]
+        asked = 'The checks passed on an older commit; the branch still conflicts. Should I resolve them now?'
+        turn = earlier + [self.codex_user('so ?'), self.assistant(asked)]
+        self.events(turn)
+        payload = dict(self.payload, turn_id='codex-turn-two', last_assistant_message=asked)
+        reason = self.first_reminder(payload)
+        self.assertIn('Decision recheck', reason)
+        restop = 'Passing checks are not enough: the branch conflicts with the target branch in 13 files.'
+        self.events(turn + self.codex_hook_prompt(reason) + [self.assistant(restop)])
+        retry = dict(payload, stop_hook_active=True, last_assistant_message=restop)
+        self.assert_restop_reminder(self.run_hook(retry, fresh_turn=False))
+        self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
+
+    def test_claude_code_restop_path_is_unchanged(self):
+        # On Claude Code such re-stops were background, orchestration or merge waits; the
+        # host retry still ends the turn there.
+        prompt = self.claude_user('Find out why the feature branch cannot merge.')
+        final = 'Conflicts in 13 files.\n\n' + self.RESTOP_ACTION
+        self.events([prompt] + self.claude_tool() + [self.assistant(final, host='claude')])
+        reason = self.first_reminder(dict(self.payload, last_assistant_message=final))
+        restop = 'Only an investigation was requested.\n\n' + self.RESTOP_ACTION
+        self.events([prompt] + self.claude_tool() + [self.assistant(final, host='claude'),
+                     self.claude_feedback(reason), self.assistant(restop, host='claude')])
+        for flag in (True, False):
+            with self.subTest(stop_hook_active=flag):
+                retry = dict(self.payload, stop_hook_active=flag, last_assistant_message=restop)
+                self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
+
+    def test_restop_after_work_or_with_a_proven_end_stays_quiet(self):
+        prompt = self.codex_user('Find out why the feature branch cannot merge. Do not touch the branch itself.')
+        final = 'Conflicts in 13 files.\n\n' + self.RESTOP_ACTION
+        base = [prompt] + self.codex_tool() + [self.assistant(final)]
+        self.events(base)
+        reason = self.first_reminder(dict(self.payload, turn_id='quiet-first', last_assistant_message=final))
+        quiet = [
+            # carried out work after the reminder
+            (self.codex_tool('after'), 'Resolved 13 conflicts; checks pass.\n\n' + self.RESTOP_ACTION),
+            # a proven reserved wait
+            ([], 'proposed-next: blocked: reserved — 「Do not touch the branch itself」 (your message)'),
+        ]
+        for index, (between, restop) in enumerate(quiet):
+            with self.subTest(restop=restop):
+                self.events(base + self.codex_hook_prompt(reason) + between + [self.assistant(restop)])
+                self.assertEqual(self.run_hook(dict(self.payload, turn_id='quiet-' + str(index),
+                                                    stop_hook_active=True, last_assistant_message=restop),
+                                               fresh_turn=False), {})
+        # Quoting the user, even the request itself as the observed re-stop did, is not a proof form;
+        # neither is a reserved quote the user never wrote.
+        for index, restop in enumerate((
+                'Stopping at the diagnosis: you asked 「Find out why the feature branch cannot merge」.\n\n'
+                + self.RESTOP_ACTION,
+                'Stopping: you said 「only look, never fix anything」.\n\n' + self.RESTOP_ACTION,
+                'proposed-next: blocked: reserved — 「only look, never fix anything」 (your message)')):
+            with self.subTest(blocked=restop):
+                self.events(base + self.codex_hook_prompt(reason) + [self.assistant(restop)])
+                self.assert_restop_reminder(self.run_hook(dict(
+                    self.payload, turn_id='quote-' + str(index), stop_hook_active=True,
+                    last_assistant_message=restop), fresh_turn=False))
+
+    def test_restop_needs_this_hooks_reminder_in_the_same_user_turn(self):
+        final = 'Conflicts in 13 files.\n\n' + self.RESTOP_ACTION
+        prompt = self.codex_user('Find out why the feature branch cannot merge.')
+        reason = self.first_reminder(dict(self.payload, turn_id='scope-first', last_assistant_message=final))
+        handoff = ('Delivery handoff reminder: repair one proposed-next: line with the next action and scope. '
+                   'This reminder supplies no new goal or authorization.')
+        for index, events in enumerate((
+                [prompt, self.assistant(final)],  # no reminder at all
+                [prompt, self.assistant(final)] + self.codex_hook_prompt('Another plugin: run the linter.'),
+                [prompt, self.assistant(final)] + self.codex_hook_prompt(handoff),
+                # this hook's reminder belongs to an earlier user turn
+                [prompt, self.assistant(final)] + self.codex_hook_prompt(reason) + [
+                    self.assistant(final), self.codex_user('thanks'), self.assistant(final)])):
+            with self.subTest(index=index):
+                self.events(events)
+                self.assertEqual(self.run_hook(dict(self.payload, turn_id='scope-' + str(index),
+                                                    stop_hook_active=True, last_assistant_message=final),
+                                               fresh_turn=False), {})
+        # Claude: a tool result after the feedback is work, and a new prompt starts a new turn.
+        claude_final = 'Done.\n\n' + self.RESTOP_ACTION
+        for index, events in enumerate((
+                [self.claude_user('Check it.'), self.claude_feedback(reason)] + self.claude_tool(),
+                [self.claude_user('Check it.'), self.claude_feedback(reason),
+                 self.claude_user('Next question.', prompt='prompt-two')])):
+            with self.subTest(claude=index):
+                self.events(events + [self.assistant(claude_final, host='claude')])
+                self.assertEqual(self.run_hook(dict(self.payload, stop_hook_active=True,
+                                                    last_assistant_message=claude_final),
+                                               fresh_turn=False), {})
+
+    def test_restop_review_edges(self):
+        prompt = self.codex_user('Find out why the feature branch cannot merge.')
+        final = 'Conflicts in 13 files.\n\n' + self.RESTOP_ACTION
+        reason = self.first_reminder(dict(self.payload, turn_id='edge-first', last_assistant_message=final))
+        base = [prompt] + self.codex_tool() + [self.assistant(final)]
+        other = 'Another plugin: run the linter.'
+
+        def run(events, restop, index, flag=True):
+            self.events(events)
+            return self.run_hook(dict(self.payload, turn_id='edge-' + index, stop_hook_active=flag,
+                                      last_assistant_message=restop), fresh_turn=False)
+
+        status = 'Status: the branch still conflicts.'
+        # Only the hook prompts of the latest stop count: a later stop answered another hook.
+        self.assertEqual(run(base + self.codex_hook_prompt(reason) + [self.assistant(final)]
+                             + self.codex_hook_prompt(other) + [self.assistant(status)], status, 'later'), {})
+        # Prompts of the same stop count together.
+        self.assert_restop_reminder(run(base + self.codex_hook_prompt(reason) + self.codex_hook_prompt(other)
+                                        + [self.assistant(status)], status, 'same'))
+        # Another hook quoting or starting with this hook's header, or a non-Stop hook prompt, is not
+        # this hook's reminder.
+        quoted = 'Another plugin: the previous message said Decision recheck: ask the user.'
+        self.assertEqual(run(base + self.codex_hook_prompt(quoted) + [self.assistant(status)], status, 'quoted'), {})
+        foreign = self.codex_hook_prompt(reason, source=str(self.root / 'other-plugin' / 'hooks.json'))
+        self.assertEqual(run(base + foreign + [self.assistant(status)], status, 'foreign'), {})
+        # Relabelling done or none ends nothing: a done label is not proof the step ran (residual:
+        # work delivered in the reply itself gets one more reminder, then the cap ends the turn).
+        for index, restop in enumerate(('Checklist:\n- a\n- b\n\nproposed-next: done — checklist above',
+                                        'I will run the test suite.\n\nproposed-next: done — diagnosis complete',
+                                        'proposed-next: done with diagnosis, run the tests',
+                                        'proposed-next: none — status only')):
+            with self.subTest(relabel=restop):
+                self.assert_restop_reminder(run(base + self.codex_hook_prompt(reason) + [self.assistant('x')],
+                                                restop, 'relabel-' + str(index)))
+        own = str(self.hooks / 'hooks.json')
+        post = [{'type': 'response_item', 'payload': {'type': 'message', 'role': 'user', 'content': [{
+            'type': 'input_text', 'text': '<hook_prompt hook_run_id="post_tool_use:1:' + own + '">'
+            + reason + '</hook_prompt>'}]}}]
+        self.assertEqual(run(base + post + [self.assistant(status)], status, 'post'), {})
+        # Several Stop prompts in one message are attributed one by one, and the run id is XML-decoded.
+        joined = [{'type': 'response_item', 'payload': {'type': 'message', 'role': 'user', 'content': [{
+            'type': 'input_text', 'text': '<hook_prompt hook_run_id="stop:1:/other/hooks.json">Decision recheck: '
+            'run the linter.</hook_prompt><hook_prompt hook_run_id="stop:2:' + own.replace('/', '&#x2F;') + '">'
+            + reason.replace('<', '&lt;').replace('>', '&gt;') + '</hook_prompt>'}]}}]
+        self.assert_restop_reminder(run(base + joined + [self.assistant(status)], status, 'joined'))
+        # Machine-shaped output and a reserved line beside a declared action do not end the turn.
+        for index, restop in enumerate((
+                '{"status": "stopping"}',
+                'proposed-next: blocked: reserved — 「Find out why the feature branch cannot merge」 (your message)\n'
+                'proposed-next: run the tests')):
+            with self.subTest(restop=restop):
+                self.assert_restop_reminder(run(base + self.codex_hook_prompt(reason) + [self.assistant(restop)],
+                                                restop, 'shape-' + str(index)))
+        # A tool start without its completion still counts as a tool call.
+        started = [{'type': 'event_msg', 'payload': {'type': 'item_started', 'item': {
+            'type': 'CommandExecution', 'command': ['bash', '-lc', 'git status']}}}]
+        self.assertEqual(run(base + self.codex_hook_prompt(reason) + started + [self.assistant(status)],
+                             status, 'started'), {})
+        # A rollout too long for the delivery scan still gets the check on a retry reported as a first stop.
+        long = [_IGNORED_EVENT] * 20001 + base + self.codex_hook_prompt(reason) + [self.assistant(status)]
+        self.events(long)
+        first = dict(self.payload, turn_id='edge-long', last_assistant_message=final)
+        self.assert_block(self.run_hook(first, fresh_turn=False))
+        self.assert_restop_reminder(self.run_hook(dict(first, last_assistant_message=status), fresh_turn=False))
+        # The same when a spent post-merge cleanup note would otherwise take precedence.
+        module = _get_inproc_host_input()
+        with patch.object(module, 'post_merge_note', return_value='Post-merge cleanup: synthetic.'):
+            masked = dict(first, turn_id='edge-long-cleanup')
+            self.assert_block(self.run_hook(masked, fresh_turn=False))
+            self.assert_restop_reminder(self.run_hook(dict(masked, last_assistant_message=status),
+                                                      fresh_turn=False))
+        # A hook prompt that starts the 1 MiB window exactly is still read.
+        hook = self.codex_hook_prompt(reason)[0]
+        tail = [json.dumps(self.assistant(status)) + '\n']
+        padding = 1024 * 1024 - len((json.dumps(hook) + '\n').encode('utf-8')) - len(tail[0].encode('utf-8'))
+        hook['payload']['content'][0]['text'] = hook['payload']['content'][0]['text'].replace(
+            '</hook_prompt>', ' ' * padding + '</hook_prompt>')
+        window = (json.dumps(hook) + '\n' + tail[0]).encode('utf-8')
+        self.assertEqual(len(window), 1024 * 1024)
+        self.path.write_bytes((json.dumps(prompt) + '\n').encode('utf-8') + window)
+        self.assert_restop_reminder(self.run_hook(dict(self.payload, turn_id='edge-window', stop_hook_active=True,
+                                                       last_assistant_message=status), fresh_turn=False))
+
+    def test_restop_delta_edges(self):
+        prompt = self.codex_user('Find out why the feature branch cannot merge. Do not touch the branch itself.')
+        final = 'Conflicts in 13 files.\n\n' + self.RESTOP_ACTION
+        reason = self.first_reminder(dict(self.payload, turn_id='delta-first', last_assistant_message=final))
+        base = [prompt] + self.codex_tool() + [self.assistant(final)]
+        own = str(self.hooks / 'hooks.json')
+        status = 'Status: the branch still conflicts.'
+
+        def run(events, restop, index, flag=True):
+            self.events(events)
+            return self.run_hook(dict(self.payload, turn_id='delta-' + index, stop_hook_active=flag,
+                                      last_assistant_message=restop), fresh_turn=False)
+
+        # A reserved wait that the session-close check contradicts does not end the turn.
+        mixed = ('proposed-next: blocked: reserved — 「Do not touch the branch itself」 (your message)\n'
+                 'proposed-next: done — tests passed')
+        self.assert_restop_reminder(run(base + self.codex_hook_prompt(reason) + [self.assistant(mixed)],
+                                        mixed, 'mixed'))
+        # Headers count only at a reason boundary: a document named after one is not a reminder,
+        # and does not hide the real one after it.
+        named = 'Document closeout: this session edited reader-facing documents (Decision recheck:.md).'
+        self.assertEqual(run(base + self.codex_hook_prompt(named) + [self.assistant(status)], status, 'named'), {})
+        hidden = 'Document closeout: this session edited reader-facing documents (Re-stop check:.md). ' + reason
+        self.assert_restop_reminder(run(base + self.codex_hook_prompt(hidden) + [self.assistant(status)],
+                                        status, 'hidden'))
+        # A plan Codex renders from the reply is not a tool call.
+        plan = [{'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+            'type': 'Plan', 'text': '- merge the target branch'}}}]
+        self.assert_restop_reminder(run(base + self.codex_hook_prompt(reason) + plan + [self.assistant(status)],
+                                        status, 'plan'))
+        # Codex's native layout: one input_text entry per prompt, a foreign one first.
+        native = [{'type': 'response_item', 'payload': {'type': 'message', 'role': 'user', 'content': [
+            {'type': 'input_text', 'text': '<hook_prompt hook_run_id="stop:1:/other/hooks.json">Lint.</hook_prompt>'},
+            {'type': 'input_text', 'text': '<hook_prompt hook_run_id="stop:2:' + own + '">' + reason
+             + '</hook_prompt>'}]}}]
+        self.assert_restop_reminder(run(base + native + [self.assistant(status)], status, 'native'))
+        # Many reserved lines are not verified one by one inside the Stop timeout: they get the check.
+        many = '\n'.join(['proposed-next: blocked: reserved — 「Do not touch the branch itself」 (your message)'] * 500)
+        started = time.monotonic()
+        self.assert_restop_reminder(run(base + self.codex_hook_prompt(reason) + [self.assistant(many)], many, 'many'))
+        self.assertLess(time.monotonic() - started, 3)
+        # The cap reads the transcript too: once the re-stop prompt was delivered, the next stop ends the
+        # turn even when no claim for it exists (fresh turn ids stand in for lost claim state).
+        capped = (base + self.codex_hook_prompt(reason) + [self.assistant(final)]
+                  + self.codex_hook_prompt('Re-stop check: synthetic.') + [self.assistant(final)])
+        for flag in (True, False):
+            with self.subTest(capped=flag):
+                self.assertEqual(run(capped, final, 'capped-' + str(flag), flag), {})
+
+    def test_restop_without_turn_or_state_cannot_block(self):
+        final = 'Conflicts in 13 files.\n\n' + self.RESTOP_ACTION
+        reason = self.first_reminder(dict(self.payload, turn_id='state-first', last_assistant_message=final))
+        self.events([self.codex_user('Check it.'), self.assistant(final)] + self.codex_hook_prompt(reason)
+                    + [self.assistant(final)])
+        # No host turn and no Claude prompt record: the turn cannot be bounded.
+        self.assertNotEqual(self.run_hook(dict(self.payload, stop_hook_active=True, last_assistant_message=final),
+                                          fresh_turn=False).get('decision'), 'block')
+        (self.hooks / 'skill-loading.py').unlink()
+        self.assertNotEqual(self.run_hook(dict(self.payload, turn_id='state-missing', stop_hook_active=True,
+                                               last_assistant_message=final),
+                                          fresh_turn=False).get('decision'), 'block')
 
 
 class CodexCodeModeTests(unittest.TestCase):
