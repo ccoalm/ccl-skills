@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Classify Codex code-mode work from executed tool records",
+      "file": "hooks/host-input.py",
+      "line": 413,
+      "body": "If one `exec` script reads `SKILL.md` and checks CI, the filename suppresses the whole batch. The completed CI command never sets `ran_tools`, so “I recommend rerunning acceptance” ends silently. Conversely, a script that only prints a string or skips its command still counts as work. The new Codex fixture contains only the wrapper call, so it passes without proving any command ran."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep tool evidence scoped to the current turn",
+      "file": "hooks/host-input.py",
+      "line": 258,
+      "body": "After a tool-backed turn finishes, a later turn that calls no tools can end with “I recommend leaving the deployment unchanged” and still trigger a recheck. `ran_tools` stays true across user-turn boundaries because the hook scans the whole session. The new no-tool test uses an empty transcript, so it misses this case."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize the documented English ownership and open-step phrases",
+      "file": "hooks/host_input_prose.py",
+      "line": 113,
+      "body": "After checking a conflicted branch, “I’ll do it. I’ll resolve the conflicts on the feature branch” returns no recheck. Neither does “A second smoke run is only needed if the staging job has not run,” even though the gate explicitly names “only needed if…” as a trigger. The positive tests cover Chinese counterparts, so both English misses pass unnoticed."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish optional offers from checks the agent can perform",
+      "file": "hooks/host_input_prose.py",
+      "line": 117,
+      "body": "After inspecting a deployment, “I recommend running acceptance to verify if you can export reports as a viewer” is ignored because `if you` appears anywhere in the clause. Here it describes what the test should verify, not a condition on the user’s approval. Conversely, putting a genuine optional offer under `If you want another check:` on the next Markdown line triggers a recheck. The tests only cover single-line offers."
+    },
+    {
+      "severity": "P2",
+      "title": "Require a checked precondition to be true before running the step",
+      "file": "hooks/host-input.py",
+      "line": 786,
+      "body": "If the user authorizes a deployment only if DEV has not already run it, and the lookup shows it already ran, both reminders and the gate still say the step is “checked and run.” That wording can prompt a duplicate deployment. The test requires that wording but does not distinguish a true condition from a false one. I could not confirm how a live agent resolves the conflict."
+    },
+    {
+      "severity": "P3",
+      "title": "Exclude direct Claude skill-file reads from work evidence",
+      "file": "hooks/host-input.py",
+      "line": 324,
+      "body": "If Claude loads a non-delivery skill by reading its `SKILL.md` with `Read` and then recommends a next step, the hook rechecks even though the skill read was the only tool activity. The Claude branch excludes only the native `Skill` tool, while the Codex branch attempts to exclude file-based skill loads as well."
+    },
+    {
+      "severity": "P3",
+      "title": "Strip Markdown list markers before matching recommendations",
+      "file": "hooks/host_input_prose.py",
+      "line": 110,
+      "body": "After checking staging, a final bullet `- 建议先跑一次验收。` does not trigger a recheck. The recommendation pattern is anchored to the start of the clause, but the leading `-` is left intact. The tested Chinese recommendation also contains a separate `还没覆盖` match, so it would still pass if the recommendation branch stopped working."
+    },
+    {
+      "severity": "P3",
+      "title": "Ignore quotations and completed steps when detecting open work",
+      "file": "hooks/host_input_prose.py",
+      "line": 113,
+      "body": "A finished report such as “The runbook prints `The next step is to deploy` after validation. No deployment was requested” triggers a recheck after a lookup. So does “The next step is complete.” The new patterns match quoted or completed steps as if the assistant had left them open, and the finished-report tests do not exercise either case."
+    },
+    {
+      "severity": "P3",
+      "title": "Include the validation evidence cited by the plan",
+      "file": "specs/advice-stop-recheck/plan.md",
+      "line": 35,
+      "body": "The plan and source register point reviewers to `evidence/validation.md` for the five-stop replay and 320-stop comparison, but the file is absent from the saved change and the checkout. A reviewer following either reference cannot inspect the reported runs or their inputs."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "8d1e87392cb0cd623d5be0b7fc126662e6729444",
+  "head": "f239f5b63cf51c373282f31e2d248daede3eb3b4",
+  "candidate_digest": "50f8bc9a3d72700846bccd78db695ec17cca282b33c6683fa4a7834439746c44",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "c6a15b9de8c1de14acfc5aee37c0a328fa186841ef7fd41dab815afab1fecdbc",
+  "elapsed_seconds": 109.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 108.5,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-10T02:20:36+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T022036Z-review-3459742.txt"
+}

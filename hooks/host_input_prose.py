@@ -92,8 +92,8 @@ HAND_BACK = re.compile(
     re.IGNORECASE)
 
 
-# A final message that announces the agent's own next steps, or parks one on a
-# decision nobody was asked for, has not finished the work it names.
+# A final message that announces the agent's own next steps, recommends one, or
+# parks one on a decision nobody was asked for, has not finished the work it names.
 ANNOUNCED_STEP = re.compile(
     r'\b(?:next|now|then),? (?:I|we)(?:\'ll| will| am going to|\'m going to)\b'
     r'|\bI(?:\'ll| will) (?:now|next|then|start|begin|proceed|continue|move on)\b'
@@ -101,7 +101,20 @@ ANNOUNCED_STEP = re.compile(
     r'|\b(?:still )?needs? to (?:settle|decide|agree on|confirm) (?:a |the )?(?:budget|cost|spend|quota|cap|limit)\b'
     r'|接下来(?:我|先)?(?:会|将|要|去|就|再|先)|下一步(?:我)?(?:会|将|要|去|就|先)|先推进'
     r'|我(?:会|将|马上|这就|随后|接着)(?:去|来|再|先)?(?:推进|做|处理|执行|修|改|补|跑|运行|实现|开始|继续|提交|推送|验证|测试|检查)'
-    r'|还需要(?:先)?(?:确定|确认|决定|商定)|需要先(?:确定|确认|决定)', re.IGNORECASE)
+    r'|^我来(?:做|处理|跟进|修|解决|跑|接手)'
+    r'|还需要(?:先)?(?:确定|确认|决定|商定)|需要先(?:确定|确认|决定)'
+    # A recommendation, or a step left open, for the work in progress names
+    # work the answer did not do. Observed stops ended on "只建议补一次部署后冒烟",
+    # "下一步该查…", "这一步还没做" or "只有要确认…才需要再跑一次" after
+    # the user asked whether a step was needed or who would do it.
+    r'|^(?:我|只|所以|因此)?建议(?:你)?(?:先|下一步|再|补|跑|重跑|复跑|用|在)'
+    r'|下一步(?:该|应该?|是)|还(?:没|未)(?:做|跑|覆盖|验证|验收|复验)|才需要(?:再|补)?(?:跑|核对|验证|确认|检查|做)'
+    r'|如果[^。；]{0,40}(?:就|即)可以?收尾'
+    r'|\bI (?:recommend|suggest)\b|\bthe next step (?:is|should be|would be)\b(?! (?:complete|done|finished)\b)'
+    r'|^I(?:\'ll| will) (?:do|handle|take) (?:it|this|that)\b|\bonly needed if\b'
+    r'|\b(?:is|are) (?:still |only )?recommended\b|\bif\b[^.;]{0,60}\b(?:we|you) can (?:close|wrap up)\b'
+    r'|\b(?<!longer )(?<!not )(?:still )?needs? to be (?:run|rerun|verified|checked|tested|deployed)\b'
+    r'|\bremains? to be (?:run|verified|checked|done)\b', re.IGNORECASE)
 # Offers conditioned on the user are pleasantries or scope questions, not steps.
 CONDITIONAL_OFFER = re.compile(r'\bif you\b|\blet me know\b|如果你|如需|如果需要|需要的话|要是你', re.IGNORECASE)
 
@@ -130,14 +143,32 @@ DISPATCH_STEP = (
     'precondition. ')
 
 
+# Quoted text is someone else's words; curly apostrophes read as straight ones.
+# Bounded spans: an unclosed opener must not rescan the rest of the line.
+QUOTED = re.compile(r'“[^”]{0,400}”|「[^」]{0,400}」|"[^"\n]{0,400}"|(?:^|(?<=[\s:：(（]))‘[^’]{0,400}’')
+
+
+def _own_words(line):
+    marker = LIST_ITEM.match(line)  # anchored: a search retries from every digit
+    line = line[marker.end():] if marker else line
+    # A removed quotation keeps a clause boundary, so a condition inside it
+    # cannot veto the next sentence.
+    return QUOTED.sub('。', INLINE_CODE.sub(' ', line)).replace('’', "'")
+
+
 def announces_steps(text):
     lines = [line for line in prose_lines(text) if line and not handoff_line(line)]
     # Conditions qualify their own sentence/semicolon clause. A separate
     # optional offer must not hide an unconditional step elsewhere on the line.
+    # List markers and inline code are not the agent's own words.
     clauses = (clause.strip('*_ ') for line in lines[-3:]
-               for clause in re.split(r'[.;!?。；！？]', line))
+               for clause in re.split(r'[.;!?。；！？]', _own_words(line)))
     return any(ANNOUNCED_STEP.search(clause) and not CONDITIONAL_OFFER.search(clause)
-               for clause in clauses)
+               and not NO_WORK_LEFT.match(clause) for clause in clauses)
+
+
+# "No further testing is recommended" rules work out rather than leaving it open.
+NO_WORK_LEFT = re.compile(r'(?:no|nothing)\b', re.IGNORECASE)
 
 
 def waits_on_user(values):
