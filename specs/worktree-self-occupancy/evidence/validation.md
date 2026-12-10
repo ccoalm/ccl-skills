@@ -72,3 +72,15 @@ Residual risk carried by the PR: the check is advisory and can remind about a wo
 - `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` with `CCL_SKILL_BASE_REF=origin/main`, `R0_BASE=origin/main` and the private alias audit: `alias_audit_ok`, `r0_status=private-ok`, `ccl_skill_check_clean_ok`, rc=0 on `28bce12a`.
 - `python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --base-ref origin/main`: `shared_git_surface_gate_ok` on `aaf9012d`.
 - Earlier full lanes ran on candidates that changed under them and are not counted. Final-candidate lanes are under "Final candidate".
+
+## Final candidate
+
+Code commit `644985ea`, records `c6c25c39`, version bump `bd28515d` (`@ccoalm/ccl-skills` 0.18.20: `package.json` and `package-lock.json` only). Runs on this host with umask 022, load average 70–185 from other sessions:
+
+- `make -k test` on `c6c25c39`: rc=2. `repo_gates_ok: 40 suites`, `regression_fast_lane_ok: 48 suites`, `code_review_shard_1_ok: 11 suites`. Two suites failed on timing, neither reading a file this branch changes:
+  - `hooks/test_hook_field_reads.py`: 4 owner-dispatch engine cases hit its 5 s stall timeout. Rerun alone: `576 cases, 0 failures`, rc=0.
+  - `skills/code-review/scripts/test_review_gate.sh` (shard 2): two cumulative-budget deadline cases. Rerun alone: `review_gate_tests_ok`, rc=0.
+- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` on `c6c25c39`: `test_check_ccl_regressions_heavy_only_ok`, rc=0.
+- `python3 skills/skill-extraction-workflow/scripts/check_review_evidence_present.py --repo-root . --base "$(git merge-base origin/main HEAD)"` after `git fetch origin main`: `review_evidence_present_ok: 4 review, 1 challenge`, rc=0.
+- `python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --base-ref origin/main --pr-text-file <proposed PR text>`: `shared_git_surface_gate_ok`.
+- On `bd28515d`: `python3 scripts/check-release-version.py .`: `release_version_ok: 0.18.20 at or above released 0.18.19`. After `npm ci --prefix packages/ccl-skills-npm` (this worktree had no `node_modules`; the first run failed with `tsc: not found`, attempted: `npm --prefix packages/ccl-skills-npm test` rc=127): `npm --prefix packages/ccl-skills-npm test` pass 459, fail 0, skipped 3, rc=0; `npm --prefix packages/ccl-skills-npm run test:pack` pass 26, fail 0, rc=0. `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` with the private alias audit: `alias_audit_ok`, `r0_status=private-ok`, `ccl_skill_check_clean_ok`, rc=0.
