@@ -14,3 +14,9 @@ Base: `origin/main` at `9a2ddfe5` (the merge of the post-merge cleanup round, re
 - `python3 -m unittest -q hooks.test_proposed_next hooks.test_host_input`: 154 tests OK on the candidate.
 - `bash hooks/test_session_start.sh`: `PASS=44 FAIL=0`; `python3 hooks/test_task_entry.py`: OK. `agent-context/session-start.md` is 7,788 bytes before and after.
 - `python3 scripts/check-release-version.py .`: `release_version_ok: 0.19.0 at or above released 0.18.20`. `0.19.0` returned 404 from npm and no `ccl-skills-v0.19*` tag exists on the remote.
+
+## Risk routing (feature-risk-router)
+
+- Risk tags: `shared-gate` (the Stop verdict for every host), `release-ops` (minor version 0.19.0 and its publish), `security-review` change-triggered arm (the hook newly reads the user's global instruction files).
+- Security first-pass triage (`security-first-pass-only`, not a dedicated audit): the read is local, read-only and used only to match a quote the agent wrote; no file text enters a reminder (the correction text is fixed); an unreadable file is skipped, which can only turn a pass into the one-sentence correction, never the reverse. Tool output, sidechains and uncommitted contract edits are excluded as quote sources. Residual: a reservation the user later lifted still matches; it ends one turn on a question to the user.
+- Required before push: independent review and challenge passes, the full local lane, heavy regressions, private R0, review-evidence and shared-surface gates. Skippable: none.
