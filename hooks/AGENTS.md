@@ -62,15 +62,18 @@ Rules:
   `glab mr merge|accept` run inside a linked worktree, or `git merge <branch>`
   whose branch is now an ancestor of the target) and that source worktree is
   still registered, it blocks once with the `worktree-isolation` teardown
-  steps. A merge counts only when its exit status is the tool call's: the last
-  command of the script, or a top-level command under `set -e`, not followed by
-  `||`, `|` or `&`. Queued or failed merges, permanent, integration, release and
+  steps. A merge counts only as the last command of the tool call, run in the
+  call's directory or after `cd <dir> &&`; any other `cd` makes it unknown. A
+  platform merge also needs "merged" in its output and an `origin` matching any
+  `--repo`; a local merge needs a target branch other than its source and the
+  default branch. Queued or failed merges, permanent, integration, release and
   `origin/HEAD` branches, a turn it cannot bound in the last 1 MiB of the
   transcript (the window the turn claim reads), and the user's own words in
   this turn keeping the worktree stay quiet. All git calls share one 2 s budget
   inside the hook's 5 s host timeout; a spent budget or any failure is silent.
-  The block shares the turn's one claim with the other reminders and survives a
-  delivery scan that overflows.
+  It runs first in the hook, shares the turn's one claim with the other
+  reminders, and survives a delivery scan that overflows; when it cannot block,
+  the overflow still surfaces.
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a
