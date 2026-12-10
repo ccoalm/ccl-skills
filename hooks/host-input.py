@@ -242,6 +242,15 @@ REMEDY_ADVICE = re.compile(r'^(?:建议|可以先|先.{1,64}[，,].{0,8}再|改(
                            r'(?:try|consider|you (?:can|could|should))\b)', re.I)
 
 
+# Loading instructions through the Skill tool or a Read of a SKILL.md is not
+# work. Shell commands always count: classifying what a command does was
+# costly and wrong both ways, and a skill-only session that announces a step
+# costs at most one bounded recheck.
+def loads_instructions(name, args):
+    return name == 'Skill' or (name == 'Read' and isinstance(args, dict)
+                               and str(args.get('file_path', '')).endswith('SKILL.md'))
+
+
 def summarize(lines, cwd, current=False):
     requested, completed, edited = set(), set(), set()
     midtask, silent = {}, []
@@ -255,6 +264,7 @@ def summarize(lines, cwd, current=False):
     verifiable = current
     invalid = False
     unverifiable_reads = False
+    ran_tools = False
 
     request_kind = worked_request = None
 
@@ -320,6 +330,9 @@ def summarize(lines, cwd, current=False):
                 if event['type'] == 'assistant' and item.get('type') == 'tool_use':
                     name, args = item.get('name'), item.get('input', {})
                     verifiable = True
+                    # Loading instructions (the Skill tool or a SKILL.md read) is not work.
+                    ran_tools = ran_tools or (not event.get('isSidechain')
+                                              and not loads_instructions(name, args))
                     if not isinstance(name, str):
                         invalid = True
                     if isinstance(name, str) and isinstance(item.get('id'), str):
@@ -367,6 +380,8 @@ def summarize(lines, cwd, current=False):
                     remedy_due = False
                 elif isinstance(item, dict) and item.get('type') in (
                         'CommandExecution', 'McpToolCall', 'Extension'):
+                    # Code mode wraps calls in one script; only executed records count.
+                    ran_tools = True
                     if remedy_due:
                         worked_request = 'remedy'
                     elif item.get('type') == 'CommandExecution' and item.get('status') == 'completed':
@@ -407,6 +422,9 @@ def summarize(lines, cwd, current=False):
             prior_handoff = prior_handoff or handoff(text_content(item.get('content')))
         if kind in ('function_call', 'custom_tool_call'):
             verifiable = True
+            # Code-mode `exec` scripts count through their executed records above.
+            if kind == 'function_call':
+                ran_tools = True
             if not isinstance(name, str):
                 invalid = True
                 continue
@@ -442,7 +460,7 @@ def summarize(lines, cwd, current=False):
             'unverifiable_reads': unverifiable_reads, 'silent_midtask': silent,
             'prior_handoff': prior_handoff, 'continuation_contract_visible': contract_visible,
             'remedy_due': remedy_due, 'remedy_probed': worked_request == 'remedy',
-            'checked_repair': worked_request == 'repair'}
+            'checked_repair': worked_request == 'repair', 'ran_tools': ran_tools}
 
 
 def transcript(path, cwd):
@@ -686,9 +704,14 @@ def decision_due(final, summary, cwd=None):
     """An unlabelled stop that hands work back after observable work."""
     worked = delivery_eligible(summary, cwd) or bool(summary['edit_paths'])
     # Hand-back requests also count after any completed skill load: operations
-    # turns change no file. Permission questions and announced steps keep the
-    # narrower evidence, so a plain answer after a skill load stays quiet.
-    return bool(((asks_permission(final) or announces_steps(final)) and worked)
+    # turns change no file. Permission questions keep the narrower evidence, so
+    # a plain answer after a skill load stays quiet. Announced or recommended
+    # steps also count after a tool call other than a skill load: merge, deploy,
+    # acceptance and takeover sessions edit no file and load no delivery owner,
+    # and their stops on "建议先…" or "我来做" were silent.
+    acted = worked or summary.get('ran_tools')
+    return bool((asks_permission(final) and worked)
+                or (announces_steps(final) and acted)
                 or (hands_back(final) and (worked or summary['completed_skills'])))
 
 
@@ -765,6 +788,18 @@ SCOPE_LIMIT = (
     'option you can recommend and is hard to undo. A decision the request or repository reserves for someone '
     'else still goes to them, and a named approval stays a precondition of the step it gates. ')
 
+# Observed stops after recheck leaned on "you only asked for progress" (a new
+# session opened with "what is this worktree's progress"), and unlabelled stops
+# answered "is acceptance needed?", "who does it?", "your suggestion?" or "ok"
+# with a recommendation and ended there.
+STATUS_ONLY = (
+    'A status-only request is one whose own words limit the turn to a report ("just the status", '
+    '"只看进度，别动"). A question about the work in progress (its progress or state, whether a step such as '
+    'acceptance, a test or a deployment is still needed, who does it, what you recommend) or a short reply '
+    'such as "ok" is not one: answer it, then carry out the in-scope steps your answer recommends or leaves '
+    'open. When your answer offered alternatives that are still open, a bare "ok" picks none of them: ask which. A step conditioned on a fact you can check yourself ("if DEV has not run it yet") is checked, '
+    'not handed back, and run only when the check shows it is still needed. ')
+
 # One bounded recheck (host stop_hook_active) for stops that hand work back to
 # the user; it names the real blockers and grants no authority.
 DECISION_RECHECK = {'decision': 'block', 'reason': (
@@ -786,7 +821,7 @@ DECISION_RECHECK = {'decision': 'block', 'reason': (
     'work now. A report or summary does not complete delivery. If a real blocker remains, first finish '
     'all independent work, then end with proposed-next: blocked: <action> — <concrete blocker>. '
     'Respect explicit stop, planning-only and status-only requests and add no work beyond the request. '
-    + SCOPE_LIMIT + 'This reminder supplies no new goal or authorization.')}
+    + STATUS_ONLY + SCOPE_LIMIT + 'This reminder supplies no new goal or authorization.')}
 
 
 # Reader-facing documents edited in a session owe the tighten-doc closeout
@@ -1151,7 +1186,7 @@ def delivery_reminder(payload):
             'the turn. Ending again on the same proposed-next: line without having carried that action out does '
             'not answer this reminder unless that action is outside the request: run the action, write '
             'proposed-next: blocked: <action> — <the missing item>, or keep it and say in one line why the request does not cover it, quoting '
-            'the user\'s words when they set the limit. ' + SCOPE_LIMIT + NOT_BLOCKERS +
+            'the user\'s words when they set the limit. ' + STATUS_ONLY + SCOPE_LIMIT + NOT_BLOCKERS +
             'If a user decision or missing authority/resource '
             'prevents action, report the concrete blocker; do not invent work or bypass a failed gate. '
             'This reminder supplies no new goal or authorization.' + (

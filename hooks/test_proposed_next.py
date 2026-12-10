@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
@@ -620,6 +621,110 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
                 self.assertEqual(self.run_hook(dict(
                     self.payload, last_assistant_message=text + '\nproposed-next: none — status only')), {})
+
+    def tool_only_events(self, host):
+        # A merge, deploy or acceptance turn: commands ran, no file edit, no owner load.
+        if host == 'claude':
+            return [{'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 'cmd',
+                     'name': 'Bash', 'input': {'command': 'git status'}}]}},
+                    {'type': 'user', 'message': {'content': [{'type': 'tool_result',
+                     'tool_use_id': 'cmd', 'is_error': False, 'content': 'clean'}]}}]
+        return [{'type': 'response_item', 'payload': {'type': 'custom_tool_call', 'name': 'exec',
+                 'call_id': 'cmd', 'input': 'text(await tools.exec_command({cmd: "git status"}))'}},
+                {'type': 'event_msg', 'payload': {'type': 'item_completed', 'turn_id': 't', 'item': {
+                 'type': 'CommandExecution', 'id': 'cmd', 'status': 'completed', 'command': 'git status',
+                 'exit_code': 0, 'aggregated_output': 'clean'}}}]
+
+    def test_recommended_or_open_steps_after_tool_work_recheck_with_status_only_defined(self):
+        # Observed: users asked "is acceptance needed?", "your suggestion?" or
+        # "who does it?" in merge/acceptance sessions; the answer recommended
+        # or claimed the step and the turn ended with no reminder.
+        texts = ('我来做。我会在功能分支的 worktree 解冲突、跑本地验证并跟进 CI。',
+                 '**只建议补一次部署后冒烟。** 如果预发环境的冒烟还没覆盖这条命令，就等部署后跑一次。',
+                 '新版已经能用了。**不是验收失败，是这一步还没做。**',
+                 '验收没通过。下一步该查导出步骤，确认数据在哪一步丢的。',
+                 '好，合并前的验证不用重跑。预发环境如果已有冒烟记录，就可以收尾。',
+                 '合并验证已完成。\n\n只有要确认修复已在测试环境生效时，才需要再跑一次检查。\n'
+                 'proposed-next: none — status only',
+                 'CI passed. I recommend rerunning the smoke test against the deployed build.',
+                 '检查完了。\n- 建议先跑一次验收。',
+                 "The branch conflicts with main. I'll do it. I'll resolve the conflicts on the feature branch.",
+                 'Checks pass. A second smoke run is only needed if the staging job has not run.',
+                 'The branch conflicts with main. I’ll do it. I’ll resolve the conflicts on the feature branch.',
+                 'Staging is green. Only a post-deploy smoke test is recommended.',
+                 'If the shared environment already has the smoke record, we can close.',
+                 'If you want another label, use "Staging." I recommend rerunning acceptance.',
+                 'The MR conflicts with main. The next step is to resolve them on the feature branch.')
+        for host in ('claude', 'codex'):
+            self.events(self.tool_only_events(host))
+            for text in texts:
+                with self.subTest(host=host, text=text):
+                    payload = dict(self.payload, last_assistant_message=text)
+                    self.assert_decision_recheck(payload)
+                    reason = self.run_hook(payload)['reason']
+                    self.assertIn('A status-only request is one whose own words limit the turn', reason)
+                    self.assertIn('run only when the check shows it is still needed', reason)
+                    self.assertIn('alternatives that are still open, a bare "ok" picks none of them', reason)
+        # No work beyond loading instructions: an explanation stays quiet. A
+        # code-mode script counts only through its executed command records.
+        skill_read = [{'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 'r',
+                       'name': 'Read', 'input': {'file_path': '/x/skills/testing-strategy/SKILL.md'}}]}},
+                      {'type': 'user', 'message': {'content': [{'type': 'tool_result',
+                       'tool_use_id': 'r', 'is_error': False, 'content': 'body'}]}}]
+        sidechain = [dict(event, isSidechain=True) for event in self.tool_only_events('claude')]
+        for case, events in (('no tools', []), ('skill read only', skill_read),
+                             ('sidechain only', sidechain),
+                             ('code-mode wrapper only', self.tool_only_events('codex')[:1])):
+            self.events(events)
+            for text in texts[:3]:
+                with self.subTest(transcript=case, text=text):
+                    self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+        # Offers conditioned on the user and finished reports stay quiet after tool work.
+        self.events(self.tool_only_events('codex'))
+        for text in ('如果你需要，我建议再跑一次冒烟。', 'If you want, I recommend a smoke rerun.',
+                     '已按评审建议修复，检查全部通过。', '冒烟已跑完，报告正常产出。',
+                     'The runbook prints `The next step is to deploy` after validation. No deployment was requested.',
+                     'Deployed and verified. The next step is complete.',
+                     'The release manager wrote ‘the next step is to deploy to production.’ No deployment was requested.',
+                     'The smoke test no longer needs to be run.',
+                     'Both retries passed. No further smoke testing is recommended.'):
+            with self.subTest(text=text):
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+
+    def test_shell_commands_count_as_work_and_long_lines_stay_fast(self):
+        # Any executed shell command counts, on every transcript path.
+        command = 'cat /x/skills/a/SKILL.md && git status'
+        for case, events in (
+                ('claude bash', [{'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 'b',
+                                  'name': 'Bash', 'input': {'command': command}}]}}]),
+                ('codex function_call', [{'type': 'response_item', 'payload': {
+                    'type': 'function_call', 'name': 'exec_command', 'call_id': 'c',
+                    'arguments': json.dumps({'cmd': command})}}]),
+                ('codex code-mode record', [{'type': 'event_msg', 'payload': {
+                    'type': 'item_completed', 'turn_id': 't', 'item': {
+                        'type': 'CommandExecution', 'id': 'c', 'status': 'completed', 'command': command,
+                        'exit_code': 0, 'aggregated_output': 'ok'}}}])):
+            with self.subTest(case=case):
+                self.events(events)
+                self.assert_decision_recheck(dict(self.payload, last_assistant_message='I recommend a smoke rerun.'))
+        # A long numeric field must not make list-marker stripping retry from every digit.
+        # Nor may an unclosed quote rescan the rest of the line from every opener.
+        for text in ('1' * 40000 + 'x\nI recommend a smoke rerun.',
+                     '“' * 30000 + '\nI recommend a smoke rerun.'):
+            with self.subTest(size=len(text)):
+                started = time.monotonic()
+                self.assert_decision_recheck(dict(self.payload, last_assistant_message=text))
+                self.assertLess(time.monotonic() - started, 4)
+
+    def test_continuation_reminder_defines_status_only(self):
+        # Observed: a session opened with a progress question, the reminder fired
+        # on the declared next step, and the stop survived on "you only asked
+        # for progress".
+        self.events([])
+        reason = self.run_hook(dict(self.payload, last_assistant_message=(
+            'Progress: six conflicts remain.\nproposed-next: merge main into the branch and resolve them')))['reason']
+        self.assertIn('Delivery continuation reminder', reason)
+        self.assertIn('A question about the work in progress (its progress or state', reason)
 
     def test_pleasantries_and_quoted_questions_after_edits_are_not_permission_asks(self):
         self.events(self.edit_events())
