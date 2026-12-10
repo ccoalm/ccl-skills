@@ -52,7 +52,7 @@ The first-draft row is why the quote exemption was removed.
 | P2 completed in-chat work | first fixed with a `done —` exemption (RED shown by a guarded mutation), then withdrawn after the delta pass below; recorded as a residual: one extra reminder, then the cap ends the turn |
 | P3 cap when claim state is cleared | not adopted, as for R1 |
 
-## Delta D1 (`delta-D1.json`, codex, base `a07aea66`, head `528cdbc9`): 5 findings — the last external pass
+## Delta D1 (`delta-D1.json`, codex, base `a07aea66`, head `528cdbc9`): 5 findings
 
 | Finding | Disposition |
 | --- | --- |
@@ -68,7 +68,7 @@ After these fixes: `python3 hooks/test_proposed_next.py` OK; the private rollout
 
 The round's commits were squashed (tree identical to the reviewed head `8d31426e`) and rebased onto `origin/ccoalm/handoff-style` `6a7a2452`. Conflicts: the overflow branch of `proposed_next` (kept both: the close check, then the re-stop check when neither cleanup, later-message nor close applies) and adjacent test additions (kept both). RED on `6a7a2452` with only the new test file: 7 failures in `python3 -m unittest hooks.test_proposed_next -k restop`. Green on the rebased candidate: `python3 hooks/test_proposed_next.py`, 132 tests OK.
 
-## Delta D2 (`delta-D2.json`, codex, base `6a7a2452`, head `d46cf3dd`): 9 findings, after the rebase
+## Delta D2 (`delta-D2.json`, codex, base `6a7a2452`, head `d46cf3dd`): 9 findings, after the rebase — the last external pass
 
 Fourth external pass; its findings are disposed here with tests or source reasons, and no further external pass runs on them. Each fix is RED first (`test_restop_delta_edges` failed before the code change), and each fix is pinned by a guarded mutation that turns `python3 -m unittest hooks.test_proposed_next -k restop_delta` red (6 of 6), with the file restored and compared byte for byte afterwards.
 
@@ -91,3 +91,12 @@ Fourth external pass; its findings are disposed here with tests or source reason
 - The private rollout replay, with its run id path pointed at the candidate `hooks.json`: both observed re-stops block once and the next stop is quiet; with the original installed path (another plugin copy) both stay quiet.
 - Claude Code (external) `claude -p` with the ccl-skills plugin disabled and the same wrapper as the only Stop hook, same prompt: 1) `stop_hook_active: false`, continuation reminder; 2) `stop_hook_active: true`, zero-tool re-stop on the same action, quiet; the turn ended. Unchanged, as designed.
 - Antigravity: not run live; its bridge sends `stop_hook_active: false` and allows the stop when `continuationActive` is true (`hooks/agy-bridge.py` `stop`), and the re-stop check reads only Codex records. `python3 hooks/test_agy_bridge.py` covers the bridge.
+
+## Second rebase and final local lanes
+
+The round was rebased again onto `origin/ccoalm/handoff-style` `1d3b5d28` (one conflict in `pre-final-continuation-gate.md`: kept that commit's handoff-style bullet and added the re-stop bullet after it). Candidate `7e28e1e8`:
+
+- RED on `1d3b5d28` with only the new test file: 8 failures across the 5 Codex tests of `python3 -m unittest hooks.test_proposed_next -k restop`; green on the candidate: `python3 hooks/test_proposed_next.py` OK.
+- Every run step of the CI `repository-gates` job, in a fresh clone with umask 022 (as CI checks out) and the test virtualenv: `python3 scripts/test_check_skill_count.py` OK; `python3 scripts/check-skill-count.py .` `skill_count_ok`; `check_review_evidence_present.py --base <merge-base with origin/main>` `review_evidence_present_ok: 6 review, 4 challenge`; `make -k test-repo-gates` with `CCL_SKILL_BASE_REF` set, rc=0.
+- `check-ccl-skills.sh` with the private alias audit (`ALIAS_AUDIT_CMD` set, `R0_BASE=origin/main`): `alias_audit_ok`, `r0_status=private-ok`, `ccl_skill_check_clean_ok` (run before the second rebase; rerun on the final head below).
+- Environment-only failures seen in this worktree and not in the fresh clone: `eval.test_skill_effectiveness_bridge` and `eval.test_skill_effectiveness_trial` fail under this checkout's umask 0077 on the untouched base as well and pass in a umask-022 copy; `hooks/test_hook_field_reads.py` timed out on 1 to 5 cases at load averages of 85 to 210 on both the base and the candidate, and passed in the final clone run; four `hooks/test_agy_bridge.py` cases timed out once under the same load and pass when rerun on both base and candidate.
