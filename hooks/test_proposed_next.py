@@ -1021,6 +1021,9 @@ class ProposedNextTests(unittest.TestCase):
             'codex function call': self.codex_merge(
                 'glab mr merge 7 --repo https://example.invalid/team/project --sha abc', lane),
             'codex code mode': self.codex_merge('set -eu\nglab mr merge 7 --sha abc', lane, code_mode=True),
+            'codex steering message after the merge': self.codex_merge(
+                'glab mr merge 7 --repo https://example.invalid/team/project --sha abc', lane) + [
+                {'type': 'event_msg', 'payload': {'type': 'user_message', 'message': 'also check the docs'}}],
             'immediate merge despite an auto flag set false': self.claude_merge('gh pr merge 7 --auto=false', lane),
         }
         for label, events in cases.items():
@@ -1324,7 +1327,7 @@ class ProposedNextTests(unittest.TestCase):
                 'runnable step named': ('我建议先跑一遍现有测试再定。\nproposed-next: blocked: reserved — 「' + reserve
                                         + '」 (user message)', 'Decision recheck'),
                 'option question that names a runnable step': (
-                    '两种都行。我建议先跑基准再选，你选哪个？\nproposed-next: none — status only', 'Decision recheck'),
+                    '两种都行。我会先跑一遍基准，你选哪个？\nproposed-next: none — status only', 'Decision recheck'),
             }
             for case, (final, reminder) in cases.items():
                 with self.subTest(host=host, case=case):
@@ -1360,8 +1363,11 @@ class ProposedNextTests(unittest.TestCase):
             # Advice on the choice is part of the question; a recommended run is work.
             ('advice on the choice', self.design_turn('claude', reserve),
              'I recommend the compact layout. Which do you prefer, compact or detailed?\n' + line, quiet),
-            ('recommended run', self.design_turn('claude', reserve),
-             'I recommend we run the benchmark first. Which do you prefer, compact or detailed?\n' + line, recheck),
+            # Residual by design: a recommended run beside the choice reads as advice on it.
+            ('recommended run beside the choice', self.design_turn('claude', reserve),
+             'I recommend we run the benchmark first. Which do you prefer, compact or detailed?\n' + line, quiet),
+            ('announced run beside the choice', self.design_turn('claude', reserve),
+             "Next, I'll run the benchmark. Which do you prefer, compact or detailed?\n" + line, recheck),
             # Runnable work after the quote on the reserved line itself.
             ('step on the reserved line', self.design_turn('claude', reserve),
              line + " — next, I'll run the tests", recheck),
@@ -1429,8 +1435,8 @@ class ProposedNextTests(unittest.TestCase):
              'proposed-next: done — I will run the tests', recheck),
             ('Chinese commitment in a done label', self.design_turn('codex', '收尾'),
              'proposed-next: done — 我来写回归用例', recheck),
-            ('recommended fix before a choice', self.design_turn('claude', 'layout?'),
-             'I recommend fixing the crash first. Compact or detailed?\nproposed-next: none — status only', recheck),
+            ('open step before a choice', self.design_turn('claude', 'layout?'),
+             'The crash fix is not pushed yet. Compact or detailed?\nproposed-next: none — status only', recheck),
             ('quoted choice is not a choice', self.design_turn('claude', 'access?'),
              '> Which option do you prefer?\nPlease provide the missing access grant.\n'
              'proposed-next: none — awaiting your access grant', recheck),
@@ -1442,8 +1448,12 @@ class ProposedNextTests(unittest.TestCase):
              'proposed-next: none — awaiting your decision', quiet),
             ('advice naming an option noun', self.design_turn('claude', reserve),
              'I recommend the build cache. Which do you prefer, build cache or app cache?\n' + line, quiet),
+            # Only blocked: reserved — 「…」 is the reserved form; anything else is a free-form blocker.
             ('reserved after the action', self.design_turn('claude', reserve),
-             'Wide or child table?\nproposed-next: blocked: choose schema — reserved — 「' + reserve + '」 (user)', quiet),
+             'Wide or child table?\nproposed-next: blocked: choose schema — reserved — 「' + reserve + '」 (user)', recheck),
+            ('malformed records are skipped', [{'type': 'attachment', 'attachment': 'not a dict'},
+                                               {'type': 'user', 'message': {'content': [1, None]}}]
+             + self.design_turn('claude', reserve), 'Wide or child table?\n' + line, quiet),
         )
         for name, events, final, expected in cases:
             with self.subTest(name):

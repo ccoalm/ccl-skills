@@ -753,7 +753,8 @@ NOT_BLOCKERS = (
     # Observed: blocked: lines resting on the agent's own judgment ("cannot verify you are
     # authorized", "needs approval") survived every restatement list; the proof forms are
     # stated instead.
-    'A blocked: line carries its proof: proposed-next: blocked: refused — <the refusal a tool returned when '
+    'A blocked: line carries its proof, with refused or reserved right after blocked:: proposed-next: '
+    'blocked: refused — <the refusal a tool returned when '
     'you ran the step, secrets redacted>, or proposed-next: blocked: reserved — 「<the exact words of the user or of a contract '
     'file>」 (<where>). Your own judgment that a step needs permission, might lack access or cannot be '
     'verified as authorized is not a proof: run a step the request authorizes, or its safe dry run, and '
@@ -1390,8 +1391,12 @@ def _turn_merges(path, cwd):
     return merges, prompts
 
 
-def _user_prompt(event):
-    """A person's prompt text in a Claude or Codex record, else None."""
+def _user_prompt(event, legacy=False):
+    """A person's prompt text in a Claude or Codex record, else None.
+
+    `legacy` also reads Codex `user_message` events, which include messages steered into a
+    running turn; the merge check leaves them out so they do not end its turn early.
+    """
     if event.get('type') == 'user' and not any(event.get(key) for key in (
             'isMeta', 'isCompactSummary', 'sourceToolAssistantUUID')):
         message = event.get('message')
@@ -1403,7 +1408,8 @@ def _user_prompt(event):
             return text_content(content)
         return None
     payload = event.get('payload') if event.get('type') == 'event_msg' else None
-    if isinstance(payload, dict) and payload.get('type') == 'user_message' and isinstance(payload.get('message'), str):
+    if legacy and isinstance(payload, dict) and payload.get('type') == 'user_message' \
+            and isinstance(payload.get('message'), str):
         return payload['message']  # older Codex rollouts
     if isinstance(payload, dict) and payload.get('type') == 'item_completed':
         item = payload.get('item')
@@ -1570,7 +1576,7 @@ def proposed_next(payload):
 # decision recheck fired on every turn, and the user had the hook removed, losing the
 # whole check. A wait whose reservation is quoted from the user or a contract, or a
 # status-only answer that asks the user to choose and names no runnable step, ends the turn.
-RESERVED_LINE = re.compile(r'blocked:\s*(?:[^「“"\n]{0,200}?[—–-]\s*)?reserved\b', re.I)
+RESERVED_LINE = re.compile(r'blocked:\s*reserved\b', re.I)
 RESERVED_SCAN = 1200  # a quote is at most 400 characters; longer values are cut before parsing
 RESERVED_QUOTE = re.compile(r'「([^」]*)」|“([^”]*)”|"([^"]*)"')
 OPTION_MARK = re.compile(r'还是|或者|哪(?:个|种|一)|选(?:择|项)|方案\s*[A-Z1-9一二三]|倾向|\bor\b|\bwhich\b|\boption|'
@@ -1580,6 +1586,7 @@ NEGATED = re.compile(r'(?:\b(?:not|never|no need to|without)|n\'t|不要|不用|
 # Advice about the choice the user is asked to make is part of the question, not work.
 ADVICE = re.compile(r'\bI (?:recommend|suggest|would pick|lean towards?)\b|(?:^|[，,。])\s*(?:我|只|所以|因此)?(?:建议|推荐)', re.I)
 RESERVED_QUOTE_MIN = 6
+PROMPT_SCAN = 65536  # characters of one prompt read for a quote
 RESERVED_MISSING = {'decision': 'block', 'reason': (
     'Reserved-wait check: the quoted words are not in your user\'s messages of this session (outside quoted '
     'material) or in the committed AGENTS.md, CLAUDE.md or CODEOWNERS or the user\'s global instructions, so '
@@ -1634,30 +1641,19 @@ def _session_prompts(path):
         descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         with os.fdopen(descriptor, 'rb') as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                return
+                return []
             size = os.fstat(stream.fileno()).st_size
             stream.seek(max(0, size - MERGE_TAIL_BYTES))
             data = stream.read(MERGE_TAIL_BYTES)
     except OSError:
-        return
-    for raw in data.splitlines():
-        try:
-            event = json.loads(raw)
-        except (ValueError, UnicodeError):
-            continue
-        if not isinstance(event, dict) or event.get('isSidechain'):
-            continue
-        prompt = _user_prompt(event)
-        if prompt is None and midtask_message_id(event):
-            prompt = str(event['attachment'].get('prompt', ''))
-        if prompt:
-            yield prompt
+        return []
+    return list(_prompts_in(data.splitlines()))
 
 
-def _quote_in_full_transcript(path, quote, budget=1.0):
-    """A user prompt anywhere in the transcript says the words; read only lines that contain them."""
-    deadline = time.monotonic() + budget
-    needles = {quote.encode('utf-8'), json.dumps(quote)[1:-1].encode('utf-8')}
+def _quote_in_full_transcript(path, quote, deadline):
+    """A user prompt anywhere in the transcript says the words; parse only lines that may contain them."""
+    word = max(quote.split(), key=len)
+    needles = {word.encode('utf-8'), json.dumps(word)[1:-1].encode('utf-8')}
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         with os.fdopen(descriptor, 'rb') as stream:
@@ -1668,28 +1664,38 @@ def _quote_in_full_transcript(path, quote, budget=1.0):
                     return False
                 if not any(needle in raw for needle in needles):
                     continue
-                try:
-                    event = json.loads(raw)
-                except (ValueError, UnicodeError):
-                    continue
-                if not isinstance(event, dict) or event.get('isSidechain'):
-                    continue
-                prompt = _user_prompt(event)
-                if prompt is None and midtask_message_id(event):
-                    prompt = str(event['attachment'].get('prompt', ''))
-                if prompt and _said_outside_quotes(quote, prompt):
-                    return True
+                for prompt in _prompts_in([raw]):
+                    if _said_outside_quotes(quote, prompt):
+                        return True
     except OSError:
         return False
     return False
 
 
+def _prompts_in(lines):
+    """Genuine user prompts in transcript lines; a malformed record is skipped, never fatal."""
+    for raw in lines:
+        try:
+            event = json.loads(raw)
+            if not isinstance(event, dict) or event.get('isSidechain'):
+                continue
+            prompt = _user_prompt(event, legacy=True)
+            if prompt is None and midtask_message_id(event):
+                prompt = str(event['attachment'].get('prompt', ''))
+        except Exception:
+            continue
+        if prompt:
+            yield prompt
+
+
 def _said_outside_quotes(quote, text):
     """The user's own words: not inside quoted material or a blockquote, and not negated before."""
-    own = _normalize_quote('\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('>')))
-    spans = [match.span() for match in QUOTED_SPAN.finditer(own)]
-    start = own.find(quote)
-    while start >= 0:
+    own = _normalize_quote('\n'.join(line for line in text[:PROMPT_SCAN].splitlines()
+                                     if not line.lstrip().startswith('>')))
+    spans = [match.span() for match in QUOTED_SPAN.finditer(own)][:200]
+    start, seen = own.find(quote), 0
+    while start >= 0 and seen < 50:
+        seen += 1
         end = start + len(quote)
         inside = any(left < start and end < right for left, right in spans)
         if not inside and not NEGATED.search(own[max(0, start - 16):start]):
@@ -1706,17 +1712,13 @@ def _choice_question(final):
                for part in re.split(r'(?<=[.。!！?？])\s+|(?<=[。！？])|\n', own))
 
 
-WORK_VERB = re.compile(r'跑|运行|执行|部署|推送|提交|验证|迁移|修复|实现|编写|补上|\b(?:run(?:ning)?|test(?:ing)? (?:it|the|this)|'
-                       r'deploy(?:ing)?|push(?:ing)?|commit(?:ting)?|verify(?:ing)?|migrat(?:e|ing)|fix(?:ing)?|'
-                       r'implement(?:ing)?|writ(?:e|ing)|add(?:ing)?|updat(?:e|ing)|install(?:ing)?)\b', re.I)
-
-
 def _names_work_beyond_advice(final, choosing):
     """Runnable work named in the final; advice on the choice the user is asked to make is not work."""
     if not choosing:
         return names_step(final)
-    kept = [part for part in re.split(r'(?<=[。.!?！？])\s*|\n', final)
-            if not (ADVICE.search(part) and not WORK_VERB.search(part))]
+    # A recommendation beside a choice the user is asked to make is advice on that choice: in the
+    # observed design Q&A, rechecking it on every turn led the user to remove the hook.
+    kept = [part for part in re.split(r'(?<=[。.!?！？])\s*|\n', final) if not ADVICE.search(part)]
     return names_step('\n'.join(kept))
 
 
@@ -1741,8 +1743,8 @@ def reserved_wait(final, values, payload):
         quotes.append(quote)
     path = payload.get('transcript_path')
     cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
-    prompts = list(_session_prompts(path)) if isinstance(path, str) and path else []
-    contracts = None
+    prompts = _session_prompts(path) if isinstance(path, str) and path else []
+    contracts, deadline = None, time.monotonic() + 1.0
     for quote in quotes:
         if any(_said_outside_quotes(quote, prompt) for prompt in prompts):
             continue
@@ -1751,7 +1753,7 @@ def reserved_wait(final, values, payload):
         if any(quote in text for text in contracts):
             continue
         # A reservation made early in a long design conversation can sit before the tail.
-        if not (isinstance(path, str) and path and _quote_in_full_transcript(path, quote)):
+        if not (isinstance(path, str) and path and _quote_in_full_transcript(path, quote, deadline)):
             return RESERVED_MISSING
     return ''
 
