@@ -1028,6 +1028,7 @@ class ProposedNextTests(unittest.TestCase):
                 self.assert_block(result)
                 reason = result['reason']
                 self.assertTrue(reason.startswith('Post-merge cleanup:'), reason[:120])
+                self.assertIn("If that merge integrated this worktree's branch", reason)
                 self.assertIn(f'{lane} (branch feature/lane)', reason)
                 self.assertIn('git -C <main checkout> worktree remove <path> (no --force)', reason)
                 self.assertIn('git -C <main checkout> branch -d <branch> (no -D)', reason)
@@ -1039,6 +1040,11 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertIn('Orca or another tool having created it for this session, or this session '
                               'closing later is not a blocker', reason)
         more = {
+            'merge before another command under set -e': self.codex_merge(
+                'set -euo pipefail\nglab mr merge 7 --sha abc\ngit status --short', lane, code_mode=True),
+            'silent gh output': self.claude_merge('gh pr merge 7 --squash', lane)[:2] + [
+                {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 'm1',
+                 'is_error': False, 'content': ''}]}}],
             'do not touch something else': self.claude_merge('gh pr merge 7', lane,
                                                              prompt='Merge PR 7, but do not touch production'),
             'keep words in an earlier turn': [
@@ -1083,9 +1089,9 @@ class ProposedNextTests(unittest.TestCase):
         self.assertLess(module.GIT_BUDGET_SECONDS, 5)
         clock, calls, run = [0.0], [], subprocess.run
 
-        def slow_git(*args, **kwargs):  # each git call costs 1.5 s on the fake clock
+        def slow_git(*args, **kwargs):  # each git call costs 1.0 s on the fake clock
             calls.append(kwargs.get('timeout'))
-            clock[0] += 1.5
+            clock[0] += 1.0
             return run(*args, **kwargs)
         with patch.dict(os.environ, self.env, clear=True):
             self.assertIn('Post-merge cleanup:', module.post_merge_note(payload))
@@ -1093,7 +1099,7 @@ class ProposedNextTests(unittest.TestCase):
                     patch.object(module.subprocess, 'run', slow_git):
                 self.assertEqual(module.post_merge_note(payload), '')
             # Shared: the second call gets what the first left, and a third never starts.
-            self.assertEqual(calls, [2.0, 0.5])
+            self.assertEqual(calls, [1.5, 0.5])
 
     def test_post_merge_cleanup_that_cannot_block_keeps_the_overflow_signal(self):
         # An oversized transcript normally surfaces its overflow; a cleanup that lost the turn's
@@ -1105,9 +1111,10 @@ class ProposedNextTests(unittest.TestCase):
         with patch.dict(os.environ, self.env, clear=True), \
                 patch.object(module, 'checked_midtask_note', lambda *args: ''):
             self.assertIn('Post-merge cleanup:', module.proposed_next(payload)['reason'])
-            with patch.object(module, 'claim_notice', lambda *args: False), \
-                    self.assertRaises(module.TranscriptTruncated):
-                module.proposed_next(payload)
+            for claimed in (False, None):  # already claimed, or claim state unavailable
+                with self.subTest(claimed=claimed), patch.object(module, 'claim_notice', lambda *args: claimed), \
+                        self.assertRaises(module.TranscriptTruncated):
+                    module.proposed_next(payload)
 
     def test_post_merge_cleanup_stays_quiet_for_each_exception(self):
         main, lane, git = self.merge_repo()
@@ -1126,21 +1133,9 @@ class ProposedNextTests(unittest.TestCase):
             'merge || true': self.claude_merge('gh pr merge 7 || true', lane),
             'merge || true under set -e': self.codex_merge('set -e\nglab mr merge 7 || true\necho x', lane,
                                                            code_mode=True),
-            'merge before another command under set -e': self.codex_merge(
-                'set -euo pipefail\nglab mr merge 7 --sha abc\necho merged', lane, code_mode=True),
-            'skipped merge under set -e': self.codex_merge('set -e\nfalse && glab mr merge 7\necho done', lane,
-                                                           code_mode=True),
-            'quoted separator': self.claude_merge('echo ";" gh pr merge 7', lane),
             'cd that may not have run': self.claude_merge(f'false && cd {lane}; gh pr merge 7', main),
             'multi-line subshell': self.claude_merge(f'(\ncd {lane}\n)\ngh pr merge 7', main),
-            'separate cd away from the worktree': self.claude_merge(f'cd {main}; gh pr merge 7', lane),
-            'another repository': self.claude_merge('gh pr merge 7 --repo other/project', lane),
-            'silenced output': self.claude_merge('gh pr merge 7 >/dev/null 2>&1', lane)[:2] + [
-                {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 'm1',
-                 'is_error': False, 'content': ''}]}}],
             'already up to date in its own worktree': self.claude_merge('git merge feature/lane', lane),
-            'merge that never ran': self.claude_merge('false && gh pr merge 7; true', lane),
-            'merge followed by another command': self.claude_merge('gh pr merge 7; echo done', lane),
             'disable auto-merge': self.claude_merge('gh pr merge 7 --disable-auto', lane),
             'added to the merge queue': self.claude_merge('gh pr merge 7', lane)[:2] + [
                 {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 'm1',
@@ -1148,6 +1143,10 @@ class ProposedNextTests(unittest.TestCase):
             'user says not to remove it': self.claude_merge('gh pr merge 7', lane,
                                                             prompt='Merge PR 7, but do not remove the worktree'),
             'user says merge only': self.codex_merge('glab mr merge 7', lane, prompt='Merge only. No cleanup yet.'),
+            'user names the worktree path': self.claude_merge('gh pr merge 7', lane,
+                                                              prompt=f"Merge PR 7, but don't touch {lane}"),
+            'user names the branch': self.codex_merge('glab mr merge 7', lane,
+                                                      prompt='merge, then feature/lane stays for QA'),
             'user keeps it checked out': self.claude_merge('gh pr merge 7', lane,
                                                            prompt=f'Merge PR 7, then leave {lane} checked out for QA'),
             'user keeps it mid-turn': self.claude_merge('gh pr merge 7', lane)[:2] + [
@@ -1176,6 +1175,19 @@ class ProposedNextTests(unittest.TestCase):
                 self.events(self.claude_merge('gh pr merge 7', other))
                 result = self.run_hook(dict(self.payload, cwd=str(other), last_assistant_message=final))
                 self.assertNotIn('Post-merge cleanup:', result.get('reason', ''))
+        # A locked worktree is kept.
+        locked_main, locked_lane, locked_git = self.merge_repo()
+        locked_git('worktree', 'lock', str(locked_lane))
+        self.events(self.claude_merge('gh pr merge 7', locked_lane))
+        result = self.run_hook(dict(self.payload, cwd=str(locked_lane), last_assistant_message=final))
+        self.assertNotIn('Post-merge cleanup:', result.get('reason', ''))
+        # A local merge into a development branch that did not integrate the source is quiet.
+        dev_main, dev_lane, dev_git = self.merge_repo()
+        integ = dev_main.parent / 'integ'
+        dev_git('worktree', 'add', '-q', '-b', 'dev', str(integ), 'main')
+        self.events(self.claude_merge('git merge feature/lane', integ))
+        result = self.run_hook(dict(self.payload, cwd=str(integ), last_assistant_message=final))
+        self.assertNotIn('Post-merge cleanup:', result.get('reason', ''))
         # A local merge into the default branch needs the platform's evidence, even when it integrated.
         merged_main, merged_lane, merged_git = self.merge_repo()
         merged_git('merge', '-q', '--no-ff', '-m', 'merge lane', 'feature/lane')

@@ -59,21 +59,20 @@ Rules:
   met; stop, status-only and planning-only outcomes stay as they are.
 - The `proposed-next` Stop recheck also tests repository state after a merge:
   when a merge command succeeded in the current user turn (`gh pr merge` or
-  `glab mr merge|accept` run inside a linked worktree, or `git merge <branch>`
-  whose branch is now an ancestor of the target) and that source worktree is
+  `glab mr merge|accept` run in a linked worktree, or `git merge <branch>`
+  whose branch is now an ancestor of a non-default target) and that worktree is
   still registered, it blocks once with the `worktree-isolation` teardown
-  steps. A merge counts only as the last command of the tool call, run in the
-  call's directory or after `cd <dir> &&`; any other `cd` makes it unknown. A
-  platform merge also needs "merged" in its output and an `origin` matching any
-  `--repo`; a local merge needs a target branch other than its source and the
-  default branch. Queued or failed merges, permanent, integration, release and
-  `origin/HEAD` branches, a turn it cannot bound in the last 1 MiB of the
-  transcript (the window the turn claim reads), and the user's own words in
-  this turn keeping the worktree stay quiet. All git calls share one 2 s budget
-  inside the hook's 5 s host timeout; a spent budget or any failure is silent.
-  It runs first in the hook, shares the turn's one claim with the other
-  reminders, and survives a delivery scan that overflows; when it cannot block,
-  the overflow still surfaces.
+  steps, conditional on the merge having integrated that branch. The command
+  match is best effort and the hook deletes nothing: it skips a merge followed
+  by `||` or `&`, takes the call's directory or a `cd <dir> &&` right before the
+  merge, and skips queued merges. Permanent, integration, release and
+  `origin/HEAD` branches, locked worktrees, a turn it cannot bound in the last
+  1 MiB of the transcript (the window the turn claim reads), and this turn's
+  keep words or a prompt naming the worktree or branch stay quiet. All git
+  calls share one 1.5 s budget inside the hook's 5 s host timeout; a spent
+  budget or any failure is silent. It runs first in the hook, shares the turn's
+  one claim with the other reminders, and survives a delivery scan that
+  overflows; when it cannot block, the overflow still surfaces.
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a
