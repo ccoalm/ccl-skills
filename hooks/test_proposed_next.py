@@ -1470,6 +1470,12 @@ class ProposedNextTests(unittest.TestCase):
                 else:
                     self.assert_block(result)
                     self.assertTrue(result['reason'].startswith(expected), result['reason'][:80])
+        # Unclosed openers in the user's own prompt cannot stall the quote check either.
+        module = _get_inproc_host_input()
+        for text in (reserve + ' ' + '「' * 1300000, '「' * 1300000 + ' ' + reserve):
+            started = time.monotonic()
+            module._said_outside_quotes(reserve, text)
+            self.assertLess(time.monotonic() - started, 0.5)
         # Unclosed openers cannot stall the hook.
         self.events(self.design_turn('claude', reserve))
         started = time.monotonic()

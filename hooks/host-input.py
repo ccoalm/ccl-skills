@@ -6,7 +6,6 @@ core/src/tools/context.rs. Code mode (an `exec` script wrapping tool calls) is
 read only through its `event_msg` `item_completed` records, never the script
 text. Unsupported evidence remains unverifiable.
 """
-import bisect
 import hashlib
 import importlib.util
 import json
@@ -1591,6 +1590,7 @@ NEGATED = re.compile(r'(?:\b(?:not|never|no need to|without)|n\'t|不要|不用|
 ADVICE = re.compile(r'\bI (?:recommend|suggest|would pick|lean towards?)\b|(?:^|[，,。])\s*(?:我|只|所以|因此)?(?:建议|推荐)', re.I)
 RESERVED_QUOTE_MIN = 6
 RECORD_SCAN = 4 * 1024 * 1024  # longer historical records are skipped unparsed
+QUOTE_WINDOW = 2100  # one quoted span (at most 2,000 characters) plus its delimiters
 RESERVED_MISSING = {'decision': 'block', 'reason': (
     'Reserved-wait check: the quoted words are not in your user\'s messages of this session (outside quoted '
     'material) or in the committed AGENTS.md, CLAUDE.md or CODEOWNERS or the user\'s global instructions, so '
@@ -1695,14 +1695,16 @@ def _prompts_in(lines):
 def _said_outside_quotes(quote, text):
     """The user's own words: not inside quoted material or a blockquote, and not negated before."""
     own = _normalize_quote('\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('>')))
-    spans = [match.span() for match in QUOTED_SPAN.finditer(own)]  # one linear pass, sorted by start
-    starts = [left for left, _ in spans]
     start, seen = own.find(quote), 0
     while start >= 0 and seen < 50:
         seen += 1
         end = start + len(quote)
-        index = bisect.bisect_left(starts, start) - 1  # spans never overlap, so only the one before can hold it
-        inside = index >= 0 and spans[index][0] < start and end < spans[index][1]
+        # Quoted spans are at most 2,000 characters, so only a bounded window can hold one around
+        # this occurrence; scanning the whole prompt could exceed the hook's time budget.
+        left = max(0, start - QUOTE_WINDOW)
+        window = own[left:end + QUOTE_WINDOW]
+        inside = any(match.start() + left < start and end < match.end() + left
+                     for match in QUOTED_SPAN.finditer(window))
         if not inside and not NEGATED.search(own[max(0, start - 16):start]):
             return True
         start = own.find(quote, start + 1)
