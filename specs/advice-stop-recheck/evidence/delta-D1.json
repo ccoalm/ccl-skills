@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Bound shell-read classification so it cannot exhaust the Stop timeout",
+      "file": "hooks/host-input.py",
+      "line": 247,
+      "body": "Classifying an 81 KB command with repeated `SKILL.md` operands followed by `&& git status` took about 12.5 seconds. The regex rescans the suffix from each occurrence before rejecting the chain. The Stop hook has five seconds, so it can miss a genuine pending step."
+    },
+    {
+      "severity": "P2",
+      "title": "Require shell commands to read only skill files before excluding them",
+      "file": "hooks/host-input.py",
+      "line": 247,
+      "body": "`cat SKILL.md` followed by `git status` on the next line is classified as a skill load because the regex allows newlines. It also excludes `cat SKILL.md acceptance.log` and even `sed -i 's/old/new/g' SKILL.md`. If one of these is the only recorded operation, a final recommending an acceptance rerun gets no recheck."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve sentence boundaries when removing quotations",
+      "file": "hooks/host_input_prose.py",
+      "line": 154,
+      "body": "After a staging check, `If you want another label, use \"Staging.\" I recommend rerunning acceptance.` used to trigger a recheck. Removing the quoted period merges the two sentences, so the `if you` veto now suppresses the independent recommendation."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep plain skill reads out of work evidence across command forms",
+      "file": "hooks/host-input.py",
+      "line": 395,
+      "body": "A standalone `/bin/cat /tmp/SKILL.md` was previously excluded and now counts as work, so a subsequent explanatory recommendation can trigger a recheck. A synthetic Codex completion with direct argv `[\"cat\", \"/tmp/SKILL.md\"]` does the same because the extractor accepts only shell-wrapped argv. I could not confirm whether a live host emits that direct-argv form."
+    },
+    {
+      "severity": "P3",
+      "title": "Prevent sidechain edits from satisfying the parent’s announcement gate",
+      "file": "hooks/host-input.py",
+      "line": 358,
+      "body": "If the only recorded operation is a sidechain `Edit`, a parent final saying “Only a post-deploy smoke test is recommended” now triggers a recheck. The sidechain check keeps `ran_tools` false, but the edit still enters `edit_paths` and independently satisfies the gate. The new sidechain test uses Bash only, so it misses this path."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish apostrophes from closing single quotes",
+      "file": "hooks/host_input_prose.py",
+      "line": 148,
+      "body": "`The archived note read ‘don’t forget: next, I’ll deploy.’ Deployment already finished.` now triggers a recheck. The quote matcher stops at the apostrophe in `don’t`, then apostrophe normalization turns the remaining quoted `I’ll deploy` into an apparent announcement."
+    },
+    {
+      "severity": "P3",
+      "title": "Exclude passive recommendations that explicitly say no work remains",
+      "file": "hooks/host_input_prose.py",
+      "line": 115,
+      "body": "After checking staging, “Both retries passed. No further smoke testing is recommended.” now triggers a decision recheck. The passive matcher recognizes `is recommended` even though the sentence explicitly rules out another test."
+    },
+    {
+      "severity": "P3",
+      "title": "Ask about bare assent only when a choice still needs the user",
+      "file": "hooks/host-input.py",
+      "line": 817,
+      "body": "Suppose the previous answer offered a CI rerun or an already authorized local rerun, the CI route then became unavailable, and the user replied “ok.” The reminder still says to ask which solely because alternatives were offered. The gate instead checks which proposals remain active and asks only if a material choice remains unresolved."
+    },
+    {
+      "severity": "P3",
+      "title": "Test skill-read classification through both Codex transcript paths",
+      "file": "hooks/test_proposed_next.py",
+      "line": 694,
+      "body": "The mixed-work regression test uses only Claude Bash. Reverting either Codex classifier to the old `SKILL.md` substring check would leave the new tests green, even though a Codex function call or completed code-mode record for `cat SKILL.md && git status` would again lose its work evidence."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "085b1b34dec684fa0074c119b6de7c39584ef956",
+  "head": "6d7344eff5678a34b4af7d5b2b6d72cad9455c8d",
+  "candidate_digest": "ece743a64fffce84a0e0291f39a31bcac1549a251163b36c36cf91098369befa",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "3298f1f00e1e1242834d589b79733bf326dbf0430ee33a0a1f1711151abdc265",
+  "elapsed_seconds": 158.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 157.3,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-10T02:39:25+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T023925Z-review-154273.txt"
+}
