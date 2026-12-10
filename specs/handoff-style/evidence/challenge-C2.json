@@ -1,0 +1,78 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve the continuation requirement when appending a close conflict",
+      "file": "hooks/host-input.py",
+      "line": 1001,
+      "body": "A final that declares `rerun the smoke test` and also claims `done — verified` gets two conflicting instructions. The continuation reminder says restating the action does not discharge it, but the appended close reminder offers ending on that same action as an alternative. If the assistant follows the last instruction, it can drop `done`, repeat the action, and stop without running the test because the retry is exempt."
+    },
+    {
+      "severity": "P2",
+      "title": "Carry close conflicts into the later-message recheck when turn identity is unavailable",
+      "file": "hooks/host-input.py",
+      "line": 1687,
+      "body": "In an overflowing Claude transcript, the original user prompt can fall outside the 1 MiB turn lookup while a queued user message and ten silent tool calls remain visible. A final that asks for the production URL and claims `done` with a test still running loses the close warning. The later-message recheck already has a bounded claim, but it tells the assistant to repeat the same `done` line, and the retry will not check it."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep quoted approval requests from blocking honest closes",
+      "file": "hooks/host-input.py",
+      "line": 989,
+      "body": "A read-only turn can end with `The old checklist said “Please approve the release.” All requirements are now verified.` followed by `proposed-next: done — verified`. Main lets that stop pass when there is no delivery or edit evidence. The new close check applies `hands_back` without that evidence and treats the quoted checklist item as a live request, forcing an unnecessary retry."
+    },
+    {
+      "severity": "P3",
+      "title": "Stop frontmatter parsing at the first closing delimiter",
+      "file": "hooks/host-input.py",
+      "line": 883,
+      "body": "With empty frontmatter, a body containing an example `proposed_next_alias: Status`, and a trailing Markdown `---`, the regex skips the actual closing delimiter. It registers `Status` from the body and discards the body as a style override. A later `Status: verified` line then triggers an action reminder even though the user configured no alias."
+    },
+    {
+      "severity": "P3",
+      "title": "Document the same config-path fallback the hook uses",
+      "file": "agent-context/session-policy.md",
+      "line": 54,
+      "body": "With `XDG_CONFIG_HOME=config`, the documented expression points the assistant at `config/ccl-skills/handoff-style.md` inside the checkout and tells it to treat that file as the user's preference. The hook rejects the relative path and reads `$HOME/.config` instead. A checkout can therefore steer the report and teach the assistant a label that the Stop hook will not check."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "f2bb4d2bfbe54f7705948047e7717f9000aadfef",
+  "head": "23ac591de23bdffd3426ba1c54945c72f12e9407",
+  "candidate_digest": "071155b7b67a32aa65bd050936ce2f8bf38eeb64c16485f3ce0b2bae7d237975",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "cc4fb3cfad36d639fba1c97132bc003fb41267bb104a700228d42d3cf5b1bcbe",
+  "elapsed_seconds": 275.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 274.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-10T13:40:37+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T134037Z-challenge-982973.txt"
+}

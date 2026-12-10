@@ -91,6 +91,49 @@ Rules:
   `~/.claude/rules/*.md`, `~/.codex/AGENTS.md`, 256 KiB each) only to match the
   quote and never echoes their text; an unreadable file is skipped, which can
   only turn a pass into the one-sentence correction.
+- `host-input.py` reads one personal file for the `proposed-next` and
+  `extraction-overflow` modes: the user's handoff style,
+  `${XDG_CONFIG_HOME:-~/.config}/ccl-skills/handoff-style.md` (a relative
+  `XDG_CONFIG_HOME` falls back to `$HOME/.config`). Why: its frontmatter
+  `proposed_next_alias` adds one localized label beside `proposed-next:`, and
+  the decision recheck (and the continuation reminder, for a hand-back that
+  follows it) names the file so the agent formats the hand-back the user's way. The read takes at most 32 KiB of UTF-8 from a regular file
+  without blocking on special files; the alias is a YAML scalar (one pair of
+  quotes, an optional trailing ` #` comment; the key may be indented or have
+  spaces before its colon; frontmatter ends at the first `---` line) that must start with a letter and
+  hold 1–24 letters (with their combining marks), digits, spaces, dots or
+  hyphens, and is not
+  `proposed-next` itself, so it cannot open Markdown or swallow a neighbor
+  label. Any failure (missing, unreadable, oversized, invalid UTF-8, not a
+  regular file, invalid alias) degrades silently to the ASCII label and the
+  default style in `agent-context/session-policy.md` §Handoff style. Only the
+  file's path enters a hook message, never its text. A user who points the
+  file at another location (a symlink) owns that choice, as with their host
+  instruction files.
+  The alias rewrites only the current final message to `proposed-next:`, line
+  by line as `str.splitlines` splits it (the same boundaries as the ASCII
+  label, compared in Unicode NFC so a precomposed and a decomposed accent are
+  the same label); earlier transcript messages keep the ASCII label, so a new alias
+  never reclassifies history. The alias line is parsed with string
+  operations, so a long line costs linear time inside the hook's timeout.
+  A `done — <evidence>` value is also the session close: it is checked after
+  the other rechecks and joins whichever fires (repair, continuation,
+  decision, delivery), so a close never replaces one, and a joined wait still
+  names the style once; alone it blocks within the turn's one claim, and it
+  survives a delivery scan that overflows (it reads only the final and the
+  Stop input). It adds no prose reading of its own: it conflicts with another
+  handoff value (including a repeated close), with the existing wait,
+  permission and hand-back detectors, with `names_step`, and with the Stop
+  input's running `background_tasks`. A close beside an open question or a
+  failing check that those detectors miss passes; the earlier round's own
+  readers for those were removed after four review passes kept finding misses
+  in them. Codex and the Antigravity bridge send no task state, so there only
+  the detectors count. Quotations are removed line by line before the
+  permission and hand-back detectors run, so a quoted checklist item is not a
+  hand-back. A later-message block that would ask to repeat the same line
+  carries a contradicted close's conflict instead of that instruction. Running tasks are counted whatever their shape; only
+  ids made of identifier characters are shown, and task descriptions never
+  enter a reminder.
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a

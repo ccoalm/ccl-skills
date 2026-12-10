@@ -1,0 +1,183 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Bound malformed link scanning within the Stop timeout",
+      "file": "hooks/host_input_prose.py",
+      "line": 69,
+      "body": "An unterminated Markdown fragment made of repeated `](` pairs makes the link-target regex rescan the remaining text from each pair. A 32 KB fragment followed by a close took over five seconds in the close check alone, enough to lose any continuation or cleanup reminder already computed. The timing test uses only an alphanumeric run and misses this branch."
+    },
+    {
+      "severity": "P2",
+      "title": "Check the evidence text attached to the close marker",
+      "file": "hooks/host_input_prose.py",
+      "line": 97,
+      "body": "`proposed-next: done — smoke test is still running` passes because the prose reader discards the whole marker line. A close whose value says it is still waiting for approval gets the old decision reminder but no session-close conflict. The new test explicitly accepts that weaker result by asserting only that the decision reminder fired."
+    },
+    {
+      "severity": "P2",
+      "title": "Check announced steps throughout a closing report",
+      "file": "hooks/host-input.py",
+      "line": 986,
+      "body": "A report opens with “Next, I'll rerun the suite,” follows with four status paragraphs, and ends with `proposed-next: done — verified`. It passes because `names_step` still examines only the last three prose lines. The new whole-report reader is never used for named steps."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize plainly unfinished work without special wording",
+      "file": "hooks/host_input_prose.py",
+      "line": 70,
+      "body": "“The rollout is in progress” passes beside a close because the running-work regex requires `still` or `currently`. “Integration tests are failing” also passes because the reused check regex requires `still failing`. Both report current work plainly, and neither is caught when the host sends no task state."
+    },
+    {
+      "severity": "P2",
+      "title": "Scope past-tense qualifiers to the check they describe",
+      "file": "hooks/host-input.py",
+      "line": 988,
+      "body": "“Earlier lint passed, but verification is still failing” passes beside a close. `PAST_CHECK` matches `Earlier` anywhere in the sentence and suppresses the independent, present-tense failure after `but`."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep contradictory closes enforceable without transcript persistence",
+      "file": "hooks/host-input.py",
+      "line": 1693,
+      "body": "A Stop with a usable host turn ID, no readable transcript, and “Which destination gets this?” beside `done — verified` detects the contradiction but emits only a generic nonblocking notice. The claim still requires transcript file metadata, even though the close check needs only the final and the host retry flag can bound a retry."
+    },
+    {
+      "severity": "P2",
+      "title": "Account for host-reported live executions when checking a close",
+      "file": "hooks/host-input.py",
+      "line": 958,
+      "body": "A Codex execution can return a running-session result, after which a final that simply says `proposed-next: done — verified` passes if the Stop payload lacks `background_tasks`. The repository already recognizes the running-session header for tool results, but the close checker does not consult it. I could not confirm whether every Codex or Antigravity execution exposes enough metadata to distinguish a still-live run from one that subsequently finished."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the style pointer when a close conflict joins another reminder",
+      "file": "hooks/host-input.py",
+      "line": 1912,
+      "body": "With a custom style configured, a report can open with “Which release should get the patch?” and end with “Next, I'll rerun the suite” plus a close marker. The ordinary step recheck has no style pointer, and the joining branch drops the style pointer even though the close check found a decision. The retry then has no opportunity to get a second reminder."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish a pending prerequisite from an optional offer",
+      "file": "hooks/host_input_prose.py",
+      "line": 111,
+      "body": "“When you confirm the destination, deployment will resume” followed by a close passes. The whole-report reader drops every sentence beginning with `when`, and the older hand-back pattern only catches certain first-person continuations. The deployment is explicitly waiting for the user."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply negation to the wait it actually negates",
+      "file": "hooks/host_input_prose.py",
+      "line": 126,
+      "body": "“I did not ship while waiting for approval” passes beside a close because the regex takes `not` to negate the approval wait. The scanner also checks only the first match in a clause, so “No pending approval remains except pending access” hides the second, live blocker."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep checkout-controlled text out of the personal style trust path",
+      "file": "hooks/host-input.py",
+      "line": 869,
+      "body": "If a user symlinks their style file to a team template in a shared checkout, a collaborator who changes that template can change the instructions the Stop reminder presents as the user's personal preference. Creating the symlink does not establish the provenance of later changes to its target. This can steer the corrected report or suppress parts of the hand-back."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve question punctuation outside bare URLs and link targets",
+      "file": "hooks/host_input_prose.py",
+      "line": 69,
+      "body": "“Should we deploy to https://example.invalid?” passes because the bare-URL pattern consumes the trailing question mark. Conversely, an honest close linking to `[CI](https://example.invalid/path_(build)?k=yes)` is blocked because the link-target pattern stops at the first closing parenthesis and leaves the query delimiter in prose."
+    },
+    {
+      "severity": "P3",
+      "title": "Exclude quoted requests and Markdown examples from close conflicts",
+      "file": "hooks/host-input.py",
+      "line": 983,
+      "body": "An honest close that says `The checklist said “Please approve the release.”` can be blocked because the legacy hand-back detector sees the raw quote before the filtered scanner runs. The new parser also treats a question in a double-backtick code span or a four-space-indented code block as the assistant's own question."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep real prose visible after a list-item fence",
+      "file": "hooks/host_input_prose.py",
+      "line": 88,
+      "body": "A valid list item beginning with `- ```text` can contain a fenced example, then be followed by a real deployment question and a close. The scanner misses the opener after the list marker and treats the closing fence as an opener, so the question and close marker disappear from the checks. The fence test covers only top-level fences."
+    },
+    {
+      "severity": "P3",
+      "title": "Recognize aliases at the same line boundaries as ASCII markers",
+      "file": "hooks/host-input.py",
+      "line": 909,
+      "body": "If a report separates its final marker with U+2028, the ASCII label is recognized because the handoff parser uses `splitlines()`. The same report with a configured `下一步：` marker stays quiet even with a running task because the alias rewrite only starts a new match after `\\n`."
+    },
+    {
+      "severity": "P3",
+      "title": "Accept combining marks in localized labels",
+      "file": "hooks/host-input.py",
+      "line": 851,
+      "body": "A user who configures the Hindi label `अगला कदम` cannot use it because Python's word-character class rejects its vowel marks. The style body can still be recommended even though a close written with the label is silently ignored. The Chinese alias tests do not exercise a script that needs combining marks."
+    },
+    {
+      "severity": "P3",
+      "title": "Do not suggest closing a report that already states verification failed",
+      "file": "hooks/host-input.py",
+      "line": 1979,
+      "body": "An eligible unlabelled report that says “Verification is still failing” gets a formatting reminder that offers `done — <evidence>` without identifying the known contradiction. If the assistant adds that marker on retry, the retry guard prevents the close check. The test only checks that an explicit background-task payload is named."
+    },
+    {
+      "severity": "P3",
+      "title": "Force the overflow test through the overflow recovery branch",
+      "file": "hooks/test_proposed_next.py",
+      "line": 2354,
+      "body": "The test's “Next, I'll rerun the suite” makes `decision_due` true in `delivery_reminder`'s own transcript-overflow fallback. It returns a normal decision reminder, so the outer close-on-overflow branch is not exercised. Removing that branch would leave the test green."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert that the repair reminder survives alongside the close conflict",
+      "file": "hooks/test_proposed_next.py",
+      "line": 250,
+      "body": "The new repair subtest checks only for `decision: block`. The new close check independently blocks the same failing-verification text, so the assertion still passes if the repair reminder and its instructions disappear whenever a close is present."
+    },
+    {
+      "severity": "P3",
+      "title": "Validate the shipped close marker in the real-host scenarios",
+      "file": "specs/handoff-style/evidence/validation.md",
+      "line": 10,
+      "body": "The recorded host scenarios use `none — done`, which the shipped matcher treats as an ordinary status. A quiet result with that marker does not test the clean-close path, and an ordinary decision reminder beside it does not prove the new conflict check ran. The record does not establish that the final `done — <evidence>` protocol was exercised on those hosts."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "f2bb4d2bfbe54f7705948047e7717f9000aadfef",
+  "head": "f8826810ad3741209a2b6b0a702daf0e9b0cba7a",
+  "candidate_digest": "be0a29f433df6c24e82e0b534f8fca0099469a88f394056956e7280282fb04f4",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "8e307d119c7a921177f02e10d7918d5e5da2f3eaa0e52c0be4dac35f434fbcc0",
+  "elapsed_seconds": 228.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 227.6,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-10T13:30:47+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T133047Z-review-704821.txt"
+}

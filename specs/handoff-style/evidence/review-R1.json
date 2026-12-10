@@ -1,0 +1,155 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve the repair recheck when the final claims completion",
+      "file": "hooks/host-input.py",
+      "line": 1205,
+      "body": "After an authorized repair attempt, `Verification is still failing.` triggers the existing repair recheck. Adding `proposed-next: none — done` now suppresses it, and the new close check does not recognize that verification is still failing. The completion claim lets the turn end despite evidence that previously blocked it."
+    },
+    {
+      "severity": "P2",
+      "title": "Check the explanation attached to a close marker",
+      "file": "hooks/host_input_prose.py",
+      "line": 63,
+      "body": "`proposed-next: none — done but still waiting for your approval` passes. The prefix counts as a close, and all three prose scanners skip the entire handoff line, including the contradiction. The same prefix also treats `none — done-ish` as a terminal close."
+    },
+    {
+      "severity": "P2",
+      "title": "Scope negation to the wait it actually negates",
+      "file": "hooks/host_input_prose.py",
+      "line": 81,
+      "body": "`We have not deployed and are awaiting your approval.` followed by `proposed-next: none — done` passes because `not` negates deployment but suppresses the separate approval wait. The negation tests only check that genuine no-wait statements stay quiet, so this false negative would not fail them."
+    },
+    {
+      "severity": "P2",
+      "title": "Catch pending decisions in a close report, not just permission formulas",
+      "file": "hooks/host-input.py",
+      "line": 909,
+      "body": "`The naming decision is yours: Galaxy or Voyager?` followed by `proposed-next: none — done` passes even though the user still has to choose. A recognized question such as `Should I merge this?` also passes if followed by a status sentence, because the permission check examines only the last prose line."
+    },
+    {
+      "severity": "P2",
+      "title": "Recheck contradictory closes without a persisted transcript",
+      "file": "hooks/host-input.py",
+      "line": 1609,
+      "body": "With Claude Code session persistence disabled, a Stop can supply both the final message and running-task evidence but no readable transcript. The close checker finds the contradiction, then the shared claim downgrades it to a non-blocking notice. The separate headless task guard can cover running work, but it cannot catch a final that asks for approval while declaring the session done."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify that the style file is actually user-controlled",
+      "file": "hooks/host-input.py",
+      "line": 840,
+      "body": "The hook follows symlinks and checks only whether the target is a regular file. If a personal style symlink points into a checkout and an update to that checkout changes its target, the reminder tells the agent to read repository-controlled text as the user's instructions. The policy does not distinguish that case from an actual personal override."
+    },
+    {
+      "severity": "P2",
+      "title": "Include review evidence that satisfies the pull-request gate",
+      "file": "specs/handoff-style/evidence/validation.md",
+      "line": 24,
+      "body": "The candidate changes seven paths under `skills/` or `hooks/`, but its Markdown validation report does not satisfy the required controller-result JSON check. Running the same checker as pull-request CI against the requested base returns `review_evidence_missing`."
+    },
+    {
+      "severity": "P3",
+      "title": "Carry the style preference into a close-conflict recheck",
+      "file": "hooks/host-input.py",
+      "line": 923,
+      "body": "With a custom style configured, `Should I merge it?` beside `proposed-next: none — done` spends the turn's one reminder on the close conflict. That reminder never names the style file, and when the agent rewrites the answer as a `blocked:` hand-back, the retry guard prevents the ordinary styled decision reminder from firing."
+    },
+    {
+      "severity": "P3",
+      "title": "Surface known conflicts before suggesting a close on retry",
+      "file": "hooks/host-input.py",
+      "line": 1689,
+      "body": "An eligible final with no label and a reported running task gets a formatting reminder that offers `none — done` without identifying the task. If the agent adds that marker on the retry, the Stop guard skips the close check. The hook had the task evidence on the first pass but never used it."
+    },
+    {
+      "severity": "P3",
+      "title": "Exclude quoted and hypothetical requests from close conflicts",
+      "file": "hooks/host-input.py",
+      "line": 909,
+      "body": "A completed report that says `The checklist said “Please approve the release.” All items are closed.` is blocked because `hands_back` reads the quotation as a live request. `If you want to deploy later, it will need your approval.` likewise trips the new wait check even though no decision is pending."
+    },
+    {
+      "severity": "P3",
+      "title": "Reject repeated terminal handoff markers",
+      "file": "hooks/host-input.py",
+      "line": 907,
+      "body": "Two `proposed-next: none — done` lines pass because both values satisfy `closes_session`. The same happens if one uses the configured alias. This leaves duplicate terminal markers unreconciled despite the continuation contract's requirement to repair repeated markers."
+    },
+    {
+      "severity": "P3",
+      "title": "Count running tasks independently of task-ID validity",
+      "file": "hooks/host-input.py",
+      "line": 914,
+      "body": "A synthetic Stop containing `background_tasks: [{\"status\":\"running\"}]` accepts `none — done` because the task lacks a displayable ID. I could not confirm that a current host emits this shape, but a missing or oversized ID should not erase the running status."
+    },
+    {
+      "severity": "P3",
+      "title": "Avoid putting raw task metadata in the model-facing reminder",
+      "file": "hooks/host-input.py",
+      "line": 917,
+      "body": "A running task whose description contains sensitive command details has its first 100 characters copied into the close reminder. ID text is copied without even normalizing control characters. This newly exposes task metadata through the general Stop path, including sessions where the separate headless reminder would not run."
+    },
+    {
+      "severity": "P3",
+      "title": "Parse ordinary Markdown frontmatter without changing the alias",
+      "file": "hooks/host-input.py",
+      "line": 851,
+      "body": "`proposed_next_alias: 下一步 # label` registers the comment as part of the label, while the quoted form with the same comment drops the alias entirely. A file containing only two `---` delimiter lines is also treated as having a nonempty style body and incorrectly displaces the default."
+    },
+    {
+      "severity": "P3",
+      "title": "Reject aliases the prose scanner cannot see",
+      "file": "hooks/host-input.py",
+      "line": 821,
+      "body": "A configured `~~~Next` passes validation, but `~~~Next: rerun tests` opens a Markdown fence rather than matching a label. It can also hide a canonical `proposed-next:` line that follows. The validator similarly accepts internal characters such as carriage returns that the scanner splits into separate lines."
+    },
+    {
+      "severity": "P3",
+      "title": "Test behavior that distinguishes a localized close from an ignored label",
+      "file": "hooks/test_proposed_next.py",
+      "line": 1982,
+      "body": "Both alias status assertions expect a quiet stop, which is also what happens when the label is ignored entirely. A localized close paired with a running task would distinguish those paths. The reserved-alias case likewise checks `later:` rather than `proposed-next：`, so removing the reserved-alias rejection would leave that test green."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "9a2ddfe5bcc1870e0dfc6e30c0bddd3cc1d66f51",
+  "head": "324326d13e44c0d7d584428b5cf774ddaa8a1734",
+  "candidate_digest": "8c4665f138473b4ce283d1c985445c61dc8f5119fe002539c136a45ddc5d76a3",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "fc8bd0394e1a1a2d9ec6e1ac5425d1ca05f6b0cba7af1b40aa586133391df927",
+  "elapsed_seconds": 199.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 199.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-10T12:44:23+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T124423Z-review-3541581.txt"
+}

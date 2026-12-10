@@ -1,0 +1,127 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Remove stale validation claims that fail the evidence gate",
+      "file": "specs/handoff-style/evidence/validation.md",
+      "line": 6,
+      "body": "The evidence records a mutation test against `NEGATED_WAIT`, which no longer exists. Running `check_evidence_claims.py` against the requested base exits 1 with `evidence_identifier_unresolved`, so the repository gate rejects this change even though the validation file reports a clean preflight."
+    },
+    {
+      "severity": "P2",
+      "title": "Remove the instruction to repeat a contradicted close",
+      "file": "hooks/host-input.py",
+      "line": 1716,
+      "body": "When a later-message recheck has its own claim but the turn claim is unavailable, the reminder says to end with the same `proposed-next:` line and then says not to repeat `done — verified` while a task is running. The retry is exempt, so following the first instruction leaves the contradiction in the final. The missing-claim test checks that the warning appears but does not check that the instruction to repeat the line is gone."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the result of required running work",
+      "file": "hooks/host-input.py",
+      "line": 1930,
+      "body": "If a required smoke test is still running and that is the only conflict, the standalone reminder offers to “stop the remaining work and close again.” An assistant can take that literally, cancel the test, and repeat the close on the exempt retry without collecting the result the user needed. The reminder should distinguish required work to finish from work that can legitimately be stopped."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep detected close conflicts visible when transcript state is unavailable",
+      "file": "hooks/host-input.py",
+      "line": 1704,
+      "body": "A Stop with a final message asking “Should I merge it?” before `proposed-next: done — verified`, but no readable transcript, loses the specific conflict and gets only a generic nonblocking notice. The headless background guard cannot catch a pending decision. I confirmed this from the claim path, but did not verify which hosts still send the final message when transcript persistence is disabled."
+    },
+    {
+      "severity": "P2",
+      "title": "Detect decisions nested in the prescribed handoff format",
+      "file": "hooks/host-input.py",
+      "line": 993,
+      "body": "A report can follow the new outline with `[D] Decision`, a numbered `Release` item, and a four-space-indented `- Should I deploy now?` sub-item, then end with `proposed-next: done — verified`. The permission and hand-back readers discard the nested bullet as code, so the report passes despite asking the user to decide."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve Markdown boundaries when filtering quotations",
+      "file": "hooks/host-input.py",
+      "line": 992,
+      "body": "A report that says ``Our parser treats `“` as text.`` and then shows a fenced fixture containing `” Please approve the release.` gets a false close conflict. The quote substitution spans the newline and consumes the opening fence. That exposes the fixture’s approval request to the hand-back detector as live prose."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep out-of-scope recommendations from invalidating a close",
+      "file": "hooks/host-input.py",
+      "line": 996,
+      "body": "If the user asks for advice only, “I recommend keeping the old API until v3” followed by `proposed-next: done — recommendation delivered` completes the request. The ordinary decision reminder says to respect that scope, but the appended close conflict calls the recommendation unfinished work and says the close is untrue. Those instructions conflict even though the user authorized no implementation."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify that a personal style file is controlled by the user",
+      "file": "hooks/host-input.py",
+      "line": 872,
+      "body": "If `XDG_CONFIG_HOME` points to a shared writable directory and another account can replace `handoff-style.md`, any small regular file there is accepted and presented to the assistant as the user’s preference. I did not verify that a supported host ships with such a directory, but the file check does not distinguish this case from a private config directory."
+    },
+    {
+      "severity": "P3",
+      "title": "Honor valid YAML spellings of the alias key",
+      "file": "hooks/host-input.py",
+      "line": 888,
+      "body": "A frontmatter key written `proposed_next_alias : Próximo`, or indented as part of an otherwise valid top-level mapping, is valid YAML but silently ignored. The style body still gets recommended, so an assistant following that file can emit `Próximo: done — verified` while a reported task is running and get no close recheck."
+    },
+    {
+      "severity": "P3",
+      "title": "Match canonically equivalent spellings of localized aliases",
+      "file": "hooks/host-input.py",
+      "line": 915,
+      "body": "A config file containing decomposed `Próximo` is accepted, but a final containing the visually identical precomposed `Próximo: done — verified` is not rewritten. The close therefore passes even when the Stop payload lists a running task."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the close-specific transcript overflow branch",
+      "file": "hooks/test_proposed_next.py",
+      "line": 2329,
+      "body": "The fixture ends with `Finished.` and a close marker, so `delivery_reminder` returns before scanning the oversized transcript. The ordinary close path sees the running task and satisfies the assertion. Removing the close check from the `TranscriptTruncated` handler would leave this test green."
+    },
+    {
+      "severity": "P3",
+      "title": "Validate the shipped close marker on the real hosts",
+      "file": "specs/handoff-style/evidence/validation.md",
+      "line": 10,
+      "body": "The recorded Claude Code, Codex, and Antigravity smoke cases use `proposed-next: none — done`, which the shipped matcher treats as ordinary status. A quiet result or an ordinary decision recheck with that marker cannot verify that the current `proposed-next: done — <evidence>` protocol works on those hosts."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "f2bb4d2bfbe54f7705948047e7717f9000aadfef",
+  "head": "99b0adc4e48d8c9f06cc78967c7217632a07660e",
+  "candidate_digest": "05641b655e93e42f7f300475a97484970b875f2e18767d93d2fa649251d0e6b9",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "f79714852a4f0056c22c59f3f72f2acd0e1de606f85230dc4336b0b1bad53092",
+  "elapsed_seconds": 265.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 265.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-10T13:46:45+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T134645Z-review-1112388.txt"
+}

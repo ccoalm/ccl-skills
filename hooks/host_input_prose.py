@@ -48,6 +48,16 @@ def declares_action(value):
     return not re.fullmatch(r'(?:(?:none|done)(?:\s*[—–-]\s*.+)?|blocked:\s*.+)', value, re.IGNORECASE)
 
 
+# `done — <evidence>` reports the work finished; it is also the session close, so the
+# close checks hold it to that claim.
+CLOSE = re.compile(r'done\s*[—–-]\s*\S', re.IGNORECASE)
+
+
+def closes_session(value):
+    """A handoff value declaring the work finished: `done — <evidence>`."""
+    return bool(CLOSE.match(value.strip()))
+
+
 def handoff(text, actionable_only=False):
     """Recognize an assistant handoff, never quoted examples or fenced output."""
     return any(not actionable_only or declares_action(value) for value in handoff_values(text))
