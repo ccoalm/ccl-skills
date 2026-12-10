@@ -14,8 +14,10 @@ from pathlib import Path
 import re
 import shlex
 import stat
+import subprocess
 import sys
 import tempfile
+import time
 
 # CCL host-input runtime: split
 # Hook assets may be installed read-only. Do not write sibling import caches.
@@ -744,7 +746,18 @@ NOT_BLOCKERS = (
     'review means keep the worktree, so neither is a no-push limit; "pushing or opening an MR is outward-facing" — a feature branch '
     'and its MR/PR are routine; a count, round or stop bar you proposed yourself, unless the user adopted it as '
     'a limit; "the check can only restart '
-    'from scratch"; "what is missing now is X" or "please provide/specify X" when X is a choice you are already '
+    'from scratch"; '
+    # Observed after merges: "blocked: clean up the worktree — this session still uses it as its
+    # working directory" survived both reminders every time, and the same session removed it once
+    # the user asked.
+    '"this session still uses the worktree as its working directory", "Orca (or another tool) manages '
+    'this worktree" or "remove it after this session closes" — the session that runs a '
+    'cleanup is not a process occupying the worktree: run it from the main checkout (git -C <main '
+    'checkout> worktree remove <path>, no --force; git -C <main checkout> branch -d <branch>, no -D) '
+    'as the turn\'s last step, after confirming the merge is integrated, that no other process uses the '
+    'path and the ignored-file check the teardown rule requires, and tell the '
+    'user this session can no longer run commands in that directory, while another agent\'s live '
+    'session in it, or an unfinished migration or deploy there, still blocks; "what is missing now is X" or "please provide/specify X" when X is a choice you are already '
     'authorized to make and the evidence settles (such as a channel or tool the task already uses) or a record, '
     'identifier or path you can look up, while a choice that needs approval, access or a material tradeoff stays '
     'a blocker; and facts, logs, test data or access you can find or reuse yourself. A clarifying question '
@@ -1118,27 +1131,387 @@ def repair_followup_reminder(final, summary):
         'Respect advice-only or status-only scope and real blockers. This reminder grants no authority.')}
 
 
+# Observed after merges on both hosts: the turn that merged ended without cleaning
+# up, or blamed the session's own cwd, and the user's next message was "clean up
+# the worktree". The PostToolUse reminder fires after the merge command, but a
+# reminder that does not gate the stop was not enough. This one tests repository
+# state, not wording: a merge that succeeded in this user turn, and its source
+# worktree still registered.
+# The same window stop_turn reads, so a found turn can also be claimed.
+MERGE_TAIL_BYTES = 1024 * 1024
+MERGE_HINT = re.compile(rb'merge|accept')
+# Only the user's own words in this turn keep the worktree.
+KEEP_WORKTREE = re.compile(
+    r'\b(?:keep|leave)\s+(?:the\s+|this\s+|that\s+|my\s+|its\s+)?worktree\b'
+    r'|\b(?:keep|leave)\b.{0,60}\bchecked\s+out\b'
+    r'|\b(?:do\s*n[o\']?t|never)\s+(?:clean|remove|delete)\b|\bno\s+clean-?up\b|\bmerge\s+only\b'
+    r'|\b(?:do\s*n[o\']?t|never)\s+touch\s+(?:the\s+|this\s+|that\s+|my\s+|its\s+)?(?:worktree|checkout|branch)\b'
+    r'|(?:worktree|工作树|分支).{0,12}(?:保留|留着|留给我看|别动|不要动)|(?:保留|留着).{0,12}(?:worktree|工作树|分支)'
+    r'|留给我看|只合并|(?:先别|不要|别|不用|先不|不)\s*(?:清理|删)', re.I)
+KEEP_NEAR_NAME = re.compile(r'\b(?:keep|leave|stay|stays|preserve|retain|do\s*n[o\']?t|never)\b|保留|留着|留给|别|不要|不用|先不', re.I)
+PERMANENT_BRANCHES = {'main', 'master', 'dev', 'develop', 'development', 'trunk', 'staging', 'production'}
+PERMANENT_WORDS = re.compile(r'release|integration|stable|hotfix', re.I)
+GIT_MERGE_SKIP = {'--abort', '--continue', '--quit', '--skip', '-h', '--help'}
+GIT_MERGE_VALUED = {'-m', '-F', '-s', '-X', '--strategy', '--strategy-option', '--file', '--message',
+                    '--into-name', '--cleanup'}
+PLATFORM_QUEUED = {'--auto', '--auto-merge', '--disable-auto', '--when-pipeline-succeeds',
+                   '--merge-when-pipeline-succeeds', '-h', '--help'}
+# A successful command that queued the merge or changed only its schedule.
+QUEUED_RESULT = re.compile(
+    r'merge queue|added to the queue|will be (?:automatically )?merged|auto-?merge (?:is )?(?:enabled|disabled)'
+    r'|(?:enabled|disabled) auto-?merge|when (?:the )?pipeline succeeds|scheduled to (?:be )?merge', re.I)
+MERGE_TARGETS_NAMED = 3
+# The host gives the whole Stop hook 5 s; all git calls of this check share this part of it.
+GIT_BUDGET_SECONDS = 1.5
+
+POST_MERGE_CLEANUP = (
+    'Post-merge cleanup: a merge command succeeded in this turn, and the worktree it points to, {targets}, is '
+    'still registered. If that merge integrated this worktree\'s branch, worktree-isolation '
+    '(references/merge-and-teardown.md, 收尾) makes its cleanup part of finishing the merge. First confirm '
+    'that this branch is what merged and that it is integrated: for a '
+    'PR/MR, the platform shows it merged from this worktree\'s origin repository and branch at that head SHA; '
+    'for a '
+    'local merge into a development branch, the branch is an ancestor of it (the default branch needs the '
+    'platform\'s merge evidence). Check that no other process still uses the path, run git -C <path> status '
+    '--ignored -s (it must exit 0; rescue costly or uncertain artifacts and list what you kept or dropped), '
+    'then from the main checkout run git -C <main '
+    'checkout> worktree remove <path> (no --force) and git -C <main checkout> branch -d <branch> (no -D) as '
+    'the turn\'s last step, and handle the remote source branch as that section says. This session working '
+    'in the worktree, Orca or another tool having created it for this session, or this session closing later '
+    'is not a blocker: tell the user this session can no longer run commands in that directory. Leave it in '
+    'place, and say which case applies, when the merged source is another branch, the branch is permanent, '
+    'an integration or a release branch, a migration or deploy in it is unfinished, a squash merge cannot be '
+    'shown integrated, another agent\'s live session or another process uses it, or the user\'s own words '
+    'keep it. Then end with one proposed-next: line. This reminder supplies no new goal or authorization.')
+
+
+def _merge_segments(command, cwd):
+    """(kind, directory, sources) for each merge invocation in a shell command.
+
+    Best effort, by design: the reminder asks the agent to confirm that the merge
+    integrated the worktree's branch before any cleanup, and the hook deletes
+    nothing. A merge followed by `||` or `&` is skipped, since its failure or
+    completion is hidden from the call's exit status. Its directory is the call's,
+    or the `cd <dir>` joined to it by `&&`; after any other `cd` it is unknown and
+    nothing counts, even inside a subshell. Here-document bodies are data, not
+    commands.
+    """
+    found, moves, heredoc = [], 0, None
+    if not isinstance(command, str) or len(command) > 65536:
+        return found
+    for line in command.splitlines():
+        if heredoc is not None:
+            if line.strip() == heredoc:
+                heredoc = None
+            continue
+        opener = re.search(r'<<-?\s*[\'"]?([A-Za-z_][A-Za-z0-9_]*)', line)
+        heredoc = opener.group(1) if opener else None
+        try:
+            lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+            lexer.whitespace_split = True
+            tokens = list(lexer)
+        except ValueError:
+            continue
+        segment, previous, joined = [], [], None
+        for token in tokens + [';']:
+            if token and set(token) <= set(';&|()'):
+                # `cd <dir> && merge` runs the merge in <dir> or not at all.
+                joined_cd = joined == '&&' and len(previous) == 2 and previous[0] == 'cd'
+                here = os.path.normpath(os.path.join(cwd, os.path.expanduser(previous[1]))) if joined_cd else cwd
+                hit = _merge_invocation(segment, here) if segment else None
+                # Only the cd joined to this merge may have moved the shell.
+                if hit and moves == int(joined_cd) and _separator(token) not in ('||', '&'):
+                    found.append(hit)
+                if segment[:1] in (['cd'], ['pushd'], ['popd']):
+                    moves += 1
+                previous, joined, segment = segment, _separator(token), []
+            else:
+                segment.append(token)
+    return found
+
+
+def _separator(token):
+    for kind in ('||', '&&', '|', '&'):
+        if kind in token:
+            return kind
+    return ';'
+
+
+def _merge_invocation(words, cwd):
+    while words and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=.*', words[0]):
+        words = words[1:]
+    if not words:
+        return None
+    tool = os.path.basename(words[0])
+    if tool in ('gh', 'glab'):
+        noun, verbs = ('pr', ('merge',)) if tool == 'gh' else ('mr', ('merge', 'accept'))
+        for index in range(1, len(words) - 1):
+            if words[index] == noun and words[index + 1] in verbs:
+                options = {word[:-len('=true')] if word.endswith('=true') else word
+                           for word in words[index + 2:]}
+                if options & PLATFORM_QUEUED:
+                    return None
+                return ('platform', cwd, ())
+        return None
+    if tool != 'git':
+        return None
+    index = 1
+    while index < len(words) and words[index].startswith('-'):
+        if words[index] == '-C' and index + 1 < len(words):
+            cwd = os.path.normpath(os.path.join(cwd, os.path.expanduser(words[index + 1])))
+            index += 2
+        elif words[index] == '-c':
+            index += 2
+        else:
+            index += 1
+    if index >= len(words) or words[index] != 'merge':
+        return None
+    sources, skip = [], False
+    for word in words[index + 1:]:
+        if skip:
+            skip = False
+        elif word in GIT_MERGE_SKIP:
+            return None
+        elif word in GIT_MERGE_VALUED:
+            skip = True
+        elif not word.startswith('-'):
+            sources.append(word[len('refs/heads/'):] if word.startswith('refs/heads/') else word)
+    return ('local', cwd, tuple(sources)) if sources else None
+
+
+def _result_text(value):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return text_content(value)
+    return ''
+
+
+def _turn_merges(path, cwd):
+    """Merges that succeeded in the current user turn, and whether the user kept the worktree."""
+    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    with os.fdopen(descriptor, 'rb') as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            return [], []
+        size = os.fstat(stream.fileno()).st_size
+        stream.seek(max(0, size - MERGE_TAIL_BYTES))
+        data = stream.read(MERGE_TAIL_BYTES)
+    if size > MERGE_TAIL_BYTES:
+        data = data.partition(b'\n')[2]
+    if not MERGE_HINT.search(data):
+        return [], []
+    turn, prompts = [], []
+    for raw in reversed(data.splitlines()):
+        try:
+            event = json.loads(raw)
+        except (ValueError, UnicodeError):
+            continue
+        if not isinstance(event, dict) or event.get('isSidechain'):
+            continue
+        prompt = _user_prompt(event)
+        if prompt is not None:
+            prompts.append(prompt)
+            break
+        if event.get('type') == 'event_msg' and isinstance(event.get('payload'), dict) \
+                and event['payload'].get('type') == 'task_started':
+            break
+        if midtask_message_id(event):
+            prompts.append(str(event['attachment'].get('prompt', '')))
+        turn.append(event)
+    else:
+        return [], []  # no turn start in the window: the turn cannot be bounded
+    calls, results, merges = {}, {}, []
+    for event in reversed(turn):
+        if event.get('type') == 'turn_context' and isinstance(event.get('payload'), dict):
+            cwd = event['payload'].get('cwd') if isinstance(event['payload'].get('cwd'), str) else cwd
+        message = event.get('message') if event.get('type') in ('assistant', 'user') else None
+        for item in message.get('content', []) if isinstance(message, dict) and isinstance(
+                message.get('content'), list) else ():
+            if not isinstance(item, dict):
+                continue
+            if item.get('type') == 'tool_use' and item.get('name') == 'Bash' and isinstance(item.get('input'), dict):
+                base = event.get('cwd') if isinstance(event.get('cwd'), str) else cwd
+                calls[item.get('id')] = (item['input'].get('command'), base)
+            elif item.get('type') == 'tool_result':
+                results[item.get('tool_use_id')] = (not item.get('is_error'), _result_text(item.get('content')))
+        payload = event.get('payload') if event.get('type') == 'response_item' else None
+        if isinstance(payload, dict) and payload.get('type') == 'function_call' and payload.get('name') in (
+                'exec_command', 'shell_command'):
+            try:
+                args = json.loads(payload.get('arguments', ''))
+            except (ValueError, TypeError):
+                args = None
+            if isinstance(args, dict):
+                calls[payload.get('call_id')] = (args.get('cmd') or args.get('command'),
+                                                 codex_directory(args.get('workdir'), cwd))
+        elif isinstance(payload, dict) and payload.get('type') == 'function_call_output':
+            output = payload.get('output')
+            # Exit 0 is success even with an empty body: a non-interactive gh merge prints nothing.
+            exited = isinstance(output, str) and bool(re.search(r'^Process exited with code 0$', output.partition(
+                '\nOutput:\n')[0], re.M)) and 'Warning: truncated output' not in output
+            results[payload.get('call_id')] = (exited, _result_text(output))
+        finished = codex_completed_item(event)
+        if finished is not None and finished.get('type') == 'CommandExecution':
+            command = codex_shell_command(finished.get('command'))
+            calls[id(finished)] = (command, codex_directory(finished.get('cwd'), cwd))
+            results[id(finished)] = (finished.get('exit_code') == 0, _result_text(finished.get('aggregated_output')))
+    for key, (command, base) in calls.items():
+        succeeded, text = results.get(key, (False, ''))
+        if key is not None and succeeded and isinstance(base, str) and not QUEUED_RESULT.search(text):
+            merges.extend(_merge_segments(command, base))
+    return merges, prompts
+
+
+def _user_prompt(event):
+    """A person's prompt text in a Claude or Codex record, else None."""
+    if event.get('type') == 'user' and not any(event.get(key) for key in (
+            'isMeta', 'isCompactSummary', 'sourceToolAssistantUUID')):
+        message = event.get('message')
+        content = message.get('content') if isinstance(message, dict) else None
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list) and content and not any(
+                isinstance(part, dict) and part.get('type') in ('tool_result', 'tool_use') for part in content):
+            return text_content(content)
+        return None
+    item = codex_completed_item(event)
+    if item is not None and item.get('type') == 'UserMessage' and isinstance(item.get('content'), list):
+        return text_content(item['content'])
+    return None
+
+
+def _git(deadline, directory, *args):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return None
+    try:
+        result = subprocess.run(['git', '-C', directory, *args], capture_output=True, text=True,
+                                timeout=remaining, stdin=subprocess.DEVNULL,
+                                env=dict(os.environ, GIT_OPTIONAL_LOCKS='0', GIT_TERMINAL_PROMPT='0'))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return result.stdout if result.returncode == 0 else None
+
+
+def _worktrees(deadline, directory):
+    """Registered worktrees as (path, branch, is_main, locked), main checkout first; None when unreadable."""
+    listing = _git(deadline, directory, 'worktree', 'list', '--porcelain', '-z')
+    if listing is None:
+        return None
+    entries, fields = [], {}
+    for field in listing.split('\0') + ['']:
+        if field:
+            key, _, value = field.partition(' ')
+            fields[key] = value
+            continue
+        if 'worktree' in fields:
+            branch = fields.get('branch', '')
+            branch = branch[len('refs/heads/'):] if branch.startswith('refs/heads/') else ''
+            # The first record is the main checkout even when it is a bare repository.
+            if 'prunable' not in fields:
+                entries.append((fields['worktree'], '' if 'bare' in fields else branch, not entries,
+                                'locked' in fields))
+            elif not entries:
+                entries.append((fields['worktree'], '', True, False))
+        fields = {}
+    return entries
+
+
+def _default_branches(deadline, directory, main_branch):
+    """The main checkout's branch and origin/HEAD's, as far as this checkout knows them."""
+    remote_head = (_git(deadline, directory, 'symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD') or '').strip()
+    return {main_branch, remote_head.partition('/')[2]} - {''}
+
+
+def post_merge_note(payload):
+    deadline = time.monotonic() + GIT_BUDGET_SECONDS
+    path = payload.get('transcript_path')
+    if not isinstance(path, str) or not path:
+        return ''
+    cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
+    merges, prompts = _turn_merges(path, cwd)
+    if not merges or any(KEEP_WORKTREE.search(prompt) for prompt in prompts):
+        return ''
+    targets, repositories = {}, {}
+    for kind, directory, sources in merges[:32]:
+        top = (_git(deadline, directory, 'rev-parse', '--show-toplevel') or '').strip()
+        if not top:
+            continue
+        entries = _worktrees(deadline, top)
+        if not entries:
+            continue
+        main_path, main_branch = entries[0][0], entries[0][1]
+        if main_path not in repositories:
+            repositories[main_path] = _default_branches(deadline, top, main_branch)
+        defaults = repositories[main_path]
+        protected = defaults | PERMANENT_BRANCHES
+
+        def due(branch, locked):
+            return (bool(branch) and not locked and branch not in protected
+                    and not PERMANENT_WORDS.search(branch))
+        if kind == 'platform':
+            # The merge ran in this worktree. Which PR it merged needs the platform, so the
+            # reminder has the agent confirm the source repository and branch first.
+            for worktree, branch, is_main, locked in entries:
+                if not is_main and worktree == top and due(branch, locked):
+                    targets[worktree] = branch
+            continue
+        # A local merge integrates its source into another, non-default branch; the default
+        # branch needs the platform's merge evidence.
+        target = next((branch for worktree, branch, _, _ in entries if worktree == top), '')
+        if not target or target in defaults:
+            continue
+        for worktree, branch, is_main, locked in entries:
+            if (not is_main and branch in sources and branch != target and due(branch, locked)
+                    and _git(deadline, top, 'merge-base', '--is-ancestor', branch, 'HEAD') is not None):
+                targets[worktree] = branch
+    # A prompt that names the worktree or its branch with a keep or negation word keeps it.
+    targets = {worktree: branch for worktree, branch in targets.items()
+               if not any((worktree in prompt or re.search(r'(?<![\w-])' + re.escape(branch) + r'(?![\w-])', prompt))
+                          and KEEP_NEAR_NAME.search(prompt)
+                          for prompt in prompts)}
+    # A call the budget cut short reads like "no such ref", so a spent budget vouches for nothing.
+    if not targets or time.monotonic() >= deadline:
+        return ''
+    clean = lambda text: re.sub(r'[\x00-\x1f\x7f]', '?', text)[:300]
+    named = '; '.join('{} (branch {})'.format(clean(w), clean(b))
+                      for w, b in sorted(targets.items())[:MERGE_TARGETS_NAMED])
+    if len(targets) > MERGE_TARGETS_NAMED:
+        named += '; and {} more'.format(len(targets) - MERGE_TARGETS_NAMED)
+    return POST_MERGE_CLEANUP.format(targets=named)
+
+
 def proposed_next(payload):
     if (not isinstance(payload, dict) or payload.get('hook_event_name') != 'Stop'
             or payload.get('stop_hook_active') is not False):
         return None
+    # First, so its git budget sits early in the host's 5 s for the whole hook.
+    try:
+        cleanup = post_merge_note(payload)
+    except Exception:  # advisory: a failed repository check never costs another reminder
+        cleanup = ''
     summary, note = None, ''
     try:
         summary = stop_summary(payload)
         note = doc_closeout_note(payload, summary)
     except Exception:  # advisory: a failed document check never costs the reminder
         pass
+    truncated = None
     try:
         result = repair_followup_reminder(payload.get('last_assistant_message'), summary) or delivery_reminder(payload)
-    except TranscriptTruncated:
+    except TranscriptTruncated as error:
+        # The cleanup check reads its own bounded window, so an oversized session keeps it.
         later = checked_midtask_note(payload, None)
-        if not later:
+        if not (later or cleanup):
             raise
-        return midtask_block(later)
+        truncated, result = error, None
     if note:
         result = {'decision': 'block', 'reason': note + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': note + ' Then end with the same proposed-next: line. '
             'This reminder supplies no new goal or authorization.'}
+    if cleanup:
+        result = {'decision': 'block', 'reason': cleanup + ' ' + result['reason']} if result else {
+            'decision': 'block', 'reason': cleanup}
     if result and result.get('decision') == 'block':
         turn = stop_turn(payload)
         claimed = claim_notice(payload, 'delivery-recheck', turn) if turn is not None else None
@@ -1147,8 +1520,11 @@ def proposed_next(payload):
         elif claimed is None:
             result = {'systemMessage': 'Delivery recheck skipped: user turn or attempt state is unavailable. '
                       'This advisory check does not prevent stopping or establish completion or authority.'}
-    later = checked_midtask_note(payload, summary)
+    if truncated is None:
+        later = checked_midtask_note(payload, summary)
     if not later:
+        if truncated is not None and not (result and result.get('decision') == 'block'):
+            raise truncated  # the cleanup could not block: keep the overflow notice
         return result
     # Bounded by its own per-message claim, so it needs no per-turn claim and can
     # join a reminder that has one. It shares that reminder's one continuation.

@@ -1,0 +1,158 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Resolve the PR or MR source before naming a worktree",
+      "file": "hooks/host-input.py",
+      "line": 1475,
+      "body": "Running `gh pr merge 7 --repo team/project` from `feature/unrelated` still names that checkout if its `origin` matches, even when PR 7 came from `feature/lane`. Running the same merge from the main checkout misses the registered `feature/lane` worktree entirely. The reminder’s branch-and-SHA check also cannot distinguish two forks with the same branch at the same commit. Match the source repository, ref, and SHA before selecting a path."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve the forge hostname when comparing repositories",
+      "file": "hooks/host-input.py",
+      "line": 1292,
+      "body": "With `origin` at `https://github.com/team/project.git`, merging `https://forge.example.invalid/team/project/pull/7` passes the repository check because both URLs normalize to `team/project`. Conversely, the documented `--repo forge.example.invalid/team/project` form fails to match an `origin` on that very forge because only the remote URL loses its hostname."
+    },
+    {
+      "severity": "P1",
+      "title": "Require evidence that the platform merged the PR in this turn",
+      "file": "hooks/host-input.py",
+      "line": 1378,
+      "body": "`printf 'Merged\\n'; gh pr merge 7 >/dev/null 2>/dev/null` qualifies if `gh` exits zero after enqueueing. The only matching text came from `printf`. A retry against a PR merged in an earlier turn also qualifies because `gh` can exit zero with a warning that the PR was already merged. [GitHub CLI merge implementation](https://github.com/cli/cli/blob/v2.103.1/pkg/cmd/pr/merge/merge.go#L324-L367)"
+    },
+    {
+      "severity": "P1",
+      "title": "Recognize successful noninteractive GitHub merges",
+      "file": "hooks/host-input.py",
+      "line": 1380,
+      "body": "A normal `gh pr merge 7 --squash` can merge the PR and exit zero with no output when stdout is not a TTY. The new text requirement drops that success, and the positive fixtures always inject `Merged`, so they cannot catch the regression. An authoritative result is needed to distinguish silent success from silent enqueueing. [GitHub CLI TTY check](https://github.com/cli/cli/blob/v2.103.1/pkg/cmd/pr/merge/merge.go#L515-L543)"
+    },
+    {
+      "severity": "P1",
+      "title": "Reject skipped and backgrounded final commands",
+      "file": "hooks/host-input.py",
+      "line": 1222,
+      "body": "On `dev`, with `feature/lane` already integrated in a previous turn, `true || git merge feature/lane` exits zero without running Git. The rewritten parser credits the skipped merge and the ancestry check passes. It also accepts a terminal `git merge feature/lane &`, even though the shell’s zero exit status says only that it launched the background job."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep shell operators inside partially quoted arguments",
+      "file": "hooks/host-input.py",
+      "line": 1207,
+      "body": "`echo Merged --x=';gh pr merge 7'` only prints an argument. The non-POSIX lexer splits the semicolon inside that argument, fabricates a final `gh pr merge` command, and finds `Merged` in the real `echo` output. The regression test covers a standalone quoted semicolon, not a quoted fragment inside a word."
+    },
+    {
+      "severity": "P1",
+      "title": "Attribute the merge to the directory the shell actually used",
+      "file": "hooks/host-input.py",
+      "line": 1223,
+      "body": "From the main checkout, `true || cd /tmp/unrelated && gh pr merge 7` skips `cd` but still runs `gh`, because Bash evaluates `&&` and `||` left to right. The parser sees an adjacent `cd ... &&`, attributes the merge to `/tmp/unrelated`, and can name that unrelated worktree."
+    },
+    {
+      "severity": "P1",
+      "title": "Honor explicit keep instructions that identify the checkout by path",
+      "file": "hooks/host-input.py",
+      "line": 1148,
+      "body": "“Merge PR 7, but don’t touch `/tmp/lane`” suppressed cleanup before the change. The narrowed `touch` pattern now requires a word such as `worktree` or `checkout` immediately after `touch`, so the hook can name the protected path. The new `leave … checked out` pattern also misses a path longer than its 60-character gap."
+    },
+    {
+      "severity": "P1",
+      "title": "Check for other occupants before adding a cleanup target",
+      "file": "hooks/host-input.py",
+      "line": 1477,
+      "body": "A confirmed source worktree still enters `targets` while another agent is working in it or a deploy is running there. The block asks the recipient to discover the occupancy after it has already named a worktree that must be kept. The same applies to a worktree explicitly locked against removal, whose lock marker the listing parser discards."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify the actual default branch before applying the teardown policy",
+      "file": "hooks/host-input.py",
+      "line": 1440,
+      "body": "If the forge changes its default to `lts` while local `origin/HEAD` is missing or stale, merging an `lts` promotion PR makes the hook name that permanent worktree for cleanup. The new local target check also allows an ancestry-only merge into linked `main` if the primary checkout is on another branch and `origin/HEAD` is absent. The default-branch test only covers `main` checked out in the primary directory."
+    },
+    {
+      "severity": "P2",
+      "title": "Parse repository selectors separately from option values",
+      "file": "hooks/host-input.py",
+      "line": 1257,
+      "body": "Appending `--body https://docs.example.invalid/changes` to a successful `gh pr merge 7` misidentifies the body as its repository and suppresses cleanup. Conversely, appending `--body https://github.com/team/project` after `--repo other/project` can overwrite the real selector and pass the wrong-repository check. The lexer also leaves literal quotes in `--repo=\"team/project\"`, rejecting a valid same-repository merge."
+    },
+    {
+      "severity": "P2",
+      "title": "Retain merges whose success is established before the final command",
+      "file": "hooks/host-input.py",
+      "line": 1222,
+      "body": "`set -e; gh pr merge 7 --squash; git status --short` can complete a merge with a successful tool result and genuine merge output, yet the parser examines only `git status`. The new test explicitly expects silence for this shape, even though a failed unconditional merge would have stopped that script."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the local merge target at execution time",
+      "file": "hooks/host-input.py",
+      "line": 1481,
+      "body": "Merge `feature/lane` into `main`, then create and switch to `dev` at the newly merged commit before stopping. The hook reads `dev` from the worktree listing at Stop and uses its `HEAD` to approve cleanup, bypassing the platform-evidence requirement for the actual merge into `main`. The positive local test has the same evidence gap. It merges into `main` first, branches `dev` from that result, and records a no-op merge on `dev` as a success. The unmerged and squash tests run on `main`, so they would still pass if the development-branch ancestry check were removed."
+    },
+    {
+      "severity": "P2",
+      "title": "Match Codex polling completions to the original merge call",
+      "file": "hooks/host-input.py",
+      "line": 1366,
+      "body": "If `exec_command` returns a running session ID and `write_stdin` later reports exit zero with the merge result, that completion is stored under the poll’s call ID. When the host does not also emit a completed `CommandExecution`, the originating merge remains uncredited and the source worktree gets no cleanup block."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize a merge completed after conflict resolution",
+      "file": "hooks/host-input.py",
+      "line": 1283,
+      "body": "If `git merge feature/lane` conflicts on `dev`, then `git merge --continue` succeeds in the same user turn, the failed first call is discarded and the parser explicitly skips the second. The registered source gets no cleanup block despite the completed integration."
+    },
+    {
+      "severity": "P2",
+      "title": "Reserve time for the existing Stop reminders",
+      "file": "hooks/host-input.py",
+      "line": 1505,
+      "body": "A slow repository can consume nearly two seconds before a transcript summary takes just over three. The five-second host timeout then kills the hook before an otherwise ready decision or mid-task reminder is emitted. Moving the Git check earlier does not reduce the combined time, and the budget test never exercises the whole Stop path."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the overflow notice when claim state is unavailable",
+      "file": "hooks/host-input.py",
+      "line": 1541,
+      "body": "On an oversized transcript with a cleanup candidate and no pending mid-task reminder, `claim_notice` can return `None` if its state directory is unavailable. The generic claim warning becomes a truthy `result`, so the hook does not restore `TranscriptTruncated` and the user loses the specific overflow notice. The new test covers only a claim returning `False`."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "92e025d43c2efe406c9fd6446415ddd5fd125a46",
+  "head": "aaf9012d63799a730c6470b5615e2edc0d94aeec",
+  "candidate_digest": "6e1af7c639601f43ebeaa71ea1ea187798f56e762a1610e9efd69165211a048c",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "9a7d7cf1a02a44d2e0938e9e9c905b9bb5a3d088fdc68ceb0e663c88407d967b",
+  "elapsed_seconds": 167.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 166.6,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T06:29:44+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T062944Z-review-1365996.txt"
+}

@@ -1,0 +1,116 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Verify the PR or MR source repository, ref, and SHA before naming a worktree",
+      "file": "hooks/host-input.py",
+      "line": 1434,
+      "body": "From an `org-a/product` checkout on `feature/lane`, merge a PR explicitly selected with `--repo org-b/product`. If both repositories have `feature/lane` at the same SHA, the reminder’s branch-and-SHA check passes even though the PR did not integrate the named checkout’s branch into its project. The delta removes the repository mismatch check, and a recipient following the reminder can remove the clean checkout and delete its local branch if its configured upstream is at that tip. Conversely, running the merge from the main checkout still misses the actual source worktree."
+    },
+    {
+      "severity": "P2",
+      "title": "Require platform evidence that the merge happened in this turn",
+      "file": "hooks/host-input.py",
+      "line": 1344,
+      "body": "A noninteractive `gh pr merge 7 --squash` can return zero with no output both when it merges and when it enqueues the PR. The new silent-success fixture also passes for the enqueue case because it supplies no platform state. Retrying a PR merged in a previous turn with stderr redirected likewise produces a cleanup block, and the reminder’s merged-state check can pass on that old merge. [GitHub CLI merge implementation](https://raw.githubusercontent.com/cli/cli/v2.103.1/pkg/cmd/pr/merge/merge.go#L324-L367) and [non-TTY output check](https://raw.githubusercontent.com/cli/cli/v2.103.1/pkg/cmd/pr/merge/merge.go#L515-L543)."
+    },
+    {
+      "severity": "P2",
+      "title": "Attribute success to the merge command itself",
+      "file": "hooks/host-input.py",
+      "line": 1212,
+      "body": "On `dev` with `feature/lane` integrated in a previous turn, `true || git merge feature/lane` never invokes Git, but the parser credits the merge and the ancestry check passes. The same whole-call inference credits a failed `gh pr merge 7; git status --short` when `git status` succeeds, or a failed merge piped to `cat` without `pipefail`. The tests removed the skipped-merge negative case while adding a positive case that only establishes success for a different shell shape."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve shell quoting and here-document boundaries",
+      "file": "hooks/host-input.py",
+      "line": 1200,
+      "body": "`printf '%s' ';' gh pr merge 7` only prints its arguments, but the POSIX lexer turns the quoted semicolon into a separator and invents a merge. A here-document whose body contains `gh pr merge 7` also produces a candidate because each line is parsed independently. The same quote loss suppresses a real merge with a quoted operator as a body value, such as `gh pr merge 7 --squash --body '||'`."
+    },
+    {
+      "severity": "P2",
+      "title": "Use the directory the shell actually used",
+      "file": "hooks/host-input.py",
+      "line": 1209,
+      "body": "Run `cd /tmp/main; gh pr merge 7` with the tool’s working directory set to a linked checkout. The merge runs from `/tmp/main`, but the hook names the linked checkout. In the opposite direction, `true || cd /tmp/unrelated && gh pr merge 7` skips the `cd` and still runs the merge, yet the hook attributes it to `/tmp/unrelated`. The former parser rejected the separate-`cd` case, and the delta removes its regression test."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the local target branch at merge time",
+      "file": "hooks/host-input.py",
+      "line": 1442,
+      "body": "With no `origin/HEAD`, run `git merge feature/lane && git switch -c dev` from the primary checkout on `main`. The rewritten scanner retains the earlier merge, then reads `dev` from the Stop-time listing and approves ancestry-only cleanup for a merge that actually targeted `main`. The positive local fixture likewise creates `dev` after the integration into `main` and records a no-op merge on `dev`, so it does not establish that a merge integrated the source into the claimed target."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve locked integration worktrees as evidence",
+      "file": "hooks/host-input.py",
+      "line": 1395,
+      "body": "Lock a linked `dev` worktree to prevent its removal, then merge an unlocked `feature/lane` into it. The hook drops `dev` from the listing entirely, cannot determine the merge target, and misses cleanup of `feature/lane`. The new test locks only the source, so it passes even when the implementation also discards valid locked destinations."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish keeping a worktree from merely naming it",
+      "file": "hooks/host-input.py",
+      "line": 1450,
+      "body": "“Merge PR 7, then remove the `/tmp/lane` worktree” suppresses the reminder because the prompt contains the path, even though the user explicitly asked for teardown. Conversely, “Please leave refs/heads/feature/lane.” can still produce the reminder because the slash and period defeat the branch-name boundaries and the generic keep pattern does not match this wording."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize silent successful Codex function calls",
+      "file": "hooks/host-input.py",
+      "line": 1336,
+      "body": "When a successful noninteractive GitHub merge is recorded only as an `exec_command` result with an empty output body, `successful_output` rejects it before the new silent-merge logic runs. The added test only uses a Claude tool result, so it passes without covering the Codex path that is still silent. I could not confirm whether every deployed Codex host also supplies a separate completed `CommandExecution` record."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep speculative merge checks from exhausting the Stop timeout",
+      "file": "hooks/host-input.py",
+      "line": 1468,
+      "body": "A shell call ending with `git status` after an earlier apparent merge used to avoid Git probing. It can now spend almost 1.5 seconds probing a slow filesystem before a 3.7-second transcript pass, exceeding the five-second host timeout and losing an otherwise-ready Stop reminder. The budget test calls `post_merge_note` alone, so it cannot catch the combined timeout."
+    },
+    {
+      "severity": "P3",
+      "title": "Attribute queue output to the command that produced it",
+      "file": "hooks/host-input.py",
+      "line": 1344,
+      "body": "A successful `set -e` script that merges a PR and then reads a deployment log containing “added to the queue” loses the cleanup reminder. The hook applies the queue regex to the whole tool output and discards the verified merge along with the unrelated log text. The new compound-command test supplies only `Merged`, so it does not exercise output from the trailing command."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "aaf9012d63799a730c6470b5615e2edc0d94aeec",
+  "head": "cfd71c51547f89ec9584d79ae3c70ceb0b32bfa6",
+  "candidate_digest": "7d7a04ba9e70b64ad94502d92281170db5f321c4cd0315f9060b0f6a731ce62e",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "718bd539e046a9a0b32d34090c8981bce064f4c956d6bb6aca482e785c86f830",
+  "elapsed_seconds": 108.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 108.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T06:37:21+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T063721Z-review-1721242.txt"
+}
