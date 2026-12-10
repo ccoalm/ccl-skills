@@ -1034,6 +1034,7 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertIn('git -C <main checkout> branch -d <branch> (no -D)', reason)
                 self.assertIn('status --ignored -s (it must exit 0', reason)
                 self.assertIn('First confirm that this branch is what merged and that it is integrated', reason)
+                self.assertIn("merged from this worktree's origin repository and branch at that head SHA", reason)
                 self.assertIn('the default branch needs the platform\'s merge evidence', reason)
                 self.assertIn('Check that no other process still uses the path', reason)
                 self.assertIn('rescue costly or uncertain artifacts and list what you kept or dropped', reason)
@@ -1045,6 +1046,10 @@ class ProposedNextTests(unittest.TestCase):
             'silent codex output': self.codex_merge('glab mr merge 7', lane)[:3] + [
                 {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'm1',
                  'output': 'Process exited with code 0\nOutput:\n'}}],
+            # Which PR merged needs the platform: the reminder asks to confirm the source repository.
+            'another repository selected': self.claude_merge('gh -R other-org/project pr merge 7', lane),
+            'another branch kept': self.claude_merge('gh pr merge 7', lane,
+                                                     prompt='Merge PR 7. Keep feature/lane-v2 for QA'),
             'user asks to remove it by path': self.claude_merge('gh pr merge 7', lane,
                                                                 prompt=f'Merge PR 7, then remove {lane}'),
             'merge before another command under set -e': self.codex_merge(
@@ -1108,6 +1113,26 @@ class ProposedNextTests(unittest.TestCase):
             # Shared: the second call gets what the first left, and a third never starts.
             self.assertEqual(calls, [1.5, 0.5])
 
+    def test_post_merge_check_runs_only_read_only_git_commands(self):
+        # The check reminds; any teardown stays with the agent behind the reminder's confirm step.
+        main, lane, git = self.merge_repo()
+        integ = main.parent / 'integ'
+        git('worktree', 'add', '-q', '-b', 'dev', str(integ), 'main')
+        git('merge', '-q', '--no-ff', '-m', 'merge lane', 'feature/lane', cwd=integ)
+        module, seen, run = _get_inproc_host_input(), [], subprocess.run
+
+        def record(args, **kwargs):
+            seen.append(args)
+            return run(args, **kwargs)
+        for events, cwd in ((self.claude_merge('gh pr merge 7', lane), lane),
+                            (self.claude_merge('git merge feature/lane', integ), integ)):
+            self.events(events)
+            with patch.dict(os.environ, self.env, clear=True), patch.object(module.subprocess, 'run', record):
+                self.assertIn('Post-merge cleanup:', module.post_merge_note(dict(self.payload, cwd=str(cwd))))
+        commands = {tuple(args[3:5]) if args[3] == 'worktree' else (args[3],) for args in seen}
+        self.assertTrue(commands)
+        self.assertLessEqual(commands, {('rev-parse',), ('worktree', 'list'), ('symbolic-ref',), ('merge-base',)})
+
     def test_post_merge_cleanup_that_cannot_block_keeps_the_overflow_signal(self):
         # An oversized transcript normally surfaces its overflow; a cleanup that lost the turn's
         # claim must not swallow it.
@@ -1150,12 +1175,12 @@ class ProposedNextTests(unittest.TestCase):
             'user says not to remove it': self.claude_merge('gh pr merge 7', lane,
                                                             prompt='Merge PR 7, but do not remove the worktree'),
             'user says merge only': self.codex_merge('glab mr merge 7', lane, prompt='Merge only. No cleanup yet.'),
-            'another repository': self.claude_merge('gh pr merge 7 --repo other-org/project', lane),
             'merge text in a here-document': self.claude_merge(
                 "git commit --allow-empty -F - <<'EOF'\ngh pr merge 7 runs after review\nEOF", lane),
-            'another repository by URL': self.claude_merge(
-                'gh pr merge https://example.invalid/other-org/project/pull/7', lane),
+
             'separate cd before the merge': self.claude_merge(f'cd {main}; gh pr merge 7', lane),
+            'cd joined to another command': self.claude_merge(f'cd {main} && git status; gh pr merge 7', lane),
+            'user preserves the path': self.claude_merge('gh pr merge 7', lane, prompt=f'Preserve {lane} for debugging'),
             'user names the worktree path': self.claude_merge('gh pr merge 7', lane,
                                                               prompt=f"Merge PR 7, but don't touch {lane}"),
             'user names the branch': self.codex_merge('glab mr merge 7', lane,

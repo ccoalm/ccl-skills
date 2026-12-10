@@ -64,9 +64,10 @@ Rules:
   still registered, it blocks once with the `worktree-isolation` teardown
   steps, conditional on the merge having integrated that branch. The command
   match is best effort and the hook deletes nothing: it skips a merge followed
-  by `||` or `&`, here-document bodies, queued merges, a merge after a separate
-  `cd`, and a `--repo` or PR URL that does not match `origin`; the directory is
-  the call's or a `cd <dir> &&` right before the merge. Permanent, integration,
+  by `||` or `&`, here-document bodies, queued merges, and a merge after any
+  `cd` other than a `cd <dir> &&` right before it, which sets the directory
+  (otherwise the call's). It runs only read-only git commands; the reminder has
+  the agent confirm the PR's source repository and branch. Permanent, integration,
   release and `origin/HEAD` branches, locked worktrees (still valid merge
   targets), a turn it cannot bound in the last 1 MiB of the transcript (the
   window the turn claim reads), and this turn's keep words, or a keep word with
