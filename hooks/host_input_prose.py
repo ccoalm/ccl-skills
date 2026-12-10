@@ -53,7 +53,7 @@ def declares_action(value):
 CLOSE = re.compile(r'done\s*[—–-]\s*\S', re.IGNORECASE)
 
 
-def closes_session(value):
+def declares_close(value):
     """A handoff value declaring the work finished: `done — <evidence>`."""
     return bool(CLOSE.match(value.strip()))
 

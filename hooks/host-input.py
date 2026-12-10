@@ -48,7 +48,7 @@ try:
 
     announces_steps = _prose.announces_steps
     asks_permission = _prose.asks_permission
-    closes_session = _prose.closes_session
+    declares_close = _prose.declares_close
     declares_action = _prose.declares_action
     handoff = _prose.handoff
     handoff_values = _prose.handoff_values
@@ -989,7 +989,7 @@ def session_close_recheck(payload, final, values):
     pending, nothing running. Returns (reason, waits) when the same stop contradicts that by a
     structural signal or an existing detector, else None. It runs after the other rechecks and joins
     whichever of them fires, so a close never replaces one. It adds no prose heuristics of its own."""
-    if not any(closes_session(value) for value in values):
+    if not any(declares_close(value) for value in values):
         return None
     conflicts = []
     if len(values) > 1:

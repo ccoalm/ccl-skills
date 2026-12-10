@@ -2382,7 +2382,7 @@ class ProposedNextTests(unittest.TestCase):
             self.payload, last_assistant_message='Build ready.\nproposed-next: blocked: deploy — waiting for your approval'))
         self.assertIn(str(path), result['reason'])
 
-    def test_alias_reads_only_the_final_and_parses_in_linear_time(self):
+    def test_alias_reads_only_the_final_with_a_linear_parse(self):
         self.style_file('---\nproposed_next_alias: 状态\n---\nbody\n')
         self.events([{'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': '状态：天气晴朗。'}]}}])
         self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='答案是 42。')), {})
