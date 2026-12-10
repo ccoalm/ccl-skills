@@ -917,8 +917,18 @@ def localize_label(text, alias):
     label = re.compile(r'^(\s*(?:[-*] )?(?:\*\*)?`?)' + re.escape(unicodedata.normalize('NFC', alias)) + r'[:：]')
 
     def rewrite(line):
-        folded = unicodedata.normalize('NFC', line)
-        return label.sub(r'\1proposed-next:', folded, count=1) if label.match(folded) else line
+        # Match on the normalized line, but replace only the label: the text after it (a quoted
+        # reservation, say) keeps its own bytes, so it still matches the user's words verbatim.
+        # The prefix before the alias is whitespace, list or emphasis markup, and an alias holds no
+        # colon, so the label ends at the first colon after that prefix (one linear scan).
+        found = label.match(unicodedata.normalize('NFC', line))
+        if not found:
+            return line
+        start = len(found.group(1))
+        end = min((i for i in (line.find(':', start), line.find('：', start)) if i >= 0), default=-1) + 1
+        if end and unicodedata.normalize('NFC', line[:end]) == found.group(0):
+            return found.group(1) + 'proposed-next:' + line[end:]
+        return line
     return ''.join(rewrite(line) for line in text.splitlines(keepends=True))
 
 

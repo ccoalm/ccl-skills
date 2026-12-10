@@ -95,7 +95,8 @@ Rules:
   `extraction-overflow` modes: the user's handoff style,
   `${XDG_CONFIG_HOME:-~/.config}/ccl-skills/handoff-style.md` (a relative
   `XDG_CONFIG_HOME` falls back to `$HOME/.config`). Why: its frontmatter
-  `proposed_next_alias` adds one localized label beside `proposed-next:`, and
+  `proposed_next_alias` adds one localized label beside `proposed-next:` in the
+  current final message only (earlier messages count the ASCII label alone), and
   the decision recheck (and the continuation reminder, for a hand-back that
   follows it) names the file so the agent formats the hand-back the user's way. The read takes at most 32 KiB of UTF-8 from a regular file
   without blocking on special files; the alias is a YAML scalar (one pair of

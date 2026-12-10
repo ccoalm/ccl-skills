@@ -2427,6 +2427,20 @@ class ProposedNextTests(unittest.TestCase):
         self.style_file('---\nproposed_next_alias: अगला कदम\n---\nbody\n')
         self.assert_block(self.run_hook(dict(self.payload, last_assistant_message='Done.\nअगला कदम: rerun it')))
 
+    def test_alias_rewrite_keeps_the_text_after_the_label_verbatim(self):
+        # The rewrite normalizes the label only: a quoted reservation after it must still match the
+        # user's own bytes (here a decomposed accent), exactly as it does after the ASCII label.
+        self.style_file('---\nproposed_next_alias: 下一步\n---\nbody\n')
+        reserve = 'Café 的菜单方案需要我确认后再写代码'
+        prompt = '先讲讲菜单怎么排。' + reserve + '。'
+        for host in ('claude', 'codex'):
+            self.events(self.design_turn(host, prompt))
+            for label in ('proposed-next:', '下一步：'):
+                with self.subTest(host=host, label=label):
+                    final = ('菜单可以按时段排，或者按品类排。\n' + label + ' blocked: reserved — 「'
+                             + reserve + '」 (user message) — 选哪种？')
+                    self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=final)), {})
+
     def test_alias_absent_invalid_or_unreadable_is_ignored(self):
         self.assertEqual(self.run_hook(dict(
             self.payload, last_assistant_message='Done.\n下一步：rerun the smoke test')), {})

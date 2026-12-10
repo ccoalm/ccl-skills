@@ -99,3 +99,13 @@ All on the final candidate (rebased on `f2bb4d2b`), Python 3.11.2 unless noted.
 - Change: `decision_recheck` names the style on every decision recheck, right after its opening sentence (the recheck reason is 9158 bytes; the style sentence is 321).
 - RED: `test_decision_recheck_names_the_handoff_style`, with a synthetic step-then-question final and an announced step, fails on `9c40a72e` (2 subtest failures) and passes on the change. Replayed again, the first final now gets the style sentence; the other three still get no reminder (detector coverage, outside this change).
 - Local runs on a host at load average 160–330: `python3 -m unittest hooks.test_proposed_next` and the 115 tests of `main`'s `hooks/test_proposed_next.py` run against these hooks failed only timing or timeout tests (2 and 7); each of those 16 runs passed when run alone (`OK`). The same timing test fails on `main`'s own code under this load (1 of 2 runs). `bash hooks/test_session_start.sh`: `PASS=44 FAIL=0`.
+
+## Alias rewrite keeps the text after the label (review on `6a7a2452`)
+
+An independent review on `6a7a2452` (outside this repository's review lane; its Codex pass timed out with no conclusion) reported three items, each reproduced with real hook input:
+
+| Finding | Decision | Evidence |
+| --- | --- | --- |
+| P2: the alias rewrite normalized the whole line to NFC, so a verbatim `blocked: reserved — 「…」` quote with a decomposed accent no longer matched the user's words after the alias, while the same line after `proposed-next:` passed | fixed: only the label is normalized; the text after its colon keeps its own bytes, found with one linear scan (an alias holds no colon) | `test_alias_rewrite_keeps_the_text_after_the_label_verbatim` (Claude and Codex turns, both labels) fails on `6a7a2452` (2 subtests: the alias line got the reserved-wait block) and passes after; the alias, invalid-alias and linear-parse tests still pass |
+| The alias counts in the current final message only; earlier messages, read as delivery history, count the ASCII label alone | documented: `session-policy.md`, `hooks/AGENTS.md` and the continuation gate now say "in the current final message" | wording only, matches `localize_label` |
+| `done —` is not a cross-host completion guarantee: Codex and Antigravity send no background task state | documented in `session-policy.md` (the close check sees running tasks on Claude Code only); already a PR residual | real-host table above |
