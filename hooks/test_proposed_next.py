@@ -1180,6 +1180,8 @@ class ProposedNextTests(unittest.TestCase):
             'user says not to remove it': self.claude_merge('gh pr merge 7', lane,
                                                             prompt='Merge PR 7, but do not remove the worktree'),
             'user says merge only': self.codex_merge('glab mr merge 7', lane, prompt='Merge only. No cleanup yet.'),
+            'keep words steered into the turn': self.codex_merge('glab mr merge 7', lane) + [
+                {'type': 'event_msg', 'payload': {'type': 'user_message', 'message': 'keep the worktree'}}],
             'merge text in a here-document': self.claude_merge(
                 "git commit --allow-empty -F - <<'EOF'\ngh pr merge 7 runs after review\nEOF", lane),
 
@@ -1451,6 +1453,10 @@ class ProposedNextTests(unittest.TestCase):
             # Only blocked: reserved — 「…」 is the reserved form; anything else is a free-form blocker.
             ('reserved after the action', self.design_turn('claude', reserve),
              'Wide or child table?\nproposed-next: blocked: choose schema — reserved — 「' + reserve + '」 (user)', recheck),
+            ('reservation after a long pasted prompt',
+             self.design_turn('claude', 'x' * 70000 + ' ' + reserve), 'Wide or child table?\n' + line, quiet),
+            ('repeated words, quoted then said', self.design_turn(
+                'claude', 'The ticket said "' + reserve + '". ' + reserve + '.'), 'Wide or child table?\n' + line, quiet),
             ('malformed records are skipped', [{'type': 'attachment', 'attachment': 'not a dict'},
                                                {'type': 'user', 'message': {'content': [1, None]}}]
              + self.design_turn('claude', reserve), 'Wide or child table?\n' + line, quiet),
