@@ -1399,6 +1399,84 @@ class ProposedNextTests(unittest.TestCase):
                     self.assert_block(result)
                     self.assertTrue(result['reason'].startswith(expected), result['reason'][:80])
 
+    def test_reserved_wait_challenge_edges(self):
+        reserve = 'Let me choose the schema before you implement'
+        quiet, recheck, correct = {}, 'Decision recheck', 'Reserved-wait check'
+        line = 'proposed-next: blocked: reserved — 「' + reserve + '」 (user message)'
+        codex_legacy = [{'type': 'event_msg', 'payload': {'type': 'task_started'}},
+                        {'type': 'event_msg', 'payload': {'type': 'user_message', 'message': reserve}}]
+        codex_no_status = [{'type': 'event_msg', 'payload': {'type': 'task_started'}},
+                           {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                               'type': 'UserMessage', 'content': [{'type': 'text', 'text': reserve}]}}}]
+        big = 'x' * (1024 * 1024 + 4096)
+        long_session = self.design_turn('claude', reserve) + [
+            {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 'b', 'name': 'Bash',
+             'input': {'command': 'cat big.log'}}]}},
+            {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 'b',
+             'is_error': False, 'content': big}]}}]
+        cases = (
+            ('older Codex prompt record', codex_legacy, 'Wide or child table?\n' + line, quiet),
+            ('Codex prompt without a status', codex_no_status, 'Wide or child table?\n' + line, quiet),
+            ('reservation before a long tail', long_session, 'Wide or child table?\n' + line, quiet),
+            ('excerpt inside a longer quotation',
+             self.design_turn('claude', 'The ticket says: "Warning: ' + reserve + '." Finish the work.'),
+             'Wide or child table?\n' + line, correct),
+            ('blockquote', self.design_turn('claude', '> ' + reserve + '\nFinish the work.'),
+             'Wide or child table?\n' + line, correct),
+            ('negated instruction', self.design_turn('claude', 'Do not wait for my approval. Run the tests.'),
+             'proposed-next: blocked: reserved — 「wait for my approval」 (user)', correct),
+            ('commitment in a done label', self.design_turn('claude', 'finish verification'),
+             'proposed-next: done — I will run the tests', recheck),
+            ('Chinese commitment in a done label', self.design_turn('codex', '收尾'),
+             'proposed-next: done — 我来写回归用例', recheck),
+            ('recommended fix before a choice', self.design_turn('claude', 'layout?'),
+             'I recommend fixing the crash first. Compact or detailed?\nproposed-next: none — status only', recheck),
+            ('quoted choice is not a choice', self.design_turn('claude', 'access?'),
+             '> Which option do you prefer?\nPlease provide the missing access grant.\n'
+             'proposed-next: none — awaiting your access grant', recheck),
+            ('inline quoted choice is not a choice', self.design_turn('claude', 'access?'),
+             'The old prompt said "Which option do you prefer?" earlier. Please provide the access grant.\n'
+             'proposed-next: none — awaiting your access grant', recheck),
+            ('options listed apart', self.design_turn('claude', 'layout?'),
+             'Wide rows keep one table.\nChild table keeps rows small.\nWhat do you prefer?\n'
+             'proposed-next: none — awaiting your decision', quiet),
+            ('advice naming an option noun', self.design_turn('claude', reserve),
+             'I recommend the build cache. Which do you prefer, build cache or app cache?\n' + line, quiet),
+            ('reserved after the action', self.design_turn('claude', reserve),
+             'Wide or child table?\nproposed-next: blocked: choose schema — reserved — 「' + reserve + '」 (user)', quiet),
+        )
+        for name, events, final, expected in cases:
+            with self.subTest(name):
+                self.events(events)
+                result = self.run_hook(dict(self.payload, last_assistant_message=final))
+                if expected == quiet:
+                    self.assertEqual(result, {})
+                else:
+                    self.assert_block(result)
+                    self.assertTrue(result['reason'].startswith(expected), result['reason'][:80])
+        # Unclosed openers cannot stall the hook.
+        self.events(self.design_turn('claude', reserve))
+        started = time.monotonic()
+        result = self.run_hook(dict(self.payload, last_assistant_message=(
+            'proposed-next: blocked: reserved — ' + '「' * 40000)))
+        self.assertLess(time.monotonic() - started, 4)
+        self.assertTrue(result['reason'].startswith(correct), result)
+
+    def test_reserved_wait_ignores_replaced_contract_objects(self):
+        main, _, git = self.merge_repo()
+        (main / 'AGENTS.md').write_text('Merges are routine.\n', encoding='utf-8')
+        git('add', 'AGENTS.md')
+        git('commit', '-q', '-m', 'contract')
+        blob = subprocess.run(['git', 'rev-parse', 'HEAD:AGENTS.md'], cwd=main, capture_output=True,
+                              text=True, check=True).stdout.strip()
+        fake = subprocess.run(['git', 'hash-object', '-w', '--stdin'], cwd=main, capture_output=True, text=True,
+                              input='Merges wait for the repository owner.\n', check=True).stdout.strip()
+        git('replace', blob, fake)
+        self.events(self.design_turn('claude', 'Finish the change.'))
+        result = self.run_hook(dict(self.payload, cwd=str(main), last_assistant_message=(
+            'proposed-next: blocked: reserved — 「Merges wait for the repository owner」 (AGENTS.md)')))
+        self.assertTrue(result['reason'].startswith('Reserved-wait check'), result)
+
     def test_reserved_wait_reads_the_active_global_instructions_safely(self):
         home = self.root / 'home'
         codex_home = self.root / 'codex-home'

@@ -705,11 +705,13 @@ def delivery_eligible(summary, cwd=None):
 LABEL_PREFIX = re.compile(r'(?:done|none|blocked:\s*reserved)\b\s*[—–-]*\s*', re.I)
 
 
+COMMITMENT = re.compile(r'^(?:I(?:\'ll|’ll| will| am going to)|we(?:\'ll|’ll| will)|我(?:来|会|将|再|去))\s*\S', re.I)
+
+
 def names_step(final):
     """The final names a step the agent can still run, in its prose or in a done/none/reserved label."""
-    return bool(announces_steps(final) or any(
-        announces_steps(LABEL_PREFIX.sub('', value, count=1))
-        for value in handoff_values(final) if LABEL_PREFIX.match(value)))
+    labels = [LABEL_PREFIX.sub('', value, count=1) for value in handoff_values(final) if LABEL_PREFIX.match(value)]
+    return bool(announces_steps(final) or any(announces_steps(label) or COMMITMENT.match(label) for label in labels))
 
 
 def decision_due(final, summary, cwd=None):
@@ -1400,9 +1402,13 @@ def _user_prompt(event):
                 isinstance(part, dict) and part.get('type') in ('tool_result', 'tool_use') for part in content):
             return text_content(content)
         return None
-    item = codex_completed_item(event)
-    if item is not None and item.get('type') == 'UserMessage' and isinstance(item.get('content'), list):
-        return text_content(item['content'])
+    payload = event.get('payload') if event.get('type') == 'event_msg' else None
+    if isinstance(payload, dict) and payload.get('type') == 'user_message' and isinstance(payload.get('message'), str):
+        return payload['message']  # older Codex rollouts
+    if isinstance(payload, dict) and payload.get('type') == 'item_completed':
+        item = payload.get('item')
+        if isinstance(item, dict) and item.get('type') == 'UserMessage' and isinstance(item.get('content'), list):
+            return text_content(item['content'])
     return None
 
 
@@ -1564,10 +1570,13 @@ def proposed_next(payload):
 # decision recheck fired on every turn, and the user had the hook removed, losing the
 # whole check. A wait whose reservation is quoted from the user or a contract, or a
 # status-only answer that asks the user to choose and names no runnable step, ends the turn.
-RESERVED_LINE = re.compile(r'blocked:\s*reserved\b', re.I)
+RESERVED_LINE = re.compile(r'blocked:\s*(?:[^「“"\n]{0,200}?[—–-]\s*)?reserved\b', re.I)
+RESERVED_SCAN = 1200  # a quote is at most 400 characters; longer values are cut before parsing
 RESERVED_QUOTE = re.compile(r'「([^」]*)」|“([^”]*)”|"([^"]*)"')
-QUOTE_MARKS = '「」『』“”‘’"\'《》'
-OPTION_MARK = re.compile(r'还是|或者|哪(?:个|种|一)|选(?:择|项)|方案\s*[A-Z1-9一二三]|\bor\b|\bwhich\b|\boption', re.I)
+OPTION_MARK = re.compile(r'还是|或者|哪(?:个|种|一)|选(?:择|项)|方案\s*[A-Z1-9一二三]|倾向|\bor\b|\bwhich\b|\boption|'
+                         r'\bprefer', re.I)
+QUOTED_SPAN = re.compile(r'「[^」]{0,2000}」|『[^』]{0,2000}』|“[^”]{0,2000}”|"[^"\n]{0,2000}"|`[^`\n]{0,2000}`')
+NEGATED = re.compile(r'(?:\b(?:not|never|no need to|without)|n\'t|不要|不用|别|无需|不必|不)\s*$', re.I)
 # Advice about the choice the user is asked to make is part of the question, not work.
 ADVICE = re.compile(r'\bI (?:recommend|suggest|would pick|lean towards?)\b|(?:^|[，,。])\s*(?:我|只|所以|因此)?(?:建议|推荐)', re.I)
 RESERVED_QUOTE_MIN = 6
@@ -1584,10 +1593,14 @@ def _normalize_quote(text):
 
 def _readable_text(path, limit=262144):
     try:
-        if not stat.S_ISREG(os.stat(path).st_mode):
-            return None
-        with open(path, encoding='utf-8', errors='replace') as stream:
-            return stream.read(limit)
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        with os.fdopen(descriptor, 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return None  # checked on the open descriptor, so a swapped-in FIFO never blocks
+            return stream.read(limit).decode('utf-8', errors='replace')
     except OSError:
         return None
 
@@ -1610,7 +1623,7 @@ def _instruction_texts(cwd):
             yield text
     deadline = time.monotonic() + 1.0
     for name in ('AGENTS.md', 'CLAUDE.md', 'CODEOWNERS', '.github/CODEOWNERS'):
-        text = _git(deadline, cwd, 'show', 'HEAD:' + name)
+        text = _git(deadline, cwd, '--no-replace-objects', 'show', 'HEAD:' + name)
         if text:
             yield text[:262144]
 
@@ -1641,26 +1654,61 @@ def _session_prompts(path):
             yield prompt
 
 
+def _quote_in_full_transcript(path, quote, budget=1.0):
+    """A user prompt anywhere in the transcript says the words; read only lines that contain them."""
+    deadline = time.monotonic() + budget
+    needles = {quote.encode('utf-8'), json.dumps(quote)[1:-1].encode('utf-8')}
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(descriptor, 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return False
+            for raw in stream:
+                if time.monotonic() >= deadline:
+                    return False
+                if not any(needle in raw for needle in needles):
+                    continue
+                try:
+                    event = json.loads(raw)
+                except (ValueError, UnicodeError):
+                    continue
+                if not isinstance(event, dict) or event.get('isSidechain'):
+                    continue
+                prompt = _user_prompt(event)
+                if prompt is None and midtask_message_id(event):
+                    prompt = str(event['attachment'].get('prompt', ''))
+                if prompt and _said_outside_quotes(quote, prompt):
+                    return True
+    except OSError:
+        return False
+    return False
+
+
 def _said_outside_quotes(quote, text):
-    """The words occur in the user's own text, not inside quotation marks there."""
-    text = _normalize_quote(text)
-    start = text.find(quote)
+    """The user's own words: not inside quoted material or a blockquote, and not negated before."""
+    own = _normalize_quote('\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('>')))
+    spans = [match.span() for match in QUOTED_SPAN.finditer(own)]
+    start = own.find(quote)
     while start >= 0:
-        before, after = text[start - 1:start], text[start + len(quote):start + len(quote) + 1]
-        if not (before and before in QUOTE_MARKS and after and after in QUOTE_MARKS):
+        end = start + len(quote)
+        inside = any(left < start and end < right for left, right in spans)
+        if not inside and not NEGATED.search(own[max(0, start - 16):start]):
             return True
-        start = text.find(quote, start + 1)
+        start = own.find(quote, start + 1)
     return False
 
 
 def _choice_question(final):
     """A sentence that asks the user to choose between options."""
+    own = '\n'.join(line for line in prose_lines(final) if not line.lstrip().startswith('>'))
+    own = QUOTED_SPAN.sub(' ', own)
     return any(('?' in part or '？' in part) and OPTION_MARK.search(part)
-               for part in re.split(r'(?<=[.。!！?？])\s+|(?<=[。！？])|\n', final))
+               for part in re.split(r'(?<=[.。!！?？])\s+|(?<=[。！？])|\n', own))
 
 
-WORK_VERB = re.compile(r'跑|运行|测试|执行|部署|推送|提交|验证|基准|迁移|\b(?:run|test|deploy|push|commit|verify|'
-                       r'benchmark|migrate|build|install|merge)', re.I)
+WORK_VERB = re.compile(r'跑|运行|执行|部署|推送|提交|验证|迁移|修复|实现|编写|补上|\b(?:run(?:ning)?|test(?:ing)? (?:it|the|this)|'
+                       r'deploy(?:ing)?|push(?:ing)?|commit(?:ting)?|verify(?:ing)?|migrat(?:e|ing)|fix(?:ing)?|'
+                       r'implement(?:ing)?|writ(?:e|ing)|add(?:ing)?|updat(?:e|ing)|install(?:ing)?)\b', re.I)
 
 
 def _names_work_beyond_advice(final, choosing):
@@ -1686,7 +1734,7 @@ def reserved_wait(final, values, payload):
         return None  # a free-form blocker beside it keeps its recheck
     quotes = []
     for value in reserved:
-        match = RESERVED_QUOTE.search(value)
+        match = RESERVED_QUOTE.search(value[:RESERVED_SCAN])
         quote = _normalize_quote(next((group for group in match.groups() if group is not None), '')) if match else ''
         if len(quote) < RESERVED_QUOTE_MIN:
             return RESERVED_MISSING
@@ -1700,7 +1748,10 @@ def reserved_wait(final, values, payload):
             continue
         if contracts is None:
             contracts = [_normalize_quote(text) for text in _instruction_texts(cwd)]
-        if not any(quote in text for text in contracts):
+        if any(quote in text for text in contracts):
+            continue
+        # A reservation made early in a long design conversation can sit before the tail.
+        if not (isinstance(path, str) and path and _quote_in_full_transcript(path, quote)):
             return RESERVED_MISSING
     return ''
 
