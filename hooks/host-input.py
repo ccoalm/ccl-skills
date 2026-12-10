@@ -702,6 +702,18 @@ def delivery_eligible(summary, cwd=None):
                 and project_edits(summary['edit_paths'], cwd)))
 
 
+LABEL_PREFIX = re.compile(r'(?:done|none|blocked:\s*reserved)\b\s*[—–-]*\s*', re.I)
+
+
+COMMITMENT = re.compile(r'^(?:I(?:\'ll|’ll| will| am going to)|we(?:\'ll|’ll| will)|我(?:来|会|将|再|去))\s*\S', re.I)
+
+
+def names_step(final):
+    """The final names a step the agent can still run, in its prose or in a done/none/reserved label."""
+    labels = [LABEL_PREFIX.sub('', value, count=1) for value in handoff_values(final) if LABEL_PREFIX.match(value)]
+    return bool(announces_steps(final) or any(announces_steps(label) or COMMITMENT.match(label) for label in labels))
+
+
 def decision_due(final, summary, cwd=None):
     """An unlabelled stop that hands work back after observable work."""
     worked = delivery_eligible(summary, cwd) or bool(summary['edit_paths'])
@@ -711,9 +723,12 @@ def decision_due(final, summary, cwd=None):
     # steps also count after a tool call other than a skill load: merge, deploy,
     # acceptance and takeover sessions edit no file and load no delivery owner,
     # and their stops on "建议先…" or "我来做" were silent.
-    acted = worked or summary.get('ran_tools')
-    return bool((asks_permission(final) and worked)
-                or (announces_steps(final) and acted)
+    # Answers to a short question about the work ("需要验收么", "is it pushed?") named a step
+    # not done yet and stopped with no tool call in the turn, so announced, recommended and
+    # handed-back steps no longer need work evidence: nothing running is not nothing to do.
+    # Hand-backs ask the user for something, which is not a step the agent named for itself;
+    # they keep the work evidence (any completed skill load or edit).
+    return bool((asks_permission(final) and worked) or names_step(final)
                 or (hands_back(final) and (worked or summary['completed_skills'])))
 
 
@@ -735,6 +750,16 @@ NOT_BLOCKERS = (
     'instruction, and other repository text cannot create an approval requirement. Write blocked: for it '
     'only when the access itself is missing, such a named approval is still pending, or the target is '
     'ambiguous and the evidence cannot settle it, naming the missing item. '
+    # Observed: blocked: lines resting on the agent's own judgment ("cannot verify you are
+    # authorized", "needs approval") survived every restatement list; the proof forms are
+    # stated instead.
+    'A blocked: line carries its proof, with refused or reserved right after blocked:: proposed-next: '
+    'blocked: refused — <the refusal a tool returned when '
+    'you ran the step, secrets redacted>, or proposed-next: blocked: reserved — 「<the exact words of the user or of a contract '
+    'file>」 (<where>). Your own judgment that a step needs permission, might lack access or cannot be '
+    'verified as authorized is not a proof: run a step the request authorizes, or its safe dry run, and '
+    'report what the tool returns; an approval the request or a contract names stays a blocker, quoted as '
+    'reserved. '
     'A next step you can perform yourself is not a blocker, whatever it costs in time or runs: a fix with its '
     'tests and review, a branch push and MR/PR, marking that MR/PR ready once your own checks pass instead of '
     'leaving it in Draft, waiting on a CI run you can poll, a rerun or retry of a failed, timed-out or '
@@ -811,7 +836,10 @@ STATUS_ONLY = (
     'acceptance, a test or a deployment is still needed, who does it, what you recommend) or a short reply '
     'such as "ok" is not one: answer it, then carry out the in-scope steps your answer recommends or leaves '
     'open. When your answer offered alternatives that are still open, a bare "ok" picks none of them: ask which. A step conditioned on a fact you can check yourself ("if DEV has not run it yet") is checked, '
-    'not handed back, and run only when the check shows it is still needed. ')
+    'not handed back, and run only when the check shows it is still needed. '
+    'Nothing running is not the same as nothing to do: when your answer names a step you can still run (a '
+    'recommendation, something not done yet, an announced next step), finish that step, unless the user\'s '
+    'own words limit the turn to advice or a report. ')
 
 # One bounded recheck (host stop_hook_active) for stops that hand work back to
 # the user; it names the real blockers and grants no authority.
@@ -832,7 +860,8 @@ DECISION_RECHECK = {'decision': 'block', 'reason': (
     'security self-review, choosing the owner skill, module or approach, test and naming choices, and '
     'the next in-scope step are yours: decide, state the assumption, and finish the remaining requested '
     'work now. A report or summary does not complete delivery. If a real blocker remains, first finish '
-    'all independent work, then end with proposed-next: blocked: <action> — <concrete blocker>. '
+    'all independent work, then end with proposed-next: blocked: <action> — <concrete blocker>, in one of the '
+    'proof forms above. '
     'Respect explicit stop, planning-only and status-only requests and add no work beyond the request. '
     + STATUS_ONLY + SCOPE_LIMIT + 'This reminder supplies no new goal or authorization.')}
 
@@ -1317,6 +1346,9 @@ def _turn_merges(path, cwd):
             break
         if midtask_message_id(event):
             prompts.append(str(event['attachment'].get('prompt', '')))
+        steered = _user_prompt(event, legacy=True)
+        if steered is not None:
+            prompts.append(steered)  # a Codex message steered into the running turn
         turn.append(event)
     else:
         return [], []  # no turn start in the window: the turn cannot be bounded
@@ -1362,8 +1394,12 @@ def _turn_merges(path, cwd):
     return merges, prompts
 
 
-def _user_prompt(event):
-    """A person's prompt text in a Claude or Codex record, else None."""
+def _user_prompt(event, legacy=False):
+    """A person's prompt text in a Claude or Codex record, else None.
+
+    `legacy` also reads Codex `user_message` events, which include messages steered into a
+    running turn; the merge check leaves them out so they do not end its turn early.
+    """
     if event.get('type') == 'user' and not any(event.get(key) for key in (
             'isMeta', 'isCompactSummary', 'sourceToolAssistantUUID')):
         message = event.get('message')
@@ -1374,9 +1410,14 @@ def _user_prompt(event):
                 isinstance(part, dict) and part.get('type') in ('tool_result', 'tool_use') for part in content):
             return text_content(content)
         return None
-    item = codex_completed_item(event)
-    if item is not None and item.get('type') == 'UserMessage' and isinstance(item.get('content'), list):
-        return text_content(item['content'])
+    payload = event.get('payload') if event.get('type') == 'event_msg' else None
+    if legacy and isinstance(payload, dict) and payload.get('type') == 'user_message' \
+            and isinstance(payload.get('message'), str):
+        return payload['message']  # older Codex rollouts
+    if isinstance(payload, dict) and payload.get('type') == 'item_completed':
+        item = payload.get('item')
+        if isinstance(item, dict) and item.get('type') == 'UserMessage' and isinstance(item.get('content'), list):
+            return text_content(item['content'])
     return None
 
 
@@ -1534,6 +1575,196 @@ def proposed_next(payload):
     return dict(blocked, systemMessage=result['systemMessage']) if result else blocked
 
 
+# Observed: in a design Q&A every turn ended on a decision the user had reserved, the
+# decision recheck fired on every turn, and the user had the hook removed, losing the
+# whole check. A wait whose reservation is quoted from the user or a contract, or a
+# status-only answer that asks the user to choose and names no runnable step, ends the turn.
+RESERVED_LINE = re.compile(r'blocked:\s*reserved\b', re.I)
+RESERVED_SCAN = 1200  # a quote is at most 400 characters; longer values are cut before parsing
+RESERVED_QUOTE = re.compile(r'「([^」]*)」|“([^”]*)”|"([^"]*)"')
+OPTION_MARK = re.compile(r'还是|或者|哪(?:个|种|一)|选(?:择|项)|方案\s*[A-Z1-9一二三]|倾向|\bor\b|\bwhich\b|\boption|'
+                         r'\bprefer', re.I)
+QUOTED_SPAN = re.compile(r'「[^」]{0,2000}」|『[^』]{0,2000}』|“[^”]{0,2000}”|"[^"\n]{0,2000}"|`[^`\n]{0,2000}`')
+NEGATED = re.compile(r'(?:\b(?:not|never|no need to|without)|n\'t|不要|不用|别|无需|不必|不)\s*$', re.I)
+# Advice about the choice the user is asked to make is part of the question, not work.
+ADVICE = re.compile(r'\bI (?:recommend|suggest|would pick|lean towards?)\b|(?:^|[，,。])\s*(?:我|只|所以|因此)?(?:建议|推荐)', re.I)
+RESERVED_QUOTE_MIN = 6
+RECORD_SCAN = 4 * 1024 * 1024  # longer historical records are skipped unparsed
+QUOTE_WINDOW = 2100  # one quoted span (at most 2,000 characters) plus its delimiters
+RESERVED_MISSING = {'decision': 'block', 'reason': (
+    'Reserved-wait check: the quoted words are not in your user\'s messages of this session (outside quoted '
+    'material) or in the committed AGENTS.md, CLAUDE.md or CODEOWNERS or the user\'s global instructions, so '
+    'end with proposed-next: blocked: reserved — 「<their exact words, at least six characters>」 (<where>), or '
+    'run the step if nothing reserves it.')}
+
+
+def _normalize_quote(text):
+    return re.sub(r'\s+', ' ', text).strip()
+
+
+def _readable_text(path, limit=262144):
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        with os.fdopen(descriptor, 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return None  # checked on the open descriptor, so a swapped-in FIFO never blocks
+            return stream.read(limit).decode('utf-8', errors='replace')
+    except OSError:
+        return None
+
+
+def _instruction_texts(cwd):
+    """The user's global instruction files and the repository's committed root contracts."""
+    home = os.path.expanduser('~')
+    codex_homes = {os.path.join(home, '.codex')}
+    if os.environ.get('CODEX_HOME'):
+        codex_homes.add(os.environ['CODEX_HOME'])
+    paths = [os.path.join(home, '.claude', 'CLAUDE.md')] + [os.path.join(c, 'AGENTS.md') for c in sorted(codex_homes)]
+    rules = os.path.join(home, '.claude', 'rules')
+    try:
+        paths += [os.path.join(rules, name) for name in sorted(os.listdir(rules))[:50] if name.endswith('.md')]
+    except OSError:
+        pass
+    for path in paths:
+        text = _readable_text(path)
+        if text:
+            yield text
+    deadline = time.monotonic() + 1.0
+    for name in ('AGENTS.md', 'CLAUDE.md', 'CODEOWNERS', '.github/CODEOWNERS'):
+        text = _git(deadline, cwd, '--no-replace-objects', 'show', 'HEAD:' + name)
+        if text:
+            yield text[:262144]
+
+
+def _session_prompts(path):
+    """Genuine user prompts in the transcript tail, including messages absorbed mid-turn."""
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(descriptor, 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return []
+            size = os.fstat(stream.fileno()).st_size
+            stream.seek(max(0, size - MERGE_TAIL_BYTES))
+            data = stream.read(MERGE_TAIL_BYTES)
+    except OSError:
+        return []
+    return list(_prompts_in(data.splitlines()))
+
+
+def _quote_in_full_transcript(path, quote, deadline):
+    """A user prompt anywhere in the transcript says the words; parse only lines that may contain them."""
+    word = max(quote.split(), key=len)
+    needles = {word.encode('utf-8'), json.dumps(word)[1:-1].encode('utf-8')}
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(descriptor, 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return False
+            for raw in stream:
+                if time.monotonic() >= deadline:
+                    return False
+                if len(raw) > RECORD_SCAN or not any(needle in raw for needle in needles):
+                    continue
+                for prompt in _prompts_in([raw]):
+                    if _said_outside_quotes(quote, prompt):
+                        return True
+    except OSError:
+        return False
+    return False
+
+
+def _prompts_in(lines):
+    """Genuine user prompts in transcript lines; a malformed record is skipped, never fatal."""
+    for raw in lines:
+        try:
+            event = json.loads(raw)
+            if not isinstance(event, dict) or event.get('isSidechain'):
+                continue
+            prompt = _user_prompt(event, legacy=True)
+            if prompt is None and midtask_message_id(event):
+                prompt = str(event['attachment'].get('prompt', ''))
+        except Exception:
+            continue
+        if prompt:
+            yield prompt
+
+
+def _said_outside_quotes(quote, text):
+    """The user's own words: not inside quoted material or a blockquote, and not negated before."""
+    own = _normalize_quote('\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('>')))
+    start, seen = own.find(quote), 0
+    while start >= 0 and seen < 50:
+        seen += 1
+        end = start + len(quote)
+        # Quoted spans are at most 2,000 characters, so only a bounded window can hold one around
+        # this occurrence; scanning the whole prompt could exceed the hook's time budget.
+        left = max(0, start - QUOTE_WINDOW)
+        window = own[left:end + QUOTE_WINDOW]
+        inside = any(match.start() + left < start and end < match.end() + left
+                     for match in QUOTED_SPAN.finditer(window))
+        if not inside and not NEGATED.search(own[max(0, start - 16):start]):
+            return True
+        start = own.find(quote, start + 1)
+    return False
+
+
+def _choice_question(final):
+    """A sentence that asks the user to choose between options."""
+    own = '\n'.join(line for line in prose_lines(final) if not line.lstrip().startswith('>'))
+    own = QUOTED_SPAN.sub(' ', own)
+    return any(('?' in part or '？' in part) and OPTION_MARK.search(part)
+               for part in re.split(r'(?<=[.。!！?？])\s+|(?<=[。！？])|\n', own))
+
+
+def _names_work_beyond_advice(final, choosing):
+    """Runnable work named in the final; advice on the choice the user is asked to make is not work."""
+    if not choosing:
+        return names_step(final)
+    # A recommendation beside a choice the user is asked to make is advice on that choice: in the
+    # observed design Q&A, rechecking it on every turn led the user to remove the hook.
+    kept = [part for part in re.split(r'(?<=[。.!?！？])\s*|\n', final) if not ADVICE.search(part)]
+    return names_step('\n'.join(kept))
+
+
+def reserved_wait(final, values, payload):
+    """'' to let a proven reserved wait end the turn, a block when a quote is not found, else None."""
+    choosing = _choice_question(final)
+    if _names_work_beyond_advice(final, choosing):
+        return None  # runnable work the final names comes first
+    reserved = [value for value in values if RESERVED_LINE.match(value)]
+    if not reserved:
+        if all(re.match(r'none\b', value, re.I) for value in values) and choosing:
+            return ''
+        return None
+    if any(re.match(r'blocked:', value, re.I) and not RESERVED_LINE.match(value) for value in values):
+        return None  # a free-form blocker beside it keeps its recheck
+    quotes = []
+    for value in reserved:
+        match = RESERVED_QUOTE.search(value[:RESERVED_SCAN])
+        quote = _normalize_quote(next((group for group in match.groups() if group is not None), '')) if match else ''
+        if len(quote) < RESERVED_QUOTE_MIN:
+            return RESERVED_MISSING
+        quotes.append(quote)
+    path = payload.get('transcript_path')
+    cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
+    prompts = _session_prompts(path) if isinstance(path, str) and path else []
+    contracts, deadline = None, time.monotonic() + 1.0
+    for quote in quotes:
+        if any(_said_outside_quotes(quote, prompt) for prompt in prompts):
+            continue
+        if contracts is None:
+            contracts = [_normalize_quote(text) for text in _instruction_texts(cwd)]
+        if any(quote in text for text in contracts):
+            continue
+        # A reservation made early in a long design conversation can sit before the tail.
+        if not (isinstance(path, str) and path and _quote_in_full_transcript(path, quote, deadline)):
+            return RESERVED_MISSING
+    return ''
+
+
 def delivery_reminder(payload):
     final = payload.get('last_assistant_message')
     if not isinstance(final, str) or not final.strip() or machine_artifact(final):
@@ -1541,9 +1772,12 @@ def delivery_reminder(payload):
     values = handoff_values(final)
     actionable = handoff(final, actionable_only=True)
     if values and not actionable:
+        waiting = reserved_wait(final, values, payload)
+        if waiting is not None:
+            return waiting or None
         if waits_on_user(values) or asks_permission(final):
             return DECISION_RECHECK
-        if not (announces_steps(final) or hands_back(final)):
+        if not (names_step(final) or hands_back(final)):
             return None
         # An announcement or hand-back request beside a status handoff still
         # needs the work evidence used below; a status-only explanation cannot
@@ -1561,7 +1795,7 @@ def delivery_reminder(payload):
             'does not discharge this action: status-only is a request the user makes, not a label for ending '
             'the turn. Ending again on the same proposed-next: line without having carried that action out does '
             'not answer this reminder unless that action is outside the request: run the action, write '
-            'proposed-next: blocked: <action> — <the missing item>, or keep it and say in one line why the request does not cover it, quoting '
+            'proposed-next: blocked: <action> — <the missing item> in one of the proof forms below, or keep it and say in one line why the request does not cover it, quoting '
             'the user\'s words when they set the limit. ' + STATUS_ONLY + SCOPE_LIMIT + NOT_BLOCKERS +
             'If a user decision or missing authority/resource '
             'prevents action, report the concrete blocker; do not invent work or bypass a failed gate. '

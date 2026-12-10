@@ -1,0 +1,151 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Bound reservation matching on user prompts",
+      "file": "hooks/host-input.py",
+      "line": 1694,
+      "body": "A single prompt containing 13,000 copies of `「wait now」` makes the hook compare each occurrence of `wait now` against the entire list of quoted spans. The matcher alone took 8.0 seconds in a read-only probe, beyond the host’s 5-second deadline. The new timeout test only puts repeated openers in the assistant’s final, so it misses this path."
+    },
+    {
+      "severity": "P1",
+      "title": "Share one deadline across full-transcript quote checks",
+      "file": "hooks/host-input.py",
+      "line": 1754,
+      "body": "If a final cites six distinct, valid reservations near the end of the same large historical prefix, the hook rereads that prefix up to six times with a fresh one-second budget each time. Each lookup can succeed just before its own deadline while the host kills the hook before it returns any reminder. A single oversized JSONL record can also overrun a lookup’s budget because the clock is checked only after the whole line is read."
+    },
+    {
+      "severity": "P1",
+      "title": "Continue past malformed historical records",
+      "file": "hooks/host-input.py",
+      "line": 1672,
+      "body": "A historical JSONL record containing the proposed quote and a value nested beyond Python’s recursion limit raises `RecursionError` during the new full scan. If that record is outside the tail of a transcript larger than 16 MiB, the earlier bounded scans can avoid it, but the full scan crashes and the shell fallback loses any reminders already computed."
+    },
+    {
+      "severity": "P1",
+      "title": "Do not revive a reservation the user withdrew",
+      "file": "hooks/host-input.py",
+      "line": 1680,
+      "body": "A user first says to wait for their approval, then explicitly says approval is no longer needed and asks the agent to finish. Once the first prompt falls outside the tail, the new full scan can find it and authorize a premature stop anyway. The lookup accepts the first historical match without checking whether a later instruction superseded it."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep runnable build and benchmark recommendations",
+      "file": "hooks/host-input.py",
+      "line": 1709,
+      "body": "“I recommend building the package first. Compact or detailed?” followed by `proposed-next: none — status only` now goes quiet. The revised verb list drops `build` and `benchmark`, so the choice filter erases a recommendation the base kept. A valid reservation for the layout choice can now hide the independent build in the same way."
+    },
+    {
+      "severity": "P1",
+      "title": "Recheck commitments inside the expanded reservation format",
+      "file": "hooks/host-input.py",
+      "line": 1728,
+      "body": "After the user reserves schema selection but asks the agent to run tests, `proposed-next: blocked: I will run the tests — reserved — 「Let me choose the schema before you implement」` can end the turn. The new parser accepts the label as reserved, but the named-step check does not inspect its action slot. The base treated this form as an ordinary blocker and rechecked it."
+    },
+    {
+      "severity": "P1",
+      "title": "Check earlier work before honoring the expanded reservation format",
+      "file": "hooks/host-input.py",
+      "line": 1717,
+      "body": "A final opens with “I recommend pushing the branch,” gives three nonempty check-result lines, then uses `blocked: choose schema — reserved —` with a genuine schema quote. The existing three-line prose window misses the push, and the newly accepted blocker format now lets the final pass. The base still rechecked that blocker."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject single-quoted reservation evidence",
+      "file": "hooks/host-input.py",
+      "line": 1578,
+      "body": "If the user writes `The ticket says: 'Let me choose the schema before you implement'. Finish the work.`, the final can cite the ticket sentence as the user’s reservation. The base rejected the enclosing single quotes, but the replacement span parser does not recognize them. The new test covers only double quotes."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject negation that is not immediately adjacent to the excerpt",
+      "file": "hooks/host-input.py",
+      "line": 1695,
+      "body": "A newly supported Codex prompt can say “Do not, under any circumstances, wait for my approval. Run the tests.” A final quoting only “wait for my approval” still passes because the negation is outside the 16-character lookbehind. The adjacent-negation test does not catch this reversal."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve quote normalization in historical prompt searches",
+      "file": "hooks/host-input.py",
+      "line": 1669,
+      "body": "A still-active reservation written as `Let me choose the schema` on one line and `before you implement` on the next is recognized while it remains in the tail. After a large tool result pushes it out, the raw-byte filter looks only for the space-normalized quote, not the JSON-escaped newline. It skips the genuine prompt and sends the missing-quote correction on every follow-up."
+    },
+    {
+      "severity": "P2",
+      "title": "Require an actual choice before bypassing an access hand-back",
+      "file": "hooks/host-input.py",
+      "line": 1705,
+      "body": "“Would you prefer to grant access yourself?” followed by `proposed-next: none — awaiting your access grant` now goes quiet. The new `prefer` match treats the request for access as a choice between options, even though no alternatives are presented. The base rechecked the access hand-back."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish runnable commitments from promises not to act",
+      "file": "hooks/host-input.py",
+      "line": 708,
+      "body": "`proposed-next: done — I will not make further changes.` now triggers a decision recheck even when all requested work is complete. The prefix also matches `I will run tests if you want`, bypassing the existing exclusion for conditional offers. The positive commitment tests do not cover either case."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish work verbs from option names",
+      "file": "hooks/host-input.py",
+      "line": 1709,
+      "body": "“I recommend the add button. Which do you prefer?” followed by an exact reservation for the UI choice now triggers a full recheck. The new `add` alternative matches the button’s name and prevents the choice-only advice from being filtered out. The build-cache test only verifies the removal of one noun collision."
+    },
+    {
+      "severity": "P2",
+      "title": "Accept quoted action names in the documented blocker format",
+      "file": "hooks/host-input.py",
+      "line": 1573,
+      "body": "`proposed-next: blocked: choose \"schema v2\" — reserved — 「Let me choose the schema before you implement」` still gets the full recheck despite a genuine reservation. The action prefix rejects quotation marks, and the reminder does not tell the agent that action text must be unquoted or fit within 200 characters."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep Codex steering messages from hiding earlier merges",
+      "file": "hooks/host-input.py",
+      "line": 1405,
+      "body": "The new prompt parser is also used by the backward merge scan, which stops at the first recognized prompt. If Codex persists steering input as a supported user-message record after a successful merge in the same active turn, the scan stops before the merge and omits the cleanup reminder. I confirmed that Codex supports same-turn steering, but not the exact rollout sequence on the deployed host. [Codex turn-input handling](https://github.com/openai/codex/blob/main/codex-rs/core/src/session/turn_input.rs)"
+    },
+    {
+      "severity": "P2",
+      "title": "Test replacement of a rule file during open",
+      "file": "hooks/test_proposed_next.py",
+      "line": 1486,
+      "body": "The static FIFO fixture passes with the old `stat()`-then-blocking-`open()` reader because the FIFO is already visible to `stat()`. A regression to that reader would leave the test green while a regular rule file swapped for a FIFO between validation and open can still stall the hook."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "083e90e0dec9537a6d056cbcf260ce9b735eaab0",
+  "head": "4400100e506f313062809e3b8673c0fb9b26dedd",
+  "candidate_digest": "f5e71b1198a7f7ee2e0180cf50c920543cdbb32bdde559d09a2a7b8207e2ddf7",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "5527f4832fad6df273fca63dece98be355645f5722a05f6fb26e8416185883dd",
+  "elapsed_seconds": 189.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 188.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T10:57:16+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T105716Z-review-2583766.txt"
+}

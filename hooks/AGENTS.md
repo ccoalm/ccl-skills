@@ -76,6 +76,21 @@ Rules:
   budget or any failure is silent. It runs first in the hook, shares the turn's
   one claim with the other reminders, and survives a delivery scan that
   overflows; when it cannot block, the overflow still surfaces.
+- In the `proposed-next` Stop recheck, a final that names a step the agent can
+  still run (announced, recommended or open, also inside a `done —`/`none —`
+  label) is rechecked without work evidence; hand-backs and permission
+  questions keep theirs. `done — <evidence>` is a status label. A
+  `blocked: reserved — 「quote」` line ends the turn when the quote (6+
+  characters) is in a genuine user prompt in the last 1 MiB, or in the
+  committed root `AGENTS.md`/`CLAUDE.md`/`CODEOWNERS` (`git show HEAD:`) or the
+  user's global instruction files, and the final names no runnable step; a
+  `none` status answer that asks the user to choose between options and names
+  no runnable step also ends it. A quote that is not found gets a one-sentence
+  correction. Tool output and uncommitted edits are never quote sources. The
+  hook reads the user's global instruction files (`~/.claude/CLAUDE.md`,
+  `~/.claude/rules/*.md`, `~/.codex/AGENTS.md`, 256 KiB each) only to match the
+  quote and never echoes their text; an unreadable file is skipped, which can
+  only turn a pass into the one-sentence correction.
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a

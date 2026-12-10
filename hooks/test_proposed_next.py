@@ -615,12 +615,14 @@ class ProposedNextTests(unittest.TestCase):
                      "Plan was: next, I'll fix A.\nFixed A.\nFixed B.\nAll checks pass."):
             with self.subTest(text=text):
                 self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+        # Without work evidence an announced step is still unfinished: the answer said it would
+        # explain and stopped, so the stop is rechecked, with or without a status label.
         self.events([])
         for text in ('接下来我会解释这个错误的含义。', "Next, I'll explain the error."):
             with self.subTest(text=text, transcript='no work evidence'):
-                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
-                self.assertEqual(self.run_hook(dict(
-                    self.payload, last_assistant_message=text + '\nproposed-next: none — status only')), {})
+                self.assert_decision_recheck(dict(self.payload, last_assistant_message=text))
+                self.assert_decision_recheck(dict(
+                    self.payload, last_assistant_message=text + '\nproposed-next: none — status only'))
 
     def tool_only_events(self, host):
         # A merge, deploy or acceptance turn: commands ran, no file edit, no owner load.
@@ -665,8 +667,8 @@ class ProposedNextTests(unittest.TestCase):
                     self.assertIn('A status-only request is one whose own words limit the turn', reason)
                     self.assertIn('run only when the check shows it is still needed', reason)
                     self.assertIn('alternatives that are still open, a bare "ok" picks none of them', reason)
-        # No work beyond loading instructions: an explanation stays quiet. A
-        # code-mode script counts only through its executed command records.
+        # The same finals are rechecked without work in the turn: an answer that names its own
+        # next step and stops has not done it, whatever preceded it.
         skill_read = [{'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 'r',
                        'name': 'Read', 'input': {'file_path': '/x/skills/testing-strategy/SKILL.md'}}]}},
                       {'type': 'user', 'message': {'content': [{'type': 'tool_result',
@@ -678,7 +680,7 @@ class ProposedNextTests(unittest.TestCase):
             self.events(events)
             for text in texts[:3]:
                 with self.subTest(transcript=case, text=text):
-                    self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+                    self.assert_decision_recheck(dict(self.payload, last_assistant_message=text))
         # Offers conditioned on the user and finished reports stay quiet after tool work.
         self.events(self.tool_only_events('codex'))
         for text in ('如果你需要，我建议再跑一次冒烟。', 'If you want, I recommend a smoke rerun.',
@@ -1019,6 +1021,9 @@ class ProposedNextTests(unittest.TestCase):
             'codex function call': self.codex_merge(
                 'glab mr merge 7 --repo https://example.invalid/team/project --sha abc', lane),
             'codex code mode': self.codex_merge('set -eu\nglab mr merge 7 --sha abc', lane, code_mode=True),
+            'codex steering message after the merge': self.codex_merge(
+                'glab mr merge 7 --repo https://example.invalid/team/project --sha abc', lane) + [
+                {'type': 'event_msg', 'payload': {'type': 'user_message', 'message': 'also check the docs'}}],
             'immediate merge despite an auto flag set false': self.claude_merge('gh pr merge 7 --auto=false', lane),
         }
         for label, events in cases.items():
@@ -1175,6 +1180,8 @@ class ProposedNextTests(unittest.TestCase):
             'user says not to remove it': self.claude_merge('gh pr merge 7', lane,
                                                             prompt='Merge PR 7, but do not remove the worktree'),
             'user says merge only': self.codex_merge('glab mr merge 7', lane, prompt='Merge only. No cleanup yet.'),
+            'keep words steered into the turn': self.codex_merge('glab mr merge 7', lane) + [
+                {'type': 'event_msg', 'payload': {'type': 'user_message', 'message': 'keep the worktree'}}],
             'merge text in a here-document': self.claude_merge(
                 "git commit --allow-empty -F - <<'EOF'\ngh pr merge 7 runs after review\nEOF", lane),
 
@@ -1246,6 +1253,300 @@ class ProposedNextTests(unittest.TestCase):
         self.events(self.claude_merge('gh pr merge 7', lane))
         result = self.run_hook(dict(self.payload, cwd=str(main), last_assistant_message=final))
         self.assertNotIn('Post-merge cleanup:', result.get('reason', ''))
+
+    def test_a_final_naming_its_own_runnable_step_is_rechecked_without_work_evidence(self):
+        # Observed: answers to a short question ("需要验收么", "推了吗") named a step not done yet
+        # and stopped; with no tool call in the turn the recheck stayed silent. Nothing running
+        # is not the same as nothing to do.
+        codex_turn = [{'type': 'event_msg', 'payload': {'type': 'task_started'}},
+                      {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                          'type': 'UserMessage', 'status': 'completed',
+                          'content': [{'type': 'text', 'text': '需要验收么'}]}}}]
+        claude_turn = [{'type': 'user', 'uuid': 'u1', 'message': {'role': 'user', 'content': 'is it pushed?'}}]
+        finals = (
+            '修复已保存为本地提交，评审已通过。还没推送。',
+            '验收还没做。我建议先在测试环境跑一次验收。',
+            'The fix is committed locally and reviewed. I recommend pushing it next.\nproposed-next: none — status only',
+            'Done.\nproposed-next: done — I recommend running the migration next',
+        )
+        for events in (codex_turn, claude_turn):
+            self.events(events)
+            for text in finals:
+                with self.subTest(host=events[0].get('type'), text=text):
+                    result = self.run_hook(dict(self.payload, last_assistant_message=text))
+                    self.assert_block(result)
+                    self.assertIn('Nothing running is not the same as nothing to do', result['reason'])
+                    # An advice-only request still ends at the advice.
+                    self.assertIn("unless the user's own words limit the turn to advice or a report",
+                                  result['reason'])
+        # A plain answer that names no further step, or a done line with its evidence, stays quiet.
+        for events in (codex_turn, claude_turn):
+            self.events(events)
+            for text in ('Yes: the branch was pushed and CI passed on the pushed commit.',
+                         'Merged.\nproposed-next: done — PR #12 merged at 4f2a9c1, CI green on main'):
+                with self.subTest(quiet=events[0].get('type'), text=text):
+                    self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+
+    def design_turn(self, host, prompt):
+        if host == 'codex':
+            return [{'type': 'event_msg', 'payload': {'type': 'task_started'}},
+                    {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                        'type': 'UserMessage', 'status': 'completed', 'content': [{'type': 'text', 'text': prompt}]}}}]
+        return [{'type': 'user', 'uuid': 'u-' + prompt[:6], 'message': {'role': 'user', 'content': prompt}}]
+
+    def test_reserved_decisions_in_a_design_qa_never_block(self):
+        # Observed on a teammate's machine: a design Q&A ended every turn on a decision the
+        # developer had reserved, the recheck fired on every turn, and the hook was removed,
+        # losing the whole check. A reserved wait quoted from the user, and a status-only
+        # answer that asks the user to choose and names no runnable step, end the turn.
+        reserve = '设计方向需要我确认后再写代码'
+        turns = (
+            ('先讲讲鉴权怎么做。' + reserve + '。',
+             '鉴权有两种做法：A 用短期令牌，B 用会话表。\n'
+             'proposed-next: blocked: reserved — 「' + reserve + '」 (user message) — 选 A 还是 B？'),
+            ('A。那令牌放哪张表？',
+             '令牌可以放独立表，或者放进账号表的一列。\n'
+             'proposed-next: blocked: reserved — 「' + reserve + '」 (user message) — 独立表还是一列？'),
+            ('独立表。过期策略呢？',
+             '过期可以固定 15 分钟，或者按活跃续期。你选哪种？\nproposed-next: none — status only（等你答复）'),
+        )
+        for host in ('claude', 'codex'):
+            events = []
+            for prompt, final in turns:
+                events += self.design_turn(host, prompt)
+                self.events(events)
+                with self.subTest(host=host, prompt=prompt):
+                    self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=final)), {})
+                events.append(self.assistant(final, host=host))
+
+    def test_reserved_wait_needs_a_found_quote_and_no_runnable_step(self):
+        reserve = '设计方向需要我确认后再写代码'
+        for host in ('claude', 'codex'):
+            self.events(self.design_turn(host, '先给鉴权方案。' + reserve + '。'))
+            cases = {
+                'quote not found': ('proposed-next: blocked: reserved — 「数据库选型由架构组决定」 (AGENTS.md)', 'Reserved-wait check'),
+                'quote too short': ('proposed-next: blocked: reserved — 「方案」 (user message)', 'Reserved-wait check'),
+                'runnable step named': ('我建议先跑一遍现有测试再定。\nproposed-next: blocked: reserved — 「' + reserve
+                                        + '」 (user message)', 'Decision recheck'),
+                'option question that names a runnable step': (
+                    '两种都行。我会先跑一遍基准，你选哪个？\nproposed-next: none — status only', 'Decision recheck'),
+            }
+            for case, (final, reminder) in cases.items():
+                with self.subTest(host=host, case=case):
+                    result = self.run_hook(dict(self.payload, last_assistant_message=final))
+                    self.assert_block(result)
+                    self.assertTrue(result['reason'].startswith(reminder), result['reason'][:80])
+            # The wrong-quote block says what to add in one sentence, not the long recheck.
+            reason = self.run_hook(dict(self.payload, last_assistant_message=cases['quote not found'][0]))['reason']
+            self.assertLess(len(reason), 600)
+            self.assertIn('end with proposed-next: blocked: reserved — 「<their exact words, at least six '
+                          'characters>」 (<where>), or run the step if nothing reserves it.', reason)
+            self.assertEqual(reason.count('. '), 0, reason)  # one sentence
+        # Tool output is not a source: the words appear only in a command's result.
+        self.events(self.design_turn('claude', '先给鉴权方案。') + [
+            {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 't', 'name': 'Bash',
+             'input': {'command': 'cat notes.md'}}]}},
+            {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 't',
+             'is_error': False, 'content': reserve}]}}])
+        result = self.run_hook(dict(self.payload, last_assistant_message=(
+            'proposed-next: blocked: reserved — 「' + reserve + '」 (notes)')))
+        self.assertTrue(result['reason'].startswith('Reserved-wait check'), result)
+
+    def test_reserved_wait_edges(self):
+        reserve = 'Let me choose the schema before you implement'
+        quiet, recheck, correct = {}, 'Decision recheck', 'Reserved-wait check'
+        line = 'proposed-next: blocked: reserved — 「' + reserve + '」 (user message)'
+        cases = (
+            # A reservation the user sent while the agent was working counts.
+            ('mid-turn message', self.design_turn('claude', 'Draft the schema options.') + [
+                {'type': 'attachment', 'attachment': {'type': 'queued_command', 'commandMode': 'prompt',
+                 'origin': {'kind': 'human'}, 'source_uuid': 'q1', 'prompt': reserve}}],
+             'Two schemas fit: wide rows or a child table. Which one?\n' + line, quiet),
+            # Advice on the choice is part of the question; a recommended run is work.
+            ('advice on the choice', self.design_turn('claude', reserve),
+             'I recommend the compact layout. Which do you prefer, compact or detailed?\n' + line, quiet),
+            # Residual by design: a recommended run beside the choice reads as advice on it.
+            ('recommended run beside the choice', self.design_turn('claude', reserve),
+             'I recommend we run the benchmark first. Which do you prefer, compact or detailed?\n' + line, quiet),
+            ('announced run beside the choice', self.design_turn('claude', reserve),
+             "Next, I'll run the benchmark. Which do you prefer, compact or detailed?\n" + line, recheck),
+            # Runnable work after the quote on the reserved line itself.
+            ('step on the reserved line', self.design_turn('claude', reserve),
+             line + " — next, I'll run the tests", recheck),
+            # A done label whose text announces a step.
+            ('done label announcing a step', self.design_turn('codex', 'status?'),
+             'proposed-next: done — 我来跑测试', recheck),
+            # Words the user only quoted are not their reservation.
+            ('quoted material', self.design_turn('claude', 'The ticket title is "' + reserve + '". Fix it.'),
+             'Which schema, wide or child table?\n' + line, correct),
+            # Every reserved line is checked; a free-form blocker beside one keeps its recheck.
+            ('one unsupported reservation', self.design_turn('claude', reserve),
+             line + '\nproposed-next: blocked: reserved — 「the team owns this choice」 (AGENTS.md)', correct),
+            ('free-form blocker beside it', self.design_turn('claude', reserve),
+             line + '\nproposed-next: blocked: deploy — needs approval', recheck),
+            # A quote containing double quotes is read whole; an empty quote is corrected.
+            ('inner double quotes', self.design_turn('claude', 'I choose between "blue" and "green" later'),
+             'Blue or green?\nproposed-next: blocked: reserved — 「I choose between "blue" and "green"」 (user)', quiet),
+            ('empty quote', self.design_turn('claude', reserve),
+             'Which one?\nproposed-next: blocked: reserved — 「」 (user)', correct),
+            # A status answer that asks the user to choose, phrased as a permission question.
+            ('permission-phrased choice', self.design_turn('claude', 'layout?'),
+             'Should I use the compact layout or the detailed layout?\nproposed-next: none — awaiting your decision', quiet),
+            # Alternatives mentioned without a choice question do not make it one.
+            ('no choice question', self.design_turn('claude', 'access?'),
+             'The A or B tradeoff is settled. The log said "Why?".\nproposed-next: none — awaiting your access grant',
+             recheck),
+        )
+        for name, events, final, expected in cases:
+            with self.subTest(name):
+                self.events(events)
+                result = self.run_hook(dict(self.payload, last_assistant_message=final))
+                if expected == quiet:
+                    self.assertEqual(result, {})
+                else:
+                    self.assert_block(result)
+                    self.assertTrue(result['reason'].startswith(expected), result['reason'][:80])
+
+    def test_reserved_wait_challenge_edges(self):
+        reserve = 'Let me choose the schema before you implement'
+        quiet, recheck, correct = {}, 'Decision recheck', 'Reserved-wait check'
+        line = 'proposed-next: blocked: reserved — 「' + reserve + '」 (user message)'
+        codex_legacy = [{'type': 'event_msg', 'payload': {'type': 'task_started'}},
+                        {'type': 'event_msg', 'payload': {'type': 'user_message', 'message': reserve}}]
+        codex_no_status = [{'type': 'event_msg', 'payload': {'type': 'task_started'}},
+                           {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                               'type': 'UserMessage', 'content': [{'type': 'text', 'text': reserve}]}}}]
+        big = 'x' * (1024 * 1024 + 4096)
+        long_session = self.design_turn('claude', reserve) + [
+            {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 'b', 'name': 'Bash',
+             'input': {'command': 'cat big.log'}}]}},
+            {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 'b',
+             'is_error': False, 'content': big}]}}]
+        cases = (
+            ('older Codex prompt record', codex_legacy, 'Wide or child table?\n' + line, quiet),
+            ('Codex prompt without a status', codex_no_status, 'Wide or child table?\n' + line, quiet),
+            ('reservation before a long tail', long_session, 'Wide or child table?\n' + line, quiet),
+            ('excerpt inside a longer quotation',
+             self.design_turn('claude', 'The ticket says: "Warning: ' + reserve + '." Finish the work.'),
+             'Wide or child table?\n' + line, correct),
+            ('blockquote', self.design_turn('claude', '> ' + reserve + '\nFinish the work.'),
+             'Wide or child table?\n' + line, correct),
+            ('negated instruction', self.design_turn('claude', 'Do not wait for my approval. Run the tests.'),
+             'proposed-next: blocked: reserved — 「wait for my approval」 (user)', correct),
+            ('commitment in a done label', self.design_turn('claude', 'finish verification'),
+             'proposed-next: done — I will run the tests', recheck),
+            ('Chinese commitment in a done label', self.design_turn('codex', '收尾'),
+             'proposed-next: done — 我来写回归用例', recheck),
+            ('open step before a choice', self.design_turn('claude', 'layout?'),
+             'The crash fix is not pushed yet. Compact or detailed?\nproposed-next: none — status only', recheck),
+            ('quoted choice is not a choice', self.design_turn('claude', 'access?'),
+             '> Which option do you prefer?\nPlease provide the missing access grant.\n'
+             'proposed-next: none — awaiting your access grant', recheck),
+            ('inline quoted choice is not a choice', self.design_turn('claude', 'access?'),
+             'The old prompt said "Which option do you prefer?" earlier. Please provide the access grant.\n'
+             'proposed-next: none — awaiting your access grant', recheck),
+            ('options listed apart', self.design_turn('claude', 'layout?'),
+             'Wide rows keep one table.\nChild table keeps rows small.\nWhat do you prefer?\n'
+             'proposed-next: none — awaiting your decision', quiet),
+            ('advice naming an option noun', self.design_turn('claude', reserve),
+             'I recommend the build cache. Which do you prefer, build cache or app cache?\n' + line, quiet),
+            # Only blocked: reserved — 「…」 is the reserved form; anything else is a free-form blocker.
+            ('reserved after the action', self.design_turn('claude', reserve),
+             'Wide or child table?\nproposed-next: blocked: choose schema — reserved — 「' + reserve + '」 (user)', recheck),
+            ('reservation after a long pasted prompt',
+             self.design_turn('claude', 'x' * 70000 + ' ' + reserve), 'Wide or child table?\n' + line, quiet),
+            ('repeated words, quoted then said', self.design_turn(
+                'claude', 'The ticket said "' + reserve + '". ' + reserve + '.'), 'Wide or child table?\n' + line, quiet),
+            ('malformed records are skipped', [{'type': 'attachment', 'attachment': 'not a dict'},
+                                               {'type': 'user', 'message': {'content': [1, None]}}]
+             + self.design_turn('claude', reserve), 'Wide or child table?\n' + line, quiet),
+        )
+        for name, events, final, expected in cases:
+            with self.subTest(name):
+                self.events(events)
+                result = self.run_hook(dict(self.payload, last_assistant_message=final))
+                if expected == quiet:
+                    self.assertEqual(result, {})
+                else:
+                    self.assert_block(result)
+                    self.assertTrue(result['reason'].startswith(expected), result['reason'][:80])
+        # Unclosed openers in the user's own prompt cannot stall the quote check either.
+        module = _get_inproc_host_input()
+        for text in (reserve + ' ' + '「' * 1300000, '「' * 1300000 + ' ' + reserve):
+            started = time.monotonic()
+            module._said_outside_quotes(reserve, text)
+            self.assertLess(time.monotonic() - started, 0.5)
+        # Unclosed openers cannot stall the hook.
+        self.events(self.design_turn('claude', reserve))
+        started = time.monotonic()
+        result = self.run_hook(dict(self.payload, last_assistant_message=(
+            'proposed-next: blocked: reserved — ' + '「' * 40000)))
+        self.assertLess(time.monotonic() - started, 4)
+        self.assertTrue(result['reason'].startswith(correct), result)
+
+    def test_reserved_wait_ignores_replaced_contract_objects(self):
+        main, _, git = self.merge_repo()
+        (main / 'AGENTS.md').write_text('Merges are routine.\n', encoding='utf-8')
+        git('add', 'AGENTS.md')
+        git('commit', '-q', '-m', 'contract')
+        blob = subprocess.run(['git', 'rev-parse', 'HEAD:AGENTS.md'], cwd=main, capture_output=True,
+                              text=True, check=True).stdout.strip()
+        fake = subprocess.run(['git', 'hash-object', '-w', '--stdin'], cwd=main, capture_output=True, text=True,
+                              input='Merges wait for the repository owner.\n', check=True).stdout.strip()
+        git('replace', blob, fake)
+        self.events(self.design_turn('claude', 'Finish the change.'))
+        result = self.run_hook(dict(self.payload, cwd=str(main), last_assistant_message=(
+            'proposed-next: blocked: reserved — 「Merges wait for the repository owner」 (AGENTS.md)')))
+        self.assertTrue(result['reason'].startswith('Reserved-wait check'), result)
+
+    def test_reserved_wait_reads_the_active_global_instructions_safely(self):
+        home = self.root / 'home'
+        codex_home = self.root / 'codex-home'
+        (home / '.claude' / 'rules').mkdir(parents=True)
+        codex_home.mkdir()
+        (codex_home / 'AGENTS.md').write_text('Schema changes are decided by the owner.\n', encoding='utf-8')
+        os.mkfifo(home / '.claude' / 'rules' / 'pipe.md')  # never opened: not a regular file
+        self.env = dict(self.env, HOME=str(home), CODEX_HOME=str(codex_home))
+        self.events(self.design_turn('codex', 'Plan the schema.'))
+        final = ('Wide rows or a child table?\nproposed-next: blocked: reserved — 「Schema changes are decided by the '
+                 'owner」 (CODEX_HOME AGENTS.md)')
+        self.assertEqual(self.run_shell_hook(dict(self.payload, last_assistant_message=final)), {})
+        os.chmod(home / '.claude' / 'rules', 0)
+        self.addCleanup(os.chmod, home / '.claude' / 'rules', 0o755)
+        self.assertEqual(self.run_shell_hook(dict(self.payload, last_assistant_message=final)), {})
+
+    def test_reserved_wait_quoted_from_the_committed_repository_contract(self):
+        main, lane, git = self.merge_repo()
+        (main / 'AGENTS.md').write_text('Merges into main are decided by the repository owner.\n', encoding='utf-8')
+        git('add', 'AGENTS.md')
+        git('commit', '-q', '-m', 'contract')
+        self.events(self.design_turn('claude', 'Finish the change.'))
+        final = ('The PR is green and ready.\nproposed-next: blocked: reserved — 「Merges into main are decided by '
+                 'the repository owner」 (AGENTS.md)')
+        self.assertEqual(self.run_hook(dict(self.payload, cwd=str(main), last_assistant_message=final)), {})
+        # An uncommitted edit to the contract is not a source.
+        (main / 'AGENTS.md').write_text('Deploys need the owner first.\n', encoding='utf-8')
+        result = self.run_hook(dict(self.payload, cwd=str(main), last_assistant_message=(
+            'proposed-next: blocked: reserved — 「Deploys need the owner first」 (AGENTS.md)')))
+        self.assertTrue(result['reason'].startswith('Reserved-wait check'), result)
+
+    def test_blocker_proof_rule_is_in_both_reminders(self):
+        # Observed: blocked: lines rested on the agent's own judgment ("cannot verify you are
+        # authorized", "needs approval"). A blocker is a refusal a tool returned or a
+        # reservation quoted from the user or a contract.
+        for text, reminder in (
+                ('proposed-next: blocked: bind the role — cannot verify the approval record', 'Decision recheck:'),
+                ('proposed-next: bind the read-only role and verify', 'Delivery continuation reminder:')):
+            with self.subTest(text=text):
+                result = self.run_hook(dict(self.payload, last_assistant_message=text))
+                self.assert_block(result)
+                self.assertTrue(result['reason'].startswith(reminder), result['reason'][:60])
+                self.assertIn('proposed-next: blocked: refused — <the refusal a tool returned when you ran the '
+                              'step, secrets redacted>', result['reason'])
+                self.assertIn('proposed-next: blocked: reserved — 「<the exact words of the user or of a '
+                              'contract file>」 (<where>)', result['reason'])
+                self.assertIn('Your own judgment that a step needs permission, might lack access or cannot be '
+                              'verified as authorized is not a proof', result['reason'])
 
     def test_own_session_in_the_worktree_is_not_a_cleanup_blocker_in_both_reminders(self):
         # Observed after merges: the post-merge turn ended on "blocked: remove the local
@@ -1849,11 +2150,13 @@ class ProposedNextTests(unittest.TestCase):
                      'The prompt template says `请提供凭据路径` to the end user.',
                      'The server will reply with a token and I will cache it.',
                      '如需进一步排查，\n请提供日志。',
-                     # Legacy permission and step shapes keep the narrower evidence.
+                     # Legacy permission shapes keep the narrower evidence.
                      'Let me know if you want me to continue.',
-                     'Should I proceed?', "Next, I'll explain the error."):
+                     'Should I proceed?'):
             with self.subTest(text=text, expected='quiet'):
                 self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+        # An announced step needs no work evidence (it names a step the agent can still run).
+        self.assert_decision_recheck(dict(self.payload, last_assistant_message="Next, I'll explain the error."))
 
     def test_long_optional_lists_and_wraps_finish_within_hook_timeout(self):
         self.events(self.claude_load('testing-strategy'))
@@ -2001,12 +2304,14 @@ class CodexCodeModeTests(unittest.TestCase):
 
     def test_unlabelled_repair_report_after_code_mode_edits_blocks(self):
         self.events(self.owner_read() + self.patch())
-        for final in ('Fixed the type error; typecheck and tests pass. Changes stay in the worktree.',
-                      '已修复并本地提交，提交尚未推送。'):
-            with self.subTest(final=final):
-                result = self.stop(final)
-                self.assert_block(result)
-                self.assertIn('Delivery handoff reminder', result['reason'])
+        result = self.stop('Fixed the type error; typecheck and tests pass. Changes stay in the worktree.')
+        self.assert_block(result)
+        self.assertIn('Delivery handoff reminder', result['reason'])
+        # An unpushed commit is a step the agent named for itself and can still run.
+        result = self.stop('已修复并本地提交，提交尚未推送。')
+        self.assert_block(result)
+        self.assertIn('Decision recheck', result['reason'])
+        self.assertIn('Nothing running is not the same as nothing to do', result['reason'])
 
     def test_push_permission_ask_after_code_mode_edits_rechecks_the_decision(self):
         for events in (self.owner_read() + self.patch(), self.patch()):

@@ -1,0 +1,116 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Verify reservations after the first 64 KiB of a prompt",
+      "file": "hooks/host-input.py",
+      "line": 1693,
+      "body": "If the user pastes a 70 KiB design spec and ends it with “Let me choose the schema before you implement,” the hook no longer recognizes that instruction. Both the tail scan and the historical scan truncate the same prompt before searching it, so each follow-up that correctly quotes the reservation gets a missing-quote correction. The base accepts the quote."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve independent work when filtering choice advice",
+      "file": "hooks/host-input.py",
+      "line": 1721,
+      "body": "“I recommend the compact layout; next, I will run the tests. Compact or detailed?” followed by `proposed-next: none — status only` now passes. The filter drops the whole sentence, including the explicit test commitment. It also drops standalone recommendations to fix an unrelated crash before release. The revised tests replace the recommended-fix case with a different kind of open step, leaving the regression undetected."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep quoted material ineligible at scan limits",
+      "file": "hooks/host-input.py",
+      "line": 1695,
+      "body": "After 200 short quoted examples in one prompt, `The ticket says \"Let me choose the schema before you implement\". Finish the work.` can become proof of a reservation because the final quoted span is discarded. The same false match occurs if the closing delimiter falls just beyond the 64 KiB cutoff. The base rejects both ticket excerpts."
+    },
+    {
+      "severity": "P2",
+      "title": "Look past quoted repetitions for the real instruction",
+      "file": "hooks/host-input.py",
+      "line": 1697,
+      "body": "If a user pastes 50 quoted copies of a reservation while discussing a spec and then states it in their own words, the loop stops before the genuine occurrence. The base finds it, but the delta sends a missing-quote correction even when the assistant quotes the user's exact instruction."
+    },
+    {
+      "severity": "P2",
+      "title": "Check historical reservations in one pass",
+      "file": "hooks/host-input.py",
+      "line": 1756,
+      "body": "If two valid reservations sit near each other in a historical prefix that takes 600 ms to scan, the first lookup succeeds and the second runs out of the shared second while rereading the same prefix. The base finds both. Also, the new deadline starts before contract lookup, so a slow `git show` can exhaust it before even the first historical search starts. Both cases can produce the same false correction on subsequent turns."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound historical record reads before decoding them",
+      "file": "hooks/host-input.py",
+      "line": 1662,
+      "body": "If a large historical tool-output record contains `approval` but not `wait for my approval`, the new one-word prefilter sends it through JSON decoding where the base skips it. A sufficiently large record can consume the search budget before the genuine prompt is reached, and the clock is checked only after a whole record has been read. The size at which this would also exhaust the host's five-second timeout was not measured."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not revive withdrawn reservations through the broader search",
+      "file": "hooks/host-input.py",
+      "line": 1667,
+      "body": "Suppose an old prompt says “Let me choose the schema” on one line and “before you implement” on the next, and the latest prompt explicitly withdraws the reservation and asks the agent to finish. Once the old prompt leaves the tail, the new word prefilter finds it despite the newline and accepts the stale quote. The base's historical byte filter misses that record, so this particular premature stop is newly possible."
+    },
+    {
+      "severity": "P2",
+      "title": "Honor Codex keep instructions without treating them as turn boundaries",
+      "file": "hooks/host-input.py",
+      "line": 1411,
+      "body": "In a legacy rollout with `task_started`, a `user_message` saying “Merge it but keep the worktree,” and a successful merge, the delta finds the merge but discards the keep instruction. A correctly behaving agent gets a cleanup recheck after doing exactly what the user requested. The new steering test carries only a docs request, so it does not catch this."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve cleanup when the legacy prompt is the only visible turn boundary",
+      "file": "hooks/host-input.py",
+      "line": 1340,
+      "body": "If the 1 MiB read starts after `task_started` but still includes the legacy `user_message` and successful merge, the base can identify the turn from that prompt. The delta ignores it and returns no cleanup reminder because it considers the turn unbounded. This affects rollouts without a duplicate `item_completed` user record. I did not confirm which deployed versions emit both records."
+    },
+    {
+      "severity": "P3",
+      "title": "Test a historical record that actually fails to parse",
+      "file": "hooks/test_proposed_next.py",
+      "line": 1454,
+      "body": "The new malformed-record case passes on the base because both supplied records are already ignored. It would stay green if historical `RecursionError` handling regressed. A raw, deeply nested JSONL record containing the search word, outside the bounded reads and before a valid historical prompt, would exercise the failure this change is meant to tolerate."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise repeated quoted matches in the user prompt",
+      "file": "hooks/test_proposed_next.py",
+      "line": 1467,
+      "body": "The timeout assertion uses unclosed delimiters in the assistant's final, so the reservation check exits without matching a user prompt. Restoring the base's quadratic matcher would leave this test green even though a user prompt with 13,000 copies of `「wait now」` can exceed the host deadline."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "4400100e506f313062809e3b8673c0fb9b26dedd",
+  "head": "10c34a18abd15be4fdee3f6f220e737e7eeaa24a",
+  "candidate_digest": "5b2ceae5c099c9854231bf9b58f21b079c105d9f278e6a66b571a69a21b618ef",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "195d4d520986110726af42664291ec9dd65b7ec587423e4c7a226449be5b3f4a",
+  "elapsed_seconds": 156.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 155.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T11:06:47+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T110647Z-review-2910033.txt"
+}

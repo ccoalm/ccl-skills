@@ -45,7 +45,7 @@ def handoff_values(text):
 
 def declares_action(value):
     """A handoff value that declares an action, not a status or a blocker."""
-    return not re.fullmatch(r'(?:none(?:\s*[—–-]\s*.+)?|blocked:\s*.+)', value, re.IGNORECASE)
+    return not re.fullmatch(r'(?:(?:none|done)(?:\s*[—–-]\s*.+)?|blocked:\s*.+)', value, re.IGNORECASE)
 
 
 def handoff(text, actionable_only=False):
@@ -108,7 +108,10 @@ ANNOUNCED_STEP = re.compile(
     # "下一步该查…", "这一步还没做" or "只有要确认…才需要再跑一次" after
     # the user asked whether a step was needed or who would do it.
     r'|^(?:我|只|所以|因此)?建议(?:你)?(?:先|下一步|再|补|跑|重跑|复跑|用|在)'
-    r'|下一步(?:该|应该?|是)|还(?:没|未)(?:做|跑|覆盖|验证|验收|复验)|才需要(?:再|补)?(?:跑|核对|验证|确认|检查|做)'
+    r'|下一步(?:该|应该?|是)|还(?:没|未)(?:做|跑|覆盖|验证|验收|复验|推送|提交)|才需要(?:再|补)?(?:跑|核对|验证|确认|检查|做)'
+    # Work left unpushed or without its MR/PR is a step the agent can run; merging is not
+    # listed, as merges stay the user's decision.
+    r'|尚未(?:推送|提交|创建\s*(?:MR|PR))|\bnot (?:yet )?pushed\b|\bha(?:s|ve)(?:n\'t| not) been pushed\b'
     r'|如果[^。；]{0,40}(?:就|即)可以?收尾'
     r'|\bI (?:recommend|suggest)\b|\bthe next step (?:is|should be|would be)\b(?! (?:complete|done|finished)\b)'
     r'|^I(?:\'ll| will) (?:do|handle|take) (?:it|this|that)\b|\bonly needed if\b'

@@ -1,0 +1,130 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Bound reservation-quote parsing before the host deadline",
+      "file": "hooks/host-input.py",
+      "line": 1568,
+      "body": "A `proposed-next: blocked: reserved —` line followed by 40,000 opening `「` characters and no closer took 8.91 seconds in a synthetic Stop call. The regex scans the remaining suffix again at every opener. The host times out at 5 seconds, before the hook can return the quote correction or any cleanup, document closeout, or mid-task reminder it already found."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate instruction files on a nonblocking open descriptor",
+      "file": "hooks/host-input.py",
+      "line": 1587,
+      "body": "If a rule file is replaced with a FIFO between `stat()` and `open()`, the regular-file check passes but the subsequent blocking open waits for a writer. The Git deadline has not started yet, so the host can kill the entire Stop hook. The static-FIFO test does not exercise this race."
+    },
+    {
+      "severity": "P2",
+      "title": "Read genuine Codex prompt records for reservation checks",
+      "file": "hooks/host-input.py",
+      "line": 1637,
+      "body": "A user says “Let me choose the schema before you implement” and the final quotes it exactly. Legacy Codex rollouts store that prompt as `event_msg/user_message`. Newer rollouts use `item_completed`, but their `UserMessage` item has no `status` field. The reused parser recognizes neither shape, so a correct wait gets the missing-quote correction on each follow-up turn. [Codex rollout policy](https://github.com/openai/codex/blob/main/codex-rs/rollout/src/policy.rs) · [Codex user-message schema](https://github.com/openai/codex/blob/main/codex-rs/protocol/src/items.rs)"
+    },
+    {
+      "severity": "P2",
+      "title": "Reject reservations copied from quoted or pasted material",
+      "file": "hooks/host-input.py",
+      "line": 1650,
+      "body": "If a user writes `The ticket says: \"Warning: Let me choose the schema before you implement.\"` and asks the agent to finish the work, the final can cite `「Let me choose the schema before you implement」` and stop. The check only tests the characters immediately adjacent to the match, so it accepts an excerpt inside a longer quotation. Markdown blockquotes pass for the same reason."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject quotes that reverse the user’s instruction",
+      "file": "hooks/host-input.py",
+      "line": 1699,
+      "body": "After the user says “Do not wait for my approval. Run the tests,” a final containing only `proposed-next: blocked: reserved — 「wait for my approval」 (user)` silently passes. The substring is genuine, but the reservation is invented by removing the negation."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude local Git replacements from committed proof",
+      "file": "hooks/host-input.py",
+      "line": 1613,
+      "body": "If a checkout has a local replacement ref for the `AGENTS.md` blob, `git show HEAD:AGENTS.md` can return the replacement bytes even though the commit still points to the original blob. A reservation present only in that replacement can suppress the recheck without ever appearing in the committed contract."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve an active reservation across long design conversations",
+      "file": "hooks/host-input.py",
+      "line": 1626,
+      "body": "The user reserves schema selection in the first design turn. A later turn produces a tool result over 1 MiB, pushing the original prompt outside the scan window. From then on, finals that quote the still-active reservation exactly get the missing-quote correction on every design follow-up, even though the reservation remains in the transcript."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize direct runnable commitments inside status labels",
+      "file": "hooks/host_input_prose.py",
+      "line": 117,
+      "body": "After a user asks the agent to finish verification, `proposed-next: done — I will run the tests` and `proposed-next: done — 我来写回归用例` both end the turn without a recheck. The new `done` status classification removes the action reminder, but the prose matcher misses both direct commitments."
+    },
+    {
+      "severity": "P2",
+      "title": "Scan runnable steps above the closing summary",
+      "file": "hooks/host-input.py",
+      "line": 710,
+      "body": "A final opens with “I recommend pushing the branch,” then gives three nonempty lines of check results and ends with `proposed-next: done — local commit ready`. The step scanner only sees the last three prose lines, and the new `done` label suppresses the action reminder, so the authorized push is left undone without a recheck."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep runnable recommendations when an option question follows",
+      "file": "hooks/host-input.py",
+      "line": 1671,
+      "body": "“I recommend fixing the crash first. Compact or detailed?” followed by `proposed-next: none — status only` ends the turn silently. The option path deletes the recommendation because `fixing` is not in its work-verb list. The same deletion lets a valid reservation for the layout choice hide the independent crash fix."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish option questions from quoted and incidental text",
+      "file": "hooks/host-input.py",
+      "line": 1658,
+      "body": "A quoted line `> Which option do you prefer?` followed by “Please provide the missing access grant” and `proposed-next: none — awaiting your access grant` passes without the expected recheck. Conversely, a real status-only question that lists “Wide rows” and “Child table” separately and asks “What do you prefer?” gets rechecked because the question itself has no recognized option marker."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep choice-only design advice quiet",
+      "file": "hooks/host-input.py",
+      "line": 1662,
+      "body": "After the user reserves the cache decision, “I recommend the build cache. Which do you prefer, build cache or app cache?” followed by the exact reservation quote gets the full decision recheck. The `build` noun is treated as a work verb, so the same harmless recommendation can retrigger the hook on every design turn."
+    },
+    {
+      "severity": "P3",
+      "title": "Teach the blocker syntax the Stop hook actually accepts",
+      "file": "hooks/host-input.py",
+      "line": 860,
+      "body": "An agent following the reminder’s `blocked: <action> — <concrete blocker>` layout can write `proposed-next: blocked: choose schema — reserved — 「Let me choose the schema before you implement」`. The exact quote cannot qualify because the parser requires `reserved` immediately after `blocked:`. The reminder therefore teaches a format that keeps a legitimate wait on the full-recheck path."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "9a2ddfe5bcc1870e0dfc6e30c0bddd3cc1d66f51",
+  "head": "083e90e0dec9537a6d056cbcf260ce9b735eaab0",
+  "candidate_digest": "3c2887d675359699d04519bd9aa21145559f5f4dff3ea6b03ba4c5454d399afc",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "2f12ea63ab8a74902ba331a41b7f80958c4351ecd3c46ce38501b68cffb509c7",
+  "elapsed_seconds": 222.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 222.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T10:47:24+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T104724Z-challenge-1839573.txt"
+}

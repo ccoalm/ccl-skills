@@ -1,0 +1,165 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Limit keep-going instructions to authorized actions",
+      "file": "specs/stop-contract/plan.md",
+      "line": 23,
+      "body": "A user asks for a production change plan, but live execution requires separate approval. If the assistant cannot quote a reservation or prior refusal, the generic block tells it to try the action or a dry run. The hook must not treat missing proof as permission to test the boundary, especially when the tool can execute the action and a dry run has not been verified to be safe."
+    },
+    {
+      "severity": "P1",
+      "title": "Require completion evidence that is independent of the final's wording",
+      "file": "specs/stop-contract/plan.md",
+      "line": 29,
+      "body": "An agent asked to implement and test a patch can stop after editing with “Patch applied” and `done — answered`. The allow row requires no transcript evidence and only checks whether the final names unfinished work. The proposed detectors also miss explicit steps outside the last three lines or prose blocks. Because an allow suppresses the existing repair follow-up, an unverified repair can now pass even when the transcript records the outstanding verification."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind scope proof to a current user instruction and the named action",
+      "file": "specs/stop-contract/plan.md",
+      "line": 35,
+      "body": "A user pastes an issue report containing “don't run tests” and then instructs the agent to fix the issue and run tests. The verbatim match lets the agent cite the pasted text and stop before testing. The same rule accepts a quote from an earlier turn after the user lifts the restriction, or accepts “don't deploy” as a reason to skip local checks."
+    },
+    {
+      "severity": "P1",
+      "title": "Resolve reserved proof against the applicable trusted policy",
+      "file": "specs/stop-contract/plan.md",
+      "line": 33,
+      "body": "An agent can cite “owner approval required” from an `AGENTS.md` fixture, an unrelated subtree, or a file it just edited to stop work on a different path. The table verifies only that the words exist in the named file. It does not establish that the file governs the target, that the rule reserves the specific action, or that approval is still outstanding."
+    },
+    {
+      "severity": "P1",
+      "title": "Authenticate refusal proof and bind it to the unresolved operation",
+      "file": "specs/stop-contract/plan.md",
+      "line": 31,
+      "body": "An agent can cite an old `Permission denied` from a read in a different directory, or that text printed by a failing build, as proof that it cannot push the current branch. Even requiring a matching command string would accept a stale failure after the same command succeeds. The allow row needs to correlate the actual refusal with the tool call, target and current outcome, rather than accept text from any failed call."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve stops for genuine decisions that have no refusal or reservation",
+      "file": "specs/stop-contract/plan.md",
+      "line": 41,
+      "body": "An agent can exhaust the available evidence and still need the user to choose between two incompatible retention policies. No tool refused, no instruction explicitly reserved that choice, and the work is not done. Once legacy `blocked:` expires, the only truthful handoff gets a keep-going block even though proceeding would invent a product decision."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep unrelated runnable work from passing under a proved blocker",
+      "file": "specs/stop-contract/plan.md",
+      "line": 27,
+      "body": "If a branch push is genuinely refused but local tests and documentation are still pending, the refused row allows the whole turn to end even when the final lists those steps. Only `done` tests for runnable work. A refusal, reservation, scope fence or wait that applies to one step should not suppress continuation for independent work."
+    },
+    {
+      "severity": "P1",
+      "title": "Verify that the named task will actually wake the waiting session",
+      "file": "specs/stop-contract/plan.md",
+      "line": 37,
+      "body": "A Claude SDK or `claude -p` session does not resume on background completion, and the existing headless hook documents that stopping can kill the task. The new wait row nevertheless accepts Claude based on whether a task is running. Even in an interactive session, an unrelated running task or one whose completion record is outside the scan can satisfy the stated test unless the hook checks the named task's identity, status and wakeup path."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve exact-output finals without requiring a visible handoff line",
+      "file": "specs/stop-contract/plan.md",
+      "line": 41,
+      "body": "A user asks for a bare JSON object or a fixed-format result consumed by a program. Existing tests require complete machine artifacts to stay quiet. Under the new catch-all, the agent must either violate the requested format by appending a marker or take an unnecessary continuation block. Updating the quiet assertions to expect a block would hide that regression."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep valid proof usable beyond the transcript tail",
+      "file": "specs/stop-contract/plan.md",
+      "line": 58,
+      "body": "A user opens a turn with “review only, do not edit,” and tool output exceeds 1 MiB before the final. The quote is in the current turn but outside the proof window, so a valid scope stop gets blocked. The byte cut can also discard the opening call record while retaining its refusal. The plan needs to distinguish evidence that is absent from evidence the hook cannot recover."
+    },
+    {
+      "severity": "P2",
+      "title": "Define the verdict when the attempt claim is unavailable",
+      "file": "specs/stop-contract/plan.md",
+      "line": 43,
+      "body": "On Claude, the current hook can lose the turn ID when the user record falls outside the 1 MiB tail. It then emits an advisory instead of a block. Keeping that behavior silently lets an invalid final through, while blocking without a usable claim can repeat when the host presents the same stop with a false retry flag. The plan promises a bound and a verdict without specifying this fallback."
+    },
+    {
+      "severity": "P2",
+      "title": "Compose closeout checks with the block budget",
+      "file": "specs/stop-contract/plan.md",
+      "line": 43,
+      "body": "Suppose the first block only corrects a missing marker, and a substantive user message arrives during the retry. The unconditional retry allow can lose the later-message check. If that check instead keeps its independent per-message block, the plan's global one-block claim no longer holds. The current tests explicitly preserve a later-message block after the delivery claim is spent, so the design needs to say which checks share the budget and what happens to new evidence."
+    },
+    {
+      "severity": "P2",
+      "title": "Separate a retry-cap exit from a validated handoff",
+      "file": "specs/stop-contract/plan.md",
+      "line": 43,
+      "body": "An agent can receive a block for outstanding work and immediately repeat the same final without doing anything. The next stop is allowed by design. That may be necessary to terminate the retry chain, but it does not validate the handoff. Counting just the first block in replay would record this example as caught even though the user still has to ask the agent to continue."
+    },
+    {
+      "severity": "P2",
+      "title": "Make the migration work when the hook and instructions are on different versions",
+      "file": "specs/stop-contract/plan.md",
+      "line": 39,
+      "body": "An open session can retain old instructions that prescribe an action line for a legitimate out-of-scope handoff, which the new hook blocks. In the other direction, the old hook treats new `done`, `scope` and `wait` lines as declared actions. The one-release exceptions cover neither mismatch, and the plan does not update the old handoff syntax still prescribed in `agent-context/session-policy.md`."
+    },
+    {
+      "severity": "P2",
+      "title": "Reference refusal evidence without requiring sensitive text in the final",
+      "file": "specs/stop-contract/plan.md",
+      "line": 18,
+      "body": "A failed CLI call can print a credential-bearing command or an error line containing sensitive arguments. The agent must reproduce those values to satisfy a literal proof check, or redact them and be blocked. A call reference and a safe description can identify the same evidence without putting raw command or error text in the visible final."
+    },
+    {
+      "severity": "P2",
+      "title": "Replay against independent labels and compare both hooks on the same stop chains",
+      "file": "specs/stop-contract/plan.md",
+      "line": 47,
+      "body": "A user saying “continue” after a plan-only answer can be authorizing a new phase, while a user who abandons an unfinished session supplies no nudge at all. The proxy labels the former premature and the latter accepted. Relabeling old finals into ideal new handoffs and using the same phrase detectors to classify runnable work also omits migration errors and retry outcomes. The private transcripts were not available to confirm how often these cases occur."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile the replay counts with the decision table",
+      "file": "specs/stop-contract/plan.md",
+      "line": 49,
+      "body": "The stated exclusions, premature stops and accepted stops leave 397 Claude and 72 Codex turn ends unexplained. The accepted Codex bucket includes one wait that the Claude-only rule cannot allow. The replay also calls 219 other-session waits new blocks after saying all 920 declared next steps already blocked, and includes waits with no running task among the stops that pass. Without the missing categories and row mappings, the reported benefit and added-block cost cannot be checked."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not count all cleanup nudges as covered by the existing check",
+      "file": "specs/stop-contract/plan.md",
+      "line": 49,
+      "body": "A user can ask for worktree cleanup after a merge happened in an earlier turn or was performed outside the linked worktree. The current hook deliberately does not catch every such case, yet the plan excludes all 382 cleanup nudges as handled. The private replay does not establish how many of those cases actually produce a cleanup block."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "9a2ddfe5bcc1870e0dfc6e30c0bddd3cc1d66f51",
+  "head": "c4b36841291634d79509c04a7a13ce6de5ef189c",
+  "candidate_digest": "03b44cb9f22f752d13bc7aade3473b2e7e424857a6b6cdd7282c86f2f8c3c29f",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "8156e74d0502800aa50c4d6d9a7618eb617c7b216f5242e3b73a7f0922277928",
+  "elapsed_seconds": 83.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 83.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T10:13:19+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T101319Z-review-611863.txt"
+}
