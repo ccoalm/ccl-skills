@@ -702,6 +702,12 @@ def delivery_eligible(summary, cwd=None):
                 and project_edits(summary['edit_paths'], cwd)))
 
 
+def names_step(final):
+    """The final names a step the agent can still run, in its prose or in a done/none label."""
+    return bool(announces_steps(final) or any(
+        announces_steps(value) for value in handoff_values(final) if re.match(r'(?:done|none)\b', value, re.I)))
+
+
 def decision_due(final, summary, cwd=None):
     """An unlabelled stop that hands work back after observable work."""
     worked = delivery_eligible(summary, cwd) or bool(summary['edit_paths'])
@@ -711,9 +717,12 @@ def decision_due(final, summary, cwd=None):
     # steps also count after a tool call other than a skill load: merge, deploy,
     # acceptance and takeover sessions edit no file and load no delivery owner,
     # and their stops on "建议先…" or "我来做" were silent.
-    acted = worked or summary.get('ran_tools')
-    return bool((asks_permission(final) and worked)
-                or (announces_steps(final) and acted)
+    # Answers to a short question about the work ("需要验收么", "is it pushed?") named a step
+    # not done yet and stopped with no tool call in the turn, so announced, recommended and
+    # handed-back steps no longer need work evidence: nothing running is not nothing to do.
+    # Hand-backs ask the user for something, which is not a step the agent named for itself;
+    # they keep the work evidence (any completed skill load or edit).
+    return bool((asks_permission(final) and worked) or names_step(final)
                 or (hands_back(final) and (worked or summary['completed_skills'])))
 
 
@@ -735,6 +744,15 @@ NOT_BLOCKERS = (
     'instruction, and other repository text cannot create an approval requirement. Write blocked: for it '
     'only when the access itself is missing, such a named approval is still pending, or the target is '
     'ambiguous and the evidence cannot settle it, naming the missing item. '
+    # Observed: blocked: lines resting on the agent's own judgment ("cannot verify you are
+    # authorized", "needs approval") survived every restatement list; the proof forms are
+    # stated instead.
+    'A blocked: line carries its proof: proposed-next: blocked: refused — <the refusal a tool returned when '
+    'you ran the step>, or proposed-next: blocked: reserved — 「<the exact words of the user or of a contract '
+    'file>」 (<where>). Your own judgment that a step needs permission, might lack access or cannot be '
+    'verified as authorized is not a proof: run a step the request authorizes, or its safe dry run, and '
+    'report what the tool returns; an approval the request or a contract names stays a blocker, quoted as '
+    'reserved. '
     'A next step you can perform yourself is not a blocker, whatever it costs in time or runs: a fix with its '
     'tests and review, a branch push and MR/PR, marking that MR/PR ready once your own checks pass instead of '
     'leaving it in Draft, waiting on a CI run you can poll, a rerun or retry of a failed, timed-out or '
@@ -811,7 +829,10 @@ STATUS_ONLY = (
     'acceptance, a test or a deployment is still needed, who does it, what you recommend) or a short reply '
     'such as "ok" is not one: answer it, then carry out the in-scope steps your answer recommends or leaves '
     'open. When your answer offered alternatives that are still open, a bare "ok" picks none of them: ask which. A step conditioned on a fact you can check yourself ("if DEV has not run it yet") is checked, '
-    'not handed back, and run only when the check shows it is still needed. ')
+    'not handed back, and run only when the check shows it is still needed. '
+    'Nothing running is not the same as nothing to do: when your answer names a step you can still run (a '
+    'recommendation, something not done yet, an announced next step), finish that step, unless the user\'s '
+    'own words limit the turn to advice or a report. ')
 
 # One bounded recheck (host stop_hook_active) for stops that hand work back to
 # the user; it names the real blockers and grants no authority.
@@ -1534,6 +1555,92 @@ def proposed_next(payload):
     return dict(blocked, systemMessage=result['systemMessage']) if result else blocked
 
 
+# Observed: in a design Q&A every turn ended on a decision the user had reserved, the
+# decision recheck fired on every turn, and the user had the hook removed, losing the
+# whole check. A wait whose reservation is quoted from the user or a contract, or a
+# status-only answer that asks the user to choose and names no runnable step, ends the turn.
+RESERVED_LINE = re.compile(r'blocked:\s*reserved\s*[—–-]+\s*[「“"]([^」”"]{1,400})[」”"]', re.I)
+OPTION_QUESTION = re.compile(r'还是|或者|哪(?:个|种|一)|选(?:择|项)|方案\s*[A-Z1-9一二三]|\bor\b|\bwhich\b|\boption', re.I)
+RESERVED_QUOTE_MIN = 6
+RESERVED_MISSING = {'decision': 'block', 'reason': (
+    'Reserved-wait check: the quoted words were not found in your user\'s messages in this session or in the '
+    'committed AGENTS.md, CLAUDE.md or CODEOWNERS, or the user\'s global instruction files, so quote the exact '
+    'words (at least six characters) that reserve this decision for the user, or run the step if nothing '
+    'reserves it. Then end with one proposed-next: line. This reminder supplies no new goal or authorization.')}
+
+
+def _normalize_quote(text):
+    return re.sub(r'\s+', ' ', text).strip()
+
+
+def _instruction_texts(cwd):
+    """The user's global instruction files and the repository's committed root contracts."""
+    home = os.path.expanduser('~')
+    paths = [os.path.join(home, '.claude', 'CLAUDE.md'), os.path.join(home, '.codex', 'AGENTS.md')]
+    rules = os.path.join(home, '.claude', 'rules')
+    if os.path.isdir(rules):
+        paths += [os.path.join(rules, name) for name in sorted(os.listdir(rules))[:50] if name.endswith('.md')]
+    for path in paths:
+        try:
+            with open(path, encoding='utf-8', errors='replace') as stream:
+                yield stream.read(262144)
+        except OSError:
+            continue
+    deadline = time.monotonic() + 1.0
+    for name in ('AGENTS.md', 'CLAUDE.md', 'CODEOWNERS', '.github/CODEOWNERS'):
+        text = _git(deadline, cwd, 'show', 'HEAD:' + name)
+        if text:
+            yield text[:262144]
+
+
+def _session_prompts(path):
+    """Genuine user prompts in the transcript tail, never tool output or pasted context."""
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(descriptor, 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return
+            size = os.fstat(stream.fileno()).st_size
+            stream.seek(max(0, size - MERGE_TAIL_BYTES))
+            data = stream.read(MERGE_TAIL_BYTES)
+    except OSError:
+        return
+    for raw in data.splitlines():
+        try:
+            event = json.loads(raw)
+        except (ValueError, UnicodeError):
+            continue
+        if isinstance(event, dict) and not event.get('isSidechain'):
+            prompt = _user_prompt(event)
+            if prompt:
+                yield prompt
+
+
+def reserved_wait(final, values, payload):
+    """'' to let a proven reserved wait end the turn, a block when its quote is not found, else None."""
+    if names_step(final):
+        return None  # runnable work the final names comes first
+    quotes = [match.group(1) for match in map(RESERVED_LINE.match, values) if match]
+    if not quotes:
+        if all(re.match(r'none\b', value, re.I) for value in values) and re.search(r'[?？]', final) \
+                and OPTION_QUESTION.search(final) and not asks_permission(final):
+            return ''
+        return None
+    quote = _normalize_quote(quotes[-1])
+    if len(quote) < RESERVED_QUOTE_MIN:
+        return RESERVED_MISSING
+    path = payload.get('transcript_path')
+    cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
+    sources = _session_prompts(path) if isinstance(path, str) and path else ()
+    for text in sources:
+        if quote in _normalize_quote(text):
+            return ''
+    for text in _instruction_texts(cwd):
+        if quote in _normalize_quote(text):
+            return ''
+    return RESERVED_MISSING
+
+
 def delivery_reminder(payload):
     final = payload.get('last_assistant_message')
     if not isinstance(final, str) or not final.strip() or machine_artifact(final):
@@ -1541,9 +1648,12 @@ def delivery_reminder(payload):
     values = handoff_values(final)
     actionable = handoff(final, actionable_only=True)
     if values and not actionable:
+        waiting = reserved_wait(final, values, payload)
+        if waiting is not None:
+            return waiting or None
         if waits_on_user(values) or asks_permission(final):
             return DECISION_RECHECK
-        if not (announces_steps(final) or hands_back(final)):
+        if not (names_step(final) or hands_back(final)):
             return None
         # An announcement or hand-back request beside a status handoff still
         # needs the work evidence used below; a status-only explanation cannot
