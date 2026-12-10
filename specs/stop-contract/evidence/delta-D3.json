@@ -1,0 +1,81 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Bound quote matching on whole prompts",
+      "file": "hooks/host-input.py",
+      "line": 1698,
+      "body": "A historical JSONL prompt containing a valid reservation followed by 1.3 million unclosed `「` characters fits under the new 4 MiB record cap. The matcher took 5.34 seconds on that prompt, versus 0.47 seconds on the base, exceeding the host’s five-second budget before the hook can return a decision. The existing timeout test puts the unclosed delimiters in the assistant’s final, so it never exercises this matcher."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve reservation evidence in oversized historical records",
+      "file": "hooks/host-input.py",
+      "line": 1669,
+      "body": "Put “Let me choose the schema before you implement” at the start of a user record that exceeds 4 MiB because of the attached spec. Once the record is outside the tail, the base finds the reservation near the start, but the new size check skips the entire record and tells the agent its exact quote is missing."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep long quoted excerpts ineligible as reservation evidence",
+      "file": "hooks/host-input.py",
+      "line": 1698,
+      "body": "After 70 KiB of context, the user pastes a double-quoted ticket excerpt longer than 2,000 characters containing “Let me choose the schema before you implement,” then says to finish the work. The wider scan reaches the excerpt, but the span regex cannot recognize a quotation that long. The hook accepts the ticket’s words as the user’s reservation where the base rejects them."
+    },
+    {
+      "severity": "P2",
+      "title": "Continue past quoted repetitions to the actual reservation",
+      "file": "hooks/host-input.py",
+      "line": 1701,
+      "body": "If a prompt has 200 unrelated short quotes, then 50 quoted copies of a reservation, then the genuine instruction, the new span scan correctly excludes the copies but exhausts the match limit before reaching the instruction. The base accepted the reservation in this scenario, albeit by matching a copy. The added one-copy test passes on the base and misses the false correction."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not let an old reservation override its withdrawal",
+      "file": "hooks/host-input.py",
+      "line": 1697,
+      "body": "An early 70 KiB design prompt ends with a reservation. The user later withdraws it and asks the agent to finish. Once the original prompt leaves the tail, the expanded historical scan can validate a stale quote and let the agent stop prematurely. The base could not accept that occurrence because it was beyond the prompt cutoff."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish steered cleanup instructions from keep requests",
+      "file": "hooks/host-input.py",
+      "line": 1350,
+      "body": "After a successful Codex merge, a legacy steering message says, “Ignore my earlier ‘keep the worktree’ instruction. Clean it up now.” The new collection path feeds those words to the keep regex, which suppresses the cleanup reminder even though the latest instruction explicitly requests cleanup. The base emits the reminder."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "10c34a18abd15be4fdee3f6f220e737e7eeaa24a",
+  "head": "8610b80ce397af16ce9007507005aefec62a7a78",
+  "candidate_digest": "371e2d270614d70af4c1536e64ad610adb47070a28137c175ca292d0874bfe81",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "b2f965a370bccfd4283caf516fb05830c597dca77e5cd121e75be8f8b21321d8",
+  "elapsed_seconds": 107.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 107.6,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T11:12:09+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T111209Z-review-3212014.txt"
+}

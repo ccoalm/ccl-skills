@@ -1,0 +1,158 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Require the quote to prove the claimed reservation",
+      "file": "hooks/host-input.py",
+      "line": 1635,
+      "body": "If the user says “The ticket title is ‘Wait for owner approval.’ Fix the test now,” quoting the ticket title as a reservation suppresses the recheck. The hook checks only whether the words occur somewhere in the prompt or an instruction file. It neither distinguishes quoted material from the user's instruction nor checks that the words reserve the decision at hand."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize genuine user reservations recorded mid-turn",
+      "file": "hooks/host-input.py",
+      "line": 1614,
+      "body": "If a Claude user says “Let me choose the schema before you implement” while the agent is working, Claude can record that message as a human `queued_command` attachment. The reserved-wait scan ignores it, even though the existing merge check recognizes the same record as user input. The new tests only exercise top-level Claude prompts and one completed-item Codex shape. I could not confirm whether supported Codex versions always emit that shape alongside native `user_message` records, which this scan also ignores."
+    },
+    {
+      "severity": "P2",
+      "title": "Check named work before requiring a transcript",
+      "file": "hooks/host-input.py",
+      "line": 1681,
+      "body": "A Stop payload with a valid `turn_id` but no transcript path lets “Next, I’ll run the tests” through. The host turn ID is enough to claim the one recheck, but the transcript guard returns before the hook applies `names_step`. The new no-work tests supply a transcript in every case."
+    },
+    {
+      "severity": "P2",
+      "title": "Strip the status prefix before scanning for runnable work",
+      "file": "hooks/host-input.py",
+      "line": 708,
+      "body": "`proposed-next: done — 我来跑测试` passes without a recheck. The `我来` pattern matches only at the start of a clause, but the scanner passes it the whole `done — …` value. The new test uses an unanchored English pattern, so it passes even though this supported announcement is missed."
+    },
+    {
+      "severity": "P2",
+      "title": "Check for runnable work before accepting a reserved wait",
+      "file": "hooks/host-input.py",
+      "line": 1621,
+      "body": "A final can put “Next, I’ll run the tests” after the quote on the reserved line, or put it above three short summary lines, and a valid quote will still suppress the recheck. `names_step` excludes reserved labels altogether and checks only the last three prose lines. The test puts its runnable step immediately above the reserved label, so it misses both cases."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish design recommendations from runnable steps",
+      "file": "hooks/host_input_prose.py",
+      "line": 116,
+      "body": "If the user reserves the layout decision, “I recommend the compact layout. Which do you prefer?” triggers a recheck even with a valid reservation quote. The unconditional `I recommend` match treats advice about the choice as work the agent can perform. The new design Q&A fixtures avoid recommendations, leaving the original repeated-recheck problem intact for this common answer."
+    },
+    {
+      "severity": "P2",
+      "title": "Require the status exception to contain an actual choice question",
+      "file": "hooks/host-input.py",
+      "line": 1625,
+      "body": "A reply can mention “the A or B tradeoff” in one sentence, contain a quoted `Why?` elsewhere, and end with `proposed-next: none — awaiting your access grant`. The hook treats the unrelated alternative marker and question mark as a choice and suppresses the recheck that the access wait would otherwise receive."
+    },
+    {
+      "severity": "P2",
+      "title": "Allow genuine option questions phrased as permission questions",
+      "file": "hooks/host-input.py",
+      "line": 1626,
+      "body": "“Should I use the compact layout or the detailed layout?” followed by `proposed-next: none — awaiting your decision` gets the full recheck, even though it asks the user to choose and announces no runnable step. The broad `asks_permission` exclusion rejects this phrasing. The new option-question fixture does not use it."
+    },
+    {
+      "severity": "P2",
+      "title": "Read the active global instruction profile",
+      "file": "hooks/host-input.py",
+      "line": 1578,
+      "body": "A Codex user who keeps their reservation in `$CODEX_HOME/AGENTS.md` receives a missing-quote correction because the hook reads only `~/.codex/AGENTS.md`. Conversely, a matching statement in that inactive default profile can let the wait through. No new test exercises the global-file lookup, and the fixtures inherit the real `HOME`."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep global instruction reads from disabling the Stop hook",
+      "file": "hooks/host-input.py",
+      "line": 1582,
+      "body": "If `~/.claude/rules` exists but cannot be listed, `os.listdir` raises outside the per-file handler and replaces the verdict with an unavailable notice. A rule path that resolves to a FIFO can instead block until the host timeout. Either failure can discard a cleanup or closeout reminder the hook already computed."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct each claimed reservation in a mixed handoff",
+      "file": "hooks/host-input.py",
+      "line": 1629,
+      "body": "If a final contains an unsupported `blocked: reserved` line followed by a valid one, only the last quote is checked and the turn ends without correcting the first. A valid reserved line likewise hides a second free-form blocker, which the plan says should still receive a decision recheck."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore the verified snapshot before recommending an update",
+      "file": "specs/stop-contract/release-notes-0.19.0.md",
+      "line": 16,
+      "body": "A Claude npm user without a backup who follows the instruction to delete the edited `hooks.json` is still blocked from updating. The updater verifies the old snapshot before staging the new one and rejects missing owned files just as it rejects modified ones."
+    },
+    {
+      "severity": "P3",
+      "title": "Parse reserved quotes with matching delimiters",
+      "file": "hooks/host-input.py",
+      "line": 1562,
+      "body": "A user can genuinely say `I choose between \"blue\" and \"green\"` and the agent can quote that verbatim inside `「…」`. The parser stops at the first inner double quote and checks only `I choose between`, which can also validate an invented ending. An empty `「」` takes the generic recheck instead of the promised short correction."
+    },
+    {
+      "severity": "P3",
+      "title": "Give the missing-quote correction in one sentence",
+      "file": "hooks/host-input.py",
+      "line": 1565,
+      "body": "A well-formed reservation that cannot be found gets three sentences, including a separate label instruction and disclaimer. The test checks only length and a substring, so it passes without enforcing the requested one-sentence correction."
+    },
+    {
+      "severity": "P3",
+      "title": "Use the proof formats in both reminders’ closeout instructions",
+      "file": "hooks/host-input.py",
+      "line": 856,
+      "body": "After explaining `blocked: refused` and `blocked: reserved`, the decision reminder tells an agent with a real blocker to end with the old `blocked: <action> — <concrete blocker>` form. The continuation reminder also proposes the old form, so an agent following either example can omit the required proof. The test checks that the new strings appear, not that the instructions agree."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve redaction when asking for refusal evidence",
+      "file": "agent-context/session-policy.md",
+      "line": 44,
+      "body": "The policy asks the agent to reproduce the tool's refusal verbatim. If a tool includes a credential or an authenticated URL in its error, following that instruction conflicts with the existing rule never to expose secrets. The proof instructions do not say to redact sensitive values before reporting the refusal."
+    },
+    {
+      "severity": "P3",
+      "title": "Qualify the release notes for hosts without final-message payloads",
+      "file": "specs/stop-contract/release-notes-0.19.0.md",
+      "line": 3,
+      "body": "The notes promise a changed Stop verdict on every host, but OpenCode deliberately sends `last_assistant_message: null` on idle events. A final naming unfinished work therefore cannot reach the new check there. No adapter change in this diff supplies the missing final text."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "9a2ddfe5bcc1870e0dfc6e30c0bddd3cc1d66f51",
+  "head": "0d2ace13a04029e7c70755593afb5115cb61e057",
+  "candidate_digest": "e2932ae8a842b57e4c3e5c1254a8234e88bca2823b3a33ee176b654db6276d0c",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "19814e83c19768803adba9198cf7beec3b89208cb0ad2f066f00e805222a179e",
+  "elapsed_seconds": 152.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 151.4,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T10:39:00+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T103900Z-review-1348841.txt"
+}

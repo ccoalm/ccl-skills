@@ -1,0 +1,172 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Bind refusal evidence to the work it actually blocks",
+      "file": "specs/stop-contract/plan.md",
+      "line": 20,
+      "body": "A failed lookup against an unrelated service can supply `403 Forbidden` after the user asks for a local fix. The agent can cite that excerpt and omit any mention of the fix. The proposed rule accepts the stop because it finds an unrecovered failure and no named independent step, even though the requested work was never attempted."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind reserved quotes to the current instruction and action",
+      "file": "specs/stop-contract/plan.md",
+      "line": 21,
+      "body": "A user says “don’t push yet” during review and later says “push the reviewed branch now.” The old quote still matches and can suppress the continuation reminder. The check needs to establish that the quote is an applicable, unsuperseded reservation for this action, not merely that those words appeared in the session."
+    },
+    {
+      "severity": "P1",
+      "title": "Require a reliable wakeup before allowing a wait to end the turn",
+      "file": "specs/stop-contract/plan.md",
+      "line": 22,
+      "body": "An agent starts CI for a requested PR delivery and stops on a genuinely pending run. If the host never invokes the agent when CI finishes, nobody inspects the result or finishes the delivery. The existing contract says to poll CI through its result, and the plan does not establish an equivalent wakeup or handoff for CI or Orca."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep scope checks ahead of the no-evidence recheck",
+      "file": "specs/stop-contract/plan.md",
+      "line": 24,
+      "body": "For “Recommend a title, but don’t edit the file,” the complete answer “I recommend using a shorter title” matches `announces_steps`. The rule says to finish the step the answer named, but the transcript only authorizes a recommendation. The reminder must not turn a recommendation into permission to act, and `hands_back` likewise matches legitimate questions for input only the user has."
+    },
+    {
+      "severity": "P2",
+      "title": "Compare the full operation when checking whether a refusal was resolved",
+      "file": "specs/stop-contract/plan.md",
+      "line": 20,
+      "body": "The same `git push` text can succeed in one worktree and remain denied in another, while a push with explicit remote and branch arguments can resolve the original denial without repeating the same text. Comparing commands alone can reject a legitimate blocker or accept a stale one. The proof also needs the target, execution context, and a trusted result tied to the tool call."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish permission refusals from ordinary tool failures",
+      "file": "specs/stop-contract/plan.md",
+      "line": 20,
+      "body": "A test command exits nonzero on an assertion, and the agent cites the failure as `blocked: refused`. The literal rule accepts it if no later call succeeded, even when diagnosis and repair are authorized and readily available. A failed command is not, by itself, proof that continuing is impossible."
+    },
+    {
+      "severity": "P2",
+      "title": "Define how to reject quoted data inside genuine user messages",
+      "file": "specs/stop-contract/plan.md",
+      "line": 21,
+      "body": "The user pastes a ticket containing “do not publish until approved” and asks the agent to summarize the ticket, not adopt its instructions. A genuine user record and a verbatim match are both present. The plan excludes pasted material but does not specify how the hook distinguishes it from user instructions, especially when it is pasted without markup."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve the contract that governed the blocked action",
+      "file": "specs/stop-contract/plan.md",
+      "line": 50,
+      "body": "The repository says nearer `AGENTS.md` files govern their directories, but the proof rule names only the root file. A legitimate approval requirement in `hooks/AGENTS.md` would fail verification. Conversely, if the agent edits and commits a root contract during the turn, `git show HEAD:<file>` will find the new text despite the rule excluding files edited in the session."
+    },
+    {
+      "severity": "P2",
+      "title": "Check whether the named task is still live",
+      "file": "specs/stop-contract/plan.md",
+      "line": 22,
+      "body": "An Orca handle from yesterday still appears in tool output, and a CI poll in this turn can already say `completed` and `failed`. Both satisfy the stated occurrence checks. A Claude launch record with no completion in the bounded transcript can likewise represent a canceled task. Verify native task identity and current state before admitting the wait."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve a stop path for genuinely missing user input",
+      "file": "specs/stop-contract/plan.md",
+      "line": 23,
+      "body": "The user asks to transfer an artifact but never identifies which of two customer accounts should receive it. No tool has refused, and there is no quote reserving the choice. The agent cannot safely try either destination, even as a dry run if it would expose data. The current reminder recognizes unresolved ambiguity, but the proposed forms give it no first-pass valid blocker, so each new turn can repeat the same useless recheck."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile mixed handoff lines before honoring a proof",
+      "file": "specs/stop-contract/plan.md",
+      "line": 28,
+      "body": "A final contains a valid reservation for merge and a second `proposed-next:` line declaring that the agent will run the pending tests. The current prose detectors skip handoff lines, so scanning the prose finds no independent work. If proof suppression runs before reconciling both declarations, the proven reservation masks the separate action whose reminder is supposed to remain unchanged."
+    },
+    {
+      "severity": "P2",
+      "title": "Define verdicts for existing `none` labels and unlabeled delivery finals",
+      "file": "specs/stop-contract/plan.md",
+      "line": 25,
+      "body": "`proposed-next: none — scope complete` is valid in the current parser but is not the plan’s literal `none — status only`. An agent could use it to evade the new no-evidence recheck unless all existing status variants are covered. Separately, an unlabeled “Checks passed” after a qualifying delivery currently gets a formatting reminder, so “allowed, as today” leaves it unclear whether that existing check survives."
+    },
+    {
+      "severity": "P2",
+      "title": "Specify what happens when proof or turn identity falls outside the scan",
+      "file": "specs/stop-contract/plan.md",
+      "line": 28,
+      "body": "A Claude turn writes more than 1 MiB after the initiating user message, pushing both a valid reservation and the fallback turn boundary out of the window. The proof is absent, but the current claim logic cannot issue the promised block without a turn ID. Codex also degrades to an advisory when its payload lacks `turn_id`. I could not confirm how often the replay includes either case."
+    },
+    {
+      "severity": "P2",
+      "title": "Replay the actual base hook and candidate with the same evidence",
+      "file": "specs/stop-contract/plan.md",
+      "line": 34,
+      "body": "An unlabeled final after a qualifying owner load can get a base formatting block without matching either prose detector, while a Codex final that matches can get only an advisory if turn identity is unavailable. The approximate baseline misses both cases, and recording only in-turn refusals cannot verify the candidate’s session-wide proofs. The reported one-stop gain could change when both real hooks run on equivalent payloads and history."
+    },
+    {
+      "severity": "P2",
+      "title": "Separate replayed behavior from assumed adoption of new labels",
+      "file": "specs/stop-contract/plan.md",
+      "line": 40,
+      "body": "A historical `blocked: waiting for the owner to merge` can contain real evidence without using the new `reserved` syntax. If replay silently rewrites that final, it credits a block reduction the candidate would not produce on the recorded input. If replay does not rewrite it, the plan needs to explain how the new forms yielded 102 fewer blocks. Report unchanged-input and simulated-adoption results separately."
+    },
+    {
+      "severity": "P2",
+      "title": "Adjudicate the stops that drive the claimed improvement",
+      "file": "specs/stop-contract/plan.md",
+      "line": 42,
+      "body": "If the one added Codex catch was a plan-only answer followed by “continue” to authorize implementation, the claimed improvement disappears. A user question can also reveal an omitted deliverable, but all question-followed stops are excluded. The private results do not establish whether those cases were checked. Manually classify at least the changed verdicts and a sample of excluded questions before treating the proxy labels as evidence of improvement."
+    },
+    {
+      "severity": "P3",
+      "title": "Reconcile the replay totals and report gross and net changes separately",
+      "file": "specs/stop-contract/plan.md",
+      "line": 42,
+      "body": "The full allow-list catches 26 premature stops versus 20 today, a net gain of six, not five. Its accepted-stop blocks fall from 1,694 to 1,372, so the 760 additions must be gross additions offset by 1,082 removals if all rows use the same cohort. Show the verdict transitions and explain how the proof inventory relates to the smaller number of released stops."
+    },
+    {
+      "severity": "P2",
+      "title": "Test proof failures inside otherwise valid handoffs",
+      "file": "specs/stop-contract/plan.md",
+      "line": 59,
+      "body": "One fixture per row can pass with a verifier that checks only whether `403 Forbidden` occurs anywhere, or treats every recorded task ID as live. An obviously missing proof still fails and a valid fixture still passes. Add same-shape negative cases for unrelated and superseded evidence, completed tasks, and mixed handoffs, and assert the reason and retry behavior as well as the verdict."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate host behavior that transcript replay cannot exercise",
+      "file": "specs/stop-contract/plan.md",
+      "line": 61,
+      "body": "A fixture can supply a synthetic Codex `turn_id` and a Claude task record, yet pass while a real payload lacks usable identity or the host never resumes the session after an allowed wait. Replay cannot observe what happens after a different verdict. Capture native Stop payloads and verify an actual retry and background-task wakeup on the paths the plan relies on."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "9a2ddfe5bcc1870e0dfc6e30c0bddd3cc1d66f51",
+  "head": "db18d835b6671bc873bb6c213b62f0ae989c8925",
+  "candidate_digest": "e4125db94b3998a8dd5b11cdc4b6046bc59e157cf263f5dcf7a74c1d7b8d2f23",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "2db936abd1f19ea44ecfafff48f1bfc587a9a63456d5fa8b8af7afa0cc236050",
+  "elapsed_seconds": 107.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 106.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T10:17:17+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T101717Z-review-718995.txt"
+}
