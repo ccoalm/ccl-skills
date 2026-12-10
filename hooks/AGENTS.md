@@ -86,7 +86,11 @@ Rules:
   user's global instruction files, and the final names no runnable step; a
   `none` status answer that asks the user to choose between options and names
   no runnable step also ends it. A quote that is not found gets a one-sentence
-  correction. Tool output and uncommitted edits are never quote sources.
+  correction. Tool output and uncommitted edits are never quote sources. The
+  hook reads the user's global instruction files (`~/.claude/CLAUDE.md`,
+  `~/.claude/rules/*.md`, `~/.codex/AGENTS.md`, 256 KiB each) only to match the
+  quote and never echoes their text; an unreadable file is skipped, which can
+  only turn a pass into the one-sentence correction.
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a
