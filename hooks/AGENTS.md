@@ -57,6 +57,16 @@ Rules:
   plan already authorize, launching it is the agent's own action, after checking
   which remaining steps already have a live owner and whose preconditions are
   met; stop, status-only and planning-only outcomes stay as they are.
+- The `proposed-next` Stop recheck also tests repository state after a merge:
+  when a merge command succeeded in the current user turn (`gh pr merge`,
+  `glab mr merge|accept` run inside a linked worktree, or `git merge <branch>`
+  whose branch is now an ancestor of the target) and that source worktree is
+  still registered, it blocks once with the `worktree-isolation` teardown
+  steps. Queued or failed merges, permanent/integration/release branches, a
+  turn it cannot bound in the 4 MiB transcript tail, and the user's own words
+  keeping the worktree stay quiet. All git calls share one 2 s budget inside
+  the hook's 5 s host timeout and any failure is silent; the block shares the
+  turn's one claim with the other reminders.
 - `agy-bridge.py` adapts Antigravity's hook protocol to these scripts. Policy
   decisions stay in the scripts; the bridge owns only protocol errors, failure
   defaults (edit, delegation, owner-dispatch and merge guards fail closed; a
