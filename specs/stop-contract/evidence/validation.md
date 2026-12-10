@@ -54,3 +54,13 @@ Base: `origin/main` at `9a2ddfe5` (the merge of the post-merge cleanup round, re
 | P2 more than 50 quoted copies before the real instruction exhaust the occurrence limit | residual: bounded work; the cost is one correction turn |
 | P2 a withdrawn reservation still matches | residual, recorded in the plan: the turn ends on a question to the user |
 | P2 a steered "ignore keep the worktree, clean it up" suppresses the cleanup reminder | residual: the keep words are present; the user's message is in the agent's context and asks for the cleanup directly |
+
+## Final candidate
+
+Code commit `7a5b0eab`; records through `d3ffaf7c`. Lanes ran on `c9e103fa` (the later commit changes only files under `specs/stop-contract/`), umask 022:
+
+- `make -k test`: rc=0 (`repo_gates_ok: 40 suites`, `regression_fast_lane_ok: 48 suites`, `code_review_shard_1_ok: 11 suites`, `code_review_shard_2_ok: 10 suites`, `hooks/test_hook_field_reads.py` 576 cases, 0 failures).
+- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`: `test_check_ccl_regressions_heavy_only_ok`, rc=0.
+- After `npm ci --prefix packages/ccl-skills-npm`: `npm --prefix packages/ccl-skills-npm test` pass 459, fail 0, skipped 3, rc=0; `npm --prefix packages/ccl-skills-npm run test:pack` pass 26, fail 0, rc=0.
+- `python3 skills/skill-extraction-workflow/scripts/check_review_evidence_present.py --repo-root . --base "$(git merge-base origin/main HEAD)"` after `git fetch origin main`: `review_evidence_present_ok: 6 review, 1 challenge`, rc=0.
+- `python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --base-ref origin/main --pr-text-file <proposed PR text>`: `shared_git_surface_gate_ok`.
