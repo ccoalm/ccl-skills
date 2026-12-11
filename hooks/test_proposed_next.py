@@ -405,6 +405,11 @@ class ProposedNextTests(unittest.TestCase):
              'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
             ('## Progress\n1. Fix\n\n## Pull request summary\nPR #12 is open.\n'
              'proposed-next: blocked: need an explicit decision', None, None),
+            # A bare option label is not a section, and a fenced template is not the message's.
+            ('[A] Merge now\n[B] Wait\nPR #12 is open.\nproposed-next: blocked: need an explicit decision',
+             ['【A】当前进展', '【B】MR/PR 摘要'], []),
+            ('Template:\n```\n【A】当前进展\n【B】MR/PR 摘要\n```\nPR #12 is open.\n'
+             'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
             # An unpaired backtick does not swallow the headings after it.
             ('Output had `error.\n【A】当前进展\n1. Fix\n【B】MR/PR 摘要\nPR #12 touches `a.go`.\n'
              'proposed-next: blocked: need an explicit decision', None, None),
@@ -2879,6 +2884,26 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertEqual(self.run_hook(dict(retry, turn_id='codex-sections-' + str(flag),
                                                     stop_hook_active=flag), fresh_turn=False), {})
 
+    def test_a_proven_reserved_wait_owes_its_sections_once(self):
+        prompt = self.codex_user('Find out why the feature branch cannot merge. Do not touch the branch itself.')
+        first = dict(self.payload, turn_id='codex-reserved', last_assistant_message=(
+            'The branch conflicts with the target branch in 13 files.\n\n' + self.RESTOP_ACTION))
+        before = [prompt] + self.codex_tool() + [self.assistant(first['last_assistant_message'])]
+        self.events(before)
+        reason = self.first_reminder(first)
+        wait = 'proposed-next: blocked: reserved — 「Do not touch the branch itself」 (your message)'
+        self.events(before + self.codex_hook_prompt(reason) + [self.assistant(wait)])
+        retry = dict(first, stop_hook_active=True, last_assistant_message=wait)
+        result = self.run_hook(retry, fresh_turn=False)
+        self.assert_block(result)
+        self.assertTrue(delivered(result['reason']).startswith('Handoff format check:'))
+        self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
+
+    def test_announced_work_spends_no_section_note(self):
+        reason = delivered(self.run_hook(dict(self.payload, last_assistant_message=(
+            'Patch applied. Next, I will rerun the suite.')))['reason'])
+        self.assertNotIn('This hand-back lacks', reason)
+
     def test_codex_restop_that_drops_the_question_after_the_decision_recheck(self):
         earlier = [self.codex_user('Find out why the feature branch cannot merge.')] + self.codex_tool() + [
             self.assistant('Conflicts in 13 files.\n\n' + self.RESTOP_ACTION)]
@@ -3013,8 +3038,9 @@ class ProposedNextTests(unittest.TestCase):
         quiet = [
             # carried out work after the reminder
             (self.codex_tool('after'), 'Resolved 13 conflicts; checks pass.\n\n' + self.RESTOP_ACTION),
-            # a proven reserved wait
-            ([], 'proposed-next: blocked: reserved — 「Do not touch the branch itself」 (your message)'),
+            # a proven reserved wait (in the handoff sections, which a bare one also owes)
+            ([], '【A】当前进展\n1. Conflicts confirmed\n\n'
+                 'proposed-next: blocked: reserved — 「Do not touch the branch itself」 (your message)'),
         ]
         for index, (between, restop) in enumerate(quiet):
             with self.subTest(restop=restop):

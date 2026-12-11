@@ -856,9 +856,12 @@ def style_note(lead='If the hand-back stands'):
 # scrolling back for progress and MR/PR state. Detection reads only the final message.
 # A section counts only as a heading line: optional #, bold markers, then the title.
 SECTION_LEAD = r'^[ \t]*(?:#+[ \t]*)?(?:\*\*[ \t]*)?'
-PROGRESS_SECTION = re.compile(SECTION_LEAD + r'(?:【A】|\[A\]|当前进展|Progress\b)', re.M | re.I)
-MR_SECTION = re.compile(SECTION_LEAD + r'(?:【B】|\[B\]|(?:MR/PR|MR|PR)\s*摘要|'
-                        r'(?:MR/PR|MR|PR|Pull request|Merge request) summary\b)', re.M | re.I)
+# A bare [A]/[B] is an option label, not a section: the ASCII form needs its title.
+PROGRESS_SECTION = re.compile(SECTION_LEAD + r'(?:【A】|(?:\[A\][ \t]*)?(?:当前进展|Progress\b))', re.M | re.I)
+MR_SECTION = re.compile(SECTION_LEAD + r'(?:【B】|(?:\[B\][ \t]*)?(?:(?:MR/PR|MR|PR)\s*摘要|'
+                        r'(?:MR/PR|MR|PR|Pull request|Merge request) summary\b))', re.M | re.I)
+# A fenced block shows text, such as the template itself; its headings are not the message's.
+SECTION_FENCE = re.compile(r'^[ \t]*(```|~~~).*?(?:^[ \t]*\1[^\n]*$|\Z)', re.M | re.S)
 # One-line code spans only: an unpaired backtick must not swallow the headings after it.
 SECTION_CODE = re.compile(r'`[^`\n]*`')
 MR_MENTION = re.compile(r'\b(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
@@ -875,14 +878,25 @@ def missing_sections(final):
     """Default-style sections a hand-back lacks; none when the user's own style file replaces it."""
     if not isinstance(final, str) or handoff_style_config()[0]:
         return []
-    text = SECTION_CODE.sub('', final)
+    text = SECTION_CODE.sub('', SECTION_FENCE.sub('', final))
     missing = [] if PROGRESS_SECTION.search(text) else ['【A】当前进展']
     if MR_MENTION.search(final) and not MR_SECTION.search(text):
         missing.append('【B】MR/PR 摘要')
     return missing
 
 
-def sections_note(final):
+def hands_back_to_user(final, values):
+    """A stop that hands a wait, a permission question, a request or an unlabelled choice to the
+    user; announcing work the agent will run itself is not one."""
+    return bool(waits_on_user(values) or asks_permission(final) or hands_back(final)
+                or (not values and hands_decision(final)))
+
+
+def sections_note(final, values=None):
+    if not isinstance(final, str):
+        return ''
+    if not hands_back_to_user(final, handoff_values(final) if values is None else values):
+        return ''
     missing = missing_sections(final)
     return (' ' + SECTIONS_LACK + ' ' + ' and '.join(missing) + '. ' + SECTION_TEMPLATE) if missing else ''
 
@@ -895,9 +909,8 @@ def sections_due(payload):
     values = handoff_values(final)
     if handoff(final, actionable_only=True) or any(declares_close(value) for value in values):
         return None
-    if not (waits_on_user(values) or asks_permission(final)) or reserved_wait(final, values, payload) == '':
-        return None
-    if not missing_sections(final):
+    # A proven reserved wait still hands the decision to the user, so it owes the sections too.
+    if not hands_back_to_user(final, values) or not missing_sections(final):
         return None
     turn = stop_turn(payload)
     return None if turn is None else (final, turn)
@@ -948,7 +961,7 @@ def decision_recheck(final=None, values=()):
     return {'decision': 'block', 'reason': (
         'Decision recheck: this stop hands a decision, confirmation or wait back to the user.' +
         rules_note('Decision', 'Blockers', 'Scope limits', 'Status-only requests') + style_note() +
-        sections_note(final) + ' This reminder supplies no new goal or authorization.')}
+        sections_note(final, values) + ' This reminder supplies no new goal or authorization.')}
 
 
 def running_tasks(payload):
@@ -1690,7 +1703,7 @@ def proposed_next(payload):
         close = with_close_conflicts(payload, None)
         if not (later or cleanup or close):
             # The re-stop check reads its own bounded window, so a long rollout keeps it too.
-            restopped = restop_reminder(payload)
+            restopped = restop_with_sections(payload)
             if restopped:
                 return restopped
             raise
@@ -2332,16 +2345,15 @@ def question_context(payload):
     questions = tool_input.get('questions') if isinstance(tool_input, dict) else None
     if not isinstance(questions, list):
         return None
-    bare = [item.get('question') for item in questions
+    # Numbered, not quoted: the denial does not echo popup text into another output channel.
+    bare = [index for index, item in enumerate(questions, 1)
             if isinstance(item, dict) and isinstance(item.get('question'), str)
             and not has_state_sentence(item['question'])]
     if not bare:
         return None
-    shown = bare[0].strip().replace('\n', ' ')
-    shown = shown[:80] + ('…' if len(shown) > 80 else '')
     return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
             'permissionDecisionReason': (
-                'Popup question check: the question "' + shown + '" is only the ask. Start it with one '
+                'Popup question check: question ' + str(bare[0]) + ' is only the ask. Start it with one '
                 'sentence of current state or background (what is done, what this decides), then ask; put '
                 'each option\'s cost in its description and the recommended option first. Retry the same '
                 'tool with that text. This check grants no new goal or authorization.')}}

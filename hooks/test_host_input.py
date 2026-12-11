@@ -629,7 +629,9 @@ class QuestionContextTests(unittest.TestCase):
 
     def test_every_question_must_carry_its_state(self):
         output = self.ask('AskUserQuestion', 'The build is green. Ship it?', 'Which channel?')
-        self.assertIn('Which channel?', output['hookSpecificOutput']['permissionDecisionReason'])
+        reason = output['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('question 2 is only the ask', reason)
+        self.assertNotIn('Which channel?', reason)  # popup text is not echoed into the denial
 
     def test_other_tools_malformed_input_and_own_style_stay_quiet(self):
         self.assertEqual(self.ask('Bash', 'Which option?'), {})

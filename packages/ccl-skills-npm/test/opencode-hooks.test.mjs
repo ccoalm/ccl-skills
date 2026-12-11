@@ -295,9 +295,12 @@ printf '{"decision":"block","reason":"stop-backstop-fired:file_path=%s:secret=%s
 	const client = { session: { promptAsync: async (value) => { prompts.push(value); } } };
 	const previousTmp = process.env.TMPDIR;
 	const previousTrace = process.env.CCL_HOOK_TRACE;
+	// The popup check is off under a custom handoff style; keep the runner's own config out.
+	const previousXdg = process.env.XDG_CONFIG_HOME;
 	const trace = join(root, "hook-trace.txt");
 	process.env.TMPDIR = runtimeTmp;
 	process.env.CCL_HOOK_TRACE = trace;
+	process.env.XDG_CONFIG_HOME = join(root, "xdg");
 	let hooks;
 	try {
 		({ hooks } = await loadPlugin(home, project, client));
@@ -383,6 +386,8 @@ printf '{"decision":"block","reason":"stop-backstop-fired:file_path=%s:secret=%s
 		if (hooks) await hooks.dispose();
 		if (previousTmp === undefined) delete process.env.TMPDIR;
 		else process.env.TMPDIR = previousTmp;
+		if (previousXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+		else process.env.XDG_CONFIG_HOME = previousXdg;
 		if (previousTrace === undefined) delete process.env.CCL_HOOK_TRACE;
 		else process.env.CCL_HOOK_TRACE = previousTrace;
 	}
