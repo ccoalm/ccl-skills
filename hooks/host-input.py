@@ -54,6 +54,7 @@ try:
     handoff = _prose.handoff
     handoff_values = _prose.handoff_values
     hands_back = _prose.hands_back
+    hands_decision = _prose.hands_decision
     prose_lines = _prose.prose_lines
     waits_on_user = _prose.waits_on_user
     DISPATCH_STEP = _prose.DISPATCH_STEP
@@ -731,7 +732,15 @@ def decision_due(final, summary, cwd=None):
     # handed-back steps no longer need work evidence: nothing running is not nothing to do.
     # Hand-backs ask the user for something, which is not a step the agent named for itself;
     # they keep the work evidence (any completed skill load or edit).
-    return bool((asks_permission(final) and worked) or names_step(final)
+    # A choice handed back without a label counts after any tool call other than a skill load,
+    # as an announced step does: the observed hand-backs followed a shell append (`echo >>`,
+    # a code-mode script) that leaves edit_paths empty, and a skill load alone usually means the
+    # question is the answer itself. Labelled stops keep their own checks.
+    # A permission question phrased with alternatives ("Should I commit or leave it?") keeps the
+    # permission question's evidence.
+    chose = (hands_decision(final) and not handoff_values(final) and not asks_permission(final)
+             and (worked or bool(summary.get('ran_tools'))))
+    return bool((worked and asks_permission(final)) or chose or names_step(final)
                 or (hands_back(final) and (worked or summary['completed_skills'])))
 
 

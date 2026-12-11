@@ -1,0 +1,134 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep shell-history parsing within the Stop timeout",
+      "file": "hooks/host-input.py",
+      "line": 360,
+      "body": "A 6.2 MB transcript containing 96 read-only Bash calls with large quoted arguments took 8.47 seconds to summarize, versus 0.01 seconds on the base. That exceeds the hook’s five-second budget before it even checks the final message. The new timing test exercises long prose but no shell history."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep shell-only evidence out of labelled stops",
+      "file": "hooks/host-input.py",
+      "line": 750,
+      "body": "After a shell append with no edit tool or delivery owner, a final reading `Please choose a profile. Please share its name.` followed by `proposed-next: none — status only` now gets a decision recheck. The share request reaches `decision_due`, where shell evidence changes the result. The same labelled stop was quiet on the base."
+    },
+    {
+      "severity": "P2",
+      "title": "Require execution evidence before crediting shell writes",
+      "file": "hooks/host-input.py",
+      "line": 360,
+      "body": "If Claude Code denies `printf hello >> README.md`, the transcript can contain the Bash request and a tool result marked as an error. The request alone adds `README.md` to `shell_writes`, so a naming question now blocks even though nothing ran. The standard Codex function-call branch also credits the request before seeing its result."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not count skipped shell branches as writes",
+      "file": "hooks/host-input.py",
+      "line": 360,
+      "body": "`true || printf hello >> README.md` exits successfully without opening `README.md`, but the parser credits the skipped redirect. Checking only the tool’s success would still make a subsequent choice question recheck in a session that did no project work."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not interpret heredoc bodies as shell commands",
+      "file": "hooks/host-input.py",
+      "line": 360,
+      "body": "With `cat <<'END MARK' >/dev/null`, a heredoc body containing `printf hello >> README.md` is only input to `cat`. The valid quoted delimiter contains a space, so the parser misses it and credits the body’s redirect as a project write. The shell test’s `/tmp` redirect does not cover this case."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not assume a failed `cd` changed directories",
+      "file": "hooks/host-input.py",
+      "line": 360,
+      "body": "Run `cd /tmp; cd /workspace/repo/missing; printf hello >> README.md` with `/workspace/repo` as the project and `missing` absent. Bash writes `/tmp/README.md`, but the parser credits `/workspace/repo/missing/README.md`. The final command succeeds, so checking the overall exit status would not fix the false recheck."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve relative Codex workdirs against the turn directory",
+      "file": "hooks/host-input.py",
+      "line": 458,
+      "body": "A Codex call with `workdir: \"docs\"` and `printf hello >> README.md` writes under the turn’s project. If the hook process is running elsewhere, the new branch resolves `docs` against the hook process directory and misses the hand-back. The neighboring skill-read code resolves relative workdirs against the turn directory."
+    },
+    {
+      "severity": "P2",
+      "title": "Separate code-mode write evidence from skill-read output checks",
+      "file": "hooks/host-input.py",
+      "line": 420,
+      "body": "In code mode, `printf hello >> README.md && make test` can append successfully and then fail its tests. A successful append followed by a diff can also produce truncated output. Neither record contributes shell evidence, so a genuine choice after the write slips through. The new code-mode test covers only a successful record with untruncated output."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep quoted alternative questions out of the choice scan",
+      "file": "hooks/host_input_prose.py",
+      "line": 297,
+      "body": "After a docs edit, `The prompt still says “Galaxy or Voyager?”` gets a decision recheck. The second scan removes the quote marks and treats the quoted `or` question as the assistant’s own. The existing quoted fixture has no alternative question, so it does not exercise this branch."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish factual alternatives from choices",
+      "file": "hooks/host_input_prose.py",
+      "line": 263,
+      "body": "After an edit, `Q: Which environment failed, staging or production? A: staging.` blocks even though it reports a fact and already answers the question. The same happens with `结果是超时还是权限问题？`. Conversely, `What should the new name be, Galaxy or Voyager?` and `要用星河还是远航呢？` are genuine choices the status filter suppresses."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep completed and future decisions out of the hand-back scan",
+      "file": "hooks/host_input_prose.py",
+      "line": 291,
+      "body": "After an edit, `The rollout owner chose Galaxy. It was your call.` rechecks a completed decision. So does `更新了说明。发布时再由你决定是否合并。`, which defers the decision until release. The matcher treats the past-tense English phrase as open and applies no future guard to the Chinese `由你` branch."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve optional lead-ins across abbreviations",
+      "file": "hooks/host_input_prose.py",
+      "line": 279,
+      "body": "An optional list introduced by `If you want to change the name (e.g. for branding):` with `- Galaxy or Voyager?` now blocks after an edit. Splitting the introduction at the periods in `e.g.` drops `If you` from the clause checked by the list guard. The existing negative test uses an introduction without punctuation."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve choice structure around inline-code option names",
+      "file": "hooks/host_input_prose.py",
+      "line": 297,
+      "body": "After an edit, a final choice written as `` `Galaxy` or `Voyager`? `` stays quiet. Replacing both option names with spaces leaves `or ?` after trimming, which no longer matches the whitespace-delimited `or` pattern. The positive fixtures cover quoted and bold option names, but not inline-code names."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "4c85f666450ac318b461d199bfed9160cc918f2c",
+  "head": "06eb009a2a3ee1ee073f0463d1b01fb04b0d1fea",
+  "candidate_digest": "9b53cafc88d11d6a55a4e897ab5304c3aaeafc09093147867835ce33eb052076",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "a74608ea714923b9042468c42238cfa2a7f5f3f9cd718cca6b4428f222fd2f9f",
+  "elapsed_seconds": 196.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 196.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-11T03:05:32+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-11T030532Z-challenge-3225571.txt"
+}

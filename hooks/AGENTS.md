@@ -102,7 +102,12 @@ Rules:
 - In the `proposed-next` Stop recheck, a final that names a step the agent can
   still run (announced, recommended or open, also inside a `done —`/`none —`
   label) is rechecked without work evidence; hand-backs and permission
-  questions keep theirs. `done — <evidence>` is a status label. A
+  questions keep theirs; an unlabelled choice handed back (`hands_decision`: a
+  decision left to the user, or a question in the last three prose blocks
+  offering alternatives) counts after any tool call other than a skill load
+  (`ran_tools`), only without a label; a plain or fact question after edits
+  stays quiet.
+  `done — <evidence>` is a status label. A
   `blocked: reserved — 「quote」` line ends the turn when the quote (6+
   characters) is in a genuine user prompt in the last 1 MiB, or in the
   committed root `AGENTS.md`/`CLAUDE.md`/`CODEOWNERS` (`git show HEAD:`) or the

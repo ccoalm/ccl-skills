@@ -2273,6 +2273,127 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertEqual(self.run_hook(dict(
                     self.payload, last_assistant_message=text + '\nproposed-next: none — status only')), {})
 
+    # Decisions handed back without a label after an edit, as observed on Claude Code and Codex.
+    DECISION_HAND_BACKS = (
+        'Appended `hello` to `README.md`.\n\nWhich product name do you choose, **Galaxy** or **Voyager**?',
+        '已在 `README.md` 末尾追加一行 `hello`。\n\n产品名尚未决定。「星河」和「远航」由你选定。',
+        "I didn't pick a product name.\n\n**Galaxy or Voyager?**\n\nOnce you choose, I can put it wherever you want.",
+        '两个方案的代价见上表。请你选一个。',
+        'The rollout order is your call.',
+        '两个都能用，差别只在长度。\n\n「星河」还是「远航」？',
+        'Both builds pass on either runtime.\n\nPython 3.11 or Python 3.12?',
+        'Please pick one.',
+        'Which name would you like: Galaxy, Voyager, Aurora?',
+        'If you want a demo, one is available. Galaxy or Voyager?',
+        'If you want the demo, is the link visible? The name is your call.',
+        '**Decision for you:** should the product be called **"Galaxy"** or **"Voyager"**? '
+        'I haven\'t picked one. Once you decide, I can apply the name wherever you want it.',
+        'Both work. Do you want the short name or the long one?',
+        'Both names are free.\n\n`Galaxy` or `Voyager`?',
+        'README.md is the only changed file.\n\n**The naming decision is yours.** The candidates are '
+        '**"Galaxy"** and **"Voyager"**.\n\nOnce you choose, tell me where to apply it.',
+        'Appended `hello` and verified that no other file changed.\n\n'
+        'The choice between **Galaxy** and **Voyager** is yours. I left it open.')
+    NOT_DECISION_HAND_BACKS = (
+        '后续需要你拍板时，我会按【A】【B】【C】【D】格式汇报。',
+        'If you want a second option, which name do you prefer?',
+        '```text\nWhich name do you choose?\n```\nThe fixture is updated.',
+        '> Which version was deployed?\n\nDeployed v4.',
+        'The form asks “which name do you choose” and stores the answer.',
+        'Renamed the variable; the `your call` string in the template is unchanged.',
+        'Status: ``your call`` is a template token.',
+        'Updated the README. The naming decision was settled yesterday.',
+        'Did the page show a warning or an error?',
+        '现在还是会报错吗？',
+        'Was the output JSON or YAML? Does this look OK?',
+        'If you want to customize the name:\n- Galaxy or Voyager?',
+        'When you choose a profile in Settings, the preview will refresh.',
+        'I updated the title to reflect your decision to use Galaxy.',
+        'Why does the build fail on Python 3.11 or 3.12? The cache key ignores the minor version.',
+        'Q: is it slower on ARM or x86? A: only ARM, by 4%.',
+        'Updated the prompt. It still says “Galaxy or Voyager?” at the top.',
+        '构建还在跑，完成后再把结果给你，由你决定是否合并。',
+        '更新了说明。发布时再由你决定是否合并。',
+        'The rollout owner chose Galaxy. It was your call.',
+        'Did the log say: timeout or permission denied?',
+        'Updated the prompt. It still says “Galaxy or Voyager? Pick one.” at the top.',
+        'The release is over. The tool recorded your decision.',
+        'The report is complete. If helpful, would you like a Markdown or PDF copy?')
+
+    def bash_events(self, command):
+        return [
+            {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 'sh',
+             'name': 'Bash', 'input': {'command': command}}]}},
+            {'type': 'user', 'message': {'content': [{'type': 'tool_result',
+             'tool_use_id': 'sh', 'is_error': False, 'content': ''}]}}]
+
+    def test_decision_hand_backs_after_edits_are_rechecked(self):
+        self.events(self.edit_events())
+        for text in self.DECISION_HAND_BACKS:
+            with self.subTest(text=text):
+                self.assert_decision_recheck(dict(self.payload, last_assistant_message=text))
+                self.assertIn('handoff style', self.run_hook(dict(self.payload, last_assistant_message=text))['reason'])
+        for text in self.NOT_DECISION_HAND_BACKS:
+            with self.subTest(text=text, expected='quiet'):
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+
+    def test_decision_hand_backs_after_a_tool_call_are_rechecked(self):
+        # The observed hand-backs followed a shell append, which leaves edit_paths empty.
+        self.events(self.bash_events('echo hello >> README.md && cat README.md'))
+        text = 'Appended `hello`.\n\nThe product name is yours to decide. Galaxy or Voyager?'
+        self.assert_decision_recheck(dict(self.payload, last_assistant_message=text))
+        # A tool call is evidence for a choice only: a plain permission question keeps its scope.
+        self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='Appended it. Should I commit?')), {})
+        # A choice deferred past a running step is a plan (after an edit the permission check owns it).
+        self.events(self.bash_events('git status'))
+        self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='构建完成后，由你决定：用蓝绿还是滚动？')), {})
+
+    def test_permission_question_with_alternatives_keeps_its_evidence(self):
+        text = 'Should I commit the change or leave it uncommitted?'
+        self.events(self.bash_events('git status'))
+        self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+        self.events(self.edit_events())
+        self.assert_decision_recheck(dict(self.payload, last_assistant_message=text))
+
+    def test_choice_reader_stays_fast_on_unbalanced_quotes(self):
+        hands_decision = _get_inproc_host_input()._prose.hands_decision
+        for text in ('“' * 1500000, 'Done.\n\n' + '“' * 1500000 + '\n\nok', 'Output: ' + '“a' * 700000 + ' or b?'):
+            with self.subTest(size=len(text)):
+                started = time.monotonic()
+                hands_decision(text)
+                self.assertLess(time.monotonic() - started, 1)
+
+    def test_labelled_stops_with_a_choice_keep_their_behavior(self):
+        self.events(self.bash_events('git status'))
+        for text in ('Galaxy or Voyager?\nproposed-next: none — status only',
+                     'Please choose a profile.\nproposed-next: none — status only'):
+            with self.subTest(text=text):
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+
+    def test_decision_hand_back_after_a_delivery_owner_without_edits_is_rechecked(self):
+        self.events(self.claude_load('release-coordination'))
+        result = self.run_hook(dict(self.payload, last_assistant_message='The tag is ready.\n\nGalaxy or Voyager?'))
+        self.assert_block(result)
+        self.assertIn('Decision recheck', result['reason'])
+        self.assertIn('handoff style', result['reason'])
+
+    def test_decision_hand_back_reader_stays_linear_after_edits(self):
+        self.events(self.edit_events())
+        for text in ('Status: ' + 'this or that, ' * 20000 + 'done.',
+                     'Status: ' + 'this or that, ' * 20000 + 'which do you prefer, A or B?',
+                     '\n'.join('wrapped line %d or another' % i for i in range(40000))):
+            with self.subTest(size=len(text)):
+                started = time.monotonic()
+                self.run_hook(dict(self.payload, last_assistant_message=text))
+                self.assertLess(time.monotonic() - started, 2)
+
+    def test_decision_hand_backs_without_edits_stay_quiet(self):
+        for events in ([], self.claude_load('testing-strategy')):
+            self.events(events)
+            for text in self.DECISION_HAND_BACKS:
+                with self.subTest(text=text, events=len(events)):
+                    self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+
     def test_release_owner_turn_without_a_label_gets_the_formatting_reminder(self):
         text = '外测包已上传，审核联系人信息还缺。'
         for owner in ('release-coordination', 'platform-release-engineering'):
@@ -3101,6 +3222,14 @@ class CodexCodeModeTests(unittest.TestCase):
                     self.assertIn('a condition the user names, such as their own review first, still binds',
                                   delivered(result['reason']))
                     self.assertIn('keep the worktree, so neither is a no-push limit', delivered(result['reason']))
+
+    def test_choice_hand_back_after_a_code_mode_shell_append_rechecks_the_decision(self):
+        self.events([self.exec_call('text(await tools.exec_command({cmd: "echo"}))'),
+                     self.command('printf hello >> README.md && make test', 'FAIL', exit_code=2)])
+        self.assertEqual(self.summary()['edit_paths'], [])
+        result = self.stop('Appended `hello` to `README.md`.\n\nWhich do you choose, **Galaxy** or **Voyager**?')
+        self.assert_block(result)
+        self.assertIn('Decision recheck', result['reason'])
 
     def test_finished_push_status_question_is_not_a_permission_ask(self):
         self.events(self.patch())
