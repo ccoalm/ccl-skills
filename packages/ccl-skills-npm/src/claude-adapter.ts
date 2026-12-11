@@ -3,8 +3,10 @@ import {
 	existsSync,
 	lstatSync,
 	mkdirSync,
+	readdirSync,
 	renameSync,
 	rmSync,
+	utimesSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +17,29 @@ import { compare } from "./version.js";
 import { probeHostVersion } from "./host-probe.js";
 
 const MARKET = "ccl-skills-npm", REF = `ccl-skills@${MARKET}`;
+// A running Claude session keeps loading hooks from the snapshot it started
+// with, so a superseded snapshot stays on disk until this long after it was
+// retired; sessions end over time, not over updates.
+const RETIRED_SNAPSHOT_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+const SNAPSHOT_NAME = /^[0-9a-f]{64}$/;
+
+// Retire the snapshot leaving `previous`, then remove snapshots retired
+// longer than the grace period. Only real directories with a snapshot hash
+// name are candidates; anything else in the directory is left untouched.
+function pruneRetiredSnapshots(root: string, keep: string[], retired: string | null, now = Date.now()) {
+	const snapshots = join(root, "snapshots"), kept = new Set(keep.map((path) => resolve(root, path)));
+	if (retired && !kept.has(resolve(root, retired))) {
+		const when = new Date(now);
+		utimesSync(join(root, retired), when, when);
+	}
+	for (const name of readdirSync(snapshots)) {
+		const path = join(snapshots, name);
+		if (!SNAPSHOT_NAME.test(name) || kept.has(resolve(path))) continue;
+		const stat = lstatSync(path);
+		if (!stat.isDirectory() || stat.isSymbolicLink()) continue;
+		if (now - stat.mtimeMs > RETIRED_SNAPSHOT_GRACE_MS) rmSync(path, { recursive: true, force: true });
+	}
+}
 
 export interface ClaudeContext {
 	home?: string;
@@ -179,10 +204,9 @@ function installOrUpdate(commandName: "install" | "update", options: Options, co
 		installRegistration(candidateMarket, context);
 		throwIfInterrupted(context);
 		atomicJson(p.manifest, candidate.manifest);
-		if (old?.previous) {
-			try { rmSync(join(p.root, old.previous.path), { recursive: true, force: true }); }
-			catch (error) { return { code: 5, status: "updated-stale-cleanup", message: `Claude update committed but superseded snapshot cleanup failed: ${String(error)}` }; }
-		}
+		const keep = [candidate.rel, ...(old ? [old.active.path] : [])];
+		try { pruneRetiredSnapshots(p.root, keep, old?.previous && existsSync(join(p.root, old.previous.path)) ? old.previous.path : null); }
+		catch (error) { return { code: 5, status: "updated-stale-cleanup", message: `Claude update committed but superseded snapshot cleanup failed: ${String(error)}` }; }
 		return { code: 0, status: old ? "updated" : "installed", message: `Claude now uses @ccoalm/ccl-skills ${candidate.release.version}` };
 	} catch (error) {
 		const interrupted = error instanceof InterruptedOperation;

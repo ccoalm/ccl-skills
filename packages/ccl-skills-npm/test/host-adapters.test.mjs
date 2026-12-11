@@ -12,6 +12,7 @@ import {
 	readdirSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
@@ -97,7 +98,7 @@ test("Claude accepts the canonical macOS private-path alias", {
 	assert.equal(runClaude("doctor", {}, context).status, "healthy");
 });
 
-test("Claude retains only active and previous npm snapshots", () => {
+test("Claude keeps superseded npm snapshots for running sessions until a grace period passes", () => {
 	const f = fixture();
 	function versionedAssets(version) {
 		const target = join(f.root, `assets-${version}`);
@@ -106,14 +107,27 @@ test("Claude retains only active and previous npm snapshots", () => {
 		release.version = version;
 		release.snapshotHash = createHash("sha256").update(JSON.stringify({ version, files: release.files })).digest("hex");
 		writeFileSync(releasePath, `${JSON.stringify(release, null, 2)}\n`);
-		return target;
+		return { target, hash: release.snapshotHash };
 	}
-	const v1 = versionedAssets("1.0.0"), v2 = versionedAssets("2.0.0"), v3 = versionedAssets("3.0.0");
-	assert.equal(runClaude("install", {}, { home: f.home, assets: v1, env: f.env }).status, "installed");
-	assert.equal(runClaude("update", { yes: true }, { home: f.home, assets: v2, env: f.env }).status, "updated");
-	assert.equal(runClaude("update", { yes: true }, { home: f.home, assets: v3, env: f.env }).status, "updated");
+	const [v1, v2, v3, v4] = ["1.0.0", "2.0.0", "3.0.0", "4.0.0"].map(versionedAssets);
 	const snapshots = join(f.home, ".claude/ccl-skills-npm/snapshots");
-	assert.equal(readdirSync(snapshots, { withFileTypes: true }).filter((entry) => entry.isDirectory()).length, 2);
+	const present = () => readdirSync(snapshots).filter((name) => !name.startsWith(".")).sort();
+	const update = (v) => assert.equal(runClaude("update", { yes: true }, { home: f.home, assets: v.target, env: f.env }).status, "updated");
+	assert.equal(runClaude("install", {}, { home: f.home, assets: v1.target, env: f.env }).status, "installed");
+	update(v2);
+	// A session started on v1 still loads hooks from v1 after two updates.
+	update(v3);
+	assert.deepEqual(present(), [v1.hash, v2.hash, v3.hash].sort());
+	// Once the retired snapshot is older than the grace period, the next update removes it.
+	const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+	utimesSync(join(snapshots, v1.hash), old, old);
+	// A name the installer does not own is never removed, even when old.
+	const foreign = "f".repeat(64);
+	symlinkSync(v3.hash, join(snapshots, foreign));
+	update(v4);
+	assert.deepEqual(present(), [v2.hash, v3.hash, v4.hash, foreign].sort());
+	assert.equal(lstatSync(join(snapshots, foreign)).isSymbolicLink(), true);
+	assert.equal(runClaude("doctor", {}, { home: f.home, assets: v4.target, env: f.env }).status, "healthy");
 });
 
 test("Claude refuses an unowned npm marketplace before mutation", () => {

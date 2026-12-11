@@ -1,12 +1,36 @@
 {
   "name": "@ccoalm/ccl-skills",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "description": "Reusable workflows that help coding agents plan, build, test, review, and release software — for Claude Code, Codex, OpenCode, and Antigravity",
-  "keywords": ["skills", "agent-skills", "claude", "claude-code", "codex", "opencode", "antigravity", "agent", "ai", "ai-agents", "cli", "anthropic", "developer-tools"],
+  "keywords": [
+    "skills",
+    "agent-skills",
+    "claude",
+    "claude-code",
+    "codex",
+    "opencode",
+    "antigravity",
+    "agent",
+    "ai",
+    "ai-agents",
+    "cli",
+    "anthropic",
+    "developer-tools"
+  ],
   "type": "module",
-  "bin": { "ccl-skills": "dist/cli.js" },
-  "exports": { ".": "./dist/index.js", "./package.json": "./package.json" },
-  "files": ["dist", "dist/assets/marketplace/.agents/plugins/marketplace.json", "LICENSE", "README.md"],
+  "bin": {
+    "ccl-skills": "dist/cli.js"
+  },
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "dist/assets/marketplace/.agents/plugins/marketplace.json",
+    "LICENSE",
+    "README.md"
+  ],
   "scripts": {
     "clean": "rm -rf dist *.tgz",
     "build": "tsc && chmod 755 dist/cli.js && node scripts/build-assets.mjs",
@@ -15,7 +39,9 @@
     "smoke:host": "bash scripts/host-smoke.sh",
     "prepublishOnly": "node -e \"if(!process.env.CI)throw Error('publish is CI-only')\""
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ccoalm/ccl-skills.git",
@@ -30,6 +56,12 @@
     "registry": "https://registry.npmjs.org/"
   },
   "license": "Apache-2.0",
-  "os": ["darwin", "linux"],
-  "devDependencies": { "@types/node": "^22.0.0", "typescript": "^5.6.0" }
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
 }
