@@ -585,6 +585,45 @@ class ProposedNextTests(unittest.TestCase):
             results = list(pool.map(lambda _: self.run_hook(payload), range(8)))
         self.assertEqual(sum(r.get('decision') == 'block' for r in results), 1)
         self.assertTrue(all(r == {} or r.get('decision') == 'block' for r in results))
+        # Deterministic scheduler-preemption reproducer: pause the thread that wins delivery-recheck
+        # right after its mkdir so any unlocked sibling thread would race into handoff-sections.
+        module = _get_inproc_host_input()
+        entered = threading.Event()
+        real_load = importlib.util.module_from_spec
+
+        def slow_state_module(spec):
+            mod = real_load(spec)
+            orig_exec = spec.loader.exec_module
+
+            def wrapped_exec(target):
+                orig_exec(target)
+                if hasattr(target, 'State'):
+                    orig_claim = target.State.claim_attempt
+
+                    def delayed_claim(state_self, lane, epoch):
+                        won = orig_claim(state_self, lane, epoch)
+                        if won and lane == 'stop-notice-delivery-recheck':
+                            entered.set()
+                            time.sleep(0.08)
+                        elif not won and lane == 'stop-notice-delivery-recheck':
+                            entered.wait(timeout=0.2)
+                        return won
+
+                    target.State.claim_attempt = delayed_claim
+
+            spec.loader.exec_module = wrapped_exec
+            return mod
+
+        race_payload = dict(self.payload, turn_id='preempted-turn',
+                            last_assistant_message='proposed-next: blocked: input unavailable')
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch.object(importlib.util, 'module_from_spec', side_effect=slow_state_module):
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                raced = list(pool.map(
+                    lambda _: module.proposed_next(dict(race_payload)) or {},
+                    range(4),
+                ))
+        self.assertEqual(sum(r.get('decision') == 'block' for r in raced), 1, raced)
 
     def test_bounded_unknown_tail_and_nonregular_transcript_do_not_block(self):
         payload = dict(self.payload, last_assistant_message='proposed-next: blocked: input unavailable')
