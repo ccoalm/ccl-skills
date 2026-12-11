@@ -1701,6 +1701,11 @@ def build_test_plan(
             builder.add_suite("hooks/test_skill_loading.py")
             continue
 
+        if path == "agent-context/stop-recheck.md":
+            # The Stop reminders name its sections; the hook suite reads them by name.
+            builder.add_suite("hooks/test_proposed_next.py")
+            continue
+
         if path.startswith("agent-context/"):
             continue
 

@@ -248,6 +248,13 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             plan["parallel_suites"],
         )
 
+    def test_stop_rules_file_selects_the_hook_suite_that_reads_its_sections(self):
+        mod = load_selector()
+        plan = mod.build_test_plan(["agent-context/stop-recheck.md"], repo_root=REPO_ROOT)
+        self.assertIn("hooks/test_proposed_next.py", plan["parallel_suites"])
+        other = mod.build_test_plan(["agent-context/subagent-start.md"], repo_root=REPO_ROOT)
+        self.assertNotIn("hooks/test_proposed_next.py", other["parallel_suites"])
+
     def test_shared_hook_helper_fans_out_to_dependent_hook_suites(self):
         mod = load_selector()
         plan = mod.build_test_plan(

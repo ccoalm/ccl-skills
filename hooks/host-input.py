@@ -740,8 +740,8 @@ def decision_due(final, summary, cwd=None):
 # and name the sections the agent reads before stopping again.
 def rules_note(*sections):
     rules = Path(__file__).resolve().parents[1] / 'agent-context' / 'stop-recheck.md'
-    return (' Before you stop again, read ' + ', '.join('§' + section for section in sections) + ' in ' +
-            str(rules) + ' unless they are already in this context.')
+    return (' Before you stop again, read ' + ', '.join('§' + section for section in sections) + ' in `' +
+            str(rules) + '` unless they are already in this context.')
 
 
 # One localized label the user may write instead of `proposed-next:`. It starts with a
@@ -1932,7 +1932,7 @@ CODEX_QUIET_ITEMS = {'Reasoning', 'AgentMessage', 'HookPrompt', 'Plan'}
 CODEX_QUIET_RESPONSES = {'message', 'reasoning'}
 CODEX_TURN_START = {'task_started', 'turn_started'}
 RESTOP_REMINDER = {'decision': 'block', 'reason': (
-    RESTOP_HEADER + ' you stopped again right after this hook\'s reminder without a tool call, and this stop '
+    RESTOP_HEADER + ' you stopped again right after this hook\'s reminder without a tool call beyond reading the guidance it named, and this stop '
     'still ends on the handoff that reminder answered. Rewording the same action, dropping or relabelling the '
     'proposed-next: line, replacing it with a status line, or giving a reason the reminder already rules out '
     'does not answer it, and quoting the request back is not a limit on it. If the step is authorized and '
@@ -1987,6 +1987,74 @@ def _restop_record(event):
     return 'boundary' if kind in ('turn_context', 'compacted') else None
 
 
+CODEX_CALL_OUTPUTS = {'function_call_output', 'custom_tool_call_output', 'local_shell_call_output'}
+
+
+def _guidance_roots():
+    """The files the reminders send the agent to read: this install's agent-context directory and
+    the user's handoff style file."""
+    roots = [os.path.realpath(Path(__file__).resolve().parents[1] / 'agent-context')]
+    style = handoff_style_config()[0]
+    if style:
+        roots.append(os.path.realpath(str(style)))
+    return roots
+
+
+def _under(path, roots):
+    path = os.path.realpath(path)
+    return any(path == root or path.startswith(root + os.sep) for root in roots)
+
+
+def _reads_guidance(item, roots):
+    """True when Codex parsed every part of this command as a read or search of a guidance file.
+
+    Codex gives a search only the file's short name, so a relative path counts when the same
+    command part names that file by an absolute path under a guidance root. The agent's cwd is
+    not this hook's, so a relative path alone proves nothing."""
+    parsed = item.get('parsed_cmd')
+    if not isinstance(parsed, list) or not parsed:
+        return False
+    for entry in parsed:
+        path = entry.get('path') if isinstance(entry, dict) else None
+        if (not isinstance(entry, dict) or entry.get('type') not in ('read', 'search')
+                or not isinstance(path, str) or not path):
+            return False
+        if os.path.isabs(path):
+            if not _under(path, roots):
+                return False
+            continue
+        try:
+            words = shlex.split(entry.get('cmd') if isinstance(entry.get('cmd'), str) else '')
+        except ValueError:
+            return False
+        if not any(os.path.isabs(word) and word.endswith(os.sep + path) and _under(word, roots)
+                   for word in words):
+            return False
+    return True
+
+
+def _only_guidance_reads(events):
+    """True when the tool records after a reminder only read the guidance it named.
+
+    Codex's own command parse is the proof: every other tool record carries no parse, so it counts
+    only beside a parsed read and only when it names a guidance path. Rollouts that
+    record no parse keep the old rule: any tool call is work."""
+    roots = _guidance_roots()
+    items = [((event.get('payload') or {}).get('item') or {}) for event in events
+             if event.get('type') == 'event_msg']
+    if not items or not all(item.get('type') == 'CommandExecution' and _reads_guidance(item, roots)
+                            for item in items):
+        return False
+    for event in events:
+        payload = event.get('payload') or {}
+        if event.get('type') == 'event_msg' or payload.get('type') in CODEX_CALL_OUTPUTS:
+            continue
+        text = json.dumps([payload.get('input'), payload.get('arguments'), payload.get('action')])
+        if not any(root in text for root in roots):
+            return False
+    return True
+
+
 def _own_stop_prompts(text):
     """The bodies of this hook's Stop prompts in one Codex user message."""
     manifest = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hooks.json'))
@@ -2002,7 +2070,8 @@ def _own_stop_prompts(text):
 
 def restop_state(path):
     """'capped' when the latest stop drew this hook's re-stop check, 'reminded' when it drew its
-    continuation or decision reminder, each with no tool call since; else None."""
+    continuation or decision reminder, each with no tool call since other than reading the guidance
+    the reminder named; else None."""
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         with os.fdopen(descriptor, 'rb') as stream:
@@ -2019,18 +2088,24 @@ def restop_state(path):
         tail = tail.partition(b'\n')[2]
     if CODEX_HOOK_PROMPT.encode() not in tail:
         return None  # no hook feedback in the window: skip the parse on every ordinary stop
-    prompts = []
+    prompts, tools = [], []
     for raw in reversed(tail.splitlines()):
         try:
-            record = _restop_record(json.loads(raw))
+            event = json.loads(raw)
+            record = _restop_record(event)
         except ValueError:
             continue
-        if record in ('tool', 'boundary'):
+        if record == 'boundary':
             return None
+        if record == 'tool':
+            tools.append(event)
+            continue
         if record == 'reply' and prompts:
             break  # the stop these prompts answered
         if isinstance(record, tuple):
             prompts.append(record[1])
+    if tools and not _only_guidance_reads(tools):
+        return None
     own = [body for text in prompts for body in _own_stop_prompts(text)]
     if any(RESTOP_AT.search(body) for body in own):
         return 'capped'

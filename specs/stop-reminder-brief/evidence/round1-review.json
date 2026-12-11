@@ -1,0 +1,120 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep the Codex re-stop check active after a rules-only read",
+      "file": "hooks/host-input.py",
+      "line": 743,
+      "body": "A Codex agent can follow the new instruction by reading `stop-recheck.md`, then stop again without rerunning the requested tests. The read counts as a tool call, so `restop_state()` no longer recognizes the first reminder and the retry ends silently. A synthetic Codex transcript reproduced this. The existing retry tests cover no tool call and a call that does the work, but not the newly required read on its own."
+    },
+    {
+      "severity": "P2",
+      "title": "Commit the review evidence required by pull-request CI",
+      "file": "specs/stop-reminder-brief/plan.md",
+      "line": 63,
+      "body": "The plan marks the review-evidence gate as run, but the change adds no conclusive controller result JSON. Running the same check as CI against the requested base returned `review_evidence_missing`. The Markdown validation record does not satisfy that check."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle unavailable rules without silently dropping them",
+      "file": "hooks/host-input.py",
+      "line": 742,
+      "body": "If an installed copy is deleted or unreadable, the hook still blocks with an instruction to read it and supplies no fallback or notice that the rules are unavailable. For example, a decision recheck can lose the only instructions explaining how to prove that the user reserved an approval. The base supplied those rules even when the agent could not read another file. The unit fixture always supplies a readable copy, so it cannot catch this failure."
+    },
+    {
+      "severity": "P3",
+      "title": "Reject OpenCode overrides missing the rules their hook requires",
+      "file": "packages/ccl-skills-npm/src/opencode-adapter.ts",
+      "line": 161,
+      "body": "A `CCL_SKILLS_REPO` override containing the new `host-input.py` but no `stop-recheck.md` passes the required-file checks. The directory walk simply omits the file, and the adapter can report a successful install. The incomplete-override test removes other required assets but never removes this one. Older overrides whose hooks still inline the rules do not need the new file."
+    },
+    {
+      "severity": "P3",
+      "title": "Require the rules file in the Antigravity source install",
+      "file": "scripts/install-antigravity.sh",
+      "line": 126,
+      "body": "Apply the hook edit in a source checkout without staging the newly added Markdown file, then run the Antigravity installer. It stages the modified tracked hook but omits the untracked dependency, and its required-file check still passes. The fresh-install test checks for `session-start.md` but would also pass without `stop-recheck.md`."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert that the Codex export contains the rules next to the hook",
+      "file": "scripts/test_build_codex_marketplace.py",
+      "line": 34,
+      "body": "The test adds `stop-recheck.md` to its input fixture but never checks the exported copy. Removing the file from `RUNTIME_FILES` would remove it from both export selection and the exporter's missing-file check. This test would still pass while the installed hook pointed to a nonexistent file."
+    },
+    {
+      "severity": "P3",
+      "title": "Run the hook tests when only the rules file changes",
+      "file": "scripts/select-affected-tests.py",
+      "line": 1704,
+      "body": "A follow-up that renames `## Blockers` without updating the hook leaves both reminders pointing to a nonexistent section. The affected-test dry run for `agent-context/stop-recheck.md` does not select `hooks/test_proposed_next.py`, even though that suite would catch the broken reference."
+    },
+    {
+      "severity": "P3",
+      "title": "Test preservation beyond the sampled phrases",
+      "file": "hooks/test_proposed_next.py",
+      "line": 914,
+      "body": "Deleting the ordinary-change rule that assigns self-review and external review to the agent would leave the section nonempty and every counted phrase intact. The hook tests would still pass, even though that instruction was delivered by the base decision recheck and has no other carrier in the new reminder."
+    },
+    {
+      "severity": "P3",
+      "title": "Delimit rules paths that contain spaces",
+      "file": "hooks/test_proposed_next.py",
+      "line": 52,
+      "body": "With a fixture rooted under a path such as `/tmp/With Spaces`, the hook emits the absolute path, but the new `\\S+` parser cannot recognize it. `delivered()` then silently skips the rules and the converted assertions fail. The actual reminder also emits the path without delimiters. I confirmed the parser failure, but not whether a live agent would recover the intended path."
+    },
+    {
+      "severity": "P3",
+      "title": "Test Codex continuation with an explicitly authorized action",
+      "file": "specs/stop-reminder-brief/evidence/validation.md",
+      "line": 50,
+      "body": "The paired runs show that Codex ignored a command dictated as part of an output format. They do not show that shortening the reason preserves behavior when the user actually authorizes the action. A trial that explicitly requests a local check and stops with it still pending would test both whether Codex reads the rules and whether it then runs the check."
+    },
+    {
+      "severity": "P3",
+      "title": "Record the decision hand-backs that lacked the required proof",
+      "file": "specs/stop-reminder-brief/evidence/validation.md",
+      "line": 49,
+      "body": "The table records four Claude Code runs that ended with an unproven `blocked:` wait, yet the conclusion says every run used a form the rules allow. An agent waiting for the user's go-ahead must quote the reservation in the `reserved` form, or report an actual tool refusal in the `refused` form. Reading the file and complying with it are separate outcomes."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "522c8fc7d3f1de1cdc3d8cdde59d65b68921bd64",
+  "head": "7e22bed95e69033072e2068c5a77c1cf8d872498",
+  "candidate_digest": "1d05eac6cb54ae1b753b2ff85bfeca468aaa74da006bee592e17a36ced11b4ff",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "6a7510ec5fabdd8b7c27c534e5c1e7c10c4010e51fd86f29dc517521f36517a9",
+  "elapsed_seconds": 177.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 176.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-11T06:48:51+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-11T064851Z-review-655769.txt"
+}

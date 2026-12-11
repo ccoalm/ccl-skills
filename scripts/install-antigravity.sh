@@ -123,7 +123,7 @@ for rel in sys.stdin.buffer.read().decode().split("\0"):
     shutil.copyfile(current, target)
     os.chmod(target, 0o755 if info.st_mode & 0o111 else 0o644)
 ' "$ROOT" "$PLUGIN"
-for required in .antigravity-plugin/plugin.json hooks.json hooks/agy-bridge.py; do
+for required in .antigravity-plugin/plugin.json hooks.json hooks/agy-bridge.py agent-context/stop-recheck.md; do
   [ -f "$PLUGIN/$required" ] || { echo "[Antigravity] staged plugin is missing $required" >&2; exit 1; }
 done
 # agy installs to plugins/<manifest name>; ownership above was checked for $NAME only.

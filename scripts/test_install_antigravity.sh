@@ -34,6 +34,7 @@ if run_installer "$ROOT/scripts/install-antigravity.sh" "$H1"; then
   P="$H1/.gemini/config/plugins/ccl-skills"
   [ -f "$P/.antigravity-plugin/plugin.json" ] && [ -f "$P/hooks.json" ] && [ -f "$P/hooks/agy-bridge.py" ] \
     && [ -f "$P/skills/skill-extraction-workflow/SKILL.md" ] && [ -f "$P/agent-context/session-start.md" ] \
+    && [ -f "$P/agent-context/stop-recheck.md" ] \
     && pass "fresh install carries manifest, hooks.json, bridge, skills and context" || fail "fresh install contents"
   [ ! -e "$P/specs" ] && [ ! -e "$P/eval" ] && [ ! -e "$P/packages" ] && [ ! -e "$P/AGENTS.md" ] \
     && pass "fresh install excludes specs, eval, packages and the repository contract" || fail "fresh install excludes"

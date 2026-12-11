@@ -153,6 +153,8 @@ function source(context: OpenCodeContext) {
 	entries.push({ source: "agent-context/session-start.md", destination: "ccl-skills/bootstrap.md", sha256: sha256(bootstrap), mode: regular(bootstrap).mode & 0o777 });
 	const policy = join(agentContext, "session-policy.md");
 	regular(policy);
+	// The Stop reminders name this file; an older override whose hook still inlines the rules does not.
+	if (!override || readFileSync(join(hooks, "host-input.py"), "utf8").includes("stop-recheck.md")) regular(join(agentContext, "stop-recheck.md"));
 	entries.push({ source: "agent-context/session-policy.md", destination: "ccl-skills/session-policy.md", sha256: sha256(policy), mode: regular(policy).mode & 0o777 });
 	entries.push(...walk(commands, "packages/opencode-plugin/commands", "commands").filter((entry) => /^commands\/ccl-[^/]+\.md$/.test(entry.destination)));
 	entries.push(...walk(hooks, "hooks", "ccl-skills/runtime/hooks", (path) =>

@@ -406,6 +406,18 @@ test("OpenCode installs an override checkout that predates the optional hazard-c
 	assert.equal(existsSync(join(f.home, ".config/opencode/ccl-skills/runtime/hooks/skill-loading.py")), true);
 });
 
+test("OpenCode installs an override whose hook predates the Stop rules file", (t) => {
+	const f = fixture(), override = join(f.root, "checkout");
+	t.after(() => rmSync(f.root, { recursive: true, force: true }));
+	cpSync(join(assets, "marketplace/plugins/ccl-skills"), override, { recursive: true });
+	rmSync(join(override, "agent-context/stop-recheck.md"));
+	const hook = join(override, "hooks/host-input.py");
+	writeFileSync(hook, readFileSync(hook, "utf8").replaceAll("stop-recheck.md", "inline rules"));
+	const result = runOpenCode("install", {}, { home: f.home, assets, env: { ...f.env, CCL_SKILLS_REPO: override } });
+	assert.equal(result.status, "installed", result.message);
+	assert.equal(existsSync(join(f.home, ".config/opencode/ccl-skills/runtime/agent-context/stop-recheck.md")), false);
+});
+
 test("OpenCode update refuses a retired skill with a symlinked parent before deleting external files", (t) => {
 	const f = fixture(), override = join(f.root, "checkout"), outside = join(f.root, "outside");
 	t.after(() => rmSync(f.root, { recursive: true, force: true }));
@@ -586,7 +598,7 @@ test("OpenCode collision and invalid override fail before writes", () => {
 	const source = join(g.root, "incomplete-source");
 	cpSync(join(assets, "marketplace/plugins/ccl-skills"), source, { recursive: true });
 	const parts = ["hooks/host_input_paths.py", "hooks/host_input_prose.py", "hooks/host_input_records.py"];
-	for (const omitted of ["hooks/host-input.py", ...parts, "hooks/skill-loading.py", "agent-context/session-policy.md"]) {
+	for (const omitted of ["hooks/host-input.py", ...parts, "hooks/skill-loading.py", "agent-context/session-policy.md", "agent-context/stop-recheck.md"]) {
 		const path = join(source, omitted);
 		rmSync(path);
 		result = runOpenCode("install", {}, { home: g.home, assets, env: { ...g.env, CCL_SKILLS_REPO: source } });
