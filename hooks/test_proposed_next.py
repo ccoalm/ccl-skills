@@ -3231,6 +3231,14 @@ class CodexCodeModeTests(unittest.TestCase):
         self.assert_block(result)
         self.assertIn('Decision recheck', result['reason'])
 
+    def test_choice_hand_back_after_a_code_mode_shell_append_rechecks_the_decision(self):
+        self.events([self.exec_call('text(await tools.exec_command({cmd: "echo"}))'),
+                     self.command('printf hello >> README.md && make test', 'FAIL', exit_code=2)])
+        self.assertEqual(self.summary()['edit_paths'], [])
+        result = self.stop('Appended `hello` to `README.md`.\n\nWhich do you choose, **Galaxy** or **Voyager**?')
+        self.assert_block(result)
+        self.assertIn('Decision recheck', result['reason'])
+
     def test_finished_push_status_question_is_not_a_permission_ask(self):
         self.events(self.patch())
         for final in ('已推送，你能看到结果吗？', '已经推送并开了 MR，CI 跑完了吗？'):
