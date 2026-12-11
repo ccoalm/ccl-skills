@@ -115,11 +115,16 @@ test("Claude keeps superseded npm snapshots for running sessions until a grace p
 	const update = (v) => assert.equal(runClaude("update", { yes: true }, { home: f.home, assets: v.target, env: f.env }).status, "updated");
 	assert.equal(runClaude("install", {}, { home: f.home, assets: v1.target, env: f.env }).status, "installed");
 	update(v2);
+	// v1 was installed long ago: its directory is already older than the grace
+	// period when it leaves the previous slot, so only the retirement stamp keeps it.
+	const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+	utimesSync(join(snapshots, v1.hash), old, old);
 	// A session started on v1 still loads hooks from v1 after two updates.
+	const beforeRetire = Date.now() - 1000;
 	update(v3);
 	assert.deepEqual(present(), [v1.hash, v2.hash, v3.hash].sort());
+	assert.ok(lstatSync(join(snapshots, v1.hash)).mtimeMs >= beforeRetire);
 	// Once the retired snapshot is older than the grace period, the next update removes it.
-	const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
 	utimesSync(join(snapshots, v1.hash), old, old);
 	// A name the installer does not own is never removed, even when old.
 	const foreign = "f".repeat(64);
