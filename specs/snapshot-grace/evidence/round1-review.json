@@ -1,0 +1,103 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Verify snapshot ownership before recursive deletion",
+      "file": "packages/ccl-skills-npm/src/claude-adapter.ts",
+      "line": 76,
+      "body": "A user can have a backup or unrelated directory under `snapshots` with a 64-character hexadecimal name. One update records it as retired and a version-changing update eight days later deletes it recursively, even though no install manifest ever identified it as a package snapshot. The new test covers hash-named files and symlinks but misses real directories containing unowned files."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep confirmed uninstall inside the mutation lock",
+      "file": "packages/ccl-skills-npm/src/claude-adapter.ts",
+      "line": 306,
+      "body": "On a fresh home, `uninstall --yes` can see that `.claude` is absent and pause before reading the manifest. A concurrent install can then create `.claude`, acquire the lock, and publish the manifest. Uninstall resumes on the unlocked path and can remove the registration and snapshots while install still holds the lock and is recording retirements."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the winning Stop reminder when its message marker cannot be written",
+      "file": "hooks/host-input.py",
+      "line": 606,
+      "body": "If the delivery claim succeeds but the marker `mkdir` fails because the temporary filesystem runs out of inodes or quota, the exception discards the winning reminder. The delivery claim remains spent, so later Stops cannot recover that reminder even after the filesystem recovers."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound Stop lock acquisition by the hook deadline",
+      "file": "hooks/host-input.py",
+      "line": 592,
+      "body": "If a stale `notice.lock` is a FIFO, opening it write-only waits for a reader. Even with a regular lock file, a suspended lock holder can keep sibling Stops waiting past the host’s five-second hook budget. In either case, the advisory check reaches the host timeout before it can return a result."
+    },
+    {
+      "severity": "P2",
+      "title": "Honor duplicate detection on the worked-wait fallback",
+      "file": "hooks/host-input.py",
+      "line": 1826,
+      "body": "After an edit, two identical Stops can quote a reservation that does not exist. The winner emits `Reserved-wait check` without claiming the sections lane. The loser recognizes the identical message, but `reserved_worked` still sends it into `sections_reminder`, so the same Stop produces a second block. The added concurrency test uses an ordinary blocker and misses this path."
+    },
+    {
+      "severity": "P2",
+      "title": "Serialize the re-stop and sections claims together",
+      "file": "hooks/host-input.py",
+      "line": 1006,
+      "body": "Two concurrent Codex retries can see the same continuation prompt and sectionless hand-back. If the re-stop winner pauses after claiming `delivery-restop`, its sibling can take the standalone sections claim before the winner attaches the sections note. Both then return blocks. The new test covers concurrent first Stops only, so it passes with this part of the serialization incomplete."
+    },
+    {
+      "severity": "P2",
+      "title": "Retry snapshot cleanup on confirmed same-version updates",
+      "file": "packages/ccl-skills-npm/src/claude-adapter.ts",
+      "line": 243,
+      "body": "After an update records a retirement, a confirmed `update --yes` run eight days later with the same package version returns `healthy` without pruning the expired snapshot. The same early return prevents a retry from repairing a ledger write that failed after the manifest committed. Cleanup waits for another version change even when the user explicitly reruns the command."
+    },
+    {
+      "severity": "P3",
+      "title": "Handle a directory at the retirement ledger path",
+      "file": "packages/ccl-skills-npm/src/claude-adapter.ts",
+      "line": 74,
+      "body": "If `.retired.json` is a directory, the reader treats it as an empty ledger, but the atomic rename then fails because a regular file cannot replace a directory. Every version-changing update commits the new registration, reports a cleanup failure, and leaves a temporary ledger file until the path is repaired."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish lock contention from filesystem errors",
+      "file": "packages/ccl-skills-npm/src/claude-adapter.ts",
+      "line": 104,
+      "body": "With a read-only `.claude` directory or a full filesystem, lock creation can fail with `EACCES`, `EROFS`, or `ENOSPC` even when no lock exists. The CLI reports that another operation holds the lock and tells the user to remove it, hiding the actual blocker."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the concurrency regression test verify the contested interleaving",
+      "file": "hooks/test_proposed_next.py",
+      "line": 607,
+      "body": "The winner sleeps for 80 ms, but the test never establishes that a sibling reached the contested claim while it slept. On a loaded runner, every sibling can arrive after the winner records both lanes, allowing a build with the outer lock removed to pass."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "gemini",
+  "base": "9216e75db1a1a84dc17c7969852854601bc15c05",
+  "head": "d29927f9674a3f2088c87a41657de66e9ef52259",
+  "candidate_digest": "b106c293da37d257c1416bf73bd940d30a247199bcee3fedacce1750f13b3e57",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "630edff32489d00166cf7742305bf26f4eed9d70a63b6c6037aeb975cd417148",
+  "elapsed_seconds": 143.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 143.3,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-11T20:52:07+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-11T205207Z-review-3634559.txt"
+}

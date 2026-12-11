@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Lock confirmed Claude uninstalls before reading install state",
+      "file": "packages/ccl-skills-npm/src/claude-adapter.ts",
+      "line": 306,
+      "body": "A confirmed uninstall can observe that `~/.claude` is absent and enter the unlocked path. If a first install finishes before the uninstall reads the manifest, the uninstall can then race a version update. It can remove the new registration and snapshot after the updater verifies them but before it writes the manifest. The updater then recreates a manifest that points to a missing snapshot, and subsequent installs refuse the drift."
+    },
+    {
+      "severity": "P2",
+      "title": "Serialize the re-stop and handoff format claims together",
+      "file": "hooks/host-input.py",
+      "line": 1006,
+      "body": "Two Codex retry stops can see the same earlier continuation reminder and the same hand-back with missing sections. If one pauses after winning `delivery-restop`, the other can lose that claim and win `handoff-sections` under the new lock. Both return blocks for the same retry. The format check was supposed to ride on the re-stop block."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve format checks when the first reminder omitted them",
+      "file": "hooks/host-input.py",
+      "line": 1811,
+      "body": "A repair reply that says the integration tests still fail and asks the user for the deployment region can trigger the repair reminder without a format note. If the assistant repeats that reply and the host reports `stop_hook_active: false`, the new message marker suppresses the format check. The base code issued the missing-sections reminder on that retry."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the winning reminder when duplicate tracking fails",
+      "file": "hooks/host-input.py",
+      "line": 606,
+      "body": "If the filesystem runs out of space or inodes after the delivery claim succeeds, creating the new message marker can raise `OSError`. The hook replaces the block with an advisory error, and the delivery claim is already spent when the same turn retries."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound the Stop hook’s lock wait",
+      "file": "hooks/host-input.py",
+      "line": 593,
+      "body": "If a hook process is suspended while it holds the lock, a sibling Stop waits in `flock` until the host’s five-second timeout. The sibling returns no reminder even though it could otherwise evaluate the Stop."
+    },
+    {
+      "severity": "P2",
+      "title": "Retry snapshot pruning on a confirmed same-version update",
+      "file": "packages/ccl-skills-npm/src/claude-adapter.ts",
+      "line": 258,
+      "body": "If pruning fails after the manifest commits, retrying `update --yes` with the same version takes the existing doctor path and reports healthy without retrying cleanup. Even after the filesystem problem clears, expired snapshots remain until another version is installed."
+    },
+    {
+      "severity": "P2",
+      "title": "Invalidate old retirement records when reactivating snapshots",
+      "file": "packages/ccl-skills-npm/src/claude-adapter.ts",
+      "line": 256,
+      "body": "An expired snapshot can still be on disk when a downgrade reactivates it. If ledger writes fail while that snapshot becomes active, then previous, then retired again, the manifest advances while the old timestamp survives. Once writes recover, pruning can delete the snapshot days before its new grace period ends."
+    },
+    {
+      "severity": "P2",
+      "title": "Recover Claude’s mutation lock after its owner dies",
+      "file": "packages/ccl-skills-npm/src/claude-adapter.ts",
+      "line": 103,
+      "body": "A killed process can leave the exclusive lock file behind even if it dies before changing any registration. Every subsequent install, confirmed update, and confirmed uninstall fails with `lock-contended` until someone removes the file. The lock contains no ownership information the CLI can use to detect the dead process."
+    },
+    {
+      "severity": "P3",
+      "title": "Close the state directory descriptor when lock setup fails",
+      "file": "hooks/host-input.py",
+      "line": 596,
+      "body": "If `State(key)` opens its directory and opening or locking `notice.lock` then fails, the exception handler clears `state` before the cleanup can close it. A long-lived caller repeating that failure leaks one descriptor each time."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "gemini",
+  "base": "9216e75db1a1a84dc17c7969852854601bc15c05",
+  "head": "d29927f9674a3f2088c87a41657de66e9ef52259",
+  "candidate_digest": "b106c293da37d257c1416bf73bd940d30a247199bcee3fedacce1750f13b3e57",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "630edff32489d00166cf7742305bf26f4eed9d70a63b6c6037aeb975cd417148",
+  "elapsed_seconds": 191.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 191.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-11T20:55:19+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-11T205519Z-challenge-3637987.txt"
+}
