@@ -79,6 +79,14 @@ Rules:
 - On Codex, a stop whose previous stop in the same user turn drew this hook's
   continuation reminder or decision recheck, with no tool record (started or
   completed; a `Plan` item is not one) since, gets one `Re-stop check:` block,
+  as does one whose only tool records read the guidance the reminder named:
+  every completed command, run by `bash`, `zsh` or `sh`, is `cat`, `head`,
+  `tail`, `sed -n <range>p`, `grep` or `rg` by bare name with listed options
+  over the named files by absolute path (the rules file, the installed policy,
+  the user's style file), with no operator or expansion in any word, at least
+  one completion, no input to a running shell, and no more calls than
+  completed commands (a closed grammar, not Codex's display parse; a nudge,
+  not a security boundary, so it does not model commands built to pass it),
   whichever way the host reports the retry and even when the delivery scan
   overflows. A per-user-turn claim and the delivered re-stop prompt itself cap
   it, so the stop after it always ends the turn. A hook prompt (one message can
@@ -111,6 +119,16 @@ Rules:
   `~/.claude/rules/*.md`, `~/.codex/AGENTS.md`, 256 KiB each) only to match the
   quote and never echoes their text; an unreadable file is skipped, which can
   only turn a pass into the one-sentence correction.
+- The continuation reminder and the decision recheck keep their Stop reason to
+  a few lines: hosts show the reason to the user verbatim (Claude Code shows a
+  Stop hook's `additionalContext` too), so the rules live in
+  `agent-context/stop-recheck.md` and each reminder names the absolute path of
+  the installed copy and the sections to read (§Continuation or §Decision, then
+  §Blockers, §Scope limits, §Status-only requests). The path is computed per
+  call from the hook's own location, like the handoff-style pointer. Every
+  installer that copies `agent-context/` files one by one (the Codex
+  marketplace export, the OpenCode runtime) lists that file; edit the rules
+  there, never back into a reason string.
 - `host-input.py` reads one personal file for the `proposed-next` and
   `extraction-overflow` modes: the user's handoff style,
   `${XDG_CONFIG_HOME:-~/.config}/ccl-skills/handoff-style.md` (a relative

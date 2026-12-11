@@ -31,7 +31,7 @@ class ExportTest(unittest.TestCase):
         (self.repo / "hooks/start.sh").chmod(0o755)
         self.write("hooks/test_start.py", "test fixture")
         self.write("hooks/agy-bridge.py", "other host")
-        for name in ("session-start", "session-policy", "subagent-start"):
+        for name in ("session-start", "session-policy", "stop-recheck", "subagent-start"):
             self.write(f"agent-context/{name}.md", name)
         self.write("scripts/owner-dispatch/owner-dispatch.sh", "runtime script")
         self.write("skills/example/SKILL.md", "canonical skill")
@@ -76,6 +76,8 @@ class ExportTest(unittest.TestCase):
         self.assertFalse(list((runtime / manifest["skills"]).rglob("SKILL.md")))
         self.assertEqual((runtime / "skills/example/SKILL.md").read_text(), "canonical skill")
         self.assertTrue((runtime / "agent-context/session-policy.md").is_file())
+        # The Stop reminders name this file beside the installed hook.
+        self.assertEqual((runtime / "agent-context/stop-recheck.md").read_text(), "stop-recheck")
         self.assertTrue((runtime / "scripts/owner-dispatch/owner-dispatch.sh").is_file())
         self.assertTrue((runtime / "hooks/start.sh").stat().st_mode & 0o100)
         for path in (".git", "hooks/test_start.py", "hooks/agy-bridge.py",

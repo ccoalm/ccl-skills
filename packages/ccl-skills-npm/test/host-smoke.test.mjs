@@ -24,6 +24,7 @@ function buildMiniSmokeRepo(sandbox) {
 		"hooks.json",
 		"agent-context/session-start.md",
 		"agent-context/session-policy.md",
+		"agent-context/stop-recheck.md",
 		"agent-context/subagent-start.md",
 		"skills/product-rd-workflow/SKILL.md",
 		"skills/code-review/SKILL.md",

@@ -247,7 +247,7 @@ sync_runtime() {
     cp "$src" "$stage/hooks/" || { rm -rf -- "$stage"; return 1; }
   done
   cp "$REPO_ROOT/scripts/owner-dispatch/owner-dispatch.sh" "$stage/scripts/owner-dispatch/" || { rm -rf -- "$stage"; return 1; }
-  cp "$REPO_ROOT/agent-context/session-start.md" "$OPENCODE_POLICY_SRC" "$REPO_ROOT/agent-context/subagent-start.md" "$stage/agent-context/" || { rm -rf -- "$stage"; return 1; }
+  cp "$REPO_ROOT/agent-context/session-start.md" "$OPENCODE_POLICY_SRC" "$REPO_ROOT/agent-context/stop-recheck.md" "$REPO_ROOT/agent-context/subagent-start.md" "$stage/agent-context/" || { rm -rf -- "$stage"; return 1; }
 
   mkdir -p "$runtime" || { rm -rf -- "$stage"; return 1; }
   copy_dir_replace "$stage/hooks" "$runtime/hooks" "$backup" || { rm -rf -- "$stage"; return 1; }

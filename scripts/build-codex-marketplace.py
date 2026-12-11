@@ -20,6 +20,7 @@ RUNTIME_FILES = frozenset({
     HOOK_MANIFEST,
     "agent-context/session-start.md",
     "agent-context/session-policy.md",
+    "agent-context/stop-recheck.md",
     "agent-context/subagent-start.md",
     "scripts/owner-dispatch/owner-dispatch.sh",
 })
