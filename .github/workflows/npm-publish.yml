@@ -40,6 +40,14 @@ jobs:
           node -e 'const p=require("./package.json"); if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(p.version)) throw new Error(`release version must be stable MAJOR.MINOR.PATCH: ${p.version}`); if(process.env.RELEASE_TAG!==`ccl-skills-v${p.version}`) throw new Error(`tag ${process.env.RELEASE_TAG} does not match ${p.version}`)'
           git fetch --no-tags origin "$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
           git merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"
+      # The github-release job builds the release from this file after npm
+      # publishes. Check for it now, while a missing or ambiguous file can still
+      # stop the release before the immutable npm version exists.
+      - name: Verify the release notes exist
+        working-directory: .
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: bash scripts/create-github-release.sh notes "$RELEASE_TAG"
       - run: npm ci
       - run: npm test
       - run: npm run build
@@ -59,3 +67,30 @@ jobs:
           # Surface npm's oidc decision trail (logged at verbose level only).
           NPM_CONFIG_LOGLEVEL: verbose
         run: node scripts/publish-artifact.mjs artifacts/pack-metadata.json
+
+  # Only this job can write repository contents, and it holds no OIDC token.
+  # It runs only after publish succeeds; a release that already exists is
+  # skipped, so re-running this job after a failure is safe.
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # One release job at a time across tags: each reads the current Latest
+    # before choosing whether to take it. `queue: max` keeps every waiting job
+    # instead of cancelling all but the newest.
+    concurrency:
+      group: github-release
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: bash scripts/create-github-release.sh publish "$RELEASE_TAG"
