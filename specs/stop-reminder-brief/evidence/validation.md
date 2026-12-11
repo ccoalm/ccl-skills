@@ -122,3 +122,8 @@ Premise check: the re-stop check is a nudge, not a security boundary. A stop jud
 | P3 OpenCode inventory guard untested | not adopted | the guard covers a file that vanishes between two reads of the same checkout; no deterministic fixture reaches it without changing the adapter for testing |
 
 Mutations on this delta, each attributed with the unmutated suite green: dropping the style file from the named set, the operator/expansion word check, the operator-only word check alone, the bare-name rule, the launcher check, the comment setting, the `write_stdin` check and the completion requirement each fail at least one case. Real input: the recorded Codex decision run still returns True.
+
+## CI repair after the review rounds
+
+- The teardown guard sweep in `skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh` failed on `agent-context/stop-recheck.md` (no ignored-output scan): the cleanup line moved from `hooks/host-input.py` into Markdown, which the sweep covers. The line keeps its wording and now names `git -C <path> status --ignored -s`, its exit-0 requirement and the canonical teardown file. The three gate scripts and `hooks/test_proposed_next.py` pass.
+- The release-version gate failed because main had released 0.19.2; merging `origin/main` brought the package to 0.19.2 and `scripts/check-release-version.py` printed `release_version_ok`.
