@@ -351,6 +351,18 @@ printf '{"decision":"block","reason":"stop-backstop-fired:file_path=%s:secret=%s
 		assert.match(task.args.prompt, /ccl-skills/);
 		await hooks.event({ event: { type: "session.compacted", properties: { sessionID: "runtime-session" } } });
 
+		await assert.rejects(
+			() => hooks["tool.execute.before"](
+				{ tool: "question", sessionID: "runtime-session", callID: "question-1" },
+				{ args: { questions: [{ question: "Which option?", options: [{ label: "A" }, { label: "B" }] }] } },
+			),
+			/popup question check/i,
+		);
+		await hooks["tool.execute.before"](
+			{ tool: "question", sessionID: "runtime-session", callID: "question-2" },
+			{ args: { questions: [{ question: "The change is ready and two layouts remain. Which layout ships?", options: [{ label: "A" }, { label: "B" }] }] } },
+		);
+
 		await hooks["tool.execute.before"](
 			{ tool: "write", sessionID: "runtime-session", callID: "write-1" },
 			{ args: { filePath: join(project, "evidence.txt"), content: "super-secret-file-content" } },
