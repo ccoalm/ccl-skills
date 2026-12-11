@@ -131,6 +131,75 @@ def _pid_is_live_non_zombie(pid: int) -> bool:
     return True
 
 
+def _read_complete_pid(path: Path) -> tuple[int | None, str | None]:
+    """Return (pid, raw) once a writer has finished a newline-terminated decimal pid.
+
+    Shell writers (`printf ... > file`) create and truncate the file before writing, so
+    existence alone is not readiness: an early reader can see an empty or partial file.
+    raw is None when the file does not exist yet.
+    """
+    try:
+        # Decode leniently: undecodable bytes count as incomplete instead of raising inside a
+        # mocked Popen, where an unexpected exception would skip the cleanup under test.
+        raw = path.read_bytes().decode("utf-8", errors="replace")
+    except FileNotFoundError:
+        return None, None
+    value = raw.strip()
+    if raw.endswith("\n") and value.isascii() and value.isdigit():
+        return int(value), raw
+    return None, raw
+
+
+def _wait_for_complete_pid(path: Path, timeout: float) -> tuple[int | None, str | None]:
+    deadline = time.monotonic() + timeout
+    while True:
+        pid, raw = _read_complete_pid(path)
+        if pid is not None or time.monotonic() >= deadline:
+            return pid, raw
+        time.sleep(0.02)
+
+
+class PidFileWaitHelpers(unittest.TestCase):
+    def test_pid_is_ready_only_after_a_newline_terminated_decimal_write(self):
+        with tempfile.TemporaryDirectory() as td:
+            pid_file = Path(td) / "child.pid"
+            self.assertEqual(_read_complete_pid(pid_file), (None, None))
+            for incomplete in (b"", b"12", b"\n", b"ab\n", b"\xff\xfe\n"):
+                pid_file.write_bytes(incomplete)
+                pid, raw = _read_complete_pid(pid_file)
+                self.assertIsNone(pid, f"accepted incomplete content {incomplete!r}")
+                self.assertIsNotNone(raw)
+            pid_file.write_bytes(b"1234\n")
+            self.assertEqual(_read_complete_pid(pid_file), (1234, "1234\n"))
+
+    def test_wait_returns_the_completed_pid_not_a_prefix_seen_mid_write(self):
+        with tempfile.TemporaryDirectory() as td:
+            pid_file = Path(td) / "child.pid"
+            seen_between_polls: list[str] = []
+            with pid_file.open("w", encoding="utf-8") as fh:
+                fh.write("12")
+                fh.flush()
+
+                def finish_write_on_first_poll_sleep(_seconds):
+                    # Runs only after the wait has read the prefix and decided to poll again.
+                    seen_between_polls.append(pid_file.read_text(encoding="utf-8"))
+                    if len(seen_between_polls) == 1:
+                        fh.write("34\n")
+                        fh.flush()
+
+                with unittest.mock.patch.object(time, "sleep", side_effect=finish_write_on_first_poll_sleep):
+                    result = _wait_for_complete_pid(pid_file, 5.0)
+            self.assertEqual(seen_between_polls, ["12"])
+            self.assertEqual(result, (1234, "1234\n"))
+
+    def test_wait_times_out_with_the_last_incomplete_content(self):
+        with tempfile.TemporaryDirectory() as td:
+            pid_file = Path(td) / "child.pid"
+            pid_file.write_text("", encoding="utf-8")
+            self.assertEqual(_wait_for_complete_pid(pid_file, 0.1), (None, ""))
+            self.assertEqual(_wait_for_complete_pid(Path(td) / "never.pid", 0.1), (None, None))
+
+
 class SelectAffectedTestsUnit(unittest.TestCase):
     def test_clean_changeset_selects_nothing_and_empty_commit_runs_metadata_gate(self):
         mod = load_selector()
@@ -1112,7 +1181,11 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             s1 = repo / "hooks/test_a_first.sh"
             s1.write_text(
                 "#!/usr/bin/env bash\n"
+                # Ignore TERM before the fork so the child ignores it before its pid is
+                # published; then restore the leader's default disposition.
+                "trap '' TERM\n"
                 "( trap '' TERM; sleep 30 ) &\n"
+                "trap - TERM\n"
                 f'printf "%s\\n" "$!" > \'{s1_bg_pid_file}\'\n'
                 f"rm -f '{s2}'\nln -s '{outside_sh}' '{s2}'\n",
                 encoding="utf-8",
@@ -1167,7 +1240,9 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             slow_first = repo / "hooks/test_launch_first.sh"
             slow_first.write_text(
                 "#!/usr/bin/env bash\n"
+                "trap '' TERM\n"
                 "( trap '' TERM; sleep 30 ) &\n"
+                "trap - TERM\n"
                 f'printf "%s\\n" "$!" > \'{launch_bg_file}\'\n'
                 "sleep 30\n",
                 encoding="utf-8",
@@ -1183,9 +1258,9 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 nonlocal popen_calls
                 popen_calls += 1
                 if popen_calls == 2:
-                    deadline_p = time.monotonic() + 3.0
-                    while not launch_bg_file.exists() and time.monotonic() < deadline_p:
-                        time.sleep(0.02)
+                    # Raising before the first worker records its pid would kill it mid-write;
+                    # the assertion after execute_plan reports a missing or incomplete pid.
+                    _wait_for_complete_pid(launch_bg_file, 3.0)
                     raise OSError("simulated fork resource limit")
                 return real_popen(*p_args, **p_kwargs)
 
@@ -1211,7 +1286,12 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 )
             self.assertEqual(rc_lf, 126)
             self.assertEqual(lf_out.getvalue().splitlines()[-1], "advisory: run make test before push")
-            launch_bg_pid = int(launch_bg_file.read_text(encoding="utf-8").strip())
+            launch_bg_pid, launch_bg_raw = _read_complete_pid(launch_bg_file)
+            self.assertIsNotNone(
+                launch_bg_pid,
+                f"first worker did not record a complete pid in {launch_bg_file.name} within 3s "
+                f"(last content: {launch_bg_raw!r}; None means the file was never created)",
+            )
             self.assertFalse(_pid_is_live_non_zombie(launch_bg_pid), "first worker leaked after second Popen failed")
 
             (repo / "tests").mkdir()
@@ -1568,6 +1648,8 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 slow_suite = repo / "scripts/test_slow_cancel.sh"
                 slow_suite.write_text(
                     "#!/usr/bin/env bash\n"
+                    # The child inherits the ignored TERM before the leader installs its own trap.
+                    "trap '' TERM\n"
                     "( trap '' TERM; sleep 30 ) &\n"
                     "spid=$!\n"
                     f"{leader_trap}\n"
@@ -1597,11 +1679,12 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                     text=True,
                 )
                 try:
-                    deadline = time.monotonic() + 8.0
-                    while not pid_file.exists() and time.monotonic() < deadline:
-                        time.sleep(0.05)
-                    self.assertTrue(pid_file.exists(), f"{subcase}: child suite did not start")
-                    grandchild_pid = int(pid_file.read_text(encoding="utf-8").strip())
+                    grandchild_pid, pid_raw = _wait_for_complete_pid(pid_file, 8.0)
+                    self.assertIsNotNone(
+                        grandchild_pid,
+                        f"{subcase}: child suite did not record a complete pid in {pid_file.name} within 8s "
+                        f"(last content: {pid_raw!r}; None means the file was never created)",
+                    )
                     proc.send_signal(signal.SIGTERM)
                     out, err = proc.communicate(timeout=6.0)
                 finally:
@@ -1629,7 +1712,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                         "import importlib.util, pathlib, sys; "
                         f"spec = importlib.util.spec_from_file_location('s', {str(SELECTOR_PATH)!r}); "
                         "m = importlib.util.module_from_spec(spec); sys.modules['s'] = m; spec.loader.exec_module(m); "
-                        "rc = m._run_cmd(['bash', '-c', '( trap \"\" TERM; sleep 30 ) & printf \"%s\\n\" \"$!\" > ' + sys.argv[1] + '; trap \"\" TERM; sleep 30'], pathlib.Path(sys.argv[2])); "
+                        "rc = m._run_cmd(['bash', '-c', 'trap \"\" TERM; ( trap \"\" TERM; sleep 30 ) & printf \"%s\\n\" \"$!\" > ' + sys.argv[1] + '; sleep 30'], pathlib.Path(sys.argv[2])); "
                         "raise SystemExit(rc)"
                     ),
                     str(serial_pid_file),
@@ -1641,11 +1724,12 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 text=True,
             )
             try:
-                deadline_s = time.monotonic() + 5.0
-                while not serial_pid_file.exists() and time.monotonic() < deadline_s:
-                    time.sleep(0.03)
-                self.assertTrue(serial_pid_file.exists(), "serial _run_cmd child did not start")
-                serial_gpid = int(serial_pid_file.read_text(encoding="utf-8").strip())
+                serial_gpid, serial_raw = _wait_for_complete_pid(serial_pid_file, 5.0)
+                self.assertIsNotNone(
+                    serial_gpid,
+                    f"serial _run_cmd child did not record a complete pid in {serial_pid_file.name} within 5s "
+                    f"(last content: {serial_raw!r}; None means the file was never created)",
+                )
                 serial_proc.send_signal(signal.SIGTERM)
                 serial_proc.communicate(timeout=6.0)
             finally:
