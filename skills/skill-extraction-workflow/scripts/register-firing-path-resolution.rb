@@ -143,7 +143,9 @@ EXEMPT = {
   "command:skills/code-review/scripts/parse_cli_review.py" =>
     "slice 8c of the review-runner convergence program deleted the Kimi packet wrapper and the parser, packet MCP server, timeout helpers and suites only it used: the packet controller drives Kimi through its adapter over ACP with the whole prompt in one message, and the superseding register row fires through test_kimi_packet.py, which holds the isolation, delivery, completion, family and failure-class rules these rows recorded",
   "command:skills/code-review/scripts/test_cli_review_wrappers.sh" =>
-    "slice 8c of the review-runner convergence program deleted the Kimi packet wrapper and the parser, packet MCP server, timeout helpers and suites only it used: the packet controller drives Kimi through its adapter over ACP with the whole prompt in one message, and the superseding register row fires through test_kimi_packet.py, which holds the isolation, delivery, completion, family and failure-class rules these rows recorded"
+    "slice 8c of the review-runner convergence program deleted the Kimi packet wrapper and the parser, packet MCP server, timeout helpers and suites only it used: the packet controller drives Kimi through its adapter over ACP with the whole prompt in one message, and the superseding register row fires through test_kimi_packet.py, which holds the isolation, delivery, completion, family and failure-class rules these rows recorded",
+  "file:hooks/host-input.py#their own instruction makes its intent and target" =>
+    "the stop-reminder-brief round moved the blocker rules out of the Stop reason into agent-context/stop-recheck.md unchanged; the superseding register row anchors the same sentence there"
 }.freeze
 
 # Recorded relocations. A file that MOVED keeps its rule text, but the append-only
@@ -577,6 +579,8 @@ end
 exempt_uses = {}
 EXEMPT_USE_ALLOWANCE = 1
 EXEMPT_ROW_DIGESTS = {
+  "file:hooks/host-input.py#their own instruction makes its intent and target" =>
+    "3922566f5bd9fbf666f63c152756b1f7929e162ae68d6bbb8120d0cdd0a20d7d",
   "file:skills/code-review/references/development-completion.md#no further reviewer call when it only fixes findings below P0/P1" =>
     "73af10f3442cccb8ed9a0fd677317a7bef43770bd71adc2c91d3ccc756570b0e",
   "file:skills/skill-extraction-workflow/references/dual-track-review-gate.md#After five delta passes a still-open P0/P1" =>

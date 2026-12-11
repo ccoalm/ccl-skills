@@ -31,7 +31,7 @@ class ExportTest(unittest.TestCase):
         (self.repo / "hooks/start.sh").chmod(0o755)
         self.write("hooks/test_start.py", "test fixture")
         self.write("hooks/agy-bridge.py", "other host")
-        for name in ("session-start", "session-policy", "subagent-start"):
+        for name in ("session-start", "session-policy", "stop-recheck", "subagent-start"):
             self.write(f"agent-context/{name}.md", name)
         self.write("scripts/owner-dispatch/owner-dispatch.sh", "runtime script")
         self.write("skills/example/SKILL.md", "canonical skill")

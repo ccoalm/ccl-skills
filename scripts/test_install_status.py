@@ -30,6 +30,7 @@ class SourceInstallStatusTests(unittest.TestCase):
             "packages/opencode-plugin/commands/ccl-sample.md": "sample command\n",
             "agent-context/session-start.md": "session context\n",
             "agent-context/session-policy.md": "session policy\n",
+            "agent-context/stop-recheck.md": "stop recheck rules\n",
             "agent-context/subagent-start.md": "subagent context\n",
             "hooks/hooks.json": "{}\n",
             "hooks/host-input.py": "# synthetic input normalizer fixture\n",

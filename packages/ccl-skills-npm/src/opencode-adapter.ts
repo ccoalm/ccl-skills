@@ -158,7 +158,7 @@ function source(context: OpenCodeContext) {
 	entries.push(...walk(hooks, "hooks", "ccl-skills/runtime/hooks", (path) =>
 		path === "hooks.json" || path === "hazard_cards.py" || runtimeHelpers.includes(path) || /^(?!test_)[^/]+\.sh$/.test(path)));
 	entries.push(...walk(ownerDispatch, "scripts/owner-dispatch", "ccl-skills/runtime/scripts/owner-dispatch").filter((entry) => entry.source === "scripts/owner-dispatch/owner-dispatch.sh"));
-	entries.push(...walk(agentContext, "agent-context", "ccl-skills/runtime/agent-context").filter((entry) => /^agent-context\/(session-start|session-policy|subagent-start)\.md$/.test(entry.source)));
+	entries.push(...walk(agentContext, "agent-context", "ccl-skills/runtime/agent-context").filter((entry) => /^agent-context\/(session-start|session-policy|stop-recheck|subagent-start)\.md$/.test(entry.source)));
 	entries = entries.sort((a, b) => a.destination.localeCompare(b.destination));
 	const snapshotHash = createHash("sha256").update(JSON.stringify(entries.map(({ source: s, sha256: hash, mode }) => ({ source: s, sha256: hash, mode })))).digest("hex");
 	const release = readRelease(join(p.assets, "release.json"));

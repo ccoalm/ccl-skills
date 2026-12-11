@@ -171,6 +171,7 @@ test("OpenCode installs bundled skills and preserves shared files on uninstall",
 		"scripts/owner-dispatch/owner-dispatch.sh",
 		"agent-context/session-start.md",
 		"agent-context/session-policy.md",
+		"agent-context/stop-recheck.md",
 		"agent-context/subagent-start.md",
 	].sort();
 	assert.deepEqual(listFiles(runtime), expectedRuntimeFiles, "OpenCode runtime closure must be exact");

@@ -106,6 +106,16 @@ Rules:
   `~/.claude/rules/*.md`, `~/.codex/AGENTS.md`, 256 KiB each) only to match the
   quote and never echoes their text; an unreadable file is skipped, which can
   only turn a pass into the one-sentence correction.
+- The continuation reminder and the decision recheck keep their Stop reason to
+  a few lines: hosts show the reason to the user verbatim (Claude Code shows a
+  Stop hook's `additionalContext` too), so the rules live in
+  `agent-context/stop-recheck.md` and each reminder names the absolute path of
+  the installed copy and the sections to read (§Continuation or §Decision, then
+  §Blockers, §Scope limits, §Status-only requests). The path is computed per
+  call from the hook's own location, like the handoff-style pointer. Every
+  installer that copies `agent-context/` files one by one (the Codex
+  marketplace export, the OpenCode runtime) lists that file; edit the rules
+  there, never back into a reason string.
 - `host-input.py` reads one personal file for the `proposed-next` and
   `extraction-overflow` modes: the user's handoff style,
   `${XDG_CONFIG_HOME:-~/.config}/ccl-skills/handoff-style.md` (a relative
