@@ -299,6 +299,19 @@ install_opencode_assets() {
   write_manifest "$data_dir" "project"
 }
 
+# The plugin file serves OpenCode 1.4+ (default.server) and 2.4+ (default.setup);
+# see specs/opencode-2-plugin/plan.md. With no opencode on PATH the files are
+# installed for a later one, as before.
+if [ "$ONLY_AGENT_SKILLS" = 0 ] && command -v opencode >/dev/null 2>&1; then
+  opencode_version=$(opencode --version 2>/dev/null || true)
+  if ! [[ $opencode_version =~ ([0-9]+)\.([0-9]+)\.[0-9]+ ]] \
+    || { [ "${BASH_REMATCH[1]}" != 1 ] && [ "${BASH_REMATCH[1]}" != 2 ]; } \
+    || [ "${BASH_REMATCH[2]}" -lt 4 ]; then
+    echo "OpenCode ${opencode_version:-(version unknown)} is not supported; ccl-skills supports OpenCode 1.4 or later 1.x, and 2.4 or later 2.x" >&2
+    exit 1
+  fi
+fi
+
 if [ "$ONLY_AGENT_SKILLS" = 1 ]; then
   note "[Agent Skills] 安装/刷新兼容路径"
   sync_skill_set "$AGENT_SKILLS_DIR" || exit "$?"

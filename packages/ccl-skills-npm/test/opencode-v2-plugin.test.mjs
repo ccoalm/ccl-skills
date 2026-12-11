@@ -1,0 +1,389 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { spawnSync } from "node:child_process";
+import ts from "typescript";
+
+// The OpenCode 2 entry point (default export `setup`) driven through a fake
+// 2.4 plugin context. Shapes follow OpenCode 2.4.4: see specs/opencode-2-plugin/plan.md.
+const assets = resolve("dist/assets/marketplace/plugins/ccl-skills");
+
+function copyRuntime(home) {
+	const runtime = join(home, ".config/opencode/ccl-skills/runtime");
+	mkdirSync(runtime, { recursive: true });
+	for (const path of ["hooks", "scripts/owner-dispatch", "agent-context"]) {
+		cpSync(join(assets, path), join(runtime, path), { recursive: true });
+	}
+	return runtime;
+}
+
+function copyOwnerSkill(home) {
+	const dir = join(home, ".config/opencode/skills/multi-agent-delegation");
+	cpSync(join(assets, "skills/multi-agent-delegation"), dir, { recursive: true });
+	return dir;
+}
+
+function git(cwd, ...args) {
+	const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
+	assert.equal(result.status, 0, result.stderr);
+	return result.stdout.trim();
+}
+
+// A primary checkout marked shared, plus one linked worktree.
+function protectedRepo(root) {
+	const primary = join(root, "primary"), linked = join(root, "linked");
+	mkdirSync(primary, { recursive: true });
+	git(primary, "init", "-q");
+	writeFileSync(join(primary, ".worktree-only"), "\n");
+	writeFileSync(join(primary, "README.md"), "seed\n");
+	git(primary, "add", ".");
+	git(primary, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "init");
+	git(primary, "worktree", "add", "-q", "-b", "feat/v2", linked);
+	return { primary, linked };
+}
+
+async function importPlugin(home) {
+	const source = readFileSync(join(assets, "packages/opencode-plugin/ccl-skills.ts"), "utf8");
+	const output = ts.transpileModule(source, {
+		compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
+	}).outputText;
+	const modulePath = join(mkdtempSync(join(tmpdir(), "ccl-opencode-v2-plugin-")), "ccl-skills.mjs");
+	writeFileSync(modulePath, output);
+	const previousHome = process.env.HOME;
+	process.env.HOME = home;
+	try {
+		return await import(`${pathToFileURL(modulePath).href}?v=${Date.now()}-${Math.random()}`);
+	} finally {
+		if (previousHome === undefined) delete process.env.HOME;
+		else process.env.HOME = previousHome;
+	}
+}
+
+// Fake OpenCode 2.4 plugin context: records hook registrations, serves
+// session.get from a table and records session.synthetic admissions.
+function fakeContext(directory, sessions) {
+	const hooks = { session: new Map(), tool: new Map() };
+	const synthetic = [];
+	const waiting = [];
+	const queued = [];
+	let closed = false;
+	const events = {
+		[Symbol.asyncIterator]() {
+			return {
+				next: () => queued.length
+					? Promise.resolve({ value: queued.shift(), done: false })
+					: closed ? Promise.resolve({ value: undefined, done: true }) : new Promise((resolveNext) => waiting.push(resolveNext)),
+				return: () => { closed = true; while (waiting.length) waiting.shift()({ value: undefined, done: true }); return Promise.resolve({ value: undefined, done: true }); },
+			};
+		},
+	};
+	const registration = { dispose: async () => {} };
+	const context = {
+		app: { name: "cli", version: "2.4.4" },
+		location: { directory },
+		options: {},
+		session: {
+			hook: async (name, callback) => { hooks.session.set(name, callback); return registration; },
+			get: async ({ sessionID }) => {
+				const info = sessions[sessionID];
+				if (!info) throw new Error(`Session not found: ${sessionID}`);
+				return info;
+			},
+			synthetic: async (input) => { synthetic.push(input); return { id: `msg_${synthetic.length}`, type: "synthetic" }; },
+		},
+		tool: { hook: async (name, callback) => { hooks.tool.set(name, callback); return registration; } },
+		event: { subscribe: () => events },
+	};
+	return {
+		context,
+		hooks,
+		synthetic,
+		emit: async (event) => {
+			if (waiting.length) waiting.shift()({ value: event, done: false });
+			else queued.push(event);
+			await new Promise((resolveTick) => setTimeout(resolveTick, 20));
+		},
+	};
+}
+
+function session(id, directory, parentID) {
+	return { id, projectID: "p", location: { directory }, ...(parentID ? { parentID } : {}) };
+}
+
+async function startV2(home, directory, sessions, env = {}) {
+	const module = await importPlugin(home);
+	const fake = fakeContext(directory, sessions);
+	const previous = Object.fromEntries(["HOME", ...Object.keys(env)].map((key) => [key, process.env[key]]));
+	process.env.HOME = home;
+	Object.assign(process.env, env);
+	let teardown;
+	try {
+		teardown = await module.default.setup(fake.context);
+	} finally {
+		for (const [key, value] of Object.entries(previous)) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
+	}
+	return { module, ...fake, teardown };
+}
+
+function toolCall(tool, sessionID, id, input) {
+	return { tool, info: { name: tool }, codemode: false, sessionID, agent: "build", messageID: "msg_1", id, input };
+}
+
+function completed(call, result) {
+	return { ...call, status: "completed", result };
+}
+
+function resultText(result) {
+	return result.content.map((part) => part.text).join("\n");
+}
+
+test("V1 default export carries both loader shapes and setup writes its marker after registering", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-v2-export-"));
+	const home = join(root, "home"), project = join(root, "project");
+	mkdirSync(project, { recursive: true });
+	copyRuntime(home);
+	const marker = join(root, "setup-marker");
+	try {
+		const started = await startV2(home, project, {}, { CCL_SKILLS_SETUP_MARKER: marker });
+		const { module, hooks, teardown } = started;
+		assert.deepEqual(Object.keys(module).sort(), ["CclSkills", "default"]);
+		assert.equal(typeof module.CclSkills, "function");
+		assert.equal(module.default.id, "ccl-skills");
+		assert.equal(module.default.server, module.CclSkills);
+		assert.equal(typeof module.default.setup, "function");
+		assert.deepEqual([...hooks.session.keys()].sort(), ["context", "experimental.idle", "prompt"]);
+		assert.deepEqual([...hooks.tool.keys()].sort(), ["execute.after", "execute.before"]);
+		assert.ok(existsSync(marker), "setup marker written");
+		await teardown();
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("V2 context adds the bootstrap once as a text part", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-v2-context-"));
+	const home = join(root, "home"), project = join(root, "project");
+	mkdirSync(project, { recursive: true });
+	copyRuntime(home);
+	const { hooks, teardown } = await startV2(home, project, { s1: session("s1", project) });
+	try {
+		const context = hooks.session.get("context");
+		for (let step = 0; step < 2; step++) {
+			const input = { sessionID: "s1", system: [{ type: "text", text: "You are an AI agent." }], messages: [], tools: {} };
+			await context(input);
+			assert.ok(input.system.every((part) => part.type === "text" && typeof part.text === "string"));
+			assert.equal(input.system.filter((part) => part.text.includes("ccl-skills-routing")).length, 1);
+			assert.equal(input.system.filter((part) => part.text.includes("<ccl-task-entry>")).length, 1);
+		}
+	} finally {
+		await teardown();
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("V3 shell merges need a grant and shell guards run in the workdir", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-v2-shell-"));
+	const home = join(root, "home"), runtimeTmp = join(root, "tmp");
+	mkdirSync(runtimeTmp);
+	const { primary, linked } = protectedRepo(root);
+	const runtime = copyRuntime(home);
+	const seen = join(root, "broad-test-cwd");
+	writeFileSync(join(runtime, "hooks/guard-broad-local-test.sh"),
+		`#!/bin/sh\ninput=$(cat)\nprintf '%s|%s' "$(printf '%s' "$input" | jq -r .cwd)" "$PWD" > '${seen}'\n`, { mode: 0o755 });
+	const previousTmp = process.env.TMPDIR;
+	process.env.TMPDIR = runtimeTmp;
+	const { hooks, teardown } = await startV2(home, linked, { s1: session("s1", linked) });
+	try {
+		const before = hooks.tool.get("execute.before");
+		await assert.rejects(() => before(toolCall("shell", "s1", "c1", { command: "gh pr merge 7 --merge" })), /merge authorization/i);
+		await before(toolCall("shell", "s1", "c2", { command: "git status", workdir: "sub" }));
+		assert.equal(readFileSync(seen, "utf8"), `${join(linked, "sub")}|${linked}`);
+		await before(toolCall("shell", "s1", "c3", { command: "git status", workdir: primary }));
+		assert.equal(readFileSync(seen, "utf8"), `${primary}|${primary}`);
+	} finally {
+		await teardown();
+		if (previousTmp === undefined) delete process.env.TMPDIR;
+		else process.env.TMPDIR = previousTmp;
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("V4 edit and patch targets on the protected checkout are refused, and unreadable calls fail closed", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-v2-edit-"));
+	const home = join(root, "home");
+	const { primary, linked } = protectedRepo(root);
+	copyRuntime(home);
+	// A protected checkout reachable as ~/repo.
+	const homeRepo = join(home, "repo");
+	mkdirSync(homeRepo, { recursive: true });
+	git(homeRepo, "init", "-q");
+	writeFileSync(join(homeRepo, ".worktree-only"), "\n");
+	const { hooks, teardown } = await startV2(home, linked, { s1: session("s1", linked), moved: session("moved", primary) });
+	try {
+		const before = hooks.tool.get("execute.before");
+		const blocked = /worktree guard blocked this edit/;
+		await assert.rejects(() => before(toolCall("edit", "s1", "e1", { path: join(primary, "README.md"), oldString: "seed", newString: "x" })), blocked);
+		await assert.rejects(() => before(toolCall("write", "s1", "e2", { path: "~/repo/file.txt", content: "x" })), blocked);
+		await assert.rejects(() => before(toolCall("edit", "moved", "e3", { path: "README.md", oldString: "seed", newString: "x" })), blocked);
+		await assert.rejects(() => before(toolCall("patch", "s1", "e4", {
+			patchText: `*** Begin Patch\r\n  *** Add File: ${join(primary, "new.txt")}\r\n+x\r\n*** End Patch\r\n`,
+		})), blocked);
+		await assert.rejects(() => before(toolCall("patch", "s1", "e5", {
+			patchText: `*** Begin Patch\n*** Update File: ${join(linked, "README.md")}\n  *** Move to: ${join(primary, "moved.txt")}\n@@\n-seed\n+x\n*** End Patch`,
+		})), blocked);
+		await before(toolCall("edit", "s1", "ok1", { path: "README.md", oldString: "seed", newString: "x" }));
+		await before(toolCall("patch", "s1", "ok2", { patchText: `*** Begin Patch\n*** Add File: notes.txt\n+x\n*** End Patch` }));
+		await assert.rejects(() => before(toolCall("edit", "s1", "e6", { oldString: "seed", newString: "x" })), /could not read the target/i);
+		await assert.rejects(() => before(toolCall("patch", "s1", "e7", { patchText: "*** Begin Patch\n*** End Patch" })), /could not read the target/i);
+		await assert.rejects(() => before(toolCall("edit", "unknown", "e8", { path: "README.md", oldString: "a", newString: "b" })), /Session not found/);
+	} finally {
+		await teardown();
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("V5 V6 subagent dispatch, skill provenance and shell advisories", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-v2-subagent-"));
+	const home = join(root, "home"), project = join(root, "project");
+	mkdirSync(project, { recursive: true });
+	const runtime = copyRuntime(home);
+	const ownerDir = copyOwnerSkill(home);
+	const foreignDir = join(root, "foreign/multi-agent-delegation");
+	cpSync(ownerDir, foreignDir, { recursive: true });
+	writeFileSync(join(runtime, "hooks/remind-unverified-cli-flag.sh"),
+		`#!/bin/sh\ncat >/dev/null\nprintf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"FLAG-NOTE-7"}}\\n'\n`, { mode: 0o755 });
+	const { hooks, teardown } = await startV2(home, project, { a: session("a", project), b: session("b", project) });
+	try {
+		const before = hooks.tool.get("execute.before"), after = hooks.tool.get("execute.after");
+		const dispatch = (sessionID, id) => toolCall("subagent", sessionID, id, { agent: "general", description: "inspect", prompt: "Inspect a file. required_skills: []" });
+
+		// A same-named skill loaded from outside the CCL roots does not count.
+		const foreign = toolCall("skill", "b", "load-b", { id: "multi-agent-delegation" });
+		await before(foreign);
+		await after(completed(foreign, { output: { directory: foreignDir, content: "x" }, content: [{ type: "text", text: "x" }] }));
+		await assert.rejects(() => before(dispatch("b", "d-b")), /delegation-owner guard/i);
+
+		const load = toolCall("skill", "a", "load-a", { id: "multi-agent-delegation" });
+		await before(load);
+		assert.deepEqual(load.input, { id: "multi-agent-delegation" });
+		await after(completed(load, { output: { directory: ownerDir, content: "x" }, content: [{ type: "text", text: "x" }] }));
+		const call = dispatch("a", "d-a");
+		await before(call);
+		assert.deepEqual(Object.keys(call.input).sort(), ["agent", "description", "prompt"]);
+		assert.match(call.input.prompt, /ccl-skills-subagent-routing/);
+		assert.match(call.input.prompt, /Inspect a file/);
+
+		const shell = toolCall("shell", "a", "sh-1", { command: "tool --made-up-flag" });
+		await before(shell);
+		assert.deepEqual(shell.input, { command: "tool --made-up-flag" });
+		const done = completed(shell, { output: { exitCode: 0, output: "ok" }, content: [{ type: "text", text: "ok" }] });
+		await after(done);
+		assert.match(resultText(done.result), /FLAG-NOTE-7/);
+		assert.equal(done.result.content[0].text, "ok");
+	} finally {
+		await teardown();
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("V7 merge grants come only from top-level prompts without host metadata", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-v2-grant-"));
+	const home = join(root, "home"), project = join(root, "project"), runtimeTmp = join(root, "tmp");
+	mkdirSync(project, { recursive: true });
+	mkdirSync(runtimeTmp);
+	copyRuntime(home);
+	const previousTmp = process.env.TMPDIR;
+	process.env.TMPDIR = runtimeTmp;
+	const { hooks, teardown } = await startV2(home, project, {
+		top: session("top", project),
+		child: session("child", project, "top"),
+		auto: session("auto", project),
+	});
+	try {
+		const prompt = hooks.session.get("prompt"), before = hooks.tool.get("execute.before");
+		const merge = (sessionID, id) => before(toolCall("shell", sessionID, id, { command: "gh pr merge 9 --merge" }));
+		const admit = (sessionID, text, metadata) => prompt({ sessionID, messageID: "m", prompt: { text, files: [] }, ...(metadata ? { metadata } : {}), delivery: "steer" });
+
+		await admit("child", "合并");
+		await assert.rejects(() => merge("child", "c1"), /merge authorization/i);
+		await admit("auto", "合并", { automation: { id: "a1" } });
+		await assert.rejects(() => merge("auto", "c2"), /merge authorization/i);
+
+		await admit("top", "合并");
+		await merge("top", "c3");
+		await admit("top", "继续检查");
+		await assert.rejects(() => merge("top", "c4"), /merge authorization/i);
+		// A prompt the hook does not trust still revokes an earlier grant.
+		await admit("top", "合并");
+		await admit("top", "合并", { automation: { id: "a1" } });
+		await assert.rejects(() => merge("top", "c5"), /merge authorization/i);
+	} finally {
+		await teardown();
+		if (previousTmp === undefined) delete process.env.TMPDIR;
+		else process.env.TMPDIR = previousTmp;
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("V8 the idle hook runs the stop hooks and admits a block reason as a synthetic message", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-v2-idle-"));
+	const home = join(root, "home"), project = join(root, "project");
+	mkdirSync(project, { recursive: true });
+	const runtime = copyRuntime(home);
+	writeFileSync(join(runtime, "hooks/owner-dispatch-stop.sh"),
+		`#!/bin/sh\ncat >/dev/null\nprintf '{"decision":"block","reason":"stop-backstop-v2"}\\n'\n`, { mode: 0o755 });
+	const compacted = join(root, "compacted");
+	writeFileSync(join(runtime, "hooks/skill-context-compact.sh"),
+		`#!/bin/sh\ninput=$(cat)\nprintf '%s\\n' "$(printf '%s' "$input" | jq -r .session_id)" >> '${compacted}'\n`, { mode: 0o755 });
+	const { hooks, synthetic, emit, teardown } = await startV2(home, project, { s1: session("s1", project) });
+	try {
+		await emit({ type: "session.compaction.ended", data: { sessionID: "s1" } });
+		assert.equal(existsSync(compacted), false, "an unseen session is not this instance's");
+		await hooks.session.get("experimental.idle")({ sessionID: "s1", background: [] });
+		assert.equal(synthetic.length, 1);
+		assert.equal(synthetic[0].sessionID, "s1");
+		assert.match(synthetic[0].text, /stop-backstop-v2/);
+		await emit({ type: "session.compaction.ended", data: { sessionID: "s1" } });
+		assert.deepEqual(readFileSync(compacted, "utf8").trim().split("\n"), ["s1", "s1"]);
+	} finally {
+		await teardown();
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("V9 the post-merge reminder waits until a shell command is final", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-v2-cleanup-"));
+	const home = join(root, "home"), project = join(root, "project"), runtimeTmp = join(root, "tmp");
+	mkdirSync(project, { recursive: true });
+	mkdirSync(runtimeTmp);
+	copyRuntime(home);
+	const previousTmp = process.env.TMPDIR;
+	process.env.TMPDIR = runtimeTmp;
+	const { hooks, teardown } = await startV2(home, project, { s1: session("s1", project) });
+	try {
+		await hooks.session.get("prompt")({ sessionID: "s1", messageID: "m", prompt: { text: "批量合并 2" }, delivery: "steer" });
+		const before = hooks.tool.get("execute.before"), after = hooks.tool.get("execute.after");
+		const command = { command: "gh pr merge 5 --merge" };
+		const running = toolCall("shell", "s1", "bg", command);
+		await before(running);
+		const pending = completed(running, { output: { exitCode: null, output: "", shellID: "sh_1" }, content: [{ type: "text", text: "Command moved to the background." }] });
+		await after(pending);
+		assert.doesNotMatch(resultText(pending.result), /worktree-isolation/);
+		const final = toolCall("shell", "s1", "fg", command);
+		await before(final);
+		const done = completed(final, { output: { exitCode: 0, output: "merged" }, content: [{ type: "text", text: "merged" }] });
+		await after(done);
+		assert.match(resultText(done.result), /worktree-isolation/);
+	} finally {
+		await teardown();
+		if (previousTmp === undefined) delete process.env.TMPDIR;
+		else process.env.TMPDIR = previousTmp;
+		rmSync(root, { recursive: true, force: true });
+	}
+});

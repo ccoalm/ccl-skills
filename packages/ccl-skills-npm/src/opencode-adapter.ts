@@ -22,6 +22,17 @@ import { compare } from "./version.js";
 import { probeHostVersion } from "./host-probe.js";
 
 const PACKAGE = "@ccoalm/ccl-skills";
+
+// The plugin file serves OpenCode 1.4+ (default.server) and 2.4+ (default.setup).
+// OpenCode 1.0-1.3 call every export and throw on it; the hook contracts of
+// 2.0-2.3 and later majors are unverified (specs/opencode-2-plugin/plan.md).
+export function unsupportedOpenCode(output: string): Result | null {
+	const match = output.match(/(\d+)\.(\d+)\.(\d+)/);
+	if (!match) return { code: 4, status: "host-unsupported", message: "cannot read the OpenCode version; ccl-skills supports OpenCode 1.4 or later 1.x, and 2.4 or later 2.x" };
+	const [major, minor] = [Number(match[1]), Number(match[2])];
+	if ((major === 1 || major === 2) && minor >= 4) return null;
+	return { code: 4, status: "host-unsupported", message: `OpenCode ${match[0]} is not supported; ccl-skills supports OpenCode 1.4 or later 1.x, and 2.4 or later 2.x`, details: { version: match[0] } };
+}
 type Entry = { source: string; destination: string; sha256: string; mode: number };
 type OpenManifest = {
 	schema: 1;
@@ -325,6 +336,8 @@ function doctor(context: OpenCodeContext): Result {
 	assertExclusiveRoot(p.base, p.root);
 	const host = probeHostVersion("opencode", context.env || process.env);
 	if (!host.ok) return { code: 4, status: `host-${host.kind}`, message: host.message };
+	const unsupported = unsupportedOpenCode(host.output);
+	if (unsupported) return unsupported;
 	const legacy = existsSync(join(p.base, "ccl-skills/install-manifest.json")), manifest = readManifest(p.manifest, p.root);
 	if (legacy && manifest) return { code: 3, status: "double-install", message: "legacy checkout and npm OpenCode installs are both present; keep exactly one" };
 	if (!manifest) {
@@ -342,6 +355,8 @@ function installOrUpdate(commandName: "install" | "update", options: Options, co
 	const p = paths(context);
 	const host = probeHostVersion("opencode", context.env || process.env);
 	if (!host.ok) return { code: 4, status: `host-${host.kind}`, message: host.message };
+	const unsupported = unsupportedOpenCode(host.output);
+	if (unsupported) return unsupported;
 	let candidate: ReturnType<typeof source>;
 	try { candidate = source(context); } catch (error) { return { code: 3, status: (context.env ?? process.env).CCL_SKILLS_REPO ? "invalid-source-override" : "safety-refusal", message: String(error) }; }
 	assertExclusiveRoot(p.base, p.root);

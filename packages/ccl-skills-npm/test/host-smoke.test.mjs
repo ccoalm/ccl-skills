@@ -318,7 +318,8 @@ process.exit(0);
 const fs = require("node:fs");
 const path = require("node:path");
 const args = process.argv.slice(2);
-if (args[0] === "--version") { console.log("1.4.0"); process.exit(0); }
+const version = process.env.SMOKE_OPENCODE_VERSION || "1.4.0";
+if (args[0] === "--version") { console.log(version.startsWith("1.") ? version : "opencode v" + version); process.exit(0); }
 for (const bad of ["OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT", "CCL_SKILLS_REPO"]) {
   if (process.env[bad]) { console.error("leaked " + bad + "=" + process.env[bad]); process.exit(9); }
 }
@@ -336,7 +337,23 @@ if (args[0] === "debug" && args[1] === "config") {
     process.exit(9);
   }
   const pluginPath = path.join(cfgRoot, "plugins/ccl-skills.ts");
+  if (!version.startsWith("1.")) { console.log(JSON.stringify([{ type: "directory", path: cfgRoot }])); process.exit(0); }
   console.log(JSON.stringify({ plugin: fs.existsSync(pluginPath) ? [pluginPath] : [] }));
+  process.exit(0);
+}
+// OpenCode 2: load the file plugin the way 2.4 does, as far as the smoke can see.
+if (args[0] === "debug" && args[1] === "agents" && !version.startsWith("1.")) {
+  const pluginPath = path.join(process.env.XDG_CONFIG_HOME || path.join(process.env.HOME, ".config"), "opencode/plugins/ccl-skills.ts");
+  if (fs.existsSync(pluginPath)) {
+    console.error('level=INFO msg="loading plugin" id=' + pluginPath);
+    const source = fs.readFileSync(pluginPath, "utf8");
+    if (process.env.SMOKE_OPENCODE_SETUP_FAIL === "1" || !/export default \\{[^}]*\\bsetup\\b/.test(source)) {
+      console.error('level=WARN message="failed to load plugin" target=' + pluginPath);
+    } else if (process.env.CCL_SKILLS_SETUP_MARKER) {
+      fs.writeFileSync(process.env.CCL_SKILLS_SETUP_MARKER, "ccl-skills setup complete\\n");
+    }
+  }
+  console.log("build (primary)");
   process.exit(0);
 }
 process.exit(0);
@@ -533,6 +550,16 @@ test("host-smoke isolates XDG/OPENCODE/CCL_SKILLS_REPO env, stages only tracked 
 		}
 		assert.equal(existsSync(join(sandbox, "caller-home")), false, "caller HOME must stay untouched");
 		assert.equal(existsSync(join(sandbox, "poison-agy-gemini")), false, "caller ANTIGRAVITY_GEMINI_DIR must stay untouched");
+
+		// OpenCode 2 lists no plugins in `debug config`; the stage needs the plugin's setup marker.
+		const v2Env = (home, extra = {}) => ({ ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: join(sandbox, home), SMOKE_OPENCODE_VERSION: "2.4.4", ...extra });
+		const v2Res = spawnSync("bash", [smokeScript], { encoding: "utf8", env: v2Env("caller-home-v2") });
+		assert.equal(v2Res.status, 0, `stdout:\n${v2Res.stdout}\nstderr:\n${v2Res.stderr}`);
+		assert.equal(JSON.parse(v2Res.stdout.trim().split("\n").at(-1)).status, "four-host-smoke-passed");
+		const v2FailRes = spawnSync("bash", [smokeScript], { encoding: "utf8", env: v2Env("caller-home-v2-fail", { SMOKE_OPENCODE_SETUP_FAIL: "1" }) });
+		assert.notEqual(v2FailRes.status, 0, "a plugin that fails setup on OpenCode 2 must fail host-smoke.sh");
+		assert.match(v2FailRes.stderr, /did not finish setting up the ccl-skills plugin/);
+		assert.match(v2FailRes.stderr, /failed to load plugin/);
 
 		// Stale post-uninstall plugin list entry must fail closed (not be ignored by `! grep -q` under `set -e`)
 		const staleListRes = spawnSync("bash", [smokeScript], {

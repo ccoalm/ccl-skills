@@ -98,7 +98,7 @@ cp.spawnSync = (command, args) => {
       const code = process.env.PROBE_FAILURE || 'ETIMEDOUT';
       return {status: null, error: Object.assign(new Error(code), {code}), stdout: '', stderr: ''};
     }
-    if (command === 'opencode' && process.env.OPEN_CODE_MISSING !== '1') return {status: 0, stdout: '1.0.0', stderr: ''};
+    if (command === 'opencode' && process.env.OPEN_CODE_MISSING !== '1') return {status: 0, stdout: '1.19.6', stderr: ''};
     const code = 'ENOENT';
     return {status: null, error: Object.assign(new Error(code), {code}), stdout: '', stderr: ''};
   }

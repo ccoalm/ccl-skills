@@ -210,9 +210,13 @@ for runtime_asset in hooks/hooks.json hooks/guard-merge-authorization.sh hooks/m
   test -f "$HOME/.config/opencode/ccl-skills/runtime/$runtime_asset"
 done
 stage=opencode-plugin-load-v1
-opencode_config="$tmp/opencode-config.json"
-(cd "$tmp/workspace" && opencode debug config) >"$opencode_config"
-node -e '
+opencode_version=$(opencode --version)
+[[ $opencode_version =~ ([0-9]+)\.[0-9]+\.[0-9]+ ]] || { echo "cannot read the OpenCode version: $opencode_version" >&2; exit 1; }
+if [ "${BASH_REMATCH[1]}" = 1 ]; then
+  # OpenCode 1.x prints the merged config, plugins included.
+  opencode_config="$tmp/opencode-config.json"
+  (cd "$tmp/workspace" && opencode debug config) >"$opencode_config"
+  node -e '
 const fs = require("node:fs");
 const config = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
 if (!Array.isArray(config.plugin) || !config.plugin.some((entry) =>
@@ -220,6 +224,18 @@ if (!Array.isArray(config.plugin) || !config.plugin.some((entry) =>
   process.exit(1);
 }
 ' "$opencode_config"
+else
+  # OpenCode 2 lists only config sources, and logs "loading plugin" before the
+  # import. The plugin writes the marker once every hook is registered.
+  opencode_marker="$tmp/opencode-setup-marker"
+  opencode_log="$tmp/opencode-plugin-load.log"
+  (cd "$tmp/workspace" && CCL_SKILLS_SETUP_MARKER="$opencode_marker" opencode debug agents --standalone --print-logs) >/dev/null 2>"$opencode_log"
+  if [ ! -f "$opencode_marker" ] || grep -q 'failed to load plugin' "$opencode_log"; then
+    echo "OpenCode $opencode_version did not finish setting up the ccl-skills plugin" >&2
+    grep -E 'plugin' "$opencode_log" >&2 || true
+    exit 1
+  fi
+fi
 stage=opencode-update-v2
 opencode_update_json=$(node "$cli_v2" update --host opencode --yes --json)
 grep -q '"status":"updated"' <<< "$opencode_update_json"
