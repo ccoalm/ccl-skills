@@ -1,0 +1,141 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Distinguish choice requests from status questions",
+      "file": "hooks/host_input_prose.py",
+      "line": 256,
+      "body": "After an edit, “Did the page show a warning or an error?” now blocks because it contains `or`, even though it asks what happened, not what the user wants. “现在还是会报错吗？” also blocks because `还是` can mean “still,” not just “or.”"
+    },
+    {
+      "severity": "P2",
+      "title": "Isolate the closing question before checking for alternatives",
+      "file": "hooks/host_input_prose.py",
+      "line": 269,
+      "body": "“Was the output JSON or YAML? Does this look OK?” now blocks on the closing pleasantry because the scan borrows `or` from the previous question. The same punctuation split misses “Python 3.11 or Python 3.12?” because it treats the final decimal point as a sentence boundary."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep optional language from vetoing a separate decision",
+      "file": "hooks/host_input_prose.py",
+      "line": 270,
+      "body": "After an edit, “If you want a demo, one is available. Galaxy or Voyager?” stays quiet because the offer guard scans the whole paragraph. “If you want the demo, is the link visible? The name is your call.” also stays quiet because the decision-word scan does not split at the first question mark."
+    },
+    {
+      "severity": "P2",
+      "title": "Carry optional-offer context into list items",
+      "file": "hooks/host_input_prose.py",
+      "line": 261,
+      "body": "“If you want to customize the name:” followed by a bullet reading “Galaxy or Voyager?” now blocks after an edit. The new detector discards the list-item flag that the existing hand-back detector uses to keep items under a conditional introduction optional."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish future conditions from decisions due now",
+      "file": "hooks/host_input_prose.py",
+      "line": 248,
+      "body": "“When you choose a profile in Settings, the preview will refresh” now blocks after an edit even though no choice is due. The Chinese guard also misses future conditions when `的时候` falls beyond its 12-character window, yet suppresses “请你选定发布时间。” because it treats the `时` in “发布时间” as a conditional suffix."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep reports of completed decisions quiet",
+      "file": "hooks/host_input_prose.py",
+      "line": 252,
+      "body": "“I updated the title to reflect your decision to use Galaxy” now gets a recheck after an edit. The user already decided and the assistant already acted, but the bare `your decision` match treats the report as a new hand-back."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the separator between quoted option names",
+      "file": "hooks/host_input_prose.py",
+      "line": 265,
+      "body": "After an edit, “「星河」还是「远航」？” stays quiet. Quote masking turns it into `。还是。？`, so the closing-question scan sees only `？` and loses the separator between the two options. The same failure occurs with `“Galaxy” or “Voyager”?`."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude decision words inside inline code and long quotations",
+      "file": "hooks/host_input_prose.py",
+      "line": 264,
+      "body": "A status report that embeds `your call` in a double-backtick code span now blocks because the matcher strips the delimiters but leaves the contents. A balanced quotation longer than 400 characters also leaks the phrase into the decision scan. The new tests only exercise single-backtick spans and short quotations."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep nested fences and blockquote continuations out of the decision scan",
+      "file": "hooks/host_input_prose.py",
+      "line": 261,
+      "body": "After an edit, a list item that opens a fenced fixture with `- ```text` and contains `The rollout order is your call.` on an indented code line now blocks. An unmarked Markdown continuation of a `>` blockquote can leak the same sentence. Neither is an assistant decision request."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize direct selection requests without a hard-coded separator",
+      "file": "hooks/host_input_prose.py",
+      "line": 248,
+      "body": "After an edit, “Please pick one.” and “Which name would you like: Galaxy, Voyager, Aurora?” both stay quiet despite directly handing the choice to the user. Neither matches the decision phrases or the closing question’s separator rule."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep an earlier edit from reclassifying a later Q&A turn",
+      "file": "hooks/host-input.py",
+      "line": 737,
+      "body": "An unlabelled edit on one turn makes a later, tools-free naming discussion ending in “Galaxy or Voyager?” block, while the base stays quiet. The transcript summary retains the earlier edit. I could not confirm whether the inherited permission gate is meant to count earlier turns, but the no-work Q&A tests only cover sessions with no prior edits."
+    },
+    {
+      "severity": "P3",
+      "title": "Test the closing-alternatives branch independently",
+      "file": "hooks/test_proposed_next.py",
+      "line": 2190,
+      "body": "All five positive fixtures still recheck with `CHOICE_MARK` disabled. The fixture with a bare “Galaxy or Voyager?” also contains `you choose` in its final paragraph, which triggers the other branch. The long-input test likewise never requires the alternatives branch to run, so it does not protect that branch’s behavior or timing."
+    },
+    {
+      "severity": "P3",
+      "title": "Test a delivery-owner hand-back without an edit",
+      "file": "hooks/test_proposed_next.py",
+      "line": 2197,
+      "body": "If `hands_decision` were accidentally restricted to nonempty `edit_paths`, the new tests would still pass. A no-edit release-owner turn ending in “Galaxy or Voyager?” would then get only the generic formatting reminder, not the required decision recheck with the handoff-style pointer."
+    },
+    {
+      "severity": "P2",
+      "title": "Include the review evidence required by pull-request CI",
+      "file": "specs/decision-handback/plan.md",
+      "line": 19,
+      "body": "The candidate changes six paths under `hooks/` or `skills/` without adding a conclusive review result under \u0060specs/*/evidence/\u0060. The repository’s pull-request check exits with `review_evidence_missing` against the supplied base, so this candidate fails CI as submitted."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "4c85f666450ac318b461d199bfed9160cc918f2c",
+  "head": "d536b14e499131b85a86b0ecc19b4ed6a4ba5358",
+  "candidate_digest": "4b0f57d8f1def61d7a6be6727155346a6553b7a128a649003c044d7ca6656c59",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "985f5e53b5a6e8951d13f678dbed054e29f60c23d5b9bc1f51958415c3b14d91",
+  "elapsed_seconds": 190.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 190.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-11T02:51:29+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-11T025129Z-review-3081161.txt"
+}
