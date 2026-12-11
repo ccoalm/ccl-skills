@@ -197,7 +197,7 @@ test("V3 shell merges need a grant and shell guards run in the workdir", async (
 	const runtime = copyRuntime(home);
 	const seen = join(root, "broad-test-cwd");
 	writeFileSync(join(runtime, "hooks/guard-broad-local-test.sh"),
-		`#!/bin/sh\ninput=$(cat)\nprintf '%s|%s|%s' "$(printf '%s' "$input" | jq -r .cwd)" "$PWD" "$(printf '%s' "$input" | jq -r '.tool_input.workdir // "none"')" > '${seen}'\n`, { mode: 0o755 });
+		`#!/bin/sh\ninput=$(cat)\nprintf '%s|%s|%s' "$(printf '%s' "$input" | jq -r .cwd)" "$PWD" "$(printf '%s' "$input" | jq -r '[.tool_input.workdir, .tool_input.cwd, .tool_input.Cwd] | map(select(. != null)) | if length == 0 then "none" else join(",") end')" > '${seen}'\n`, { mode: 0o755 });
 	const previousTmp = process.env.TMPDIR;
 	process.env.TMPDIR = runtimeTmp;
 	mkdirSync(join(linked, "pkg"));
@@ -211,7 +211,7 @@ test("V3 shell merges need a grant and shell guards run in the workdir", async (
 		assert.equal(readFileSync(seen, "utf8"), `${join(linked, "pkg")}|${join(linked, "pkg")}|none`);
 		await before(toolCall("shell", "s1", "c2", { command: "git status", workdir: "sub" }));
 		assert.equal(readFileSync(seen, "utf8"), `${join(linked, "sub")}|${linked}|none`);
-		await before(toolCall("shell", "s1", "c3", { command: "git status", workdir: primary }));
+		await before(toolCall("shell", "s1", "c3", { command: "git status", workdir: primary, cwd: linked, Cwd: linked }));
 		assert.equal(readFileSync(seen, "utf8"), `${primary}|${primary}|none`);
 	} finally {
 		await teardown();
@@ -347,14 +347,11 @@ test("V7 merge grants come only from top-level prompts without host metadata", a
 		const prompt = hooks.session.get("prompt"), before = hooks.tool.get("execute.before");
 		const merge = (sessionID, id) => before(toolCall("shell", sessionID, id, { command: "gh pr merge 9 --merge" }));
 		let seq = 0;
-		// Preparation, then delivery to the model, as OpenCode 2.4 admits a prompt.
-		const prepare = (sessionID, text, metadata) => {
-			const messageID = `msg_${++seq}`;
-			return prompt({ sessionID, messageID, prompt: { text, files: [] }, ...(metadata ? { metadata } : {}), delivery: "steer" }).then(() => messageID);
-		};
+		// The prompt hook runs while OpenCode 2.4 prepares a submitted prompt.
 		const admit = async (sessionID, text, metadata) => {
-			const inboxID = await prepare(sessionID, text, metadata);
-			await emit({ type: "session.inbox.delivered", data: { sessionID, inboxID } });
+			const messageID = `msg_${++seq}`;
+			await prompt({ sessionID, messageID, prompt: { text, files: [] }, ...(metadata ? { metadata } : {}), delivery: "steer" });
+			return messageID;
 		};
 
 		await admit("child", "合并");
@@ -370,18 +367,14 @@ test("V7 merge grants come only from top-level prompts without host metadata", a
 		await admit("top", "合并");
 		await admit("top", "合并", { automation: { id: "a1" } });
 		await assert.rejects(() => merge("top", "c5"), /merge authorization/i);
-		// A grant takes effect on delivery: a prepared prompt that is cancelled never grants.
-		const cancelled = await prepare("top", "合并");
-		await assert.rejects(() => merge("top", "c6"), /merge authorization/i);
+		// Cancelling a queued prompt withdraws what it granted.
+		const cancelled = await admit("top", "合并");
 		await emit({ type: "session.inbox.cancelled", data: { sessionID: "top", inboxID: cancelled } });
-		await emit({ type: "session.inbox.delivered", data: { sessionID: "top", inboxID: cancelled } });
+		await assert.rejects(() => merge("top", "c6"), /merge authorization/i);
+		// A newer prompt revokes at once, before either is delivered.
+		await admit("top", "合并");
+		await admit("top", "先别合并");
 		await assert.rejects(() => merge("top", "c7"), /merge authorization/i);
-		// A newer prompt drops a grant still waiting for delivery.
-		const queued = await prepare("top", "合并");
-		const steer = await prepare("top", "先别合并");
-		await emit({ type: "session.inbox.delivered", data: { sessionID: "top", inboxID: steer } });
-		await emit({ type: "session.inbox.delivered", data: { sessionID: "top", inboxID: queued } });
-		await assert.rejects(() => merge("top", "c8"), /merge authorization/i);
 	} finally {
 		await teardown();
 		if (previousTmp === undefined) delete process.env.TMPDIR;
@@ -399,12 +392,9 @@ test("G a target-goal grant survives a neutral prompt", async () => {
 	copyRuntime(home);
 	const previousTmp = process.env.TMPDIR;
 	process.env.TMPDIR = runtimeTmp;
-	const { hooks, emit, teardown } = await startV2(home, linked, { s1: session("s1", linked) });
+	const { hooks, teardown } = await startV2(home, linked, { s1: session("s1", linked) });
 	try {
-		const say = async (messageID, text) => {
-			await hooks.session.get("prompt")({ sessionID: "s1", messageID, prompt: { text }, delivery: "steer" });
-			await emit({ type: "session.inbox.delivered", data: { sessionID: "s1", inboxID: messageID } });
-		};
+		const say = (messageID, text, files) => hooks.session.get("prompt")({ sessionID: "s1", messageID, prompt: { text, ...(files ? { files } : {}) }, delivery: "steer" });
 		const goalMerge = (id) => hooks.tool.get("execute.before")(toolCall("shell", "s1", id, {
 			command: "gh pr merge 123 --repo forge.example.invalid/team/project --merge --match-head-commit 0123456789012345678901234567890123456789",
 		}));
@@ -415,6 +405,15 @@ test("G a target-goal grant survives a neutral prompt", async () => {
 		await say("g3", "完成并合并 PR #123");
 		await hooks.session.get("prompt")({ sessionID: "s1", messageID: "g4", prompt: { text: "status" }, metadata: { automation: { id: "aut_1" } }, delivery: "steer" });
 		await assert.rejects(() => goalMerge("g-merge-2"), /merge authorization/i);
+		// A non-neutral prompt suspends it even when a neutral one follows.
+		await say("g5", "完成并合并 PR #123");
+		await say("g6", "stop");
+		await say("g7", "status");
+		await assert.rejects(() => goalMerge("g-merge-3"), /merge authorization/i);
+		// So does a prompt that carries only a file.
+		await say("g8", "完成并合并 PR #123");
+		await say("g9", "", [{ uri: "data:text/plain;base64,eA==", mime: "text/plain" }]);
+		await assert.rejects(() => goalMerge("g-merge-4"), /merge authorization/i);
 	} finally {
 		await teardown();
 		if (previousTmp === undefined) delete process.env.TMPDIR;
@@ -437,6 +436,9 @@ test("F scheduled automations cannot land changes or skip the delegation checkpo
 		const create = (id, action) => before(toolCall("automation_create", "s1", id, { name: "n", schedule: { every: "1h" }, action }));
 		await assert.rejects(() => create("a1", { type: "shell", command: "gh pr merge 3 --merge" }), /automation/i);
 		await assert.rejects(() => create("a1b", { type: "shell", command: "git -C /srv/repo push origin main" }), /automation/i);
+		await assert.rejects(() => create("a1c", { type: "shell", command: "cd /srv/repo && git push" }), /automation/i);
+		await assert.rejects(() => create("a1d", { type: "shell", command: `${"git status\n".repeat(8000)}` }), /cannot check a scheduled command this long/);
+		await create("a1e", { type: "shell", command: "git status; echo merge queue checked" });
 		await assert.rejects(() => create("a2", { type: "prompt", prompt: "inspect", to: { subagent: "general" } }), /delegation-owner guard/i);
 		await create("a3", { type: "shell", command: "npm run lint" });
 		await create("a4", { type: "prompt", prompt: "check the build" });
@@ -444,11 +446,13 @@ test("F scheduled automations cannot land changes or skip the delegation checkpo
 		// A code automation's own tool calls (messageID msg_aut_...) never use
 		// the session's merge grant and run in a directory the plugin cannot see.
 		await hooks.session.get("prompt")({ sessionID: "s1", messageID: "m1", prompt: { text: "合并" }, delivery: "steer" });
-		await emit({ type: "session.inbox.delivered", data: { sessionID: "s1", inboxID: "m1" } });
 		const scheduled = (id, tool, input) => before({ ...toolCall(tool, "s1", id, input), messageID: "msg_aut_x1_3" });
 		await assert.rejects(() => scheduled("r1", "shell", { command: "gh pr merge 9 --merge" }), /automation/i);
 		await assert.rejects(() => scheduled("r2", "write", { path: "notes.txt", content: "x" }), /absolute path/i);
 		await scheduled("r3", "write", { path: join(project, "notes.txt"), content: "x" });
+		await assert.rejects(() => scheduled("r3b", "patch", {
+			patchText: `*** Begin Patch\n*** Update File: ${join(project, "notes.txt")}\n*** Move to: moved.txt\n@@\n-x\n+y\n*** End Patch`,
+		}), /absolute path/i);
 		await before(toolCall("shell", "s1", "r4", { command: "gh pr merge 9 --merge" }));
 	} finally {
 		await teardown();
@@ -495,7 +499,6 @@ test("V9 the post-merge reminder waits until a shell command is final", async ()
 	const { hooks, emit, teardown } = await startV2(home, project, { s1: session("s1", project) });
 	try {
 		await hooks.session.get("prompt")({ sessionID: "s1", messageID: "m", prompt: { text: "批量合并 3" }, delivery: "steer" });
-		await emit({ type: "session.inbox.delivered", data: { sessionID: "s1", inboxID: "m" } });
 		const before = hooks.tool.get("execute.before"), after = hooks.tool.get("execute.after");
 		const command = { command: "gh pr merge 5 --merge" };
 		const running = toolCall("shell", "s1", "bg", command);

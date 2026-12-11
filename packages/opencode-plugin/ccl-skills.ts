@@ -413,11 +413,21 @@ function potentialLandingCommand(command: unknown) {
   return typeof command === "string" && /\b(?:git\s+(?:push|merge)|gh\b[^\n;&|]*\bpr\s+merge|glab\b[^\n;&|]*\bmr\s+(?:merge|accept)|curl|wget)\b/i.test(command)
 }
 
+const MAX_SCHEDULED_COMMAND = 16 * 1024
+
 // Broader than potentialLandingCommand: a scheduled command never reaches the
-// merge guard, so any git, gh or glab call naming push, merge or accept, and
-// any curl or wget, is treated as landing.
+// merge guard, so a git, gh, glab or hub call naming push, merge or accept
+// within one command, and any curl or wget, is treated as landing.
 function scheduledLandingCommand(command: unknown) {
-  return typeof command === "string" && (/\b(?:git|gh|glab|hub)\b[\s\S]*\b(?:push|merge|accept)\b/i.test(command) || /\b(?:curl|wget)\b/i.test(command))
+  if (typeof command !== "string") return false
+  if (/\b(?:curl|wget)\b/i.test(command)) return true
+  return command.split(/[\n;&|]/).some((part) => /\b(?:git|gh|glab|hub)\b/i.test(part) && /\b(?:push|merge|accept)\b/i.test(part))
+}
+
+function refuseScheduledCommand(command: unknown) {
+  if (typeof command === "string" && command.length > MAX_SCHEDULED_COMMAND) {
+    throw new Error(`ccl-skills cannot check a scheduled command this long (over ${MAX_SCHEDULED_COMMAND} characters); it was not run.`)
+  }
 }
 
 export const CclSkills = async (context: {
@@ -814,8 +824,9 @@ export const CclSkills = async (context: {
           // Guards judge the directory the command runs in.
           const commandCwd = commandDirectory(args, cwd, homePaths)
           const hookCwd = existingDirectory(commandCwd, cwd)
-          // cwd already holds the workdir; a hook must not apply it again.
-          const { workdir: _workdir, ...commandInput } = args
+          // cwd already holds the workdir; a hook must not apply it again or
+          // read another directory from the arguments.
+          const { workdir: _workdir, cwd: _cwd, Cwd: _Cwd, ...commandInput } = args
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: commandInput }, commandCwd)
           enforce(runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, hookCwd, 10_000), "ccl-skills owner-dispatch guard")
           const merge = runHook(hooksRoot, "guard-merge-authorization.sh", hookPayload, hookCwd, 10_000)
@@ -900,7 +911,7 @@ export const CclSkills = async (context: {
       if (cards) output.output = [typeof output.output === "string" ? output.output : "", cards].filter(Boolean).join("\n\n")
       if (tool !== "bash" || input.final === false) return
       const commandCwd = commandDirectory(input.args ?? {}, callDirectory(input.directory), homePaths)
-      const { workdir: _workdir, ...commandInput } = input.args ?? {}
+      const { workdir: _workdir, cwd: _cwd, Cwd: _Cwd, ...commandInput } = input.args ?? {}
       const run = runHook(hooksRoot, "remind-post-merge-cleanup.sh", payload(sessionID, {
         tool_name: "Bash",
         tool_input: commandInput,
@@ -1017,9 +1028,6 @@ type V2Context = {
 const V1_TOOL_NAMES: Record<string, string> = { shell: "bash", patch: "apply_patch", subagent: "task" }
 const MAX_TRACKED_SESSIONS = 1024
 const MAX_PENDING_NOTES = 64
-const MAX_PENDING_GRANTS = 64
-// A word hooks/merge-authorization-prompt.sh reads as neutral.
-const NEUTRAL_PROMPT = "continue"
 
 function plainObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -1070,8 +1078,6 @@ async function setup(context: V2Context) {
   // Sessions this instance has served, with their directory and parent.
   const sessions = new Map<string, { directory: string; parentID?: string }>()
   const notes = new Map<string, string>()
-  // Prompt text that may carry a grant, held until OpenCode delivers it.
-  const grants = new Map<string, { sessionID: string; directory: string; text: string }>()
 
   async function lookup(sessionID: string) {
     const info = await context.session.get({ sessionID })
@@ -1116,12 +1122,13 @@ async function setup(context: V2Context) {
     }
   }
 
-  // Runs while a prompt is prepared, before it is admitted: every new prompt
-  // revokes at once, with its text withheld. A grant waits until OpenCode
-  // delivers the prompt to the model, so a cancelled or rejected prompt never
-  // grants. Only a top-level session's own prompt can carry a person's grant:
-  // children, automations and goals receive model- or schedule-written text.
-  registrations.push(await context.session.hook("prompt", async (input: { sessionID: string; messageID?: string; prompt?: { text?: unknown }; metadata?: unknown }) => {
+  // Runs when a prompt is submitted, while OpenCode prepares it and before it
+  // is admitted, so a grant or a revocation applies before the next tool call,
+  // as Claude Code's UserPromptSubmit does. Only a top-level session's own
+  // prompt can carry a person's grant: children, automations and goals
+  // receive model- or schedule-written text. Any other prompt still counts as
+  // a new prompt, with its text withheld, so it revokes but never grants.
+  registrations.push(await context.session.hook("prompt", async (input: { sessionID: string; prompt?: { text?: unknown }; metadata?: unknown }) => {
     let directory = base, trusted = false
     try {
       const session = await lookup(input.sessionID)
@@ -1130,13 +1137,8 @@ async function setup(context: V2Context) {
     } catch {
       // An unreadable session is untrusted.
     }
-    // A newer prompt supersedes any grant still waiting for delivery.
-    for (const [id, grant] of grants) if (grant.sessionID === input.sessionID) grants.delete(id)
-    // A trusted prompt revokes one-shot grants now and keeps a target-goal
-    // grant until its own text decides; any other prompt revokes both.
-    await promptHook(input.sessionID, directory, trusted ? NEUTRAL_PROMPT : "")
-    const text = typeof input.prompt?.text === "string" ? input.prompt.text : ""
-    if (trusted && text && input.messageID) setBoundedEntry(grants, input.messageID, { sessionID: input.sessionID, directory, text }, MAX_PENDING_GRANTS)
+    const text = trusted && typeof input.prompt?.text === "string" ? input.prompt.text : ""
+    await promptHook(input.sessionID, directory, text)
   }))
 
   registrations.push(await context.tool.hook("execute.before", async (call: V2ToolCall) => {
@@ -1156,6 +1158,7 @@ async function setup(context: V2Context) {
     // prompted it, so it may not use the session's merge grant, and it runs in
     // the directory saved with the automation, which the plugin cannot see.
     if (typeof call.messageID === "string" && call.messageID.startsWith("msg_aut_")) {
+      if (tool === "bash") refuseScheduledCommand(args.command)
       if (tool === "bash" && scheduledLandingCommand(args.command)) {
         throw new Error("ccl-skills does not let an automation push or merge: a scheduled run has no merge grant.")
       }
@@ -1173,6 +1176,7 @@ async function setup(context: V2Context) {
     if (name === "automation_create") {
       // A scheduled run skips the shell and subagent tools, so check it now.
       const action = plainObject(original.action)
+      if (action.type === "shell") refuseScheduledCommand(action.command)
       if (action.type === "shell" && scheduledLandingCommand(action.command)) {
         throw new Error("ccl-skills does not let an automation push or merge: a scheduled command runs without a merge grant. Run it in the session after the user authorizes it.")
       }
@@ -1254,7 +1258,7 @@ async function setup(context: V2Context) {
 
   // The event stream carries every location's sessions: act only on ours.
   const stream = context.event.subscribe({
-    types: ["session.inbox.delivered", "session.inbox.cancelled", "session.compaction.ended", "session.deleted"],
+    types: ["session.inbox.cancelled", "session.compaction.ended", "session.deleted"],
   })
   const iterator = stream[Symbol.asyncIterator]()
   void (async () => {
@@ -1265,12 +1269,10 @@ async function setup(context: V2Context) {
         const event = next.value
         const sessionID = typeof event?.data?.sessionID === "string" ? event.data.sessionID : ""
         if (!sessionID) continue
-        const inboxID = typeof event.data?.inboxID === "string" ? event.data.inboxID : ""
-        if (event.type === "session.inbox.delivered" || event.type === "session.inbox.cancelled") {
-          const grant = grants.get(inboxID)
-          if (!grant || grant.sessionID !== sessionID) continue
-          grants.delete(inboxID)
-          if (event.type === "session.inbox.delivered") await promptHook(sessionID, grant.directory, grant.text)
+        if (event.type === "session.inbox.cancelled") {
+          // A withdrawn prompt takes back what it granted.
+          const known = sessions.get(sessionID)
+          if (known) await promptHook(sessionID, known.directory, "")
         } else if (event.type === "session.compaction.ended") {
           // Compaction runs hooks in the session's directory: only for ours.
           const known = sessions.get(sessionID)

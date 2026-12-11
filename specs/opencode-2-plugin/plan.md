@@ -54,7 +54,7 @@ OpenCode 2.4.4 plugin context, as used here:
 | Need (1.x hook) | 2.4.4 surface | Observed shape |
 | --- | --- | --- |
 | system prompt (`experimental.chat.system.transform`) | `session.hook("context", cb)` | `{ sessionID, agent, model, system: [{ type: "text", text }], messages, tools }`; a pushed `{ type: "text", text }` reaches the model; pushed entries are not carried to the next call |
-| user prompt (`chat.message`) | `session.hook("prompt", cb)`, then events | the hook gets `{ sessionID, messageID, prompt: { text, files, ... }, metadata?, delivery }` while the prompt is prepared, before it is admitted; `session.inbox.delivered` (`data.inboxID` = that `messageID`) marks delivery to the model, `session.inbox.cancelled` a withdrawn prompt |
+| user prompt (`chat.message`) | `session.hook("prompt", cb)`, then events | the hook gets `{ sessionID, messageID, prompt: { text, files, ... }, metadata?, delivery }` while a submitted prompt is prepared, before it is admitted; `session.inbox.cancelled` (`data.inboxID` = that `messageID`) marks a withdrawn prompt |
 | tool guard (`tool.execute.before`) | `tool.hook("execute.before", cb)` | `{ tool, info, codemode, sessionID, agent, messageID, id, input }`; a throw blocks the call and the model sees the message; assigning `input` replaces the arguments; Code Mode inner calls fire it too |
 | tool result (`tool.execute.after`) | `tool.hook("execute.after", cb)` | adds `status` and `result: { output, content: [{ type: "text", text }], metadata? }`; `result` is copied back when `status` is `completed` |
 | stop (`session.idle` event) | `session.hook("experimental.idle", cb)` | `{ sessionID, background }`; runs before the session goes idle, not after an interrupt, a failure or control-only work; `session.synthetic({ sessionID, text })` from it continues the same execution (live: the model answered the injected text, then idle ran again) |
@@ -156,15 +156,13 @@ Translation rules (2.x entry point only):
   becomes one more `{ type: "text" }` content part.
 - `context` passes the entry texts as `system`; strings the 1.x hook adds are
   pushed as `{ type: "text", text }`.
-- Every prompt reaches the 1.x merge-authorization prompt hook at
-  preparation, before the next tool call, with its text withheld: a trusted
-  prompt (top-level session, no `parentID`, no host `metadata`) as a neutral
-  word, which clears one-shot grants and keeps a target-goal grant, any
-  other prompt as empty text, which clears both. A trusted prompt's text
-  follows on `session.inbox.delivered`, so a grant comes from a person and
-  takes effect when the model receives it. A newer prompt drops a grant
-  still waiting for delivery; a cancelled or rejected prompt never grants.
-  Child, automation and goal prompts are written by a model or a schedule.
+- Every prompt reaches the 1.x merge-authorization prompt hook when it is
+  submitted, during preparation and before the next tool call, as Claude
+  Code's `UserPromptSubmit` does. A trusted prompt (top-level session, no
+  `parentID`, no host `metadata`) passes its text; any other prompt passes
+  empty text, which revokes but never grants: child, automation and goal
+  prompts are written by a model or a schedule. A cancelled prompt passes
+  empty text again, taking back what it granted.
 - `experimental.idle` runs the 1.x stop hooks. A block reason is admitted
   with `session.synthetic`, so the model continues in the same execution.
   An interrupt or failure runs no stop hook, as in Claude Code.
@@ -200,8 +198,13 @@ Rejected alternatives:
 - Rewrite the hooks natively for 2.x: two copies of guard logic that must
   stay identical. Translation keeps one.
 - Event stream alone for prompts and idle: no ordering with tool calls, and
-  it receives every project's sessions. Revocation and the stop hook use the
-  ordered hooks; only a grant waits for the delivery event.
+  it receives every project's sessions. Grants, revocations and the stop
+  hook use the ordered hooks; only cancellation comes from an event.
+- Grant on delivery (`session.inbox.delivered`), revoke at preparation:
+  tried after the implementation review. The delta review showed it loses a
+  revocation queued behind a newer prompt, misses attachment-only prompts,
+  and depends on callback order; granting at submission, as 1.x and Claude
+  Code do, has none of these.
 - Skip the stage on 2.x: hides the defect.
 
 ## Plan review dispositions
@@ -239,7 +242,7 @@ source.
 | 2 | P1 legacy `filePath` shadows the native `path` | adopted: `edit` and `write` judged by `path` |
 | 3 | P1 patch path with an internal `\r` or U+2028 | adopted: any character after the header |
 | 4 | P1 1.x reads `~/` literally | adopted: home expansion for OpenCode 2 only |
-| 5 | P1 a grant armed at preparation survives a cancelled prompt | adopted: revoke at preparation, grant on `session.inbox.delivered` |
+| 5 | P1 a grant armed at preparation survives a cancelled prompt | adopted: a cancelled prompt revokes (`session.inbox.cancelled`); the delivery-time grant first used here was replaced after the delta review |
 | 6 | P1 automations skip the guarded tools | adopted: `automation_create` checked at creation |
 | 7 | P2 aliased tool names | adopted: judged by `info.id` |
 | 8 | P2 `full_codemode` file APIs | not adopted in code: off in release builds; listed with the other unguarded flags |
@@ -258,13 +261,31 @@ Challenge: Codex (gpt-6.2-sol), `review_diff.py --mode challenge` on
 
 | # | Finding | Disposition |
 | --- | --- | --- |
-| 1 | P1 a queued grant survives a newer prompt | a newer prompt drops pending grants for its session (V7) |
+| 1 | P1 a queued grant survives a newer prompt | a newer prompt revokes at submission (V7); first fixed by dropping pending grants, replaced after the delta review |
 | 2 | P1 `git -C <dir> push` passes the automation check | scheduled commands use a broader landing match (F) |
 | 3 | P1 a code automation's shell call can use the session's grant | automation runs (`msg_aut_`) cannot push or merge (F) |
 | 4 | P1 `~//x` resolves outside the home directory | joined as OpenCode joins it (V4) |
 | 5 | P1 an automation's relative edit resolves against the wrong directory | automation runs need absolute file paths (F) |
 | 6 | P2 owner dispatch applies `workdir` twice | Bash hooks get `cwd` without `workdir` (V3) |
-| 7 | P2 an empty preparation prompt suspends a target-goal grant | trusted prompts revoke with a neutral word (G) |
+| 7 | P2 an empty preparation prompt suspends a target-goal grant | a trusted prompt passes its own text, so a neutral one keeps the grant (G); first fixed with a neutral placeholder, replaced after the delta review |
+
+## Delta review dispositions
+
+Review: Codex (gpt-6.2-sol), `review_diff.py --mode review --base a8b6b325`
+on `ecdeddf4`, the last external review; 2 P1, 4 P2, 1 P3. Two P1s and one
+P2 came from the delivery-time grant, so it was replaced, not patched: the
+prompt hook grants at submission and a cancelled prompt revokes. Each item
+was handled with a failing test first.
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| 1 | P1 a newer prompt drops a queued revocation | resolved by the redesign: every prompt acts at submission (G: stop then status) |
+| 2 | P1 an attachment-only prompt keeps a target-goal grant | resolved by the redesign: its empty text is not neutral (G) |
+| 3 | P2 pending-grant order depends on lookup completion | resolved by the redesign: no pending grants; a late neutral prompt can only clear a one-shot grant, which fails safe |
+| 4 | P2 `cwd`/`Cwd` in shell arguments reach the hook | adopted: Bash hook input drops `workdir`, `cwd` and `Cwd` (V3) |
+| 5 | P2 the landing match spans commands | adopted: matched within each command; `git log --grep=merge` is still refused, which only blocks scheduling (F) |
+| 6 | P2 unbounded scan of a scheduled command | adopted: commands over 16 KiB are refused (F) |
+| 7 | P3 no test for a relative patch move in an automation run | adopted (F) |
 
 ## Risk routing (`feature-risk-router`)
 
@@ -272,7 +293,7 @@ Challenge: Codex (gpt-6.2-sol), `review_diff.py --mode challenge` on
 - required gates: behavioral guard matrix through the 2.x entry point; live 2.4.4 turn showing a guard block; 1.x load on a real 1.x binary; host smoke on 2.4.4; `code-review` review and challenge; `npm-packages` lanes.
 - skippable: visible UI (`visible surface: no`, plugin runtime only); data migration (none).
 - stop reasons: none open. Security gate status: `security-first-pass-only`. Parity is checked against the existing guard tests; no dedicated security owner is available.
-- security 4 questions: (1) caller-controlled: tool name and arguments, prompt text, prompt metadata, event payloads, all produced by the model, a schedule or the host; (2) blast radius: a forged grant phrase in a model-written prompt would allow a merge, so grants are read only from delivered top-level, metadata-free prompts, and automation runs never use one; an unmapped tool name passes through unchanged, as in 1.x; (3) trust root: the host's callback objects and its own session store (`session.get`), never prompt text, for session identity, directory and parent; (4) negative cases: V3, V4, V7 and V8 below.
+- security 4 questions: (1) caller-controlled: tool name and arguments, prompt text, prompt metadata, event payloads, all produced by the model, a schedule or the host; (2) blast radius: a forged grant phrase in a model-written prompt would allow a merge, so grants are read only from top-level, metadata-free prompts, and automation runs never use one; an unmapped tool name passes through unchanged, as in 1.x; (3) trust root: the host's callback objects and its own session store (`session.get`), never prompt text, for session identity, directory and parent; (4) negative cases: V3, V4, V7 and V8 below.
 
 ## Test-layer decisions (`testing-strategy`)
 
@@ -299,9 +320,9 @@ the 2.x `setup` with a fake context that records registrations and serves
 | D | 1.x keeps `~/` literal: a write to `~/repo/...` under the project is not judged as the home repository | unit | fail |
 | V5 | `subagent` gets the delegation context in `prompt`; `shell` input gains no key; a shell advisory reaches the result | unit | fail |
 | V6 | `skill` completion from the CCL root records the owner in the transcript; a same-named foreign skill does not | unit | fail |
-| V7 | a grant phrase in a delivered top-level prompt arms the grant and a following merge passes; the same phrase in a child session, with `metadata.automation`, or in a cancelled or undelivered prompt does not; any later prompt revokes | unit | fail |
-| F | `automation_create` refuses a merging shell action (also `git -C`) and an unchecked subagent prompt; an automation run cannot merge or edit a relative path; ordinary actions pass | unit | fail |
-| G | a target-goal grant survives a neutral prompt and is suspended by an untrusted one | unit | fail |
+| V7 | a grant phrase in a top-level prompt arms the grant and a following merge passes; the same phrase in a child session or with `metadata.automation` does not; a cancelled prompt and any later prompt revoke | unit | fail |
+| F | `automation_create` refuses a merging shell action (also `git -C`, `cd … && git push`), an over-long command and an unchecked subagent prompt; an automation run cannot merge or edit a relative path, including a patch move; `git status; echo merge queue checked` passes | unit | fail |
+| G | a target-goal grant survives a neutral prompt; an untrusted prompt, a non-neutral prompt followed by a neutral one, and an attachment-only prompt suspend it | unit | fail |
 | V8 | `experimental.idle` runs the stop hooks and admits a block reason with `session.synthetic`; no stop hook runs without the idle hook | unit | fail |
 | V9 | `shell` result with `shellID`, or final with `exitCode: null`, gets no post-merge reminder; completed merge with `exitCode: 0` does | unit | fail |
 | V10 | install, update and doctor refuse `opencode` 1.3.0, 2.3.0, 3.0.0, 2.4.0-beta.1, 1.4.0-rc.1 and output with a leading extra line, with `host-unsupported`; 1.4.0, 1.19.6, 2.4.4 and 2.5.0-beta.2 proceed | unit | fail |
