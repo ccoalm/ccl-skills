@@ -838,6 +838,7 @@ HOOK_FILE_MAP: dict[str, tuple[str, ...]] = {
     "hooks/task-entry.sh": ("hooks/test_task_entry.py",),
     "hooks/test_task_entry.py": ("hooks/test_task_entry.py",),
     "hooks/proposed-next-stop.sh": ("hooks/test_proposed_next.py",),
+    "hooks/guard-question-context.sh": ("hooks/test_host_input.py",),
     "hooks/test_proposed_next.py": ("hooks/test_proposed_next.py",),
     "hooks/guard-delegation-owner.sh": ("hooks/test_guard_delegation_owner.sh",),
     "hooks/test_guard_delegation_owner.sh": ("hooks/test_guard_delegation_owner.sh",),

@@ -378,12 +378,72 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertEqual(self.run_hook(), {})
 
     def assert_decision_recheck(self, payload):
+        # The re-stop belongs to the same user turn as the stop the recheck answered.
+        payload = dict(payload, turn_id=payload.get('turn_id', 'recheck-turn-' + str(self.hook_calls)))
         result = self.run_hook(payload)
         self.assert_block(result)
         self.assertIn('Decision recheck', delivered(result['reason']))
         self.assertIn('security', delivered(result['reason']))
         self.assertIn('supplies no new goal or authorization', delivered(result['reason']))
         self.assertEqual(self.run_hook(dict(payload, stop_hook_active=True)), {})
+
+    def test_decision_recheck_names_missing_handoff_sections(self):
+        lacks = 'This hand-back lacks'
+        cases = (
+            ('proposed-next: blocked: need an explicit decision', ['【A】当前进展'], ['【B】']),
+            ('【A】当前进展\n1. 修复\n\nproposed-next: blocked: need an explicit decision', None, None),
+            ('[A] Progress\n1. Fix\n\nPR #12 is open.\nproposed-next: blocked: need an explicit decision',
+             ['【B】MR/PR 摘要'], ['【A】当前进展']),
+            ('【A】当前进展\n【B】MR/PR 摘要\nMR !34 待合并\nproposed-next: blocked: need a merge decision',
+             None, None),
+            ('`【A】当前进展` is the template.\nproposed-next: blocked: need an explicit decision',
+             ['【A】当前进展'], []),
+        )
+        for text, present, absent in cases:
+            with self.subTest(text=text):
+                result = self.run_hook(dict(self.payload, last_assistant_message=text))
+                self.assert_block(result)
+                reason = delivered(result['reason'])
+                if present is None:
+                    self.assertNotIn(lacks, reason)
+                    continue
+                self.assertIn(lacks, reason)
+                self.assertIn('【D】需要你定', reason)
+                for name in present:
+                    self.assertIn(name, reason.split(lacks, 1)[1].split('.', 1)[0])
+                for name in absent:
+                    self.assertNotIn(name, reason.split(lacks, 1)[1].split('.', 1)[0])
+
+    def test_users_own_handoff_style_replaces_the_section_check(self):
+        style = self.root / 'xdg/ccl-skills/handoff-style.md'
+        style.parent.mkdir(parents=True)
+        style.write_text('Write one short paragraph.\n', encoding='utf-8')
+        result = self.run_hook(dict(self.payload, last_assistant_message=
+                                    'proposed-next: blocked: need an explicit decision'))
+        self.assert_block(result)
+        self.assertNotIn('This hand-back lacks', delivered(result['reason']))
+
+    def test_hand_back_after_a_spent_recheck_owes_its_sections_once(self):
+        turn = dict(self.payload, turn_id='sections-turn')
+        action = 'Patched.\nproposed-next: run the remaining authorized checks'
+        self.assertIn('Delivery continuation reminder', delivered(
+            self.run_hook(dict(turn, last_assistant_message=action), fresh_turn=False)['reason']))
+        hand_back = 'Checks found a choice.\nproposed-next: blocked: need an explicit decision'
+        for flag in (True, False):
+            with self.subTest(stop_hook_active=flag):
+                payload = dict(turn, turn_id='sections-turn-' + str(flag), stop_hook_active=flag,
+                               last_assistant_message=action)
+                self.run_hook(dict(payload, stop_hook_active=False), fresh_turn=False)
+                result = self.run_hook(dict(payload, last_assistant_message=hand_back), fresh_turn=False)
+                self.assert_block(result)
+                self.assertTrue(delivered(result['reason']).startswith('Handoff format check:'))
+                self.assertIn('【A】当前进展', delivered(result['reason']))
+                self.assertEqual(self.run_hook(dict(payload, last_assistant_message=hand_back),
+                                               fresh_turn=False), {})
+        complete = '【A】当前进展\n1. Checks\n\n' + hand_back
+        payload = dict(turn, turn_id='sections-complete', stop_hook_active=True)
+        self.run_hook(dict(payload, stop_hook_active=False, last_assistant_message=action), fresh_turn=False)
+        self.assertEqual(self.run_hook(dict(payload, last_assistant_message=complete), fresh_turn=False), {})
 
     def test_same_host_turn_blocks_once_despite_false_retry_flag_and_rewording(self):
         payload = dict(self.payload, turn_id='fixed-turn', last_assistant_message=

@@ -593,6 +593,56 @@ class HostInputTests(unittest.TestCase):
                 self.assertNotIn('decision', result)
 
 
+class QuestionContextTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.env = dict(os.environ, XDG_CONFIG_HOME=str(Path(self.tmp.name) / 'xdg'))
+
+    def ask(self, tool, *questions):
+        payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool,
+                   'tool_input': {'questions': [{'question': q, 'options': []} for q in questions]}}
+        result = subprocess.run(['bash', str(ROOT / 'hooks/guard-question-context.sh')],
+                                input=json.dumps(payload), text=True, capture_output=True,
+                                env=self.env, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout) if result.stdout.strip() else {}
+
+    def test_a_bare_ask_is_denied_on_both_question_tools(self):
+        for tool in ('AskUserQuestion', 'question'):
+            for text in ('前端框架怎么搭？', 'Which option?', 'Merge now?',
+                         'Background done.', '方案一还是方案二'):
+                with self.subTest(tool=tool, text=text):
+                    output = self.ask(tool, text)['hookSpecificOutput']
+                    self.assertEqual(output['permissionDecision'], 'deny')
+                    self.assertIn('one sentence of current state', output['permissionDecisionReason'])
+
+    def test_a_question_with_current_state_passes(self):
+        for text in ('前端是 800 行手写 JS，要交给别人维护。前端框架怎么搭？',
+                     'Tests pass and the PR is open. Should I merge it?',
+                     'Status: the build is green.\nWhich release channel?',
+                     '现状：评审两轮都通过；是否现在合并？'):
+            with self.subTest(text=text):
+                self.assertEqual(self.ask('AskUserQuestion', text), {})
+
+    def test_every_question_must_carry_its_state(self):
+        output = self.ask('AskUserQuestion', 'The build is green. Ship it?', 'Which channel?')
+        self.assertIn('Which channel?', output['hookSpecificOutput']['permissionDecisionReason'])
+
+    def test_other_tools_malformed_input_and_own_style_stay_quiet(self):
+        self.assertEqual(self.ask('Bash', 'Which option?'), {})
+        for raw in ('not json', '{"tool_name": "AskUserQuestion", "tool_input": {"questions": "x"}}',
+                    '{"tool_name": "AskUserQuestion"}'):
+            with self.subTest(raw=raw):
+                result = subprocess.run(['bash', str(ROOT / 'hooks/guard-question-context.sh')], input=raw,
+                                        text=True, capture_output=True, env=self.env, timeout=10)
+                self.assertEqual((result.returncode, result.stdout), (0, ''))
+        style = Path(self.tmp.name) / 'xdg/ccl-skills/handoff-style.md'
+        style.parent.mkdir(parents=True)
+        style.write_text('Ask in one line.\n', encoding='utf-8')
+        self.assertEqual(self.ask('AskUserQuestion', 'Which option?'), {})
+
+
 class ContextTranscriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
