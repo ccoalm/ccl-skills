@@ -1,0 +1,120 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep style parsing within the Stop timeout",
+      "file": "hooks/host-input.py",
+      "line": 855,
+      "body": "A valid 32 KiB-or-smaller UTF-8 file with one alias character, 32,000 spaces, and a trailing comment took about 10 seconds to parse. The Stop hook has a five-second timeout and reads the file before inspecting the payload, so this one preference file disables existing decision, continuation, and cleanup rechecks as well as the new close check."
+    },
+    {
+      "severity": "P2",
+      "title": "Check live task evidence on Codex and Antigravity",
+      "file": "hooks/host-input.py",
+      "line": 909,
+      "body": "Codex can return a running execution session ID without including `background_tasks` in its Stop payload, and the Antigravity bridge forwards final prose but no task state. After either host launches a long test, `The suite is still running in the background.` followed by `proposed-next: none — done` passes. The task is still live and its result has not been collected."
+    },
+    {
+      "severity": "P2",
+      "title": "Recheck contradictory closes when Claude persistence is off",
+      "file": "hooks/host-input.py",
+      "line": 942,
+      "body": "With Claude Code session persistence disabled, `Should I merge this PR?` followed by `proposed-next: none — done` detects a conflict but delivers only a generic, nonblocking notice because the shared claim requires a readable transcript. The separate headless task guard cannot catch an outstanding decision."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the close conflict when a repair recheck fires",
+      "file": "hooks/host-input.py",
+      "line": 1226,
+      "body": "After a repair attempt, a final that asks `Should I merge this PR?` and declares `none — done` while a background test is running gets only the ordinary decision recheck. The repair branch short-circuits the close checker, so the reminder omits the running test. If the assistant removes the question and repeats the close on retry, the retry guard lets it stop."
+    },
+    {
+      "severity": "P2",
+      "title": "Recheck explicit verification failures before accepting a close",
+      "file": "hooks/host-input.py",
+      "line": 1652,
+      "body": "On a product delivery turn, `The required smoke test is still failing. The patch is not ready.` normally gets the handoff reminder if no marker is present. Adding `proposed-next: none — done` makes the same stop quiet because the close branch skips delivery evidence and the repair-specific check only covers turns classified as repairs."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve continuation guidance for a close mixed with an action",
+      "file": "hooks/host-input.py",
+      "line": 1652,
+      "body": "If a final declares both `none — done` and an already-authorized action to launch a smoke test in a separate worktree, the close conflict replaces the continuation reminder. It omits the dedicated launch instruction and offers ending on the next-action line as an alternative. The assistant can delete the close marker, restate the action without launching it, and pass the retry."
+    },
+    {
+      "severity": "P2",
+      "title": "Inspect decisions in the handoff style’s nested bullets",
+      "file": "hooks/host_input_prose.py",
+      "line": 82,
+      "body": "A closing report with `[D] Decision`, a numbered `Release` item, and a nested `Should I deploy now?` bullet indented four spaces passes with `proposed-next: none — done`. The prose scanner drops the nested bullet as code even though it is valid Markdown and follows the prescribed handoff structure."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply negation to the wait it actually negates",
+      "file": "hooks/host_input_prose.py",
+      "line": 94,
+      "body": "`I did not deploy because I am awaiting your approval.` followed by `proposed-next: none — done` passes. The checker treats `not` as negating the approval wait even though it negates deployment, so an explicit pending decision goes unchallenged."
+    },
+    {
+      "severity": "P3",
+      "title": "Ignore URL query delimiters when detecting questions",
+      "file": "hooks/host_input_prose.py",
+      "line": 101,
+      "body": "An honest close that says `All checks passed. See [the CI run](https://ci.example.invalid/builds?run=42).` gets blocked because the URL’s `?` is treated as a question to the user. The bound prevents a same-turn loop, but routine CI links can still cost an extra pass on every closing turn."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep a new alias from reclassifying old reports as delivery",
+      "file": "hooks/host-input.py",
+      "line": 1748,
+      "body": "Setting the valid alias `状态` makes a historical line such as `状态：天气晴朗。` count as a prior handoff when the transcript is rescanned. That one ordinary status heading makes later unrelated answers eligible for a delivery reminder, even when no delivery skill was loaded and no work was performed."
+    },
+    {
+      "severity": "P3",
+      "title": "Align the advertised style override with the hook’s size limit",
+      "file": "agent-context/session-policy.md",
+      "line": 54,
+      "body": "The policy tells the assistant to honor any nonempty style file and use its configured alias, but the hook ignores files over 32 KiB. If a user puts a valid alias at the top of a longer style guide, the assistant can follow the policy and emit a localized `none — done` marker that the hook never checks, even when the Stop payload reports a running task."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "9a2ddfe5bcc1870e0dfc6e30c0bddd3cc1d66f51",
+  "head": "3d408d95161f4c59fb25dab77afefd70f7a88543",
+  "candidate_digest": "9d24ee593ea1509d4b55bf19922f3fb18ff4f48fcb46c414814c813f8705969d",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "9ef7e6d3e1a6bba96daa391b91019919ba5cbc337e55ac2c14ec603c78f2ed9c",
+  "elapsed_seconds": 225.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 224.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-10T12:53:03+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T125303Z-challenge-3947505.txt"
+}

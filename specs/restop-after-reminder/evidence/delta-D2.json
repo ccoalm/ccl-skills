@@ -1,0 +1,102 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve session-close conflicts on the re-stop path",
+      "file": "hooks/host-input.py",
+      "line": 2159,
+      "body": "After a continuation reminder, a retry can combine a valid `blocked: reserved` line with `proposed-next: done — tests passed`. The close check considers those lines contradictory, but `reserved_wait` accepts the reservation and the re-stop lets the turn end. A true-flag retry skips the close check entirely, while a false-flag retry discards its result when the first reminder’s claim is spent."
+    },
+    {
+      "severity": "P2",
+      "title": "Match reminder headers at reason boundaries",
+      "file": "hooks/host-input.py",
+      "line": 2140,
+      "body": "A document-only closeout for a file named `Decision recheck:.md` is mistaken for a decision reminder and triggers an extra block. Conversely, if a document named `Re-stop check:.md` is mentioned before a genuine continuation reminder, the same substring matching suppresses the re-stop. Both cases reproduce with the plugin’s own manifest path."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish Codex plan output from tool activity",
+      "file": "hooks/host-input.py",
+      "line": 2089,
+      "body": "If a retry renders its deferred work as a Codex plan and adds a status line without calling a tool, Codex can persist an `item_completed` of type `Plan`. The scanner counts that plan as a tool call and lets the retry stop. Codex generates this record from assistant text and persists it even in legacy rollouts. [Plan generation](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/core/src/session/turn.rs#L2849-L2875), [rollout policy](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/rollout/src/policy.rs#L226-L246)"
+    },
+    {
+      "severity": "P2",
+      "title": "Bound reservation verification within the retry deadline",
+      "file": "hooks/host-input.py",
+      "line": 2160,
+      "body": "A retry containing 500 copies of a valid reserved line and a matching 300 KB user prompt fits in the scan window, but the verifier normalizes that prompt again for every copy. The verification alone took about 17 seconds in an in-memory reproduction, exceeding the hook’s five-second timeout. Before this change, a true-flag retry returned without that verification."
+    },
+    {
+      "severity": "P2",
+      "title": "Require the quiet ending to substantiate a reservation or choice",
+      "file": "hooks/host-input.py",
+      "line": 2160,
+      "body": "After a reminder to run tests, `blocked: reserved — 「Run the test suite」 (your message)` passes because the verifier finds those words, even though they authorize the action. Likewise, `Which log shows the error?` followed by `proposed-next: none — status only` passes without offering a choice. Both cases let the new re-stop gate accept a restated hand-back without work."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify that a hook-like message came from the host",
+      "file": "hooks/host-input.py",
+      "line": 2081,
+      "body": "A client that records a raw user-role steer after an assistant progress message can supply hook-shaped text naming the real manifest, then finish without tools. The scan treats the progress message as the preceding stop and attributes the steer to the hook even though no reminder ran. Codex’s raw input path permits context-shaped response items with unknown origin. I did not confirm which user-facing clients expose that path. [Codex input recording](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/core/src/hook_runtime.rs#L792-L819)"
+    },
+    {
+      "severity": "P3",
+      "title": "Honor a delivered re-stop after claim state is cleared",
+      "file": "hooks/host-input.py",
+      "line": 1717,
+      "body": "If temporary claim state disappears after Codex receives both reminders, a third stop reported as `false` can reclaim `delivery-recheck` and block again on the same action. This branch never looks for the delivered `Re-stop check:` prompt before claiming. The cap test reuses intact claim state and never appends the second prompt, so it misses this case."
+    },
+    {
+      "severity": "P3",
+      "title": "Test multiple prompts in Codex’s native content layout",
+      "file": "hooks/test_proposed_next.py",
+      "line": 2696,
+      "body": "The compound fixture places both prompts in one `input_text` entry, but Codex emits one entry per fragment. A regression that reads only the first entry would still pass this test and miss a genuine reminder when a foreign prompt occupies the first entry in a real rollout. [Codex fragment serialization](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/protocol/src/items.rs#L717-L735)"
+    },
+    {
+      "severity": "P3",
+      "title": "Document that any intervening tool record suppresses the re-stop",
+      "file": "skills/product-rd-workflow/references/pre-final-continuation-gate.md",
+      "line": 107,
+      "body": "The gate and its source-register row say that only running the named step or giving a qualifying wait ends the turn early. If the reminder asks for tests and the retry runs only `git status` before repeating the handoff, the implementation stays quiet. The published rule promises a completion check where the hook checks only for intervening tool activity."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "6a7a24523ade274cf434f31971e89be99d38028a",
+  "head": "d46cf3ddf0e3f902023991431f826e98e7ca3a83",
+  "candidate_digest": "e7c8a3a2293f44fbc9af1c5b5a77d6f3f353fce20f6284d3919b1b4d91002a78",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "651b514dd4e557ec04a55048c6f83f1b61242967901414c65a725615665064e9",
+  "elapsed_seconds": 202.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 201.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T20:22:51+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T202251Z-review-145871.txt"
+}

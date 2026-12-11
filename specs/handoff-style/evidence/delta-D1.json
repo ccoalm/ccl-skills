@@ -1,0 +1,113 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Bound URL scanning before it can time out the Stop hook",
+      "file": "hooks/host_input_prose.py",
+      "line": 68,
+      "body": "A closing report containing a 16,000-character unbroken alphanumeric value took about six seconds to check locally, past the five-second host timeout. The URL regex rescans the run from each character when there is no `://`. The hook times out before returning even a cleanup or continuation reminder it has already computed."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve close conflicts when the delivery scan overflows",
+      "file": "hooks/host-input.py",
+      "line": 1635,
+      "body": "In a session over the transcript limit with no usable compaction boundary, `Next, I'll rerun the suite.` followed by `proposed-next: none — done` enters the delivery transcript fallback. If that scan cannot establish eligibility, it raises before the close check runs. A readable turn ID is enough to claim the close recheck, but the hook emits only an overflow notice."
+    },
+    {
+      "severity": "P2",
+      "title": "Check hand-backs throughout the closing report",
+      "file": "hooks/host-input.py",
+      "line": 954,
+      "body": "A report that opens with `Please provide the production URL.`, follows it with three ordinary prose blocks, and ends with `proposed-next: none — done` passes. The close check still delegates hand-backs to the last-three-block reader, and the whole-message wait reader does not recognize `Please provide`."
+    },
+    {
+      "severity": "P3",
+      "title": "Run the failing-check detector on filtered prose",
+      "file": "hooks/host-input.py",
+      "line": 959,
+      "body": "A verified parser change can include a fenced golden fixture containing `The test is still failing.` and then close. The hook blocks because the failing-check detector searches the raw final, including the fixture, even though the other close readers are supposed to ignore fenced content."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep quoted user questions out of the close check",
+      "file": "hooks/host_input_prose.py",
+      "line": 85,
+      "body": "A report that quotes `> Which version was deployed?`, answers `Deployed v4.`, and closes gets blocked as if it were still asking the user. The new whole-message reader passes Markdown blockquotes to the question detector."
+    },
+    {
+      "severity": "P3",
+      "title": "Require a valid closing fence before resuming prose",
+      "file": "hooks/host_input_prose.py",
+      "line": 81,
+      "body": "In a fenced `text` example containing a literal line that starts with three backticks followed by `python`, the scanner treats that literal line as the closer and the actual closer as a new opener. A real question after the example, such as `Which target gets the deploy?`, is then skipped and the contradictory close passes."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve waits across soft line breaks",
+      "file": "hooks/host_input_prose.py",
+      "line": 91,
+      "body": "A Chinese report soft-wrapped between `发布仍在等` and `待你的确认。` now passes with `none — done`. The old reader joined the two lines and detected the pending confirmation, but neither line matches the new line-by-line reader on its own."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish negated running states from open work",
+      "file": "hooks/host_input_prose.py",
+      "line": 69,
+      "body": "`No migration is currently running. The rollout is complete.` blocks an otherwise honest close because `currently running` matches even when the sentence explicitly says nothing is running."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve question punctuation outside autolinks",
+      "file": "hooks/host_input_prose.py",
+      "line": 68,
+      "body": "`Should we deploy to <https://example.invalid>?` followed by `none — done` passes. The URL pattern swallows the question mark after the closing angle bracket, and the permission detector does not recognize `Should we` independently."
+    },
+    {
+      "severity": "P3",
+      "title": "Normalize aliases at the same line boundaries as ASCII labels",
+      "file": "hooks/host-input.py",
+      "line": 881,
+      "body": "With the alias `下一步`, a final containing `　下一步：none — done` with one ideographic leading space passes even when the Stop payload lists a running task. The old parser stripped that space, and still strips it for the ASCII label, but the new alias rewrite accepts only ASCII spaces and tabs."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "3d408d95161f4c59fb25dab77afefd70f7a88543",
+  "head": "43a65ca7251500f510f97429854326dbd288de82",
+  "candidate_digest": "409701bd3b2c58770616dd75bd47c86e0808c2bfadc701d5515a867a985b1639",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "b2c4d0993ba44fb62c5f69d8966e7996cc890097670430bce5e66a084251ecb7",
+  "elapsed_seconds": 144.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 143.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-10T12:59:15+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T125915Z-challenge-39127.txt"
+}

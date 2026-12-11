@@ -1,0 +1,83 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Bound reserved-wait verification to the Stop deadline",
+      "file": "hooks/host-input.py",
+      "line": 1965,
+      "body": "A retry with 500 copies of the same valid `blocked: reserved` line and a 600 KB user prompt still fits in the 1 MiB tail. The verifier normalizes the same prompt separately for every quote. That verification took about 21 seconds in an in-memory check, exceeding the host’s 5-second timeout before it could return the quiet verdict."
+    },
+    {
+      "severity": "P2",
+      "title": "Require a reservation, not just matching words",
+      "file": "hooks/host-input.py",
+      "line": 1965,
+      "body": "If the user says “Run the test suite,” the agent can answer the reminder with `proposed-next: blocked: reserved — 「Run the test suite」 (your message)` and stop without running anything. The verifier finds the exact words and accepts the wait even though those words authorize the action instead of reserving it."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the issuing hook before treating feedback as a reminder",
+      "file": "hooks/host-input.py",
+      "line": 1912,
+      "body": "A separate Stop hook can start its feedback with `Decision recheck:` and trigger this hook’s re-stop block even though this hook never issued a reminder. The matcher accepts any `stop:` run ID and identifies the issuer solely by the prompt body."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve re-stops when a claimed cleanup masks an overflow",
+      "file": "hooks/host-input.py",
+      "line": 1572,
+      "body": "On a rollout over 20,000 records, the first stop can emit a continuation reminder with a post-merge cleanup note. If the retry drops the action, does no work, and is reported as `false`, the delivery scan overflows and the still-due cleanup takes precedence. Its claim is already spent, but `truncated` prevents the re-stop check from running, so the turn ends with only an overflow advisory. The same retry reported as `true` blocks."
+    },
+    {
+      "severity": "P2",
+      "title": "Let completed in-chat work end the turn",
+      "file": "hooks/host-input.py",
+      "line": 1960,
+      "body": "After a reminder to draft a checklist, the agent can deliver the complete checklist in its next reply and mark it `proposed-next: done — checklist above`. No tool is needed, but the hook blocks anyway and incorrectly says the reply still ends on the original handoff."
+    },
+    {
+      "severity": "P3",
+      "title": "Enforce the two-block cap before the false-flag delivery path",
+      "file": "hooks/host-input.py",
+      "line": 1566,
+      "body": "If temporary claim state is cleared after the first reminder and the re-stop block, a third stop reported as `false` can reclaim `delivery-recheck` and block again. The rollout can already contain the delivered `Re-stop check:` prompt, but this branch never checks it before issuing the third block."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "f2bb4d2bfbe54f7705948047e7717f9000aadfef",
+  "head": "a07aea6633197b37af5586cd83e864528f2d678b",
+  "candidate_digest": "8e7069ab3196fc272a51ab8b4710c2f45208a0d0de1e1ab184f750d948ad36f9",
+  "worktree_clean": false,
+  "untracked_files": [
+    "specs/restop-after-reminder/evidence/review-R1.json"
+  ],
+  "intent_sha256": "29aee97796feeaa0b0b2bf4319ddf1b70ed8b32d035e855f3dbe4c7ae7beec14",
+  "elapsed_seconds": 128.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 128.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-10T19:47:12+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-10T194712Z-challenge-1362532.txt"
+}
