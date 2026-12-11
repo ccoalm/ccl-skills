@@ -861,13 +861,11 @@ PROGRESS_SECTION = re.compile(SECTION_LEAD + r'(?:【A】|(?:\[A\][ \t]*)?(?:当
 MR_SECTION = re.compile(SECTION_LEAD + r'(?:【B】|(?:\[B\][ \t]*)?(?:(?:MR/PR|MR|PR)\s*摘要|'
                         r'(?:MR/PR|MR|PR|Pull request|Merge request) summary\b))', re.M | re.I)
 # A fenced block shows text, such as the template itself; its headings are not the message's.
-# CommonMark closes a fence with a line of at least as many of the same fence characters.
-SECTION_FENCE = re.compile(
-    r'^[ \t]*(?:(`{3,})[^\n]*\n.*?(?:^[ \t]*\1`*[ \t]*$|\Z)|(~{3,})[^\n]*\n.*?(?:^[ \t]*\2~*[ \t]*$|\Z))',
-    re.M | re.S,
-)
-# One-line code spans only: an unpaired backtick must not swallow the headings after it.
-SECTION_CODE = re.compile(r'`[^`\n]*`')
+# Scanned line-by-line so long unclosed runs of ` or ~ stay O(N) inside the Stop timeout
+# and CRLF fence closers work the same as LF ones.
+FENCE_OPEN = re.compile(r'^[ \t]*(`{3,}|~{3,})')
+# One-line code spans (including multi-backtick spans); run-delimited so unclosed backticks do not backtrack.
+SECTION_CODE = re.compile(r'(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)')
 MR_MENTION = re.compile(r'(?<![A-Za-z0-9_])(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
 SECTION_TEMPLATE = (
     'Sections, titled in your reply language: 【A】当前进展 per task (说明, 状态); 【B】MR/PR 摘要 when one is '
@@ -878,12 +876,29 @@ SECTION_TEMPLATE = (
 SECTIONS_LACK = 'This hand-back lacks'
 
 
+def _strip_fences(text):
+    out, fence = [], None
+    for line in text.splitlines(keepends=True):
+        body = line.lstrip(' \t').rstrip('\r\n')
+        if fence is None:
+            match = FENCE_OPEN.match(line)
+            if match and (match.group(1)[0] == '~' or '`' not in body[len(match.group(1)):]):
+                fence = match.group(1)
+                continue
+            out.append(line)
+        else:
+            trimmed = body.rstrip(' \t')
+            if len(trimmed) >= len(fence) and set(trimmed) == {fence[0]}:
+                fence = None
+    return ''.join(out)
+
+
 def missing_sections(final):
     """Default-style sections a hand-back lacks; none when the user's own style file replaces it."""
     if not isinstance(final, str) or handoff_style_config()[0]:
         return []
-    no_fences = SECTION_FENCE.sub('', final)
-    text = SECTION_CODE.sub('', no_fences)
+    no_fences = _strip_fences(final)
+    text = SECTION_CODE.sub(' ', no_fences)
     missing = [] if PROGRESS_SECTION.search(text) else ['【A】当前进展']
     if MR_MENTION.search(no_fences) and not MR_SECTION.search(text):
         missing.append('【B】MR/PR 摘要')
@@ -1972,7 +1987,7 @@ def with_close_conflicts(payload, result):
         # The reminder it joins may carry no style pointer (an announced step); a wait still needs one.
         if waits and 'handoff style' not in result['reason']:
             joined += style_note('If a decision goes back to the user instead')
-        return {'decision': 'block', 'reason': joined}
+        return dict(result, reason=joined)
     return {'decision': 'block', 'reason': reason + ' Finish the remaining work (stop a background task only '
             'if the request no longer needs its result) and close again, or '
             'end with the line that is true: the next action, proposed-next: blocked: <action> — <blocker>, or '
@@ -2332,12 +2347,16 @@ QUESTION_TOOLS = ('AskUserQuestion', 'question')
 
 
 # Single-line quoted spans can hold question marks ('Save?', 「确认覆盖？」) that do not end the ask.
-POPUP_QUOTE = re.compile(r'「[^」\n]*」|『[^』\n]*』|“[^”\n]*”|"[^"\n]*"|(?<!\w)\'[^\'\n]*\'|`[^`\n]*`')
+# Excluded opener characters prevent O(N^2) backtracking on long runs of unclosed openers.
+POPUP_QUOTE = re.compile(
+    r'「[^「」\n]*」|『[^『』\n]*』|“[^“”\n]*”|"[^"\n]*"|(?<!\w)\'[^\'\n]*\'|'
+    r'(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)'
+)
 # A state sentence ends in 。！；; or an English period (outside dotted abbreviations like a.m./e.g.),
 # or is a Chinese clause before ， that is not splitting an A，还是/或者 B choice ask.
 STATE_STRONG_END = re.compile(r'[。！!；;]|(?<!\.[A-Za-z])(?<!\bvs)(?<!\betc)\.(?=\s)')
 STATE_COMMA_END = re.compile(r'，')
-CHOICE_COMMA_TAIL = re.compile(r'^\s*(?:还是|或者)')
+CHOICE_COMMA_TAIL = re.compile(r'\s*(?:还是|或者)')
 CJK_CHAR = re.compile(r'[\u3400-\u9fff\uf900-\ufaff]')
 
 
@@ -2358,7 +2377,7 @@ def has_state_sentence(text):
         context = re.split(r'[?？]', before[:strong[-1]])[-1]
         return _enough_state_words(context)
     commas = [match.start() for match in STATE_COMMA_END.finditer(before)]
-    valid = [pos for pos in commas if not CHOICE_COMMA_TAIL.match(before[pos + 1:])]
+    valid = [pos for pos in commas if not CHOICE_COMMA_TAIL.match(before, pos + 1)]
     if not valid:
         return False
     context = re.split(r'[?？]', before[:valid[-1]])[-1]

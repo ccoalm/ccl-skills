@@ -653,6 +653,15 @@ class QuestionContextTests(unittest.TestCase):
         style.write_text('Ask in one line.\n', encoding='utf-8')
         self.assertEqual(self.ask('AskUserQuestion', 'Which option?'), {})
 
+    def test_unclosed_quote_and_comma_runs_stay_linear(self):
+        import time
+        started = time.monotonic()
+        output = self.ask('AskUserQuestion', '「' * 100000 + '？')
+        self.assertEqual(output['hookSpecificOutput']['permissionDecision'], 'deny')
+        output2 = self.ask('AskUserQuestion', '，还是' * 30000 + '？')
+        self.assertEqual(output2['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.assertLess(time.monotonic() - started, 2.0)
+
 
 class ContextTranscriptTests(unittest.TestCase):
     def setUp(self):

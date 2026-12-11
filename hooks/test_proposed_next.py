@@ -414,6 +414,10 @@ class ProposedNextTests(unittest.TestCase):
              'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
             ('Sample:\n```\nlog mentions PR #99\n````\n【A】当前进展\n1. Parser\n\n'
              'proposed-next: blocked: need an explicit decision', None, None),
+            ('Sample:\r\n```\r\n【A】当前进展\r\n```\r\n``【A】当前进展``\r\n``【B】MR/PR 摘要``\r\nPR #12 is open.\r\n'
+             'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
+            ('Sample:\r\n```\r\nlog\r\n```\r\n【A】当前进展\r\n1. Fix\r\n\r\n【B】MR/PR 摘要\r\n1. PR #12\r\n\r\n'
+             'proposed-next: blocked: need an explicit decision', None, None),
             # An unpaired backtick does not swallow the headings after it.
             ('Output had `error.\n【A】当前进展\n1. Fix\n【B】MR/PR 摘要\nPR #12 touches `a.go`.\n'
              'proposed-next: blocked: need an explicit decision', None, None),
@@ -2920,6 +2924,20 @@ class ProposedNextTests(unittest.TestCase):
         rewritten_res = self.run_hook(rewritten, fresh_turn=False)
         self.assert_block(rewritten_res)
         self.assertNotIn('This hand-back lacks', delivered(rewritten_res['reason']))
+        # Joining a close conflict onto a decision recheck still records the format claim once,
+        # and pathological unclosed tilde/backtick runs stay linear.
+        close_conflict = dict(self.payload, turn_id='close-conflict-turn', last_assistant_message=(
+            'Should I merge PR #42?\nproposed-next: done — CI is green'))
+        joined = self.run_hook(close_conflict, fresh_turn=False)
+        self.assertIn('This hand-back lacks', delivered(joined['reason']))
+        self.assertEqual(self.run_hook(dict(close_conflict, stop_hook_active=True,
+                                            last_assistant_message='proposed-next: blocked: need an explicit decision'),
+                                       fresh_turn=False), {})
+        started = time.monotonic()
+        module = _get_inproc_host_input()
+        module.missing_sections('~' * 100000)
+        module.missing_sections('`' * 100000)
+        self.assertLess(time.monotonic() - started, 0.5)
         formatted = '【A】当前进展\n1. 修复完成\n\n【B】MR/PR 摘要\n1. PR #42\n\n' + first_wait
         self.assertEqual(self.run_hook(dict(ordinary, turn_id='first-stop-reserved-ok',
                                             last_assistant_message=formatted), fresh_turn=False), {})
