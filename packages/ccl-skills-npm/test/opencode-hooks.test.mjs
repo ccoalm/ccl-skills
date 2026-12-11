@@ -48,9 +48,13 @@ async function loadPlugin(home, directory, client = {}, installedModulePath) {
 	process.env.HOME = home;
 	try {
 		const module = await import(`${pathToFileURL(modulePath).href}?v=${Date.now()}-${Math.random()}`);
-		// OpenCode treats every runtime export as a plugin entry point.
+		// OpenCode 1.4+ reads `default.server`, OpenCode 2 reads `default.setup`;
+		// any other runtime export would be read as a plugin entry point.
 		for (const [name, entry] of Object.entries(module)) {
-			assert.equal(typeof entry, "function", `OpenCode plugin export ${name} must be a function`);
+			if (name === "default") {
+				assert.equal(entry.server, module.CclSkills, "default.server is the 1.x entry point");
+				assert.equal(typeof entry.setup, "function", "default.setup is the OpenCode 2 entry point");
+			} else assert.equal(typeof entry, "function", `OpenCode plugin export ${name} must be a function`);
 		}
 		return { module, hooks: await module.CclSkills({ directory, worktree: directory, client }) };
 	} finally {

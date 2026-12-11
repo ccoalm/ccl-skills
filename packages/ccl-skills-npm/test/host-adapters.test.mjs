@@ -38,7 +38,7 @@ function fixture() {
 	mkdirSync(home);
 	mkdirSync(bin);
 	mkdirSync(state);
-	writeFileSync(join(bin, "opencode"), "#!/bin/sh\n[ \"$1\" = --version ] && { echo '1.0.0'; exit 0; }\nexit 0\n", { mode: 0o755 });
+	writeFileSync(join(bin, "opencode"), "#!/bin/sh\n[ \"$1\" = --version ] && { echo \"${FAKE_OPENCODE_VERSION:-opencode v2.4.4}\"; exit 0; }\nexit 0\n", { mode: 0o755 });
 	writeFileSync(join(bin, "claude"), `#!/bin/sh
 set -eu
 state="$FAKE_STATE"
@@ -753,4 +753,22 @@ test("explicit Codex host has zero Claude and OpenCode side effects", () => {
 	assert.equal(existsSync(`${f.state}.claude-called`), false);
 	assert.equal(existsSync(`${f.state}.opencode-called`), false);
 	assert.equal(existsSync(join(f.home, ".config/opencode")), false);
+});
+
+test("OpenCode install, update and doctor refuse versions the plugin is not verified on", () => {
+	for (const version of ["1.3.0", "opencode v2.3.0", "opencode v3.0.0", "opencode dev", "opencode v2.4.0-beta.1", "1.4.0-rc.1", "wrapper 1.0.0\\nopencode v2.4.4"]) {
+		const f = fixture(), env = { ...f.env, FAKE_OPENCODE_VERSION: version }, context = { home: f.home, assets, env };
+		for (const command of ["install", "update", "doctor"]) {
+			const result = runOpenCode(command, command === "update" ? { yes: true } : {}, context);
+			assert.equal(result.code, 4, `${version} ${command}`);
+			assert.equal(result.status, "host-unsupported", `${version} ${command}`);
+			assert.match(result.message, /OpenCode 1\.4 or later 1\.x, and 2\.4 or later 2\.x/);
+		}
+		assert.equal(existsSync(join(f.home, ".config/opencode")), false, `${version} wrote nothing`);
+	}
+	for (const version of ["1.4.0", "1.19.6", "opencode v2.4.4", "opencode v2.5.0-beta.2"]) {
+		const f = fixture(), context = { home: f.home, assets, env: { ...f.env, FAKE_OPENCODE_VERSION: version } };
+		assert.equal(runOpenCode("install", {}, context).status, "installed", version);
+		assert.equal(runOpenCode("doctor", {}, context).status, "healthy", version);
+	}
 });

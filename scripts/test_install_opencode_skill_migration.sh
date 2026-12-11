@@ -185,4 +185,25 @@ printf '%s\n' '---' 'name:   ' 'name: claude-code-review' '---' >"$empty_dir/SKI
 HOME="$FM_HOME" bash "$REPO_ROOT/scripts/install-opencode.sh" --no-agent >"$FM_HOME/install-empty.out"
 test -f "$empty_dir/SKILL.md"
 
+# The plugin file loads only on OpenCode 1.4+ and 2.4+: an opencode on PATH
+# outside that range stops the install before anything is written.
+VERSION_HOME="$(mktemp -d "${TMPDIR:-/tmp}/ccl-skills-install-version.XXXXXX")"
+trap 'rm -rf "$TEST_HOME" "$NO_AGENT_HOME" "$VERSION_HOME"' EXIT
+for version in 1.3.0 'opencode v2.3.0' 'opencode v3.0.0' 'opencode v2.4.0-beta.1' 'opencode v2.4.4'; do
+  rm -rf "$VERSION_HOME/home" "$VERSION_HOME/bin"
+  mkdir -p "$VERSION_HOME/home" "$VERSION_HOME/bin"
+  printf '#!/bin/sh\necho "%s"\n' "$version" >"$VERSION_HOME/bin/opencode"
+  chmod +x "$VERSION_HOME/bin/opencode"
+  if HOME="$VERSION_HOME/home" PATH="$VERSION_HOME/bin:$PATH" bash "$REPO_ROOT/scripts/install-opencode.sh" --no-agent \
+    >"$VERSION_HOME/out" 2>&1; then rc=0; else rc=$?; fi
+  if [ "$version" = 'opencode v2.4.4' ]; then
+    [ "$rc" = 0 ] || { cat "$VERSION_HOME/out" >&2; exit 1; }
+    test -f "$VERSION_HOME/home/.config/opencode/plugins/ccl-skills.ts"
+  else
+    [ "$rc" = 1 ] || { echo "expected refusal for $version, got rc=$rc" >&2; exit 1; }
+    grep -q "OpenCode $version is not supported" "$VERSION_HOME/out"
+    test ! -e "$VERSION_HOME/home/.config"
+  fi
+done
+
 printf '%s\n' install_opencode_skill_migration_tests_ok

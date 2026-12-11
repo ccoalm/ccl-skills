@@ -23,7 +23,7 @@ Restart your CLI so it reloads the skills.
 
 `install` configures every host it detects. The package carries an immutable snapshot of the skills, agent context, plugin manifests, and runtime hooks, so installation needs no Git checkout.
 
-Requirements: Node.js 20 or later, macOS or Linux, and at least one host CLI — Claude Code, Codex with working `plugin marketplace list` and `plugin list` commands, or OpenCode. Codex availability is checked through these commands rather than its version number. Antigravity needs the `agy` CLI.
+Requirements: Node.js 20 or later, macOS or Linux, and at least one host CLI — Claude Code, Codex with working `plugin marketplace list` and `plugin list` commands, or OpenCode 1.4 or later 1.x, or 2.4 or later 2.x. Codex availability is checked through these commands rather than its version number. Antigravity needs the `agy` CLI.
 
 Run it without a global install:
 
@@ -155,7 +155,7 @@ The registry check runs at most once every 24 hours in a detached background pro
 | --- | --- |
 | Claude Code | A package-owned local marketplace snapshot; the plugin hooks are consumed directly. |
 | Codex | The same package-owned local marketplace snapshot. |
-| OpenCode | Skills, a native event plugin, and `ccl-skills/runtime` under shared host directories. The adapter maps the shipped session, tool, prompt, subagent, and stop behaviors to OpenCode events and covers `edit`, `write`, and `apply_patch`. |
+| OpenCode | Skills, a native plugin, and `ccl-skills/runtime` under shared host directories. One plugin file serves OpenCode 1.x and 2.x; it maps the shipped session, tool, prompt, subagent, and stop behaviors to each host's hooks. It guards `edit`, `write`, and the patch tool (`apply_patch` on 1.x, `patch` on 2.x). On 2.x, a merge grant comes only from a top-level session's own prompt, not from a subagent, automation, or goal; an automation that would push or merge is refused when it is created, and an automation's own run never uses a grant. Install, update, and doctor refuse other OpenCode versions with `host-unsupported` (exit `4`); tested on 1.18.15, 1.19.6, and 2.4.4. Paths that OpenCode 2's experimental `codemode_agents`, `full_codemode`, and `machines` flags open are not guarded. |
 | Antigravity | The package's bundled plugin, installed with `agy plugin install` as the native plugin `~/.gemini/config/plugins/ccl-skills`, plus an install receipt (version and file hashes) under `~/.gemini/ccl-skills-npm`. Doctor, update and uninstall require the installed directory to match the receipt byte for byte; a `ccl-skills` plugin npm did not install, or one changed after install, is refused, never replaced. An update keeps a verified temporary backup for rollback. The npm adapter and `scripts/install-antigravity.sh` share one lock. |
 
 Installation refuses unknown collisions, and uninstall preserves shared files for manual cleanup instead of guessing ownership.

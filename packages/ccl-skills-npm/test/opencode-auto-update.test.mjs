@@ -16,7 +16,8 @@ function fixture(t, install = true) {
 	t.after(() => rmSync(temp, { recursive: true, force: true }));
 	const home = join(temp, "home ' & space"), bin = join(home, "bin"), base = join(home, ".config/opencode"), root = join(base, "ccl-skills-auto-update");
 	mkdirSync(base, { recursive: true }); mkdirSync(bin);
-	for (const name of ["opencode", "npm"]) writeFileSync(join(bin, name), "#!/bin/sh\necho 1.0.0\n", { mode: 0o755 });
+	writeFileSync(join(bin, "opencode"), "#!/bin/sh\necho 'opencode v2.4.4'\n", { mode: 0o755 });
+	writeFileSync(join(bin, "npm"), "#!/bin/sh\necho 1.0.0\n", { mode: 0o755 });
 	symlinkSync(process.execPath, join(bin, "node"));
 	const env = { HOME: home, PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: join(home, "irrelevant"), CCL_SKILLS_REPO: "/not-allowed", NPM_CONFIG_REGISTRY: "https://invalid.example", NPM_TOKEN: "private-sentinel" };
 	const context = { home, assets, env: { HOME: home, PATH: env.PATH } };

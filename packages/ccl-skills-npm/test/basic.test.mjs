@@ -177,7 +177,7 @@ test("OpenCode CCL_SKILLS_REPO override excludes repo-only skill test scripts wh
 		const home = join(root, "home"), bin = join(root, "bin"), repoOverride = join(root, "repo");
 		mkdirSync(home, { recursive: true });
 		mkdirSync(bin, { recursive: true });
-		writeFileSync(join(bin, "opencode"), "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'opencode 1.0.0'; exit 0; }\nexit 0\n", { mode: 0o755 });
+		writeFileSync(join(bin, "opencode"), "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'opencode v2.4.4'; exit 0; }\nexit 0\n", { mode: 0o755 });
 		cpSync(resolve("dist/assets/marketplace/plugins/ccl-skills"), repoOverride, { recursive: true });
 		const scriptsDir = join(repoOverride, "skills/code-review/scripts");
 		writeFileSync(join(scriptsDir, "test_synthetic_override.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
