@@ -1667,6 +1667,8 @@ def build_test_plan(
         ) or path.startswith((".github/", "docs/", "specs/")):
             if path in ("Makefile", "requirements-test.txt", "docs/CONTRIBUTING.md") or path.startswith(".github/"):
                 builder.add_suite("scripts/test_check_spec_references.py")
+            if path == ".github/workflows/npm-publish.yml":
+                builder.add_suite("scripts/test_create_github_release.py")
             if path in ("Makefile", "requirements-test.txt") or path.startswith(".github/"):
                 builder.add_suite("skills/skill-extraction-workflow/scripts/test_ci_checkout_ref_binding.sh")
                 builder.add_suite("scripts/test_check_repo_hygiene.py")
@@ -1778,6 +1780,8 @@ def build_test_plan(
                 need_release_version = True
             elif path in ("scripts/check-public-sanitization.py", "scripts/test_check_public_sanitization.py"):
                 builder.add_suite("scripts/test_check_public_sanitization.py")
+            elif path in ("scripts/create-github-release.sh", "scripts/test_create_github_release.py"):
+                builder.add_suite("scripts/test_create_github_release.py")
             elif path in ("scripts/check-skill-count.py", "scripts/test_check_skill_count.py"):
                 builder.add_suite("scripts/test_check_skill_count.py")
                 need_skill_count = True
