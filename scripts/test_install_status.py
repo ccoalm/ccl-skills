@@ -55,11 +55,13 @@ class SourceInstallStatusTests(unittest.TestCase):
 
     def fake_host(self, host, failing_operation=""):
         path = self.bin / host
-        path.write_text("#!/bin/bash\n"
+        # scripts/install-opencode.sh reads the OpenCode version before installing.
+        version = "[ \"$1\" = --version ] && { echo 'opencode v2.4.4'; exit 0; }\n" if host == "opencode" else ""
+        path.write_text("#!/bin/bash\n" + version +
                         "printf '%s\\n' \"$*\" >> \"$HOST_CALLS\"\n"
                         "printf '%s\\n' 'host output first line' 'host output last line'\n"
                         f"case \"$*\" in {json.dumps(failing_operation)}*) echo 'synthetic host failure' >&2; exit 42;; esac\n"
-                        "exit 0\n" if failing_operation else "#!/bin/bash\nexit 0\n")
+                        "exit 0\n" if failing_operation else "#!/bin/bash\n" + version + "exit 0\n")
         path.chmod(0o700)
 
     def fault_command(self, command, fragment=""):
