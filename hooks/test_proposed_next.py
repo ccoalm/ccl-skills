@@ -398,6 +398,8 @@ class ProposedNextTests(unittest.TestCase):
              None, None),
             ('`【A】当前进展` is the template.\nproposed-next: blocked: need an explicit decision',
              ['【A】当前进展'], []),
+            ('Opened `PR #12`.\nproposed-next: blocked: need an explicit decision',
+             ['【A】当前进展', '【B】MR/PR 摘要'], []),
         )
         for text, present, absent in cases:
             with self.subTest(text=text):
@@ -2843,6 +2845,31 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
                 self.assertEqual(self.run_hook(dict(retry, last_assistant_message='Stopping.'),
                                                fresh_turn=False), {})
+
+    def test_codex_restop_carries_the_missing_sections_and_still_caps_the_turn(self):
+        prompt = self.codex_user('Find out why the feature branch cannot merge.')
+        first = dict(self.payload, turn_id='codex-sections', last_assistant_message=(
+            'The branch conflicts with the target branch in 13 files.\n\n' + self.RESTOP_ACTION))
+        before = [prompt] + self.codex_tool() + [self.assistant(first['last_assistant_message'])]
+        self.events(before)
+        reason = self.first_reminder(first)
+        self.assertIn('Delivery continuation reminder', delivered(reason))
+        hand_back = 'PR #42 is open and CI is green.\nproposed-next: blocked: need an explicit decision'
+        self.events(before + self.codex_hook_prompt(reason) + [self.assistant(hand_back)])
+        retry = dict(first, stop_hook_active=True, last_assistant_message=hand_back)
+        result = self.run_hook(retry, fresh_turn=False)
+        self.assert_restop_reminder(result)
+        shown = delivered(result['reason'])
+        self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', shown)
+        self.assertIn('【D】需要你定', shown)
+        # The re-stop check is the turn's last block: no format check follows it.
+        self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
+        self.events(before + self.codex_hook_prompt(reason) + [self.assistant(hand_back)]
+                    + self.codex_hook_prompt(result['reason']) + [self.assistant(hand_back)])
+        for flag in (True, False):
+            with self.subTest(stop_hook_active=flag):
+                self.assertEqual(self.run_hook(dict(retry, turn_id='codex-sections-' + str(flag),
+                                                    stop_hook_active=flag), fresh_turn=False), {})
 
     def test_codex_restop_that_drops_the_question_after_the_decision_recheck(self):
         earlier = [self.codex_user('Find out why the feature branch cannot merge.')] + self.codex_tool() + [

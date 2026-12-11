@@ -611,7 +611,8 @@ class QuestionContextTests(unittest.TestCase):
     def test_a_bare_ask_is_denied_on_both_question_tools(self):
         for tool in ('AskUserQuestion', 'question'):
             for text in ('前端框架怎么搭？', 'Which option?', 'Merge now?',
-                         'Background done.', '方案一还是方案二'):
+                         'Background done.', '方案一还是方案二', 'Choose one: merge or wait?',
+                         'Note: Which option?', '注意：选哪个方案？'):
                 with self.subTest(tool=tool, text=text):
                     output = self.ask(tool, text)['hookSpecificOutput']
                     self.assertEqual(output['permissionDecision'], 'deny')

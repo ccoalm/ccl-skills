@@ -872,7 +872,7 @@ def missing_sections(final):
         return []
     text = INLINE_CODE.sub('', final)
     missing = [] if PROGRESS_SECTION.search(text) else ['【A】当前进展']
-    if MR_MENTION.search(text) and not MR_SECTION.search(text):
+    if MR_MENTION.search(final) and not MR_SECTION.search(text):
         missing.append('【B】MR/PR 摘要')
     return missing
 
@@ -882,29 +882,54 @@ def sections_note(final):
     return (' ' + SECTIONS_LACK + ' ' + ' and '.join(missing) + '. ' + SECTION_TEMPLATE) if missing else ''
 
 
+def sections_due(payload):
+    """The final hand-back and user turn when it owes the default sections; None otherwise."""
+    final = payload.get('last_assistant_message')
+    if not isinstance(final, str) or not final.strip() or machine_artifact(final):
+        return None
+    values = handoff_values(final)
+    if handoff(final, actionable_only=True) or any(declares_close(value) for value in values):
+        return None
+    if not (waits_on_user(values) or asks_permission(final)) or reserved_wait(final, values, payload) == '':
+        return None
+    if not missing_sections(final):
+        return None
+    turn = stop_turn(payload)
+    return None if turn is None else (final, turn)
+
+
 def sections_reminder(payload):
     """One block per user turn for a hand-back that lacks the default sections when no other
-    reminder of this hook blocks the stop (the turn's recheck is spent, or this is a re-stop)."""
+    reminder of this hook blocks the stop (the turn's recheck is spent, or this is a re-stop).
+    Never after the re-stop check, which already told the model the next stop ends the turn."""
     try:
-        final = payload.get('last_assistant_message')
-        if not isinstance(final, str) or not final.strip() or machine_artifact(final):
+        path = payload.get('transcript_path')
+        if isinstance(path, str) and path and restop_state(path) == 'capped':
             return None
-        values = handoff_values(final)
-        if handoff(final, actionable_only=True) or any(declares_close(value) for value in values):
-            return None
-        if not (waits_on_user(values) or asks_permission(final)) or reserved_wait(final, values, payload) == '':
-            return None
-        if not missing_sections(final):
-            return None
-        turn = stop_turn(payload)
-        if turn is None or claim_notice(payload, 'handoff-sections', turn) is not True:
+        due = sections_due(payload)
+        if due is None or claim_notice(payload, 'handoff-sections', due[1]) is not True:
             return None
         return {'decision': 'block', 'reason': (
-            'Handoff format check: this stop hands a decision or wait back to the user.' + sections_note(final) +
+            'Handoff format check: this stop hands a decision or wait back to the user.' + sections_note(due[0]) +
             ' Rewrite the message with those sections, keeping its content and proposed-next: line. '
             'This reminder supplies no new goal or authorization.')}
     except Exception:  # advisory: a failed check never blocks
         return None
+
+
+def restop_with_sections(payload):
+    """The re-stop check, carrying the missing-section note when that stop owes it: the re-stop is
+    the turn's last block, so the format request rides on it instead of following it."""
+    restopped = restop_reminder(payload)
+    if not restopped:
+        return restopped
+    try:
+        due = sections_due(payload)
+        if due is not None and claim_notice(payload, 'handoff-sections', due[1]) is True:
+            restopped = dict(restopped, reason=restopped['reason'] + sections_note(due[0]))
+    except Exception:  # advisory: the re-stop check stands without the note
+        pass
+    return restopped
 
 
 def decision_recheck(final=None, values=()):
@@ -1627,7 +1652,7 @@ def proposed_next(payload):
     if not isinstance(payload, dict) or payload.get('hook_event_name') != 'Stop':
         return None
     if payload.get('stop_hook_active') is True:
-        return restop_reminder(payload) or sections_reminder(payload)
+        return restop_with_sections(payload) or sections_reminder(payload)
     if payload.get('stop_hook_active') is not False:
         return None
     # Two reminders per user turn: once the re-stop check was delivered and nothing ran since, the
@@ -1688,7 +1713,7 @@ def proposed_next(payload):
         # A host that reports the retry as a first stop still gets the re-stop check, which reads
         # its own bounded window, so a spent cleanup over an overflowing scan does not mask it.
         # A hand-back the spent recheck would have blocked still owes its sections once per turn.
-        restopped = restop_reminder(payload) or (spent and sections_reminder(payload))
+        restopped = restop_with_sections(payload) or (spent and sections_reminder(payload))
         if restopped:
             result = restopped
     if truncated is None:
@@ -2274,7 +2299,7 @@ QUESTION_TOOLS = ('AskUserQuestion', 'question')
 
 
 def question_sentences(text):
-    parts = re.split(r'[。！？!?；;\n]+|(?<=[.:：])\s+', text)
+    parts = re.split(r'[。！？!?；;\n]+|(?<=\.)\s+', text)
     return [part for part in parts if len(re.sub(r'[\W_]+', '', part)) >= 4]
 
 
