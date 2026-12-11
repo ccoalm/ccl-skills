@@ -32,7 +32,7 @@ test("Codex admission probes both plugin commands for a fresh home without consu
 		assert.equal(options.env.CODEX_HOME, calls[0].options.env.CODEX_HOME);
 		// Marketplace-scoped listings get a longer bounded limit; other probes keep the default.
 		assert.equal(options.timeout, args[1] === "list" ? 60000 : 10000);
-		assert.ok(options.maxBuffer >= 1024 * 1024 && Number.isFinite(options.maxBuffer));
+		assert.equal(options.maxBuffer, 16 * 1024 * 1024);
 		assert.equal(options.killSignal, "SIGKILL");
 		assert.deepEqual(options.stdio, ["ignore", "pipe", "pipe"]);
 	}

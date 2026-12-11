@@ -60,7 +60,7 @@ export function checkHost(codexHome?: string) {
 		for (const market of LIST_MARKETS) {
 			const plugins = probeHostCommand("codex", listArgs(market), env, LIST_TIMEOUT_MS);
 			if (!plugins.ok) return plugins;
-			if (!parsed.ok || !parsePluginList(plugins.stdout, parsed.source).ok)
+			if (!parsed.ok || !parsePluginList(plugins.stdout, parsed.source, market).ok)
 				return { ok: false as const, kind: "state-unknown", message: "Codex public state could not be verified" };
 		}
 		return { ok: true as const };
@@ -72,46 +72,58 @@ export function checkHost(codexHome?: string) {
 export function parsePluginList(
 	text: string,
 	marketplaceSource: string | null,
+	expectedMarketplace?: string,
 ): { ok: boolean; plugin: boolean; legacy: boolean } {
 	const lines = text.split(/\r?\n/).filter((line) => line.trim());
-	if (
-		lines.length === 0 ||
-		(lines.length === 1 &&
-			(lines[0] === "No marketplace plugins found." ||
-				/^No plugins found in marketplace `[^`]+`\.$/.test(lines[0])))
-	)
+	if (lines.length === 0 || (lines.length === 1 && lines[0] === "No marketplace plugins found."))
 		return { ok: true, plugin: false, legacy: false };
+	if (lines.length === 1) {
+		const emptyMarket = lines[0].match(/^No plugins found in marketplace `([^`]+)`\.$/);
+		if (emptyMarket) {
+			if (expectedMarketplace && emptyMarket[1] !== expectedMarketplace)
+				return { ok: false, plugin: false, legacy: false };
+			return { ok: true, plugin: false, legacy: false };
+		}
+	}
 	const header = /^PLUGIN\s+STATUS\s+VERSION\s+(?:PATH|SOURCE)\s*$/;
 	const provenance = /^Marketplace `([^`]+)`$/;
 	const sensitiveRefs = new Set<string>();
 	let plugin = false;
 	let legacy = false;
 	const parseRow = (line: string, marketplace: string | null) => {
-		const row = line.match(
-			/^(\S+)\s{2,}(\S(?:.*\S)?)\s{2,}(\S+)\s{2,}(\S.*)$/,
+		const fourCol = line.match(
+			/^(\S+)\s{2,}(\S+(?: \S+)*)\s{2,}(?!\/|https?:\/\/)(\S+)\s{2,}(\S.*)$/,
 		);
-		if (!row) return false;
+		const threeCol = fourCol
+			? null
+			: line.match(/^(\S+)\s{2,}(not installed)\s{2,}(\S.*)$/);
+		const parsedRow = fourCol
+			? { ref: fourCol[1], status: fourCol[2], source: fourCol[4] }
+			: threeCol
+				? { ref: threeCol[1], status: threeCol[2], source: threeCol[3] }
+				: null;
+		if (!parsedRow) return false;
 		// The npm target is a local snapshot; other rows (Git or remote
 		// catalogs) may carry a URL or opaque id as SOURCE.
-		if (row[1] === REF && !row[4].startsWith("/")) return false;
-		if (row[1] === REF || row[1] === LEGACY_REF) {
+		if (parsedRow.ref === REF && !/^\/\S/.test(parsedRow.source)) return false;
+		if (parsedRow.ref === REF || parsedRow.ref === LEGACY_REF) {
 			if (
 				!["not installed", "installed, enabled", "installed, disabled"].includes(
-					row[2],
+					parsedRow.status,
 				)
 			)
 				return false;
-			if (sensitiveRefs.has(row[1])) return false;
-			sensitiveRefs.add(row[1]);
+			if (sensitiveRefs.has(parsedRow.ref)) return false;
+			sensitiveRefs.add(parsedRow.ref);
 			if (
 				marketplace !== null &&
-				((row[1] === REF && marketplace !== MARKET) ||
-					(row[1] === LEGACY_REF && marketplace !== "ccl-skills"))
+				((parsedRow.ref === REF && marketplace !== MARKET) ||
+					(parsedRow.ref === LEGACY_REF && marketplace !== "ccl-skills"))
 			)
 				return false;
 		}
-		if (row[1] === REF && row[2] === "installed, enabled") plugin = true;
-		if (row[1] === LEGACY_REF && row[2].startsWith("installed,")) legacy = true;
+		if (parsedRow.ref === REF && parsedRow.status === "installed, enabled") plugin = true;
+		if (parsedRow.ref === LEGACY_REF && parsedRow.status.startsWith("installed,")) legacy = true;
 		return true;
 	};
 
@@ -192,19 +204,25 @@ export function publicState(codexHome: string): HostState {
 	};
 	if (!existsSync(codexHome)) return { status: "known", ...empty };
 	const marketplace = call(["plugin", "marketplace", "list"], codexHome);
-	const lists = LIST_MARKETS.map((market) => call(listArgs(market), codexHome, LIST_TIMEOUT_MS));
-	const marketplaceOutput = `${marketplace.stdout}${marketplace.stderr}`;
-	const pluginOutput = lists.map((l) => `${l.stdout}${l.stderr}`).join("");
-	const parsed = parseMarketplace(`${marketplace.stdout}`);
-	const parsedLists = lists.map((l) => parsePluginList(`${l.stdout}`, parsed.source));
+	const lists = LIST_MARKETS.map((market) => ({
+		market,
+		result: call(listArgs(market), codexHome, LIST_TIMEOUT_MS),
+	}));
+	const marketplaceOutput = `${marketplace.stdout ?? ""}${marketplace.stderr ?? ""}`;
+	const pluginOutput = lists.map(({ result: l }) => `${l.stdout ?? ""}${l.stderr ?? ""}`).join("");
+	const parsed = parseMarketplace(`${marketplace.stdout ?? ""}`);
+	const parsedLists = lists.map(({ market, result: l }) =>
+		parsePluginList(`${l.stdout ?? ""}`, parsed.source, market),
+	);
 	const parsedPlugins = {
 		ok: parsedLists.every((l) => l.ok),
 		plugin: parsedLists.some((l) => l.plugin),
 		legacy: parsedLists.some((l) => l.legacy),
 	};
 	if (
+		marketplace.error ||
 		marketplace.status !== 0 ||
-		lists.some((l) => l.status !== 0) ||
+		lists.some(({ result: l }) => Boolean(l.error) || l.status !== 0) ||
 		!parsed.ok ||
 		!parsedPlugins.ok
 	)

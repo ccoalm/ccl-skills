@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import childProcess from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkHost, parsePluginList, publicState } from "../dist/codex-host.js";
@@ -78,4 +80,42 @@ test("parser tolerates a remote-catalog marketplace section but not for the npm 
 	assert.deepEqual(parsePluginList(`${remote}\n${gitList}`, null), { ok: true, plugin: false, legacy: true });
 	const src = "/tmp/ccl-market";
 	assert.equal(parsePluginList(remote.replace("openai-curated-remote`", "ccl-skills-npm`").replace("foo@openai-curated-remote", "foo@x"), src).ok, false);
+});
+
+test("parser accepts blank VERSION cells on uninstalled rows and rejects blank VERSION on installed rows", () => {
+	const src = "/tmp/Team  Plugin/ccl-market";
+	const uninstalledGitUrl = "Marketplace `ccl-skills`\n/tmp/legacy/.agents/plugins/marketplace.json\n\nPLUGIN                 STATUS         VERSION  SOURCE\nccl-skills@ccl-skills  not installed           https://github.com/ccoalm/ccl-skills.git\n";
+	const uninstalledNpmSpaced = `Marketplace \`ccl-skills-npm\`\n${src}/.agents/plugins/marketplace.json\n\nPLUGIN                     STATUS         VERSION  SOURCE\nccl-skills@ccl-skills-npm  not installed           ${src}/plugins/ccl-skills\n`;
+	const uninstalledRemote = "Marketplace `openai-curated-remote`\nRemote catalog\n\nPLUGIN                     STATUS         VERSION  SOURCE\nfoo@openai-curated-remote  not installed           plugin_asdk_app_123\n";
+	assert.deepEqual(parsePluginList(uninstalledGitUrl, null), { ok: true, plugin: false, legacy: false });
+	assert.deepEqual(parsePluginList(uninstalledNpmSpaced, src), { ok: true, plugin: false, legacy: false });
+	assert.deepEqual(parsePluginList(uninstalledRemote, null), { ok: true, plugin: false, legacy: false });
+	const installedBlankVersion = `Marketplace \`ccl-skills-npm\`\n${src}/.agents/plugins/marketplace.json\n\nPLUGIN                     STATUS              VERSION  SOURCE\nccl-skills@ccl-skills-npm  installed, enabled           ${src}/plugins/ccl-skills\n`;
+	assert.equal(parsePluginList(installedBlankVersion, src).ok, false);
+});
+
+test("parser preserves local snapshot paths containing consecutive spaces and rejects bare root slash", () => {
+	const src = "/tmp/Team  Plugin/ccl-market";
+	const spaced = `Marketplace \`ccl-skills-npm\`\n${src}/.agents/plugins/marketplace.json\n\nPLUGIN                     STATUS              VERSION  SOURCE\nccl-skills@ccl-skills-npm  installed, enabled  local    ${src}/plugins/ccl-skills\n`;
+	assert.deepEqual(parsePluginList(spaced, src), { ok: true, plugin: true, legacy: false });
+	const bareSlash = `Marketplace \`ccl-skills-npm\`\n${src}/.agents/plugins/marketplace.json\n\nPLUGIN                     STATUS              VERSION  SOURCE\nccl-skills@ccl-skills-npm  installed, enabled  local    /\n`;
+	assert.equal(parsePluginList(bareSlash, src).ok, false);
+});
+
+test("parser binds per-marketplace empty messages when expectedMarketplace is provided", () => {
+	assert.deepEqual(parsePluginList("No plugins found in marketplace `ccl-skills-npm`.\n", null, "ccl-skills-npm"), { ok: true, plugin: false, legacy: false });
+	assert.equal(parsePluginList("No plugins found in marketplace `other-market`.\n", null, "ccl-skills-npm").ok, false);
+});
+
+test("publicState treats spawnSync error alongside status 0 as unknown rather than absent", (t) => {
+	const home = mkdtempSync(join(tmpdir(), "codex-err-state-"));
+	t.after(() => rmSync(home, { recursive: true, force: true }));
+	t.mock.method(childProcess, "spawnSync", (_command, args) => {
+		if (args[1] === "marketplace") return { status: 0, signal: null, stdout: "No plugin marketplaces in scope.\n", stderr: "" };
+		const err = Object.assign(new Error("spawnSync codex ETIMEDOUT"), { code: "ETIMEDOUT" });
+		return { status: 0, signal: null, error: err, stdout: "", stderr: "" };
+	});
+	syncBuiltinESMExports();
+	t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+	assert.equal(publicState(home).status, "unknown");
 });
