@@ -854,8 +854,13 @@ def style_note(lead='If the hand-back stands'):
 
 # The default handoff style names its sections; a hand-back that skips them leaves the user
 # scrolling back for progress and MR/PR state. Detection reads only the final message.
-PROGRESS_SECTION = re.compile(r'【A】|\[A\]|当前进展|^\s*(?:#+\s*)?(?:\*\*)?Progress\b', re.M)
-MR_SECTION = re.compile(r'【B】|\[B\]|(?:MR/PR|MR|PR)\s*摘要|\b(?:MR/PR|MR|PR) summary\b', re.I)
+# A section counts only as a heading line: optional #, bold markers, then the title.
+SECTION_LEAD = r'^[ \t]*(?:#+[ \t]*)?(?:\*\*[ \t]*)?'
+PROGRESS_SECTION = re.compile(SECTION_LEAD + r'(?:【A】|\[A\]|当前进展|Progress\b)', re.M | re.I)
+MR_SECTION = re.compile(SECTION_LEAD + r'(?:【B】|\[B\]|(?:MR/PR|MR|PR)\s*摘要|'
+                        r'(?:MR/PR|MR|PR|Pull request|Merge request) summary\b)', re.M | re.I)
+# One-line code spans only: an unpaired backtick must not swallow the headings after it.
+SECTION_CODE = re.compile(r'`[^`\n]*`')
 MR_MENTION = re.compile(r'\b(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
 SECTION_TEMPLATE = (
     'Sections, titled in your reply language: 【A】当前进展 per task (说明, 状态); 【B】MR/PR 摘要 when one is '
@@ -870,7 +875,7 @@ def missing_sections(final):
     """Default-style sections a hand-back lacks; none when the user's own style file replaces it."""
     if not isinstance(final, str) or handoff_style_config()[0]:
         return []
-    text = INLINE_CODE.sub('', final)
+    text = SECTION_CODE.sub('', final)
     missing = [] if PROGRESS_SECTION.search(text) else ['【A】当前进展']
     if MR_MENTION.search(final) and not MR_SECTION.search(text):
         missing.append('【B】MR/PR 摘要')
@@ -2298,9 +2303,23 @@ def restop_reminder(payload):
 QUESTION_TOOLS = ('AskUserQuestion', 'question')
 
 
-def question_sentences(text):
-    parts = re.split(r'[。！？!?；;\n]+|(?<=\.)\s+', text)
-    return [part for part in parts if len(re.sub(r'[\W_]+', '', part)) >= 4]
+# A state sentence ends in 。！；; or an English period before whitespace, or is a Chinese clause
+# before ，; a bare line break or a colon does not end one.
+STATE_END = re.compile(r'[。！!；;，]|\.(?=\s)')
+
+
+def has_state_sentence(text):
+    """True when a sentence of at least five word characters precedes the final ask."""
+    body = text.rstrip()
+    marks = [index for index, char in enumerate(body) if char in '?？']
+    ask_end = marks[-1] if marks else len(body.rstrip('。！!；;.'))
+    before = body[:ask_end]
+    ends = [match.start() for match in STATE_END.finditer(before)]
+    if not ends:
+        return False
+    # Only text after any earlier question counts as state.
+    context = re.split(r'[?？]', before[:ends[-1]])[-1]
+    return len(re.sub(r'[\W_]+', '', context)) >= 5
 
 
 def question_context(payload):
@@ -2315,7 +2334,7 @@ def question_context(payload):
         return None
     bare = [item.get('question') for item in questions
             if isinstance(item, dict) and isinstance(item.get('question'), str)
-            and len(question_sentences(item['question'])) < 2]
+            and not has_state_sentence(item['question'])]
     if not bare:
         return None
     shown = bare[0].strip().replace('\n', ' ')

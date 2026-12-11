@@ -400,6 +400,14 @@ class ProposedNextTests(unittest.TestCase):
              ['【A】当前进展'], []),
             ('Opened `PR #12`.\nproposed-next: blocked: need an explicit decision',
              ['【A】当前进展', '【B】MR/PR 摘要'], []),
+            # Only heading lines count as sections.
+            ('Two choices: [A] merge now, or [B] wait. PR #12 is open.\n'
+             'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
+            ('## Progress\n1. Fix\n\n## Pull request summary\nPR #12 is open.\n'
+             'proposed-next: blocked: need an explicit decision', None, None),
+            # An unpaired backtick does not swallow the headings after it.
+            ('Output had `error.\n【A】当前进展\n1. Fix\n【B】MR/PR 摘要\nPR #12 touches `a.go`.\n'
+             'proposed-next: blocked: need an explicit decision', None, None),
         )
         for text, present, absent in cases:
             with self.subTest(text=text):
