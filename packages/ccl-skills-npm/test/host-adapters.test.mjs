@@ -756,7 +756,7 @@ test("explicit Codex host has zero Claude and OpenCode side effects", () => {
 });
 
 test("OpenCode install, update and doctor refuse versions the plugin is not verified on", () => {
-	for (const version of ["1.3.0", "opencode v2.3.0", "opencode v3.0.0", "opencode dev"]) {
+	for (const version of ["1.3.0", "opencode v2.3.0", "opencode v3.0.0", "opencode dev", "opencode v2.4.0-beta.1", "1.4.0-rc.1", "wrapper 1.0.0\\nopencode v2.4.4"]) {
 		const f = fixture(), env = { ...f.env, FAKE_OPENCODE_VERSION: version }, context = { home: f.home, assets, env };
 		for (const command of ["install", "update", "doctor"]) {
 			const result = runOpenCode(command, command === "update" ? { yes: true } : {}, context);
@@ -766,7 +766,7 @@ test("OpenCode install, update and doctor refuse versions the plugin is not veri
 		}
 		assert.equal(existsSync(join(f.home, ".config/opencode")), false, `${version} wrote nothing`);
 	}
-	for (const version of ["1.4.0", "1.19.6", "opencode v2.4.4"]) {
+	for (const version of ["1.4.0", "1.19.6", "opencode v2.4.4", "opencode v2.5.0-beta.2"]) {
 		const f = fixture(), context = { home: f.home, assets, env: { ...f.env, FAKE_OPENCODE_VERSION: version } };
 		assert.equal(runOpenCode("install", {}, context).status, "installed", version);
 		assert.equal(runOpenCode("doctor", {}, context).status, "healthy", version);

@@ -26,12 +26,16 @@ const PACKAGE = "@ccoalm/ccl-skills";
 // The plugin file serves OpenCode 1.4+ (default.server) and 2.4+ (default.setup).
 // OpenCode 1.0-1.3 call every export and throw on it; the hook contracts of
 // 2.0-2.3 and later majors are unverified (specs/opencode-2-plugin/plan.md).
-export function unsupportedOpenCode(output: string): Result | null {
-	const match = output.match(/(\d+)\.(\d+)\.(\d+)/);
-	if (!match) return { code: 4, status: "host-unsupported", message: "cannot read the OpenCode version; ccl-skills supports OpenCode 1.4 or later 1.x, and 2.4 or later 2.x" };
-	const [major, minor] = [Number(match[1]), Number(match[2])];
-	if ((major === 1 || major === 2) && minor >= 4) return null;
-	return { code: 4, status: "host-unsupported", message: `OpenCode ${match[0]} is not supported; ccl-skills supports OpenCode 1.4 or later 1.x, and 2.4 or later 2.x`, details: { version: match[0] } };
+// `opencode --version` prints `1.19.6` on 1.x and `opencode v2.4.4` on 2.x;
+// anything else is not a version this check can trust.
+export function unsupportedOpenCode(stdout: string): Result | null {
+	const supported = "ccl-skills supports OpenCode 1.4 or later 1.x, and 2.4 or later 2.x";
+	const match = stdout.trim().match(/^(?:opencode\s+)?v?((\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?)$/);
+	if (!match) return { code: 4, status: "host-unsupported", message: `cannot read the OpenCode version; ${supported}` };
+	const [version, major, minor, patch, prerelease] = [match[1], Number(match[2]), Number(match[3]), Number(match[4]), match[5]];
+	// A prerelease of x.4.0 comes before x.4.0.
+	if ((major === 1 || major === 2) && minor >= 4 && !(minor === 4 && patch === 0 && prerelease)) return null;
+	return { code: 4, status: "host-unsupported", message: `OpenCode ${version} is not supported; ${supported}`, details: { version } };
 }
 type Entry = { source: string; destination: string; sha256: string; mode: number };
 type OpenManifest = {
@@ -336,7 +340,7 @@ function doctor(context: OpenCodeContext): Result {
 	assertExclusiveRoot(p.base, p.root);
 	const host = probeHostVersion("opencode", context.env || process.env);
 	if (!host.ok) return { code: 4, status: `host-${host.kind}`, message: host.message };
-	const unsupported = unsupportedOpenCode(host.output);
+	const unsupported = unsupportedOpenCode(host.stdout);
 	if (unsupported) return unsupported;
 	const legacy = existsSync(join(p.base, "ccl-skills/install-manifest.json")), manifest = readManifest(p.manifest, p.root);
 	if (legacy && manifest) return { code: 3, status: "double-install", message: "legacy checkout and npm OpenCode installs are both present; keep exactly one" };
@@ -355,7 +359,7 @@ function installOrUpdate(commandName: "install" | "update", options: Options, co
 	const p = paths(context);
 	const host = probeHostVersion("opencode", context.env || process.env);
 	if (!host.ok) return { code: 4, status: `host-${host.kind}`, message: host.message };
-	const unsupported = unsupportedOpenCode(host.output);
+	const unsupported = unsupportedOpenCode(host.stdout);
 	if (unsupported) return unsupported;
 	let candidate: ReturnType<typeof source>;
 	try { candidate = source(context); } catch (error) { return { code: 3, status: (context.env ?? process.env).CCL_SKILLS_REPO ? "invalid-source-override" : "safety-refusal", message: String(error) }; }

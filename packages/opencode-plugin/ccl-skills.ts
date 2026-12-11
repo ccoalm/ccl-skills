@@ -187,40 +187,39 @@ function claudeToolName(tool: string) {
   return names[tool] ?? tool
 }
 
-// OpenCode file tools read `~` and `~/...` as the home directory.
-function expandHome(path: string) {
-  if (path === "~") return HOST_HOME
-  return path.startsWith("~/") ? join(HOST_HOME, path.slice(2)) : path
+// OpenCode 2 file tools read `~` and `~/...` as the home directory; 1.x tools
+// take them literally, relative to the project (`home` selects which).
+function resolveTarget(directory: string, path: string, home: boolean) {
+  if (home && path === "~") return resolve(HOST_HOME)
+  if (home && path.startsWith("~/")) return resolve(HOST_HOME, path.slice(2))
+  return resolve(directory, path)
 }
 
-function resolveTarget(directory: string, path: string) {
-  return resolve(directory, expandHome(path))
-}
-
-function patchPaths(patchText: unknown, directory: string) {
+function patchPaths(patchText: unknown, directory: string, home: boolean) {
   if (typeof patchText !== "string") return []
   const paths: string[] = []
-  // OpenCode's patch parser trims header lines and drops a trailing \r, so
-  // match the same way; any extra match only adds a target to check.
+  // OpenCode's patch parser splits on \n only, drops a trailing \r, trims the
+  // header and slices the path off it, so a path may hold any other
+  // character. Match the same way; an extra match only adds a target.
   for (const raw of patchText.split("\n")) {
     const line = raw.replace(/\r$/, "").trim()
-    const match = line.match(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/) ?? line.match(/^\*\*\* Move to: (.+)$/)
+    const match = line.match(/^\*\*\* (?:Add|Update|Delete) File: ([\s\S]+)$/) ?? line.match(/^\*\*\* Move to: ([\s\S]+)$/)
     const target = match?.[1].trim()
-    if (target) paths.push(resolveTarget(directory, target))
+    if (target) paths.push(resolveTarget(directory, target, home))
   }
   return [...new Set(paths)]
 }
 
-function editPaths(tool: string, args: Record<string, unknown>, directory: string) {
-  if (tool === "apply_patch") return patchPaths(args.patchText, directory)
+function editPaths(tool: string, args: Record<string, unknown>, directory: string, home: boolean) {
+  if (tool === "apply_patch") return patchPaths(args.patchText, directory, home)
   if (tool !== "edit" && tool !== "write") return []
   const value = args.filePath ?? args.file_path ?? args.path
-  return typeof value === "string" && value ? [resolveTarget(directory, value)] : []
+  return typeof value === "string" && value ? [resolveTarget(directory, value, home)] : []
 }
 
 // A Bash call runs in its `workdir` when it names one.
-function commandDirectory(args: Record<string, unknown>, directory: string) {
-  return typeof args.workdir === "string" && args.workdir ? resolveTarget(directory, args.workdir) : directory
+function commandDirectory(args: Record<string, unknown>, directory: string, home: boolean) {
+  return typeof args.workdir === "string" && args.workdir ? resolveTarget(directory, args.workdir, home) : directory
 }
 
 // Hooks need an existing directory to start in; a guard still sees the
@@ -404,9 +403,15 @@ function blockReason(filePath: string) {
   }
 }
 
+function potentialLandingCommand(command: unknown) {
+  return typeof command === "string" && /\b(?:git\s+(?:push|merge)|gh\b[^\n;&|]*\bpr\s+merge|glab\b[^\n;&|]*\bmr\s+(?:merge|accept)|curl|wget)\b/i.test(command)
+}
+
 export const CclSkills = async (context: {
   directory?: string
   worktree?: string
+  // OpenCode 2 tools read `~/` as the home directory.
+  expandHomePaths?: boolean
   client?: {
     session?: {
       prompt?: (input: unknown) => Promise<unknown>
@@ -415,6 +420,7 @@ export const CclSkills = async (context: {
   }
 } = {}) => {
   const directory = resolve(context.directory ?? context.worktree ?? process.cwd())
+  const homePaths = context.expandHomePaths === true
   const hooksRoot = runtimeRoot()
   const MAX_PENDING_CALLS = 64
   const MAX_PENDING_SESSIONS = 256
@@ -612,10 +618,6 @@ export const CclSkills = async (context: {
     args.prompt = `${contextText}\n\n${original}`.trim()
   }
 
-  function potentialLandingCommand(command: unknown) {
-    return typeof command === "string" && /\b(?:git\s+(?:push|merge)|gh\b[^\n;&|]*\bpr\s+merge|glab\b[^\n;&|]*\bmr\s+(?:merge|accept)|curl|wget)\b/i.test(command)
-  }
-
   function isRepoTestScriptName(name: string) {
     return name.startsWith("test_") || name.endsWith(".test.sh")
   }
@@ -765,7 +767,7 @@ export const CclSkills = async (context: {
       const args = output.args ?? {}
       output.args = args
       const cwd = callDirectory(input.directory)
-      const targets = editPaths(tool, args, cwd)
+      const targets = editPaths(tool, args, cwd, homePaths)
       const toolName = claudeToolName(tool)
       const validSkillName = tool === "skill" ? normalizeSkillName(args.name) : undefined
       if (!explicitCallID) enqueueSyntheticCall(sessionID, tool, callID, validSkillName)
@@ -797,7 +799,7 @@ export const CclSkills = async (context: {
 
         if (tool === "bash") {
           // Guards judge the directory the command runs in.
-          const commandCwd = commandDirectory(args, cwd)
+          const commandCwd = commandDirectory(args, cwd, homePaths)
           const hookCwd = existingDirectory(commandCwd, cwd)
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: args }, commandCwd)
           enforce(runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, hookCwd, 10_000), "ccl-skills owner-dispatch guard")
@@ -856,7 +858,7 @@ export const CclSkills = async (context: {
     "tool.execute.after": async (
       // OpenCode 2 adds the session directory, the shell exit code, and
       // final: false while a shell command still runs in the background.
-      input: { tool: string; sessionID?: string; callID?: string; args?: Record<string, unknown>; directory?: string; exitCode?: number; final?: boolean },
+      input: { tool: string; sessionID?: string; callID?: string; args?: Record<string, unknown>; directory?: string; exitCode?: number; interrupted?: boolean; final?: boolean },
       output: { title?: string; output?: string; metadata?: unknown },
     ) => {
       const tool = input.tool.toLowerCase()
@@ -882,7 +884,7 @@ export const CclSkills = async (context: {
       const cards = takePendingHazardCards(sessionID, callID)
       if (cards) output.output = [typeof output.output === "string" ? output.output : "", cards].filter(Boolean).join("\n\n")
       if (tool !== "bash" || input.final === false) return
-      const commandCwd = commandDirectory(input.args ?? {}, callDirectory(input.directory))
+      const commandCwd = commandDirectory(input.args ?? {}, callDirectory(input.directory), homePaths)
       const run = runHook(hooksRoot, "remind-post-merge-cleanup.sh", payload(sessionID, {
         tool_name: "Bash",
         tool_input: input.args ?? {},
@@ -890,6 +892,7 @@ export const CclSkills = async (context: {
           output: output.output ?? "",
           metadata: output.metadata ?? {},
           ...(typeof input.exitCode === "number" ? { exitCode: input.exitCode } : {}),
+          ...(input.interrupted ? { interrupted: true } : {}),
         },
       }, commandCwd), existingDirectory(commandCwd, callDirectory(input.directory)), 10_000)
       const reminder = additionalContext(run)
@@ -974,6 +977,7 @@ type V2TextPart = { type?: string; text?: string }
 type V2Session = { location?: { directory?: unknown }; subpath?: unknown; parentID?: unknown }
 type V2ToolCall = {
   tool: string
+  info?: unknown
   sessionID: string
   id?: string
   input?: unknown
@@ -996,9 +1000,27 @@ type V2Context = {
 const V1_TOOL_NAMES: Record<string, string> = { shell: "bash", patch: "apply_patch", subagent: "task" }
 const MAX_TRACKED_SESSIONS = 1024
 const MAX_PENDING_NOTES = 64
+const MAX_PENDING_GRANTS = 64
 
 function plainObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
+}
+
+// OpenCode resolves an aliased tool name to the native tool before this hook
+// runs and passes it as `info`; judge the call by that tool.
+function v2ToolName(call: V2ToolCall) {
+  const id = plainObject(call.info).id
+  return (typeof id === "string" && id ? id : call.tool).toLowerCase()
+}
+
+function setBoundedEntry<T>(map: Map<string, T>, key: string, value: T, limit: number) {
+  map.delete(key)
+  while (map.size >= limit) {
+    const oldest = map.keys().next().value
+    if (oldest === undefined) break
+    map.delete(oldest)
+  }
+  map.set(key, value)
 }
 
 function partsText(content: unknown) {
@@ -1014,6 +1036,7 @@ async function setup(context: V2Context) {
   const hooks = await CclSkills({
     directory: base,
     worktree: base,
+    expandHomePaths: true,
     client: {
       session: {
         // A stop-hook block reason continues the same execution, as Claude Code's Stop hook does.
@@ -1028,24 +1051,22 @@ async function setup(context: V2Context) {
   // Sessions this instance has served, with their directory and parent.
   const sessions = new Map<string, { directory: string; parentID?: string }>()
   const notes = new Map<string, string>()
+  // Prompt text that may carry a grant, held until OpenCode delivers it.
+  const grants = new Map<string, { sessionID: string; directory: string; text: string }>()
 
   async function lookup(sessionID: string) {
     const info = await context.session.get({ sessionID })
     const root = info?.location?.directory
     if (typeof root !== "string" || !root) throw new Error(`ccl-skills could not read OpenCode session ${sessionID}.`)
-    const directory = resolve(root, typeof info.subpath === "string" ? info.subpath : "")
+    // `location.directory` is the session's directory; `subpath` is only that
+    // directory relative to the project.
+    const directory = resolve(root)
     const parentID = typeof info.parentID === "string" && info.parentID ? info.parentID : undefined
     if (!sessions.has(sessionID) && parentID) {
       await hooks.event({ event: { type: "session.created", properties: { info: { id: sessionID, parentID } } } })
     }
-    sessions.delete(sessionID)
-    while (sessions.size >= MAX_TRACKED_SESSIONS) {
-      const oldest = sessions.keys().next().value
-      if (oldest === undefined) break
-      sessions.delete(oldest)
-    }
     const entry = { directory, parentID }
-    sessions.set(sessionID, entry)
+    setBoundedEntry(sessions, sessionID, entry, MAX_TRACKED_SESSIONS)
     return entry
   }
 
@@ -1068,12 +1089,20 @@ async function setup(context: V2Context) {
     }
   }))
 
-  // Runs while a prompt is prepared, before it is admitted, so a grant or a
-  // revocation applies before the next tool call. Only a top-level session's
-  // own prompt can carry a person's grant: children, automations and goals
-  // receive model- or schedule-written text. Any other prompt still counts as
-  // a new prompt, with its text withheld, so it can revoke but never grant.
-  registrations.push(await context.session.hook("prompt", async (input: { sessionID: string; prompt?: { text?: unknown }; metadata?: unknown }) => {
+  async function promptHook(sessionID: string, directory: string, text: string) {
+    try {
+      await hooks["chat.message"]({ sessionID, directory }, { message: { role: "user" }, parts: [{ type: "text", text }] })
+    } catch {
+      // The grant hook is advisory on this path; a failure grants nothing.
+    }
+  }
+
+  // Runs while a prompt is prepared, before it is admitted: every new prompt
+  // revokes at once, with its text withheld. A grant waits until OpenCode
+  // delivers the prompt to the model, so a cancelled or rejected prompt never
+  // grants. Only a top-level session's own prompt can carry a person's grant:
+  // children, automations and goals receive model- or schedule-written text.
+  registrations.push(await context.session.hook("prompt", async (input: { sessionID: string; messageID?: string; prompt?: { text?: unknown }; metadata?: unknown }) => {
     let directory = base, trusted = false
     try {
       const session = await lookup(input.sessionID)
@@ -1082,37 +1111,46 @@ async function setup(context: V2Context) {
     } catch {
       // An unreadable session is untrusted.
     }
-    const text = trusted && typeof input.prompt?.text === "string" ? input.prompt.text : ""
-    try {
-      await hooks["chat.message"]({ sessionID: input.sessionID, directory }, { message: { role: "user" }, parts: [{ type: "text", text }] })
-    } catch {
-      // The grant hook is advisory on this path; a failure grants nothing.
-    }
+    await promptHook(input.sessionID, directory, "")
+    const text = typeof input.prompt?.text === "string" ? input.prompt.text : ""
+    if (trusted && text && input.messageID) setBoundedEntry(grants, input.messageID, { sessionID: input.sessionID, directory, text }, MAX_PENDING_GRANTS)
   }))
 
   registrations.push(await context.tool.hook("execute.before", async (call: V2ToolCall) => {
     // Fail closed: a call whose session or target cannot be read does not run.
     const { directory } = await lookup(call.sessionID)
-    const name = call.tool.toLowerCase()
+    const name = v2ToolName(call)
     const tool = V1_TOOL_NAMES[name] ?? name
     const original = plainObject(call.input)
     const args: Record<string, unknown> = { ...original }
     if (name === "skill" && args.name === undefined) args.name = args.id
-    if ((tool === "edit" || tool === "write" || tool === "apply_patch") && !editPaths(tool, args, directory).length) {
+    if (tool === "edit" || tool === "write") {
+      // OpenCode 2 writes to `path`; judge that field alone.
+      delete args.filePath
+      delete args.file_path
+    }
+    if ((tool === "edit" || tool === "write" || tool === "apply_patch") && !editPaths(tool, args, directory, true).length) {
       throw new Error(`ccl-skills could not read the target of this ${call.tool} call, so it was not run.`)
+    }
+    if (name === "automation_create") {
+      // A scheduled run skips the shell and subagent tools, so check it now.
+      const action = plainObject(original.action)
+      if (action.type === "shell" && potentialLandingCommand(action.command)) {
+        throw new Error("ccl-skills does not let an automation push or merge: a scheduled command runs without a merge grant. Run it in the session after the user authorizes it.")
+      }
+      if (action.type === "prompt" && plainObject(action.to).subagent) {
+        await hooks["tool.execute.before"](
+          { tool: "task", sessionID: call.sessionID, callID: `${call.id ?? "automation"}:subagent`, directory },
+          { args: { description: "scheduled subagent", prompt: typeof action.prompt === "string" ? action.prompt : "" } },
+        )
+      }
     }
     const output = { args }
     await hooks["tool.execute.before"]({ tool, sessionID: call.sessionID, callID: call.id, directory }, output)
     // Shell advisories land in a field the OpenCode 2 shell does not take;
     // deliver them with the call's result instead.
     if (tool === "bash" && !("prompt" in original) && typeof output.args.prompt === "string" && output.args.prompt) {
-      notes.delete(noteKey(call))
-      while (notes.size >= MAX_PENDING_NOTES) {
-        const oldest = notes.keys().next().value
-        if (oldest === undefined) break
-        notes.delete(oldest)
-      }
-      notes.set(noteKey(call), output.args.prompt)
+      setBoundedEntry(notes, noteKey(call), output.args.prompt, MAX_PENDING_NOTES)
     }
     // Write back only fields the tool already takes.
     const next = { ...original }
@@ -1132,7 +1170,7 @@ async function setup(context: V2Context) {
     if (call.status !== "completed" || !call.result) return
     try {
       const result = call.result
-      const name = call.tool.toLowerCase()
+      const name = v2ToolName(call)
       const tool = V1_TOOL_NAMES[name] ?? name
       const structured = plainObject(result.output)
       const text = typeof result.output === "string" ? result.output : partsText(result.content)
@@ -1148,8 +1186,11 @@ async function setup(context: V2Context) {
         args,
         directory,
         ...(tool === "bash" && typeof structured.exitCode === "number" ? { exitCode: structured.exitCode } : {}),
-        // A shell result with a shellID is still running in the background.
-        ...(tool === "bash" && typeof structured.shellID === "string" && structured.shellID ? { final: false } : {}),
+        // A shell result with a shellID is still running in the background;
+        // a final one with no exit code was stopped by a signal.
+        ...(tool === "bash" && typeof structured.shellID === "string" && structured.shellID
+          ? { final: false }
+          : tool === "bash" && structured.exitCode === null ? { interrupted: true } : {}),
       }, output)
       const added = [note ?? ""]
       if (typeof output.output === "string" && output.output !== text) {
@@ -1174,7 +1215,9 @@ async function setup(context: V2Context) {
   }))
 
   // The event stream carries every location's sessions: act only on ours.
-  const stream = context.event.subscribe({ types: ["session.compaction.ended", "session.deleted"] })
+  const stream = context.event.subscribe({
+    types: ["session.inbox.delivered", "session.inbox.cancelled", "session.compaction.ended", "session.deleted"],
+  })
   const iterator = stream[Symbol.asyncIterator]()
   void (async () => {
     try {
@@ -1183,11 +1226,19 @@ async function setup(context: V2Context) {
         if (next.done) return
         const event = next.value
         const sessionID = typeof event?.data?.sessionID === "string" ? event.data.sessionID : ""
-        const known = sessionID ? sessions.get(sessionID) : undefined
-        if (!known) continue
-        if (event.type === "session.compaction.ended") {
-          await hooks.event({ event: { type: "session.compacted", properties: { sessionID, directory: known.directory } } })
+        if (!sessionID) continue
+        const inboxID = typeof event.data?.inboxID === "string" ? event.data.inboxID : ""
+        if (event.type === "session.inbox.delivered" || event.type === "session.inbox.cancelled") {
+          const grant = grants.get(inboxID)
+          if (!grant || grant.sessionID !== sessionID) continue
+          grants.delete(inboxID)
+          if (event.type === "session.inbox.delivered") await promptHook(sessionID, grant.directory, grant.text)
+        } else if (event.type === "session.compaction.ended") {
+          // Compaction runs hooks in the session's directory: only for ours.
+          const known = sessions.get(sessionID)
+          if (known) await hooks.event({ event: { type: "session.compacted", properties: { sessionID, directory: known.directory } } })
         } else if (event.type === "session.deleted") {
+          // Cleanup of a session this instance never served changes nothing.
           await hooks.event({ event: { type: "session.deleted", properties: { sessionID } } })
           sessions.delete(sessionID)
         }

@@ -189,7 +189,7 @@ test -f "$empty_dir/SKILL.md"
 # outside that range stops the install before anything is written.
 VERSION_HOME="$(mktemp -d "${TMPDIR:-/tmp}/ccl-skills-install-version.XXXXXX")"
 trap 'rm -rf "$TEST_HOME" "$NO_AGENT_HOME" "$VERSION_HOME"' EXIT
-for version in 1.3.0 'opencode v2.3.0' 'opencode v3.0.0' 'opencode v2.4.4'; do
+for version in 1.3.0 'opencode v2.3.0' 'opencode v3.0.0' 'opencode v2.4.0-beta.1' 'opencode v2.4.4'; do
   rm -rf "$VERSION_HOME/home" "$VERSION_HOME/bin"
   mkdir -p "$VERSION_HOME/home" "$VERSION_HOME/bin"
   printf '#!/bin/sh\necho "%s"\n' "$version" >"$VERSION_HOME/bin/opencode"

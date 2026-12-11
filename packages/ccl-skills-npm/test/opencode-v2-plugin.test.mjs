@@ -50,13 +50,15 @@ async function importPlugin(home) {
 	const output = ts.transpileModule(source, {
 		compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
 	}).outputText;
-	const modulePath = join(mkdtempSync(join(tmpdir(), "ccl-opencode-v2-plugin-")), "ccl-skills.mjs");
+	const moduleDir = mkdtempSync(join(tmpdir(), "ccl-opencode-v2-plugin-"));
+	const modulePath = join(moduleDir, "ccl-skills.mjs");
 	writeFileSync(modulePath, output);
 	const previousHome = process.env.HOME;
 	process.env.HOME = home;
 	try {
 		return await import(`${pathToFileURL(modulePath).href}?v=${Date.now()}-${Math.random()}`);
 	} finally {
+		rmSync(moduleDir, { recursive: true, force: true });
 		if (previousHome === undefined) delete process.env.HOME;
 		else process.env.HOME = previousHome;
 	}
@@ -109,8 +111,8 @@ function fakeContext(directory, sessions) {
 	};
 }
 
-function session(id, directory, parentID) {
-	return { id, projectID: "p", location: { directory }, ...(parentID ? { parentID } : {}) };
+function session(id, directory, parentID, subpath) {
+	return { id, projectID: "p", location: { directory }, ...(parentID ? { parentID } : {}), ...(subpath ? { subpath } : {}) };
 }
 
 async function startV2(home, directory, sessions, env = {}) {
@@ -198,10 +200,15 @@ test("V3 shell merges need a grant and shell guards run in the workdir", async (
 		`#!/bin/sh\ninput=$(cat)\nprintf '%s|%s' "$(printf '%s' "$input" | jq -r .cwd)" "$PWD" > '${seen}'\n`, { mode: 0o755 });
 	const previousTmp = process.env.TMPDIR;
 	process.env.TMPDIR = runtimeTmp;
-	const { hooks, teardown } = await startV2(home, linked, { s1: session("s1", linked) });
+	mkdirSync(join(linked, "pkg"));
+	const { hooks, teardown } = await startV2(home, linked, { s1: session("s1", linked), nested: session("nested", join(linked, "pkg"), undefined, "pkg") });
 	try {
 		const before = hooks.tool.get("execute.before");
 		await assert.rejects(() => before(toolCall("shell", "s1", "c1", { command: "gh pr merge 7 --merge" })), /merge authorization/i);
+		// An aliased tool is judged by the native tool OpenCode resolved it to.
+		await assert.rejects(() => before({ ...toolCall("run_cmd", "s1", "c0", { command: "gh pr merge 7 --merge" }), info: { id: "shell", name: "shell" } }), /merge authorization/i);
+		await before(toolCall("shell", "nested", "c-nested", { command: "git status" }));
+		assert.equal(readFileSync(seen, "utf8"), `${join(linked, "pkg")}|${join(linked, "pkg")}`);
 		await before(toolCall("shell", "s1", "c2", { command: "git status", workdir: "sub" }));
 		assert.equal(readFileSync(seen, "utf8"), `${join(linked, "sub")}|${linked}`);
 		await before(toolCall("shell", "s1", "c3", { command: "git status", workdir: primary }));
@@ -237,6 +244,12 @@ test("V4 edit and patch targets on the protected checkout are refused, and unrea
 		await assert.rejects(() => before(toolCall("patch", "s1", "e5", {
 			patchText: `*** Begin Patch\n*** Update File: ${join(linked, "README.md")}\n  *** Move to: ${join(primary, "moved.txt")}\n@@\n-seed\n+x\n*** End Patch`,
 		})), blocked);
+		await assert.rejects(() => before(toolCall("write", "s1", "e9", { path: join(primary, "x.txt"), filePath: join(linked, "x.txt"), content: "x" })), blocked);
+		for (const odd of ["a\u2028b.txt", "a\rb.txt"]) {
+			await assert.rejects(() => before(toolCall("patch", "s1", `e10-${odd.length}`, {
+				patchText: `*** Begin Patch\n*** Add File: notes.txt\n+x\n*** Add File: ${join(primary, odd)}\n+x\n*** End Patch`,
+			})), blocked);
+		}
 		await before(toolCall("edit", "s1", "ok1", { path: "README.md", oldString: "seed", newString: "x" }));
 		await before(toolCall("patch", "s1", "ok2", { patchText: `*** Begin Patch\n*** Add File: notes.txt\n+x\n*** End Patch` }));
 		await assert.rejects(() => before(toolCall("edit", "s1", "e6", { oldString: "seed", newString: "x" })), /could not read the target/i);
@@ -244,6 +257,30 @@ test("V4 edit and patch targets on the protected checkout are refused, and unrea
 		await assert.rejects(() => before(toolCall("edit", "unknown", "e8", { path: "README.md", oldString: "a", newString: "b" })), /Session not found/);
 	} finally {
 		await teardown();
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("D 1.x resolves ~/ as a literal directory, as OpenCode 1.x tools do", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-v1-tilde-"));
+	const home = join(root, "home"), project = join(root, "project");
+	mkdirSync(project, { recursive: true });
+	copyRuntime(home);
+	const homeRepo = join(home, "repo");
+	mkdirSync(homeRepo, { recursive: true });
+	git(homeRepo, "init", "-q");
+	writeFileSync(join(homeRepo, ".worktree-only"), "\n");
+	const module = await importPlugin(home);
+	const previousHome = process.env.HOME;
+	process.env.HOME = home;
+	let hooks;
+	try {
+		hooks = await module.CclSkills({ directory: project, worktree: project });
+		await hooks["tool.execute.before"]({ tool: "write", sessionID: "v1", callID: "w1" }, { args: { filePath: "~/repo/file.txt", content: "x" } });
+	} finally {
+		if (hooks) await hooks.dispose();
+		if (previousHome === undefined) delete process.env.HOME;
+		else process.env.HOME = previousHome;
 		rmSync(root, { recursive: true, force: true });
 	}
 });
@@ -300,7 +337,7 @@ test("V7 merge grants come only from top-level prompts without host metadata", a
 	copyRuntime(home);
 	const previousTmp = process.env.TMPDIR;
 	process.env.TMPDIR = runtimeTmp;
-	const { hooks, teardown } = await startV2(home, project, {
+	const { hooks, emit, teardown } = await startV2(home, project, {
 		top: session("top", project),
 		child: session("child", project, "top"),
 		auto: session("auto", project),
@@ -308,7 +345,16 @@ test("V7 merge grants come only from top-level prompts without host metadata", a
 	try {
 		const prompt = hooks.session.get("prompt"), before = hooks.tool.get("execute.before");
 		const merge = (sessionID, id) => before(toolCall("shell", sessionID, id, { command: "gh pr merge 9 --merge" }));
-		const admit = (sessionID, text, metadata) => prompt({ sessionID, messageID: "m", prompt: { text, files: [] }, ...(metadata ? { metadata } : {}), delivery: "steer" });
+		let seq = 0;
+		// Preparation, then delivery to the model, as OpenCode 2.4 admits a prompt.
+		const prepare = (sessionID, text, metadata) => {
+			const messageID = `msg_${++seq}`;
+			return prompt({ sessionID, messageID, prompt: { text, files: [] }, ...(metadata ? { metadata } : {}), delivery: "steer" }).then(() => messageID);
+		};
+		const admit = async (sessionID, text, metadata) => {
+			const inboxID = await prepare(sessionID, text, metadata);
+			await emit({ type: "session.inbox.delivered", data: { sessionID, inboxID } });
+		};
 
 		await admit("child", "合并");
 		await assert.rejects(() => merge("child", "c1"), /merge authorization/i);
@@ -323,10 +369,35 @@ test("V7 merge grants come only from top-level prompts without host metadata", a
 		await admit("top", "合并");
 		await admit("top", "合并", { automation: { id: "a1" } });
 		await assert.rejects(() => merge("top", "c5"), /merge authorization/i);
+		// A grant takes effect on delivery: a prepared prompt that is cancelled never grants.
+		const cancelled = await prepare("top", "合并");
+		await assert.rejects(() => merge("top", "c6"), /merge authorization/i);
+		await emit({ type: "session.inbox.cancelled", data: { sessionID: "top", inboxID: cancelled } });
+		await emit({ type: "session.inbox.delivered", data: { sessionID: "top", inboxID: cancelled } });
+		await assert.rejects(() => merge("top", "c7"), /merge authorization/i);
 	} finally {
 		await teardown();
 		if (previousTmp === undefined) delete process.env.TMPDIR;
 		else process.env.TMPDIR = previousTmp;
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("F scheduled automations cannot land changes or skip the delegation checkpoint", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-v2-automation-"));
+	const home = join(root, "home"), project = join(root, "project");
+	mkdirSync(project, { recursive: true });
+	copyRuntime(home);
+	const { hooks, teardown } = await startV2(home, project, { s1: session("s1", project) });
+	try {
+		const before = hooks.tool.get("execute.before");
+		const create = (id, action) => before(toolCall("automation_create", "s1", id, { name: "n", schedule: { every: "1h" }, action }));
+		await assert.rejects(() => create("a1", { type: "shell", command: "gh pr merge 3 --merge" }), /automation/i);
+		await assert.rejects(() => create("a2", { type: "prompt", prompt: "inspect", to: { subagent: "general" } }), /delegation-owner guard/i);
+		await create("a3", { type: "shell", command: "npm run lint" });
+		await create("a4", { type: "prompt", prompt: "check the build" });
+	} finally {
+		await teardown();
 		rmSync(root, { recursive: true, force: true });
 	}
 });
@@ -365,9 +436,10 @@ test("V9 the post-merge reminder waits until a shell command is final", async ()
 	copyRuntime(home);
 	const previousTmp = process.env.TMPDIR;
 	process.env.TMPDIR = runtimeTmp;
-	const { hooks, teardown } = await startV2(home, project, { s1: session("s1", project) });
+	const { hooks, emit, teardown } = await startV2(home, project, { s1: session("s1", project) });
 	try {
-		await hooks.session.get("prompt")({ sessionID: "s1", messageID: "m", prompt: { text: "批量合并 2" }, delivery: "steer" });
+		await hooks.session.get("prompt")({ sessionID: "s1", messageID: "m", prompt: { text: "批量合并 3" }, delivery: "steer" });
+		await emit({ type: "session.inbox.delivered", data: { sessionID: "s1", inboxID: "m" } });
 		const before = hooks.tool.get("execute.before"), after = hooks.tool.get("execute.after");
 		const command = { command: "gh pr merge 5 --merge" };
 		const running = toolCall("shell", "s1", "bg", command);
@@ -375,6 +447,11 @@ test("V9 the post-merge reminder waits until a shell command is final", async ()
 		const pending = completed(running, { output: { exitCode: null, output: "", shellID: "sh_1" }, content: [{ type: "text", text: "Command moved to the background." }] });
 		await after(pending);
 		assert.doesNotMatch(resultText(pending.result), /worktree-isolation/);
+		const killed = toolCall("shell", "s1", "killed", command);
+		await before(killed);
+		const stopped = completed(killed, { output: { exitCode: null, output: "" }, content: [{ type: "text", text: "Command terminated." }] });
+		await after(stopped);
+		assert.doesNotMatch(resultText(stopped.result), /worktree-isolation/);
 		const final = toolCall("shell", "s1", "fg", command);
 		await before(final);
 		const done = completed(final, { output: { exitCode: 0, output: "merged" }, content: [{ type: "text", text: "merged" }] });
