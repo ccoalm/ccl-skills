@@ -1,16 +1,20 @@
 import { spawnSync } from "node:child_process";
 import {
+	closeSync,
+	constants,
 	existsSync,
+	fstatSync,
 	lstatSync,
 	mkdirSync,
+	openSync,
 	readdirSync,
 	readFileSync,
 	renameSync,
 	rmSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { atomicJson, canonicalAlias, copyRegularTree, verifyTree } from "./fs-safe.js";
+import { acquireLock, atomicJson, canonicalAlias, copyRegularTree, verifyTree } from "./fs-safe.js";
 import { manifestFor, readManifest, readRelease } from "./manifest.js";
 import type { Manifest, Options, Result } from "./types.js";
 import { compare } from "./version.js";
@@ -28,13 +32,22 @@ const SNAPSHOT_NAME = /^[0-9a-f]{64}$/;
 const RETIRED_LEDGER = ".retired.json";
 
 function readRetiredLedger(path: string): Record<string, number> {
+	let fd: number | null = null;
 	try {
-		const value = JSON.parse(readFileSync(path, "utf8"));
+		const linkStat = lstatSync(path);
+		if (!linkStat.isFile() || linkStat.isSymbolicLink() || linkStat.nlink !== 1) return {};
+		const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0);
+		fd = openSync(path, flags);
+		const fileStat = fstatSync(fd);
+		if (!fileStat.isFile() || fileStat.nlink !== 1 || fileStat.size > 1024 * 1024) return {};
+		const value = JSON.parse(readFileSync(fd, "utf8"));
 		if (!value || typeof value !== "object" || Array.isArray(value)) return {};
 		return Object.fromEntries(Object.entries(value).filter(
 			(entry): entry is [string, number] => SNAPSHOT_NAME.test(entry[0]) && Number.isFinite(entry[1])));
 	} catch {
 		return {};
+	} finally {
+		if (fd !== null) closeSync(fd);
 	}
 }
 
@@ -81,7 +94,21 @@ function paths(context: ClaudeContext) {
 		claudeHome = join(home, ".claude"),
 		root = join(claudeHome, MARKET),
 		assets = resolve(context.assets || join(dirname(fileURLToPath(import.meta.url)), "assets"));
-	return { home, claudeHome, root, manifest: join(root, "install-manifest.json"), assets, release: join(assets, "release.json") };
+	return { home, claudeHome, root, lock: `${root}.lock`, manifest: join(root, "install-manifest.json"), assets, release: join(assets, "release.json") };
+}
+
+function withMutationLock(p: ReturnType<typeof paths>, run: () => Result): Result {
+	let unlock: (() => void) | null = null;
+	try {
+		unlock = acquireLock(p.lock);
+	} catch {
+		return { code: 3, status: "lock-contended", message: `another ccl-skills Claude operation holds ${p.lock}; if none is running, remove that file and retry` };
+	}
+	try {
+		return run();
+	} finally {
+		unlock();
+	}
 }
 
 class InterruptedOperation extends Error {}
@@ -199,9 +226,7 @@ function doctor(context: ClaudeContext): Result {
 	return { code: 0, status: "healthy", message: `Claude uses @ccoalm/ccl-skills ${manifest.active.version}` };
 }
 
-function installOrUpdate(commandName: "install" | "update", options: Options, context: ClaudeContext): Result {
-	const p = paths(context);
-	assertExclusiveRoot(p.claudeHome, p.root, true);
+function installOrUpdateUnlocked(p: ReturnType<typeof paths>, commandName: "install" | "update", options: Options, context: ClaudeContext): Result {
 	const current = state(context);
 	if (!current.host) return current.hostFailure;
 	if (current.legacy) return { code: 3, status: "double-install", message: "Remove the Git marketplace install or choose it instead of npm" };
@@ -245,9 +270,17 @@ function installOrUpdate(commandName: "install" | "update", options: Options, co
 	}
 }
 
-function uninstall(options: Options, context: ClaudeContext): Result {
+function installOrUpdate(commandName: "install" | "update", options: Options, context: ClaudeContext): Result {
 	const p = paths(context);
-	assertExclusiveRoot(p.claudeHome, p.root);
+	if (commandName === "update" && !options.yes) {
+		assertExclusiveRoot(p.claudeHome, p.root);
+		return installOrUpdateUnlocked(p, commandName, options, context);
+	}
+	assertExclusiveRoot(p.claudeHome, p.root, true);
+	return withMutationLock(p, () => installOrUpdateUnlocked(p, commandName, options, context));
+}
+
+function uninstallUnlocked(p: ReturnType<typeof paths>, options: Options, context: ClaudeContext): Result {
 	const manifest = readManifest(p.manifest), current = state(context);
 	if (!current.host) return { ...current.hostFailure, message: `${current.hostFailure.message}; refusing to drop ownership evidence while registration cannot be verified` };
 	if (!manifest && !current.plugin && !current.marketplace) return { code: 0, status: "absent", message: "Claude npm install is already absent" };
@@ -265,6 +298,13 @@ function uninstall(options: Options, context: ClaudeContext): Result {
 		return { code: 5, status: "partial", message: `Claude registration removed but owned snapshot cleanup failed: ${String(error)}` };
 	}
 	return { code: 0, status: "uninstalled", message: "Claude npm registration and exclusive snapshots removed" };
+}
+
+function uninstall(options: Options, context: ClaudeContext): Result {
+	const p = paths(context);
+	assertExclusiveRoot(p.claudeHome, p.root);
+	if (!options.yes || !existsSync(p.claudeHome)) return uninstallUnlocked(p, options, context);
+	return withMutationLock(p, () => uninstallUnlocked(p, options, context));
 }
 
 export function runClaude(commandName: string, options: Options = {}, context: ClaudeContext = {}): Result {
