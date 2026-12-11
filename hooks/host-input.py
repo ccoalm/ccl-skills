@@ -861,10 +861,10 @@ PROGRESS_SECTION = re.compile(SECTION_LEAD + r'(?:【A】|(?:\[A\][ \t]*)?(?:当
 MR_SECTION = re.compile(SECTION_LEAD + r'(?:【B】|(?:\[B\][ \t]*)?(?:(?:MR/PR|MR|PR)\s*摘要|'
                         r'(?:MR/PR|MR|PR|Pull request|Merge request) summary\b))', re.M | re.I)
 # A fenced block shows text, such as the template itself; its headings are not the message's.
-SECTION_FENCE = re.compile(r'^[ \t]*(```|~~~).*?(?:^[ \t]*\1[^\n]*$|\Z)', re.M | re.S)
+SECTION_FENCE = re.compile(r'^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1+[ \t]*$|\Z)', re.M | re.S)
 # One-line code spans only: an unpaired backtick must not swallow the headings after it.
 SECTION_CODE = re.compile(r'`[^`\n]*`')
-MR_MENTION = re.compile(r'\b(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
+MR_MENTION = re.compile(r'(?<![A-Za-z0-9_])(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
 SECTION_TEMPLATE = (
     'Sections, titled in your reply language: 【A】当前进展 per task (说明, 状态); 【B】MR/PR 摘要 when one is '
     'involved (分支 源→目标, 状态, 目的); 【C】遗留问题 (现象, 原因, 后果); 【D】需要你定 (对应哪条, 选项与代价, '
@@ -1730,8 +1730,15 @@ def proposed_next(payload):
     if restop:
         # A host that reports the retry as a first stop still gets the re-stop check, which reads
         # its own bounded window, so a spent cleanup over an overflowing scan does not mask it.
-        # A hand-back the spent recheck would have blocked still owes its sections once per turn.
-        restopped = restop_with_sections(payload) or (spent and sections_reminder(payload))
+        # A hand-back the spent recheck would have blocked, or a proven reserved wait after a
+        # completed skill load or edit, still owes its sections once per turn; pure Q&A stays quiet.
+        final = payload.get('last_assistant_message')
+        reserved_worked = bool(
+            summary and isinstance(final, str)
+            and (summary.get('completed_skills') or summary.get('edit_paths'))
+            and waits_on_user(handoff_values(final))
+        )
+        restopped = restop_with_sections(payload) or ((spent or reserved_worked) and sections_reminder(payload))
         if restopped:
             result = restopped
     if truncated is None:
@@ -2316,23 +2323,37 @@ def restop_reminder(payload):
 QUESTION_TOOLS = ('AskUserQuestion', 'question')
 
 
-# A state sentence ends in 。！；; or an English period before whitespace, or is a Chinese clause
-# before ，; a bare line break or a colon does not end one.
-STATE_END = re.compile(r'[。！!；;，]|\.(?=\s)')
+# Single-line quoted spans can hold question marks ('Save?', 「确认覆盖？」) that do not end the ask.
+POPUP_QUOTE = re.compile(r'「[^」\n]*」|『[^』\n]*』|“[^”\n]*”|"[^"\n]*"|(?<!\w)\'[^\'\n]*\'|`[^`\n]*`')
+# A state sentence ends in 。！；; or an English period (outside dotted abbreviations like a.m./e.g.),
+# or is a Chinese clause before ， that is not splitting an A，还是/或者 B choice ask.
+STATE_STRONG_END = re.compile(r'[。！!；;]|(?<!\.[A-Za-z])(?<!\bvs)(?<!\betc)\.(?=\s)')
+STATE_COMMA_END = re.compile(r'，')
+CHOICE_COMMA_TAIL = re.compile(r'^\s*(?:还是|或者)')
+CJK_CHAR = re.compile(r'[\u3400-\u9fff\uf900-\ufaff]')
+
+
+def _enough_state_words(context):
+    words = re.sub(r'[\W_]+', '', context)
+    return len(words) >= 5 or len(CJK_CHAR.findall(words)) >= 4
 
 
 def has_state_sentence(text):
-    """True when a sentence of at least five word characters precedes the final ask."""
-    body = text.rstrip()
-    marks = [index for index, char in enumerate(body) if char in '?？']
-    ask_end = marks[-1] if marks else len(body.rstrip('。！!；;.'))
-    before = body[:ask_end]
-    ends = [match.start() for match in STATE_END.finditer(before)]
-    if not ends:
+    """True when a state sentence (>=5 word characters or >=4 CJK characters) precedes the final ask."""
+    masked = POPUP_QUOTE.sub(lambda match: match.group(0).translate(str.maketrans('?？', '  ')), text.rstrip())
+    marks = [index for index, char in enumerate(masked) if char in '?？']
+    ask_end = marks[-1] if marks else len(masked.rstrip('。！!；;.'))
+    before = masked[:ask_end]
+    strong = [match.start() for match in STATE_STRONG_END.finditer(before)]
+    if strong:
+        context = re.split(r'[?？]', before[:strong[-1]])[-1]
+        return _enough_state_words(context)
+    commas = [match.start() for match in STATE_COMMA_END.finditer(before)]
+    valid = [pos for pos in commas if not CHOICE_COMMA_TAIL.match(before[pos + 1:])]
+    if not valid:
         return False
-    # Only text after any earlier question counts as state.
-    context = re.split(r'[?？]', before[:ends[-1]])[-1]
-    return len(re.sub(r'[\W_]+', '', context)) >= 5
+    context = re.split(r'[?？]', before[:valid[-1]])[-1]
+    return _enough_state_words(context)
 
 
 def question_context(payload):

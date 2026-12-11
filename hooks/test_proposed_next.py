@@ -410,6 +410,8 @@ class ProposedNextTests(unittest.TestCase):
              ['【A】当前进展', '【B】MR/PR 摘要'], []),
             ('Template:\n```\n【A】当前进展\n【B】MR/PR 摘要\n```\nPR #12 is open.\n'
              'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
+            ('Example:\n````markdown\n```\n【A】当前进展\n【B】MR/PR 摘要\n```\n````\n合并PR#12 待确认。\n'
+             'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
             # An unpaired backtick does not swallow the headings after it.
             ('Output had `error.\n【A】当前进展\n1. Fix\n【B】MR/PR 摘要\nPR #12 touches `a.go`.\n'
              'proposed-next: blocked: need an explicit decision', None, None),
@@ -2898,6 +2900,21 @@ class ProposedNextTests(unittest.TestCase):
         self.assert_block(result)
         self.assertTrue(delivered(result['reason']).startswith('Handoff format check:'))
         self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
+        # An ordinary first stop (stop_hook_active=False) after delivery work also checks a proven
+        # reserved wait once, while design Q&A without delivery/edit work stays quiet.
+        first_wait = '合并PR#42 前等你确认。\nproposed-next: blocked: reserved — 「Do not merge until I confirm」 (your message)'
+        self.events(self.design_turn('claude', 'Finish the fix. Do not merge until I confirm.')
+                    + self.claude_load('product-rd-workflow') + [self.assistant(first_wait, host='claude')])
+        ordinary = dict(self.payload, turn_id='first-stop-reserved', stop_hook_active=False,
+                        last_assistant_message=first_wait)
+        first_res = self.run_hook(ordinary, fresh_turn=False)
+        self.assert_block(first_res)
+        self.assertTrue(delivered(first_res['reason']).startswith('Handoff format check:'))
+        self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', delivered(first_res['reason']))
+        self.assertEqual(self.run_hook(ordinary, fresh_turn=False), {})
+        formatted = '【A】当前进展\n1. 修复完成\n\n【B】MR/PR 摘要\n1. PR #42\n\n' + first_wait
+        self.assertEqual(self.run_hook(dict(ordinary, turn_id='first-stop-reserved-ok',
+                                            last_assistant_message=formatted), fresh_turn=False), {})
 
     def test_announced_work_spends_no_section_note(self):
         reason = delivered(self.run_hook(dict(self.payload, last_assistant_message=(

@@ -612,8 +612,11 @@ class QuestionContextTests(unittest.TestCase):
         for tool in ('AskUserQuestion', 'question'):
             for text in ('前端框架怎么搭？', 'Which option?', 'Merge now?',
                          'Background done.', '方案一还是方案二', 'Choose one: merge or wait?',
-                         'Note: Which option?', '注意：选哪个方案？', 'Which option?\nA or B',
-                         'Should we\nmerge this now?', 'Note; Which option?'):
+                         'Note: Which option?', '注意：选哪个方案？', '注意；选哪个方案？',
+                         'Which option?\nA or B', 'Should we\nmerge this now?', 'Note; Which option?',
+                         '要现在合并，还是等明天？', '选方案一，或者方案二？',
+                         'Should we release at 5 a.m. or 8 p.m.?',
+                         'Should we pick e.g. Postgres or SQLite?'):
                 with self.subTest(tool=tool, text=text):
                     output = self.ask(tool, text)['hookSpecificOutput']
                     self.assertEqual(output['permissionDecision'], 'deny')
@@ -623,7 +626,11 @@ class QuestionContextTests(unittest.TestCase):
         for text in ('前端是 800 行手写 JS，要交给别人维护。前端框架怎么搭？',
                      'Tests pass and the PR is open. Should I merge it?',
                      'Status: the build is green.\nWhich release channel?',
-                     '现状：评审两轮都通过；是否现在合并？', '构建已通过，是否现在合并？'):
+                     '现状：评审两轮都通过；是否现在合并？', '构建已通过，是否现在合并？',
+                     '构建通过。是否合并？', '测试全绿，要现在合并，还是等明天？',
+                     "The dialog now reads 'Save?'. Ship it?",
+                     "It's ready and the PR's checks pass. Ship it?",
+                     '提示写着「确认覆盖？」；是否继续执行？'):
             with self.subTest(text=text):
                 self.assertEqual(self.ask('AskUserQuestion', text), {})
 
