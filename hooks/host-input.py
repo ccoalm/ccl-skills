@@ -1987,72 +1987,120 @@ def _restop_record(event):
     return 'boundary' if kind in ('turn_context', 'compacted') else None
 
 
+CODEX_CALLS = {'function_call', 'custom_tool_call', 'local_shell_call'}
 CODEX_CALL_OUTPUTS = {'function_call_output', 'custom_tool_call_output', 'local_shell_call_output'}
+# A guidance read is one of these programs with only these options, every other word one of the
+# files the reminder named by absolute path. Anything else is work: another program or option, and
+# a pipe, redirection or expansion, which leaves a word that names no such file. The list is closed
+# on purpose.
+GUIDANCE_READERS = {
+    'cat': (set('n'), set()),
+    'head': (set(), set('n')),
+    'tail': (set(), set('n')),
+    'grep': (set('nEFiwHh'), set('ABCm')),
+    'rg': (set('nFiwHN'), set('ABCm')),
+}
+SED_PRINT = re.compile(r'\d+(?:,\d+)?p')
 
 
-def _guidance_roots():
-    """The files the reminders send the agent to read: this install's agent-context directory and
-    the user's handoff style file."""
-    roots = [os.path.realpath(Path(__file__).resolve().parents[1] / 'agent-context')]
+def _guidance_files():
+    """The files the reminders name: the rules file, the installed policy, the user's style file."""
+    context = Path(__file__).resolve().parents[1] / 'agent-context'
+    files = {os.path.realpath(context / 'stop-recheck.md'), os.path.realpath(context / 'session-policy.md')}
     style = handoff_style_config()[0]
     if style:
-        roots.append(os.path.realpath(str(style)))
-    return roots
+        files.add(os.path.realpath(str(style)))
+    return files
 
 
-def _under(path, roots):
-    path = os.path.realpath(path)
-    return any(path == root or path.startswith(root + os.sep) for root in roots)
+def _named(word, files):
+    return os.path.isabs(word) and os.path.realpath(word) in files
 
 
-def _reads_guidance(item, roots):
-    """True when Codex parsed every part of this command as a read or search of a guidance file.
-
-    Codex gives a search only the file's short name, so a relative path counts when the same
-    command part names that file by an absolute path under a guidance root. The agent's cwd is
-    not this hook's, so a relative path alone proves nothing."""
-    parsed = item.get('parsed_cmd')
-    if not isinstance(parsed, list) or not parsed:
+def _reads_only(words, files):
+    """True when one simple command only reads named guidance files."""
+    program, args = os.path.basename(words[0]), words[1:]
+    if program == 'sed':
+        return (len(args) >= 3 and args[0] == '-n' and SED_PRINT.fullmatch(args[1]) is not None
+                and all(_named(word, files) for word in args[2:]))
+    if program not in GUIDANCE_READERS:
         return False
-    for entry in parsed:
-        path = entry.get('path') if isinstance(entry, dict) else None
-        if (not isinstance(entry, dict) or entry.get('type') not in ('read', 'search')
-                or not isinstance(path, str) or not path):
-            return False
-        if os.path.isabs(path):
-            if not _under(path, roots):
-                return False
+    flags, valued = GUIDANCE_READERS[program]
+    operands, index = [], 0
+    while index < len(args):
+        word = args[index]
+        if word.startswith('-') and len(word) > 1:
+            letters = word[1:]
+            if letters.isdigit() and program in ('head', 'tail'):
+                index += 1
+                continue
+            for position, letter in enumerate(letters):
+                if letter in valued:
+                    rest = letters[position + 1:]
+                    if not rest:
+                        index += 1
+                        if index >= len(args) or not args[index].isdigit():
+                            return False
+                    elif not rest.isdigit():
+                        return False
+                    break
+                if letter not in flags:
+                    return False
+            index += 1
             continue
+        operands.append(word)
+        index += 1
+    if program in ('grep', 'rg'):
+        operands = operands[1:]  # the pattern
+    return bool(operands) and all(_named(word, files) for word in operands)
+
+
+def _reads_guidance(item, files):
+    """True when this command execution only reads the guidance the reminder named."""
+    command = item.get('command')
+    if isinstance(command, list) and len(command) == 3 and command[1] in ('-lc', '-c'):
+        command = command[2]
+    if not isinstance(command, str) or not command.strip():
+        return False
+    for line in command.splitlines():
         try:
-            words = shlex.split(entry.get('cmd') if isinstance(entry.get('cmd'), str) else '')
+            lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+            lexer.whitespace_split = True
+            words = list(lexer)
         except ValueError:
             return False
-        if not any(os.path.isabs(word) and word.endswith(os.sep + path) and _under(word, roots)
-                   for word in words):
-            return False
+        simple = []
+        for word in words + [';']:
+            if word in ('&&', ';'):
+                if simple and not _reads_only(simple, files):
+                    return False
+                simple = []
+            else:
+                simple.append(word)
     return True
 
 
 def _only_guidance_reads(events):
     """True when the tool records after a reminder only read the guidance it named.
 
-    Codex's own command parse is the proof: every other tool record carries no parse, so it counts
-    only beside a parsed read and only when it names a guidance path. Rollouts that
-    record no parse keep the old rule: any tool call is work."""
-    roots = _guidance_roots()
-    items = [((event.get('payload') or {}).get('item') or {}) for event in events
-             if event.get('type') == 'event_msg']
-    if not items or not all(item.get('type') == 'CommandExecution' and _reads_guidance(item, roots)
-                            for item in items):
-        return False
+    Each command Codex completed must parse, by the closed grammar above, as reads of the named
+    files, and there must be no more tool calls than completed commands: a call with no command of
+    its own (terminal input to a running shell, a patch, a search) is work. Rollouts that record no
+    completed command keep the old rule: any tool record is work."""
+    files = _guidance_files()
+    commands, calls = 0, 0
     for event in events:
         payload = event.get('payload') or {}
-        if event.get('type') == 'event_msg' or payload.get('type') in CODEX_CALL_OUTPUTS:
-            continue
-        text = json.dumps([payload.get('input'), payload.get('arguments'), payload.get('action')])
-        if not any(root in text for root in roots):
+        if event.get('type') == 'event_msg':
+            item = payload.get('item') or {}
+            if item.get('type') != 'CommandExecution' or not _reads_guidance(item, files):
+                return False
+            commands += payload.get('type') == 'item_completed'
+        elif payload.get('type') in CODEX_CALLS:
+            calls += 1
+        elif payload.get('type') not in CODEX_CALL_OUTPUTS:
             return False
-    return True
+    return calls <= commands
 
 
 def _own_stop_prompts(text):

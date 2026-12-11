@@ -154,13 +154,16 @@ function source(context: OpenCodeContext) {
 	const policy = join(agentContext, "session-policy.md");
 	regular(policy);
 	// The Stop reminders name this file; an older override whose hook still inlines the rules does not.
-	if (!override || readFileSync(join(hooks, "host-input.py"), "utf8").includes("stop-recheck.md")) regular(join(agentContext, "stop-recheck.md"));
+	const stopRules = !override || readFileSync(join(hooks, "host-input.py"), "utf8").includes("stop-recheck.md");
+	if (stopRules) regular(join(agentContext, "stop-recheck.md"));
 	entries.push({ source: "agent-context/session-policy.md", destination: "ccl-skills/session-policy.md", sha256: sha256(policy), mode: regular(policy).mode & 0o777 });
 	entries.push(...walk(commands, "packages/opencode-plugin/commands", "commands").filter((entry) => /^commands\/ccl-[^/]+\.md$/.test(entry.destination)));
 	entries.push(...walk(hooks, "hooks", "ccl-skills/runtime/hooks", (path) =>
 		path === "hooks.json" || path === "hazard_cards.py" || runtimeHelpers.includes(path) || /^(?!test_)[^/]+\.sh$/.test(path)));
 	entries.push(...walk(ownerDispatch, "scripts/owner-dispatch", "ccl-skills/runtime/scripts/owner-dispatch").filter((entry) => entry.source === "scripts/owner-dispatch/owner-dispatch.sh"));
 	entries.push(...walk(agentContext, "agent-context", "ccl-skills/runtime/agent-context").filter((entry) => /^agent-context\/(session-start|session-policy|stop-recheck|subagent-start)\.md$/.test(entry.source)));
+	// The walk skips what vanished after the check above; the inventory must still carry the rules.
+	if (stopRules && !entries.some((entry) => entry.source === "agent-context/stop-recheck.md")) throw new Error("invalid CCL_SKILLS_REPO: agent-context/stop-recheck.md is missing");
 	entries = entries.sort((a, b) => a.destination.localeCompare(b.destination));
 	const snapshotHash = createHash("sha256").update(JSON.stringify(entries.map(({ source: s, sha256: hash, mode }) => ({ source: s, sha256: hash, mode })))).digest("hex");
 	const release = readRelease(join(p.assets, "release.json"));

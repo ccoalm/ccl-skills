@@ -79,10 +79,11 @@ Rules:
 - On Codex, a stop whose previous stop in the same user turn drew this hook's
   continuation reminder or decision recheck, with no tool record (started or
   completed; a `Plan` item is not one) since, gets one `Re-stop check:` block,
-  as does one whose only tool records read the guidance the reminder named
-  (Codex parsed every command part as a read or search of this install's
-  `agent-context/` or the user's handoff style file, and each call names that
-  path; a rollout without that parse keeps any tool record as work),
+  as does one whose only tool records read the guidance the reminder named:
+  every completed command is `cat`, `head`, `tail`, `sed -n <range>p`, `grep`
+  or `rg` with listed options over the named files by absolute path (the rules
+  file, the installed policy, the user's style file), and there are no more
+  calls than completed commands (a closed grammar, not Codex's display parse),
   whichever way the host reports the retry and even when the delivery scan
   overflows. A per-user-turn claim and the delivered re-stop prompt itself cap
   it, so the stop after it always ends the turn. A hook prompt (one message can

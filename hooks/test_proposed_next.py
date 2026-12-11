@@ -2678,14 +2678,13 @@ class ProposedNextTests(unittest.TestCase):
         self.assert_restop_reminder(self.run_hook(retry, fresh_turn=False))
         self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
 
-    def codex_guidance_read(self, parsed, call_id='rules', command=None):
-        """A Codex exec call, as current rollouts record it: the call, Codex's own parse, the output."""
-        command = command or '\n'.join(entry['cmd'] for entry in parsed)
+    def codex_guidance_read(self, command, call_id='rules'):
+        """A Codex exec call, as current rollouts record it: the call, the completed command, the output."""
         return [{'type': 'response_item', 'payload': {'type': 'custom_tool_call', 'name': 'exec',
                  'call_id': call_id, 'input': 'text(await tools.exec_command({cmd:' + json.dumps(command) + '}))'}},
                 {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
                     'type': 'CommandExecution', 'status': 'completed', 'command': ['/bin/zsh', '-lc', command],
-                    'parsed_cmd': parsed, 'exit_code': 0}}},
+                    'exit_code': 0}}},
                 {'type': 'response_item', 'payload': {'type': 'custom_tool_call_output', 'call_id': call_id,
                  'output': [{'type': 'input_text', 'text': 'rules'}]}}]
 
@@ -2694,55 +2693,66 @@ class ProposedNextTests(unittest.TestCase):
         # reminder asked for, so the same handoff after it still draws the re-stop check.
         rules = str(self.root / 'agent-context' / 'stop-recheck.md')
         policy = str(self.root / 'agent-context' / 'session-policy.md')
-        reads = [{'type': 'read', 'cmd': 'cat ' + rules, 'name': 'stop-recheck.md', 'path': rules},
-                 # Codex gives a search only the file's short name.
-                 {'type': 'search', 'cmd': "rg -n 'Handoff style' " + policy, 'query': 'Handoff style',
-                  'path': 'session-policy.md'}]
+        other = str(self.root / 'README.md')
         prompt = self.codex_user('Find out why the feature branch cannot merge.')
         final = 'Conflicts in 13 files.\n\n' + self.RESTOP_ACTION
         base = [prompt] + self.codex_tool() + [self.assistant(final)]
         self.events(base)
         reason = self.first_reminder(dict(self.payload, turn_id='read-first', last_assistant_message=final))
         restop = 'Only an investigation was requested.\n\n' + self.RESTOP_ACTION
-        self.events(base + self.codex_hook_prompt(reason) + self.codex_guidance_read(reads)
-                    + [self.assistant(restop)])
-        self.assert_restop_reminder(self.run_hook(dict(
-            self.payload, turn_id='read-restop', stop_hook_active=True, last_assistant_message=restop),
-            fresh_turn=False))
-        # Anything beyond reading this hook's guidance is work: another file, a command Codex could
-        # not parse as a read, a second call that runs something, or a read with no parse to prove it.
-        other = str(self.root / 'README.md')
+        reads = {
+            # the shape a real Codex run used
+            'cat and rg': 'cat ' + rules + "\nrg -n -A 24 'Handoff style' " + policy,
+            'one cat of both files': 'cat ' + rules + ' ' + policy,
+            'line ranges': 'sed -n 1,40p ' + rules + ' && head -n 20 ' + policy + '; tail -5 ' + rules,
+            'grep with context': 'grep -n -A3 Blockers ' + rules,
+        }
+        for index, (label, command) in enumerate(reads.items()):
+            with self.subTest(read=label):
+                self.events(base + self.codex_hook_prompt(reason) + self.codex_guidance_read(command)
+                            + [self.assistant(restop)])
+                self.assert_restop_reminder(self.run_hook(dict(
+                    self.payload, turn_id='read-' + str(index), stop_hook_active=True,
+                    last_assistant_message=restop), fresh_turn=False))
+        # Anything beyond reading the named files is work. The grammar is closed: another program,
+        # option, file, pipe, redirection or expansion counts, and so does a call with no command
+        # of its own.
+        read = self.codex_guidance_read('cat ' + rules)
         work = {
-            'other file': self.codex_guidance_read(
-                [{'type': 'read', 'cmd': 'cat ' + other, 'name': 'README.md', 'path': other}]),
-            'unparsed command': self.codex_guidance_read(
-                reads + [{'type': 'unknown', 'cmd': 'git status'}]),
-            'short name, other file': self.codex_guidance_read(
-                [{'type': 'search', 'cmd': "rg -n 'Handoff style' " + other, 'query': 'Handoff style',
-                  'path': 'session-policy.md'}], command="rg -n 'Handoff style' " + other + ' # ' + rules),
-            'other file, rules named': self.codex_guidance_read(
-                [{'type': 'read', 'cmd': 'cat ' + other, 'name': 'README.md', 'path': other}],
-                command='cat ' + other + ' # ' + rules),
-            'short name not in the command': self.codex_guidance_read(
-                [{'type': 'search', 'cmd': 'rg -n x ' + rules, 'query': 'x', 'path': 'README.md'}]),
-            'short name, relative word': self.codex_guidance_read(
-                [{'type': 'search', 'cmd': 'rg -n x agent-context/session-policy.md', 'query': 'x',
-                  'path': 'session-policy.md'}],
-                command='cd ' + str(self.root / 'agent-context') + '/.. && rg -n x agent-context/session-policy.md'),
-            'edit of the rules': self.codex_guidance_read(
-                [{'type': 'unknown', 'cmd': 'sed -i s/never/always/ ' + rules, 'path': rules}]),
-            'second call': self.codex_guidance_read(reads) + self.codex_tool('after'),
-            'other tool': self.codex_guidance_read(reads) + [{'type': 'response_item', 'payload': {
-                'type': 'web_search_call', 'action': {'query': 'merge conflicts'}}}],
-            'no parse': [{'type': 'response_item', 'payload': {'type': 'function_call', 'name': 'exec_command',
-                          'call_id': 'bare', 'arguments': json.dumps({'cmd': 'cat ' + rules})}},
-                         {'type': 'response_item', 'payload': {'type': 'function_call_output',
-                          'call_id': 'bare', 'output': 'rules'}}],
+            'other file': self.codex_guidance_read('cat ' + other),
+            'unnamed guidance file': self.codex_guidance_read(
+                'cat ' + str(self.root / 'agent-context' / 'session-start.md')),
+            'search of another file too': self.codex_guidance_read('rg -n Blockers ' + rules + ' ' + other),
+            'pipe to a write': self.codex_guidance_read('cat ' + rules + ' | tee notes.md'),
+            'redirection': self.codex_guidance_read('cat ' + rules + ' > notes.md'),
+            'expansion': self.codex_guidance_read('cat ' + rules + ' $(git status)'),
+            'second command': self.codex_guidance_read('cat ' + rules + '\ngit status'),
+            'commented-out rules': self.codex_guidance_read('cat ' + other + ' # ' + rules),
+            'edit of the rules': self.codex_guidance_read('sed -i s/never/always/ ' + rules),
+            'sed script that writes': self.codex_guidance_read('sed -n w/tmp/copy ' + rules),
+            'search preprocessor': self.codex_guidance_read('rg --pre ./run.sh Blockers ' + rules),
+            'pattern file': self.codex_guidance_read('grep -f ' + other + ' ' + rules),
+            'in-place print': self.codex_guidance_read('sed -i 1p ' + rules),
+            # The hook runs from the repository root here, where this relative path would resolve.
+            'bare relative path': self.codex_guidance_read('cat agent-context/stop-recheck.md'),
+            'not a command': [dict(record, payload=dict(record['payload'], item=dict(
+                record['payload']['item'], type='DynamicToolCall'))) if record['type'] == 'event_msg'
+                else record for record in read],
+            'context count that names a file': self.codex_guidance_read('grep -A ' + other + ' x ' + rules),
             # Relative to the agent's cwd, which is not the hook's: only an absolute path proves it.
             'relative path': self.codex_guidance_read(
-                [{'type': 'read', 'cmd': 'cat agent-context/stop-recheck.md', 'name': 'stop-recheck.md',
-                  'path': 'agent-context/stop-recheck.md'}],
-                command='cd ' + str(self.root / 'agent-context') + '/.. && cat agent-context/stop-recheck.md'),
+                'cd ' + str(self.root / 'agent-context') + '/.. && cat agent-context/stop-recheck.md'),
+            'terminal input after the read': read + [{'type': 'response_item', 'payload': {
+                'type': 'function_call', 'name': 'write_stdin', 'call_id': 'stdin',
+                'arguments': json.dumps({'session_id': 1, 'chars': 'cp ' + rules + ' notes.md\n'})}}],
+            'second call': read + self.codex_tool('after'),
+            'other tool': read + [{'type': 'response_item', 'payload': {
+                'type': 'web_search_call', 'action': {'query': 'merge conflicts'}}}],
+            'no completed command': [{'type': 'response_item', 'payload': {
+                'type': 'function_call', 'name': 'exec_command', 'call_id': 'bare',
+                'arguments': json.dumps({'cmd': 'cat ' + rules})}},
+                {'type': 'response_item', 'payload': {'type': 'function_call_output',
+                 'call_id': 'bare', 'output': 'rules'}}],
         }
         for index, (label, between) in enumerate(work.items()):
             with self.subTest(work=label):

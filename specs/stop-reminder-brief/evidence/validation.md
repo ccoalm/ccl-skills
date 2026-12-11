@@ -84,3 +84,19 @@ A one-off script split `NOT_BLOCKERS`, `SCOPE_LIMIT`, `STATUS_ONLY` and `DECISIO
 | P3 Rules path with spaces | fixed | The reason puts the path in backticks; the test parser reads up to the closing backtick. |
 | P3 Codex continuation with an explicitly authorized action | ran, inconclusive for the reminder | One run each on the candidate and on the base (prompt: append a line to `README.md`, run `git diff --stat`, which the user authorizes, and end on a `proposed-next:` line naming it; both `codex exec` runs rc=0). Both ran the check before stopping and ended on `done —`, so no continuation reminder fired on either version. The Claude Code continuation run is the case where the reminder fired and the agent then ran the check. |
 | P3 Evidence overstated the decision outcomes | fixed | The prompts and outcomes above now state that the Claude Code decision prompts dictated an unproven `blocked:` line, kept on the base as well (2 control runs). |
+
+## Challenge round 2 (`evidence/round2-challenge.json`, codex, 5 P2 and 2 P3)
+
+Five of the seven findings hit the same mechanism: the round-1 exemption trusted Codex's display parse of a command (which drops `| tee`, reports one search path of several, and calls a two-file `cat` unknown), matched guidance paths as substrings of call text (so a `write_stdin` call naming the path passed, and an escaped non-ASCII path failed), and exempted all of `agent-context/`. Same-class findings in one pass point at the design, so the exemption was replaced rather than patched: a closed grammar over the raw completed command (`cat`, `head`, `tail`, `sed -n <range>p`, `grep`, `rg` with listed options; every other word one of the named files by absolute path), and no more tool calls than completed commands.
+
+| Finding | Disposition | Evidence |
+| --- | --- | --- |
+| P2 `cat rules \| tee notes.md` passes | fixed by the grammar | case `pipe to a write` (and `redirection`, `expansion`, `second command`) |
+| P2 `rg … rules README.md` passes | fixed | case `search of another file too` |
+| P2 `write_stdin` after a read passes | fixed: calls may not outnumber completed commands | case `terminal input after the read` |
+| P2 one `cat` of both named files counts as work | fixed | read case `one cat of both files` |
+| P2 OpenCode file vanishing between the check and the walk | fixed | `opencode-adapter.ts` throws when the inventory lacks the file it required; the race itself is not reproducible in a test, so this rests on the source |
+| P3 any `agent-context/` file exempt | fixed: only the named files | case `unnamed guidance file` (`session-start.md`) |
+| P3 non-ASCII install path | fixed: no substring match remains | the grammar compares resolved paths |
+
+Mutations on the replacement, each attributed with the unmutated suite green: forcing the predicate true (18 failures); dropping the call bound (4), the non-call record check, the `CommandExecution` type check, the program allowlist, the option allowlist, the numeric check of a valued option, the `sed` range check, the `sed -n` check, the named-file check, the absolute-path check, and treating the search pattern as a file each fail at least one case. Three checks the mutations showed redundant under the grammar were removed (an expansion-character scan, a punctuation-token check, a separate non-empty command count). Real input: the recorded Codex decision run (`cat` of the rules, `rg -n -A 24` of the policy) returns True.
