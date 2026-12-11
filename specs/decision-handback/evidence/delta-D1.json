@@ -1,0 +1,120 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep the choice scan within the Stop timeout",
+      "file": "hooks/host_input_prose.py",
+      "line": 304,
+      "body": "An unlabelled final containing copied output with 1.5 million opening curly quotes and no closing quote stays below the hook’s input limit. The delivery check took 7.5 seconds on the candidate versus 1.3 on the base, exceeding the five-second Stop budget even on a tool-free turn."
+    },
+    {
+      "severity": "P2",
+      "title": "Update the source-register firing path",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1044,
+      "body": "The new row still points to “Without a label, a choice handed back after an edit,” which the change replaced in the gate doc. The repository’s firing-path checker exits 1 on this row."
+    },
+    {
+      "severity": "P2",
+      "title": "Include the conclusive R1 review result",
+      "file": "specs/decision-handback/evidence/validation.md",
+      "line": 45,
+      "body": "The patch keeps the R1 result outside the repository and includes only the C2 challenge JSON. The review-evidence gate requires a conclusive `review` result and exits 1 against the specified base."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the permission gate for questions with alternatives",
+      "file": "hooks/host-input.py",
+      "line": 739,
+      "body": "After a read-only `git status`, “Should I commit the change or leave it uncommitted?” now gets a decision recheck, although the base and the short form “Should I commit the change?” stay quiet. The choice branch lets `ran_tools` bypass the existing permission question’s work-evidence requirement."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude skill-only Codex reads from choice evidence",
+      "file": "hooks/host-input.py",
+      "line": 740,
+      "body": "When the only tool action is reading `testing-strategy/SKILL.md`, both a normal Codex function call and a code-mode executed record set `ran_tools`, even when the summary recognizes the completed skill load. An unlabelled “Galaxy or Voyager?” then rechecks, while the equivalent Claude Code `Read` stays quiet."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep earlier tool calls from qualifying tool-free Q&A",
+      "file": "hooks/host-input.py",
+      "line": 740,
+      "body": "Run `git status` in one turn, then ask in a later turn for two candidate names presented as a question. The tool-free reply “Galaxy or Voyager?” now rechecks because `ran_tools` still reflects the earlier turn. The same reply stays quiet on the base and in a fresh session."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve fact-question openers before colons",
+      "file": "hooks/host_input_prose.py",
+      "line": 306,
+      "body": "After a tool call, “Did the log say: timeout or permission denied?” gets a decision recheck. Splitting on the colon discards “Did the log say,” so the status filter sees only the two possible facts."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep questions inside longer quotations out of the choice scan",
+      "file": "hooks/host_input_prose.py",
+      "line": 271,
+      "body": "After a docs edit, `The prompt still says “Galaxy or Voyager? Pick one.”` gets a decision recheck. The quote filter requires the question mark immediately before the closing quote, so the first sentence is later read as the assistant’s own question."
+    },
+    {
+      "severity": "P3",
+      "title": "Apply the deferral guard to alternative questions",
+      "file": "hooks/host_input_prose.py",
+      "line": 307,
+      "body": "After starting a build, `构建完成后，由你决定：用蓝绿还是滚动？` defers the rollout choice until the build finishes. The phrase scan respects that deferral, but the alternatives scan independently rechecks the question."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish completed decisions from open predicates",
+      "file": "hooks/host_input_prose.py",
+      "line": 254,
+      "body": "After a tool call, “The release is over. The tool recorded your decision.” gets a decision recheck. The matcher treats a sentence-final “your decision” as an open hand-back even when it is the object of a completed action."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep optional format offers quiet",
+      "file": "hooks/host_input_prose.py",
+      "line": 308,
+      "body": "“The report is complete. If helpful, would you like a Markdown or PDF copy?” gets a decision recheck after a tool call. The conditional guard misses “if helpful,” so an optional copy is treated as an unresolved delivery decision."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "4c85f666450ac318b461d199bfed9160cc918f2c",
+  "head": "099c41ead3502ae1ac9d903ce00a3f84be4d8586",
+  "candidate_digest": "4bf2ffac6ad2706de354ce147d557044916cbc7b7c2b115a1b20bc409bc9a8a2",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "1920a2f0650161dd9b4d1e975bbfeed0cae1ac509ca93678888fa69ef15fe823",
+  "elapsed_seconds": 211.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 210.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-11T03:15:08+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-11T031508Z-challenge-3283560.txt"
+}
