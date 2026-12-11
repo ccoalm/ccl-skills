@@ -55,7 +55,8 @@ DISPATCH = {
 FAIL_CLOSED = {'PreToolUse:edit': DISPATCH['PreToolUse:edit'],
                'PreToolUse:run_command': ('owner-dispatch-guard.sh', 'guard-merge-authorization.sh'),
                'PreToolUse:invoke_subagent': DISPATCH['PreToolUse:invoke_subagent']}
-UNSUPPORTED = {'skill-context-compact.sh': 'unsupported:no-compaction-event'}
+UNSUPPORTED = {'skill-context-compact.sh': 'unsupported:no-compaction-event',
+               'guard-question-context.sh': 'unsupported:no-popup-question-tool'}
 STOP_CAPS = {'owner-dispatch-stop.sh': 10, 'skill-extraction-gate-stop.sh': 15}
 
 

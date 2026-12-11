@@ -1,0 +1,103 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Run the hand-back format check on OpenCode stops",
+      "file": "hooks/host-input.py",
+      "line": 911,
+      "body": "OpenCode sends `last_assistant_message: null` on every idle event. Even after a successful edit, a reply that says “PR #42 is open. Please confirm whether to merge” reaches the Stop hook without its text, so the new check can never request either section."
+    },
+    {
+      "severity": "P2",
+      "title": "Check decisions even when the reply carries a status label",
+      "file": "hooks/host-input.py",
+      "line": 897,
+      "body": "After an edit, “Tabs or spaces?” qualifies for a format reminder. Adding `proposed-next: none — status only` leaves the same decision pending but suppresses the choice detector on both the first Stop and a retry. Both stops can pass without a progress section."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the format claim when a close conflicts with a hand-back",
+      "file": "hooks/host-input.py",
+      "line": 1717,
+      "body": "A reply that asks the user to confirm a merge and declares `proposed-next: done — CI is green` can receive a decision recheck containing the missing-section note. The close-conflict merge drops the metadata used to claim that note. If the assistant corrects `done` to `blocked:` on the next Stop, it receives the same format reminder again in the same turn."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound fence scanning inside the Stop timeout",
+      "file": "hooks/host-input.py",
+      "line": 865,
+      "body": "A hand-back that ends with a long run of tildes and no final newline makes the fence regex backtrack through every possible opener length. A 100,000-character run took about four seconds in the section scanner alone. A longer reply still fits the hook input limit and can exhaust the five-second budget before the existing delivery recheck returns."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound popup parsing before it stalls OpenCode",
+      "file": "hooks/host-input.py",
+      "line": 2352,
+      "body": "A question containing 100,000 opening CJK quote marks and no closing mark exceeded six seconds in the quote scanner. The comma fallback also copies a new suffix for every comma. OpenCode runs the guard synchronously, so one oversized question can stall other sessions on the same server until the five-second timeout and then pass without a verdict."
+    },
+    {
+      "severity": "P2",
+      "title": "Require a state sentence before the ask begins",
+      "file": "hooks/host-input.py",
+      "line": 2356,
+      "body": "“Should we send this to staging; or to production?” passes both popup guards. The scanner treats the part before the semicolon as background even though it is the first half of the question and supplies no current state."
+    },
+    {
+      "severity": "P3",
+      "title": "Recognize PR and MR references without numbers",
+      "file": "hooks/host-input.py",
+      "line": 871,
+      "body": "A hand-back with a valid progress section that says “The pull request is open and CI passed. Please confirm whether to merge” gets no missing-summary reminder. The matcher requires a numbered reference or a supported URL path, so omitting the number also omits the requirement."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep code spans from satisfying the section check",
+      "file": "hooks/host-input.py",
+      "line": 886,
+      "body": "A reply can show both required titles as examples inside double-backtick code spans and then ask whether to merge PR #42. The scanner removes each pair of backticks as an empty span, leaving the quoted titles at the start of the lines. Both sections pass even though neither appears as a heading."
+    },
+    {
+      "severity": "P3",
+      "title": "Recognize fence closers in CRLF replies",
+      "file": "hooks/host-input.py",
+      "line": 865,
+      "body": "A Windows-style reply with a closed fenced example followed by valid progress and MR/PR headings gets a false missing-progress reminder. The closing pattern rejects the `\\r` before the newline, so the scanner treats the rest of the reply as part of the fence."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the new Stop check out of Antigravity",
+      "file": "hooks/host-input.py",
+      "line": 966,
+      "body": "The change plan excludes Antigravity, but its bridge passes final prose into the shared Stop hook. An Antigravity hand-back that asks for a decision after an edit now receives the new section requirement through `decision_recheck`. Marking the popup hook unsupported leaves that Stop path active."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "gemini",
+  "base": "369d063b7727fe90832caba9b1d4c2239d3577ba",
+  "head": "a3877b5f0f129bcf086a556895b8d7a4c4be0867",
+  "candidate_digest": "bd2401f7a6c3bd2a56b232f1c751729dbb3f03efc32082832f089fb2f9c1e75e",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "bac71d807e931e9c992521da0573ac3139df85dfec97905622f93d43a785190a",
+  "elapsed_seconds": 169.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 169.5,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-11T19:58:16+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-11T195816Z-challenge-3449158.txt"
+}

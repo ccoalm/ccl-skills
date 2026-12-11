@@ -1,0 +1,138 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Gate every section reminder on the same per-turn claim",
+      "file": "hooks/host-input.py",
+      "line": 1722,
+      "body": "A first stop on a proven reserved wait can spend the format allowance. If the host reports the next stop as `stop_hook_active: false` and the assistant rewrites the wait as a regular `blocked:` hand-back, the decision recheck includes the format note again. The claim happens after the note is attached, and its result is ignored. The reserved-wait test only repeats the original reply."
+    },
+    {
+      "severity": "P2",
+      "title": "Pass the final assistant reply to the OpenCode Stop check",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 982,
+      "body": "An OpenCode assistant can stop after work with “PR #42 is open. Should I merge it?” and omit both sections. The idle adapter supplies `null` as the final message, so the new check cannot run on a host listed in the feature’s scope. The OpenCode test exercises the popup guard and leaves this Stop path uncovered."
+    },
+    {
+      "severity": "P2",
+      "title": "Detect MR and PR references without a number or link",
+      "file": "hooks/host-input.py",
+      "line": 867,
+      "body": "A hand-back with a valid progress section that says “The pull request is open and CI passed. Should I merge it?” gets no missing-summary note. The matcher requires a numbered reference or a recognized URL path. The new positive tests all use those forms."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep real choices eligible when a status line accompanies them",
+      "file": "hooks/host-input.py",
+      "line": 892,
+      "body": "After preparing two migrations, the assistant can ask “Which should we ship, online or offline?” and append `proposed-next: none — status only`. The continuation logic exempts that option question, the first-stop format fallback does not recognize it as a wait, and the retry classifier ignores choices whenever any handoff label is present. The decision reaches the user without a progress section."
+    },
+    {
+      "severity": "P2",
+      "title": "Require actual section headings before accepting a hand-back",
+      "file": "hooks/host-input.py",
+      "line": 860,
+      "body": "A reply with `【A】Merge now` and `【B】Wait` as option lines satisfies both section checks, even if all it says about the PR is `PR #42`. The full-width markers count on their own. Four-space-indented examples also count despite rendering as code. The negative tests use ASCII option labels or fenced examples and miss both cases."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize valid closing fences before scanning for sections",
+      "file": "hooks/host-input.py",
+      "line": 864,
+      "body": "A Markdown example opened with three backticks and closed with four is valid. The matcher accepts closing lengths that are multiples of the opening length, so it treats that example as unclosed and discards real progress and PR summary headings that follow. The fence tests use equal opening and closing lengths."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject bare popup asks with punctuation inside the question",
+      "file": "hooks/host-input.py",
+      "line": 2343,
+      "body": "Both popup guards allow “Should we send this to staging; or to production?” and “Should we pick ‘Alpha!’ or ‘Beta’?” The semicolon or exclamation mark is treated as the end of a state sentence even though it occurs inside the ask. Masking quoted question marks leaves other sentence delimiters active."
+    },
+    {
+      "severity": "P2",
+      "title": "Accept concise popup state sentences",
+      "file": "hooks/host-input.py",
+      "line": 2336,
+      "body": "Both popup guards reject “CI OK. Merge?” even though the first sentence gives the current state. The five-character threshold rejects the four alphanumeric characters in `CI OK`, and the shorter exception only applies to CJK text. The positive tests cover a four-character Chinese sentence and miss the equivalent English case."
+    },
+    {
+      "severity": "P3",
+      "title": "Honor section titles in the reply language",
+      "file": "hooks/host-input.py",
+      "line": 860,
+      "body": "A French hand-back with `[A] Avancement` and `[B] Résumé de la PR` is told that both sections are missing if it mentions `PR #42`. The policy and reminder ask for localized headings, but the matcher recognizes only Chinese and English titles."
+    },
+    {
+      "severity": "P3",
+      "title": "Ignore sample MR and PR references when deciding whether to require a summary",
+      "file": "hooks/host-input.py",
+      "line": 883,
+      "body": "A hand-back asking the user to approve a log parser can include `PR #42` in a fenced sample without any real pull request being involved. The hook strips the example when checking the headings but searches the raw reply for PR references, so it asks for a PR summary the user does not need."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve the final re-stop cap after a tool call",
+      "file": "hooks/host-input.py",
+      "line": 925,
+      "body": "Codex can receive a re-stop that promises the next stop ends the turn, run the requested check, and then hand back a decision without a progress section. The tool call clears the transcript-derived `capped` state, allowing another format block if the earlier reminder did not carry one. The cap test only retries without an intervening tool call."
+    },
+    {
+      "severity": "P3",
+      "title": "Record delivery of the format note independently of the reminder text",
+      "file": "hooks/host-input.py",
+      "line": 1722,
+      "body": "A cleanup-only reminder naming a worktree whose path contains `This hand-back lacks` spends the format allowance without sending the template. When the assistant later hands back a real decision in the same turn, the hook suppresses the missing-section reminder."
+    },
+    {
+      "severity": "P3",
+      "title": "Apply the first-stop work condition to the current user turn",
+      "file": "hooks/host-input.py",
+      "line": 1737,
+      "body": "A user can finish a turn that loads a skill, then ask a standalone design question and explicitly reserve the next step. The first-stop fallback uses whole-session skill and edit evidence, so the old skill load can trigger an extra format block on the later turn even though that turn did no skill or edit work. The first-stop test loads the skill and asks for the decision in the same turn."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep Antigravity outside the new Stop format check",
+      "file": "hooks/host-input.py",
+      "line": 964,
+      "body": "The plan excludes Antigravity, but its bridge sends final prose and a turn ID through the shared Stop hook. An Antigravity decision recheck can therefore impose the new section requirement. Marking the popup guard unsupported does not scope the Stop behavior, and the binding test only checks the script inventory."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the recorded popup validation results",
+      "file": "specs/handoff-sections/evidence/validation.md",
+      "line": 33,
+      "body": "The validation record says that `要现在合并，还是等明天？` passes, that `构建通过。是否合并？` is denied, and that a question mark in a quoted label ends the context. The current detector and tests show the opposite for all three cases, so the evidence misstates which popup failures remain."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "gemini",
+  "base": "369d063b7727fe90832caba9b1d4c2239d3577ba",
+  "head": "0acf5c23aaef8c21da87f21f42c617735640e0fd",
+  "candidate_digest": "35a2c6c8ed7be495bb7482892452e20f535c7cb00cba362ceb7c1c0f6bb77643",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "6dfd70dd81e3f02e9a8be835ea9cd88117866bf052d0a14a1b5e4769203b94a1",
+  "elapsed_seconds": 159.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 159.3,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-11T19:51:29+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-11T195129Z-review-3423645.txt"
+}

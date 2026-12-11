@@ -63,6 +63,7 @@ const OPENCODE_HOOK_BINDINGS = Object.freeze({
   "remind-untracked-background.sh": "tool.execute.before:bash",
   "remind-review-covers-head.sh": "tool.execute.before:bash",
   "guard-delegation-owner.sh": "tool.execute.before:task/agent",
+  "guard-question-context.sh": "tool.execute.before:question",
   "remind-post-merge-cleanup.sh": "tool.execute.after:bash",
   "merge-authorization-prompt.sh": "chat.message",
   "subagent-start.sh": "tool.execute.before:task/agent",
@@ -858,6 +859,13 @@ export const CclSkills = async (context: {
           const subagent = runHook(hooksRoot, "subagent-start.sh", hookPayload, cwd, 5_000)
           enforce(subagent, "ccl-skills subagent-context hook")
           prependTaskContext(args, [delegationReason, additionalContext(subagent)])
+        }
+
+        if (tool === "question") {
+          // Mirrors hooks/guard-question-context.sh under Claude Code, where a failed hook allows.
+          const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "question", tool_input: args }, cwd)
+          const asked = runHook(hooksRoot, "guard-question-context.sh", hookPayload, cwd, 5_000)
+          if (asked.status === "ok") enforce(asked, "ccl-skills popup question check")
         }
       } catch (error) {
         if (!explicitCallID) rollbackSyntheticCall(sessionID, tool, callID)

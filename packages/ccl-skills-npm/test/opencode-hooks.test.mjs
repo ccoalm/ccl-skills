@@ -295,9 +295,12 @@ printf '{"decision":"block","reason":"stop-backstop-fired:file_path=%s:secret=%s
 	const client = { session: { promptAsync: async (value) => { prompts.push(value); } } };
 	const previousTmp = process.env.TMPDIR;
 	const previousTrace = process.env.CCL_HOOK_TRACE;
+	// The popup check is off under a custom handoff style; keep the runner's own config out.
+	const previousXdg = process.env.XDG_CONFIG_HOME;
 	const trace = join(root, "hook-trace.txt");
 	process.env.TMPDIR = runtimeTmp;
 	process.env.CCL_HOOK_TRACE = trace;
+	process.env.XDG_CONFIG_HOME = join(root, "xdg");
 	let hooks;
 	try {
 		({ hooks } = await loadPlugin(home, project, client));
@@ -351,6 +354,18 @@ printf '{"decision":"block","reason":"stop-backstop-fired:file_path=%s:secret=%s
 		assert.match(task.args.prompt, /ccl-skills/);
 		await hooks.event({ event: { type: "session.compacted", properties: { sessionID: "runtime-session" } } });
 
+		await assert.rejects(
+			() => hooks["tool.execute.before"](
+				{ tool: "question", sessionID: "runtime-session", callID: "question-1" },
+				{ args: { questions: [{ question: "Which option?", options: [{ label: "A" }, { label: "B" }] }] } },
+			),
+			/popup question check/i,
+		);
+		await hooks["tool.execute.before"](
+			{ tool: "question", sessionID: "runtime-session", callID: "question-2" },
+			{ args: { questions: [{ question: "The change is ready and two layouts remain. Which layout ships?", options: [{ label: "A" }, { label: "B" }] }] } },
+		);
+
 		await hooks["tool.execute.before"](
 			{ tool: "write", sessionID: "runtime-session", callID: "write-1" },
 			{ args: { filePath: join(project, "evidence.txt"), content: "super-secret-file-content" } },
@@ -371,6 +386,8 @@ printf '{"decision":"block","reason":"stop-backstop-fired:file_path=%s:secret=%s
 		if (hooks) await hooks.dispose();
 		if (previousTmp === undefined) delete process.env.TMPDIR;
 		else process.env.TMPDIR = previousTmp;
+		if (previousXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+		else process.env.XDG_CONFIG_HOME = previousXdg;
 		if (previousTrace === undefined) delete process.env.CCL_HOOK_TRACE;
 		else process.env.CCL_HOOK_TRACE = previousTrace;
 	}

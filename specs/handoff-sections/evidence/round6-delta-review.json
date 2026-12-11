@@ -1,0 +1,75 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Bound scans across unmatched backtick runs",
+      "file": "hooks/host-input.py",
+      "line": 2353,
+      "body": "A single line with hundreds of distinct-length backtick runs followed by a long text tail makes the regex rescan that tail for every opener. On an 802 KB input, the popup parser went from 0.11 seconds at base to 5.84 seconds, exceeding OpenCode’s five-second timeout and causing the check to fail open if the host accepts the question. The shared regex also puts the Stop section check at risk. The parser timing is confirmed. Host acceptance of a popup that large is unverified."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve question marks inside nested popup quotes",
+      "file": "hooks/host-input.py",
+      "line": 2352,
+      "body": "`The label reads 「Confirm? 「OK」」. Ship it?` passed at base and now gets denied. The inner opener prevents the outer quote from matching, so the parser treats `Confirm?` as a separate question and evaluates only `OK` as the state before `Ship it?`."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep form feeds from closing Markdown fences",
+      "file": "hooks/host-input.py",
+      "line": 881,
+      "body": "In an LF-delimited tilde fence, a log line containing `log\\f~~~` is split before the tildes, creating a false closing fence. An example `【A】当前进展` on the next line then satisfies the hand-back check even though it remains inside the original fenced block."
+    },
+    {
+      "severity": "P3",
+      "title": "Prevent inline code from manufacturing section titles",
+      "file": "hooks/host-input.py",
+      "line": 901,
+      "body": "A hand-back with a valid progress heading, `MR` immediately followed by an inline code span and then `summary`, and a `PR #12` mention passes the summary check. Replacing the span with a space creates the recognized heading `MR summary`. The base parser reported the missing summary for this input."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the comma regression test catch suffix copying",
+      "file": "hooks/test_host_input.py",
+      "line": 661,
+      "body": "Restoring the old suffix slice while keeping the quote fix still yields both expected denials. The two parser calls took 0.11 seconds in a read-only check, leaving ample room under the test’s two-second budget for the subprocesses to start."
+    },
+    {
+      "severity": "P3",
+      "title": "Isolate the fence timing test from personal configuration",
+      "file": "hooks/test_proposed_next.py",
+      "line": 2938,
+      "body": "If the test runner has a nonempty personal handoff-style file, both timed calls return before scanning. These direct calls run outside the synthetic configuration used by `run_hook`, so restoring the slow fence regex can leave the test green."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "gemini",
+  "base": "a3877b5f0f129bcf086a556895b8d7a4c4be0867",
+  "head": "671b7896cd8d6b483c24546288bf14de965b1984",
+  "candidate_digest": "8ba61d962f0f5792942ff542f57557b6135d68b3ba4292e5650717eda813beed",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "7384c45a51379d52f923eb4f6893c67bacec210fc226bf8195cef09b3a6c5920",
+  "elapsed_seconds": 130.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 130.4,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-11T20:03:35+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-11T200335Z-review-3463153.txt"
+}

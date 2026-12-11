@@ -4,6 +4,8 @@ import { delimiter, resolve } from "node:path";
 
 // Host discovery must not hold up other hosts or wait for interactive input.
 const HOST_PROBE_TIMEOUT_MS = 10000;
+// Bounded output cap: far above any filtered listing, far below memory risk.
+export const HOST_MAX_BUFFER = 16 * 1024 * 1024;
 
 // Presence only: do not execute a candidate or inspect its configuration.
 export function isHostCommandMissing(command: string, env: NodeJS.ProcessEnv = process.env): boolean {
@@ -27,12 +29,18 @@ export function probeHostVersion(command: string, env: NodeJS.ProcessEnv = proce
 	return probeHostCommand(command, ["--version"], env);
 }
 
-export function probeHostCommand(command: string, args: string[], env: NodeJS.ProcessEnv = process.env) {
+export function probeHostCommand(
+	command: string,
+	args: string[],
+	env: NodeJS.ProcessEnv = process.env,
+	timeoutMs: number = HOST_PROBE_TIMEOUT_MS,
+) {
 	const result = spawnSync(command, args, {
 		encoding: "utf8",
 		env,
 		stdio: ["ignore", "pipe", "pipe"],
-		timeout: HOST_PROBE_TIMEOUT_MS,
+		timeout: timeoutMs,
+		maxBuffer: HOST_MAX_BUFFER,
 		// spawnSync still waits if a child catches SIGTERM and does not exit.
 		killSignal: "SIGKILL",
 	});
@@ -43,7 +51,7 @@ export function probeHostCommand(command: string, args: string[], env: NodeJS.Pr
 			ok: false as const,
 			kind,
 			message: kind === "timeout"
-				? `${command} ${args.join(" ")} timed out after ${HOST_PROBE_TIMEOUT_MS}ms`
+				? `${command} ${args.join(" ")} timed out after ${timeoutMs}ms`
 				: kind === "missing"
 					? `${command} CLI is unavailable (ENOENT)`
 					: `${command} ${args.join(" ")} failed (${errorCode || (result.signal ? `signal ${result.signal}` : result.error ? "spawn error" : `exit ${result.status}`)})`,

@@ -23,7 +23,7 @@ Restart your CLI so it reloads the skills.
 
 `install` configures every host it detects. The package carries an immutable snapshot of the skills, agent context, plugin manifests, and runtime hooks, so installation needs no Git checkout.
 
-Requirements: Node.js 20 or later, macOS or Linux, and at least one host CLI — Claude Code, Codex with working `plugin marketplace list` and `plugin list` commands, or OpenCode 1.4 or later 1.x, or 2.4 or later 2.x. Codex availability is checked through these commands rather than its version number. Antigravity needs the `agy` CLI.
+Requirements: Node.js 20 or later, macOS or Linux, and at least one host CLI — Claude Code, Codex with working `plugin marketplace list` and `plugin list -m <marketplace>` commands, or OpenCode 1.4 or later 1.x, or 2.4 or later 2.x. Codex availability is checked through these commands rather than its version number. Plugin state is read per marketplace (`ccl-skills-npm` and `ccl-skills`) instead of listing every catalog, so remote marketplaces do not slow or overflow the check; each such listing has a 60-second limit. Antigravity needs the `agy` CLI.
 
 Run it without a global install:
 

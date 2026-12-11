@@ -129,14 +129,23 @@ Rules:
   installer that copies `agent-context/` files one by one (the Codex
   marketplace export, the OpenCode runtime) lists that file; edit the rules
   there, never back into a reason string.
-- `host-input.py` reads one personal file for the `proposed-next` and
-  `extraction-overflow` modes: the user's handoff style,
+- `host-input.py` reads one personal file for the `proposed-next`,
+  `extraction-overflow` and `question-context` modes: the user's handoff style,
   `${XDG_CONFIG_HOME:-~/.config}/ccl-skills/handoff-style.md` (a relative
   `XDG_CONFIG_HOME` falls back to `$HOME/.config`). Why: its frontmatter
   `proposed_next_alias` adds one localized label beside `proposed-next:` in the
-  current final message only (earlier messages count the ASCII label alone), and
+  current final message only (earlier messages count the ASCII label alone),
   the decision recheck (and the continuation reminder, for a hand-back that
-  follows it) names the file so the agent formats the hand-back the user's way. The read takes at most 32 KiB of UTF-8 from a regular file
+  follows it) names the file so the agent formats the hand-back the user's way,
+  and a non-empty style body turns off the default-style handoff section check
+  (`Handoff format check:`, which otherwise names missing `【A】当前进展` /
+  `【B】MR/PR 摘要` sections once per user turn on decision rechecks, retries,
+  and proven reserved waits after a completed skill load or edit) and the popup
+  question context check
+  (`guard-question-context.sh`, PreToolUse on `AskUserQuestion` and `question`,
+  which denies a bare popup ask with no state sentence and fails open on any
+  hook or input error; listed in `UNSUPPORTED` in `agy-bridge.py` because
+  Antigravity has no popup question tool). The read takes at most 32 KiB of UTF-8 from a regular file
   without blocking on special files; the alias is a YAML scalar (one pair of
   quotes, an optional trailing ` #` comment; the key may be indented or have
   spaces before its colon; frontmatter ends at the first `---` line) that must start with a letter and
