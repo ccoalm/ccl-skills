@@ -4,9 +4,9 @@ import {
 	lstatSync,
 	mkdirSync,
 	readdirSync,
+	readFileSync,
 	renameSync,
 	rmSync,
-	utimesSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,23 +22,48 @@ const MARKET = "ccl-skills-npm", REF = `ccl-skills@${MARKET}`;
 // retired; sessions end over time, not over updates.
 const RETIRED_SNAPSHOT_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 const SNAPSHOT_NAME = /^[0-9a-f]{64}$/;
+// Retirement times are recorded here, durably, rather than read from directory
+// mtimes. A snapshot with no record counts as retired now, so a lost or
+// unreadable ledger only delays removal; it never removes a snapshot early.
+const RETIRED_LEDGER = ".retired.json";
 
-// Retire the snapshot leaving `previous`, then remove snapshots retired
-// longer than the grace period. Only real directories with a snapshot hash
-// name are candidates; anything else in the directory is left untouched.
-function pruneRetiredSnapshots(root: string, keep: string[], retired: string | null, now = Date.now()) {
-	const snapshots = join(root, "snapshots"), kept = new Set(keep.map((path) => resolve(root, path)));
-	if (retired && !kept.has(resolve(root, retired))) {
-		const when = new Date(now);
-		utimesSync(join(root, retired), when, when);
+function readRetiredLedger(path: string): Record<string, number> {
+	try {
+		const value = JSON.parse(readFileSync(path, "utf8"));
+		if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+		return Object.fromEntries(Object.entries(value).filter(
+			(entry): entry is [string, number] => SNAPSHOT_NAME.test(entry[0]) && Number.isFinite(entry[1])));
+	} catch {
+		return {};
 	}
+}
+
+// Record every superseded snapshot, then remove those retired longer than the
+// grace period. Only real directories with a snapshot hash name are
+// candidates; anything else in the directory is left untouched.
+function pruneRetiredSnapshots(root: string, keep: string[], retiring: string | null, now = Date.now()) {
+	const snapshots = join(root, "snapshots"), ledgerPath = join(snapshots, RETIRED_LEDGER);
+	const kept = new Set(keep.map((path) => resolve(root, path)));
+	const fresh = retiring ? resolve(root, retiring) : null;
+	const before = readRetiredLedger(ledgerPath), ledger: Record<string, number> = {}, expired: string[] = [];
 	for (const name of readdirSync(snapshots)) {
 		const path = join(snapshots, name);
 		if (!SNAPSHOT_NAME.test(name) || kept.has(resolve(path))) continue;
 		const stat = lstatSync(path);
 		if (!stat.isDirectory() || stat.isSymbolicLink()) continue;
-		if (now - stat.mtimeMs > RETIRED_SNAPSHOT_GRACE_MS) rmSync(path, { recursive: true, force: true });
+		// The snapshot leaving `previous` now starts its grace period now.
+		const retired = resolve(path) === fresh ? now : before[name] ?? now;
+		ledger[name] = retired;
+		// A record dated after the clock (clock set back) is not expired.
+		if (now - retired > RETIRED_SNAPSHOT_GRACE_MS) expired.push(name);
 	}
+	// The record is durable before anything is removed.
+	atomicJson(ledgerPath, ledger);
+	for (const name of expired) {
+		rmSync(join(snapshots, name), { recursive: true, force: true });
+		delete ledger[name];
+	}
+	if (expired.length) atomicJson(ledgerPath, ledger);
 }
 
 export interface ClaudeContext {
@@ -205,7 +230,7 @@ function installOrUpdate(commandName: "install" | "update", options: Options, co
 		throwIfInterrupted(context);
 		atomicJson(p.manifest, candidate.manifest);
 		const keep = [candidate.rel, ...(old ? [old.active.path] : [])];
-		try { pruneRetiredSnapshots(p.root, keep, old?.previous && existsSync(join(p.root, old.previous.path)) ? old.previous.path : null); }
+		try { pruneRetiredSnapshots(p.root, keep, old?.previous?.path ?? null); }
 		catch (error) { return { code: 5, status: "updated-stale-cleanup", message: `Claude update committed but superseded snapshot cleanup failed: ${String(error)}` }; }
 		return { code: 0, status: old ? "updated" : "installed", message: `Claude now uses @ccoalm/ccl-skills ${candidate.release.version}` };
 	} catch (error) {

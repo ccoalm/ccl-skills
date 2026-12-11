@@ -6,6 +6,7 @@ import {
 	copyFileSync,
 	existsSync,
 	lstatSync,
+	lutimesSync,
 	mkdtempSync,
 	mkdirSync,
 	readFileSync,
@@ -109,30 +110,46 @@ test("Claude keeps superseded npm snapshots for running sessions until a grace p
 		writeFileSync(releasePath, `${JSON.stringify(release, null, 2)}\n`);
 		return { target, hash: release.snapshotHash };
 	}
-	const [v1, v2, v3, v4] = ["1.0.0", "2.0.0", "3.0.0", "4.0.0"].map(versionedAssets);
-	const snapshots = join(f.home, ".claude/ccl-skills-npm/snapshots");
+	const [v1, v2, v3, v4, v5] = ["1.0.0", "2.0.0", "3.0.0", "4.0.0", "5.0.0"].map(versionedAssets);
+	const snapshots = join(f.home, ".claude/ccl-skills-npm/snapshots"), ledgerPath = join(snapshots, ".retired.json");
 	const present = () => readdirSync(snapshots).filter((name) => !name.startsWith(".")).sort();
+	const ledger = () => JSON.parse(readFileSync(ledgerPath, "utf8"));
 	const update = (v) => assert.equal(runClaude("update", { yes: true }, { home: f.home, assets: v.target, env: f.env }).status, "updated");
+	const day = 24 * 60 * 60 * 1000, old = Date.now() - 8 * day, oldDate = new Date(old);
 	assert.equal(runClaude("install", {}, { home: f.home, assets: v1.target, env: f.env }).status, "installed");
 	update(v2);
-	// v1 was installed long ago: its directory is already older than the grace
-	// period when it leaves the previous slot, so only the retirement stamp keeps it.
-	const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
-	utimesSync(join(snapshots, v1.hash), old, old);
-	// A session started on v1 still loads hooks from v1 after two updates.
-	const beforeRetire = Date.now() - 1000;
+	// Directory age is not a retirement time: v1 was installed long ago.
+	utimesSync(join(snapshots, v1.hash), oldDate, oldDate);
+	// The retirement record can be lost after the manifest commit (crash, failed
+	// write) or be unreadable: an unrecorded snapshot counts as retired now.
+	writeFileSync(ledgerPath, "{not json");
+	const beforeRetire = Date.now();
 	update(v3);
 	assert.deepEqual(present(), [v1.hash, v2.hash, v3.hash].sort());
-	assert.ok(lstatSync(join(snapshots, v1.hash)).mtimeMs >= beforeRetire);
-	// Once the retired snapshot is older than the grace period, the next update removes it.
-	utimesSync(join(snapshots, v1.hash), old, old);
-	// A name the installer does not own is never removed, even when old.
-	const foreign = "f".repeat(64);
-	symlinkSync(v3.hash, join(snapshots, foreign));
+	assert.deepEqual(Object.keys(ledger()), [v1.hash]);
+	assert.ok(ledger()[v1.hash] >= beforeRetire);
+	// The current and previous snapshots are never removed, however old their
+	// record; a record dated after the clock (clock set back) keeps its snapshot;
+	// a non-directory or symlink with a snapshot name is never touched.
+	const link = "e".repeat(64), file = "f".repeat(64);
+	symlinkSync(v3.hash, join(snapshots, link));
+	writeFileSync(join(snapshots, file), "not a snapshot");
+	for (const name of [link, file]) lutimesSync(join(snapshots, name), oldDate, oldDate);
+	writeFileSync(ledgerPath, JSON.stringify({ [v1.hash]: Date.now() + 30 * day, [v2.hash]: old, [v3.hash]: old, [link]: old, [file]: old }));
 	update(v4);
-	assert.deepEqual(present(), [v2.hash, v3.hash, v4.hash, foreign].sort());
-	assert.equal(lstatSync(join(snapshots, foreign)).isSymbolicLink(), true);
-	assert.equal(runClaude("doctor", {}, { home: f.home, assets: v4.target, env: f.env }).status, "healthy");
+	assert.deepEqual(present(), [v1.hash, v2.hash, v3.hash, v4.hash, link, file].sort());
+	assert.equal(lstatSync(join(snapshots, link)).isSymbolicLink(), true);
+	// v2 left the previous slot now; its stale record from when it was kept does not carry over.
+	assert.deepEqual(Object.keys(ledger()).sort(), [v1.hash, v2.hash].sort());
+	assert.ok(ledger()[v2.hash] >= beforeRetire);
+	// Only a snapshot recorded as retired longer than the grace period is removed;
+	// v2 lost its record, so it counts as retired now and stays.
+	utimesSync(join(snapshots, v2.hash), oldDate, oldDate);
+	writeFileSync(ledgerPath, JSON.stringify({ [v1.hash]: old }));
+	update(v5);
+	assert.deepEqual(present(), [v2.hash, v3.hash, v4.hash, v5.hash, link, file].sort());
+	assert.deepEqual(Object.keys(ledger()).sort(), [v2.hash, v3.hash].sort());
+	assert.equal(runClaude("doctor", {}, { home: f.home, assets: v5.target, env: f.env }).status, "healthy");
 });
 
 test("Claude refuses an unowned npm marketplace before mutation", () => {
