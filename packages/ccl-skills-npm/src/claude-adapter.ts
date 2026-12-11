@@ -1,20 +1,83 @@
 import { spawnSync } from "node:child_process";
 import {
+	closeSync,
+	constants,
 	existsSync,
+	fstatSync,
 	lstatSync,
 	mkdirSync,
+	openSync,
+	readdirSync,
+	readFileSync,
 	renameSync,
 	rmSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { atomicJson, canonicalAlias, copyRegularTree, verifyTree } from "./fs-safe.js";
+import { acquireLock, atomicJson, canonicalAlias, copyRegularTree, verifyTree } from "./fs-safe.js";
 import { manifestFor, readManifest, readRelease } from "./manifest.js";
 import type { Manifest, Options, Result } from "./types.js";
 import { compare } from "./version.js";
 import { probeHostVersion } from "./host-probe.js";
 
 const MARKET = "ccl-skills-npm", REF = `ccl-skills@${MARKET}`;
+// A running Claude session keeps loading hooks from the snapshot it started
+// with, so a superseded snapshot stays on disk until this long after it was
+// retired; sessions end over time, not over updates.
+const RETIRED_SNAPSHOT_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+const SNAPSHOT_NAME = /^[0-9a-f]{64}$/;
+// Retirement times are recorded here, durably, rather than read from directory
+// mtimes. A snapshot with no record counts as retired now, so a lost or
+// unreadable ledger only delays removal; it never removes a snapshot early.
+const RETIRED_LEDGER = ".retired.json";
+
+function readRetiredLedger(path: string): Record<string, number> {
+	let fd: number | null = null;
+	try {
+		const linkStat = lstatSync(path);
+		if (!linkStat.isFile() || linkStat.isSymbolicLink() || linkStat.nlink !== 1) return {};
+		const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0);
+		fd = openSync(path, flags);
+		const fileStat = fstatSync(fd);
+		if (!fileStat.isFile() || fileStat.nlink !== 1 || fileStat.size > 1024 * 1024) return {};
+		const value = JSON.parse(readFileSync(fd, "utf8"));
+		if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+		return Object.fromEntries(Object.entries(value).filter(
+			(entry): entry is [string, number] => SNAPSHOT_NAME.test(entry[0]) && Number.isFinite(entry[1])));
+	} catch {
+		return {};
+	} finally {
+		if (fd !== null) closeSync(fd);
+	}
+}
+
+// Record every superseded snapshot, then remove those retired longer than the
+// grace period. Only real directories with a snapshot hash name are
+// candidates; anything else in the directory is left untouched.
+function pruneRetiredSnapshots(root: string, keep: string[], retiring: string | null, now = Date.now()) {
+	const snapshots = join(root, "snapshots"), ledgerPath = join(snapshots, RETIRED_LEDGER);
+	const kept = new Set(keep.map((path) => resolve(root, path)));
+	const fresh = retiring ? resolve(root, retiring) : null;
+	const before = readRetiredLedger(ledgerPath), ledger: Record<string, number> = {}, expired: string[] = [];
+	for (const name of readdirSync(snapshots)) {
+		const path = join(snapshots, name);
+		if (!SNAPSHOT_NAME.test(name) || kept.has(resolve(path))) continue;
+		const stat = lstatSync(path);
+		if (!stat.isDirectory() || stat.isSymbolicLink()) continue;
+		// The snapshot leaving `previous` now starts its grace period now.
+		const retired = resolve(path) === fresh ? now : before[name] ?? now;
+		ledger[name] = retired;
+		// A record dated after the clock (clock set back) is not expired.
+		if (now - retired > RETIRED_SNAPSHOT_GRACE_MS) expired.push(name);
+	}
+	// The record is durable before anything is removed.
+	atomicJson(ledgerPath, ledger);
+	for (const name of expired) {
+		rmSync(join(snapshots, name), { recursive: true, force: true });
+		delete ledger[name];
+	}
+	if (expired.length) atomicJson(ledgerPath, ledger);
+}
 
 export interface ClaudeContext {
 	home?: string;
@@ -31,7 +94,21 @@ function paths(context: ClaudeContext) {
 		claudeHome = join(home, ".claude"),
 		root = join(claudeHome, MARKET),
 		assets = resolve(context.assets || join(dirname(fileURLToPath(import.meta.url)), "assets"));
-	return { home, claudeHome, root, manifest: join(root, "install-manifest.json"), assets, release: join(assets, "release.json") };
+	return { home, claudeHome, root, lock: `${root}.lock`, manifest: join(root, "install-manifest.json"), assets, release: join(assets, "release.json") };
+}
+
+function withMutationLock(p: ReturnType<typeof paths>, run: () => Result): Result {
+	let unlock: (() => void) | null = null;
+	try {
+		unlock = acquireLock(p.lock);
+	} catch {
+		return { code: 3, status: "lock-contended", message: `another ccl-skills Claude operation holds ${p.lock}; if none is running, remove that file and retry` };
+	}
+	try {
+		return run();
+	} finally {
+		unlock();
+	}
 }
 
 class InterruptedOperation extends Error {}
@@ -149,9 +226,7 @@ function doctor(context: ClaudeContext): Result {
 	return { code: 0, status: "healthy", message: `Claude uses @ccoalm/ccl-skills ${manifest.active.version}` };
 }
 
-function installOrUpdate(commandName: "install" | "update", options: Options, context: ClaudeContext): Result {
-	const p = paths(context);
-	assertExclusiveRoot(p.claudeHome, p.root, true);
+function installOrUpdateUnlocked(p: ReturnType<typeof paths>, commandName: "install" | "update", options: Options, context: ClaudeContext): Result {
 	const current = state(context);
 	if (!current.host) return current.hostFailure;
 	if (current.legacy) return { code: 3, status: "double-install", message: "Remove the Git marketplace install or choose it instead of npm" };
@@ -179,10 +254,9 @@ function installOrUpdate(commandName: "install" | "update", options: Options, co
 		installRegistration(candidateMarket, context);
 		throwIfInterrupted(context);
 		atomicJson(p.manifest, candidate.manifest);
-		if (old?.previous) {
-			try { rmSync(join(p.root, old.previous.path), { recursive: true, force: true }); }
-			catch (error) { return { code: 5, status: "updated-stale-cleanup", message: `Claude update committed but superseded snapshot cleanup failed: ${String(error)}` }; }
-		}
+		const keep = [candidate.rel, ...(old ? [old.active.path] : [])];
+		try { pruneRetiredSnapshots(p.root, keep, old?.previous?.path ?? null); }
+		catch (error) { return { code: 5, status: "updated-stale-cleanup", message: `Claude update committed but superseded snapshot cleanup failed: ${String(error)}` }; }
 		return { code: 0, status: old ? "updated" : "installed", message: `Claude now uses @ccoalm/ccl-skills ${candidate.release.version}` };
 	} catch (error) {
 		const interrupted = error instanceof InterruptedOperation;
@@ -196,9 +270,17 @@ function installOrUpdate(commandName: "install" | "update", options: Options, co
 	}
 }
 
-function uninstall(options: Options, context: ClaudeContext): Result {
+function installOrUpdate(commandName: "install" | "update", options: Options, context: ClaudeContext): Result {
 	const p = paths(context);
-	assertExclusiveRoot(p.claudeHome, p.root);
+	if (commandName === "update" && !options.yes) {
+		assertExclusiveRoot(p.claudeHome, p.root);
+		return installOrUpdateUnlocked(p, commandName, options, context);
+	}
+	assertExclusiveRoot(p.claudeHome, p.root, true);
+	return withMutationLock(p, () => installOrUpdateUnlocked(p, commandName, options, context));
+}
+
+function uninstallUnlocked(p: ReturnType<typeof paths>, options: Options, context: ClaudeContext): Result {
 	const manifest = readManifest(p.manifest), current = state(context);
 	if (!current.host) return { ...current.hostFailure, message: `${current.hostFailure.message}; refusing to drop ownership evidence while registration cannot be verified` };
 	if (!manifest && !current.plugin && !current.marketplace) return { code: 0, status: "absent", message: "Claude npm install is already absent" };
@@ -216,6 +298,13 @@ function uninstall(options: Options, context: ClaudeContext): Result {
 		return { code: 5, status: "partial", message: `Claude registration removed but owned snapshot cleanup failed: ${String(error)}` };
 	}
 	return { code: 0, status: "uninstalled", message: "Claude npm registration and exclusive snapshots removed" };
+}
+
+function uninstall(options: Options, context: ClaudeContext): Result {
+	const p = paths(context);
+	assertExclusiveRoot(p.claudeHome, p.root);
+	if (!options.yes || !existsSync(p.claudeHome)) return uninstallUnlocked(p, options, context);
+	return withMutationLock(p, () => uninstallUnlocked(p, options, context));
 }
 
 export function runClaude(commandName: string, options: Options = {}, context: ClaudeContext = {}): Result {

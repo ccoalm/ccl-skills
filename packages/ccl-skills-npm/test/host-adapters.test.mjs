@@ -6,12 +6,14 @@ import {
 	copyFileSync,
 	existsSync,
 	lstatSync,
+	lutimesSync,
 	mkdtempSync,
 	mkdirSync,
 	readFileSync,
 	readdirSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
@@ -97,7 +99,71 @@ test("Claude accepts the canonical macOS private-path alias", {
 	assert.equal(runClaude("doctor", {}, context).status, "healthy");
 });
 
-test("Claude retains only active and previous npm snapshots", () => {
+test("Claude keeps superseded npm snapshots for running sessions until a grace period passes", () => {
+	const f = fixture();
+	function versionedAssets(version) {
+		const target = join(f.root, `assets-${version}`);
+		cpSync(assets, target, { recursive: true });
+		const releasePath = join(target, "release.json"), release = JSON.parse(readFileSync(releasePath, "utf8"));
+		release.version = version;
+		release.snapshotHash = createHash("sha256").update(JSON.stringify({ version, files: release.files })).digest("hex");
+		writeFileSync(releasePath, `${JSON.stringify(release, null, 2)}\n`);
+		return { target, hash: release.snapshotHash };
+	}
+	const [v1, v2, v3, v4, v5] = ["1.0.0", "2.0.0", "3.0.0", "4.0.0", "5.0.0"].map(versionedAssets);
+	const snapshots = join(f.home, ".claude/ccl-skills-npm/snapshots"), ledgerPath = join(snapshots, ".retired.json");
+	const present = () => readdirSync(snapshots).filter((name) => !name.startsWith(".")).sort();
+	const ledger = () => JSON.parse(readFileSync(ledgerPath, "utf8"));
+	const update = (v) => assert.equal(runClaude("update", { yes: true }, { home: f.home, assets: v.target, env: f.env }).status, "updated");
+	const day = 24 * 60 * 60 * 1000, old = Date.now() - 8 * day, oldDate = new Date(old);
+	assert.equal(runClaude("install", {}, { home: f.home, assets: v1.target, env: f.env }).status, "installed");
+	update(v2);
+	// Directory age is not a retirement time: v1 was installed long ago.
+	utimesSync(join(snapshots, v1.hash), oldDate, oldDate);
+	// The retirement record can be lost after the manifest commit (crash, failed
+	// write) or be unreadable: an unrecorded snapshot counts as retired now.
+	writeFileSync(ledgerPath, "{not json");
+	const beforeRetire = Date.now();
+	update(v3);
+	assert.deepEqual(present(), [v1.hash, v2.hash, v3.hash].sort());
+	assert.deepEqual(Object.keys(ledger()), [v1.hash]);
+	assert.ok(ledger()[v1.hash] >= beforeRetire);
+	// The current and previous snapshots are never removed, however old their
+	// record; a record dated after the clock (clock set back) keeps its snapshot;
+	// a non-directory or symlink with a snapshot name is never touched.
+	const link = "e".repeat(64), file = "f".repeat(64), future = Date.now() + 30 * day;
+	symlinkSync(v3.hash, join(snapshots, link));
+	writeFileSync(join(snapshots, file), "not a snapshot");
+	for (const name of [link, file]) lutimesSync(join(snapshots, name), oldDate, oldDate);
+	writeFileSync(ledgerPath, JSON.stringify({ [v1.hash]: future, [v2.hash]: old, [v3.hash]: old, [link]: old, [file]: old }));
+	update(v4);
+	assert.deepEqual(present(), [v1.hash, v2.hash, v3.hash, v4.hash, link, file].sort());
+	assert.equal(lstatSync(join(snapshots, link)).isSymbolicLink(), true);
+	// v2 left the previous slot now; its stale record from when it was kept does not carry over,
+	// while v1's existing unexpired retirement timestamp survives unchanged.
+	assert.deepEqual(Object.keys(ledger()).sort(), [v1.hash, v2.hash].sort());
+	assert.equal(ledger()[v1.hash], future);
+	assert.ok(ledger()[v2.hash] >= beforeRetire);
+	// A symlinked ledger is never followed: forged external timestamps cannot expire v2 early.
+	const forged = join(f.root, "forged-retired.json");
+	writeFileSync(forged, JSON.stringify({ [v1.hash]: old, [v2.hash]: old }));
+	rmSync(ledgerPath, { force: true });
+	symlinkSync(forged, ledgerPath);
+	const [v6] = ["6.0.0"].map(versionedAssets);
+	update(v5);
+	assert.equal(lstatSync(ledgerPath).isSymbolicLink(), false);
+	assert.deepEqual(present(), [v1.hash, v2.hash, v3.hash, v4.hash, v5.hash, link, file].sort());
+	// Only a regular ledger record retired longer than the grace period is removed;
+	// v2 lost its record, so it counts as retired now and stays.
+	utimesSync(join(snapshots, v2.hash), oldDate, oldDate);
+	writeFileSync(ledgerPath, JSON.stringify({ [v1.hash]: old }));
+	update(v6);
+	assert.deepEqual(present(), [v2.hash, v3.hash, v4.hash, v5.hash, v6.hash, link, file].sort());
+	assert.deepEqual(Object.keys(ledger()).sort(), [v2.hash, v3.hash, v4.hash].sort());
+	assert.equal(runClaude("doctor", {}, { home: f.home, assets: v6.target, env: f.env }).status, "healthy");
+});
+
+test("Claude serializes mutating operations with a managed lock while keeping doctor and dry-runs non-blocking", () => {
 	const f = fixture();
 	function versionedAssets(version) {
 		const target = join(f.root, `assets-${version}`);
@@ -108,12 +174,23 @@ test("Claude retains only active and previous npm snapshots", () => {
 		writeFileSync(releasePath, `${JSON.stringify(release, null, 2)}\n`);
 		return target;
 	}
-	const v1 = versionedAssets("1.0.0"), v2 = versionedAssets("2.0.0"), v3 = versionedAssets("3.0.0");
+	const v1 = versionedAssets("1.0.0"), v2 = versionedAssets("2.0.0");
+	const lockPath = join(f.home, ".claude/ccl-skills-npm.lock");
 	assert.equal(runClaude("install", {}, { home: f.home, assets: v1, env: f.env }).status, "installed");
+	assert.equal(existsSync(lockPath), false);
+	writeFileSync(lockPath, "held\n");
+	assert.equal(runClaude("doctor", {}, { home: f.home, assets: v1, env: f.env }).status, "healthy");
+	assert.equal(runClaude("update", {}, { home: f.home, assets: v2, env: f.env }).status, "dry-run");
+	assert.equal(runClaude("uninstall", {}, { home: f.home, assets: v1, env: f.env }).status, "dry-run");
+	const contendedUpdate = runClaude("update", { yes: true }, { home: f.home, assets: v2, env: f.env });
+	assert.equal(contendedUpdate.code, 3);
+	assert.equal(contendedUpdate.status, "lock-contended");
+	const contendedUninstall = runClaude("uninstall", { yes: true }, { home: f.home, assets: v1, env: f.env });
+	assert.equal(contendedUninstall.code, 3);
+	assert.equal(contendedUninstall.status, "lock-contended");
+	rmSync(lockPath);
 	assert.equal(runClaude("update", { yes: true }, { home: f.home, assets: v2, env: f.env }).status, "updated");
-	assert.equal(runClaude("update", { yes: true }, { home: f.home, assets: v3, env: f.env }).status, "updated");
-	const snapshots = join(f.home, ".claude/ccl-skills-npm/snapshots");
-	assert.equal(readdirSync(snapshots, { withFileTypes: true }).filter((entry) => entry.isDirectory()).length, 2);
+	assert.equal(existsSync(lockPath), false);
 });
 
 test("Claude refuses an unowned npm marketplace before mutation", () => {

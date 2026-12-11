@@ -6,6 +6,8 @@ core/src/tools/context.rs. Code mode (an `exec` script wrapping tool calls) is
 read only through its `event_msg` `item_completed` records, never the script
 text. Unsupported evidence remains unverifiable.
 """
+import contextlib
+import fcntl
 import hashlib
 import html
 import importlib.util
@@ -570,6 +572,60 @@ def machine_artifact(text):
     return False
 
 
+@contextlib.contextmanager
+def _notice_lock(payload, turn=None, final=None):
+    """Hold an exclusive actor-scoped lock across multi-lane Stop claims; yields a duplicate-message helper."""
+    state = None
+    lock_fd = None
+    module = None
+    stamp = None
+    try:
+        source = Path(__file__).resolve().with_name('skill-loading.py')
+        spec = importlib.util.spec_from_file_location('ccl_stop_state', source)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        notice_actor = dict(payload)
+        notice_actor.pop('agent_transcript_path', None)
+        key, path = module.actor(notice_actor)
+        info = module.regular_info(path)
+        state = module.State(key)
+        lock_fd = os.open('notice.lock', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=state.fd)
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        stamp = [info.st_dev, info.st_ino] if turn is None else turn
+    except Exception:
+        state = None
+
+    msg_hash = hashlib.sha256(final.encode('utf-8', 'surrogatepass')).hexdigest() if isinstance(final, str) else ''
+
+    def mark_or_check(won):
+        if state is None or module is None or not msg_hash:
+            return False
+        lane = 'stop-notice-delivery-recheck-msg'
+        epoch = [stamp, msg_hash]
+        if won:
+            state.claim_attempt(lane, epoch)
+            return False
+        try:
+            os.stat('attempt-' + module.digest([lane, epoch]), dir_fd=state.fd)
+            return True
+        except OSError:
+            return False
+
+    try:
+        yield mark_or_check
+    finally:
+        if lock_fd is not None:
+            try:
+                os.close(lock_fd)
+            except OSError:
+                pass
+        if state is not None:
+            try:
+                state.close()
+            except OSError:
+                pass
+
+
 def claim_notice(payload, lane, epoch=None):
     """True on this lane's first attempt, False on a repeat, None when state is unavailable."""
     try:
@@ -945,8 +1001,11 @@ def sections_reminder(payload):
         if isinstance(path, str) and path and restop_state(path) == 'capped':
             return None
         due = sections_due(payload)
-        if due is None or claim_notice(payload, 'handoff-sections', due[1]) is not True:
+        if due is None:
             return None
+        with _notice_lock(payload, due[1]):
+            if claim_notice(payload, 'handoff-sections', due[1]) is not True:
+                return None
         return {'decision': 'block', 'reason': (
             'Handoff format check: this stop hands a decision or wait back to the user.' + sections_note(due[0]) +
             ' Rewrite the message with those sections, keeping its content and proposed-next: line. '
@@ -1740,16 +1799,19 @@ def proposed_next(payload):
     restop, spent = result is None, False
     if result and result.get('decision') == 'block':
         turn = stop_turn(payload)
-        claimed = claim_notice(payload, 'delivery-recheck', turn) if turn is not None else None
-        if claimed and sec_note:
-            # The recheck names missing sections at most once per user turn.
-            if claim_notice(payload, 'handoff-sections', turn) is False:
-                result = dict(result, reason=result['reason'].replace(sec_note, '', 1))
-        if claimed is False:
-            result, restop, spent = None, True, True
-        elif claimed is None:
-            result = {'systemMessage': 'Delivery recheck skipped: user turn or attempt state is unavailable. '
-                      'This advisory check does not prevent stopping or establish completion or authority.'}
+        with _notice_lock(payload, turn, payload.get('last_assistant_message')) as mark_or_check:
+            claimed = claim_notice(payload, 'delivery-recheck', turn) if turn is not None else None
+            if claimed:
+                mark_or_check(True)
+                if sec_note and claim_notice(payload, 'handoff-sections', turn) is False:
+                    # An earlier stop in this turn already spent the format block.
+                    result = dict(result, reason=result['reason'].replace(sec_note, '', 1))
+            elif claimed is False:
+                duplicate = mark_or_check(False)
+                result, restop, spent = None, True, not duplicate
+            else:
+                result = {'systemMessage': 'Delivery recheck skipped: user turn or attempt state is unavailable. '
+                          'This advisory check does not prevent stopping or establish completion or authority.'}
     if restop:
         # A host that reports the retry as a first stop still gets the re-stop check, which reads
         # its own bounded window, so a spent cleanup over an overflowing scan does not mask it.
