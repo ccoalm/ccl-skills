@@ -2019,7 +2019,10 @@ def _named(word, files):
 
 def _reads_only(words, files):
     """True when one simple command only reads named guidance files."""
-    program, args = os.path.basename(words[0]), words[1:]
+    # A pattern is the one word not checked as a file: an operator or expansion there is work.
+    if any(set(word) <= set('|&;<>()') or '$' in word or '`' in word for word in words):
+        return False
+    program, args = words[0], words[1:]
     if program == 'sed':
         return (len(args) >= 3 and args[0] == '-n' and SED_PRINT.fullmatch(args[1]) is not None
                 and all(_named(word, files) for word in args[2:]))
@@ -2058,7 +2061,8 @@ def _reads_only(words, files):
 def _reads_guidance(item, files):
     """True when this command execution only reads the guidance the reminder named."""
     command = item.get('command')
-    if isinstance(command, list) and len(command) == 3 and command[1] in ('-lc', '-c'):
+    if (isinstance(command, list) and len(command) == 3 and isinstance(command[0], str)
+            and os.path.basename(command[0]) in ('bash', 'zsh', 'sh') and command[1] in ('-lc', '-c')):
         command = command[2]
     if not isinstance(command, str) or not command.strip():
         return False
@@ -2066,6 +2070,7 @@ def _reads_guidance(item, files):
         try:
             lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
             lexer.whitespace_split = True
+            lexer.commenters = ''  # a shell starts a comment only after a blank; a word stays whole
             words = list(lexer)
         except ValueError:
             return False
@@ -2085,8 +2090,13 @@ def _only_guidance_reads(events):
 
     Each command Codex completed must parse, by the closed grammar above, as reads of the named
     files, and there must be no more tool calls than completed commands: a call with no command of
-    its own (terminal input to a running shell, a patch, a search) is work. Rollouts that record no
-    completed command keep the old rule: any tool record is work."""
+    its own (a patch, a search) is work, and so is any input to a running shell. Rollouts that record
+    no completed command keep the old rule: any tool record is work.
+
+    This is a nudge, not a security boundary: a wrong answer costs one capped reminder that grants
+    nothing, or the old behavior. So it reads the command as an agent following the reminder writes
+    it, and does not model a command built to pass it (a look-alike program on the path, a search
+    configuration file, an environment that changes how a reader parses its options)."""
     files = _guidance_files()
     commands, calls = 0, 0
     for event in events:
@@ -2097,10 +2107,12 @@ def _only_guidance_reads(events):
                 return False
             commands += payload.get('type') == 'item_completed'
         elif payload.get('type') in CODEX_CALLS:
+            if 'write_stdin' in json.dumps([payload.get('name'), payload.get('input'), payload.get('arguments')]):
+                return False
             calls += 1
         elif payload.get('type') not in CODEX_CALL_OUTPUTS:
             return False
-    return calls <= commands
+    return 0 < commands and calls <= commands
 
 
 def _own_stop_prompts(text):

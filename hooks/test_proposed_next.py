@@ -2706,6 +2706,7 @@ class ProposedNextTests(unittest.TestCase):
             'one cat of both files': 'cat ' + rules + ' ' + policy,
             'line ranges': 'sed -n 1,40p ' + rules + ' && head -n 20 ' + policy + '; tail -5 ' + rules,
             'grep with context': 'grep -n -A3 Blockers ' + rules,
+            'the user\'s style file': 'cat ' + rules + ' ' + str(self.style_file('Write it short.')),
         }
         for index, (label, command) in enumerate(reads.items()):
             with self.subTest(read=label):
@@ -2732,6 +2733,17 @@ class ProposedNextTests(unittest.TestCase):
             'sed script that writes': self.codex_guidance_read('sed -n w/tmp/copy ' + rules),
             'search preprocessor': self.codex_guidance_read('rg --pre ./run.sh Blockers ' + rules),
             'pattern file': self.codex_guidance_read('grep -f ' + other + ' ' + rules),
+            'redirection in the pattern position': self.codex_guidance_read('grep > ' + rules),
+            'expansion in the pattern': self.codex_guidance_read('grep "$(id)" ' + rules),
+            'program outside the path lookup': self.codex_guidance_read('/workspace/bin/cat ' + rules),
+            'another launcher': [dict(record, payload=dict(record['payload'], item=dict(
+                record['payload']['item'], command=['/usr/bin/python3', '-c', 'cat ' + rules])))
+                if record['type'] == 'event_msg' else record for record in read],
+            'a suffix the shell keeps': self.codex_guidance_read('cat ' + rules + '#draft'),
+            'shell input in the same call': [dict(record, payload=dict(record['payload'], input=(
+                record['payload']['input'] + 'await tools.write_stdin({session_id:1,chars:"cp x y"})')))
+                if record['payload'].get('type') == 'custom_tool_call' else record for record in read],
+            'a start with no completion': [dict(read[1], payload=dict(read[1]['payload'], type='item_started'))],
             'in-place print': self.codex_guidance_read('sed -i 1p ' + rules),
             # The hook runs from the repository root here, where this relative path would resolve.
             'bare relative path': self.codex_guidance_read('cat agent-context/stop-recheck.md'),

@@ -100,3 +100,25 @@ Five of the seven findings hit the same mechanism: the round-1 exemption trusted
 | P3 non-ASCII install path | fixed: no substring match remains | the grammar compares resolved paths |
 
 Mutations on the replacement, each attributed with the unmutated suite green: forcing the predicate true (18 failures); dropping the call bound (4), the non-call record check, the `CommandExecution` type check, the program allowlist, the option allowlist, the numeric check of a valued option, the `sed` range check, the `sed -n` check, the named-file check, the absolute-path check, and treating the search pattern as a file each fail at least one case. Three checks the mutations showed redundant under the grammar were removed (an expansion-character scan, a punctuation-token check, a separate non-empty command count). Real input: the recorded Codex decision run (`cat` of the rules, `rg -n -A 24` of the policy) returns True.
+
+## Delta review round 3 (`evidence/round3-delta-review.json`, codex, 5 P2 and 6 P3) and design recheck
+
+After the review and the challenge, the delta pass still reported P2 findings, again all on the re-stop exemption. Review stopped there and the design was rechecked instead of patched once more.
+
+Premise check: the re-stop check is a nudge, not a security boundary. A stop judged as "only read the guidance" draws one more reminder, capped per user turn, that grants nothing; a stop judged as "did work" ends as it did before this round. Neither answer can authorize, block or destroy anything. Findings that need a command built to pass the check therefore buy nothing: the reader is the agent the reminder addresses, and any damage such a command does comes from running it, not from the hook's answer. The grammar is kept, scoped to commands an agent following the reminder writes, and the threat model is stated in `_only_guidance_reads`, `hooks/AGENTS.md` and below.
+
+| Finding | Disposition | Evidence |
+| --- | --- | --- |
+| P2 operator or expansion in the pattern position (`grep > rules`, `grep "$(id)" rules`) | fixed: any word that is only operator characters, or holds `$` or a backtick, is work | cases `redirection in the pattern position`, `expansion in the pattern`; a genuine pattern holding `$` now counts as work, the old behavior |
+| P2 one exec running two reads plus a separate `write_stdin` call | fixed: any call naming `write_stdin` is work | case `shell input in the same call` |
+| P2 look-alike executable, unchecked launcher | fixed: bare program names only, launcher `bash`, `zsh` or `sh` | cases `program outside the path lookup`, `another launcher` |
+| P2 `RIPGREP_CONFIG_PATH` with `--pre` | not adopted | A search configuration that runs a program is a command built around the check, outside the stated threat model; `rg` stays because a real Codex run read the policy with it. |
+| P2 `cat rules#draft` | fixed: `#` no longer starts a comment inside a word | case `a suffix the shell keeps`; the old `commented-out rules` case still counts as work |
+| P3 `POSIXLY_CORRECT` (external) grep operand order | not adopted | environment that changes option parsing; outside the threat model |
+| P3 `/proc/self/cwd` path | not adopted | a path built to resolve differently per process; outside the threat model |
+| P3 quoted `&&` pattern, backslash-newline | not adopted | both make a genuine read count as work, which is the behavior before this round |
+| P3 a trace with only a start or only an output | fixed: at least one completed command is required | case `a start with no completion` |
+| P3 style file read untested | fixed | read case `the user's style file` |
+| P3 OpenCode inventory guard untested | not adopted | the guard covers a file that vanishes between two reads of the same checkout; no deterministic fixture reaches it without changing the adapter for testing |
+
+Mutations on this delta, each attributed with the unmutated suite green: dropping the style file from the named set, the operator/expansion word check, the operator-only word check alone, the bare-name rule, the launcher check, the comment setting, the `write_stdin` check and the completion requirement each fail at least one case. Real input: the recorded Codex decision run still returns True.

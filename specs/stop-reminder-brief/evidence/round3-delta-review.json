@@ -1,0 +1,120 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Validate search patterns before discarding them",
+      "file": "hooks/host-input.py",
+      "line": 2054,
+      "body": "`grep > /absolute/stop-recheck.md` passes because the parser treats `>` as the pattern, but the shell can truncate the rules file before `grep` starts. A double-quoted command substitution also passes in the pattern position and runs before the search. The redirection and expansion tests only exercise `cat`, so they miss both cases."
+    },
+    {
+      "severity": "P2",
+      "title": "Match tool calls to the commands they actually ran",
+      "file": "hooks/host-input.py",
+      "line": 2103,
+      "body": "One Codex code-mode `exec` call can complete two guidance reads. A separate `write_stdin` call can then make a running shell write a workspace file without producing a completion of its own. Two calls and two completions pass the count check. The regression test cited as proof of the fix only covers one read followed by a second call."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the executable behind each approved command name",
+      "file": "hooks/host-input.py",
+      "line": 2022,
+      "body": "`/workspace/bin/cat /absolute/stop-recheck.md` passes even if that executable writes a workspace file instead of reading anything. The wrapper check has the same problem because it treats any three-element command with `-c` or `-lc` as shell source without checking the launcher."
+    },
+    {
+      "severity": "P2",
+      "title": "Account for ripgrep configuration before exempting a search",
+      "file": "hooks/host-input.py",
+      "line": 2001,
+      "body": "With `RIPGREP_CONFIG_PATH` pointing to a config that sets `--pre`, an otherwise approved `rg -n Blockers /absolute/stop-recheck.md` runs an external preprocessor. I confirmed that `rg` invokes the configured program without `--pre` appearing in the recorded command. The existing test only rejects the explicit flag."
+    },
+    {
+      "severity": "P2",
+      "title": "Match shell comment boundaries",
+      "file": "hooks/host-input.py",
+      "line": 2067,
+      "body": "`cat /absolute/stop-recheck.md#draft` opens the distinct `#draft` file in Bash and Zsh, but `shlex` strips the suffix as a comment and the hook exempts the read. The existing comment test puts whitespace before `#`, where the shell and the hook agree."
+    },
+    {
+      "severity": "P3",
+      "title": "Stop treating grep operands as options after the pattern",
+      "file": "hooks/host-input.py",
+      "line": 2032,
+      "body": "With `POSIXLY_CORRECT` set, GNU `grep Blockers /absolute/stop-recheck.md -n` opens a second file named `-n` if it exists in the working directory. I verified that GNU grep treats `-n` as a filename in this position, while the hook strips it as a flag and exempts the command."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify that a guidance path names the same file for the command and the hook",
+      "file": "hooks/host-input.py",
+      "line": 2017,
+      "body": "On Linux, `/proc/self/cwd/agent-context/stop-recheck.md` resolves against each process’s own working directory. If the hook runs from the install checkout and `cat` runs from another checkout, the hook approves its own rules path while `cat` reads the other checkout’s file."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve quoted literals and shell line continuations",
+      "file": "hooks/host-input.py",
+      "line": 2065,
+      "body": "A genuine `grep -F '&&' /absolute/stop-recheck.md` suppresses the re-stop check because the splitter mistakes the quoted pattern for a command separator. A plain `cat` with a backslash-newline before its path also suppresses the check because the parser splits the command before handling the continuation."
+    },
+    {
+      "severity": "P3",
+      "title": "Require a completion for a nonempty tool trace",
+      "file": "hooks/host-input.py",
+      "line": 2103,
+      "body": "A trace containing only a matching `item_started`, or only a tool output, passes with zero calls and zero completions. I confirmed both outcomes with synthetic records. I could not confirm that current Codex emits those isolated shapes after a Stop reminder, but the hook accepts them despite its documented fallback for traces with no completed command."
+    },
+    {
+      "severity": "P3",
+      "title": "Test a read of the configured handoff-style file",
+      "file": "hooks/test_proposed_next.py",
+      "line": 2706,
+      "body": "The two-file fixture reads the rules and bundled policy. Deleting support for the user’s configured handoff-style file would leave all the new read cases green, even though a plain `cat` of the rules and the style file named by the reminder would no longer re-arm the check."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the OpenCode inventory check after source validation",
+      "file": "packages/ccl-skills-npm/src/opencode-adapter.ts",
+      "line": 166,
+      "body": "The missing-file test deletes the rules before `regular()` runs, so it still passes if the new inventory guard is removed. A deterministic test can make directory enumeration omit the file after the initial check succeeds. Without the new guard, that case would accept an inventory missing a required file."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "4d9ebb61c1ab16fdafd4de855fa1a11f3823d705",
+  "head": "09849cb6d8f9754205ece430c41ba1c8313c3963",
+  "candidate_digest": "f2efc550105e9dd6775a29e9d46db356706b52a885eb9871fe85a3024d4b3ed0",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "5d2e577d01045cf62e5eda4d5f09bfc60a7362b2fa2125bd26458e97d00346ee",
+  "elapsed_seconds": 218.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 218.0,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-11T07:17:03+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-11T071703Z-review-782190.txt"
+}

@@ -80,10 +80,13 @@ Rules:
   continuation reminder or decision recheck, with no tool record (started or
   completed; a `Plan` item is not one) since, gets one `Re-stop check:` block,
   as does one whose only tool records read the guidance the reminder named:
-  every completed command is `cat`, `head`, `tail`, `sed -n <range>p`, `grep`
-  or `rg` with listed options over the named files by absolute path (the rules
-  file, the installed policy, the user's style file), and there are no more
-  calls than completed commands (a closed grammar, not Codex's display parse),
+  every completed command, run by `bash`, `zsh` or `sh`, is `cat`, `head`,
+  `tail`, `sed -n <range>p`, `grep` or `rg` by bare name with listed options
+  over the named files by absolute path (the rules file, the installed policy,
+  the user's style file), with no operator or expansion in any word, at least
+  one completion, no input to a running shell, and no more calls than
+  completed commands (a closed grammar, not Codex's display parse; a nudge,
+  not a security boundary, so it does not model commands built to pass it),
   whichever way the host reports the retry and even when the delivery scan
   overflows. A per-user-turn claim and the delivered re-stop prompt itself cap
   it, so the stop after it always ends the turn. A hook prompt (one message can
