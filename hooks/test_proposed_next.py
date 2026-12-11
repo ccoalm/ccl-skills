@@ -412,6 +412,8 @@ class ProposedNextTests(unittest.TestCase):
              'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
             ('Example:\n````markdown\n```\n【A】当前进展\n【B】MR/PR 摘要\n```\n````\n合并PR#12 待确认。\n'
              'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
+            ('Sample:\n```\nlog mentions PR #99\n````\n【A】当前进展\n1. Parser\n\n'
+             'proposed-next: blocked: need an explicit decision', None, None),
             # An unpaired backtick does not swallow the headings after it.
             ('Output had `error.\n【A】当前进展\n1. Fix\n【B】MR/PR 摘要\nPR #12 touches `a.go`.\n'
              'proposed-next: blocked: need an explicit decision', None, None),
@@ -2912,6 +2914,12 @@ class ProposedNextTests(unittest.TestCase):
         self.assertTrue(delivered(first_res['reason']).startswith('Handoff format check:'))
         self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', delivered(first_res['reason']))
         self.assertEqual(self.run_hook(ordinary, fresh_turn=False), {})
+        # If the host reports the next stop in the same turn with stop_hook_active=False and the
+        # assistant rewrites to an ordinary blocked: hand-back, the spent format claim is not repeated.
+        rewritten = dict(ordinary, last_assistant_message='proposed-next: blocked: need an explicit decision')
+        rewritten_res = self.run_hook(rewritten, fresh_turn=False)
+        self.assert_block(rewritten_res)
+        self.assertNotIn('This hand-back lacks', delivered(rewritten_res['reason']))
         formatted = '【A】当前进展\n1. 修复完成\n\n【B】MR/PR 摘要\n1. PR #42\n\n' + first_wait
         self.assertEqual(self.run_hook(dict(ordinary, turn_id='first-stop-reserved-ok',
                                             last_assistant_message=formatted), fresh_turn=False), {})

@@ -861,7 +861,11 @@ PROGRESS_SECTION = re.compile(SECTION_LEAD + r'(?:【A】|(?:\[A\][ \t]*)?(?:当
 MR_SECTION = re.compile(SECTION_LEAD + r'(?:【B】|(?:\[B\][ \t]*)?(?:(?:MR/PR|MR|PR)\s*摘要|'
                         r'(?:MR/PR|MR|PR|Pull request|Merge request) summary\b))', re.M | re.I)
 # A fenced block shows text, such as the template itself; its headings are not the message's.
-SECTION_FENCE = re.compile(r'^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1+[ \t]*$|\Z)', re.M | re.S)
+# CommonMark closes a fence with a line of at least as many of the same fence characters.
+SECTION_FENCE = re.compile(
+    r'^[ \t]*(?:(`{3,})[^\n]*\n.*?(?:^[ \t]*\1`*[ \t]*$|\Z)|(~{3,})[^\n]*\n.*?(?:^[ \t]*\2~*[ \t]*$|\Z))',
+    re.M | re.S,
+)
 # One-line code spans only: an unpaired backtick must not swallow the headings after it.
 SECTION_CODE = re.compile(r'`[^`\n]*`')
 MR_MENTION = re.compile(r'(?<![A-Za-z0-9_])(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
@@ -878,9 +882,10 @@ def missing_sections(final):
     """Default-style sections a hand-back lacks; none when the user's own style file replaces it."""
     if not isinstance(final, str) or handoff_style_config()[0]:
         return []
-    text = SECTION_CODE.sub('', SECTION_FENCE.sub('', final))
+    no_fences = SECTION_FENCE.sub('', final)
+    text = SECTION_CODE.sub('', no_fences)
     missing = [] if PROGRESS_SECTION.search(text) else ['【A】当前进展']
-    if MR_MENTION.search(final) and not MR_SECTION.search(text):
+    if MR_MENTION.search(no_fences) and not MR_SECTION.search(text):
         missing.append('【B】MR/PR 摘要')
     return missing
 
@@ -958,10 +963,11 @@ def decision_recheck(final=None, values=()):
     gets a sentence it can skip. The rules decide whether the hand-back stands, so they come before
     the style that says how to write it. The real blockers live in the rules sections; it grants no
     authority."""
-    return {'decision': 'block', 'reason': (
+    sec_note = sections_note(final, values)
+    return {'decision': 'block', '_sections_note': sec_note, 'reason': (
         'Decision recheck: this stop hands a decision, confirmation or wait back to the user.' +
         rules_note('Decision', 'Blockers', 'Scope limits', 'Status-only requests') + style_note() +
-        sections_note(final, values) + ' This reminder supplies no new goal or authorization.')}
+        sec_note + ' This reminder supplies no new goal or authorization.')}
 
 
 def running_tasks(payload):
@@ -1708,6 +1714,7 @@ def proposed_next(payload):
                 return restopped
             raise
         truncated, result = error, close
+    sec_note = result.pop('_sections_note', '') if isinstance(result, dict) else ''
     if note:
         result = {'decision': 'block', 'reason': note + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': note + ' Then end with the same proposed-next: line. '
@@ -1719,9 +1726,10 @@ def proposed_next(payload):
     if result and result.get('decision') == 'block':
         turn = stop_turn(payload)
         claimed = claim_notice(payload, 'delivery-recheck', turn) if turn is not None else None
-        if claimed and SECTIONS_LACK in result.get('reason', ''):
-            # The recheck already named the missing sections: that is this turn's format block.
-            claim_notice(payload, 'handoff-sections', turn)
+        if claimed and sec_note:
+            # The recheck names missing sections at most once per user turn.
+            if claim_notice(payload, 'handoff-sections', turn) is False:
+                result = dict(result, reason=result['reason'].replace(sec_note, '', 1))
         if claimed is False:
             result, restop, spent = None, True, True
         elif claimed is None:
@@ -2335,7 +2343,8 @@ CJK_CHAR = re.compile(r'[\u3400-\u9fff\uf900-\ufaff]')
 
 def _enough_state_words(context):
     words = re.sub(r'[\W_]+', '', context)
-    return len(words) >= 5 or len(CJK_CHAR.findall(words)) >= 4
+    return (len(words) >= 5 or len(CJK_CHAR.findall(words)) >= 4
+            or (len(words) >= 4 and len(context.strip().split()) >= 2))
 
 
 def has_state_sentence(text):

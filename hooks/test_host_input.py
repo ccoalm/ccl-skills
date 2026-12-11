@@ -627,7 +627,7 @@ class QuestionContextTests(unittest.TestCase):
                      'Tests pass and the PR is open. Should I merge it?',
                      'Status: the build is green.\nWhich release channel?',
                      '现状：评审两轮都通过；是否现在合并？', '构建已通过，是否现在合并？',
-                     '构建通过。是否合并？', '测试全绿，要现在合并，还是等明天？',
+                     '构建通过。是否合并？', '测试全绿，要现在合并，还是等明天？', 'CI OK. Merge?',
                      "The dialog now reads 'Save?'. Ship it?",
                      "It's ready and the PR's checks pass. Ship it?",
                      '提示写着「确认覆盖？」；是否继续执行？'):
