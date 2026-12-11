@@ -378,12 +378,95 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertEqual(self.run_hook(), {})
 
     def assert_decision_recheck(self, payload):
+        # The re-stop belongs to the same user turn as the stop the recheck answered.
+        payload = dict(payload, turn_id=payload.get('turn_id', 'recheck-turn-' + str(self.hook_calls)))
         result = self.run_hook(payload)
         self.assert_block(result)
         self.assertIn('Decision recheck', delivered(result['reason']))
         self.assertIn('security', delivered(result['reason']))
         self.assertIn('supplies no new goal or authorization', delivered(result['reason']))
         self.assertEqual(self.run_hook(dict(payload, stop_hook_active=True)), {})
+
+    def test_decision_recheck_names_missing_handoff_sections(self):
+        lacks = 'This hand-back lacks'
+        cases = (
+            ('proposed-next: blocked: need an explicit decision', ['【A】当前进展'], ['【B】']),
+            ('【A】当前进展\n1. 修复\n\nproposed-next: blocked: need an explicit decision', None, None),
+            ('[A] Progress\n1. Fix\n\nPR #12 is open.\nproposed-next: blocked: need an explicit decision',
+             ['【B】MR/PR 摘要'], ['【A】当前进展']),
+            ('【A】当前进展\n【B】MR/PR 摘要\nMR !34 待合并\nproposed-next: blocked: need a merge decision',
+             None, None),
+            ('`【A】当前进展` is the template.\nproposed-next: blocked: need an explicit decision',
+             ['【A】当前进展'], []),
+            ('Opened `PR #12`.\nproposed-next: blocked: need an explicit decision',
+             ['【A】当前进展', '【B】MR/PR 摘要'], []),
+            # Only heading lines count as sections.
+            ('Two choices: [A] merge now, or [B] wait. PR #12 is open.\n'
+             'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
+            ('## Progress\n1. Fix\n\n## Pull request summary\nPR #12 is open.\n'
+             'proposed-next: blocked: need an explicit decision', None, None),
+            # A bare option label is not a section, and a fenced template is not the message's.
+            ('[A] Merge now\n[B] Wait\nPR #12 is open.\nproposed-next: blocked: need an explicit decision',
+             ['【A】当前进展', '【B】MR/PR 摘要'], []),
+            ('Template:\n```\n【A】当前进展\n【B】MR/PR 摘要\n```\nPR #12 is open.\n'
+             'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
+            ('Example:\n````markdown\n```\n【A】当前进展\n【B】MR/PR 摘要\n```\n````\n合并PR#12 待确认。\n'
+             'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
+            ('Sample:\n```\nlog mentions PR #99\n````\n【A】当前进展\n1. Parser\n\n'
+             'proposed-next: blocked: need an explicit decision', None, None),
+            ('Sample:\r\n```\r\n【A】当前进展\r\n```\r\n``【A】当前进展``\r\n``【B】MR/PR 摘要``\r\nPR #12 is open.\r\n'
+             'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
+            ('Sample:\r\n```\r\nlog\r\n```\r\n【A】当前进展\r\n1. Fix\r\n\r\n【B】MR/PR 摘要\r\n1. PR #12\r\n\r\n'
+             'proposed-next: blocked: need an explicit decision', None, None),
+            # An unpaired backtick does not swallow the headings after it.
+            ('Output had `error.\n【A】当前进展\n1. Fix\n【B】MR/PR 摘要\nPR #12 touches `a.go`.\n'
+             'proposed-next: blocked: need an explicit decision', None, None),
+        )
+        for text, present, absent in cases:
+            with self.subTest(text=text):
+                result = self.run_hook(dict(self.payload, last_assistant_message=text))
+                self.assert_block(result)
+                reason = delivered(result['reason'])
+                if present is None:
+                    self.assertNotIn(lacks, reason)
+                    continue
+                self.assertIn(lacks, reason)
+                self.assertIn('【D】需要你定', reason)
+                for name in present:
+                    self.assertIn(name, reason.split(lacks, 1)[1].split('.', 1)[0])
+                for name in absent:
+                    self.assertNotIn(name, reason.split(lacks, 1)[1].split('.', 1)[0])
+
+    def test_users_own_handoff_style_replaces_the_section_check(self):
+        style = self.root / 'xdg/ccl-skills/handoff-style.md'
+        style.parent.mkdir(parents=True)
+        style.write_text('Write one short paragraph.\n', encoding='utf-8')
+        result = self.run_hook(dict(self.payload, last_assistant_message=
+                                    'proposed-next: blocked: need an explicit decision'))
+        self.assert_block(result)
+        self.assertNotIn('This hand-back lacks', delivered(result['reason']))
+
+    def test_hand_back_after_a_spent_recheck_owes_its_sections_once(self):
+        turn = dict(self.payload, turn_id='sections-turn')
+        action = 'Patched.\nproposed-next: run the remaining authorized checks'
+        self.assertIn('Delivery continuation reminder', delivered(
+            self.run_hook(dict(turn, last_assistant_message=action), fresh_turn=False)['reason']))
+        hand_back = 'Checks found a choice.\nproposed-next: blocked: need an explicit decision'
+        for flag in (True, False):
+            with self.subTest(stop_hook_active=flag):
+                payload = dict(turn, turn_id='sections-turn-' + str(flag), stop_hook_active=flag,
+                               last_assistant_message=action)
+                self.run_hook(dict(payload, stop_hook_active=False), fresh_turn=False)
+                result = self.run_hook(dict(payload, last_assistant_message=hand_back), fresh_turn=False)
+                self.assert_block(result)
+                self.assertTrue(delivered(result['reason']).startswith('Handoff format check:'))
+                self.assertIn('【A】当前进展', delivered(result['reason']))
+                self.assertEqual(self.run_hook(dict(payload, last_assistant_message=hand_back),
+                                               fresh_turn=False), {})
+        complete = '【A】当前进展\n1. Checks\n\n' + hand_back
+        payload = dict(turn, turn_id='sections-complete', stop_hook_active=True)
+        self.run_hook(dict(payload, stop_hook_active=False, last_assistant_message=action), fresh_turn=False)
+        self.assertEqual(self.run_hook(dict(payload, last_assistant_message=complete), fresh_turn=False), {})
 
     def test_same_host_turn_blocks_once_despite_false_retry_flag_and_rewording(self):
         payload = dict(self.payload, turn_id='fixed-turn', last_assistant_message=
@@ -2784,6 +2867,86 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertEqual(self.run_hook(dict(retry, last_assistant_message='Stopping.'),
                                                fresh_turn=False), {})
 
+    def test_codex_restop_carries_the_missing_sections_and_still_caps_the_turn(self):
+        prompt = self.codex_user('Find out why the feature branch cannot merge.')
+        first = dict(self.payload, turn_id='codex-sections', last_assistant_message=(
+            'The branch conflicts with the target branch in 13 files.\n\n' + self.RESTOP_ACTION))
+        before = [prompt] + self.codex_tool() + [self.assistant(first['last_assistant_message'])]
+        self.events(before)
+        reason = self.first_reminder(first)
+        self.assertIn('Delivery continuation reminder', delivered(reason))
+        hand_back = 'PR #42 is open and CI is green.\nproposed-next: blocked: need an explicit decision'
+        self.events(before + self.codex_hook_prompt(reason) + [self.assistant(hand_back)])
+        retry = dict(first, stop_hook_active=True, last_assistant_message=hand_back)
+        result = self.run_hook(retry, fresh_turn=False)
+        self.assert_restop_reminder(result)
+        shown = delivered(result['reason'])
+        self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', shown)
+        self.assertIn('【D】需要你定', shown)
+        # The re-stop check is the turn's last block: no format check follows it.
+        self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
+        self.events(before + self.codex_hook_prompt(reason) + [self.assistant(hand_back)]
+                    + self.codex_hook_prompt(result['reason']) + [self.assistant(hand_back)])
+        for flag in (True, False):
+            with self.subTest(stop_hook_active=flag):
+                self.assertEqual(self.run_hook(dict(retry, turn_id='codex-sections-' + str(flag),
+                                                    stop_hook_active=flag), fresh_turn=False), {})
+
+    def test_a_proven_reserved_wait_owes_its_sections_once(self):
+        prompt = self.codex_user('Find out why the feature branch cannot merge. Do not touch the branch itself.')
+        first = dict(self.payload, turn_id='codex-reserved', last_assistant_message=(
+            'The branch conflicts with the target branch in 13 files.\n\n' + self.RESTOP_ACTION))
+        before = [prompt] + self.codex_tool() + [self.assistant(first['last_assistant_message'])]
+        self.events(before)
+        reason = self.first_reminder(first)
+        wait = 'proposed-next: blocked: reserved — 「Do not touch the branch itself」 (your message)'
+        self.events(before + self.codex_hook_prompt(reason) + [self.assistant(wait)])
+        retry = dict(first, stop_hook_active=True, last_assistant_message=wait)
+        result = self.run_hook(retry, fresh_turn=False)
+        self.assert_block(result)
+        self.assertTrue(delivered(result['reason']).startswith('Handoff format check:'))
+        self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
+        # An ordinary first stop (stop_hook_active=False) after delivery work also checks a proven
+        # reserved wait once, while design Q&A without delivery/edit work stays quiet.
+        first_wait = '合并PR#42 前等你确认。\nproposed-next: blocked: reserved — 「Do not merge until I confirm」 (your message)'
+        self.events(self.design_turn('claude', 'Finish the fix. Do not merge until I confirm.')
+                    + self.claude_load('product-rd-workflow') + [self.assistant(first_wait, host='claude')])
+        ordinary = dict(self.payload, turn_id='first-stop-reserved', stop_hook_active=False,
+                        last_assistant_message=first_wait)
+        first_res = self.run_hook(ordinary, fresh_turn=False)
+        self.assert_block(first_res)
+        self.assertTrue(delivered(first_res['reason']).startswith('Handoff format check:'))
+        self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', delivered(first_res['reason']))
+        self.assertEqual(self.run_hook(ordinary, fresh_turn=False), {})
+        # If the host reports the next stop in the same turn with stop_hook_active=False and the
+        # assistant rewrites to an ordinary blocked: hand-back, the spent format claim is not repeated.
+        rewritten = dict(ordinary, last_assistant_message='proposed-next: blocked: need an explicit decision')
+        rewritten_res = self.run_hook(rewritten, fresh_turn=False)
+        self.assert_block(rewritten_res)
+        self.assertNotIn('This hand-back lacks', delivered(rewritten_res['reason']))
+        # Joining a close conflict onto a decision recheck still records the format claim once,
+        # and pathological unclosed tilde/backtick runs stay linear.
+        close_conflict = dict(self.payload, turn_id='close-conflict-turn', last_assistant_message=(
+            'Should I merge PR #42?\nproposed-next: done — CI is green'))
+        joined = self.run_hook(close_conflict, fresh_turn=False)
+        self.assertIn('This hand-back lacks', delivered(joined['reason']))
+        self.assertEqual(self.run_hook(dict(close_conflict, stop_hook_active=True,
+                                            last_assistant_message='proposed-next: blocked: need an explicit decision'),
+                                       fresh_turn=False), {})
+        started = time.monotonic()
+        module = _get_inproc_host_input()
+        module.missing_sections('~' * 100000)
+        module.missing_sections('`' * 100000)
+        self.assertLess(time.monotonic() - started, 0.5)
+        formatted = '【A】当前进展\n1. 修复完成\n\n【B】MR/PR 摘要\n1. PR #42\n\n' + first_wait
+        self.assertEqual(self.run_hook(dict(ordinary, turn_id='first-stop-reserved-ok',
+                                            last_assistant_message=formatted), fresh_turn=False), {})
+
+    def test_announced_work_spends_no_section_note(self):
+        reason = delivered(self.run_hook(dict(self.payload, last_assistant_message=(
+            'Patch applied. Next, I will rerun the suite.')))['reason'])
+        self.assertNotIn('This hand-back lacks', reason)
+
     def test_codex_restop_that_drops_the_question_after_the_decision_recheck(self):
         earlier = [self.codex_user('Find out why the feature branch cannot merge.')] + self.codex_tool() + [
             self.assistant('Conflicts in 13 files.\n\n' + self.RESTOP_ACTION)]
@@ -2918,8 +3081,9 @@ class ProposedNextTests(unittest.TestCase):
         quiet = [
             # carried out work after the reminder
             (self.codex_tool('after'), 'Resolved 13 conflicts; checks pass.\n\n' + self.RESTOP_ACTION),
-            # a proven reserved wait
-            ([], 'proposed-next: blocked: reserved — 「Do not touch the branch itself」 (your message)'),
+            # a proven reserved wait (in the handoff sections, which a bare one also owes)
+            ([], '【A】当前进展\n1. Conflicts confirmed\n\n'
+                 'proposed-next: blocked: reserved — 「Do not touch the branch itself」 (your message)'),
         ]
         for index, (between, restop) in enumerate(quiet):
             with self.subTest(restop=restop):

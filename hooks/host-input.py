@@ -852,6 +852,124 @@ def style_note(lead='If the hand-back stands'):
             'message.')
 
 
+# The default handoff style names its sections; a hand-back that skips them leaves the user
+# scrolling back for progress and MR/PR state. Detection reads only the final message.
+# A section counts only as a heading line: optional #, bold markers, then the title.
+SECTION_LEAD = r'^[ \t]*(?:#+[ \t]*)?(?:\*\*[ \t]*)?'
+# A bare [A]/[B] is an option label, not a section: the ASCII form needs its title.
+PROGRESS_SECTION = re.compile(SECTION_LEAD + r'(?:【A】|(?:\[A\][ \t]*)?(?:当前进展|Progress\b))', re.M | re.I)
+MR_SECTION = re.compile(SECTION_LEAD + r'(?:【B】|(?:\[B\][ \t]*)?(?:(?:MR/PR|MR|PR)\s*摘要|'
+                        r'(?:MR/PR|MR|PR|Pull request|Merge request) summary\b))', re.M | re.I)
+# A fenced block shows text, such as the template itself; its headings are not the message's.
+# Scanned line-by-line so long unclosed runs of ` or ~ stay O(N) inside the Stop timeout
+# and CRLF fence closers work the same as LF ones.
+FENCE_OPEN = re.compile(r'^[ \t]*(`{3,}|~{3,})')
+# One-line code spans (including multi-backtick spans); run-delimited so unclosed backticks do not backtrack.
+SECTION_CODE = re.compile(r'(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)')
+MR_MENTION = re.compile(r'(?<![A-Za-z0-9_])(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
+SECTION_TEMPLATE = (
+    'Sections, titled in your reply language: 【A】当前进展 per task (说明, 状态); 【B】MR/PR 摘要 when one is '
+    'involved (分支 源→目标, 状态, 目的); 【C】遗留问题 (现象, 原因, 后果); 【D】需要你定 (对应哪条, 选项与代价, '
+    '推荐项在前).')
+
+
+SECTIONS_LACK = 'This hand-back lacks'
+
+
+def _strip_fences(text):
+    out, fence = [], None
+    for line in text.splitlines(keepends=True):
+        body = line.lstrip(' \t').rstrip('\r\n')
+        if fence is None:
+            match = FENCE_OPEN.match(line)
+            if match and (match.group(1)[0] == '~' or '`' not in body[len(match.group(1)):]):
+                fence = match.group(1)
+                continue
+            out.append(line)
+        else:
+            trimmed = body.rstrip(' \t')
+            if len(trimmed) >= len(fence) and set(trimmed) == {fence[0]}:
+                fence = None
+    return ''.join(out)
+
+
+def missing_sections(final):
+    """Default-style sections a hand-back lacks; none when the user's own style file replaces it."""
+    if not isinstance(final, str) or handoff_style_config()[0]:
+        return []
+    no_fences = _strip_fences(final)
+    text = SECTION_CODE.sub(' ', no_fences)
+    missing = [] if PROGRESS_SECTION.search(text) else ['【A】当前进展']
+    if MR_MENTION.search(no_fences) and not MR_SECTION.search(text):
+        missing.append('【B】MR/PR 摘要')
+    return missing
+
+
+def hands_back_to_user(final, values):
+    """A stop that hands a wait, a permission question, a request or an unlabelled choice to the
+    user; announcing work the agent will run itself is not one."""
+    return bool(waits_on_user(values) or asks_permission(final) or hands_back(final)
+                or (not values and hands_decision(final)))
+
+
+def sections_note(final, values=None):
+    if not isinstance(final, str):
+        return ''
+    if not hands_back_to_user(final, handoff_values(final) if values is None else values):
+        return ''
+    missing = missing_sections(final)
+    return (' ' + SECTIONS_LACK + ' ' + ' and '.join(missing) + '. ' + SECTION_TEMPLATE) if missing else ''
+
+
+def sections_due(payload):
+    """The final hand-back and user turn when it owes the default sections; None otherwise."""
+    final = payload.get('last_assistant_message')
+    if not isinstance(final, str) or not final.strip() or machine_artifact(final):
+        return None
+    values = handoff_values(final)
+    if handoff(final, actionable_only=True) or any(declares_close(value) for value in values):
+        return None
+    # A proven reserved wait still hands the decision to the user, so it owes the sections too.
+    if not hands_back_to_user(final, values) or not missing_sections(final):
+        return None
+    turn = stop_turn(payload)
+    return None if turn is None else (final, turn)
+
+
+def sections_reminder(payload):
+    """One block per user turn for a hand-back that lacks the default sections when no other
+    reminder of this hook blocks the stop (the turn's recheck is spent, or this is a re-stop).
+    Never after the re-stop check, which already told the model the next stop ends the turn."""
+    try:
+        path = payload.get('transcript_path')
+        if isinstance(path, str) and path and restop_state(path) == 'capped':
+            return None
+        due = sections_due(payload)
+        if due is None or claim_notice(payload, 'handoff-sections', due[1]) is not True:
+            return None
+        return {'decision': 'block', 'reason': (
+            'Handoff format check: this stop hands a decision or wait back to the user.' + sections_note(due[0]) +
+            ' Rewrite the message with those sections, keeping its content and proposed-next: line. '
+            'This reminder supplies no new goal or authorization.')}
+    except Exception:  # advisory: a failed check never blocks
+        return None
+
+
+def restop_with_sections(payload):
+    """The re-stop check, carrying the missing-section note when that stop owes it: the re-stop is
+    the turn's last block, so the format request rides on it instead of following it."""
+    restopped = restop_reminder(payload)
+    if not restopped:
+        return restopped
+    try:
+        due = sections_due(payload)
+        if due is not None and claim_notice(payload, 'handoff-sections', due[1]) is True:
+            restopped = dict(restopped, reason=restopped['reason'] + sections_note(due[0]))
+    except Exception:  # advisory: the re-stop check stands without the note
+        pass
+    return restopped
+
+
 def decision_recheck(final=None, values=()):
     """One bounded recheck (host stop_hook_active) for stops that hand work back to the user.
 
@@ -860,10 +978,11 @@ def decision_recheck(final=None, values=()):
     gets a sentence it can skip. The rules decide whether the hand-back stands, so they come before
     the style that says how to write it. The real blockers live in the rules sections; it grants no
     authority."""
-    return {'decision': 'block', 'reason': (
+    sec_note = sections_note(final, values)
+    return {'decision': 'block', '_sections_note': sec_note, 'reason': (
         'Decision recheck: this stop hands a decision, confirmation or wait back to the user.' +
         rules_note('Decision', 'Blockers', 'Scope limits', 'Status-only requests') + style_note() +
-        ' This reminder supplies no new goal or authorization.')}
+        sec_note + ' This reminder supplies no new goal or authorization.')}
 
 
 def running_tasks(payload):
@@ -1572,7 +1691,7 @@ def proposed_next(payload):
     if not isinstance(payload, dict) or payload.get('hook_event_name') != 'Stop':
         return None
     if payload.get('stop_hook_active') is True:
-        return restop_reminder(payload)
+        return restop_with_sections(payload) or sections_reminder(payload)
     if payload.get('stop_hook_active') is not False:
         return None
     # Two reminders per user turn: once the re-stop check was delivered and nothing ran since, the
@@ -1605,11 +1724,12 @@ def proposed_next(payload):
         close = with_close_conflicts(payload, None)
         if not (later or cleanup or close):
             # The re-stop check reads its own bounded window, so a long rollout keeps it too.
-            restopped = restop_reminder(payload)
+            restopped = restop_with_sections(payload)
             if restopped:
                 return restopped
             raise
         truncated, result = error, close
+    sec_note = result.pop('_sections_note', '') if isinstance(result, dict) else ''
     if note:
         result = {'decision': 'block', 'reason': note + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': note + ' Then end with the same proposed-next: line. '
@@ -1617,19 +1737,31 @@ def proposed_next(payload):
     if cleanup:
         result = {'decision': 'block', 'reason': cleanup + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': cleanup}
-    restop = result is None
+    restop, spent = result is None, False
     if result and result.get('decision') == 'block':
         turn = stop_turn(payload)
         claimed = claim_notice(payload, 'delivery-recheck', turn) if turn is not None else None
+        if claimed and sec_note:
+            # The recheck names missing sections at most once per user turn.
+            if claim_notice(payload, 'handoff-sections', turn) is False:
+                result = dict(result, reason=result['reason'].replace(sec_note, '', 1))
         if claimed is False:
-            result, restop = None, True
+            result, restop, spent = None, True, True
         elif claimed is None:
             result = {'systemMessage': 'Delivery recheck skipped: user turn or attempt state is unavailable. '
                       'This advisory check does not prevent stopping or establish completion or authority.'}
     if restop:
         # A host that reports the retry as a first stop still gets the re-stop check, which reads
         # its own bounded window, so a spent cleanup over an overflowing scan does not mask it.
-        restopped = restop_reminder(payload)
+        # A hand-back the spent recheck would have blocked, or a proven reserved wait after a
+        # completed skill load or edit, still owes its sections once per turn; pure Q&A stays quiet.
+        final = payload.get('last_assistant_message')
+        reserved_worked = bool(
+            summary and isinstance(final, str)
+            and (summary.get('completed_skills') or summary.get('edit_paths'))
+            and waits_on_user(handoff_values(final))
+        )
+        restopped = restop_with_sections(payload) or ((spent or reserved_worked) and sections_reminder(payload))
         if restopped:
             result = restopped
     if truncated is None:
@@ -1855,7 +1987,7 @@ def with_close_conflicts(payload, result):
         # The reminder it joins may carry no style pointer (an announced step); a wait still needs one.
         if waits and 'handoff style' not in result['reason']:
             joined += style_note('If a decision goes back to the user instead')
-        return {'decision': 'block', 'reason': joined}
+        return dict(result, reason=joined)
     return {'decision': 'block', 'reason': reason + ' Finish the remaining work (stop a background task only '
             'if the request no longer needs its result) and close again, or '
             'end with the line that is true: the next action, proposed-next: blocked: <action> — <blocker>, or '
@@ -1958,7 +2090,7 @@ RESTOP_REMINDER = {'decision': 'block', 'reason': (
 CODEX_PROMPT_ELEMENT = re.compile(r'<hook_prompt\b([^>]*)>(.*?)</hook_prompt>', re.S)
 CODEX_STOP_RUN = re.compile(r'\bhook_run_id="stop:\d+:([^"]+)"')
 OWN_STOP_HEADS = FIRST_REMINDERS + (RESTOP_HEADER, 'Post-merge cleanup:', 'Document closeout:',
-                                    'Later-message recheck:')
+                                    'Later-message recheck:', 'Handoff format check:')
 # A header counts at the start of a reason or of a sentence after a note, never inside a name.
 REASON_START = r'(?:^|[.!?。]\s+)'
 FIRST_AT = re.compile(REASON_START + '(?:' + '|'.join(map(re.escape, FIRST_REMINDERS)) + ')')
@@ -2209,6 +2341,73 @@ def restop_reminder(payload):
         return None
 
 
+# A popup question is read without the transcript beside it, so the question carries one
+# sentence of current state before the ask (the default handoff style: one decision per popup).
+QUESTION_TOOLS = ('AskUserQuestion', 'question')
+
+
+# Single-line quoted spans can hold question marks ('Save?', 「确认覆盖？」) that do not end the ask.
+# Excluded opener characters prevent O(N^2) backtracking on long runs of unclosed openers.
+POPUP_QUOTE = re.compile(
+    r'「[^「」\n]*」|『[^『』\n]*』|“[^“”\n]*”|"[^"\n]*"|(?<!\w)\'[^\'\n]*\'|'
+    r'(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)'
+)
+# A state sentence ends in 。！；; or an English period (outside dotted abbreviations like a.m./e.g.),
+# or is a Chinese clause before ， that is not splitting an A，还是/或者 B choice ask.
+STATE_STRONG_END = re.compile(r'[。！!；;]|(?<!\.[A-Za-z])(?<!\bvs)(?<!\betc)\.(?=\s)')
+STATE_COMMA_END = re.compile(r'，')
+CHOICE_COMMA_TAIL = re.compile(r'\s*(?:还是|或者)')
+CJK_CHAR = re.compile(r'[\u3400-\u9fff\uf900-\ufaff]')
+
+
+def _enough_state_words(context):
+    words = re.sub(r'[\W_]+', '', context)
+    return (len(words) >= 5 or len(CJK_CHAR.findall(words)) >= 4
+            or (len(words) >= 4 and len(context.strip().split()) >= 2))
+
+
+def has_state_sentence(text):
+    """True when a state sentence (>=5 word characters or >=4 CJK characters) precedes the final ask."""
+    masked = POPUP_QUOTE.sub(lambda match: match.group(0).translate(str.maketrans('?？', '  ')), text.rstrip())
+    marks = [index for index, char in enumerate(masked) if char in '?？']
+    ask_end = marks[-1] if marks else len(masked.rstrip('。！!；;.'))
+    before = masked[:ask_end]
+    strong = [match.start() for match in STATE_STRONG_END.finditer(before)]
+    if strong:
+        context = re.split(r'[?？]', before[:strong[-1]])[-1]
+        return _enough_state_words(context)
+    commas = [match.start() for match in STATE_COMMA_END.finditer(before)]
+    valid = [pos for pos in commas if not CHOICE_COMMA_TAIL.match(before, pos + 1)]
+    if not valid:
+        return False
+    context = re.split(r'[?？]', before[:valid[-1]])[-1]
+    return _enough_state_words(context)
+
+
+def question_context(payload):
+    """Deny a popup question whose text is the bare ask, with no sentence of current state."""
+    if not isinstance(payload, dict) or payload.get('tool_name') not in QUESTION_TOOLS:
+        return None
+    if handoff_style_config()[0]:
+        return None  # the user's own style replaces the default one
+    tool_input = payload.get('tool_input')
+    questions = tool_input.get('questions') if isinstance(tool_input, dict) else None
+    if not isinstance(questions, list):
+        return None
+    # Numbered, not quoted: the denial does not echo popup text into another output channel.
+    bare = [index for index, item in enumerate(questions, 1)
+            if isinstance(item, dict) and isinstance(item.get('question'), str)
+            and not has_state_sentence(item['question'])]
+    if not bare:
+        return None
+    return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+            'permissionDecisionReason': (
+                'Popup question check: question ' + str(bare[0]) + ' is only the ask. Start it with one '
+                'sentence of current state or background (what is done, what this decides), then ask; put '
+                'each option\'s cost in its description and the recommended option first. Retry the same '
+                'tool with that text. This check grants no new goal or authorization.')}}
+
+
 def main():
     if sys.argv[1] == 'paths':
         value = json.load(sys.stdin)
@@ -2238,6 +2437,16 @@ def main():
                 print(json.dumps(result))
         except (OSError, ValueError, TypeError, IndexError, AttributeError):
             print(json.dumps({'systemMessage': 'Background task check unavailable: input could not be verified.'}))
+    elif sys.argv[1] == 'question-context':
+        try:
+            raw = sys.stdin.read(2 * 1024 * 1024 + 1)
+            if len(raw) > 2 * 1024 * 1024:
+                raise ValueError('oversized input')
+            result = question_context(json.loads(raw))
+            if result:
+                print(json.dumps(result))
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass  # advisory: an unreadable input never blocks a question
     elif sys.argv[1] in ('proposed-next', 'extraction-overflow'):
         payload = {}
         try:
