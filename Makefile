@@ -62,6 +62,7 @@ test-repo-gates: ## 仓库确定性 gate 与脚本/Python 回归（CI repository
 	  scripts/test_check_markdown_links.py \
 	  scripts/test_check_spec_references.py \
 	  scripts/test_check_release_version.py \
+	  scripts/test_create_github_release.py \
 	  scripts/test_check_public_sanitization.py \
 	  scripts/test_check_repo_hygiene.py \
 	  skills/tighten-doc/scripts/test_doc_lint_repo.py \
