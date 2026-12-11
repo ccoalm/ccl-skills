@@ -131,6 +131,32 @@ def _pid_is_live_non_zombie(pid: int) -> bool:
     return True
 
 
+def _read_complete_pid(path: Path) -> tuple[int | None, str | None]:
+    """Return (pid, raw) once a writer has finished a newline-terminated decimal pid.
+
+    Shell writers (`printf ... > file`) create and truncate the file before writing, so
+    existence alone is not readiness: an early reader can see an empty or partial file.
+    raw is None when the file does not exist yet.
+    """
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None, None
+    value = raw.strip()
+    if raw.endswith("\n") and value.isascii() and value.isdigit():
+        return int(value), raw
+    return None, raw
+
+
+def _wait_for_complete_pid(path: Path, timeout: float) -> tuple[int | None, str | None]:
+    deadline = time.monotonic() + timeout
+    while True:
+        pid, raw = _read_complete_pid(path)
+        if pid is not None or time.monotonic() >= deadline:
+            return pid, raw
+        time.sleep(0.02)
+
+
 class SelectAffectedTestsUnit(unittest.TestCase):
     def test_clean_changeset_selects_nothing_and_empty_commit_runs_metadata_gate(self):
         mod = load_selector()
@@ -1183,9 +1209,9 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 nonlocal popen_calls
                 popen_calls += 1
                 if popen_calls == 2:
-                    deadline_p = time.monotonic() + 3.0
-                    while not launch_bg_file.exists() and time.monotonic() < deadline_p:
-                        time.sleep(0.02)
+                    # Raising before the first worker records its pid would kill it mid-write;
+                    # the assertion after execute_plan reports a missing or incomplete pid.
+                    _wait_for_complete_pid(launch_bg_file, 3.0)
                     raise OSError("simulated fork resource limit")
                 return real_popen(*p_args, **p_kwargs)
 
@@ -1211,7 +1237,12 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 )
             self.assertEqual(rc_lf, 126)
             self.assertEqual(lf_out.getvalue().splitlines()[-1], "advisory: run make test before push")
-            launch_bg_pid = int(launch_bg_file.read_text(encoding="utf-8").strip())
+            launch_bg_pid, launch_bg_raw = _read_complete_pid(launch_bg_file)
+            self.assertIsNotNone(
+                launch_bg_pid,
+                f"first worker did not record a complete pid in {launch_bg_file.name} within 3s "
+                f"(last content: {launch_bg_raw!r}; None means the file was never created)",
+            )
             self.assertFalse(_pid_is_live_non_zombie(launch_bg_pid), "first worker leaked after second Popen failed")
 
             (repo / "tests").mkdir()
@@ -1597,11 +1628,12 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                     text=True,
                 )
                 try:
-                    deadline = time.monotonic() + 8.0
-                    while not pid_file.exists() and time.monotonic() < deadline:
-                        time.sleep(0.05)
-                    self.assertTrue(pid_file.exists(), f"{subcase}: child suite did not start")
-                    grandchild_pid = int(pid_file.read_text(encoding="utf-8").strip())
+                    grandchild_pid, pid_raw = _wait_for_complete_pid(pid_file, 8.0)
+                    self.assertIsNotNone(
+                        grandchild_pid,
+                        f"{subcase}: child suite did not record a complete pid in {pid_file.name} within 8s "
+                        f"(last content: {pid_raw!r}; None means the file was never created)",
+                    )
                     proc.send_signal(signal.SIGTERM)
                     out, err = proc.communicate(timeout=6.0)
                 finally:
@@ -1641,11 +1673,12 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 text=True,
             )
             try:
-                deadline_s = time.monotonic() + 5.0
-                while not serial_pid_file.exists() and time.monotonic() < deadline_s:
-                    time.sleep(0.03)
-                self.assertTrue(serial_pid_file.exists(), "serial _run_cmd child did not start")
-                serial_gpid = int(serial_pid_file.read_text(encoding="utf-8").strip())
+                serial_gpid, serial_raw = _wait_for_complete_pid(serial_pid_file, 5.0)
+                self.assertIsNotNone(
+                    serial_gpid,
+                    f"serial _run_cmd child did not record a complete pid in {serial_pid_file.name} within 5s "
+                    f"(last content: {serial_raw!r}; None means the file was never created)",
+                )
                 serial_proc.send_signal(signal.SIGTERM)
                 serial_proc.communicate(timeout=6.0)
             finally:
