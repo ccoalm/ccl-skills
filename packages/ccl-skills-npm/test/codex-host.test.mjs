@@ -27,10 +27,12 @@ test("Codex admission probes both plugin commands for a fresh home without consu
 	syncBuiltinESMExports();
 	t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
 	assert.equal(checkHost(home).ok, true);
-	assert.deepEqual(calls.map(({ command, args }) => [command, ...args]), [["codex", "plugin", "marketplace", "list"], ["codex", "plugin", "list"]]);
-	for (const { options } of calls) {
+	assert.deepEqual(calls.map(({ command, args }) => [command, ...args]), [["codex", "plugin", "marketplace", "list"], ["codex", "plugin", "list", "-m", "ccl-skills-npm"], ["codex", "plugin", "list", "-m", "ccl-skills"]]);
+	for (const { args, options } of calls) {
 		assert.equal(options.env.CODEX_HOME, calls[0].options.env.CODEX_HOME);
-		assert.equal(options.timeout, 10000);
+		// Marketplace-scoped listings get a longer bounded limit; other probes keep the default.
+		assert.equal(options.timeout, args[1] === "list" ? 60000 : 10000);
+		assert.ok(options.maxBuffer >= 1024 * 1024 && Number.isFinite(options.maxBuffer));
 		assert.equal(options.killSignal, "SIGKILL");
 		assert.deepEqual(options.stdio, ["ignore", "pipe", "pipe"]);
 	}
@@ -49,7 +51,7 @@ test("Codex admission rejects malformed public state even when both commands suc
 	assert.equal(result.kind, "state-unknown");
 });
 
-for (const failedCommand of ["plugin marketplace list", "plugin list"]) {
+for (const failedCommand of ["plugin marketplace list", "plugin list -m ccl-skills-npm"]) {
 	test(`Codex admission rejects unsupported ${failedCommand} despite a new version`, (t) => {
 		const home = mkdtempSync(join(tmpdir(), "codex-capability-"));
 		t.after(() => rmSync(home, { recursive: true, force: true }));
@@ -252,7 +254,8 @@ test("public state remains known with foreign not-installed and installed target
 			plugin: true,
 			legacy: false,
 			marketplaceOutput: `MARKETPLACE ROOT\nccl-skills-npm  ${source}\n`,
-			pluginOutput: `${foreign.replace("installed, enabled", "not installed")}\n${real}`,
+			// One filtered list per marketplace; this fake ignores `-m`, so both return the same text.
+			pluginOutput: `${foreign.replace("installed, enabled", "not installed")}\n${real}`.repeat(2),
 		},
 	);
 });
