@@ -1,0 +1,92 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Count writes hidden by Codex’s command summary as work",
+      "file": "hooks/host-input.py",
+      "line": 2025,
+      "body": "After a reminder, `cat /absolute/path/to/stop-recheck.md | tee notes.md` writes `notes.md`. Codex drops `tee` from its display parse, and the hook accepts the remaining read without checking the full command. The replay returned `reminded` even though the command performed a write. [Codex command parser](https://github.com/openai/codex/blob/main/codex-rs/shell-command/src/parse_command.rs#L1895-L1944)"
+    },
+    {
+      "severity": "P2",
+      "title": "Check every search operand before exempting a command",
+      "file": "hooks/host-input.py",
+      "line": 2030,
+      "body": "`rg -n Blockers /absolute/path/to/stop-recheck.md README.md` searches both files, but Codex reports only the first search path. The hook finds the rules path among the command words and exempts the entire search, so the read of `README.md` does not count as work. [Codex search parser](https://github.com/openai/codex/blob/main/codex-rs/shell-command/src/parse_command.rs#L2239-L2278)"
+    },
+    {
+      "severity": "P2",
+      "title": "Require read evidence for each tool call",
+      "file": "hooks/host-input.py",
+      "line": 2053,
+      "body": "An agent can read the rules with `exec_command`, then use `write_stdin` in an already-running shell to copy the rules into a workspace file. If the shell stays open, the terminal interaction has no command-completion record of its own. The second call passes the substring check because its input mentions the rules path, and the output is skipped. The hook treats the write as part of the guidance read. [Codex terminal interaction](https://github.com/openai/codex/blob/main/codex-rs/core/src/unified_exec/process_manager.rs#L1202-L1218), [Rollout persistence](https://github.com/openai/codex/blob/main/codex-rs/rollout/src/policy.rs#L196-L199)"
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the re-stop check when one read opens both named files",
+      "file": "hooks/host-input.py",
+      "line": 2020,
+      "body": "An agent can follow the reminder with a single `cat` of the absolute rules and handoff-style paths. Codex reports `cat` with two file operands as `unknown`. The hook counts that as work and lets the next stop end silently even if the requested action is still pending. [Codex `cat` parser](https://github.com/openai/codex/blob/main/codex-rs/shell-command/src/parse_command.rs#L2357-L2393)"
+    },
+    {
+      "severity": "P2",
+      "title": "Validate the rules file in the OpenCode install inventory",
+      "file": "packages/ccl-skills-npm/src/opencode-adapter.ts",
+      "line": 157,
+      "body": "If a `CCL_SKILLS_REPO` override loses `stop-recheck.md` after `regular()` checks it but before the adapter walks `agent-context`, the walk silently omits it. The snapshot then verifies only the files it collected, so the adapter can report a successful install with the new hook and no rules file."
+    },
+    {
+      "severity": "P3",
+      "title": "Exempt only the files named by the reminder",
+      "file": "hooks/host-input.py",
+      "line": 1996,
+      "body": "If the pending task is to inspect the installed `agent-context/session-start.md`, reading it performs that task. The hook exempts it anyway because it is under `agent-context`, even though the reminder named only `stop-recheck.md` and the handoff style. The next stop can incorrectly receive a no-work recheck."
+    },
+    {
+      "severity": "P3",
+      "title": "Match decoded paths in tool call records",
+      "file": "hooks/host-input.py",
+      "line": 2052,
+      "body": "With the plugin installed under a non-ASCII directory such as `/home/用户`, a plain `cat` of the named rules passes the parsed-path check. `json.dumps` then escapes the directory name, so the raw root no longer matches the serialized call. The hook counts the genuine guidance-only read as work and suppresses the re-stop check."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "522c8fc7d3f1de1cdc3d8cdde59d65b68921bd64",
+  "head": "4d9ebb61c1ab16fdafd4de855fa1a11f3823d705",
+  "candidate_digest": "cee73df6eab8942b8a93f57e69425da0c747108c9a39cfedd8499073e9e499a0",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "e84b16011d53083e03b05560230854f4e5212a450afdfb8316c8ddad82347ae6",
+  "elapsed_seconds": 249.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 249.4,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-11T07:06:45+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-11T070645Z-challenge-731129.txt"
+}

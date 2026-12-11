@@ -91,12 +91,13 @@ for src in "$REPO_ROOT"/hooks/*.sh; do
   expected_hook_count=$((expected_hook_count + 1))
 done
 test "$(find "$runtime/hooks" -maxdepth 1 -type f | wc -l | tr -d ' ')" = "$expected_hook_count"
-test "$(find "$runtime/agent-context" -maxdepth 1 -type f | wc -l | tr -d ' ')" = 3
+test "$(find "$runtime/agent-context" -maxdepth 1 -type f | wc -l | tr -d ' ')" = 4
 cmp "$REPO_ROOT/agent-context/session-start.md" "$runtime/agent-context/session-start.md"
 cmp "$REPO_ROOT/agent-context/session-policy.md" "$runtime/agent-context/session-policy.md"
 cmp "$REPO_ROOT/agent-context/session-policy.md" "$TEST_HOME/.config/opencode/ccl-skills/session-policy.md"
 cmp "$REPO_ROOT/agent-context/session-start.md" "$TEST_HOME/.config/opencode/ccl-skills/bootstrap.md"
 cmp "$REPO_ROOT/agent-context/subagent-start.md" "$runtime/agent-context/subagent-start.md"
+cmp "$REPO_ROOT/agent-context/stop-recheck.md" "$runtime/agent-context/stop-recheck.md"
 cmp "$REPO_ROOT/scripts/owner-dispatch/owner-dispatch.sh" "$runtime/scripts/owner-dispatch/owner-dispatch.sh"
 
 merge_guard="$runtime/hooks/guard-merge-authorization.sh"
