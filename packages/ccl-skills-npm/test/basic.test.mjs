@@ -86,7 +86,9 @@ for (const [version, versionExit] of [["codex-cli 0.132.9", 0], ["development-bu
 			assert.equal(JSON.parse(p.stdout).status, "absent");
 			const calls = readFileSync(runtime.HOST_CALL_LOG, "utf8");
 			assert.match(calls, /^plugin marketplace list$/m);
-			assert.match(calls, /^plugin list$/m);
+			assert.match(calls, /^plugin list -m ccl-skills-npm$/m);
+			assert.match(calls, /^plugin list -m ccl-skills$/m);
+			assert.doesNotMatch(calls, /^plugin list$/m);
 			assert.doesNotMatch(calls, /--version|plugin (?:add|remove)|marketplace (?:add|remove)/);
 		});
 	}

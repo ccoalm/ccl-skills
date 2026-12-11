@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { LEGACY_REF, MARKET, REF } from "./paths.js";
 import { assertSafeRoot, canonicalAlias } from "./fs-safe.js";
-import { probeHostCommand } from "./host-probe.js";
+import { HOST_MAX_BUFFER, probeHostCommand } from "./host-probe.js";
 
 export interface HostState {
 	status: "known" | "unknown";
@@ -16,7 +16,14 @@ export interface HostState {
 	pluginOutput: string;
 }
 
-function call(args: string[], codexHome?: string) {
+// `codex plugin list` without a filter enumerates every configured catalog,
+// including remote ones: megabytes of output and a cold fetch that can take
+// minutes. Only the two marketplaces this package cares about are listed.
+const LIST_MARKETS = [MARKET, "ccl-skills"] as const;
+const LIST_TIMEOUT_MS = 60000;
+const listArgs = (market: string) => ["plugin", "list", "-m", market];
+
+function call(args: string[], codexHome?: string, timeout?: number) {
 	const env = {
 		...process.env,
 		...(codexHome ? { CODEX_HOME: codexHome } : {}),
@@ -25,6 +32,8 @@ function call(args: string[], codexHome?: string) {
 		encoding: "utf8",
 		env,
 		detached: process.platform !== "win32",
+		maxBuffer: HOST_MAX_BUFFER,
+		...(timeout ? { timeout, killSignal: "SIGKILL" } : {}),
 	} as Parameters<typeof spawnSync>[2]);
 }
 
@@ -47,11 +56,13 @@ export function checkHost(codexHome?: string) {
 		const env = { ...process.env, CODEX_HOME: temporaryHome || targetHome };
 		const marketplace = probeHostCommand("codex", ["plugin", "marketplace", "list"], env);
 		if (!marketplace.ok) return marketplace;
-		const plugins = probeHostCommand("codex", ["plugin", "list"], env);
-		if (!plugins.ok) return plugins;
 		const parsed = parseMarketplace(marketplace.stdout);
-		if (!parsed.ok || !parsePluginList(plugins.stdout, parsed.source).ok)
-			return { ok: false as const, kind: "state-unknown", message: "Codex public state could not be verified" };
+		for (const market of LIST_MARKETS) {
+			const plugins = probeHostCommand("codex", listArgs(market), env, LIST_TIMEOUT_MS);
+			if (!plugins.ok) return plugins;
+			if (!parsed.ok || !parsePluginList(plugins.stdout, parsed.source, market).ok)
+				return { ok: false as const, kind: "state-unknown", message: "Codex public state could not be verified" };
+		}
 		return { ok: true as const };
 	} finally {
 		if (temporaryHome) rmSync(temporaryHome, { recursive: true, force: true });
@@ -61,41 +72,58 @@ export function checkHost(codexHome?: string) {
 export function parsePluginList(
 	text: string,
 	marketplaceSource: string | null,
+	expectedMarketplace?: string,
 ): { ok: boolean; plugin: boolean; legacy: boolean } {
 	const lines = text.split(/\r?\n/).filter((line) => line.trim());
-	if (
-		lines.length === 0 ||
-		(lines.length === 1 && lines[0] === "No marketplace plugins found.")
-	)
+	if (lines.length === 0 || (lines.length === 1 && lines[0] === "No marketplace plugins found."))
 		return { ok: true, plugin: false, legacy: false };
+	if (lines.length === 1) {
+		const emptyMarket = lines[0].match(/^No plugins found in marketplace `([^`]+)`\.$/);
+		if (emptyMarket) {
+			if (expectedMarketplace && emptyMarket[1] !== expectedMarketplace)
+				return { ok: false, plugin: false, legacy: false };
+			return { ok: true, plugin: false, legacy: false };
+		}
+	}
 	const header = /^PLUGIN\s+STATUS\s+VERSION\s+(?:PATH|SOURCE)\s*$/;
 	const provenance = /^Marketplace `([^`]+)`$/;
 	const sensitiveRefs = new Set<string>();
 	let plugin = false;
 	let legacy = false;
 	const parseRow = (line: string, marketplace: string | null) => {
-		const row = line.match(
-			/^(\S+)\s{2,}(\S(?:.*\S)?)\s{2,}(\S+)\s{2,}(\/\S.*)$/,
+		const fourCol = line.match(
+			/^(\S+)\s{2,}(\S+(?: \S+)*)\s{2,}(?!\/|https?:\/\/)(\S+)\s{2,}(\S.*)$/,
 		);
-		if (!row) return false;
-		if (row[1] === REF || row[1] === LEGACY_REF) {
+		const threeCol = fourCol
+			? null
+			: line.match(/^(\S+)\s{2,}(not installed)\s{2,}(\S.*)$/);
+		const parsedRow = fourCol
+			? { ref: fourCol[1], status: fourCol[2], source: fourCol[4] }
+			: threeCol
+				? { ref: threeCol[1], status: threeCol[2], source: threeCol[3] }
+				: null;
+		if (!parsedRow) return false;
+		// The npm target is a local snapshot; other rows (Git or remote
+		// catalogs) may carry a URL or opaque id as SOURCE.
+		if (parsedRow.ref === REF && !/^\/\S/.test(parsedRow.source)) return false;
+		if (parsedRow.ref === REF || parsedRow.ref === LEGACY_REF) {
 			if (
 				!["not installed", "installed, enabled", "installed, disabled"].includes(
-					row[2],
+					parsedRow.status,
 				)
 			)
 				return false;
-			if (sensitiveRefs.has(row[1])) return false;
-			sensitiveRefs.add(row[1]);
+			if (sensitiveRefs.has(parsedRow.ref)) return false;
+			sensitiveRefs.add(parsedRow.ref);
 			if (
 				marketplace !== null &&
-				((row[1] === REF && marketplace !== MARKET) ||
-					(row[1] === LEGACY_REF && marketplace !== "ccl-skills"))
+				((parsedRow.ref === REF && marketplace !== MARKET) ||
+					(parsedRow.ref === LEGACY_REF && marketplace !== "ccl-skills"))
 			)
 				return false;
 		}
-		if (row[1] === REF && row[2] === "installed, enabled") plugin = true;
-		if (row[1] === LEGACY_REF && row[2].startsWith("installed,")) legacy = true;
+		if (parsedRow.ref === REF && parsedRow.status === "installed, enabled") plugin = true;
+		if (parsedRow.ref === LEGACY_REF && parsedRow.status.startsWith("installed,")) legacy = true;
 		return true;
 	};
 
@@ -117,11 +145,12 @@ export function parsePluginList(
 			return { ok: false, plugin: false, legacy: false };
 		seenMarketplaces.add(marketplace);
 		const manifest = lines[index + 1];
-		if (!isAbsolute(manifest))
+		if (!isAbsolute(manifest) && !(manifest === "Remote catalog" && marketplace !== MARKET))
 			return { ok: false, plugin: false, legacy: false };
 		if (
 			marketplace === MARKET &&
-			(!marketplaceSource ||
+			(!isAbsolute(manifest) ||
+				!marketplaceSource ||
 				canonicalAlias(resolve(manifest)) !==
 					canonicalAlias(
 						resolve(join(marketplaceSource, ".agents/plugins/marketplace.json")),
@@ -175,14 +204,25 @@ export function publicState(codexHome: string): HostState {
 	};
 	if (!existsSync(codexHome)) return { status: "known", ...empty };
 	const marketplace = call(["plugin", "marketplace", "list"], codexHome);
-	const plugins = call(["plugin", "list"], codexHome);
-	const marketplaceOutput = `${marketplace.stdout}${marketplace.stderr}`;
-	const pluginOutput = `${plugins.stdout}${plugins.stderr}`;
-	const parsed = parseMarketplace(`${marketplace.stdout}`);
-	const parsedPlugins = parsePluginList(`${plugins.stdout}`, parsed.source);
+	const lists = LIST_MARKETS.map((market) => ({
+		market,
+		result: call(listArgs(market), codexHome, LIST_TIMEOUT_MS),
+	}));
+	const marketplaceOutput = `${marketplace.stdout ?? ""}${marketplace.stderr ?? ""}`;
+	const pluginOutput = lists.map(({ result: l }) => `${l.stdout ?? ""}${l.stderr ?? ""}`).join("");
+	const parsed = parseMarketplace(`${marketplace.stdout ?? ""}`);
+	const parsedLists = lists.map(({ market, result: l }) =>
+		parsePluginList(`${l.stdout ?? ""}`, parsed.source, market),
+	);
+	const parsedPlugins = {
+		ok: parsedLists.every((l) => l.ok),
+		plugin: parsedLists.some((l) => l.plugin),
+		legacy: parsedLists.some((l) => l.legacy),
+	};
 	if (
+		marketplace.error ||
 		marketplace.status !== 0 ||
-		plugins.status !== 0 ||
+		lists.some(({ result: l }) => Boolean(l.error) || l.status !== 0) ||
 		!parsed.ok ||
 		!parsedPlugins.ok
 	)
