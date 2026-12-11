@@ -83,7 +83,10 @@ A completed `shell` result has `output: { exitCode, output, shellID? }`;
 
 Automations (on by default) run a scheduled shell command or start a child
 session without the `shell` or `subagent` tool; they are created with the
-`automation_create` tool, whose input carries the `action`. OpenCode passes an
+`automation_create` tool, whose input carries the `action`. A code
+automation's own tool calls fire the tool hooks with the owner's `sessionID`
+and `messageID` `msg_aut_<id>_<run>`, and run in the directory saved with the
+automation. OpenCode passes an
 aliased tool's native tool as `info` to `execute.before`.
 
 Experimental flags that release builds leave off open paths this plan does
@@ -115,8 +118,11 @@ Shared-code changes (both entry points):
   given, resolved against the call's directory.
 - Patch headers are matched on trimmed, `\r`-stripped lines, with any
   character in the path, a superset of what the 2.4 parser accepts.
-- Target paths expand `~` and `~/` only for OpenCode 2; 1.x tools take them
+- Target paths expand `~` and `~/` only for OpenCode 2, joined as OpenCode
+  joins them (`~//x` stays under the home directory); 1.x tools take them
   literally.
+- A Bash hook gets the effective directory as `cwd` and no `workdir`, so no
+  hook applies it twice.
 
 Translation rules (2.x entry point only):
 
@@ -136,8 +142,12 @@ Translation rules (2.x entry point only):
   throw propagates. Hook registration errors fail `setup`, which OpenCode
   logs as a load failure.
 - `automation_create` is checked when the automation is created: a shell
-  action that could push or merge is refused, and a prompt to a subagent
-  goes through the delegation checks as a `task` dispatch.
+  action naming `git`, `gh`, `glab` or `hub` with push, merge or accept, or
+  `curl` or `wget`, is refused, and a prompt to a subagent goes through the
+  delegation checks as a `task` dispatch.
+- A code automation's own calls (`msg_aut_`) cannot push or merge, and their
+  file changes need absolute paths, since the plugin cannot see the
+  automation's saved directory.
 - `execute.after` runs only for `completed`. It passes the result text and,
   for `skill`, `metadata: { name: <id>, dir: <output.directory> }`. For
   `shell` it passes `exitCode`, marks a final result with no exit code as
@@ -147,12 +157,14 @@ Translation rules (2.x entry point only):
 - `context` passes the entry texts as `system`; strings the 1.x hook adds are
   pushed as `{ type: "text", text }`.
 - Every prompt reaches the 1.x merge-authorization prompt hook at
-  preparation with its text withheld, so it revokes before the next tool
-  call. The text follows on `session.inbox.delivered`, only for a top-level
-  session (no `parentID`) whose prompt carries no host `metadata`: a grant
-  must come from a person and take effect when the model receives it. A
-  cancelled or rejected prompt never grants; child, automation and goal
-  prompts are written by a model or a schedule.
+  preparation, before the next tool call, with its text withheld: a trusted
+  prompt (top-level session, no `parentID`, no host `metadata`) as a neutral
+  word, which clears one-shot grants and keeps a target-goal grant, any
+  other prompt as empty text, which clears both. A trusted prompt's text
+  follows on `session.inbox.delivered`, so a grant comes from a person and
+  takes effect when the model receives it. A newer prompt drops a grant
+  still waiting for delivery; a cancelled or rejected prompt never grants.
+  Child, automation and goal prompts are written by a model or a schedule.
 - `experimental.idle` runs the 1.x stop hooks. A block reason is admitted
   with `session.synthetic`, so the model continues in the same execution.
   An interrupt or failure runs no stop hook, as in Claude Code.
@@ -187,8 +199,9 @@ Rejected alternatives:
   OpenCode, which is how this defect appeared.
 - Rewrite the hooks natively for 2.x: two copies of guard logic that must
   stay identical. Translation keeps one.
-- Event stream for prompts and idle: no ordering with tool calls, and it
-  receives every project's sessions.
+- Event stream alone for prompts and idle: no ordering with tool calls, and
+  it receives every project's sessions. Revocation and the stop hook use the
+  ordered hooks; only a grant waits for the delivery event.
 - Skip the stage on 2.x: hides the defect.
 
 ## Plan review dispositions
@@ -238,20 +251,35 @@ source.
 | 14 | P3 deletion skipped for evicted sessions | adopted: deletion cleanup for any session |
 | 15 | P3 test modules left in the temp directory | adopted: removed after import |
 
+## Challenge dispositions
+
+Challenge: Codex (gpt-6.2-sol), `review_diff.py --mode challenge` on
+`a8b6b325`; 5 P1, 2 P2, all adopted.
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| 1 | P1 a queued grant survives a newer prompt | a newer prompt drops pending grants for its session (V7) |
+| 2 | P1 `git -C <dir> push` passes the automation check | scheduled commands use a broader landing match (F) |
+| 3 | P1 a code automation's shell call can use the session's grant | automation runs (`msg_aut_`) cannot push or merge (F) |
+| 4 | P1 `~//x` resolves outside the home directory | joined as OpenCode joins it (V4) |
+| 5 | P1 an automation's relative edit resolves against the wrong directory | automation runs need absolute file paths (F) |
+| 6 | P2 owner dispatch applies `workdir` twice | Bash hooks get `cwd` without `workdir` (V3) |
+| 7 | P2 an empty preparation prompt suspends a target-goal grant | trusted prompts revoke with a neutral word (G) |
+
 ## Risk routing (`feature-risk-router`)
 
 - risk tags: `security-review` (the plugin hosts the worktree, merge-authorization, owner-dispatch and delegation guards; this restores them on 2.x and must not open a bypass), `permission-access` (merge grants), `external-integration` (OpenCode host API), `api-contract` (plugin module export shape read by two loader generations), `release-ops` (host smoke is a release check).
 - required gates: behavioral guard matrix through the 2.x entry point; live 2.4.4 turn showing a guard block; 1.x load on a real 1.x binary; host smoke on 2.4.4; `code-review` review and challenge; `npm-packages` lanes.
 - skippable: visible UI (`visible surface: no`, plugin runtime only); data migration (none).
 - stop reasons: none open. Security gate status: `security-first-pass-only`. Parity is checked against the existing guard tests; no dedicated security owner is available.
-- security 4 questions: (1) caller-controlled: tool name and arguments, prompt text, prompt metadata, event payloads, all produced by the model, a schedule or the host; (2) blast radius: a forged grant phrase in a model-written prompt would allow a merge, so grants are read only from top-level, metadata-free prompts; an unmapped tool name passes through unchanged, as in 1.x; (3) trust root: the host's callback objects and its own session store (`session.get`), never prompt text, for session identity, directory and parent; (4) negative cases: V3, V4, V7 and V8 below.
+- security 4 questions: (1) caller-controlled: tool name and arguments, prompt text, prompt metadata, event payloads, all produced by the model, a schedule or the host; (2) blast radius: a forged grant phrase in a model-written prompt would allow a merge, so grants are read only from delivered top-level, metadata-free prompts, and automation runs never use one; an unmapped tool name passes through unchanged, as in 1.x; (3) trust root: the host's callback objects and its own session store (`session.get`), never prompt text, for session identity, directory and parent; (4) negative cases: V3, V4, V7 and V8 below.
 
 ## Test-layer decisions (`testing-strategy`)
 
 | Layer | Decision | Command / evidence |
 | --- | --- | --- |
 | type check | run | `tsc -p packages/opencode-plugin/tsconfig.json` (inside `npm --prefix packages/ccl-skills-npm test`) |
-| unit / integration | add | `node --test test/opencode-v2-plugin.test.mjs` (V1–V9, D, F), the 1.x suite `test/opencode-hooks.test.mjs`, adapter cases in `test/host-adapters.test.mjs` (V10), `scripts/test_install_opencode_skill_migration.sh` (V11) |
+| unit / integration | add | `node --test test/opencode-v2-plugin.test.mjs` (V1–V9, D, F, G), the 1.x suite `test/opencode-hooks.test.mjs`, adapter cases in `test/host-adapters.test.mjs` (V10), `scripts/test_install_opencode_skill_migration.sh` (V11) |
 | E2E / host smoke | run | `npm --prefix packages/ccl-skills-npm run smoke:host` on OpenCode 2.4.4 (V12) |
 | live / manual | run | private-home 2.4.4 `opencode run` turns with the built plugin (V13); 1.19.6 (external) load with the built plugin |
 | full lanes | run | `make test` (umask 022), `npm --prefix packages/ccl-skills-npm test`, `npm --prefix packages/ccl-skills-npm run test:pack` |
@@ -272,7 +300,8 @@ the 2.x `setup` with a fake context that records registrations and serves
 | V5 | `subagent` gets the delegation context in `prompt`; `shell` input gains no key; a shell advisory reaches the result | unit | fail |
 | V6 | `skill` completion from the CCL root records the owner in the transcript; a same-named foreign skill does not | unit | fail |
 | V7 | a grant phrase in a delivered top-level prompt arms the grant and a following merge passes; the same phrase in a child session, with `metadata.automation`, or in a cancelled or undelivered prompt does not; any later prompt revokes | unit | fail |
-| F | `automation_create` refuses a merging shell action and an unchecked subagent prompt; ordinary actions pass | unit | fail |
+| F | `automation_create` refuses a merging shell action (also `git -C`) and an unchecked subagent prompt; an automation run cannot merge or edit a relative path; ordinary actions pass | unit | fail |
+| G | a target-goal grant survives a neutral prompt and is suspended by an untrusted one | unit | fail |
 | V8 | `experimental.idle` runs the stop hooks and admits a block reason with `session.synthetic`; no stop hook runs without the idle hook | unit | fail |
 | V9 | `shell` result with `shellID`, or final with `exitCode: null`, gets no post-merge reminder; completed merge with `exitCode: 0` does | unit | fail |
 | V10 | install, update and doctor refuse `opencode` 1.3.0, 2.3.0, 3.0.0, 2.4.0-beta.1, 1.4.0-rc.1 and output with a leading extra line, with `host-unsupported`; 1.4.0, 1.19.6, 2.4.4 and 2.5.0-beta.2 proceed | unit | fail |

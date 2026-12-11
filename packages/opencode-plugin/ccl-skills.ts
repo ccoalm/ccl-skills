@@ -12,7 +12,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs"
-import { dirname, join, resolve } from "node:path"
+import { dirname, isAbsolute, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -191,13 +191,15 @@ function claudeToolName(tool: string) {
 // take them literally, relative to the project (`home` selects which).
 function resolveTarget(directory: string, path: string, home: boolean) {
   if (home && path === "~") return resolve(HOST_HOME)
-  if (home && path.startsWith("~/")) return resolve(HOST_HOME, path.slice(2))
+  // join, as OpenCode does, keeps `~//x` under the home directory.
+  if (home && path.startsWith("~/")) return resolve(join(HOST_HOME, path.slice(1)))
   return resolve(directory, path)
 }
 
-function patchPaths(patchText: unknown, directory: string, home: boolean) {
+// The paths a patch names, as written.
+function patchTargets(patchText: unknown) {
   if (typeof patchText !== "string") return []
-  const paths: string[] = []
+  const targets: string[] = []
   // OpenCode's patch parser splits on \n only, drops a trailing \r, trims the
   // header and slices the path off it, so a path may hold any other
   // character. Match the same way; an extra match only adds a target.
@@ -205,9 +207,13 @@ function patchPaths(patchText: unknown, directory: string, home: boolean) {
     const line = raw.replace(/\r$/, "").trim()
     const match = line.match(/^\*\*\* (?:Add|Update|Delete) File: ([\s\S]+)$/) ?? line.match(/^\*\*\* Move to: ([\s\S]+)$/)
     const target = match?.[1].trim()
-    if (target) paths.push(resolveTarget(directory, target, home))
+    if (target) targets.push(target)
   }
-  return [...new Set(paths)]
+  return targets
+}
+
+function patchPaths(patchText: unknown, directory: string, home: boolean) {
+  return [...new Set(patchTargets(patchText).map((target) => resolveTarget(directory, target, home)))]
 }
 
 function editPaths(tool: string, args: Record<string, unknown>, directory: string, home: boolean) {
@@ -405,6 +411,13 @@ function blockReason(filePath: string) {
 
 function potentialLandingCommand(command: unknown) {
   return typeof command === "string" && /\b(?:git\s+(?:push|merge)|gh\b[^\n;&|]*\bpr\s+merge|glab\b[^\n;&|]*\bmr\s+(?:merge|accept)|curl|wget)\b/i.test(command)
+}
+
+// Broader than potentialLandingCommand: a scheduled command never reaches the
+// merge guard, so any git, gh or glab call naming push, merge or accept, and
+// any curl or wget, is treated as landing.
+function scheduledLandingCommand(command: unknown) {
+  return typeof command === "string" && (/\b(?:git|gh|glab|hub)\b[\s\S]*\b(?:push|merge|accept)\b/i.test(command) || /\b(?:curl|wget)\b/i.test(command))
 }
 
 export const CclSkills = async (context: {
@@ -801,7 +814,9 @@ export const CclSkills = async (context: {
           // Guards judge the directory the command runs in.
           const commandCwd = commandDirectory(args, cwd, homePaths)
           const hookCwd = existingDirectory(commandCwd, cwd)
-          const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: args }, commandCwd)
+          // cwd already holds the workdir; a hook must not apply it again.
+          const { workdir: _workdir, ...commandInput } = args
+          const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: commandInput }, commandCwd)
           enforce(runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, hookCwd, 10_000), "ccl-skills owner-dispatch guard")
           const merge = runHook(hooksRoot, "guard-merge-authorization.sh", hookPayload, hookCwd, 10_000)
           if (merge.status !== "ok" && potentialLandingCommand(args.command)) {
@@ -885,9 +900,10 @@ export const CclSkills = async (context: {
       if (cards) output.output = [typeof output.output === "string" ? output.output : "", cards].filter(Boolean).join("\n\n")
       if (tool !== "bash" || input.final === false) return
       const commandCwd = commandDirectory(input.args ?? {}, callDirectory(input.directory), homePaths)
+      const { workdir: _workdir, ...commandInput } = input.args ?? {}
       const run = runHook(hooksRoot, "remind-post-merge-cleanup.sh", payload(sessionID, {
         tool_name: "Bash",
-        tool_input: input.args ?? {},
+        tool_input: commandInput,
         tool_response: {
           output: output.output ?? "",
           metadata: output.metadata ?? {},
@@ -978,6 +994,7 @@ type V2Session = { location?: { directory?: unknown }; subpath?: unknown; parent
 type V2ToolCall = {
   tool: string
   info?: unknown
+  messageID?: string
   sessionID: string
   id?: string
   input?: unknown
@@ -1001,6 +1018,8 @@ const V1_TOOL_NAMES: Record<string, string> = { shell: "bash", patch: "apply_pat
 const MAX_TRACKED_SESSIONS = 1024
 const MAX_PENDING_NOTES = 64
 const MAX_PENDING_GRANTS = 64
+// A word hooks/merge-authorization-prompt.sh reads as neutral.
+const NEUTRAL_PROMPT = "continue"
 
 function plainObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -1111,7 +1130,11 @@ async function setup(context: V2Context) {
     } catch {
       // An unreadable session is untrusted.
     }
-    await promptHook(input.sessionID, directory, "")
+    // A newer prompt supersedes any grant still waiting for delivery.
+    for (const [id, grant] of grants) if (grant.sessionID === input.sessionID) grants.delete(id)
+    // A trusted prompt revokes one-shot grants now and keeps a target-goal
+    // grant until its own text decides; any other prompt revokes both.
+    await promptHook(input.sessionID, directory, trusted ? NEUTRAL_PROMPT : "")
     const text = typeof input.prompt?.text === "string" ? input.prompt.text : ""
     if (trusted && text && input.messageID) setBoundedEntry(grants, input.messageID, { sessionID: input.sessionID, directory, text }, MAX_PENDING_GRANTS)
   }))
@@ -1129,13 +1152,28 @@ async function setup(context: V2Context) {
       delete args.filePath
       delete args.file_path
     }
+    // A code automation's run carries messageID msg_aut_<id>_<run>. Nobody
+    // prompted it, so it may not use the session's merge grant, and it runs in
+    // the directory saved with the automation, which the plugin cannot see.
+    if (typeof call.messageID === "string" && call.messageID.startsWith("msg_aut_")) {
+      if (tool === "bash" && scheduledLandingCommand(args.command)) {
+        throw new Error("ccl-skills does not let an automation push or merge: a scheduled run has no merge grant.")
+      }
+      const relative = (path: string) => !isAbsolute(path) && path !== "~" && !path.startsWith("~/")
+      const targets = tool === "edit" || tool === "write"
+        ? [args.path]
+        : tool === "apply_patch" ? patchTargets(args.patchText) : []
+      if (targets.some((path) => typeof path === "string" && relative(path))) {
+        throw new Error(`ccl-skills needs an absolute path for a file change made by an automation; this ${call.tool} call was not run.`)
+      }
+    }
     if ((tool === "edit" || tool === "write" || tool === "apply_patch") && !editPaths(tool, args, directory, true).length) {
       throw new Error(`ccl-skills could not read the target of this ${call.tool} call, so it was not run.`)
     }
     if (name === "automation_create") {
       // A scheduled run skips the shell and subagent tools, so check it now.
       const action = plainObject(original.action)
-      if (action.type === "shell" && potentialLandingCommand(action.command)) {
+      if (action.type === "shell" && scheduledLandingCommand(action.command)) {
         throw new Error("ccl-skills does not let an automation push or merge: a scheduled command runs without a merge grant. Run it in the session after the user authorizes it.")
       }
       if (action.type === "prompt" && plainObject(action.to).subagent) {
