@@ -1,0 +1,53 @@
+# Decision recheck for unlabelled decision hand-backs
+
+## Classification
+
+`gate implementation` (shared gate, per `product-rd-workflow` §shared-gate artifact classification): it widens when the Stop hook in `hooks/host-input.py` runs the decision recheck on an unlabelled final. Every host that runs the hook is affected.
+
+## Charter
+
+| Field | Answer |
+| --- | --- |
+| Purpose | An agent that edited files and then handed a decision back without a `proposed-next:` line ("「A」和「B」由你选定。", "Which name do you choose, A or B?") got no recheck, so it never saw the handoff style and its report lacked progress, options and costs. Prevent that class: a decision handed back after observable work reaches the decision recheck, which names the style. |
+| Scope | In: `hooks/host_input_prose.py` (a decision hand-back recognizer), `hooks/host-input.py` (`decision_due`; every decision recheck already names the style), their tests, the continuation gate and `hooks/AGENTS.md` wording, the source register row. Out: labelled stops (unchanged), finals with no work evidence (Q&A stays quiet), a catch-all on every unlabelled final (rejected by the stop-contract replay), new hosts state. No `covered-through` watermark: single-round gate change. |
+| Depth | Generator/tooling change: a deterministic detector in the Stop hook, sized by an offline replay over local transcripts. |
+| Result classification | Failure/correction. Observation: in the handoff-style real-host runs, 3 of 6 hand-back cells (Claude English, Codex Chinese and English) ended on an unlabelled decision hand-back after an edit with no reminder, and the Codex Chinese final carried no style at all. |
+| Matching analysis | Causes (widened): (1) the style pointer fires only with a Stop recheck; (2) the unlabelled decision recheck fires only on permission questions, hand-back input requests (`HAND_BACK`) or named steps — a choice handed back ("由你选定", "A or B?") matches none; (3) small edits load no delivery owner, so the label-repair reminder does not fire either; (4) the session-start pointer to the style is read voluntarily (Antigravity did, Claude Code and Codex did not). Counterfactual: adding the style to every recheck (already landed) does not help (1)–(3); only a detector at the firing point does. Control: detector on the decision recheck's existing work-evidence gate, measured by replay before landing. |
+| Failure mode or success boundary | Weak landing: a broad question-mark trigger that blocks informational answers and Q&A after small edits (the stop-contract replay measured +760 blocks for a catch-all). Boundary: the detector only fires without a label, after a tool call other than a skill load, only on the last prose blocks, and not on conditional offers ("if you want…", "要不要我…" is already a permission question). |
+| Lifecycle impact | Implementation and iteration feedback (every hand-back after work); team onboarding (style shows without reading policy). Product intent, design, testing strategy, launch: not affected. |
+| Evidence plan | (1) The real-host run outputs of the handoff-style round (produced artifacts; recorded in `specs/handoff-style/evidence/validation.md`). (2) Offline replay over local Claude Code transcripts and Codex rollouts of the last 14 days: unlabelled finals after work, existing detectors vs candidate detectors, outcome by the next user message, plus a manual read of a fixed-seed sample of new hits (private, not committed; only aggregates are recorded). (3) The stop-contract replay figures in `specs/stop-contract/plan.md` as the precedent for acceptable block cost. |
+| Completion standard | Replay shows the new blocks are mostly genuine decision hand-backs (manual sample) and their volume is bounded; RED tests on the base for the three observed hand-back shapes and GREEN after; negative tests for Q&A without work, conditional offers, rhetorical questions in code or quotes; the three hand-back cells rerun on Claude Code and Codex; review, challenge and delta per the dual-track gate. |
+
+## Premise check (offline replay over private transcripts, not committed)
+
+Corpus: about 8,750 turn ends — Claude Code transcripts (about 6,300) and Codex rollouts (about 2,450) from the last 14 days. A turn ends at the next genuine user message; host artifacts are skipped. Unlabelled finals: about 900 Claude, 1,770 Codex; already rechecked by today's detectors: 14 to 24 and 68 to 81, depending on the work-evidence variant. Work evidence in the replay: an edit tool or `apply_patch`, then (later variants) a shell write under the session directory, and finally any tool call other than a skill load. Only the aggregates and a reading of each new hit leave the machine as this summary.
+
+| Variant (unlabelled, after work, not already rechecked) | New rechecks (Claude / Codex) | Reading of the hits |
+| --- | --- | --- |
+| any last line ending in a question mark | 0 / 0 new in the corpus, but it breaks eight subtests in two existing tests that keep plain questions after edits quiet ("Does this look ok to you?", 「你能看到结果吗？」) | — |
+| decision words, no future-condition guard, edits only | 4 / 1 | 3 genuine; the Codex hit was a future condition ("需要你拍板时…") |
+| after review R1: decision words with the guard, plus a non-status question offering alternatives in the last three blocks, edits only | 4 / 0 | 3 genuine (the user's next message answered two); one names a later step ("然后…请你定") |
+| after challenge C2: the same detector, evidence widened to shell writes in the project | 16 / 0, of which 8 are this round's own host-test sessions (all genuine) | of the 8 from real work: 4 as above; 3 repeat one plan line that defers a merge decision past a running build ("再把结果给你，由你决定是否合并…"); 1 relays another session's open question ("还有哪些选项等你定") |
+| design step-back: evidence is a tool call other than a skill load in the same turn; deferred decisions and quoted questions excluded | 14 / 0, of which 9 are this round's host-test sessions | of the 5 from real work: 2 genuine, 1 partly genuine, 1 hands a plan back for confirmation, 1 relays another session's question |
+| final, after delta D1: evidence is session-wide (`ran_tools` is not reset per turn, as the code reads it); permission questions with alternatives left to the permission check; earlier variants also skipped turns whose only work was a read-only tool call | 35 / 8, of which 9 / 2 are this round's host-test sessions | of the 32 from real work, a reading of the 22 with a next user message: about 16 genuine unlabelled decision hand-backs ("请你定：选 B…", "要移到 session 吗？", "你希望按 7、8、9 月…还是…？"), most answered by the user's next message; about 6 false (a restated rule, a relayed question, a table row, a display question to the user, a plan line) |
+
+The bare question-mark trigger was dropped: the existing contract keeps plain questions after edits quiet, and the choice question covers the observed shape ("Galaxy or Voyager?") without it. The measured cost is about 16 extra rechecks a week across both hosts, three quarters of them on genuine decision hand-backs that the style is for; each is one model pass under the existing per-turn bound.
+
+## Changes
+
+- `hooks/host_input_prose.py`: `hands_decision` — a decision left to the user (`DECISION_HAND_BACK`: 由你选定 / 请你选 / 待你决定 / your call as a predicate / up to you / yours to decide / please pick / do you prefer / which … would you like) in a sentence of the last three prose blocks, not under a conditional offer and not followed by a future condition (…时， / 的时候， / 的话，); or a question there (≤120 characters, after any lead-in label such as "Decision for you:") that offers alternatives (`CHOICE_MARK`: or / 还是) and does not ask about a fact (`STATUS_QUESTION`: opened by did / is / was / can / what / why / how and the like, unless "do you want / prefer …", or closed by 吗 / 呢). List items under a conditional introduction ("If you want…:") are skipped; quotes and inline code (single or double backticks) are removed from the decision-word scan, and only quote and emphasis marks from the question scan, so 「星河」还是「远航」？ keeps its options. Fenced, quoted and indented text is never prose. Each sentence is scanned once, so a long block stays linear (the first draft's whole-block pattern took 40 s on a 260 KB paragraph).
+- `hooks/host-input.py` `decision_due`: an unlabelled choice hand-back is rechecked after any tool call other than a skill load (`ran_tools`, the evidence announced steps already use). The host reruns showed the hand-back after `echo hello >> README.md` and after a code-mode script, both of which leave `edit_paths` empty. Labelled stops, the permission question's evidence, the session close and the repair path are unchanged.
+- Design step-back after challenge C2: a first fix parsed shell commands for project writes (`shell_writes`). C2 found seven failure paths in that parser (8.5 s on a 6.2 MB transcript of quoted commands, denied and short-circuited commands, heredoc bodies, failed `cd`, relative workdirs, code-mode records with a failing exit) on top of the R1 prose findings; R1 and C2 were the two external reviews this round allows before stepping back. The parser was removed for the structural `ran_tools` signal, which costs one more replay hit than edits alone and adds no transcript parsing.
+- Inherited scope (reviews R1 and D1, not changed): work evidence is session-wide, as for the permission question, so a later tool-free turn that ends on a choice question after an earlier tool call also gets one recheck; Codex counts a skill read as a tool call where Claude Code does not. The recheck asks for the handoff style on a real hand-back; the final replay row measures this scope.
+- `pre-final-continuation-gate.md`, `hooks/AGENTS.md` and a source-register row state the rule.
+
+## Risk and test layers
+
+- Shared gate: block-only widening on unlabelled finals after edits; no allow path changes. Bound unchanged (per-turn claim, host retry flag).
+- Security inputs: none — the detector reads the agent's own final message; no identity, billing or tenant data.
+
+| Layer | Status | Command / evidence |
+| --- | --- | --- |
+| unit | add | `python3 -m unittest hooks.test_proposed_next`: the three observed hand-backs plus two more shapes recheck after an edit (RED on `4c85f666`), stay quiet without edits or after a skill load only; future conditions, optional offers, fenced, quoted and inline-code text stay quiet; the existing plain-question tests keep passing |
+| E2E/host smoke | run | rerun the Chinese and English hand-back scenarios on Claude Code and Codex with the candidate (five reruns, `evidence/validation.md`) |
+| replay | run | the premise check above |

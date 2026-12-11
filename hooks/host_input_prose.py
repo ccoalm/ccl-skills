@@ -241,6 +241,85 @@ def hands_back(text):
                for clause in (part.strip() for part in re.split(r'[.;!?。；！？]', INLINE_CODE.sub(' ', block))))
 
 
+# A choice handed back to the user without a label: "「A」和「B」由你选定", "Which name do
+# you choose, A or B?", "the rollout order is your call". Observed after edits on Claude
+# Code and Codex with no recheck, so the reply skipped the handoff style. Precision comes
+# first: a recheck that fires on a status question costs a pass on every such answer.
+DECISION_HAND_BACK = re.compile(
+    r'由(?:你|您)(?:来)?(?:选|定|决定|拍板|确定|选择)'
+    # A future condition ("需要你拍板时，我会…") describes a later step, not a choice due now.
+    r'|(?:请|需要|等|待)(?:你|您)(?:来)?(?:选|定|决定|拍板|选择)(?![^，,。；！？]{0,20}(?:时|的时候|的话)[，,])'
+    r'|你(?:想|要|倾向|希望)(?:选|用)?哪(?:个|种|一)'
+    # "your call" as the predicate, not "reflect your decision to use X".
+    # "your call" as the predicate ("is your call") or a heading ("Your decision:"), not as the
+    # object of a finished act ("recorded your decision", "It was your call").
+    r'|(?:\bis|[\'’]s) (?:your|the user\'s) (?:call|decision|choice)\s*$|\b(?:your|the user\'s) (?:call|decision|choice)\s*[:：]'
+    r'|\bup to you\b|\byours to (?:decide|choose|pick)\b'
+    r'|\b(?:decision|choice|call)\b[^.?!]{0,60}\b(?:is|stays|remains) (?:yours|with you)\b'
+    r'|\bplease (?:pick|choose|decide|select)\b'
+    r'|\b(?:do|would) you prefer\b'
+    r'|\bwhich\b[^.?!:]{0,40}\b(?:do|would|will) you (?:choose|prefer|pick|like|want)\b', re.IGNORECASE)
+# A question that offers alternatives ("Galaxy or Voyager?", 「「星河」还是「远航」？」,
+# "Should it be called A or B?"). A question about a fact ("Did it show a warning or an
+# error?", "Why does A or B fail?") or one closed by 吗/呢 asks what happened, and 还是 means
+# "still" there; "do you want A or B" stays a choice.
+CHOICE_MARK = re.compile(r'\s(?:or)\s|还是', re.IGNORECASE)
+STATUS_QUESTION = re.compile(
+    r'^(?:(?:did|does|do|is|are|was|were|has|have|had|can|could|will|may|might)\b'
+    r'(?!\s+you\s+(?:want|prefer|like|choose|pick)\b)|what\b|why\b|how\b|where\b|when\b|who\b)'
+    r'|[吗呢么][?？]$', re.IGNORECASE)
+CODE_SPAN = re.compile(r'``[^`\n]{0,400}``|`[^`\n]{0,400}`')
+QUOTE_MARKS = re.compile(r'[“”「」『』"]')
+# A quoted question ("The prompt still says “A or B? Pick one.”") is someone else's words.
+QUOTED_QUESTION = re.compile(r'“[^”\n]{0,200}”|「[^」\n]{0,200}」|"[^"\n]{0,200}"')
+# An optional extra ("If helpful, would you like A or B?") the existing offer guard misses.
+OPTIONAL_EXTRA = re.compile(r'\bif (?:helpful|useful|needed|you(?:\'d| would)? like)\b|如果需要|需要的话', re.IGNORECASE)
+# Only a block's tail can hand a choice back; a cap keeps pasted output from costing seconds.
+BLOCK_TAIL = 2000
+# A decision deferred to a later step ("再把结果给你，由你决定是否合并", "发布时再由你决定") is a
+# plan, not a choice due now.
+DEFERRED = re.compile(r'(?:再|之后|以后|然后|届时|回来后|完成后)[^。；！？]{0,30}(?:由|请|等|待)(?:你|您)')
+
+
+def _decision_blocks(text):
+    """The last three prose blocks, minus list items under a conditional introduction."""
+    tagged, conditional = [], False
+    for block, item in _prose_blocks(text):
+        tagged.append((block, item and conditional))
+        if not item:
+            intro = block.rstrip('*_ ')
+            conditional = bool(intro.endswith((':', '：'))
+                               and CONDITIONAL_OFFER.search(re.split(r'[.;!?。；！？]', intro)[-1]))
+    return [block[-BLOCK_TAIL:] for block, optional in tagged[-3:] if not optional]
+
+
+def hands_decision(text):
+    """True when the last three prose blocks leave a choice to the user, in words or as a question."""
+    blocks = _decision_blocks(text)
+    if not blocks:
+        return False
+    # Sentences, split after question marks too, so an offer in one sentence never vetoes another.
+    sentences = [part.strip() for block in blocks
+                 for part in re.split(r'(?<=[?？])|[;!。；！]|\.(?!\d)', _own_words(CODE_SPAN.sub(' ', block)))]
+    if any(DECISION_HAND_BACK.search(sentence) and not CONDITIONAL_OFFER.search(sentence)
+           and not DEFERRED.search(sentence) for sentence in sentences):
+        return True
+    # A question keeps its quoted option names; only the quote and emphasis marks go, and a
+    # lead-in label ("Decision for you: should it be A or B?") is not the question's opener.
+    for block in blocks:
+        # Inline-code option names stay as a placeholder word: "`A` or `B`?" still offers two.
+        plain = re.sub(r'[*_]{1,3}', '', QUOTE_MARKS.sub('', CODE_SPAN.sub(' x ', QUOTED_QUESTION.sub(
+            lambda quote: ' ' if re.search(r'[?？]', quote.group()) else quote.group(), block))))
+        for part in re.split(r'(?<=[?？])|[;!。；！]|\.(?!\d)', plain):
+            question = re.split(r'[:：]\s*', part.strip())[-1].strip()
+            if (question.endswith(('?', '？')) and len(question) <= 120 and CHOICE_MARK.search(question)
+                    and not STATUS_QUESTION.search(question) and not STATUS_QUESTION.search(part.strip())
+                    and not CONDITIONAL_OFFER.search(part) and not OPTIONAL_EXTRA.search(part)
+                    and not DEFERRED.search(part)):
+                return True
+    return False
+
+
 def asks_permission(text):
     lines = [line for line in prose_lines(text) if line and not handoff_line(line)]
     if not lines:
