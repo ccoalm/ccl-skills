@@ -42,7 +42,8 @@ usage = {"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":10,
 emit("assistant", message={"usage":usage})
 if fault=="wrong":
     sid = "wrong"
-emit("result", subtype="success", is_error=False, result="evidence 19", num_turns=1,
+answer = "evidence 19" if fault != "long" else "y"*4000
+emit("result", subtype="success", is_error=False, result=answer, num_turns=1,
      usage={"input_tokens":999}, modelUsage={"sample":{"contextWindow":100}})
 '''
 
@@ -157,6 +158,48 @@ class Relay(unittest.TestCase):
     def test_empty_and_fenced_checklists(self):
         self.plan.write_text("~~~text\n- [ ] example only\n~~~\n- [x] already reviewed\n")
         self.assertEqual(json.loads(self.cli("run", "plan.md"))["pending"], [])
+        self.assertFalse((self.home / "calls").exists())
+
+    def test_backtick_inline_code_does_not_hide_tasks(self):
+        plan = "\x60\x60\x60make test\x60\x60\x60 passed\n" + PLAN
+        plan += "\x60\x60\x60\x60sh\n\x60\x60\x60\n- [ ] example\n\x60\x60\x60\x60\n"
+        self.assertEqual(relay.checklist(plan), ["blue", "green"])
+
+    def test_same_session_sends_only_new_work(self):
+        self.plan.write_text("X" * 100000 + "\n" + PLAN + "- [ ] red\n")
+        self.cli("off")
+        self.cli("run", "plan.md", "--one")
+        self.cli("resume", "plan.md", FAULT="exit", ok=False)
+        self.cli("reconcile", "plan.md", "2", "verified green")
+        self.cli("resume", "plan.md")
+        first, second, third = self.calls()
+        self.assertIn("Count tiles", first[2])
+        for call in (second, third):
+            self.assertLess(len(call[2]), 1000)
+            self.assertNotIn("evidence 19", call[2])
+        self.assertIn("verified green", third[2])
+        self.assertIn("red", third[2])
+
+    def test_oversize_handoff_keeps_current_session(self):
+        self.plan.write_text("X" * (128 * 1024 - 2000) + "\n" + PLAN)
+        self.cli("run", "plan.md", "--one", FAULT="long")
+        self.cli("resume", "plan.md")
+        first, second = self.calls()
+        self.assertEqual(second[:2], [first[0], "--resume"])
+        self.assertLess(len(second[2]), 1000)
+
+    def test_large_manual_answer_can_be_shortened_before_resume(self):
+        self.plan.write_text("X" * (100 * 1024) + "\n" + PLAN)
+        self.cli("run", "plan.md", FAULT="exit", ok=False)
+        self.cli("reconcile", "plan.md", "1", "Y" * (30 * 1024), ok=False)
+        self.assertEqual(json.loads(self.cli("status", "plan.md"))["uncertain_item"], 1)
+        self.cli("reconcile", "plan.md", "1", "short checked result")
+        self.cli("resume", "plan.md")
+        self.assertIn("short checked result", self.calls()[-1][2])
+
+    def test_check_longest_encoded_item_before_delivery(self):
+        self.plan.write_text(PLAN + "- [ ] " + '"' * 40000)
+        self.cli("run", "plan.md", ok=False)
         self.assertFalse((self.home / "calls").exists())
 
     def test_no_delivery_without_host_capabilities(self):

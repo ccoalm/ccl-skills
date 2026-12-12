@@ -168,15 +168,17 @@ python3 -I "$runner" status plan.md
 
 Only supply a plan you can send to your Claude provider. Include the goal,
 acceptance criteria and evidence in that file. Each top-level `- [ ] ` line
-outside fenced code starts one turn. The host gets the plan and earlier answers
-with tools disabled. Answers are drafts. The runner never checks boxes, edits
+outside fenced code starts one turn. A new session gets the plan and earlier
+answers with tools disabled. A continuing session receives the next item and
+any newly reconciled answers. Answers are drafts. The runner never checks boxes, edits
 the project or certifies acceptance. It keeps private progress under
 `~/.ccl-long-session`. Claude Code also retains its own session history.
 
 After a successful turn reaches 35% of the model window the next item starts
 a fresh session. Use `run plan.md --threshold 50` to change the percentage.
-Missing usage or disabled handoff keeps the current session. Controls apply
-before the next launch and preserve checkpointing and native compaction.
+Missing usage, disabled handoff or a transfer over 128 KiB keeps the current
+session. Controls apply before the next launch and preserve checkpointing
+and native compaction.
 
 | Arguments after `"$runner"` | Effect |
 | --- | --- |
@@ -193,10 +195,14 @@ If inputs changed during the turn, inspect `unverified_answer` separately.
 Record your verified answer with `reconcile plan.md 2 "verified answer"`
 (substitute the reported item number), then resume. Never enter secrets.
 If the first launch failed, manual resume starts the initial session.
+If the recovery request would be too large, the item stays unconfirmed.
+Repeat `reconcile` with a shorter verified answer.
 If inputs changed, review the saved answers and use a new plan path for a
 new task. Each checkout and plan path identifies one run.
 
-Limits are 32 items, 128 KiB of plan text, 32 KiB per answer, 5 minutes per
+The plan, its longest item, JSON escaping, instructions and 32 bytes of
+recovery space per item must fit in 128 KiB. Split larger plans before running.
+Limits are 32 items, 32 KiB per answer, 5 minutes per
 turn, 8 MiB of host output and 64 MiB of changed file contents. Resolve
 dirty submodules and nested checkouts first. Ignored inputs and external evidence
 need separate verification. Ordinary interactive coding sessions continue
