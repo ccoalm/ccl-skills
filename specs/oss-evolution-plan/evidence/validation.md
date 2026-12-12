@@ -4,7 +4,7 @@
 
 ## 外部评审回执
 
-三份回执都由 `skills/code-review/scripts/review_diff.py` 生成，原样入库；评审器为 Codex，实现者家族为 claude。
+回执都由 `skills/code-review/scripts/review_diff.py` 生成，原样入库；评审器为 Codex，实现者家族为 claude。
 
 | 回执 | 模式 | 候选 head | 基线 | 候选摘要前 12 位 | 发现 |
 | --- | --- | --- | --- | --- | --- |
