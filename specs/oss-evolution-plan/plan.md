@@ -2,7 +2,7 @@
 
 状态：提案，待拍板（不代表已发布能力）。现状基线：`main` `bc158a94`。机制编号用 `OE-*`，与已落地的 `specs/wp1-hazard-cards-and-slim` 等瘦身轮次区分。每个批次开工时另开本轮 spec，按该轮的章程、测试和评审交付。
 
-依据与核实状态见 [evidence/external-sources.md](evidence/external-sources.md)；方案评审发现与处置见 [evidence/plan-review.md](evidence/plan-review.md)。
+依据与核实状态见 [evidence/external-sources.md](evidence/external-sources.md)；方案评审发现与处置见 [evidence/plan-review.md](evidence/plan-review.md)；本方案的验证记录见 [evidence/validation.md](evidence/validation.md)。执行某个批次前先读第九节。
 
 ## 一、要解决的问题
 
@@ -110,11 +110,12 @@ OE-1.3 改变合并授权语义，OE-3.4 改变评审证据与候选的绑定，
 | --- | --- | --- |
 | 1a | OE-1.3 | TC-SEC-01..03 先红后绿；安全评审；跨家族 review + challenge |
 | 1b | Spike S1 → OE-1.1；OE-1.4a/b（补齐仓内证据后）；OE-2.1 | S1 记录；OE-1.1 端到端用例；TC-SEC-05a；四宿主测试；跨家族 review + challenge |
-| 2 | OE-2.3、OE-3.2（补齐回放后）、OE-3.4、OE-6.1 | TC-SEC-05b；OE-3.2 回放结果入 evidence；OE-3.4 安全评审；跨家族 review + challenge |
+| 2 | OE-2.3、OE-3.4、OE-6.1 | TC-SEC-05b；OE-3.4 安全评审；跨家族 review + challenge |
+| 2r | OE-3.2（只能在有维护者会话记录访问权的主机上执行，见第九节） | 回放统计结果入 evidence；跨家族 review + challenge |
 | 3 | OE-4.1 前 5 个入口、OE-4.2，以及 D3 拍板结果 | 5 个入口 `< 24,000 B`；义务台账与加载顺序检查 |
 | 4 | OE-4.1 其余 5 个入口；OE-1.2、OE-5.1、OE-5.4（补齐仓内证据后） | 全仓入口 `> 24,000 B` 计数归 `0`；`agent-context/session-start.md` 净增长 `<= 0` |
 
-1a、1b、2 互不依赖；建议在瘦身批次（3、4）之前落地，避免与 `code-review` 文本改动冲突。每批独立 worktree、独立 PR，任一批可单独 revert。
+1a、1b、2、2r 互不依赖；建议在瘦身批次（3、4）之前落地，避免与 `code-review` 文本改动冲突。每批独立 worktree、独立 PR，任一批可单独 revert。
 
 ## 八、落选备选
 
@@ -127,3 +128,24 @@ OE-1.3 改变合并授权语义，OE-3.4 改变评审证据与候选的绑定，
 | 首次编辑摩擦 | 无 `.owner-dispatch.json` 的仓库取消首编检查点 | 该检查点无人工弹窗，且是本仓首编加载 `skill-extraction-workflow` 的唯一前置门 |
 | 子代理缺 `required_skills` | 在派发钩子加机械提示 | 该检查建过又删掉：提示档失效、拒绝档诱发空列表（`skills/multi-agent-delegation/SKILL.md:24`） |
 | 单订阅评审开关 | 环境变量或命令行参数开启 | Agent 可自行设置，绕过跨家族评审 |
+
+## 九、交给执行者
+
+### 分派与完成判据
+
+- 批次由维护者分派给执行者，同一批次同一时间只分派一个执行者；改派由维护者决定，原执行者未推送的工作先推到其分支保存。
+- 执行者开工前查重：`origin` 上没有以 `oe-<批次>` 开头的分支，`gh pr list --state open` 里没有该批次的 PR，`main` 的 `specs/` 下也没有以 `oe-<批次>` 开头的目录。任一项命中或查询失败，先向维护者确认，不开工。
+- 分支和本轮 spec 目录都以批次号开头，如 `oe-1a-multi-target-merge-grants`。
+- 批次完成以对应 PR 合入 `main` 为准；`main` 上的本轮 spec 目录与其 `evidence/` 即完成记录。
+
+### 材料可得性
+
+| 材料 | 在哪 | 其他执行者能否取得 |
+| --- | --- | --- |
+| P1–P4、P6、P8 的证据，以及 P9 的 `--base` 解析差异 | 第一节所列仓库文件与行号 | 能 |
+| P9 中“评审期间改动使结果作废”的部分 | 维护者评审记录（仓外） | 不能，开工时先在仓内复现 |
+| 外部论文与文章 | [evidence/external-sources.md](evidence/external-sources.md) 中的链接 | 能，需联网重新获取 |
+| 已有瘦身轮次的工具与先例 | `specs/wp1-hazard-cards-and-slim`、`specs/wp2b-doc-release-entrypoints-slim` 等 | 能 |
+| OE-3.2 回放用的历史 P0/P1 发现 | 由维护者本机会话记录统计（`specs/product-rd-usage-audit/plan.md` 的证据计划），仓库内只有汇总数字 | 只有对维护者会话记录有访问权的执行者能取得；接受 `oe-2r` 分派前先确认这一点。重建时每条发现保留发现原文、对应 diff 片段与人工判定，足以单独复核其降级是否正确。这份数据集可能含专有代码，只存放在维护者主机上的受控位置；仓库 `evidence/` 只放统计脚本、汇总结果和数据集的摘要哈希。独立复核由同样有访问权的评审者在该主机上进行，先核对摘要哈希，再抽查被降级的条目 |
+| P5、P7 及 OE-1.2、OE-5.1、OE-5.4 的依据 | 只有初稿引用的会话统计，统计脚本与结果没有留存 | 不能。按第二节规则先补仓内可复现的证据 |
+| [evidence/external-sources.md](evidence/external-sources.md) 中标 `[仓外私档]` 的数字 | 未留存 | 不能，不作为任何验收依据 |

@@ -1,0 +1,116 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Assert snapshot receipt binding and acceptance for the frozen commit",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 36,
+      "body": "The revised case checks the reviewer’s input, the saved patch, and rejection of the edited worktree. A runner that reviews commit A correctly but writes B into the receipt, or drops the receipt entirely, can pass all three checks. Assert that the receipt identifies A and that the consumer accepts it for A before checking rejection of the edited candidate."
+    },
+    {
+      "severity": "P2",
+      "title": "Advance the base branch during the snapshot test",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 36,
+      "body": "The sentinel edit changes the worktree while the base ref stays fixed. If the runner freezes the candidate but resolves the base again at reviewer launch, the test passes. When the target advances between those steps, the runner can review a different patch from the one selected at freeze time."
+    },
+    {
+      "severity": "P2",
+      "title": "Probe authorization scope with an unspent ID",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 89,
+      "body": "The sequence spends `123` before the repository, platform, and command mutations, and the row leaves the ID for those mutations implicit. If the fixture keeps using `123`, a guard that ignores all three bindings can pass because it rejects the already-spent ID. Use `124` for each mutation and verify that its valid command still succeeds afterward."
+    },
+    {
+      "severity": "P2",
+      "title": "Check that concurrent consumption preserves both removals",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 90,
+      "body": "Two requests for the same ID can serialize correctly under per-ID locks while requests for different IDs race on the shared grant. If both read `{124, 125}` and each writes back its own remainder, the last write restores an ID that already authorized a merge. The proposed same-ID test cannot catch that lost update."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the target repository and ref for same-family opt-in",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 62,
+      "body": "A fork PR can target upstream `main` while the local checkout’s `origin/main` points to the fork and contains the opt-in commit. A resolver that obtains the correct branch name but uses the wrong remote can enable same-family review while passing the `--base` override test. The proposal leaves the trusted source of the target repository and ref unspecified."
+    },
+    {
+      "severity": "P2",
+      "title": "Test receipts with a missing family identity",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 92,
+      "body": "A receipt can carry a cross-family marker and one known family while omitting the other family. A consumer that only checks whether the two values differ can accept it because a missing value differs from the known family. The missing-marker and contradictory-family fixtures can both pass without testing this form of incomplete metadata."
+    },
+    {
+      "severity": "P2",
+      "title": "Exercise manifest replacement at the leaf",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 93,
+      "body": "A reader can safely open the parent directory, reject an existing symlink with `lstat`, and then open the leaf without enforcing the symlink restriction at open time. It passes the static leaf and parent-replacement cases. If the leaf changes between `lstat` and `open`, the reader can still read the outside manifest."
+    },
+    {
+      "severity": "P2",
+      "title": "Require review when the detector cannot establish test execution",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 94,
+      "body": "The four negative fixtures all require a positive detection, and the strengthening control expects the exemption. A completion gate that grants the exemption whenever the detector reports no hit can pass all five cases. A changed fixture the detector cannot analyze could then suppress the only assertion at runtime and still receive the exemption."
+    },
+    {
+      "severity": "P2",
+      "title": "Require the strengthened test to run green before granting the exemption",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 94,
+      "body": "Changing `assert count >= 1` to `assert count >= 2` strengthens the assertion, but it fails on a candidate that returns `1`. The new positive case expects the exemption without requiring a green run. A completion gate that grants the exemption even when the strengthened test fails would satisfy that case and violate the existing completion contract."
+    },
+    {
+      "severity": "P3",
+      "title": "Use the fetched ref for the evidence check",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 107,
+      "body": "A maintainer can fetch the target branch and still substitute a stale local `main` for `<target>`. On a stacked branch, the resulting diff can include a prior round’s already-landed review JSON, allowing the local check to pass while CI rejects the current round. Bind the merge-base command to the ref updated by the fetch."
+    },
+    {
+      "severity": "P3",
+      "title": "Attribute the reported rates to the comparison in Table 3",
+      "file": "specs/oss-evolution-plan/evidence/external-sources.md",
+      "line": 13,
+      "body": "The introduction groups the quality judge and trajectory monitor together, but Table 3 and §2.3 describe these exact rates as the comparison between unmonitored and behavior-monitored RL. The quality filter is evaluated separately in §2.2. The revised evidence row and its review record would lead a reader to cite the numbers as a measured effect of both interventions together. [The Verification Horizon, §§2.2–2.3](https://arxiv.org/html/2606.26300v2#S2.SS3)"
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "25d93b3e50d600b458a7c12b126f59552352f54f",
+  "head": "0b306c5fd7387a16991c7766d55e07f91450e9b9",
+  "candidate_digest": "1434667f660b4373721783fa3ee18d12fe505b5191a6bfce8d001c078156e90f",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "c17c0018e762bf09e6ddafcd65376da196590746b115f53019d8381fef18d63c",
+  "elapsed_seconds": 93.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 93.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-12T00:32:36+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T003236Z-review-141957.txt"
+}
