@@ -82,7 +82,7 @@ OE-1.3 改变合并授权语义，OE-3.4 改变评审证据与候选的绑定，
 - 默认分支快进只放行字面 `origin/<default>`。它解析的是本地跟踪引用，Agent 用 `git update-ref` 篡改该引用不在守卫防护范围内，与伪造授权文件同属 `hooks/guard-merge-authorization.sh` 头注释声明的蓄意绕过类；本提案不改变这一边界。
 - 仓库文件读取止于仓库根，只读普通文件，拒绝软链父目录。
 
-负向用例（每条从一个合法命令出发只改一个字段，并断言授权剩余状态）：
+负向用例是各批次的最低要求（每条从一个合法命令或输入出发只改一个字段，并断言授权或收据的剩余状态）。批次开工时在本轮 spec 里从第六节的不变量推出完整负向用例，并覆盖 [evidence/plan-review.md](evidence/plan-review.md)「增量复查」节列出的已知边界：
 
 | 编号 | 场景 | 期望 |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ OE-1.3 改变合并授权语义，OE-3.4 改变评审证据与候选的绑定，
 
 ## 七、批次与验证
 
-每批都须满足根 `AGENTS.md`「验证与完成」的本地要求：`make test`；改共享技能文本或校验器时加跑 `test_check_ccl_regressions.sh --heavy-only`；改 `packages/` 时跑 `npm --prefix packages/ccl-skills-npm test` 与 `run test:pack`；改 `skills/` 或 `hooks/` 时把评审结果提交进本轮 `evidence/`，推送前先 fetch 目标分支，再以 `--base "$(git merge-base <target> HEAD)"` 跑 `check_review_evidence_present.py`。D3 若被采纳，只在它批准的纯 Markdown 范围内例外。下表只列各批额外的完成判据。
+每批都须满足根 `AGENTS.md`「验证与完成」的本地要求：`make test`；改共享技能文本或校验器时加跑 `test_check_ccl_regressions.sh --heavy-only`；改 `packages/` 时跑 `npm --prefix packages/ccl-skills-npm test` 与 `run test:pack`；改 `skills/` 或 `hooks/` 时把评审结果提交进本轮 `evidence/`，推送前先 `git fetch origin <target>`，再以 `--base "$(git merge-base origin/<target> HEAD)"` 跑 `check_review_evidence_present.py`。D3 若被采纳，只在它批准的纯 Markdown 范围内例外。下表只列各批额外的完成判据。
 
 | 批次 | 内容 | 额外完成判据 |
 | --- | --- | --- |
