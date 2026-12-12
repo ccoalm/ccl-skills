@@ -153,14 +153,33 @@ class Relay(unittest.TestCase):
     def test_status_during_active_run(self):
         self.cli("run", "plan.md", "--one")
         private = self.home / ".ccl-long-session"
+        record, = private.glob("*.json")
+        state = json.loads(record.read_text())
+        state.pop("checksum")
+        state["pending"] = "00000000-0000-4000-8000-000000000002"
+        record.write_text(json.dumps(dict(state, checksum=relay.checksum(state))))
+        key = record.stem
+        other = relay.digest(os.fsencode(self.repo) + b"\0" + os.fsencode(self.repo / "b.md"))
+        (self.repo / "b.md").write_text(PLAN)
         with patch.object(relay, "HOME", private):
-            with relay.lock(relay.digest(os.fsencode(self.repo)) + ".lock"):
-                view = json.loads(self.cli("status", "plan.md"))
+            with relay.lock(key + ".task"):
+                view = json.loads(self.cli("status", "plan.md", "--show-session"))
                 self.assertTrue(view["running"])
-                self.assertEqual(view["next"], "green")
+                self.assertIsNone(view["uncertain_item"])
+                self.assertNotIn("uncertain_session", view)
                 self.cli("reconcile", "plan.md", "2", "done", ok=False)
+                self.assertIn("busy", self.diagnostic)
                 self.cli("resume", "plan.md", ok=False)
-        self.assertFalse(json.loads(self.cli("status", "plan.md"))["running"])
+                self.assertIn("busy", self.diagnostic)
+            with relay.lock(key + ".task", shared=True):
+                self.assertFalse(json.loads(self.cli("status", "plan.md"))["running"])
+            with relay.lock(other + ".task"):
+                self.assertFalse(json.loads(self.cli("status", "plan.md"))["running"])
+                self.assertTrue(json.loads(self.cli("status", "b.md"))["running"])
+        view = json.loads(self.cli("status", "plan.md", "--show-session"))
+        self.assertFalse(view["running"])
+        self.assertEqual(view["uncertain_item"], 2)
+        self.assertEqual(view["uncertain_session"], state["pending"])
         self.assertEqual(len(self.calls()), 1)
 
     def test_replay_corrupt_record_and_wrong_task(self):

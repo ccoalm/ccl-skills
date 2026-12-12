@@ -47,11 +47,12 @@ def private_dir():
 
 @contextmanager
 def lock(name, wait=False, shared=False):
-    """Yield True when held; with shared, a busy lock yields False instead of stopping."""
+    """Yield True when held. A shared probe yields False while a writer holds it."""
     fd = os.open(HOME / name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+            mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+            fcntl.flock(fd, mode | (0 if wait else fcntl.LOCK_NB))
         except BlockingIOError:
             if not shared:
                 raise Stop("Worktree busy. Use status to follow progress.") from None
@@ -419,10 +420,14 @@ def work(args, path, key, slot, running=False):
             "Missing host identity. Do not replay.")
     extra = {}
     if args.action == "status":
-        if args.show_session:
-            extra["uncertain_session"] = state["pending"]
-        if "unverified_answer" in state:
-            extra["unverified_answer"] = state["unverified_answer"]
+        if running:
+            # The active writer still owns the pending turn; it is not yet uncertain.
+            state["pending"] = None
+        else:
+            if args.show_session:
+                extra["uncertain_session"] = state["pending"]
+            if "unverified_answer" in state:
+                extra["unverified_answer"] = state["unverified_answer"]
         try:
             fresh = snapshot(path) == (state["plan"], state["snapshot"])
         except (OSError, ValueError, Stop, subprocess.SubprocessError):
@@ -505,10 +510,17 @@ def main():
             save(HOME / (key + ".off"), args.action == "task-off")
         print("Task handoff", "off" if args.action == "task-off" else "follows global preference")
         return
-    # status only reads atomically replaced records, so it may observe an active run.
-    with lock(digest(os.fsencode(Path.cwd())) + ".lock", shared=args.action == "status") as held, \
+    if args.action == "status":
+        # Records are replaced atomically; only this task's writer marks it running.
+        with lock(key + ".task", shared=True) as idle:
+            if not idle and not os.path.lexists(HOME / (key + ".json")):
+                print(json.dumps(dict(running=True, results=[], next=None)))
+                return
+            work(args, path, key, AutomaticSlot(), running=not idle)
+        return
+    with lock(digest(os.fsencode(Path.cwd())) + ".lock"), lock(key + ".task"), \
             closing(AutomaticSlot()) as slot:
-        work(args, path, key, slot, running=not held)
+        work(args, path, key, slot)
 
 
 if __name__ == "__main__":
