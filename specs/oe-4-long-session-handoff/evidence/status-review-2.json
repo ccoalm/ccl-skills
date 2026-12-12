@@ -1,0 +1,61 @@
+{
+  "base": "b9920c919b004b1d3f0652a7b867256d6b1fbd7f",
+  "candidate_digest": "0aa320feae706ccdb4267c435c3e500f68832f9a2ad73dfde5e0bf9f5bbb8fda",
+  "findings": [
+    {
+      "file": "hooks/long_session.py",
+      "line": 376,
+      "severity": "P2",
+      "title": "Use a shared lock for status readers"
+    },
+    {
+      "file": "hooks/long_session.py",
+      "line": 367,
+      "severity": "P2",
+      "title": "Avoid exclusive locks on read-only marker descriptors"
+    },
+    {
+      "file": "hooks/long_session.py",
+      "line": 553,
+      "severity": "P2",
+      "title": "Preserve the status response fields during startup"
+    },
+    {
+      "file": "hooks/long_session.py",
+      "line": 552,
+      "severity": "P3",
+      "title": "Distinguish a missing checkpoint from a corrupt null checkpoint"
+    },
+    {
+      "file": "hooks/long_session.py",
+      "line": 371,
+      "severity": "P3",
+      "title": "Account for runners started before the marker upgrade"
+    },
+    {
+      "file": "hooks/test_long_session.py",
+      "line": 169,
+      "severity": "P3",
+      "title": "Verify that reconciliation is blocked by the worktree lock independently"
+    },
+    {
+      "file": "hooks/test_long_session.py",
+      "line": 179,
+      "severity": "P3",
+      "title": "Test marker release while the Git snapshot is still running"
+    },
+    {
+      "file": "hooks/test_long_session.py",
+      "line": 185,
+      "severity": "P3",
+      "title": "Exercise the marker acquisition deadline"
+    }
+  ],
+  "head": "ac1fec5daba63da6cee2ce16c588029ff05e1f1d",
+  "host": "local",
+  "mode": "review",
+  "runner": "review_diff",
+  "schema_version": 3,
+  "selected_client": "codex",
+  "status": "findings"
+}
