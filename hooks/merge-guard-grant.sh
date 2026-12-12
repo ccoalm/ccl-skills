@@ -42,7 +42,7 @@ epoch_is_current() {
 # selection; arbitrary shell composition, API calls and unknown flags cannot
 # claim that the goal's repository/PR pair has been verified.
 verify_goal_command() {
-  local family="$1" expected_id="$2" expected_repo="$3"
+  local family="$1" expected_ids="$2" expected_repo="$3"
   # glab treats slash-only names as namespaces on its default host. A full
   # HTTPS URL is required so its actual host is explicit as well.
   [ "$family" = glab ] && expected_repo="https://$expected_repo"
@@ -53,7 +53,12 @@ verify_goal_command() {
   [ $# -ge 4 ] && [ "$1" = "$family" ] || return 1
   if [ "$family" = gh ]; then [ "$2" = pr ] || return 1
   else [ "$2" = mr ] || return 1; fi
-  [ "$3" = merge ] && [ "$4" = "$expected_id" ] || return 1
+  [ "$3" = merge ] || return 1
+  case "$4" in ""|0*|*[!0-9]*) return 1 ;; esac
+  case " $expected_ids " in
+    *" $4 "*) goal_id="$4" ;;
+    *) return 1 ;;
+  esac
   shift 4
   while [ $# -gt 0 ]; do
     token="$1"; shift
@@ -103,33 +108,48 @@ merge_guard_use_grant() {
   # orphan .used.*/.rearm.* temp files and .lock dirs. Best-effort remove
   # any older than the stale-lock threshold so repeated kills cannot exhaust
   # inodes and wedge arming. Cheap, bounded to this session's auth dir.
+  _adir=""
   if [ -n "$sentinel" ]; then
     _adir=$(dirname "$sentinel")
     find "$_adir" -maxdepth 1 \( -name '*.used.*' -o -name '*.rearm.*' \) -mmin +1 -exec rm -f {} + 2>/dev/null
     find "$_adir" -maxdepth 1 -name '*.lock' -type d -mmin +1 -exec rm -rf {} + 2>/dev/null
   fi
   locked=0
-  if [ -n "$sentinel" ] && [ -f "$sentinel" ] && acquire_lock; then
+  if [ -n "$sentinel" ] && [ -d "$_adir" ] && acquire_lock; then
     locked=1
     trap 'rmdir "$lock_dir" 2>/dev/null' EXIT
   fi
   grant_kind=""; grant_num=""; batch_count=0; ttl_min=60; grant_epoch=""
-  if [ "$locked" = 1 ] && [ -f "$sentinel" ] && [ -O "$sentinel" ]; then
+  goal_id=""; goal_ids=""; goal_multi=0
+  if [ "$locked" = 1 ] && [ ! -L "$sentinel" ] && [ -f "$sentinel" ] && [ -O "$sentinel" ]; then
     grant_line=$(sed -n '1p' "$sentinel" 2>/dev/null)
     grant_epoch=$(cat "$sentinel.grant-epoch" 2>/dev/null)
     epoch_is_current || deny "$DENY_TEXT_MR"
     case "$grant_line" in
       '{'*)
         [ -n "$grant_epoch" ] || deny "$DENY_TEXT_MR"
-        if printf '%s' "$grant_line" | jq -e '
-          type == "object" and .kind == "target-goal" and .state == "active"
-          and (.id | type == "string" and test("^[1-9][0-9]{0,5}$"))
-          and (.repo | type == "string" and test("^[A-Za-z0-9.-]+/[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$"))
-          and (.family == "gh" or .family == "glab")' >/dev/null 2>&1; then
-          goal_id=$(printf '%s' "$grant_line" | jq -r .id)
-          goal_repo=$(printf '%s' "$grant_line" | jq -r .repo)
-          goal_family=$(printf '%s' "$grant_line" | jq -r .family)
-          verify_goal_command "$goal_family" "$goal_id" "$goal_repo" || deny "$DENY_TEXT_GOAL"
+        goal_parsed=$(jq -rs '
+          select(length == 1) | .[0]
+          | select(
+              type == "object" and .kind == "target-goal" and .state == "active"
+              and (.repo | type == "string" and test("\\A[A-Za-z0-9.-]+/[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+\\z"))
+              and (.family == "gh" or .family == "glab")
+              and (
+                (has("id") and (has("ids") | not) and (.id | type == "string" and test("\\A[1-9][0-9]{0,5}\\z")))
+                or
+                (has("ids") and (has("id") | not) and (.ids | type == "array" and length >= 1 and length <= 10 and all(.[]; type == "string" and test("\\A[1-9][0-9]{0,5}\\z")) and ((unique | length) == length)))
+              )
+            )
+          | [ (if has("ids") then "1" else "0" end), .family, .repo, ((.ids // [.id]) | join(" ")) ]
+          | @tsv' "$sentinel" 2>/dev/null)
+        if [ -n "$goal_parsed" ]; then
+          goal_multi="${goal_parsed%%	*}"
+          _grest="${goal_parsed#*	}"
+          goal_family="${_grest%%	*}"
+          _grest="${_grest#*	}"
+          goal_repo="${_grest%%	*}"
+          goal_ids="${_grest#*	}"
+          verify_goal_command "$goal_family" "$goal_ids" "$goal_repo" || deny "$DENY_TEXT_GOAL"
           grant_kind=goal; mr_spell=SPELLOK
         fi
         ;;
@@ -183,6 +203,7 @@ merge_guard_use_grant() {
       deny "$DENY_TEXT_MR"
     fi
     remaining=0
+    goal_remaining_csv=""
     if [ "$grant_kind" = batch ] && [ "$batch_count" -gt 1 ]; then
       remaining=$((batch_count-1))
       rearm="$sentinel.rearm.$$"
@@ -193,6 +214,27 @@ merge_guard_use_grant() {
       else
         rm -f "$rearm" 2>/dev/null
         remaining=0
+      fi
+    elif [ "$grant_kind" = goal ] && [ "$goal_multi" = 1 ]; then
+      for _gid in $goal_ids; do
+        [ "$_gid" = "$goal_id" ] && continue
+        remaining=$((remaining+1))
+        goal_remaining_csv="${goal_remaining_csv:+$goal_remaining_csv, }$_gid"
+      done
+      if [ "$remaining" -gt 0 ]; then
+        rearm="$sentinel.rearm.$$"
+        if jq -ce --arg used "$goal_id" '
+             .ids |= map(select(. != $used))
+             | select((.ids | length) > 0)
+           ' "$sentinel.used.$$" >"$rearm" 2>/dev/null \
+           && touch -r "$sentinel.used.$$" "$rearm" 2>/dev/null \
+           && mv "$rearm" "$sentinel" 2>/dev/null; then
+          :
+        else
+          rm -f "$rearm" "$sentinel" 2>/dev/null
+          remaining=0
+          goal_remaining_csv=""
+        fi
       fi
     fi
     if ! epoch_is_current; then
@@ -226,7 +268,11 @@ merge_guard_use_grant() {
         used_msg="✅ 合并授权闸：批量合并授权已消费最后 1 个额度；再次合并需用户重新回复\"合并/merge\"或\"批量合并 <N>\"。"
       fi
     elif [ "$grant_kind" = goal ]; then
-      used_msg="✅ 合并授权闸：已消费当前仓库和 PR/MR 的目标授权额度（原始有效期 60 分钟）；这不代表任意发布目标或后续 PR 已获机械核验。"
+      if [ "$remaining" -gt 0 ]; then
+        used_msg="✅ 合并授权闸：已消费当前仓库 PR/MR #${goal_id} 的目标授权额度，剩余编号：${goal_remaining_csv}（原始有效期 60 分钟，不随消费刷新）；这不代表任意发布目标或未列出 PR 已获机械核验。"
+      else
+        used_msg="✅ 合并授权闸：已消费当前仓库和 PR/MR 的目标授权额度（原始有效期 60 分钟）；这不代表任意发布目标或后续 PR 已获机械核验。"
+      fi
     else
       used_msg="✅ 合并授权闸：用户合并指令一次性放行已消费；再次合并需用户重新回复\"合并/merge\"。"
     fi

@@ -1,0 +1,75 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Define what happens when a matched directive is rejected for duplicate IDs",
+      "file": "specs/oe-1a-multi-target-merge-grants/plan.md",
+      "line": 93,
+      "body": "The plan says a regex-matched directive with duplicate IDs makes jq \"输出空串、不武装\". In `merge-authorization-prompt.sh:180-182`, the target-goal branch ends with `write_grant \"$line\"; exit 0`, and the plan does not say how that flow changes. Scenario: the user sends `批量合并 3`, then `完成并合并 PR #123 #123`. If the existing flow is kept, `write_grant \"\"` publishes a blank sentinel. If the implementer guards it as `[ -n \"$line\" ] && write_grant …; exit 0`, the exit skips the clear/suspend block at lines 189-201, so the `armed batch 3` grant survives a new user message. That breaks the clear-on-any-new-prompt rule, and an existing target-goal is neither suspended nor revoked, which contradicts D-03. The plan should require falling through to the revoke/suspend/clear path. No test listed in TC-PROMPT-MULTI checks the state of a pre-existing grant after a duplicate-ID prompt."
+    },
+    {
+      "severity": "P2",
+      "title": "Require `#`/`!` (or an explicit word separator) between bare-whitespace-separated numbers",
+      "file": "specs/oe-1a-multi-target-merge-grants/plan.md",
+      "line": 90,
+      "body": "The grammar allows `[[:space:]]+` as a separator and makes `[!#]?` optional on every number. A one-character typo therefore authorizes extra PRs. `完成并合并 PR #12 3` (meant as `#123`) or `完成并合并 PR #1234 5` arms `ids:[\"12\",\"3\"]` or `[\"1234\",\"5\"]`. The agent may then merge PR 3 or PR 5 in the same repo without the user ever naming them. Today these inputs do not arm at all. This widens authority beyond what the user intended, which conflicts with the plan's own rule \"false positives are not safe\". TC-PROMPT-MULTI only checks well-formed lists, so nothing catches the case."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the `，`/`、` separators locale-independent",
+      "file": "specs/oe-1a-multi-target-merge-grants/plan.md",
+      "line": 90,
+      "body": "The separator is the single bracket expression `[,，、]` with no repetition. Under `LC_ALL=C`/POSIX (a host hook environment, or the locale-parameterised sandbox in `test_hook_remaining_field_reads.py`), grep treats it as a set of single bytes. The 3-byte `，` (EF BC 8C) then never matches as one separator, so `完成并合并 PR #123，#124` silently fails to arm. The plan says F1 supports these separators. A test suite that only runs in a UTF-8 locale would pass while C-locale hosts lose the feature. I could not confirm which locale every host uses for hook processes."
+    },
+    {
+      "severity": "P3",
+      "title": "Don't claim the three-step pre-lock probe removes the false-deny window",
+      "file": "specs/oe-1a-multi-target-merge-grants/plan.md",
+      "line": 97,
+      "body": "`{ [ -f s ] || [ -d lock ] || [ -f s ]; }` still has a window when three consumers run at once. B sees no sentinel while A is mid-consume. A then rearms and releases the lock, so B sees no lock dir. Before B's third check, C takes the lock and moves the sentinel to `.used.$C`, so B sees no sentinel and denies a valid ID with `DENY_TEXT_MR`. With up to 10 IDs merged in parallel, waiters can also run past `acquire_lock`'s ~1 s budget (20×0.05 s) and get the same misleading \"no valid grant\" deny. The plan says this race is eliminated (line 67) and D-12/F7 promise no false denies. Only the two-consumer case is tested."
+    },
+    {
+      "severity": "P3",
+      "title": "Specify a deterministic interleaving for TC-1A-EDGE-02 that works within the 1 s lock budget",
+      "file": "specs/oe-1a-multi-target-merge-grants/plan.md",
+      "line": 215,
+      "body": "The case only says \"在临界区重叠条件下\" and does not name an injection point. Two background guard runs with no pause usually serialize outside the rearm window, so the RED claim (old `[ -f \"$sentinel\" ]` probe misdenies) and mutation M4 may never turn red. If the existing `RACE_MV` mv-pause wrapper is reused, B's `acquire_lock` gives up after ~1 s. Unless the test resumes A within that time, B is denied under both old and new code, so the test is flaky and does not tell the implementations apart."
+    },
+    {
+      "severity": "P3",
+      "title": "Drop or fix the `curl` row in D-06's expected `DENY_TEXT_GOAL`",
+      "file": "specs/oe-1a-multi-target-merge-grants/plan.md",
+      "line": 126,
+      "body": "D-06 says that using the unconsumed `124` with `curl` is denied with `DENY_TEXT_GOAL` and the grant is kept. `merge-guard-scan.sh` routes raw `curl`/`wget` to the merge endpoint through its own method/URL analysis. A curl without a mutating method may not emit `DENY_MR` at all, so the command would be allowed, or it may hit `DENY_TEXT_AMBIGUOUS` instead. Either way, a test written from D-06 would fail against correct code or push the implementer to change scan behaviour that is out of scope. I could not confirm exactly what the scan emits for every curl shape, because the plan does not give the curl command."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "gemini",
+  "base": "dc4279a8977bc88c0ee415c450dc2d484ee76552",
+  "head": "dc4279a8977bc88c0ee415c450dc2d484ee76552",
+  "candidate_digest": "8cb30e60ac2f95e8590286fd923c449ad9b561fc65be2c08a2a501186880f515",
+  "worktree_clean": false,
+  "untracked_files": [
+    "specs/oe-1a-multi-target-merge-grants/plan.md"
+  ],
+  "intent_sha256": "c0dc01ccd8cc36bdef0eeddd2c331b7d4706c4c9b6ccf1f320bacc00992bd69c",
+  "elapsed_seconds": 160.9,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 160.8
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-12T02:01:09+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T020109Z-review-1395626.txt"
+}

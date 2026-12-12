@@ -42,7 +42,8 @@
 #                             the duty to merge only the presented release
 #                             plan stays prose (worktree-isolation 合并执行
 #                             协议). Any new user prompt revokes the rest.
-#   JSON target-goal     — one use, ≤60 min, repository + PR/MR bound;
+#   JSON target-goal     — 1–10 explicit PR/MR targets, ≤60 min from arming,
+#                          repository + PR/MR bound, consumed one ID at a time;
 #                          neutral prompts preserve, unknown prompts suspend.
 # Direct default-branch advancement (git push main, git merge on main, …)
 # is NEVER released by the valve — the sanctioned landing path is the MR.

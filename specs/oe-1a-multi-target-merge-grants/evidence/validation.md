@@ -1,0 +1,44 @@
+# Batch 1a (`OE-1.3`): 验证与评审记录
+
+基线：`origin/main` `dc4279a8`。对应方案：[plan.md](../plan.md)。
+
+## 1. 基线成对复现（`dc4279a8`，修改代码前）
+
+- 单编号对照臂（`'完成并合并 PR #123'`）：`hooks/merge-authorization-prompt.sh` 生成 `{"kind":"target-goal","state":"active","id":"123","repo":"forge.example.invalid/team/project","family":"gh"}`，`hooks/guard-merge-authorization.sh` 返回 `permissionDecision: "allow"`。
+- 双编号实验臂（仅将编号扩为两个：`'完成并合并 PR #123 #124'`）：`hooks/merge-authorization-prompt.sh` 不生成哨兵，`hooks/guard-merge-authorization.sh` 返回 `permissionDecision: "deny"`。
+- 基线既有套件通过数：`bash hooks/test_merge_authorization_prompt.sh` → `test_merge_authorization_prompt_ok pass=119`（`rc=0`）；`bash hooks/test_guard_merge_authorization.sh` → `test_guard_merge_authorization_ok pass=516`（`rc=0`）。
+
+## 2. 先红后绿（RED → GREEN）实测记录
+
+1. **RED（仅合入新增测试，未改运行时脚本）**：
+   - `bash hooks/test_merge_authorization_prompt.sh`：`test_merge_authorization_prompt: FAIL pass=137 fail=14`（`rc=1`，14 条 2–10 编号 `target-goal` 武装断言全部未生成哨兵）。
+   - `bash hooks/test_guard_merge_authorization.sh`：`test_guard_merge_authorization: FAIL pass=538 fail=28`（`rc=1`，`TC-SEC-01..03`、`TC-1A-EDGE-01..02` 多编号逐项核销以及 `.id`/`.ids` 同时存在、`.id` 含尾随换行的闭式拒绝用例变红）。
+2. **GREEN（合入 `hooks/merge-authorization-prompt.sh` 与 `hooks/merge-guard-grant.sh` 实现后）**：
+   - `bash hooks/test_merge_authorization_prompt.sh`：`test_merge_authorization_prompt_ok pass=151`（`rc=0`）。
+   - `bash hooks/test_guard_merge_authorization.sh`：`test_guard_merge_authorization_ok pass=568`（`rc=0`）。
+   - `python3 hooks/test_hook_field_reads.py`：`576 cases, 0 failures`（`rc=0`）。
+   - `REQUIRE_BASELINE=1 python3 hooks/test_hook_remaining_field_reads.py`：`ok: 532 remaining-hook differential cases match baseline`，`merge-prompt-target-goal` 保持 `2` 个 `jq` 进程（参考基线 `4` 个，节省 `2` 个，`rc=0`）。
+   - `python3 hooks/test_agy_bridge.py`：`Ran 74 tests in 53.011s OK`（`rc=0`）。
+   - `npm --prefix packages/ccl-skills-npm test`（`umask 022` 下运行）：`tests 486, pass 483, fail 0, skipped 3`（`rc=0`）。
+   - `npm --prefix packages/ccl-skills-npm run test:pack`：`tests 26, pass 26, fail 0`（`rc=0`）。
+
+## 3. 一次性临时副本变异走查（Killing-Mutation Walk）
+
+全部变异均在仓外临时副本中执行，执行前后校验工作树 `hooks/` 文件摘要一致（未触碰活工作树）：
+
+| 变异代号 | 变异操作 | 执行套件 | 实测结果 |
+| --- | --- | --- | --- |
+| `M1_no_id_removal` | `hooks/merge-guard-grant.sh` 将 `.ids` 移除表达式替换为恒等 `.` | `bash hooks/test_guard_merge_authorization.sh` | `rc=1`（`FAIL multi-goal first consume 123 must leave 124 active`） |
+| `M2_goal_refresh_mtime` | `hooks/merge-guard-grant.sh` 删除 `target-goal` 写回时的 `touch -r` | `bash hooks/test_guard_merge_authorization.sh` | `rc=1`（`FAIL partial consumption must preserve original arming mtime`） |
+| `M3_skip_goal_post_consume_epoch` | `hooks/merge-guard-grant.sh` 对 `goal` 跳过核销临界区内两次 `epoch_is_current` 复核 | `bash hooks/test_guard_merge_authorization.sh` | `rc=1`（`FAIL goal invalidation during consume must deny without residual grant`） |
+| `M4a_prelock_file_check` | `hooks/merge-guard-grant.sh` 将锁前 `[ -d "$_adir" ]` 退回旧版 `[ -f "$sentinel" ]` | `bash hooks/test_guard_merge_authorization.sh` | `rc=1`（`FAIL concurrent distinct-ID (124, 125) lost removal or false-denied`：`125` 在 `124` 写回窗口被误拒） |
+| `M4b_unlocked_rmw` | `hooks/merge-guard-grant.sh` 移除 `acquire_lock` 串行保护 | `bash hooks/test_guard_merge_authorization.sh` | `rc=1`（`FAIL [valve want=deny got=allow]` 锁竞争用例失守） |
+| `M5a_skip_id_membership` | `hooks/merge-guard-grant.sh` 在 `verify_goal_command` 中跳过编号集合成员检查 | `bash hooks/test_guard_merge_authorization.sh` | `rc=1`（`FAIL [valve want=deny got=allow]` 未授权编号被放行） |
+| `M5b_skip_repo_check` | `hooks/merge-guard-grant.sh` 在 `verify_goal_command` 中跳过 `--repo` 值比对 | `bash hooks/test_guard_merge_authorization.sh` | `rc=1`（`FAIL [valve want=deny got=allow]` 跨仓命令被放行） |
+| `M6a_over_10_cap` | `hooks/merge-authorization-prompt.sh` 将上限放宽为 16 个编号 | `bash hooks/test_merge_authorization_prompt.sh` | `rc=1`（`FAIL [want=not-armed got=armed]` 11 编号提示词被武装） |
+| `M6b_early_exit_on_dup` | `hooks/merge-authorization-prompt.sh` 在重复编号分支无条件 `exit 0` | `bash hooks/test_merge_authorization_prompt.sh` | `rc=1`（`FAIL duplicate-ID prompt must clear prior counted grant`） |
+
+## 4. 安全初筛与文档收尾回读
+
+- **安全评审门状态（`feature-risk-router` `security-review`）**：`pending-dedicated-review`。已完成只读 STRIDE / OWASP 初筛走查（覆盖提示词注入/通知伪装、编号重放、未授权编号、跨仓/跨平台/未核验命令越权、并发丢失更新、时间戳续期、符号链接哨兵与尾随换行注入，`TC-SEC-01..03` 与 `TC-1A-EDGE-01..02` 全绿）。按 `skills/feature-risk-router/references/security-review-gate.md`，本仓无独立安全专员技能或外部专业机构签字，上限状态为 `pending-dedicated-review`；残余风险沿用 `hooks/guard-merge-authorization.sh` 既有信任边界（不防同 UID 下恶意进程直接改写临时哨兵文件或 `git update-ref` 篡改本地跟踪引用），由请求者作为唯一风险负责人在合并时裁决。
+- **`tighten-doc` 收尾回读（`closeout-reread.md`）**：已整体回读 `skills/worktree-isolation/references/hook-authorization.md`、`hooks/AGENTS.md`、`specs/oe-1a-multi-target-merge-grants/plan.md` 与 `specs/oe-1a-multi-target-merge-grants/evidence/AGENTS.md`；新句沿用宿主文档既有词库（`额度`、`编号`、`消费`、`原始 60 分钟`），无元语自证、无跨节重复、无语域漂移，`changed_reference_line_delta` 在 `hook-authorization.md` 上为 `+0` 行。

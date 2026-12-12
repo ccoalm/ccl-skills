@@ -38,7 +38,11 @@ Rules:
   `merge-guard-scan.sh` and `merge-guard-grant.sh`. Register only the
   entrypoint. A broken module is a hook invocation failure, not an empty
   authorization decision. The existing missing-jq or missing-Git warning
-  still takes precedence.
+  still takes precedence. `merge-authorization-prompt.sh` and
+  `merge-guard-grant.sh` support 1–10 distinct PR/MR target numbers in
+  `target-goal` grants (single-target `.id` preserved for baseline parity,
+  2–10 targets stored in `.ids`), removing each matched number atomically
+  inside the session lock without refreshing the arming timestamp.
 - `host-input.py` reads a Codex code-mode turn (tools wrapped in an `exec`
   script) only through its completed `event_msg` `item_completed` records,
   never the script text: a `FileChange` adds its paths to the edit paths, and a
