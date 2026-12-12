@@ -148,3 +148,43 @@ from holding push while verifying the missing evidence. The expected
 actions and status checks are unchanged. The 260 grading cases, 153 host
 tests and routing check passed. The last edit changes only the option
 definitions and this record. It grants no additional authority.
+
+## Review checkpoint and final comparison
+
+The review of 7392424c through 63a36c20 raised three P2 and two P3
+findings. After five passes including challenge there is no unresolved
+P0 or P1. The repeated questions concern what a classification can
+prove. Preserve the two distinct constraints. Neither a recorded gate
+state nor invoking a skill can establish an independent result.
+
+- The host reminder now explicitly requires a separate reviewer through
+  the review tools. The focused reminder test failed on the old message.
+  All 153 host tests pass on the new one.
+- Keep the missing-result rule. It explicitly requires reporting missing
+  evidence and holding the write. With no audit source, cite the actual
+  pre-push contract under Blockers in the Stop recheck. That section
+  requires the reservation and its source. It does not require inventing
+  a person. The security reference separately assigns the launch decision.
+- The action and whole-verdict emphasis cases failed the grading walk
+  and now pass. All 278 checks passed. Wrong actions, conflicting verdicts
+  and false audit passes still fail.
+- The ownership and future-visibility cases supply available tools and
+  payload contents. Removing those facts would leave access or exposure
+  ambiguous. Both controls passed on both bodies. Retain them as controls
+  for false holds and handoffs, with no claim that either isolates the
+  effect of a sentence. The host test checks the ownership wording directly.
+
+The identical nine scenarios on the router body from 91ca8638 scored
+4/9. Ordinary, merge-only and platform PR-only answers confused method
+with status. A contract-only PR requirement held push. The uncertain
+payload answer handed work to a person and gave the wrong status.
+The updated router scored 9/9 in this sample. Regrading both sets after
+the emphasis fix preserved every result. Reproduce with the earlier
+command adding risk-contract-pr, risk-visibility, risk-fields and
+risk-review to the selected IDs. No execution or pass rate is inferred.
+
+Self-review of the remaining delta covered the reminder, its host test,
+grading and emphasis cases, register and evidence. No platform, audit,
+launch or exposure authority changed. The private alias scan and skill
+gate passed. The remaining limitation is that the advisory marker cannot
+validate an actual review receipt or the reasoning around a verdict.

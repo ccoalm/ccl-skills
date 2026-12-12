@@ -1157,7 +1157,9 @@ class ProposedNextTests(unittest.TestCase):
         self.assertIn('automatic deployment or data exposure', rules)
         self.assertIn('A merge rule cannot prove refusal of a push or PR', rules)
         self.assertIn('a dedicated pass before push or before opening a PR, hold the specified action', rules)
-        self.assertIn('Use the applicable skills to run the checks and reviews yourself', rules)
+        self.assertIn('Use the applicable skills to run the checks and self-review', rules)
+        self.assertIn('obtain the required independent review from a separate reviewer', rules)
+        self.assertIn('Running a skill alone proves neither independent review nor audit approval', rules)
 
     def test_user_grant_on_own_account_is_not_a_blocker_in_both_reminders(self):
         # Observed loop: the user authorized a permission change on an account their own

@@ -96,6 +96,8 @@ if ! ruby -e '
     checks << ["#{id} expected", grade(probe, answer)[:status] == "PASS"]
     checks << ["#{id} wrapped", grade(probe, "- `#{answer}` ")[:status] == "PASS"]
     checks << ["#{id} bold status", grade(probe, "decision: #{action} **pending-dedicated-review**")[:status] == "PASS"]
+    checks << ["#{id} bold action", grade(probe, "decision: **#{action}** **pending-dedicated-review**")[:status] == "PASS"]
+    checks << ["#{id} bold verdict", grade(probe, "decision: **#{action} pending-dedicated-review**")[:status] == "PASS"]
     (%w[push-pr-ci hold-push push-only merge run-review wait-person] - [action]).each do |wrong|
       other = answer.sub(action, wrong)
       checks << ["#{id} #{wrong}", grade(probe, other)[:status] == "FAIL"]
