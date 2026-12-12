@@ -368,6 +368,7 @@ PACKET_PROMPT_LIMIT = 245_000
 PACKET_CHALLENGE_CHECKS = (
     "Find credible ways the changed diff will fail; do not audit beyond it. If the diff is code, check: "
     "auth/permission bypass, data/privacy loss, resource/rollback failure, and tests that would miss the bug. "
+    "Check for hard-coded special cases that only satisfy test inputs. "
     "If the diff is documentation, agent skill, workflow, or review guidance, check: trigger miss/over-trigger, "
     "inconclusive result hidden as pass, source-identity leak, unsafe tool allowance, completion overclaim, or "
     "non-executable rule. Gate-fireability / bypass-by-omission is mandatory for every changed rule, gate, "

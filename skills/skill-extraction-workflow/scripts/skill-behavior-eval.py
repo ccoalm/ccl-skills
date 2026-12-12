@@ -209,9 +209,17 @@ def _headless_claude(cmd, prompt, timeout_s, expected_tools=None, cwd=None):
                             invoked.append(str(sk))
             if ev.get("type") == "rate_limit_event":
                 rli = ev.get("rate_limit_info")
-                u = rli.get("utilization") if isinstance(rli, dict) else None
-                if isinstance(u, (int, float)):
-                    util = u
+                if not isinstance(rli, dict):
+                    continue
+                windows = rli.get("unifiedWindows")
+                week = windows.get("seven_day") if isinstance(windows, dict) else None
+                # Older streams report one utilization directly. Never substitute
+                # a five-hour window for the weekly budget.
+                u = week.get("utilization") if isinstance(week, dict) else None
+                if type(u) not in (int, float) or not 0 <= u <= 1:
+                    u = rli.get("utilization")
+                if type(u) in (int, float) and 0 <= u <= 1:
+                    util = u if util is None else max(u, util)
         except Exception:
             skipped += 1  # an unreadable line could be an init event: the boundary check counts it
             continue

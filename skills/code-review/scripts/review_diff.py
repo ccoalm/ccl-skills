@@ -32,7 +32,7 @@ import sys
 import tempfile
 import time
 import traceback
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Optional
 
@@ -97,7 +97,8 @@ existed before the change."""
 
 CHALLENGE_BRIEF = """Think like an attacker and a chaos engineer. Find ways this change fails in
 production: edge cases, races, security holes, resource leaks, silent data
-corruption, swallowed errors and trust-boundary violations. Report only problems
+corruption, swallowed errors, trust-boundary violations and hard-coded special
+cases that only satisfy test inputs. Report only problems
 in the changed code that you can show with a concrete scenario."""
 
 
@@ -175,7 +176,7 @@ class Git:
         return digest.hexdigest()
 
 
-def resolve_base(git: "Git", base_ref: str) -> str:
+def resolve_base(git: "Git", base_ref: str, head: str = "HEAD") -> str:
     """The commit the diff is taken from.
 
     A branch (local or remote-tracking, the default origin/HEAD included)
@@ -183,11 +184,11 @@ def resolve_base(git: "Git", base_ref: str) -> str:
     revision, such as the commit a delta pass names, is diffed directly: after
     a rebase the merge base would hide a change the rebase lost."""
     try:
-        full = git.out("rev-parse", "--symbolic-full-name", base_ref)
+        full = git.out("rev-parse", "--symbolic-full-name", "--verify", "--end-of-options", base_ref)
     except subprocess.CalledProcessError:
         full = ""
     if full.startswith(("refs/heads/", "refs/remotes/")):
-        return git.out("merge-base", "HEAD", base_ref)
+        return git.out("merge-base", head, full)
     return git.out("rev-parse", "--verify", "--end-of-options", base_ref + "^{commit}")
 
 
@@ -208,9 +209,10 @@ class Candidate:
     clean: bool
     untracked: list
     digest: str
+    snapshot: bool = False
 
     @classmethod
-    def bind(cls, path: str, base_ref: Optional[str]) -> "Candidate":
+    def bind(cls, path: str, base_ref: Optional[str], snapshot: bool = False) -> "Candidate":
         resolved = str(Path(path).resolve())
         rev_lines = Git(resolved).out(
             "rev-parse", "--show-toplevel", "--absolute-git-dir", "HEAD"
@@ -230,7 +232,13 @@ class Candidate:
                 base_ref = git.out("symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")
             except subprocess.CalledProcessError:
                 base_ref = "origin/main"
-        base = resolve_base(git, base_ref)
+        if snapshot:
+            git.safety.append("--no-replace-objects")
+        base = resolve_base(git, base_ref, head)
+        if snapshot:
+            # Same identity as a clean checkout. Never sample live files here.
+            digest = hashlib.sha256(head.encode("ascii") + b"\0").hexdigest()
+            return cls(git, root, git_dir, head, base, True, [], digest, True)
         clean = git.out("status", "--porcelain", "--untracked-files=all") == ""
         untracked = git.untracked()
         return cls(
@@ -250,7 +258,8 @@ class Candidate:
         Raises DiffExpired when the total deadline passes while untracked
         files are still being added."""
         # Bytes, not text: a changed file need not be UTF-8.
-        data = self.git.raw("diff", "--no-ext-diff", "--no-textconv", self.base)
+        data = self.git.raw("diff", "--no-ext-diff", "--no-textconv", self.base,
+                            *([self.head, "--"] if self.snapshot else []))
         # New untracked files are part of the change: their contents go into
         # the same diff, as new files (git diff --no-index exits 1 on a difference).
         # `skipped` are the irregular entries the runner refuses; the caller
@@ -271,6 +280,52 @@ class Candidate:
                 raise DiffExpired() from None
         Path(path).write_bytes(data)
         return sum(1 for line in data.splitlines() if line.startswith(b"diff --git "))
+
+    def materialize(self, root: Path, deadline: float) -> "Candidate":
+        """Export regular blobs only. Checkout and archive both transform bytes."""
+        entries = []
+        left = clients.COPY_LIMIT
+        for row in self.git.raw("ls-tree", "-rlz", self.head).split(b"\0"):
+            if not row:
+                continue
+            metadata, name = row.split(b"\t", 1)
+            mode, kind, oid, size = metadata.split()
+            if mode not in (b"100644", b"100755"):
+                continue  # symlinks and submodules appear only in the patch
+            if any(part in (b"", b".", b"..", b".git") for part in name.split(b"/")):
+                raise OSError("invalid path in snapshot")
+            left -= int(size)
+            if left < 0:
+                raise OSError("snapshot exceeds the reviewer copy limit")
+            entries.append((root / os.fsdecode(name), oid, int(size), mode == b"100755"))
+
+        # One batch avoids a process per file. Spool to disk, not to memory.
+        with tempfile.TemporaryFile() as blobs:
+            subprocess.run(["git", "-C", self.git.cwd, *self.git.safety, "cat-file", "--batch"],
+                           input=b"".join(oid + b"\n" for _, oid, _, _ in entries),
+                           stdout=blobs, stderr=subprocess.PIPE, check=True, env=git_environment(),
+                           timeout=max(0, deadline - time.monotonic()))
+            blobs.seek(0)
+            for target, oid, size, executable in entries:
+                if time.monotonic() >= deadline:
+                    raise DiffExpired()
+                if blobs.readline() != oid + b" blob " + str(size).encode() + b"\n":
+                    raise OSError("snapshot blob unavailable")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open("xb") as out:
+                    remaining = size
+                    while remaining:
+                        data = blobs.read(min(remaining, 1024 * 1024))
+                        if not data:
+                            raise OSError("truncated snapshot blob")
+                        out.write(data)
+                        remaining -= len(data)
+                if blobs.read(1) != b"\n":
+                    raise OSError("invalid snapshot blob boundary")
+                target.chmod(0o500 if executable else 0o400)
+        for directory, _, _ in os.walk(root, topdown=False):
+            os.chmod(directory, 0o500)
+        return replace(self, root=str(root))
 
     def irregular(self) -> list:
         """Untracked entries that are not regular files (symlinks, nested
@@ -319,6 +374,9 @@ def build_prompt(mode: str, candidate: Candidate, intent: str, focus: str, diff_
             f"longer than that is a page of its own. A read of several lines that returns more than "
             f"{clients.CODEX_PAGE} bytes does not count as read.",
         ]
+    if candidate.snapshot:
+        lines[1:3] = [f"Read the diff saved at {diff_file} for frozen commit {candidate.head}.",
+                      "Only regular committed files are present. Read surrounding code as needed."]
     if candidate.untracked:
         # Keep candidate-controlled names in the saved diff. Some reviewers
         # interpret file references in their initial prompt before the turn.
@@ -513,7 +571,7 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
                  deadline: float = float("inf"), used: Optional[dict] = None):
     """One reviewer run, with its scratch copy, transcript and pane set up and torn down."""
     client = reviewer.client
-    copy, pane = None, None
+    copy, pane, temporary = None, None, None
     try:
         cwd, prompt, diff_file = setup.candidate.root, setup.prompt(), setup.diff_file
         # A client that sends files its prompt names never gets an @. Only the
@@ -525,11 +583,19 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
         if client.name in clients.MENTION_READERS and "@" in setup.intent + setup.focus + setup.diff_file:
             return clients.Run("ineligible", reason="prompt_names_file")
         if client.copy:
-            copy = clients.copy_candidate(setup.candidate.root, setup.candidate.git, clients.COPY_LIMIT)
+            if setup.candidate.snapshot:
+                temporary = tempfile.TemporaryDirectory(dir=diff_dir)
+                copy = shutil.copytree(setup.candidate.root, os.path.join(temporary.name, "tree"), symlinks=True)
+                os.chmod(copy, 0o700)
+            else:
+                copy = clients.copy_candidate(setup.candidate.root, setup.candidate.git, clients.COPY_LIMIT)
             diff_file = os.path.join(copy, COPY_DIFF)
             if os.path.lexists(diff_file):
                 raise OSError(f"the candidate has its own {COPY_DIFF}; cannot place the diff in the copy")
             shutil.copyfile(setup.diff_file, diff_file)
+            if setup.candidate.snapshot:
+                os.chmod(diff_file, 0o400)
+                os.chmod(copy, 0o500)
             cwd, prompt = copy, setup.prompt(copy, diff_file)
             before = clients.tree_digest(copy)
         transcript = None
@@ -565,7 +631,9 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
     finally:
         with clients.shielded():
             close_pane(pane)
-            if copy:
+            if temporary:
+                temporary.cleanup()
+            elif copy:
                 shutil.rmtree(copy, ignore_errors=True)
                 if os.path.lexists(copy):  # a reviewer can lock a directory in its copy
                     progress.say(f"the reviewer's copy could not be removed: {copy}", detail=True)
@@ -792,6 +860,7 @@ def record(args, candidate: Candidate, review: Review, implementer: str, skipped
         "head": candidate.head,
         "candidate_digest": candidate.digest,
         "worktree_clean": candidate.clean,
+        "snapshot": candidate.snapshot,
         "untracked_files": candidate.untracked,
         "intent_sha256": hashlib.sha256(args.intent.encode("utf-8")).hexdigest(),
         "elapsed_seconds": round(time.time() - started, 1),
@@ -821,6 +890,8 @@ def record(args, candidate: Candidate, review: Review, implementer: str, skipped
                                        "candidate_digest", "selected_client", "runner", "host")}
     # Canonical, so a later run naming the same file another way (relative,
     # through a link) is seen to have overwritten this result.
+    if candidate.snapshot:
+        receipt.update(snapshot=True, base=candidate.base)
     receipt["result_path"] = os.path.realpath(out)
     store.mkdir(parents=True, exist_ok=True)
     # A run that failed for reasons unrelated to the change keeps an earlier
@@ -873,7 +944,7 @@ HOST_CHOICES = ("local", "orca")
 
 def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--cwd", required=True, help="repository under review")
+    ap.add_argument("--cwd", type=os.path.realpath, required=True, help="repository under review")
     ap.add_argument("--mode", choices=("review", "challenge"), default="review")
     ap.add_argument("--intent", required=True, help="one or two sentences: what the change should do")
     ap.add_argument("--implementer-family", required=True,
@@ -888,7 +959,8 @@ def parse_args(argv):
     ap.add_argument("--timeout", type=int, default=900, help="seconds per reviewer attempt")
     ap.add_argument("--total-timeout", type=int, default=2400,
                     help="seconds for the whole run; no attempt starts or runs past it (default: %(default)s)")
-    ap.add_argument("--out", help="result JSON path (default: under <git-dir>/ccl-code-review/)")
+    ap.add_argument("--snapshot", action="store_true", help="review committed HEAD in a read-only tree (local only)")
+    ap.add_argument("--out", type=os.path.realpath, help="result JSON path (default: under <git-dir>/ccl-code-review/)")
     ap.add_argument("--watch", choices=WATCH_CHOICES, default="auto",
                     help="follow a streaming reviewer's live transcript in a tmux pane: auto (when inside "
                          "tmux), tmux, or none (default: %(default)s)")
@@ -916,6 +988,8 @@ def parse_args(argv):
     args.host = (args.host or os.environ.get("CODE_REVIEW_HOST") or "local").strip()
     if args.host not in HOST_CHOICES:
         ap.error(f"--host must be one of {', '.join(HOST_CHOICES)}, not {args.host!r}")
+    if args.snapshot and args.host != "local":
+        ap.error("--snapshot requires --host local")
     if args.model and args.host != "orca":
         ap.error("--model applies only with --host orca")
     try:
@@ -957,7 +1031,7 @@ def main(argv=None) -> int:
             progress.say("next: run from an Orca terminal, or use --host local", detail=True)
             return 2
     try:
-        candidate = Candidate.bind(args.cwd, args.base)
+        candidate = Candidate.bind(args.cwd, args.base, args.snapshot)
     except subprocess.CalledProcessError as exc:
         err = exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else exc.stderr or ""
         lines = err.strip().splitlines()
@@ -969,15 +1043,24 @@ def main(argv=None) -> int:
                      detail=True)
         return 2
     diff_dir = clients.scratch_dir("diff-")
+    snapshot = None
     try:
         diff_file = os.path.join(diff_dir, "change.diff")
         expired = False
         try:
             irregular = candidate.irregular()
             files = candidate.save_diff(diff_file, frozenset(irregular), deadline)
-        except DiffExpired:
+            if candidate.snapshot and files:
+                snapshot = tempfile.TemporaryDirectory(dir=diff_dir)
+                candidate = candidate.materialize(Path(snapshot.name), deadline)
+                os.chmod(diff_file, 0o400)
+                frozen = clients.tree_digest(diff_dir)
+        except (DiffExpired, subprocess.TimeoutExpired):
             files, expired = 0, True
             Path(diff_file).write_bytes(b"")
+        except OSError as exc:
+            progress.say(f"not run: cannot prepare review files: {exc}")
+            return 2
         except subprocess.CalledProcessError as exc:
             err = exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else exc.stderr or ""
             lines = [line for line in err.strip().splitlines() if line.strip()]
@@ -1016,11 +1099,18 @@ def main(argv=None) -> int:
         finally:
             for sig, handler in handlers.items():
                 signal.signal(sig, handler)
+        if review.status:
+            try:
+                changed = clients.tree_digest(diff_dir) != frozen if candidate.snapshot else candidate.changed()
+            except OSError:
+                changed = True
+            if changed:
+                review.status, review.findings, review.reason = None, [], "candidate_changed"
     finally:
+        if snapshot:
+            snapshot.cleanup()
         shutil.rmtree(diff_dir, ignore_errors=True)
 
-    if review.status and candidate.changed():
-        review.status, review.findings, review.reason = None, [], "candidate_changed"
     try:
         result = record(args, candidate, review, implementer, skipped, started)
     except OSError as exc:

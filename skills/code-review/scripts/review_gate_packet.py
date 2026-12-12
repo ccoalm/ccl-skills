@@ -311,13 +311,22 @@ def base_derived_candidate(
     verify = run(
         git_command(
             repo,
-            ["rev-parse", "--verify", f"{args.base}^{{commit}}"],
+            ["rev-parse", "--verify", "--end-of-options", f"{args.base}^{{commit}}"],
         ),
         timeout_seconds=remaining_preflight_seconds(deadline),
         environment=git_environment(),
     )
     if verify.returncode != 0:
         raise GateError(f"invalid base ref: {args.base}")
+    base = verify.stdout.decode("ascii").strip()
+    # Freeze the object before diffing. A delta SHA must still show losses
+    # after a rebase. Only branch names denote a fork point.
+    symbolic = git_output(
+        repo, ["rev-parse", "--symbolic-full-name", "--verify", "--end-of-options", args.base],
+        deadline=deadline,
+    ).strip()
+    if symbolic.startswith((b"refs/heads/", b"refs/remotes/")):
+        base = git_output(repo, ["merge-base", "HEAD", base], deadline=deadline).decode("ascii").strip()
     paths = validate_paths(args.paths)
     diff_args = [
         "diff",
@@ -335,7 +344,7 @@ def base_derived_candidate(
     # one; the ordinary packet-size ceiling remains the resource bound.
     if args.wording_only_proof_file:
         diff_args.append("--unified=1000000")
-    diff_args.append(args.base)
+    diff_args.append(base)
     if paths:
         diff_args.extend(["--", *paths])
     tracked = git_output(repo, diff_args, deadline=deadline)

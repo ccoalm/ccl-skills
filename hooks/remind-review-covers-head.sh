@@ -138,18 +138,18 @@ if [ ! -f "$receipt" ] || [ -L "$receipt" ]; then
   note="⚠️ 已注入 code-review 覆盖检查：这个 worktree 没有结论性评审记录。"
   message="⚠️ code-review 覆盖检查（自动）：这个 worktree 没有记录到任何结论性的 code-review 结果（检查的收据：${receipt}），就要开 / 就绪 / 合并 PR。别处保存的评审结果文件不算收据，也不说明链已处置——打开它看 status 与 next_action。若本次改了代码或可执行测试，先按 ${walk} 由你自己跑评审，不交给人工 review；确实不需要评审（纯文档且不属共享技能改动等）就在报告里写明理由。"
 else
-  unset receipt_fields receipt_read hf_reviewed hf_clean hf_mode hf_status hf_at hf_informal
+  unset receipt_fields receipt_read hf_reviewed hf_clean hf_mode hf_status hf_at hf_informal hf_snapshot
   receipt_fields=$(jq -rs '
     def trim_nl($n): if endswith("\n") then (if $n == 0 then null else .[:-1] | trim_nl($n - 1) end) else . end;
     def opt_empty($v): [$v // empty] | if length == 0 then "" elif (.[0] | type) == "boolean" then (.[0] | tostring) else .[0] end;
     def opt_q($v): ($v // "?") | if type == "boolean" then tostring else . end;
     select(length == 1) | .[0] | select(type == "object")
     | [opt_empty(.head), opt_empty(.worktree_clean), opt_q(.mode), opt_q(.status), opt_q(.recorded_at),
-       (if .host == "orca" or (.runner == "review_diff" and .host != "local") then "informal" else "" end)]
+       (if .host == "orca" or (.runner == "review_diff" and .host != "local") then "informal" else "" end), (.snapshot == true | tostring)]
     | select(all(.[]; type == "string" and length <= 65536
         and (split("\u0000") | length) < 2))
     | map(trim_nl(16)) | select(all(.[]; type == "string"))
-    | "hf_reviewed=\(.[0] | @sh) hf_clean=\(.[1] | @sh) hf_mode=\(.[2] | @sh) hf_status=\(.[3] | @sh) hf_at=\(.[4] | @sh) hf_informal=\(.[5] | @sh) receipt_read=1"' "$receipt" 2>/dev/null)
+    | "hf_reviewed=\(.[0] | @sh) hf_clean=\(.[1] | @sh) hf_mode=\(.[2] | @sh) hf_status=\(.[3] | @sh) hf_at=\(.[4] | @sh) hf_informal=\(.[5] | @sh) hf_snapshot=\(.[6] | @sh) receipt_read=1"' "$receipt" 2>/dev/null)
   receipt_read=""
   case "$receipt_fields" in *' receipt_read=1') eval "$receipt_fields" ;; esac
   if [ -n "$receipt_read" ]; then
@@ -159,14 +159,16 @@ else
     status=$hf_status
     at=$hf_at
     informal=$hf_informal
+    snapshot=$hf_snapshot
   else
     reviewed=$(jq -r '.head // empty' "$receipt" 2>/dev/null)
     clean=$(jq -r '.worktree_clean // empty' "$receipt" 2>/dev/null)
     mode=$(jq -r '.mode // "?"' "$receipt" 2>/dev/null)
     # The host rides on the status read, so the fallback starts no extra jq.
-    status=$(jq -r 'if .host == "orca" or (.runner == "review_diff" and .host != "local") then "informal:" + (.status // "?" | tostring) else .status // "?" end' "$receipt" 2>/dev/null)
+    status=$(jq -r 'if .host == "orca" or (.runner == "review_diff" and .host != "local") then "informal:" + (.status // "?" | tostring) elif .snapshot == true then "snapshot:" + (.status // "?" | tostring) else .status // "?" end' "$receipt" 2>/dev/null)
+    snapshot=false
     informal=""
-    case "$status" in informal:*) informal=informal; status=${status#informal:} ;; esac
+    case "$status" in informal:*) informal=informal; status=${status#informal:} ;; snapshot:*) snapshot=true; status=${status#snapshot:} ;; esac
     at=$(jq -r '.recorded_at // "?"' "$receipt" 2>/dev/null)
   fi
   printf '%s' "$reviewed" | grep -Eq '^[0-9a-f]{40,64}$' || exit 0
@@ -182,6 +184,19 @@ else
       head_tree=$(g rev-parse -q --verify "${head}^{tree}" 2>/dev/null || true)
       if [ -n "$reviewed_tree" ] && [ "$reviewed_tree" = "$head_tree" ]; then covered=1; fi
       if [ "$covered" = 0 ] && integration_only; then covered=1; fi
+    fi
+  fi
+  # A snapshot covers the commit even while its checkout changes. Never
+  # run a configured filter, hook or submodule helper to check that checkout.
+  snapshot_dirty=0
+  if [ "$snapshot" = true ] && [ "$covered" = 1 ]; then
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 g config --get-regexp '^filter\.' >/dev/null 2>&1
+    filters=$?
+    if [ "$filters" != 1 ] ||
+       ! changes=$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 g -c core.hooksPath=/dev/null --no-optional-locks status --porcelain --untracked-files=all --ignore-submodules=all 2>/dev/null) ||
+       [ -n "$changes" ]; then
+      covered=0
+      snapshot_dirty=1
     fi
   fi
   # Coverage is not disposition: a review that returned findings covers HEAD as
@@ -207,6 +222,8 @@ else
 ${situation}按 ${walk}，未处置的 P0/P1 不能报告就绪，也不交给人工 review。"
   elif [ "$moves_head" = 1 ]; then
     detail="这条命令会先改动 HEAD（commit / rebase / reset 等）再开 / 就绪 / 合并 PR，本 hook 看不到新产生的提交，无法确认它们被评审过；拆开执行，先提交，再让评审覆盖新 HEAD。"
+  elif [ "$snapshot_dirty" = 1 ]; then
+    detail="快照只覆盖已评审的提交，当前工作区有改动或无法确认干净。提交改动后按完成流程复审。"
   elif [ "$reviewed" = "$head" ]; then
     detail="评审时工作区有未提交改动，之后 HEAD 没动；确认那批改动就是现在要提交的内容。"
   elif g merge-base --is-ancestor "$reviewed" "$head" 2>/dev/null; then
@@ -224,7 +241,7 @@ ${stat}"
     note="⚠️ 已注入 code-review 覆盖检查：当前 HEAD 没有被最后一次评审覆盖。"
     message="⚠️ code-review 覆盖检查（自动）：收据 ${receipt} 记录的最后一次结论性评审（${mode}, ${status}, ${at}）覆盖的是 ${short_reviewed}，当前 HEAD 是 ${short_head}。
 ${detail}
-按 ${walk}（高风险改动和技能提炼线按各自的闸走，不适用下面的日常预算；没打风险标签、但属于删除/迁移数据、鉴权、计费这类高风险形态的也算高风险）：评审后改了实现代码的，若还没跑 challenge，就由你对修复后的版本跑 challenge；日常开发 review + challenge 两次用完后，不再调评审器，由你逐条处置（修复要有先红后绿的测试，或从源码驳回，或写明理由挂账）；challenge 之后又改了东西的（本提醒末尾列的可忽略情形除外，会影响行为的文档也算；不论修的是几级发现），攒齐后对这些修复跑一次增量复查（--base 指向 challenge 时的提交），那是最后一次，未处置的 P0/P1 在报告和 PR 里标为阻塞（只写理由的挂账不算处置）；challenge 之后新增的行为或范围算新改动，对该增量重走 review 和 challenge。不交给人工 review，也不能说 HEAD 已评审。只多了评审记录文件、日常开发中只改了不影响 agent 或运行行为的文档/changelog/注释（技能文本、agent 指令、prompt、runbook 不算）、或只新增/加强了测试且已跑绿时可忽略本提醒（删除、跳过或放宽断言不在此列）。"
+按 ${walk}（高风险改动和技能提炼线按各自的闸走，不适用下面的日常预算；没打风险标签、但属于删除/迁移数据、鉴权、计费这类高风险形态的也算高风险）：评审后改了实现代码的，若还没跑 challenge，就由你对修复后的版本跑 challenge；日常开发 review + challenge 两次用完后，不再调评审器，由你逐条处置（修复要有先红后绿的测试，或从源码驳回，或写明理由挂账）；challenge 之后又改了东西的（本提醒末尾列的可忽略情形除外，会影响行为的文档也算；不论修的是几级发现），攒齐后对这些修复跑一次增量复查（--base 指向 challenge 时的提交），那是最后一次，未处置的 P0/P1 在报告和 PR 里标为阻塞（只写理由的挂账不算处置）；challenge 之后新增的行为或范围算新改动，对该增量重走 review 和 challenge。不交给人工 review，也不能说 HEAD 已评审。只多了评审记录文件、日常开发中只改了不影响 agent 或运行行为的文档/changelog/注释（技能文本、agent 指令、prompt、runbook 不算）时可忽略本提醒。日常开发仅改测试时，按完成流程运行 check_test_delta.py；只有它对挑战提交与当前 HEAD 正面证明测试仍运行、只增强且跑绿才免复审（删除、跳过或放宽断言不在此列）。未运行、失败或判断不了都要复审。"
   fi
 fi
 

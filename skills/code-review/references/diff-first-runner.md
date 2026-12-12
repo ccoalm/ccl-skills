@@ -45,6 +45,14 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   files ... differ` line, as in any `git diff`. Every reviewer reads that saved diff rather than
   running `git diff` themselves, because repository git config could replace
   their output.
+- For local review of a committed candidate, add `--snapshot`. This freezes
+  HEAD and the resolved base before reviewer selection. The reviewer gets
+  a read-only tree of committed regular files (up to 512 MiB) and their
+  commit-to-commit patch. Links and submodules appear only in the patch.
+  No checkout filters run. The result and receipt name the frozen commit.
+  Edits made in the live checkout still need review, even when the snapshot
+  passes. A change to the snapshot or its patch invalidates the verdict.
+  Without this option the runner continues to check the live tree.
 - `--implementer-family` names the model family that wrote the change:
   `claude`, `codex`, `deepseek`, `gemini`, `glm`, `grok`, `groq`, `kimi`,
   `mistral` or `qwen`, an alias (`anthropic`, `openai`, `gpt`, `chatgpt`,

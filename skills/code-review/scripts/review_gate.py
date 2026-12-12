@@ -674,7 +674,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--mode", required=True, choices=("review", "challenge", "complete")
     )
-    parser.add_argument("--cwd", required=True)
+    parser.add_argument("--cwd", required=True, type=os.path.realpath)
     parser.add_argument("--base")
     parser.add_argument("--diff-file")
     parser.add_argument("--paths", nargs="*", default=[])

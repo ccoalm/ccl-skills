@@ -142,6 +142,33 @@ class BehaviorRuntimeTests(unittest.TestCase):
         result = behavior._headless_claude([sys.executable, "-c", source], prompt, timeout)
         return result, time.monotonic() - started
 
+    def test_seven_day_utilization(self):
+        for entries, expected in [
+            ([{"utilization": 0.6}], 0.6),
+            ([{"unifiedWindows": {"five_hour": {"utilization": 1}}}], None),
+            ([{"unifiedWindows": {"seven_day": {"utilization": True}}}], None),
+            ([{"unifiedWindows": {"seven_day": {"utilization": 0.97}}, "utilization": 0.2},
+              {"unifiedWindows": {"seven_day": {"utilization": 0.5}}}], 0.97),
+        ]:
+            with self.subTest(entries=entries):
+                events = [{"type": "rate_limit_event", "rate_limit_info": x} for x in entries]
+                stream = "\n".join(json.dumps(e) for e in events + [success()])
+                result, _ = self.invoke(f"print({stream!r})", timeout=2)
+                self.assertEqual(result[2], expected)
+
+    def test_seven_day_guard_stops_the_next_judge(self):
+        event = {"type": "rate_limit_event", "rate_limit_info": {
+            "unifiedWindows": {"seven_day": {"utilization": 0.99}}}}
+        stream = init([]) + json.dumps(event) + "\n" + json.dumps(success(result="invalid verdict"))
+        with tempfile.TemporaryDirectory() as temp, \
+                mock.patch.object(behavior, "read_saved_response", return_value="complete"), \
+                mock.patch.object(behavior, "sample_sig", return_value="sig"), \
+                mock.patch.object(behavior, "_saved_sig", return_value="sig"), \
+                mock.patch.object(behavior.subprocess, "Popen", return_value=self.fake_process([(stream, None)])) as spawn:
+            rows = behavior.build_report([{"id": "a"}, {"id": "b"}], temp, True, 1, None, 0.93)
+            self.assertEqual(spawn.call_count, 1)
+            self.assertEqual(rows[1]["status"], "judge-skipped")
+
     def test_complete_stream_and_teardown_exit(self):
         for code in (0, 7):
             with self.subTest(code=code):
@@ -433,7 +460,7 @@ class BehaviorRuntimeTests(unittest.TestCase):
                 self.assertEqual("ABORT" in output.getvalue(), unconfirmed)
 
     def test_replacement_invalidates_only_the_sample_actually_started(self):
-        cases = ("fresh_failure", "stale_failure", "overwrite", "quota_stop", "cache_resume", "report_only")
+        cases = ("fresh_failure", "stale_failure", "overwrite", "quota_stop", "window_stop", "cache_resume", "report_only")
         for scenario in cases:
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as temp:
                 folder = Path(temp)
@@ -450,6 +477,9 @@ class BehaviorRuntimeTests(unittest.TestCase):
                 old_current, old_candidate = current.read_bytes(), candidate.read_bytes()
                 failed = scenario.endswith("failure")
                 stream = init(AGENT_TOOLS) + json.dumps(success(result="NEW_CURRENT"))
+                if scenario == "window_stop":
+                    stream += "\n" + json.dumps({"type": "rate_limit_event", "rate_limit_info": {
+                        "unifiedWindows": {"seven_day": {"utilization": 0.99}}}})
                 if scenario == "quota_stop":
                     stream += "\n" + json.dumps({"type": "rate_limit_event", "rate_limit_info": {"utilization": 0.99}})
                 first = ([subprocess.TimeoutExpired(["synthetic"], 1), ("", None)]
@@ -479,7 +509,7 @@ class BehaviorRuntimeTests(unittest.TestCase):
                 else:
                     self.assertIn("NEW_CURRENT", current.read_text())
                     self.assertNotIn("OLD_CURRENT", current.read_text())
-                if scenario == "quota_stop":
+                if scenario in ("quota_stop", "window_stop"):
                     self.assertEqual(candidate.read_bytes(), old_candidate)
                     self.assertEqual(spawn.call_count, 1)
                 else:
