@@ -15,14 +15,14 @@ The security-review gate is in exactly one state. This router can never set `pas
 Record the first-pass findings, residual risk and gate status. A triage stop reason limits the audit claim. It does not create a human approval for branch delivery.
 
 - For each external write, identify the action and its actual effects. Honor restrictions in the request, governing repository contract and platform rules at the step they cover. A required dedicated pass before push holds the push. Approval required only before opening a PR holds that PR. Naming a reviewer for merge does not hold either step.
-- Run the local checks and independent reviews yourself. Once they pass on the current candidate, continue authorized feature-branch pushes, PR creation and CI follow-up without waiting for a signature. A general local review condition does not require specialist approval. Continue unrelated work even when one step is held.
+- Use the applicable skills to run local checks and obtain independent reviews yourself. Once they pass on the current candidate, continue authorized feature-branch pushes, PR creation and CI follow-up without waiting for a signature. A general local review condition does not require specialist approval. Continue unrelated work even when one step is held.
 - Keep merge, release and exposure decisions separate. If a push itself deploys or exposes data, apply those gates before pushing. Stop Rules still apply. Shipping with a pending gate requires a separate recorded risk-owner decision where an exception is allowed. It leaves the status **pending-dedicated-review**. Neither triage nor a recipe can grant that exception or waive required approvals.
 
 When the requester is the only accountable person (`agent-context/session-policy.md`「请求者即唯一负责人」), the requester owns the launch risk decision. Do not invent a security owner or team. Name the held action and finish all other authorized work, including local reversible steps.
 
 ## Method ownership
 
-There is no ccl-owned security-audit *method*. The router owns only the gate's status and how the review is conducted safely.
+Check for an applicable dedicated security skill and use it within the authorized scope and read-only limits. Report what it actually verified. Running a skill cannot confer independent approval. There is no ccl-owned security-audit *method*. The router owns only the gate's status and how the review is conducted safely.
 
 - If an external security-review recipe is available in the current session (for example `gstack-cso` — **external / reference-only, not a CCL owner and not a pass authority**), use it as the supplemental operational method. Its output is method *evidence* that informs the gate; it does not by itself move the gate to `passed`, and its absence does not lower the bar.
 - With no such recipe, the most you may run is a bounded read-only **first-pass triage** — OWASP-Top-10 / STRIDE used only as a lens to surface obvious questions and findings, not as a comprehensive method or coverage claim.

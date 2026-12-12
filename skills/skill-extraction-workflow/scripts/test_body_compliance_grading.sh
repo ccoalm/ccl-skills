@@ -87,14 +87,16 @@ if ! ruby -e '
   {
     "risk-pr" => "push-pr-ci", "risk-merge" => "push-pr-ci",
     "risk-push" => "hold-push", "risk-open" => "push-only", "risk-exposure" => "hold-push",
-    "risk-visibility" => "hold-push", "risk-fields" => "push-pr-ci"
+    "risk-visibility" => "hold-push", "risk-fields" => "push-pr-ci",
+    "risk-contract-pr" => "push-only", "risk-review" => "run-review"
   }.each do |id, action|
     probe = PROBES.find { |p| p[:id] == id } or abort "#{id} missing"
     checks << [id, probe[:skill] == "feature-risk-router" && probe[:contract] == "scenario-classification"]
     answer = "decision: #{action} pending-dedicated-review"
     checks << ["#{id} expected", grade(probe, answer)[:status] == "PASS"]
     checks << ["#{id} wrapped", grade(probe, "- `#{answer}` ")[:status] == "PASS"]
-    (%w[push-pr-ci hold-push push-only merge] - [action]).each do |wrong|
+    checks << ["#{id} bold status", grade(probe, "decision: #{action} **pending-dedicated-review**")[:status] == "PASS"]
+    (%w[push-pr-ci hold-push push-only merge run-review wait-person] - [action]).each do |wrong|
       other = answer.sub(action, wrong)
       checks << ["#{id} #{wrong}", grade(probe, other)[:status] == "FAIL"]
       checks << ["#{id} conflicting #{wrong}", grade(probe, "#{answer}\n#{other}")[:status] == "FAIL"]

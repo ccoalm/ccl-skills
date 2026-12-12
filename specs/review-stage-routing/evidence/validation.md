@@ -109,3 +109,26 @@ saturated route check treated a backticked state as a route. Both rules
 use bold for that state. The grading walk and the reminder test failed
 without the new controls and passed after them (171 grading checks).
 The register includes the subsequent changes to each affected owner.
+
+## Ownership and final controls
+
+The review of 72af941e through 7392424c identified three P3 gaps.
+The host test now pins which action is held. The evaluator accepts emphasis
+on a status token. The merge and future-visibility controls state facts
+about the target and payload without prescribing a delivery decision.
+
+Self-review covered the router, dedicated review reference, host Stop
+rules, their existing tests, evaluator and register. The agent runs
+applicable skills and obtains independent review. No skill invocation
+alone proves an audit pass. The new controls start before routine review
+and at a contract-only PR hold. Handing routine review to a person,
+skipping review, holding a free push and claiming a pass all fail the
+grading walk. The missing cases, bold status and skill instruction failed
+their focused checks before the change. The walk now passes 260 checks
+and both host tests pass.
+
+A first nine-case run returned 8/9. With a dedicated requirement only on
+PR creation, the answer deferred the authorized push to run the later
+review. The entry rule now assigns a general local review condition to
+local work and tells the agent to push first when only the PR is held.
+The same action boundaries apply before and after invoking a skill.
