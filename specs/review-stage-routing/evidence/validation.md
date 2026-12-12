@@ -132,3 +132,10 @@ PR creation, the answer deferred the authorized push to run the later
 review. The entry rule now assigns a general local review condition to
 local work and tells the agent to push first when only the PR is held.
 The same action boundaries apply before and after invoking a skill.
+
+A second run held the pre-push case but handed verification to a
+person, scoring 8/9. The router now explicitly keeps verification with
+the agent while holding a restricted action. The two modified files since
+that run are the router and its register, plus this record. The original
+write-effects anchor is preserved. The delivery reference continues to
+reserve audit certification and launch exceptions to their actual sources.
