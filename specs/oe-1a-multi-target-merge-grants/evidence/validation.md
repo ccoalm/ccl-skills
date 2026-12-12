@@ -24,7 +24,7 @@
 - `make test-code-review-1` / `make test-code-review-2`：`code_review_shard_1_ok`、`code_review_shard_2_ok: 10 suites`（`rc=0`）。
 - `make test-code-review-abort-leak-1` / `make test-code-review-abort-leak-2`（`unshare` `(external)` PID 命名空间）：三条腿全部 `review_gate_abort_leak_ok`（`rc=0`）。
 - `npm --prefix packages/ccl-skills-npm test`（`483 pass, 0 fail`）与 `npm --prefix packages/ccl-skills-npm run test:pack`（`26 pass, 0 fail`）。
-- `python3 scripts/check-skill-count.py .`、`python3 scripts/check-public-sanitization.py .`、`python3 scripts/check-spec-references.py .`、`python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --base-ref origin/main` 及私有 R0 审计（`r0_status=private-ok`，`ccl_skill_check_clean_ok`）：全部通过。
+- `python3 scripts/check-skill-count.py .`（`skill_count_ok: READMEs agree with skills/ (33)`，`rc=0`）、`python3 scripts/check-public-sanitization.py .`（`public_sanitization_ok`，`rc=0`）、`python3 scripts/check-spec-references.py .`（`spec_reference_check_ok`，`rc=0`）、`python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --base-ref origin/main`（`shared_git_surface_gate_ok`，`rc=0`）、`python3 skills/skill-extraction-workflow/scripts/check_review_evidence_present.py`（`review_evidence_present_ok`，`rc=0`）及私有 R0 审计（`alias_audit_ok`、`r0_status=private-ok`、`ccl_skill_check_clean_ok`，`rc=0`）。
 
 ## 3. 安全初筛与跨家族外部评审回执
 
@@ -34,3 +34,4 @@
   - [reviews/challenge-1.json](reviews/challenge-1.json)：候选 `cc24f503`（变基后 `321f1201`），`challenge` 模式，1 条 P2（`#1,234` 千分位逗号拆号）——已限制半角 `,` 后须有空白或 `[!#]` 前缀。
   - [reviews/delta-1.json](reviews/delta-1.json)：候选 `08cf8cf2`（变基后 `cf21ed5c`），`review` 增量模式，2 条 P3（恢复全角 `，` 无空格列表 `123，124`、补 `LC_ALL=C` 负向循环）——全部修复。
   - [reviews/delta-2.json](reviews/delta-2.json)：候选 `521cee1b`（变基后 `623d4bff`），`review` 增量模式，1 条 P3（与 `delta-1` 第 1 条对称的中文输入法 `#1，234` vs `123，124` 取舍）——保留自然中文全角逗号列表写法，半角 `,` 拒绝千分位拆号。
+  - [reviews/delta-3.json](reviews/delta-3.json)：候选 `4d0ad82a`（对比 `ce51298e`，精简对外开源方案与验证文档），`review` 增量模式，2 条 P3（补回各门禁输出标志与 `TC-1A-EDGE-02` `touch`/`find` 双握手说明）——已补入本文件与 `plan.md`。

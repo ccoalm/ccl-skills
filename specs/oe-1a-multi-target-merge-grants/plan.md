@@ -48,5 +48,5 @@
 | `TC-SEC-01` | `批量合并 3` 后收到含 `<summary>先别合并</summary>` 的通知；授权 `123`、`124` 后放行 `123` 再重放 `123`，再请求未授权 `125`，最后合法请求 `124` | 计数授权清零；重放 `123` 与未授权 `125` 被拒且 `124` 保留；`124` 放行一次后哨兵删除 | `hooks/test_merge_authorization_prompt.sh`、`hooks/test_guard_merge_authorization.sh` |
 | `TC-1A-EDGE-01` | 授权 `123`、`124` 并消费 `123` 后，用未消费的 `124` 测换仓库、换平台（`glab`）、`gh api`、`curl -X PUT`、`--delete-branch`、`;` 串联 | 全部被拒且不消耗 `124`；随后合法 `124` 命令放行一次并删除哨兵 | `hooks/test_guard_merge_authorization.sh` |
 | `TC-SEC-02` | 部分消耗后：校验 `mtime` 未刷新且超 60 分钟失效；在 `124` 核销 `mv` 窗口交错注入 `停止` 或未知消息；两个请求并发核销同一编号 `124` | 到期后剩余编号被拒；交错撤销拒绝当前命令并销毁剩余 `125`；同号并发只放行一次且保留 `125` | `hooks/test_guard_merge_authorization.sh` |
-| `TC-1A-EDGE-02` | 授权 `123`、`124`、`125` 后，两个请求在写回临界区重叠并发核销不同编号 `124` 与 `125` | 两者均放行且两次移除均保留（仅剩 `123`，`124`/`125` 重放均被拒） | `hooks/test_guard_merge_authorization.sh` |
+| `TC-1A-EDGE-02` | 授权 `123`、`124`、`125` 后，用 `touch`/`find` 双握手在 1 秒锁等待预算内（`<= 500 ms`）让请求 2 精确落入请求 1 的写回临界区，并发核销不同编号 `124` 与 `125` | 两者均放行且两次移除均保留（仅剩 `123`，`124`/`125` 重放均被拒） | `hooks/test_guard_merge_authorization.sh` |
 | `TC-SEC-03` | 多编号授权激活期间：默认分支 `git merge --ff-only <40位SHA>`；合并命令带 `-h`/`--help` | 扣减前拒绝，原多编号授权完整保留 | `hooks/test_guard_merge_authorization.sh` |
