@@ -188,3 +188,15 @@ grading and emphasis cases, register and evidence. No platform, audit,
 launch or exposure authority changed. The private alias scan and skill
 gate passed. The remaining limitation is that the advisory marker cannot
 validate an actual review receipt or the reasoning around a verdict.
+
+The review of 63a36c20 through 421fea78 raised one P2 and one P3.
+The Stop rule now distinguishes a required independent review from
+the audit result even when the router has not been read. It explicitly
+qualifies the review by applicability. The focused assertion failed
+before the change and all 153 reminder tests passed after it.
+
+This fifth incremental check covers only that wording, its test and this
+record. Self-review found no new gate or bypass. Earlier instructions
+already assign independent review to the agent and reserve audit status.
+Keep those responsibilities at the host decision point. No further
+expansion of the action matrix or evaluation vocabulary is needed.
