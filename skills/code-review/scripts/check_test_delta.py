@@ -76,7 +76,7 @@ def check_delta(git, base, head):
     delta = git.raw("diff-tree", "-r", "--no-commit-id", "--no-abbrev", "--no-renames",
                     "--raw", "-z", base, head, "--")
     fields = delta.split(b"\0")
-    require(len(fields) == 3 and re.fullmatch(rb"(?:\w+/)*test_\w+\.py", fields[1]),
+    require(len(fields) == 3 and re.fullmatch(rb"(?:[\w-]+/)*test_\w+\.py", fields[1]),
             "expected one existing unittest module")
     before, after, old, new, status = fields[0].split()
     require(before == b":" + after and before in (b":100644", b":100755") and status == b"M",

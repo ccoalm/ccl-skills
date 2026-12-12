@@ -115,7 +115,11 @@ class Repository(unittest.TestCase):
                 self.assertFalse(file.stat().st_mode & 0o222)
                 self.assertFalse(Path(cwd).stat().st_mode & 0o222)
                 self.assertNotIn(str(self.repo) + "/", prompt)
-                if tamper:
+                if tamper == "patch":
+                    patch.chmod(0o600)
+                    patch.write_text("changed patch")
+                    self.assertEqual(file.read_text(), "frozen\n")
+                elif tamper:
                     file.chmod(0o600)
                     file.write_text("mutated")
             return runner.clients.Run("ran", 0, "No findings.", completed=True, read_diff=True)
@@ -132,6 +136,15 @@ class Repository(unittest.TestCase):
         rc, result, seen = self.review(False)
         self.assertEqual(seen["flag"], "live\n")
         self.assertEqual((rc, result["reason_code"]), (2, "candidate_changed"))
+
+    def test_snapshot_ignores_live_attributes(self):
+        expected = self.git("diff", self.base, self.head)
+        (self.repo / ".gitattributes").write_text("flag -diff\n")
+        (self.repo / ".git/info/attributes").write_text("test_size.py -diff\n")
+        self.assertNotEqual(self.git("diff", self.base, self.head), expected)
+        rc, _, seen = self.review(True)
+        self.assertEqual(rc, 0)
+        self.assertEqual(seen["patch"], expected)
 
     def test_snapshot_receipt(self):
         rc, result, seen = self.review(True)
@@ -185,6 +198,16 @@ class Repository(unittest.TestCase):
         with mock.patch.object(runner.Candidate, "materialize", side_effect=runner.DiffExpired):
             with self.assertRaises(runner.DiffExpired):
                 detector.decide(str(self.repo), True)
+
+    def test_nested_test_module(self):
+        nested = self.repo / "sample-package" / "test_size.py"
+        nested.parent.mkdir()
+        self.testfile.rename(nested)
+        self.commit()
+        self.assertEqual(self.review(False, move=False)[0], 0)
+        nested.write_text(MODULE + ADDITION)
+        self.commit()
+        self.assertFalse(detector.decide(str(self.repo), True)["review_required"])
 
     def test_mixed_delta(self):
         self.assertEqual(self.review(False, move=False)[0], 0)

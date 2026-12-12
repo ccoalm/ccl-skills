@@ -145,6 +145,9 @@ class BehaviorRuntimeTests(unittest.TestCase):
     def test_seven_day_utilization(self):
         for entries, expected in [
             ([{"utilization": 0.6}], 0.6),
+            ([{"utilization": 1.04}], 1.04),
+            ([{"unifiedWindows": {"seven_day": {"utilization": 1.04}}}], 1.04),
+            ([{"unifiedWindows": {"five_hour": {"utilization": 0.97}}, "utilization": 0.97}], None),
             ([{"unifiedWindows": {"five_hour": {"utilization": 1}}}], None),
             ([{"unifiedWindows": {"seven_day": {"utilization": True}}}], None),
             ([{"unifiedWindows": {"seven_day": {"utilization": 0.97}}, "utilization": 0.2},

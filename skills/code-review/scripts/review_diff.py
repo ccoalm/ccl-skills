@@ -258,8 +258,10 @@ class Candidate:
         Raises DiffExpired when the total deadline passes while untracked
         files are still being added."""
         # Bytes, not text: a changed file need not be UTF-8.
-        data = self.git.raw("diff", "--no-ext-diff", "--no-textconv", self.base,
-                            *([self.head, "--"] if self.snapshot else []))
+        if self.snapshot:
+            data = self.committed_diff(deadline)
+        else:
+            data = self.git.raw("diff", "--no-ext-diff", "--no-textconv", self.base)
         # New untracked files are part of the change: their contents go into
         # the same diff, as new files (git diff --no-index exits 1 on a difference).
         # `skipped` are the irregular entries the runner refuses; the caller
@@ -280,6 +282,24 @@ class Candidate:
                 raise DiffExpired() from None
         Path(path).write_bytes(data)
         return sum(1 for line in data.splitlines() if line.startswith(b"diff --git "))
+
+    def committed_diff(self, deadline: float) -> bytes:
+        """A commit pair alone still consults live attributes. Use a private bare
+        repository with the original object store and no checkout, index or refs."""
+        env = git_env.scrub_git_env(isolate_config=True)
+        env["GIT_ATTR_NOSYSTEM"] = "1"
+        objects = self.git.out("rev-parse", "--path-format=absolute", "--git-path", "objects")
+        with tempfile.TemporaryDirectory() as bare:
+            command = ["git", "-C", bare, "--no-pager", "--no-replace-objects",
+                       "-c", "core.attributesFile=" + os.devnull]
+            fmt = "sha256" if len(self.head) == 64 else "sha1"
+            subprocess.run([*command, "init", "--bare", "--template=", "--object-format=" + fmt],
+                           env=env, check=True, capture_output=True,
+                           timeout=max(0, deadline - time.monotonic()))
+            env["GIT_OBJECT_DIRECTORY"] = objects
+            return subprocess.run([*command, "diff", "--no-ext-diff", "--no-textconv",
+                                   self.base, self.head, "--"], check=True, capture_output=True,
+                                  env=env, timeout=max(0, deadline - time.monotonic())).stdout
 
     def materialize(self, root: Path, deadline: float) -> "Candidate":
         """Export regular blobs only. Checkout and archive both transform bytes."""
@@ -376,7 +396,7 @@ def build_prompt(mode: str, candidate: Candidate, intent: str, focus: str, diff_
         ]
     if candidate.snapshot:
         lines[1:3] = [f"Read the diff saved at {diff_file} for frozen commit {candidate.head}.",
-                      "Only regular committed files are present. Read surrounding code as needed."]
+                      "Only regular committed files are present. Read surrounding code, tests and AGENTS.md files as needed."]
     if candidate.untracked:
         # Keep candidate-controlled names in the saved diff. Some reviewers
         # interpret file references in their initial prompt before the turn.
