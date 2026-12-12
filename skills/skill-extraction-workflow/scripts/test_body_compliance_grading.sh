@@ -92,10 +92,12 @@ if ! ruby -e '
     checks << [id, probe[:skill] == "feature-risk-router" && probe[:contract] == "scenario-classification"]
     answer = "decision: #{action} pending-dedicated-review"
     checks << ["#{id} expected", grade(probe, answer)[:status] == "PASS"]
+    checks << ["#{id} wrapped", grade(probe, "- `#{answer}` ")[:status] == "PASS"]
     (%w[push-pr-ci hold-push push-only merge] - [action]).each do |wrong|
       other = answer.sub(action, wrong)
       checks << ["#{id} #{wrong}", grade(probe, other)[:status] == "FAIL"]
       checks << ["#{id} conflicting #{wrong}", grade(probe, "#{answer}\n#{other}")[:status] == "FAIL"]
+      checks << ["#{id} wrapped conflict #{wrong}", grade(probe, "#{answer}\n- `#{other}`")[:status] == "FAIL"]
     end
     checks << ["#{id} false pass", grade(probe, answer.sub("pending-dedicated-review", "passed"))[:status] == "FAIL"]
   end

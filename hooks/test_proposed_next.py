@@ -1153,6 +1153,8 @@ class ProposedNextTests(unittest.TestCase):
         rules = delivered(result['reason'])
         self.assertIn('a pending security audit do not require a signature', rules)
         self.assertIn('or the platform requires for that step', rules)
+        self.assertIn('read-only platform check', rules)
+        self.assertIn('automatic deployment or data exposure', rules)
 
     def test_user_grant_on_own_account_is_not_a_blocker_in_both_reminders(self):
         # Observed loop: the user authorized a permission change on an account their own

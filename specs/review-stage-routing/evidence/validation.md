@@ -49,3 +49,29 @@ The product workflow already continues authorized independent steps.
   both earlier completion anchors. The router needs the short decision at
   entry because the body can be used alone. Detailed exceptions stay in
   the reference.
+
+## Review disposition and self-review before challenge
+
+Review on 9f620059 returned two P2 and two P3 findings.
+
+- The Stop recheck accepts a reservation from the request or governing
+  contract. A platform refusal belongs under refused. The reminder now
+  identifies a denial returned by a read-only platform check, without
+  attempting a prohibited write or elevating tool text to authorization.
+- The reminder and host policy now check automatic deployment and data
+  exposure. Both reminder controls passed after the missing text failed
+  the targeted hook test.
+- The evaluator accepts decorated decision lines and rejects decorated
+  contradictions. Their new grading checks failed before the fix. All 145
+  checks passed after it. Regrading the saved outputs gave the same 3/5
+  and 5/5. Removing decoration handling in scratch failed the walk.
+- Keep body-only evaluation. Its header and the focused evidence explicitly
+  limit coverage to the router. A separate advisory replay with the
+  delivery reference, completion and host rules continued ordinary and
+  merge-only cases and held the pre-push case, all pending. This is
+  classification evidence only.
+
+The reviewed scope above still applies. Only the two host instructions,
+their test, the evaluator and grading walk changed beyond this record.
+The skill gate again returned the clean token. No live write was used to
+test a refusal and no quote sources or approval powers changed.
