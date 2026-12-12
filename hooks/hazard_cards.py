@@ -107,14 +107,15 @@ HAZARD_SPECS: tuple[tuple[str, re.Pattern[str], str], ...] = (
     (
         'tx_money_auth',
         _TX_MONEY_AUTH_RE,
-        '[ccl-hazard-card:tx_money_auth] Require actor and tenant before writes. Recheck balances '
-        'under lock in the active transaction. Defer external calls via outbox. Test rollback.',
+        '[ccl-hazard-card:tx_money_auth] Fail closed without actor/tenant scope. Lock and recheck '
+        'balances in the write tx. Keep RPC/HTTP/MQ/Redis outside it via outbox. Test rollback.',
     ),
     (
         'retry_idempotency',
         _RETRY_IDEMPOTENCY_RE,
-        '[ccl-hazard-card:retry_idempotency] Deduplicate retries and jobs durably with unique keys, '
-        'never TTL alone. Compare tokens before deleting Redis locks atomically.',
+        '[ccl-hazard-card:retry_idempotency] MQ/jobs and write retries are at-least-once. Dedupe '
+        'billable/auditable writes via durable keys or state machines, never TTL alone. '
+        'Use atomic token compare-delete for Redis locks.',
     ),
     (
         'contract_schema',

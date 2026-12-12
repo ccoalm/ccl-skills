@@ -59,3 +59,20 @@ cover command prefixes, separate lines and failure-only push. Doctor describes
 mixed trust separately and avoids the update notifier's cache writes. The
 multi-host summary retains recovery instructions. Eight focused host and
 inventory tests passed after the fixes.
+
+## Challenge and incremental checks
+
+[Review](reviews/review-1.json) covered the initial implementation.
+[Challenge](reviews/challenge-1.json) found two P3 issues. In a disposable copy,
+restoring the earlier hook from 18c948cf produced 1,352 bytes for five cards
+and the new stack hints. OpenCode dropped the owner line. Restoring the earlier
+pipeline hook missed both overwrite and append redirection before a push.
+Both mutation tests failed as expected, and the repaired tests passed.
+
+The [delta review](reviews/delta-1.json) raised three P3 findings. The transaction
+and retry cards again specify fail-closed scope checks, external calls outside
+transactions, at-least-once delivery and durable deduplication for billable or
+auditable writes. The five fixed cards take 846 bytes in total. The OpenCode
+output test now checks all five cards and both TypeScript and React hints after
+the adapter applies its own limit. It failed against the earlier cards and passed
+against the current ones. The redirection tests cover both forms above.

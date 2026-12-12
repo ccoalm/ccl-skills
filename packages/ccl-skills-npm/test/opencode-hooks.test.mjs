@@ -904,6 +904,16 @@ test("OpenCode surfaces hazard cards on the first-edit deny and appends later on
 		return output.output;
 	};
 	try {
+		const full = (callID, name, content) => hooks["tool.execute.before"](
+			{ tool: "write", sessionID: "all", callID }, { args: { filePath: join(project, name), content } });
+		await assert.rejects(() => full("start", "start.go", "package sample"), /go-microservice-dev/);
+		await full("stack", "page.tsx", "Promise.all([fetch(url), retry(balance), op.add_column()])");
+		const combined = { output: "" };
+		await hooks["tool.execute.after"]({ tool: "write", sessionID: "all", callID: "stack" }, combined);
+		assert.equal(combined.output.match(/\[ccl-hazard-card:/g)?.length, 5);
+		assert.match(combined.output, /typescript-dev, ccl-skills:web-react-dev/);
+		assert.ok(Buffer.byteLength(combined.output) <= 1200);
+
 		await assert.rejects(() => before("c1", "go func() { work() }()"),
 			(error) => /\[ccl-hazard-card:concurrency\]/.test(error.message) && /go-microservice-dev/.test(error.message));
 		await before("c2", "rdb.SetNX(ctx, key, token, ttl)\ngo func() {}()");

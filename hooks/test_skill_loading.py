@@ -1090,6 +1090,12 @@ class HazardHelperTests(unittest.TestCase):
         with patch.object(self.cards.json, 'loads', side_effect=AssertionError('parsed')):
             self.assertEqual(self.cards.extract_edit_text({'edits': 'x' * 40000}), 'x' * 32768)
 
+    def test_transaction_and_retry_guidance(self):
+        cards = self.cards.pack_cards(['tx_money_auth', 'retry_idempotency'])
+        for rule in ('Fail closed', 'RPC/HTTP/MQ/Redis', 'at-least-once', 'billable', 'auditable',
+                     'state machines', 'TTL'):
+            self.assertIn(rule, cards)
+
     def test_pack_fits_all_cards_and_claims_only_what_it_emits(self):
         tags = [tag for tag, _, _ in self.cards.HAZARD_SPECS]
         packed = self.cards.pack_cards(tags)

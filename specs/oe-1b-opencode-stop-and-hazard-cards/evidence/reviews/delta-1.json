@@ -1,0 +1,52 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Restore the guidance dropped when the tx and retry hazard cards were shortened",
+      "file": "hooks/hazard_cards.py",
+      "line": 110,
+      "body": "Shortening the cards removed rules, not just words. If an edit uses `.SetNX(` on a billing write, the retry_idempotency card no longer says that MQ deliveries and jobs are at-least-once. It also drops durable state machines as an accepted dedupe mechanism and stops scoping the rule to billable or auditable writes. It now tells the agent to \"deduplicate retries … with unique keys\" for every retry, including read retries. The tx_money_auth card dropped \"fail closed\" and the specific \"keep RPC/HTTP/MQ/Redis out of an open DB tx\" rule (\"Defer external calls via outbox\" is weaker). It also cut \"verify rollback on error/panic\" down to \"Test rollback\". The contract_schema card changed \"keep new fields optional across rollout\" to the vaguer \"Add optional fields\", and the concurrency card no longer asks for cancel tests. No test pins the semantic content of the cards, so this loss would pass unnoticed. I did not check whether the batch plan explicitly allowed dropping these rules."
+    },
+    {
+      "severity": "P3",
+      "title": "Update the regression evidence for the card rewrite and the `&>` pipeline fix",
+      "file": "specs/oe-1b-opencode-stop-and-hazard-cards/evidence/validation.md",
+      "line": 42,
+      "body": "This change shortens all four cards so that five cards plus the owner hint fit in 1,200 bytes, and makes `pytest &> log; git push` raise the push warning. validation.md still describes the earlier state. It has no before/after for the old card text, which reached about 1,175 bytes and pushed the fifth card or the owner hint out of the budget. It also has no record that `&>`/`&>>` used to split the command and hide the warning, and no mutation run for either fix. The review-follow-up section claims evidence for behaviour that this change has since altered, so the record no longer matches the branch."
+    },
+    {
+      "severity": "P3",
+      "title": "Add OpenCode parity coverage for five cards plus the owner hint",
+      "file": "hooks/test_skill_loading.py",
+      "line": 840,
+      "body": "The new test checks the 1,200-byte budget only on the Python hook output. The OpenCode plugin re-bounds the hook's lines in `boundedHazardCards` (packages/opencode-plugin/ccl-skills.ts:168) and silently drops the \"Candidate stack owner(s)\" line when it would exceed 1,200 bytes. No OpenCode test sends all five cards plus a multi-owner hint through `hazardCardBlocks`/`boundedHazardCards`. If someone lengthens a card later, the Python test still passes as long as the hook output fits, while the plugin path loses the owner hint. The new test also asserts only `python-service-dev`, even though the patch includes `.ts`, `.jsx`, `.dart` and `.sh` files. A regression that drops those owners, or the package-based Node hint, would not fail it."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "18c948cf12ad99cdbb9020c79f934bdd43b86511",
+  "head": "d0924bf43b2430854a83ca4659381b3aea966a55",
+  "candidate_digest": "c6dd8f1708076494f3a7ade1a66015f62b75d0ae9efc20e5fed03354ad1f7b04",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "102b01dd92c384a163b987974e23176e31c8890c8a3ff5e2efc721ad4ab1343f",
+  "elapsed_seconds": 83.9,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 83.7
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-12T06:56:16+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T065616Z-review-1460858.txt"
+}
