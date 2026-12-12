@@ -837,6 +837,16 @@ class HazardCardTests(HookFixture):
     def context(self, result):
         return result.get('hookSpecificOutput', {}).get('additionalContext', '')
 
+    def test_all_cards_fit_with_new_language_hints(self):
+        self.run_hook(self.edit(text='plain'))
+        patch = '*** Begin Patch\n' + ''.join(
+            f'*** Add File: api.{suffix}\n+asyncio.gather(balance, retry, op.add_column, requests.post(url))\n'
+            for suffix in ('py', 'ts', 'jsx', 'dart', 'sh')) + '*** End Patch'
+        note = self.context(self.run_hook(self.payload('apply_patch', tool_input={'command': patch})))
+        self.assertEqual(note.count('[ccl-hazard-card:'), 5)
+        self.assertIn('python-service-dev', note)
+        self.assertLessEqual(len(note.encode()), 1200)
+
     def test_new_language_once(self):
         self.run_hook(self.edit())
         next_edit = self.edit('other.py', 'x = 1')

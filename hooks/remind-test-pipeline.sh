@@ -23,7 +23,7 @@ for i, op in enumerate(tokens):
     if op not in (";", "&&", "||", "|", "|&", "&", "\n"):
         continue
     words = tokens[start:i]
-    if op == "&" and words and words[-1].endswith(">"):
+    if op == "&" and ((words and words[-1].endswith(">")) or (i+1 < len(tokens) and tokens[i+1].startswith(">"))):
         continue
     start = i + 1
     if words[:1] == ["set"] and "pipefail" in words:

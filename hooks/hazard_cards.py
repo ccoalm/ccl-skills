@@ -101,32 +101,26 @@ HAZARD_SPECS: tuple[tuple[str, re.Pattern[str], str], ...] = (
     (
         'concurrency',
         _CONCURRENCY_RE,
-        '[ccl-hazard-card:concurrency] Concurrency & lifecycle: wrap goroutines/tasks in '
-        'exception boundaries; propagate cancellation and deadlines; '
-        'bound fan-out; release locks before waits; '
-        'test race/cancel/timeout.',
+        '[ccl-hazard-card:concurrency] Catch task failures. Propagate cancellation and deadlines, '
+        'limit fan-out and release locks before waits. Test races and timeouts.',
     ),
     (
         'tx_money_auth',
         _TX_MONEY_AUTH_RE,
-        '[ccl-hazard-card:tx_money_auth] Transaction, money & authz: fail closed on missing actor/tenant '
-        'scope before writes; bind writes to active tx/UoW and re-read balances/state under lock; '
-        'keep RPC/HTTP/MQ/Redis out of open DB tx (use outbox); verify rollback on error/panic.',
+        '[ccl-hazard-card:tx_money_auth] Require actor and tenant before writes. Recheck balances '
+        'under lock in the active transaction. Defer external calls via outbox. Test rollback.',
     ),
     (
         'retry_idempotency',
         _RETRY_IDEMPOTENCY_RE,
-        '[ccl-hazard-card:retry_idempotency] Retry, lock & idempotency: treat write retries and MQ/jobs '
-        'as at-least-once unless backed by durable idempotency keys, unique constraints, or state '
-        'machines (no TTL/memory-only dedupe for billable/auditable writes); unlock Redis via token '
-        'compare-and-delete.',
+        '[ccl-hazard-card:retry_idempotency] Deduplicate retries and jobs durably with unique keys, '
+        'never TTL alone. Compare tokens before deleting Redis locks atomically.',
     ),
     (
         'contract_schema',
         _CONTRACT_SCHEMA_TEXT_RE,
-        '[ccl-hazard-card:contract_schema] Contract, IDL & schema: keep wire/schema backward-compatible '
-        '(never reuse/rename shipped fields or enums; keep new fields optional across rollout); '
-        'regenerate stubs/migrations from canonical source; align index left-prefixes and rollback notes.',
+        '[ccl-hazard-card:contract_schema] Preserve field and enum identities. Add optional fields. '
+        'Regenerate stubs and migrations from source. Check index prefixes and rollback.',
     ),
     (
         'failure_timeout',
@@ -287,7 +281,7 @@ def pack_cards(tags, claim=lambda _tag: True, max_bytes: int = MAX_CARD_BYTES) -
     """Cards for ``tags`` joined by newlines within ``max_bytes``, keeping tags ``claim`` accepts.
 
     ``claim`` runs only for a card that fits, so a tag is never spent on a dropped card.
-    The four cards fit the default budget together; truncation is only a backstop.
+    The five cards fit the default budget together; truncation is only a backstop.
     """
     lines: list[str] = []
     used = 0

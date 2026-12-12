@@ -16,6 +16,7 @@ class PipelineTests(unittest.TestCase):
             ('echo "pytest | tail"', False), ('pytest', False),
             ('set -euo pipefail; pytest | tail', False), ('pytest | tee output; git push', True),
             ('set -o pipefail; npm test | tee output; git push', True),
+            ('pytest &> out.log; git push', True), ('pytest &>> out.log; git push', True),
             ('pytest || git push', True), ('CI=1 pytest | tail', True),
             ('timeout 60 pytest | head', True), ('pytest -q\necho ok | tail', False),
             ('pytest -k focused 2>&1 | tail', True), ('npm test | "unterminated', False),
