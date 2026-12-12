@@ -202,8 +202,8 @@ still has one active runner. The runner never fans out a checklist.
 
 Use `--one` on `run` or `resume` to pause after one answer. Resume with
 `python3 -I "$runner" resume plan.md`. `status` also works while that plan
-is running. It then reports `running: true`, and its uncertain item is the
-one in progress. If interrupted, read `status`.
+is running. `running: true` means its runner is still active; reconcile
+only after it reports `running: false`. If interrupted, read `status`.
 For an uncertain item, first verify the worker exited and check its outcome.
 Use `status plan.md --show-session` privately to locate the pending session.
 If inputs changed during the turn, inspect `unverified_answer` separately.

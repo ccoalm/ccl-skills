@@ -233,7 +233,7 @@ class Relay(unittest.TestCase):
                 (private / (other + ".json")).unlink()
         view = json.loads(self.cli("status", "plan.md", "--show-session"))
         self.assertEqual((view["running"], view["uncertain_item"]), (False, 2))
-        # Status on an unknown plan creates nothing; a damaged marker fails without hanging.
+        # Status on an unknown plan creates no marker; a damaged marker fails without hanging.
         (self.repo / "c.md").write_text(PLAN)
         self.cli("status", "c.md", ok=False)
         self.assertEqual(sorted(p.stem for p in private.glob("*.task")), sorted((key, other)))
@@ -241,6 +241,11 @@ class Relay(unittest.TestCase):
         os.replace(private / (other + ".task.fifo"), private / (other + ".task"))
         self.cli("status", "b.md", ok=False)
         self.assertIn("Invalid task marker", self.diagnostic)
+        (private / (other + ".task")).unlink()
+        os.link(private / "preferences", private / (other + ".task"))
+        for action in (("status", "b.md"), ("run", "b.md")):
+            self.cli(*action, ok=False)
+            self.assertIn("Invalid task marker", self.diagnostic)
         self.assertEqual(len(self.calls()), 1)
 
     def test_replay_corrupt_record_and_wrong_task(self):

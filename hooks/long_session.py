@@ -347,7 +347,8 @@ def owner(key):
     fd = os.open(HOME / (key + ".task"),
                  os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     try:
-        require(stat.S_ISREG(os.fstat(fd).st_mode), "Invalid task marker.")
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "Invalid task marker.")
         deadline = time.monotonic() + 5
         while True:
             try:
@@ -375,7 +376,8 @@ def observe(key):
                 return False, state
             continue  # A first run created its marker meanwhile; probe it.
         try:
-            require(stat.S_ISREG(os.fstat(fd).st_mode), "Invalid task marker.")
+            info = os.fstat(fd)
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "Invalid task marker.")
             try:
                 # Shared: concurrent readers do not see each other as the runner.
                 fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
