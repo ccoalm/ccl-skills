@@ -1,0 +1,12 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "base": "ad60ff425bcfe4c744322221835916976eccd83c",
+  "head": "ad60ff425bcfe4c744322221835916976eccd83c",
+  "candidate_digest": "92feaca70c267c497c92977685a9ea34a04bfa075844915fe75398409bc837b2",
+  "host": "local",
+  "selected_client": "claude",
+  "status": "passed",
+  "findings": []
+}

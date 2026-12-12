@@ -1,0 +1,61 @@
+{
+  "base": "f1b585e5f1579d6871d9205fa1be5b6560834717",
+  "candidate_digest": "125c3ea35cfc38a23575918ee26c52c32ab32c46afa0bdfb4135822048b0e14b",
+  "findings": [
+    {
+      "file": "hooks/long_session.py",
+      "line": 353,
+      "severity": "P2",
+      "title": "Recheck the turn lock after loading a checkpoint when the lock was initially absent"
+    },
+    {
+      "file": "hooks/long_session.py",
+      "line": 343,
+      "severity": "P2",
+      "title": "Prevent overlapping status readers from starving a waiting turn"
+    },
+    {
+      "file": "hooks/long_session.py",
+      "line": 343,
+      "severity": "P2",
+      "title": "Revalidate the input snapshot after waiting for the turn lock"
+    },
+    {
+      "file": "hooks/long_session.py",
+      "line": 351,
+      "severity": "P2",
+      "title": "Open turn markers nonblocking and reject nonregular files"
+    },
+    {
+      "file": "hooks/long_session.py",
+      "line": 352,
+      "severity": "P3",
+      "title": "Account for active runners using the previous task lock during upgrades"
+    },
+    {
+      "file": "hooks/test_long_session.py",
+      "line": 173,
+      "severity": "P3",
+      "title": "Exercise a real validating writer in the uncertainty regression test"
+    },
+    {
+      "file": "hooks/test_long_session.py",
+      "line": 185,
+      "severity": "P3",
+      "title": "Verify that status releases its shared lock before snapshot validation"
+    },
+    {
+      "file": "README.md",
+      "line": 204,
+      "severity": "P3",
+      "title": "Document the difference between an active runner and an in-flight turn"
+    }
+  ],
+  "head": "179808d739db500caeee8b8590e9c0dca15c81c7",
+  "host": "local",
+  "mode": "review",
+  "runner": "review_diff",
+  "schema_version": 3,
+  "selected_client": "codex",
+  "status": "findings"
+}

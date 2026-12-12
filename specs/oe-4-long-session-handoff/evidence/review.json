@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "base": "2505e4e966a3520803776887019ba0f0f670340c",
+  "head": "2505e4e966a3520803776887019ba0f0f670340c",
+  "candidate_digest": "7213b46a65d041bf5fc30481df490f08cd668ddb28b6ba1ff4e90ef77ebdab85",
+  "host": "local",
+  "selected_client": "claude",
+  "status": "findings",
+  "findings": [
+    {
+      "severity": "P2",
+      "file": "hooks/long_session.py",
+      "line": 431,
+      "title": "Keep the 35% handoff after `reconcile`"
+    },
+    {
+      "severity": "P2",
+      "file": "hooks/long_session.py",
+      "line": 445,
+      "title": "Expose the uncertain session ID so the outcome can be checked before `reconcile`"
+    },
+    {
+      "severity": "P2",
+      "file": "hooks/long_session.py",
+      "line": 313,
+      "title": "Verify that the real host supports every flag before making handoff the default"
+    },
+    {
+      "severity": "P3",
+      "file": "hooks/long_session.py",
+      "line": 354,
+      "title": "Don't treat a launch the host rejects as an uncertain delivery"
+    },
+    {
+      "severity": "P3",
+      "file": "hooks/test_long_session.py",
+      "line": 666,
+      "title": "Fix the tests that pass for the wrong reason"
+    },
+    {
+      "severity": "P3",
+      "file": "hooks/long_session.py",
+      "line": 285,
+      "title": "Don't let the single-model rule quietly disable default handoff"
+    },
+    {
+      "severity": "P3",
+      "file": "hooks/long_session.py",
+      "line": 349,
+      "title": "Cap host output while reading it, not afterwards"
+    },
+    {
+      "severity": "P3",
+      "file": "hooks/long_session.py",
+      "line": 261,
+      "title": "Handle untracked directories and submodules in the snapshot"
+    }
+  ]
+}

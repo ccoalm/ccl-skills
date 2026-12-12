@@ -1,0 +1,12 @@
+{
+  "base": "4576f259ab14ba34ff44c52ce9f0e6fcc9baddf4",
+  "candidate_digest": "057afb6e104454fc7d1c21bffb48373dc31d498c1a899407f4fd084116b1e63b",
+  "findings": [],
+  "head": "431cc2bbb13079ca647e963888da65ca953ceeb1",
+  "host": "local",
+  "mode": "review",
+  "runner": "review_diff",
+  "schema_version": 3,
+  "selected_client": "codex",
+  "status": "passed"
+}

@@ -1,0 +1,37 @@
+{
+  "base": "b9920c919b004b1d3f0652a7b867256d6b1fbd7f",
+  "candidate_digest": "ffc03e3d7ec7a24a55ab9c60db5302442bd3d867a9620b09aec9d4de7d1ca1e4",
+  "findings": [
+    {
+      "file": "hooks/long_session.py",
+      "line": 350,
+      "severity": "P1",
+      "title": "Reject hard-linked task markers before acquiring locks"
+    },
+    {
+      "file": "hooks/long_session.py",
+      "line": 374,
+      "severity": "P2",
+      "title": "Avoid reporting an active runner as idle when its marker disappears"
+    },
+    {
+      "file": "hooks/long_session.py",
+      "line": 569,
+      "severity": "P2",
+      "title": "Distinguish recovery commands from an in-progress turn"
+    },
+    {
+      "file": "hooks/test_long_session.py",
+      "line": 236,
+      "severity": "P3",
+      "title": "Test status against a fresh private state directory"
+    }
+  ],
+  "head": "4576f259ab14ba34ff44c52ce9f0e6fcc9baddf4",
+  "host": "local",
+  "mode": "challenge",
+  "runner": "review_diff",
+  "schema_version": 3,
+  "selected_client": "codex",
+  "status": "findings"
+}
