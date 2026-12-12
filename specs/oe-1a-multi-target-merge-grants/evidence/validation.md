@@ -14,7 +14,7 @@
    - `bash hooks/test_merge_authorization_prompt.sh`：`test_merge_authorization_prompt: FAIL pass=137 fail=14`（`rc=1`，14 条 2–10 编号 `target-goal` 武装断言全部未生成哨兵）。
    - `bash hooks/test_guard_merge_authorization.sh`：`test_guard_merge_authorization: FAIL pass=538 fail=28`（`rc=1`，`TC-SEC-01..03`、`TC-1A-EDGE-01..02` 多编号逐项核销以及 `.id`/`.ids` 同时存在、`.id` 含尾随换行的闭式拒绝用例变红）。
 2. **GREEN（合入 `hooks/merge-authorization-prompt.sh` 与 `hooks/merge-guard-grant.sh` 实现后）**：
-   - `bash hooks/test_merge_authorization_prompt.sh`：`test_merge_authorization_prompt_ok pass=151`（`rc=0`）。
+   - `bash hooks/test_merge_authorization_prompt.sh`：`test_merge_authorization_prompt_ok pass=156`（`rc=0`）。
    - `bash hooks/test_guard_merge_authorization.sh`：`test_guard_merge_authorization_ok pass=571`（`rc=0`）。
    - `python3 hooks/test_hook_field_reads.py`：`576 cases, 0 failures`（`rc=0`）。
    - `REQUIRE_BASELINE=1 python3 hooks/test_hook_remaining_field_reads.py`：`ok: 532 remaining-hook differential cases match baseline`，`merge-prompt-target-goal` 保持 `2` 个 `jq` 进程（参考基线 `4` 个，节省 `2` 个，`rc=0`）。
@@ -41,10 +41,11 @@
 | `M7a_11_ids_cap` | `hooks/merge-guard-grant.sh` 移除 `.ids` 长度 `<= 10` 上限 | `bash hooks/test_guard_merge_authorization.sh` | `rc=1`（`FAIL malformed target-goal JSON must fail schema validation`：含 `123` 的 11 元素数组被误放行） |
 | `M7b_empty_ids_schema` | `hooks/merge-guard-grant.sh` 移除 `.ids` 长度 `>= 1` 下限 | `bash hooks/test_guard_merge_authorization.sh` | `rc=1`（`FAIL malformed target-goal JSON must fail schema validation`：空数组未在 schema 层按 `DENY_TEXT_MR` 拒绝） |
 | `M8_anchor_z_to_caret` | `hooks/merge-guard-grant.sh` 将编号正则 `\A...\z` 退回 `^...$` | `bash hooks/test_guard_merge_authorization.sh` | `rc=1`（`FAIL malformed target-goal JSON must fail schema validation`：`["123","124\n"]` 中兄弟元素尾随换行未拦下 `123`） |
+| `M9_comma_thousands` | `hooks/merge-authorization-prompt.sh` 允许逗号后无空格接无前缀裸数字 | `bash hooks/test_merge_authorization_prompt.sh` | `rc=1`（`FAIL [want=not-armed got=armed] finish and merge PR #1,234`） |
 
 ## 4. 安全初筛与文档收尾回读
 
-- **安全评审门状态（`feature-risk-router` `security-review`）**：`pending-dedicated-review`。已完成只读 STRIDE / OWASP 初筛走查（覆盖提示词注入/通知伪装、编号重放、未授权编号、跨仓/跨平台/未核验命令越权、并发丢失更新、时间戳续期、符号链接哨兵与尾随换行注入，`TC-SEC-01..03` 与 `TC-1A-EDGE-01..02` 全绿）。按 `skills/feature-risk-router/references/security-review-gate.md`，本仓无独立安全专员技能或外部专业机构签字，上限状态为 `pending-dedicated-review`；残余风险沿用 `hooks/guard-merge-authorization.sh` 既有信任边界（不防同 UID 下恶意进程直接改写临时哨兵文件或 `git update-ref` 篡改本地跟踪引用），由请求者作为唯一风险负责人在合并时裁决。
+- **安全评审门状态（`feature-risk-router` `security-review`）**：`pending-dedicated-review`。已完成只读 STRIDE / OWASP 初筛走查（覆盖提示词注入/通知伪装、千分位与空格拆号越权、编号重放、未授权编号、跨仓/跨平台/未核验命令越权、并发丢失更新、时间戳续期、符号链接哨兵与尾随换行注入，`TC-SEC-01..03` 与 `TC-1A-EDGE-01..02` 全绿）。按 `skills/feature-risk-router/references/security-review-gate.md`，本仓无独立安全专员技能或外部专业机构签字，上限状态为 `pending-dedicated-review`；残余风险沿用 `hooks/guard-merge-authorization.sh` 既有信任边界（不防同 UID 下恶意进程直接改写临时哨兵文件或 `git update-ref` 篡改本地跟踪引用），由请求者作为唯一风险负责人在合并时裁决。
 - **`tighten-doc` 收尾回读（`closeout-reread.md`）**：已整体回读 `skills/worktree-isolation/references/hook-authorization.md`、`hooks/AGENTS.md`、`specs/oe-1a-multi-target-merge-grants/plan.md` 与 `specs/oe-1a-multi-target-merge-grants/evidence/AGENTS.md`；新句沿用宿主文档既有词库（`额度`、`编号`、`消费`、`原始 60 分钟`），无元语自证、无跨节重复、无语域漂移，`changed_reference_line_delta` 在 `hook-authorization.md` 上为 `+0` 行。
 
 ## 5. 跨家族外部评审收据（原样入库）
@@ -53,3 +54,4 @@
 | --- | --- | --- | --- | --- |
 | [reviews/plan-review-1.json](reviews/plan-review-1.json) | `review`（方案阶段） | `claude` / `gemini` | `dc4279a8` 工作区未提交初稿（摘要 `8cb30e60ac2f`） | 6 条（0 P0/P1、2 P2、4 P3）：重复编号落回清除/暂停、纯空白分隔第 2 号起带 `[!#]`、`LC_ALL=C` 多字节标点分支、`[ -d "$_adir" ]` 锁获取、双握手并发测试、`curl -X PUT` 明确写法——全部采纳后进入实现 |
 | [reviews/review-1.json](reviews/review-1.json) | `review`（实现评审） | `claude` / `gemini` | `62d0f7dc`（摘要 `b9ff02de121b`） | 3 条（0 P0/P1/P2、3 P3）：① 部分写回失败与 `plan.md` 描述对齐并在 `systemMessage` 显式告警剩余编号已清除 + 补 `touch` 失败回归；② `> 10` 编号与空数组 schema 用例改为包含 `123` 并校验 `DENY_TEXT_MR`；③ 尾随换行改用 `["123","124\n"]` 合并 `123` 使 `\A...\z` 退回 `^...$` 确定性变红（`M7a`、`M7b`、`M8`）——全部采纳修复 |
+| [reviews/challenge-1.json](reviews/challenge-1.json) | `challenge`（对抗挑战） | `claude` / `gemini` | `cc24f503`（摘要 `d99d8abe09d6`） | 1 条（0 P0/P1、1 P2）：`#1,234` / `12,345` 千分位逗号无空格接裸数字会被拆为 `["1","234"]` 误授未点名 PR——已收紧 `,`/`，` 后须有空白或显式 `[!#]` 前缀（保留 `#123,#124`、`123, 124`、`123、124`），先红（`fail=4`）后绿（`pass=156`）并补变异 `M9_comma_thousands` |

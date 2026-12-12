@@ -159,7 +159,7 @@ fi
 # Only credential-free HTTPS/SSH repository URLs with literal path segments
 # are recognized. No host configuration, remote API or agent-written plan is
 # used to infer the scope. Unsupported origin forms remain unresolved.
-if printf '%s' "$trimmed" | grep -Eiq '^(请[[:space:]]*)?(完成并合并|finish[[:space:]]+and[[:space:]]+merge)[[:space:]]+(PRs?|MRs?)[[:space:]]+[!#]?[1-9][0-9]{0,5}(([[:space:]]*(,|，|、)[[:space:]]*(和[[:space:]]*|and[[:space:]]+)?|[[:space:]]*和[[:space:]]*|[[:space:]]+and[[:space:]]+)[!#]?[1-9][0-9]{0,5}|[[:space:]]+[!#][1-9][0-9]{0,5}){0,9}[[:space:]]*(。|\.|!|！)*$'; then
+if printf '%s' "$trimmed" | grep -Eiq '^(请[[:space:]]*)?(完成并合并|finish[[:space:]]+and[[:space:]]+merge)[[:space:]]+(PRs?|MRs?)[[:space:]]+[!#]?[1-9][0-9]{0,5}(([[:space:]]*(,|，)[[:space:]]+(和[[:space:]]*|and[[:space:]]+)?|[[:space:]]*、[[:space:]]*(和[[:space:]]*|and[[:space:]]+)?|[[:space:]]*和[[:space:]]*|[[:space:]]+and[[:space:]]+)[!#]?[1-9][0-9]{0,5}|([[:space:]]*(,|，)|[[:space:]]+)[!#][1-9][0-9]{0,5}){0,9}[[:space:]]*(。|\.|!|！)*$'; then
   if [ -n "$fields_read" ]; then cwd=$hf_cwd; else
     cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
   fi

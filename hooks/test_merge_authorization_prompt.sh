@@ -242,6 +242,7 @@ expect_multi_goal '完成并合并 PR #123，#124' gh '["123","124"]'
 expect_multi_goal '完成并合并 PR #123，#124' gh '["123","124"]' C
 expect_multi_goal '完成并合并 PR 123、124' gh '["123","124"]' C
 expect_multi_goal '完成并合并 PR 123, 124' gh '["123","124"]'
+expect_multi_goal '完成并合并 PR #123,#124' gh '["123","124"]'
 expect_multi_goal '完成并合并 PR 123 和 124' gh '["123","124"]'
 expect_multi_goal '完成并合并 PR #１２３ #１２４' gh '["123","124"]'
 expect_multi_goal 'finish and merge PR #123, #124' gh '["123","124"]'
@@ -258,6 +259,10 @@ for bad_multi in \
   '完成并合并 PR #12 3' \
   '完成并合并 PR 12 3' \
   '完成并合并 PR #123 124' \
+  'finish and merge PR #1,234' \
+  '完成并合并 PR 12,345' \
+  '完成并合并 PR #1，234' \
+  '完成并合并 PR 1,234,567' \
   '完成并合并 PR #123 #0124' \
   '完成并合并 PR #123 #0' \
   '完成并合并 PR #123 #1234567' \
