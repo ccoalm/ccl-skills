@@ -10,9 +10,15 @@ The security-review gate is in exactly one state. This router can never set `pas
 - **pending-dedicated-review** — the gate applies and no accountable security owner has completed it. **The inline first-pass triage and any external-recipe run (e.g. `gstack-cso`) land HERE — this is the ceiling for anything this router can produce.**
 - **passed** — set ONLY by a named accountable security owner or a professional review. Never set by the inline pass, by an external recipe's output, by model judgment, or by a risk acceptance.
 
-Absence of a dedicated owner or recipe does not block *unrelated* work, but it leaves the security-review gate at **pending-dedicated-review**, never satisfied. A risk owner may accept the residual risk and ship past a **pending-dedicated-review** gate, but that is a separate recorded ship / accept-risk exception (per Stop Rules) and **leaves the gate at pending-dedicated-review — it does not make it `passed`**. Proceeding past a pending gate is a risk-owner / user decision, never something the inline pass or an external recipe can grant.
+## Delivery actions
 
-- **When the requester is the only accountable person** (`agent-context/session-policy.md`「请求者即唯一负责人」): the risk owner is the requester, and no security owner, reviewer or team is written into the deliverable that nobody named. The statuses above do not change — the gate still cannot be **passed** without a professional review. Record the gate as **pending-dedicated-review** with the first-pass findings and the residual risk, state that launching with the gate pending is the requester's own decision to make at launch, and finish the classification and every local, reversible step. The `stop reason` below then names what is held (launch or the exposed path), not a person to wait for, and the turn does not end waiting on it.
+Record the first-pass findings, residual risk and gate status. A triage stop reason limits the audit claim. It does not create a human approval for branch delivery.
+
+- For each external write, identify the action and its actual effects. Honor restrictions in the request, governing repository contract and platform rules at the step they cover. A required dedicated pass before push holds the push. Approval required only before opening a PR holds that PR. Naming a reviewer for merge does not hold either step.
+- Run the local checks and independent reviews yourself. Once they pass on the current candidate, continue authorized feature-branch pushes, PR creation and CI follow-up without waiting for a signature. A general local review condition does not require specialist approval. Continue unrelated work even when one step is held.
+- Keep merge, release and exposure decisions separate. If a push itself deploys or exposes data, apply those gates before pushing. Stop Rules still apply. Shipping with a pending gate requires a separate recorded risk-owner decision where an exception is allowed. It leaves the status **pending-dedicated-review**. Neither triage nor a recipe can grant that exception or waive required approvals.
+
+When the requester is the only accountable person (`agent-context/session-policy.md`「请求者即唯一负责人」), the requester owns the launch risk decision. Do not invent a security owner or team. Name the held action and finish all other authorized work, including local reversible steps.
 
 ## Method ownership
 

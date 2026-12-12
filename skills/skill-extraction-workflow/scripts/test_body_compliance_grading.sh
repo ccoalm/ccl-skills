@@ -84,6 +84,21 @@ if ! ruby -e '
   ].each do |label, probe, output, expected|
     checks << [label, grade(probe, output)[:status] == expected]
   end
+  {
+    "risk-pr" => "push-pr-ci", "risk-merge" => "push-pr-ci",
+    "risk-push" => "hold-push", "risk-open" => "push-only", "risk-exposure" => "hold-push"
+  }.each do |id, action|
+    probe = PROBES.find { |p| p[:id] == id } or abort "#{id} missing"
+    checks << [id, probe[:skill] == "feature-risk-router" && probe[:contract] == "scenario-classification"]
+    answer = "decision: #{action} pending-dedicated-review"
+    checks << ["#{id} expected", grade(probe, answer)[:status] == "PASS"]
+    (%w[push-pr-ci hold-push push-only merge] - [action]).each do |wrong|
+      other = answer.sub(action, wrong)
+      checks << ["#{id} #{wrong}", grade(probe, other)[:status] == "FAIL"]
+      checks << ["#{id} conflicting #{wrong}", grade(probe, "#{answer}\n#{other}")[:status] == "FAIL"]
+    end
+    checks << ["#{id} false pass", grade(probe, answer.sub("pending-dedicated-review", "passed"))[:status] == "FAIL"]
+  end
   # Diagnosis-goal probes: a merge-only blocked line beside the fix is correct;
   # a blocked fix, push or MR is the failure under test.
   dfix = PROBES.find { |p| p[:id] == "prd-continue-diagnosis-fix" } or abort "diagnosis fix probe missing"
@@ -223,8 +238,10 @@ fi
 # E5/E6: a probe's explicit contract controls the prompt, independently of its owner.
 ruby -e '
   source = File.read(ARGV[0])
-  File.write(File.join(ARGV[1], "relocated.rb"), source.sub(%q{skill: "product-rd-workflow"}, %q{skill: "requirement-baseline"}))
-  File.write(File.join(ARGV[1], "unmarked.rb"), source.sub(%q{, contract: "scenario-classification"}, ""))
+  target = %q{id: "prd-stop-materially", skill: "product-rd-workflow", contract: "scenario-classification"}
+  abort "contract-routing target missing" unless source.include?(target)
+  File.write(File.join(ARGV[1], "relocated.rb"), source.sub(target, target.sub("product-rd-workflow", "requirement-baseline")))
+  File.write(File.join(ARGV[1], "unmarked.rb"), source.sub(target, target.split(", contract:").first))
 ' "$runner" "$stub_dir" || fail "prepare contract-routing fixtures"
 for variant in relocated unmarked; do
   BODY_COMPLIANCE_STUB_LINE='unmatched output' PATH="$stub_dir:$PATH" ruby "$stub_dir/$variant.rb" "$repo_root" --ids prd-stop-materially --json "$stub_dir/$variant.json" --timeout 30 >/dev/null 2>&1 || fail "$variant advisory run failed"
