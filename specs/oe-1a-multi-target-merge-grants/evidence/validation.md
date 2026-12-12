@@ -19,9 +19,15 @@
    - `python3 hooks/test_hook_field_reads.py`：`576 cases, 0 failures`（`rc=0`）。
    - `REQUIRE_BASELINE=1 python3 hooks/test_hook_remaining_field_reads.py`：`ok: 532 remaining-hook differential cases match baseline`，`merge-prompt-target-goal` 保持 `2` 个 `jq` 进程（参考基线 `4` 个，节省 `2` 个，`rc=0`）。
    - `python3 hooks/test_agy_bridge.py`：`Ran 74 tests in 53.011s OK`（`rc=0`）。
-   - `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --fast`：`regression_fast_lane_ok: 48 suites, jobs=8`（`rc=0`）。
+   - `make test-repo-gates`（`CCL_SKILL_BASE_REF=origin/main`）：`repo_gates_ok: 41 suites, jobs=8`、`576 cases, 0 failures`、`532 remaining-hook differential cases match baseline`、`193 passed`、`175 tests OK`（`rc=0`）。
+   - `make test-regressions-fast`：`regression_fast_lane_ok: 48 suites, jobs=8`（`rc=0`）。
+   - `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`：`regression_heavy_lane_ok: 9 suites, jobs=8`（`rc=0`）。
+   - `make test-code-review-1`：`code_review_shard_1_ok`（`rc=0`）。
+   - `make test-code-review-2`：`code_review_shard_2_ok: 10 suites, jobs=8`（`rc=0`）。
+   - `make test-code-review-abort-leak-1` 与 `make test-code-review-abort-leak-2`（`unshare` `(external)` PID 命名空间内执行）：`review_gate_abort_leak_ok leg=1 client=claude`、`leg=2 client=fallback`、`leg=2 client=claude`（`rc=0`）。
    - `npm --prefix packages/ccl-skills-npm test`（`umask 022` 下运行）：`tests 486, pass 483, fail 0, skipped 3`（`rc=0`）。
    - `npm --prefix packages/ccl-skills-npm run test:pack`：`tests 26, pass 26, fail 0`（`rc=0`）。
+   - `python3 scripts/check-skill-count.py .` 与 `python3 scripts/test_check_skill_count.py`：`skill_count_ok: READMEs agree with skills/ (33)`、`Ran 6 tests OK`（`rc=0`）。
 
 ## 3. 一次性临时副本变异走查（Killing-Mutation Walk）
 
@@ -55,4 +61,7 @@
 | [reviews/plan-review-1.json](reviews/plan-review-1.json) | `review`（方案阶段） | `claude` / `gemini` | `dc4279a8` 工作区未提交初稿（摘要 `8cb30e60ac2f`） | 6 条（0 P0/P1、2 P2、4 P3）：重复编号落回清除/暂停、纯空白分隔第 2 号起带 `[!#]`、`LC_ALL=C` 多字节标点分支、`[ -d "$_adir" ]` 锁获取、双握手并发测试、`curl -X PUT` 明确写法——全部采纳后进入实现 |
 | [reviews/review-1.json](reviews/review-1.json) | `review`（实现评审） | `claude` / `gemini` | `62d0f7dc`（摘要 `b9ff02de121b`） | 3 条（0 P0/P1/P2、3 P3）：① 部分写回失败与 `plan.md` 描述对齐并在 `systemMessage` 显式告警剩余编号已清除 + 补 `touch` 失败回归；② `> 10` 编号与空数组 schema 用例改为包含 `123` 并校验 `DENY_TEXT_MR`；③ 尾随换行改用 `["123","124\n"]` 合并 `123` 使 `\A...\z` 退回 `^...$` 确定性变红（`M7a`、`M7b`、`M8`）——全部采纳修复 |
 | [reviews/challenge-1.json](reviews/challenge-1.json) | `challenge`（对抗挑战） | `claude` / `gemini` | `cc24f503`（摘要 `d99d8abe09d6`） | 1 条（0 P0/P1、1 P2）：`#1,234` / `12,345` 千分位逗号无空格接裸数字会被拆为 `["1","234"]` 误授未点名 PR——已收紧半角 `,` 后须有空白或显式 `[!#]` 前缀（保留 `#123,#124`、`123, 124`、`123、124`），先红（`fail=4`）后绿并补变异 `M9_comma_thousands` |
-| [reviews/delta-1.json](reviews/delta-1.json) | `review`（挑战后增量复查，末轮外部评审） | `claude` / `gemini` | `08cf8cf2`（对比 `cc24f503`，摘要 `14f490bb7b18`） | 2 条（0 P0/P1/P2、2 P3）：① 中文全角 `，` 不用于数字千分位，已归入 `(，\|、)` 分支恢复自然写法 `完成并合并 PR 123，124`（先红 `fail=2` 后绿 `pass=175`）；② 全部 `bad_multi` 拒绝集与 `#123,#124` 均在默认 locale 与 `LC_ALL=C` 双重执行。按评审预算规则，末轮增量复查后的该 P3 先红后绿处置提交不再启动新一轮外部评审 |
+| [reviews/delta-1.json](reviews/delta-1.json) | `review`（挑战后增量复查 1） | `claude` / `gemini` | `08cf8cf2`（对比 `cc24f503`，摘要 `14f490bb7b18`） | 2 条（0 P0/P1/P2、2 P3）：① 中文全角 `，` 归入 `(，\|、)` 分支恢复自然写法 `完成并合并 PR 123，124`（先红 `fail=2` 后绿 `pass=175`）；② 全部 `bad_multi` 拒绝集与 `#123,#124` 均在默认 locale 与 `LC_ALL=C` 双重执行 |
+| [reviews/delta-2.json](reviews/delta-2.json) | `review`（增量复查 2，覆盖全部可执行与技能文档终态） | `claude` / `gemini` | `521cee1b`（对比 `08cf8cf2`，摘要 `4c4fcff1a6c8`） | 1 条（0 P0/P1/P2、1 P3）：与 `delta-1` 第 1 条构成对称 P3 取舍（中文输入法全角 `#1，234` 千分位与无空格中文列表 `完成并合并 PR 123，124` 互斥）——保留中文全角 `，` 无空格列表自然写法并对半角 `,` 强制空白或 `[!#]` 前缀（`#1,234` 拒绝），后续仅提交 `delta-2.json` 与本非可执行验证记录 |
+
+基线推进记录：推送前 `origin/main` 由 `dc4279a8` 合入 PR #311 推进至 `82855f45`（仅触碰 `specs/oss-evolution-plan/`，与本分支碰撞集为空）。分支变基至 `82855f45` 后树内容保持不变，提交号对应关系：`62d0f7dc` → `6a9a8a8c`、`cc24f503` → `321f1201`、`08cf8cf2` → `cf21ed5c`、`521cee1b` → `623d4bff`。

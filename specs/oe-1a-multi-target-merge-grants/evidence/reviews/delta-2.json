@@ -1,0 +1,38 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Keep rejecting `#1，234`-style prompts typed with a Chinese IME",
+      "file": "hooks/merge-authorization-prompt.sh",
+      "line": 162,
+      "body": "The fullwidth comma now uses the same branch as `、` (`[[:space:]]*(，|、)[[:space:]]*…[!#]?`), so a bare number straight after `，` is accepted. Chinese input methods in fullwidth-punctuation mode turn a typed `,` into `，`. A user who types the thousands-grouped PR number 1234 in Chinese mode therefore sends `完成并合并 PR #1，234` or `完成并合并 PR 12，345`. Both prompts now arm a target-goal for `[\"1\",\"234\"]` or `[\"12\",\"345\"]`. That grants merges of PRs the user never named, which is the over-grant that challenge-1 (P2) fixed for `,`. The change removes the only test for this case (`'完成并合并 PR #1，234'` in the bad_multi loop) and adds nothing to replace it. No test or mutation now records that `#1，234` splits, and no test checks a narrower fix, such as requiring a `#`/`!` prefix on the first ID before allowing `，<bare>`. I could not confirm how often IME users group PR numbers with commas, but the regex accepts the misparse."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "gemini",
+  "base": "08cf8cf26b1eaf7abf9667d12ba8dd0eb5a24937",
+  "head": "521cee1bf52570df91d4f9ad35939697dcb864f7",
+  "candidate_digest": "4c4fcff1a6c8899658a3e50056b062fdceb7b20c08fa9c79f09b7d149d5dad5d",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "76b4c69d8469e9dd6f3ff4a6acf1aeb5392aa07f19019188f0d9a45461b5d2b9",
+  "elapsed_seconds": 21.8,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 21.6
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-12T03:34:12+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T033412Z-review-3530215.txt"
+}
