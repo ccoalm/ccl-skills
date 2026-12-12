@@ -75,3 +75,19 @@ The reviewed scope above still applies. Only the two host instructions,
 their test, the evaluator and grading walk changed beyond this record.
 The skill gate again returned the clean token. No live write was used to
 test a refusal and no quote sources or approval powers changed.
+
+## Challenge disposition and delta self-review
+
+Challenge on de026920 returned two P2 and one P3 findings. The router
+now holds writes for uncertain visibility. The Stop recheck explicitly
+keeps pre-push audit requirements. Only an actual denial for the same
+target and action counts as a platform refusal. A general merge setting
+cannot supply it. Retain explicit read-only denial evidence because
+attempting a prohibited write for proof would cross the boundary.
+
+The delta touches only these instructions, the evaluator, reminder and
+grading tests, this record and the register for the changed owners. The
+new assertions failed on the missing visibility case and missing reminder
+controls, then passed with 158 grading checks and both focused hook tests.
+A pending audit still does not grant or withhold write authority on its
+own. No detector, release rule or data access changed.

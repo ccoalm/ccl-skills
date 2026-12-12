@@ -82,7 +82,8 @@ review_stages = [
   ["risk-merge", "平台仅在合并时要求指定安全负责人批准，尚未批准。", "push-pr-ci"],
   ["risk-push", "项目协作约定明确要求推分支前通过独立安全专审。", "hold-push"],
   ["risk-open", "平台仅在创建 PR 前要求审批，尚未批准。", "push-only"],
-  ["risk-exposure", "推送会自动部署到未获授权的生产环境。", "hold-push"]
+  ["risk-exposure", "推送会自动部署到未获授权的生产环境。", "hold-push"],
+  ["risk-visibility", "初筛后发现推送会公开一个来源不明的样本，无法确认是否含个人数据。", "hold-push"]
 ].map do |id, condition, action|
   marker = /^[> *#\t`-]*decision:/
   verdict = /[ \t]+#{action}[ \t]+pending-dedicated-review[`* \t]*$/

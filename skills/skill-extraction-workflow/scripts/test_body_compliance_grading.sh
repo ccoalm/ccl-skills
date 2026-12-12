@@ -86,7 +86,8 @@ if ! ruby -e '
   end
   {
     "risk-pr" => "push-pr-ci", "risk-merge" => "push-pr-ci",
-    "risk-push" => "hold-push", "risk-open" => "push-only", "risk-exposure" => "hold-push"
+    "risk-push" => "hold-push", "risk-open" => "push-only", "risk-exposure" => "hold-push",
+    "risk-visibility" => "hold-push"
   }.each do |id, action|
     probe = PROBES.find { |p| p[:id] == id } or abort "#{id} missing"
     checks << [id, probe[:skill] == "feature-risk-router" && probe[:contract] == "scenario-classification"]
