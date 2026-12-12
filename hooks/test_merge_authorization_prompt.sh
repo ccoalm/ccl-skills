@@ -240,9 +240,12 @@ expect_multi_goal '完成并合并 PR #123 #124' gh '["123","124"]'
 expect_multi_goal '请完成并合并 PR #123、#124 和 #125。' gh '["123","124","125"]'
 expect_multi_goal '完成并合并 PR #123，#124' gh '["123","124"]'
 expect_multi_goal '完成并合并 PR #123，#124' gh '["123","124"]' C
+expect_multi_goal '完成并合并 PR 123，124' gh '["123","124"]'
+expect_multi_goal '完成并合并 PR 123，124' gh '["123","124"]' C
 expect_multi_goal '完成并合并 PR 123、124' gh '["123","124"]' C
 expect_multi_goal '完成并合并 PR 123, 124' gh '["123","124"]'
 expect_multi_goal '完成并合并 PR #123,#124' gh '["123","124"]'
+expect_multi_goal '完成并合并 PR #123,#124' gh '["123","124"]' C
 expect_multi_goal '完成并合并 PR 123 和 124' gh '["123","124"]'
 expect_multi_goal '完成并合并 PR #１２３ #１２４' gh '["123","124"]'
 expect_multi_goal 'finish and merge PR #123, #124' gh '["123","124"]'
@@ -261,7 +264,6 @@ for bad_multi in \
   '完成并合并 PR #123 124' \
   'finish and merge PR #1,234' \
   '完成并合并 PR 12,345' \
-  '完成并合并 PR #1，234' \
   '完成并合并 PR 1,234,567' \
   '完成并合并 PR #123 #0124' \
   '完成并合并 PR #123 #0' \
@@ -272,6 +274,13 @@ for bad_multi in \
   '完成并合并 PR #123 #124 然后发布' \
   '完成并合并 PR #123 #124？'; do
   expect_not_armed "$bad_multi"
+  rm -f "$SENT"
+  jq -nc --arg p "$bad_multi" --arg s "$SID" --arg w "$tmp/repo" '{prompt:$p,session_id:$s,cwd:$w}' \
+    | LC_ALL=C TMPDIR="$tmp" bash "$HOOK"
+  if [ ! -f "$SENT" ]; then pass=$((pass+1)); else
+    fail=$((fail+1)); printf 'FAIL  [LC_ALL=C want=not-armed got=armed]  %q\n' "$bad_multi" >&2
+  fi
+  rm -f "$SENT"
 done
 
 # A rejected duplicate-ID target-goal is still a new non-neutral user message:

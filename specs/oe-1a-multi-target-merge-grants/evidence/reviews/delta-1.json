@@ -1,0 +1,45 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Keep accepting bare IDs after a fullwidth comma, since `，` is not used to group digits",
+      "file": "hooks/merge-authorization-prompt.sh",
+      "line": 162,
+      "body": "The new rule requiring whitespace after the comma covers both `,` and `，`. Chinese writers normally put no space after a fullwidth comma, so the natural prompt `完成并合并 PR 123，124` used to arm a grant for `[\"123\",\"124\"]` and now arms nothing. `完成并合并 PR 123，和124` and `finish and merge PR 123,and 124` are also now rejected. The hook fails closed, so the result is a lost grant, not a security hole: a later `gh pr merge 123` is denied with DENY_TEXT_GOAL, and the user gets no hint about why. Thousands grouping with `，` (the challenge's `#1，234`) is rare compared with this list form. No test, positive or negative, pins `PR 123，124`, so the trade-off is undocumented in the test suite. I could not confirm whether the plan meant to reject this form. The doc only says that a \"紧贴逗号\" (comma with no space after it) needs a prefix."
+    },
+    {
+      "severity": "P3",
+      "title": "Test the new comma-rejection cases under `LC_ALL=C` too",
+      "file": "hooks/test_merge_authorization_prompt.sh",
+      "line": 262,
+      "body": "The plan says the regex must behave the same under `LC_ALL=C` and UTF-8, and the existing positive fullwidth case is run in both (the second `#123，#124` line uses the `C` locale argument). The new `#1，234` rejection, and the new `#123,#124` acceptance, only run in the default locale. In the bad_multi loop, `expect_not_armed` takes no locale argument. Suppose the C-locale byte matching of `，` followed by `[[:space:]]+` behaved differently, for example if the fullwidth comma branch were mistakenly folded into a byte-level bracket expression. The fullwidth thousands bypass could then come back under `LC_ALL=C` and none of these tests would fail. I did not confirm that any such C-locale divergence exists in the current regex."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "gemini",
+  "base": "cc24f5037cf97380be55635f15705ac424390f2b",
+  "head": "08cf8cf26b1eaf7abf9667d12ba8dd0eb5a24937",
+  "candidate_digest": "14f490bb7b1837a02fc34aa5059ea62ccf08d8efb6a42fa6763f397d3d58f5ca",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "3ac5cd3f5b5cf4a4c7decced661b2e0cd0eae7185fb6d4ef7346e4c665799635",
+  "elapsed_seconds": 27.5,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 27.4
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-12T03:00:11+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T030011Z-review-2982525.txt"
+}

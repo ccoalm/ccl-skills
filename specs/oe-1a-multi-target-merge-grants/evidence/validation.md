@@ -14,7 +14,7 @@
    - `bash hooks/test_merge_authorization_prompt.sh`：`test_merge_authorization_prompt: FAIL pass=137 fail=14`（`rc=1`，14 条 2–10 编号 `target-goal` 武装断言全部未生成哨兵）。
    - `bash hooks/test_guard_merge_authorization.sh`：`test_guard_merge_authorization: FAIL pass=538 fail=28`（`rc=1`，`TC-SEC-01..03`、`TC-1A-EDGE-01..02` 多编号逐项核销以及 `.id`/`.ids` 同时存在、`.id` 含尾随换行的闭式拒绝用例变红）。
 2. **GREEN（合入 `hooks/merge-authorization-prompt.sh` 与 `hooks/merge-guard-grant.sh` 实现后）**：
-   - `bash hooks/test_merge_authorization_prompt.sh`：`test_merge_authorization_prompt_ok pass=156`（`rc=0`）。
+   - `bash hooks/test_merge_authorization_prompt.sh`：`test_merge_authorization_prompt_ok pass=175`（`rc=0`）。
    - `bash hooks/test_guard_merge_authorization.sh`：`test_guard_merge_authorization_ok pass=571`（`rc=0`）。
    - `python3 hooks/test_hook_field_reads.py`：`576 cases, 0 failures`（`rc=0`）。
    - `REQUIRE_BASELINE=1 python3 hooks/test_hook_remaining_field_reads.py`：`ok: 532 remaining-hook differential cases match baseline`，`merge-prompt-target-goal` 保持 `2` 个 `jq` 进程（参考基线 `4` 个，节省 `2` 个，`rc=0`）。
@@ -54,4 +54,5 @@
 | --- | --- | --- | --- | --- |
 | [reviews/plan-review-1.json](reviews/plan-review-1.json) | `review`（方案阶段） | `claude` / `gemini` | `dc4279a8` 工作区未提交初稿（摘要 `8cb30e60ac2f`） | 6 条（0 P0/P1、2 P2、4 P3）：重复编号落回清除/暂停、纯空白分隔第 2 号起带 `[!#]`、`LC_ALL=C` 多字节标点分支、`[ -d "$_adir" ]` 锁获取、双握手并发测试、`curl -X PUT` 明确写法——全部采纳后进入实现 |
 | [reviews/review-1.json](reviews/review-1.json) | `review`（实现评审） | `claude` / `gemini` | `62d0f7dc`（摘要 `b9ff02de121b`） | 3 条（0 P0/P1/P2、3 P3）：① 部分写回失败与 `plan.md` 描述对齐并在 `systemMessage` 显式告警剩余编号已清除 + 补 `touch` 失败回归；② `> 10` 编号与空数组 schema 用例改为包含 `123` 并校验 `DENY_TEXT_MR`；③ 尾随换行改用 `["123","124\n"]` 合并 `123` 使 `\A...\z` 退回 `^...$` 确定性变红（`M7a`、`M7b`、`M8`）——全部采纳修复 |
-| [reviews/challenge-1.json](reviews/challenge-1.json) | `challenge`（对抗挑战） | `claude` / `gemini` | `cc24f503`（摘要 `d99d8abe09d6`） | 1 条（0 P0/P1、1 P2）：`#1,234` / `12,345` 千分位逗号无空格接裸数字会被拆为 `["1","234"]` 误授未点名 PR——已收紧 `,`/`，` 后须有空白或显式 `[!#]` 前缀（保留 `#123,#124`、`123, 124`、`123、124`），先红（`fail=4`）后绿（`pass=156`）并补变异 `M9_comma_thousands` |
+| [reviews/challenge-1.json](reviews/challenge-1.json) | `challenge`（对抗挑战） | `claude` / `gemini` | `cc24f503`（摘要 `d99d8abe09d6`） | 1 条（0 P0/P1、1 P2）：`#1,234` / `12,345` 千分位逗号无空格接裸数字会被拆为 `["1","234"]` 误授未点名 PR——已收紧半角 `,` 后须有空白或显式 `[!#]` 前缀（保留 `#123,#124`、`123, 124`、`123、124`），先红（`fail=4`）后绿并补变异 `M9_comma_thousands` |
+| [reviews/delta-1.json](reviews/delta-1.json) | `review`（挑战后增量复查，末轮外部评审） | `claude` / `gemini` | `08cf8cf2`（对比 `cc24f503`，摘要 `14f490bb7b18`） | 2 条（0 P0/P1/P2、2 P3）：① 中文全角 `，` 不用于数字千分位，已归入 `(，\|、)` 分支恢复自然写法 `完成并合并 PR 123，124`（先红 `fail=2` 后绿 `pass=175`）；② 全部 `bad_multi` 拒绝集与 `#123,#124` 均在默认 locale 与 `LC_ALL=C` 双重执行。按评审预算规则，末轮增量复查后的该 P3 先红后绿处置提交不再启动新一轮外部评审 |
