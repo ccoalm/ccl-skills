@@ -12,9 +12,10 @@
 #
 # Semantics (spec: specs/007-merge-gate-user-directive-valve/spec.md):
 #   - Legacy single/count grants clear on every new prompt. Target-goal
-#     grants retain one use for 60 minutes across a closed neutral vocabulary;
-#     explicit revocation removes them and other messages suspend them.
-#     This execution cache does not decide arbitrary natural-language authority.
+#     grants retain 1–10 explicit PR/MR targets for 60 minutes across a closed
+#     neutral vocabulary; explicit revocation removes them and other messages
+#     suspend them. This execution cache does not decide arbitrary
+#     natural-language authority.
 #   - The sentinel is re-armed only when the whole (single-line, trimmed)
 #     message is a standalone explicit merge directive: 合并 / merge /
 #     land it / 合并吧 / 请直接合并 / merge !546 / 可以合并 / 合并这个MR …
@@ -146,7 +147,7 @@ else
   exit 0
 fi
 if [ "$neutral" = 1 ] \
-  && [ -f "$sentinel" ] && [ -O "$sentinel" ] \
+  && [ ! -L "$sentinel" ] && [ -f "$sentinel" ] && [ -O "$sentinel" ] \
   && jq -e '.kind == "target-goal" and (.state == "active" or .state == "suspended")' "$sentinel" >/dev/null 2>&1 \
   && [ "$(cat "$grant_epoch_file" 2>/dev/null)" = "$(cat "$epoch_file" 2>/dev/null)" ]; then
   exit 0 # Preserve bytes and mtime; neutral never resumes a suspended grant.
@@ -158,7 +159,14 @@ fi
 # Only credential-free HTTPS/SSH repository URLs with literal path segments
 # are recognized. No host configuration, remote API or agent-written plan is
 # used to infer the scope. Unsupported origin forms remain unresolved.
-if printf '%s' "$trimmed" | grep -Eiq '^(请[[:space:]]*)?(完成并合并|finish[[:space:]]+and[[:space:]]+merge)[[:space:]]+(PR|MR)[[:space:]]+[!#]?[1-9][0-9]{0,5}[。.!！]*$'; then
+# Both full (`完成并合并`/`finish and merge`, 1–10 IDs) and short multi-ID
+# (`合并`/`merge`/`land`, 2–10 IDs) directives arm target-goal; PR/MR nouns
+# are optional, while 1-ID short directives keep their legacy `armed <id>` form.
+_tg_sep='([[:space:]]*,[[:space:]]+(和[[:space:]]*|and[[:space:]]+)?|[[:space:]]*(，|、)[[:space:]]*(和[[:space:]]*|and[[:space:]]+)?|[[:space:]]*和[[:space:]]*|[[:space:]]+and[[:space:]]+)[!#]?[1-9][0-9]{0,5}|[[:space:]]*,[!#][1-9][0-9]{0,5}'
+_tg_list_1_10="([!#][1-9][0-9]{0,5}(${_tg_sep}|[[:space:]]+[!#][1-9][0-9]{0,5}){0,9}|[1-9][0-9]{0,5}(${_tg_sep}|[[:space:]]+[1-9][0-9]{0,5}){0,9})"
+_tg_list_2_10="([!#][1-9][0-9]{0,5}(${_tg_sep}|[[:space:]]+[!#][1-9][0-9]{0,5}){1,9}|[1-9][0-9]{0,5}(${_tg_sep}|[[:space:]]+[1-9][0-9]{0,5}){1,9})"
+if printf '%s' "$trimmed" | grep -Eiq "^(请[[:space:]]*)?(完成并合并|finish[[:space:]]+and[[:space:]]+merge)([[:space:]]+(PRs?|MRs?))?[[:space:]]+${_tg_list_1_10}[[:space:]]*(。|\\.|!|！)*$" \
+  || printf '%s' "$trimmed" | grep -Eiq "^(请|麻烦|可以|直接|请直接)?[[:space:]]*(合并|merge|land)([[:space:]]+(PRs?|MRs?))?[[:space:]]+${_tg_list_2_10}([[:space:]]*吧)?[[:space:]]*(。|\\.|!|！)*$"; then
   if [ -n "$fields_read" ]; then cwd=$hf_cwd; else
     cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
   fi
@@ -174,19 +182,29 @@ if printf '%s' "$trimmed" | grep -Eiq '^(请[[:space:]]*)?(完成并合并|finis
   if printf '%s' "$repo" | grep -Eq '^[A-Za-z0-9.-]+/[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$'; then
     host="${repo%%/*}"; path="${repo#*/}"
     repo="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')/$path"
-    num=$(printf '%s' "$trimmed" | grep -Eo '[1-9][0-9]{0,5}' | head -1)
+    nums=$(printf '%s' "$trimmed" | grep -Eo '[1-9][0-9]{0,5}')
     family=gh
-    printf '%s' "$trimmed" | grep -Eiq '[[:space:]]MR[[:space:]]' && family=glab
-    line=$(jq -nc --arg id "$num" --arg repo "$repo" --arg family "$family" '{kind:"target-goal",state:"active",id:$id,repo:$repo,family:$family}')
-    write_grant "$line"
-    exit 0
+    printf '%s' "$trimmed" | grep -Eiq '[[:space:]]MRs?[[:space:]]' && family=glab
+    line=$(jq -nc --arg nums "$nums" --arg repo "$repo" --arg family "$family" '
+      ($nums | split("\n") | map(select(length > 0))) as $raw
+      | ($raw | reduce .[] as $x ([]; if index($x) then . else . + [$x] end)) as $ids
+      | select(($raw | length) >= 1 and ($raw | length) <= 10 and ($raw | length) == ($ids | length))
+      | if ($ids | length) == 1 then
+          {kind:"target-goal",state:"active",id:$ids[0],repo:$repo,family:$family}
+        else
+          {kind:"target-goal",state:"active",ids:$ids,repo:$repo,family:$family}
+        end')
+    if [ -n "$line" ]; then
+      write_grant "$line"
+      exit 0
+    fi
   fi
 fi
 
 # Revocation is stronger than suspension. Other unclassified messages retain
 # the goal's scope for explanation, but the guard cannot execute it. Only a
 # fresh explicit directive can reactivate it; a later "continue" cannot.
-if [ -f "$sentinel" ] && jq -e '.kind == "target-goal"' "$sentinel" >/dev/null 2>&1; then
+if [ ! -L "$sentinel" ] && [ -f "$sentinel" ] && [ -O "$sentinel" ] && jq -e '.kind == "target-goal"' "$sentinel" >/dev/null 2>&1; then
   if printf '%s' "$trimmed" | grep -Eiq '^(停|停一下|停止|不要合并|取消合并|撤销合并授权|stop|pause|cancel[[:space:]]+merge|revoke[[:space:]]+merge[[:space:]]+authorization)[。.!！]*$'; then
     rm -f "$sentinel"
   else

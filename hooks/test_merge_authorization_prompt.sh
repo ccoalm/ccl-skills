@@ -177,8 +177,9 @@ if [ -z "$out" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL  bad 
 
 # Target goals have a closed grammar and retain their original deadline.
 expect_goal() {
+  rm -f "$SENT"
   send "$1"
-  if sed -n '1p' "$SENT" 2>/dev/null | jq -e '.kind == "target-goal" and .state == "active" and .id == "123" and .repo == "example.invalid/team/project"' >/dev/null 2>&1; then
+  if [ -s "$SENT" ] && jq -e '.kind == "target-goal" and .state == "active" and .id == "123" and .repo == "example.invalid/team/project"' "$SENT" >/dev/null 2>&1; then
     pass=$((pass+1))
   else fail=$((fail+1)); echo "FAIL target goal not armed: $1" >&2; fi
 }
@@ -213,6 +214,142 @@ done
 send '批量合并 3'
 send '继续'
 if [ ! -f "$SENT" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo 'FAIL legacy batch still clears on neutral prompt' >&2; fi
+
+# Multi-target target-goal directives (1..10 distinct IDs, OE-1.3).
+expect_multi_goal() { # expect_multi_goal <prompt> <expected_family> <expected_json_ids> [locale]
+  local p="$1" fam="$2" want_ids="$3" loc="${4:-}"
+  rm -f "$SENT"
+  if [ -n "$loc" ]; then
+    jq -nc --arg p "$p" --arg s "$SID" --arg w "$tmp/repo" '{prompt:$p,session_id:$s,cwd:$w}' \
+      | LC_ALL="$loc" TMPDIR="$tmp" bash "$HOOK"
+  else
+    send "$p"
+  fi
+  if [ -s "$SENT" ] && jq -e --arg fam "$fam" --argjson ids "$want_ids" '
+    .kind == "target-goal" and .state == "active"
+    and (has("id") | not) and .ids == $ids
+    and .repo == "example.invalid/team/project" and .family == $fam' "$SENT" >/dev/null 2>&1; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1))
+    printf 'FAIL multi target-goal not armed [want fam=%s ids=%s got=%s]: %s\n' \
+      "$fam" "$want_ids" "$(cat "$SENT" 2>/dev/null || echo not-armed)" "$p" >&2
+  fi
+  rm -f "$SENT"
+}
+expect_multi_goal '完成并合并 PR #123 #124' gh '["123","124"]'
+expect_multi_goal '请完成并合并 PR #123、#124 和 #125。' gh '["123","124","125"]'
+expect_multi_goal '完成并合并 PR #123，#124' gh '["123","124"]'
+expect_multi_goal '完成并合并 PR #123，#124' gh '["123","124"]' C
+expect_multi_goal '完成并合并 PR 123，124' gh '["123","124"]'
+expect_multi_goal '完成并合并 PR 123，124' gh '["123","124"]' C
+expect_multi_goal '完成并合并 PR 123、124' gh '["123","124"]' C
+expect_multi_goal '完成并合并 PR 123, 124' gh '["123","124"]'
+expect_multi_goal '完成并合并 PR #123,#124' gh '["123","124"]'
+expect_multi_goal '完成并合并 PR #123,#124' gh '["123","124"]' C
+expect_multi_goal '完成并合并 PR 123 和 124' gh '["123","124"]'
+expect_multi_goal '完成并合并 PR #１２３ #１２４' gh '["123","124"]'
+expect_multi_goal 'finish and merge PR #123, #124' gh '["123","124"]'
+expect_multi_goal 'finish and merge PRs #123 and #124' gh '["123","124"]'
+expect_multi_goal 'finish and merge PRs #123, #124, and #125!' gh '["123","124","125"]'
+expect_multi_goal '完成并合并 MR !123 !124' glab '["123","124"]'
+expect_multi_goal 'finish and merge MRs !10 !20' glab '["10","20"]'
+expect_multi_goal '完成并合并 PR #1 #2 #3 #4 #5 #6 #7 #8 #9 #10' gh '["1","2","3","4","5","6","7","8","9","10"]'
+expect_multi_goal '完成并合并 123 124' gh '["123","124"]'
+expect_multi_goal '完成并合并 #123 #124' gh '["123","124"]'
+expect_multi_goal 'finish and merge 123, 124' gh '["123","124"]'
+expect_goal '完成并合并 123'
+expect_goal '完成并合并 #123'
+expect_goal 'finish and merge #123'
+
+# Short multi-ID directives (2..10 IDs, PR/MR optional) arm target-goal, while
+# legacy bare `merge`, `合并`, `merge !546`, `合并 546`, and `批量合并 N` keep
+# their original sentinel forms.
+expect_multi_goal '合并 123 124' gh '["123","124"]'
+expect_multi_goal '合并 123 124 125' gh '["123","124","125"]'
+expect_multi_goal '合并 #123 #124' gh '["123","124"]'
+expect_multi_goal '合并 !123 !124' gh '["123","124"]'
+expect_multi_goal '合并 123、124' gh '["123","124"]'
+expect_multi_goal '合并 123，124' gh '["123","124"]' C
+expect_multi_goal '合并 123, 124' gh '["123","124"]'
+expect_multi_goal '请合并 123 和 124 吧' gh '["123","124"]'
+expect_multi_goal 'merge 123 124' gh '["123","124"]'
+expect_multi_goal 'merge !123 !124' gh '["123","124"]'
+expect_multi_goal 'merge #123, #124' gh '["123","124"]'
+expect_multi_goal 'merge 123 and 124' gh '["123","124"]'
+expect_multi_goal 'land 123 124' gh '["123","124"]'
+expect_multi_goal '合并 PR 123 124' gh '["123","124"]'
+expect_multi_goal '合并 MR !123 !124' glab '["123","124"]'
+
+# Legacy single-target and batch directives remain unchanged.
+expect_armed '合并' 'armed'
+expect_armed 'merge' 'armed'
+expect_armed '合并 546' 'armed 546'
+expect_armed 'merge !546' 'armed 546'
+expect_armed 'merge #42' 'armed 42'
+expect_armed '批量合并 3' 'armed batch 3'
+expect_armed 'batch merge 5' 'armed batch 5'
+
+for bad_multi in \
+  '完成并合并 PR #1 #2 #3 #4 #5 #6 #7 #8 #9 #10 #11' \
+  '合并 1 2 3 4 5 6 7 8 9 10 11' \
+  '完成并合并 PR #123 #123' \
+  '合并 123 123' \
+  '完成并合并 PR #123, #124, #123' \
+  '完成并合并 PR #12 3' \
+  '完成并合并 PR 12 #3' \
+  '合并 #12 3' \
+  '合并 12 #3' \
+  '完成并合并 PR #123 124' \
+  'finish and merge PR #1,234' \
+  'merge #1,234' \
+  '完成并合并 PR 12,345' \
+  '合并 12,345' \
+  '完成并合并 PR 1,234,567' \
+  '完成并合并 PR #123 #0124' \
+  '合并 123 0124' \
+  '完成并合并 PR #123 #0' \
+  '合并 123 0' \
+  '完成并合并 PR #123 #1234567' \
+  '完成并合并 PR #123-#124' \
+  '合并 123-124' \
+  '完成并合并 PR #123..#124' \
+  '完成并合并 PR #123 MR !124' \
+  '别合并 123 124' \
+  '不要合并 123 124' \
+  '合并 123 124 然后发布' \
+  '合并 123 124？' \
+  '完成并合并 PR #123 #124 然后发布' \
+  '完成并合并 PR #123 #124？'; do
+  expect_not_armed "$bad_multi"
+  rm -f "$SENT"
+  jq -nc --arg p "$bad_multi" --arg s "$SID" --arg w "$tmp/repo" '{prompt:$p,session_id:$s,cwd:$w}' \
+    | LC_ALL=C TMPDIR="$tmp" bash "$HOOK"
+  if [ ! -f "$SENT" ]; then pass=$((pass+1)); else
+    fail=$((fail+1)); printf 'FAIL  [LC_ALL=C want=not-armed got=armed]  %q\n' "$bad_multi" >&2
+  fi
+  rm -f "$SENT"
+done
+
+# A rejected duplicate-ID target-goal is still a new non-neutral user message:
+# it must clear a pending batch grant and suspend an active target-goal grant.
+send '批量合并 3'
+send '完成并合并 PR #123 #123'
+if [ ! -f "$SENT" ]; then pass=$((pass+1)); else
+  fail=$((fail+1)); echo 'FAIL duplicate-ID prompt must clear prior counted grant' >&2
+fi
+expect_goal '完成并合并 PR #123'
+send '完成并合并 PR #456 #456'
+if [ -s "$SENT" ] && jq -e '.kind == "target-goal" and .state == "suspended" and .id == "123"' "$SENT" >/dev/null 2>&1; then
+  pass=$((pass+1))
+else
+  fail=$((fail+1)); echo 'FAIL duplicate-ID prompt must suspend prior target-goal without overwriting it' >&2
+fi
+rm -f "$SENT"
+send '批量合并 3'
+send $'<task-notification>\n<summary>先别合并</summary>\n</task-notification>'
+if [ ! -f "$SENT" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo 'FAIL a stop inside notification markup must revoke a counted grant' >&2; fi
+
 # A host task notification reaches this hook with no field that tells it apart
 # from typed text, so it is handled as a user message: it revokes single and
 # counted grants (a stop typed in its markup must still revoke) and never arms.

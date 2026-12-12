@@ -1099,6 +1099,278 @@ for invalidation in '停止' '改成另一个功能'; do
     fail=$((fail+1)); echo 'FAIL goal race harness never reached consume' >&2
   fi
 done
+
+# --- Multi-ID target-goal grants (OE-1.3: TC-SEC-01..03 + Batch 1a edges) ----
+goal_cmd_for() {
+  printf 'gh pr merge %s --repo forge.example.invalid/team/project --merge --match-head-commit 0123456789012345678901234567890123456789' "$1"
+}
+
+# TC-SEC-01 + TC-1A-EDGE-01: arm 123 and 124; consume 123; replay 123 denied;
+# unauthorized 125 denied; cross-repo, cross-platform, and unsupported commands
+# using unconsumed 124 are all denied without burning 124; valid 124 succeeds
+# once and removes the sentinel.
+goal_prompt '完成并合并 PR #123 #124'
+out_partial=$(jq -nc --arg s "$VSID" --arg w "$FEAT_CWD" --arg c "$(goal_cmd_for 123)" \
+  '{session_id:$s,cwd:$w,tool_input:{command:$c}}' | TMPDIR="$tmp" bash "$GUARD")
+if ! printf '%s' "$out_partial" | grep -q '"permissionDecision":"deny"' \
+  && printf '%s' "$out_partial" | grep -q 'systemMessage' \
+  && [ -s "$VAUTH_DIR/$VSID" ] \
+  && jq -e '.ids == ["124"] and .state == "active"' "$VAUTH_DIR/$VSID" >/dev/null 2>&1; then
+  pass=$((pass+1))
+else
+  fail=$((fail+1)); echo "FAIL multi-goal first consume 123 must leave 124 active, got: $out_partial / $(cat "$VAUTH_DIR/$VSID" 2>/dev/null)" >&2
+fi
+probe_sid deny "$FEAT_CWD" "$VSID" "$(goal_cmd_for 123)"
+probe_sid deny "$FEAT_CWD" "$VSID" "$(goal_cmd_for 125)"
+for edge_bad in \
+  'gh pr merge 124 --repo forge.example.invalid/team/other --merge' \
+  'glab mr merge 124 --repo https://other-forge.example.invalid/team/project --auto-merge=false --yes' \
+  'glab mr merge 124 --repo https://forge.example.invalid/team/project --merge' \
+  'gh pr merge 124 --repo forge.example.invalid/team/project --auto-merge=false --yes' \
+  'gh api --method PUT repos/team/project/pulls/124/merge' \
+  'curl -X PUT https://forge.example.invalid/repos/team/project/pulls/124/merge' \
+  'gh pr merge 124 --repo forge.example.invalid/team/project --merge --delete-branch' \
+  'gh pr merge 124 --repo forge.example.invalid/team/project --merge; echo done'; do
+  probe_sid deny "$FEAT_CWD" "$VSID" "$edge_bad"
+  if [ -s "$VAUTH_DIR/$VSID" ] && jq -e '.ids == ["124"] and .state == "active"' "$VAUTH_DIR/$VSID" >/dev/null 2>&1; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL boundary violation burned or altered unspent 124: $edge_bad" >&2
+  fi
+done
+probe_sid allow "$FEAT_CWD" "$VSID" "$(goal_cmd_for 124)"
+sentinel_state absent 'multi-goal deleted after last remaining ID 124 consumed'
+probe_sid deny "$FEAT_CWD" "$VSID" "$(goal_cmd_for 124)"
+
+# Short multi-ID directives without PR/MR (and habit-typed PR on a glab repo or
+# MR on a gh repo) work with either closed CLI as long as --repo matches origin.
+goal_prompt '合并 123 124'
+goal_prompt '状态'
+probe_sid allow "$FEAT_CWD" "$VSID" "$(goal_cmd_for 123)"
+probe_sid allow "$FEAT_CWD" "$VSID" 'glab mr merge 124 --repo https://forge.example.invalid/team/project --auto-merge=false --yes'
+sentinel_state absent 'short multi-ID without PR/MR consumed across gh/glab for matching origin'
+
+goal_prompt '完成并合并 PR #123 #124'
+probe_sid allow "$FEAT_CWD" "$VSID" 'glab mr merge 123 --repo https://forge.example.invalid/team/project --auto-merge=false --yes'
+probe_sid allow "$FEAT_CWD" "$VSID" 'glab mr merge 124 --repo https://forge.example.invalid/team/project --auto-merge=false --yes'
+sentinel_state absent 'PR wording does not block glab when origin matches'
+
+# Legacy single-target `merge` and `批量合并 N` remain completely unchanged.
+goal_prompt 'merge'
+probe_sid allow "$FEAT_CWD" "$VSID" 'gh pr merge 999 --squash'
+sentinel_state absent 'legacy bare merge still releases one merge without --repo'
+goal_prompt '批量合并 2'
+probe_sid allow "$FEAT_CWD" "$VSID" 'gh pr merge 801 --squash'
+probe_sid allow "$FEAT_CWD" "$VSID" 'glab mr merge 802 --auto-merge=false --yes'
+sentinel_state absent 'legacy batch merge 2 still releases two merges without --repo'
+
+# glab multi-MR target-goal path (!123 !124).
+goal_prompt '完成并合并 MR !123 !124'
+probe_sid allow "$FEAT_CWD" "$VSID" 'glab mr merge 124 --repo https://forge.example.invalid/team/project --auto-merge=false --yes'
+probe_sid deny "$FEAT_CWD" "$VSID" 'glab mr merge 124 --repo https://forge.example.invalid/team/project --auto-merge=false --yes'
+probe_sid allow "$FEAT_CWD" "$VSID" 'glab mr merge 123 --repo https://forge.example.invalid/team/project --auto-merge=false --yes'
+sentinel_state absent 'glab multi-MR consumed out of order and deleted'
+
+# TC-SEC-02 (a): partial consumption preserves original arming mtime (does not
+# refresh TTL); neutral prompt keeps remaining IDs and mtime; expiry invalidates
+# remaining IDs.
+goal_prompt '完成并合并 PR #123 #124'
+arm_ts=$(date -v-30M +%Y%m%d%H%M 2>/dev/null || date -d '-30 minutes' +%Y%m%d%H%M)
+touch -t "$arm_ts" "$VAUTH_DIR/$VSID"
+cp -p "$VAUTH_DIR/$VSID" "$tmp/multi-arm-ref"
+probe_sid allow "$FEAT_CWD" "$VSID" "$(goal_cmd_for 123)"
+if [ -s "$VAUTH_DIR/$VSID" ] \
+  && [ ! "$VAUTH_DIR/$VSID" -nt "$tmp/multi-arm-ref" ] \
+  && [ ! "$tmp/multi-arm-ref" -nt "$VAUTH_DIR/$VSID" ]; then
+  pass=$((pass+1))
+else
+  fail=$((fail+1)); echo 'FAIL partial consumption must preserve original arming mtime' >&2
+fi
+goal_prompt '继续'
+if [ -s "$VAUTH_DIR/$VSID" ] \
+  && [ ! "$VAUTH_DIR/$VSID" -nt "$tmp/multi-arm-ref" ] \
+  && jq -e '.ids == ["124"]' "$VAUTH_DIR/$VSID" >/dev/null 2>&1; then
+  pass=$((pass+1))
+else
+  fail=$((fail+1)); echo 'FAIL neutral prompt after partial consume must keep remaining IDs and mtime' >&2
+fi
+exp_ts=$(date -v-65M +%Y%m%d%H%M 2>/dev/null || date -d '-65 minutes' +%Y%m%d%H%M)
+touch -t "$exp_ts" "$VAUTH_DIR/$VSID"
+probe_sid deny "$FEAT_CWD" "$VSID" "$(goal_cmd_for 124)"
+
+# TC-SEC-02 (b): revocation or unknown prompt arriving mid-consume on a grant
+# that still has a remainder must deny the in-flight command AND destroy the
+# remaining IDs.
+for invalidation in '停止' '改成另一个功能'; do
+  goal_prompt '完成并合并 PR #123 #124 #125'
+  probe_sid allow "$FEAT_CWD" "$VSID" "$(goal_cmd_for 123)"
+  epoch_before=$(cat "$RACE_SENT.epoch" 2>/dev/null || true)
+  rm -f "$RACE_REACHED" "$RACE_RESUME"
+  jq -nc --arg s "$VSID" --arg w "$FEAT_CWD" --arg c "$(goal_cmd_for 124)" '{session_id:$s,cwd:$w,tool_input:{command:$c}}' \
+    | PATH="$tmp/race-bin:$PATH" TMPDIR="$tmp" bash "$GUARD" >"$tmp/multi-race-output" &
+  race_pid=$!
+  for ((i=0;i<200;i++)); do [ -f "$RACE_REACHED" ] && break; sleep 0.05; done
+  if [ -f "$RACE_REACHED" ]; then
+    goal_prompt "$invalidation"
+    : >"$RACE_RESUME"
+    wait "$race_pid"
+    if [ "$epoch_before" != "$(cat "$RACE_SENT.epoch" 2>/dev/null)" ] \
+      && grep -q '"permissionDecision":"deny"' "$tmp/multi-race-output" \
+      && [ ! -f "$RACE_SENT" ] \
+      && ! compgen -G "$RACE_SENT.used.*" >/dev/null \
+      && ! compgen -G "$RACE_SENT.rearm.*" >/dev/null; then
+      pass=$((pass+1))
+    else
+      fail=$((fail+1)); printf 'FAIL multi-goal invalidation during consume must deny and destroy remainder: %s\n' "$invalidation" >&2
+    fi
+    probe_sid deny "$FEAT_CWD" "$VSID" "$(goal_cmd_for 125)"
+  else
+    : >"$RACE_RESUME"; wait "$race_pid"
+    fail=$((fail+1)); echo 'FAIL multi-goal race harness never reached consume' >&2
+  fi
+done
+
+# TC-SEC-02 (c): two concurrent requests for the SAME ID (124) on a multi-ID
+# grant release 124 at most once while leaving 125 intact.
+goal_prompt '完成并合并 PR #124 #125'
+for n in 1 2; do
+  jq -nc --arg s "$VSID" --arg w "$FEAT_CWD" --arg c "$(goal_cmd_for 124)" '{session_id:$s,cwd:$w,tool_input:{command:$c}}' \
+    | TMPDIR="$tmp" bash "$GUARD" >"$tmp/multi-same-$n" &
+  if [ "$n" = 1 ]; then c1=$!; else c2=$!; fi
+done
+wait "$c1"; wait "$c2"
+same_allow=0; same_deny=0
+for n in 1 2; do
+  if grep -q '"permissionDecision":"deny"' "$tmp/multi-same-$n"; then same_deny=$((same_deny+1))
+  elif grep -q 'systemMessage' "$tmp/multi-same-$n"; then same_allow=$((same_allow+1)); fi
+done
+if [ "$same_allow" = 1 ] && [ "$same_deny" = 1 ] \
+  && [ -s "$VAUTH_DIR/$VSID" ] \
+  && jq -e '.ids == ["125"]' "$VAUTH_DIR/$VSID" >/dev/null 2>&1; then
+  pass=$((pass+1))
+else
+  fail=$((fail+1)); echo "FAIL concurrent same-ID consumers: allow=$same_allow deny=$same_deny sent=$(cat "$VAUTH_DIR/$VSID" 2>/dev/null)" >&2
+fi
+probe_sid allow "$FEAT_CWD" "$VSID" "$(goal_cmd_for 125)"
+sentinel_state absent 'remaining 125 consumed after same-ID race'
+
+# TC-1A-EDGE-02: two concurrent requests for DIFFERENT IDs (124 and 125) on
+# ["123","124","125"], deterministically overlapped inside consumer 1's rearm
+# window (<=250ms, well within the 1s lock budget), must BOTH succeed and BOTH
+# removals must persist (leaving only ["123"]).
+mkdir -p "$tmp/conc-bin"
+REAL_TOUCH=$(command -v touch)
+REAL_FIND=$(command -v find)
+export REAL_TOUCH REAL_FIND
+cat >"$tmp/conc-bin/touch" <<'CONC_TOUCH'
+#!/usr/bin/env bash
+if [ "${1:-}" = "-r" ] && [ -n "${CONC_REACHED:-}" ] && [ ! -f "$CONC_REACHED" ]; then
+  : >"$CONC_REACHED"
+  for ((i=0;i<25;i++)); do
+    if [ -f "${CONC_SECOND_AT_GATE:-}" ]; then
+      sleep 0.03
+      break
+    fi
+    sleep 0.02
+  done
+fi
+exec "$REAL_TOUCH" "$@"
+CONC_TOUCH
+cat >"$tmp/conc-bin/find" <<'CONC_FIND'
+#!/usr/bin/env bash
+if [ -n "${CONC_REACHED:-}" ] && [ -f "$CONC_REACHED" ] && [ -n "${CONC_SECOND_AT_GATE:-}" ] && [ ! -f "$CONC_SECOND_AT_GATE" ]; then
+  : >"$CONC_SECOND_AT_GATE"
+fi
+exec "$REAL_FIND" "$@"
+CONC_FIND
+chmod +x "$tmp/conc-bin/touch" "$tmp/conc-bin/find"
+goal_prompt '完成并合并 PR #123 #124 #125'
+rm -f "$tmp/conc-reached" "$tmp/conc-second-at-gate"
+export CONC_REACHED="$tmp/conc-reached" CONC_SECOND_AT_GATE="$tmp/conc-second-at-gate"
+jq -nc --arg s "$VSID" --arg w "$FEAT_CWD" --arg c "$(goal_cmd_for 124)" '{session_id:$s,cwd:$w,tool_input:{command:$c}}' \
+  | PATH="$tmp/conc-bin:$PATH" TMPDIR="$tmp" bash "$GUARD" >"$tmp/conc-diff-124" &
+pid124=$!
+for ((i=0;i<100;i++)); do [ -f "$CONC_REACHED" ] && break; sleep 0.01; done
+jq -nc --arg s "$VSID" --arg w "$FEAT_CWD" --arg c "$(goal_cmd_for 125)" '{session_id:$s,cwd:$w,tool_input:{command:$c}}' \
+  | PATH="$tmp/conc-bin:$PATH" TMPDIR="$tmp" bash "$GUARD" >"$tmp/conc-diff-125" &
+pid125=$!
+wait "$pid124"; wait "$pid125"
+unset CONC_REACHED CONC_SECOND_AT_GATE REAL_TOUCH REAL_FIND
+if ! grep -q '"permissionDecision":"deny"' "$tmp/conc-diff-124" \
+  && grep -q 'systemMessage' "$tmp/conc-diff-124" \
+  && ! grep -q '"permissionDecision":"deny"' "$tmp/conc-diff-125" \
+  && grep -q 'systemMessage' "$tmp/conc-diff-125" \
+  && [ -s "$VAUTH_DIR/$VSID" ] \
+  && jq -e '.ids == ["123"]' "$VAUTH_DIR/$VSID" >/dev/null 2>&1; then
+  pass=$((pass+1))
+else
+  fail=$((fail+1))
+  echo "FAIL concurrent distinct-ID (124, 125) lost removal or false-denied: 124=$(cat "$tmp/conc-diff-124") 125=$(cat "$tmp/conc-diff-125") sent=$(cat "$VAUTH_DIR/$VSID" 2>/dev/null)" >&2
+fi
+probe_sid deny "$FEAT_CWD" "$VSID" "$(goal_cmd_for 124)"
+probe_sid deny "$FEAT_CWD" "$VSID" "$(goal_cmd_for 125)"
+probe_sid allow "$FEAT_CWD" "$VSID" "$(goal_cmd_for 123)"
+sentinel_state absent 'remaining 123 consumed after concurrent 124+125'
+
+# TC-SEC-03: default-branch --ff-only <unreviewed_sha> and -h/--help are denied
+# before grant consumption, preserving a multi-ID target-goal grant intact.
+goal_prompt '完成并合并 PR #123 #124'
+probe_sid deny "$MAIN_CWD" "$VSID" 'git merge --ff-only 0123456789012345678901234567890123456789'
+probe_sid deny "$FEAT_CWD" "$VSID" 'gh pr merge 123 --repo forge.example.invalid/team/project --merge --help'
+probe_sid deny "$FEAT_CWD" "$VSID" 'gh pr merge 124 --repo forge.example.invalid/team/project --merge -h'
+if [ -s "$VAUTH_DIR/$VSID" ] && jq -e '.ids == ["123","124"] and .state == "active"' "$VAUTH_DIR/$VSID" >/dev/null 2>&1; then
+  pass=$((pass+1))
+else
+  fail=$((fail+1)); echo 'FAIL TC-SEC-03 checks altered multi-ID grant' >&2
+fi
+probe_sid allow "$FEAT_CWD" "$VSID" "$(goal_cmd_for 123)"
+probe_sid allow "$FEAT_CWD" "$VSID" "$(goal_cmd_for 124)"
+sentinel_state absent 'TC-SEC-03 preserved both IDs for subsequent valid merges'
+
+# Closed-schema fail-closed checks on malformed target-goal JSON (both id+ids,
+# duplicate ids, empty ids, >10 ids containing 123, trailing newline in sibling
+# id or repo — each probed with an otherwise-valid command for 123 and asserting
+# DENY_TEXT_MR rather than DENY_TEXT_GOAL so schema rejection is pinned directly).
+for bad_json in \
+  '{"kind":"target-goal","state":"active","id":"123","ids":["123","124"],"repo":"forge.example.invalid/team/project","family":"gh"}' \
+  '{"kind":"target-goal","state":"active","ids":["123","123"],"repo":"forge.example.invalid/team/project","family":"gh"}' \
+  '{"kind":"target-goal","state":"active","ids":[],"repo":"forge.example.invalid/team/project","family":"gh"}' \
+  '{"kind":"target-goal","state":"active","ids":["123","2","3","4","5","6","7","8","9","10","11"],"repo":"forge.example.invalid/team/project","family":"gh"}' \
+  '{"kind":"target-goal","state":"active","ids":["123","124\n"],"repo":"forge.example.invalid/team/project","family":"gh"}' \
+  '{"kind":"target-goal","state":"active","id":"123","repo":"forge.example.invalid/team/project\n","family":"gh"}'; do
+  goal_arm
+  printf '%s\n' "$bad_json" >"$VAUTH_DIR/$VSID"
+  out_bad=$(jq -nc --arg s "$VSID" --arg w "$FEAT_CWD" --arg c "$(goal_cmd_for 123)" \
+    '{session_id:$s,cwd:$w,tool_input:{command:$c}}' | TMPDIR="$tmp" bash "$GUARD")
+  if printf '%s' "$out_bad" | grep -q '"permissionDecision":"deny"' \
+    && printf '%s' "$out_bad" | grep -q '没有可核验的有效执行额度'; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL malformed target-goal JSON must fail schema validation (DENY_TEXT_MR): $bad_json -> $out_bad" >&2
+  fi
+done
+
+# Partial-rearm failure (touch -r fails): current authorized ID 123 still
+# releases once with an explicit rearm-dropped notice, while remaining 124 is
+# fail-closed dropped (never published with a fresh timestamp).
+mkdir -p "$tmp/fail-touch-bin"
+cat >"$tmp/fail-touch-bin/touch" <<'FAIL_TOUCH'
+#!/usr/bin/env bash
+exit 1
+FAIL_TOUCH
+chmod +x "$tmp/fail-touch-bin/touch"
+goal_prompt '完成并合并 PR #123 #124'
+out_rearm_fail=$(jq -nc --arg s "$VSID" --arg w "$FEAT_CWD" --arg c "$(goal_cmd_for 123)" \
+  '{session_id:$s,cwd:$w,tool_input:{command:$c}}' | PATH="$tmp/fail-touch-bin:$PATH" TMPDIR="$tmp" bash "$GUARD")
+if ! printf '%s' "$out_rearm_fail" | grep -q '"permissionDecision":"deny"' \
+  && printf '%s' "$out_rearm_fail" | grep -q '因剩余额度写回失败' \
+  && [ ! -f "$VAUTH_DIR/$VSID" ]; then
+  pass=$((pass+1))
+else
+  fail=$((fail+1)); echo "FAIL partial-rearm failure must warn and drop remainder: $out_rearm_fail / $(cat "$VAUTH_DIR/$VSID" 2>/dev/null)" >&2
+fi
+probe_sid deny "$FEAT_CWD" "$VSID" "$(goal_cmd_for 124)"
+
 unset RACE_SENT RACE_REACHED RACE_RESUME REAL_MV
 
 # A help probe merges nothing, so it must never consume a grant. Observed: an

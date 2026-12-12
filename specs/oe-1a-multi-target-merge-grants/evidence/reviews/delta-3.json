@@ -1,0 +1,45 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Record evidence for the newly claimed gate runs, or remove the claims",
+      "file": "specs/oe-1a-multi-target-merge-grants/evidence/validation.md",
+      "line": 201,
+      "body": "The condensed validation record now says that `check-public-sanitization.py`, `check-spec-references.py`, `shared_git_surface_gate.py --repo . --base-ref origin/main` and the private R0 audit (`r0_status=private-ok`, `ccl_skill_check_clean_ok`) all passed. The pre-change validation.md recorded none of these runs: it had no command output, no `rc` and no result lines for them. So a commit described as \"condensing only\" adds pass claims that have no evidence behind them. A public reader or auditor who relies on this file would take these gates as verified, but this change does not show they ran on the final tree. `check_evidence_claims.py` only checks that the scripts and flags exist, so it would not catch a claim that was never run. I could not confirm whether these gates were actually run outside the recorded evidence."
+    },
+    {
+      "severity": "P3",
+      "title": "Restore the deterministic interleaving for TC-1A-EDGE-02",
+      "file": "specs/oe-1a-multi-target-merge-grants/plan.md",
+      "line": 50,
+      "body": "The acceptance case now says only that two requests overlap in the write-back critical section. The condensing removed the substantive design decision adopted from the plan review: a `$tmp/conc-bin/touch` handshake that blocks for at most 250 ms, inside the 1 s `acquire_lock` budget. That handshake is what made the old pre-lock `[ -f \"$sentinel\" ]` probe (M4a) turn red deterministically. Suppose someone later rewrites the test from the plan, for example two background guard runs without the wrapper, or the `RACE_MV` pause past the 1 s budget. That test would usually serialize, or deny under both the old and the new code, so a regression back to the pre-lock file probe would pass unnoticed. This also goes against the stated aim of keeping every acceptance case and design decision."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "gemini",
+  "base": "ce51298e37670b528dcdfee5937090b84d9190af",
+  "head": "4d0ad82addf920c149ac27d0437bd8a423cb82aa",
+  "candidate_digest": "f6d22845d8151d56dcc540f826a3ed6807d6cf2496a1bd77166e4017f5d7c6ec",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "abb756d13bb29cdeb372828824293536ee3fb09bfd52cd2da9c24325acd789b9",
+  "elapsed_seconds": 50.1,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 49.9
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-12T03:55:11+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T035511Z-review-3628456.txt"
+}

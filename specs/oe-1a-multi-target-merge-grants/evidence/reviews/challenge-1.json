@@ -1,0 +1,38 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Reject comma-grouped numbers instead of splitting them into separate PR grants",
+      "file": "hooks/merge-authorization-prompt.sh",
+      "line": 162,
+      "body": "The new grammar treats `,`/`，` before an optional `[!#]` as a list separator. A large-repo user who writes the number with a thousands separator, `finish and merge PR #1,234` or `完成并合并 PR 12,345`, matches the regex. Line 178 then extracts `1`/`234` (or `12`/`345`), and the sentinel is armed with `ids:[\"1\",\"234\"]`. Before this change the same message did not arm anything. After it, the intended PR 1234 is still denied with DENY_TEXT_GOAL. Meanwhile `gh pr merge 234 --repo … --merge` (or PR 1) is mechanically allowed for 60 minutes, though the user never named either PR. This is the same typo-widening class as the `#12 3` case the plan explicitly closed. The rejection set at `hooks/test_merge_authorization_prompt.sh:549-563` has no `#1,234` or `12,345` case."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "gemini",
+  "base": "dc4279a8977bc88c0ee415c450dc2d484ee76552",
+  "head": "cc24f5037cf97380be55635f15705ac424390f2b",
+  "candidate_digest": "d99d8abe09d6c9722cbe4db4b5ec11203d2c950a7cc95a7f516e745bab318efc",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "367e63e67b084054ba33fea62f96b8d4c23f98394967b3884ec7684936452441",
+  "elapsed_seconds": 145.2,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 145.0
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-12T02:56:31+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T025631Z-challenge-2924961.txt"
+}

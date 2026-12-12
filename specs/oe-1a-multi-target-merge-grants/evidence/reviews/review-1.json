@@ -1,0 +1,52 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Deny the in-flight merge when the multi-ID rewrite's jq step fails, or update the plan",
+      "file": "hooks/merge-guard-grant.sh",
+      "line": 226,
+      "body": "The plan says a jq failure while removing the used ID should clean up and `deny \"$DENY_TEXT_MR\"` (plan.md section 4.2). The code does something else. If `jq -ce … \"$sentinel.used.$$\"` fails, it goes to the same `else` branch as a write/`touch -r`/`mv` failure. That branch deletes the rearm file and the sentinel, sets `remaining=0`, and still emits allow/systemMessage for the current ID. Scenario: a grant for `ids:[\"123\",\"124\"]` is consumed for 123 and jq fails, for example because it is killed or its output is unwritable. The merge of 123 is released and 124 is silently dropped. The only notice is the generic final-consumption message, which suggests nothing remains. The design and the implementation disagree here, and no test exercises this path. I could not confirm which behaviour is intended."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the >10-ID and empty-ids schema tests use an ID that would otherwise be authorised",
+      "file": "hooks/test_guard_merge_authorization.sh",
+      "line": 457,
+      "body": "In the malformed-JSON loop, every case probes `gh pr merge 123`. The 11-element case is `[\"1\",…,\"11\"]` and does not contain 123, and the empty-array case contains nothing. The membership check in `verify_goal_command` therefore denies both cases whether or not the jq schema enforces `length >= 1 and length <= 10`. If the length bounds are deleted from merge-guard-grant.sh:140, the suite still passes. The guard-side 10-ID cap and empty-array rejection have no test that can fail."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the trailing-newline test fail when the `\\A…\\z` anchor is reverted",
+      "file": "hooks/test_guard_merge_authorization.sh",
+      "line": 459,
+      "body": "The case `\"id\":\"123\\n\"` is meant to pin the switch from `^…$` to `\\A…\\z`. In the new code the ID passes through `@tsv`, which turns the newline into a literal backslash-n. `goal_ids` then becomes `123\\n`, and the `case \" $expected_ids \"` membership check rejects command ID 123 anyway. If the regex is changed back to `^[1-9][0-9]{0,5}$`, which Oniguruma lets match before a trailing newline, the test still denies and stays green. It only failed against the old code because of the old `jq -r .id` plus command-substitution path. The test does not protect the anchor hardening."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "gemini",
+  "base": "dc4279a8977bc88c0ee415c450dc2d484ee76552",
+  "head": "62d0f7dca60ff6d853b5636b6feae8d5eac3b72f",
+  "candidate_digest": "b9ff02de121b2e07a46a2e4d6756da6ef93617aa1bfb821ea65139d44e0e7f9c",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "1e1f254681aa41e89ef9423fe936952823a4c299fedb5cc8081b850cb3fe1c51",
+  "elapsed_seconds": 109.9,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 109.8
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-12T02:47:03+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T024703Z-review-2674389.txt"
+}
