@@ -1,0 +1,59 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Make snapshot mode work with the Codex reviewer",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 348,
+      "body": "With `--snapshot`, `materialize` changes the candidate root to a scratch tree that has no `.git`. `attempt_once` then passes that root as `cwd` to clients that run without a copy. The Codex client runs `codex exec -C <cwd> -s read-only --ephemeral` (review_diff_clients.py:386) without `--skip-git-repo-check`. Its private `CODEX_HOME` also has no project trust entry. Codex exec refuses a directory that is neither a git repo nor trusted, so it exits at once. Say a Claude implementer runs a snapshot review with the default order (claude, codex, …). Its first eligible reviewer, Codex, then fails on every snapshot run, and the run falls back to another reviewer or ends inconclusive. The new tests mock the client, so they never catch this."
+    },
+    {
+      "severity": "P2",
+      "title": "Stop the detector from testing against its own loaded `review_diff` instead of the candidate's",
+      "file": "skills/code-review/scripts/check_test_delta.py",
+      "line": 17,
+      "body": "The `--exercise` child process runs this script, and the script imports `review_diff` from the installed skill directory first. That puts `review_diff` in `sys.modules` before discovery imports the candidate's test module. Take a test-only change to a module in this repository that does `import review_diff`, such as `test_review_reliability.py`, `test_review_diff_acp.py` or `test_review_client_compat.py`. The added `assertEqual` then runs against the installed copy (`$CODE_REVIEW_SKILL_DIR`), not the frozen candidate's `review_diff.py`. If the two versions differ, an assertion that fails on the candidate can still report `review_required=false` with the candidate's HEAD ID. That claims a green run on the candidate when no such run happened, and it waives review."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the user's global ignore and safe.directory settings in the snapshot cleanliness check",
+      "file": "hooks/remind-review-covers-head.sh",
+      "line": 196,
+      "body": "The snapshot dirty check runs `git status` with `GIT_CONFIG_GLOBAL=/dev/null`. That drops any `core.excludesFile` and `safe.directory` set in `~/.gitconfig`. Suppose the user's global ignore file lists editor or tool files (`*.swp`, `.envrc`, agent scratch dirs). After a snapshot review those files show up as untracked, so `snapshot_dirty=1` fires on every PR create, ready and merge. The same happens in a repo trusted only through a global `safe.directory`, where `status` fails. A new snapshot review clears the reminder only until the hook runs again. A live review, which honours the same excludes, would have recorded a clean receipt."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "055cbaf108b5b67f7e201dff3f1fe695b52412f1",
+  "head": "40143c1b678012dee0a73b78207935a69e74c7b1",
+  "candidate_digest": "065a5a2d9f716e5343f2a184c8e24c1dec0a619d35edeb67d42f69af83fb7080",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "f4b1f6854ab4e607e4cbe05470630e0937c9996dce69407320b8e862c0ae7e9a",
+  "elapsed_seconds": 258.5,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 258.3
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family",
+      "model": "gpt-6.3-astra"
+    }
+  ],
+  "recorded_at": "2026-12-12T12:44:31+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T124431Z-challenge-1421615.txt"
+}

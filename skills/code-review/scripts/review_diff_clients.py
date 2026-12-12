@@ -273,6 +273,7 @@ class Context:
     diff_file: str = ""  # the saved diff this attempt's reviewer must read
     packet: Optional[Packet] = None  # packet input: no checkout, no tool
     deadline: float = float("inf")  # monotonic; probes and the turn end by it
+    snapshot_tree: bool = False  # private export without Git metadata
 
 
 class Client:
@@ -384,7 +385,10 @@ class Codex(Client):
         # project_doc_max_bytes=0: the candidate's AGENTS.md is material to
         # review, never loaded as the reviewer's own instructions.
         cmd = ["codex", "exec", "--json", "-c", "project_doc_max_bytes=0", "-C", cwd, "-s", "read-only",
-               "--ephemeral", "-o", answer, "-"]
+               "--ephemeral"]
+        if context is not None and context.snapshot_tree:
+            cmd.append("--skip-git-repo-check")
+        cmd.extend(["-o", answer, "-"])
         try:
             run = run_child(cmd, prompt, cwd, env, timeout)
             run.completed, seen = codex_turn(run.answer, (context or Context("")).diff_file)

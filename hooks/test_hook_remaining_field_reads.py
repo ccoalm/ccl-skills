@@ -887,6 +887,15 @@ def main() -> int:
             f"extra={sorted(set(cand_results) - set(ref_results))[:5]}"
         )
 
+    # Only the completion instruction changed. Still compare the whole
+    # output, including its exact replacement, against the pinned baseline.
+    if have_baseline:
+        for run in walk_runs(ref_results):
+            run["stdout"] = run["stdout"].replace(
+                "、或只新增/加强了测试且已跑绿时可忽略本提醒（删除、跳过或放宽断言不在此列）。",
+                "时可忽略本提醒。日常开发仅改测试时，按完成流程运行 check_test_delta.py；只有它对挑战提交与当前 HEAD 正面证明测试仍运行、只增强且跑绿才免复审（删除、跳过或放宽断言不在此列）。未运行、失败或判断不了都要复审。",
+            )
+
     for case_id in sorted(set(ref_results) & set(cand_results)):
         if cand_results[case_id] != ref_results[case_id]:
             failures.append(
