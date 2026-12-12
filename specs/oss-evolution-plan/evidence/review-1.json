@@ -1,0 +1,179 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Verify the provenance of the default-branch sync source",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 77,
+      "body": "A modified tracking ref still resolves when the merge names it as `origin/main`. TC-SEC-03 uses a raw SHA, which the base guard already rejects. The case would pass even if the proposed guard continued accepting the modified ref by name. Require a negative case that exercises the permitted spelling with an unverified source."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind source-branch deletion to the actual remote source ref",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 28,
+      "body": "A local feature branch and a remote MR source branch can point to the same commit while having different names and protection rules. The proposed local branch and `HEAD` checks would pass even when the forge is asked to delete a protected or shared source ref. TC-SEC-02 only checks deletion from a local `main` checkout. Forge-side protection behavior was not verified."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve repository, forge, and command binding for multi-ID grants",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 28,
+      "body": "The current `target-goal` guard binds the ID to an explicit repository and forge and accepts a closed command grammar. A replacement that checks only list membership could authorize PR 123 in a different repository, while TC-SEC-01 would still pass its same-repository replay case. Require the existing wrong-repository, wrong-forge, and unsupported-command negatives for an active multi-ID grant, with the remaining IDs intact after rejection."
+    },
+    {
+      "severity": "P1",
+      "title": "Test revocation and expiry of partially spent grants",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 94,
+      "body": "An implementation could rewrite the remaining grant with a fresh timestamp or republish it after a revocation races with consumption. The listed sequential replay and batch-notification cases would pass while a remaining ID stayed usable past the original deadline or after revocation. Test both transitions against the multi-ID grant and verify that two concurrent attempts at the same ID produce exactly one release."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind snapshot review evidence to the candidate that was inspected",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 34,
+      "body": "If HEAD advances or local edits accumulate during a snapshot review, the result must cover only the frozen commit and tree. A test that merely confirms the reviewer finishes despite live checkout changes could pass while a receipt certifies the newer checkout. Require the saved diff, reviewer checkout, and receipt to identify the same frozen candidate, and verify that the changed live candidate still owes review."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep same-family results out of every formal receipt consumer",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 87,
+      "body": "The PR reminder can go quiet on a clean, covered, local `passed` receipt without checking reviewer family. A same-family result using the ordinary receipt envelope could therefore satisfy that reminder even if a separate cross-family gate rejects it. Test the existing receipt consumers and require missing or inconsistent independence metadata to fail formal coverage."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve blocking severity for confirmed internal defects",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 33,
+      "body": "An internal worker can lose customer data because of a broken transaction or retry contract without receiving external input directly. The blanket P2 ceiling can make that confirmed defect deferrable under the existing P0/P1 completion rule. The proposed replay still passes when the defect is counted and downgraded. Require replay to preserve blocking severity for real high-impact defects, and list any intentional change to that rule as a maintainer decision."
+    },
+    {
+      "severity": "P2",
+      "title": "Require dedicated security review for the trust-boundary changes",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 66,
+      "body": "Batch 1a can meet its listed completion criteria with ordinary cross-family review, challenge, and green tests. The cited router separately requires `security-review` when authorization semantics or trust boundaries change. Apply that gate to the merge authorization change and classify OE-3.4 explicitly because it changes how review evidence is bound."
+    },
+    {
+      "severity": "P2",
+      "title": "Make the merge preflight tests isolate the new behavior",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 85,
+      "body": "The short-SHA example omits the immediate-merge flag, so the base guard can deny it without inspecting the SHA. The base tests also already reject merge help while preserving the grant. Those cases can pass with a missing preflight. Start from otherwise valid commands, vary one field, assert the grant state, and include a valid retry that consumes exactly one ID."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound manifest reads to regular files and test them in the owning batch",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 31,
+      "body": "A FIFO named `package.json` inside the repository can block a normal read-only open despite `O_NOFOLLOW` and a byte limit. The symlink fixture would still pass. Require bounded nonblocking inspection of a regular file, and split TC-SEC-05 so batch 1b runs the manifest cases and batch 2 runs the test-weakening cases."
+    },
+    {
+      "severity": "P2",
+      "title": "Require positive evidence before granting the test-only review exemption",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 32,
+      "body": "A change can preserve every assertion while removing its test from discovery or changing the fixture so the asserted path never runs. All listed detector cases could pass while that change skips the delta review. Keep the exemption unavailable when the detector cannot establish that the affected tests still run and were only added or strengthened. Test that the completion path actually requires review after a weakening is detected."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve literal review paths and secure file-open checks",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 34,
+      "body": "Applying `realpath` to every argument would turn a valid repository-relative `--paths` selector into an absolute path rejected by the current validator. Applying it before a protected file read could also erase the symlink component the current reader is supposed to reject. Specify which arguments may be canonicalized and test both contracts."
+    },
+    {
+      "severity": "P2",
+      "title": "List the additional behavior changes as maintainer decisions",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 44,
+      "body": "A maintainer could leave D1–D4 undecided and still get a new four-host blocking pipeline hook, changed default-branch sync and deletion policy, and new review-base semantics. The proposal says undecided work proceeds under current defaults. Record whether each change is intended to alter an existing contract, along with its approval and default behavior."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the full verification contract in the batch completion criteria",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 105,
+      "body": "Batch 2 changes shared review scripts but can be declared complete after `make test-code-review` alone. Batches 3 and 4 also touch shared skill text, and batch 4 lists neither the full local lane nor heavy regressions. A contributor following these criteria can close a batch while checks required by root `AGENTS.md` remain unrun. Make the existing contract an explicit prerequisite and scope any D3 exception to the approved cases."
+    },
+    {
+      "severity": "P2",
+      "title": "Gate mechanisms backed only by private evidence on corroboration",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 23,
+      "body": "P5 and P7 cite private sessions as their only evidence, yet their mechanisms enter scheduled batches as tier A. The pipeline guard can become a four-host default before recurrence and scope are independently established. Require a reproducible repository anchor before implementation, and make that gate explicit for the three privately sourced batch 4 mechanisms as well."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify that relocated rules still load before the decisions they govern",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 35,
+      "body": "`governing-chain-diff.py` reports obligations that need mapping, and `make eval-routing` checks static routing. A maintainer could preserve one textual copy in a reference while removing the trigger that makes the agent read it before an edit. Require a verified obligation ledger and firing-order checks like those used in the earlier slimming rounds."
+    },
+    {
+      "severity": "P2",
+      "title": "Exercise current-turn OpenCode reply detection end to end",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 27,
+      "body": "A lookup can return a prior reply from the same session, or a 64 KiB truncation can omit the closing handoff line. Existing Stop tests can remain green while the new feature misses the current action or resumes stale work. Require tests for consecutive turns in one session, a long reply with an actionable tail, and unavailable final text with an explicit unverified outcome."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the baseline claim about merge help consuming authorization",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 14,
+      "body": "The base scanner already denies `-h` and `--help` before grant consumption, and `hooks/test_guard_merge_authorization.sh` verifies that the grant survives. A maintainer trying to reproduce P4 with help would encounter the proposed behavior on the base commit. Keep that case as a preservation check and identify the grant modes with a demonstrated short-SHA gap."
+    },
+    {
+      "severity": "P3",
+      "title": "Describe the Antigravity activation limit accurately",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 21,
+      "body": "The cited WP-1 plan explicitly corrects the truncation claim. Oversized skills trigger a validation warning and can still be read in full with `read_file`. A maintainer using this proposal to verify a truncation fix would be measuring the wrong behavior."
+    },
+    {
+      "severity": "P3",
+      "title": "Reconcile the evidence and disposition records with the current proposal",
+      "file": "specs/oss-evolution-plan/evidence/external-sources.md",
+      "line": 9,
+      "body": "The evidence table still presents 15 KB as the OE-4.1 target, 350k as the OE-1.2 handoff threshold, and several removed OE mechanisms as current. The review record also says the receipt trust-model citation was retained in substance, while the final plan omits it. A maintainer following these records could restore rejected defaults or treat a deferred mechanism as approved work. Update the mappings and record which dispositions survived the rewrite."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "bc158a945838eeb8b86b925e253b8d551cc24b12",
+  "head": "5ad28934d8807458a122127570f70d85f87a6735",
+  "candidate_digest": "26bdf15441a1e9c005cee04ccd4c88faf73b8c62639340a76bf3fc523f981f7e",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "95e861c278d4d98d51aa4a3aa056ae194ff8263f93d2b34dbaade54fd6ab889e",
+  "elapsed_seconds": 140.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 140.1,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-12T00:25:26+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T002526Z-review-3883892.txt"
+}

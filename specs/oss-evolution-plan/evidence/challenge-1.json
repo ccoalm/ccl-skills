@@ -1,0 +1,109 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Test an ID that was never authorized",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 89,
+      "body": "TC-SEC-01 replays consumed ID `123` and changes the repository, platform, or syntax. A guard that checks those bindings and remembers consumed IDs, but never checks membership in the approved list, passes every case. With only `123` and `124` approved, a valid command for `125` would still be released."
+    },
+    {
+      "severity": "P1",
+      "title": "Exercise revocation during partial consumption",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 90,
+      "body": "The listed cases let revocation finish before the next merge attempt and race only two consumers of the same ID. A multi-ID path that omits the final epoch check can pass both while still emitting an allow after a stop message arrives during consumption. The existing single-ID regression already forces this interleaving. Apply it to a grant with a remainder and assert that the in-flight command is denied and the remainder is unusable."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the bytes the snapshot reviewer actually reads",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 36,
+      "body": "A runner can stamp commit A on the receipt and saved diff, then copy files from the live tree after it has advanced to B. A test that checks commit labels and later marks B as uncovered can still pass while the verdict for A was informed by B. Change a sentinel file between freezing and reviewer startup, then assert that the reviewer reads A’s bytes and that the saved patch matches A against the frozen base."
+    },
+    {
+      "severity": "P2",
+      "title": "Test moving branch bases separately from explicit commit bases",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 36,
+      "body": "A branch fixture whose tip is already an ancestor of the candidate passes with the current tip-to-worktree diff, so it cannot verify the new merge-base behavior. An implementation that applies merge-base to explicit SHAs as well can then silently omit a change lost during a rebase. Use diverged history and assert different expected patches for the branch name and its tip SHA."
+    },
+    {
+      "severity": "P2",
+      "title": "Pin the same-family opt-in to the actual target branch",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 62,
+      "body": "B-1 names a merge-base without specifying which target ref establishes it. If it follows the caller’s review `--base`, a committed opt-in on the topic branch can become its own policy source even though the actual target never approved it. TC-SEC-04 needs a committed topic-only opt-in with a caller-selected base, in addition to its environment and unmerged-config cases."
+    },
+    {
+      "severity": "P2",
+      "title": "Test missing and inconsistent independence metadata at every consumer",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 92,
+      "body": "A consumer that rejects only the literal `isolated-same-family` marker passes TC-SEC-04. It can still count a receipt whose marker was dropped during serialization or whose independence label contradicts the recorded families. Feed those variants and a valid cross-family control to each consumer, including the committed-evidence check if the runner exports the same-family result in that format."
+    },
+    {
+      "severity": "P2",
+      "title": "Test repository containment when a manifest path changes",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 93,
+      "body": "A reader that checks the parent directories and then opens `package.json` by pathname passes both the static symlink and FIFO cases. If a parent is replaced between the check and open, or the leaf itself is a symlink to an external regular file, the cited `O_NONBLOCK` and `fstat` checks still accept the opened file. Cover both cases and assert that the external file is never read."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the test-only exemption in both directions",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 94,
+      "body": "All three cases can pass with a detector that flags every test edit. A detector that checks only assertions, skip markers, and collection can also pass while accepting a fixture change that leaves a test collected but prevents its assertion path from running. Add a green strengthening-only control and a collected-but-nonexecuting fixture case, and assert the completion decision for both."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the fresh-target prerequisite for the evidence check",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 107,
+      "body": "The batch checklist claims to carry the root `AGENTS.md` requirements but omits the pre-push fetch and merge-base argument. If the local target is stale, evidence from an already-landed round can appear in the local candidate range and satisfy the check for a new hook change with no evidence of its own. CI evaluates against the PR’s current base and rejects it."
+    },
+    {
+      "severity": "P3",
+      "title": "Attribute the reward-hacking results to the measured intervention",
+      "file": "specs/oss-evolution-plan/evidence/external-sources.md",
+      "line": 13,
+      "body": "Table 3 reports Qwen-Turbo training across three SWE-bench variants with and without a trajectory behavior monitor. The row attributes the measured reduction to a stack that also includes a quality judge and independent out-of-sandbox verification. That attribution would lead an implementer to treat the experiment as evidence for those additional gates. [The Verification Horizon, §2.3 and Table 3](https://arxiv.org/html/2606.26300v2)"
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "bc158a945838eeb8b86b925e253b8d551cc24b12",
+  "head": "25d93b3e50d600b458a7c12b126f59552352f54f",
+  "candidate_digest": "d4674c5362a188a22ba28c994fe78382f23766702ba8940808b3721f4b6f541c",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "d2143526590f6433f4b02138242b65486dca1d51052346442444e9430f2b4d7a",
+  "elapsed_seconds": 117.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 117.8,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-12T00:29:55+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T002955Z-challenge-4160429.txt"
+}
