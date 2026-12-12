@@ -174,8 +174,12 @@ any newly reconciled answers. Answers are drafts. The runner never checks boxes,
 the project or certifies acceptance. It keeps private progress under
 `~/.ccl-long-session`. Claude Code also retains its own session history.
 
-After a successful turn reaches 35% of the model window the next item starts
-a fresh session. Use `run plan.md --threshold 50` to change the percentage.
+At 35% of the model window, the runner considers the work left in the plan.
+It starts a fresh session when the host reports a substantial next phase
+whose dependencies are captured in the plan and saved answers. Check
+`boundary` in `status`. Brief wrap-up, unresolved dependencies or an unclear
+assessment keep the current session. The assessment is a model judgment.
+Use `run plan.md --threshold 50` to change the percentage.
 Missing usage, disabled handoff or a transfer over 128 KiB keeps the current
 session. Controls apply before the next launch and preserve checkpointing
 and native compaction.
@@ -186,6 +190,15 @@ and native compaction.
 | `task-reset plan.md` | Follow the global setting again |
 | `off` or `关闭自动会话接力` | Disable automatic handoff globally |
 | `on` or `开启自动会话接力` | Enable it except for tasks with their own opt-out |
+| `parallel` or `parallel 20` | Read the automatic handoff limit or set a positive integer |
+
+Up to 16 automatically continued tasks can run at once across checkouts
+sharing this user's local state directory. A task uses one slot from its
+first automatic handoff until the command exits. At capacity it continues
+in the current session. You can start additional tasks manually or change
+the limit at any time. Lowering it never interrupts running tasks. While
+usage exceeds the new limit, even existing tasks defer fresh sessions. Each worktree
+still has one active runner. The runner never fans out a checklist.
 
 Use `--one` on `run` or `resume` to pause after one answer. Resume with
 `python3 -I "$runner" resume plan.md`. If interrupted, read `status`.

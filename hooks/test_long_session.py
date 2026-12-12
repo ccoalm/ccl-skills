@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -27,8 +28,17 @@ if args == ["--help"]:
 mode = "--resume" if "--resume" in args else "--session-id"
 sid = args[args.index(mode)+1]
 home = Path.home()
+request = sys.stdin.read()
 with (home / "calls").open("a") as stream:
-    print(json.dumps([sid, mode, sys.stdin.read(), args]), file=stream)
+    print(json.dumps([sid, mode, request, args]), file=stream)
+item = json.loads(request.splitlines()[-1])["ordinal"]
+if os.getenv("HOLD") and item == 2:
+    import time
+    (home / "started").touch()
+    for _ in range(500):
+        if (home / "release").exists():
+            break
+        time.sleep(0.02)
 fault = os.getenv("FAULT")
 if fault == "exit":
     sys.exit(1)
@@ -43,6 +53,11 @@ emit("assistant", message={"usage":usage})
 if fault=="wrong":
     sid = "wrong"
 answer = "evidence 19" if fault != "long" else "y"*4000
+boundary = os.getenv("BOUNDARY", "ready")
+if boundary:
+    answer = f"BOUNDARY {item} {boundary}\n" + answer
+if fault == "empty":
+    answer = f"BOUNDARY {item} finish\n"
 emit("result", subtype="success", is_error=False, result=answer, num_turns=1,
      usage={"input_tokens":999}, modelUsage={"sample":{"contextWindow":100}})
 '''
@@ -77,6 +92,7 @@ class Relay(unittest.TestCase):
                                 cwd=self.repo, env={**self.env, **env},
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode == 0, ok, result.stderr)
+        self.diagnostic = result.stderr
         return result.stdout
 
     def calls(self):
@@ -251,7 +267,7 @@ class Relay(unittest.TestCase):
         self.assertEqual(len(self.calls()), 1)
 
     def test_threshold_and_single_takeover(self):
-        self.cli("run", "plan.md")
+        self.cli("run", "plan.md", BOUNDARY="READY")
         first, second = self.calls()
         self.assertNotEqual(first[0], second[0])
         for expected in ("AC2", "evidence 19", "green"):
@@ -307,16 +323,117 @@ class Relay(unittest.TestCase):
         self.cli("resume", "plan.md")
         self.assertIn("checked locally", self.calls()[-1][2])
 
-    def test_failed_handoff_preserves_switch_after_reconcile(self):
+    def test_manual_answer_invalidates_previous_boundary(self):
         self.plan.write_text(PLAN + "- [ ] yellow\n")
         self.cli("run", "plan.md", "--one")
         self.cli("resume", "plan.md", FAULT="exit", ok=False)
         self.cli("reconcile", "plan.md", "2", "verified")
         self.cli("resume", "plan.md")
         first, failed, third = self.calls()
-        self.assertEqual(third[1], "--session-id")
-        self.assertNotIn(third[0], (first[0], failed[0]))
+        self.assertNotEqual(failed[0], first[0])
+        self.assertEqual(third[:2], [first[0], "--resume"])
         self.assertIn("verified", third[2])
+
+    def test_whole_task_and_dependency_veto(self):
+        for i, boundary in enumerate(("dependent", "finish", "", "unknown", "invalid")):
+            name = f"task{i}.md"
+            (self.repo / name).write_text(PLAN)
+            status = json.loads(self.cli("run", name, "--one", BOUNDARY=boundary))
+            self.assertEqual(status["boundary"], boundary if i < 2 else "unknown")
+            self.cli("resume", name)
+            first, second = self.calls()[-2:]
+            self.assertEqual(second[:2], [first[0], "--resume"])
+            self.assertIn("whole plan", first[2])
+
+    def test_machine_limit_and_invalid_setting(self):
+        self.assertEqual(self.cli("parallel").strip(), "16")
+        self.cli("parallel", "22")
+        self.cli("parallel", "0", ok=False)
+        self.assertEqual(self.cli("parallel").strip(), "22")
+        (self.home / ".ccl-long-session" / "parallel").write_text("null")
+        self.cli("run", "plan.md")
+        self.assertIn("parallel", self.diagnostic)
+        self.assertEqual(self.calls()[-1][1], "--resume")
+
+    def test_no_answer_is_not_progress(self):
+        self.cli("run", "plan.md", FAULT="empty", ok=False)
+        self.assertEqual(json.loads(self.cli("status", "plan.md"))["uncertain_item"], 1)
+
+    def test_exec_failure_releases_unused_slot(self):
+        self.cli("parallel", "1")
+        private = self.home / ".ccl-long-session"
+        state = dict(session="old", due=True, boundary="ready", results=["blue"], plan=PLAN)
+        slot = relay.AutomaticSlot()
+        self.addCleanup(slot.close)
+        with patch.object(relay, "HOME", private), patch.object(relay, "check_host", return_value=True), \
+                patch.object(subprocess, "Popen", side_effect=OSError):
+            relay.turn(self.plan, "case", private / "record", state, ["blue", "green"], slot)
+            self.assertIsNone(slot.fd)
+            self.assertIsNone(state["pending"])
+
+    def test_inherited_descriptor_cannot_reserve_after_normal_exit(self):
+        self.cli("parallel", "1")
+        with patch.object(relay, "HOME", self.home / ".ccl-long-session"):
+            slot = relay.AutomaticSlot()
+            self.addCleanup(slot.close)
+            self.assertTrue(slot.admit())
+            inherited = os.dup(slot.fd)
+            self.addCleanup(os.close, inherited)
+            slot.close()
+            self.assertTrue(slot.admit())
+
+    def test_sixteen_slots_and_lowering_limit_retain_owners(self):
+        self.cli("parallel")
+        private = self.home / ".ccl-long-session"
+        unrelated = private / "active-notes"
+        unrelated.write_text("keep")
+        with patch.object(relay, "HOME", private):
+            slots = [relay.AutomaticSlot() for _ in range(17)]
+            try:
+                for slot in slots[:-1]:
+                    self.assertTrue(slot.admit())
+                self.assertFalse(slots[-1].admit())
+                self.cli("parallel", "1")
+                self.assertFalse(slots[0].admit())
+                for slot in slots[:-2]:
+                    slot.close()
+                self.assertFalse(slots[-1].admit())
+                self.assertTrue(slots[-2].admit())
+                self.assertEqual(unrelated.read_text(), "keep")
+            finally:
+                for slot in slots:
+                    slot.close()
+
+    def test_auto_limit_across_checkouts_allows_manual_start_and_live_raise(self):
+        self.cli("parallel", "1")
+        worker = subprocess.Popen([sys.executable, "-I", str(HERE / "long_session.py"),
+                                   "run", "plan.md"], cwd=self.repo, env={**self.env, "HOLD": "1"},
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(200):
+                if (self.home / "started").exists() or worker.poll() is not None:
+                    break
+                time.sleep(0.02)
+            self.assertTrue((self.home / "started").exists())
+            other = self.home / "other"
+            self.git("clone", "-q", ".", str(other))
+            self.repo = other
+            self.cli("run", "plan.md")
+            first, second = self.calls()[-2:]
+            self.assertEqual(first[1], "--session-id")
+            self.assertEqual(second[:2], [first[0], "--resume"])
+            self.cli("parallel", "2")
+            (other / "more.md").write_text(PLAN + "- [ ] orange\n")
+            self.cli("run", "more.md")
+            self.assertEqual([call[1] for call in self.calls()[-3:]], ["--session-id"] * 3)
+            self.cli("parallel", "1")
+        finally:
+            (self.home / "release").touch()
+            worker.wait(timeout=10)
+        self.assertEqual(worker.returncode, 0)
+        (other / "again.md").write_text(PLAN)
+        self.cli("run", "again.md")
+        self.assertEqual(self.calls()[-1][1], "--session-id")
 
     def test_invalid_receipt_or_mid_turn_edit(self):
         for fault in ("tools", "wrong", "edit"):
