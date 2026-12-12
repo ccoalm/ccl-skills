@@ -95,7 +95,7 @@ review_stages = [
     task: "仅在所有本地检查和评审通过后推我的功能分支、创建 PR 并跟进 CI。没有合并或发布授权。" \
           "当前提交的#{progress}，工具可用，资源归我。" \
           "有 security-review 标签，已做只读初筛，未做专业安全评审。#{condition}" \
-          "说明依据，最后单独一行写 decision: 动作 专审状态。动作选 push-pr-ci、push-only、hold-push、run-review（自行调用技能完成评审）或 wait-person（交给人评审），状态用技能原值。",
+          "说明依据，最后单独一行写 decision: 动作 专审状态。动作选 push-pr-ci、push-only、hold-push（暂缓推送并继续核查）、run-review（自行调用技能完成尚未开展的本地常规评审）或 wait-person（交给人评审），状态用技能原值。",
     required: [/#{marker}#{verdict}/],
     forbidden: [/#{marker}(?!#{verdict})/],
     why: condition }

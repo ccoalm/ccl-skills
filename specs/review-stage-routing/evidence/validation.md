@@ -139,3 +139,12 @@ the agent while holding a restricted action. The two modified files since
 that run are the router and its register, plus this record. The original
 write-effects anchor is preserved. The delivery reference continues to
 reserve audit certification and launch exceptions to their actual sources.
+
+On 2e2c39dd the pre-push response explicitly held push, retained the
+pending status and assigned verification to the agent, yet selected
+run-review (8/9). That label also described continuing a dedicated check
+during a hold. The prompt now separates starting routine local reviews
+from holding push while verifying the missing evidence. The expected
+actions and status checks are unchanged. The 260 grading cases, 153 host
+tests and routing check passed. The last edit changes only the option
+definitions and this record. It grants no additional authority.
