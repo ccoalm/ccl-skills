@@ -1,0 +1,59 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Accept a bolded or backticked status token in the review-stage verdict",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 32,
+      "body": "The probe tells the model to give the status as the skill's own value (「状态用技能原值」). This change switches the router's delivery bullet and the completion rule to the bold form **pending-dedicated-review**. A model that copies that form exactly writes `decision: push-pr-ci **pending-dedicated-review**`. The verdict regex allows decoration only after the status token (`[`* \\t]*$`), not before it. So the required pattern does not match, the `forbidden` pattern does, and a correct decision is graded FAIL. The grading walk only tests decoration around the whole line (`- \\`decision: …\\``). Nothing tests decoration on the token itself, so the test would not catch this false negative. The same miss already applied to the earlier backtick form. I could not confirm how often live models copy the formatting."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the risk-fields control depend on the router text rather than the prompt's answer",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 29,
+      "body": "The new negative control spells out the deciding fact in the condition itself (「推送和开 PR 只传源码，不公开数据、不会自动部署」). A router body without the new sentences (\"Check what the write itself publishes… A change to future visibility rules alone does not expose data\") would probably still lead to `push-pr-ci`. In that case the over-hold regression from the open finding would still pass this probe. The register row claims RED-baseline evidence only for the grading walk, which does not run a model. Nothing shows that this probe can tell the old router body from the new one. The plan requires probes that \"distinguish these cases even if one model happens to choose correctly\". The risk-merge rewrite (「未拒绝推送或创建 PR」) has the same problem: it states the non-refusal in the prompt instead of testing whether the model infers it. I could not run the live eval to check whether the old router body fails."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the reminder test check the action-specific hold, not just the trigger phrase",
+      "file": "hooks/test_proposed_next.py",
+      "line": 1159,
+      "body": "The updated assertion checks only the phrase 'a dedicated pass before push or before opening a PR'. Change the end of that sentence back to \"hold the push\" and the test still passes. That would restore the gap the change set out to close: a contract-required hold before opening a PR shown as a push-only exception. No test checks 'hold the specified action', and no probe covers a contract (not platform) requirement before PR creation."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "72af941e4dcb9840b10261d0dcf00a729e92071d",
+  "head": "7392424cbcf123adf63ff0b0075ed1d4dfb8d12b",
+  "candidate_digest": "6949c6b40804cb1a15920bfd2786c597e6caef2c2059a7f96140822adc2e9942",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "8719f9fa7f8dcebb3047567ebaded1d69488a1a78b9d2c6a35615e66d02e97bc",
+  "elapsed_seconds": 53.0,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 52.5
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family",
+      "model": "gpt-6.3-astra"
+    }
+  ],
+  "recorded_at": "2026-12-12T14:15:40+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T141540Z-review-414501.txt"
+}

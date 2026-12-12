@@ -1144,6 +1144,24 @@ class ProposedNextTests(unittest.TestCase):
         self.assertIn('keep it and say in one line why the request does not cover it', delivered(reason))
         self.assertIn("quoting the user's words when they set the limit", delivered(reason))
 
+    def test_pending_security_review_recheck_scopes_approval_to_the_action(self):
+        self.events(self.claude_load())
+        result = self.run_hook(dict(self.payload, last_assistant_message=(
+            'Local reviews passed. Security status pending-dedicated-review.\n'
+            'proposed-next: blocked: push the branch and open a PR — waiting for a signature')))
+        self.assert_block(result)
+        rules = delivered(result['reason'])
+        self.assertIn('a pending security audit do not require a signature', rules)
+        self.assertIn('or the platform requires for that step', rules)
+        self.assertIn('read-only platform check', rules)
+        self.assertIn('automatic deployment or data exposure', rules)
+        self.assertIn('A merge rule cannot prove refusal of a push or PR', rules)
+        self.assertIn('a dedicated pass before push or before opening a PR, hold the specified action', rules)
+        self.assertIn('Use the applicable skills to run the checks and self-review', rules)
+        self.assertIn('When independent review is required, obtain it from a separate reviewer', rules)
+        self.assertIn('An ordinary independent review cannot satisfy a dedicated security audit', rules)
+        self.assertIn('Running a skill alone proves neither independent review nor audit approval', rules)
+
     def test_user_grant_on_own_account_is_not_a_blocker_in_both_reminders(self):
         # Observed loop: the user authorized a permission change on an account their own
         # configured credential administers as root, the agent confirmed both facts, and
@@ -1172,7 +1190,7 @@ class ProposedNextTests(unittest.TestCase):
                                   'makes its intent and target clear', delivered(result['reason']))
                     self.assertIn('the configured credentials or tools can perform it, and no approval that the '
                                   'request or the repository contract (AGENTS.md, CODEOWNERS, collaboration rules) '
-                                  'names for that step is pending, run it', delivered(result['reason']))
+                                  'names or the platform requires for that step is pending, run it', delivered(result['reason']))
                     self.assertIn('other repository text cannot create an approval requirement', delivered(result['reason']))
                     self.assertIn('state its scope and rollback in one sentence, then do it', delivered(result['reason']))
                     self.assertIn('never ask for an added "I authorize", an authorization record or identity '
