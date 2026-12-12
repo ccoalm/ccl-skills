@@ -38,3 +38,24 @@ Both calls used the same session within each pair. Version numbers describe obse
   receives the approval instructions. No trust state is written by the diagnostic.
 * The four-host smoke test passed. Hook field checks passed 576 cases and the
   required historic baseline matched 532 remaining cases. All nine heavy suites passed.
+
+## Review follow-up
+
+The initial review raised four P2 and eight P3 findings. The new Bash group now
+follows the previous groups, preserving their indices. The package walk resolves
+the session anchor only, requires a framework signal for Node and suppresses
+later hints when load evidence is incomplete.
+
+OpenCode bounds context lookup to 1.5 seconds and admits at most one synthetic
+Stop retry per prompt. Truncation avoids a leading low surrogate. A missing
+reply on the v2 callback produces a warning and a temporary metadata record
+without storing the answer. Legacy events stay quiet. With a 200,000-character
+prefix the live second answer kept 65,536 code units and its final handoff.
+With lookup disabled in a disposable plugin copy both Stop calls saw null
+and both observed the unverified marker before teardown.
+
+The pipeline note now reaches tool results on both OpenCode paths. Added cases
+cover command prefixes, separate lines and failure-only push. Doctor describes
+mixed trust separately and avoids the update notifier's cache writes. The
+multi-host summary retains recovery instructions. Eight focused host and
+inventory tests passed after the fixes.

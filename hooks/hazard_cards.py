@@ -169,7 +169,7 @@ def _package_owner(raw, root):
                     return 'app-cross-platform-dev'
                 if deps & {'react', 'react-dom', 'next'}:
                     return 'web-react-dev'
-                if deps & {'express', 'fastify', 'koa', '@nestjs/core', 'hapi', '@hapi/hapi'} or 'node' in data.get('engines', {}):
+                if deps & {'express', 'fastify', 'koa', '@nestjs/core', 'hapi', '@hapi/hapi'}:
                     return 'nodejs-service-dev'
                 return None
         finally:

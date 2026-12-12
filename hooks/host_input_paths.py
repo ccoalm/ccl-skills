@@ -57,7 +57,10 @@ def paths(payload, *, lexical=False):
                 found.append(value)
                 break
     if lexical:
-        return [os.path.join(cwd, p) for p in found]
+        # Canonicalize only the session anchor, never the untrusted target parents.
+        anchor = os.path.realpath(cwd)
+        prefix = cwd.rstrip(os.sep) + os.sep
+        return [os.path.join(anchor, p[len(prefix):] if p.startswith(prefix) else p) for p in found]
     return {'paths': list(dict.fromkeys(c for p in found for c in candidate_paths(p, cwd))),
             'malformed_patch': malformed}
 

@@ -853,7 +853,7 @@ export const CclSkills = async (context: {
           if (coverNote) prependTaskContext(args, [coverNote])
           if (typeof args.command === "string" && /[|;]/.test(args.command)) {
             const note = additionalContext(runHook(hooksRoot, "remind-test-pipeline.sh", hookPayload, hookCwd, 5_000))
-            if (note) prependTaskContext(args, [note])
+            if (note) setPendingHazardCards(sessionID, callID, note)
           }
         }
 
@@ -985,7 +985,10 @@ export const CclSkills = async (context: {
         // Legacy events have no reply. Never infer one from the metadata transcript.
         const final = typeof properties.idleReply === "string" ? properties.idleReply : null
         const stopPayload = payload(sessionID, { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: final }, cwd)
-        if (!final) console.warn("ccl-skills: delivery handoff unverified (final reply unavailable)")
+        if (!final && "idleReply" in properties) {
+          appendTranscript(sessionID, { type: "handoff_unverified", reason: "final_reply_unavailable" })
+          console.warn("ccl-skills: delivery handoff unverified (final reply unavailable)")
+        }
         const results = [
           runHook(hooksRoot, "owner-dispatch-stop.sh", stopPayload, cwd, 10_000),
           runHook(hooksRoot, "skill-extraction-gate-stop.sh", stopPayload, cwd, 15_000),
@@ -1075,19 +1078,28 @@ function partsText(content: unknown) {
 
 // Never search backwards past an idle, tool or new user message for an older answer.
 async function idleReply(session: V2Context["session"], sessionID: string) {
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const messages = await session.context?.({ sessionID })
+    const messages = await Promise.race([
+      session.context?.({ sessionID }),
+      new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 1500) }),
+    ])
     if (!Array.isArray(messages)) return null
     const last = plainObject(messages[messages.length - 1])
     if (last.type !== "assistant" || last.finish !== "stop" || !Array.isArray(last.content)) return null
     const text = partsText(last.content.filter(part => plainObject(part).type === "text"))
-    return text.trim() ? text.slice(-65536) : null
+    const tail = text.slice(-65536).replace(/^[\uDC00-\uDFFF]/, "")
+    return tail.trim() ? tail : null
   } catch {
     return null
+  } finally {
+    clearTimeout(timer)
   }
 }
 
 async function setup(context: V2Context) {
+  // A synthetic Stop continuation does not admit a new user prompt.
+  const resumed = new Map<string, boolean>()
   const base = resolve(context.location?.directory ?? process.cwd())
   const hooks = await CclSkills({
     directory: base,
@@ -1099,7 +1111,9 @@ async function setup(context: V2Context) {
         promptAsync: async (request: unknown) => {
           const { path, body } = request as { path?: { id?: string }; body?: { parts?: unknown } }
           const text = partsText(body?.parts)
-          if (path?.id && text) await context.session.synthetic({ sessionID: path.id, text })
+          if (!path?.id || !text || resumed.has(path.id)) return
+          setBoundedEntry(resumed, path.id, true, MAX_TRACKED_SESSIONS)
+          await context.session.synthetic({ sessionID: path.id, text })
         },
       },
     },
@@ -1158,6 +1172,7 @@ async function setup(context: V2Context) {
   // receive model- or schedule-written text. Any other prompt still counts as
   // a new prompt, with its text withheld, so it revokes but never grants.
   registrations.push(await context.session.hook("prompt", async (input: { sessionID: string; prompt?: { text?: unknown }; metadata?: unknown }) => {
+    resumed.delete(input.sessionID)
     let directory = base, trusted = false
     try {
       const session = await lookup(input.sessionID)
@@ -1312,6 +1327,7 @@ async function setup(context: V2Context) {
           // Cleanup of a session this instance never served changes nothing.
           await hooks.event({ event: { type: "session.deleted", properties: { sessionID } } })
           sessions.delete(sessionID)
+          resumed.delete(sessionID)
         }
       }
     } catch {

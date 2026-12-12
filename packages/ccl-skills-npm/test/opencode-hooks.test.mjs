@@ -306,7 +306,9 @@ printf '{"decision":"block","reason":"stop-backstop-fired:file_path=%s:secret=%s
 		({ hooks } = await loadPlugin(home, project, client));
 		const pipeline = { args: { command: "pytest -k focused | tail" } };
 		await hooks["tool.execute.before"]({ tool: "bash", sessionID: "runtime-session", callID: "pipe" }, pipeline);
-		assert.match(pipeline.args.prompt, /pipefail/);
+		const checked = { output: "ok" };
+		await hooks["tool.execute.after"]({ tool: "bash", sessionID: "runtime-session", callID: "pipe", args: pipeline.args }, checked);
+		assert.match(checked.output, /pipefail/);
 		assert.equal(pipeline.args.command, "pytest -k focused | tail");
 		const system = { system: [] };
 		await hooks["experimental.chat.system.transform"]({ sessionID: "runtime-session" }, system);

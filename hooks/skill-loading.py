@@ -444,7 +444,7 @@ def handle(payload, base):
         first = state.claim_attempt(lane, epoch)
         owners = hazard_helper() if shell and first else hazards
         missing = []
-        if owners:
+        if owners and (first or complete):
             try:
                 paths = targets if shell else get_normalizer().paths(payload, lexical=True)
                 root = None if shell else project_root(cwd)[0]

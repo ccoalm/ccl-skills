@@ -1004,6 +1004,8 @@ class HazardHelperTests(unittest.TestCase):
                 manifest.write_text(json.dumps({'dependencies': {dependency: '1'}}))
                 self.assertIn('ccl-skills:' + slug, owner())
             fallback = ['ccl-skills:typescript-dev']
+            manifest.write_text('{"engines":{"node":">=18"}}')
+            self.assertEqual(owner(), fallback)
             manifest.unlink()
             manifest.write_text('{}')
             original = os.open

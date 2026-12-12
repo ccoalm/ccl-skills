@@ -92,17 +92,6 @@
         ]
       },
       {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/remind-test-pipeline.sh\"",
-            "timeout": 5,
-            "async": false
-          }
-        ]
-      },
-      {
         "matcher": "Task|Agent",
         "hooks": [
           {
@@ -121,6 +110,17 @@
             "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard-question-context.sh\"",
             "timeout": 5,
             "statusMessage": "Checking question context..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/remind-test-pipeline.sh\"",
+            "timeout": 5,
+            "async": false
           }
         ]
       }
