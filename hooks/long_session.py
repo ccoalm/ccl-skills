@@ -46,14 +46,18 @@ def private_dir():
 
 
 @contextmanager
-def lock(name, wait=False):
+def lock(name, wait=False, shared=False):
+    """Yield True when held; with shared, a busy lock yields False instead of stopping."""
     fd = os.open(HOME / name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         except BlockingIOError:
-            raise Stop("Worktree busy. Check status before resuming.") from None
-        yield
+            if not shared:
+                raise Stop("Worktree busy. Use status to follow progress.") from None
+            yield False
+            return
+        yield True
     finally:
         os.close(fd)
 
@@ -391,7 +395,7 @@ def turn(path, key, record, state, items, slot):
           f"in {time.monotonic()-start:.2f}s", file=sys.stderr)
 
 
-def work(args, path, key, slot):
+def work(args, path, key, slot, running=False):
     record = HOME / (key + ".json")
     state = load(record)
     if args.action == "run":
@@ -455,7 +459,7 @@ def work(args, path, key, slot):
                 if args.one and len(results) > before:
                     break
     todo = items[len(results):]
-    print(json.dumps(dict(fresh=fresh, automatic=enabled(key), plan=state["plan"],
+    print(json.dumps(dict(fresh=fresh, running=running, automatic=enabled(key), plan=state["plan"],
                           boundary=state.get("boundary", "unknown"),
                           results=results, pending=todo, next=todo[0] if todo else None,
                           uncertain_item=len(results)+1 if state["pending"] else None, **extra)))
@@ -501,8 +505,10 @@ def main():
             save(HOME / (key + ".off"), args.action == "task-off")
         print("Task handoff", "off" if args.action == "task-off" else "follows global preference")
         return
-    with lock(digest(os.fsencode(Path.cwd())) + ".lock"), closing(AutomaticSlot()) as slot:
-        work(args, path, key, slot)
+    # status only reads atomically replaced records, so it may observe an active run.
+    with lock(digest(os.fsencode(Path.cwd())) + ".lock", shared=args.action == "status") as held, \
+            closing(AutomaticSlot()) as slot:
+        work(args, path, key, slot, running=not held)
 
 
 if __name__ == "__main__":

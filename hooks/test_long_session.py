@@ -150,6 +150,19 @@ class Relay(unittest.TestCase):
         self.cli("run", "plan.md")
         self.assertEqual(self.calls()[-1][1], "--resume")
 
+    def test_status_during_active_run(self):
+        self.cli("run", "plan.md", "--one")
+        private = self.home / ".ccl-long-session"
+        with patch.object(relay, "HOME", private):
+            with relay.lock(relay.digest(os.fsencode(self.repo)) + ".lock"):
+                view = json.loads(self.cli("status", "plan.md"))
+                self.assertTrue(view["running"])
+                self.assertEqual(view["next"], "green")
+                self.cli("reconcile", "plan.md", "2", "done", ok=False)
+                self.cli("resume", "plan.md", ok=False)
+        self.assertFalse(json.loads(self.cli("status", "plan.md"))["running"])
+        self.assertEqual(len(self.calls()), 1)
+
     def test_replay_corrupt_record_and_wrong_task(self):
         (self.repo / "other.md").write_text(PLAN)
         self.cli("run", "plan.md", "--one")

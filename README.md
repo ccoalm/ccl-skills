@@ -201,7 +201,9 @@ usage exceeds the new limit, even existing tasks defer fresh sessions. Each work
 still has one active runner. The runner never fans out a checklist.
 
 Use `--one` on `run` or `resume` to pause after one answer. Resume with
-`python3 -I "$runner" resume plan.md`. If interrupted, read `status`.
+`python3 -I "$runner" resume plan.md`. `status` also works while a run is
+active and reports `running: true`; its pending item is not yet uncertain.
+If interrupted, read `status`.
 For an uncertain item, first verify the worker exited and check its outcome.
 Use `status plan.md --show-session` privately to locate the pending session.
 If inputs changed during the turn, inspect `unverified_answer` separately.
