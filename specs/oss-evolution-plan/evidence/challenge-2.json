@@ -1,0 +1,74 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Reserve a single create-only ref per batch",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 138,
+      "body": "Two agents on different hosts can finish all duplicate checks before either pushes. If one chooses `oe-2-test-integrity` and the other chooses `oe-2-review-evidence`, both pushes to `origin` create distinct branches and succeed. Both agents then believe they own batch 2."
+    },
+    {
+      "severity": "P2",
+      "title": "Match open pull requests by head branch",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 137,
+      "body": "An open PR from a fork can use `oe-2-review-evidence` as its head and omit `oe-2` from its title, body, and comments. The documented text search returns no match, and the fork branch is absent from upstream `origin`. An agent in a fresh upstream clone can then claim the same batch. [GitHub search documentation](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-branch-name)"
+    },
+    {
+      "severity": "P2",
+      "title": "Keep restricted replay evidence in access-controlled storage",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 149,
+      "body": "An executor can redact identifiers from a historical finding while preserving proprietary code in the diff excerpt needed to verify the downgrade. The recorded private R0 run skipped `specs/`, so rerunning that audit can return clean without inspecting the dataset. Following the publication step would put the restricted excerpt in shared Git history."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify replay evidence access before claiming OE-3.2",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 149,
+      "body": "An executor with only a clone can successfully claim batch 2 and start its other items, then discover they lack authorized access to the maintainer’s transcripts. The cited usage audit provides aggregate counts, so the executor cannot reconstruct the historical cases or satisfy the batch’s replay criterion. The handoff leaves the claim in place without recording that OE-3.2 is blocked or excluded."
+    },
+    {
+      "severity": "P3",
+      "title": "Make takeover an exclusive ownership transfer",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 139,
+      "body": "The original executor can give one replacement permission while a maintainer independently gives another replacement permission. Both satisfy the documented takeover rule and can start from the same existing branch because approval does not record a single successor or require an exclusive update."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "0b2a159cafd22af6dc45f7b0248c1987005be38c",
+  "head": "4e13dc6409144bb2b532632d2bd8d15e71efaedc",
+  "candidate_digest": "e7e2ce45418e87a7168f37627fef41bae1d1445a5dbda3f22510dccbea853d60",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "50e86aba250a8e9898a0b3fce825a763e6c88c78bf93ec585a96ccb4134b80cb",
+  "elapsed_seconds": 53.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 53.4,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-12T02:23:37+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T022337Z-challenge-1962831.txt"
+}
