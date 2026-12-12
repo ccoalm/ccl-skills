@@ -238,7 +238,16 @@ Rules:
   keeps the last completed run's result. A manual `sync` exits 1 whenever the
   result is `incomplete`.
 
+- `long_session.py` is a standalone controller shipped beside the hooks.
+  Never register it as a Stop command. Only a direct invocation may send the
+  specified plan to Claude Code. Keep provider tools disabled and user
+  preferences separate from progress in the private home directory
+  `~/.ccl-long-session`. Missing usage or unreadable preferences keep the
+  current session. An uncertain delivery blocks replay until reconciled.
+
 Validation:
+
+- `python3 hooks/test_long_session.py` for the controller and recovery prompts
 
 - `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`
 - `git diff --check`

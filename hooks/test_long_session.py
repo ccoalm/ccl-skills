@@ -1,0 +1,294 @@
+"""Long-task CLI tests use a throwaway checkout and an offline host."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+import long_session as relay
+
+HERE = Path(__file__).resolve().parent
+PLAN = "Count tiles. AC1 blue, AC2 green.\n- [ ] blue\n- [ ] green\n"
+
+HOST = r'''#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+if args == ["--help"]:
+    if not os.getenv("UNSUPPORTED"):
+        flags = ("--session-id --resume --safe-mode --restricted --strict-mcp-config --tools "
+                 "-p --print --setting-sources --permission-mode dontAsk --output-format "
+                 "stream-json --verbose")
+        print(flags.replace(os.getenv("MISSING", "none"), ""))
+    sys.exit(0)
+mode = "--resume" if "--resume" in args else "--session-id"
+sid = args[args.index(mode)+1]
+home = Path.home()
+with (home / "calls").open("a") as stream:
+    print(json.dumps([sid, mode, sys.stdin.read(), args]), file=stream)
+fault = os.getenv("FAULT")
+if fault == "exit":
+    sys.exit(1)
+if fault == "edit":
+    Path("input").write_text("during")
+def emit(kind, **data):
+    print(json.dumps(dict(type=kind, session_id=sid, **data)))
+emit("system", subtype="init", tools=["Bash"] if fault=="tools" else [], mcp_servers=[])
+usage = {"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":10,
+         "cache_creation_input_tokens":10}
+emit("assistant", message={"usage":usage})
+if fault=="wrong":
+    sid = "wrong"
+emit("result", subtype="success", is_error=False, result="evidence 19", num_turns=1,
+     usage={"input_tokens":999}, modelUsage={"sample":{"contextWindow":100}})
+'''
+
+
+class Relay(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.repo = self.home / "tree"
+        self.repo.mkdir()
+        self.env = dict(HOME=temp.name, PATH=temp.name + os.pathsep + os.environ["PATH"],
+                        GIT_CONFIG_NOSYSTEM="1", LANG="C.UTF-8")
+        host = self.home / "claude"
+        host.write_text(HOST)
+        host.chmod(0o700)
+        self.plan = self.repo / "plan.md"
+        self.plan.write_text(PLAN)
+        self.source = self.repo / "input"
+        self.source.write_text("base")
+        self.git("init", "-q", "-b", "topic")
+        self.git("add", ".")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                 "commit", "-qm", "base")
+
+    def git(self, *args):
+        subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True)
+
+    def cli(self, *args, ok=True, **env):
+        result = subprocess.run([sys.executable, "-I", str(HERE / "long_session.py"), *args],
+                                cwd=self.repo, env={**self.env, **env},
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode == 0, ok, result.stderr)
+        return result.stdout
+
+    def calls(self):
+        return [json.loads(line) for line in (self.home / "calls").read_text().splitlines()]
+
+    def test_original_index_needs_direct_read(self):
+        task = self.repo / ".agent/task.yaml"
+        task.parent.mkdir()
+        for event in ("compact", "resume"):
+            def start():
+                data = json.dumps({"cwd": str(self.repo), "source": event})
+                return subprocess.check_output(["bash", HERE / "session-start.sh"],
+                                               cwd=self.repo, env=self.env,
+                                               input=data, text=True, timeout=5)
+            task.write_text("next: AC1\n")
+            first = start()
+            self.assertIn(".agent/task.yaml", first)
+            task.write_text("next: AC2\n")
+            self.assertEqual(first, start())
+            self.assertEqual(task.read_text(), "next: AC2\n")
+            self.source.write_text(event)
+            self.assertNotEqual(first, start())
+            self.source.write_text("base")
+
+    def test_progress_in_startup(self):
+        data = json.dumps({"cwd": str(self.repo), "source": "compact"})
+        context = subprocess.check_output(["bash", HERE / "session-start.sh"],
+                                          input=data, text=True, cwd=self.repo, env=self.env)
+        self.assertIn("checkpoint", context)
+        self.assertIn("pending", context)
+        self.assertFalse((self.home / "calls").exists())
+
+    def test_window_boundaries(self):
+        usage = dict(input_tokens=28, output_tokens=2, cache_creation_input_tokens=2,
+                     cache_read_input_tokens=3)
+        for window, expected in ((100, True), (99, True), (101, False), (None, False), (0, False)):
+            models = {"one": {"contextWindow": window}}
+            self.assertEqual(relay.over_threshold(usage, models, 35), expected)
+        self.assertFalse(relay.over_threshold(usage, {}, 35))
+        self.assertFalse(relay.over_threshold({}, {"one": {"contextWindow": 1}}, 35))
+        models = {"one": {"contextWindow": 100}, "helper": {"contextWindow": 200}}
+        self.assertTrue(relay.over_threshold(usage, models, 35, "one"))
+        self.assertFalse(relay.over_threshold(usage, models, 35, "helper"))
+        self.assertFalse(relay.over_threshold(usage, models, 35))
+
+    def test_busy_worktree_and_closed_preference(self):
+        private = self.home / ".ccl-long-session"
+        self.cli("on")
+        with patch.object(relay, "HOME", private):
+            with relay.lock(relay.digest(os.fsencode(self.repo)) + ".lock"):
+                self.git("switch", "-qc", "other")
+                self.cli("run", "plan.md", ok=False)
+        self.assertFalse((self.home / "calls").exists())
+        (private / "enabled").write_text("invalid")
+        self.cli("run", "plan.md")
+        self.assertEqual(self.calls()[-1][1], "--resume")
+
+    def test_replay_corrupt_record_and_wrong_task(self):
+        (self.repo / "other.md").write_text(PLAN)
+        self.cli("run", "plan.md", "--one")
+        self.cli("resume", "other.md", ok=False)
+        record, = (self.home / ".ccl-long-session").glob("*.json")
+        state = json.loads(record.read_text())
+        state["results"] = ["altered"]
+        record.write_text(json.dumps(state))
+        self.cli("resume", "plan.md", ok=False)
+        record.write_text("null")
+        for action in ("run", "resume", "status"):
+            self.cli(action, "plan.md", ok=False)
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_mid_run_stop_and_view(self):
+        self.cli("run", "plan.md", "--one")
+        self.plan.unlink()
+        status = json.loads(self.cli("status", "plan.md"))
+        self.assertFalse(status["fresh"])
+        self.assertEqual(status["results"], ["evidence 19"])
+
+    def test_empty_and_fenced_checklists(self):
+        self.plan.write_text("~~~text\n- [ ] example only\n~~~\n- [x] already reviewed\n")
+        self.assertEqual(json.loads(self.cli("run", "plan.md"))["pending"], [])
+        self.assertFalse((self.home / "calls").exists())
+
+    def test_no_delivery_without_host_capabilities(self):
+        self.cli("run", "plan.md", UNSUPPORTED="1", ok=False)
+        for missing in ("--setting-sources", "--verbose", "dontAsk", "stream-json"):
+            self.cli("run", "plan.md", MISSING=missing, ok=False)
+        self.assertFalse((self.home / "calls").exists())
+
+    def test_fallback_when_only_session_creation_unsupported(self):
+        self.cli("run", "plan.md", "--one")
+        self.cli("resume", "plan.md", MISSING="--session-id")
+        self.assertEqual(self.calls()[-1][:2], [self.calls()[0][0], "--resume"])
+
+    def test_nested_checkout_diagnostic(self):
+        self.git("init", "-q", "nested")
+        result = subprocess.run([sys.executable, "-I", str(HERE / "long_session.py"),
+                                 "run", "plan.md"], cwd=self.repo, env=self.env,
+                                capture_output=True, text=True, timeout=10)
+        self.assertIn("nested", result.stderr)
+        self.assertFalse((self.home / "calls").exists())
+
+    def test_bound_stdout_before_exit(self):
+        child = subprocess.Popen([sys.executable, "-c",
+                                  "import time; print('x'*5000, flush=True); time.sleep(1)"],
+                                 stdout=subprocess.PIPE)
+        with patch.object(relay, "MAX_RECORD", 128), self.assertRaises(relay.Stop):
+            relay.collect(child)
+        self.assertLess(child.returncode, 0)
+
+    def test_timeout_and_interrupt_reap_child(self):
+        for fault in (KeyboardInterrupt(), subprocess.TimeoutExpired("host", 300)):
+            child = Mock()
+            child.poll.return_value = None
+            with patch("select.select", side_effect=fault), self.assertRaises(type(fault)):
+                relay.collect(child)
+            child.kill.assert_called_once()
+            child.wait.assert_called_once()
+
+    def test_removed_session_cannot_become_a_new_start(self):
+        self.cli("off")
+        self.cli("run", "plan.md", "--one")
+        record, = (self.home / ".ccl-long-session").glob("*.json")
+        state = json.loads(record.read_text())
+        state["session"] = None
+        state.pop("checksum")
+        state["checksum"] = relay.checksum(state)
+        record.write_text(json.dumps(state))
+        self.cli("resume", "plan.md", ok=False)
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_threshold_and_single_takeover(self):
+        self.cli("run", "plan.md")
+        first, second = self.calls()
+        self.assertNotEqual(first[0], second[0])
+        for expected in ("AC2", "evidence 19", "green"):
+            self.assertIn(expected, second[2])
+        self.assertEqual(second[3][second[3].index("--tools")+1], "")
+        self.assertTrue({"--restricted", "--safe-mode", "--strict-mcp-config"} <= set(second[3]))
+        self.cli("run", "plan.md", ok=False)
+        self.cli("resume", "plan.md", ok=False)
+        self.assertEqual(len(self.calls()), 2)
+
+    def test_task_off_survives_global_on(self):
+        self.cli("这次不要自动切换会话", "plan.md")
+        self.cli("开启自动会话接力")
+        self.cli("run", "plan.md", "--one")
+        self.assertEqual(json.loads(self.cli("status", "plan.md"))["next"], "green")
+        self.cli("resume", "plan.md")
+        first, second = self.calls()
+        self.assertEqual(second[:2], [first[0], "--resume"])
+
+    def test_global_off_overrides_checkpoint_then_on(self):
+        self.cli("run", "plan.md", "--one")
+        self.cli("关闭自动会话接力")
+        self.cli("resume", "plan.md")
+        self.assertEqual(self.calls()[-1][1], "--resume")
+        self.cli("on")
+        (self.repo / "other.md").write_text(PLAN)
+        self.cli("task-off", "other.md")
+        self.cli("task-reset", "other.md")
+        self.cli("run", "other.md")
+        self.assertEqual(self.calls()[-1][1], "--session-id")
+
+    def test_changed_dirty_bytes_invalidate_evidence(self):
+        self.source.write_text("A")
+        self.cli("run", "plan.md", "--one")
+        self.source.write_text("B")
+        self.cli("resume", "plan.md", ok=False)
+        self.assertFalse(json.loads(self.cli("status", "plan.md"))["fresh"])
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_untrusted_plan_and_invalid_input(self):
+        (self.repo / "link.md").symlink_to(self.plan)
+        for plan in ("link.md", "../claude", "missing"):
+            self.cli("run", plan, ok=False)
+        self.cli("run", "plan.md", "--threshold", "0", ok=False)
+        self.assertFalse((self.home / "calls").exists())
+
+    def test_unknown_outcome_requires_manual_reconciliation(self):
+        self.cli("run", "plan.md", FAULT="exit", ok=False)
+        self.cli("resume", "plan.md", ok=False)
+        self.assertEqual(len(self.calls()), 1)
+        self.cli("reconcile", "plan.md", "1", "checked locally")
+        self.cli("reconcile", "plan.md", "1", "duplicate", ok=False)
+        self.cli("resume", "plan.md")
+        self.assertIn("checked locally", self.calls()[-1][2])
+
+    def test_failed_handoff_preserves_switch_after_reconcile(self):
+        self.plan.write_text(PLAN + "- [ ] yellow\n")
+        self.cli("run", "plan.md", "--one")
+        self.cli("resume", "plan.md", FAULT="exit", ok=False)
+        self.cli("reconcile", "plan.md", "2", "verified")
+        self.cli("resume", "plan.md")
+        first, failed, third = self.calls()
+        self.assertEqual(third[1], "--session-id")
+        self.assertNotIn(third[0], (first[0], failed[0]))
+        self.assertIn("verified", third[2])
+
+    def test_invalid_receipt_or_mid_turn_edit(self):
+        for fault in ("tools", "wrong", "edit"):
+            name = fault + ".md"
+            (self.repo / name).write_text(PLAN)
+            self.cli("run", name, FAULT=fault, ok=False)
+            self.cli("resume", name, ok=False)
+        self.assertEqual(len(self.calls()), 3)
+        status = json.loads(self.cli("status", "edit.md"))
+        self.assertNotIn(self.calls()[-1][0], json.dumps(status))
+        self.assertEqual(status["results"], [])
+        self.assertEqual(status["unverified_answer"], "evidence 19")
+        private = json.loads(self.cli("status", "edit.md", "--show-session"))
+        self.assertEqual(private["uncertain_session"], self.calls()[-1][0])
+
+
+if __name__ == "__main__":
+    unittest.main()

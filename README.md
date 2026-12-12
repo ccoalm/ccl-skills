@@ -153,6 +153,55 @@ Use testing-strategy to add regression coverage.
 
 The coding agent can also choose a skill from the task. It reads `skills/<name>/SKILL.md` first, then opens the references and scripts needed for that work.
 
+## Continue a long checklist
+
+For analysis or drafting in a terminal (including an Orca terminal), the
+[long-session runner](hooks/long_session.py) uses Claude Code print mode.
+Run it from the root of a trusted Git checkout on a named branch. Use
+Python 3.10+ on POSIX and a signed-in Claude Code with `--restricted` and
+`--safe-mode`. Set `runner` to the absolute path in your trusted CCL installation.
+
+```bash
+python3 -I "$runner" run plan.md
+python3 -I "$runner" status plan.md
+```
+
+Only supply a plan you can send to your Claude provider. Include the goal,
+acceptance criteria and evidence in that file. Each top-level `- [ ] ` line
+outside fenced code starts one turn. The host gets the plan and earlier answers
+with tools disabled. Answers are drafts. The runner never checks boxes, edits
+the project or certifies acceptance. It keeps private progress under
+`~/.ccl-long-session`. Claude Code also retains its own session history.
+
+After a successful turn reaches 35% of the model window the next item starts
+a fresh session. Use `run plan.md --threshold 50` to change the percentage.
+Missing usage or disabled handoff keeps the current session. Controls apply
+before the next launch and preserve checkpointing and native compaction.
+
+| Arguments after `"$runner"` | Effect |
+| --- | --- |
+| `task-off plan.md` or `这次不要自动切换会话 plan.md` | Keep this task in one session |
+| `task-reset plan.md` | Follow the global setting again |
+| `off` or `关闭自动会话接力` | Disable automatic handoff globally |
+| `on` or `开启自动会话接力` | Enable it except for tasks with their own opt-out |
+
+Use `--one` on `run` or `resume` to pause after one answer. Resume with
+`python3 -I "$runner" resume plan.md`. If interrupted, read `status`.
+For an uncertain item, first verify the worker exited and check its outcome.
+Use `status plan.md --show-session` privately to locate the pending session.
+If inputs changed during the turn, inspect `unverified_answer` separately.
+Record your verified answer with `reconcile plan.md 2 "verified answer"`
+(substitute the reported item number), then resume. Never enter secrets.
+If the first launch failed, manual resume starts the initial session.
+If inputs changed, review the saved answers and use a new plan path for a
+new task. Each checkout and plan path identifies one run.
+
+Limits are 32 items, 128 KiB of plan text, 32 KiB per answer, 5 minutes per
+turn, 8 MiB of host output and 64 MiB of changed file contents. Resolve
+dirty submodules and nested checkouts first. Ignored inputs and external evidence
+need separate verification. Ordinary interactive coding sessions continue
+in place and update their existing plan. No Stop hook launches a successor.
+
 ## Find the right skill
 
 [**docs/SKILLS.md**](docs/SKILLS.md) is the single authoritative catalog. It lists every skill in `skills/`, grouped by delivery stage, and gives each one two lines: when to use it, and when to use something else instead. Start there — this README deliberately keeps no second list of its own.
