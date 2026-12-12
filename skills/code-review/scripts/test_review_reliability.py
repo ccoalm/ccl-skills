@@ -109,7 +109,7 @@ class Repository(unittest.TestCase):
         def inspect(config, prompt, cwd, scratch, budget, meta, context):
             file = Path(cwd) / "flag"
             patch = Path(context.diff_file)
-            seen.update(root=Path(cwd), flag=file.read_text(), patch=patch.read_bytes())
+            seen.update(root=Path(cwd), flag=file.read_text(), patch=patch.read_bytes(), context=context)
             if snapshot:
                 self.assertFalse((Path(cwd) / "link").is_symlink())
                 self.assertFalse(file.stat().st_mode & 0o222)
@@ -166,6 +166,21 @@ class Repository(unittest.TestCase):
         rc, _, seen = self.review(True, copy=True)
         self.assertEqual((rc, seen["flag"]), (0, "frozen\n"))
 
+    def test_codex_checkout_requirement(self):
+        clients = runner.clients
+        for snapshot in (False, True):
+            with self.subTest(snapshot=snapshot):
+                rc, _, seen = self.review(snapshot, move=False)
+                self.assertEqual(rc, 0)
+                home = tempfile.mkdtemp(dir=self.top)
+                with mock.patch.object(clients, "private_codex_home", return_value=home), \
+                        mock.patch.object(clients, "run_child", return_value=clients.Run("ran", 0, "")) as run:
+                    clients.Codex().run((None, [], None, None), "", str(seen["root"]),
+                                        str(self.top), 1, {}, seen["context"])
+                argv = run.call_args.args[0]
+                self.assertEqual("--skip-git-repo-check" in argv, snapshot)
+                self.assertEqual(argv[argv.index("-s") + 1], "read-only")
+
     def test_snapshot_mutation(self):
         rc, result, seen = self.review(True, tamper=True)
         self.assertEqual((rc, result["reason_code"]), (2, "candidate_changed"))
@@ -206,6 +221,20 @@ class Repository(unittest.TestCase):
         self.commit()
         self.assertEqual(self.review(False, move=False)[0], 0)
         nested.write_text(MODULE + ADDITION)
+        self.commit()
+        self.assertFalse(detector.decide(str(self.repo), True)["review_required"])
+
+    def test_imports_candidate_module(self):
+        (self.repo / "review_diff.py").write_text("SCHEMA_VERSION = 4\n")
+        module = "import review_diff\n" + MODULE.replace("len('abc')", "review_diff.SCHEMA_VERSION")
+        self.testfile.write_text(module)
+        self.commit()
+        self.assertEqual(self.review(False, move=False)[0], 0)
+        self.testfile.write_text(module + ADDITION)
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "unproven"):
+            detector.decide(str(self.repo), True)
+        self.testfile.write_text(module + ADDITION.replace("3", "4"))
         self.commit()
         self.assertFalse(detector.decide(str(self.repo), True)["review_required"])
 

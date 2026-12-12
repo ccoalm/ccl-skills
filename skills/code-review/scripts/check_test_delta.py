@@ -13,8 +13,6 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import review_diff as review
 
 
 def require(condition, reason):
@@ -22,11 +20,11 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def challenge(candidate):
-    path = candidate.git_dir / review.receipts.DIRECTORY
+def challenge(candidate, receipts):
+    path = candidate.git_dir / receipts.DIRECTORY
     fd = os.open(path, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
     try:
-        receipt = review.receipts.read(fd)
+        receipt = receipts.read(fd)
     finally:
         os.close(fd)
     head = receipt.get("head")
@@ -130,10 +128,12 @@ def exercise(path, cls, method, line, variable):
 
 
 def decide(cwd, run):
+    import review_diff as review
+
     require(run, "no trusted test run")
     candidate = review.Candidate.bind(cwd, "HEAD", snapshot=True)
     git, head = candidate.git, candidate.head
-    base = challenge(candidate)
+    base = challenge(candidate, review.receipts)
     require(not git.raw("status", "--porcelain", "--untracked-files=all"), "dirty candidate")
     path, cls, method, line, variable = check_delta(git, base, head)
     with tempfile.TemporaryDirectory() as folder:
@@ -143,7 +143,7 @@ def decide(cwd, run):
         result = subprocess.run(cmd, cwd=folder, timeout=60, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         require(result.returncode == 0 and result.stdout == b"assertion passed\n", "test run unproven")
-    require(git.out("rev-parse", "HEAD") == head and challenge(candidate) == base
+    require(git.out("rev-parse", "HEAD") == head and challenge(candidate, review.receipts) == base
             and not git.raw("status", "--porcelain", "--untracked-files=all"), "candidate moved")
     return {"review_required": False, "challenged": base, "head": head, "test": f"{path}:{cls}.{method}"}
 
@@ -157,6 +157,11 @@ if __name__ == "__main__":
     if args.exercise:
         exercise(*args.exercise)
         sys.exit(0)
+    # The isolated test process must never inherit the installed skill's
+    # modules or search path in place of the candidate's own imports.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import review_diff as review
+
     try:
         decision = decide(args.cwd, args.run)
     except (OSError, ValueError, SyntaxError, subprocess.SubprocessError, review.DiffExpired, RecursionError) as exc:

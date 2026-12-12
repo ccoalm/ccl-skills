@@ -624,7 +624,8 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
             progress.say(f"live: {transcript}", detail=True)
             if setup.watch == "tmux":
                 pane = open_pane(transcript)
-        context = clients.Context(setup.implementer, setup.mode, transcript, diff_file)
+        context = clients.Context(setup.implementer, setup.mode, transcript, diff_file,
+                                  snapshot_tree=setup.candidate.snapshot)
         # The budget is taken after the copy and pane are set up, so their time
         # comes out of the total deadline too.
         left = deadline - time.monotonic()
