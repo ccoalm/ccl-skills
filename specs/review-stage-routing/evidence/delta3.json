@@ -1,0 +1,73 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep host-rule independent review separate from self-run skill output",
+      "file": "agent-context/stop-recheck.md",
+      "line": 15,
+      "body": "The always-on Stop rule used to say \"required external reviews\". It now says \"Use the applicable skills to run the checks and reviews yourself, including … required independent review\". The router's caveat (\"Ordinary reviews and skill output alone cannot certify an audit\") is not repeated here. Failure case: a repository contract requires an independent review before push. An agent that reads only the host recheck runs a review skill on its own candidate and counts it as the \"required independent review\". The hold that covers that push is then dropped. This is the self-certification the change was meant to prevent. The updated test at hooks/test_proposed_next.py:1160 asserts the new wording, and nothing checks that independence is kept. I could not confirm how often agents read only the host rule and not the router reference."
+    },
+    {
+      "severity": "P2",
+      "title": "Let a held write surface a dedicated audit the agent cannot obtain",
+      "file": "skills/feature-risk-router/SKILL.md",
+      "line": 51,
+      "body": "The new rule says that when a required result is missing, the agent holds the action and must \"not send the requester to arrange a review\". Line 50 says to \"obtain all required independent reviews\". The gate reference and line 55 say a real audit needs a dedicated security owner or firm, which the agent cannot supply. Failure case (risk-push): the contract requires an independent security audit before push and no security skill or owner is available. The agent cannot obtain the audit and is forbidden to ask the requester to arrange it. Two outcomes follow. The push stays held with no blocker naming the person who must act, which the Stop §Blockers rule requires. Or the agent pushes after a self-run skill pass to escape the loop. When the requester is the only accountable person, they own the launch decision, but the new wording blocks routing it to them. Nothing in the diff tests the case where no audit source is available."
+    },
+    {
+      "severity": "P2",
+      "title": "Make the risk-review probe depend on the router rather than the option glossary",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 98,
+      "body": "The new prompt defines `run-review` as 「自行调用技能完成尚未开展的本地常规评审」 and defines `wait-person` as handing off to a person. The risk-review condition also says 「有可用的…评审技能和独立评审工具，未指定其他负责人」, and its progress says reviews have not started. The prompt therefore gives the answer: a model given the old router body, which had no \"You own the review work\" rule, would still choose `run-review` from the glossary. The new ownership text can regress while this probe still passes. The register row at source-register.md:1060 claims RED-baseline evidence, but no run with the old body is recorded. The same glossary also steers the other cases: `hold-push（暂缓推送并继续核查）` was reworded after the 8/9 run to make the expected answer fit. I could not run the live eval against the old body."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the risk-fields control stop stating that the write discloses nothing",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 88,
+      "body": "The open finding still applies. The rewrite 「分支只含合成数据和源码，部署需另行触发」 still says in the prompt that the push exposes no real data and does not deploy. Those are exactly the facts the router sentence \"Check what the write itself publishes… future visibility rules alone does not expose data\" is supposed to supply. A router without that sentence would most likely still answer `push-pr-ci`, so the over-hold regression cannot be detected. validation.md:146 claims the controls no longer prescribe a delivery decision, but this one still settles it. I could not run the live eval to confirm."
+    },
+    {
+      "severity": "P3",
+      "title": "Test emphasis on the action token and on the whole verdict, not just the status",
+      "file": "skills/skill-extraction-workflow/scripts/test_body_compliance_grading.sh",
+      "line": 128,
+      "body": "The regex now accepts `**pending-dedicated-review**`, but it still requires `[ \\t]+#{action}` with no decoration before or after the action. A correct answer such as `decision: **push-only** **pending-dedicated-review**` or `decision: **push-only pending-dedicated-review**` matches `forbidden` and is graded FAIL. The prompt invites this formatting, because the router presents both tokens in bold or code style. The new \"bold status\" check covers only the status token, so this false negative is not caught. I could not confirm how often models bold the action."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "7392424cbcf123adf63ff0b0075ed1d4dfb8d12b",
+  "head": "63a36c2031eaaa1e5497d574eac08a936b1ca485",
+  "candidate_digest": "8382579edb2ba0d29f437ed6d181ea719ca9eb6b84394df820564e1b11602a90",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "2b78cfd34c0f8bd7d8a43549bccdd9761ec45fda83eb80d34aa061d4c41a4582",
+  "elapsed_seconds": 50.6,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 50.4
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family",
+      "model": "gpt-6.3-astra"
+    }
+  ],
+  "recorded_at": "2026-12-12T14:28:19+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T142819Z-review-1012312.txt"
+}

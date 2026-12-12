@@ -200,3 +200,33 @@ record. Self-review found no new gate or bypass. Earlier instructions
 already assign independent review to the agent and reserve audit status.
 Keep those responsibilities at the host decision point. No further
 expansion of the action matrix or evaluation vocabulary is needed.
+
+## Local verification and delivery boundary
+
+The last delta from 421fea78 through ae0cd61d passed with no findings.
+The seven cross-family results here cover review, challenge and the five
+incremental reviews in order. All earlier findings are addressed above.
+Only non-executable evidence follows the reviewed implementation.
+
+- Ran `make test`. The repository checks (42 suites plus the standalone
+  tests), fast regressions (48 suites), first review shard (12 suites)
+  and all three abort probes passed. The second review shard failed on
+  retired option handling. The same case had passed on an earlier run.
+  Reran the entire shard with `make test-code-review-2` at three jobs.
+  All 10 suites passed including that case and both cumulative budget
+  checks that had failed under concurrent load. The transient failure
+  was not isolated further. No controller, time limit assertion or
+  protection was changed.
+- Earlier runs also caught local fixture permissions, a missing register
+  update, a base override leaking into tests and route drift. Used the
+  checkout file mode expected by the bridge test, a standard test umask,
+  an explicit comparison base without changing the default in test runs,
+  and the register and formatting fixes above.
+- Ran the affected grading and host tests after edits and
+  `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`
+  (9 suites passed). Routing covered 33 skills with no findings.
+  No package, deployment, branch protection or release change.
+  CI remains a separate check on the pull request.
+- Read-only security triage found no permission or data access change.
+  Misreading actual platform effects remains a risk. Dedicated audit
+  stays pending. Neither this record nor ordinary review grants a pass.

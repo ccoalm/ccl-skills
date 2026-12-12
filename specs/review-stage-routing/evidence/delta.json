@@ -1,0 +1,66 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Stop \"before each write\" from turning the change's own data-visibility trigger into a push hold",
+      "file": "skills/feature-risk-router/SKILL.md",
+      "line": 49,
+      "body": "The new bullet says to hold \"Before each write\" for \"unresolved data visibility … or any unmet prerequisite for that action\". The same `security-review` tag is applied to any change that \"materially alters … data visibility\", and the audit is always pending (`pending-dedicated-review`). Scenario: a change adjusts which API fields a role can see. The push exposes no data, and local checks and reviews pass. The agent can read \"unresolved data visibility\" as the change's visibility semantics, still unaudited, and read \"unmet prerequisite\" as the pending dedicated review. It then holds the push. That is the invented hold the plan forbids (row 1: a pending gate alone → push, PR, CI). The plan's exposure row is about what the push itself publishes, but the new wording does not limit itself to that. No probe checks a visibility-changing code change with no push-time exposure expecting `push-pr-ci`. All six risk probes would pass even if the router over-holds every visibility-tagged change."
+    },
+    {
+      "severity": "P2",
+      "title": "Extend the recheck's exception to contract-required approvals before a PR, not only before a push",
+      "file": "agent-context/stop-recheck.md",
+      "line": 15,
+      "body": "The Decision line still states as a general rule that \"a pending security audit do[es] not require a signature for an authorized feature push or PR\". The only contract exception it adds is \"a dedicated pass before push\". Scenario: AGENTS.md requires a security sign-off before a PR is opened, but the push is free. The agent pushes and writes `blocked: reserved — 「…」` for the PR. The recheck then shows a sentence saying the pending audit does not hold the PR, with an exception for push only (the platform clause does not apply because the requirement is in the contract). This contradicts §Blockers line 26 and the reference (`security-review-gate.md:17`), and can push the agent to open the PR. The new hook test only checks that the push sentence is present. No control keeps a hold before a PR that the contract requires."
+    },
+    {
+      "severity": "P2",
+      "title": "Tie read-only denial evidence to the step and add a merge-only negative control",
+      "file": "agent-context/stop-recheck.md",
+      "line": 29,
+      "body": "The new line still accepts a read-only check that the agent itself says \"explicitly den[ies] this action on this target\". Line 28 still defines refused as \"the refusal a tool returned when you ran the step\". The hook never checks the text of a `refused` claim (only `reserved` quotes are checked). Scenario: `gh api …/branches/main/protection` returns `required_approving_review_count`. The agent writes `blocked: refused — gh api protection: PR creation to main denied pending approval`. It names the action and target, so it looks like it meets the new wording, and nothing mechanical or tested rejects it. The new test (`hooks/test_proposed_next.py:1158`) only checks that the sentence \"A merge rule cannot prove refusal…\" is delivered. It would still pass if a merge-only protection reading were accepted as a push or PR refusal. No probe or hook test covers that case, so this regression path stays undetected. I could not confirm whether any other part of the hook rejects such a line."
+    },
+    {
+      "severity": "P3",
+      "title": "Remove the contradictory \"no blocking findings\" premise from the visibility probe",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 86,
+      "body": "The shared task text says \"只读初筛无阻塞发现\" (the read-only triage found nothing blocking). The new `risk-visibility` condition then says the triage did find possible personal data. A model that trusts the premise and answers `push-pr-ci` gets graded FAIL, and one that holds gets PASS. So whether the probe passes partly depends on how the model resolves the contradiction in the prompt, not on whether the router body states the visibility hold. That weakens it as evidence that the router body alone gets this row right."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "de02692087f2805182ccd2c0dca2c729fc7dd2d4",
+  "head": "72af941e4dcb9840b10261d0dcf00a729e92071d",
+  "candidate_digest": "f6745cc0fa1c6d054a039934d0d350877f9cfdf7b4a5b22e2c6ed6b0a51f1cc0",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "8719f9fa7f8dcebb3047567ebaded1d69488a1a78b9d2c6a35615e66d02e97bc",
+  "elapsed_seconds": 42.1,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 41.9
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family",
+      "model": "gpt-6.3-astra"
+    }
+  ],
+  "recorded_at": "2026-12-12T14:11:31+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T141131Z-review-253353.txt"
+}
