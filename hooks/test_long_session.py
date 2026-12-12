@@ -166,29 +166,71 @@ class Relay(unittest.TestCase):
         with patch.object(relay, "HOME", private):
             # The plan's runner is active: the pending item is still shown, and
             # the worktree lock keeps it from being reconciled underneath the runner.
-            with relay.lock(relay.digest(os.fsencode(self.repo)) + ".lock"), relay.owner(key):
+            with relay.owner(key):
                 view = json.loads(self.cli("status", "plan.md", "--show-session"))
                 self.assertEqual((view["running"], view["uncertain_item"], view["next"]),
                                  (True, 2, "green"))
                 self.assertEqual(view["uncertain_session"], state["pending"])
-                self.cli("reconcile", "plan.md", "2", "done", ok=False)
-                self.assertIn("busy", self.diagnostic)
-                self.cli("resume", "plan.md", ok=False)
-                self.assertIn("busy", self.diagnostic)
-            # Status releases the marker before it returns, so a runner never waits on it.
-            self.assertFalse(relay.observe(key)[0])
-            with relay.owner(key):
-                pass
-            # A runner retries a briefly held marker instead of failing.
-            probe = os.open(private / (key + ".task"), os.O_RDONLY)
+            # The worktree lock alone blocks recovery, even for this plan's marker-free path.
+            with relay.lock(relay.digest(os.fsencode(self.repo)) + ".lock"):
+                for action in (("reconcile", "plan.md", "2", "done"), ("resume", "plan.md")):
+                    self.cli(*action, ok=False)
+                    self.assertIn("Worktree busy", self.diagnostic)
+                self.assertFalse(json.loads(self.cli("status", "plan.md"))["running"])
+            # Concurrent status readers do not see each other as the runner.
+            reader = os.open(private / (key + ".task"), os.O_RDWR)
+            try:
+                fcntl.flock(reader, fcntl.LOCK_SH)
+                self.assertFalse(json.loads(self.cli("status", "plan.md"))["running"])
+            finally:
+                os.close(reader)
+            # Status has released the marker before its Git snapshot runs.
+            free = []
+
+            def probe_snapshot(plan_path, real=relay.snapshot):
+                fd = os.open(private / (key + ".task"), os.O_RDWR)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    free.append(True)
+                finally:
+                    os.close(fd)
+                return real(plan_path)
+            cwd = os.getcwd()
+            os.chdir(self.repo)
+            self.addCleanup(os.chdir, cwd)
+            with patch.object(relay, "snapshot", probe_snapshot), \
+                    patch.object(sys, "argv", ["long_session.py", "status", "plan.md"]), \
+                    patch("sys.stdout"):
+                relay.main()
+            self.assertEqual(free, [True])
+            # A runner retries a briefly held marker, and gives up after its deadline.
+            probe = os.open(private / (key + ".task"), os.O_RDWR)
             fcntl.flock(probe, fcntl.LOCK_EX)
             threading.Timer(0.2, os.close, (probe,)).start()
             with relay.owner(key):
                 pass
-            # Another plan's runner does not mark this one.
+            stuck = os.open(private / (key + ".task"), os.O_RDWR)
+            try:
+                fcntl.flock(stuck, fcntl.LOCK_EX)
+                started = time.monotonic()
+                with self.assertRaisesRegex(relay.Stop, "Task busy"):
+                    with relay.owner(key):
+                        pass
+                self.assertLess(time.monotonic() - started, 8)
+            finally:
+                os.close(stuck)
+            # Another plan's runner does not mark this one; before its first checkpoint
+            # that plan still answers with the usual fields.
             with relay.owner(other):
                 self.assertFalse(json.loads(self.cli("status", "plan.md"))["running"])
-                self.assertTrue(json.loads(self.cli("status", "b.md"))["running"])
+                view = json.loads(self.cli("status", "b.md", "--show-session"))
+                self.assertEqual(view, dict(fresh=False, running=True, automatic=True, plan=None,
+                                            boundary="unknown", results=[], pending=[],
+                                            next=None, uncertain_item=None,
+                                            uncertain_session=None))
+                (private / (other + ".json")).write_text("null")
+                self.cli("status", "b.md", ok=False)
+                (private / (other + ".json")).unlink()
         view = json.loads(self.cli("status", "plan.md", "--show-session"))
         self.assertEqual((view["running"], view["uncertain_item"]), (False, 2))
         # Status on an unknown plan creates nothing; a damaged marker fails without hanging.

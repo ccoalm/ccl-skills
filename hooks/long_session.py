@@ -25,6 +25,9 @@ ALIASES = {"关闭自动会话接力": "off", "开启自动会话接力": "on",
            "这次不要自动切换会话": "task-off"}
 
 
+MISSING = object()  # load() default that a stored JSON value can never equal
+
+
 class Stop(Exception):
     """Safe to display without echoing input, paths or a provider response."""
 
@@ -364,20 +367,22 @@ def observe(key):
     marker = HOME / (key + ".task")
     for _ in range(3):
         try:
-            fd = os.open(marker, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            # Writable for NFS flock; never created here.
+            fd = os.open(marker, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
         except FileNotFoundError:
-            state = load(record)
+            state = load(record, MISSING)
             if not os.path.lexists(marker):
                 return False, state
             continue  # A first run created its marker meanwhile; probe it.
         try:
             require(stat.S_ISREG(os.fstat(fd).st_mode), "Invalid task marker.")
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                # Shared: concurrent readers do not see each other as the runner.
+                fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
             except BlockingIOError:
-                return True, load(record)
+                return True, load(record, MISSING)
             # The runner cannot start while this short read holds the marker.
-            return False, load(record)
+            return False, load(record, MISSING)
         finally:
             os.close(fd)
     raise Stop("Task is starting. Retry status.")
@@ -549,10 +554,17 @@ def main():
         return
     if args.action == "status":
         running, state = observe(key)
-        if running and state is None:
-            print(json.dumps(dict(running=True, results=[], next=None)))
+        if state is MISSING and running:
+            # A first run has not saved its checkpoint yet; keep the usual fields.
+            view = dict(fresh=False, running=True, automatic=enabled(key), plan=None,
+                        boundary="unknown", results=[], pending=[], next=None,
+                        uncertain_item=None)
+            if args.show_session:
+                view["uncertain_session"] = None
+            print(json.dumps(view))
             return
-        work(args, path, key, AutomaticSlot(), running=running, state=state)
+        work(args, path, key, AutomaticSlot(), running=running,
+             state=None if state is MISSING else state)
         return
     with lock(digest(os.fsencode(Path.cwd())) + ".lock"), owner(key), \
             closing(AutomaticSlot()) as slot:
