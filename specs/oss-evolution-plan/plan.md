@@ -2,7 +2,7 @@
 
 状态：提案，待拍板（不代表已发布能力）。现状基线：`main` `bc158a94`。机制编号用 `OE-*`，与已落地的 `specs/wp1-hazard-cards-and-slim` 等瘦身轮次区分。每个批次开工时另开本轮 spec，按该轮的章程、测试和评审交付。
 
-依据与核实状态见 [evidence/external-sources.md](evidence/external-sources.md)；方案评审发现与处置见 [evidence/plan-review.md](evidence/plan-review.md)。
+依据与核实状态见 [evidence/external-sources.md](evidence/external-sources.md)；方案评审发现与处置见 [evidence/plan-review.md](evidence/plan-review.md)；本方案的验证记录见 [evidence/validation.md](evidence/validation.md)。执行某个批次前先读第九节。
 
 ## 一、要解决的问题
 
@@ -127,3 +127,26 @@ OE-1.3 改变合并授权语义，OE-3.4 改变评审证据与候选的绑定，
 | 首次编辑摩擦 | 无 `.owner-dispatch.json` 的仓库取消首编检查点 | 该检查点无人工弹窗，且是本仓首编加载 `skill-extraction-workflow` 的唯一前置门 |
 | 子代理缺 `required_skills` | 在派发钩子加机械提示 | 该检查建过又删掉：提示档失效、拒绝档诱发空列表（`skills/multi-agent-delegation/SKILL.md:24`） |
 | 单订阅评审开关 | 环境变量或命令行参数开启 | Agent 可自行设置，绕过跨家族评审 |
+
+## 九、交给执行者
+
+### 认领批次
+
+一个批次同一时间只由一个执行者负责。开工前检查三处：
+
+- 远端分支：`git ls-remote --heads origin` 中有没有该批次的分支。
+- 打开的 PR：`gh pr list --state open`。
+- 仓库目录：`specs/` 下有没有该批次的目录，例如 `oe-1a-multi-target-merge-grants/`。
+
+三处都没有才认领。认领方式：在 `specs/` 下新建 `oe-<批次>-<能力名>/`，写入本轮章程，并推送同名分支。
+
+### 材料可得性
+
+| 材料 | 在哪 | 其他执行者能否取得 |
+| --- | --- | --- |
+| P1–P4、P6、P8、P9 的证据 | 第一节所列仓库文件与行号 | 能 |
+| 外部论文与文章 | [evidence/external-sources.md](evidence/external-sources.md) 中的链接 | 能，需联网重新获取 |
+| 已有瘦身轮次的工具与先例 | `specs/wp1-hazard-cards-and-slim`、`specs/wp2b-doc-release-entrypoints-slim` 等 | 能 |
+| OE-3.2 回放用的历史 P0/P1 发现 | 由维护者本机会话记录统计（`specs/product-rd-usage-audit/plan.md` 的证据计划），仓库内没有数据集和统计脚本 | 不能。OE-3.2 开工时须先在有会话记录的主机上重建统计，把脱敏后的数据集与脚本放进本轮 `evidence/` |
+| P5、P7 及 OE-1.2、OE-5.1、OE-5.4 的依据 | 只有初稿引用的会话统计，统计脚本与结果没有留存 | 不能。按第二节规则先补仓内可复现的证据 |
+| 第二节外部依据表中标 `[仓外私档]` 的数字 | 未留存 | 不能，不作为任何验收依据 |
