@@ -1,4 +1,5 @@
 """Long-task CLI tests use a throwaway checkout and an offline host."""
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -162,24 +163,41 @@ class Relay(unittest.TestCase):
         other = relay.digest(os.fsencode(self.repo) + b"\0" + os.fsencode(self.repo / "b.md"))
         (self.repo / "b.md").write_text(PLAN)
         with patch.object(relay, "HOME", private):
-            with relay.lock(key + ".task"):
+            # A turn in flight owns its pending item.
+            with relay.lock(key + ".turn"):
                 view = json.loads(self.cli("status", "plan.md", "--show-session"))
                 self.assertTrue(view["running"])
                 self.assertIsNone(view["uncertain_item"])
                 self.assertNotIn("uncertain_session", view)
+            # A writer that only holds the worktree is not a turn in flight.
+            with relay.lock(relay.digest(os.fsencode(self.repo)) + ".lock"):
+                view = json.loads(self.cli("status", "plan.md", "--show-session"))
+                self.assertFalse(view["running"])
+                self.assertEqual(view["uncertain_item"], 2)
                 self.cli("reconcile", "plan.md", "2", "done", ok=False)
                 self.assertIn("busy", self.diagnostic)
                 self.cli("resume", "plan.md", ok=False)
                 self.assertIn("busy", self.diagnostic)
-            with relay.lock(key + ".task", shared=True):
+            # Concurrent readers neither see each other nor keep the lock afterwards.
+            reader = os.open(private / (key + ".turn"), os.O_RDONLY)
+            try:
+                fcntl.flock(reader, fcntl.LOCK_SH)
                 self.assertFalse(json.loads(self.cli("status", "plan.md"))["running"])
-            with relay.lock(other + ".task"):
+            finally:
+                os.close(reader)
+            with relay.lock(key + ".turn"):
+                pass
+            with relay.lock(other + ".turn"):
                 self.assertFalse(json.loads(self.cli("status", "plan.md"))["running"])
                 self.assertTrue(json.loads(self.cli("status", "b.md"))["running"])
         view = json.loads(self.cli("status", "plan.md", "--show-session"))
         self.assertFalse(view["running"])
         self.assertEqual(view["uncertain_item"], 2)
         self.assertEqual(view["uncertain_session"], state["pending"])
+        (self.repo / "c.md").write_text(PLAN)
+        self.cli("status", "c.md", ok=False)
+        # Only the run's turn and the held b.md lock exist; the unknown c.md left none.
+        self.assertEqual(sorted(p.stem for p in private.glob("*.turn")), sorted((key, other)))
         self.assertEqual(len(self.calls()), 1)
 
     def test_replay_corrupt_record_and_wrong_task(self):
@@ -447,6 +465,9 @@ class Relay(unittest.TestCase):
                     break
                 time.sleep(0.02)
             self.assertTrue((self.home / "started").exists())
+            view = json.loads(self.cli("status", "plan.md"))
+            self.assertEqual((view["running"], view["uncertain_item"], view["next"]),
+                             (True, None, "green"))
             other = self.home / "other"
             self.git("clone", "-q", ".", str(other))
             self.repo = other

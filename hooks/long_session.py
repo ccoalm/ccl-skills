@@ -46,19 +46,14 @@ def private_dir():
 
 
 @contextmanager
-def lock(name, wait=False, shared=False):
-    """Yield True when held. A shared probe yields False while a writer holds it."""
+def lock(name, wait=False):
     fd = os.open(HOME / name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
         try:
-            mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
-            fcntl.flock(fd, mode | (0 if wait else fcntl.LOCK_NB))
+            fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         except BlockingIOError:
-            if not shared:
-                raise Stop("Worktree busy. Use status to follow progress.") from None
-            yield False
-            return
-        yield True
+            raise Stop("Worktree busy. Check status before resuming.") from None
+        yield
     finally:
         os.close(fd)
 
@@ -344,6 +339,30 @@ def checkpoint(record, state):
 
 
 def turn(path, key, record, state, items, slot):
+    # Marks a turn in flight for status; readers hold it only while loading the record.
+    with lock(key + ".turn", wait=True):
+        send(path, key, record, state, items, slot)
+
+
+def observe(key):
+    """Return (turn in flight, checkpoint) without creating state for unknown tasks."""
+    record = HOME / (key + ".json")
+    try:
+        fd = os.open(HOME / (key + ".turn"), os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return False, load(record)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True, load(record)
+        # Holding the shared lock keeps a new turn from starting while the record is read.
+        return False, load(record)
+    finally:
+        os.close(fd)
+
+
+def send(path, key, record, state, items, slot):
     start = time.monotonic()
     can_start = check_host()
     with tempfile.TemporaryFile(dir=HOME) as request, lock("preferences", wait=True):
@@ -396,9 +415,10 @@ def turn(path, key, record, state, items, slot):
           f"in {time.monotonic()-start:.2f}s", file=sys.stderr)
 
 
-def work(args, path, key, slot, running=False):
+def work(args, path, key, slot, running=False, state=None):
     record = HOME / (key + ".json")
-    state = load(record)
+    if args.action != "status":
+        state = load(record)
     if args.action == "run":
         require(not os.path.lexists(record), "Task exists. Use status or resume.")
         plan, version = snapshot(path)
@@ -511,15 +531,13 @@ def main():
         print("Task handoff", "off" if args.action == "task-off" else "follows global preference")
         return
     if args.action == "status":
-        # Records are replaced atomically; only this task's writer marks it running.
-        with lock(key + ".task", shared=True) as idle:
-            if not idle and not os.path.lexists(HOME / (key + ".json")):
-                print(json.dumps(dict(running=True, results=[], next=None)))
-                return
-            work(args, path, key, AutomaticSlot(), running=not idle)
+        running, state = observe(key)
+        if running and state is None:
+            print(json.dumps(dict(running=True, results=[], next=None)))
+            return
+        work(args, path, key, AutomaticSlot(), running=running, state=state)
         return
-    with lock(digest(os.fsencode(Path.cwd())) + ".lock"), lock(key + ".task"), \
-            closing(AutomaticSlot()) as slot:
+    with lock(digest(os.fsencode(Path.cwd())) + ".lock"), closing(AutomaticSlot()) as slot:
         work(args, path, key, slot)
 
 
