@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fixture, cli } from "./helpers.mjs";
+import { runHostSequence } from "../dist/unified.js";
 import { parseHookInventory } from "../dist/codex-hooks.js";
 
 function hookFixture(t, mode = "trusted") {
@@ -100,6 +101,12 @@ for (const status of ['managed','untrusted','modified']) {
 		const report = JSON.parse(result.stdout);
 		assert.equal(result.status,status === 'managed' ? 0 : 3);
 		assert.equal(report.status,status === 'managed' ? 'installed-hooks-trusted' : 'installed-hooks-pending');
+		assert.equal(report.message.includes('/hooks'), status === 'untrusted');
+		assert.equal(report.details.hooks.testPipelineRegistered, true);
+		const combined = runHostSequence(['codex', 'opencode'], host =>
+			host === 'codex' ? report : {code: 0, status: 'installed', message: 'ok'});
+		assert.equal(combined.message.includes('/hooks'), status === 'untrusted');
+		assert.ok(report.details.reviewClients.some(item => item.client === 'codex' && item.family === 'GPT'));
 		assert.equal(report.details.hooks.status,status);
 		assert.equal(report.details.hooks.runtime,'unverified');
 		assert.equal(assertStopped(f),1);
@@ -144,9 +151,17 @@ for (const status of ['trusted','managed','untrusted','modified']) {
 	test(`inventory preserves native ${status} state without execution proof`, (t) => {
 		const f = metadataFixture(t);
 		for (const hook of f.value.data[0].hooks) hook.trustStatus = status;
-		assert.deepEqual(f.parse(), {status,expected:2,observed:2,runtime:'unverified'});
+		assert.deepEqual(f.parse(), {status,expected:2,observed:2,runtime:'unverified',
+			...(status === 'untrusted' ? {reason:'all-untrusted'} : {})});
 	});
 }
+
+test("mixed trust does not recommend approving every hook", t => {
+	const f = metadataFixture(t);
+	f.value.data[0].hooks[0].trustStatus = "untrusted";
+	assert.equal(f.parse().status, "untrusted");
+	assert.equal(f.parse().reason, undefined);
+});
 
 for (const [name, mutate, status, reason] of [
 	['no hooks',f=>{f.value.data[0].hooks=[]},'missing','missing-package-hooks'],

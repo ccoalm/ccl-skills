@@ -837,6 +837,12 @@ class HazardCardTests(HookFixture):
     def context(self, result):
         return result.get('hookSpecificOutput', {}).get('additionalContext', '')
 
+    def test_new_language_once(self):
+        self.run_hook(self.edit())
+        next_edit = self.edit('other.py', 'x = 1')
+        self.assertIn('python-service-dev', self.context(self.run_hook(next_edit)))
+        self.assertEqual(self.run_hook(next_edit), {})
+
     def test_first_edit_deny_names_missing_owner_and_carries_matched_cards(self):
         result = self.run_hook(self.edit())
         self.assertEqual(self.decision(result), 'deny')
@@ -977,6 +983,58 @@ class HazardCardTests(HookFixture):
 class HazardHelperTests(unittest.TestCase):
     def setUp(self):
         self.cards = load_module('hazard_cards_test', ROOT / 'hooks/hazard_cards.py')
+
+    def test_failure_card(self):
+        for text in ('except Exception:\n    pass', 'catch (err) {}', 'requests.get(url)',
+                     'fetch(url)', 'db.query("SELECT " + field)'):
+            self.assertIn('failure_timeout', self.cards.detect_hazards(['x.ts'], {'content': text}))
+
+    def test_package_walk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'project'
+            sub = root / 'app'
+            sub.mkdir(parents=True)
+            outside = Path(tmp) / 'package.json'
+            outside.write_text('{"dependencies":{"react-native":"1"}}')
+            manifest = sub / 'package.json'
+            def owner():
+                return self.cards.candidate_owners(['app/src.ts'], root)
+            for dependency, slug in [('express', 'nodejs-service-dev'), ('react', 'web-react-dev'),
+                                     ('react-native', 'app-cross-platform-dev')]:
+                manifest.write_text(json.dumps({'dependencies': {dependency: '1'}}))
+                self.assertIn('ccl-skills:' + slug, owner())
+            fallback = ['ccl-skills:typescript-dev']
+            manifest.unlink()
+            manifest.write_text('{}')
+            original = os.open
+            def swap_file(path, flags, **kwargs):
+                if path == 'package.json':
+                    manifest.unlink()
+                    manifest.symlink_to(outside)
+                return original(path, flags, **kwargs)
+            with patch.object(os, 'open', swap_file):
+                self.assertEqual(owner(), fallback)
+            self.assertTrue(manifest.is_symlink())
+            self.assertEqual(owner(), fallback)
+            manifest.unlink()
+            os.mkfifo(manifest)
+            def guarded_open(path, flags, **kwargs):
+                if path == 'package.json':
+                    self.assertTrue(flags & os.O_NONBLOCK)
+                return original(path, flags, **kwargs)
+            with patch.object(os, 'open', guarded_open):
+                self.assertEqual(owner(), fallback)
+            manifest.unlink()
+            original = os.open
+            def swap(path, flags, **kwargs):
+                if path == 'app' and not sub.is_symlink():
+                    sub.rename(root / 'old')
+                    sub.symlink_to(tmp)
+                return original(path, flags, **kwargs)
+            with patch.object(os, 'open', swap):
+                self.assertEqual(owner(), fallback)
+            self.assertTrue(sub.is_symlink())
+            self.assertEqual(owner(), fallback)
 
     def test_owner_map_matches_the_review_gate(self):
         source = (ROOT / 'skills/code-review/scripts/review_gate_profile.py').read_text()

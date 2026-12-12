@@ -40,7 +40,8 @@ DISPATCH = {
     'PreToolUse:edit': ('guard-edit-isolation.sh', 'owner-dispatch-guard.sh'),
     'PreToolUse:run_command': ('owner-dispatch-guard.sh', 'guard-merge-authorization.sh',
                                'guard-broad-local-test.sh', 'remind-unverified-cli-flag.sh',
-                               'remind-untracked-background.sh', 'remind-review-covers-head.sh'),
+                               'remind-untracked-background.sh', 'remind-review-covers-head.sh',
+                               'remind-test-pipeline.sh'),
     'PreToolUse:invoke_subagent': ('guard-delegation-owner.sh', 'subagent-start.sh'),
     'PostToolUse:run_command': ('remind-post-merge-cleanup.sh',),
     # headless-background-stop.sh is inert here: it acts only for a Claude Code sdk
@@ -83,7 +84,7 @@ PARTIAL_RE = re.compile(r'^Partial read \(lines (\d{1,9})-(\d{1,9}) of (\d{1,9})
                         r'(\d{1,9})-(\d{1,9}) of (\d{1,9}) in this line range\b[^\n]*$', re.M)
 NUMBERED_RE = re.compile(r'(\d+): ?(.*)\Z', re.S)
 SESSION_RE = re.compile(r'[A-Za-z0-9_-]{1,128}\Z')
-HANDLER_BUDGET = {'SessionStart': 12, 'PreInvocation': 17, 'PreToolUse': 72,
+HANDLER_BUDGET = {'SessionStart': 12, 'PreInvocation': 17, 'PreToolUse': 77,
                   'PostToolUse': 12, 'Stop': 42}
 # Each budget sits a few seconds under the event's timeout in the root hooks.json.
 MAX_TRANSCRIPT_BYTES = 32 * 1024 * 1024

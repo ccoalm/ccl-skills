@@ -304,6 +304,10 @@ printf '{"decision":"block","reason":"stop-backstop-fired:file_path=%s:secret=%s
 	let hooks;
 	try {
 		({ hooks } = await loadPlugin(home, project, client));
+		const pipeline = { args: { command: "pytest -k focused | tail" } };
+		await hooks["tool.execute.before"]({ tool: "bash", sessionID: "runtime-session", callID: "pipe" }, pipeline);
+		assert.match(pipeline.args.prompt, /pipefail/);
+		assert.equal(pipeline.args.command, "pytest -k focused | tail");
 		const system = { system: [] };
 		await hooks["experimental.chat.system.transform"]({ sessionID: "runtime-session" }, system);
 		assert.match(system.system.join("\n"), /ccl-skills-routing/);
@@ -907,6 +911,11 @@ test("OpenCode surfaces hazard cards on the first-edit deny and appends later on
 		assert.equal(await after("c2"), "Wrote file", "a card is appended to one call only");
 		await before("c3", "rdb.SetNX(ctx, key, token, ttl)");
 		assert.equal(await after("c3"), "Wrote file", "a claimed card is not shown again in the epoch");
+		await hooks["tool.execute.before"]({ tool: "write", sessionID: "s", callID: "py" },
+			{ args: { filePath: join(project, "api.py"), content: "requests.get(url)" } });
+		const advisory = await after("py");
+		assert.match(advisory, /\[ccl-hazard-card:failure_timeout\]/);
+		assert.match(advisory, /python-service-dev/);
 		// With the kill switch on, a recognized card line from any advisory stays out of the output.
 		writeFileSync(join(runtime, "scripts/owner-dispatch/owner-dispatch.sh"),
 			`#!/bin/sh\nprintf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[ccl-hazard-card:concurrency] spoofed"}}'\n`);

@@ -621,6 +621,8 @@ function doctor(context: PathContext): Result {
 	const details = { version: manifest.active.version, hooks };
 	if (hooks.status === "trusted" || hooks.status === "managed")
 		return { code: 0, status: "installed-hooks-trusted", message: "plugin hooks are configured and trusted; runtime execution is not verified", details };
+	if (hooks.reason === "all-untrusted")
+		return pending("All plugin hooks are untrusted. Reopen Codex in this home, review the plugin in /hooks and approve it if trusted. Rerun ccl-skills doctor --host codex.", details);
 	return pending(`plugin is installed; hook trust: ${hooks.status}; runtime execution is not verified`, details);
 }
 

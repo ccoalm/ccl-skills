@@ -462,6 +462,47 @@ test("F scheduled automations cannot land changes or skip the delegation checkpo
 	}
 });
 
+test("idle reads only the current reply and keeps the handoff tail", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-v2-reply-"));
+	const home = join(root, "home"), project = join(root, "project");
+	mkdirSync(project, { recursive: true });
+	const runtime = copyRuntime(home);
+	const dump = join(root, "stop");
+	writeFileSync(join(runtime, "hooks/owner-dispatch-stop.sh"), '#!/bin/sh\ncat > "' + dump + '"\n', { mode: 0o755 });
+	const { hooks, context, teardown } = await startV2(home, project, { s1: session("s1", project) });
+	const messages = [];
+	context.session.context = async ({ sessionID }) => {
+		assert.equal(sessionID, "s1");
+		return messages;
+	};
+	async function stop() {
+		await hooks.session.get("experimental.idle")({ sessionID: "s1" });
+		return JSON.parse(readFileSync(dump, "utf8")).last_assistant_message;
+	}
+	try {
+		for (const text of ["first", "second", "x".repeat(2000000) + "\nproposed-next: done — verified"]) {
+			messages.push({ type: "user" }, { type: "assistant", finish: "stop", content: [{ type: "text", text }] });
+			const final = await stop();
+			assert.equal(final, text.slice(-65536));
+			messages.push({ type: "idle" });
+		}
+		messages.push({ type: "user" });
+		const warnings = [];
+		const warn = console.warn;
+		try {
+			console.warn = message => warnings.push(message);
+			assert.equal(await stop(), null);
+			context.session.context = async () => { throw new Error("unavailable"); };
+			assert.equal(await stop(), null);
+			assert.equal(warnings.length, 2);
+			assert.ok(warnings.every(message => /unverified/.test(message)));
+		} finally { console.warn = warn; }
+	} finally {
+		await teardown();
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("V8 the idle hook runs the stop hooks and admits a block reason as a synthetic message", async () => {
 	const root = mkdtempSync(join(tmpdir(), "ccl-v2-idle-"));
 	const home = join(root, "home"), project = join(root, "project");
