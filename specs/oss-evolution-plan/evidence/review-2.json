@@ -1,0 +1,95 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Reserve each batch atomically before work begins",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 141,
+      "body": "Two agents can complete all three checks before either pushes. If they choose different capability names for batch 2, both pushes create distinct refs and both agents claim the batch. Even with the same name, the procedure puts charter work before the push and gives the losing agent no instruction to stop on rejection."
+    },
+    {
+      "severity": "P2",
+      "title": "Check sibling worktrees for unpublished batch claims",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 139,
+      "body": "The sibling `oe-1a-multi-target-merge-grants` worktree already contains an untracked charter and implementation edits. An agent checking `specs/` in this checkout cannot see that work. If the sibling has yet to publish a branch or PR, all three prescribed checks can clear while batch 1a is actively being implemented."
+    },
+    {
+      "severity": "P2",
+      "title": "Query open PRs by batch and verify the lookup succeeded",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 138,
+      "body": "`gh pr list --state open` returns at most 30 entries by default. An older open batch PR from a fork can fall outside that result while its head branch is absent from `origin` and its charter is absent from the checkout. The procedure lets a second agent claim the batch. It also leaves agents without a rule for handling a failed lookup."
+    },
+    {
+      "severity": "P3",
+      "title": "Define how to release or transfer an abandoned claim",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 141,
+      "body": "If an agent pushes a charter branch and then abandons the batch, the leftover branch blocks every later claimant under the three-check rule. The procedure gives the maintainer and replacement executor no way to record a release or transfer."
+    },
+    {
+      "severity": "P2",
+      "title": "Require replay cases with enough context to verify each downgrade",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 150,
+      "body": "The cited audit records aggregate finding categories. An executor can rebuild those counts while losing the original diffs, call paths, and adjudications needed to distinguish a false alarm from a real defect. A replay that drops those unverifiable cases can report zero real defects downgraded and pass OE-3.2 with the risky cases untested."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep restricted session evidence out of the distributed repository",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 150,
+      "body": "An executor following the instruction to commit a sanitized dataset could remove identifiers while retaining proprietary code or recognizable incident details needed for replay. Those details would enter shared Git history. The contribution guide requires restricted provenance to stay in an access-controlled artifact, and the new handoff provides no path for cases that cannot be made safe to publish."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish P9’s repository evidence from the maintainer’s review records",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 147,
+      "body": "An executor with only a clone can inspect the merge-base implementation, but P9 also cites maintainer review records for the live-tree invalidation problem. The new table marks the evidence as obtainable without locating those records or identifying a repository substitute. I could not confirm that the cited maintainer records are tracked."
+    },
+    {
+      "severity": "P3",
+      "title": "Link to the private-source figures in the correct evidence file",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 152,
+      "body": "Section two contains the mechanism table. The `[仓外私档]` annotations are in `evidence/external-sources.md`. An executor following the stated location cannot identify which figures the handoff excludes from acceptance."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "0b2a159cafd22af6dc45f7b0248c1987005be38c",
+  "head": "d306426604c1bf895336fe5683219c2b1f94d362",
+  "candidate_digest": "1b65943948d40fb099cc2c325df816a3287c0492dc21a28e65d4a7ea33657c67",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "c18a2df76168cac7951ef3ff2586eac02e83d0f740d1b5227bb3eff5c7b90a8a",
+  "elapsed_seconds": 91.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 91.7,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-12T02:21:58+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T022158Z-review-1801404.txt"
+}
