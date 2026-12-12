@@ -35,3 +35,5 @@
   - [reviews/delta-1.json](reviews/delta-1.json)：候选 `08cf8cf2`（变基后 `cf21ed5c`），`review` 增量模式，2 条 P3（恢复全角 `，` 无空格列表 `123，124`、补 `LC_ALL=C` 负向循环）——全部修复。
   - [reviews/delta-2.json](reviews/delta-2.json)：候选 `521cee1b`（变基后 `623d4bff`），`review` 增量模式，1 条 P3（与 `delta-1` 第 1 条对称的中文输入法 `#1，234` vs `123，124` 取舍）——保留自然中文全角逗号列表写法，半角 `,` 拒绝千分位拆号。
   - [reviews/delta-3.json](reviews/delta-3.json)：候选 `4d0ad82a`（对比 `ce51298e`，精简对外开源方案与验证文档），`review` 增量模式，2 条 P3（补回各门禁输出标志与 `TC-1A-EDGE-02` `touch`/`find` 双握手说明）——已补入本文件与 `plan.md`。
+  - [reviews/review-2.json](reviews/review-2.json)：候选 `ee2002ee`（对比 `a4ba62e5`，新增短多编号指令与取消 `PR`/`MR` 死绑），`review` 模式，`passed`（0 条发现）。
+  - [reviews/challenge-2.json](reviews/challenge-2.json)：候选 `ee2002ee`（对比 `a4ba62e5`），`challenge` 模式，2 条（0 P0/P1、1 P2、1 P3：法式空格千分位 `merge 1 234` 与全角逗号千分位 `合并 12，345` 可能被拆为多个编号）——已按用户明确交互取舍保留无前缀短写法 `合并 101 102` 与自然中文全角逗号列表写法（仅对半角 `,` 拒绝 `#1,234` 千分位拆号，且混合前缀 `#12 3` 仍拒绝），后续仅提交 `review-2.json`、`challenge-2.json` 与本非可执行验证记录。
