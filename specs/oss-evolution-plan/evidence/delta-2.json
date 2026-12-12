@@ -1,0 +1,95 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Require an atomic create-only push",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 138,
+      "body": "If a maintainer merges the charter into `main` while the first executor still owns `oe-2`, a second executor’s charter commit from the latest `main` can fast-forward the existing claim. The push succeeds and the confirmation sees the second executor’s commit. The removed duplicate check would have detected the existing branch before the push."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve unfinished work before deleting its branch",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 140,
+      "body": "An executor pushes partial implementation and becomes unavailable before opening a PR. The maintainer deletes the sole remote ref, and the successor follows step 1 from `main`. The successor has no documented ref or commit ID from which to recover the work, and the commits can eventually be pruned."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind each release to the claim being released",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 140,
+      "body": "The original executor and a maintainer both prepare to release the same claim. The maintainer deletes it and the successor claims the branch. If the original executor then runs a name-only deletion, it removes the successor’s claim and lets a third executor start while the successor is working."
+    },
+    {
+      "severity": "P2",
+      "title": "Confirm the outgoing executor has stopped before reopening a batch",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 140,
+      "body": "A maintainer deletes the claim while its executor is still working. The successor confirms the replacement claim and starts, while the original executor continues under the one-time confirmation in step 2. The procedure has no stop acknowledgment or later ownership check to prevent both executors from continuing."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep a durable record of completed batches",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 138,
+      "body": "After a batch merges and its remote branch is cleaned up, a fresh executor can create the same claim ref with a new charter directory and redo the batch. The old procedure checked for a batch spec that survived branch cleanup. The new one checks only the claim ref."
+    },
+    {
+      "severity": "P3",
+      "title": "Account for active claims made under the old naming rule",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 136,
+      "body": "If a batch already has an open PR from an `oe-<batch>-<capability>` branch when the new rule takes effect, a second executor can create the fixed-name branch and start the same batch. The repository has a local branch using the old naming convention, but I could not confirm an active remote claim or PR."
+    },
+    {
+      "severity": "P3",
+      "title": "Match the full ref name when confirming ownership",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 139,
+      "body": "`git ls-remote --heads origin oe-2` can also return `refs/heads/archive/oe-2`. If a maintainer archives the executor’s tip there and deletes the actual claim before confirmation, checking the returned commit alone lets the executor start with no claim. I confirmed the suffix matching against an existing local branch."
+    },
+    {
+      "severity": "P2",
+      "title": "Specify how an authorized independent reviewer verifies the replay",
+      "file": "specs/oss-evolution-plan/plan.md",
+      "line": 150,
+      "body": "An executor can publish a zero-defect count and a dataset hash after omitting a historical finding that the rule would wrongly downgrade. A reviewer with only the checkout can inspect the script but cannot verify which cases were selected or how they were labeled, and the hash authenticates only the selected bytes. The proposal gives the executor an access prerequisite but does not establish access or an attestation path for an independent reviewer."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "4e13dc6409144bb2b532632d2bd8d15e71efaedc",
+  "head": "9f634012c90f615f36699f2810b68b550c61207e",
+  "candidate_digest": "a8c111cdb4931aa3b72c6ea1f0c5e0493ff2fbb9e1ed40450451f635f4e72a72",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "0d439b693339bfb89126000c661f555bd99d906c8efe267b8b364eb00fc4fa4a",
+  "elapsed_seconds": 76.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 76.2,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-12T02:25:37+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T022537Z-review-1993212.txt"
+}

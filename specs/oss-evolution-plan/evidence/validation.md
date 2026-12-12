@@ -11,6 +11,9 @@
 | [review-1.json](review-1.json) | review | `5ad28934` | `bc158a94` | `26bdf15441a1` | 20（7 P1、10 P2、3 P3） |
 | [challenge-1.json](challenge-1.json) | challenge | `25d93b3e` | `bc158a94` | `d4674c5362a1` | 10（2 P1、7 P2、1 P3） |
 | [delta-1.json](delta-1.json) | review（增量） | `0b306c5f` | `25d93b3e` | `1434667f660b` | 11（9 P2、2 P3） |
+| [review-2.json](review-2.json) | review（第九节） | `d3064266` | `0b2a159c` | 见回执 | 8（5 P2、3 P3） |
+| [challenge-2.json](challenge-2.json) | challenge（第九节） | `4e13dc64` | `0b2a159c` | 见回执 | 5（4 P2、1 P3） |
+| [delta-2.json](delta-2.json) | review（第九节增量） | `9f634012` | `4e13dc64` | 见回执 | 8（6 P2、2 P3） |
 
 每条发现的处置见 [plan-review.md](plan-review.md)。增量复查之后的提交 `b8c022e2` 没有外部评审回执，它的处置依据也写在 `plan-review.md`。
 
