@@ -1304,17 +1304,48 @@ probe_sid allow "$FEAT_CWD" "$VSID" "$(goal_cmd_for 124)"
 sentinel_state absent 'TC-SEC-03 preserved both IDs for subsequent valid merges'
 
 # Closed-schema fail-closed checks on malformed target-goal JSON (both id+ids,
-# duplicate ids, empty ids, >10 ids, trailing newline in id).
+# duplicate ids, empty ids, >10 ids containing 123, trailing newline in sibling
+# id or repo — each probed with an otherwise-valid command for 123 and asserting
+# DENY_TEXT_MR rather than DENY_TEXT_GOAL so schema rejection is pinned directly).
 for bad_json in \
   '{"kind":"target-goal","state":"active","id":"123","ids":["123","124"],"repo":"forge.example.invalid/team/project","family":"gh"}' \
   '{"kind":"target-goal","state":"active","ids":["123","123"],"repo":"forge.example.invalid/team/project","family":"gh"}' \
   '{"kind":"target-goal","state":"active","ids":[],"repo":"forge.example.invalid/team/project","family":"gh"}' \
-  '{"kind":"target-goal","state":"active","ids":["1","2","3","4","5","6","7","8","9","10","11"],"repo":"forge.example.invalid/team/project","family":"gh"}' \
-  '{"kind":"target-goal","state":"active","id":"123\n","repo":"forge.example.invalid/team/project","family":"gh"}'; do
+  '{"kind":"target-goal","state":"active","ids":["123","2","3","4","5","6","7","8","9","10","11"],"repo":"forge.example.invalid/team/project","family":"gh"}' \
+  '{"kind":"target-goal","state":"active","ids":["123","124\n"],"repo":"forge.example.invalid/team/project","family":"gh"}' \
+  '{"kind":"target-goal","state":"active","id":"123","repo":"forge.example.invalid/team/project\n","family":"gh"}'; do
   goal_arm
   printf '%s\n' "$bad_json" >"$VAUTH_DIR/$VSID"
-  probe_sid deny "$FEAT_CWD" "$VSID" "$(goal_cmd_for 123)"
+  out_bad=$(jq -nc --arg s "$VSID" --arg w "$FEAT_CWD" --arg c "$(goal_cmd_for 123)" \
+    '{session_id:$s,cwd:$w,tool_input:{command:$c}}' | TMPDIR="$tmp" bash "$GUARD")
+  if printf '%s' "$out_bad" | grep -q '"permissionDecision":"deny"' \
+    && printf '%s' "$out_bad" | grep -q '没有可核验的有效执行额度'; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL malformed target-goal JSON must fail schema validation (DENY_TEXT_MR): $bad_json -> $out_bad" >&2
+  fi
 done
+
+# Partial-rearm failure (touch -r fails): current authorized ID 123 still
+# releases once with an explicit rearm-dropped notice, while remaining 124 is
+# fail-closed dropped (never published with a fresh timestamp).
+mkdir -p "$tmp/fail-touch-bin"
+cat >"$tmp/fail-touch-bin/touch" <<'FAIL_TOUCH'
+#!/usr/bin/env bash
+exit 1
+FAIL_TOUCH
+chmod +x "$tmp/fail-touch-bin/touch"
+goal_prompt '完成并合并 PR #123 #124'
+out_rearm_fail=$(jq -nc --arg s "$VSID" --arg w "$FEAT_CWD" --arg c "$(goal_cmd_for 123)" \
+  '{session_id:$s,cwd:$w,tool_input:{command:$c}}' | PATH="$tmp/fail-touch-bin:$PATH" TMPDIR="$tmp" bash "$GUARD")
+if ! printf '%s' "$out_rearm_fail" | grep -q '"permissionDecision":"deny"' \
+  && printf '%s' "$out_rearm_fail" | grep -q '因剩余额度写回失败' \
+  && [ ! -f "$VAUTH_DIR/$VSID" ]; then
+  pass=$((pass+1))
+else
+  fail=$((fail+1)); echo "FAIL partial-rearm failure must warn and drop remainder: $out_rearm_fail / $(cat "$VAUTH_DIR/$VSID" 2>/dev/null)" >&2
+fi
+probe_sid deny "$FEAT_CWD" "$VSID" "$(goal_cmd_for 124)"
 
 unset RACE_SENT RACE_REACHED RACE_RESUME REAL_MV
 

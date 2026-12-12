@@ -204,6 +204,7 @@ merge_guard_use_grant() {
     fi
     remaining=0
     goal_remaining_csv=""
+    goal_rearm_dropped=0
     if [ "$grant_kind" = batch ] && [ "$batch_count" -gt 1 ]; then
       remaining=$((batch_count-1))
       rearm="$sentinel.rearm.$$"
@@ -234,6 +235,7 @@ merge_guard_use_grant() {
           rm -f "$rearm" "$sentinel" 2>/dev/null
           remaining=0
           goal_remaining_csv=""
+          goal_rearm_dropped=1
         fi
       fi
     fi
@@ -270,6 +272,8 @@ merge_guard_use_grant() {
     elif [ "$grant_kind" = goal ]; then
       if [ "$remaining" -gt 0 ]; then
         used_msg="✅ 合并授权闸：已消费当前仓库 PR/MR #${goal_id} 的目标授权额度，剩余编号：${goal_remaining_csv}（原始有效期 60 分钟，不随消费刷新）；这不代表任意发布目标或未列出 PR 已获机械核验。"
+      elif [ "$goal_rearm_dropped" = 1 ]; then
+        used_msg="✅ 合并授权闸：已消费当前仓库 PR/MR #${goal_id} 的目标授权额度；因剩余额度写回失败，已闭式清除剩余编号（合并后续 PR/MR 需用户重新授权）。"
       else
         used_msg="✅ 合并授权闸：已消费当前仓库和 PR/MR 的目标授权额度（原始有效期 60 分钟）；这不代表任意发布目标或后续 PR 已获机械核验。"
       fi

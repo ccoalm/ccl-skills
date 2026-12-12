@@ -102,7 +102,7 @@
    - **闭合命令核验（`verify_goal_command`）**：校验命令字符集、无换行、`$1 == $goal_family`、`$2`（`pr`/`mr`）、`$3 == "merge"`、`$4` 为无前导零纯数字且属于当前授权编号集合（匹配后记入 `goal_id`），以及 `--repo`、合并策略/`--auto-merge=false --yes`、可选 40/64 位十六进制 SHA。任何一项不符直接 `deny "$DENY_TEXT_GOAL"`，不触碰 `$sentinel`。
    - **原子逐项核销与原到期时间保持**：
      - `mv "$sentinel" "$sentinel.used.$$"` 成功后先复核 `epoch_is_current`。
-     - 若原哨兵含 `.ids` 且移除 `$goal_id` 后仍有剩余编号（`remaining >= 1`）：将更新后的 JSON 写入同目录 `$sentinel.rearm.$$`，执行 `touch -r "$sentinel.used.$$" "$rearm"` 继承初始武装时间戳，再 `mv "$rearm" "$sentinel"` 原子落位；若 `jq` 失败则清理并 `deny "$DENY_TEXT_MR"`，若写盘/`touch -r`/`mv` 失败则清理 `$rearm` 与 `$sentinel`（闭式丢弃剩余额度，绝不发布新时间戳）。
+     - 若原哨兵含 `.ids` 且移除 `$goal_id` 后仍有剩余编号（`remaining >= 1`）：由 `jq -ce` 将更新后的 JSON 写入同目录 `$sentinel.rearm.$$`，执行 `touch -r "$sentinel.used.$$" "$rearm"` 继承初始武装时间戳，再 `mv "$rearm" "$sentinel"` 原子落位；与 `batch` 策略一致，若 `jq -ce`、写盘、`touch -r` 或 `mv` 任一步失败，则清理 `$rearm` 与 `$sentinel`（闭式丢弃剩余编号，绝不发布新时间戳），放行当前已核验命令并在 `systemMessage` 显式提示剩余额度因写回失败已清除、后续 PR/MR 需重新授权。
      - 若移除后为空（或原哨兵为单编号 `.id`）：不写回 `$sentinel`，核销后授权彻底删除。
      - 再次复核 `epoch_is_current`：若消费期间有新消息推进了纪元，立即删除 `$sentinel.used.$$` 与 `$sentinel` 并 `deny "$DENY_TEXT_MR"`（当前命令被拒且剩余编号一并作废）。
 
