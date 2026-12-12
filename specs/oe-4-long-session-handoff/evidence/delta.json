@@ -1,0 +1,31 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "mode": "review",
+  "base": "e59dcdd091dbcd1f32ab7bc32ad946224358328b",
+  "head": "e59dcdd091dbcd1f32ab7bc32ad946224358328b",
+  "candidate_digest": "3b733ca68db5221859559459c687c22233bcdd1601280874aef116f03ec4810d",
+  "host": "local",
+  "selected_client": "claude",
+  "status": "findings",
+  "findings": [
+    {
+      "severity": "P2",
+      "file": "hooks/long_session.py",
+      "line": 283,
+      "title": "Allow recovery when a no-session restart exceeds the new 128 KiB request cap"
+    },
+    {
+      "severity": "P3",
+      "file": "hooks/long_session.py",
+      "line": 121,
+      "title": "Make the plan-size limit match the new encoded-request limit"
+    },
+    {
+      "severity": "P3",
+      "file": "hooks/long_session.py",
+      "line": 222,
+      "title": "Handle checkpoints written before this change, whose `manual_count` meant something different"
+    }
+  ]
+}
