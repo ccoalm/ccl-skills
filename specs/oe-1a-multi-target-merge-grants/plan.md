@@ -14,17 +14,19 @@
 
 ## 改动
 
-只把 `target-goal` 从单编号扩展到 **1–10 个互异编号**，绑定与撤销规则不变：
+将 `target-goal` 从单编号扩展到 **1–10 个互异编号**，同时支持日常短指令并取消 `PR`/`MR` 名词对 `gh`/`glab` 的死绑（原有单独 `合并` / `merge`、`merge !123` 单次授权与 `批量合并 N` 计数授权保持不变）：
 
 - **`hooks/merge-authorization-prompt.sh`**：
-  - 单行 `完成并合并 PR/MR ...` / `finish and merge PR(s)/MR(s) ...` 支持列出 1–10 个不重复正整数编号（`1..999999`，无前导零），支持空白、`,`、`，`、`、`、`和`、`and` 分隔及全角数字归一化；采用跨 locale 一致的 ERE 分支，在 `LC_ALL=C` 与 UTF-8 下行为相同。
-  - 纯空白分隔或紧跟半角逗号 `,` 无空格时，第 2 个编号起必须带 `#` 或 `!` 前缀，避免 `#12 3` 空格笔误或 `#1,234` 千分位数字被误拆成未点名的 PR 编号。
+  - 支持两类生成 `target-goal` 的单行指令（`PR`/`PRs`/`MR`/`MRs` 均为可选，不要求用户按 GitHub/GitLab 区分）：
+    1. 短指令（2–10 个互异编号）：`合并 101 102`、`合并 #101 #102`、`合并 101、102`、`merge 101, 102`、`merge !101 !102`、`land 101 102`（1 个编号的短指令如 `合并 546` / `merge !546` 仍保持原有 `armed 546` 单次行为，不强制要求 `--repo`）；
+    2. 完整指令（1–10 个互异编号）：`完成并合并 123`、`完成并合并 PR #123 #124`、`finish and merge 123, 124`。
+  - 支持空白、`,`、`，`、`、`、`和`、`and` 分隔及全角数字归一化，在 `LC_ALL=C` 与 UTF-8 下行为一致；纯空白分隔要求前缀一致（全带 `[!#]` 或全为裸数字，拒绝 `#12 3` / `12 #3` 混写笔误），紧跟半角逗号 `,` 无空格时要求带 `[!#]` 前缀（拒绝 `#1,234` / `12,345` 千分位拆号）。
   - 单编号继续输出与原实现逐字节一致的 `{kind:"target-goal",state:"active",id,repo,family}`（保持 2 次 `jq` 调用）；2–10 个互异编号输出 `{kind:"target-goal",state:"active",ids:[...],repo,family}`。
   - 超过 10 个编号或含重复编号时拒绝武装，并继续向下执行既有清除/暂停逻辑（清除既有计数/单次额度、暂停既有 `target-goal`）。
 - **`hooks/merge-guard-grant.sh`**：
   - 锁获取条件由锁外 `[ -f "$sentinel" ]` 改为 `[ -d "$_adir" ]`，消除一个进程处于 `mv sentinel -> used` 与 `mv rearm -> sentinel` 写回窗口时另一并发请求锁外判空误拒的竞态（1 秒锁等待预算不变，超时闭式拒绝）。
   - 在会话互斥锁内拒绝符号链接哨兵，单次 `jq -rs` 严格校验 `.id` 与 `.ids` 互斥、长度 `1..10`、元素互异且匹配 `\A[1-9][0-9]{0,5}\z`、`.repo` 匹配 `\A...\z` 字面路径。
-  - 沿用 `verify_goal_command` 校验平台 CLI、显式 `--repo`、立即合并策略及编号成员关系；任何越界命令在扣减前以 `DENY_TEXT_GOAL` 拒绝，剩余编号原样保留。
+  - `verify_goal_command` 按命令本身是 `gh pr merge` 还是 `glab mr merge` 校验对应的闭合立即合并参数及显式 `--repo`（`gh` 为 `host/owner/repo`，`glab` 为 `https://host/namespace/repo`）与编号成员关系，不再因用户在 GitLab 仓未写 `MR`（或顺手写了 `PR`）而拒绝；换仓库/换托管域名、混用参数或调其他工具/API 仍在扣减前以 `DENY_TEXT_GOAL` 拒绝，剩余编号原样保留。
   - 放行时在会话锁内原子移除当前消费的编号，`touch -r` 继承初始武装时间（不随部分消费刷新 60 分钟上限），耗尽后删除哨兵；核销前后双重校验失效纪元（`epoch_is_current`），途中到达停止或未知消息时拒绝当前命令并销毁全部剩余编号；若部分写回失败，闭式清除剩余编号并在 `systemMessage` 显式提示。
 - **文档同步**：更新 `skills/worktree-isolation/references/hook-authorization.md`、`hooks/guard-merge-authorization.sh` 头注释与 `hooks/AGENTS.md`。
 
@@ -44,9 +46,9 @@
 
 | 用例 | 输入与场景 | 期望结果 | 覆盖套件 |
 | --- | --- | --- | --- |
-| `TC-PROMPT-MULTI` | 2–10 个互异编号（中英文、`PRs`/`MRs`、常见分隔符、`LC_ALL=C`）；对照 11 个编号、重复编号、`#12 3`、`#1,234` 千分位、前导零、范围、混写 PR/MR、自由文本 | 合法列表生成 `.ids`；非法输入不武装且清除/暂停前序授权 | `hooks/test_merge_authorization_prompt.sh` |
+| `TC-PROMPT-MULTI` | 2–10 个互异编号短写法（`合并 123 124`、`merge !123 !124`）与完整写法（`PR`/`MR` 可选、`LC_ALL=C`）；对照保留 `合并`/`merge`/`merge !546`/`批量合并 N`，拒绝 11 个编号、重复编号、`#12 3`/`12 #3`、`#1,234` 千分位、前导零、范围、自由文本 | 合法多编号生成 `.ids`；原有单次/批量保持原格式；非法输入不武装且清除/暂停前序授权 | `hooks/test_merge_authorization_prompt.sh` |
 | `TC-SEC-01` | `批量合并 3` 后收到含 `<summary>先别合并</summary>` 的通知；授权 `123`、`124` 后放行 `123` 再重放 `123`，再请求未授权 `125`，最后合法请求 `124` | 计数授权清零；重放 `123` 与未授权 `125` 被拒且 `124` 保留；`124` 放行一次后哨兵删除 | `hooks/test_merge_authorization_prompt.sh`、`hooks/test_guard_merge_authorization.sh` |
-| `TC-1A-EDGE-01` | 授权 `123`、`124` 并消费 `123` 后，用未消费的 `124` 测换仓库、换平台（`glab`）、`gh api`、`curl -X PUT`、`--delete-branch`、`;` 串联 | 全部被拒且不消耗 `124`；随后合法 `124` 命令放行一次并删除哨兵 | `hooks/test_guard_merge_authorization.sh` |
+| `TC-1A-EDGE-01` | 授权 `123`、`124` 并消费 `123` 后，用未消费的 `124` 测换仓库、换托管域名、跨 CLI 混用参数、`gh api`、`curl -X PUT`、`--delete-branch`、`;` 串联；另验证未写 `MR`（或写了 `PR`）在匹配 `origin` 时可正常跑 `glab mr merge` | 越界全部被拒且不消耗 `124`，随后合法 `124` 放行一次并删除哨兵；同 `origin` 下 `gh`/`glab` 闭合命令均支持 | `hooks/test_guard_merge_authorization.sh` |
 | `TC-SEC-02` | 部分消耗后：校验 `mtime` 未刷新且超 60 分钟失效；在 `124` 核销 `mv` 窗口交错注入 `停止` 或未知消息；两个请求并发核销同一编号 `124` | 到期后剩余编号被拒；交错撤销拒绝当前命令并销毁剩余 `125`；同号并发只放行一次且保留 `125` | `hooks/test_guard_merge_authorization.sh` |
 | `TC-1A-EDGE-02` | 授权 `123`、`124`、`125` 后，用 `touch`/`find` 双握手在 1 秒锁等待预算内（`<= 500 ms`）让请求 2 精确落入请求 1 的写回临界区，并发核销不同编号 `124` 与 `125` | 两者均放行且两次移除均保留（仅剩 `123`，`124`/`125` 重放均被拒） | `hooks/test_guard_merge_authorization.sh` |
 | `TC-SEC-03` | 多编号授权激活期间：默认分支 `git merge --ff-only <40位SHA>`；合并命令带 `-h`/`--help` | 扣减前拒绝，原多编号授权完整保留 | `hooks/test_guard_merge_authorization.sh` |

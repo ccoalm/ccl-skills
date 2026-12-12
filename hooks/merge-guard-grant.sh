@@ -42,17 +42,19 @@ epoch_is_current() {
 # selection; arbitrary shell composition, API calls and unknown flags cannot
 # claim that the goal's repository/PR pair has been verified.
 verify_goal_command() {
-  local family="$1" expected_ids="$2" expected_repo="$3"
-  # glab treats slash-only names as namespaces on its default host. A full
-  # HTTPS URL is required so its actual host is explicit as well.
-  [ "$family" = glab ] && expected_repo="https://$expected_repo"
-  local repo_seen=0 strategy=0 immediate=0 yes=0 sha=0 token
+  local expected_ids="$1" expected_repo="$2"
+  local family="" repo_seen=0 strategy=0 immediate=0 yes=0 sha=0 token
   printf '%s' "$cmd" | LC_ALL=C grep -Eq '^[A-Za-z0-9./:_= -]+$' || return 1
   case "$cmd" in *$'\n'*|*$'\r'*) return 1 ;; esac
   set -- $cmd
-  [ $# -ge 4 ] && [ "$1" = "$family" ] || return 1
-  if [ "$family" = gh ]; then [ "$2" = pr ] || return 1
-  else [ "$2" = mr ] || return 1; fi
+  [ $# -ge 4 ] || return 1
+  case "$1:$2" in
+    gh:pr) family=gh ;;
+    # glab treats slash-only names as namespaces on its default host. A full
+    # HTTPS URL is required so its actual host is explicit as well.
+    glab:mr) family=glab; expected_repo="https://$expected_repo" ;;
+    *) return 1 ;;
+  esac
   [ "$3" = merge ] || return 1
   case "$4" in ""|0*|*[!0-9]*) return 1 ;; esac
   case " $expected_ids " in
@@ -140,16 +142,14 @@ merge_guard_use_grant() {
                 (has("ids") and (has("id") | not) and (.ids | type == "array" and length >= 1 and length <= 10 and all(.[]; type == "string" and test("\\A[1-9][0-9]{0,5}\\z")) and ((unique | length) == length)))
               )
             )
-          | [ (if has("ids") then "1" else "0" end), .family, .repo, ((.ids // [.id]) | join(" ")) ]
+          | [ (if has("ids") then "1" else "0" end), .repo, ((.ids // [.id]) | join(" ")) ]
           | @tsv' "$sentinel" 2>/dev/null)
         if [ -n "$goal_parsed" ]; then
           goal_multi="${goal_parsed%%	*}"
           _grest="${goal_parsed#*	}"
-          goal_family="${_grest%%	*}"
-          _grest="${_grest#*	}"
           goal_repo="${_grest%%	*}"
           goal_ids="${_grest#*	}"
-          verify_goal_command "$goal_family" "$goal_ids" "$goal_repo" || deny "$DENY_TEXT_GOAL"
+          verify_goal_command "$goal_ids" "$goal_repo" || deny "$DENY_TEXT_GOAL"
           grant_kind=goal; mr_spell=SPELLOK
         fi
         ;;

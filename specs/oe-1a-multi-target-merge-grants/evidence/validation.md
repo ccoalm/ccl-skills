@@ -6,12 +6,12 @@
 
 - **基线成对复现（`dc4279a8`）**：`'完成并合并 PR #123'` 正常武装并放行；仅将编号扩为两个的 `'完成并合并 PR #123 #124'` 不生成哨兵、合并被拒。
 - **RED（仅加测试，未改实现）**：
-  - `bash hooks/test_merge_authorization_prompt.sh`：`FAIL pass=137 fail=14`（`rc=1`）。
-  - `bash hooks/test_guard_merge_authorization.sh`：`FAIL pass=538 fail=28`（`rc=1`）。
+  - 首轮多编号：`bash hooks/test_merge_authorization_prompt.sh` `FAIL pass=137 fail=14`（`rc=1`）；`bash hooks/test_guard_merge_authorization.sh` `FAIL pass=538 fail=28`（`rc=1`）。
+  - 短指令与取消 `PR`/`MR` 死绑增量：`bash hooks/test_merge_authorization_prompt.sh` `FAIL pass=206 fail=23`（`rc=1`）；`bash hooks/test_guard_merge_authorization.sh` `FAIL pass=581 fail=5`（`rc=1`）。
 - **GREEN（合入实现后）**：
-  - `bash hooks/test_merge_authorization_prompt.sh`：`test_merge_authorization_prompt_ok pass=175`（`rc=0`）。
-  - `bash hooks/test_guard_merge_authorization.sh`：`test_guard_merge_authorization_ok pass=571`（`rc=0`）。
-- **临时副本变异校验（不触碰工作树）**：在仓外临时副本依次注入 13 项破坏性变异（不移除已消费编号、写回刷新 `mtime`、跳过消费后 `epoch_is_current`、锁前退回 `[ -f "$sentinel" ]`、去掉 `acquire_lock`、跳过编号成员与 `--repo` 校验、放宽 10 编号上限、重复编号提前 `exit 0`、移除 schema 长度下限/上限、`\A...\z` 退回 `^...$`、半角逗号允许无空格裸数字），对应套件全部以 `rc=1` 变红拦截。
+  - `bash hooks/test_merge_authorization_prompt.sh`：`test_merge_authorization_prompt_ok pass=229`（`rc=0`）。
+  - `bash hooks/test_guard_merge_authorization.sh`：`test_guard_merge_authorization_ok pass=586`（`rc=0`）。
+- **临时副本变异校验（不触碰工作树）**：在仓外临时副本依次注入 15 项破坏性变异（不移除已消费编号、写回刷新 `mtime`、跳过消费后 `epoch_is_current`、锁前退回 `[ -f "$sentinel" ]`、去掉 `acquire_lock`、跳过编号成员与 `--repo` 校验、放宽 10 编号上限、重复编号提前 `exit 0`、移除 schema 长度下限/上限、`\A...\z` 退回 `^...$`、半角逗号允许无空格裸数字、短指令下限改为 1 号劫持旧 `armed <id>`、纯空格允许 `#12 3` 前缀混写），对应套件全部以 `rc=1` 变红拦截。
 
 ## 2. 本地门禁与全量通道
 

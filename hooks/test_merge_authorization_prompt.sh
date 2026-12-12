@@ -177,8 +177,9 @@ if [ -z "$out" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL  bad 
 
 # Target goals have a closed grammar and retain their original deadline.
 expect_goal() {
+  rm -f "$SENT"
   send "$1"
-  if sed -n '1p' "$SENT" 2>/dev/null | jq -e '.kind == "target-goal" and .state == "active" and .id == "123" and .repo == "example.invalid/team/project"' >/dev/null 2>&1; then
+  if [ -s "$SENT" ] && jq -e '.kind == "target-goal" and .state == "active" and .id == "123" and .repo == "example.invalid/team/project"' "$SENT" >/dev/null 2>&1; then
     pass=$((pass+1))
   else fail=$((fail+1)); echo "FAIL target goal not armed: $1" >&2; fi
 }
@@ -254,23 +255,70 @@ expect_multi_goal 'finish and merge PRs #123, #124, and #125!' gh '["123","124",
 expect_multi_goal '完成并合并 MR !123 !124' glab '["123","124"]'
 expect_multi_goal 'finish and merge MRs !10 !20' glab '["10","20"]'
 expect_multi_goal '完成并合并 PR #1 #2 #3 #4 #5 #6 #7 #8 #9 #10' gh '["1","2","3","4","5","6","7","8","9","10"]'
+expect_multi_goal '完成并合并 123 124' gh '["123","124"]'
+expect_multi_goal '完成并合并 #123 #124' gh '["123","124"]'
+expect_multi_goal 'finish and merge 123, 124' gh '["123","124"]'
+expect_goal '完成并合并 123'
+expect_goal '完成并合并 #123'
+expect_goal 'finish and merge #123'
+
+# Short multi-ID directives (2..10 IDs, PR/MR optional) arm target-goal, while
+# legacy bare `merge`, `合并`, `merge !546`, `合并 546`, and `批量合并 N` keep
+# their original sentinel forms.
+expect_multi_goal '合并 123 124' gh '["123","124"]'
+expect_multi_goal '合并 123 124 125' gh '["123","124","125"]'
+expect_multi_goal '合并 #123 #124' gh '["123","124"]'
+expect_multi_goal '合并 !123 !124' gh '["123","124"]'
+expect_multi_goal '合并 123、124' gh '["123","124"]'
+expect_multi_goal '合并 123，124' gh '["123","124"]' C
+expect_multi_goal '合并 123, 124' gh '["123","124"]'
+expect_multi_goal '请合并 123 和 124 吧' gh '["123","124"]'
+expect_multi_goal 'merge 123 124' gh '["123","124"]'
+expect_multi_goal 'merge !123 !124' gh '["123","124"]'
+expect_multi_goal 'merge #123, #124' gh '["123","124"]'
+expect_multi_goal 'merge 123 and 124' gh '["123","124"]'
+expect_multi_goal 'land 123 124' gh '["123","124"]'
+expect_multi_goal '合并 PR 123 124' gh '["123","124"]'
+expect_multi_goal '合并 MR !123 !124' glab '["123","124"]'
+
+# Legacy single-target and batch directives remain unchanged.
+expect_armed '合并' 'armed'
+expect_armed 'merge' 'armed'
+expect_armed '合并 546' 'armed 546'
+expect_armed 'merge !546' 'armed 546'
+expect_armed 'merge #42' 'armed 42'
+expect_armed '批量合并 3' 'armed batch 3'
+expect_armed 'batch merge 5' 'armed batch 5'
 
 for bad_multi in \
   '完成并合并 PR #1 #2 #3 #4 #5 #6 #7 #8 #9 #10 #11' \
+  '合并 1 2 3 4 5 6 7 8 9 10 11' \
   '完成并合并 PR #123 #123' \
+  '合并 123 123' \
   '完成并合并 PR #123, #124, #123' \
   '完成并合并 PR #12 3' \
-  '完成并合并 PR 12 3' \
+  '完成并合并 PR 12 #3' \
+  '合并 #12 3' \
+  '合并 12 #3' \
   '完成并合并 PR #123 124' \
   'finish and merge PR #1,234' \
+  'merge #1,234' \
   '完成并合并 PR 12,345' \
+  '合并 12,345' \
   '完成并合并 PR 1,234,567' \
   '完成并合并 PR #123 #0124' \
+  '合并 123 0124' \
   '完成并合并 PR #123 #0' \
+  '合并 123 0' \
   '完成并合并 PR #123 #1234567' \
   '完成并合并 PR #123-#124' \
+  '合并 123-124' \
   '完成并合并 PR #123..#124' \
   '完成并合并 PR #123 MR !124' \
+  '别合并 123 124' \
+  '不要合并 123 124' \
+  '合并 123 124 然后发布' \
+  '合并 123 124？' \
   '完成并合并 PR #123 #124 然后发布' \
   '完成并合并 PR #123 #124？'; do
   expect_not_armed "$bad_multi"

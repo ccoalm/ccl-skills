@@ -1124,7 +1124,9 @@ probe_sid deny "$FEAT_CWD" "$VSID" "$(goal_cmd_for 123)"
 probe_sid deny "$FEAT_CWD" "$VSID" "$(goal_cmd_for 125)"
 for edge_bad in \
   'gh pr merge 124 --repo forge.example.invalid/team/other --merge' \
-  'glab mr merge 124 --repo https://forge.example.invalid/team/project --auto-merge=false --yes' \
+  'glab mr merge 124 --repo https://other-forge.example.invalid/team/project --auto-merge=false --yes' \
+  'glab mr merge 124 --repo https://forge.example.invalid/team/project --merge' \
+  'gh pr merge 124 --repo forge.example.invalid/team/project --auto-merge=false --yes' \
   'gh api --method PUT repos/team/project/pulls/124/merge' \
   'curl -X PUT https://forge.example.invalid/repos/team/project/pulls/124/merge' \
   'gh pr merge 124 --repo forge.example.invalid/team/project --merge --delete-branch' \
@@ -1139,6 +1141,28 @@ done
 probe_sid allow "$FEAT_CWD" "$VSID" "$(goal_cmd_for 124)"
 sentinel_state absent 'multi-goal deleted after last remaining ID 124 consumed'
 probe_sid deny "$FEAT_CWD" "$VSID" "$(goal_cmd_for 124)"
+
+# Short multi-ID directives without PR/MR (and habit-typed PR on a glab repo or
+# MR on a gh repo) work with either closed CLI as long as --repo matches origin.
+goal_prompt '合并 123 124'
+goal_prompt '状态'
+probe_sid allow "$FEAT_CWD" "$VSID" "$(goal_cmd_for 123)"
+probe_sid allow "$FEAT_CWD" "$VSID" 'glab mr merge 124 --repo https://forge.example.invalid/team/project --auto-merge=false --yes'
+sentinel_state absent 'short multi-ID without PR/MR consumed across gh/glab for matching origin'
+
+goal_prompt '完成并合并 PR #123 #124'
+probe_sid allow "$FEAT_CWD" "$VSID" 'glab mr merge 123 --repo https://forge.example.invalid/team/project --auto-merge=false --yes'
+probe_sid allow "$FEAT_CWD" "$VSID" 'glab mr merge 124 --repo https://forge.example.invalid/team/project --auto-merge=false --yes'
+sentinel_state absent 'PR wording does not block glab when origin matches'
+
+# Legacy single-target `merge` and `批量合并 N` remain completely unchanged.
+goal_prompt 'merge'
+probe_sid allow "$FEAT_CWD" "$VSID" 'gh pr merge 999 --squash'
+sentinel_state absent 'legacy bare merge still releases one merge without --repo'
+goal_prompt '批量合并 2'
+probe_sid allow "$FEAT_CWD" "$VSID" 'gh pr merge 801 --squash'
+probe_sid allow "$FEAT_CWD" "$VSID" 'glab mr merge 802 --auto-merge=false --yes'
+sentinel_state absent 'legacy batch merge 2 still releases two merges without --repo'
 
 # glab multi-MR target-goal path (!123 !124).
 goal_prompt '完成并合并 MR !123 !124'

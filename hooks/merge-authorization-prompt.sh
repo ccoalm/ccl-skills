@@ -159,7 +159,14 @@ fi
 # Only credential-free HTTPS/SSH repository URLs with literal path segments
 # are recognized. No host configuration, remote API or agent-written plan is
 # used to infer the scope. Unsupported origin forms remain unresolved.
-if printf '%s' "$trimmed" | grep -Eiq '^(请[[:space:]]*)?(完成并合并|finish[[:space:]]+and[[:space:]]+merge)[[:space:]]+(PRs?|MRs?)[[:space:]]+[!#]?[1-9][0-9]{0,5}(([[:space:]]*,[[:space:]]+(和[[:space:]]*|and[[:space:]]+)?|[[:space:]]*(，|、)[[:space:]]*(和[[:space:]]*|and[[:space:]]+)?|[[:space:]]*和[[:space:]]*|[[:space:]]+and[[:space:]]+)[!#]?[1-9][0-9]{0,5}|([[:space:]]*,|[[:space:]]+)[!#][1-9][0-9]{0,5}){0,9}[[:space:]]*(。|\.|!|！)*$'; then
+# Both full (`完成并合并`/`finish and merge`, 1–10 IDs) and short multi-ID
+# (`合并`/`merge`/`land`, 2–10 IDs) directives arm target-goal; PR/MR nouns
+# are optional, while 1-ID short directives keep their legacy `armed <id>` form.
+_tg_sep='([[:space:]]*,[[:space:]]+(和[[:space:]]*|and[[:space:]]+)?|[[:space:]]*(，|、)[[:space:]]*(和[[:space:]]*|and[[:space:]]+)?|[[:space:]]*和[[:space:]]*|[[:space:]]+and[[:space:]]+)[!#]?[1-9][0-9]{0,5}|[[:space:]]*,[!#][1-9][0-9]{0,5}'
+_tg_list_1_10="([!#][1-9][0-9]{0,5}(${_tg_sep}|[[:space:]]+[!#][1-9][0-9]{0,5}){0,9}|[1-9][0-9]{0,5}(${_tg_sep}|[[:space:]]+[1-9][0-9]{0,5}){0,9})"
+_tg_list_2_10="([!#][1-9][0-9]{0,5}(${_tg_sep}|[[:space:]]+[!#][1-9][0-9]{0,5}){1,9}|[1-9][0-9]{0,5}(${_tg_sep}|[[:space:]]+[1-9][0-9]{0,5}){1,9})"
+if printf '%s' "$trimmed" | grep -Eiq "^(请[[:space:]]*)?(完成并合并|finish[[:space:]]+and[[:space:]]+merge)([[:space:]]+(PRs?|MRs?))?[[:space:]]+${_tg_list_1_10}[[:space:]]*(。|\\.|!|！)*$" \
+  || printf '%s' "$trimmed" | grep -Eiq "^(请|麻烦|可以|直接|请直接)?[[:space:]]*(合并|merge|land)([[:space:]]+(PRs?|MRs?))?[[:space:]]+${_tg_list_2_10}([[:space:]]*吧)?[[:space:]]*(。|\\.|!|！)*$"; then
   if [ -n "$fields_read" ]; then cwd=$hf_cwd; else
     cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
   fi
