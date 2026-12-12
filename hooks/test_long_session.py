@@ -359,7 +359,7 @@ class Relay(unittest.TestCase):
         self.cli("run", "plan.md", FAULT="empty", ok=False)
         self.assertEqual(json.loads(self.cli("status", "plan.md"))["uncertain_item"], 1)
 
-    def test_exec_failure_releases_unused_slot(self):
+    def test_failed_start_returns_capacity(self):
         self.cli("parallel", "1")
         private = self.home / ".ccl-long-session"
         state = dict(session="old", due=True, boundary="ready", results=["blue"], plan=PLAN)
