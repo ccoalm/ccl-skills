@@ -91,3 +91,21 @@ new assertions failed on the missing visibility case and missing reminder
 controls, then passed with 158 grading checks and both focused hook tests.
 A pending audit still does not grant or withhold write authority on its
 own. No detector, release rule or data access changed.
+
+## Delta disposition
+
+The review of de026920 through 72af941e returned three P2 findings and
+one P3 finding. The router now distinguishes the visibility of the proposed
+feature from the visibility of what a push publishes. The reminder applies
+an explicit audit hold at either push or PR creation. The merge-only
+control uses a platform read that denies neither. The host does not
+authenticate arbitrary refusal text. Keep the instruction to cite a real
+denial for the target rather than extending the hook to trust tool text.
+The visibility case no longer assumes a clean first pass.
+
+Self-review of these changes and the status formatting in the router
+and completion rule found no new authority or guard changes. The
+saturated route check treated a backticked state as a route. Both rules
+use bold for that state. The grading walk and the reminder test failed
+without the new controls and passed after them (171 grading checks).
+The register includes the subsequent changes to each affected owner.
