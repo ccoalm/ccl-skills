@@ -338,31 +338,52 @@ def checkpoint(record, state):
     save(record, dict(state, checksum=checksum(state)))
 
 
-def turn(path, key, record, state, items, slot):
-    # Marks a turn in flight for status; readers hold it only while loading the record.
-    with lock(key + ".turn", wait=True):
-        send(path, key, record, state, items, slot)
-
-
-def observe(key):
-    """Return (turn in flight, checkpoint) without creating state for unknown tasks."""
-    record = HOME / (key + ".json")
+@contextmanager
+def owner(key):
+    """Mark a runner for this plan. Status probes it briefly, so retry instead of failing."""
+    fd = os.open(HOME / (key + ".task"),
+                 os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     try:
-        fd = os.open(HOME / (key + ".turn"), os.O_RDONLY | os.O_NOFOLLOW)
-    except FileNotFoundError:
-        return False, load(record)
-    try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return True, load(record)
-        # Holding the shared lock keeps a new turn from starting while the record is read.
-        return False, load(record)
+        require(stat.S_ISREG(os.fstat(fd).st_mode), "Invalid task marker.")
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                require(time.monotonic() < deadline, "Task busy. Check status before resuming.")
+                time.sleep(0.01)
+        yield
     finally:
         os.close(fd)
 
 
-def send(path, key, record, state, items, slot):
+def observe(key):
+    """Return (runner active, checkpoint) without creating files or waiting on the runner."""
+    record = HOME / (key + ".json")
+    marker = HOME / (key + ".task")
+    for _ in range(3):
+        try:
+            fd = os.open(marker, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            state = load(record)
+            if not os.path.lexists(marker):
+                return False, state
+            continue  # A first run created its marker meanwhile; probe it.
+        try:
+            require(stat.S_ISREG(os.fstat(fd).st_mode), "Invalid task marker.")
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True, load(record)
+            # The runner cannot start while this short read holds the marker.
+            return False, load(record)
+        finally:
+            os.close(fd)
+    raise Stop("Task is starting. Retry status.")
+
+
+def turn(path, key, record, state, items, slot):
     start = time.monotonic()
     can_start = check_host()
     with tempfile.TemporaryFile(dir=HOME) as request, lock("preferences", wait=True):
@@ -440,14 +461,10 @@ def work(args, path, key, slot, running=False, state=None):
             "Missing host identity. Do not replay.")
     extra = {}
     if args.action == "status":
-        if running:
-            # The active writer still owns the pending turn; it is not yet uncertain.
-            state["pending"] = None
-        else:
-            if args.show_session:
-                extra["uncertain_session"] = state["pending"]
-            if "unverified_answer" in state:
-                extra["unverified_answer"] = state["unverified_answer"]
+        if args.show_session:
+            extra["uncertain_session"] = state["pending"]
+        if "unverified_answer" in state:
+            extra["unverified_answer"] = state["unverified_answer"]
         try:
             fresh = snapshot(path) == (state["plan"], state["snapshot"])
         except (OSError, ValueError, Stop, subprocess.SubprocessError):
@@ -537,7 +554,8 @@ def main():
             return
         work(args, path, key, AutomaticSlot(), running=running, state=state)
         return
-    with lock(digest(os.fsencode(Path.cwd())) + ".lock"), closing(AutomaticSlot()) as slot:
+    with lock(digest(os.fsencode(Path.cwd())) + ".lock"), owner(key), \
+            closing(AutomaticSlot()) as slot:
         work(args, path, key, slot)
 
 
