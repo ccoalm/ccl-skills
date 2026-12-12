@@ -15,6 +15,7 @@ export interface HookInventory {
 	observed: number;
 	runtime: "unverified";
 	reason?: string;
+	testPipelineRegistered?: boolean;
 }
 interface ExpectedHook { eventName: string; matcher: string | null; command: string }
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -45,6 +46,8 @@ export function parseHookInventory(value: unknown, cwd: string, pluginRoot: stri
 	if (!record(entry) || typeof entry.cwd !== "string" || !isAbsolute(entry.cwd) || canonicalAlias(resolve(entry.cwd)) !== canonicalAlias(resolve(cwd)) || !Array.isArray(entry.hooks)) return unknown("malformed-inventory", count);
 	if (!Array.isArray(entry.errors) || !Array.isArray(entry.warnings) || entry.errors.length || entry.warnings.length) return unknown("inventory-diagnostics", count);
 	const statuses: string[] = [], keys = new Set<string>();
+	const pipeline = expected.find(item => item.eventName === "preToolUse" && item.matcher === "Bash" &&
+		item.command.endsWith('/hooks/remind-test-pipeline.sh"'));
 	let disabled = false;
 	const expectedSource = canonicalAlias(join(pluginRoot, "hooks/hooks.json"));
 	const verifiedRoots = new Set<string>([canonicalAlias(pluginRoot)]);
@@ -73,10 +76,14 @@ export function parseHookInventory(value: unknown, cwd: string, pluginRoot: stri
 		statuses.push(String(hook.trustStatus));
 		disabled ||= !hook.enabled;
 	}
-	const base = { expected: count, observed: statuses.length, runtime: "unverified" as const };
+	const base = { expected: count, observed: statuses.length, runtime: "unverified" as const,
+		...(pipeline ? { testPipelineRegistered: !expected.includes(pipeline) } : {}) };
 	if (expected.length) return { ...base, status: "missing", reason: "missing-package-hooks" };
 	if (statuses.includes("modified")) return { ...base, status: "modified" };
-	if (statuses.includes("untrusted")) return { ...base, status: "untrusted" };
+	if (statuses.includes("untrusted")) return {
+		...base, status: "untrusted",
+		...(statuses.every(status => status === "untrusted") ? { reason: "all-untrusted" } : {}),
+	};
 	if (disabled) return { ...base, status: "disabled" };
 	return { ...base, status: statuses.every(status => status === "managed") ? "managed" : "trusted" };
 }

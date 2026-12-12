@@ -8,6 +8,8 @@ carry workspace content. Callers own delivery and deduplication.
 from __future__ import annotations
 
 import json
+import os
+import stat
 from pathlib import Path
 import re
 import sys
@@ -89,47 +91,101 @@ _CONTRACT_SCHEMA_PATH_RE = re.compile(
     re.IGNORECASE,
 )
 
+_FAILURE_RE = re.compile(
+    r'\bexcept\b[^:\n]{0,120}:\s*(?:pass\b|\.\.\.)|\bcatch\b[^{\n]{0,120}\{\s*\}'
+    r'|\b(?:fetch|requests\.(?:get|post|put|delete|patch)|axios\.\w+|http\.Get)\s*\('
+    r'|\b(?:execute|query|exec|system|eval)\s*\([^\n)]{0,200}(?:\+|\$\{|f["\x27])'
+)
+
 HAZARD_SPECS: tuple[tuple[str, re.Pattern[str], str], ...] = (
     (
         'concurrency',
         _CONCURRENCY_RE,
-        '[ccl-hazard-card:concurrency] Concurrency & lifecycle: wrap goroutines/tasks in '
-        'panic/exception firewalls; propagate cancellation and deadlines (no bare Background() '
-        'on serving paths; drain timers); bound fan-out; release locks before waits; '
-        'test race/cancel/timeout.',
+        '[ccl-hazard-card:concurrency] Catch task failures. Propagate cancellation and deadlines, '
+        'limit fan-out and release locks before waits. Test races and timeouts.',
     ),
     (
         'tx_money_auth',
         _TX_MONEY_AUTH_RE,
-        '[ccl-hazard-card:tx_money_auth] Transaction, money & authz: fail closed on missing actor/tenant '
-        'scope before writes; bind writes to active tx/UoW and re-read balances/state under lock; '
-        'keep RPC/HTTP/MQ/Redis out of open DB tx (use outbox); verify rollback on error/panic.',
+        '[ccl-hazard-card:tx_money_auth] Fail closed without actor/tenant scope. Lock and recheck '
+        'balances in the write tx. Keep RPC/HTTP/MQ/Redis outside it via outbox. Test rollback.',
     ),
     (
         'retry_idempotency',
         _RETRY_IDEMPOTENCY_RE,
-        '[ccl-hazard-card:retry_idempotency] Retry, lock & idempotency: treat write retries and MQ/jobs '
-        'as at-least-once unless backed by durable idempotency keys, unique constraints, or state '
-        'machines (no TTL/memory-only dedupe for billable/auditable writes); unlock Redis via token '
-        'compare-and-delete.',
+        '[ccl-hazard-card:retry_idempotency] MQ/jobs and write retries are at-least-once. Dedupe '
+        'billable/auditable writes via durable keys or state machines, never TTL alone. '
+        'Use atomic token compare-delete for Redis locks.',
     ),
     (
         'contract_schema',
         _CONTRACT_SCHEMA_TEXT_RE,
-        '[ccl-hazard-card:contract_schema] Contract, IDL & schema: keep wire/schema backward-compatible '
-        '(never reuse/rename shipped fields or enums; keep new fields optional across rollout); '
-        'regenerate stubs/migrations from canonical source; align index left-prefixes and rollback notes.',
+        '[ccl-hazard-card:contract_schema] Preserve field and enum identities. Add optional fields. '
+        'Regenerate stubs and migrations from source. Check index prefixes and rollback.',
+    ),
+    (
+        'failure_timeout',
+        _FAILURE_RE,
+        '[ccl-hazard-card:failure_timeout] Surface errors, bound calls '
+        'with deadlines, parameterize SQL and commands. Test timeouts.',
     ),
 )
 _CARD_BY_TAG = {tag: text for tag, _, text in HAZARD_SPECS}
 
 
-def candidate_owners(paths) -> list[str]:
+def _package_owner(raw, root):
+    """Walk lexical parents from a pinned root. Never retry a rejected component by pathname."""
+    try:
+        base = Path(root)
+        parts = (base / raw).parent.relative_to(base).parts
+        if '..' in parts or len(parts) > 64:
+            return None
+        flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
+        dirs = [os.open(base, flags | os.O_DIRECTORY)]
+        try:
+            for part in parts:
+                try:
+                    dirs.append(os.open(part, flags | os.O_DIRECTORY, dir_fd=dirs[-1]))
+                except FileNotFoundError:
+                    break
+            for parent in reversed(dirs):
+                try:
+                    fd = os.open('package.json', flags, dir_fd=parent)
+                except FileNotFoundError:
+                    continue
+                with os.fdopen(fd, 'rb') as stream:
+                    info = os.fstat(fd)
+                    if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_SCAN_BYTES:
+                        return None
+                    data = json.loads(stream.read(MAX_SCAN_BYTES))
+                deps = {name for key in ('dependencies', 'devDependencies', 'peerDependencies')
+                        for name in data.get(key, {}) if isinstance(data.get(key), dict)}
+                if deps & {'react-native', 'expo'}:
+                    return 'app-cross-platform-dev'
+                if deps & {'react', 'react-dom', 'next'}:
+                    return 'web-react-dev'
+                if deps & {'express', 'fastify', 'koa', '@nestjs/core', 'hapi', '@hapi/hapi'}:
+                    return 'nodejs-service-dev'
+                return None
+        finally:
+            for directory in dirs:
+                os.close(directory)
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError):
+        return None
+
+
+def candidate_owners(paths, root=None) -> list[str]:
     ordered: list[str] = []
     for raw in paths:
         if not isinstance(raw, str) or not raw:
             continue
-        for slug in FILE_TYPE_OWNERS.get(Path(raw).suffix.lower(), ()):
+        suffix = Path(raw).suffix.lower()
+        slugs = FILE_TYPE_OWNERS.get(suffix, ())
+        if root and suffix in ('.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.cjs', '.mjs'):
+            stack = _package_owner(raw, root)
+            if stack:
+                slugs = tuple(s for s in slugs if s != 'web-react-dev') + (stack,)
+        for slug in slugs:
             qualified = f'ccl-skills:{slug}'
             if qualified not in ordered:
                 ordered.append(qualified)
@@ -191,11 +247,24 @@ def extract_edit_text(tool_input) -> str:
 
 def _pydantic_field_line(text: str) -> bool:
     """A line where ``Field(`` follows ``BaseModel``: one search per line keeps it linear."""
+    if 'BaseModel' not in text:
+        return False
     for line in text.split('\n'):
         found = _BASE_MODEL_RE.search(line)
         if found and _FIELD_CALL_RE.search(line, found.end()):
             return True
     return False
+
+
+# Cheap literal prefilters for large edits. Each regex alternative needs a corresponding anchor.
+_ANCHORS = {
+    'concurrency': ('go', 'errgroup', 'sync.', 'asyncio.', 'Promise.', 'AbortController', 'threading.'),
+    'tx_money_auth': ('.', 'FOR', 'amount', 'balance', 'ledger', 'payout', 'refund', 'quota',
+                      'entitlement', 'tenant_id', 'authz', 'rbac', 'check_permission'),
+    'retry_idempotency': ('.', 'SET', 'idempotenc', 'backoff', 'retry', 'acks_late', 'singleflight', 'dead', 'DLQ'),
+    'contract_schema': ('ALTER', 'CREATE', 'DROP', 'op.', 'proto'),
+    'failure_timeout': ('except', 'catch', 'fetch', 'requests.', 'axios.', 'http.Get', 'exec', 'query', 'system', 'eval'),
+}
 
 
 def detect_hazards(paths, tool_input) -> list[str]:
@@ -205,14 +274,15 @@ def detect_hazards(paths, tool_input) -> list[str]:
                    for p in paths)
     contract_hit = path_hit or bool(text) and _pydantic_field_line(text)
     return [tag for tag, pattern, _ in HAZARD_SPECS
-            if (tag == 'contract_schema' and contract_hit) or (text and pattern.search(text))]
+            if (tag == 'contract_schema' and contract_hit) or (
+                text and any(token in text for token in _ANCHORS[tag]) and pattern.search(text))]
 
 
 def pack_cards(tags, claim=lambda _tag: True, max_bytes: int = MAX_CARD_BYTES) -> str:
     """Cards for ``tags`` joined by newlines within ``max_bytes``, keeping tags ``claim`` accepts.
 
     ``claim`` runs only for a card that fits, so a tag is never spent on a dropped card.
-    The four cards fit the default budget together; truncation is only a backstop.
+    The five cards fit the default budget together; truncation is only a backstop.
     """
     lines: list[str] = []
     used = 0

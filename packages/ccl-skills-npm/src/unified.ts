@@ -47,7 +47,11 @@ export function runHostSequence(hosts: Host[], invoke: (host: Host) => Result): 
 	return {
 		code,
 		status: failed.length ? "multi-host-partial" : "multi-host-complete",
-		message: results.map(({ host, result }) => `${host}: ${result.status}`).join("; "),
+		message: results.map(({ host, result }) => {
+			const summary = host + ": " + result.status;
+			return host === "codex" && result.status === "installed-hooks-pending"
+				? summary + " (" + result.message + ")" : summary;
+		}).join("; "),
 		details: { hosts: Object.fromEntries(results.map(({ host, result }) => [host, result])) },
 		...(code === 130 ? { interrupted: true } : {}),
 	};

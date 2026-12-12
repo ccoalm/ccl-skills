@@ -61,6 +61,7 @@ const OPENCODE_HOOK_BINDINGS = Object.freeze({
   "guard-broad-local-test.sh": "tool.execute.before:bash",
   "remind-unverified-cli-flag.sh": "tool.execute.before:bash",
   "remind-untracked-background.sh": "tool.execute.before:bash",
+  "remind-test-pipeline.sh": "tool.execute.before:bash",
   "remind-review-covers-head.sh": "tool.execute.before:bash",
   "guard-delegation-owner.sh": "tool.execute.before:task/agent",
   "guard-question-context.sh": "tool.execute.before:question",
@@ -153,14 +154,15 @@ function additionalContext(run: HookRun) {
   return typeof value === "string" ? value.trim() : ""
 }
 
-// Mirrors hooks/hazard_cards.py: the four card classes and the 1,200-byte card budget.
-const HAZARD_CARD_LINE = /^\[ccl-hazard-card:(?:concurrency|tx_money_auth|retry_idempotency|contract_schema)\] /
+// Mirrors hooks/hazard_cards.py: the five card classes and the 1,200-byte card budget.
+const HAZARD_CARD_LINE = /^\[ccl-hazard-card:(?:concurrency|tx_money_auth|retry_idempotency|contract_schema|failure_timeout)\] /
 const MAX_HAZARD_CARD_BYTES = 1200
 
 function hazardCardBlocks(text: string) {
   const disabled = (process.env.CCL_DISABLE_HAZARD_CARDS ?? "").trim().toLowerCase()
   if (["1", "true", "yes", "on"].includes(disabled)) return []
-  return text.split("\n").filter((line) => HAZARD_CARD_LINE.test(line))
+  const ownerHint = /^Candidate stack owner\(s\): ccl-skills:[a-z-]+(?:, ccl-skills:[a-z-]+)*\.$/
+  return text.split("\n").filter((line) => HAZARD_CARD_LINE.test(line) || ownerHint.test(line))
 }
 
 function boundedHazardCards(lines: string[]) {
@@ -849,6 +851,10 @@ export const CclSkills = async (context: {
           // Advisory only. Mirrors hooks/remind-review-covers-head.sh.
           const coverNote = additionalContext(runHook(hooksRoot, "remind-review-covers-head.sh", hookPayload, hookCwd, 10_000))
           if (coverNote) prependTaskContext(args, [coverNote])
+          if (typeof args.command === "string" && /[|;]/.test(args.command)) {
+            const note = additionalContext(runHook(hooksRoot, "remind-test-pipeline.sh", hookPayload, hookCwd, 5_000))
+            if (note) setPendingHazardCards(sessionID, callID, note)
+          }
         }
 
         if (tool === "task" || tool === "agent") {
@@ -976,10 +982,13 @@ export const CclSkills = async (context: {
       if (!isIdle || idleInFlight.has(sessionID)) return
       idleInFlight.add(sessionID)
       try {
-        // Idle events do not carry an authoritative final assistant message.
-        // Formatting backstops stay unverifiable rather than reading stale text
-        // from the intentionally metadata-only adapter transcript.
-        const stopPayload = payload(sessionID, { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: null }, cwd)
+        // Legacy events have no reply. Never infer one from the metadata transcript.
+        const final = typeof properties.idleReply === "string" ? properties.idleReply : null
+        const stopPayload = payload(sessionID, { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: final }, cwd)
+        if (!final && "idleReply" in properties) {
+          appendTranscript(sessionID, { type: "handoff_unverified", reason: "final_reply_unavailable" })
+          console.warn("ccl-skills: delivery handoff unverified (final reply unavailable)")
+        }
         const results = [
           runHook(hooksRoot, "owner-dispatch-stop.sh", stopPayload, cwd, 10_000),
           runHook(hooksRoot, "skill-extraction-gate-stop.sh", stopPayload, cwd, 15_000),
@@ -1026,6 +1035,7 @@ type V2Context = {
   session: {
     hook: (name: string, callback: (input: never) => Promise<void> | void) => Promise<V2Registration>
     get: (input: { sessionID: string }) => Promise<V2Session>
+    context?: (input: { sessionID: string }) => Promise<unknown>
     synthetic: (input: { sessionID: string; text: string }) => Promise<unknown>
   }
   tool: { hook: (name: string, callback: (input: never) => Promise<void> | void) => Promise<V2Registration> }
@@ -1066,7 +1076,30 @@ function partsText(content: unknown) {
     .join("\n")
 }
 
+// Never search backwards past an idle, tool or new user message for an older answer.
+async function idleReply(session: V2Context["session"], sessionID: string) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const messages = await Promise.race([
+      session.context?.({ sessionID }),
+      new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 1500) }),
+    ])
+    if (!Array.isArray(messages)) return null
+    const last = plainObject(messages[messages.length - 1])
+    if (last.type !== "assistant" || last.finish !== "stop" || !Array.isArray(last.content)) return null
+    const text = partsText(last.content.filter(part => plainObject(part).type === "text"))
+    const tail = text.slice(-65536).replace(/^[\uDC00-\uDFFF]/, "")
+    return tail.trim() ? tail : null
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function setup(context: V2Context) {
+  // A synthetic Stop continuation does not admit a new user prompt.
+  const resumed = new Map<string, boolean>()
   const base = resolve(context.location?.directory ?? process.cwd())
   const hooks = await CclSkills({
     directory: base,
@@ -1078,7 +1111,9 @@ async function setup(context: V2Context) {
         promptAsync: async (request: unknown) => {
           const { path, body } = request as { path?: { id?: string }; body?: { parts?: unknown } }
           const text = partsText(body?.parts)
-          if (path?.id && text) await context.session.synthetic({ sessionID: path.id, text })
+          if (!path?.id || !text || resumed.has(path.id)) return
+          setBoundedEntry(resumed, path.id, true, MAX_TRACKED_SESSIONS)
+          await context.session.synthetic({ sessionID: path.id, text })
         },
       },
     },
@@ -1137,6 +1172,7 @@ async function setup(context: V2Context) {
   // receive model- or schedule-written text. Any other prompt still counts as
   // a new prompt, with its text withheld, so it revokes but never grants.
   registrations.push(await context.session.hook("prompt", async (input: { sessionID: string; prompt?: { text?: unknown }; metadata?: unknown }) => {
+    resumed.delete(input.sessionID)
     let directory = base, trusted = false
     try {
       const session = await lookup(input.sessionID)
@@ -1258,7 +1294,9 @@ async function setup(context: V2Context) {
   registrations.push(await context.session.hook("experimental.idle", async (input: { sessionID: string }) => {
     try {
       const { directory } = await lookup(input.sessionID)
-      await hooks.event({ event: { type: "session.idle", properties: { sessionID: input.sessionID, directory } } })
+      await hooks.event({ event: { type: "session.idle", properties: {
+        sessionID: input.sessionID, directory, idleReply: await idleReply(context.session, input.sessionID),
+      } } })
     } catch {
       // A stop backstop that cannot run must not keep the session from going idle.
     }
@@ -1289,6 +1327,7 @@ async function setup(context: V2Context) {
           // Cleanup of a session this instance never served changes nothing.
           await hooks.event({ event: { type: "session.deleted", properties: { sessionID } } })
           sessions.delete(sessionID)
+          resumed.delete(sessionID)
         }
       }
     } catch {

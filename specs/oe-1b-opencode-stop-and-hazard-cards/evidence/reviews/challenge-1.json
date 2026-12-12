@@ -1,0 +1,45 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Keep the claimed owner hint within OpenCode's 1,200-byte card budget",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 165,
+      "body": "On a later edit, `skill-loading.py:451-458` claims the `owner-` marker first, then adds the \"Candidate stack owner(s): …\" line after the packed cards. Take a non-first OpenCode edit to `worker.py` whose text has `asyncio.gather(`, `balance`, `retry`, `op.add_column` and `requests.post(`. That matches all five classes: the cards come to about 1,178 bytes and the hint line adds about 57 more. `boundedHazardCards` keeps lines in order until 1,200 bytes, so it drops the hint. The hint was already claimed, though, so `python-service-dev` is never suggested again in that epoch. The \"once\" hint can be used up without ever being shown."
+    },
+    {
+      "severity": "P3",
+      "title": "Treat `&>` as a redirection, not a background separator, in the pipeline advisory",
+      "file": "hooks/remind-test-pipeline.sh",
+      "line": 271,
+      "body": "With `punctuation_chars=\"|;&\\n\"`, `pytest &> out.log; git push` splits into `pytest`, `&`, `>out.log`, `;`, `git push`. The `&` skip only applies when the previous word ends in `>`, as in `2>&1`. Here the previous word is `pytest`, so `&` is read as a background operator and `testing` is reset. The `;` segment then starts with `>out.log` and is not seen as a check. No \"push runs after a failed check\" note is shown, even though this command does push after a failing test."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "db67fdd782fdfaaa9122648f4850627ec4097a89",
+  "head": "18c948cf12ad99cdbb9020c79f934bdd43b86511",
+  "candidate_digest": "6dad78f2300f6e3fb762a49158aa6c3904121c63cddde34d0126c02f6c033f76",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "102b01dd92c384a163b987974e23176e31c8890c8a3ff5e2efc721ad4ab1343f",
+  "elapsed_seconds": 287.0,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 286.8
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-12T06:53:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T065327Z-challenge-1083709.txt"
+}

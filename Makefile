@@ -75,6 +75,7 @@ test-repo-gates: ## 仓库确定性 gate 与脚本/Python 回归（CI repository
 	  skills/skill-extraction-workflow/scripts/test_eval_runtime.py \
 	  skills/skill-extraction-workflow/scripts/test_skill_paired_eval.py \
 	  hooks/test_host_input.py \
+	  hooks/test_pipeline_advisory.py \
 	  hooks/test_skill_loading.py \
 	  hooks/test_task_entry.py \
 	  hooks/test_proposed_next.py \

@@ -1,0 +1,115 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Resolve the edit path the same way as the project root before walking for package.json",
+      "file": "hooks/skill-loading.py",
+      "line": 449,
+      "body": "`get_normalizer().paths(payload, lexical=True)` joins file paths onto the raw payload `cwd` without resolving symlinks (hooks/host_input_paths.py:60). `project_root(cwd)` returns `os.path.realpath(cwd)`. So when the session directory sits under a symlink, `relative_to(root)` in `_package_owner` raises `ValueError` and the hint falls back to the file extension. Examples are macOS `/tmp` → `/private/tmp` or `/var/folders` → `/private/var`, or a symlinked workspace. For example, cwd `/tmp/proj` with an `express` package.json never produces `nodejs-service-dev`. No test covers a symlinked cwd; `test_package_walk` passes the real root directly."
+    },
+    {
+      "severity": "P2",
+      "title": "Append the new Bash hook group instead of inserting it before Task|Agent",
+      "file": "hooks/hooks.json",
+      "line": 94,
+      "body": "Codex keys plugin hooks by position (`hooks/hooks.json:pre_tool_use:<group>:<hook>`, see `KEY_A` in hooks/test_codex_hook_trust_sync.py:32). Inserting the group at index 7 moves `guard-delegation-owner.sh`, `subagent-start.sh` and the AskUserQuestion hook to new keys. An existing install that trusted them would see them as untrusted or modified after upgrade, so those guards stop running until the user re-approves them. Doctor then reports mixed or modified trust, which gets none of the new recovery instructions. I could not confirm whether Codex carries trust across a moved key with the same hash."
+    },
+    {
+      "severity": "P2",
+      "title": "Add a loop bound now that idle Stop hooks receive real reply text",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 987,
+      "body": "Before this change `last_assistant_message` was always null, so text-based Stop checks such as proposed-next and delivery reminders could not block. Now they can block. `stop_hook_active` is still hard-coded to `false`, and `resumeForStop` sends a synthetic message that continues the session. If the next reply also fails the check, the session goes idle again and the cycle repeats. The only limit is the per-turn caps in host-input.py, keyed on the bridge's metadata transcript. I could not confirm that a synthetic resume does not count as a new user turn. The new test only covers replies that never block."
+    },
+    {
+      "severity": "P2",
+      "title": "Put a timeout on the session context call made at idle",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 1079,
+      "body": "`idleReply` awaits `session.context` inside the `experimental.idle` callback before any Stop hook runs, with no deadline. The validation notes say OpenCode runs this hook before the transition to idle. If the context call hangs (busy store, large session), the idle transition and all four Stop backstops wait forever instead of falling back to null with the \"unverified\" warning."
+    },
+    {
+      "severity": "P3",
+      "title": "Stop warning on every idle for legacy OpenCode",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 988,
+      "body": "The legacy (v1) `session.idle` and `session.status` events never carry `idleReply`. Every idle on OpenCode 1.x therefore prints \"delivery handoff unverified\" to stderr, even though nothing changed for those hosts. Console output from a plugin can disturb the TUI."
+    },
+    {
+      "severity": "P3",
+      "title": "Avoid cutting a surrogate pair when truncating the final reply",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 1084,
+      "body": "`text.slice(-65536)` counts UTF-16 code units. If the cut lands inside an emoji or other astral character, the payload starts with a lone surrogate. Python's `json.loads` keeps it, and any later `.encode('utf-8')` raises. An example is hashing the final reply in `_notice_lock`, which would make the Stop hook fail open. The truncation test only uses ASCII."
+    },
+    {
+      "severity": "P3",
+      "title": "Don't let any `engines` mention of node override web owners",
+      "file": "hooks/hazard_cards.py",
+      "line": 172,
+      "body": "`'node' in data.get('engines', {})` marks any package with `engines.node` as `nodejs-service-dev`. Many Vue, Svelte and Angular front ends and CLI packages declare it. For their `.js`/`.tsx` files the hint drops `web-react-dev`. If `engines` is a string, the check becomes a substring match. The review gate still derives `web-react-dev` from the suffix (review_gate_profile.py:301). An agent that follows the new hint can load the wrong owner and later fail the gate's owner requirement."
+    },
+    {
+      "severity": "P3",
+      "title": "Check load-proof completeness before naming owners on later edits",
+      "file": "hooks/skill-loading.py",
+      "line": 451,
+      "body": "Later edits now also get owner hints. When the context proof is incomplete or stale, `loaded` is `[]`, so the hint names owners the agent has already loaded. The claim then uses up the once-per-epoch hint on a false \"missing\" message."
+    },
+    {
+      "severity": "P3",
+      "title": "Deliver the OpenCode pipeline advisory somewhere the model reads",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 854,
+      "body": "`prependTaskContext` writes the note into `args.prompt` on the `bash` tool, which the bash tool does not consume. The new test only checks that `args.prompt` changed. Nothing shows the model sees the note, yet the plan claims delivery on all four hosts."
+    },
+    {
+      "severity": "P3",
+      "title": "Cover common test-then-push forms in the pipeline detector",
+      "file": "hooks/remind-test-pipeline.sh",
+      "line": 40,
+      "body": "Only `;` before push or merge is flagged. `pytest || git push` pushes only when tests fail, and it gets no note. Newline-separated commands are not split, because shlex treats `\\n` as whitespace. `pytest -q` on one line followed by `echo ok | tail` merges into one segment and gives a false pipefail note. Prefixes such as `CI=1 pytest | tail` or `timeout 60 pytest | tail` are also missed."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the daily update notice for doctor or document its removal",
+      "file": "packages/ccl-skills-npm/src/cli.ts",
+      "line": 296,
+      "body": "`notifyUpdate` is now skipped for `doctor`. The help text still says an interactive run prints the notice once a day, and the batch plan does not mention this change."
+    },
+    {
+      "severity": "P3",
+      "title": "Give recovery advice when only some hooks are untrusted after an upgrade",
+      "file": "packages/ccl-skills-npm/src/operations.ts",
+      "line": 583,
+      "body": "The usual upgrade case is old hooks trusted and the new `remind-test-pipeline.sh` untrusted. That is mixed trust, so doctor prints only the generic \"hook trust: untrusted\" message without the `/hooks` approval steps. This is the state this batch creates for every existing Codex user."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "db67fdd782fdfaaa9122648f4850627ec4097a89",
+  "head": "e8e64264961f9fc1d3360b97e0fd1f6fd0a51ad5",
+  "candidate_digest": "e601247b53b9cd90af56b36a01d299a25b1f7bb91da282d641046a84ebc5d2e1",
+  "worktree_clean": true,
+  "untracked_files": [],
+  "intent_sha256": "102b01dd92c384a163b987974e23176e31c8890c8a3ff5e2efc721ad4ab1343f",
+  "elapsed_seconds": 259.3,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 259.2
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-12T06:45:30+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-12T064530Z-review-691138.txt"
+}

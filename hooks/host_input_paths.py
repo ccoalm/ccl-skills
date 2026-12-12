@@ -20,7 +20,7 @@ def candidate_paths(path, cwd):
     return [entry] if entry == resolved else [entry, resolved]
 
 
-def paths(payload):
+def paths(payload, *, lexical=False):
     tool = payload.get('tool_name')
     args = payload.get('tool_input')
     args = args if isinstance(args, dict) else {}
@@ -56,6 +56,11 @@ def paths(payload):
             if isinstance(value, str) and value and '\x00' not in value:
                 found.append(value)
                 break
+    if lexical:
+        # Canonicalize only the session anchor, never the untrusted target parents.
+        anchor = os.path.realpath(cwd)
+        prefix = cwd.rstrip(os.sep) + os.sep
+        return [os.path.join(anchor, p[len(prefix):] if p.startswith(prefix) else p) for p in found]
     return {'paths': list(dict.fromkeys(c for p in found for c in candidate_paths(p, cwd))),
             'malformed_patch': malformed}
 

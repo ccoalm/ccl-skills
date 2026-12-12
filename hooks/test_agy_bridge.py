@@ -305,6 +305,14 @@ class CommandTests(BridgeCase):
     def command(self, line, cwd):
         return self.edit('run_command', {'CommandLine': line}, cwd)
 
+    def test_pipeline_advice_is_queued_without_blocking(self):
+        event = self.command('pytest -k focused | tail', self.tmp)
+        event['conversationId'] = 'pipeline'
+        result = self.bridge('PreToolUse', event)
+        self.assertEqual(result['decision'], 'allow')
+        note = self.bridge('PreInvocation', {'conversationId': 'pipeline', 'cwd': str(self.tmp)})
+        self.assertIn('pipefail', str(note))
+
     def test_missing_merge_module_is_a_hook_failure(self):
         copy = self.tmp / 'plugin'
         self.copy_runtime_hooks(copy / 'hooks')

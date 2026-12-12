@@ -260,12 +260,12 @@ class State:
         except FileExistsError:
             return False
 
-    def claim_hazard(self, tag, epoch):
+    def claim_hazard(self, tag, epoch, prefix="hazard-"):
         # Claimed when the card is emitted: at most once per actor, epoch and tag.
         # A card the host then drops is not shown again in this epoch. Any failure
         # (already claimed, ENOSPC, EACCES) withholds only this card.
         try:
-            os.mkdir('hazard-' + digest([tag, epoch]), 0o700, dir_fd=self.fd)
+            os.mkdir(prefix + digest([tag, epoch]), 0o700, dir_fd=self.fd)
             return True
         except OSError:
             return False
@@ -441,8 +441,21 @@ def handle(payload, base):
         # hint, and loads the helper only when its denial is actually emitted.
         hazards = hazard_helper() if lane == 'implementation' and not shell else None
         targets = (shared or project) if shell else parsed['paths']
-        if not state.claim_attempt(lane, epoch):
+        first = state.claim_attempt(lane, epoch)
+        owners = hazard_helper() if shell and first else hazards
+        missing = []
+        if owners and (first or complete):
+            try:
+                paths = targets if shell else get_normalizer().paths(payload, lexical=True)
+                root = None if shell else project_root(cwd)[0]
+                missing = [owner for owner in owners.candidate_owners(paths, root) if owner not in loaded
+                           and state.claim_hazard(owner, epoch, 'owner-')]
+            except Exception:
+                pass  # An advisory owner hint cannot affect the checkpoint.
+        if not first:
             cards = hazard_cards(hazards, state, epoch, targets, payload.get('tool_input')) if hazards else ''
+            if missing:
+                cards = (cards + '\nCandidate stack owner(s): ' + ', '.join(missing) + '.').lstrip()
             if not cards:
                 return base
             result = dict(base)
@@ -453,14 +466,8 @@ def handle(payload, base):
             output.update(hookEventName='PreToolUse', additionalContext=cards)
             result['hookSpecificOutput'] = output
             return result
-        owners = hazard_helper() if shell else hazards
-        if owners:
-            try:
-                missing = [owner for owner in owners.candidate_owners(targets) if owner not in loaded]
-            except Exception:
-                missing = []
-            if missing:
-                reason += ' Candidate stack owner(s) from the target file extension: ' + ', '.join(missing) + '.'
+        if missing:
+            reason += ' Candidate stack owner(s) from the target file extension: ' + ', '.join(missing) + '.'
         if hazards:
             cards = hazard_cards(hazards, state, epoch, targets, payload.get('tool_input'))
             if cards:
