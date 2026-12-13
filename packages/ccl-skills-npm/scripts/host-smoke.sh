@@ -35,7 +35,7 @@ unset exported           # an inherited export would pass the list to every chil
 exported=$(compgen -e)   # an assignment, so set -e stops the smoke if this fails
 for var in $exported; do
   case "$var" in
-    CLAUDE_CONFIG_DIR|CLAUDE_CODE_PLUGIN_*|OPENCODE_CONFIG*|ANTIGRAVITY_*|AGY_*|GIT_*|GITHUB_*|CI_*)
+    CLAUDE_CONFIG_DIR|CLAUDE_CODE_PLUGIN_*|OPENCODE_CONFIG*|ANTIGRAVITY_*|AGY_*|DSH_HOME|CCL_SKILLS_DSH_PROFILE|GIT_*|GITHUB_*|CI_*)
       unset "$var"
       ;;
   esac

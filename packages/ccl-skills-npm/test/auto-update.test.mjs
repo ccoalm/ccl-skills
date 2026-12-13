@@ -21,14 +21,23 @@ import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
 const gitSource = "https://github.com/ccoalm/ccl-skills.git";
-function fixture(t, options = {}) {
+function fixture(t, options = {}, seed = true) {
 	const temp = realpathSync(mkdtempSync(join(tmpdir(), "ccl-auto-")));
 	t.after(() => rmSync(temp, { recursive: true, force: true }));
 	const home = join(temp, "home ' & <xml>"), codexHome = join(home, "profile with spaces"), bin = join(home, "bin"), calls = join(temp, "calls.jsonl"), control = join(temp, "control.json");
 	mkdirSync(codexHome, { recursive: true }); mkdirSync(bin);
 	writeFileSync(control, JSON.stringify(options));
 	// Keep the runner's `git ls-remote` offline: every canonical URL resolves to a local origin.
-	const origin = join(temp, "origin");
+	const origin = join(temp, "origin"), snapshot = join(codexHome, "plugins/cache/ccl-skills/ccl-skills/local");
+	if (seed) {
+		gitCommit(origin, "one");
+		cpSync(origin, snapshot, { recursive: true });
+		gitCommit(origin, "two");
+	}
+	writeFileSync(join(bin, "git"), `#!/bin/bash
+export GIT_ALLOW_PROTOCOL=file
+exec /usr/bin/git -c 'url.${origin}.insteadOf=${gitSource}' "$@"
+`, { mode: 0o755 });
 	for (const url of ["https://github.com/ccoalm/ccl-skills.git", "git@github.com:ccoalm/ccl-skills.git", "ssh://git@github.com/ccoalm/ccl-skills.git"]) {
 		const r = spawnSync("git", ["config", "--file", join(home, ".gitconfig"), "--add", `url.${origin}.insteadOf`, url], { encoding: "utf8" });
 		assert.equal(r.status, 0, r.stderr);
@@ -39,6 +48,7 @@ function fixture(t, options = {}) {
 	const fsmonitor = join(temp, "fsmonitor-hook"), fsmonitorCalls = join(temp, "fsmonitor-called");
 	writeFileSync(fsmonitor, `#!/bin/sh\necho called >> ${JSON.stringify(fsmonitorCalls)}\nexit 1\n`, { mode: 0o755 });
 	assert.equal(spawnSync("git", ["config", "--file", join(home, ".gitconfig"), "core.fsmonitor", fsmonitor]).status, 0);
+	writeFileSync(join(bin, "crontab"), "#!/bin/sh\n" + (options.cron ? "echo '0 9 * * * python3 -I updater codex-cron # ccl-skills-codex'\n" : "exit 0\n"), { mode: 0o755 });
 	const codex = join(bin, "codex");
 	writeFileSync(codex, `#!${process.execPath}
 const fs = require('node:fs');
@@ -46,13 +56,20 @@ const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify({args, env: process.env})+'\\n');
 const config = JSON.parse(fs.readFileSync(${JSON.stringify(control)}, 'utf8'));
 const source = config.source || ${JSON.stringify(gitSource)};
-const market = {name:'ccl-skills',root: ${JSON.stringify(join(codexHome, "market"))},marketplaceSource:{sourceType:config.sourceType || 'git',source}};
+const market = {name:'ccl-skills',root: ${JSON.stringify(join(codexHome, "market"))},marketplaceSource:{sourceType:config.sourceType || 'git',source,...(config.marketRef ? {ref:config.marketRef} : {})}};
 if(args.includes('--json')) {
  if(config.invalidJson) { process.stdout.write('invalid'); process.exit(0); }
  if(args.includes('marketplace')) console.log(JSON.stringify({marketplaces:config.missing ? [] : config.duplicate ? [market,market] : [market]}));
  else console.log(JSON.stringify({installed:[{pluginId:'ccl-skills@ccl-skills',name:'ccl-skills',marketplaceName:'ccl-skills',version:'local',installed:true,enabled:!config.disabled,source:{source:"git",url:config.pluginSource || source,...(config.pluginRef ? {ref:config.pluginRef} : {})},marketplaceSource:market.marketplaceSource}],available:[]}));
 } else if(args.includes('upgrade')) { process.exitCode=config.upgradeExit || 0; }
-else if(args.includes('add')) { process.exitCode=config.addExit || 0; }
+else if(args.includes('add')) {
+ process.exitCode=config.addExit || 0;
+ if (!process.exitCode && !config.noInstall) {
+   const snapshot = ${JSON.stringify(snapshot)};
+   fs.rmSync(snapshot,{recursive:true,force:true});
+   fs.cpSync(${JSON.stringify(origin)}, snapshot, {recursive:true});
+ }
+}
 else process.exitCode=7;
 `, { mode: 0o755 });
 	symlinkSync(process.execPath, join(bin, "node"));
@@ -135,7 +152,7 @@ function gitCommit(dir, message) {
 	return git("rev-parse", "HEAD");
 }
 async function scheduledUpdate(t, prepare, options = {}) {
-	const f = fixture(t, options);
+	const f = fixture(t, options, false);
 	assert.equal((await autoUpdate("enable", f.deps)).code, 0);
 	const snapshot = join(f.codexHome, "plugins", "cache", "ccl-skills", "ccl-skills", "local");
 	prepare(f.origin, snapshot);
@@ -159,28 +176,58 @@ test("documented runner refresh replaces a runner saved by an older package", as
 	const older = "// runner saved by an older package\n", runner = join(f.root, "runner.mjs");
 	writeFileSync(runner, older);
 	writeFileSync(join(f.root, "state.json"), JSON.stringify({ ...f.state(), runnerHash: createHash("sha256").update(older).digest("hex") }));
-	assert.equal((await autoUpdate("enable", f.deps)).code, 0);
+	assert.match((await autoUpdate("status", f.deps)).message, /runner.*refresh/i);
+	assert.match((await autoUpdate("enable", f.deps)).message, /runner.*refresh/i);
 	assert.equal(readFileSync(runner, "utf8"), older, "re-enabling keeps the saved runner");
 	assert.equal((await autoUpdate("disable", f.deps)).status, "disabled");
 	rmSync(f.root, { recursive: true });
 	assert.equal((await autoUpdate("enable", f.deps)).code, 0);
 	assert.equal(readFileSync(runner, "utf8"), readFileSync(new URL("../dist/auto-update.js", import.meta.url), "utf8"));
 });
+test("stable uses its tagged commit even when HEAD is ahead", async t => {
+	const { result, calls } = await scheduledUpdate(t, (origin, snapshot) => {
+		gitCommit(origin, "one");
+		for (const args of [["branch", "stable"], ["tag", "ccl-skills-v1.2.3"]])
+			assert.equal(spawnSync("git", ["-C", origin, ...args]).status, 0);
+		cpSync(origin, snapshot, { recursive: true });
+		gitCommit(origin, "two");
+	}, { pluginRef: "stable" });
+	assert.equal(result.status, "current", result.message);
+	assert.deepEqual(calls, []);
+});
+
+for (const pin of ["pluginRef", "marketRef"]) test(`a pinned ${pin} is never reinstalled from HEAD`, async t => {
+	const { result, calls } = await scheduledUpdate(t, (origin, snapshot) => {
+		gitCommit(origin, "one"); cpSync(origin, snapshot, { recursive: true });
+		gitCommit(origin, "two");
+	}, { [pin]: "release" });
+	assert.equal(result.code, 0);
+	assert.match(result.message, /pin/i);
+	assert.deepEqual(calls, []);
+});
+
 for (const [name, prepare, options] of [
-	["the plugin URL has a newer commit", (origin, snapshot) => { gitCommit(origin, "one"); cpSync(origin, snapshot, { recursive: true }); gitCommit(origin, "two"); }],
 	["a tracked file in the snapshot is damaged", (origin, snapshot) => { gitCommit(origin, "one"); cpSync(origin, snapshot, { recursive: true }); writeFileSync(join(snapshot, "marker"), "damaged"); }],
 	["the snapshot has an unexpected file", (origin, snapshot) => { gitCommit(origin, "one"); cpSync(origin, snapshot, { recursive: true }); writeFileSync(join(snapshot, "extra"), "x"); }],
 	["the installed commit cannot be read", origin => { gitCommit(origin, "one"); }],
-	["the plugin URL cannot be read", () => {}],
-	["the plugin source pins a ref", (origin, snapshot) => { gitCommit(origin, "one"); cpSync(origin, snapshot, { recursive: true }); }, { pluginRef: "release" }],
-]) test(`runner reinstalls when ${name}`, async t => {
+	["the plugin URL cannot be read", (origin, snapshot) => { gitCommit(origin, "one"); cpSync(origin, snapshot, { recursive: true }); rmSync(origin, { recursive: true }); }],
+	["stable lacks a matching tag", (origin, snapshot) => { gitCommit(origin, "one"); cpSync(origin, snapshot, { recursive: true }); assert.equal(spawnSync("git", ["-C", origin, "branch", "stable"]).status, 0); }, { pluginRef: "stable" }],
+]) test(`runner refuses replacement when ${name}`, async t => {
 	const { result, calls } = await scheduledUpdate(t, prepare, options);
-	assert.equal(result.status, "updated", result.message);
+	assert.equal(result.status, "update-failed", result.message);
+	assert.deepEqual(calls, []);
+});
+
+for (const noInstall of [false, true]) test(`runner verifies a new commit after plugin add (noInstall=${noInstall})`, async t => {
+	const { result, calls } = await scheduledUpdate(t, (origin, snapshot) => {
+		gitCommit(origin, "one"); cpSync(origin, snapshot, { recursive: true }); gitCommit(origin, "two");
+	}, { noInstall });
+	assert.equal(result.status, noInstall ? "update-failed" : "updated", result.message);
 	assert.deepEqual(calls, reinstall);
 });
 
 for (const [name, options] of [
-	["npm local source", {sourceType:"local"}], ["foreign Git source", {source:"https://github.com/other/project.git"}], ["foreign installed plugin source", {pluginSource:"https://github.com/other/project.git"}],
+	["existing Codex cron", {cron:true}], ["npm local source", {sourceType:"local"}], ["foreign Git source", {source:"https://github.com/other/project.git"}], ["foreign installed plugin source", {pluginSource:"https://github.com/other/project.git"}],
 	["missing market", {missing:true}], ["duplicate market", {duplicate:true}], ["malformed JSON", {invalidJson:true}], ["disabled plugin", {disabled:true}],
 ]) test(`enable refuses ${name} without writing schedule state`, async t => {
 	const f = fixture(t, options);

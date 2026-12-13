@@ -176,32 +176,55 @@ async function validateCodex(s: State, command: Command) {
 	const installed = plugins.installed.filter((p: any) => p.pluginId === REF);
 	if (installed.length !== 1 || installed[0].installed !== true || installed[0].enabled !== true || installed[0].marketplaceName !== "ccl-skills" || installed[0].source?.source !== "git" || !SOURCES.has(installed[0].source?.url) || installed[0].marketplaceSource?.sourceType !== "git" || !SOURCES.has(installed[0].marketplaceSource?.source))
 		throw new Error("ccl-skills@ccl-skills must be installed and enabled from the canonical Git marketplace before enabling updates");
-	// A ref or sha selects a commit other than the URL's HEAD; `pinned` disables the skip.
-	return { url: installed[0].source.url as string, pinned: Object.keys(installed[0].source).some(key => key !== "source" && key !== "url"), version: installed[0].version as unknown };
+	const plugin = installed[0], ref: unknown = plugin.source.ref;
+	const pinned = Object.keys(plugin.source).some(key => !["source", "url", "ref"].includes(key))
+		|| (ref !== undefined && ref !== "stable")
+		|| [source, plugin.marketplaceSource].some(market => market.sha !== undefined
+			|| (market.ref !== undefined && market.ref !== "stable" && market.ref !== "main"));
+	return { pinned, stable: ref === "stable", version: plugin.version as unknown };
 }
-// Codex hook trust hashes the whole installed snapshot, .git included, so reinstalling
-// an unchanged commit still revokes every approval. Skip `plugin add` only when the
-// snapshot is clean and already at the commit `add` would clone (the plugin URL's
-// default HEAD, which a pinned marketplace ref does not move). Anything unreadable
-// means "unknown", and the caller reinstalls as before.
-async function snapshotCurrent(s: State, codex: { url: string; pinned: boolean; version: unknown }, command: Command): Promise<string | undefined> {
-	const { url, pinned, version } = codex;
-	if (pinned || typeof version !== "string" || !/^[A-Za-z0-9._-]+$/.test(version) || version === "." || version === "..") return undefined;
-	const git = async (args: string[], timeout = 10000) => {
-		const r = await command("git", args, runtimeEnv(s), timeout);
-		return r.failure || r.code !== 0 ? undefined : r.stdout;
-	};
-	const commit = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
-	const target = (await git(["ls-remote", "--exit-code", url, "HEAD"], 60000))?.split(/\s/)[0];
-	if (!target || !commit.test(target)) return undefined;
+
+type CodexSource = Awaited<ReturnType<typeof validateCodex>>;
+const commit = /^[0-9a-f]{40}$/;
+async function gitOutput(s: State, command: Command, args: string[], timeout = 10000) {
+	const env = { ...runtimeEnv(s), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_ALLOW_PROTOCOL: "https" };
+	const r = await command("git", ["-c", "http.followRedirects=false", ...args], env, timeout, { cwd: s.home });
+	if (r.failure || r.code !== 0) throw new Error("Cannot verify Git source or installed snapshot; inspect Codex before retrying");
+	return r.stdout;
+}
+
+async function targetCommit(s: State, source: CodexSource, command: Command) {
+	const ref = source.stable ? "refs/heads/stable" : "HEAD";
+	const refs = await gitOutput(s, command, ["ls-remote", "--exit-code", "https://github.com/ccoalm/ccl-skills.git",
+		ref, ...(source.stable ? ["refs/tags/ccl-skills-v*"] : [])], 60000);
+	const rows = refs.trim().split("\n").map(line => line.split("\t"));
+	const target = rows.find(([, name]) => name === ref)?.[0];
+	if (!target || !commit.test(target)) throw new Error("Cannot resolve the configured Git ref");
+	if (source.stable && !rows.some(([sha, name]) => sha === target && /^refs\/tags\/ccl-skills-v(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:\^\{\})?$/.test(name)))
+		throw new Error("Stable has no matching release tag; retry after the release is verified");
+	return target;
+}
+
+// Codex hashes .git too. Neither the probe nor a no-op update should rewrite
+// the index or run the user's fsmonitor. Never replace a modified snapshot.
+async function installedCommit(s: State, { version }: CodexSource, command: Command) {
+	if (typeof version !== "string" || !/^[A-Za-z0-9._-]+$/.test(version) || version === "." || version === "..")
+		throw new Error("Invalid Codex plugin version");
 	const snapshot = join(s.profile, "plugins", "cache", "ccl-skills", "ccl-skills", version);
-	if ((await git(["-C", snapshot, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"]))?.trim() !== target) return undefined;
-	// Codex also hashes .git: --no-optional-locks keeps status from rewriting the index and
-	// core.fsmonitor=false keeps a monitor daemon from writing cookie files there. Untracked
-	// files are requested explicitly so a user's showUntrackedFiles=no cannot hide them.
-	const status = await git(["-c", "core.fsmonitor=false", "--no-optional-locks", "-C", snapshot, "status", "--porcelain", "--untracked-files=normal"]);
-	return status === "" ? target : undefined;
+	if (!owned(snapshot, true) || realpathSync(snapshot) !== snapshot || !owned(join(snapshot, ".git"), true))
+		throw new Error("Missing or unsafe Codex snapshot; inspect the Git installation");
+	const git = (...args: string[]) => gitOutput(s, command, ["-c", "core.fsmonitor=false", "--no-optional-locks", "-C", snapshot, ...args]);
+	const sha = (await git("rev-parse", "--verify", "--quiet", "HEAD^{commit}")).trim();
+	if (!commit.test(sha) || await git("status", "--porcelain", "--untracked-files=normal"))
+		throw new Error("Modified or unreadable Codex snapshot; back up changes and repair before retrying");
+	return sha;
 }
+
+function runnerNotice(s: State) {
+	return digest(readFileSync(fileURLToPath(import.meta.url), "utf8")) === s.runnerHash ? "" :
+		" Saved runner differs from this package. To refresh, follow the runner replacement steps in the README.";
+}
+
 const PACKAGE = "@ccoalm/ccl-skills";
 const REGISTRY = "https://registry.npmjs.org/";
 const stableVersion = (value: unknown): value is string => typeof value === "string" && /^\d+\.\d+\.\d+$/.test(value);
@@ -225,6 +248,13 @@ function healthyOpenCode(result: Result, expected?: string): string {
 		throw new Error(`OpenCode requires a healthy npm-managed bundled CCL installation (${result.status}). Repair drift first; for source-copy installs, back up the existing CCL files and explicitly migrate with the npm installer before enabling updates`);
 	if (expected && result.details.version !== expected) throw new Error("OpenCode post-update version does not match the fetched package; finality is unknown");
 	return result.details.version;
+}
+async function checkCron(env: NodeJS.ProcessEnv, command: Command) {
+	const result = await command("crontab", ["-l"], { HOME: env.HOME, PATH: env.PATH, LC_ALL: "C" }, 10000);
+	if (result.failure || (result.code !== 0 && !(result.code === 1 && /no crontab for/i.test(result.stderr))))
+		throw new Error("Could not check for an existing Codex cron job; inspect crontab before enabling launchd");
+	if (/codex plugin marketplace upgrade|# ccl-skills-codex/.test(result.stdout))
+		throw new Error("A Codex cron job already exists; remove that schedule before enabling launchd");
 }
 async function validateInstallation(s: State, command: Command) {
 	if (s.host === "codex") return validateCodex(s, command);
@@ -334,8 +364,9 @@ export async function autoUpdate(action: AutoUpdateAction, deps: AutoUpdateDeps 
 			if (failed) summary = "failed or interrupted; inspect the run log";
 			if (staleLock) summary = "stale lock; confirm its PID has exited, remove only that lock file, then retry";
 			if (uncertainLock) summary = "lock older than 15 minutes or timestamp uncertain; inspect its PID and job before recovery, never remove a running updater's lock";
-			return { code: failed ? 5 : 0, status: failed ? "update-failed" : "enabled", message: `${name} automatic updates are scheduled every 24 hours. Last run: ${summary}. Log: ${c.log}`, details };
+			return { code: failed ? 5 : 0, status: failed ? "update-failed" : "enabled", message: `${name} automatic updates are scheduled every 24 hours. Last run: ${summary}. Log: ${c.log}${runnerNotice(s!)}`, details };
 		}
+		if (c.host === "codex" && action === "enable") await checkCron(env, command);
 		if (!s) {
 			if (owned(c.plist)) throw new Error("A schedule already exists without our ownership record; refusing to replace it");
 			const path = (env.PATH || "/usr/bin:/bin").split(":").filter(p => isAbsolute(p) && clean(p)).join(":");
@@ -362,7 +393,7 @@ export async function autoUpdate(action: AutoUpdateAction, deps: AutoUpdateDeps 
 			return { code: 0, status: "disabled", message: `${name} automatic updates are disabled. Runner and log retained at ${c.root}.` };
 		}
 		await validateInstallation(s, command);
-		if (registered && s.enabled && owned(c.runner) && owned(c.plist)) return { code: 0, status: "enabled", message: `${name} automatic updates are already scheduled every 24 hours. Log: ${c.log}`, details: { label: c.label, log: c.log } };
+		if (registered && s.enabled && owned(c.runner) && owned(c.plist)) return { code: 0, status: "enabled", message: `${name} automatic updates are already scheduled every 24 hours. Log: ${c.log}${runnerNotice(s)}`, details: { label: c.label, log: c.log } };
 		if (registered) throw new Error("An incomplete schedule remains registered; run auto-update disable, then enable");
 		const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
 		if (!owned(c.runner)) {
@@ -403,22 +434,41 @@ export async function runScheduled(env: NodeJS.ProcessEnv = process.env, execute
 				record("success", message);
 				return { code: 0, status: "updated", message };
 			}
-			await validateCodex(s, command);
-			for (const args of [["marketplace", "upgrade", "ccl-skills"], ["add", REF]]) {
-				if (!readState(c)?.enabled) throw new Error("Schedule was disabled; no further update commands performed");
-				const result = await command(s.binary, ["--no-daemon", "plugin", ...args], runtimeEnv(s), 120000);
-				if (result.failure || result.code !== 0) throw new Error(`${args[0]} failed (${result.failure || `exit ${result.code}`}); inspect Codex and retry on the next scheduled run`);
-				const codex = await validateCodex(s, command);
-				if (args[0] !== "marketplace") continue;
-				const current = await snapshotCurrent(s, codex, command);
-				if (current) {
-					const message = `ccl-skills ${current.slice(0, 12)} is already installed; reinstall skipped so Codex hook approvals stay valid`;
-					record("success", message);
-					return { code: 0, status: "current", message };
-				}
+			const initial = await validateCodex(s, command);
+			if (initial.pinned) {
+				const message = "Explicit plugin pin retained; no automatic update performed";
+				record("success", message);
+				return { code: 0, status: "skipped", message };
 			}
-			record("success", "Git marketplace refreshed and ccl-skills plugin installed; restart Codex to load changes");
-			return { code: 0, status: "updated", message: "ccl-skills Git plugin updated" };
+			// Marketplace upgrade itself may replace the snapshot. Refuse dirty
+			// or unverifiable installs before starting either host operation.
+			const current = await installedCommit(s, initial, command);
+			const resolved = await targetCommit(s, initial, command);
+			if (initial.stable && current === resolved) {
+				const message = `ccl-skills ${current.slice(0, 12)} is already installed; stable refresh skipped`;
+				record("success", message);
+				return { code: 0, status: "current", message };
+			}
+			const mutate = async (...args: string[]) => {
+				if (!readState(c!)?.enabled) throw new Error("Schedule was disabled; no further update commands performed");
+				const result = await command(s!.binary, ["--no-daemon", "plugin", ...args], runtimeEnv(s!), 120000);
+				if (result.failure || result.code !== 0) throw new Error(`${args[0]} failed (${result.failure || `exit ${result.code}`}); inspect Codex and retry on the next scheduled run`);
+				return validateCodex(s!, command);
+			};
+			const source = await mutate("marketplace", "upgrade", "ccl-skills");
+			if (source.pinned || (initial.stable && !source.stable)) throw new Error("Marketplace source changed; inspect the plugin ref before retrying");
+			const target = source.stable === initial.stable ? resolved : await targetCommit(s, source, command);
+			if (await installedCommit(s, source, command) === target) {
+				const message = `ccl-skills ${target.slice(0, 12)} is already installed; reinstall skipped so Codex hook approvals stay valid`;
+				record("success", message);
+				return { code: 0, status: "current", message };
+			}
+			const updated = await mutate("add", REF);
+			if (updated.pinned || updated.stable !== source.stable || await installedCommit(s, updated, command) !== target)
+				throw new Error("Codex installed a different commit or source; inspect the partial update and retry");
+			const message = `ccl-skills Git plugin updated to ${target.slice(0, 12)}; restart Codex to load changes`;
+			record("success", message);
+			return { code: 0, status: "updated", message };
 		} catch (error) {
 			const message = error instanceof Error ? error.message : "Scheduled update failed";
 			record("failed", message);

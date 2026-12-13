@@ -256,3 +256,5 @@ jobs:
         run: npm test
       - working-directory: packages/ccl-skills-npm
         run: npm run test:pack
+      - working-directory: packages/ccl-skills-npm
+        run: node scripts/build-plugin-assets.mjs

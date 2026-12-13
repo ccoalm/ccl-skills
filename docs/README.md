@@ -39,7 +39,7 @@ Start with the guide that matches the work you are doing. Agent-executable rules
 - [Figures and tables](figure-and-table-handbook.md)
 - [Feishu integration](feishu-binding-handbook.md)
 - [Skill effectiveness harness](f4-skill-effectiveness-harness.md)
-- [npm release runbook](npm-release.md)
+- [npm and plugin release runbook](npm-release.md)
 
 ## Maintenance rule
 

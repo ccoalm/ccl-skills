@@ -70,6 +70,12 @@ Codex `doctor` also reads the native hook inventory. When every expected package
 
 After `ccl-skills uninstall --yes`, remove the CLI package itself with `npm uninstall --global @ccoalm/ccl-skills` if it is no longer needed.
 
+## Optional dsh Skills
+
+Use Node.js 20 or later and the `dsh` CLI. A default install skips dsh. Run `ccl-skills install --host dsh` to copy the skills into `$DSH_HOME/skills` (default `~/.dsh/skills`). The installer checks the `headless` profile for standard filesystem discovery. Select another profile with `CCL_SKILLS_DSH_PROFILE`. This integration installs no hooks and leaves the review client configuration alone.
+
+Run `ccl-skills doctor --host dsh` to verify ownership and contents. An npm receipt adds dsh to future managed updates. Preview removal with `ccl-skills uninstall --host dsh` and repeat with `--yes` to apply. Back up conflicts first. If an interrupted operation leaves a pending directory, preserve it and inspect the previous receipt and backup before recovery.
+
 ## Automatic CCL updates
 
 On macOS, explicitly enable daily CCL updates for one host:
@@ -99,7 +105,7 @@ codex --no-daemon plugin marketplace upgrade ccl-skills
 codex --no-daemon plugin add ccl-skills@ccl-skills
 ```
 
-An unsuccessful upgrade prevents the add step. When the installed snapshot is clean and already at the plugin URL's current `HEAD` (the commit the add step would clone), the add step is skipped and the run reports `current`: Codex hook trust hashes the whole installed snapshot, `.git` included, so reinstalling an unchanged commit would otherwise revoke every hook approval. If the remote commit, the snapshot commit or the snapshot status cannot be read, the add step runs as before. Each update command has a two-minute limit; timeout terminates its child process group. Source changes are checked at those boundaries; Codex does not provide an atomic compare-and-update operation. Restart Codex to load changes. Hook trust follows Codex's normal policy.
+An unsuccessful upgrade prevents the add step. The updater follows the configured plugin source. For `stable` it requires a matching release tag. It preserves explicit pins and skips a clean snapshot already at the target commit. This avoids invalidating Codex hook approvals on a no-op. Modified or unverifiable snapshots stop the update. Back up changes, inspect the registered source and retry. Each host command has a two-minute limit. The updater verifies the installed commit after a change. Restart Codex to load it and review any hook trust prompts.
 
 Codex npm installations use a local snapshot under `ccl-skills-npm`, which this scheduler refuses. Keep those current with `ccl-skills update --yes`. To migrate, preview removal with `ccl-skills uninstall --host codex`, then repeat with `--yes`. Register the Git installation explicitly:
 
@@ -129,7 +135,7 @@ Package download has a three-minute limit; asset update has a two-minute limit. 
 
 ### Status and recovery
 
-State lives in `$CODEX_HOME/ccl-skills-auto-update` for Codex and `~/.config/opencode/ccl-skills-auto-update` for OpenCode. Each profile has its own file in `~/Library/LaunchAgents`. The saved runner survives removal of an npx download and keeps the executable paths and profile selected at enable time. Those executables must remain installed. Re-enabling retains the saved runner; upgrading the npm CLI does not replace it. To adopt a newer runner, run `auto-update disable`, remove that state directory, then run `auto-update enable` with the newer package.
+State lives in `$CODEX_HOME/ccl-skills-auto-update` for Codex and `~/.config/opencode/ccl-skills-auto-update` for OpenCode. Each profile has its own file in `~/Library/LaunchAgents`. The saved runner survives removal of an npx download and keeps the executable paths and profile selected at enable time. Those executables must remain installed. Re-enabling retains the saved runner; upgrading the npm CLI does not replace it. To adopt a newer runner, run `auto-update disable`, move that state directory to a private backup after confirming the job has stopped, then run `auto-update enable` with the newer package.
 
 Commands receive fixed HOME/PATH plus CODEX_HOME and `GIT_TERMINAL_PROMPT=0` for Codex, or the self-update/notifier opt-outs for OpenCode. npm uses private empty config files and cache. Credentials and source/registry overrides from the enabling shell are not persisted; macOS may add runtime variables.
 

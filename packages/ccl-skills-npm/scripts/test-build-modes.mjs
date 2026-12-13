@@ -21,3 +21,7 @@ const noGit=spawnSync(process.execPath,[resolve("scripts/build-assets.mjs")],{en
 if(noGit.status===0)throw Error("CI no-git build must fail closed")
 if(!/git is required/.test(noGit.stderr))throw Error(`CI no-git failure was not attributable: ${noGit.stderr}`)
 console.log(JSON.stringify({status:"build-modes-verified",umask:"0002",files:release.files.length}))
+// Downstream pack and native plugin checks must see the real build, never the fixture SHA.
+execFileSync(process.execPath,[resolve("scripts/build-assets.mjs")],{stdio:"inherit"})
+if(JSON.parse(readFileSync("dist/assets/release.json","utf8")).sourceCommit!==release.sourceCommit)
+  throw Error("source identity was not restored after build-mode tests")

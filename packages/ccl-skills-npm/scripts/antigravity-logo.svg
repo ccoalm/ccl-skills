@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="CCL Skills">
+  <rect x="25" y="25" width="206" height="206" rx="46" fill="#183959" stroke="#57ded0" stroke-width="4"/>
+  <path d="M98 94H83Q62 94 62 115V141Q62 162 83 162H98 M156 94H141Q120 94 120 115V141Q120 162 141 162H156"
+        fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round"/>
+  <path d="M180 94V162H204" fill="none" stroke="#57ded0" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

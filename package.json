@@ -1,0 +1,8 @@
+{
+  "name": "opencode-ccl-skills",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./packages/opencode-plugin/git.ts"
+  }
+}

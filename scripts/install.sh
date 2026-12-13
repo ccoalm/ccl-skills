@@ -11,10 +11,10 @@
 # （OpenCode 两个目录都扫，同名 skill 谁先解析用谁）。见 README「自动更新」。
 #
 # 各端自动更新能力不同：
-#   - Claude Code：原生支持。脚本把 marketplace 的 autoUpdate 设为 true，启动时自动刷新+重装。
+#   - Claude Code：原生支持。安装时配置 marketplace 的 autoUpdate。目录刷新后仍需核对实装版本。
 #   - Codex：无原生 auto-update。手动刷新用 `codex plugin marketplace upgrade && codex plugin add`
 #     （upgrade 刷快照、plugin add 装入拷贝）；传 --codex-cron 则装每日 cron 跑这两步（伪自动，改 crontab，自行决定）。
-#   - Antigravity：无自动更新。`make update` / `bash scripts/install-antigravity.sh` 从当前 checkout 重装；
+#   - Antigravity：无自动更新。`make update` 跟随分发渠道，单独执行安装脚本使用当前检出。
 #     只替换本安装器装过的 ccl-skills 插件，其它来源的同名插件原样保留并报错退出。
 #   - Agent Skills（--with-agent-skills 时）：Tabnine/Pi 等读取 ~/.agents/skills；用
 #     `npx skills add <repo> --skill '*' -g -y` 安装/刷新，通常再重启对应工具或开新会话。
@@ -37,6 +37,35 @@ for arg in "$@"; do
     *) echo "Unknown option: ${arg}（可用：--codex-cron --with-agent-skills）"; exit 2 ;;
   esac
 done
+
+warn_legacy_links() {
+# ── 旧 symlink 提醒（plugin 与 symlink 二选一，避免重复加载）────────────────
+echo "检查旧 symlink"
+found=0
+for base in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" "${CODEX_HOME:-$HOME/.codex}/skills"; do
+  [ -d "$base" ] || continue
+  for l in "$base"/*; do
+    [ -L "$l" ] || continue
+    case "$(readlink "$l")" in *ccoalm/ccl-skills*) echo "  ⚠ 残留 symlink：$l"; found=1;; esac
+  done
+done
+[ "$found" = 1 ] && echo "  → Claude/Codex plugin 已接管，建议删掉上述 symlink（plugin 与 symlink 同装会重复加载）；不要删 OpenCode 自动读取的 ~/.agents/skills，也不要删 ~/.tabnine/agent/skills、~/.pi/agent/skills 这类指向 ~/.agents/skills 的工具消费 symlink。" || echo "  ✔ 无指向本仓库的旧 Claude/Codex symlink"
+
+}
+
+# Both catalogs opt in together. Existing profiles use the ownership and
+# source checks even before activation. Never retry a failed stable install
+# with local checkout files.
+if [ -f "$SCRIPT_DIR/../Makefile" ]; then
+  channel=$(python3 -I "$SCRIPT_DIR/stable-update.py" channel) || exit "$?"
+  if [ "$channel" = stable ] || [ -d "${CODEX_HOME:-$HOME/.codex}/plugins" ] ||
+     [ -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins" ] || [ -d "$HOME/.config/opencode" ] ||
+     [ "$WITH_AGENT_SKILLS" = 1 -a -d "$HOME/.agents/skills" ]; then
+    python3 -I "$SCRIPT_DIR/stable-update.py" install "$@" || INSTALL_STATUS=$?
+    warn_legacy_links
+    exit "$INSTALL_STATUS"
+  fi
+fi
 
 note() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 record_failure() {
@@ -81,27 +110,9 @@ if command -v codex >/dev/null 2>&1; then
   codex plugin marketplace add "$SSH_URL" 2>&1 | tail -1 || record_failure "$?"
   codex plugin add "$PLUGIN" 2>&1 | tail -1 || record_failure "$?"
   if [ "$CODEX_CRON" = 1 ]; then
-    # Codex 的 hook 信任按整个安装快照（含 .git）计哈希：同一提交重装也会让 hook 全部要求重新批准。
-    # 所以只在快照干净且已是插件 URL 的当前提交时跳过 plugin add；任何一项读不到都照旧重装。
-    # Codex 也会把 .git 算进哈希：--no-optional-locks 不改写 index，core.fsmonitor=false 不让监控进程往 .git 写文件；
-    # 显式要未跟踪文件，免得用户的 showUntrackedFiles=no 把多出的文件藏起来。
-    line='0 9 * * * codex plugin marketplace upgrade >/dev/null 2>&1; s="${CODEX_HOME:-$HOME/.codex}/plugins/cache/ccl-skills/ccl-skills/local"; t=$(git ls-remote --exit-code '"$HTTP_URL"' HEAD 2>/dev/null | cut -f1); [ -n "$t" ] && [ "$t" = "$(git -C "$s" rev-parse -q --verify "HEAD^{commit}" 2>/dev/null)" ] && [ -z "$(git -c core.fsmonitor=false --no-optional-locks -C "$s" status --porcelain --untracked-files=normal 2>&1)" ] || codex plugin add '"$PLUGIN"' >/dev/null 2>&1'
-    legacy="0 9 * * * codex plugin marketplace upgrade >/dev/null 2>&1; codex plugin add $PLUGIN >/dev/null 2>&1"
-    current=$(crontab -l 2>/dev/null || true)
-    if grep -Fxq "$legacy" <<<"$current"; then
-      # 原位替换：保持它在 crontab 里的位置，前面的环境变量赋值照旧作用于它。
-      while IFS= read -r entry; do
-        if [ "$entry" = "$legacy" ]; then printf '%s\n' "$line"; else printf '%s\n' "$entry"; fi
-      done <<<"$current" | crontab - \
-        && echo "  ✔ 已把旧版 Codex cron 换成同提交不重装的版本" || record_failure "$?"
-    elif grep -Fq "codex plugin marketplace upgrade" <<<"$current"; then
-      echo "  ✔ Codex cron 已存在，跳过"
-    else
-      ( crontab -l 2>/dev/null; echo "$line" ) | crontab - \
-        && echo "  ✔ 已装每日 9:00 cron 刷新 Codex plugin" || record_failure "$?"
-    fi
+    python3 -I "$SCRIPT_DIR/stable-update.py" schedule || record_failure "$?"
   else
-    echo "  ⓘ Codex 无原生自动更新。手动刷新：codex plugin marketplace upgrade && codex plugin add $PLUGIN"
+    echo "  ⓘ Codex 手动刷新：make update"
     echo "    想要伪自动：重跑本脚本加 --codex-cron（装每日 cron）。"
   fi
 else
@@ -130,17 +141,7 @@ else
   echo "[Antigravity] 未检测到 agy CLI，跳过"
 fi
 
-# ── 旧 symlink 提醒（plugin 与 symlink 二选一，避免重复加载）────────────────
-note "检查旧 symlink"
-found=0
-for base in "$HOME/.claude/skills" "${CODEX_HOME:-$HOME/.codex}/skills"; do
-  [ -d "$base" ] || continue
-  for l in "$base"/*; do
-    [ -L "$l" ] || continue
-    case "$(readlink "$l")" in *ccoalm/ccl-skills*) echo "  ⚠ 残留 symlink：$l"; found=1;; esac
-  done
-done
-[ "$found" = 1 ] && echo "  → Claude/Codex plugin 已接管，建议删掉上述 symlink（plugin 与 symlink 同装会重复加载）；不要删 OpenCode 自动读取的 ~/.agents/skills，也不要删 ~/.tabnine/agent/skills、~/.pi/agent/skills 这类指向 ~/.agents/skills 的工具消费 symlink。" || echo "  ✔ 无指向本仓库的旧 Claude/Codex symlink"
+warn_legacy_links
 
 if [ "$INSTALL_STATUS" -ne 0 ]; then
   echo "部分安装失败；已完成的安装未回滚。请查看上方错误后重试。" >&2

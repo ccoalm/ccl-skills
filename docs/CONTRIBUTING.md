@@ -35,7 +35,7 @@ Read the owning `SKILL.md` and only the references required for the change.
 - Put long checklists, examples, and implementation detail in `references/`.
 - Treat description, trigger, skip, and redirect edits as routing changes, not wording-only edits.
 - Add an `AGENTS.md` to each source directory covered by the repository contract.
-- Do not add `version` to `.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`.
+- Do not add `version` to `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` or `.antigravity-plugin/plugin.json`.
 
 ## Preserve behavioral evidence
 
@@ -84,6 +84,7 @@ Run the focused tests for every changed script or package. For the unified npm p
 npm --prefix packages/ccl-skills-npm ci
 npm --prefix packages/ccl-skills-npm test
 npm --prefix packages/ccl-skills-npm run test:pack
+(cd packages/ccl-skills-npm && node scripts/build-plugin-assets.mjs)
 ```
 
 Install the optional local pre-push hook for an extra check before pushing:
@@ -94,7 +95,7 @@ git config core.hooksPath .githooks
 
 GitHub Actions reruns the repository and package checks. Branch protection and required reviews remain repository-administration settings; the workflow file alone cannot enforce them.
 
-Release maintainers must follow the [npm release runbook](npm-release.md). An explicit request to publish this release, or a release-scoped item in a user-approved delivery plan, covers patch preparation and the necessary commit, push, PR, merge, tag and established publication workflow. Complete verification without requesting each permission again. A general mention of a future release does not authorize publication or a version bump; preparation-only, stop and scope constraints prevail. Permission/protection changes and destructive registry operations remain separately scoped.
+Release maintainers must follow the [npm and plugin release runbook](npm-release.md). An explicit request to publish this release, or a release-scoped item in a user-approved delivery plan, covers patch preparation and the necessary commit, push, PR, merge, tag and established publication workflow. Complete verification without requesting each permission again. A general mention of a future release does not authorize publication or a version bump; preparation-only, stop and scope constraints prevail. Permission/protection changes and destructive registry operations remain separately scoped.
 
 ## Submit a focused change
 

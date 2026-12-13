@@ -70,9 +70,9 @@ owner 之间的关系边按作用分四组：路由与边界（入口分派、Sk
 
 ## 分发与更新
 
-整库是一个**多端 plugin**，并通过 `packages/ccl-skills-npm` 作为唯一 npm 分发入口；CI 验证单一 tarball，受保护的 tag workflow 才能发布。
+[发布手册](npm-release.md)定义各渠道的版本和恢复顺序。`packages/ccl-skills-npm/package.json` 给出正式版本，锁文件同步。`ccl-skills-vX.Y.Z` 绑定源提交，发布工作流由同一份已验证资产生成 npm 包、OpenCode 和 Antigravity 压缩包。GitHub Release 附带摘要清单。只有 npm、页面和附件核验一致，才推进已启用的正式分支。
 
-安装、autoUpdate 边界、`make update` / `prune-cache` 的真实行为见 [`README.md`](../README.md) 的 "Install and update" 段。要点:autoUpdate 只定期刷 marketplace 元数据、不保证当场重装;可靠更新用 `make update`(Claude 必须 `plugin update`,`install` 会 no-op;Codex 要 `marketplace upgrade` + `plugin add` 两步;OpenCode 装的是当前 checkout、自身不联网拉)。
+Claude Code、Codex 和 OpenCode 共用 `stable` 上的同一份源码。OpenCode 通过根目录的私有 `package.json` 加载 `packages/opencode-plugin/git.ts`，从同一提交读取技能、命令和 hooks。npm 安装由 CLI 管理本地快照。dsh 只在用户选择后安装技能。各渠道的升级命令和迁移边界见 [安装与更新](../README.md#install-and-update)。
 
 ## 治理
 
