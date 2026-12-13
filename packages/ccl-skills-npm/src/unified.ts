@@ -6,6 +6,8 @@ import { runClaude } from "./claude-adapter.js";
 import { run as runCodex } from "./operations.js";
 import { runOpenCode } from "./opencode-adapter.js";
 import { antigravityOwned, runAntigravity } from "./antigravity-adapter.js";
+import { npmDshOwned, runDsh } from "./dsh-skills.mjs";
+import { readRelease } from "./manifest.js";
 import { paths, type PathContext } from "./paths.js";
 import type { Host, Options, Result } from "./types.js";
 
@@ -24,6 +26,15 @@ function owned(host: Host) {
 function dispatch(host: Host, command: string, options: Options, codexContext: PathContext): Result {
 	if (host === "claude") return runClaude(command, options, codexContext);
 	if (host === "opencode") return runOpenCode(command, options, codexContext);
+	if (host === "dsh") {
+		const { assets, release } = paths(codexContext);
+		return runDsh(command, options, "npm", () => {
+			const { version, sourceCommit, files } = readRelease(release);
+			const prefix = "marketplace/plugins/ccl-skills/skills/";
+			return { root: join(assets, prefix), version, sourceCommit,
+				files: files.filter(f => f.path.startsWith(prefix)).map(f => ({ ...f, path: f.path.slice(prefix.length) })) };
+		}, codexContext.isInterrupted);
+	}
 	if (host === "antigravity") return runAntigravity(command, options, { assets: codexContext.assets, isInterrupted: () => codexContext.isInterrupted?.() ?? false });
 	return runCodex(command, options, codexContext);
 }
@@ -68,8 +79,10 @@ export function runUnified(command: string, options: Options = {}, codexContext:
 		return { host, probe };
 	});
 	const hosts = probes.filter(({ host, probe }) => probe.ok || probe.kind !== "missing" || (includeOwned && owned(host))).map(({ host }) => host);
+	if (command !== "install" && npmDshOwned()) hosts.push("dsh");
 	if (!hosts.length) return { code: 4, status: "host-missing", message: "no Claude Code, Codex, OpenCode, or Antigravity CLI is available" };
 	return runHostSequence(hosts, (host) => {
+		if (host === "dsh") return dispatch(host, command, { ...options, host }, codexContext);
 		const probe = probes.find((entry) => entry.host === host)!.probe;
 		if (!probe.ok && probe.kind !== "missing" && !(host === "codex" && probe.kind !== "safety-refusal" && existsSync(paths(codexContext).journal))) return { code: probe.kind === "state-unknown" || probe.kind === "safety-refusal" ? 3 : 4, status: probe.kind === "safety-refusal" ? probe.kind : `host-${probe.kind}`, message: probe.message };
 		return dispatch(host, command, { ...options, host }, codexContext);

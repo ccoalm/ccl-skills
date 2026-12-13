@@ -10,14 +10,21 @@ permissions:
   id-token: write
 
 concurrency:
-  group: npm-publish-${{ github.ref }}
+  group: npm-publish
+  queue: max
   cancel-in-progress: false
+
+env:
+  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     environment: npm
     timeout-minutes: 20
+    outputs:
+      manifest: ${{ steps.publish.outputs.manifest }}
+      artifact: ${{ steps.assets.outputs.artifact-id }}
     defaults:
       run:
         working-directory: packages/ccl-skills-npm
@@ -25,6 +32,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version: "24"
@@ -35,10 +43,8 @@ jobs:
       - name: Verify tag matches package version
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           node -e 'const p=require("./package.json"); if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(p.version)) throw new Error(`release version must be stable MAJOR.MINOR.PATCH: ${p.version}`); if(process.env.RELEASE_TAG!==`ccl-skills-v${p.version}`) throw new Error(`tag ${process.env.RELEASE_TAG} does not match ${p.version}`)'
-          git fetch --no-tags origin "$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
           git merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"
       # The github-release job builds the release from this file after npm
       # publishes. Check for it now, while a missing or ambiguous file can still
@@ -56,8 +62,17 @@ jobs:
           EXPECT_SOURCE_COMMIT: ${{ github.sha }}
           REQUIRE_CLEAN_RELEASE: "1"
         run: npm run test:pack
-      - name: Publish the verified tarball with npm Trusted Publishing
+      - name: Build host archives from the verified tarball
         env:
+          EXPECT_SOURCE_COMMIT: ${{ github.sha }}
+          REQUIRE_CLEAN_RELEASE: "1"
+        run: node scripts/build-plugin-assets.mjs
+      - name: Publish or reconcile the verified tarball with npm Trusted Publishing
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
           EXPECT_SOURCE_COMMIT: ${{ github.sha }}
           REQUIRE_CLEAN_RELEASE: "1"
           # Blank out setup-node's placeholder token so a failed OIDC exchange
@@ -67,30 +82,41 @@ jobs:
           # Surface npm's oidc decision trail (logged at verbose level only).
           NPM_CONFIG_LOGLEVEL: verbose
         run: node scripts/publish-artifact.mjs artifacts/pack-metadata.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: assets
+        with:
+          name: plugins-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: |
+            packages/ccl-skills-npm/artifacts/plugins/*.zip
+            packages/ccl-skills-npm/artifacts/plugins/distribution.json
 
-  # Only this job can write repository contents, and it holds no OIDC token.
-  # It runs only after publish succeeds; a release that already exists is
-  # skipped, so re-running this job after a failure is safe.
+  # No npm credentials or OIDC permission in the repository writer.
   github-release:
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
-    # One release job at a time across tags: each reads the current Latest
-    # before choosing whether to take it. `queue: max` keeps every waiting job
-    # instead of cancelling all but the newest.
-    concurrency:
-      group: github-release
-      cancel-in-progress: false
-      queue: max
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Create the GitHub Release
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.publish.outputs.artifact }}
+          merge-multiple: true
+          path: packages/ccl-skills-npm/artifacts/plugins
+      - name: Verify and complete the release
+        working-directory: packages/ccl-skills-npm
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: bash scripts/create-github-release.sh publish "$RELEASE_TAG"
+          EXPECTED_MANIFEST: ${{ needs.publish.outputs.manifest }}
+        run: node scripts/finish-release.mjs

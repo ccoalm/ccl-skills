@@ -1,5 +1,5 @@
 # ccl-skills 安装与更新（薄封装，逻辑在 scripts/install*.sh）
-.PHONY: help test test-affected test-affected-plan test-repo-gates test-regressions-fast test-code-review test-code-review-1 test-code-review-2 test-code-review-abort-leak test-code-review-abort-leak-1 test-code-review-abort-leak-2 test-check-ccl-regressions test-verify-sandbox install install-npm uninstall-npm install-antigravity update-antigravity install-opencode install-opencode-no-agent install-opencode-commands install-gates install-codex-cron update update-npm update-opencode update-opencode-no-agent prune-cache eval-routing eval-routing-bank eval-body-compliance eval-golden-trace eval-health eval-paired npm-build npm-test npm-pack-verify npm-host-smoke npm-publish-dry
+.PHONY: help test test-affected test-affected-plan test-repo-gates test-regressions-fast test-code-review test-code-review-1 test-code-review-2 test-code-review-abort-leak test-code-review-abort-leak-1 test-code-review-abort-leak-2 test-check-ccl-regressions test-verify-sandbox install install-dsh prepare-stable-marketplaces update-local install-npm uninstall-npm install-antigravity update-antigravity install-opencode install-opencode-no-agent install-opencode-commands install-gates install-codex-cron update update-npm update-opencode update-opencode-no-agent prune-cache eval-routing eval-routing-bank eval-body-compliance eval-golden-trace eval-health eval-paired npm-build npm-test npm-pack-verify npm-host-smoke npm-publish-dry
 .DEFAULT_GOAL := help
 CCL_SKILL_DEFAULT_BASE_REF ?= origin/dev
 # Ruby takes its encoding from the locale; under a POSIX/unset locale it reads the
@@ -68,6 +68,7 @@ test-repo-gates: ## 仓库确定性 gate 与脚本/Python 回归（CI repository
 	  skills/tighten-doc/scripts/test_doc_lint_repo.py \
 	  scripts/test_install_opencode_skill_migration.sh \
 	  scripts/test_install_antigravity.sh \
+	  scripts/test_stable_update.py \
 	  scripts/test_install_status.py \
 	  scripts/test_build_codex_marketplace.py \
 	  scripts/test_install_gates_runtime.py \
@@ -179,9 +180,14 @@ install: ## 安装检测到的 Claude Code、Codex、OpenCode 和 Antigravity �
 install-antigravity: ## 从当前 checkout 安装/刷新 Antigravity 原生插件（只替换本脚本装过的 ccl-skills 插件）
 	bash scripts/install-antigravity.sh
 
-update-antigravity: ## 先 ff-only 拉取当前分支，再刷新 Antigravity 原生插件
-	git pull --ff-only
-	bash scripts/install-antigravity.sh
+update-antigravity: ## 按 Git 更新渠道刷新 Antigravity，不切换或拉取用户分支
+	python3 -I scripts/stable-update.py $@
+
+install-dsh: ## 从当前检出安装 dsh Skills（可选）
+	bash scripts/install-dsh.sh install
+
+prepare-stable-marketplaces: ## 维护者核对远端 stable 和正式 tag 后，在本地切换两个插件源
+	python3 -I scripts/stable-update.py prepare
 
 install-opencode: ## 安装/刷新 OpenCode 原生全局 skills、兼容 skills、plugin 和 commands
 	bash scripts/install-opencode.sh
@@ -218,41 +224,26 @@ eval-paired: ## 技能改动前后的配对行为评测（advisory；需本机 c
 install-codex-cron: ## 同 install，并给 Codex 装每日 cron 伪自动更新（改 crontab）
 	bash scripts/install.sh --codex-cron
 
-update: ## 刷新 Claude Code、Codex、OpenCode 和 Antigravity 集成
-	# Claude：必须用 `plugin update`。`plugin install` 对已装插件只会 no-op（"already installed"），不会更新。
-	-claude plugin marketplace update ccl-skills && claude plugin update ccl-skills@ccl-skills
-	# Codex：upgrade 刷新 marketplace git 快照，plugin add 再把快照装进运行缓存（安装是快照的拷贝，
-	# 单 upgrade 只刷快照、不动安装）。同 install.sh。
-	@if command -v codex >/dev/null 2>&1; then \
-	  if ! { codex plugin marketplace upgrade ccl-skills && codex plugin add ccl-skills@ccl-skills; }; then \
-	    echo "  ⚠ Codex 更新失败：检查 GitHub 访问和本地 marketplace 配置后重试"; \
-	  fi; \
-	else echo "  ⓘ 未检测到 codex CLI，跳过 Codex 更新"; fi
-	# OpenCode：原生 skills/plugin/commands 从当前 checkout 安装（install-opencode.sh 不联网拉远端；
-	# 此处也不动本地 git）。要装最新 main 先自行 `git pull`，或用 `make update-opencode-no-agent`（它会先 ff-only 拉）。
-	# --no-agent：技能只进 ~/.config/opencode/skills。整块非致命，
-	# 失败不影响上面已完成的 Claude/Codex 更新。
-	@if command -v opencode >/dev/null 2>&1; then \
-	  echo "  ⟳ 刷新 OpenCode 原生 skills（--no-agent，从当前 checkout）"; \
-	  if ! bash scripts/install-opencode.sh --no-agent; then \
-	    echo "  ⚠ OpenCode 更新失败，运行 make update-opencode-no-agent 重试"; \
-	  fi; \
-	else echo "  ⓘ 未检测到 opencode CLI，跳过 OpenCode 更新"; fi
-	# Antigravity：同样从当前 checkout 安装，不联网拉远端；只替换带本安装器归属标记的插件。整块非致命。
-	@if command -v agy >/dev/null 2>&1; then \
-	  echo "  ⟳ 刷新 Antigravity 原生插件（从当前 checkout）"; \
-	  if ! bash scripts/install-antigravity.sh; then \
-	    echo "  ⚠ Antigravity 更新失败，查看上方提示后运行 make install-antigravity 重试"; \
-	  fi; \
-	else echo "  ⓘ 未检测到 agy CLI，跳过 Antigravity 更新"; fi
+# Only a command-line override selects a branch. Keep it out of recipe text.
+unexport BRANCH
+unexport CCL_UPDATE_BRANCH
+ifeq ($(origin BRANCH),command line)
+override BRANCH := $(value BRANCH)
+override CCL_UPDATE_BRANCH := $(value BRANCH)
+export CCL_UPDATE_BRANCH
+endif
 
-update-opencode: ## 手动刷新 OpenCode skills、plugin、commands 和 install manifest
-	git pull --ff-only
-	bash scripts/install-opencode.sh
+update: ## 刷新 Git 集成及已启用的 dsh，可用 BRANCH=main 测试官方分支
+	python3 -I scripts/stable-update.py $@
+
+update-local: ## 开发模式，从当前检出刷新本地资产，插件仍通过各自的 Marketplace 刷新
+	python3 -I scripts/stable-update.py $@
+
+update-opencode: ## 按 Git 更新渠道刷新 OpenCode，同时同步 ~/.agents/skills
+	python3 -I scripts/stable-update.py $@
 
 update-opencode-no-agent: ## 同 update-opencode，但跳过 ~/.agents/skills 兼容同步
-	git pull --ff-only
-	bash scripts/install-opencode.sh --no-agent
+	python3 -I scripts/stable-update.py $@
 
 prune-cache: ## 删除 Claude 端 ccl-skills 旧版本插件缓存（保留当前安装版本）
 	# `claude plugin prune` 只清自动装的依赖，不清旧版本目录；Claude 每次更新会留一个旧版本目录。
@@ -284,7 +275,7 @@ uninstall-npm: ## 卸载 npm 管理的注册；OpenCode 共享文件保留并报
 npm-build: ## npm ci + 构建统一 npm 包
 	cd $(NPM_PKG_DIR) && npm ci && npm run build
 
-npm-test: ## 运行四端 adapter、事务和安全回归
+npm-test: ## 运行宿主适配、事务和安全回归
 	cd $(NPM_PKG_DIR) && npm ci && npm test
 
 npm-pack-verify: ## 构建并验证统一包的精确 tarball closure
@@ -293,5 +284,5 @@ npm-pack-verify: ## 构建并验证统一包的精确 tarball closure
 npm-host-smoke: ## 用临时 HOME 和真实宿主 CLI 跑 lifecycle smoke
 	cd $(NPM_PKG_DIR) && npm run smoke:host
 
-npm-publish-dry: ## 构建 + 预览 pack + 验证，不发布（发布只走受保护的 tag workflow）
-	cd $(NPM_PKG_DIR) && npm ci && npm test && npm run test:pack && npm pack --dry-run
+npm-publish-dry: ## 构建和验证 npm 包、插件 ZIP，不发布（发布只走受保护的 tag workflow）
+	cd $(NPM_PKG_DIR) && npm ci && npm test && npm run test:pack && node scripts/build-plugin-assets.mjs && npm pack --dry-run

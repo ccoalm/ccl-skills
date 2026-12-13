@@ -1,0 +1,148 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+export const prefix = "ccl-skills-v";
+export const directory = "artifacts/plugins";
+export const archives = ["antigravity.zip", "opencode.zip"];
+export const manifest = "distribution.json";
+export const root = "../..";
+export const json = path => JSON.parse(readFileSync(path, "utf8"));
+export const digest = name => createHash("sha256").update(readFileSync(directory + "/" + name)).digest("hex");
+export const archiveHashes = () => Object.fromEntries(archives.map(name => [name, digest(name)]));
+
+export function run(command, args, options = {}) {
+  return execFileSync(command, args, {
+    encoding: "utf8", timeout: 90_000, maxBuffer: 16 * 1024 * 1024, ...options,
+  }).trimEnd();
+}
+export const git = (...args) => run("git", args);
+export const api = (path, ...args) => JSON.parse(run("gh", ["api", "repos/ccoalm/ccl-skills/" + path, ...args]));
+export const pages = () => api("releases?per_page=100", "--paginate", "--slurp").flat();
+export const latest = () => parseTag(api("releases/latest").tag_name);
+
+function parts(version) {
+  if (typeof version !== "string" || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
+    throw Error("Invalid stable version " + version);
+  return version.split(".").map(BigInt);
+}
+export function parseTag(tag) {
+  if (!tag.startsWith(prefix)) throw Error("Unexpected release tag");
+  const version = tag.slice(prefix.length);
+  parts(version);
+  return version;
+}
+export function newer(a, b) {
+  const x = parts(a), y = parts(b);
+  const i = x.findIndex((v, j) => v !== y[j]);
+  return i >= 0 && x[i] > y[i];
+}
+
+// A matching sha512 covers release.json (including the checked source SHA) inside the tarball.
+export function decision({ version, npm, github, stable, page, existing, integrity }) {
+  const floors = [npm, github];
+  if (stable !== undefined) floors.push(stable);
+  const stale = floors.map(v => newer(v, version)).includes(true);
+  if (existing !== null) {
+    if (!integrity || existing !== integrity) throw Error("npm integrity mismatch");
+    if (stale) return "historical";
+    if (npm !== version) throw Error("Published version does not match npm latest");
+    return "resume";
+  }
+  if (page || floors.includes(version)) throw Error("npm version missing for an existing release");
+  return stale ? "superseded" : "publish";
+}
+
+export function verifyPage(page, version, notes) {
+  const normalize = text => text.replaceAll("\r\n", "\n").replace(/\n$/, "");
+  if (page.draft !== false || page.prerelease !== false || page.tag_name !== prefix + version ||
+      page.name !== "@ccoalm/ccl-skills " + version || normalize(page.body) !== normalize(notes))
+    throw Error("GitHub Release differs from committed notes or identity");
+}
+
+export function missingAssets(assets, expected) {
+  return Object.keys(expected).filter(name => {
+    const matches = assets.filter(asset => asset.name === name);
+    if (!matches.length) return true;
+    if (matches.length !== 1 || matches[0].state !== "uploaded" || matches[0].digest !== "sha256:" + expected[name])
+      throw Error("Unexpected release asset " + name);
+    return false;
+  });
+}
+
+export function auditVersions(tags, published, complete) {
+  const issues = [];
+  for (const v of tags) {
+    if (!published.includes(v)) issues.push(v + (published.some(other => newer(other, v)) ? " superseded" : " missing npm"));
+    else if (!complete.includes(v)) issues.push(v + " missing page or assets");
+  }
+  return issues;
+}
+
+export async function registry() {
+  const response = await fetch("https://registry.npmjs.org/@ccoalm%2fccl-skills", {
+    redirect: "error", signal: AbortSignal.timeout(20_000), cache: "no-store",
+  });
+  if (!response.ok) throw Error("Registry HTTP " + response.status);
+  const data = await response.json();
+  const npm = data["dist-tags"]?.latest;
+  parts(npm);
+  if (data.name !== "@ccoalm/ccl-skills" || !data.versions?.[npm]?.dist?.integrity)
+    throw Error("Incomplete npm registry response");
+  return { npm, versions: data.versions };
+}
+
+export function checkTag(tag, commit) {
+  if (!/^[a-f0-9]{40}$/.test(commit) || api("commits/refs/tags/" + tag).sha !== commit)
+    throw Error("Remote tag does not match commit for " + tag);
+}
+
+export function stableHead() {
+  const entry = git("ls-remote", "--heads", "origin", "refs/heads/stable");
+  if (!entry) return undefined;
+  const match = /^([0-9a-f]{40})\trefs\/heads\/stable$/.exec(entry);
+  if (!match) throw Error("Invalid stable branch response");
+  return match[1];
+}
+
+export function candidate() {
+  const { RELEASE_TAG: tag, GITHUB_SHA: sourceCommit, GH_REPO } = process.env;
+  const version = parseTag(tag);
+  const lock = json("package-lock.json");
+  if (GH_REPO !== "ccoalm/ccl-skills" || git("rev-parse", "HEAD") !== sourceCommit ||
+      [json("package.json").version, lock.version, lock.packages[""].version].some(v => v !== version))
+    throw Error("Release repository, checkout or package version mismatch");
+  return { tag, sourceCommit, version };
+}
+
+export async function inspect({ tag, sourceCommit, version, integrity }) {
+  const { npm, versions } = await registry();
+  const github = latest();
+  const stableSha = stableHead();
+  const current = pages().filter(page => page.tag_name === tag);
+  if (current.length > 1 || current.some(page => page.draft || page.prerelease))
+    throw Error("Conflicting draft or existing release");
+  const stableRequired = [".agents/plugins", ".claude-plugin"].some(path =>
+    json(root + "/" + path + "/marketplace.json").plugins[0].source.ref === "stable");
+  if (!stableSha && stableRequired)
+    throw Error("Initialize protected stable before activating distribution");
+  const stable = stableSha && JSON.parse(git("show", stableSha + ":packages/ccl-skills-npm/package.json")).version;
+  const action = decision({
+    version, npm, github, stable, integrity, page: current.length > 0,
+    existing: Object.hasOwn(versions, version) ? versions[version].dist.integrity : null,
+  });
+  if (stableSha) {
+    checkTag(prefix + stable, stableSha);
+    if ((action === "publish" || action === "resume") && stableSha !== sourceCommit) {
+      git("merge-base", "--is-ancestor", stableSha, sourceCommit);
+      // The writer has no workflow-edit permission. Promote only workflows already on the default branch.
+      const branch = "refs/remotes/origin/" + process.env.DEFAULT_BRANCH;
+      git("merge-base", "--is-ancestor", sourceCommit, branch);
+      if (git("diff", "--name-only", branch, sourceCommit, "--", ":(top).github/workflows/"))
+        throw Error("Default branch workflow files differ from the release. Check the tagged commit before promotion.");
+    }
+  }
+  checkTag(tag, sourceCommit);
+  console.log(JSON.stringify({ tag, sourceCommit, npm, github, stable, action }));
+  return { action, stableSha, github };
+}

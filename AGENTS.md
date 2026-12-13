@@ -45,6 +45,8 @@
 
 ## Host 配置
 
+- 分发行为或发布门禁变化时同步[发布手册](docs/npm-release.md)和对应测试。正式版以统一 npm 包版本和受保护的 tag 为准。先验证发布来源和制品，再推进已启用的分发分支。Antigravity 版本仅写入发布副本。
+
 - `.claude-plugin/plugin.json`、`.codex-plugin/plugin.json` 和 `.antigravity-plugin/plugin.json` 不添加 `version` 字段，避免插件更新被冻结或与 npm 版本漂移；`agy plugin validate` 因此报的 `no version` 警告是预期结果。
 - 根目录 `hooks.json` 只供 Antigravity 读取，每个事件都经 `hooks/agy-bridge.py` 调用 `hooks/` 下的脚本；`hooks/hooks.json` 仍是 Claude Code 与 Codex 的绑定。新增或删除 `hooks/hooks.json` 里的命令 hook 时，同步 `hooks/agy-bridge.py` 的 `DISPATCH`（`--bindings` 输出由它派生，`hooks/test_agy_bridge.py` 与 npm 测试会与 `hooks/hooks.json` 比对）。
 - `opencode.json` 只注册 `./skills`、`AGENTS.md`、`agent-context/session-start.md` 和短 command。新增字段前按官方 schema 校验；禁止写模型、密钥、个人 MCP、本机绝对路径或长流程。

@@ -76,7 +76,7 @@ function buildMiniSmokeRepo(sandbox) {
 	mkdirSync(prebuiltDist, { recursive: true });
 	if (existsSync(join(realDist, "cli.js"))) {
 		for (const entry of readdirSync(realDist)) {
-			if (entry.endsWith(".js")) {
+			if (entry.endsWith(".js") || entry.endsWith(".mjs")) {
 				cpSync(join(realDist, entry), join(prebuiltDist, entry));
 			}
 		}
@@ -321,7 +321,7 @@ const path = require("node:path");
 const args = process.argv.slice(2);
 const version = process.env.SMOKE_OPENCODE_VERSION || "1.4.0";
 if (args[0] === "--version") { console.log(version.startsWith("1.") ? version : "opencode v" + version); process.exit(0); }
-for (const bad of ["OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT", "CCL_SKILLS_REPO"]) {
+for (const bad of ["OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT", "CCL_SKILLS_REPO", "DSH_HOME", "CCL_SKILLS_DSH_PROFILE"]) {
   if (process.env[bad]) { console.error("leaked " + bad + "=" + process.env[bad]); process.exit(9); }
 }
 for (const xdg of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) {
@@ -491,6 +491,8 @@ test("host-smoke isolates XDG/OPENCODE/CCL_SKILLS_REPO env, stages only tracked 
 				OPENCODE_CONFIG_DIR: join(poisonXdg, "opencode"),
 				OPENCODE_CONFIG_CONTENT: '{"plugin":[]}',
 				CCL_SKILLS_REPO: join(sandbox, "nonexistent-override-repo"),
+				DSH_HOME: join(sandbox, "poison-dsh"),
+				CCL_SKILLS_DSH_PROFILE: "poison-profile",
 				CLAUDE_CONFIG_DIR: join(sandbox, "poison-claude"),
 				CLAUDE_CODE_PLUGIN_ROOT: join(sandbox, "poison-plugin-root"),
 				ANTIGRAVITY_GEMINI_DIR: join(sandbox, "poison-agy-gemini"),

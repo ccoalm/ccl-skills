@@ -138,9 +138,16 @@ elif ! grep -q '(HTTP 404)' "$work/latest.err"; then
   die "could not read the latest release of $GH_REPO: $(cat "$work/latest.err")"
 fi
 
+# Attach the verified files at creation time so immutable releases can seal them.
+[[ ${RELEASE_HISTORICAL:-0} == 1 ]] && latest_flag=--latest=false
+assets=()
+if [[ ${RELEASE_ASSETS:-0} == 1 ]]; then
+  assets=(packages/ccl-skills-npm/artifacts/plugins/{antigravity.zip,opencode.zip,distribution.json})
+fi
+
 if ! gh release create "$tag" --verify-tag "$latest_flag" \
   --title "@ccoalm/ccl-skills $version" \
-  --notes-file "$notes_file"; then
+  --notes-file "$notes_file" "${assets[@]}"; then
   # Another run or a maintainer may have created it since the lookup.
   if release_exists; then
     check_tag

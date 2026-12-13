@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+// A bare local remote exercises the shared fast-forward and retry identity.
+// Neither the child nor its registry and gh fixtures inherit any CI or user configuration.
+test("release writer verifies both jobs' bytes and promotes exactly once", t => {
+  const home = mkdtempSync(join(tmpdir(), "distribution-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const repo = join(home, "source"), pkg = join(repo, "packages/ccl-skills-npm");
+  const output = join(pkg, "artifacts/plugins");
+  mkdirSync(output, { recursive: true });
+  const env = { PATH: home + ":" + process.env.PATH, HOME: home, GIT_CONFIG_NOSYSTEM: "1",
+    DEFAULT_BRANCH: "main", GH_REPO: "ccoalm/ccl-skills", RELEASE_TAG: "ccl-skills-v1.1.0",
+    GIT_AUTHOR_NAME: "test", GIT_AUTHOR_EMAIL: "test@example.invalid",
+    GIT_COMMITTER_NAME: "test", GIT_COMMITTER_EMAIL: "test@example.invalid" };
+  const run = (command, args, cwd = repo) => execFileSync(command, args, { cwd, env, encoding: "utf8", stdio: "pipe" }).trim();
+  const git = (...args) => run("git", args);
+  const write = (path, data) => writeFileSync(path, JSON.stringify(data));
+  const hash = file => createHash("sha256").update(readFileSync(join(output, file))).digest("hex");
+  git("init", "-q");
+  git("init", "--bare", "-q", join(home, "origin"));
+  git("remote", "add", "origin", join(home, "origin"));
+  write(join(pkg, "package.json"), { version: "1.0.0" });
+  git("add", ".");
+  git("commit", "-qm", "baseline");
+  env.BASELINE = git("rev-parse", "HEAD");
+  git("push", "origin", "HEAD:refs/heads/stable");
+  for (const dir of [".agents/plugins", ".claude-plugin", "scripts", "specs/test"]) mkdirSync(join(repo, dir), { recursive: true });
+  for (const dir of [".agents/plugins", ".claude-plugin"]) write(join(repo, dir, "marketplace.json"), { plugins: [{ source: { ref: "stable" } }] });
+  cpSync("../../scripts/create-github-release.sh", join(repo, "scripts/create-github-release.sh"));
+  writeFileSync(join(repo, "specs/test/release-notes-1.1.0.md"), "notes\n");
+  const version = "1.1.0";
+  write(join(pkg, "package.json"), { version });
+  write(join(pkg, "package-lock.json"), { version, packages: { "": { version } } });
+  git("add", ".");
+  git("commit", "-qm", "release");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  const sourceCommit = env.GITHUB_SHA = git("rev-parse", "HEAD");
+  write(join(output, "package.json"), { version, sourceCommit });
+  run("zip", ["-q", "opencode.zip", "package.json"], output);
+  writeFileSync(join(output, "antigravity.zip"), "archive");
+  const assets = { "antigravity.zip": hash("antigravity.zip"), "opencode.zip": hash("opencode.zip") };
+  write(join(output, "distribution.json"), { version, tag: env.RELEASE_TAG, sourceCommit, integrity: "expected", assets });
+  const page = { name: "@ccoalm/ccl-skills " + version, tag_name: env.RELEASE_TAG, body: "notes",
+    draft: false, prerelease: false, assets: Object.keys({ ...assets, "distribution.json": "" }).map(name =>
+      ({ name, state: "uploaded", digest: "sha256:" + hash(name) })) };
+  write(join(home, "page"), page);
+  writeFileSync(join(home, "gh"), `#!/bin/bash
+case "$2" in
+  */commits/*1.0.0) sha=$BASELINE ;;
+  */commits/*) sha=$GITHUB_SHA ;;
+  */releases/latest|*/releases/tags/*) cat "$HOME/page"; exit ;;
+  */releases\?*) echo '[]'; exit ;;
+  *) exit 42 ;;
+esac
+if [[ $3 == --jq ]]; then echo "$sha"; else printf '{"sha":"%s"}' "$sha"; fi
+`, { mode: 0o755 });
+  const stub = join(home, "registry.mjs");
+  writeFileSync(stub, `globalThis.fetch = async () => Response.json({
+    name:"@ccoalm/ccl-skills","dist-tags":{latest:"1.1.0"},versions:{"1.1.0":{dist:{integrity:"expected"}}}
+  })`);
+  const finish = () => run(process.execPath, ["--import", stub, resolve("scripts/finish-release.mjs")], pkg);
+  const remote = branch => git("ls-remote", "origin", "refs/heads/" + branch).split("\t")[0];
+  assert.throws(finish, /Unexpected distribution manifest/);
+  env.EXPECTED_MANIFEST = hash("distribution.json");
+  write(join(home, "page"), { ...page, body: "changed" });
+  assert.throws(finish, /differs from committed/);
+  assert.equal(remote("stable"), env.BASELINE);
+  write(join(home, "page"), page);
+  // A workflow absent at the default branch tip can require permissions the job lacks.
+  const workflow = join(repo, ".github/workflows");
+  mkdirSync(workflow, { recursive: true });
+  writeFileSync(join(workflow, "different.yml"), "name: changed");
+  git("add", ".github");
+  git("commit", "-qm", "later workflow");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("checkout", "--detach", "-q", sourceCommit);
+  assert.throws(finish, /workflow files differ/);
+  assert.equal(remote("stable"), env.BASELINE);
+  git("update-ref", "refs/remotes/origin/main", sourceCommit);
+  const expected = sourceCommit + "\trefs/heads/stable";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    finish();
+    assert.equal(git("ls-remote", "--heads", "origin"), expected);
+  }
+});

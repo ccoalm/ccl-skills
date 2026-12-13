@@ -22,7 +22,7 @@ class SourceInstallStatusTests(unittest.TestCase):
         self.bin = self.root / "bin"
         for folder in (self.repo / "scripts", self.home, self.bin):
             folder.mkdir(parents=True)
-        for name in ("install.sh", "install-opencode.sh"):
+        for name in ("install.sh", "install-opencode.sh", "stable-update.py"):
             shutil.copyfile(SCRIPTS / name, self.repo / "scripts" / name)
         assets = {
             "skills/sample/SKILL.md": "---\nname: sample\n---\nnew skill\n",
@@ -47,7 +47,7 @@ class SourceInstallStatusTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
         for command in ("bash", "dirname", "basename", "date", "mkdir", "mv", "cp", "cat",
-                        "find", "rm", "grep", "mktemp", "git", "tail", "readlink"):
+                        "find", "rm", "grep", "mktemp", "git", "tail", "readlink", "python3"):
             executable = shutil.which(command)
             self.assertIsNotNone(executable, command)
             (self.bin / command).symlink_to(executable)
@@ -229,7 +229,7 @@ class SourceInstallStatusTests(unittest.TestCase):
     def test_explicit_cron_failure_is_not_success(self):
         self.fake_host("codex")
         cron = self.bin / "crontab"
-        cron.write_text("#!/bin/bash\nif [ \"$1\" = '-l' ]; then exit 1; fi\necho 'synthetic cron failure' >&2\nexit 42\n")
+        cron.write_text("#!/bin/bash\nif [ \"$1\" = '-l' ]; then echo 'no crontab for test' >&2; exit 1; fi\necho 'synthetic cron failure' >&2\nexit 42\n")
         cron.chmod(0o700)
         result = self.run_install("install.sh", "--codex-cron")
         self.assertEqual(result.returncode, 42)
@@ -240,7 +240,7 @@ class SourceInstallStatusTests(unittest.TestCase):
         capture = self.root / "written-crontab"
         self.env["CRON_CAPTURE"] = str(capture)
         cron = self.bin / "crontab"
-        cron.write_text("#!/bin/bash\nif [ \"$1\" = '-l' ]; then exit 1; fi\ncat > \"$CRON_CAPTURE\"\n")
+        cron.write_text("#!/bin/bash\nif [ \"$1\" = '-l' ]; then echo 'no crontab for test' >&2; exit 1; fi\ncat > \"$CRON_CAPTURE\"\n")
         cron.chmod(0o700)
         result = self.run_install("install.sh", "--codex-cron")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -262,13 +262,34 @@ class SourceInstallStatusTests(unittest.TestCase):
         run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", message)
 
     def assert_cron_reinstalls_only_on_new_commit(self, command):
-        self.fake_host("codex", failing_operation="never-matches")
-        cut = self.bin / "cut"
-        if not cut.exists():
-            cut.symlink_to(shutil.which("cut"))
         origin = self.root / "origin"
-        subprocess.run(["git", "config", "--file", str(self.home / ".gitconfig"), "url." + str(origin) + ".insteadOf",
-                        "https://github.com/ccoalm/ccl-skills.git"], check=True)
+        url = "https://github.com/ccoalm/ccl-skills.git"
+        (self.bin / "git").unlink()
+        (self.bin / "git").write_text(
+            f"#!/bin/bash\nexport GIT_ALLOW_PROTOCOL=file\nexec '{shutil.which('git')}' -c 'url.{origin}.insteadOf={url}' \"$@\"\n")
+        (self.bin / "git").chmod(0o700)
+        codex_home = self.root / "codex home"
+        market = codex_home / "market"
+        manifest = ".agents/plugins/marketplace.json"
+        for base in (self.repo, market):
+            for name in (manifest, ".claude-plugin/marketplace.json"):
+                file = base / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                data = json.loads((SCRIPTS.parent / name).read_text())
+                data["plugins"][0]["source"].pop("ref", None)
+                file.write_text(json.dumps(data))
+        catalog = {"marketplaces": [{"name": "ccl-skills", "root": str(market),
+                   "marketplaceSource": {"sourceType": "git", "source": url}}]}
+        plugins = {"installed": [{"pluginId": "ccl-skills@ccl-skills", "enabled": True, "version": "local",
+                                "source": {"source": "git", "url": url}}]}
+        (self.bin / "codex").write_text(f"""#!/bin/bash
+shift
+case "$*" in
+  'plugin marketplace list --json') echo '{json.dumps(catalog)}' ;;
+  'plugin list --marketplace ccl-skills --json') echo '{json.dumps(plugins)}' ;;
+  *) echo "$*" >> "$HOST_CALLS" ;;
+esac
+""")
         # A user preference that would hide untracked files from a plain `git status`.
         subprocess.run(["git", "config", "--file", str(self.home / ".gitconfig"), "status.showUntrackedFiles", "no"], check=True)
         # A user fsmonitor hook: the probe must never invoke it, since a real monitor writes into .git.
@@ -280,26 +301,28 @@ class SourceInstallStatusTests(unittest.TestCase):
         snapshot = codex_home / "plugins/cache/ccl-skills/ccl-skills/local"
         calls = Path(self.env["HOST_CALLS"])
 
-        def run_cron():
+        def run_cron(success=True):
             calls.unlink(missing_ok=True)
-            subprocess.run(["/bin/sh", "-c", command], env={**self.env, "CODEX_HOME": str(codex_home)}, check=True)
-            return calls.read_text().splitlines()
+            result = subprocess.run(["/bin/sh", "-c", command], env={**self.env, "CODEX_HOME": str(codex_home)},
+                                    capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode == 0, success, result.stderr)
+            return calls.read_text().splitlines() if calls.exists() else []
 
-        upgrade, add = "plugin marketplace upgrade", "plugin add ccl-skills@ccl-skills"
-        self.assertEqual(run_cron(), [upgrade, add], "unreadable plugin URL must reinstall")
+        upgrade, add = "plugin marketplace upgrade ccl-skills", "plugin add ccl-skills@ccl-skills"
+        self.assertEqual(run_cron(False), [], "offline must preserve the installed plugin")
         self.git_commit(origin, "one")
-        self.assertEqual(run_cron(), [upgrade, add], "unreadable snapshot must reinstall")
+        self.assertEqual(run_cron(False), [], "unreadable snapshot must fail closed")
         shutil.copytree(origin, snapshot)
-        self.assertEqual(run_cron(), [upgrade], "clean snapshot at the current commit must not reinstall")
+        self.assertEqual(run_cron(), [upgrade], "matching snapshot must preserve hook approvals")
         (snapshot / "marker").write_text("damaged")
-        self.assertEqual(run_cron(), [upgrade, add], "damaged snapshot must reinstall")
+        self.assertEqual(run_cron(False), [], "modified snapshot must be preserved")
         (snapshot / "marker").write_text("one")
         self.assertEqual(run_cron(), [upgrade])
         (snapshot / "extra.py").write_text("unexpected")
-        self.assertEqual(run_cron(), [upgrade, add], "unexpected untracked file must reinstall")
+        self.assertEqual(run_cron(False), [], "untracked files must be preserved")
         (snapshot / "extra.py").unlink()
         self.git_commit(origin, "two")
-        self.assertEqual(run_cron(), [upgrade, add], "new commit must reinstall")
+        self.assertEqual(run_cron(False), [upgrade, add], "new commit triggers add and failed readback is reported")
         self.assertFalse(fsmonitor_calls.exists(), "the snapshot probe must not run the user's fsmonitor")
 
     def test_legacy_cron_entry_is_replaced_and_others_kept(self):
@@ -319,7 +342,7 @@ class SourceInstallStatusTests(unittest.TestCase):
         self.assertEqual([entries[0], entries[2], entries[3]],
                          ["5 4 * * * unrelated-job", "CODEX_HOME=/elsewhere", "6 4 * * * later-job"])
         self.assertNotIn(legacy, entries)
-        self.assertTrue(entries[1].startswith("0 9 * * * codex plugin marketplace upgrade"))
+        self.assertTrue(entries[1].startswith("0 9 * * * python3 -I "))
         self.assert_cron_reinstalls_only_on_new_commit(entries[1][len("0 9 * * * "):])
 
     def test_backup_move_failure_does_not_overwrite_original(self):

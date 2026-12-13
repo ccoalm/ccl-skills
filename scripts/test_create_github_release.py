@@ -325,6 +325,14 @@ class ScriptCase(unittest.TestCase):
                 create = [c for c in self.gh_calls() if c[:2] == ["release", "create"]]
                 self.assertEqual(create[0][4], flag)
 
+    def test_historical_backfill_attaches_assets_without_taking_latest(self) -> None:
+        self.notes(NOTES)
+        result = self.run_script("publish", TAG, RELEASE_HISTORICAL="1", RELEASE_ASSETS="1", **ABSENT)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        create = self.gh_calls()[4]
+        self.assertIn("--latest=false", create)
+        self.assertEqual([Path(a).name for a in create[-3:]], ["antigravity.zip", "opencode.zip", "distribution.json"])
+
     # T7
     def test_invalid_invocations_fail_before_any_gh_call(self) -> None:
         self.notes(NOTES)
@@ -479,10 +487,12 @@ class WorkflowShape(unittest.TestCase):
         self.assertNotIn("continue-on-error", job)
 
     def test_release_jobs_of_different_tags_do_not_overlap(self) -> None:
-        concurrency = self.jobs["github-release"]["concurrency"]
+        concurrency = self.doc["concurrency"]
+        for job in self.jobs.values():
+            self.assertNotIn("concurrency", job)
         self.assertEqual(
             concurrency,
-            {"group": "github-release", "cancel-in-progress": False, "queue": "max"},
+            {"group": "npm-publish", "cancel-in-progress": False, "queue": "max"},
         )
 
     def test_release_job_holds_only_contents_write(self) -> None:
@@ -507,7 +517,7 @@ class WorkflowShape(unittest.TestCase):
         runs = [s for s in self.jobs["github-release"]["steps"] if "run" in s]
         self.assertEqual(len(runs), 1)
         step = runs[0]
-        self.assertEqual(step["run"].strip(), 'bash scripts/create-github-release.sh publish "$RELEASE_TAG"')
+        self.assertEqual(step["run"].strip(), 'node scripts/finish-release.mjs')
         self.assertNotIn("if", step)
         self.assertNotIn("continue-on-error", step)
         self.assertNotIn("${{", step["run"])
@@ -517,6 +527,7 @@ class WorkflowShape(unittest.TestCase):
                 "GH_TOKEN": "${{ github.token }}",
                 "GH_REPO": "${{ github.repository }}",
                 "RELEASE_TAG": "${{ github.ref_name }}",
+                "EXPECTED_MANIFEST": "${{ needs.publish.outputs.manifest }}",
             },
         )
 
