@@ -102,6 +102,21 @@ Controller-authored, non-shared edits stay in the owning local workflow. Use thi
    - Treat a `git branch -d` failure as an unsafe-cleanup blocker; do not force-delete to make cleanup appear complete.
    - If cleanup cannot be proven safe, leave the worktree in place and report the exact blocker.
 
+## Session Handoff
+
+- The trigger is a transfer of ownership: the receiving session owns delivery of the slice and this session will not integrate its output. A worker or reviewer started in its own session (for example a review client run in an Orca session) whose result the controller uses stays a leaf worker, whatever launches it.
+- A slice already in progress (commits on its branch, or a writer that may still be live) first goes through Manual transfer in `../../product-rd-workflow/references/pre-final-continuation-gate.md`; the receiver's full authority starts once its acceptance is recorded. A step not yet started skips that protocol only when no earlier offer or ownership record for it exists.
+- Merge follows the user's authorization for this delivery exactly as it would in this session: inherited when the user already authorized merge, otherwise left to the user.
+- The brief carries the goal, the plan and evidence locators, `required_skills`, and every binding limit verbatim (the user's own words, and developer, repository or platform restrictions this session is under), and nothing more restrictive. A binding restriction that may not be disclosed to the receiving session keeps that slice in this session.
+
+## Product-Agent Owners
+
+Relocated from the entrypoint's capability-scoping and durability rules, with relative links rebased to this file; those rules are the dev/execution-dispatch form.
+
+- Capability scoping: (When the *model itself* can spawn sub-agents inside a shipped product, the owners are in `llm-inference-integration`: fail-closed spawn caps + lease/fencing → `../../llm-inference-integration/references/retrieval-agent-safety.md`; runtime tool-allowlist / authorization-scope / tool exposure → `../../llm-inference-integration/references/agent-tool-dispatch.md`; durable session/lease state and recovery → `../../llm-inference-integration/references/agent-session-persistence.md`. This rule is the dev/execution-dispatch form.)
+- Durability: (Lease/fencing depth for a shipped product agent is owned by `llm-inference-integration`.)
+- Session state: (The persisted-vs-ephemeral *session-state* policy for a shipped product agent — survive restart, resume/fork, run past the context window — is owned by `llm-inference-integration` (`../../llm-inference-integration/references/agent-session-persistence.md`); this rule is the dev/execution-dispatch choice of mechanism.)
+
 ## Completion Gate
 
 Before claiming completion:
