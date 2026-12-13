@@ -903,6 +903,32 @@ assert_contains "$PRE_FINAL_REF" '"no push" means none at all for this task' "co
 assert_contains "$COMPLETION_REF" 'Review alone does not meet the push precondition' "review is not the push precondition"
 assert_contains "$DELEGATION_SKILL" '`push_scope` in plain words' "implementing briefs state push scope"
 
+# Manual transfer is a precondition on resuming the same item, even on an idle branch.
+assert_same_bullet "$POLICY_DOC" '**跨会话交接**' 'skills/product-rd-workflow/references/pre-final-continuation-gate.md' 'manual handoff at recovery'
+assert_same_bullet "$PRE_FINAL_REF" 'A next step planned for its own session' 'explicit transfer between independent sessions' 'scope before dispatch'
+assert_same_bullet "$PRE_FINAL_REF" 'A next step planned for its own session' 'Manual transfer' 'check ownership before dispatch'
+assert_transfer_step() {
+  local step="$1" obligation
+  shift
+  assert_in_section "$PRE_FINAL_REF" '### Manual transfer' "$step" "manual transfer: $step"
+  for obligation in "$@"; do
+    assert_same_bullet "$PRE_FINAL_REF" "$step" "$obligation" "manual transfer: $step"
+  done
+}
+assert_transfer_step 'Only for an explicit transfer of the same work' 'confers no authority' 'provides no lock'
+assert_transfer_step '**Offer.**' 'Stop writing the affected scope, including background writers' \
+  'done with evidence' 'before the usual final `proposed-next:` line'
+assert_transfer_step '**Pending.**' 'remains responsible for verification' 'delivery is not acceptance' \
+  'Report only observed facts' 'Never infer stand-down from silence or a delivery receipt' \
+  'Neither side works the item yet' 'bounded read-only check' 'proposed-next: blocked: verify transfer' \
+  'does not excuse abandoning a finite job' 'Ignore duplicates, superseded offers and completed items' \
+  'no takeover by timeout' 'cannot resume under the old offer'
+assert_transfer_step '**Accept.**' 'Only the designated receiver may accept' 'sender stand-down and actual worker state' \
+  'preserve changed files' 'Unexplained edits or a possible live writer keep the item read-only' \
+  'the sender has recorded stand-down for this round' 'no other active writer' 'never replay an unknown outcome'
+assert_transfer_step '**Confirm before acting.**' 'read back the same round' \
+  'never resumes on a stale “continue”' 'keep the affected work read-only'
+
 # 9. Worktree teardown guard on every surface that restates removal (round 162).
 # `git worktree remove` without --force deletes gitignored files and exits 0, so
 # the pre-removal scan is the only guard for costly outputs. Each surface that

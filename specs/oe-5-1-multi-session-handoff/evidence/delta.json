@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "base": "fa08c933dddd7ae56adc1cb98eb92982388e7afe",
+  "head": "b11703420c3215b5d51ba67b54326308d101dc91",
+  "candidate_digest": "579ca67bca963005ebef0632da11c158acac8715904c3d90b590fb0fa829f3bf",
+  "recorded_at": "2026-12-13T05:17:23+00:00",
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "status": "findings",
+  "elapsed_seconds": 41.2,
+  "findings": [
+    {
+      "file": "skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh",
+      "line": 910,
+      "severity": "P3",
+      "title": "Pin the remaining mutual-exclusion clauses"
+    },
+    {
+      "file": "skills/product-rd-workflow/references/pre-final-continuation-gate.md",
+      "line": 143,
+      "severity": "P3",
+      "title": "Give the drift read-only state a reachable exit instead of \"exclusive control is confirmed\""
+    },
+    {
+      "file": "specs/oe-5-1-multi-session-handoff/evidence/cases.md",
+      "line": 46,
+      "severity": "P3",
+      "title": "Make the pending replay able to fail on the new clauses"
+    },
+    {
+      "file": "specs/oe-5-1-multi-session-handoff/evidence/final-pending.txt",
+      "line": 4,
+      "severity": "P3",
+      "title": "Don't accept pending evidence that asserts facts not in the prompt"
+    }
+  ]
+}

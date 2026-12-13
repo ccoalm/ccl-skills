@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "base": "b11703420c3215b5d51ba67b54326308d101dc91",
+  "head": "b11703420c3215b5d51ba67b54326308d101dc91",
+  "candidate_digest": "55ab7464fd90b817cfb588f23b0e19b5ad9a88fedc9573d6e63fdaa2140df286",
+  "recorded_at": "2026-12-13T05:14:37+00:00",
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "status": "findings",
+  "elapsed_seconds": 110.8,
+  "findings": [
+    {
+      "file": "skills/product-rd-workflow/references/pre-final-continuation-gate.md",
+      "line": 143,
+      "severity": "P2",
+      "title": "Treat unexplained worktree drift as a possible live writer, not just something to revalidate"
+    },
+    {
+      "file": "skills/product-rd-workflow/references/pre-final-continuation-gate.md",
+      "line": 142,
+      "severity": "P2",
+      "title": "Define the sender's turn-ending outcome while the handoff is pending"
+    },
+    {
+      "file": "skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh",
+      "line": 910,
+      "severity": "P3",
+      "title": "Pin the core mutual-exclusion clauses the regression claims to protect"
+    },
+    {
+      "file": "specs/oe-5-1-multi-session-handoff/evidence/cases.md",
+      "line": 40,
+      "severity": "P3",
+      "title": "Make the F/solo evidence reproducible from the documented replay"
+    }
+  ]
+}
