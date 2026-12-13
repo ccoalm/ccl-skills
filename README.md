@@ -78,7 +78,7 @@ opencode plugin add 'git+https://github.com/ccoalm/ccl-skills.git#stable'
 opencode plugin list
 ```
 
-For development, replace `#stable` with `#main` when the entry is available there. OpenCode tracks the chosen branch until you remove the plugin. Use `opencode plugin update` with the same URL and restart OpenCode. For one-off tests in a checkout-managed installation, see `make update BRANCH=main` below.
+For development, replace `#stable` with `#main` when the entry is available there. [OpenCode](https://opencode.ai/docs/plugins/) checks the branch at startup and every 24 hours. To update immediately, use `opencode plugin update` with the same URL and restart OpenCode. For one-off tests in a checkout-managed installation, see `make update BRANCH=main` below.
 
 Antigravity can install directly from GitHub without a Marketplace listing. In a profile without another CCL installation, run
 
@@ -89,11 +89,27 @@ agy plugin list
 
 The repository URL selects the default branch. To choose a branch, append `/tree/main` or, after [channel activation](docs/npm-release.md#activate-git-channels-once), `/tree/stable`. Repeating the install replaces the plugin directory. Keep personal edits elsewhere and restart agy. Direct installs use this command for updates. If you installed with npm or Make, keep using that installer.
 
-Each new release includes an [Antigravity catalogue](docs/npm-release.md#antigravity-marketplace) for validation and partner submission. Google controls availability by name in the Marketplace.
+After the first release with plugin archives, check the [Antigravity catalogue](docs/npm-release.md#antigravity-marketplace) directly on GitHub.
+
+```bash
+agy plugin validate --json https://github.com/ccoalm/ccl-skills/releases/latest/download/marketplace.json
+```
+
+Validation checks the archive checksum and leaves your installation unchanged. In agy 1.5.30, `plugin install` treats a GitHub URL as a repository path. Installation by marketplace name requires a [Google listing](https://antigravity.google/docs/marketplace/).
+
+dsh users can install the Skills from the [custom plugin index](packages/ccl-skills-npm/README.md#dsh-plugin-index) once a package with the index is published. Select one installation method per profile.
 
 Run `make help` for every install, update, and evaluation target. The unified npm package lives in `packages/ccl-skills-npm` and requires Node.js 20 or later.
 
 ## Install and update
+
+Publishing a release makes it available for download. To refresh installed
+files automatically, see [scheduled updates](packages/ccl-skills-npm/README.md#automatic-ccl-updates).
+On macOS, enable a separate job for each npm-managed OpenCode, Antigravity
+or dsh installation, or for the Codex Git plugin. Linux users can schedule
+the update command themselves. These jobs stay off until you opt in.
+OpenCode Git packages and Antigravity Marketplace installs use their own
+update paths.
 
 npm installs use one command for all detected hosts:
 

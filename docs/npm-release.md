@@ -9,6 +9,7 @@
 | Claude Code and Codex Git marketplaces | After activation both plugin sources use `stable`. Pinned installs keep their chosen ref. |
 | OpenCode native Git package | The same `stable` commit as the Git marketplaces. The private root manifest exports the TypeScript entry and carries no release version. |
 | Antigravity Marketplace | Each tag publishes a [CCL catalogue](#antigravity-marketplace) and an archive. Google reviews and hosts partner listings separately. |
+| dsh Discover | The [custom index](../packages/ccl-skills-npm/README.md#dsh-plugin-index) ships in the npm package. It lists one exact version with the release commit timestamp. |
 
 For a repeatable installation select an exact npm version or the release tag. Never move a published tag. No moving Git tag named `latest` is required.
 
@@ -67,6 +68,14 @@ The dry run builds the tarball, both ZIPs and the Antigravity catalogue without 
 2. In a clean feature checkout run `make prepare-stable-marketplaces`. Review the two local catalogue changes and submit them together. Both nested plugin URLs need `ref: stable` because a host fetches the plugin separately. Publish that commit through the normal tag flow. Verify both catalogues on the resulting stable tip before subscribing new marketplace registrations to it. Future releases need no catalogue edits.
 3. Refresh existing Git installations with `make update` from an updated checkout. Check the actual installed commit, including registrations still reading the main catalogue. Leave explicit pins alone. Back up conflicting files and verify ownership before migrating. Re-register previously copied launchd runners with the updated CLI. Inspect old cron entries before enabling the new checkout-based job. Keep its checkout path available and enable only one scheduler per profile.
 4. Verify the shared commit contains the private root `package.json` and its `packages/opencode-plugin/git.ts` entry. On a clean OpenCode 2.5 profile run `opencode plugin add 'git+https://github.com/ccoalm/ccl-skills.git#stable'`. Restart and check the revision in `opencode plugin list` against the release SHA. Check skills, commands and hook execution. Use the same URL with `opencode plugin update`. Keep the repository root as the package directory so the host can also access `skills/` and `hooks/`. The published npm CLI still lives in `packages/ccl-skills-npm`.
+
+## dsh Discover
+
+After npm publication compare the versioned and `@latest` copies of
+`dist/dsh-index.json` on jsDelivr against the verified npm tarball.
+Only check `@latest` for the current dist-tag. Allow for CDN caching. In a
+disposable profile refresh Discover, confirm the proposed version, install
+and load a skill, then remove the bundle. Keep filesystem installs separate.
 
 ## Antigravity Marketplace
 

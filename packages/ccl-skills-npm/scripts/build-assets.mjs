@@ -25,7 +25,27 @@ const claudeMarketBuf=Buffer.from(`${JSON.stringify({name:"ccl-skills-npm",owner
 writeAsset(join(market,".agents/plugins/marketplace.json"),codexMarketBuf,0o644)
 writeAsset(join(market,".claude-plugin/marketplace.json"),claudeMarketBuf,0o644)
 writeAsset(join(market,"marketplace-manifest.json"),codexMarketBuf,0o644)
+// dsh reads JSON indexes and YAML patches (JSON is a YAML subset).
+const {name, version, engines} = JSON.parse(readFileSync(join(pkg,"package.json"),"utf8"))
+// Use the tracked checkout's time. Only the tagged checkout is published.
+const publishTimestamp = Number(git(["show", "-s", "--format=%ct", "HEAD"]).trim())
+if (!Number.isSafeInteger(publishTimestamp) || publishTimestamp <= 0) throw Error("invalid release commit time")
+const index = {
+  format: 1, title: "CCL Skills",
+  plugins: [{
+    name, title: "CCL Skills", description: "Engineering skills for planning, development, testing and review.",
+    versions: [{version, publishTimestamp, source: {type: "npm"}, engines: {dsh: engines.dsh}}],
+  }],
+}
+const patch = [{insert: [{id: "ccl-skills", name: name + "/dsh"}]}]
+// These files belong to the npm runtime. Host snapshots copy only marketplace/.
+for (const [file, value] of [["dsh-index.json", index], ["cordis.patch.yml", patch]]) {
+  const path = join(pkg, "dist", file)
+  rmSync(path, {force: true})
+  writeFileSync(path, JSON.stringify(value, null, 2) + "\n", {flag: "wx", mode: 0o644})
+  chmodSync(path, 0o644)
+}
 files.sort((a,b)=>a.path.localeCompare(b.path))
 const dist=dirname(out),runtime=[];function walkRuntime(path){for(const entry of readdirSync(path,{withFileTypes:true})){const full=join(path,entry.name);if(full===out)continue;if(entry.isDirectory())walkRuntime(full);else{const st=lstatSync(full),mode=st.mode&0o777;if(st.isSymbolicLink()||!st.isFile()||st.nlink!==1||![0o644,0o755].includes(mode))throw Error(`unsafe package runtime: ${relative(dist,full)}`);runtime.push({path:relative(dist,full),sha256:createHash("sha256").update(readFileSync(full)).digest("hex"),mode})}}}walkRuntime(dist);runtime.sort((a,b)=>a.path.localeCompare(b.path));if(!runtime.length)throw Error("compiled package runtime is empty")
-const sourceCommit=ciCommit()??(hasGit?git(["rev-parse","HEAD"]).trim():null),sourceState=hasGit?git(["status","--porcelain","--",...sourceRoots]).trim()?"development-dirty":"clean":"clean",version=JSON.parse(readFileSync(join(pkg,"package.json"),"utf8")).version,snapshotHash=createHash("sha256").update(JSON.stringify({version,files})).digest("hex")
+const sourceCommit=ciCommit()??(hasGit?git(["rev-parse","HEAD"]).trim():null),sourceState=hasGit?git(["status","--porcelain","--",...sourceRoots]).trim()?"development-dirty":"clean":"clean",snapshotHash=createHash("sha256").update(JSON.stringify({version,files})).digest("hex")
 writeFileSync(join(out,"release.json"),`${JSON.stringify({schema:1,npmPackage:"@ccoalm/ccl-skills",version,sourceCommit,sourceState,files,runtime,snapshotHash},null,2)}\n`)

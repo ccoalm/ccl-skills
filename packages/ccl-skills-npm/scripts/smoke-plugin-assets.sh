@@ -51,16 +51,21 @@ if plugin["source"]["url"] != url:
 
 class Archive(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/antigravity.zip":
+        if self.path in ("/latest/download/marketplace.json", "/antigravity.zip"):
             self.send_response(302)
-            self.send_header("Location", f"https://localhost:{self.server.server_port}/asset")
+            target = "catalog" if self.path.endswith(".json") else "asset"
+            self.send_header("Location", f"https://localhost:{self.server.server_port}/{target}")
             self.end_headers()
             return
+        if self.path not in ("/catalog", "/asset"):
+            self.send_error(404)
+            return
+        data = json.dumps(catalog).encode() if self.path == "/catalog" else archive
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("Content-Length", str(len(archive)))
+        self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        self.wfile.write(archive)
+        self.wfile.write(data)
 
 with http.server.HTTPServer(("127.0.0.1", 0), Archive) as server:
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -70,8 +75,8 @@ with http.server.HTTPServer(("127.0.0.1", 0), Archive) as server:
     host, port = server.server_address
     plugin["source"]["url"] = f"https://{host}:{port}/antigravity.zip"
     def validate():
-        Path("marketplace.json").write_text(json.dumps(catalog))
-        return subprocess.run(["agy", "plugin", "validate", "--json", "marketplace.json"],
+        url = f"https://{host}:{port}/latest/download/marketplace.json"
+        return subprocess.run(["agy", "plugin", "validate", "--json", url],
                               env={**os.environ, "SSL_CERT_FILE": str(Path("cert.pem").resolve())},
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
 
