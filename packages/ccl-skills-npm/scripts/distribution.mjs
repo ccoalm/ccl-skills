@@ -85,12 +85,25 @@ export function auditVersions(tags, published, complete) {
   return issues;
 }
 
+// Transport failures carry `unavailable` so callers can retry them; a readable
+// response that fails validation is never retried.
+const unavailable = (message, cause) => Object.assign(Error(message, { cause }), { unavailable: true });
+
 export async function registry() {
-  const response = await fetch("https://registry.npmjs.org/@ccoalm%2fccl-skills", {
-    redirect: "error", signal: AbortSignal.timeout(20_000), cache: "no-store",
-  });
-  if (!response.ok) throw Error("Registry HTTP " + response.status);
-  const data = await response.json();
+  let response, data;
+  try {
+    response = await fetch("https://registry.npmjs.org/@ccoalm%2fccl-skills", {
+      redirect: "error", signal: AbortSignal.timeout(20_000), cache: "no-store",
+    });
+  } catch (error) {
+    throw unavailable("Registry request failed", error);
+  }
+  if (!response.ok) throw unavailable("Registry HTTP " + response.status);
+  try {
+    data = await response.json();
+  } catch (error) {
+    throw unavailable("Registry response unreadable", error);
+  }
   const npm = data["dist-tags"]?.latest;
   parts(npm);
   if (data.name !== "@ccoalm/ccl-skills" || !data.versions?.[npm]?.dist?.integrity)
@@ -99,7 +112,8 @@ export async function registry() {
 }
 
 const recovery = "Follow \"Recover partial releases\" in docs/npm-release.md: once npm view shows the version " +
-  "with the expected integrity, rerun the failed job. The rerun reconciles instead of publishing again.";
+  "with the expected integrity and the latest tag points to it, rerun the failed job. " +
+  "The rerun reconciles instead of publishing again.";
 
 // The registry has taken 5-10 minutes to expose a new version after the upload is accepted,
 // and its caches can show the version and the latest tag at different times. Poll read-only
@@ -111,10 +125,14 @@ export async function confirmPublication(release, {
   const start = now();
   for (;;) {
     let observed, snapshot;
-    // Only the read is retried; every check below fails closed at once.
+    // The window is measured to the start of a read, so slow reads cannot shorten it:
+    // the last read starts at the deadline.
+    const started = now() - start;
+    // Only an unavailable registry is retried; every other failure stops at once.
     try {
       snapshot = await read();
     } catch (error) {
+      if (!error.unavailable) throw error;
       observed = "registry read failed: " + error.message;
     }
     if (snapshot) {
@@ -130,9 +148,9 @@ export async function confirmPublication(release, {
     const elapsed = now() - start;
     log(JSON.stringify({ status: "awaiting-npm-registry", version: release.version,
       elapsedSeconds: Math.round(elapsed / 1000), observed }));
-    if (elapsed + interval > timeout)
+    if (started >= timeout)
       throw Error("npm publication not confirmed after " + timeout / 60_000 + " minutes (" + observed + "). " + recovery);
-    await sleep(interval);
+    await sleep(Math.max(0, Math.min(interval, timeout - elapsed)));
   }
 }
 

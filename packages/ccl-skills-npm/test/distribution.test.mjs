@@ -92,22 +92,29 @@ test("daily audit binds the latest catalogue to both published digests", async (
   await assert.rejects(auditMarketplace(state.version, assets, request), /does not match/);
 });
 
-// The registry is modelled against a fake clock: `appears` and `latestAt` are minutes after publish.
-function propagation({ appears = Infinity, latestAt = appears, integrity = state.integrity, failUntil = 0 } = {}) {
+// The registry is modelled against a fake clock: `appears`, `latestAt`, `failUntil` and
+// `incompleteAt` are minutes after publish, and every read takes `latency` seconds.
+function propagation({ appears = Infinity, latestAt = appears, integrity = state.integrity, failUntil = 0,
+  incompleteAt = Infinity, latency = 0 } = {}) {
   const release = { version: state.version, integrity: state.integrity };
-  const world = { now: 0, reads: 0, checks: 0 };
+  const world = { now: 0, reads: 0, checks: 0, last: undefined };
+  const unavailable = message => Object.assign(Error(message), { unavailable: true });
   const read = async () => {
     world.reads++;
     const minutes = world.now / 60_000;
-    if (minutes < failUntil) throw Error("Registry HTTP 503");
+    world.now += latency * 1000;
+    if (minutes < failUntil) throw unavailable("Registry HTTP 503");
+    if (minutes >= incompleteAt) throw Error("Incomplete npm registry response");
     const versions = { [state.npm]: { dist: { integrity: "sha512-old" } } };
     if (minutes >= appears) versions[state.version] = { dist: { integrity } };
-    return { npm: minutes >= latestAt ? state.version : state.npm, versions };
+    return world.last = { npm: minutes >= latestAt ? state.version : state.npm, versions };
   };
-  // Mirrors inspect(): the full decision over either the confirmed snapshot or a fresh read.
+  // Mirrors inspect(), but only over the snapshot that confirmed the version: a second
+  // read could hit a staler cache and reintroduce the false failure.
   const check = async (_, { snapshot } = {}) => {
     world.checks++;
-    const { npm, versions } = snapshot ?? await read();
+    assert.equal(snapshot, world.last, "the release check reuses the confirming snapshot");
+    const { npm, versions } = snapshot;
     return { action: decision({ ...state, npm, existing: versions[state.version]?.dist.integrity ?? null }) };
   };
   const sleep = async ms => { world.now += ms; };
@@ -122,18 +129,25 @@ test("publication confirmation waits out a registry that propagates after severa
   assert.equal(world.checks, 1);
 });
 
-test("publication confirmation tolerates transient registry failures and a lagging latest tag", async () => {
+test("publication confirmation tolerates an unavailable registry and a lagging latest tag", async () => {
   const { world, confirm } = propagation({ failUntil: 3, appears: 5, latestAt: 9 });
   await confirm();
   assert.ok(world.now >= 9 * 60_000 && world.now < 11 * 60_000);
 });
 
+test("slow registry reads do not shorten the confirmation window", async () => {
+  const { world, confirm } = propagation({ appears: 24 + 58 / 60, latency: 15 });
+  await confirm();
+  assert.ok(world.now >= 25 * 60_000 && world.now <= 25 * 60_000 + 15_000);
+});
+
 test("publication confirmation fails closed with recovery guidance after a bounded wait", async () => {
-  const { world, confirm } = propagation();
+  const { world, confirm } = propagation({ latency: 7 });
   await assert.rejects(confirm(), error =>
-    /npm publication not confirmed/.test(error.message) && /Recover partial releases/.test(error.message) &&
-    /Registry|missing/.test(error.message));
-  assert.ok(world.now >= 25 * 60_000 && world.now < 26 * 60_000, "waits the full window and no longer");
+    /npm publication not confirmed after 25 minutes/.test(error.message) &&
+    /version missing/.test(error.message) && /Recover partial releases/.test(error.message) &&
+    /latest tag points to it/.test(error.message));
+  assert.ok(world.now >= 25 * 60_000 && world.now <= 25 * 60_000 + 7_000, "waits the full window and no longer");
   assert.equal(world.checks, 0, "never reports a release that the registry has not confirmed");
 
   const lagging = propagation({ appears: 2, latestAt: Infinity });
@@ -141,10 +155,17 @@ test("publication confirmation fails closed with recovery guidance after a bound
   assert.equal(lagging.world.checks, 0);
 });
 
-test("publication confirmation stops at the first differing integrity", async () => {
-  const { world, confirm } = propagation({ appears: 6, integrity: "sha512-other" });
+test("publication confirmation stops at the first differing integrity, before latest moves", async () => {
+  const { world, confirm } = propagation({ appears: 6, latestAt: Infinity, integrity: "sha512-other" });
   await assert.rejects(confirm(), /npm integrity mismatch/);
-  assert.ok(world.now >= 6 * 60_000 && world.now < 8 * 60_000);
+  assert.ok(world.now >= 6 * 60_000 && world.now < 7 * 60_000, "rejects on the first conflicting read");
+  assert.equal(world.checks, 0);
+});
+
+test("publication confirmation never retries an invalid registry response", async () => {
+  const { world, confirm } = propagation({ incompleteAt: 2, appears: 4 });
+  await assert.rejects(confirm(), /Incomplete npm registry response/);
+  assert.ok(world.now >= 2 * 60_000 && world.now < 3 * 60_000);
   assert.equal(world.checks, 0);
 });
 
