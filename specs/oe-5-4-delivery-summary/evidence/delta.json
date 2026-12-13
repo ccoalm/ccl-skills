@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Route short Stop reminders through the shared reporting rule",
+      "file": "agent-context/session-start.md",
+      "line": 35
+    },
+    {
+      "severity": "P1",
+      "title": "Keep the recorded C failures open until both runs satisfy acceptance",
+      "file": "specs/oe-5-4-delivery-summary/evidence/validation.md",
+      "line": 156
+    },
+    {
+      "severity": "P1",
+      "title": "Record the required review results and obtain a post-challenge delta review",
+      "file": "specs/oe-5-4-delivery-summary/evidence/validation.md",
+      "line": 114
+    }
+  ],
+  "selected_client": "kimi",
+  "reviewer_family": "kimi",
+  "implementer_family": "codex",
+  "base": "d1a4d1aa4e5fee1e80eba98ce1d26c34a8155ac8",
+  "head": "c55f23484b98dec433569f7fda36ad46c68c8a58",
+  "candidate_digest": "0a1b0e114c1742736251cd201e62616be5fce3f5b0bc2addd78a28fa398430b1",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "22a6cedba42ac8feb15ae2c215a7349c88166300986f2c2bc9ca9e6bb4e5e009",
+  "elapsed_seconds": 867.6,
+  "recorded_at": "2026-12-13T11:40:39+00:00"
+}

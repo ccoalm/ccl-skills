@@ -903,6 +903,28 @@ assert_contains "$PRE_FINAL_REF" '"no push" means none at all for this task' "co
 assert_contains "$COMPLETION_REF" 'Review alone does not meet the push precondition' "review is not the push precondition"
 assert_contains "$DELEGATION_SKILL" '`push_scope` in plain words' "implementing briefs state push scope"
 
+# Delivery facts belong in the report, independently of the optional default layout.
+assert_same_bullet "$BOOTSTRAP_DOC" '**Handoffs:**' 'before the final message check every requested item' 'delivery coverage'
+assert_same_bullet "$BOOTSTRAP_DOC" '**Handoffs:**' '`proposed-next:` + action and scope, `done — <evidence>` or `none — status only`' 'delivery label'
+assert_in_section "$REPO_ROOT/agent-context/stop-recheck.md" '## Scope limits' \
+  'read `session-policy.md` §Handoff style even when a personal style supplies the format' 'delivery recheck'
+assert_same_bullet "$BOOTSTRAP_DOC" '**Handoffs:**' 'deliveries/reports/asks + Stop retries: read session-policy §Handoff style' 'delivery entry'
+assert_in_section "$PRE_FINAL_REF" '## Continuation-proposal output contract (session-wide coverage)' \
+  'For substantive deliveries, read `agent-context/session-policy.md` §Handoff style' 'delivery closeout'
+assert_same_paragraph "$PRE_FINAL_REF" 'For substantive deliveries, read' \
+  'Reporting a gap does not discharge a required check' 'delivery verification'
+assert_same_paragraph "$PRE_FINAL_REF" 'For substantive deliveries, read' \
+  'what each missing result could hide' 'delivery readback'
+for obligation in \
+  '每项关键验收结论' '实际测试或其他可复核证据及结果' \
+  '正文和尾行都要核对原始记录' '未跑的不能说成重跑' '逐项举出一种用户可能看到的具体故障' \
+  '未确认假设或自行决定' '判断错了会影响什么' \
+  '未实测的范围和剩余风险' \
+  '未跑、失败、结果未知都不能写成通过' '别把推测写成事实' '包括只交付检查结论' \
+  '沿用个人风格和别名' '简单任务和纯状态答复保持简短' '这些说明不设固定模板'; do
+  assert_same_bullet "$POLICY_DOC" '**Handoff style（交回决定与收尾汇报）**：有实质交付时' "$obligation" 'delivery summary'
+done
+
 # Manual transfer is a precondition on resuming the same item, even on an idle branch.
 assert_same_bullet "$POLICY_DOC" '**跨会话交接**' 'skills/product-rd-workflow/references/pre-final-continuation-gate.md' 'manual handoff at recovery'
 assert_same_bullet "$PRE_FINAL_REF" 'A next step planned for its own session' 'explicit transfer between independent sessions' 'scope before dispatch'
