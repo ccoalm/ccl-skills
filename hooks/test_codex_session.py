@@ -71,7 +71,7 @@ class Development(unittest.TestCase):
     def cli(self, action="run", *options):
         argv = ["codex_session.py", action, "plan.md"]
         if action != "status":
-            argv.extend(["--edit", "count.py", "--check", "check.sh", *options])
+            argv.extend(["--edit", str(self.edit), "--check", "check.sh", *options])
         with patch.object(sys, "argv", argv), patch("sys.stdout", new_callable=io.StringIO) as out:
             dev.main()
             return json.loads(out.getvalue())
@@ -301,6 +301,54 @@ class Development(unittest.TestCase):
         with patch.object(Path, "read_text", return_value="pos: 0\n"):
             with self.assertRaisesRegex(relay.Stop, "Cannot identify"):
                 dev.mount_id(self.edit)
+
+    def test_read_only_source_directory_before_launch(self):
+        with patch.object(os, "access", return_value=False) as access:
+            with self.assertRaisesRegex(relay.Stop, "source directory"):
+                self.cli()
+            self.assertEqual(access.call_args.args, (".", os.W_OK | os.X_OK))
+            self.assertIn("dir_fd", access.call_args.kwargs)
+        dev.host.assert_not_called()
+        self.assertFalse(self.sent)
+        self.assertFalse(list(relay.HOME.glob("*.original")))
+        self.assertEqual(self.edit.read_bytes(), b"n = 0\n")
+        self.cli("run", "--one")
+        self.assertEqual(len(self.sent), 1)
+
+    def test_unreadable_ancestor_before_launch(self):
+        self.edit = Path("outer/inner/count.py")
+        self.edit.parent.mkdir(parents=True)
+        self.edit.write_text("n = 0\n")
+        subprocess.run(["git", "add", str(self.edit)], check=True)
+        real_open = os.open
+
+        def deny_ancestor(path, flags, *args, **kwargs):
+            if path == "outer" and flags & os.O_DIRECTORY:
+                raise PermissionError("unreadable ancestor")
+            return real_open(path, flags, *args, **kwargs)
+
+        with patch.object(os, "open", side_effect=deny_ancestor):
+            with self.assertRaisesRegex(relay.Stop, "source directory"):
+                self.cli()
+        self.assertFalse(self.sent)
+        self.assertFalse(list(relay.HOME.glob("*.original")))
+        self.cli("run", "--one")
+        self.assertEqual(self.edit.read_bytes(), b"n = 1\n")
+
+    def test_lost_directory_access_before_handoff(self):
+        access = os.access
+
+        def allowed(path, mode, *args, **kwargs):
+            if mode & os.W_OK and self.sent:
+                return False
+            return access(path, mode, *args, **kwargs)
+
+        with patch.object(os, "access", side_effect=allowed):
+            with self.assertRaisesRegex(relay.Stop, "source directory"):
+                self.cli()
+        self.assertEqual(len(self.sent), 1)
+        self.assertIsNone(self.cli("status")["uncertain_item"])
+        self.assertEqual(self.cli("resume")["pending"], [])
 
     def test_exchange_unsupported_before_launch(self):
         with patch.object(dev.ctypes, "CDLL") as libc:

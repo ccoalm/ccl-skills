@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run one-file Codex development tasks from an idle Linux feature worktree."""
 import argparse
-from contextlib import closing
+from contextlib import closing, contextmanager
 import ctypes
 import json
 import os
@@ -236,7 +236,29 @@ def mount_id(path):
         os.close(fd)
 
 
+@contextmanager
+def source_directory(path):
+    """Walk the same unlinked directory chain at preflight and publication."""
+    parent = None
+    try:
+        parent = os.open(".", os.O_DIRECTORY)
+        for component in Path(path).parent.parts:
+            child = os.open(component, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        yield parent
+    finally:
+        if parent is not None:
+            os.close(parent)
+
+
 def check_exchange(path):
+    try:
+        with source_directory(path) as parent:
+            require(os.access(".", os.W_OK | os.X_OK, dir_fd=parent),
+                    "Check source directory permissions before running.")
+    except PermissionError:
+        raise Stop("Cannot open source directory. Check permissions.") from None
     require(mount_id(path) == mount_id(relay.HOME),
             "Use a worktree on the same mount as private state.")
     # Probe this filesystem with private scratch files, never with the source.
@@ -254,24 +276,17 @@ def publish(path, original, candidate, backup):
     info = path.lstat()
     require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
             and not info.st_mode & 0o7000 and source(path) == original, "Source changed.")
-    with backup.open("xb") as stream:
-        stream.write(candidate)
-        stream.flush()
-        os.fchmod(stream.fileno(), info.st_mode & 0o777)
-        os.fsync(stream.fileno())
-    # Both files must be on the same Linux filesystem. Never fall back to blind replace.
-    exchange = ctypes.CDLL(None).renameat2
-    parent = os.open(".", os.O_DIRECTORY)
-    try:
-        for component in path.parent.parts:
-            child = os.open(component, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
-            os.close(parent)
-            parent = child
+    with source_directory(path) as parent:
+        with backup.open("xb") as stream:
+            stream.write(candidate)
+            stream.flush()
+            os.fchmod(stream.fileno(), info.st_mode & 0o777)
+            os.fsync(stream.fileno())
+        # Both files must be on the same Linux filesystem. Never fall back to blind replace.
+        exchange = ctypes.CDLL(None).renameat2
         require(exchange(-100, os.fsencode(backup), parent, os.fsencode(path.name), 2) == 0,
                 "Cannot exchange source. Check status and recovery copy.")
         os.fsync(parent)
-    finally:
-        os.close(parent)
     require(source(backup) == original and source(path) == candidate,
             "Concurrent save. Inspect the recovery copy and worktree.")
 
@@ -435,6 +450,8 @@ def main():
             turn(state, plan, key, record, items, slot, files, settings, runtime)
             if args.one:
                 break
+            if len(state["results"]) < len(items):
+                check_exchange(args.edit)
         show(state, False, True)
 
 
