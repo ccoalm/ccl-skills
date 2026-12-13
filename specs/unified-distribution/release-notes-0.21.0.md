@@ -27,12 +27,12 @@ This minor release changes when the Stop hook lets a turn end. It is also the fi
 
 ### Upgrade and compatibility
 
-- npm installs: run `npx @ccoalm/ccl-skills@0.21.0 install --host <claude|codex|opencode|dsh|antigravity>`, then restart the host.
+- npm installs: run `npx @ccoalm/ccl-skills@latest update --host <claude|codex|opencode|dsh|antigravity> --yes`, then restart the host. Use `install` only on a host without an existing installation.
 - Git installs: `make update` from an updated checkout. Until `stable` is activated, Git marketplace registrations keep following the default branch.
 - If you copied a launchd runner earlier, register it again with the updated CLI. Enable only one scheduler per profile.
 - Antigravity: the release catalogue can be validated with `agy`. A Google partner listing needs a separate submission and review.
 
 ### Recovery
 
-- To return to the previous version, run `npx @ccoalm/ccl-skills@0.20.1 install --host <host>`. Git installs can pin an earlier tag.
+- To return to the previous version, run `npx @ccoalm/ccl-skills@0.20.1 update --host <host> --yes --allow-downgrade`. Git installs can pin an earlier tag.
 - If a publication step fails, follow "Recover partial releases" in `docs/npm-release.md`. A faulty version is replaced by a patch release, as described under "Bad release".
