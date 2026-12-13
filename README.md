@@ -95,6 +95,8 @@ By default `update --yes` upgrades the global npm package to `@latest` first. Se
 
 Git-checkout installs use `make update`. After [catalogue activation](docs/npm-release.md#activate-git-channels-once), the updater resolves the official `stable` branch once and checks its release tag. Before activation it uses your checkout for local assets. It never pulls or switches your branch. Use `make update-local` for development. Claude Code and Codex still use their registered marketplaces in that mode.
 
+The Git updater requires an absolute, physical `HOME`. If your home is a symlink, check `(cd "$HOME" && pwd -P)` and use that physical path for the update. Keep plugin directories free of symlinks.
+
 To test a trusted branch in your **existing Git installation**, run `make update BRANCH=main` or substitute a branch such as `topic/test`. The updater fetches the official branch once and prints its commit. Branch installers and hooks can run unreleased code. Restart your hosts to test it. Run `make update` and restart again to return to the default channel. The override lasts one invocation, so scheduled updates can also replace it. Existing pins and npm-managed installs stay separate.
 
 | Host | Update and recovery |
@@ -103,7 +105,7 @@ To test a trusted branch in your **existing Git installation**, run `make update
 | Codex | `make update` refreshes the catalogue and skips reinstalling a clean, current snapshot to preserve hook approvals. Back up local changes before resolving a conflict. On macOS opt into a daily Git update with `npx --yes @ccoalm/ccl-skills@latest auto-update enable`. Alternatively `make install-codex-cron` schedules the checkout helper. Retain its checkout path. Use only one scheduler. |
 | OpenCode | `make update` and `make update-opencode-no-agent` leave `~/.agents/skills` alone. `make update-opencode` also syncs that directory. For npm-managed assets on macOS see [automatic CCL updates](packages/ccl-skills-npm/README.md#automatic-ccl-updates). Standalone Git plugin installs use the OpenCode plugin manager. |
 | Antigravity | `make update-antigravity` refreshes a checkout-managed plugin. npm users run `ccl-skills update --host antigravity --yes`. Each installer checks ownership before replacement. |
-| dsh | Skills only. `make update` includes an existing Git install. Preview its removal with `bash scripts/install-dsh.sh uninstall`, then add `--yes` to apply. Use `ccl-skills update --host dsh --yes` for npm installations. |
+| dsh | Skills only. dsh also reads `~/.agents/skills`. If OpenCode already syncs skills there, keep one copy and use `make update-opencode` to refresh it. Avoid installing the same skills again into dsh. `make update` includes an existing Git install. Preview its removal with `bash scripts/install-dsh.sh uninstall`, then add `--yes` to apply. Use `ccl-skills update --host dsh --yes` for npm installations. |
 | npm | `make update-npm` runs `ccl-skills update --yes`. This fetches `@latest` and refreshes managed assets. |
 
 Check the result for each host. A failed update returns a nonzero status and independent hosts can still finish. Preserve modified files and pending backups, check which installer owns them, then retry. See the [latest release](https://github.com/ccoalm/ccl-skills/releases/latest) for version-specific changes.

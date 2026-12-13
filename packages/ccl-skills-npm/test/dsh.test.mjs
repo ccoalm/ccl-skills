@@ -72,7 +72,9 @@ for (const path of ["skills/grill-me", "skills/grill-me.md", "skills/alias.md", 
 		mkdirSync(dirname(existing), { recursive: true });
 		const text = "---\nname: grill-me\ndescription: Mine\n---\nuser-owned\n";
 		writeFileSync(existing, text);
-		assert.equal(f.cli("install").code, 3);
+		const result = f.cli("install");
+		assert.equal(result.code, 3);
+		if (path.startsWith("../.agents")) assert.match(result.message, /agents.*skills.*OpenCode/);
 		assert.equal(readFileSync(existing, "utf8"), text);
 		assert.equal(existsSync(join(f.skills, "code-review")), false);
 	});

@@ -540,7 +540,8 @@ def dispatch(args, home, temp):
                 message = "current" if same else "updated"
             else:
                 if (root / "scripts/install-dsh.sh").exists():
-                    run(["bash", "scripts/install-dsh.sh", "update"], root, capture=False)
+                    flags = ["--test-branch"] if branch_root and branch != "stable" else []
+                    run(["bash", "scripts/install-dsh.sh", "update", *flags], root, capture=False)
                     message = "checked optional installation"
                 else:
                     dsh_home = Path(os.environ.get("DSH_HOME", home / ".dsh"))
@@ -565,7 +566,10 @@ def main():
     if args.action != "install" and (args.codex_cron or args.with_agent_skills):
         parser.error("installation options require install")
     try:
-        home = safe_path(Path(os.environ["HOME"]))
+        home = Path(os.environ["HOME"])
+        require(home.is_absolute() and home.resolve() == home,
+                "Set HOME to your absolute physical HOME directory (without symlinks) and retry")
+        safe_path(home)
         require(home.is_dir(), "HOME must be an existing directory")
         for name in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
                      "GIT_ALTERNATE_OBJECT_DIRECTORIES"):

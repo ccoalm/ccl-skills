@@ -2,8 +2,9 @@
 # Install only the tracked skill bundles. Git and npm share the dsh transaction.
 set -euo pipefail
 if ! [[ ( $# == 1 && ( $1 == install || $1 == update || $1 == uninstall ) ) ||
+        ( $# == 2 && $1 == update && $2 == --test-branch ) ||
         ( $# == 2 && $1 == uninstall && $2 == --yes ) ]]; then
-  echo "usage: bash scripts/install-dsh.sh install|update|uninstall [--yes for uninstall]" >&2
+  echo "usage: bash scripts/install-dsh.sh install | update [--test-branch] | uninstall [--yes]" >&2
   exit 2
 fi
 base=${DSH_HOME:-${HOME:?HOME or DSH_HOME is required}/.dsh}
@@ -31,7 +32,7 @@ const result = runDsh(command, { yes: command !== "uninstall" || flag === "--yes
     if (!record) throw Error("invalid tracked dsh skill");
     return { path: record[2], mode: record[1] === "100755" ? 0o755 : 0o644 };
   }).filter(({ path }) => !/(^|\/)\.gitignore$|^[^/]+\/scripts\/(test_[^/]+|[^/]+\.test\.sh)$/.test(path));
-  return { root: join(repo, "skills"), version, sourceCommit, files };
+  return { root: join(repo, "skills"), version, sourceCommit, files, testBranch: flag === "--test-branch" };
 });
 console.log(result.status + ": " + result.message);
 process.exitCode = result.code;

@@ -121,7 +121,7 @@ export async function inspect({ tag, sourceCommit, version, integrity }) {
   const stableSha = stableHead();
   const current = pages().filter(page => page.tag_name === tag);
   if (current.length > 1 || current.some(page => page.draft || page.prerelease))
-    throw Error("Conflicting draft or existing release");
+    throw Error("Conflicting draft or existing release. Inspect the release and follow docs/npm-release.md before retrying.");
   const stableRequired = [".agents/plugins", ".claude-plugin"].some(path =>
     json(root + "/" + path + "/marketplace.json").plugins[0].source.ref === "stable");
   if (!stableSha && stableRequired)
@@ -135,10 +135,13 @@ export async function inspect({ tag, sourceCommit, version, integrity }) {
     checkTag(prefix + stable, stableSha);
     if ((action === "publish" || action === "resume") && stableSha !== sourceCommit) {
       git("merge-base", "--is-ancestor", stableSha, sourceCommit);
-      // The writer has no workflow-edit permission. Promote only workflows already on the default branch.
+      const workflows = ":(top).github/workflows/";
+      if (git("diff", "--name-only", stableSha, sourceCommit, "--", workflows))
+        console.log("::warning::stable promotion changes workflow files. Verify the release writer permissions as described in docs/npm-release.md.");
+      // Matching the default branch checks source identity, not branch write permission.
       const branch = "refs/remotes/origin/" + process.env.DEFAULT_BRANCH;
       git("merge-base", "--is-ancestor", sourceCommit, branch);
-      if (git("diff", "--name-only", branch, sourceCommit, "--", ":(top).github/workflows/"))
+      if (git("diff", "--name-only", branch, sourceCommit, "--", workflows))
         throw Error("Default branch workflow files differ from the release. Check the tagged commit before promotion.");
     }
   }

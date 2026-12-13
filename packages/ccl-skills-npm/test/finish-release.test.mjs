@@ -37,6 +37,9 @@ test("release writer verifies both jobs' bytes and promotes exactly once", t => 
   const version = "1.1.0";
   write(join(pkg, "package.json"), { version });
   write(join(pkg, "package-lock.json"), { version, packages: { "": { version } } });
+  const workflow = join(repo, ".github/workflows");
+  mkdirSync(workflow, { recursive: true });
+  writeFileSync(join(workflow, "distribution.yml"), "name: tagged");
   git("add", ".");
   git("commit", "-qm", "release");
   git("update-ref", "refs/remotes/origin/main", "HEAD");
@@ -55,7 +58,7 @@ case "$2" in
   */commits/*1.0.0) sha=$BASELINE ;;
   */commits/*) sha=$GITHUB_SHA ;;
   */releases/latest|*/releases/tags/*) cat "$HOME/page"; exit ;;
-  */releases\?*) echo '[]'; exit ;;
+  */releases\?*) cat "$HOME/releases"; exit ;;
   *) exit 42 ;;
 esac
 if [[ $3 == --jq ]]; then echo "$sha"; else printf '{"sha":"%s"}' "$sha"; fi
@@ -68,14 +71,16 @@ if [[ $3 == --jq ]]; then echo "$sha"; else printf '{"sha":"%s"}' "$sha"; fi
   const remote = branch => git("ls-remote", "origin", "refs/heads/" + branch).split("\t")[0];
   assert.throws(finish, /Unexpected distribution manifest/);
   env.EXPECTED_MANIFEST = hash("distribution.json");
+  write(join(home, "releases"), [{ ...page, draft: true, assets: [] }]);
+  assert.throws(finish, /draft.*docs\/npm-release/);
+  assert.equal(remote("stable"), env.BASELINE);
+  write(join(home, "releases"), []);
   write(join(home, "page"), { ...page, body: "changed" });
   assert.throws(finish, /differs from committed/);
   assert.equal(remote("stable"), env.BASELINE);
   write(join(home, "page"), page);
   // A workflow absent at the default branch tip can require permissions the job lacks.
-  const workflow = join(repo, ".github/workflows");
-  mkdirSync(workflow, { recursive: true });
-  writeFileSync(join(workflow, "different.yml"), "name: changed");
+  writeFileSync(join(workflow, "distribution.yml"), "name: changed");
   git("add", ".github");
   git("commit", "-qm", "later workflow");
   git("update-ref", "refs/remotes/origin/main", "HEAD");
@@ -85,7 +90,8 @@ if [[ $3 == --jq ]]; then echo "$sha"; else printf '{"sha":"%s"}' "$sha"; fi
   git("update-ref", "refs/remotes/origin/main", sourceCommit);
   const expected = sourceCommit + "\trefs/heads/stable";
   for (let attempt = 0; attempt < 2; attempt++) {
-    finish();
+    const output = finish();
+    if (!attempt) assert.match(output, /stable promotion changes workflow files/);
     assert.equal(git("ls-remote", "--heads", "origin"), expected);
   }
 });

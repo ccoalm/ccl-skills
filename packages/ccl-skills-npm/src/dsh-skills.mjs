@@ -11,8 +11,8 @@ import { dirname, isAbsolute, join, normalize, resolve } from "node:path";
 
 /** @typedef {import("./types.js").Result} Result */
 /** @typedef {"git" | "npm"} Source */
-/** @typedef {{root:string, version:string, sourceCommit:string, files:import("./types.js").OwnedFile[]}} Bundle */
-/** @typedef {{schema:1, source:Source, version:string, sourceCommit:string, skills:Record<string,string>}} Receipt */
+/** @typedef {{root:string, version:string, sourceCommit:string, testBranch?:boolean, files:import("./types.js").OwnedFile[]}} Bundle */
+/** @typedef {{schema:1, source:Source, version:string, sourceCommit:string, testBranch?:boolean, skills:Record<string,string>}} Receipt */
 
 const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -115,11 +115,13 @@ function conflicts(target, names, owned) {
 		if (!stat(root)) continue;
 		for (const entry of readdirSync(root, { withFileTypes: true })) {
 			if (root === resolve(target) && owned.includes(entry.name)) continue;
-			if (names.includes(entry.name.replace(/\.md$/, ""))) throw Error("dsh skill name conflict: " + entry.name);
+			const hint = agents && root === resolve(agents, "skills")
+				? " in .agents/skills (also used by OpenCode compatibility sync). Use one copy per skill." : "";
+			if (names.includes(entry.name.replace(/\.md$/, ""))) throw Error("dsh skill name conflict: " + entry.name + hint);
 			const file = entry.isDirectory() ? join(root, entry.name, "SKILL.md")
 				: entry.name.endsWith(".md") ? join(root, entry.name) : null;
 			const alias = file && declaredName(file);
-			if (alias && names.includes(alias)) throw Error("dsh skill name conflict: " + alias);
+			if (alias && names.includes(alias)) throw Error("dsh skill name conflict: " + alias + hint);
 		}
 	}
 }
@@ -178,7 +180,8 @@ function readReceipt(path, source) {
 			throw Error("invalid dsh receipt skill");
 		skills[name] = hash;
 	}
-	return { schema: 1, source, version: data.version, sourceCommit: data.sourceCommit, skills };
+	const testBranch = source === "git" && "testBranch" in data && data.testBranch === true;
+	return { schema: 1, source, version: data.version, sourceCommit: data.sourceCommit, skills, testBranch };
 }
 
 /** @param {Bundle} bundle @param {Source} source @param {string} stage @returns {Receipt} */
@@ -208,7 +211,8 @@ function stageBundle(bundle, source, stage) {
 		writeFileSync(join(stage, name, marker), source + ":" + name, { flag: "wx", mode: 0o600 });
 		skills[name] = digest(stage, name, source);
 	}
-	return { schema: 1, source, version, sourceCommit, skills };
+	return { schema: 1, source, version, sourceCommit, skills,
+		...(source === "git" && bundle.testBranch ? { testBranch: true } : {}) };
 }
 
 /**
@@ -231,7 +235,7 @@ function apply(p, source, old, bundle, interrupted) {
 		if (old) {
 			writeFileSync(join(p.pending, "previous.json"), JSON.stringify(old), { flag: "wx", mode: 0o600 });
 			verify(p.skills, old);
-			if (next && old.version === next.version && old.sourceCommit === next.sourceCommit &&
+			if (next && Boolean(old.testBranch) === Boolean(next.testBranch) && old.version === next.version && old.sourceCommit === next.sourceCommit &&
 				JSON.stringify(old.skills) === JSON.stringify(next.skills))
 				return { code: 0, status: "healthy", message: "dsh Skills already current (" + source + " " + old.version + ")" };
 		}
@@ -307,7 +311,10 @@ export function runDsh(command, options, source, load, interrupted = () => false
 			if (command !== "uninstall") conflicts(p.skills, names, Object.keys(old?.skills ?? {}));
 			if (old && command === "doctor") return { code: 0, status: "healthy", message: "dsh Skills " + source + " " + old.version };
 			if (old && bundle) {
-				if (!options.allowDowngrade && bundle.version.localeCompare(old.version, "en", { numeric: true }) < 0)
+				// A Git preview can cross version boundaries in either direction. The
+				// next ordinary update clears the marker with the receipt transaction.
+				const preview = source === "git" && command === "update" && (old.testBranch || bundle.testBranch);
+				if (!preview && !options.allowDowngrade && bundle.version.localeCompare(old.version, "en", { numeric: true }) < 0)
 					throw Error("newer dsh Skills installed; refusing downgrade");
 				if (source === "npm" && command === "install" && old.version !== bundle.version)
 					throw Error("dsh Skills already installed; use update --host dsh");

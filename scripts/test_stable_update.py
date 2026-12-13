@@ -114,6 +114,51 @@ exec '{shutil.which("git")}' -c 'url.{self.origin}.insteadOf={URL}' "$@"
         self.make("update", False, "main")
         self.assertEqual(self.skill.read_text(), "personal")
 
+    def test_dsh_restores_lower_release_after_testing_main(self):
+        self.activate()
+        (self.bin / "node").symlink_to(shutil.which("node"))
+        self.shim("dsh", """#!/bin/sh
+echo "- id: test
+  name: '@deepseek-ai/dsh-skill'"
+echo "- id: test
+  name: '@deepseek-ai/dsh-skill-filesystem'"
+""")
+        skill = "skills/example/SKILL.md"
+        package = "packages/ccl-skills-npm/package.json"
+        for repo in (self.repo, self.origin):
+            for name in ("scripts/install-dsh.sh", "packages/ccl-skills-npm/src/dsh-skills.mjs"):
+                (repo / name).parent.mkdir(exist_ok=True, parents=True)
+                shutil.copy(ROOT / name, repo / name)
+            (repo / skill).write_text("---\nname: example\n---\nrelease")
+            self.commit(repo)
+        self.git(self.origin, "branch", "-f", "stable")
+        self.git(self.origin, "tag", "-f", "ccl-skills-v1.2.3")
+        metadata = json.loads((self.origin / package).read_text())
+        metadata["version"] = "1.3.0"
+        (self.origin / package).write_text(json.dumps(metadata))
+        (self.origin / skill).write_text("---\nname: example\n---\npreview")
+        self.commit(self.origin)
+        self.make("install-dsh")
+        installed = self.home / ".dsh" / skill
+        self.make("update", branch="main")
+        self.assertTrue(installed.read_text().endswith("preview"))
+        self.make("update")
+        self.assertTrue(installed.read_text().endswith("release"))
+        receipt = self.home / ".dsh/ccl-skills-git/install-receipt.json"
+        self.assertEqual(json.loads(receipt.read_text())["version"], "1.2.3")
+        # A normal higher-version install must still reject an accidental downgrade.
+        (self.repo / package).write_text(json.dumps(metadata))
+        self.commit(self.repo)
+        self.make("update-local")
+        self.assertIn("refusing downgrade", self.make("update", False))
+
+    def test_linked_home_explains_how_to_retry(self):
+        alias = self.home.with_name("linked-home")
+        alias.symlink_to(self.home)
+        self.env["HOME"] = str(alias)
+        self.assertIn("physical HOME", self.make("update", False))
+        self.assertFalse(self.calls.exists())
+
     def test_branch_fails_closed_before_installation(self):
         for branch in ("", "missing", "-x", "../main", "ccl-skills-v1.2.3",
                        "main;touch bad", "$(shell touch bad)", "a..b", "main@{1}"):
