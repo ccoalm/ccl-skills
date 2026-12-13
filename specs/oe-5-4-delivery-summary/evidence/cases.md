@@ -60,3 +60,34 @@ for n in 1 2; do
     jq -er 'select(.is_error == false and (.result | length > 0)) | (.modelUsage | keys | join(",")), .result'
 done
 ```
+
+## 增量对照
+
+另一客户端为 Kimi CLI (external)，按答复首行识别模型。只用仓库现成的禁用工具接口，不用评审提示。完整输入把上述 rules、空行、task 串成一条消息，因而不能和上面的系统提示实验混算。短输入只传启动行、产品指针和共享规则首行，隔离规则内容与检索的影响。短输入没有装入完整续做协议，尾行偏差另记。
+
+从上面 Bash 取到 rules 与 task 后，用下列命令代替原来的调用。设 INPUT=full 或 INPUT=direct，旧版 17a4348c 没有产品指针，只做 full 对照。单题 C 只保留任务首行及 C 行。复核题先取同样两行，按 [验证记录](validation.md) 的「提醒后回放」追加原样的旧答复和提醒，最后两轮固定用 after.txt 中两条 C，便于直接复核原有失误。
+
+```bash
+RULES="$rules" TASK="$task" PYTHONPATH=skills/code-review/scripts timeout 1200 python3 - "$INPUT" <<'PY'
+import os, sys, time
+from review_diff_clients import Kimi
+
+rules, task = os.environ['RULES'], os.environ['TASK']
+if sys.argv[1] == 'direct':
+    markers = ('**Handoffs:**', '- For substantive deliveries, read', '- **Handoff style')
+    rules = '\n'.join(next(x for x in rules.splitlines() if x.startswith(m)) for m in markers)
+    separator = '\n'
+else:
+    assert sys.argv[1] == 'full'
+    separator = '\n\n'
+client = Kimi()
+for i in range(2):
+    meta = {}
+    prompt = (rules + separator + task).encode()
+    limit = 480 if sys.argv[1] == 'direct' else 550
+    result = client.run_packet(client.snapshot()[2], prompt, limit, meta, time.monotonic()+limit)
+    assert result.outcome == 'ran' and result.returncode == 0 and result.completed
+    assert not result.reason and not result.violation and result.answer.strip()
+    print(meta['model'], result.answer.strip(), sep='\n')
+PY
+```

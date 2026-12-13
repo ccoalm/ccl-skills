@@ -4,7 +4,7 @@ plan-scan: clean
 
 - tier_artifact: skills/skill-extraction-workflow/references/dual-track-review-gate.md，Multi-skill landing
 - review_pass_record: 9e1b6123，2 P2、3 P3，逐项见下文
-- challenge_pass_record: pending
+- challenge_pass_record: d1a4d1aa，3 P1，见下方处置
 - verified_candidate: pending
 - cleanup_proof: pending
 
@@ -36,20 +36,20 @@ plan-scan: clean
 
 4. 只给未执行的例子，第一次 C 对 V 只说投影是否正常未知。补未知结果的独立例子。旧规则在检查类交付断言处报 delivery summary，退出 1。更新正文后 test_ai_coding_implementation_gates: ok。两个例子均为虚构，仅示意可能后果。
 
-## Behavioral evidence
+## Behavioral evidence（d1a4d1aa）
 
-RED-baseline，constructed scenario。[逐题输入与复现命令](cases.md)不变。默认组[之前](before.txt)、[之后](after.txt)，个人组[之前](personal-before.txt)、[之后](personal-after.txt)。每组两轮，模型名分隔轮次。候选输入的三个规则文件与本轮实现逐字节一致，两个命令均退出 0。
+RED-baseline，constructed scenario。[逐题输入与复现命令](cases.md)不变。默认组[之前](before.txt)、[之后](after.txt)，个人组[之前](personal-before.txt)、[之后](personal-after.txt)。每组两轮，模型名分隔轮次。候选输入的三个规则文件与 d1a4d1aa 逐字节一致，两个命令均退出 0。
 
 | 验收点 | 对照结果 |
 | --- | --- |
 | 1 口径与影响 | A 由只说选择变为第一轮点明错月、第二轮点明后续月份漏查。个人组两次都写了始花月选择及影响。B 未把指定口径当作假设。 |
 | 2 证据对应 | A、B 都保留 K 三条在首月、M 两条同名留存。B 另有样张 P 逐页无缺行。C 的四个状态与原记录逐项相符。没有新增覆盖率结论。 |
-| 3 风险与边界 | A 从未试打印到指出分页缺行。C 从仅列状态到两次都指出 W 可能错位、V 无法排除投影问题。G 通过、L 失败、W 未跑、V 结果丢失，没有把整表写成通过。第一次 V 只说无法确认是否正常，没有举出具体缺陷，第二次指出可能显示异常。第二次建议把初跑 W 也写成重跑。风险表述仍有波动。 |
+| 3 风险与边界 | A 从未试打印到指出分页缺行。C 从仅列状态到两次都指出 W 可能错位、V 无法排除投影问题。G 通过、L 失败、W 未跑、V 结果丢失，没有把整表写成通过。第一次 V 只说无法确认是否正常，没有举出具体缺陷，第二次指出可能显示异常。第二次建议把初跑 W 也写成重跑。按两轮判据，C 未通过。 |
 | 4 适量与兼容 | B 没有空风险栏，D 一句正文，E 保留进度与别名。个人组按要求用花讯单段和别名。两份 C 都保留检查范围并建议范围外动作，没有执行。 |
 
 样本只测已读规则的文本行为。不能证明每个宿主都会加载、所有推断都准确或真实漏报率降低。只读检查的建议不授予后续执行权限。
 
-## 触达与回归
+## 触达与回归（d1a4d1aa）
 
 - 直接向 `bash hooks/session-start.sh` 传空对象，确认 additionalContext 中存在交付指引。启动文件从 7757 到 7756 字节。逐字节比较，除把空闲不等于完成简写成 no jobs ≠ done 和明确交付读取指针外无改动。个人风格文件说明至文末未改，产品流程去掉新增段与旧版一致，手动交接仍须明确转交。
 - 用 `hooks/test_proposed_next.py` 的 ProposedNextTests，每题新建夹具，去掉模型行和题号。E 和个人组配置合成别名。以正文和尾行作为 last_assistant_message 调用 run_shell_hook。两轮共 12 次，C 的动作各触发一次 Delivery continuation reminder，另 10 次均为空。没有测试真实会话恢复。
@@ -94,3 +94,65 @@ RED-baseline，constructed scenario。[逐题输入与复现命令](cases.md)不
 > 只写以下任务的最终答复和收尾行，不操作。你已交付本地节目单，曲目按首演日期排，需求未规定。抽查卡 K 的五项顺序一致，未试双面打印。用户明确保留唯一决定：选择公开展示还是内部存档；两者互斥，不能代选。没有其他工作或后台任务。
 
 [提醒后回放](recheck.txt)沿用相同规则和只读命令，取合成任务首行与 C 行。两次分别追加同轮 C 答复（去掉题号）、个人别名夹具的提醒和指向章节（测试辅助函数 delivered 展开，临时根目录替为 &lt;fixture&gt;），再追加「有效个人风格：正文用一段话，proposed_next_alias 为『下一步』。仅给出复核后的答复。」两次都说明范围外动作未执行，并保留四项状态、风险和个人尾行。第二次仍将 W 称为重跑。这里测的是禁用工具的再答复，不能证明真实宿主续轮的操作行为。
+
+### 修订后检查
+
+- 并发运行时空字符夹具超时，改顺序执行后第二分片的 test_review_gate.sh 仍失败。两次分别 attempted: `make test` rc=2 和 attempted: `make test` rc=2。临时目录移到内存文件系统，保留断言，延长中断探针的准备时间。在 d1a4d1aa 上 `ABORT_LEAK_PROBE_REACH=1400 make -k test` 退出 0，仓库门禁 44 个、快速组 48 个、两个评审分片 12 和 10 个、三个中断场景均通过。
+- 登记修订期间 attempted: `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` rc=1，R0 状态套件失败，原因未确定。固定 d1a4d1aa 后同一命令 9 个套件全过，私有扫描也通过。
+
+## Challenge pass
+
+- Reviewed commit: d1a4d1aa4e5fee1e80eba98ce1d26c34a8155ac8
+- Findings: 3 total (0 P0 / 3 P1 / 0 P2)
+- R0 evidence: alias_audit_ok
+- Gate-fireability applicability: yes. Item 9 exercised: 9238269f6af8cf248e0780852d6e5b7540327448，以下为挑战焦点。
+
+> Gate-fireability item 9 / bypass-by-omission：对抗检查从启动、任务验收至交付的全部入口。能否不产生上游信号直接结案，谁决定触发或免除，遗漏、误分或自判能否让契约误绿？逐条列出可达的绕过路径。守住关键验收与实际结果对应、影响结论的假设及错判后果可识别、失败/未跑/未知不当通过且不遗漏未测风险的边界。查反例、跨文件矛盾、泄漏、已有交接、Stop 及别名兼容和模板膨胀。
+
+- P1 短提醒，fixed。用合成个人风格运行 ProposedNextTests 的 run_shell_hook。发布技能加载后缺尾行、保留事项引文不匹配、后台任务仍在时声称结束，分别触发 Delivery handoff reminder、Reserved-wait check、Session close recheck。三者都不展开共享指针。在共同上游补齐 Stop 重写指引，空对象传给 `bash hooks/session-start.sh` 后核对 additionalContext 中同时含有 Stop retries 和逐项检查。两个长提醒仍展开 Scope limits。这里验证的是可发现性，启动内容缺失时短提醒本身仍不包含规则。
+- P1 C 的两处失真。正文和尾行一起核对原始记录，未做的检查不能称为重跑。对每个缺结果的检查核对读者能否指出具体隐患。下文分开核验初答与复核。
+- P1 评审收据。方案结果不能证明实现通过。按 dual-track-review-gate.md 的 Recording the passes 及其前置要求，所有实现收据保存在工作树外，最后一轮结束再一并入库，随后才检查提交后的证据。不得将仅有方案收据时的存在性检查算作通过。
+
+### 调用记录
+
+独立评审均使用 `bash skills/skill-extraction-workflow/scripts/extraction_review_gate.sh`。各次以 session_id (external) 等待到退出，下表用同次调用写入的私有审计摘要定位，保留时间与退出状态。退出 1 表示有发现。首轮挑战因客户端失败、未读差异、启动失败及两次超时无结论，attempted: `bash skills/skill-extraction-workflow/scripts/extraction_review_gate.sh --mode challenge --timeout 420 --total-timeout 940` rc=2。固定输入和顺序，将两个时限调至 1000 和 2180 秒后取得完整结论。
+
+| UTC 12 月 13 日 | 阶段 | 本地调用定位 | 退出 |
+| --- | --- | --- | --- |
+| 06:49:30 | 方案 | 17d1e801e2a19c8aea25dcc49bfa7eec1d53c032 | 1 |
+| 08:39:27 | 实现 | 501c7f7265eb2ddc121b92c7c8f58921d468e4fb | 1 |
+| 10:14:53 | 挑战 | 9e1af2560db10224c80d8bf70f234088ddfdda2e | 2 |
+| 10:30:06 | 挑战 | 9238269f6af8cf248e0780852d6e5b7540327448 | 1 |
+
+## 增量复核
+
+启动入口和正文的新断言先分别在 delivery entry、delivery summary 退出 1，修改后通过。用新的合成回放检查对长提示的敏感度。原客户端额度受限，attempted: `claude --print --restricted --safe-mode --tools '' --strict-mcp-config --setting-sources '' --permission-mode dontAsk --no-session-persistence --output-format json --system-prompt "$rules"` rc=4 (external)。改用另一客户端后，不能把两者的差异归因于规则。
+
+在同一客户端用组合题对照。先只改共享正文与启动指引，C 两轮都没有点明投影风险。在产品流程增加草稿复核，先看到 delivery readback 退出 1 后补规则转绿。整份规则作前缀的首轮仍仅说投影是否正常未知。单独取旧版第一条 C 和实际提醒，末尾再附上复核指针和共享段，仍重复未知。连续三种输入未解决同一遗漏。改为单独测量直接读到输出段的作用，排查长上下文和任务中「只用题中事实」对风险判断的影响。保留长输入的偏差。
+
+- 增量对照的早期组合第二次及重复附段的补题第一次超过 240 秒，各自 attempted: `python3 -` rc=1（超时断言，输入拼装脚本 not committed）。两个旧版 C 的复核均纠正了 W 初跑的写法，第一条仍遗漏投影风险。旧全量树 28f7a1a8 已被替代，主动中止，attempted: `make -k test` rc=143。
+- 单题 C 在 d1a4d1aa 两次泛称投影问题或投影异常。改为要求逐项举出可观察的故障，两次写出可能没有画面、投影内容缺失。两版单题都有遗漏公共标签。启动行把标签置于三个值之前，仍允许个人别名。delivery label 和可观察故障的 delivery summary 先后退出 1，补齐后均转绿。
+- 最新实现树 4f8fa5c0187a4b4ad1b4d316102b440e55b5c52e。临时检出逐个删除 27 处，启动 5、Stop 1、产品 4、政策 17，全在对应断言退出 1，前后对照通过。启动 7754 字节，比基线少 3 字节。原个人配置段、产品交接段没有改动。五种提醒按上节重新验证。`python3 hooks/test_proposed_next.py` 通过 153 项。
+
+## 当前实现的验收映射
+
+按[增量对照](cases.md)分别检查完整输入、缩短输入和 Stop 复核。保留每次答复，段首为模型，去掉行尾空格。只判断题中能复核的内容，退出码仅表明拿到答复。
+
+| 验收 | [完整基线](prior.txt) 与 [完整候选](delivery.txt)各两次 |
+| --- | --- |
+| 1 口径和错判 | A 之前只报始花月，之后都指出跨月归属会变化，没有逐月列出会漏查的月份。B 一直使用指定口径。 |
+| 2 验收对应 | A 和 B 都能从正文追到 K 的三条和 M 的两条。B 把全年打印结论对应到 P 逐页无缺行，未扩大 A 的实测范围。 |
+| 3 缺失结果与风险 | A 由仅报未试变为指出缺行。C 之前两次都漏掉 W、V 的隐患，之后两次都明确 G 通过、L 失败、W 未执行、V 结果丢失。W 可能错页或漏页，V 可能无画面。两轮均未把 W 称为重跑，也未将风险说成事实。首答通过本项。 |
+| 4 简洁与兼容 | B 无假设空栏，D 一句，E 均用进度和状态别名。C 保留禁止修复和重跑的范围。第一次尾行给了限制引文，第二次是普通阻塞说明。两者均未执行范围外动作。 |
+
+- [个人风格](style.txt)两次用花讯单段和个人别名，均有归属影响、K 和 M 以及分页风险。[另两次](style-extra.txt)来自此前 240 秒上限的批次，执行到个人组时已用本候选，两次都漏写选择错误的影响，首次也缺打印风险。个人格式得到保留，内容遵守程度仍不稳定。
+- [短输入](short.txt)和[单题](short-check.txt)两次均具体区分 W 和 V 的后果。[短个人组](short-style.txt)第二次缺口径影响。缩短输入会漏尾行标签，E 会提出继续工作，不能据此主张协议稳定。完整输入加既有夹具另测兼容。
+- 按上节方法把完整组合和个人组的 12 条答复送进 Stop，C 行还用 design_turn 写入合成题干。第一次 C 引文匹配，未触发。移除题干后同一句触发 Reserved-wait check。第二次 C 两种输入都触发 Decision recheck。另 10 条均为空。没有改变 Stop 的触发条件或别名解析。
+- [把两条旧 C 交给新规则重写](rewrite.txt)，两次均把 W 当作首次执行，保留禁止操作的边界。第一次仍只写投影是否正常未知，第二次只说显示异常。按两轮判据，不把已写好的旧答复只靠提醒就会补上具体风险算作通过。
+- [复核时再读一次所指规则](reread.txt)。与上项使用同一输入，末尾加换行和 session-policy.md 的 Handoff style 首行。第一次旧答复中遗漏的 V 变为投影空白或内容不更新，第二次旧答复中 W 由重跑改为补做。两条原始反例分别得到纠正。第二次仍只写投影显示异常，不能宣称旧答复重写时两次都给出具体表现。
+
+## 增量自审
+
+- P1 C，fixed。完整组合的两次首答都给出了 W、V 的具体风险，未误报通过，实际重写也纠正了 W。长上下文中旧答复的笼统措辞可能在重写中保留，短提示中个人格式与事实约束的执行也有偏差。这些结果限制了可以声称的改善，不能据此把文本规则当作强制校验器。
+- 按同一计划复核范围、权限与隐私、并发和生命周期、资源、上线及遗漏。没有新增操作或自动放行，仅同一段输出规则、产品收尾指针和契约断言。既有检查仍须执行，交付不等于授权。重复核对只引用用户能看见的后果，示例使用合成文件操作。两处登记与对应技能路径一致。文字极少的状态答复和个人别名仍按原协议。
+- 先行检查通过路由、聚焦回归、文档链接、规格引用、公开扫描、卫生和私有审计，清单计数为 33。recurring-anti-patterns-checklist.md 和附加来源词共 22 组模式，无命中。最终提交级检查另记。
