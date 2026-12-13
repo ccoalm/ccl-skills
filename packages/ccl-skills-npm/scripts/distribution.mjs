@@ -115,7 +115,7 @@ export function candidate() {
   return { tag, sourceCommit, version };
 }
 
-export async function inspect({ tag, sourceCommit, version, integrity }) {
+export async function inspect({ tag, sourceCommit, version, integrity }, { promoting = false } = {}) {
   const { npm, versions } = await registry();
   const github = latest();
   const stableSha = stableHead();
@@ -135,14 +135,20 @@ export async function inspect({ tag, sourceCommit, version, integrity }) {
     checkTag(prefix + stable, stableSha);
     if ((action === "publish" || action === "resume") && stableSha !== sourceCommit) {
       git("merge-base", "--is-ancestor", stableSha, sourceCommit);
-      const workflows = ":(top).github/workflows/";
-      if (git("diff", "--name-only", stableSha, sourceCommit, "--", workflows))
+      const workflows = ref => git("diff", "--no-renames", "--name-only", "-z", ref, sourceCommit,
+        "--", ":(top).github/workflows/").split("\0").filter(Boolean);
+      const changed = workflows(stableSha);
+      if (changed.length)
         console.log("::warning::stable promotion changes workflow files. Verify the release writer permissions as described in docs/npm-release.md.");
       // Matching the default branch checks source identity, not branch write permission.
       const branch = "refs/remotes/origin/" + process.env.DEFAULT_BRANCH;
       git("merge-base", "--is-ancestor", sourceCommit, branch);
-      if (git("diff", "--name-only", branch, sourceCommit, "--", workflows))
-        throw Error("Default branch workflow files differ from the release. Check the tagged commit before promotion.");
+      // Complete the page first on retry. Only block promotion for files it would change.
+      if (action === "publish" || promoting) {
+        const different = workflows(branch);
+        if (action === "publish" ? different.length : different.some(path => changed.includes(path)))
+          throw Error("Default branch workflow files differ from the release. Check the tagged commit before promotion.");
+      }
     }
   }
   checkTag(tag, sourceCommit);

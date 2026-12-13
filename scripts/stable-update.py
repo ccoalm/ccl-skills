@@ -244,20 +244,28 @@ def open_code(root, home, stage, sync_agents, only_agents=False):
             changed.append(entry)
     # Enumerate real direct children, never write through a path supplied by a receipt.
     retired = []
-    for folder in ([".config/opencode/skills"] if not only_agents else []) + ([".agents/skills"] if sync_agents else []):
-        for child in safe_path(home / folder).glob("*"):
+    folders = [] if only_agents else [base / "skills", base / "commands"]
+    if sync_agents:
+        folders.append(home / ".agents/skills")
+    for folder in folders:
+        command = folder.name == "commands"
+        kind = "command" if command else "skill"
+        conflict = f"modified retired {kind}; back up before migrating"
+        for child in safe_path(folder).glob("ccl-*.md" if command else "*"):
             entry = child.relative_to(home)
-            if str(entry) in inventory or not re.fullmatch("[a-z0-9][a-z0-9-]*", child.name):
+            if str(entry) in inventory or (not command and not re.fullmatch("[a-z0-9][a-z0-9-]*", child.name)):
                 continue
             known = previous.get(str(entry))
             if not known and old_commit and "git_inventory" not in old and old.get("install_mode") == "global":
                 if legacy is None:
                     legacy = legacy_files(old_commit)
-                if "skills/" + child.name + "/SKILL.md" in legacy:
+                source = ("packages/opencode-plugin/commands/" + child.name if command
+                          else "skills/" + child.name + "/SKILL.md")
+                if source in legacy:
                     known = fingerprint(child)
-                    require(matches_legacy(home, entry, legacy), "modified retired skill; back up before migrating")
+                    require(matches_legacy(home, entry, legacy), conflict)
             if known:
-                require(child.is_dir() and fingerprint(child) == known, "modified retired skill; back up before migrating")
+                require((child.is_file() if command else child.is_dir()) and fingerprint(child) == known, conflict)
                 retired.append(entry)
     if not sync_agents:
         if legacy_agent:
@@ -300,7 +308,7 @@ def open_code(root, home, stage, sync_agents, only_agents=False):
     if retired:
         retained = Path(tempfile.mkdtemp(prefix=".ccl-skills-retired-", dir=home))
         backup.rename(retained)
-        print("Retired skills and previous files retained at", retained.name)
+        print("Retired entries and previous files retained at", retained.name)
     else:
         shutil.rmtree(backup)
     return "updated"

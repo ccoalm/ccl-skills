@@ -51,7 +51,7 @@ async function finish() {
     run("gh", ["release", "upload", tag, ...missing.map(name => resolve(directory, name))]);
     if (verify().length) throw Error("Release assets incomplete");
   }
-  const after = await inspect(release);
+  const after = await inspect(release, { promoting: true });
   if (after.action === "historical") return;
   if (action !== "resume" || after.action !== "resume" || after.github !== version)
     throw Error("Latest release not confirmed");

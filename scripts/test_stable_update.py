@@ -199,6 +199,28 @@ echo "- id: test
         self.make("update-opencode")
         self.assertEqual((self.home / ".agents/skills/example/SKILL.md").read_text(), "release")
 
+    def test_branch_commands_retire_safely_and_can_be_reinstalled(self):
+        self.activate()
+        (self.origin / "packages/opencode-plugin/commands/ccl-new.md").write_text("preview")
+        self.commit(self.origin)
+        self.make("update-opencode", branch="main")
+        command = self.home / ".config/opencode/commands/ccl-new.md"
+        personal = command.with_name("ccl-personal.md")
+        personal.write_text("personal")
+        command.write_text("edited")
+        self.make("update-opencode-no-agent", False)
+        self.assertEqual(command.read_text(), "edited")
+        self.assertEqual(self.skill.read_text(), "main ahead")
+        command.write_text("preview")
+        self.make("update-opencode-no-agent")
+        self.assertFalse(command.exists())
+        self.assertEqual(personal.read_text(), "personal")
+        self.assertEqual((self.home / ".agents/skills/example/SKILL.md").read_text(), "main ahead")
+        saved, = self.home.glob(".ccl-skills-retired-*/.config/opencode/commands/ccl-new.md")
+        self.assertEqual(saved.read_text(), "preview")
+        self.make("update-opencode", branch="main")
+        self.assertEqual(command.read_text(), "preview")
+
     def test_dropped_skills_are_backed_up_only_when_unchanged_and_in_scope(self):
         self.make("update-opencode")
         old = self.repo / "skills/example"
@@ -304,10 +326,18 @@ esac
         self.assertEqual(self.skill.read_text(), "foreign")
 
     def test_migration_validates_old_git_bytes_and_retains_compat_inventory(self):
+        (self.repo / "packages/opencode-plugin/commands/ccl-old.md").write_text("old")
+        self.commit(self.repo)
         subprocess.run(["bash", "scripts/install-opencode.sh"], cwd=self.repo, env=self.env,
                        check=True, capture_output=True, timeout=20)
         self.activate()
+        retired = self.home / ".config/opencode/commands/ccl-old.md"
+        retired.write_text("personal")
+        self.assertIn("modified retired command", self.make("update-opencode", False))
+        self.assertEqual(retired.read_text(), "personal")
+        retired.write_text("old")
         self.make("update-opencode")
+        self.assertFalse(retired.exists())
         receipt = self.home / ".config/opencode/ccl-skills/install-manifest.json"
         inventory = json.loads(receipt.read_text())["git_inventory"]
         self.assertIn(".agents/skills/example", inventory)

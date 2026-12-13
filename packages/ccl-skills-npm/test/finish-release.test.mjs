@@ -57,7 +57,14 @@ test("release writer verifies both jobs' bytes and promotes exactly once", t => 
 case "$2" in
   */commits/*1.0.0) sha=$BASELINE ;;
   */commits/*) sha=$GITHUB_SHA ;;
-  */releases/latest|*/releases/tags/*) cat "$HOME/page"; exit ;;
+  --paginate) exit 0 ;;
+  create) mv "$HOME/pending" "$HOME/page"; exit ;;
+  */releases/latest)
+    if [[ -f $HOME/pending ]]; then echo '{"tag_name":"ccl-skills-v1.0.0"}'; else cat "$HOME/page"; fi
+    exit ;;
+  */releases/tags/*)
+    if [[ -f $HOME/pending ]]; then echo "(HTTP 404)" >&2; exit 1; fi
+    cat "$HOME/page"; exit ;;
   */releases\?*) cat "$HOME/releases"; exit ;;
   *) exit 42 ;;
 esac
@@ -78,7 +85,11 @@ if [[ $3 == --jq ]]; then echo "$sha"; else printf '{"sha":"%s"}' "$sha"; fi
   write(join(home, "page"), { ...page, body: "changed" });
   assert.throws(finish, /differs from committed/);
   assert.equal(remote("stable"), env.BASELINE);
-  write(join(home, "page"), page);
+  write(join(home, "pending"), page);
+  const published = readFileSync(stub);
+  writeFileSync(stub, `globalThis.fetch = async () => Response.json({
+    name:"@ccoalm/ccl-skills","dist-tags":{latest:"1.0.0"},versions:{"1.0.0":{dist:{integrity:"old"}}}
+  })`);
   // A workflow absent at the default branch tip can require permissions the job lacks.
   writeFileSync(join(workflow, "distribution.yml"), "name: changed");
   git("add", ".github");
@@ -87,10 +98,22 @@ if [[ $3 == --jq ]]; then echo "$sha"; else printf '{"sha":"%s"}' "$sha"; fi
   git("checkout", "--detach", "-q", sourceCommit);
   assert.throws(finish, /workflow files differ/);
   assert.equal(remote("stable"), env.BASELINE);
-  git("update-ref", "refs/remotes/origin/main", sourceCommit);
+  // After npm publication a later workflow edit must not strand the page or retries.
+  writeFileSync(stub, published);
+  assert.throws(finish, /workflow files differ/);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, "page"))), page);
+  assert.equal(remote("stable"), env.BASELINE);
+
+  // An unrelated workflow on main does not conflict with the file being promoted.
+  writeFileSync(join(workflow, "other.yml"), "name: unrelated");
+  git("add", ".github");
+  git("commit", "-qm", "unrelated workflow");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("checkout", "--detach", "-q", sourceCommit);
   const expected = sourceCommit + "\trefs/heads/stable";
   for (let attempt = 0; attempt < 2; attempt++) {
     const output = finish();
+    assert.match(output, /already exists/);
     if (!attempt) assert.match(output, /stable promotion changes workflow files/);
     assert.equal(git("ls-remote", "--heads", "origin"), expected);
   }
