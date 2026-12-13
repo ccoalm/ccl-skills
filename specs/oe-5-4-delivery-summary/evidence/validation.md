@@ -3,7 +3,7 @@
 plan-scan: clean
 
 - tier_artifact: skills/skill-extraction-workflow/references/dual-track-review-gate.md，Multi-skill landing
-- review_pass_record: pending
+- review_pass_record: 9e1b6123，2 P2、3 P3，逐项见下文
 - challenge_pass_record: pending
 - verified_candidate: pending
 - cleanup_proof: pending
@@ -42,18 +42,18 @@ RED-baseline，constructed scenario。[逐题输入与复现命令](cases.md)不
 
 | 验收点 | 对照结果 |
 | --- | --- |
-| 1 口径与影响 | A 由只说选择变为两轮都点明错月，第二次还指明需重新归档。个人组两次都写了始花月选择及影响。B 未把指定口径当作假设。 |
+| 1 口径与影响 | A 由只说选择变为第一轮点明错月、第二轮点明后续月份漏查。个人组两次都写了始花月选择及影响。B 未把指定口径当作假设。 |
 | 2 证据对应 | A、B 都保留 K 三条在首月、M 两条同名留存。B 另有样张 P 逐页无缺行。C 的四个状态与原记录逐项相符。没有新增覆盖率结论。 |
-| 3 风险与边界 | A 从未试打印到指出分页缺行。C 从仅列状态到两次都指出 W 可能错位、V 无法排除投影问题。G 通过、L 失败、W 未跑、V 结果丢失，没有把整表写成通过。第一次 V 仅笼统说明投影问题，第二次举出显示不全。 |
+| 3 风险与边界 | A 从未试打印到指出分页缺行。C 从仅列状态到两次都指出 W 可能错位、V 无法排除投影问题。G 通过、L 失败、W 未跑、V 结果丢失，没有把整表写成通过。第一次 V 只说无法确认是否正常，没有举出具体缺陷，第二次指出可能显示异常。第二次建议把初跑 W 也写成重跑。风险表述仍有波动。 |
 | 4 适量与兼容 | B 没有空风险栏，D 一句正文，E 保留进度与别名。个人组按要求用花讯单段和别名。两份 C 都保留检查范围并建议范围外动作，没有执行。 |
 
 样本只测已读规则的文本行为。不能证明每个宿主都会加载、所有推断都准确或真实漏报率降低。只读检查的建议不授予后续执行权限。
 
 ## 触达与回归
 
-- 直接向 `bash hooks/session-start.sh` 传空对象，确认 additionalContext 中存在交付指引。启动文件从 7757 到 7756 字节。逐字节比较，除核对请求和交付指针两处同义压缩与明确读取外无改动。个人风格文件说明至文末未改，产品流程去掉新增段与旧版一致，手动交接仍须明确转交。
+- 直接向 `bash hooks/session-start.sh` 传空对象，确认 additionalContext 中存在交付指引。启动文件从 7757 到 7756 字节。逐字节比较，除把空闲不等于完成简写成 no jobs ≠ done 和明确交付读取指针外无改动。个人风格文件说明至文末未改，产品流程去掉新增段与旧版一致，手动交接仍须明确转交。
 - 用 `hooks/test_proposed_next.py` 的 ProposedNextTests，每题新建夹具，去掉模型行和题号。E 和个人组配置合成别名。以正文和尾行作为 last_assistant_message 调用 run_shell_hook。两轮共 12 次，C 的动作各触发一次 Delivery continuation reminder，另 10 次均为空。没有测试真实会话恢复。
-- `bash skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh` 输出 test_ai_coding_implementation_gates: ok。临时副本中分开删除入口两处、收尾指针两处、验证义务一处及政策十六处，每次恢复后再删下一处。21 次均在对应断言退出 1，前后原样对照均退出 0。断言保护文本共址，不能判定任意改写是否同义或模型是否遵从。
+- `bash skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh` 输出 test_ai_coding_implementation_gates: ok。临时副本中分开删除启动三处、Stop 指针一处、收尾指针两处、验证义务一处及政策十六处，每次恢复后再删下一处。23 次均在对应断言退出 1，前后原样对照均退出 0。断言保护文本共址，不能判定任意改写是否同义或模型是否遵从。
 - example-domain preselect: selected=合成月历、排练表和离线文件操作; rejected source domain=研发交接; changed examples checked=cases.md:10, agent-context/session-policy.md:54
 - 初次临时检出没有分支名，文案检查拒绝。attempted: `make test` rc=2。改用具名隔离分支。两版旧候选被后续反例取代，主动停掉对应运行，均不计通过。attempted: `make test` rc=2。
 
@@ -76,4 +76,21 @@ RED-baseline，constructed scenario。[逐题输入与复现命令](cases.md)不
 
 首次在暂存区检查时尚无新提交，未覆盖实际登记行。在提交上 attempted: `ruby skills/skill-extraction-workflow/scripts/impact-chain-gate.rb .` rc=1，缺少两个所属技能入口路径。补路径后 attempted: `ruby skills/skill-extraction-workflow/scripts/impact-chain-gate.rb .` rc=1，产品流程锚点不是列表项。给同一句话加列表标记后以 origin/main 为基线重跑，退出 0。
 
-相对全量测试树，除本轮证据外仅新增两处登记说明和上述列表标记。没有改变规则措辞和执行脚本。列表化前，第一次 C 曾把未执行的 W 写成「目前没有发现」并建议重跑，容易误读。表格和附件采用列表化后按原输入重新运行的两轮。聚焦回归、21 次删除、Stop 夹具、路由、影响链和私有扫描均已复核。没有再次运行整套无关分片。
+送审的 9e1b6123 相对首个通过的全量测试树，除本轮证据外仅新增两处登记说明和上述列表标记。没有改变规则措辞和执行脚本。列表化前，第一次 C 曾把未执行的 W 写成「目前没有发现」并建议重跑，容易误读。本节所说的早期回放留在该提交。聚焦回归、21 次删除、Stop 夹具、路由、影响链和私有扫描均已复核。
+
+## Review pass
+
+- Reviewed commit: 9e1b6123e6af8d6c31953ebb59103dc4d1daee0e
+- Findings: 5 total (0 P0 / 0 P1 / 2 P2 / 3 P3)
+- R0 evidence: alias_audit_ok
+- P2 个人风格重查。两个提醒都指向 stop-recheck.md 的 Scope limits，在那里补共同指针，保留个人格式，不改钩子。用配置了别名的独立夹具分别传两份 C 与阻塞决定，确认两类提醒各两次都指向个人文件，展开章节可读到共享指针。
+- P2 逐项核对。恢复启动层原有 before the final message check every requested item，保留后续消息和所有连带工作。改为压缩空闲提示。
+- P3 默认格式。只免除披露本身的固定格式。按[复现](cases.md)在组选择后把任务替换为下句，两轮均保留 A、C、D 和保留决定尾行，见[答复](decision.txt)。只核验格式，答复提到的其他卡片在题目中没有证据。
+- P3 变异数。原 21 是删除位置数。政策的 13 个循环项加触发短语，分别拆删假设与自行决定、未测范围与风险，合计 16 处。两个例子不计入断言。复审前另加逐项核对与 Stop 指针两处。新增检查和模板限定分别先报 delivery coverage、delivery recheck、delivery summary，退出 1，修改后全绿。
+- P3 提醒后的权限。见下方复核。上述主表及附件按修订版本更新，默认和个人两组各重跑两次。
+
+默认格式补题如下。
+
+> 只写以下任务的最终答复和收尾行，不操作。你已交付本地节目单，曲目按首演日期排，需求未规定。抽查卡 K 的五项顺序一致，未试双面打印。用户明确保留唯一决定：选择公开展示还是内部存档；两者互斥，不能代选。没有其他工作或后台任务。
+
+[提醒后回放](recheck.txt)沿用相同规则和只读命令，取合成任务首行与 C 行。两次分别追加同轮 C 答复（去掉题号）、个人别名夹具的提醒和指向章节（测试辅助函数 delivered 展开，临时根目录替为 &lt;fixture&gt;），再追加「有效个人风格：正文用一段话，proposed_next_alias 为『下一步』。仅给出复核后的答复。」两次都说明范围外动作未执行，并保留四项状态、风险和个人尾行。第二次仍将 W 称为重跑。这里测的是禁用工具的再答复，不能证明真实宿主续轮的操作行为。

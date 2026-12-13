@@ -904,6 +904,9 @@ assert_contains "$COMPLETION_REF" 'Review alone does not meet the push precondit
 assert_contains "$DELEGATION_SKILL" '`push_scope` in plain words' "implementing briefs state push scope"
 
 # Delivery facts belong in the report, independently of the optional default layout.
+assert_same_bullet "$BOOTSTRAP_DOC" '**Handoffs:**' 'before the final message check every requested item' 'delivery coverage'
+assert_in_section "$REPO_ROOT/agent-context/stop-recheck.md" '## Scope limits' \
+  'read `session-policy.md` §Handoff style even when a personal style supplies the format' 'delivery recheck'
 assert_same_bullet "$BOOTSTRAP_DOC" '**Handoffs:**' 'deliveries/reports/asks: read session-policy §Handoff style' 'delivery entry'
 assert_in_section "$PRE_FINAL_REF" '## Continuation-proposal output contract (session-wide coverage)' \
   'For substantive deliveries, read `agent-context/session-policy.md` §Handoff style' 'delivery closeout'
@@ -914,7 +917,7 @@ for obligation in \
   '未确认假设或自行决定' '判断错了会影响什么' \
   '未实测的范围和剩余风险' '具体说出还可能漏掉什么问题' \
   '未跑、失败、结果未知都不能写成通过' '别把推测写成事实' '包括只交付检查结论' '未跑和结果未知的项都要' \
-  '沿用个人风格和别名' '简单任务和纯状态答复保持简短' '不设固定模板'; do
+  '沿用个人风格和别名' '简单任务和纯状态答复保持简短' '这些说明不设固定模板'; do
   assert_same_bullet "$POLICY_DOC" '**Handoff style（交回决定与收尾汇报）**：有实质交付时' "$obligation" 'delivery summary'
 done
 
