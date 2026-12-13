@@ -30,26 +30,35 @@ export function verifyMarketplace(catalog, version, sha256) {
     throw Error("Invalid Antigravity marketplace for " + version);
 }
 
+// Only these controlled messages may appear in the audit log.
+export class MarketplaceAuditError extends Error {}
+
 // Check the immutable asset for the current tag only. Older catalogues can use older metadata.
 export async function auditMarketplace(version, assets, request = fetch) {
   const asset = name => {
     const matches = assets.filter(a => a.name === name);
     if (matches.length !== 1 || matches[0].state !== "uploaded" || !/^sha256:[0-9a-f]{64}$/.test(matches[0].digest))
-      throw Error("Missing or ambiguous release digest for " + name);
+      throw new MarketplaceAuditError("Missing or ambiguous release digest for " + name);
     return matches[0].digest.slice(7);
   };
   const zip = asset("antigravity.zip"), digest = asset(catalogName);
   const response = await request(`${repository}/releases/download/ccl-skills-v${version}/${catalogName}`,
     { signal: AbortSignal.timeout(20_000) });
-  if (!response.ok) throw Error("Marketplace HTTP " + response.status);
+  if (!response.ok) throw new MarketplaceAuditError("Marketplace HTTP " + response.status);
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (createHash("sha256").update(bytes).digest("hex") !== digest) throw Error("Marketplace digest mismatch");
-  const catalog = JSON.parse(bytes);
-  const [entry] = catalog.plugins;
+  if (createHash("sha256").update(bytes).digest("hex") !== digest) throw new MarketplaceAuditError("Marketplace digest mismatch");
+  let catalog;
+  try {
+    catalog = JSON.parse(bytes);
+  } catch {
+    throw new MarketplaceAuditError("Marketplace JSON invalid");
+  }
+  const entry = catalog?.plugins?.[0];
   // The scheduled audit can run newer code than the latest public release.
-  if (catalog.name !== pluginDetails.name || catalog.plugins.length !== 1 || entry.name !== pluginDetails.name ||
+  if (!Array.isArray(catalog?.plugins) || catalog.name !== pluginDetails.name ||
+      catalog.plugins.length !== 1 || entry?.name !== pluginDetails.name ||
       entry.version !== version || !isDeepStrictEqual(entry.source, marketplace(version, zip).plugins[0].source))
-    throw Error("Published marketplace does not match the GitHub release");
+    throw new MarketplaceAuditError("Published marketplace does not match the GitHub release");
 }
 
 // Google rehosts partner archives. Compare publisher and version, never equate the two ZIP digests.

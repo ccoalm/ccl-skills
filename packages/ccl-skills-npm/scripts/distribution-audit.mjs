@@ -3,7 +3,7 @@ import {
   releaseAssets, auditVersions, git, stableHead, json, latest, manifest, newer, pages, parseTag, prefix, registry, root,
 } from "./distribution.mjs";
 
-import { auditMarketplace, partnerStatus } from "./antigravity-marketplace.mjs";
+import { auditMarketplace, MarketplaceAuditError, partnerStatus } from "./antigravity-marketplace.mjs";
 
 const tags = git("tag", "--list", prefix + "*").split("\n")
   .filter(tag => /^ccl-skills-v\d+\.\d+\.\d+$/.test(tag))
@@ -23,8 +23,9 @@ if (partner !== "version matches") console.warn("::warning::Google Antigravity p
 if (tags.includes(github) && complete.includes(github)) {
   try {
     await auditMarketplace(github, releases.find(p => p.tag_name === prefix + github && !p.draft && !p.prerelease).assets);
-  } catch {
-    issues.push(github + " Antigravity marketplace download or verification failed");
+  } catch (error) {
+    const cause = error instanceof MarketplaceAuditError ? error.message : "Marketplace download failed";
+    issues.push(github + " Antigravity " + cause);
   }
 }
 if (npm !== github || published.some(v => newer(v, npm))) issues.push("Latest pointers diverged");
