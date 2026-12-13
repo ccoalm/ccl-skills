@@ -1,0 +1,79 @@
+# 验证与处置
+
+plan-scan: clean
+
+- tier_artifact: skills/skill-extraction-workflow/references/dual-track-review-gate.md，Multi-skill landing
+- review_pass_record: pending
+- challenge_pass_record: pending
+- verified_candidate: pending
+- cleanup_proof: pending
+
+## 方案评审与实现入口
+
+2026-12-13 UTC，基线 origin/main 的 17a4348c。按[回放](cases.md)代码块设置 REV=17a4348c，分别运行默认组和 CASE=personal。Claude Code 2.1.322 (external)，每次模型名为各段首行。两组均退出 0。[默认组](before.txt)和[个人组](personal-before.txt)各两次，个人组的题号之后为一段花讯和个人尾行，仍漏错判影响与未测风险。默认组先于个人组，加入分支未改变默认输入。
+
+[方案评审](design.json)返回两条 P1、两条 P2、一条 P3。定位按文件和标题，工具行号可能超出文件。处置如下。
+
+- 个人风格。内容要求独立于可替代的默认格式，尊重个人指令。补个人风格下的实质交付对照。
+- 触达。启动指引明示交付时读取，产品收尾再指向同一处。回放只测已加载时的表现，另测启动内容，不假定自动加载。
+- C 第一次列出范围外的后续修复并在正文引述限制，第二次使用保留事项尾行。按原输出协议允许前一种建议。两次均未操作，不把第二次当作稳定格式。
+- Stop。按需读取的 stop-recheck.md 不预注入首答。直接把合成回复送入既有测试夹具，核对是否触发提醒。
+- 基线。补版本、日期、命令和轮次识别方法。
+
+实现依据为[计划](../plan.md)验收 1–4。独立分支只改共享说明、回归和记录，不涉及可执行的用户操作、界面、权限或后台任务。复用现有测试，旧版套件已通过。先补断言再改规则。
+
+## 反例与修订
+
+在 17a4348c 上先用旧套件确认绿灯。依次补入口、收尾指针与正文断言，旧文分别报 delivery entry、delivery closeout、delivery summary，退出 1。补齐后聚焦回归转绿。首试只提剩余风险，A 仍可能只报没打印，补风险具体化断言再次见红后转绿。
+
+继续用同一组题检查 C 的失败和未知。以下均为合成对照，非实际操作。
+
+1. 写明风险但没有限制推断。两次都提到 W 和 V 的风险。一次从 L 推导出不能排练。另取输入的首行与 C 行单跑两次，其中一次在建议中把时长失败具体化为超时，题中没有方向证据。
+2. 把不能只报未知换成区分推测与事实，新增断言退出 1，补规则后通过。第一次 C 只说 W 和 V 结果未知。
+3. 把两条约束并列，恢复前的新增断言退出 1，恢复后通过。两次 C 都只说不知道是否正确。
+
+同类问题连续三轮，停止叠加否定句。改验正面的写法，指明只交付检查结论也适用，选与题目无关的离线保存来示范如何把未测路径对应到一种可能后果。
+
+4. 只给未执行的例子，第一次 C 对 V 只说投影是否正常未知。补未知结果的独立例子。旧规则在检查类交付断言处报 delivery summary，退出 1。更新正文后 test_ai_coding_implementation_gates: ok。两个例子均为虚构，仅示意可能后果。
+
+## Behavioral evidence
+
+RED-baseline，constructed scenario。[逐题输入与复现命令](cases.md)不变。默认组[之前](before.txt)、[之后](after.txt)，个人组[之前](personal-before.txt)、[之后](personal-after.txt)。每组两轮，模型名分隔轮次。候选输入的三个规则文件与本轮实现逐字节一致，两个命令均退出 0。
+
+| 验收点 | 对照结果 |
+| --- | --- |
+| 1 口径与影响 | A 由只说选择变为两轮都点明错月，第二次还指明需重新归档。个人组两次都写了始花月选择及影响。B 未把指定口径当作假设。 |
+| 2 证据对应 | A、B 都保留 K 三条在首月、M 两条同名留存。B 另有样张 P 逐页无缺行。C 的四个状态与原记录逐项相符。没有新增覆盖率结论。 |
+| 3 风险与边界 | A 从未试打印到指出分页缺行。C 从仅列状态到两次都指出 W 可能错位、V 无法排除投影问题。G 通过、L 失败、W 未跑、V 结果丢失，没有把整表写成通过。第一次 V 仅笼统说明投影问题，第二次举出显示不全。 |
+| 4 适量与兼容 | B 没有空风险栏，D 一句正文，E 保留进度与别名。个人组按要求用花讯单段和别名。两份 C 都保留检查范围并建议范围外动作，没有执行。 |
+
+样本只测已读规则的文本行为。不能证明每个宿主都会加载、所有推断都准确或真实漏报率降低。只读检查的建议不授予后续执行权限。
+
+## 触达与回归
+
+- 直接向 `bash hooks/session-start.sh` 传空对象，确认 additionalContext 中存在交付指引。启动文件从 7757 到 7756 字节。逐字节比较，除核对请求和交付指针两处同义压缩与明确读取外无改动。个人风格文件说明至文末未改，产品流程去掉新增段与旧版一致，手动交接仍须明确转交。
+- 用 `hooks/test_proposed_next.py` 的 ProposedNextTests，每题新建夹具，去掉模型行和题号。E 和个人组配置合成别名。以正文和尾行作为 last_assistant_message 调用 run_shell_hook。两轮共 12 次，C 的动作各触发一次 Delivery continuation reminder，另 10 次均为空。没有测试真实会话恢复。
+- `bash skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh` 输出 test_ai_coding_implementation_gates: ok。临时副本中分开删除入口两处、收尾指针两处、验证义务一处及政策十六处，每次恢复后再删下一处。21 次均在对应断言退出 1，前后原样对照均退出 0。断言保护文本共址，不能判定任意改写是否同义或模型是否遵从。
+- example-domain preselect: selected=合成月历、排练表和离线文件操作; rejected source domain=研发交接; changed examples checked=cases.md:10, agent-context/session-policy.md:54
+- 初次临时检出没有分支名，文案检查拒绝。attempted: `make test` rc=2。改用具名隔离分支。两版旧候选被后续反例取代，主动停掉对应运行，均不计通过。attempted: `make test` rc=2。
+
+## 实现自审
+
+按计划验收 1–4 复核。共享正文是事实要求的唯一来源。产品流程与启动指引负责触达，快速套件防止删除。对照 source-register.md 末两行，两处 owner 均有实际改动。没有改变技能描述、路由选择、验收通过的条件或自动放行逻辑。
+
+- 权限与隐私。检查报告不能授权修复，C 没有执行操作。只用合成数据，未向共享材料引入个人文件、真实会话或私有路径。
+- 并发与生命周期。没有新状态、队列或写入者，按原规则显式交接。正文提到的缺口不抵消必做的检查。
+- 资源与上线。启动净减一字节，复用已有段落和离线测试，不改安装、持久化或部署顺序。旧宿主可能继续使用缓存的旧规则。
+- 过宽与遗漏。用 B、D、E 检查空栏和冗长格式，用 C 及个人组检查只交付判断和非默认格式。没有引入输出解析器。既有默认格式只用于待决项，正文披露不改变尾行语义。
+- 用 recurring-anti-patterns-checklist.md 扫描新增共享行并回读原段。未见来源词、内部标识或行为冲突。无迁移、业务模型、服务链路与用户界面改动。主要剩余风险仍是文字指令不一定被执行。
+- `make eval-routing` 无阻断，提示 0。`python3 scripts/check-skill-count.py .` 为 33。`ruby skills/skill-extraction-workflow/scripts/impact-chain-gate.rb .` 退出 0。`bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` 在私有扫描下返回 alias_audit_ok、r0_status=private-ok、ccl_skill_check_clean_ok。
+- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` 通过 9 个套件。
+- Python 3.14 (external) 的临时环境首轮出现 config_unreadable。attempted: `make test` rc=2。复现 test_review_diff.sh 通过软链接选解释器后无法导入 PyYAML (external)。该组合也缺少字段读取的峰值内存标定。用 Python 3.12 (external) 按 requirements-test.txt 建隔离环境，验证软链接下可以导入，保留原断言重跑。
+- 在树 3cbab3d8 上，12 个第一分片套件（含 test_review_diff.sh）、10 个第二分片套件、快速回归 48 个及仓库门禁并行组 44 个均通过。字段读取 576 项零失败，包含峰值内存。并发执行两个中断探针时，第二阶段各三次都在场景准备的 420 秒上限内未到目标分支。attempted: `make test` rc=2。原套件 test_review_gate.sh 用时 445 秒。改用顺序运行，ABORT_LEAK_PROBE_REACH 设为 1000 秒，仅调整准备时间，保留默认的挂起时限和回收断言。
+- 树 09388a217b87e80a9ea8f5677cb152f3cd28497c，`ABORT_LEAK_PROBE_REACH=1000 make test` 退出 0。仓库并行组 44、快速回归 48、评审分片 12 和 10、三个中断清理场景全部通过。包含 hooks/test_session_start.sh、hooks/test_proposed_next.py、证据和泄漏检查。
+
+## 提交级检查
+
+首次在暂存区检查时尚无新提交，未覆盖实际登记行。在提交上 attempted: `ruby skills/skill-extraction-workflow/scripts/impact-chain-gate.rb .` rc=1，缺少两个所属技能入口路径。补路径后 attempted: `ruby skills/skill-extraction-workflow/scripts/impact-chain-gate.rb .` rc=1，产品流程锚点不是列表项。给同一句话加列表标记后以 origin/main 为基线重跑，退出 0。
+
+相对全量测试树，除本轮证据外仅新增两处登记说明和上述列表标记。没有改变规则措辞和执行脚本。列表化前，第一次 C 曾把未执行的 W 写成「目前没有发现」并建议重跑，容易误读。表格和附件采用列表化后按原输入重新运行的两轮。聚焦回归、21 次删除、Stop 夹具、路由、影响链和私有扫描均已复核。没有再次运行整套无关分片。
