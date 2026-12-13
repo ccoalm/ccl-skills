@@ -85,27 +85,31 @@ export function auditVersions(tags, published, complete) {
   return issues;
 }
 
-// Network failures, rate limits and server errors carry `unavailable` so callers can
-// retry them. Any other HTTP status or a response that fails validation is never retried.
+// Network failures, rate limits (429) and server errors (500-599) carry `unavailable` so
+// callers can retry them. Any other status, a redirect included, or a body that is not
+// valid registry JSON is never retried. A retried read never confirms anything by itself.
 const unavailable = (message, cause) => Object.assign(Error(message, { cause }), { unavailable: true });
 
 export async function registry() {
   let response, data;
   try {
+    // "manual" hands a redirect to the status check below instead of a network error.
     response = await fetch("https://registry.npmjs.org/@ccoalm%2fccl-skills", {
-      redirect: "error", signal: AbortSignal.timeout(20_000), cache: "no-store",
+      redirect: "manual", signal: AbortSignal.timeout(20_000), cache: "no-store",
     });
   } catch (error) {
     throw unavailable("Registry request failed", error);
   }
-  if (!response.ok) {
+  if (response.status !== 200) {
     const message = "Registry HTTP " + response.status;
-    throw response.status === 429 || response.status >= 500 ? unavailable(message) : Error(message);
+    const retry = response.status === 429 || (response.status >= 500 && response.status <= 599);
+    throw retry ? unavailable(message) : Error(message);
   }
   try {
     data = await response.json();
   } catch (error) {
-    // A body cut off mid-read is a network failure; a complete body that is not JSON is invalid.
+    // Node's fetch cannot tell a connection lost mid-body from a corrupt transfer encoding,
+    // so both are retried. A complete body that is not JSON is invalid.
     if (error instanceof SyntaxError) throw Error("Invalid npm registry response", { cause: error });
     throw unavailable("Registry response interrupted", error);
   }

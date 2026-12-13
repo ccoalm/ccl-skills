@@ -188,7 +188,10 @@ test("only network failures, rate limits and server errors are retryable registr
   t.after(() => { globalThis.fetch = original; });
   const body = { name: "@ccoalm/ccl-skills", "dist-tags": { latest: "1.0.0" }, versions: { "1.0.0": { dist: { integrity: "sha512-x" } } } };
   const outcome = async respond => {
-    globalThis.fetch = async () => respond();
+    globalThis.fetch = async (_, options) => {
+      assert.equal(options.redirect, "manual", "a redirect reaches the status check");
+      return respond();
+    };
     try { return await registry(); } catch (error) { return error.unavailable ? "retry" : "stop: " + error.message; }
   };
   assert.equal(await outcome(() => Promise.reject(new TypeError("fetch failed"))), "retry");
@@ -196,6 +199,9 @@ test("only network failures, rate limits and server errors are retryable registr
   assert.equal(await outcome(() => new Response("", { status: 429 })), "retry");
   assert.equal(await outcome(() => new Response("", { status: 403 })), "stop: Registry HTTP 403");
   assert.equal(await outcome(() => new Response("", { status: 404 })), "stop: Registry HTTP 404");
+  assert.equal(await outcome(() => new Response("", { status: 302 })), "stop: Registry HTTP 302");
+  assert.equal(await outcome(() => new Response(JSON.stringify(body), { status: 202 })), "stop: Registry HTTP 202");
+  assert.equal(await outcome(() => ({ status: 600, json: async () => body })), "stop: Registry HTTP 600");
   assert.equal(await outcome(() => new Response("{not json", { status: 200 })), "stop: Invalid npm registry response");
   assert.equal(await outcome(() => new Response(JSON.stringify({ ...body, versions: {} }))), "stop: Incomplete npm registry response");
   assert.deepEqual(await outcome(() => Response.json(body)), { npm: "1.0.0", versions: body.versions });
