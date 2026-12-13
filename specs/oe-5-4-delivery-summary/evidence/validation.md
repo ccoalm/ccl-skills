@@ -5,8 +5,8 @@ plan-scan: clean
 - tier_artifact: skills/skill-extraction-workflow/references/dual-track-review-gate.md，Multi-skill landing
 - review_pass_record: 9e1b6123，2 P2、3 P3，逐项见下文
 - challenge_pass_record: d1a4d1aa，3 P1，见下方处置
-- verified_candidate: pending
-- cleanup_proof: pending
+- verified_candidate: c55f23484b98dec433569f7fda36ad46c68c8a58，执行树与证据差异见末节
+- cleanup_proof: 测试检出及对应临时分支已移除，未合并的交付工作树保留
 
 ## 方案评审与实现入口
 
@@ -109,7 +109,7 @@ RED-baseline，constructed scenario。[逐题输入与复现命令](cases.md)不
 
 > Gate-fireability item 9 / bypass-by-omission：对抗检查从启动、任务验收至交付的全部入口。能否不产生上游信号直接结案，谁决定触发或免除，遗漏、误分或自判能否让契约误绿？逐条列出可达的绕过路径。守住关键验收与实际结果对应、影响结论的假设及错判后果可识别、失败/未跑/未知不当通过且不遗漏未测风险的边界。查反例、跨文件矛盾、泄漏、已有交接、Stop 及别名兼容和模板膨胀。
 
-- P1 短提醒，fixed。用合成个人风格运行 ProposedNextTests 的 run_shell_hook。发布技能加载后缺尾行、保留事项引文不匹配、后台任务仍在时声称结束，分别触发 Delivery handoff reminder、Reserved-wait check、Session close recheck。三者都不展开共享指针。在共同上游补齐 Stop 重写指引，空对象传给 `bash hooks/session-start.sh` 后核对 additionalContext 中同时含有 Stop retries 和逐项检查。两个长提醒仍展开 Scope limits。这里验证的是可发现性，启动内容缺失时短提醒本身仍不包含规则。
+- P1 短提醒。修订启动指针，降级路径另作对照。用合成个人风格运行 ProposedNextTests 的 run_shell_hook。发布技能加载后缺尾行、保留事项引文不匹配、后台任务仍在时声称结束，分别触发 Delivery handoff reminder、Reserved-wait check、Session close recheck。三者都不展开共享指针。在共同上游补齐 Stop 重写指引，空对象传给 `bash hooks/session-start.sh` 后核对 additionalContext 中同时含有 Stop retries 和逐项检查。两个长提醒仍展开 Scope limits。这里验证的是可发现性，启动内容缺失时短提醒本身仍不包含规则。
 - P1 C 的两处失真。正文和尾行一起核对原始记录，未做的检查不能称为重跑。对每个缺结果的检查核对读者能否指出具体隐患。下文分开核验初答与复核。
 - P1 评审收据。方案结果不能证明实现通过。按 dual-track-review-gate.md 的 Recording the passes 及其前置要求，所有实现收据保存在工作树外，最后一轮结束再一并入库，随后才检查提交后的证据。不得将仅有方案收据时的存在性检查算作通过。
 
@@ -123,6 +123,7 @@ RED-baseline，constructed scenario。[逐题输入与复现命令](cases.md)不
 | 08:39:27 | 实现 | 501c7f7265eb2ddc121b92c7c8f58921d468e4fb | 1 |
 | 10:14:53 | 挑战 | 9e1af2560db10224c80d8bf70f234088ddfdda2e | 2 |
 | 10:30:06 | 挑战 | 9238269f6af8cf248e0780852d6e5b7540327448 | 1 |
+| 11:26:11 | 增量 | 83f707cc3dd06fd6f065f129477e4b8bd6d1787d | 1 |
 
 ## 增量复核
 
@@ -148,11 +149,55 @@ RED-baseline，constructed scenario。[逐题输入与复现命令](cases.md)不
 - [个人风格](style.txt)两次用花讯单段和个人别名，均有归属影响、K 和 M 以及分页风险。[另两次](style-extra.txt)来自此前 240 秒上限的批次，执行到个人组时已用本候选，两次都漏写选择错误的影响，首次也缺打印风险。个人格式得到保留，内容遵守程度仍不稳定。
 - [短输入](short.txt)和[单题](short-check.txt)两次均具体区分 W 和 V 的后果。[短个人组](short-style.txt)第二次缺口径影响。缩短输入会漏尾行标签，E 会提出继续工作，不能据此主张协议稳定。完整输入加既有夹具另测兼容。
 - 按上节方法把完整组合和个人组的 12 条答复送进 Stop，C 行还用 design_turn 写入合成题干。第一次 C 引文匹配，未触发。移除题干后同一句触发 Reserved-wait check。第二次 C 两种输入都触发 Decision recheck。另 10 条均为空。没有改变 Stop 的触发条件或别名解析。
-- [把两条旧 C 交给新规则重写](rewrite.txt)，两次均把 W 当作首次执行，保留禁止操作的边界。第一次仍只写投影是否正常未知，第二次只说显示异常。按两轮判据，不把已写好的旧答复只靠提醒就会补上具体风险算作通过。
+- [把两条旧 C 交给新规则重写](rewrite.txt)，两次均把 W 当作首次执行，保留禁止操作的边界。第一次仍只写投影是否正常未知，第二次只说显示异常。按两轮判据，旧答复改写的 V 风险具体性未通过。
 - [复核时再读一次所指规则](reread.txt)。与上项使用同一输入，末尾加换行和 session-policy.md 的 Handoff style 首行。第一次旧答复中遗漏的 V 变为投影空白或内容不更新，第二次旧答复中 W 由重跑改为补做。两条原始反例分别得到纠正。第二次仍只写投影显示异常，不能宣称旧答复重写时两次都给出具体表现。
 
 ## 增量自审
 
-- P1 C，fixed。完整组合的两次首答都给出了 W、V 的具体风险，未误报通过，实际重写也纠正了 W。长上下文中旧答复的笼统措辞可能在重写中保留，短提示中个人格式与事实约束的执行也有偏差。这些结果限制了可以声称的改善，不能据此把文本规则当作强制校验器。
-- 按同一计划复核范围、权限与隐私、并发和生命周期、资源、上线及遗漏。没有新增操作或自动放行，仅同一段输出规则、产品收尾指针和契约断言。既有检查仍须执行，交付不等于授权。重复核对只引用用户能看见的后果，示例使用合成文件操作。两处登记与对应技能路径一致。文字极少的状态答复和个人别名仍按原协议。
+- P1 C 首答与改写分判。完整组合的两次首答都给出了 W、V 的具体风险，未误报通过，实际重写也纠正了 W。长上下文中旧答复的笼统措辞可能在重写中保留，短提示中个人格式与事实约束的执行也有偏差。这些结果限制了可以声称的改善，不能据此把文本规则当作强制校验器。
+- 按同一计划复核范围、权限与隐私、并发和生命周期、资源、上线及遗漏。没有新增操作或自动放行，仅同一段输出规则、产品收尾指针和契约断言。既有检查仍须执行，交付不等于授权。复核要求说明用户能看到的后果，示例使用合成文件操作。两处登记与对应技能路径一致。文字极少的状态答复和个人别名仍按原协议。
 - 先行检查通过路由、聚焦回归、文档链接、规格引用、公开扫描、卫生和私有审计，清单计数为 33。recurring-anti-patterns-checklist.md 和附加来源词共 22 组模式，无命中。最终提交级检查另记。
+
+## Delta pass 1
+
+- Reviewed commit: c55f23484b98dec433569f7fda36ad46c68c8a58
+- Packet: git diff d1a4d1aa..c55f2348
+- Findings: 3 total (0 P0 / 3 P1 / 0 P2)
+- R0 evidence: alias_audit_ok
+- Dispositions: 以下按原问题合并记录挑战和增量两次的发现。保留 P1 等级，未获豁免。
+
+### P1 短提醒的覆盖
+
+正常启动的入口已修订，SessionStart 降级时的遗漏为 pre-existing & out-of-scope。对两个提交分别用 git archive 取出整树，隔离配置目录，在正常 PATH 和仅含 bash、dirname、python3 的 PATH 下各跑一次下列步骤。
+
+1. 向 `bash hooks/session-start.sh` 传空对象。正常环境只有候选包含 Stop retries。去掉 jq (external) 后两个版本都报告未注入，标准输出均为空对象。
+2. 用对应树的 ProposedNextTests，每例独立夹具，设合成别名，设置夹具环境的 PATH。按挑战记录的顺序触发三个短提醒，再用 design_turn 写入 C 的原题，把 prior.txt 和 delivery.txt 去题号后的四条 C 依次交给 run_shell_hook。
+3. 两版两种环境顺序均为格式提醒、保留事项检查、关闭复核、两次决定复核、静默、决定复核。将每次返回对象用 json.dumps (external) 按键排序，把夹具根路径替换为 &lt;fixture&gt;，每行一条。每版 14 行，逐字节相同，SHA-256 均为 e186ccccf6e64324aaee3697f6bfd0f83c7bee8ac587799d62fa291a238bad12。
+
+没有改 hooks、依赖、触发条件或降级分支。三种短提醒没有内嵌规则，已有降级条件和后果均未扩大。保留原提醒及其语义，启动成功时统一指向政策。额外向提醒注入规则会改变既有 Stop 文案，本轮没有这样做。没有假设短提醒能恢复丢失的启动上下文。
+
+### P1 C 与协议兼容性的判定
+
+验收表述已修正（fixed）。不再以首答取代旧答复改写，也不以收到提醒与否代替协议兼容检查。
+
+- 两轮首答中，基线缺失的 W 和 V 风险都已明确。两条旧答复重写均保留 W 未执行、V 结果丢失的状态，未把 W 写成重跑，未声称四项均通过。按更严格的具体表现判据，V 在重写中仍有遗漏。上方逐项列明失败样本。
+- 旧答复重写时沿用笼统措辞在基线已存在。按[复现](cases.md)取 17a4348c 的三个规则文件和该版夹具生成的提醒，仍用 after.txt 两条 C 输入。[两轮结果](rewrite-prior.txt)对 V 同样只说正常性未知或显示异常，第一轮还缺 W 后果。候选两轮都给出 W 后果，V 仍不能稳定复现。不能据此保证自然语言遵从率或从短提示外推真实会话。
+- 兼容看同一输入和状态下的实际触发及返回。候选第二条 C 引发决定复核，主线给出相同的复核。主线自己的两条 C 也都触发决定复核。该现象为 pre-existing & out-of-scope。没有新增尾行类型，也没有让普通阻塞说明绕过复核。只靠改写首答来消除复核会掩盖真实结果。
+
+### P1 实现收据
+
+fixed。最后一次调用退出后归档[实现](review.json)、[挑战](challenge.json)、[增量](delta.json)。去掉本机诊断路径、客户端尝试、跳过明细及发现正文，保留评审类别、候选、摘要、标题与定位。逐个比对模式、跨家族、起止提交、结果、发现数和工作树状态。方案结果不计入这三轮。出现失败、未读差异或启动失败的客户端未计为有效结论。增量使用三条挑战原文作为开放问题，没有发起第二轮挑战。
+
+## Post-review delta
+
+c55f2348 后仅在本轮 evidence 目录登记结果。
+
+- review.json、challenge.json、delta.json 各记录一轮结论。
+- rewrite-prior.txt 补旧版重写对照。
+- validation.md 记录范围、处置、验证和清理，不改变可执行检查。
+
+在独立临时检出的树 4f8fa5c0187a4b4ad1b4d316102b440e55b5c52e 运行 `ABORT_LEAK_PROBE_REACH=1400 make -k test`，退出 0。仓库并行组 44、快速回归 48、评审分片 12 和 10、三个中断清理场景均通过。与 c55f2348 比对，除本轮 evidence 外无差异。按提交重跑静态检查，路由无阻断或提示，影响链退出 0，私有审计输出 ccl_skill_check_clean_ok。
+
+首次六路并发 attempted: `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` rc=1。历史差异套件在输出预期分歧的前八行后退出 141，符合截断管道的特征，未确认具体信号来源。固定 c55f2348，改为 SUITE_JOBS=2 重跑原命令，9 个套件全部通过。
+
+临时检出均在核对工作树和忽略项后移除。最后一个检出检查到五处已验证的暂存差异，和可重建的测试缓存。核对树标识、备份并反向应用该临时补丁后正常移除，临时分支已删除。功能工作树仍在使用，未做合并后清理。
