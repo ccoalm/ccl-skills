@@ -80,6 +80,17 @@ opencode plugin list
 
 For development, replace `#stable` with `#main` when the entry is available there. OpenCode tracks the chosen branch until you remove the plugin. Use `opencode plugin update` with the same URL and restart OpenCode. For one-off tests in a checkout-managed installation, see `make update BRANCH=main` below.
 
+Antigravity can install directly from GitHub without a Marketplace listing. In a profile without another CCL installation, run
+
+```bash
+agy plugin install https://github.com/ccoalm/ccl-skills
+agy plugin list
+```
+
+The repository URL selects the default branch. To choose a branch, append `/tree/main` or, after [channel activation](docs/npm-release.md#activate-git-channels-once), `/tree/stable`. Repeating the install replaces the plugin directory. Keep personal edits elsewhere and restart agy. Direct installs use this command for updates. If you installed with npm or Make, keep using that installer.
+
+Each new release includes an [Antigravity catalogue](docs/npm-release.md#antigravity-marketplace) for validation and partner submission. Google controls availability by name in the Marketplace.
+
 Run `make help` for every install, update, and evaluation target. The unified npm package lives in `packages/ccl-skills-npm` and requires Node.js 20 or later.
 
 ## Install and update

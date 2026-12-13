@@ -331,7 +331,9 @@ class ScriptCase(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         create = self.gh_calls()[4]
         self.assertIn("--latest=false", create)
-        self.assertEqual([Path(a).name for a in create[-3:]], ["antigravity.zip", "opencode.zip", "distribution.json"])
+        self.assertEqual([Path(a).name for a in create[-4:]], [
+            "antigravity.zip", "opencode.zip", "marketplace.json", "distribution.json",
+        ])
 
     # T7
     def test_invalid_invocations_fail_before_any_gh_call(self) -> None:
@@ -494,6 +496,11 @@ class WorkflowShape(unittest.TestCase):
             concurrency,
             {"group": "npm-publish", "cancel-in-progress": False, "queue": "max"},
         )
+
+    def test_catalogue_travels_with_the_verified_archives(self) -> None:
+        upload, = [s for s in self.jobs["publish"]["steps"] if s.get("id") == "assets"]
+        self.assertIn("packages/ccl-skills-npm/artifacts/plugins/marketplace.json",
+                      upload["with"]["path"].splitlines())
 
     def test_release_job_holds_only_contents_write(self) -> None:
         job = self.jobs["github-release"]

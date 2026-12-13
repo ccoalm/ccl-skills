@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 
 // A bare local remote exercises the shared fast-forward and retry identity.
 // Neither the child nor its registry and gh fixtures inherit any CI or user configuration.
-test("release writer verifies both jobs' bytes and promotes exactly once", t => {
+test("release writer verifies both jobs' bytes and promotes exactly once", async t => {
   const home = mkdtempSync(join(tmpdir(), "distribution-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const repo = join(home, "source"), pkg = join(repo, "packages/ccl-skills-npm");
@@ -41,13 +41,23 @@ test("release writer verifies both jobs' bytes and promotes exactly once", t => 
   mkdirSync(workflow, { recursive: true });
   writeFileSync(join(workflow, "distribution.yml"), "name: tagged");
   git("add", ".");
+  writeFileSync(join(workflow, "distribution-audit.yml"), "name: audit");
+  git("add", ".github");
   git("commit", "-qm", "release");
+  git("tag", env.RELEASE_TAG);
   git("update-ref", "refs/remotes/origin/main", "HEAD");
   const sourceCommit = env.GITHUB_SHA = git("rev-parse", "HEAD");
   write(join(output, "package.json"), { version, sourceCommit });
   run("zip", ["-q", "opencode.zip", "package.json"], output);
   writeFileSync(join(output, "antigravity.zip"), "archive");
   const assets = { "antigravity.zip": hash("antigravity.zip"), "opencode.zip": hash("opencode.zip") };
+  const catalogPath = join(output, "marketplace.json");
+  const { marketplace } = await import("../scripts/antigravity-marketplace.mjs");
+  const catalog = marketplace(version, assets["antigravity.zip"]);
+  const writeCatalog = value => writeFileSync(catalogPath, JSON.stringify(value, null, 2) + "\n");
+  writeCatalog(catalog);
+  assets["marketplace.json"] = hash("marketplace.json");
+  env.GITHUB_STEP_SUMMARY = join(home, "summary");
   write(join(output, "distribution.json"), { version, tag: env.RELEASE_TAG, sourceCommit, integrity: "expected", assets });
   const page = { name: "@ccoalm/ccl-skills " + version, tag_name: env.RELEASE_TAG, body: "notes",
     draft: false, prerelease: false, assets: Object.keys({ ...assets, "distribution.json": "" }).map(name =>
@@ -71,13 +81,34 @@ esac
 if [[ $3 == --jq ]]; then echo "$sha"; else printf '{"sha":"%s"}' "$sha"; fi
 `, { mode: 0o755 });
   const stub = join(home, "registry.mjs");
-  writeFileSync(stub, `globalThis.fetch = async () => Response.json({
+  writeFileSync(stub, `globalThis.fetch = async url => url.startsWith("https://www.gstatic.com/")
+    ? Response.json({ name: "antigravity-plugins-partners", plugins: [] }) : Response.json({
     name:"@ccoalm/ccl-skills","dist-tags":{latest:"1.1.0"},versions:{"1.1.0":{dist:{integrity:"expected"}}}
   })`);
+  // A bad catalogue must not hide a separate stale stable branch or the partner result.
+  write(join(home, "releases"), [page]);
+  assert.throws(() => run(process.execPath, ["--import", stub, resolve("scripts/distribution-audit.mjs")], pkg), error => {
+    const result = JSON.parse(error.stdout);
+    assert.equal(error.status, 1);
+    assert.equal(result.partner, "not listed");
+    assert.ok(result.issues.includes("stable differs from latest tag"));
+    assert.ok(result.issues.some(message => message.includes("marketplace")));
+    return true;
+  });
   const finish = () => run(process.execPath, ["--import", stub, resolve("scripts/finish-release.mjs")], pkg);
   const remote = branch => git("ls-remote", "origin", "refs/heads/" + branch).split("\t")[0];
   assert.throws(finish, /Unexpected distribution manifest/);
   env.EXPECTED_MANIFEST = hash("distribution.json");
+  for (const value of ["https://example.invalid/other.zip", "0".repeat(64), "1.0.0"]) {
+    const invalid = structuredClone(catalog);
+    const entry = invalid.plugins[0];
+    if (value.startsWith("https")) entry.source.url = value;
+    else if (value.includes(".")) entry.version = value;
+    else entry.source.sha256 = value;
+    writeCatalog(invalid);
+    assert.throws(finish, /Invalid Antigravity marketplace/);
+  }
+  writeCatalog(catalog);
   write(join(home, "releases"), [{ ...page, draft: true, assets: [] }]);
   assert.throws(finish, /draft.*docs\/npm-release/);
   assert.equal(remote("stable"), env.BASELINE);
@@ -114,6 +145,10 @@ if [[ $3 == --jq ]]; then echo "$sha"; else printf '{"sha":"%s"}' "$sha"; fi
   for (let attempt = 0; attempt < 2; attempt++) {
     const output = finish();
     assert.match(output, /already exists/);
+    const summary = readFileSync(env.GITHUB_STEP_SUMMARY, "utf8");
+    assert.match(summary, /ccl-skills-v1\.1\.0\/marketplace\.json/);
+    assert.ok(summary.includes(assets["antigravity.zip"]));
+    assert.match(summary, /partner intake/i);
     if (!attempt) assert.match(output, /stable promotion changes workflow files/);
     assert.equal(git("ls-remote", "--heads", "origin"), expected);
   }

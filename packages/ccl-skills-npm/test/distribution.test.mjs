@@ -47,3 +47,47 @@ test("audit reports queue gaps separately from historical supersession", () => {
     ["1.0.0 superseded", "1.0.1 missing page or assets", "1.0.2 missing npm"]);
   assert.deepEqual(auditVersions(tags, tags, tags), []);
 });
+
+test("Google listing status distinguishes pending, other publishers, drift and outages", async () => {
+  const { partnerStatus } = await import("../scripts/antigravity-marketplace.mjs");
+  const entry = { name: "ccl-skills", version: state.version, homepage: "https://github.com/ccoalm/ccl-skills#readme",
+    source: { type: "archive", url: "https://www.gstatic.com/antigravity/plugins-partners/ccl-skills/ccl-skills.zip", sha256: "a".repeat(64) } };
+  const check = plugins => partnerStatus(state.version, async () =>
+    Response.json({ name: "antigravity-plugins-partners", plugins }));
+  assert.equal(await check([]), "not listed");
+  assert.equal(await check([entry]), "version matches");
+  assert.equal(await check([{ ...entry, version: "1.0.0" }]), "version mismatch (1.0.0)");
+  assert.equal(await check([entry, entry]), "unverified");
+  assert.equal(await check([{ ...entry, homepage: "https://example.invalid" }]), "unverified");
+  assert.equal(await check([{ ...entry, source: {} }]), "unverified");
+  assert.equal(await partnerStatus(state.version, async () => Response.error()), "unavailable");
+  assert.equal(await partnerStatus(state.version, async () => { throw Error(); }), "unavailable");
+});
+
+test("the latest published catalogue must identify the tag and actual ZIP digest", async () => {
+  const { marketplace, verifyMarketplace } = await import("../scripts/antigravity-marketplace.mjs");
+  const zip = "b".repeat(64);
+  const catalog = marketplace(state.version, zip);
+  verifyMarketplace(catalog, state.version, zip);
+  assert.throws(() => verifyMarketplace(catalog, state.version, "a".repeat(64)), /Invalid Antigravity/);
+  assert.throws(() => verifyMarketplace(catalog, "1.0.0", zip), /Invalid Antigravity/);
+  catalog.plugins[0].source.url = "https://example.invalid/other.zip";
+  assert.throws(() => verifyMarketplace(catalog, state.version, zip), /Invalid Antigravity/);
+});
+
+test("daily audit binds the latest catalogue to both published digests", async () => {
+  const { marketplace, auditMarketplace } = await import("../scripts/antigravity-marketplace.mjs");
+  const { createHash } = await import("node:crypto");
+  const zip = "a".repeat(64);
+  const bytes = JSON.stringify(marketplace(state.version, zip));
+  const assets = [
+    { name: "antigravity.zip", state: "uploaded", digest: "sha256:" + zip },
+    { name: "marketplace.json", state: "uploaded", digest: "sha256:" + createHash("sha256").update(bytes).digest("hex") },
+  ];
+  const request = async () => new Response(bytes);
+  await auditMarketplace(state.version, assets, request);
+  await assert.rejects(auditMarketplace(state.version, assets.slice(0, 1), request), /digest/);
+  await assert.rejects(auditMarketplace(state.version, assets, async () => new Response("other")), /digest/);
+  assets[0].digest = "sha256:" + "b".repeat(64);
+  await assert.rejects(auditMarketplace(state.version, assets, request), /does not match/);
+});

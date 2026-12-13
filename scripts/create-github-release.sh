@@ -142,7 +142,7 @@ fi
 [[ ${RELEASE_HISTORICAL:-0} == 1 ]] && latest_flag=--latest=false
 assets=()
 if [[ ${RELEASE_ASSETS:-0} == 1 ]]; then
-  assets=(packages/ccl-skills-npm/artifacts/plugins/{antigravity.zip,opencode.zip,distribution.json})
+  assets=(packages/ccl-skills-npm/artifacts/plugins/{antigravity.zip,opencode.zip,marketplace.json,distribution.json})
 fi
 
 if ! gh release create "$tag" --verify-tag "$latest_flag" \

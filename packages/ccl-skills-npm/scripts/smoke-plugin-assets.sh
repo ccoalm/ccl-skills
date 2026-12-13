@@ -27,6 +27,68 @@ jq -e --argjson count "$expected" '
     (.severity == "warning" and (.file | startswith("skills/")) and (.message | contains("24000"))))
 ' validate.json >/dev/null
 jq -r '.findings[] | select(.severity=="warning") | .file + " " + .message' validate.json
+# Exercise the real catalogue loader against the built ZIP, without contacting GitHub.
+openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -subj /CN=127.0.0.1 \
+  -addext "subjectAltName=IP:127.0.0.1,DNS:localhost" -days 1 2>/dev/null
+python3 -I - "$assets" "$version" "$expected" <<'PY'
+import http.server
+import json
+import os
+from pathlib import Path
+import ssl
+import subprocess
+import sys
+import threading
+
+assets = Path(sys.argv[1])
+archive = (assets / "antigravity.zip").read_bytes()
+catalog = json.loads((assets / "marketplace.json").read_text())
+plugin, = catalog["plugins"]
+version = sys.argv[2]
+url = f"https://github.com/ccoalm/ccl-skills/releases/download/ccl-skills-v{version}/antigravity.zip"
+if plugin["source"]["url"] != url:
+    sys.exit("unexpected catalogue URL")
+
+class Archive(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/antigravity.zip":
+            self.send_response(302)
+            self.send_header("Location", f"https://localhost:{self.server.server_port}/asset")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(archive)))
+        self.end_headers()
+        self.wfile.write(archive)
+
+with http.server.HTTPServer(("127.0.0.1", 0), Archive) as server:
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain("cert.pem", "key.pem")
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    host, port = server.server_address
+    plugin["source"]["url"] = f"https://{host}:{port}/antigravity.zip"
+    def validate():
+        Path("marketplace.json").write_text(json.dumps(catalog))
+        return subprocess.run(["agy", "plugin", "validate", "--json", "marketplace.json"],
+                              env={**os.environ, "SSL_CERT_FILE": str(Path("cert.pem").resolve())},
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+
+    result = validate()
+    result.check_returncode()
+    item, = json.loads(result.stdout)["plugins"]
+    if (item["id"] != "ccl-skills/plugin/ccl-skills" or item["version"] != version
+            or item["components"]["skills"] != int(sys.argv[3]) or item["components"]["hooks"] != 1):
+        sys.exit("unexpected Antigravity marketplace entry")
+    plugin["source"]["sha256"] = "0" * 64
+    bad = validate()
+    if bad.returncode == 0 or "checksum" not in bad.stdout:
+        sys.exit("expected Antigravity to refuse an incorrect archive checksum")
+    server.shutdown()
+print("Antigravity marketplace and checksum rejection verified")
+PY
+
 unzip -q "$assets/antigravity.zip" -d agy
 cp -R agy previous
 manifest=.antigravity-plugin/plugin.json

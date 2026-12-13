@@ -2,13 +2,13 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { verifyArtifact } from "./verify-artifact.mjs";
-import { archiveHashes, candidate, digest, directory, inspect, manifest, registry } from "./distribution.mjs";
+import { assetHashes, candidate, digest, directory, inspect, manifest, registry } from "./distribution.mjs";
 
 const identity = candidate();
 if (process.env.REQUIRE_CLEAN_RELEASE !== "1" || process.env.EXPECT_SOURCE_COMMIT !== identity.sourceCommit)
   throw Error("Release requires clean source binding");
 const { artifact, metadata } = verifyArtifact(process.argv[2]);
-const release = { ...identity, integrity: metadata.integrity, assets: archiveHashes() };
+const release = { ...identity, integrity: metadata.integrity, assets: assetHashes(identity.version) };
 writeFileSync(directory + "/" + manifest, JSON.stringify(release, null, 2) + "\n", { flag: "wx" });
 appendFileSync(process.env.GITHUB_OUTPUT, "manifest=" + digest(manifest) + "\n");
 

@@ -1,6 +1,8 @@
+import { appendFileSync } from "node:fs";
+import { catalogName, partnerStatus } from "./antigravity-marketplace.mjs";
 import { resolve } from "node:path";
 import {
-  api, archiveHashes, candidate, checkTag, digest, directory, git, stableHead, inspect,
+  api, assetHashes, candidate, checkTag, digest, directory, git, stableHead, inspect,
   json, manifest, missingAssets, root, run, verifyPage,
 } from "./distribution.mjs";
 
@@ -25,7 +27,7 @@ async function finish() {
   const hash = digest(manifest);
   if (hash !== process.env.EXPECTED_MANIFEST) throw Error("Unexpected distribution manifest");
   const release = json(directory + "/" + manifest);
-  const hashes = archiveHashes();
+  const hashes = assetHashes(identity.version);
   for (const [key, value] of Object.entries(identity))
     if (release[key] !== value) throw Error("Manifest identity mismatch");
   for (const [name, value] of Object.entries(hashes))
@@ -56,6 +58,20 @@ async function finish() {
   if (action !== "resume" || after.action !== "resume" || after.github !== version)
     throw Error("Latest release not confirmed");
   promote(release, after);
+
+  const base = `https://github.com/ccoalm/ccl-skills/releases/download/${tag}`;
+  const status = await partnerStatus(version);
+  console.log("Google Antigravity partner catalogue:", status);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+      "### Antigravity Marketplace " + version, "",
+      `[Catalogue](${base}/${catalogName}) · [Plugin](${base}/antigravity.zip)`,
+      "", "ZIP SHA-256 `" + hashes["antigravity.zip"] + "`", "",
+      "Google partner catalogue — " + status + ".",
+      "Check validation warnings and [partner intake](https://antigravity.google/docs/build-plugins/) for this version.",
+      "Google controls listing and updates.", "",
+    ].join("\n"));
+  }
 }
 
 await finish();

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -45,11 +46,26 @@ test("both ZIPs are reproducible and use the npm release version", async t => {
 		assert.ok(readFileSync(archive).equals(readFileSync(join(second, host + ".zip"))), host);
 		execFileSync("unzip", ["-q", archive, "-d", join(home, host)]);
 	}
+	const catalog = read(join(out, "marketplace.json"));
+	assert.equal(catalog, read(join(second, "marketplace.json")));
+	const listing = JSON.parse(catalog);
+	assert.equal(listing.name, "ccl-skills");
+	assert.equal(listing.plugins.length, 1);
+	const [listingEntry] = listing.plugins;
+	assert.match(listingEntry.logo, /^https:\/\/raw\.githubusercontent\.com\/ccoalm\/ccl-skills\//);
+	assert.ok(listingEntry.logo.includes(`/ccl-skills-v${release.version}/`));
+	assert.deepEqual(listingEntry.source, {
+		type: "archive",
+		url: `https://github.com/ccoalm/ccl-skills/releases/download/ccl-skills-v${release.version}/antigravity.zip`,
+		sha256: createHash("sha256").update(readFileSync(join(out, "antigravity.zip"))).digest("hex"),
+	});
 	const agy = join(home, "antigravity"), oc = join(home, "opencode");
 	const manifest = ".antigravity-plugin/plugin.json";
 	assert.equal("version" in json(join(source, manifest)), false);
 	const native = json(join(agy, manifest));
 	assert.equal(native.version, release.version);
+	for (const key of ["name", "version", "displayName", "author", "license", "description", "suggestedPrompts"])
+		assert.deepEqual(listingEntry[key], native[key], key);
 	assert.ok(native.displayName && native.author && native.suggestedPrompts.length);
 	assert.ok(statSync(join(agy, native.logo)).size);
 	assert.ok(statSync(join(agy, "README.md")).size);

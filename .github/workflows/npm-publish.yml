@@ -89,6 +89,7 @@ jobs:
           if-no-files-found: error
           path: |
             packages/ccl-skills-npm/artifacts/plugins/*.zip
+            packages/ccl-skills-npm/artifacts/plugins/marketplace.json
             packages/ccl-skills-npm/artifacts/plugins/distribution.json
 
   # No npm credentials or OIDC permission in the repository writer.

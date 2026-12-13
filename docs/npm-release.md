@@ -1,14 +1,14 @@
 # Publish ccl-skills across channels
 
-`@ccoalm/ccl-skills` is the only npm package for this repository. Push one protected `ccl-skills-vX.Y.Z` tag for an authorized release. The workflow verifies the tagged source, publishes one npm tarball, creates the GitHub Release with two plugin archives and a digest manifest, then advances `stable` once activated. Each service commits independently. A successful npm upload alone leaves the release incomplete.
+`@ccoalm/ccl-skills` is the only npm package for this repository. Push one protected `ccl-skills-vX.Y.Z` tag for an authorized release. The workflow verifies the tagged source, publishes one npm tarball, creates the GitHub Release with two plugin archives, an Antigravity catalogue and a digest manifest, then advances `stable` once activated. Each service commits independently. A successful npm upload alone leaves the release incomplete.
 
 | Entry point | What follows the latest stable version |
 | --- | --- |
 | npm | `@ccoalm/ccl-skills@latest` for the CLI, local marketplaces, OpenCode, Antigravity and opt-in dsh Skills |
-| [GitHub Latest](https://github.com/ccoalm/ccl-skills/releases/latest) | Release notes and, from the first release using this workflow, `antigravity.zip`, `opencode.zip` and `distribution.json` under `releases/latest/download/` |
+| [GitHub Latest](https://github.com/ccoalm/ccl-skills/releases/latest) | Release notes and, from the first release using this workflow, `antigravity.zip`, `opencode.zip`, `marketplace.json` and `distribution.json` under `releases/latest/download/` |
 | Claude Code and Codex Git marketplaces | After activation both plugin sources use `stable`. Pinned installs keep their chosen ref. |
 | OpenCode native Git package | The same `stable` commit as the Git marketplaces. The private root manifest exports the TypeScript entry and carries no release version. |
-| Antigravity directory | External review. A downloadable ZIP does not establish store availability. |
+| Antigravity Marketplace | Each tag publishes a [CCL catalogue](#antigravity-marketplace) and an archive. Google reviews and hosts partner listings separately. |
 
 For a repeatable installation select an exact npm version or the release tag. Never move a published tag. No moving Git tag named `latest` is required.
 
@@ -35,7 +35,7 @@ Trusted Publisher settings live on the npm package settings page. If npm does no
 - Once the user or a user-approved release plan establishes npm release intent, preparing the patch version and synchronizing both files are part of implementation and need no separate confirmation. Before editing versions, check any explicit version or freeze, declared and published versions, and existing release tags. Honor the explicit constraint; otherwise reuse an already-prepared, untagged and unpublished version for the same release batch, or choose the next available patch version. A change that alters a shared gate's verdict for every host — when the Stop or continuation hooks let a turn end, or the always-on `agent-context/session-start.md` contract — takes the next minor version instead; patch stays the default for everything else. Changed source bytes require fresh candidate review and a rebuilt, verified tarball; reusing a version never reuses stale evidence.
 - The release tag is exactly `ccl-skills-v<version>` and points to the reviewed commit on the protected default branch.
 - The tagged commit carries the release notes as exactly one `<round>/release-notes-<version>.md` under `specs/`: a committed regular file, non-empty, UTF-8, at most 125,000 characters. The release body is the committed file, not the working copy. `bash scripts/create-github-release.sh notes ccl-skills-v<version>` checks HEAD locally.
-- Keep all three source plugin manifests versionless. The builder injects the version into the Antigravity archive only. Both archives come from the verified npm snapshot and tagged packaging inputs.
+- Keep all three source plugin manifests versionless. The builder writes the version to the packaged Antigravity manifest and its release catalogue. Both archives come from the verified npm snapshot and tagged packaging inputs.
 - The [publish workflow](../.github/workflows/npm-publish.yml) serializes both jobs across tags. The protected `npm` environment grants the publish job OIDC access. Only `github-release` can write repository contents. It checks the manifest hash from the first job, remote tag, npm integrity, page and every attachment before advancing `stable`.
 - No release job uses a long-lived npm token or dependency cache.
 - An explicit request to publish this release covers its necessary commits, pushes, PR creation/update, platform merges, tag creation, and the established npm publication workflow, including its expected environment approval when the caller has that authority. Do not ask again for each prerequisite. Verify current scope, refs, CI, reviews and artifact identity before each action; a new in-scope repair refreshes verification, not permission. A preparation-only request or explicit stop remains binding. Changing npm permissions, Trusted Publisher settings or branch/environment protection, publishing unrelated changes, and destructive registry operations need their own authority.
@@ -59,7 +59,7 @@ make test
 make npm-publish-dry
 ```
 
-The dry run builds the tarball and both ZIPs without publishing. Check the [contribution guide](CONTRIBUTING.md) for affected tests. Verify the candidate SHA again before tagging. Follow both workflow jobs after pushing the tag.
+The dry run builds the tarball, both ZIPs and the Antigravity catalogue without publishing. Check the [contribution guide](CONTRIBUTING.md) for affected tests. Verify the candidate SHA again before tagging. Follow both workflow jobs after pushing the tag.
 
 ## Activate Git channels once
 
@@ -67,6 +67,22 @@ The dry run builds the tarball and both ZIPs without publishing. Check the [cont
 2. In a clean feature checkout run `make prepare-stable-marketplaces`. Review the two local catalogue changes and submit them together. Both nested plugin URLs need `ref: stable` because a host fetches the plugin separately. Publish that commit through the normal tag flow. Verify both catalogues on the resulting stable tip before subscribing new marketplace registrations to it. Future releases need no catalogue edits.
 3. Refresh existing Git installations with `make update` from an updated checkout. Check the actual installed commit, including registrations still reading the main catalogue. Leave explicit pins alone. Back up conflicting files and verify ownership before migrating. Re-register previously copied launchd runners with the updated CLI. Inspect old cron entries before enabling the new checkout-based job. Keep its checkout path available and enable only one scheduler per profile.
 4. Verify the shared commit contains the private root `package.json` and its `packages/opencode-plugin/git.ts` entry. On a clean OpenCode 2.5 profile run `opencode plugin add 'git+https://github.com/ccoalm/ccl-skills.git#stable'`. Restart and check the revision in `opencode plugin list` against the release SHA. Check skills, commands and hook execution. Use the same URL with `opencode plugin update`. Keep the repository root as the package directory so the host can also access `skills/` and `hooks/`. The published npm CLI still lives in `packages/ccl-skills-npm`.
+
+## Antigravity Marketplace
+
+The release job publishes `marketplace.json` alongside `antigravity.zip`. The catalogue identifies the exact tag URL and SHA-256 of the ZIP. GitHub Latest supplies a moving link to the catalogue. The CLI can validate this file. To install directly from a trusted Git branch before Google lists the plugin, use `agy plugin install https://github.com/ccoalm/ccl-skills/tree/main` in a separate profile and restart agy. After activation use `/tree/stable` for a released commit. Reinstalling replaces the directory.
+
+1. Before tagging, run the plugin smoke check below. It exercises a local HTTPS redirect and confirms the agy loader rejects an incorrect digest. Inspect every warning. Long skills ship in full but agy can truncate the active body at 24,000 bytes.
+2. After publication, read the release job summary. Check the version, archive digest and catalogue. In a disposable directory with the release tag variable set, run
+
+   ```bash
+   curl --fail --location --output marketplace.json "https://github.com/ccoalm/ccl-skills/releases/download/$tag/marketplace.json"
+   agy plugin validate --json marketplace.json
+   ```
+
+   Check the same file via `releases/latest/download/marketplace.json` only for the latest release. Confirm the plugin name, version, skill count and hooks. A missing or conflicting asset follows the recovery procedure below.
+3. For [Google partner intake](https://antigravity.google/docs/build-plugins/), resolve all errors and outstanding warnings before submitting. Use the tagged source, versioned archive, catalogue, release notes and digest. Check the update process with Google for each version. The workflow sends no form and never assumes approval.
+4. The release summary and daily audit read the [Google partner catalogue](https://www.gstatic.com/antigravity/plugins-partners/marketplace.json). A missing entry may still be awaiting review. For an older version, follow up on ingestion. If the lookup fails or the publisher cannot be verified, inspect the official listing. Google can repackage the ZIP, so a matching version alone does not verify the installed bytes. Once the listing is confirmed, test `agy plugin install ccl-skills@antigravity-plugins-partners` in a fresh signed-in profile and verify `agy plugin list --json` after restart. Record that result separately.
 
 ## Test a branch before release
 

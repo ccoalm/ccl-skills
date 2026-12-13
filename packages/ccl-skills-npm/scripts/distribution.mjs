@@ -1,15 +1,20 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { catalogName, verifyMarketplace } from "./antigravity-marketplace.mjs";
 
 export const prefix = "ccl-skills-v";
 export const directory = "artifacts/plugins";
-export const archives = ["antigravity.zip", "opencode.zip"];
+export const releaseAssets = ["antigravity.zip", "opencode.zip", catalogName];
 export const manifest = "distribution.json";
 export const root = "../..";
 export const json = path => JSON.parse(readFileSync(path, "utf8"));
 export const digest = name => createHash("sha256").update(readFileSync(directory + "/" + name)).digest("hex");
-export const archiveHashes = () => Object.fromEntries(archives.map(name => [name, digest(name)]));
+export function assetHashes(version) {
+  const hashes = Object.fromEntries(releaseAssets.map(name => [name, digest(name)]));
+  verifyMarketplace(json(directory + "/" + catalogName), version, hashes["antigravity.zip"]);
+  return hashes;
+}
 
 export function run(command, args, options = {}) {
   return execFileSync(command, args, {

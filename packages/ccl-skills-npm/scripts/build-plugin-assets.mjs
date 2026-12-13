@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { catalogName, marketplace, pluginDetails } from "./antigravity-marketplace.mjs";
 import { execFileSync } from "node:child_process";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -74,12 +76,9 @@ export function buildPluginAssets(assets, output, packed) {
 		for (const target of [agy, oc]) target.add("LICENSE", readInput(join(pkg, "LICENSE")));
 		const native = readJson(join(source, manifest));
 		if (native.name !== "ccl-skills" || Object.hasOwn(native, "version")) throw new Error("invalid source plugin manifest");
-		agy.add(manifest, json({
-			...native, version, license, displayName: "CCL Skills", logo: "assets/logo.svg",
-			author: { name: "CCL Skills maintainers", url: native.repository },
-			description: "Plan features, diagnose bugs and review changes with reusable engineering skills. Hooks check worktree isolation and merge authorization.",
-			suggestedPrompts: ["Plan a feature for this repository", "Diagnose the failing test", "Review my changes"],
-		}));
+		if (license !== pluginDetails.license || native.homepage !== pluginDetails.homepage ||
+			native.repository !== pluginDetails.author.url) throw new Error("Antigravity publisher metadata mismatch");
+		agy.add(manifest, json({ ...native, ...pluginDetails, version, logo: "assets/logo.svg" }));
 		agy.add("assets/logo.svg", readInput(join(here, "antigravity-logo.svg")));
 		agy.add("README.md", [
 			"# CCL Skills", "", native.description, "",
@@ -91,6 +90,8 @@ export function buildPluginAssets(assets, output, packed) {
 			"Run `agy plugin disable ccl-skills` to pause the plugin or `agy plugin uninstall ccl-skills` to remove it.", "",
 		].join("\n"));
 		agy.archive();
+		const sha256 = createHash("sha256").update(readInput(join(stage, "antigravity.zip"))).digest("hex");
+		writeFileSync(join(stage, catalogName), json(marketplace(version, sha256)), { flag: "wx", mode: 0o644 });
 		rmSync(join(stage, "antigravity"), { recursive: true });
 
 		oc.add("package.json", json({
