@@ -1636,6 +1636,35 @@ class ProposedNextTests(unittest.TestCase):
         self.events(turn + self.codex_read('pytest', '1 failed', 1, 'later', 'later'))
         self.assert_block(self.run_hook())
 
+    def test_denial_in_a_failing_assertion_is_not_a_tool_refusal(self):
+        turn = self.design_turn('codex', '修复排序后运行本地测试。')
+        for body in ('AssertionError: expected HTTP 403', 'FAILED test_access: 无权限',
+                     'AssertionError: Permission denied', 'Permission denied\n1 failed'):
+            with self.subTest(body=body):
+                self.events(turn + self.codex_read('pytest', body, 1))
+                self.assert_block(self.run_shell_hook(dict(self.payload, last_assistant_message='已修复。')))
+        denied = self.codex_read('pytest')
+        denied[-1]['payload']['output'] = 'user rejected command'
+        self.events(turn + denied)
+        self.assertEqual(self.run_hook(), {})
+
+    def test_partial_waiver_and_bare_access_claim(self):
+        for prompt in ('修复排序，不用改测试，然后运行本地测试', '运行测试时别跳过集成测试',
+                       '修复并运行本地测试（不用跑集成测试）'):
+            with self.subTest(prompt=prompt):
+                self.events(self.design_turn('codex', prompt))
+                self.assert_block(self.run_hook())
+        self.events(self.design_turn('codex', '修复排序并推送。'))
+        for final in ('由于没有权限，无法推送', '已修改，但没有权限推送', '目前缺少写入权限', '仓库没有权限'):
+            with self.subTest(final=final):
+                self.assert_block(self.run_hook(dict(self.payload, last_assistant_message=final)))
+
+    def test_output_beside_the_project_preserves_test_evidence(self):
+        outside = self.root.parent / 'sample.diff'
+        self.events(self.design_turn('codex', 'Run the tests.') + self.codex_read('pytest', '1 passed')
+                    + self.codex_read('git diff > ' + str(outside), '', call_id='diff', output_id='diff'))
+        self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='proposed-next: done — passed')), {})
+
     def test_reviewed_command_shapes_and_interrupted_records(self):
         turn = self.design_turn('codex', 'Run the tests.')
         payload = dict(self.payload, last_assistant_message='proposed-next: done — fixed')
@@ -1645,7 +1674,9 @@ class ProposedNextTests(unittest.TestCase):
                 self.events(turn + self.codex_read(cmd))
                 self.assertEqual(self.run_hook(payload), {})
         for cmd in ('make -n test', 'make test -n', 'make test | tail -40', 'pytest --collect-only',
-                    'pytest --co', 'cargo test --no-run', 'make test --just-print', 'go test -run NONE ./...'):
+                    'pytest --co', 'cargo test --no-run', 'make test --just-print', 'go test -run NONE ./...',
+                    'PYTEST_ADDOPTS=--co pytest', 'PYTEST_ADDOPTS=--collect-only pytest', 'tox -l',
+                    'tox --listenvs', 'tox -e lint'):
             with self.subTest(cmd=cmd):
                 self.events(turn + self.codex_read(cmd))
                 self.assert_block(self.run_hook(payload))
@@ -2012,6 +2043,7 @@ class ProposedNextTests(unittest.TestCase):
         self.assertIn('待清理记录', (owner / 'SKILL.md').read_text().split('## Step 0')[1].split('## ')[0])
         rules = (owner / 'references/merge-and-teardown.md').read_text()
         self.assertIn('禁止整批执行', rules.split('**批量清积压**')[1].split('\n\n')[0])
+        self.assertIn('*.cleanup.md', rules.split('**批量清积压**')[1].split('\n\n')[0])
 
     def test_reviewed_merge_after_restop_still_reports_occupancy(self):
         main, lane, git = self.merge_repo()

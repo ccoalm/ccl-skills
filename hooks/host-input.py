@@ -2118,36 +2118,46 @@ TEST_NOTE = (' Check the requested tests against actual command results. Verify 
 
 
 ASSUMED_ACCESS = re.compile(
-    r'(?:^|[，。：\s]|我|当前|暂时)(?:没有|缺少|缺乏|无)(?:相应|足够|操作|执行|访问|写入)?(?:权限|授权)|'
+    r'(?:^|[，。：\s]|我|当前|暂时|目前|由于|但|仓库)(?:没有|缺少|缺乏|无)'
+    r'(?:相应|足够|操作|执行|访问|写入)?(?:权限|授权)|'
     r"\bI (?:lack|need|do not have|don['’]t have) (?:the )?(?:permission|access|authorization)\b", re.I)
 ACCESS_NOTE = (' Check whether a tool actually refused this step or a rule reserves it. '
                'Respect genuine limits and continue independent authorized work.')
 NON_RUN = re.compile(r'[;&|\n<>\x60$]|--(?:collect-?only|co|dry-run|no-run|just-print|help|version)\b|'
                      r'\s(?:-h|-run[ =]NONE)\b')
 DENIAL = re.compile(r'permission (?:to [^\n]{1,200} )?denied|access denied|not permitted|read-only file system|'
-                    r'HTTP 403|user rejected|rejected by user|无权限|权限不足|拒绝访问', re.I)
-TEST_WAIVER = re.compile(r'不用|别跑|无需|不必|没必要|跳过|\b(?:no need to|skip|need not)\b', re.I)
+                    r'HTTP 403|user rejected(?: command)?|rejected by user|无权限|权限不足|拒绝访问', re.I)
+TEST_WAIVER = re.compile(
+    r'(?:(?:不用|无需|不必|没必要|别)(?:再)?(?:运行|执行|跑)?|跳过)(?:本地|相关|全部)?测试|'
+    r'\b(?:no need to|skip|need not)\s+(?:(?:re)?run )?(?:the )?(?:local )?tests?\b', re.I)
 
 
-def needs_test_recheck(events):
+def needs_test_recheck(events, project):
     """Recognize simple successful test runs. A pipeline can hide the test exit status."""
     passed = refused = False
-    for command, cwd, success, output in _turn_commands(events, '', follow_polls=True):
+    for command, cwd, success, output in _turn_commands(events, project, follow_polls=True):
         if not isinstance(command, str):
             continue
-        command = TEST_PREFIX.sub('', command.strip())
+        raw = command.strip()
+        prefix = TEST_PREFIX.match(raw).group()
+        command = raw[len(prefix):]
         if not TEST_COMMAND.match(command):
-            if passed and bash_write_targets(command, cwd):
+            if passed and cwd and project_edits(bash_write_targets(raw, cwd), project):
                 passed = False
             continue
-        refused = not success and DENIAL.search(output)
+        # A failed assertion can quote a denial verbatim. Only a standalone
+        # refusal can end this reminder, never a match inside test output.
+        _, separator, body = output.partition('\nOutput:\n')
+        refused = not success and DENIAL.fullmatch((body if separator else output).strip())
         command = re.sub(r'[ \t]+(?:2>&1|[12]?>>?[ \t]*[\w./-]+)', '', command)
-        passed = success and not NON_RUN.search(command) and 'no tests to run' not in output.lower() and not (
-            command.startswith('make ') and re.search(r'\s-n\b', command))
+        passed = (success and not NON_RUN.search(command) and 'no tests to run' not in output.lower()
+                  and not re.search(r'--(?:collect-?only|co|dry-run|no-run)\b', prefix)
+                  and not re.match(r'tox\s+(?:-l\b|--listenvs\b|-e\s*lint\b)', command)
+                  and not (command.startswith('make ') and re.search(r'\s-n\b', command)))
     return not (passed or refused)
 
 
-def outstanding_note(path, final):
+def outstanding_note(path, final, cwd):
     """Bounded hint for direct Codex test requests. Never certify a result or replay a command."""
     try:
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), 'rb') as stream:
@@ -2185,14 +2195,17 @@ def outstanding_note(path, final):
                     # Steering can add work without cancelling the original request.
                     if READ_ONLY_QUESTION.search(own):
                         continue
-                    for part in re.split(r'[，,。.;；!！]', own):
-                        if TEST_WAIVER.search(part) and re.search(r'测试|\btests?\b', part, re.I):
+                    for part in re.split(r'[，,。.;；!！(（]', own):
+                        request = RUN_TESTS.search(part)
+                        waiver = TEST_WAIVER.search(part)
+                        if waiver and (not request or waiver.start() < request.start()):
                             return ''
-                        if not RUN_TESTS.search(part):
+                        if not request:
                             continue
                         if SCOPE_ONLY.search(part) or RESERVATION.search(part):
                             return ''
-                        return TEST_NOTE if needs_test_recheck(reversed(turn[:after_edit])) else ''
+                        project = cwd if isinstance(cwd, str) and cwd else os.getcwd()
+                        return TEST_NOTE if needs_test_recheck(reversed(turn[:after_edit]), project) else ''
                     if claims_access and REPAIR_REQUEST.search(own) and not SCOPE_ONLY.search(own):
                         access = True
                     continue
@@ -2227,7 +2240,7 @@ def delivery_reminder(payload):
         waiting = reserved_wait(final, values, payload) if values else None
         if waiting == '':
             return None
-        note = outstanding_note(path, final) if isinstance(path, str) and path else ''
+        note = outstanding_note(path, final, payload.get('cwd')) if isinstance(path, str) and path else ''
         if note:
             result = decision_recheck(final, values)
             result['reason'] += note
@@ -2552,7 +2565,7 @@ def restop_reminder(payload):
         if (not isinstance(final, str) or not final.strip()
                 or not isinstance(path, str) or not path):
             return None
-        outstanding = outstanding_note(path, final)
+        outstanding = outstanding_note(path, final, payload.get('cwd'))
         if restop_state(path, outstanding=outstanding) != 'reminded':
             return None
         values = handoff_values(final)
