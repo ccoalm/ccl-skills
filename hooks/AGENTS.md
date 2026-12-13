@@ -245,9 +245,16 @@ Rules:
   `~/.ccl-long-session`. Missing usage or unreadable preferences keep the
   current session. An uncertain delivery blocks replay until reconciled.
 
+- `codex_session.py` is a separate, direct development command. Never launch
+  it from a hook or an agent. Share the worktree lock and preferences with
+  the read-only runner. Only the trusted client may read the login file.
+  Forward only the configured model and reasoning effort. Keep model tools
+  confined to a disposable copy and verify the exact candidate offline
+  before exchanging the one explicitly named source. Never retry uncertainty.
+
 Validation:
 
-- `python3 hooks/test_long_session.py` for the controller and recovery prompts
+- `python3 hooks/test_long_session.py` and `python3 hooks/test_codex_session.py` for both controllers
 
 - `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`
 - `git diff --check`

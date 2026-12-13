@@ -1,0 +1,67 @@
+{
+  "base": "7c9fd4df6ae0a11cfeb6fe157c01c2af056d49be",
+  "candidate_digest": "8c8755dd43e740523362a4570a3a7c814a390fda3a65a750c361bd5499a394c1",
+  "findings": [
+    {
+      "file": "specs/oe-4-interactive-handoff/plan.md",
+      "line": 25,
+      "severity": "P1",
+      "title": "Do not assume Codex exec reports last-request usage and a context window"
+    },
+    {
+      "file": "specs/oe-4-interactive-handoff/plan.md",
+      "line": 24,
+      "severity": "P1",
+      "title": "Stop the originating interactive session from writing during handoff"
+    },
+    {
+      "file": "specs/oe-4-interactive-handoff/plan.md",
+      "line": 24,
+      "severity": "P1",
+      "title": "Close the TOCTOU window between snapshot check and atomic replace"
+    },
+    {
+      "file": "specs/oe-4-interactive-handoff/plan.md",
+      "line": 21,
+      "severity": "P2",
+      "title": "Specify where resumable Codex thread rollouts live and who can read them"
+    },
+    {
+      "file": "specs/oe-4-interactive-handoff/plan.md",
+      "line": 23,
+      "severity": "P2",
+      "title": "Keep the host login file unreadable while still letting Codex authenticate"
+    },
+    {
+      "file": "specs/oe-4-interactive-handoff/plan.md",
+      "line": 23,
+      "severity": "P2",
+      "title": "Gate read-only inputs and the editable file for provider eligibility the same way as the plan"
+    },
+    {
+      "file": "specs/oe-4-interactive-handoff/plan.md",
+      "line": 23,
+      "severity": "P2",
+      "title": "State that single-file, tree-less copies cannot run normal project tests"
+    },
+    {
+      "file": "specs/oe-4-interactive-handoff/plan.md",
+      "line": 23,
+      "severity": "P2",
+      "title": "Define what the \"current model and reasoning effort\" source is once config inheritance is cut"
+    },
+    {
+      "file": "specs/oe-4-interactive-handoff/plan.md",
+      "line": 35,
+      "severity": "P3",
+      "title": "Add a D-test proving the published file equals the re-checked candidate"
+    }
+  ],
+  "head": "7c9fd4df6ae0a11cfeb6fe157c01c2af056d49be",
+  "host": "local",
+  "mode": "review",
+  "runner": "review_diff",
+  "schema_version": 3,
+  "selected_client": "claude",
+  "status": "findings"
+}

@@ -1,0 +1,12 @@
+{
+  "base": "619942f6dc41efbf0ce03822b54e8421cdf384fd",
+  "candidate_digest": "a1720b315a286630b3b9cf7c7c7fd984bb882b301f292eeb8ca790808b26c1df",
+  "findings": [],
+  "head": "f4aa877abe1f822917f3f3695341e1fbe0ea21a7",
+  "host": "local",
+  "mode": "review",
+  "runner": "review_diff",
+  "schema_version": 3,
+  "selected_client": "claude",
+  "status": "passed"
+}
