@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { catalogName, verifyMarketplace } from "./antigravity-marketplace.mjs";
 
 export const prefix = "ccl-skills-v";
@@ -97,6 +98,44 @@ export async function registry() {
   return { npm, versions: data.versions };
 }
 
+const recovery = "Follow \"Recover partial releases\" in docs/npm-release.md: once npm view shows the version " +
+  "with the expected integrity, rerun the failed job. The rerun reconciles instead of publishing again.";
+
+// The registry has taken 5-10 minutes to expose a new version after the upload is accepted,
+// and its caches can show the version and the latest tag at different times. Poll read-only
+// until both appear, then run the full release decision on that same snapshot.
+export async function confirmPublication(release, {
+  read = registry, check = inspect, sleep = ms => delay(ms), now = () => performance.now(),
+  log = console.log, timeout = 25 * 60_000, interval = 30_000,
+} = {}) {
+  const start = now();
+  for (;;) {
+    let observed, snapshot;
+    // Only the read is retried; every check below fails closed at once.
+    try {
+      snapshot = await read();
+    } catch (error) {
+      observed = "registry read failed: " + error.message;
+    }
+    if (snapshot) {
+      const current = snapshot.versions[release.version];
+      if (current && current.dist?.integrity !== release.integrity) throw Error("npm integrity mismatch");
+      if (current && snapshot.npm === release.version) {
+        const { action } = await check(release, { snapshot });
+        if (action === "resume") return;
+        throw Error("npm publication not confirmed: release decision is " + action + ". " + recovery);
+      }
+      observed = (current ? "version present" : "version missing") + ", latest is " + snapshot.npm;
+    }
+    const elapsed = now() - start;
+    log(JSON.stringify({ status: "awaiting-npm-registry", version: release.version,
+      elapsedSeconds: Math.round(elapsed / 1000), observed }));
+    if (elapsed + interval > timeout)
+      throw Error("npm publication not confirmed after " + timeout / 60_000 + " minutes (" + observed + "). " + recovery);
+    await sleep(interval);
+  }
+}
+
 export function checkTag(tag, commit) {
   if (!/^[a-f0-9]{40}$/.test(commit) || api("commits/refs/tags/" + tag).sha !== commit)
     throw Error("Remote tag does not match commit for " + tag);
@@ -120,8 +159,8 @@ export function candidate() {
   return { tag, sourceCommit, version };
 }
 
-export async function inspect({ tag, sourceCommit, version, integrity }, { promoting = false } = {}) {
-  const { npm, versions } = await registry();
+export async function inspect({ tag, sourceCommit, version, integrity }, { promoting = false, snapshot } = {}) {
+  const { npm, versions } = snapshot ?? await registry();
   const github = latest();
   const stableSha = stableHead();
   const current = pages().filter(page => page.tag_name === tag);

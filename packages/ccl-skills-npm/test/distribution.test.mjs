@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decision, missingAssets, verifyPage, auditVersions } from "../scripts/distribution.mjs";
+import { confirmPublication, decision, missingAssets, verifyPage, auditVersions } from "../scripts/distribution.mjs";
 
 const state = {
   version: "1.9.9", npm: "1.9.8", github: "1.9.7", stable: "1.8.0",
@@ -90,4 +90,73 @@ test("daily audit binds the latest catalogue to both published digests", async (
   await assert.rejects(auditMarketplace(state.version, assets, async () => new Response("other")), /digest/);
   assets[0].digest = "sha256:" + "b".repeat(64);
   await assert.rejects(auditMarketplace(state.version, assets, request), /does not match/);
+});
+
+// The registry is modelled against a fake clock: `appears` and `latestAt` are minutes after publish.
+function propagation({ appears = Infinity, latestAt = appears, integrity = state.integrity, failUntil = 0 } = {}) {
+  const release = { version: state.version, integrity: state.integrity };
+  const world = { now: 0, reads: 0, checks: 0 };
+  const read = async () => {
+    world.reads++;
+    const minutes = world.now / 60_000;
+    if (minutes < failUntil) throw Error("Registry HTTP 503");
+    const versions = { [state.npm]: { dist: { integrity: "sha512-old" } } };
+    if (minutes >= appears) versions[state.version] = { dist: { integrity } };
+    return { npm: minutes >= latestAt ? state.version : state.npm, versions };
+  };
+  // Mirrors inspect(): the full decision over either the confirmed snapshot or a fresh read.
+  const check = async (_, { snapshot } = {}) => {
+    world.checks++;
+    const { npm, versions } = snapshot ?? await read();
+    return { action: decision({ ...state, npm, existing: versions[state.version]?.dist.integrity ?? null }) };
+  };
+  const sleep = async ms => { world.now += ms; };
+  const options = { read, check, sleep, now: () => world.now, log: () => {} };
+  return { world, confirm: () => confirmPublication(release, options) };
+}
+
+test("publication confirmation waits out a registry that propagates after several minutes", async () => {
+  const { world, confirm } = propagation({ appears: 7 });
+  await confirm();
+  assert.ok(world.now >= 7 * 60_000 && world.now < 9 * 60_000, "confirms soon after the version appears");
+  assert.equal(world.checks, 1);
+});
+
+test("publication confirmation tolerates transient registry failures and a lagging latest tag", async () => {
+  const { world, confirm } = propagation({ failUntil: 3, appears: 5, latestAt: 9 });
+  await confirm();
+  assert.ok(world.now >= 9 * 60_000 && world.now < 11 * 60_000);
+});
+
+test("publication confirmation fails closed with recovery guidance after a bounded wait", async () => {
+  const { world, confirm } = propagation();
+  await assert.rejects(confirm(), error =>
+    /npm publication not confirmed/.test(error.message) && /Recover partial releases/.test(error.message) &&
+    /Registry|missing/.test(error.message));
+  assert.ok(world.now >= 25 * 60_000 && world.now < 26 * 60_000, "waits the full window and no longer");
+  assert.equal(world.checks, 0, "never reports a release that the registry has not confirmed");
+
+  const lagging = propagation({ appears: 2, latestAt: Infinity });
+  await assert.rejects(lagging.confirm(), /npm publication not confirmed/);
+  assert.equal(lagging.world.checks, 0);
+});
+
+test("publication confirmation stops at the first differing integrity", async () => {
+  const { world, confirm } = propagation({ appears: 6, integrity: "sha512-other" });
+  await assert.rejects(confirm(), /npm integrity mismatch/);
+  assert.ok(world.now >= 6 * 60_000 && world.now < 8 * 60_000);
+  assert.equal(world.checks, 0);
+});
+
+test("publication confirmation never retries a failed release check", async () => {
+  let checks = 0, now = 0;
+  const snapshot = { npm: state.version, versions: { [state.version]: { dist: { integrity: state.integrity } } } };
+  const options = { read: async () => snapshot, sleep: async ms => { now += ms; }, now: () => now, log: () => {},
+    check: async () => { checks++; throw Error("Conflicting draft or existing release"); } };
+  await assert.rejects(confirmPublication({ version: state.version, integrity: state.integrity }, options), /Conflicting draft/);
+  assert.equal(checks, 1);
+  assert.equal(now, 0);
+  options.check = async () => ({ action: "historical" });
+  await assert.rejects(confirmPublication({ version: state.version, integrity: state.integrity }, options),
+    /not confirmed: release decision is historical/);
 });

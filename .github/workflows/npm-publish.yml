@@ -21,7 +21,9 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     environment: npm
-    timeout-minutes: 20
+    # Covers about 5 minutes of checks and build, npm publish (5-minute limit)
+    # and the 25-minute registry confirmation in publish-artifact.mjs.
+    timeout-minutes: 45
     outputs:
       manifest: ${{ steps.publish.outputs.manifest }}
       artifact: ${{ steps.assets.outputs.artifact-id }}
