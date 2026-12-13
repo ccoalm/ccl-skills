@@ -89,8 +89,12 @@ Rules:
 - Direct Codex test requests in the last 1 MiB get a decision recheck
   without a recognized successful test command. This uses genuine user
   events and command results, never grants authority and cannot certify
-  success. An unresolved request still gets the same bounded re-stop after
-  unrelated tool calls. Other hosts retain their existing retry rules.
+  success. A bare claim of missing access on a direct repair request also
+  draws a check unless a failed command shows a denial. Neither signal
+  decides who has authority. An unresolved request still gets the same
+  bounded re-stop after unrelated calls. New tool activity after that cap
+  can still trigger independent cleanup and closeout checks. Other hosts
+  retain their existing retry rules.
 - On Codex, a stop whose previous stop in the same user turn drew this hook's
   continuation reminder or decision recheck, with no tool record (started or
   completed; a `Plan` item is not one) since, gets one `Re-stop check:` block,

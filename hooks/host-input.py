@@ -1428,7 +1428,8 @@ POST_MERGE_CLEANUP = (
     'platform\'s merge evidence). Check that no process still uses the path, including this '
     'host and its hooks. A child cd or git -C cannot move the host. While occupied or if release is uncertain, '
     'retain the tree and local branch. Record owner, path, branch, tip and release condition in the private '
-    'task record outside the tree. Resume there after verified release. Recheck identity and integration, '
+    'task record outside the tree. Tell the user what remains, who owns it and when to resume. '
+    'Resume there after verified release. Recheck identity and integration, '
     'then git -C <path> status --ignored -s (it must exit 0; rescue costly or uncertain artifacts and list '
     'what you kept or dropped). Follow the teardown guards, verify cleanup and handle the remote separately. '
     'Leave it in '
@@ -1583,9 +1584,9 @@ def _turn_merges(path, cwd):
     return merges, prompts
 
 
-def _turn_commands(events, cwd):
+def _turn_commands(events, cwd, *, follow_polls=False):
     """Pair actual calls with results. Never interpret a code-mode script as execution."""
-    calls, results = {}, {}
+    calls, results, sessions, polls = {}, {}, {}, {}
     for event in events:
         if event.get('type') == 'turn_context' and isinstance(event.get('payload'), dict):
             cwd = event['payload'].get('cwd') if isinstance(event['payload'].get('cwd'), str) else cwd
@@ -1609,12 +1610,27 @@ def _turn_commands(events, cwd):
             if isinstance(args, dict):
                 calls[payload.get('call_id')] = (args.get('cmd') or args.get('command'),
                                                  codex_directory(args.get('workdir'), cwd))
+        elif (follow_polls and isinstance(payload, dict) and payload.get('type') == 'function_call'
+              and payload.get('name') == 'write_stdin'):
+            try:
+                args = json.loads(payload.get('arguments', ''))
+            except (ValueError, TypeError):
+                continue
+            if isinstance(args, dict) and not args.get('chars') and type(args.get('session_id')) is int:
+                polls[payload.get('call_id')] = sessions.get(str(args['session_id']))
         elif isinstance(payload, dict) and payload.get('type') == 'function_call_output':
             output = payload.get('output')
             # Exit 0 is success even with an empty body: a non-interactive gh merge prints nothing.
             exited = isinstance(output, str) and bool(re.search(r'^Process exited with code 0$', output.partition(
                 '\nOutput:\n')[0], re.M)) and 'Warning: truncated output' not in output
-            results[payload.get('call_id')] = (exited, _result_text(output))
+            key = payload.get('call_id')
+            if follow_polls and isinstance(output, str):
+                key = polls.get(key, key)
+                running = re.search(r'^Process running with session ID (\d+)$', output.partition(
+                    '\nOutput:\n')[0], re.M)
+                if running and key in calls:
+                    sessions[running[1]] = key
+            results[key] = (exited, _result_text(output))
         finished = codex_completed_item(event)
         if finished is not None and finished.get('type') == 'CommandExecution':
             command = codex_shell_command(finished.get('command'))
@@ -1761,12 +1777,15 @@ def proposed_next(payload):
         return restop_with_sections(payload) or sections_reminder(payload)
     if payload.get('stop_hook_active') is not False:
         return None
-    # Two reminders per user turn: once the re-stop check was delivered, the
-    # next stop ends the turn, even when the host reports it as a first stop and the claims are gone.
+    # Cap repeated delivery reminders even if the host loses the claim key.
+    # Independent checks still apply to new tool activity after the last reminder.
     path = payload.get('transcript_path')
+    after_retry = False
     try:
-        if isinstance(path, str) and path and restop_state(path) == 'capped':
+        state = restop_state(path) if isinstance(path, str) and path else None
+        if state == 'capped':
             return None
+        after_retry = state == 'progress'
     except Exception:  # advisory: a failed read leaves the existing checks in place
         pass
     # First, so its git budget sits early in the host's 5 s for the whole hook.
@@ -1782,7 +1801,8 @@ def proposed_next(payload):
         pass
     truncated = None
     try:
-        result = repair_followup_reminder(payload.get('last_assistant_message'), summary) or delivery_reminder(payload)
+        result = None if after_retry else (
+            repair_followup_reminder(payload.get('last_assistant_message'), summary) or delivery_reminder(payload))
         result = with_close_conflicts(payload, result)
     except TranscriptTruncated as error:
         # The cleanup check reads its own bounded window, so an oversized session keeps it.
@@ -2013,10 +2033,13 @@ RESERVATION = re.compile(
     r'先别|不要|禁止|不得|不许|暂不|只(?:能|做|查|看|读|给|要)|暂停|停下|等(?:待)?我|'
     r'(?:由|让|需(?:要)?|待|经).{0,20}(?:确认|审批|批准|决定|选择|同意|签字)|'
     r'我(?:来|会|要)?(?:确认|决定|选择|批准|拍板)|'
-    r"\b(?:do not|don['’]t|must not|never|only|stop|pause|hold off|wait for|"
+    r"\b(?:do not|don['’]t|must not|never|only|(?:stop|pause)(?! (?:hook|button))|hold off|wait for|"
+    r'no \w+ without (?:my )?(?:approval|confirmation)|'
     r'let me|i (?:will )?(?:choose|decide|approve)|decided by|requires? (?:\w+ )?approval)\b', re.I)
-WAIVED_APPROVAL = re.compile(r'(?:不要等|无需|不用|不必|不需要).{0,10}(?:批准|审批|确认|同意)|'
-                             r"\b(?:do not wait for|don['’]t wait for|without|no need for|no)\s+(?:my )?(?:approval|confirmation)\b", re.I)
+CONTINUE_CUE = re.compile(
+    r'(?:不要|不得|不许|别)(?:停|暂停)|(?:不要等|无需|不用|不必|不需要).{0,10}(?:批准|审批|确认|同意)|'
+    r"\b(?:do not|don['’]t|never|must not) (?:stop|pause)\b|"
+    r"\b(?:do not wait for|don['’]t wait for|no need for|no) (?:my )?(?:approval|confirmation)\b", re.I)
 
 
 def reserved_wait(final, values, payload):
@@ -2052,7 +2075,7 @@ def reserved_wait(final, values, payload):
         # A reservation made early in a long design conversation can sit before the tail.
         if not (isinstance(path, str) and path and _quote_in_full_transcript(path, quote, deadline)):
             return RESERVED_MISSING
-    if any(not RESERVATION.search(q) or WAIVED_APPROVAL.search(q) for q in quotes):
+    if any(not RESERVATION.search(q) or CONTINUE_CUE.search(q) for q in quotes):
         return decision_recheck(final, values)
     return ''
 
@@ -2095,7 +2118,23 @@ ASSUMED_ACCESS = re.compile(
     r"\bI (?:lack|need|do not have|don['’]t have) (?:the )?(?:permission|access|authorization)\b", re.I)
 ACCESS_NOTE = (' Check whether a tool actually refused this step or a rule reserves it. '
                'Respect genuine limits and continue independent authorized work.')
-NON_RUN = re.compile(r'[;&|\n<>\x60$]|--(?:collect-?only|dry-run|help|version)\b|(?:^|\s)-(?:h|n)\b')
+NON_RUN = re.compile(r'[;&|\n<>\x60$]|--(?:collect-?only|dry-run|help|version)\b|(?:^|\s)-h\b')
+DENIAL = re.compile(r'permission denied|access denied|not permitted|无权限|权限不足|拒绝访问', re.I)
+
+
+def test_result(events):
+    """Recognize simple successful test runs. A pipeline can hide the test exit status."""
+    passed = False
+    for command, _, success, _ in _turn_commands(events, '', follow_polls=True):
+        if not isinstance(command, str):
+            continue
+        command = re.sub(r'^cd[ \t]+[\w./-]+[ \t]*&&[ \t]*', '', command.strip())
+        if not TEST_COMMAND.match(command):
+            continue
+        command = re.sub(r'[ \t]+(?:2>&1|[12]?>>?[ \t]*[\w./-]+)', '', command)
+        passed = success and not NON_RUN.search(command) and not (
+            command.startswith('make ') and re.search(r'\s-n\b', command))
+    return passed
 
 
 def outstanding_note(path, final):
@@ -2115,15 +2154,20 @@ def outstanding_note(path, final):
         turn = []
         edited = False
         for line in reversed(data.splitlines()):
-            event = json.loads(line)
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
             if not isinstance(event, dict) or event.get('isSidechain'):
                 continue
             if event.get('type') == 'event_msg':
                 prompt = _user_prompt(event, legacy=True)
                 if prompt is not None:
                     own = ' '.join(QUOTED_SPAN.sub('', line) for line in prose_lines(prompt))
+                    own = CONTINUE_CUE.sub('', own)
                     if READ_ONLY_QUESTION.search(own) or re.search(
-                            r'只(?:查|说|问|汇报|看|报告)|暂停|停下|先别动|\b(?:status only|only report|stop|pause)\b',
+                            r'只(?:查|说|问|汇报|看|报告)|暂停|停下|先别动|'
+                            r'\b(?:status only|only report|(?:stop|pause)(?! (?:hook|button)))\b',
                             own, re.I):
                         return ''
                     # A restriction on a separate step (e.g. push) does not cancel a test request.
@@ -2131,19 +2175,21 @@ def outstanding_note(path, final):
                                and not RESERVATION.search(part) and not re.search(r'不用|别跑|无需|不必', part)
                                for part in re.split(r'[，,。.;；!！]', own)):
                         if REPAIR_REQUEST.search(own) and not SCOPE_ONLY.search(own) and ASSUMED_ACCESS.search(final):
+                            if any(not success and DENIAL.search(text) for _, _, success, text
+                                   in _turn_commands(reversed(turn), '')):
+                                return ''
                             return ACCESS_NOTE
                         return ''
-                    passed = False
-                    for command, _, success, _ in _turn_commands(reversed(turn), ''):
-                        if isinstance(command, str) and TEST_COMMAND.match(command.strip()):
-                            passed = success and not NON_RUN.search(command.strip())
-                    return '' if passed else TEST_NOTE
-                if event['payload'].get('type') in CODEX_TURN_START:
+                    return '' if test_result(reversed(turn)) else TEST_NOTE
+                if isinstance(event.get('payload'), dict) and event['payload'].get('type') in CODEX_TURN_START:
                     break
             if event.get('type') in ('compacted', 'user', 'assistant'):
                 break
             item = codex_completed_item(event)
-            if item and item.get('type') == 'FileChange':
+            call = event.get('payload') if event.get('type') == 'response_item' else None
+            if ((item and item.get('type') == 'FileChange') or
+                    (isinstance(call, dict) and call.get('type') in ('custom_tool_call', 'function_call')
+                     and call.get('name') == 'apply_patch')):
                 edited = True  # earlier commands cannot verify this change
             if not edited:
                 turn.append(event)
@@ -2436,7 +2482,7 @@ def _own_stop_prompts(text):
 
 
 def restop_state(path, *, outstanding=False):
-    """'capped' when the latest stop drew this hook's re-stop check, 'reminded' when it drew its
+    """'capped' after the re-stop check ('progress' if new tools ran), 'reminded' when it drew its
     continuation or decision reminder. Other tools normally end the check unless a direct request
     still lacks evidence."""
     try:
@@ -2473,7 +2519,7 @@ def restop_state(path, *, outstanding=False):
             prompts.append(record[1])
     own = [body for text in prompts for body in _own_stop_prompts(text)]
     if any(RESTOP_AT.search(body) for body in own):
-        return 'capped'
+        return 'progress' if tools and not _only_guidance_reads(tools) else 'capped'
     if tools and not outstanding and not _only_guidance_reads(tools):
         return None
     return 'reminded' if any(FIRST_AT.search(body) for body in own) else None

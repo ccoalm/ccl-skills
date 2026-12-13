@@ -1535,7 +1535,9 @@ class ProposedNextTests(unittest.TestCase):
     def test_affirmative_and_quality_quotes_require_recheck(self):
         for quote in ('修复排序后运行本地测试', 'Run the local tests after the fix',
                       '无需再次确认直接执行', '未解决的检查失败阻塞提交',
-                      'Do not wait for approval', '不要等我确认直接做'):
+                      'Do not wait for approval', '不要等我确认直接做',
+                      '不要停，修复后运行本地测试', "Don't stop until the tests pass",
+                      'Fix the Stop hook and run the tests'):
             with self.subTest(quote=quote):
                 self.events(self.design_turn('codex', quote + '。'))
                 final = 'proposed-next: blocked: reserved — 「' + quote + '」 (user)'
@@ -1552,6 +1554,8 @@ class ProposedNextTests(unittest.TestCase):
                 (prompt, '我没有权限运行本地测试。'),
                 ('修复排序，运行本地测试，不要推送。', done),
                 ('Fix the sort and run the local tests.', 'Fixed.'),
+                ('Fix the Stop hook and run the tests.', 'Fixed.'),
+                ('不要停，运行本地测试。', done),
                 ('Run the tests.', 'I need permission to run the tests.')):
             with self.subTest(request=request, final=final):
                 self.events(self.design_turn('codex', request) + self.codex_tool())
@@ -1586,6 +1590,46 @@ class ProposedNextTests(unittest.TestCase):
         self.assertEqual(self.run_shell_hook(retry), {})
         self.events(self.design_turn('codex', '只报告状态。'))
         self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=final)), {})
+
+    def test_reviewed_wait_and_denial_controls(self):
+        for request in ('Do not merge without my approval', 'No merge without approval'):
+            self.events(self.design_turn('codex', request))
+            final = 'proposed-next: blocked: reserved — 「' + request + '」 (user)'
+            self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=final)), {})
+        self.events(self.design_turn('codex', '修复排序。') + self.codex_read('make fix', 'Permission denied', 1))
+        self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='我没有权限修改文件。')), {})
+
+    def test_reviewed_command_shapes_and_interrupted_records(self):
+        turn = self.design_turn('codex', 'Run the tests.')
+        payload = dict(self.payload, last_assistant_message='proposed-next: done — fixed')
+        for cmd in ('pytest -n auto', 'cd hooks && pytest', 'make test >log 2>&1'):
+            with self.subTest(cmd=cmd):
+                self.events(turn + self.codex_read(cmd))
+                self.assertEqual(self.run_hook(payload), {})
+        for cmd in ('make -n test', 'make test -n', 'make test | tail -40', 'pytest --collect-only'):
+            with self.subTest(cmd=cmd):
+                self.events(turn + self.codex_read(cmd))
+                self.assert_block(self.run_hook(payload))
+        for kind in ('custom_tool_call', 'function_call'):
+            with self.subTest(kind=kind):
+                self.events(turn + self.codex_read('make test') + [{'type': 'response_item', 'payload': {
+                    'type': kind, 'name': 'apply_patch', 'call_id': 'edit'}}])
+                self.assert_block(self.run_hook(payload))
+        self.events(turn)
+        with self.path.open('a') as stream:
+            stream.write('incomplete\n')
+        self.assert_block(self.run_hook(payload))
+
+    def test_reviewed_test_session_needs_its_own_completion(self):
+        start = self.codex_read('make test')
+        start[-1]['payload']['output'] = 'Process running with session ID 81\nOutput:\n'
+        poll = self.codex_read(call_id='poll', output_id='poll')
+        poll[0]['payload']['name'] = 'write_stdin'
+        for session in (82, 81):
+            poll[0]['payload']['arguments'] = json.dumps({'session_id': session, 'chars': ''})
+            self.events(self.design_turn('codex', 'Run the tests.') + start + poll)
+            result = self.run_hook(dict(self.payload, last_assistant_message='Done.'))
+            self.assertEqual(result.get('decision'), None if session == 81 else 'block')
 
     def test_test_command_evidence_respects_the_last_edit(self):
         turn = self.design_turn('codex', 'Run the tests.')
@@ -1920,10 +1964,18 @@ class ProposedNextTests(unittest.TestCase):
                 result = self.run_shell_hook(dict(self.payload, cwd=cwd))
                 self.assert_block(result)
                 self.assertIn('release is uncertain', result['reason'])
+                self.assertIn('Tell the user', result['reason'])
                 self.assertNotIn('worktree remove', result['reason'])
                 self.assertTrue(lane.is_dir())
         for filename in ('session-start.md', 'session-policy.md'):
             self.assertIn('host cwd', (ROOT / 'agent-context' / filename).read_text())
+
+    def test_reviewed_merge_after_restop_still_reports_occupancy(self):
+        main, lane, git = self.merge_repo()
+        merged = self.codex_merge('gh pr merge 7 --squash', lane)
+        self.events(merged[:2] + [self.assistant('Checking.')] + self.codex_hook_prompt(
+            'Re-stop check: synthetic.') + merged[2:] + [self.assistant('Integrated.')])
+        self.assertIn('release is uncertain', self.run_shell_hook(dict(self.payload, cwd=str(lane))).get('reason', ''))
 
     def test_diagnosis_scope_and_question_turn_are_named_in_both_reminders(self):
         # Observed stops after a verified root cause: the agent read "missing
