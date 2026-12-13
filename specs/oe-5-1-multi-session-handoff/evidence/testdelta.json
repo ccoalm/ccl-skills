@@ -1,0 +1,28 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "base": "05dca378dff9d829743145efe3a1543864844385",
+  "head": "b11703420c3215b5d51ba67b54326308d101dc91",
+  "candidate_digest": "f331e3998d96a923e02d2d61b5da37f5a6cea01dd7a6b437a35c03fd151f4d64",
+  "recorded_at": "2026-12-13T06:17:42+00:00",
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "status": "findings",
+  "elapsed_seconds": 26.2,
+  "findings": [
+    {
+      "file": "specs/oe-5-1-multi-session-handoff/evidence/validation.md",
+      "line": 121,
+      "severity": "P3",
+      "title": "Record that the updated gate test passes and that removing each new anchor makes it fail"
+    },
+    {
+      "file": "specs/oe-5-1-multi-session-handoff/evidence/cases.md",
+      "line": 26,
+      "severity": "P3",
+      "title": "Stop listing CASE=live as coverage for finite-job follow-through"
+    }
+  ]
+}

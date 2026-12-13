@@ -1,0 +1,28 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "base": "39736ba67d3c79eaef295a606f566bbec6e3f2ee",
+  "head": "39736ba67d3c79eaef295a606f566bbec6e3f2ee",
+  "candidate_digest": "ac62a3927a4e5ba59c347edd1f6d650b2bd16880b30dd2b99da9b16d8bfa782a",
+  "recorded_at": "2026-12-13T06:22:25+00:00",
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "status": "findings",
+  "elapsed_seconds": 39.8,
+  "findings": [
+    {
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1064,
+      "severity": "P1",
+      "title": "Fold the ledger fix into 39736ba6 instead of committing it separately"
+    },
+    {
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1064,
+      "severity": "P3",
+      "title": "Restore the transfer-obligation fact the rewritten row dropped, or point to where it went"
+    }
+  ]
+}

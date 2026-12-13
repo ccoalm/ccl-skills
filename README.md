@@ -223,6 +223,22 @@ dirty submodules and nested checkouts first. Ignored inputs and external evidenc
 need separate verification. Ordinary interactive coding sessions continue
 in place and update their existing plan. No Stop hook launches a successor.
 
+### Hand one item to another session
+
+For an explicit [manual transfer](skills/product-rd-workflow/references/pre-final-continuation-gate.md#manual-transfer),
+stop writing first. Leave a short note in the private handoff message, for example
+
+```text
+handoff: proof/index @ 7 · editor → checker · pending · contents verified (report R) · index open · check the local diff
+```
+
+The sender still checks progress. A delivery receipt alone leaves the item
+pending. The designated receiver checks the original task record and actual
+worktree, confirms the old writers stopped, then records and reads back
+acceptance for that round before continuing alone. If an operation might
+already have run, check its result first. This agreement cannot lock a worktree.
+Ordinary updates need no extra line.
+
 ### Continue a Codex coding task in an Orca terminal
 
 Start directly from an idle Orca terminal at the root of a dedicated feature
