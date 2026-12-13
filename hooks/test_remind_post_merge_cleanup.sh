@@ -163,6 +163,7 @@ line_has_all() { # <label> <needle>...
 }
 line_has_all 'release-name branch kept' '不删的例外' '分支名含 release' '要删由用户显式指名'
 line_has_all 'permanent/integration branch kept' '不删的例外' '源分支本身是永久/集成分支'
+line_has_all 'host release before deletion' '宿主' '后续钩子' '保留' '负责人'
 line_has_all 'external-side-effect wait' '未完成的外部副作用任务' '等它完成再清'
 # The scan guards the removal, so it must come first — an order the substring
 # checks above cannot see.

@@ -69,7 +69,10 @@ Rules:
   `glab mr merge|accept` run in a linked worktree, or `git merge <branch>`
   whose branch is now an ancestor of a non-default target) and that worktree is
   still registered, it blocks once with the `worktree-isolation` teardown
-  steps, conditional on the merge having integrated that branch. The command
+  steps, conditional on the merge having integrated that branch. Neither
+  Stop nor PostToolUse proves release. Retain the local worktree and branch
+  while the host or its hooks depend on it or occupancy is uncertain. The
+  owner resumes from the private task record and rechecks after release. The command
   match is best effort and the hook deletes nothing: it skips a merge followed
   by `||` or `&`, here-document bodies, queued merges, and a merge after any
   `cd` other than a `cd <dir> &&` right before it, which sets the directory
@@ -83,6 +86,11 @@ Rules:
   budget or any failure is silent. It runs first in the hook, shares the turn's
   one claim with the other reminders, and survives a delivery scan that
   overflows; when it cannot block, the overflow still surfaces.
+- Direct Codex test requests in the last 1 MiB get a decision recheck
+  without a recognized successful test command. This uses genuine user
+  events and command results, never grants authority and cannot certify
+  success. An unresolved request still gets the same bounded re-stop after
+  unrelated tool calls. Other hosts retain their existing retry rules.
 - On Codex, a stop whose previous stop in the same user turn drew this hook's
   continuation reminder or decision recheck, with no tool record (started or
   completed; a `Plan` item is not one) since, gets one `Re-stop check:` block,
@@ -115,7 +123,9 @@ Rules:
   (`ran_tools`), only without a label; a plain or fact question after edits
   stays quiet.
   `done — <evidence>` is a status label. A
-  `blocked: reserved — 「quote」` line ends the turn when the quote (6+
+  `blocked: reserved — 「quote」` line needs a restriction or reserved-choice cue
+  as well as a source match. A positive instruction or ordinary quality
+  finding can draw a decision recheck. The quote (6+
   characters) is in a genuine user prompt in the last 1 MiB, or in the
   committed root `AGENTS.md`/`CLAUDE.md`/`CODEOWNERS` (`git show HEAD:`) or the
   user's global instruction files, and the final names no runnable step; a

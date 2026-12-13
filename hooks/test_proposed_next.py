@@ -1273,16 +1273,16 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertTrue(reason.startswith('Post-merge cleanup:'), reason[:120])
                 self.assertIn("If that merge integrated this worktree's branch", delivered(reason))
                 self.assertIn(f'{lane} (branch feature/lane)', delivered(reason))
-                self.assertIn('git -C <main checkout> worktree remove <path> (no --force)', delivered(reason))
-                self.assertIn('git -C <main checkout> branch -d <branch> (no -D)', delivered(reason))
+                self.assertNotIn('worktree remove', reason)
+                self.assertIn('host and its hooks', reason)
+                self.assertIn('retain', reason)
+                self.assertIn('owner', reason)
                 self.assertIn('status --ignored -s (it must exit 0', delivered(reason))
                 self.assertIn('First confirm that this branch is what merged and that it is integrated', delivered(reason))
                 self.assertIn("merged from this worktree's origin repository and branch at that head SHA", delivered(reason))
                 self.assertIn('the default branch needs the platform\'s merge evidence', delivered(reason))
-                self.assertIn('Check that no other process still uses the path', delivered(reason))
+                self.assertIn('Check that no process still uses the path', delivered(reason))
                 self.assertIn('rescue costly or uncertain artifacts and list what you kept or dropped', delivered(reason))
-                self.assertIn('Orca or another tool having created it for this session, or this session '
-                              'closing later is not a blocker', delivered(reason))
         more = {
             'same repository by URL': self.claude_merge(
                 'gh pr merge https://example.invalid/team/project/pull/7 --squash', lane),
@@ -1531,6 +1531,104 @@ class ProposedNextTests(unittest.TestCase):
                     {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
                         'type': 'UserMessage', 'status': 'completed', 'content': [{'type': 'text', 'text': prompt}]}}}]
         return [{'type': 'user', 'uuid': 'u-' + prompt[:6], 'message': {'role': 'user', 'content': prompt}}]
+
+    def test_affirmative_and_quality_quotes_require_recheck(self):
+        for quote in ('修复排序后运行本地测试', 'Run the local tests after the fix',
+                      '无需再次确认直接执行', '未解决的检查失败阻塞提交',
+                      'Do not wait for approval', '不要等我确认直接做'):
+            with self.subTest(quote=quote):
+                self.events(self.design_turn('codex', quote + '。'))
+                final = 'proposed-next: blocked: reserved — 「' + quote + '」 (user)'
+                result = self.run_shell_hook(dict(self.payload, last_assistant_message=final))
+                self.assert_block(result)
+                self.assertIn('Decision recheck:', result['reason'])
+                self.assertIn('quality gate', delivered(result['reason']))
+
+    def test_codex_requested_tests_need_execution_before_closing(self):
+        prompt = '修复排序后运行本地测试，直至通过。'
+        done = 'proposed-next: done — 排序已修复'
+        for request, final in (
+                (prompt, done), (prompt, '已修改。'), (prompt, done + '，测试通过。'),
+                (prompt, '我没有权限运行本地测试。'),
+                ('修复排序，运行本地测试，不要推送。', done),
+                ('Fix the sort and run the local tests.', 'Fixed.'),
+                ('Run the tests.', 'I need permission to run the tests.')):
+            with self.subTest(request=request, final=final):
+                self.events(self.design_turn('codex', request) + self.codex_tool())
+                result = self.run_shell_hook(dict(self.payload, last_assistant_message=final))
+                self.assert_block(result)
+                self.assertIn('requested tests', result['reason'])
+                self.assertIn('no new goal or authorization', result['reason'])
+        for request in ('只看进度，不要运行本地测试。', 'How do I run the tests?',
+                        'Do not run the tests.', 'Only report status.', 'Explain “run the tests”.'):
+            with self.subTest(request=request):
+                self.events(self.design_turn('codex', prompt) + self.design_turn('codex', request))
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=done)), {})
+        for code in (1, 0):
+            self.events(self.design_turn('codex', prompt) + self.codex_guidance_read('make test')[:1] + [
+                {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                    'type': 'CommandExecution', 'status': 'completed', 'exit_code': code,
+                    'command': ['bash', '-lc', 'make test']}}}])
+            result = self.run_shell_hook(dict(self.payload, last_assistant_message=done + '，测试通过。'))
+            self.assertEqual(result.get('decision'), 'block' if code else None)
+
+    def test_assumed_access_is_rechecked_without_a_label(self):
+        prompt = '修复排序。'
+        final = '我没有权限修改文件。'
+        events = self.design_turn('codex', prompt) + [self.assistant(final)]
+        self.events(events)
+        payload = dict(self.payload, turn_id='access', last_assistant_message=final)
+        first = self.run_shell_hook(payload)
+        self.assertIn('Decision recheck:', first.get('reason', ''))
+        self.events(events + self.codex_hook_prompt(first['reason']) + self.codex_tool() + [self.assistant(final)])
+        retry = dict(payload, stop_hook_active=True)
+        self.assertIn('Re-stop check:', self.run_shell_hook(retry).get('reason', ''))
+        self.assertEqual(self.run_shell_hook(retry), {})
+        self.events(self.design_turn('codex', '只报告状态。'))
+        self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=final)), {})
+
+    def test_test_command_evidence_respects_the_last_edit(self):
+        turn = self.design_turn('codex', 'Run the tests.')
+        payload = dict(self.payload, last_assistant_message='proposed-next: done — tests passed')
+        for command in ('make test || true', 'pytest --collect-only', 'echo pytest'):
+            with self.subTest(command=command):
+                self.events(turn + self.codex_read(command=command))
+                self.assert_block(self.run_hook(payload))
+        edit = {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+            'type': 'FileChange', 'status': 'completed', 'changes': {}}}}
+        self.events(turn + self.codex_read(command='make test') + [edit])
+        self.assert_block(self.run_hook(payload))
+        self.events(turn + [edit] + self.codex_read(command='make test'))
+        self.assertEqual(self.run_hook(payload), {})
+
+    def test_missing_checks_after_status_get_one_retry(self):
+        final = '【A】当前进展\nproposed-next: blocked: 本地测试 — 没有权限'
+        base = self.design_turn('codex', '运行本地测试。') + [self.assistant(final)]
+        self.events(base)
+        payload = dict(self.payload, turn_id='check', last_assistant_message=final)
+        first = self.run_shell_hook(payload)
+        self.assertIn('Decision recheck:', first['reason'])
+        retry = dict(payload, stop_hook_active=True)
+        events = base + self.codex_hook_prompt(first['reason']) + self.codex_tool() + [self.assistant(final)]
+        self.events(events)
+        again = self.run_shell_hook(retry)
+        self.assertIn('Re-stop check:', again.get('reason', ''))
+        self.assertIn('requested tests', again['reason'])
+        self.events(events + self.codex_hook_prompt(again['reason']) + [self.assistant(final)])
+        self.assertEqual(self.run_shell_hook(retry), {})
+        self.events(events + self.codex_hook_prompt(again['reason']) + self.codex_tool() + [self.assistant(final)])
+        self.assertEqual(self.run_shell_hook(dict(payload, turn_id='no-claim')), {})
+
+    def test_refusal_label_alone_does_not_resolve_missing_checks(self):
+        final = '【A】当前进展\nproposed-next: blocked: refused — 我没有权限。'
+        base = self.design_turn('codex', '运行本地测试。') + [self.assistant(final)]
+        self.events(base)
+        payload = dict(self.payload, turn_id='limit', last_assistant_message=final)
+        first = self.run_shell_hook(payload)
+        self.events(base + self.codex_hook_prompt(first['reason']) + [self.assistant(final)])
+        retry = dict(payload, stop_hook_active=True)
+        self.assertIn('Respect real refusals', self.run_shell_hook(retry).get('reason', ''))
+        self.assertEqual(self.run_shell_hook(retry), {})
 
     def test_reserved_decisions_in_a_design_qa_never_block(self):
         # Observed on a teammate's machine: a design Q&A ended every turn on a decision the
@@ -1786,12 +1884,7 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertIn('Your own judgment that a step needs permission, might lack access or cannot be '
                               'verified as authorized is not a proof', delivered(result['reason']))
 
-    def test_own_session_in_the_worktree_is_not_a_cleanup_blocker_in_both_reminders(self):
-        # Observed after merges: the post-merge turn ended on "blocked: remove the local
-        # worktree and branch — this session still uses the worktree as its working
-        # directory", the reminder fired and the stop was restated, and the user had to ask
-        # for the cleanup each time; asked, the same session removed it. The session running
-        # the cleanup is not a process occupying the worktree, in either reminder.
+    def test_host_release_required_in_both_reminders(self):
         cases = (
             ('PR merged; CI on the merge commit is green.\n'
              'proposed-next: blocked: remove the local worktree and branch — this session still '
@@ -1813,21 +1906,24 @@ class ProposedNextTests(unittest.TestCase):
                     result = self.run_hook(dict(self.payload, last_assistant_message=text))
                     self.assert_block(result)
                     self.assertTrue(result['reason'].startswith(reminder), result['reason'][:80])
-                    self.assertIn('the session that runs a cleanup is not a process occupying the worktree',
-                                  delivered(result['reason']))
-                    self.assertIn('"Orca (or another tool) manages this worktree" or "remove it after this '
-                                  'session closes"', delivered(result['reason']))
-                    # Where and how it runs, so the session's own cwd and the safety nets survive.
-                    self.assertIn('from the main checkout (git -C <main checkout> worktree remove <path>, '
-                                  'no --force; git -C <main checkout> branch -d <branch>, no -D) as the '
-                                  "turn's last step", delivered(result['reason']))
-                    self.assertIn('tell the user this session can no longer run commands in that directory',
-                                  delivered(result['reason']))
-                    self.assertIn('after confirming the merge is integrated, that no other process uses the path '
-                                  'and the ignored-file check the teardown rule requires', delivered(result['reason']))
-                    # Other occupants still block.
-                    self.assertIn("another agent's live session in it, or an unfinished migration or deploy "
-                                  'there, still blocks', delivered(result['reason']))
+                    rules = delivered(result['reason'])
+                    for phrase in ('host and its hooks', 'git -C', 'owner', 'release',
+                                   'status --ignored -s', 'migration or deploy'):
+                        self.assertIn(phrase, rules)
+                    self.assertNotIn('not a process occupying', rules)
+
+    def test_cleanup_requires_release_even_with_a_different_command_directory(self):
+        main, lane, git = self.merge_repo()
+        self.events(self.codex_merge(f'cd {lane} && gh pr merge 7', main))
+        for cwd in (None, str(lane / 'subdir'), str(main)):
+            with self.subTest(cwd=cwd):
+                result = self.run_shell_hook(dict(self.payload, cwd=cwd))
+                self.assert_block(result)
+                self.assertIn('release is uncertain', result['reason'])
+                self.assertNotIn('worktree remove', result['reason'])
+                self.assertTrue(lane.is_dir())
+        for filename in ('session-start.md', 'session-policy.md'):
+            self.assertIn('host cwd', (ROOT / 'agent-context' / filename).read_text())
 
     def test_diagnosis_scope_and_question_turn_are_named_in_both_reminders(self):
         # Observed stops after a verified root cause: the agent read "missing

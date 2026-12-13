@@ -1425,13 +1425,13 @@ POST_MERGE_CLEANUP = (
     'PR/MR, the platform shows it merged from this worktree\'s origin repository and branch at that head SHA; '
     'for a '
     'local merge into a development branch, the branch is an ancestor of it (the default branch needs the '
-    'platform\'s merge evidence). Check that no other process still uses the path, run git -C <path> status '
-    '--ignored -s (it must exit 0; rescue costly or uncertain artifacts and list what you kept or dropped), '
-    'then from the main checkout run git -C <main '
-    'checkout> worktree remove <path> (no --force) and git -C <main checkout> branch -d <branch> (no -D) as '
-    'the turn\'s last step, and handle the remote source branch as that section says. This session working '
-    'in the worktree, Orca or another tool having created it for this session, or this session closing later '
-    'is not a blocker: tell the user this session can no longer run commands in that directory. Leave it in '
+    'platform\'s merge evidence). Check that no process still uses the path, including this '
+    'host and its hooks. A child cd or git -C cannot move the host. While occupied or if release is uncertain, '
+    'retain the tree and local branch. Record owner, path, branch, tip and release condition in the private '
+    'task record outside the tree. Resume there after verified release. Recheck identity and integration, '
+    'then git -C <path> status --ignored -s (it must exit 0; rescue costly or uncertain artifacts and list '
+    'what you kept or dropped). Follow the teardown guards, verify cleanup and handle the remote separately. '
+    'Leave it in '
     'place, and say which case applies, when the merged source is another branch, the branch is permanent, '
     'an integration or a release branch, a migration or deploy in it is unfinished, a squash merge cannot be '
     'shown integrated, another agent\'s live session or another process uses it, or the user\'s own words '
@@ -1576,8 +1576,17 @@ def _turn_merges(path, cwd):
         turn.append(event)
     else:
         return [], []  # no turn start in the window: the turn cannot be bounded
-    calls, results, merges = {}, {}, []
-    for event in reversed(turn):
+    merges = []
+    for command, base, succeeded, text in _turn_commands(reversed(turn), cwd):
+        if succeeded and isinstance(base, str) and not QUEUED_RESULT.search(text):
+            merges.extend(_merge_segments(command, base))
+    return merges, prompts
+
+
+def _turn_commands(events, cwd):
+    """Pair actual calls with results. Never interpret a code-mode script as execution."""
+    calls, results = {}, {}
+    for event in events:
         if event.get('type') == 'turn_context' and isinstance(event.get('payload'), dict):
             cwd = event['payload'].get('cwd') if isinstance(event['payload'].get('cwd'), str) else cwd
         message = event.get('message') if event.get('type') in ('assistant', 'user') else None
@@ -1613,9 +1622,8 @@ def _turn_merges(path, cwd):
             results[id(finished)] = (finished.get('exit_code') == 0, _result_text(finished.get('aggregated_output')))
     for key, (command, base) in calls.items():
         succeeded, text = results.get(key, (False, ''))
-        if key is not None and succeeded and isinstance(base, str) and not QUEUED_RESULT.search(text):
-            merges.extend(_merge_segments(command, base))
-    return merges, prompts
+        if key is not None:
+            yield command, base, succeeded, text
 
 
 def _user_prompt(event, legacy=False):
@@ -1753,7 +1761,7 @@ def proposed_next(payload):
         return restop_with_sections(payload) or sections_reminder(payload)
     if payload.get('stop_hook_active') is not False:
         return None
-    # Two reminders per user turn: once the re-stop check was delivered and nothing ran since, the
+    # Two reminders per user turn: once the re-stop check was delivered, the
     # next stop ends the turn, even when the host reports it as a first stop and the claims are gone.
     path = payload.get('transcript_path')
     try:
@@ -1999,8 +2007,20 @@ def _names_work_beyond_advice(final, choosing):
     return names_step('\n'.join(kept))
 
 
+# Provenance alone does not distinguish an instruction from a reservation.
+# Unknown wording costs one advisory recheck. This never decides authority.
+RESERVATION = re.compile(
+    r'先别|不要|禁止|不得|不许|暂不|只(?:能|做|查|看|读|给|要)|暂停|停下|等(?:待)?我|'
+    r'(?:由|让|需(?:要)?|待|经).{0,20}(?:确认|审批|批准|决定|选择|同意|签字)|'
+    r'我(?:来|会|要)?(?:确认|决定|选择|批准|拍板)|'
+    r"\b(?:do not|don['’]t|must not|never|only|stop|pause|hold off|wait for|"
+    r'let me|i (?:will )?(?:choose|decide|approve)|decided by|requires? (?:\w+ )?approval)\b', re.I)
+WAIVED_APPROVAL = re.compile(r'(?:不要等|无需|不用|不必|不需要).{0,10}(?:批准|审批|确认|同意)|'
+                             r"\b(?:do not wait for|don['’]t wait for|without|no need for|no)\s+(?:my )?(?:approval|confirmation)\b", re.I)
+
+
 def reserved_wait(final, values, payload):
-    """'' to let a proven reserved wait end the turn, a block when a quote is not found, else None."""
+    """Return an empty string for a supported wait, a correction for a weak quote, else None."""
     choosing = _choice_question(final)
     if _names_work_beyond_advice(final, choosing):
         return None  # runnable work the final names comes first
@@ -2032,6 +2052,8 @@ def reserved_wait(final, values, payload):
         # A reservation made early in a long design conversation can sit before the tail.
         if not (isinstance(path, str) and path and _quote_in_full_transcript(path, quote, deadline)):
             return RESERVED_MISSING
+    if any(not RESERVATION.search(q) or WAIVED_APPROVAL.search(q) for q in quotes):
+        return decision_recheck(final, values)
     return ''
 
 
@@ -2057,16 +2079,98 @@ def with_close_conflicts(payload, result):
             + (style_note('If a decision goes back to the user instead') if waits else '')}
 
 
+RUN_TESTS = re.compile(
+    r'(?:运行|执行|跑)(?:一下|一遍|完)?(?:本地|单元|回归|相关|全部|所有|自动化|的|\s){0,10}测试'
+    r'|\b(?:run|rerun) (?:the )?(?:(?:local|unit|regression|all|relevant) ){0,3}tests?\b', re.I)
+TEST_COMMAND = re.compile(
+    r'^(?:pytest|python(?:3(?:\.\d+)?)?\s+(?:-m\s+(?:pytest|unittest)|\S*test\w*\.py)|'
+    r'(?:make|go|cargo|npm|pnpm|yarn|bun)\s+(?:run\s+)?test|node\s+--test)(?:\s|$)')
+TEST_NOTE = (' Check the requested tests against actual command results. Verify prior work first. '
+             'Run only missing, authorized checks and repair failures in scope. Respect real refusals, '
+             'approval gates and explicit stop or status limits.')
+
+
+ASSUMED_ACCESS = re.compile(
+    r'(?:我|当前|暂时)?(?:没有|缺少|缺乏|无)(?:相应|足够|操作|执行|访问|写入)?(?:权限|授权)|'
+    r"\bI (?:lack|need|do not have|don['’]t have) (?:the )?(?:permission|access|authorization)\b", re.I)
+ACCESS_NOTE = (' Check whether a tool actually refused this step or a rule reserves it. '
+               'Respect genuine limits and continue independent authorized work.')
+NON_RUN = re.compile(r'[;&|\n<>\x60$]|--(?:collect-?only|dry-run|help|version)\b|(?:^|\s)-(?:h|n)\b')
+
+
+def outstanding_note(path, final):
+    """Bounded hint for direct Codex test requests. Never certify a result or replay a command."""
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), 'rb') as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                return ''
+            start = max(0, info.st_size - MERGE_TAIL_BYTES)
+            stream.seek(start)
+            data = stream.read(MERGE_TAIL_BYTES)
+        if start:
+            data = data.partition(b'\n')[2]
+        if b'UserMessage' not in data and b'user_message' not in data:
+            return ''
+        turn = []
+        edited = False
+        for line in reversed(data.splitlines()):
+            event = json.loads(line)
+            if not isinstance(event, dict) or event.get('isSidechain'):
+                continue
+            if event.get('type') == 'event_msg':
+                prompt = _user_prompt(event, legacy=True)
+                if prompt is not None:
+                    own = ' '.join(QUOTED_SPAN.sub('', line) for line in prose_lines(prompt))
+                    if READ_ONLY_QUESTION.search(own) or re.search(
+                            r'只(?:查|说|问|汇报|看|报告)|暂停|停下|先别动|\b(?:status only|only report|stop|pause)\b',
+                            own, re.I):
+                        return ''
+                    # A restriction on a separate step (e.g. push) does not cancel a test request.
+                    if not any(RUN_TESTS.search(part) and not SCOPE_ONLY.search(part)
+                               and not RESERVATION.search(part) and not re.search(r'不用|别跑|无需|不必', part)
+                               for part in re.split(r'[，,。.;；!！]', own)):
+                        if REPAIR_REQUEST.search(own) and not SCOPE_ONLY.search(own) and ASSUMED_ACCESS.search(final):
+                            return ACCESS_NOTE
+                        return ''
+                    passed = False
+                    for command, _, success, _ in _turn_commands(reversed(turn), ''):
+                        if isinstance(command, str) and TEST_COMMAND.match(command.strip()):
+                            passed = success and not NON_RUN.search(command.strip())
+                    return '' if passed else TEST_NOTE
+                if event['payload'].get('type') in CODEX_TURN_START:
+                    break
+            if event.get('type') in ('compacted', 'user', 'assistant'):
+                break
+            item = codex_completed_item(event)
+            if item and item.get('type') == 'FileChange':
+                edited = True  # earlier commands cannot verify this change
+            if not edited:
+                turn.append(event)
+    except (OSError, TypeError, ValueError, AttributeError):
+        pass
+    return ''
+
+
 def delivery_reminder(payload):
     final = payload.get('last_assistant_message')
     if not isinstance(final, str) or not final.strip() or machine_artifact(final):
         return None
     values = handoff_values(final)
     actionable = handoff(final, actionable_only=True)
-    if values and not actionable:
-        waiting = reserved_wait(final, values, payload)
+    path = payload.get('transcript_path')
+    if not actionable:
+        waiting = reserved_wait(final, values, payload) if values else None
+        if waiting == '':
+            return None
+        note = outstanding_note(path, final) if isinstance(path, str) and path else ''
+        if note:
+            result = decision_recheck(final, values)
+            result['reason'] += note
+            return result
         if waiting is not None:
-            return waiting or None
+            return waiting
+    if values and not actionable:
         if waits_on_user(values) or asks_permission(final):
             return decision_recheck(final, values)
         if not (names_step(final) or hands_back(final)):
@@ -2331,10 +2435,10 @@ def _own_stop_prompts(text):
     return bodies
 
 
-def restop_state(path):
+def restop_state(path, *, outstanding=False):
     """'capped' when the latest stop drew this hook's re-stop check, 'reminded' when it drew its
-    continuation or decision reminder, each with no tool call since other than reading the guidance
-    the reminder named; else None."""
+    continuation or decision reminder. Other tools normally end the check unless a direct request
+    still lacks evidence."""
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         with os.fdopen(descriptor, 'rb') as stream:
@@ -2367,22 +2471,25 @@ def restop_state(path):
             break  # the stop these prompts answered
         if isinstance(record, tuple):
             prompts.append(record[1])
-    if tools and not _only_guidance_reads(tools):
-        return None
     own = [body for text in prompts for body in _own_stop_prompts(text)]
     if any(RESTOP_AT.search(body) for body in own):
         return 'capped'
+    if tools and not outstanding and not _only_guidance_reads(tools):
+        return None
     return 'reminded' if any(FIRST_AT.search(body) for body in own) else None
 
 
 def restop_reminder(payload):
-    """One more block for a stop that answered this hook's reminder with no tool call; capped per user turn."""
+    """One bounded recheck after no progress or an unresolved direct request."""
     try:
         final = payload.get('last_assistant_message')
         path = payload.get('transcript_path')
         # A machine-shaped final is not exempt: the stop before it was not, or no reminder fired.
         if (not isinstance(final, str) or not final.strip()
-                or not isinstance(path, str) or not path or restop_state(path) != 'reminded'):
+                or not isinstance(path, str) or not path):
+            return None
+        outstanding = outstanding_note(path, final)
+        if restop_state(path, outstanding=outstanding) != 'reminded':
             return None
         values = handoff_values(final)
         # Only a proven reserved wait or an option-question status answer ends the turn here, as in
@@ -2398,6 +2505,9 @@ def restop_reminder(payload):
         turn = stop_turn(payload)
         if turn is None or claim_notice(payload, 'delivery-restop', turn) is not True:
             return None
+        if outstanding:
+            return {'decision': 'block', 'reason': RESTOP_HEADER + outstanding +
+                    ' This is the last reminder in this user turn. It supplies no new goal or authorization.'}
         return dict(RESTOP_REMINDER)
     except Exception:  # advisory: a failed check never blocks
         return None
