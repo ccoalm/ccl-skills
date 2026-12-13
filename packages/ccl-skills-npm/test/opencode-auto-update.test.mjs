@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { autoUpdate, runCommand, runScheduled } from "../dist/auto-update.js";
 import { runOpenCode } from "../dist/opencode-adapter.js";
+import { parseArgs } from "../dist/cli.js";
 
 const assets = resolve("dist/assets"), sample = "skills/product-rd-workflow/SKILL.md";
 const good = { code: 0, stdout: "", stderr: "" };
@@ -35,9 +36,11 @@ function fixture(t, install = true) {
 	pkg.version = "99.0.0"; writeFileSync(join(fetched, "package.json"), JSON.stringify(pkg));
 	const releasePath = join(fetched, "dist/assets/release.json"), release = JSON.parse(readFileSync(releasePath, "utf8"));
 	release.version = pkg.version;
+	const freshText = "---\nname: product-rd-workflow\n---\n# New registry skill content\n";
+	release.files.find(file => file.path === "marketplace/plugins/ccl-skills/" + sample).sha256 =
+		createHash("sha256").update(freshText).digest("hex");
 	release.snapshotHash = createHash("sha256").update(JSON.stringify({ version: release.version, files: release.files })).digest("hex");
 	writeFileSync(releasePath, JSON.stringify(release));
-	const freshText = "# New registry skill content\n";
 	writeFileSync(join(fetched, "dist/assets/marketplace/plugins/ccl-skills", sample), freshText);
 	const calls = [], jobs = new Map();
 	const command = async (file, args, childEnv, timeout, options) => {
@@ -63,6 +66,81 @@ function fixture(t, install = true) {
 		log: () => JSON.parse(readFileSync(join(root, "last-run.json"), "utf8")),
 	};
 }
+
+function npmHost(t, host) {
+	const f = fixture(t, false);
+	const agy = host === "antigravity";
+	const base = join(f.home, agy ? ".gemini" : ".dsh");
+	const skill = join(base, agy ? "config/plugins/ccl-skills" : "", sample);
+	const receipt = join(base, "ccl-skills-npm/install-receipt.json");
+	writeFileSync(join(f.bin, agy ? "agy" : "dsh"), agy ? `#!/bin/sh
+set -eu
+dest="$HOME/.gemini/config/plugins/ccl-skills"
+case "$1" in
+  --version) echo 1.5.14 ;;
+  plugin) case "$2" in
+    list) if test -d "$dest"; then printf '[{"name":"ccl-skills","enabled":true,"path":"%s"}]' "$dest"; else echo '[]'; fi ;;
+    install) mkdir -p "$dest"; cp -R "$3/." "$dest/" ;;
+    *) exit 2 ;;
+  esac ;;
+  *) exit 2 ;;
+esac
+` : `#!/bin/sh
+test "$*" = "--profile headless --dump-config" || exit 2
+echo "- id: skill
+  name: '@deepseek-ai/dsh-skill'
+- id: files
+  name: '@deepseek-ai/dsh-skill-filesystem'"
+`, { mode: 0o755 });
+	const installed = spawnSync(process.execPath, [resolve("dist/cli.js"), "install", "--host", host, "--json"],
+		{ cwd: f.home, env: f.context.env, encoding: "utf8" });
+	assert.equal(installed.status, 0, installed.stdout + installed.stderr);
+	return { ...f, deps: { ...f.deps, host }, skill, receipt };
+}
+
+for (const host of ["antigravity", "dsh"]) {
+	test(`${host} opt-in updates the npm receipt and assets, then disable stops the job`, async t => {
+		const f = npmHost(t, host);
+		for (const action of ["enable", "status", "disable"]) {
+			const parsed = parseArgs(["auto-update", action, "--host", host, "--json"]);
+			assert.equal(parsed.options?.host, host);
+			assert.equal(parsed.autoUpdateAction, action);
+		}
+		assert.equal((await autoUpdate("status", f.deps)).status, "disabled");
+		const enabled = await autoUpdate("enable", f.deps);
+		assert.equal(enabled.status, "enabled", enabled.message);
+		assert.equal((await autoUpdate("enable", f.deps)).status, "enabled");
+		assert.equal(f.jobs.size, 1);
+		const result = await runScheduled(f.env, f.command, host);
+		assert.equal(result.code, 0, result.message);
+		assert.equal(JSON.parse(readFileSync(f.receipt)).version, "99.0.0");
+		assert.equal(readFileSync(f.skill, "utf8"), f.freshText);
+		assert.equal((await autoUpdate("status", f.deps)).details.lastRun.status, "success");
+		assert.equal((await autoUpdate("disable", f.deps)).status, "disabled");
+		assert.equal(f.jobs.size, 0);
+		assert.equal((await runScheduled(f.env, f.command, host)).status, "disabled");
+	});
+
+	test(`${host} refuses drift without applying a scheduled update`, async t => {
+		const f = npmHost(t, host);
+		assert.equal((await autoUpdate("enable", f.deps)).code, 0);
+		writeFileSync(f.skill, "local edit");
+		assert.equal((await runScheduled(f.env, f.command, host)).code, 5);
+		assert.equal(f.calls.some(call => call.args[1] === "update"), false);
+		assert.equal(readFileSync(f.skill, "utf8"), "local edit");
+		assert.equal((await autoUpdate("status", f.deps)).status, "update-failed");
+	});
+}
+
+test("dsh refuses custom discovery instead of scheduling the default profile", async t => {
+	const f = npmHost(t, "dsh");
+	for (const key of ["DSH_HOME", "DSH_AGENTS_HOME", "DSH_BUNDLED_SKILL_DIR", "CCL_SKILLS_DSH_PROFILE"]) {
+		const result = await autoUpdate("enable", { ...f.deps, env: { ...f.env, [key]: "custom" } });
+		assert.equal(result.code, 5);
+		assert.match(result.message, /default dsh/);
+	}
+	assert.equal(f.jobs.size, 0);
+});
 
 test("OpenCode scheduled update uses fresh package content and preserves unrelated files", async t => {
 	const f = fixture(t);

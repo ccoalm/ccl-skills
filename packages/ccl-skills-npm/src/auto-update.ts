@@ -16,7 +16,11 @@ export type AutoUpdateAction = "enable" | "disable" | "status";
 export interface CommandResult { code: number | null; stdout: string; stderr: string; failure?: string }
 export interface CommandOptions { cwd?: string; graceful?: boolean }
 export type Command = (file: string, args: string[], env: NodeJS.ProcessEnv, timeout: number, options?: CommandOptions) => Promise<CommandResult>;
-export type AutoUpdateHost = "codex" | "opencode";
+const hostNames = { codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity", dsh: "dsh" };
+export type AutoUpdateHost = keyof typeof hostNames;
+export function isAutoUpdateHost(host: unknown): host is AutoUpdateHost {
+	return typeof host === "string" && Object.hasOwn(hostNames, host);
+}
 export interface AutoUpdateDeps { host?: AutoUpdateHost; env?: NodeJS.ProcessEnv; platform?: string; command?: Command; node?: string }
 interface Context { host: AutoUpdateHost; home: string; profile: string; root: string; label: string; plist: string; runner: string; config: string; log: string; uid: number }
 interface State { host: AutoUpdateHost; npm?: string; owner: string; schema: 1; home: string; profile: string; uid: number; label: string; node: string; binary: string; path: string; runnerHash: string; enabled: boolean }
@@ -108,12 +112,24 @@ function atomic(path: string, contents: string) {
 	} finally { if (existsSync(temp)) unlinkSync(temp); }
 }
 function context(env: NodeJS.ProcessEnv, host: AutoUpdateHost = "codex"): Context {
-	if (host !== "codex" && host !== "opencode") throw new Error("Unsupported auto-update host");
+	if (!isAutoUpdateHost(host)) throw new Error("Unsupported auto-update host");
 	if (!env.HOME || !isAbsolute(env.HOME) || !clean(env.HOME)) throw new Error("HOME must be an existing absolute directory");
-	const home = realpathSync(env.HOME), profileInput = host === "codex" ? env.CODEX_HOME || join(home, ".codex") : join(home, ".config", "opencode");
+	const home = realpathSync(env.HOME);
+	const profileInput = {
+		codex: env.CODEX_HOME || join(home, ".codex"),
+		opencode: join(home, ".config", "opencode"),
+		antigravity: join(home, ".gemini"),
+		dsh: join(home, ".dsh"),
+	}[host];
+	if (host === "dsh" && ((env.DSH_HOME && env.DSH_HOME !== profileInput) ||
+		(env.CCL_SKILLS_DSH_PROFILE && env.CCL_SKILLS_DSH_PROFILE !== "headless") ||
+		env.DSH_AGENTS_HOME || env.DSH_BUNDLED_SKILL_DIR))
+		throw new Error("Automatic updates require the default dsh home and headless profile. Use manual updates for custom discovery.");
 	if (!isAbsolute(profileInput) || !clean(profileInput)) throw new Error("Host profile must be an existing absolute directory");
 	if (!existsSync(profileInput)) throw new Error(`${host} profile is absent; install CCL for this host before enabling automatic updates`);
 	const profile = realpathSync(profileInput), uid = process.getuid?.();
+	if ((host === "dsh" || host === "antigravity") && profile !== profileInput)
+		throw new Error("Automatic updates require a host profile without symlinks");
 	if (!clean(home) || !clean(profile)) throw new Error("Canonical HOME and host profile paths must not contain control characters");
 	if (uid === undefined || uid === 0) throw new Error("Automatic updates require a non-root user");
 	owned(home, true); owned(profile, true);
@@ -125,8 +141,8 @@ function readState(c: Context): State | null {
 	if (!owned(c.root, true)) return null;
 	if (!owned(c.config)) throw new Error("Automatic-update directory has no ownership record; leave it intact and inspect it manually");
 	const s = JSON.parse(readFileSync(c.config, "utf8")) as State;
-	const keys = ["host", ...(c.host === "opencode" ? ["npm"] : []), "owner", "schema", "home", "profile", "uid", "label", "node", "binary", "path", "runnerHash", "enabled"];
-	if (Object.keys(s).sort().join() !== keys.sort().join() || s.host !== c.host || s.owner !== OWNER || s.schema !== 1 || s.home !== c.home || s.profile !== c.profile || s.uid !== c.uid || s.label !== c.label || typeof s.enabled !== "boolean" || !/^[a-f0-9]{64}$/.test(s.runnerHash) || ![s.node, s.binary, s.path].every(v => typeof v === "string" && clean(v)) || !isAbsolute(s.node) || !isAbsolute(s.binary) || !s.path.split(":").every(isAbsolute) || (c.host === "opencode" && (typeof s.npm !== "string" || !clean(s.npm) || !isAbsolute(s.npm))))
+	const keys = ["host", ...(c.host !== "codex" ? ["npm"] : []), "owner", "schema", "home", "profile", "uid", "label", "node", "binary", "path", "runnerHash", "enabled"];
+	if (Object.keys(s).sort().join() !== keys.sort().join() || s.host !== c.host || s.owner !== OWNER || s.schema !== 1 || s.home !== c.home || s.profile !== c.profile || s.uid !== c.uid || s.label !== c.label || typeof s.enabled !== "boolean" || !/^[a-f0-9]{64}$/.test(s.runnerHash) || ![s.node, s.binary, s.path].every(v => typeof v === "string" && clean(v)) || !isAbsolute(s.node) || !isAbsolute(s.binary) || !s.path.split(":").every(isAbsolute) || (c.host !== "codex" && (typeof s.npm !== "string" || !clean(s.npm) || !isAbsolute(s.npm))))
 		throw new Error("Invalid automatic-update ownership record; no files were changed");
 	return s;
 }
@@ -234,19 +250,19 @@ function compareVersions(left: string, right: string): number {
 	return 0;
 }
 async function packageCommand(s: State, cli: string, action: "doctor" | "update", command: Command, cwd = s.home): Promise<Result> {
-	const args = [cli, action, "--host", "opencode", ...(action === "update" ? ["--yes"] : []), "--json"];
+	const args = [cli, action, "--host", s.host, ...(action === "update" ? ["--yes"] : []), "--json"];
 	const result = await command(s.node, args, runtimeEnv(s), action === "update" ? 120000 : 30000, { cwd, graceful: action === "update" });
-	if (result.failure) throw new Error(`OpenCode ${action} ${result.failure}; inspect installed assets before retrying`);
+	if (result.failure) throw new Error(`${hostNames[s.host]} ${action} ${result.failure}; inspect installed assets before retrying`);
 	let value: Result;
-	try { value = JSON.parse(result.stdout); } catch { throw new Error(`OpenCode ${action} returned invalid JSON; finality is unknown`); }
+	try { value = JSON.parse(result.stdout); } catch { throw new Error(`${hostNames[s.host]} ${action} returned invalid JSON; finality is unknown`); }
 	if (!value || typeof value !== "object" || ![0,1,2,3,4,5,130].includes(value.code) || result.code !== value.code || typeof value.message !== "string" || typeof value.status !== "string" || !/^[a-z-]+$/.test(value.status))
-		throw new Error(`OpenCode ${action} returned an invalid result; finality is unknown`);
+		throw new Error(`${hostNames[s.host]} ${action} returned an invalid result; finality is unknown`);
 	return value;
 }
-function healthyOpenCode(result: Result, expected?: string): string {
+function healthyNpmHost(s: State, result: Result, expected?: string): string {
 	if (result.code !== 0 || result.status !== "healthy" || result.details?.sourceKind !== "bundled" || !stableVersion(result.details?.version))
-		throw new Error(`OpenCode requires a healthy npm-managed bundled CCL installation (${result.status}). Repair drift first; for source-copy installs, back up the existing CCL files and explicitly migrate with the npm installer before enabling updates`);
-	if (expected && result.details.version !== expected) throw new Error("OpenCode post-update version does not match the fetched package; finality is unknown");
+		throw new Error(`${hostNames[s.host]} requires a healthy npm-managed bundled CCL installation (${result.status}). Run doctor --host ${s.host} and repair the installation before enabling updates.`);
+	if (expected && result.details.version !== expected) throw new Error(`${hostNames[s.host]} post-update version does not match the fetched package. Run doctor --host ${s.host} before retrying.`);
 	return result.details.version;
 }
 async function checkCron(env: NodeJS.ProcessEnv, command: Command) {
@@ -259,7 +275,7 @@ async function checkCron(env: NodeJS.ProcessEnv, command: Command) {
 async function validateInstallation(s: State, command: Command) {
 	if (s.host === "codex") return validateCodex(s, command);
 	const cli = fileURLToPath(new URL("./cli.js", import.meta.url));
-	healthyOpenCode(await packageCommand(s, cli, "doctor", command));
+	healthyNpmHost(s, await packageCommand(s, cli, "doctor", command));
 }
 function jsonFile(path: string): any {
 	if (!owned(path) || lstatSync(path).size > 1024 * 1024) throw new Error("Fetched package metadata is missing or oversized");
@@ -272,7 +288,7 @@ function verifyPrivateTree(root: string) {
 		if (entry.isDirectory()) verifyPrivateTree(path); else owned(path);
 	}
 }
-async function updateOpenCode(c: Context, s: State, command: Command): Promise<string> {
+async function updateNpmHost(c: Context, s: State, command: Command): Promise<string> {
 	const pending = mkdtempSync(join(c.root, "refresh-"));
 	try {
 		const prefix = join(pending, "package"), cache = join(pending, "cache");
@@ -281,20 +297,20 @@ async function updateOpenCode(c: Context, s: State, command: Command): Promise<s
 		atomic(userConfig, ""); atomic(globalConfig, "");
 		atomic(join(prefix, "package.json"), JSON.stringify({ private: true }));
 		const result = await command(s.npm!, ["install", "--prefix", prefix, "--registry", REGISTRY, "--userconfig", userConfig, "--globalconfig", globalConfig, "--cache", cache, "--ignore-scripts", "--no-bin-links", "--no-audit", "--no-fund", "--package-lock=false", `${PACKAGE}@latest`], runtimeEnv(s), 180000, { cwd: prefix });
-		if (result.failure || result.code !== 0) throw new Error(`OpenCode package refresh failed (${result.failure || `exit ${result.code}`}); installed assets were not changed`);
+		if (result.failure || result.code !== 0) throw new Error(`${hostNames[s.host]} package refresh failed (${result.failure || `exit ${result.code}`}); installed assets were not changed`);
 		verifyPrivateTree(prefix);
 		const packageRoot = join(prefix, "node_modules", "@ccoalm", "ccl-skills"), pkg = jsonFile(join(packageRoot, "package.json")), release = jsonFile(join(packageRoot, "dist", "assets", "release.json"));
 		if (pkg.name !== PACKAGE || !stableVersion(pkg.version) || pkg.type !== "module" || pkg.bin?.["ccl-skills"] !== "dist/cli.js" || release.npmPackage !== PACKAGE || release.version !== pkg.version)
-			throw new Error("Fetched OpenCode package identity is invalid; installed assets were not changed");
+			throw new Error("Fetched package identity is invalid. Installed assets were not changed.");
 		const cli = join(packageRoot, "dist", "cli.js");
 		if (!owned(cli)) throw new Error("Fetched package CLI is missing");
-		const current = healthyOpenCode(await packageCommand(s, cli, "doctor", command, prefix));
-		if (compareVersions(pkg.version, current) < 0) return `OpenCode retains newer installed CCL ${current}; registry latest is ${pkg.version}`;
-		if (!readState(c)?.enabled) throw new Error("Schedule was disabled; OpenCode assets were not changed");
+		const current = healthyNpmHost(s, await packageCommand(s, cli, "doctor", command, prefix));
+		if (compareVersions(pkg.version, current) < 0) return `${hostNames[s.host]} retains newer installed CCL ${current}; registry latest is ${pkg.version}`;
+		if (!readState(c)?.enabled) throw new Error("Schedule was disabled. Installed assets were not changed.");
 		const updated = await packageCommand(s, cli, "update", command, prefix);
-		if (updated.code !== 0 || !["updated", "healthy"].includes(updated.status)) throw new Error(`OpenCode update returned ${updated.status}; inspect installed assets before retrying`);
-		healthyOpenCode(await packageCommand(s, cli, "doctor", command, prefix), pkg.version);
-		return `OpenCode CCL assets updated to ${pkg.version}; restart OpenCode to load changes`;
+		if (updated.code !== 0 || !["updated", "healthy"].includes(updated.status)) throw new Error(`${hostNames[s.host]} update returned ${updated.status}; inspect installed assets before retrying`);
+		healthyNpmHost(s, await packageCommand(s, cli, "doctor", command, prefix), pkg.version);
+		return `${hostNames[s.host]} CCL assets updated to ${pkg.version}. Restart ${hostNames[s.host]} to load changes.`;
 	} finally {
 		// Only this invocation's exclusive, freshly created prefix is removed.
 		owned(c.root, true); owned(pending, true);
@@ -341,7 +357,7 @@ export async function autoUpdate(action: AutoUpdateAction, deps: AutoUpdateDeps 
 	let release: (() => void) | undefined;
 	try {
 		const c = context(env, deps.host);
-		const name = c.host === "codex" ? "Codex" : "OpenCode";
+		const name = hostNames[c.host];
 		let s = readState(c);
 		if (!s && action !== "enable") return { code: 0, status: "disabled", message: `${name} automatic updates are not configured for this profile.` };
 		if (s) verifyFiles(c, s);
@@ -371,7 +387,7 @@ export async function autoUpdate(action: AutoUpdateAction, deps: AutoUpdateDeps 
 			if (owned(c.plist)) throw new Error("A schedule already exists without our ownership record; refusing to replace it");
 			const path = (env.PATH || "/usr/bin:/bin").split(":").filter(p => isAbsolute(p) && clean(p)).join(":");
 			const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
-			s = { host: c.host, ...(c.host === "opencode" ? { npm: executable("npm", path) } : {}), owner: OWNER, schema: 1, home: c.home, profile: c.profile, uid: c.uid, label: c.label, node: deps.node || executable("node", path), binary: executable(c.host, path), path, runnerHash: digest(source), enabled: false };
+			s = { host: c.host, ...(c.host !== "codex" ? { npm: executable("npm", path) } : {}), owner: OWNER, schema: 1, home: c.home, profile: c.profile, uid: c.uid, label: c.label, node: deps.node || executable("node", path), binary: executable(c.host === "antigravity" ? "agy" : c.host, path), path, runnerHash: digest(source), enabled: false };
 			await validateInstallation(s, command);
 			if ((await registration(c, s, command)).registered) throw new Error("A schedule is registered without our ownership record; refusing to change it");
 			mkdirSync(c.root, { mode: 0o700 });
@@ -429,8 +445,8 @@ export async function runScheduled(env: NodeJS.ProcessEnv = process.env, execute
 		const record = (status: string, message: string) => atomic(c!.log, JSON.stringify({ owner: OWNER, status, startedAt, finishedAt: new Date().toISOString(), message }));
 		record("running", `Checking the installed ${s.host} CCL assets`);
 		try {
-			if (s.host === "opencode") {
-				const message = await updateOpenCode(c, s, command);
+			if (s.host !== "codex") {
+				const message = await updateNpmHost(c, s, command);
 				record("success", message);
 				return { code: 0, status: "updated", message };
 			}

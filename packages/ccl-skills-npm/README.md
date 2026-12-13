@@ -60,7 +60,7 @@ ccl-skills uninstall         # preview
 ccl-skills uninstall --yes   # remove host assets
 ```
 
-Limit these operations to one host with `--host claude`, `--host codex`, `--host opencode`, or `--host antigravity`. Add `--json` for machine-readable output.
+Limit these operations to one host with `--host claude`, `--host codex`, `--host opencode`, `--host antigravity` or `--host dsh`. Add `--json` for machine-readable output.
 
 For `--host codex`, unreadable public plugin state returns exit `3` with `host-state-unknown`; a missing CLI or failed capability probe returns `4`. If that host failure occurs with a pending journal, recovery is deferred: exit `5` with `partial-journal` retains the journal and records `details.hostFailure`. Restore the CLI or readable public plugin state, then rerun the command. Other outcomes can share these exit codes, so inspect the JSON status as well.
 
@@ -71,6 +71,25 @@ Codex `doctor` also reads the native hook inventory. When every expected package
 After `ccl-skills uninstall --yes`, remove the CLI package itself with `npm uninstall --global @ccoalm/ccl-skills` if it is no longer needed.
 
 ## Optional dsh Skills
+
+### dsh plugin index
+
+In a profile without another CCL Skills copy, open **Plugins** and enable
+**Custom plugin indexes** under **Experimental plugins**. Choose **Discover**
+→ **Add index source** and enter the following URL.
+
+```text
+https://cdn.jsdelivr.net/npm/@ccoalm/ccl-skills@latest/dist/dsh-index.json
+```
+
+The index ships with the npm package. Confirm the source, package name
+(`@ccoalm/ccl-skills`) and exact version in [dsh Discover](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md)
+before installing. Refresh the index for new releases. CDN caches may lag
+behind npm. Use dsh to approve updates or remove the plugin in this profile.
+The plugin provides bundled Skills only. It installs no hooks and leaves
+`$DSH_HOME/skills` alone. The CCL scheduler manages filesystem installs only.
+
+### dsh filesystem installation
 
 Use Node.js 20 or later and the `dsh` CLI. A default install skips dsh. Run `ccl-skills install --host dsh` to copy the skills into `$DSH_HOME/skills` (default `~/.dsh/skills`). The installer checks the `headless` profile for standard filesystem discovery. Select another profile with `CCL_SKILLS_DSH_PROFILE`. This integration installs no hooks and leaves the review client configuration alone.
 
@@ -90,6 +109,10 @@ npx --yes @ccoalm/ccl-skills@latest auto-update disable
 npx --yes @ccoalm/ccl-skills@latest auto-update enable --host opencode
 npx --yes @ccoalm/ccl-skills@latest auto-update status --host opencode --json
 npx --yes @ccoalm/ccl-skills@latest auto-update disable --host opencode
+
+# Existing npm-managed Antigravity plugin or dsh Skills
+npx --yes @ccoalm/ccl-skills@latest auto-update enable --host antigravity
+npx --yes @ccoalm/ccl-skills@latest auto-update enable --host dsh
 ```
 
 With the CLI installed globally, replace `npx --yes @ccoalm/ccl-skills@latest` with `ccl-skills`. Each command acts on one host and executes directly; `--yes` and `--host all` are unsupported. Installation never enables scheduling. Separate launchd jobs run every 24 hours while logged in and when loaded at login. A non-root macOS user is required; other platforms return exit `4` with `unsupported-platform`.
@@ -115,13 +138,25 @@ codex --no-daemon plugin add ccl-skills@ccl-skills
 npx --yes @ccoalm/ccl-skills@latest auto-update enable
 ```
 
-### OpenCode
+### OpenCode, Antigravity and dsh
+
+Choose the same `--host` for `enable`, `status` and `disable`. Each job
+refreshes only that host's npm-managed CCL files. It leaves the global CLI
+and other hosts alone. Restart the host after a successful update.
+
+- Antigravity uses the `agy` CLI to verify the enabled plugin and install
+  the bundled copy. This path needs no Google Marketplace listing. A direct
+  Git or Marketplace installation has no npm receipt and cannot be adopted.
+- dsh updates Skills only. The schedule requires `~/.dsh`, the `headless`
+  profile and default discovery paths. For a custom profile, keep using
+  `ccl-skills update --host dsh --yes` with your usual environment. If you
+  change profiles, disable the old schedule from its original environment.
 
 OpenCode requires an existing healthy npm-managed CCL installation with bundled assets. The scheduler updates only its CCL skills, native plugin and hook runtime under `~/.config/opencode`. It preserves OpenCode itself, application configuration, authentication, unrelated files and `~/.agents`. Restart OpenCode to load changes.
 
-Each run downloads `@ccoalm/ccl-skills@latest` from the public npm registry into a fresh private directory. It disables lifecycle scripts and package self-update, validates package identity, then invokes the fetched CLI's OpenCode doctor and update commands. It refuses missing installations, source overrides and locally changed managed files. A newer installed version is retained. Success requires a healthy receipt matching the fetched package version and bundled source.
+Each run downloads `@ccoalm/ccl-skills@latest` from the public npm registry into a fresh private directory. It disables lifecycle scripts and package self-update, validates package identity, then invokes the fetched CLI's `doctor` and `update` commands for the selected host. It refuses missing installations, source overrides and locally changed managed files. A newer installed version is retained. After an update, the job verifies the installed version and bundled source with `doctor`.
 
-Source-checkout installs are unsupported. To migrate, first back up their CCL files and receipt, move only those verified CCL-owned files out of OpenCode's shared directories, then explicitly run the npm installer:
+To migrate an OpenCode checkout installation, first back up its CCL files and receipt, move only those verified CCL-owned files out of OpenCode's shared directories, then explicitly run the npm installer.
 
 ```bash
 npx --yes @ccoalm/ccl-skills@latest install --host opencode
@@ -131,13 +166,37 @@ npx --yes @ccoalm/ccl-skills@latest auto-update enable --host opencode
 
 The scheduler never adopts or deletes a source-copy installation. Resolve any collision or drift reported by the installer before enabling it.
 
-Package download has a three-minute limit; asset update has a two-minute limit. Cancellation sends SIGINT and allows ten seconds for rollback before forcing termination. A forced termination reports unknown finality; inspect `doctor --host opencode` before retrying. Fetch and preflight failures leave installed assets intact.
+Package download has a three-minute limit and asset update has a two-minute limit. Cancellation sends SIGINT and allows ten seconds for rollback before forcing termination. If interrupted, run `ccl-skills doctor --host <host>` before retrying. Fetch and preflight failures leave installed assets intact.
+
+### Using an existing Linux scheduler
+
+For an existing npm installation, run the following in a trusted directory
+as the installing user. Set the job's PATH to include Node, npm and the
+host CLI. Choose one host per job and check the exit code. For example,
+this daily job can refresh dsh Skills without upgrading the global CLI.
+
+```sh
+export CCL_SKILLS_SKIP_SELF_UPDATE=1
+npx --yes --ignore-scripts @ccoalm/ccl-skills@latest doctor --host dsh &&
+  npx --yes --ignore-scripts @ccoalm/ccl-skills@latest update --host dsh --yes
+```
+
+For OpenCode or Antigravity substitute `opencode` or `antigravity` in both
+commands. For a Git checkout, schedule `make -C /path/to/ccl-skills update`
+only after channel activation. It refreshes all configured Git hosts.
 
 ### Status and recovery
 
-State lives in `$CODEX_HOME/ccl-skills-auto-update` for Codex and `~/.config/opencode/ccl-skills-auto-update` for OpenCode. Each profile has its own file in `~/Library/LaunchAgents`. The saved runner survives removal of an npx download and keeps the executable paths and profile selected at enable time. Those executables must remain installed. Re-enabling retains the saved runner; upgrading the npm CLI does not replace it. To adopt a newer runner, run `auto-update disable`, move that state directory to a private backup after confirming the job has stopped, then run `auto-update enable` with the newer package.
+On macOS, each host stores `ccl-skills-auto-update` under its profile
+(`$CODEX_HOME`, `~/.config/opencode`, `~/.gemini` or `~/.dsh`) and owns a
+separate file in `~/Library/LaunchAgents`. The saved runner survives removal
+of an npx download and keeps the executable paths and profile selected at
+enable time. Those executables must remain installed. Re-enabling retains
+the saved runner. To adopt a newer runner, disable the job, move its state
+directory to a private backup after confirming the job has stopped, then
+enable the job with the newer package. Specify the same host each time.
 
-Commands receive fixed HOME/PATH plus CODEX_HOME and `GIT_TERMINAL_PROMPT=0` for Codex, or the self-update/notifier opt-outs for OpenCode. npm uses private empty config files and cache. Credentials and source/registry overrides from the enabling shell are not persisted; macOS may add runtime variables.
+Commands receive fixed HOME/PATH plus CODEX_HOME and `GIT_TERMINAL_PROMPT=0` for Codex, or the self-update/notifier opt-outs for npm-managed hosts. npm uses private empty config files and cache. Credentials and source/registry overrides from the enabling shell are not persisted. macOS may add runtime variables.
 
 `status` checks live registration and the latest bounded `last-run.json` record, which excludes raw command output. Failed or interrupted runs, registration errors and ownership errors return exit `5`. Restore the reported dependency and retry `enable` or `disable`. Overlapping runs are skipped. `disable` removes only that host's owned schedule and retains its runner, state and log. Disable first if removing the CLI should also stop updates.
 

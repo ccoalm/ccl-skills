@@ -107,7 +107,7 @@ function matches(p: Paths, current: HostState, files: OwnedFile[]) {
 function readReceipt(p: Paths): Receipt | null {
 	if (!existsSync(p.receipt)) return null;
 	const value = JSON.parse(readFileSync(p.receipt, "utf8")) as Receipt;
-	if (value?.schema !== 1 || typeof value.version !== "string" || !Array.isArray(value.files)
+	if (value?.schema !== 1 || value.npmPackage !== "@ccoalm/ccl-skills" || typeof value.version !== "string" || !Array.isArray(value.files)
 		|| value.files.some((file) => typeof file?.path !== "string" || file.path.startsWith("/") || file.path.split("/").includes("..")
 			|| typeof file.sha256 !== "string" || typeof file.mode !== "number"))
 		throw new Error("install receipt is malformed");
@@ -169,7 +169,7 @@ function doctor(context: AntigravityContext): Result {
 	if (!matches(p, current, receipt.files))
 		return { code: 3, status: "public-state-mismatch", message: "the installed Antigravity plugin does not match the npm install receipt" };
 	if (current.host && !current.enabled) return { code: 3, status: "disabled", message: "the npm-owned Antigravity plugin is installed but disabled; run `agy plugin enable ccl-skills`" };
-	return { code: 0, status: "healthy", message: `Antigravity uses @ccoalm/ccl-skills ${receipt.version}` };
+	return { code: 0, status: "healthy", message: `Antigravity uses @ccoalm/ccl-skills ${receipt.version}`, details: { version: receipt.version, sourceKind: "bundled" } };
 }
 
 function installOrUpdate(commandName: "install" | "update", options: Options, context: AntigravityContext): Result {

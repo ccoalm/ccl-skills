@@ -309,7 +309,8 @@ export function runDsh(command, options, source, load, interrupted = () => false
 			const bundle = command === "doctor" || command === "uninstall" ? null : load();
 			const names = bundle ? [...new Set(bundle.files.map(f => f.path.split("/")[0]))] : Object.keys(old?.skills ?? {});
 			if (command !== "uninstall") conflicts(p.skills, names, Object.keys(old?.skills ?? {}));
-			if (old && command === "doctor") return { code: 0, status: "healthy", message: "dsh Skills " + source + " " + old.version };
+			if (old && command === "doctor") return { code: 0, status: "healthy", message: "dsh Skills " + source + " " + old.version,
+				details: { version: old.version, sourceKind: source === "npm" ? "bundled" : "git" } };
 			if (old && bundle) {
 				// A Git preview can cross version boundaries in either direction. The
 				// next ordinary update clears the marker with the receipt transaction.
