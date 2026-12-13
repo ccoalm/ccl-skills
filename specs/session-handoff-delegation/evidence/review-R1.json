@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Distinguish ownership transfers from workers launched in fresh sessions",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 40,
+      "body": "A fresh Orca session can still be a coordinator-controlled leaf. `review_diff_orca.py` explicitly launches reviewers in their own sessions, with read-only enforcement dependent on the prompt. Classifying by session creation allows a controller to omit those restrictions and grant further delegation or delivery authority to a reviewer. Require an actual transfer of independent responsibility before applying the exemption."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve the acceptance gate for pending session transfers",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 40,
+      "body": "If the sender offers an unfinished branch while a background writer may still be active, the new rule describes the handoff as a complete takeover and prohibits unstated read-only restrictions. The existing Manual transfer contract requires both parties to remain read-only until stand-down and sole ownership are verified. Make takeover effective after acceptance so the receiver cannot start conflicting writes."
+    },
+    {
+      "severity": "P2",
+      "title": "Qualify the merge reservation with existing user authorization",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 40,
+      "body": "When the user explicitly requests implementation and merge, `agent-context/session-policy.md` grants the necessary merge authority subject to verification. The unconditional merge reservation can cause the receiving session to stop at an approved PR and return an already-authorized operation to the user, contradicting the inherited task authority."
+    },
+    {
+      "severity": "P2",
+      "title": "Pin the takeover trigger and read-only exclusion in the source test",
+      "file": "skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh",
+      "line": 894,
+      "body": "All four new assertions still pass if the sentence identifying a slice handed to a new session as a complete takeover is removed, or if the read-only example is replaced with an instruction to default to read-only. Both mutations undermine the intended behavior. Assert the classification trigger and the complete prohibition on invented restrictions alongside the existing anchors."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "2ec4c081b7eb363f67c8dadf0d48affd7a5b8a85",
+  "head": "f767a64b3cbe12b9050a6fb03f93935761a052be",
+  "candidate_digest": "3376ad43df9f61fd1b38ec96299ac1c60e6d12ac49e088972997b1bf14feb4c8",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "0d716789e4c8b668134f63f49529e0d7f8c6a2b86f55bd74b9542f296766f3da",
+  "elapsed_seconds": 97.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 97.1,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-13T18:35:24+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-13T183524Z-review-3059413.txt"
+}
