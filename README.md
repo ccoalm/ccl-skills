@@ -223,6 +223,52 @@ dirty submodules and nested checkouts first. Ignored inputs and external evidenc
 need separate verification. Ordinary interactive coding sessions continue
 in place and update their existing plan. No Stop hook launches a successor.
 
+### Continue a Codex coding task in an Orca terminal
+
+Start directly from an idle Orca terminal at the root of a dedicated feature
+worktree. Keep other writers and terminal automation out until the command ends.
+The terminal marker helps catch accidental launches. It cannot authenticate
+who sent a command. An existing interactive chat cannot transfer exclusive control.
+Set `hooks` to the absolute hooks directory of your trusted installation.
+
+```bash
+python3 -I "$hooks/codex_session.py" run plan.md --edit parser.py --check check.sh
+python3 -I "$hooks/codex_session.py" status plan.md
+```
+
+Use Linux x86-64 with Python 3.11+ and Bubblewrap. The worktree and private
+state must share a local mount that supports atomic exchange. Use Codex CLI
+0.177.3 or 0.177.4 with its code-mode helper and local OpenAI login.
+The client uses the model and reasoning
+effort in the user configuration. The trusted client retains normal access
+to its login directory for credential refresh. Its session files and databases
+use per-task storage. Tools only have write access to the copy. Managed
+installations, other profiles and other providers are unsupported.
+Use only tracked, unlinked text files you can send to that provider, including
+the plan, source, offline shell script and any repeated `--input FILE`.
+Keep secrets out. Use simple relative paths without hidden components.
+Allow up to 32 files, 1 MiB each and 4 MiB total.
+
+Each unchecked line must describe an edit to the same file that passes
+the check independently. Include the goal, acceptance criteria and dependencies
+in the plan. Codex works in a disposable copy. The next item sees the saved
+source. The runner checks the changed bytes again with `/bin/sh check.sh`
+in a fresh read-only copy without network access before publishing. Each
+model turn and each independent check has a five-minute timeout. Use a
+repeatable check that needs only the named files and system tools. Full
+project builds, external operations and verification-only steps stay manual.
+
+The threshold, automatic slots and switches above apply. Use
+`long_session.py` for all preference commands. Add `--one` to pause.
+Use `resume` with the same plan and file arguments to continue.
+If interrupted, inspect `status` and verify the runner has stopped.
+An uncertain item stays frozen. Check `unverified` for a recoverable candidate.
+Inspect it as untrusted text alongside the file, tests and prior results
+before starting a new plan containing only verified remaining work.
+Keep status output private. The runner keeps private thread histories and
+displaced originals under `~/.ccl-long-session` until you remove them.
+If a save races publication, check the recovery copy before editing further.
+
 ## Find the right skill
 
 [**docs/SKILLS.md**](docs/SKILLS.md) is the single authoritative catalog. It lists every skill in `skills/`, grouped by delivery stage, and gives each one two lines: when to use it, and when to use something else instead. Start there — this README deliberately keeps no second list of its own.
