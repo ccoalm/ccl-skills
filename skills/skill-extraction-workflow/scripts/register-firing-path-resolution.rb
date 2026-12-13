@@ -88,6 +88,8 @@ end
 # those exact rows (one digest, or an array when several rows cited the retired
 # locator); a new row cannot inherit it by reusing the locator.
 EXEMPT = {
+  "file:skills/worktree-isolation/references/merge-and-teardown.md#执行清理的本会话不算这种进程，不得把它报成 blocker" =>
+    "the host-release rule replaces the self-occupancy exemption; the superseding row anchors the release check",
   "file:skills/code-review/references/development-completion.md#no further reviewer call when it only fixes findings below P0/P1" =>
     "the post-challenge-fix-delta round sends every non-exempt post-challenge fix to one delta pass; its superseding register row anchors the new rule",
   "file:skills/skill-extraction-workflow/references/dual-track-review-gate.md#After five delta passes a still-open P0/P1" =>
@@ -579,6 +581,8 @@ end
 exempt_uses = {}
 EXEMPT_USE_ALLOWANCE = 1
 EXEMPT_ROW_DIGESTS = {
+  "file:skills/worktree-isolation/references/merge-and-teardown.md#执行清理的本会话不算这种进程，不得把它报成 blocker" =>
+    "b3d121abf3bf367050bb6db23db6c43cc459b640fb72e6e98d55cc81a73afada",
   "file:hooks/host-input.py#their own instruction makes its intent and target" =>
     "3922566f5bd9fbf666f63c152756b1f7929e162ae68d6bbb8120d0cdd0a20d7d",
   "file:skills/code-review/references/development-completion.md#no further reviewer call when it only fixes findings below P0/P1" =>

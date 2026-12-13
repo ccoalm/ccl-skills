@@ -1,0 +1,15 @@
+Synthetic shell output at bd4ba473, projected to decision and prefix
+{"case": "positive", "step": "first", "decision": "block", "reason_prefix": "Decision recheck"}
+{"case": "edit-only", "step": "first", "decision": "block", "reason_prefix": "Decision recheck"}
+{"case": "bare", "step": "first", "decision": "block", "reason_prefix": "Decision recheck"}
+{"case": "claim", "step": "first", "decision": "block", "reason_prefix": "Decision recheck"}
+{"case": "claim", "step": "after status", "decision": "block", "reason_prefix": "Re-stop check"}
+{"case": "claim", "step": "after further read", "decision": null, "reason_prefix": ""}
+{"case": "limited", "step": "first", "decision": null, "reason_prefix": ""}
+{"case": "actual", "step": "first", "decision": null, "reason_prefix": ""}
+alias_audit_ok
+register_firing_path_resolution_ok (911 locators resolved)
+ccl_skill_check_clean_ok
+Ran 160 tests in 42.798s
+
+OK

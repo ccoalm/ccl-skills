@@ -1,0 +1,101 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Stop treating positive instructions as reservations just because they contain a negation word",
+      "file": "hooks/host-input.py",
+      "line": 2012,
+      "body": "`RESERVATION` matches any quote that contains `不要`, `never`, `don't`, `stop` or `only`. Example: the user writes 「不要停，修复后运行本地测试直到通过」 or \"Don't stop until the tests pass\". The agent ends with `blocked: reserved — 「不要停，修复后运行本地测试」 (user)`. The quote is found in the user's prompt, `RESERVATION.search` succeeds, and `reserved_wait` returns `''`. `delivery_reminder` then returns None before `outstanding_note` runs (line 2164), so the turn ends quietly even though no test ran. That is the case A/B failure the change is meant to fix. The new test only uses positive quotes that contain none of these words, so it would not catch this."
+    },
+    {
+      "severity": "P2",
+      "title": "Stop flagging real \"without my approval\" reservations as waived",
+      "file": "hooks/host-input.py",
+      "line": 2018,
+      "body": "The English branch of `WAIVED_APPROVAL` matches `without|no` followed by `(my )?approval|confirmation`. A real reservation such as 「Do not merge without my approval」 (or \"no merge without approval\") is found in the prompt and contains `do not`. It is still sent to `decision_recheck` as if approval had been waived. The same match also makes `restop_reminder`'s `reserved_wait(...) == ''` exit fail, so the stop draws a re-stop as well. That is two blocks pushing against a real approval gate, the opposite of \"preserve real permission/safety boundaries\". No test covers this negative case."
+    },
+    {
+      "severity": "P2",
+      "title": "Treat apply_patch tool calls as edits when checking whether test results are stale",
+      "file": "hooks/host-input.py",
+      "line": 2146,
+      "body": "`outstanding_note` drops earlier evidence only when it sees an `item_completed` `FileChange` record. `stop_summary` (lines 431-448) shows that Codex rollouts also record edits as `response_item` `custom_tool_call`/`function_call` named `apply_patch`. Example: in such a rollout, `make test` passes, then the agent applies a patch and closes with `done — tests passed`. The earlier passing run still sets `passed`, so the close goes through without a rerun after the last change. I could not confirm which shape current Codex versions write, but the existing parser handles both. The new test covers only the `FileChange` shape."
+    },
+    {
+      "severity": "P2",
+      "title": "Stop rejecting ordinary successful test runs as missing evidence",
+      "file": "hooks/host-input.py",
+      "line": 2098,
+      "body": "`NON_RUN` rejects any `-n` (pytest-xdist `pytest -n auto`) and any pipe, redirect or `&`, so `make test 2>&1 | tail -40` fails it. `TEST_COMMAND` is anchored at the start, so `cd hooks && pytest` is not recognized either. Separately, I could not confirm whether a long `exec_command` run that returns a session id and finishes in a later `write_stdin` call is ever paired as a success. If it is not, a suite like this repo's 42-second `make test` also counts as missing. In every such case the agent did run the tests and they passed, yet the first stop gets the TEST_NOTE recheck. Because `outstanding` makes `restop_state` ignore the tool calls since, the next stop gets a second block as well, which can push a full suite rerun. That is a false positive with real cost on common test commands."
+    },
+    {
+      "severity": "P3",
+      "title": "Restore the tool-call reset after the re-stop check",
+      "file": "hooks/host-input.py",
+      "line": 2475,
+      "body": "The `'capped'` return now runs before the `tools` check. Once a re-stop check is in the window, any later stop in the same user turn returns `capped`, even after the agent has done more work (for example a merge, or a new delivery). `proposed_next` (line 1768) then skips `post_merge_note`, the document-closeout check, `with_close_conflicts` and every other Stop reminder whenever the host reports that later stop as a first stop. That includes the Codex post-merge cleanup note this change relies on to carry the host-release rule. The change was made to cap the test retry, but it applies to every Codex flow, and neither hooks/AGENTS.md nor pre-final-continuation-gate.md describes it."
+    },
+    {
+      "severity": "P3",
+      "title": "Skip malformed rollout lines instead of abandoning the whole check",
+      "file": "hooks/host-input.py",
+      "line": 2118,
+      "body": "`json.loads(line)` sits inside the scan loop under one outer `try`. One non-JSON line anywhere between the end of the rollout and the user prompt (a partial write or a foreign record) raises `ValueError`, and `outstanding_note` silently returns `''`. Example: a test request with an edit-only close and one bad line in the tail draws no recheck. `restop_state` skips bad lines one at a time; this reader does not."
+    },
+    {
+      "severity": "P3",
+      "title": "Stop disabling the test check whenever a request mentions \"stop\"",
+      "file": "hooks/host-input.py",
+      "line": 2126,
+      "body": "The prompt filter returns `''` for any prompt matching `\\bstop\\b` or `pause`. In this repo, \"Fix the Stop hook regression and run the tests\" therefore gets no missing-test check, though the user asked for tests. It is a false negative on the most common kind of request here, and no test covers it."
+    },
+    {
+      "severity": "P3",
+      "title": "Tell the user when a merged worktree is kept because the host still uses it",
+      "file": "hooks/host-input.py",
+      "line": 1430,
+      "body": "The new Stop cleanup text tells the agent to keep the tree, write the owner and release condition into a \"private task record outside the tree\", and \"Resume there after verified release\". It dropped the old instruction to tell the user, and the \"say which case applies\" list that follows does not include the host-occupancy case. Because the session's own cwd is the worktree, it can never be released within that session, so every Codex merge from a linked worktree now ends with a kept tree. Nothing reports that to the user and nothing triggers the later resume, so the merged worktree and branch can be left behind silently. merge-and-teardown.md step 3 does ask for a report, but the Stop text that fires at that moment does not."
+    },
+    {
+      "severity": "P3",
+      "title": "Document the new permission-claim recheck for repair requests",
+      "file": "hooks/AGENTS.md",
+      "line": 69,
+      "body": "`outstanding_note` also returns `ACCESS_NOTE` for any Codex repair prompt (`REPAIR_REQUEST`) whose final claims missing permission, even when no test was requested. That adds a decision recheck plus a re-stop that ignores tools since. hooks/AGENTS.md, pre-final-continuation-gate.md and the source-register row describe only \"direct Codex test requests\". This Stop path that blocks twice is outside the documented contract, and the case where a tool really returned \"无权限\" has no regression test."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "029835c4758c90c865444a6550c8ce63a993eeb4",
+  "head": "9520c4c5520ca65408c20ffe7ef54eadf4dc2325",
+  "candidate_digest": "86229d619b54d136779173135c568b71b5e82859baa3b4b8cd60ac4b88f2d8c8",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "041c9853bbcab1896e6a002a1e084dc4dfb887645a06bb4d5b4baf5d572c5c1e",
+  "elapsed_seconds": 211.6,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 211.4
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family",
+      "model": "gpt-6.3-astra"
+    }
+  ],
+  "recorded_at": "2026-12-13T13:05:51+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-13T130551Z-review-1692355.txt"
+}

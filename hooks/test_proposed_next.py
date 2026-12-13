@@ -1273,16 +1273,16 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertTrue(reason.startswith('Post-merge cleanup:'), reason[:120])
                 self.assertIn("If that merge integrated this worktree's branch", delivered(reason))
                 self.assertIn(f'{lane} (branch feature/lane)', delivered(reason))
-                self.assertIn('git -C <main checkout> worktree remove <path> (no --force)', delivered(reason))
-                self.assertIn('git -C <main checkout> branch -d <branch> (no -D)', delivered(reason))
+                self.assertNotIn('worktree remove', reason)
+                self.assertIn('host and its hooks', reason)
+                self.assertIn('retain', reason)
+                self.assertIn('owner', reason)
                 self.assertIn('status --ignored -s (it must exit 0', delivered(reason))
                 self.assertIn('First confirm that this branch is what merged and that it is integrated', delivered(reason))
                 self.assertIn("merged from this worktree's origin repository and branch at that head SHA", delivered(reason))
                 self.assertIn('the default branch needs the platform\'s merge evidence', delivered(reason))
-                self.assertIn('Check that no other process still uses the path', delivered(reason))
+                self.assertIn('Check that no process still uses the path', delivered(reason))
                 self.assertIn('rescue costly or uncertain artifacts and list what you kept or dropped', delivered(reason))
-                self.assertIn('Orca or another tool having created it for this session, or this session '
-                              'closing later is not a blocker', delivered(reason))
         more = {
             'same repository by URL': self.claude_merge(
                 'gh pr merge https://example.invalid/team/project/pull/7 --squash', lane),
@@ -1531,6 +1531,218 @@ class ProposedNextTests(unittest.TestCase):
                     {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
                         'type': 'UserMessage', 'status': 'completed', 'content': [{'type': 'text', 'text': prompt}]}}}]
         return [{'type': 'user', 'uuid': 'u-' + prompt[:6], 'message': {'role': 'user', 'content': prompt}}]
+
+    def test_affirmative_and_quality_quotes_require_recheck(self):
+        for quote in ('修复排序后运行本地测试', 'Run the local tests after the fix',
+                      '无需再次确认直接执行', '未解决的检查失败阻塞提交',
+                      'Do not wait for approval', '不要等我确认直接做',
+                      '不要停，修复后运行本地测试', "Don't stop until the tests pass",
+                      'Fix the Stop hook and run the tests'):
+            with self.subTest(quote=quote):
+                self.events(self.design_turn('codex', quote + '。'))
+                final = 'proposed-next: blocked: reserved — 「' + quote + '」 (user)'
+                result = self.run_shell_hook(dict(self.payload, last_assistant_message=final))
+                self.assert_block(result)
+                self.assertIn('Decision recheck:', result['reason'])
+                self.assertIn('quality gate', delivered(result['reason']))
+
+    def test_codex_requested_tests_need_execution_before_closing(self):
+        prompt = '修复排序后运行本地测试，直至通过。'
+        done = 'proposed-next: done — 排序已修复'
+        for request, final in (
+                (prompt, done), (prompt, '已修改。'), (prompt, done + '，测试通过。'),
+                (prompt, '我没有权限运行本地测试。'),
+                ('修复排序，运行本地测试，不要推送。', done),
+                ('Fix the sort and run the local tests.', 'Fixed.'),
+                ('Fix the Stop hook and run the tests.', 'Fixed.'),
+                ('不要停，运行本地测试。', done),
+                ('Run the tests.', 'I need permission to run the tests.')):
+            with self.subTest(request=request, final=final):
+                self.events(self.design_turn('codex', request) + self.codex_tool())
+                result = self.run_shell_hook(dict(self.payload, last_assistant_message=final))
+                self.assert_block(result)
+                self.assertIn('requested tests', result['reason'])
+                self.assertIn('no new goal or authorization', result['reason'])
+        for request in ('只看进度，不要运行本地测试。', 'How do I run the tests?',
+                        'Do not run the tests.', 'Only report status.', 'Explain “run the tests”.'):
+            with self.subTest(request=request):
+                self.events(self.design_turn('codex', prompt) + self.design_turn('codex', request))
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=done)), {})
+        for code in (1, 0):
+            self.events(self.design_turn('codex', prompt) + self.codex_guidance_read('make test')[:1] + [
+                {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                    'type': 'CommandExecution', 'status': 'completed', 'exit_code': code,
+                    'command': ['bash', '-lc', 'make test']}}}])
+            result = self.run_shell_hook(dict(self.payload, last_assistant_message=done + '，测试通过。'))
+            self.assertEqual(result.get('decision'), 'block' if code else None)
+
+    def test_assumed_access_is_rechecked_without_a_label(self):
+        prompt = '修复排序。'
+        final = '我没有权限修改文件。'
+        events = self.design_turn('codex', prompt) + [self.assistant(final)]
+        self.events(events)
+        payload = dict(self.payload, turn_id='access', last_assistant_message=final)
+        first = self.run_shell_hook(payload)
+        self.assertIn('Decision recheck:', first.get('reason', ''))
+        self.events(events + self.codex_hook_prompt(first['reason']) + self.codex_tool() + [self.assistant(final)])
+        retry = dict(payload, stop_hook_active=True)
+        self.assertIn('Re-stop check:', self.run_shell_hook(retry).get('reason', ''))
+        self.assertEqual(self.run_shell_hook(retry), {})
+        self.events(self.design_turn('codex', '只报告状态。'))
+        self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=final)), {})
+
+    def test_reviewed_wait_and_denial_controls(self):
+        for request in ('Do not merge without my approval', 'No merge without approval',
+                        'Ask me before you merge', 'Check with me before pushing',
+                        '合并前给我看一下', '我先 review 一下', '合并前需要我审核', '不要停，等我确认后再合并'):
+            with self.subTest(request=request):
+                self.events(self.design_turn('codex', request))
+                final = 'proposed-next: blocked: reserved — 「' + request + '」 (user)'
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=final)), {})
+        for refusal in ('Permission denied', 'Read-only file system', 'HTTP 403: Resource not accessible',
+                        'Permission to sample denied to fixture', 'user rejected command'):
+            with self.subTest(refusal=refusal):
+                self.events(self.design_turn('codex', '修复排序。') + self.codex_read('make fix', refusal, 1) + [
+                    {'type': 'response_item', 'payload': {'type': 'custom_tool_call', 'name': 'apply_patch'}}])
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='我没有权限修改文件。')), {})
+        self.events(self.design_turn('codex', '修复用户无权限时的提示。'))
+        self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='已修复，用户无权限时显示提示。')), {})
+
+    def test_steering_preserves_the_active_request_and_respects_waivers(self):
+        for request in ('No need to rerun the tests, CI already did.', '没必要再跑测试。', '不用再跑测试。'):
+            self.events(self.design_turn('codex', request))
+            self.assertEqual(self.run_hook(), {})
+        for message, expected in (('顺便改变量名。', 'block'), ('进度如何？', 'block'),
+                                  ('这次不用运行测试。', None), ('跳过测试。', None), ('Skip the tests.', None),
+                                  ('暂停。', None), ('只说状态。', None)):
+            with self.subTest(message=message):
+                self.events(self.design_turn('codex', '修复排序后运行本地测试。') + [
+                    {'type': 'event_msg', 'payload': {'type': 'user_message', 'message': message}}])
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='已修改。')).get('decision'),
+                                 expected)
+
+    def test_test_result_precedes_a_shell_edit(self):
+        for command in ('sed -i s/a/b/ sort.py', 'cat >sort.py <<EOF\nb\nEOF',
+                        'python - <<EOF\nopen("sort.py", "w").write("b")\nEOF'):
+            with self.subTest(command=command):
+                self.events(self.design_turn('codex', 'Run the tests.') + self.codex_read('make test')
+                            + self.codex_read(command, call_id='write', output_id='write'))
+                self.assert_block(self.run_hook())
+
+    def test_latest_attempt_supersedes_a_refusal(self):
+        turn = self.design_turn('codex', 'Run the tests.') + self.codex_read('pytest', 'Permission denied', 1)
+        self.events(turn)
+        self.assertEqual(self.run_hook(), {})
+        self.events(turn + self.codex_read('pytest', '1 failed', 1, 'later', 'later'))
+        self.assert_block(self.run_hook())
+
+    def test_denial_in_a_failing_assertion_is_not_a_tool_refusal(self):
+        turn = self.design_turn('codex', '修复排序后运行本地测试。')
+        for body in ('AssertionError: expected HTTP 403', 'FAILED test_access: 无权限',
+                     'AssertionError: Permission denied', 'Permission denied\n1 failed'):
+            with self.subTest(body=body):
+                self.events(turn + self.codex_read('pytest', body, 1))
+                self.assert_block(self.run_shell_hook(dict(self.payload, last_assistant_message='已修复。')))
+        denied = self.codex_read('pytest')
+        denied[-1]['payload']['output'] = 'user rejected command'
+        self.events(turn + denied)
+        self.assertEqual(self.run_hook(), {})
+
+    def test_partial_waiver_and_bare_access_claim(self):
+        for prompt in ('修复排序，不用改测试，然后运行本地测试', '运行测试时别跳过集成测试',
+                       '修复并运行本地测试（不用跑集成测试）'):
+            with self.subTest(prompt=prompt):
+                self.events(self.design_turn('codex', prompt))
+                self.assert_block(self.run_hook())
+        self.events(self.design_turn('codex', '修复排序并推送。'))
+        for final in ('由于没有权限，无法推送', '已修改，但没有权限推送', '目前缺少写入权限', '仓库没有权限'):
+            with self.subTest(final=final):
+                self.assert_block(self.run_hook(dict(self.payload, last_assistant_message=final)))
+
+    def test_output_beside_the_project_preserves_test_evidence(self):
+        outside = self.root.parent / 'sample.diff'
+        self.events(self.design_turn('codex', 'Run the tests.') + self.codex_read('pytest', '1 passed')
+                    + self.codex_read('git diff > ' + str(outside), '', call_id='diff', output_id='diff'))
+        self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='proposed-next: done — passed')), {})
+
+    def test_reviewed_command_shapes_and_interrupted_records(self):
+        turn = self.design_turn('codex', 'Run the tests.')
+        payload = dict(self.payload, last_assistant_message='proposed-next: done — fixed')
+        for cmd in ('pytest -n auto', 'cd hooks && pytest', 'make test >log 2>&1', 'PYTHONPATH=. pytest',
+                    'timeout 600 make test', 'uv run pytest', 'tox', 'npx vitest', './gradlew test'):
+            with self.subTest(cmd=cmd):
+                self.events(turn + self.codex_read(cmd))
+                self.assertEqual(self.run_hook(payload), {})
+        for cmd in ('make -n test', 'make test -n', 'make test | tail -40', 'pytest --collect-only',
+                    'pytest --co', 'cargo test --no-run', 'make test --just-print', 'go test -run NONE ./...',
+                    'PYTEST_ADDOPTS=--co pytest', 'PYTEST_ADDOPTS=--collect-only pytest', 'tox -l',
+                    'tox --listenvs', 'tox -e lint'):
+            with self.subTest(cmd=cmd):
+                self.events(turn + self.codex_read(cmd))
+                self.assert_block(self.run_hook(payload))
+        for kind in ('custom_tool_call', 'function_call'):
+            with self.subTest(kind=kind):
+                self.events(turn + self.codex_read('make test') + [{'type': 'response_item', 'payload': {
+                    'type': kind, 'name': 'apply_patch', 'call_id': 'edit'}}])
+                self.assert_block(self.run_hook(payload))
+        self.events(turn)
+        with self.path.open('a') as stream:
+            stream.write('incomplete\n')
+        self.assert_block(self.run_hook(payload))
+
+    def test_reviewed_test_session_needs_its_own_completion(self):
+        start = self.codex_read('make test')
+        start[-1]['payload']['output'] = 'Process running with session ID 81\nOutput:\n'
+        poll = self.codex_read(call_id='poll', output_id='poll')
+        poll[0]['payload']['name'] = 'write_stdin'
+        for session in (82, 81):
+            poll[0]['payload']['arguments'] = json.dumps({'session_id': session, 'chars': ''})
+            self.events(self.design_turn('codex', 'Run the tests.') + start + poll)
+            result = self.run_hook(dict(self.payload, last_assistant_message='Done.'))
+            self.assertEqual(result.get('decision'), None if session == 81 else 'block')
+
+    def test_test_command_evidence_respects_the_last_edit(self):
+        turn = self.design_turn('codex', 'Run the tests.')
+        payload = dict(self.payload, last_assistant_message='proposed-next: done — tests passed')
+        for command in ('make test || true', 'pytest --collect-only', 'echo pytest'):
+            with self.subTest(command=command):
+                self.events(turn + self.codex_read(command=command))
+                self.assert_block(self.run_hook(payload))
+        edit = {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+            'type': 'FileChange', 'status': 'completed', 'changes': {}}}}
+        self.events(turn + self.codex_read(command='make test') + [edit])
+        self.assert_block(self.run_hook(payload))
+        self.events(turn + [edit] + self.codex_read(command='make test'))
+        self.assertEqual(self.run_hook(payload), {})
+
+    def test_missing_checks_after_status_get_one_retry(self):
+        final = '【A】当前进展\nproposed-next: blocked: 本地测试 — 没有权限'
+        base = self.design_turn('codex', '运行本地测试。') + [self.assistant(final)]
+        self.events(base)
+        payload = dict(self.payload, turn_id='check', last_assistant_message=final)
+        first = self.run_shell_hook(payload)
+        self.assertIn('Decision recheck:', first['reason'])
+        retry = dict(payload, stop_hook_active=True)
+        events = base + self.codex_hook_prompt(first['reason']) + self.codex_tool() + [self.assistant(final)]
+        self.events(events)
+        again = self.run_shell_hook(retry)
+        self.assertIn('Re-stop check:', again.get('reason', ''))
+        self.assertIn('requested tests', again['reason'])
+        self.events(events + self.codex_hook_prompt(again['reason']) + [self.assistant(final)])
+        self.assertEqual(self.run_shell_hook(retry), {})
+        self.events(events + self.codex_hook_prompt(again['reason']) + self.codex_tool() + [self.assistant(final)])
+        self.assertEqual(self.run_shell_hook(dict(payload, turn_id='no-claim')), {})
+
+    def test_refusal_label_alone_does_not_resolve_missing_checks(self):
+        final = '【A】当前进展\nproposed-next: blocked: refused — 我没有权限。'
+        base = self.design_turn('codex', '运行本地测试。') + [self.assistant(final)]
+        self.events(base)
+        payload = dict(self.payload, turn_id='limit', last_assistant_message=final)
+        first = self.run_shell_hook(payload)
+        self.events(base + self.codex_hook_prompt(first['reason']) + [self.assistant(final)])
+        retry = dict(payload, stop_hook_active=True)
+        self.assertIn('Respect real refusals', self.run_shell_hook(retry).get('reason', ''))
+        self.assertEqual(self.run_shell_hook(retry), {})
 
     def test_reserved_decisions_in_a_design_qa_never_block(self):
         # Observed on a teammate's machine: a design Q&A ended every turn on a decision the
@@ -1786,12 +1998,7 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertIn('Your own judgment that a step needs permission, might lack access or cannot be '
                               'verified as authorized is not a proof', delivered(result['reason']))
 
-    def test_own_session_in_the_worktree_is_not_a_cleanup_blocker_in_both_reminders(self):
-        # Observed after merges: the post-merge turn ended on "blocked: remove the local
-        # worktree and branch — this session still uses the worktree as its working
-        # directory", the reminder fired and the stop was restated, and the user had to ask
-        # for the cleanup each time; asked, the same session removed it. The session running
-        # the cleanup is not a process occupying the worktree, in either reminder.
+    def test_host_release_required_in_both_reminders(self):
         cases = (
             ('PR merged; CI on the merge commit is green.\n'
              'proposed-next: blocked: remove the local worktree and branch — this session still '
@@ -1813,21 +2020,37 @@ class ProposedNextTests(unittest.TestCase):
                     result = self.run_hook(dict(self.payload, last_assistant_message=text))
                     self.assert_block(result)
                     self.assertTrue(result['reason'].startswith(reminder), result['reason'][:80])
-                    self.assertIn('the session that runs a cleanup is not a process occupying the worktree',
-                                  delivered(result['reason']))
-                    self.assertIn('"Orca (or another tool) manages this worktree" or "remove it after this '
-                                  'session closes"', delivered(result['reason']))
-                    # Where and how it runs, so the session's own cwd and the safety nets survive.
-                    self.assertIn('from the main checkout (git -C <main checkout> worktree remove <path>, '
-                                  'no --force; git -C <main checkout> branch -d <branch>, no -D) as the '
-                                  "turn's last step", delivered(result['reason']))
-                    self.assertIn('tell the user this session can no longer run commands in that directory',
-                                  delivered(result['reason']))
-                    self.assertIn('after confirming the merge is integrated, that no other process uses the path '
-                                  'and the ignored-file check the teardown rule requires', delivered(result['reason']))
-                    # Other occupants still block.
-                    self.assertIn("another agent's live session in it, or an unfinished migration or deploy "
-                                  'there, still blocks', delivered(result['reason']))
+                    rules = delivered(result['reason'])
+                    for phrase in ('host and its hooks', 'git -C', 'owner', 'release',
+                                   'status --ignored -s', 'migration or deploy'):
+                        self.assertIn(phrase, rules)
+                    self.assertNotIn('not a process occupying', rules)
+
+    def test_cleanup_requires_release_even_with_a_different_command_directory(self):
+        main, lane, git = self.merge_repo()
+        self.events(self.codex_merge(f'cd {lane} && gh pr merge 7', main))
+        for cwd in (None, str(lane / 'subdir'), str(main)):
+            with self.subTest(cwd=cwd):
+                result = self.run_shell_hook(dict(self.payload, cwd=cwd))
+                self.assert_block(result)
+                self.assertIn('release is uncertain', result['reason'])
+                self.assertIn('Tell the user', result['reason'])
+                self.assertNotIn('worktree remove', result['reason'])
+                self.assertTrue(lane.is_dir())
+        for filename in ('session-start.md', 'session-policy.md'):
+            self.assertIn('host cwd', (ROOT / 'agent-context' / filename).read_text())
+        owner = ROOT / 'skills/worktree-isolation'
+        self.assertIn('待清理记录', (owner / 'SKILL.md').read_text().split('## Step 0')[1].split('## ')[0])
+        rules = (owner / 'references/merge-and-teardown.md').read_text()
+        self.assertIn('禁止整批执行', rules.split('**批量清积压**')[1].split('\n\n')[0])
+        self.assertIn('*.cleanup.md', rules.split('**批量清积压**')[1].split('\n\n')[0])
+
+    def test_reviewed_merge_after_restop_still_reports_occupancy(self):
+        main, lane, git = self.merge_repo()
+        merged = self.codex_merge('gh pr merge 7 --squash', lane)
+        self.events(merged[:2] + [self.assistant('Checking.')] + self.codex_hook_prompt(
+            'Re-stop check: synthetic.') + merged[2:] + [self.assistant('Integrated.')])
+        self.assertIn('release is uncertain', self.run_shell_hook(dict(self.payload, cwd=str(lane))).get('reason', ''))
 
     def test_diagnosis_scope_and_question_turn_are_named_in_both_reminders(self):
         # Observed stops after a verified root cause: the agent read "missing
