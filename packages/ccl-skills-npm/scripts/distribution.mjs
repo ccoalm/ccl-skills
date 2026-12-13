@@ -85,8 +85,8 @@ export function auditVersions(tags, published, complete) {
   return issues;
 }
 
-// Transport failures carry `unavailable` so callers can retry them; a readable
-// response that fails validation is never retried.
+// Network failures, rate limits and server errors carry `unavailable` so callers can
+// retry them. Any other HTTP status or a response that fails validation is never retried.
 const unavailable = (message, cause) => Object.assign(Error(message, { cause }), { unavailable: true });
 
 export async function registry() {
@@ -98,11 +98,16 @@ export async function registry() {
   } catch (error) {
     throw unavailable("Registry request failed", error);
   }
-  if (!response.ok) throw unavailable("Registry HTTP " + response.status);
+  if (!response.ok) {
+    const message = "Registry HTTP " + response.status;
+    throw response.status === 429 || response.status >= 500 ? unavailable(message) : Error(message);
+  }
   try {
     data = await response.json();
   } catch (error) {
-    throw unavailable("Registry response unreadable", error);
+    // A body cut off mid-read is a network failure; a complete body that is not JSON is invalid.
+    if (error instanceof SyntaxError) throw Error("Invalid npm registry response", { cause: error });
+    throw unavailable("Registry response interrupted", error);
   }
   const npm = data["dist-tags"]?.latest;
   parts(npm);
