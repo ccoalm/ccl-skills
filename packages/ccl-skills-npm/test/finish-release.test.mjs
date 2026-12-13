@@ -82,22 +82,24 @@ if [[ $3 == --jq ]]; then echo "$sha"; else printf '{"sha":"%s"}' "$sha"; fi
 `, { mode: 0o755 });
   const stub = join(home, "registry.mjs");
   writeFileSync(stub, `globalThis.fetch = async url =>
-    url.startsWith("https://github.com/") && process.env.OUTAGE ? new Response("private response body", {status: 503}) :
+    url.startsWith("https://github.com/") && process.env.OUTAGE === "offline"
+      ? Promise.reject(new Error("private network detail")) :
+    url.startsWith("https://github.com/") && process.env.OUTAGE === "http" ? new Response("private response body", {status: 503}) :
     url.startsWith("https://www.gstatic.com/")
     ? Response.json({ name: "antigravity-plugins-partners", plugins: [] }) : Response.json({
     name:"@ccoalm/ccl-skills","dist-tags":{latest:"1.1.0"},versions:{"1.1.0":{dist:{integrity:"expected"}}}
   })`);
   // A bad catalogue must not hide a separate stale stable branch or the partner result.
   write(join(home, "releases"), [page]);
-  for (const cause of ["digest mismatch", "HTTP 503"]) {
-    env.OUTAGE = cause === "HTTP 503" ? "yes" : "";
+  for (const [outage, cause] of [["", "digest mismatch"], ["http", "HTTP 503"], ["offline", "Marketplace download failed"]]) {
+    env.OUTAGE = outage;
     assert.throws(() => run(process.execPath, ["--import", stub, resolve("scripts/distribution-audit.mjs")], pkg), error => {
       const result = JSON.parse(error.stdout);
       assert.equal(error.status, 1);
       assert.equal(result.partner, "not listed");
       assert.ok(result.issues.includes("stable differs from latest tag"));
       assert.ok(result.issues.some(message => message.includes(cause)));
-      assert.ok(!error.stdout.includes("private response body"));
+      assert.doesNotMatch(error.stdout + error.stderr, /private response body|private network detail/);
       return true;
     });
   }
