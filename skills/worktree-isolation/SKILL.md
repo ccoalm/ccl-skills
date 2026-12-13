@@ -17,7 +17,7 @@ description: 开工前先在独立 git worktree 里再改代码——**绝不在
 
 ## Step 0：开工先自检（每次实现任务的第一步，agent 自己做，不等人安排）
 
-先跑只读 preflight/status/lane inventory：
+先回读本任务的树外私有计划、已接手的交接或主检出 `.work/lanes/<slug>.cleanup.md` 中的待清理记录。负责人按 `references/merge-and-teardown.md`「收尾」复核，记录本身不授予删除权限。再跑只读自检：
 
 ```bash
 bash skills/worktree-isolation/scripts/worktree-status.sh --slug <task-slug>

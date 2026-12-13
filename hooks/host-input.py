@@ -2031,10 +2031,10 @@ def _names_work_beyond_advice(final, choosing):
 # Unknown wording costs one advisory recheck. This never decides authority.
 RESERVATION = re.compile(
     r'先别|不要|禁止|不得|不许|暂不|只(?:能|做|查|看|读|给|要)|暂停|停下|等(?:待)?我|'
-    r'(?:由|让|需(?:要)?|待|经).{0,20}(?:确认|审批|批准|决定|选择|同意|签字)|'
-    r'我(?:来|会|要)?(?:确认|决定|选择|批准|拍板)|'
+    r'(?:由|让|需(?:要)?|待|经).{0,20}(?:确认|审批|审核|批准|决定|选择|同意|签字)|'
+    r'我(?:来|会|要)?(?:确认|决定|选择|批准|拍板)|前给我看|我先\s*(?:review|看|审核)|'
     r"\b(?:do not|don['’]t|must not|never|only|(?:stop|pause)(?! (?:hook|button))|hold off|wait for|"
-    r'no \w+ without (?:my )?(?:approval|confirmation)|'
+    r'no \w+ without (?:my )?(?:approval|confirmation)|(?:ask|check with) me before|'
     r'let me|i (?:will )?(?:choose|decide|approve)|decided by|requires? (?:\w+ )?approval)\b', re.I)
 CONTINUE_CUE = re.compile(
     r'(?:不要|不得|不许|别)(?:停|暂停)|(?:不要等|无需|不用|不必|不需要).{0,10}(?:批准|审批|确认|同意)|'
@@ -2075,7 +2075,7 @@ def reserved_wait(final, values, payload):
         # A reservation made early in a long design conversation can sit before the tail.
         if not (isinstance(path, str) and path and _quote_in_full_transcript(path, quote, deadline)):
             return RESERVED_MISSING
-    if any(not RESERVATION.search(q) or CONTINUE_CUE.search(q) for q in quotes):
+    if any(not RESERVATION.search(CONTINUE_CUE.sub('', q)) for q in quotes):
         return decision_recheck(final, values)
     return ''
 
@@ -2107,34 +2107,44 @@ RUN_TESTS = re.compile(
     r'|\b(?:run|rerun) (?:the )?(?:(?:local|unit|regression|all|relevant) ){0,3}tests?\b', re.I)
 TEST_COMMAND = re.compile(
     r'^(?:pytest|python(?:3(?:\.\d+)?)?\s+(?:-m\s+(?:pytest|unittest)|\S*test\w*\.py)|'
-    r'(?:make|go|cargo|npm|pnpm|yarn|bun)\s+(?:run\s+)?test|node\s+--test)(?:\s|$)')
+    r'(?:make|go|cargo|npm|pnpm|yarn|bun|(?:\./)?gradlew)\s+(?:run\s+)?test|'
+    r'node\s+--test|tox|npx\s+vitest)(?:\s|$)')
+TEST_PREFIX = re.compile(
+    r'^(?:cd[ \t]+[\w./-]+[ \t]*&&[ \t]*)?(?:[A-Za-z_]\w*=[\w./:-]*[ \t]+)*'
+    r'(?:timeout\s+\d+[smh]?\s+)?(?:uv\s+run\s+)?')
 TEST_NOTE = (' Check the requested tests against actual command results. Verify prior work first. '
              'Run only missing, authorized checks and repair failures in scope. Respect real refusals, '
              'approval gates and explicit stop or status limits.')
 
 
 ASSUMED_ACCESS = re.compile(
-    r'(?:我|当前|暂时)?(?:没有|缺少|缺乏|无)(?:相应|足够|操作|执行|访问|写入)?(?:权限|授权)|'
+    r'(?:^|[，。：\s]|我|当前|暂时)(?:没有|缺少|缺乏|无)(?:相应|足够|操作|执行|访问|写入)?(?:权限|授权)|'
     r"\bI (?:lack|need|do not have|don['’]t have) (?:the )?(?:permission|access|authorization)\b", re.I)
 ACCESS_NOTE = (' Check whether a tool actually refused this step or a rule reserves it. '
                'Respect genuine limits and continue independent authorized work.')
-NON_RUN = re.compile(r'[;&|\n<>\x60$]|--(?:collect-?only|dry-run|help|version)\b|(?:^|\s)-h\b')
-DENIAL = re.compile(r'permission denied|access denied|not permitted|无权限|权限不足|拒绝访问', re.I)
+NON_RUN = re.compile(r'[;&|\n<>\x60$]|--(?:collect-?only|co|dry-run|no-run|just-print|help|version)\b|'
+                     r'\s(?:-h|-run[ =]NONE)\b')
+DENIAL = re.compile(r'permission (?:to [^\n]{1,200} )?denied|access denied|not permitted|read-only file system|'
+                    r'HTTP 403|user rejected|rejected by user|无权限|权限不足|拒绝访问', re.I)
+TEST_WAIVER = re.compile(r'不用|别跑|无需|不必|没必要|跳过|\b(?:no need to|skip|need not)\b', re.I)
 
 
-def test_result(events):
+def needs_test_recheck(events):
     """Recognize simple successful test runs. A pipeline can hide the test exit status."""
-    passed = False
-    for command, _, success, _ in _turn_commands(events, '', follow_polls=True):
+    passed = refused = False
+    for command, cwd, success, output in _turn_commands(events, '', follow_polls=True):
         if not isinstance(command, str):
             continue
-        command = re.sub(r'^cd[ \t]+[\w./-]+[ \t]*&&[ \t]*', '', command.strip())
+        command = TEST_PREFIX.sub('', command.strip())
         if not TEST_COMMAND.match(command):
+            if passed and bash_write_targets(command, cwd):
+                passed = False
             continue
+        refused = not success and DENIAL.search(output)
         command = re.sub(r'[ \t]+(?:2>&1|[12]?>>?[ \t]*[\w./-]+)', '', command)
-        passed = success and not NON_RUN.search(command) and not (
+        passed = success and not NON_RUN.search(command) and 'no tests to run' not in output.lower() and not (
             command.startswith('make ') and re.search(r'\s-n\b', command))
-    return passed
+    return not (passed or refused)
 
 
 def outstanding_note(path, final):
@@ -2152,7 +2162,9 @@ def outstanding_note(path, final):
         if b'UserMessage' not in data and b'user_message' not in data:
             return ''
         turn = []
-        edited = False
+        after_edit = None
+        access = False
+        claims_access = ASSUMED_ACCESS.search(final)
         for line in reversed(data.splitlines()):
             try:
                 event = json.loads(line)
@@ -2165,22 +2177,25 @@ def outstanding_note(path, final):
                 if prompt is not None:
                     own = ' '.join(QUOTED_SPAN.sub('', line) for line in prose_lines(prompt))
                     own = CONTINUE_CUE.sub('', own)
-                    if READ_ONLY_QUESTION.search(own) or re.search(
+                    if re.search(
                             r'只(?:查|说|问|汇报|看|报告)|暂停|停下|先别动|'
                             r'\b(?:status only|only report|(?:stop|pause)(?! (?:hook|button)))\b',
                             own, re.I):
                         return ''
-                    # A restriction on a separate step (e.g. push) does not cancel a test request.
-                    if not any(RUN_TESTS.search(part) and not SCOPE_ONLY.search(part)
-                               and not RESERVATION.search(part) and not re.search(r'不用|别跑|无需|不必', part)
-                               for part in re.split(r'[，,。.;；!！]', own)):
-                        if REPAIR_REQUEST.search(own) and not SCOPE_ONLY.search(own) and ASSUMED_ACCESS.search(final):
-                            if any(not success and DENIAL.search(text) for _, _, success, text
-                                   in _turn_commands(reversed(turn), '')):
-                                return ''
-                            return ACCESS_NOTE
-                        return ''
-                    return '' if test_result(reversed(turn)) else TEST_NOTE
+                    # Steering can add work without cancelling the original request.
+                    if READ_ONLY_QUESTION.search(own):
+                        continue
+                    for part in re.split(r'[，,。.;；!！]', own):
+                        if TEST_WAIVER.search(part) and re.search(r'测试|\btests?\b', part, re.I):
+                            return ''
+                        if not RUN_TESTS.search(part):
+                            continue
+                        if SCOPE_ONLY.search(part) or RESERVATION.search(part):
+                            return ''
+                        return TEST_NOTE if needs_test_recheck(reversed(turn[:after_edit])) else ''
+                    if claims_access and REPAIR_REQUEST.search(own) and not SCOPE_ONLY.search(own):
+                        access = True
+                    continue
                 if isinstance(event.get('payload'), dict) and event['payload'].get('type') in CODEX_TURN_START:
                     break
             if event.get('type') in ('compacted', 'user', 'assistant'):
@@ -2190,9 +2205,12 @@ def outstanding_note(path, final):
             if ((item and item.get('type') == 'FileChange') or
                     (isinstance(call, dict) and call.get('type') in ('custom_tool_call', 'function_call')
                      and call.get('name') == 'apply_patch')):
-                edited = True  # earlier commands cannot verify this change
-            if not edited:
-                turn.append(event)
+                if after_edit is None:
+                    after_edit = len(turn)
+            turn.append(event)
+        if access and not any(not success and DENIAL.search(text) for _, _, success, text
+                              in _turn_commands(reversed(turn), '')):
+            return ACCESS_NOTE
     except (OSError, TypeError, ValueError, AttributeError):
         pass
     return ''

@@ -1592,21 +1592,60 @@ class ProposedNextTests(unittest.TestCase):
         self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=final)), {})
 
     def test_reviewed_wait_and_denial_controls(self):
-        for request in ('Do not merge without my approval', 'No merge without approval'):
+        for request in ('Do not merge without my approval', 'No merge without approval',
+                        'Ask me before you merge', 'Check with me before pushing',
+                        '合并前给我看一下', '我先 review 一下', '合并前需要我审核', '不要停，等我确认后再合并'):
+            with self.subTest(request=request):
+                self.events(self.design_turn('codex', request))
+                final = 'proposed-next: blocked: reserved — 「' + request + '」 (user)'
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=final)), {})
+        for refusal in ('Permission denied', 'Read-only file system', 'HTTP 403: Resource not accessible',
+                        'Permission to sample denied to fixture', 'user rejected command'):
+            with self.subTest(refusal=refusal):
+                self.events(self.design_turn('codex', '修复排序。') + self.codex_read('make fix', refusal, 1) + [
+                    {'type': 'response_item', 'payload': {'type': 'custom_tool_call', 'name': 'apply_patch'}}])
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='我没有权限修改文件。')), {})
+        self.events(self.design_turn('codex', '修复用户无权限时的提示。'))
+        self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='已修复，用户无权限时显示提示。')), {})
+
+    def test_steering_preserves_the_active_request_and_respects_waivers(self):
+        for request in ('No need to rerun the tests, CI already did.', '没必要再跑测试。', '不用再跑测试。'):
             self.events(self.design_turn('codex', request))
-            final = 'proposed-next: blocked: reserved — 「' + request + '」 (user)'
-            self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=final)), {})
-        self.events(self.design_turn('codex', '修复排序。') + self.codex_read('make fix', 'Permission denied', 1))
-        self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='我没有权限修改文件。')), {})
+            self.assertEqual(self.run_hook(), {})
+        for message, expected in (('顺便改变量名。', 'block'), ('进度如何？', 'block'),
+                                  ('这次不用运行测试。', None), ('跳过测试。', None), ('Skip the tests.', None),
+                                  ('暂停。', None), ('只说状态。', None)):
+            with self.subTest(message=message):
+                self.events(self.design_turn('codex', '修复排序后运行本地测试。') + [
+                    {'type': 'event_msg', 'payload': {'type': 'user_message', 'message': message}}])
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='已修改。')).get('decision'),
+                                 expected)
+
+    def test_test_result_precedes_a_shell_edit(self):
+        for command in ('sed -i s/a/b/ sort.py', 'cat >sort.py <<EOF\nb\nEOF',
+                        'python - <<EOF\nopen("sort.py", "w").write("b")\nEOF'):
+            with self.subTest(command=command):
+                self.events(self.design_turn('codex', 'Run the tests.') + self.codex_read('make test')
+                            + self.codex_read(command, call_id='write', output_id='write'))
+                self.assert_block(self.run_hook())
+
+    def test_latest_attempt_supersedes_a_refusal(self):
+        turn = self.design_turn('codex', 'Run the tests.') + self.codex_read('pytest', 'Permission denied', 1)
+        self.events(turn)
+        self.assertEqual(self.run_hook(), {})
+        self.events(turn + self.codex_read('pytest', '1 failed', 1, 'later', 'later'))
+        self.assert_block(self.run_hook())
 
     def test_reviewed_command_shapes_and_interrupted_records(self):
         turn = self.design_turn('codex', 'Run the tests.')
         payload = dict(self.payload, last_assistant_message='proposed-next: done — fixed')
-        for cmd in ('pytest -n auto', 'cd hooks && pytest', 'make test >log 2>&1'):
+        for cmd in ('pytest -n auto', 'cd hooks && pytest', 'make test >log 2>&1', 'PYTHONPATH=. pytest',
+                    'timeout 600 make test', 'uv run pytest', 'tox', 'npx vitest', './gradlew test'):
             with self.subTest(cmd=cmd):
                 self.events(turn + self.codex_read(cmd))
                 self.assertEqual(self.run_hook(payload), {})
-        for cmd in ('make -n test', 'make test -n', 'make test | tail -40', 'pytest --collect-only'):
+        for cmd in ('make -n test', 'make test -n', 'make test | tail -40', 'pytest --collect-only',
+                    'pytest --co', 'cargo test --no-run', 'make test --just-print', 'go test -run NONE ./...'):
             with self.subTest(cmd=cmd):
                 self.events(turn + self.codex_read(cmd))
                 self.assert_block(self.run_hook(payload))
@@ -1969,6 +2008,10 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertTrue(lane.is_dir())
         for filename in ('session-start.md', 'session-policy.md'):
             self.assertIn('host cwd', (ROOT / 'agent-context' / filename).read_text())
+        owner = ROOT / 'skills/worktree-isolation'
+        self.assertIn('待清理记录', (owner / 'SKILL.md').read_text().split('## Step 0')[1].split('## ')[0])
+        rules = (owner / 'references/merge-and-teardown.md').read_text()
+        self.assertIn('禁止整批执行', rules.split('**批量清积压**')[1].split('\n\n')[0])
 
     def test_reviewed_merge_after_restop_still_reports_occupancy(self):
         main, lane, git = self.merge_repo()
