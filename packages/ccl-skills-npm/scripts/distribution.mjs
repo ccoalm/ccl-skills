@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { catalogName, verifyMarketplace } from "./antigravity-marketplace.mjs";
 
 export const prefix = "ccl-skills-v";
@@ -84,17 +85,82 @@ export function auditVersions(tags, published, complete) {
   return issues;
 }
 
+// Network failures, rate limits (429) and server errors (500-599) carry `unavailable` so
+// callers can retry them. Any other status, a redirect included, or a body that is not
+// valid registry JSON is never retried. A retried read never confirms anything by itself.
+const unavailable = (message, cause) => Object.assign(Error(message, { cause }), { unavailable: true });
+
 export async function registry() {
-  const response = await fetch("https://registry.npmjs.org/@ccoalm%2fccl-skills", {
-    redirect: "error", signal: AbortSignal.timeout(20_000), cache: "no-store",
-  });
-  if (!response.ok) throw Error("Registry HTTP " + response.status);
-  const data = await response.json();
+  let response, data;
+  try {
+    // "manual" hands a redirect to the status check below instead of a network error.
+    response = await fetch("https://registry.npmjs.org/@ccoalm%2fccl-skills", {
+      redirect: "manual", signal: AbortSignal.timeout(20_000), cache: "no-store",
+    });
+  } catch (error) {
+    throw unavailable("Registry request failed", error);
+  }
+  if (response.status !== 200) {
+    const message = "Registry HTTP " + response.status;
+    const retry = response.status === 429 || (response.status >= 500 && response.status <= 599);
+    throw retry ? unavailable(message) : Error(message);
+  }
+  try {
+    data = await response.json();
+  } catch (error) {
+    // Node's fetch cannot tell a connection lost mid-body from a corrupt transfer encoding,
+    // so both are retried. A complete body that is not JSON is invalid.
+    if (error instanceof SyntaxError) throw Error("Invalid npm registry response", { cause: error });
+    throw unavailable("Registry response interrupted", error);
+  }
   const npm = data["dist-tags"]?.latest;
   parts(npm);
   if (data.name !== "@ccoalm/ccl-skills" || !data.versions?.[npm]?.dist?.integrity)
     throw Error("Incomplete npm registry response");
   return { npm, versions: data.versions };
+}
+
+const recovery = "Follow \"Recover partial releases\" in docs/npm-release.md: once npm view shows the version " +
+  "with the expected integrity and the latest tag points to it, rerun the failed job. " +
+  "The rerun reconciles instead of publishing again.";
+
+// The registry has taken 5-10 minutes to expose a new version after the upload is accepted,
+// and its caches can show the version and the latest tag at different times. Poll read-only
+// until both appear, then run the full release decision on that same snapshot.
+export async function confirmPublication(release, {
+  read = registry, check = inspect, sleep = ms => delay(ms), now = () => performance.now(),
+  log = console.log, timeout = 25 * 60_000, interval = 30_000,
+} = {}) {
+  const start = now();
+  for (;;) {
+    let observed, snapshot;
+    // The window is measured to the start of a read, so slow reads cannot shorten it:
+    // the last read starts at the deadline.
+    const started = now() - start;
+    // Only an unavailable registry is retried; every other failure stops at once.
+    try {
+      snapshot = await read();
+    } catch (error) {
+      if (!error.unavailable) throw error;
+      observed = "registry read failed: " + error.message;
+    }
+    if (snapshot) {
+      const current = snapshot.versions[release.version];
+      if (current && current.dist?.integrity !== release.integrity) throw Error("npm integrity mismatch");
+      if (current && snapshot.npm === release.version) {
+        const { action } = await check(release, { snapshot });
+        if (action === "resume") return;
+        throw Error("npm publication not confirmed: release decision is " + action + ". " + recovery);
+      }
+      observed = (current ? "version present" : "version missing") + ", latest is " + snapshot.npm;
+    }
+    const elapsed = now() - start;
+    log(JSON.stringify({ status: "awaiting-npm-registry", version: release.version,
+      elapsedSeconds: Math.round(elapsed / 1000), observed }));
+    if (started >= timeout)
+      throw Error("npm publication not confirmed after " + timeout / 60_000 + " minutes (" + observed + "). " + recovery);
+    await sleep(Math.max(0, Math.min(interval, timeout - elapsed)));
+  }
 }
 
 export function checkTag(tag, commit) {
@@ -120,8 +186,8 @@ export function candidate() {
   return { tag, sourceCommit, version };
 }
 
-export async function inspect({ tag, sourceCommit, version, integrity }, { promoting = false } = {}) {
-  const { npm, versions } = await registry();
+export async function inspect({ tag, sourceCommit, version, integrity }, { promoting = false, snapshot } = {}) {
+  const { npm, versions } = snapshot ?? await registry();
   const github = latest();
   const stableSha = stableHead();
   const current = pages().filter(page => page.tag_name === tag);
