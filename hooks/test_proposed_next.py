@@ -445,16 +445,21 @@ class ProposedNextTests(unittest.TestCase):
             # A heading line that only says 当前进展 in bold still passes the section check, so
             # the bold heading and the table are what this check names.
             ('**当前进展**\n\n| 项 | 状态 |\n| --- | --- |\n| 修复 | 完成 |\n' + wait,
-             ['Markdown tables', 'bold headings']),
-            (sections + '| a | b |\n|:--|--:|\n| 1 | 2 |\n' + wait, ['Markdown tables']),
-            (sections + 'a | b\n--- | ---\n1 | 2\n' + wait, ['Markdown tables']),
+             ['tables', 'bold headings']),
+            (sections + '| a | b |\n|:--|--:|\n| 1 | 2 |\n' + wait, ['tables']),
+            (sections + 'a | b\n--- | ---\n1 | 2\n' + wait, ['tables']),
             (sections + '**需要你定的三件事**\n- d1：方向\n' + wait, ['bold headings']),
             (sections + '**d1：方向**：\n- 选项 A\n' + wait, ['bold headings']),
-            # Bold inside a list item, a bold section heading, a fenced table, a lone rule and
-            # a pipe in prose are not faults.
+            # Section titles take 【A】 labels, not bold, and other bold markups count too.
+            ('**【A】当前进展**\n1. 修复\n' + wait, ['bold headings']),
+            (sections + '## **Decision**\n- 选项 A\n' + wait, ['bold headings']),
+            (sections + '__Decision__\n- 选项 A\n' + wait, ['bold headings']),
+            # Bold inside a list item or before other text, a fenced or indented table, a lone
+            # rule and a pipe in prose are not faults.
             (sections + '- **A（推荐）**：重启现有流程。\n' + wait, None),
-            ('**【A】当前进展**\n1. 修复\n' + wait, None),
+            (sections + '**Build** `v1.2.3`\n' + wait, None),
             (sections + '```\n| a | b |\n| --- | --- |\n```\n' + wait, None),
+            (sections + 'Example:\n\n    | a | b |\n    | --- | --- |\n    **x**\n\n' + wait, None),
             (sections + '---\nUse `a | b` or c|d.\n' + wait, None),
         )
         for text, faults in cases:
@@ -468,7 +473,7 @@ class ProposedNextTests(unittest.TestCase):
                 named = reason.split(uses, 1)[1].split('.', 1)[0]
                 for fault in faults:
                     self.assertIn(fault, named)
-                self.assertIn('no tables', reason)
+                self.assertIn('keep a table the user asked for', reason)
         # A user's own style file replaces the default style, tables included.
         self.style_file('Tables are fine.\n')
         result = self.run_hook(dict(self.payload, last_assistant_message=cases[0][0]))
@@ -483,13 +488,15 @@ class ProposedNextTests(unittest.TestCase):
         result = self.run_hook(dict(turn, last_assistant_message=hand_back), fresh_turn=False)
         self.assert_block(result)
         self.assertTrue(delivered(result['reason']).startswith('Handoff format check:'))
-        self.assertIn('Markdown tables', delivered(result['reason']))
+        self.assertIn('It uses tables', delivered(result['reason']))
         self.assertEqual(self.run_hook(dict(turn, last_assistant_message=hand_back), fresh_turn=False), {})
         module = _get_inproc_host_input()
         started = time.monotonic()
         module.format_faults('|' * 100000)
         module.format_faults('**' + '*' * 100000)
         module.format_faults(('| a |\n' + '|-' * 50000) + '\n')
+        module.format_faults('**title**' + ' ' * 100000 + 'text')
+        module.format_faults('# ' + '#' * 100000 + ' **x')
         self.assertLess(time.monotonic() - started, 0.5)
 
     def test_users_own_handoff_style_replaces_the_section_check(self):
@@ -1080,6 +1087,19 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertLess(len(shown), 700, reason)
                 self.assertNotIn('A blocker names something only the user can supply', reason)
                 self.assertIn('This reminder supplies no new goal or authorization.', reason)
+        # The longest decision recheck (every section note and fault, line numbers in the
+        # pointer) stays within the same budget.
+        shutil.copyfile(ROOT / 'agent-context/session-policy.md', self.root / 'agent-context/session-policy.md')
+        worst = self.run_hook(dict(self.payload, last_assistant_message=(
+            '**Status**\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nPR #42 is open.\n'
+            'proposed-next: blocked: pick the name — the user decides')))['reason']
+        self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', worst)
+        self.assertIn('It uses tables and bold headings', worst)
+        self.assertRegex(worst, r'session-policy\.md lines \d+-\d+')
+        for path in re.findall(r'/\S+', worst):
+            worst = worst.replace(path, '')
+        self.assertLess(len(worst), 700, worst)
+        (self.root / 'agent-context/session-policy.md').unlink()
         # The decision recheck names its rules before the handoff style: the rules decide whether
         # the hand-back stands, the style only how to write it.
         decision = reminders['decision']['reason']

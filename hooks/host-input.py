@@ -953,9 +953,8 @@ FENCE_OPEN = re.compile(r'^[ \t]*(`{3,}|~{3,})')
 SECTION_CODE = re.compile(r'(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)')
 MR_MENTION = re.compile(r'(?<![A-Za-z0-9_])(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
 SECTION_TEMPLATE = (
-    'Sections: 【A】当前进展 per task (说明, 状态); 【B】MR/PR 摘要 if any '
-    '(分支 源→目标, 状态, 目的); 【C】遗留问题 (现象, 原因, 后果); 【D】需要你定 (对应哪条, 选项与代价, '
-    '推荐项在前); no tables or bold headings.')
+    ': 【A】当前进展; 【B】MR/PR 摘要 if any; 【C】遗留问题; 【D】需要你定 (选项与代价, 推荐项在前); '
+    'numbered items')
 
 
 SECTIONS_LACK = 'This hand-back lacks'
@@ -993,7 +992,6 @@ def missing_sections(final):
 
 # The default style writes no tables and no bold headings; a hand-back that keeps them still reads
 # as a report the user has to scan, even when a progress heading is present.
-BOLD_HEADING = re.compile(r'\*\*([^*\n]+)\*\*[ \t]*[:：]?[ \t]*')
 TABLE_CELL = re.compile(r'[ \t]*:?-+:?[ \t]*')
 
 
@@ -1006,19 +1004,36 @@ def _table_delimiter(line):
     return all(TABLE_CELL.fullmatch(cell) for cell in cells) and (len(cells) > 1 or body.startswith('|'))
 
 
+def _bold_heading(line):
+    """A whole line set in bold (** or __), after optional # marks, with at most a colon after it.
+    String operations only, so long runs of spaces or markers stay linear."""
+    body = line.strip().lstrip('#').strip()
+    for mark in ('**', '__'):
+        if body.startswith(mark):
+            end = body.find(mark, 2)
+            if end > 2 and mark[0] not in body[2:end] and body[end + 2:].strip() in ('', ':', '：'):
+                return True
+    return False
+
+
+def _indented_code(line):
+    """Four spaces or a tab of indentation: an indented code block in Markdown."""
+    return line.startswith('\t') or line.startswith('    ')
+
+
 def format_faults(final):
-    """Default-style format faults: Markdown tables and bold headings outside code."""
+    """Default-style format faults outside code: Markdown tables and bold headings, section
+    headings included (the style titles sections with 【A】 labels, not bold)."""
     if not isinstance(final, str) or handoff_style_config()[0]:
         return []
-    lines = SECTION_CODE.sub(' ', _strip_fences(final)).splitlines()
+    lines = [line for line in _strip_fences(final).splitlines() if not _indented_code(line)]
+    # Pipes inside a code span are text, not a table; a code span after a bold word is not a heading.
+    cells = [SECTION_CODE.sub(' ', line) for line in lines]
     faults = []
-    if any(_table_delimiter(line) and '|' in prev for prev, line in zip([''] + lines, lines)):
-        faults.append('Markdown tables')
-    for line in lines:
-        heading = BOLD_HEADING.fullmatch(line.strip())
-        if heading and not re.match(r'[ \t]*(?:【|\[[A-D]\])', heading.group(1)):
-            faults.append('bold headings')
-            break
+    if any(_table_delimiter(line) and '|' in prev for prev, line in zip([''] + cells, cells)):
+        faults.append('tables')
+    if any(_bold_heading(line) for line in lines):
+        faults.append('bold headings')
     return faults
 
 
@@ -1029,7 +1044,7 @@ def hands_back_to_user(final, values):
                 or (not values and hands_decision(final)))
 
 
-def sections_note(final, values=None):
+def sections_note(final, values=None, language=True):
     if not isinstance(final, str):
         return ''
     if not hands_back_to_user(final, handoff_values(final) if values is None else values):
@@ -1038,8 +1053,9 @@ def sections_note(final, values=None):
     if not (missing or faults):
         return ''
     return ((' ' + SECTIONS_LACK + ' ' + ' and '.join(missing) + '.' if missing else '') +
-            (' ' + FAULTS_LEAD + ' ' + ' and '.join(faults) + '; a table the user asked for in this '
-             'turn may stay.' if faults else '') + ' ' + SECTION_TEMPLATE)
+            (' ' + FAULTS_LEAD + ' ' + ' and '.join(faults) + ' (keep a table the user asked for).'
+             if faults else '') + (' Sections, in your reply language' if language else ' Sections') +
+            SECTION_TEMPLATE + ('.' if faults else ', no tables or bold headings.'))
 
 
 def sections_due(payload):
@@ -1102,7 +1118,8 @@ def decision_recheck(final=None, values=()):
     gets a sentence it can skip. The rules decide whether the hand-back stands, so they come before
     the style that says how to write it. The real blockers live in the rules sections; it grants no
     authority."""
-    sec_note = sections_note(final, values)
+    # The style pointer just before it already asks for the reply language.
+    sec_note = sections_note(final, values, language=False)
     return {'decision': 'block', '_sections_note': sec_note, 'reason': (
         'Decision recheck: this stop hands a decision, confirmation or wait back to the user.' +
         rules_note('Decision', 'Blockers', 'Scope limits', 'Status-only requests') + style_note() +
