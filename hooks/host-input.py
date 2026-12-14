@@ -1037,18 +1037,18 @@ def blank_code_spans(text):
 
 
 def _bold_heading(line):
-    """A whole line set in bold (** or __), after optional # marks (opening or closing), with at
-    most a colon after it. String operations only, so long runs stay linear."""
-    body = line.strip().lstrip('#').rstrip('#').strip()
+    """A whole line set in bold (** or __), after optional # marks, with at most a colon after it.
+    Closing # marks count only after whitespace, as in an ATX heading. String operations only."""
+    body = _unquote(line).strip().lstrip('#').strip()
+    trimmed = body.rstrip('#')
+    if trimmed != body and trimmed[-1:] in (' ', '\t'):
+        body = trimmed.strip()
     for mark in ('**', '__'):
         if body.startswith(mark):
             end = body.find(mark, 2)
             if end > 2 and mark[0] not in body[2:end] and body[end + 2:].strip() in ('', ':', '：'):
                 return True
     return False
-
-
-LIST_ITEM = re.compile(r'[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])[ \t]')
 
 
 def _unquote(line):
@@ -1063,56 +1063,22 @@ def _unquote(line):
     return line[index:]
 
 
-def _format_lines(final):
-    """Fence-stripped, unquoted lines outside indented code. Four spaces or a tab start an
-    indented code block, except under a list item, where indentation continues the item."""
-    lines, in_list = [], False
-    for raw in _strip_fences(final).splitlines():
-        line = _unquote(raw)
-        if not line.strip():
-            lines.append(line)
-            continue
-        if line.startswith('\t') or line.startswith('    '):
-            if in_list:
-                lines.append(line)
-            continue
-        in_list = bool(LIST_ITEM.match(line))
-        lines.append(line)
-    return lines
-
-
-def _table_lines(lines):
-    """Indices of lines in Markdown tables: a delimiter row, its header and the rows below it."""
-    cells = [blank_code_spans(line) for line in lines]
-    rows = set()
-    for index, line in enumerate(cells):
-        if index and _table_delimiter(line) and '|' in cells[index - 1]:
-            rows.update((index - 1, index))
-            below = index + 1
-            while below < len(cells) and '|' in cells[below]:
-                rows.add(below)
-                below += 1
-    return rows
-
-
 def format_faults(final):
-    """Default-style format faults outside code: Markdown tables and bold headings, section
-    headings included (the style titles sections with 【A】 labels, not bold)."""
+    """Default-style format faults outside fenced code: Markdown tables (a delimiter row under a
+    line with a pipe) and whole-line bold headings, section headings included (the style titles
+    sections with 【A】 labels, not bold). Indentation is not parsed: an indented example can be
+    named, which costs at most the turn's one format reminder."""
     if not isinstance(final, str) or handoff_style_config()[0]:
         return []
-    lines = _format_lines(final)
-    faults = ['tables'] if _table_lines(lines) else []
+    lines = _strip_fences(final).splitlines()
+    cells = [_unquote(blank_code_spans(line)) for line in lines]
+    faults = []
+    if any(_table_delimiter(line) and '|' in prev for prev, line in zip([''] + cells, cells)):
+        faults.append('tables')
     # Bold is judged on the line as written: a code span after a bold word leaves text after it.
     if any(_bold_heading(line) for line in lines):
         faults.append('bold headings')
     return faults
-
-
-def without_tables(final):
-    """The message without its table lines, so a table cell is never read as a request."""
-    lines = final.splitlines()
-    rows = _table_lines([_unquote(line) for line in lines])
-    return '\n'.join(line for index, line in enumerate(lines) if index not in rows)
 
 
 def hands_back_to_user(final, values):
@@ -1123,13 +1089,13 @@ def hands_back_to_user(final, values):
 
 
 def format_gaps(final, values):
-    """(missing sections, format faults) a hand-back owes; two empty lists otherwise. With a
-    format fault the hand-back test reads the message without its tables, so a quoted request
-    in a table cell never makes a status report a hand-back."""
+    """(missing sections, format faults) a hand-back owes. Missing sections follow the hand-back
+    test; format faults alone hold only a stop whose own proposed-next: line hands a wait back,
+    because the prose test can read a table cell or a quoted example as a request."""
     missing, faults = missing_sections(final), format_faults(final)
-    if not (missing or faults) or not hands_back_to_user(without_tables(final) if faults else final, values):
-        return [], []
-    return missing, faults
+    owes_sections = bool(missing) and hands_back_to_user(final, values)
+    owes_format = bool(faults) and (owes_sections or waits_on_user(values))
+    return (missing if owes_sections else []), (faults if owes_format else [])
 
 
 def sections_note(final, values=None, language=True):
@@ -1137,7 +1103,7 @@ def sections_note(final, values=None, language=True):
         return ''
     missing, faults = format_gaps(final, handoff_values(final) if values is None else values)
     fault_note = (' ' + FAULTS_LEAD + ' ' + ' and '.join(faults) +
-                  '; use numbered items.') if faults else ''
+                  '; keep them only if the user asked.') if faults else ''
     if not missing:
         # The sections are there: name the faults alone, which keeps every reminder short.
         return fault_note

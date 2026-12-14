@@ -463,7 +463,11 @@ class ProposedNextTests(unittest.TestCase):
             (sections + '- **A（推荐）**：重启现有流程。\n' + wait, None),
             (sections + '**Build** `v1.2.3`\n' + wait, None),
             (sections + '```\n| a | b |\n| --- | --- |\n```\n' + wait, None),
-            (sections + 'Example:\n\n    | a | b |\n    | --- | --- |\n    **x**\n\n' + wait, None),
+            # Indentation is not parsed, so an indented example is named too (one reminder).
+            (sections + 'Example:\n\n    | a | b |\n    | --- | --- |\n    **x**\n\n' + wait,
+             ['tables', 'bold headings']),
+            # A trailing # without whitespace before it is text, not a closing ATX sequence.
+            (sections + '**C**#\n## **Decision**#\n' + wait, None),
             (sections + '---\nUse `a | b` or c|d.\n' + wait, None),
         )
         for text, faults in cases:
@@ -477,12 +481,20 @@ class ProposedNextTests(unittest.TestCase):
                 named = reason.split(uses, 1)[1].split('.', 1)[0]
                 for fault in faults:
                     self.assertIn(fault, named)
-                self.assertIn('use numbered items', reason)
-        # A request quoted in a table cell does not make a status report a hand-back.
-        status = ('[A] Progress\n1. Tests\n\n| Case | Result |\n| --- | --- |\n'
-                  '| Please provide the URL | Rejected |\n\nproposed-next: none — status only')
-        result = self.run_hook(dict(self.payload, last_assistant_message=status))
+                self.assertIn('keep them only if the user asked', reason)
+        # Format faults alone hold only a stop whose proposed-next: line hands a wait back: a
+        # request quoted in a table cell does not make a status report owe the format, even after
+        # delivery work, while the same report ending on a blocked wait does.
+        self.events(self.claude_load())
+        report = ('[A] Progress\n1. Tests\n\n| Case | Result |\n| --- | --- |\n'
+                  '| Please provide the URL | Rejected |\n\n')
+        result = self.run_hook(dict(self.payload, last_assistant_message=report +
+                                    'proposed-next: none — status only'))
         self.assertNotIn(uses, delivered(result.get('reason', '')))
+        result = self.run_hook(dict(self.payload, last_assistant_message=report +
+                                    'proposed-next: blocked: need an explicit decision'))
+        self.assertIn(uses + ' tables', delivered(result['reason']))
+        self.events([])
         # A user's own style file replaces the default style, tables included.
         self.style_file('Tables are fine.\n')
         result = self.run_hook(dict(self.payload, last_assistant_message=cases[0][0]))
@@ -500,8 +512,13 @@ class ProposedNextTests(unittest.TestCase):
         self.assertIn('It uses tables', delivered(result['reason']))
         self.assertEqual(self.run_hook(dict(turn, last_assistant_message=hand_back), fresh_turn=False), {})
         module = _get_inproc_host_input()
+        # Direct calls read the real environment; keep a personal style file out of them.
+        isolate = patch.dict(os.environ, {'XDG_CONFIG_HOME': str(self.root / 'xdg')})
+        isolate.start()
+        self.addCleanup(isolate.stop)
         started = time.monotonic()
         module.format_faults('|' * 100000)
+        module.format_faults('| a |\n' + '|---|\n' * 50000)
         module.format_faults('**' + '*' * 100000)
         module.format_faults(('| a |\n' + '|-' * 50000) + '\n')
         module.format_faults('**title**' + ' ' * 100000 + 'text')
@@ -518,7 +535,7 @@ class ProposedNextTests(unittest.TestCase):
                                     'proposed-next: blocked: need an explicit decision', language=False)
         self.assertIn('It uses tables and bold headings', note)
         self.assertNotIn('【C】', note)
-        self.assertTrue(note.endswith('use numbered items.'), note)
+        self.assertTrue(note.endswith('keep them only if the user asked.'), note)
 
     def test_users_own_handoff_style_replaces_the_section_check(self):
         style = self.root / 'xdg/ccl-skills/handoff-style.md'
