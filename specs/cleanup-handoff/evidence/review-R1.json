@@ -1,0 +1,103 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Restore the delegation skill’s word-budget compliance",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 40,
+      "body": "The added wording increases the body from 5,000 to 5,006 words. Running `check-size-budget.sh` against the specified base exits 1 with `entrypoint_word_budget_block`, so the repository gate fails. Compress the existing bullet while preserving the new restriction."
+    },
+    {
+      "severity": "P1",
+      "title": "Include the delegation owner path in the register evidence cell",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1079,
+      "body": "The new row names `multi-agent-delegation/SKILL.md` only in its firing path. The impact-chain gate requires that path in the evidence cell too. Running it against the specified base fails with `impact_chain_gate_missing`, independently of the word-budget failure."
+    },
+    {
+      "severity": "P1",
+      "title": "Make the cleanup reminder reachable for agent-authored handoff prompts",
+      "file": "hooks/host-input.py",
+      "line": 1578,
+      "body": "When an agent launches a receiving session with the example brief containing “keep the worktree” as its opening prompt, `KEEP_WORKTREE` at line 1861 suppresses the entire reminder before the new exception is displayed. I reproduced this with both Claude and Codex transcript fixtures. The branch-name filter at line 1897 also suppresses equivalent wording. Preserve genuine user keep requests while accounting for handoff provenance."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve mandatory retention rules and binding restrictions",
+      "file": "skills/worktree-isolation/references/merge-and-teardown.md",
+      "line": 27,
+      "body": "The new categorical statement that only the user's own words justify retention conflicts with mandatory retention for protected branches, unresolved occupancy and other safety conditions. It also conflicts with the delegation playbook requiring briefs to carry binding developer, repository and platform restrictions. A receiver could discard a genuine repository retention requirement because another agent conveyed it. Limit the exclusion to discretionary keep wording invented by the sender."
+    },
+    {
+      "severity": "P2",
+      "title": "Require recorded acceptance before transferring cleanup ownership",
+      "file": "skills/worktree-isolation/references/merge-and-teardown.md",
+      "line": 29,
+      "body": "The new rule treats reading the record and confirming takeover as sufficient. A receiver can acknowledge in chat without recording acceptance for the exact offer, leaving the original owner in the durable record. If either session restarts, both can believe they own cleanup. The existing Manual transfer protocol requires recorded acceptance and read-back of the same round and sole owner before acting."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish a failed handoff from an actionable dispatch",
+      "file": "skills/worktree-isolation/references/merge-and-teardown.md",
+      "line": 29,
+      "body": "A host can support new sessions while a particular launch is refused or its receiver never accepts. The new fallback covers only unavailable session creation and unsafe recording, while categorically excluding `blocked:` for handoff. This leaves the original owner without a consistent closeout path when acceptance genuinely cannot be established, contrary to the Manual transfer pending-state rule."
+    },
+    {
+      "severity": "P2",
+      "title": "Wait for the actual occupant’s release",
+      "file": "hooks/host-input.py",
+      "line": 1568,
+      "body": "The reminder applies to any occupied or uncertain tree but directs the receiver to wait for the merging session’s release. If a merge runs from the main checkout while another session occupies the source tree, the merging session can remain open indefinitely after the actual occupant exits. The receiver then times out and leaves an otherwise releasable tree behind. Bind the wait to the recorded occupancy condition."
+    },
+    {
+      "severity": "P2",
+      "title": "Cover handoff provenance and release sequencing in the regression pins",
+      "file": "hooks/test_proposed_next.py",
+      "line": 2168,
+      "body": "The fixture uses an ordinary merge prompt and checks only reminder substrings. It passes with the handoff-prompt suppression reproduced above. The documentation assertions also remain green if the release-signal requirement, receiver acceptance, automatic step 4 execution or timeout retention is removed while the selected phrases remain. Add contrasting genuine-user and agent-brief cases and pin the complete wait-and-recheck sequence."
+    },
+    {
+      "severity": "P2",
+      "title": "Supply the referenced validation and required review evidence",
+      "file": "specs/cleanup-handoff/plan.md",
+      "line": 30,
+      "body": "The plan points to an absent `evidence/validation.md`, and the saved change contains no conclusive review result under `specs/cleanup-handoff/evidence/`. Running `check_review_evidence_present.py` against the supplied base reports `review_evidence_missing`, so the current candidate would fail the pull-request evidence check."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "a402ec488b8a6f8e032b9c6033ec712a79487da1",
+  "head": "2a86e73878e9fd82c0b1267a6fa2df8d597daf83",
+  "candidate_digest": "06d657f446ec4830cc198f775e79581f96fe5858a8a82f764616d5b5063e33c8",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "8a892b704cf5a194a30fd8d6703ef8f90408b17eee152caf14ae7b71c73ef04d",
+  "elapsed_seconds": 189.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 189.1,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-14T09:59:12+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-14T095912Z-review-1939178.txt"
+}

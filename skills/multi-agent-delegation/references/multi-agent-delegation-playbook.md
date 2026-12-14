@@ -108,6 +108,7 @@ Controller-authored, non-shared edits stay in the owning local workflow. Use thi
 - A slice already in progress (commits on its branch, or a writer that may still be live) first goes through Manual transfer in `../../product-rd-workflow/references/pre-final-continuation-gate.md`; the receiver's full authority starts once its acceptance is recorded. A step not yet started skips that protocol only when no earlier offer or ownership record for it exists.
 - Merge follows the user's authorization for this delivery exactly as it would in this session: inherited when the user already authorized merge, otherwise left to the user.
 - The brief carries the goal, the plan and evidence locators, `required_skills`, and every binding limit verbatim (the user's own words, and developer, repository or platform restrictions this session is under), and nothing more restrictive. A binding restriction that may not be disclosed to the receiving session keeps that slice in this session.
+- Do not write "keep the worktree" into a brief to mean "stay in your own tree": the receiver reads it as a keep after integration. Say which trees it must not touch instead; post-integration cleanup follows `worktree-isolation` (`../../worktree-isolation/references/merge-and-teardown.md`, 收尾) unless the user's own words keep the tree.
 
 ## Product-Agent Owners
 

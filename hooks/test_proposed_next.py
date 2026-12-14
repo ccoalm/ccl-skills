@@ -2163,6 +2163,14 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertIn('release is uncertain', result['reason'])
                 self.assertIn('Tell the user', result['reason'])
                 self.assertNotIn('worktree remove', result['reason'])
+                # A pinned tree is handed to a new session now, never left to a later one,
+                # and a handoff brief's keep wording is not the user's keep.
+                self.assertIn('Do not leave it to a later session', result['reason'])
+                self.assertIn('the record names no receiver yet, hand the cleanup now by Manual transfer to one '
+                              'pending receiver marked in the record: a new session, or a next-step handoff '
+                              'already started outside the tree (not a worker that only reports back)',
+                              result['reason'])
+                self.assertIn("a handoff brief's \"keep the worktree\" is not the user's words", result['reason'])
                 self.assertTrue(lane.is_dir())
         for filename in ('session-start.md', 'session-policy.md'):
             self.assertIn('host cwd', (ROOT / 'agent-context' / filename).read_text())
@@ -2171,6 +2179,45 @@ class ProposedNextTests(unittest.TestCase):
         rules = (owner / 'references/merge-and-teardown.md').read_text()
         self.assertIn('禁止整批执行', rules.split('**批量清积压**')[1].split('\n\n')[0])
         self.assertIn('*.cleanup.md', rules.split('**批量清积压**')[1].split('\n\n')[0])
+        steps = rules.split('**自动清理序列**')[1].split('\n\n')[1].split('\n')
+        step1 = next(s for s in steps if s.startswith('1. '))
+        step3 = next(s for s in steps if s.startswith('3. '))
+        for phrase in ('其他 agent 自行加上的「保留工作树」不算用户的保留要求', '不豁免集成后的清理',
+                       'brief 转述的用户原话和仓库、平台约束照旧有效', '必须保留的情形也照旧'):
+            self.assertIn(phrase, step1)
+        # The handoff runs in this order: Manual transfer with one pending receiver marked before
+        # launch, the signal bound to the recorded occupant, acceptance, then step 4 unprompted.
+        ordered = ('不留给“下一个会话”', '按 Manual transfer', '先在记录里标记唯一的待接收者再启动它',
+                   '记录里已有待接收者或接手者时不另开', '释放信号绑定记录里的实际占用者',
+                   '接收者按该协议记录接受并回读后接手', '等到释放信号就自动执行第 4 步',
+                   '不等用户再下指令', '等待超时或信号不可观测时保留并报告，不按时间删')
+        positions = [step3.find(phrase) for phrase in ordered]
+        self.assertNotIn(-1, positions, ordered)
+        self.assertEqual(positions, sorted(positions))
+        for phrase in ('待清理的树不限制开新会话', '不写成 `blocked:`', '开会话被拒（报告时引用拒绝原文）',
+                       '接收者未接手', '原负责人保留该树', 'pre-final-continuation-gate.md',
+                       '会话自己的私有记忆不算树外记录，接收者读不到',
+                       '本轮已为后续步骤开了工作目录在待删树外的新会话时，把清理并进同一份交接',
+                       '把记录和等待条件发给它，由它按同一协议接受', '只是回报结果的 worker 时不能并入，另开清理会话',
+                       '接收者迟迟未接受时，按 Manual transfer 的待接手规则报告，用该协议规定的报告形式',
+                       '记录里还没有接收者、且本轮已为后续步骤开了'):
+            self.assertIn(phrase, step3)
+        recheck = (ROOT / 'agent-context/stop-recheck.md').read_text()
+        self.assertIn('Do not leave cleanup to a later session or write the handoff itself as blocked:', recheck)
+        self.assertIn('either a new session or a next-step handoff already started outside the tree (not a worker '
+                      'that only reports back)', recheck)
+        self.assertIn('A receiver that has not accepted is reported per Manual transfer.', recheck)
+        self.assertIn('the record names no receiver yet, hand it now by Manual transfer to one pending receiver', recheck)
+        self.assertIn('（记录里还没有接收者时只标一个：新会话，或本轮已开的树外后续交接会话，不能是只回报结果的 worker；',
+                      (ROOT / 'hooks/remind-post-merge-cleanup.sh').read_text())
+        policy = (ROOT / 'agent-context/session-policy.md').read_text()
+        self.assertIn('不留给“下一个会话”', policy)
+        self.assertIn('按 Manual transfer 把清理交给一个工作目录在树外的接收会话', policy)
+        self.assertIn('并当场按 Manual transfer 把清理交给树外会话，由它在释放后复核清理',
+                      (owner / 'SKILL.md').read_text())
+        playbook = (ROOT / 'skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md').read_text()
+        self.assertIn('Do not write "keep the worktree" into a brief',
+                      playbook.split('## Session Handoff')[1].split('\n## ')[0])
 
     def test_reviewed_merge_after_restop_still_reports_occupancy(self):
         main, lane, git = self.merge_repo()
