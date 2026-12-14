@@ -72,7 +72,22 @@ That increment (the Manual transfer reset and the two clauses) is new behavior, 
 | P2 the join clause is only on the canonical page | All three reminders carry it, each pinned |
 | P3 pin the join clause in the delivered reminders | Pinned in the dedicated reminder's emitted text, `stop-recheck.md` and `hooks/remind-post-merge-cleanup.sh` |
 | P3 do not hand cleanup to a leaf worker | Step 3: the joined session must take the handoff in full, not be a worker that reports back |
-| P3 "not `blocked:`" vs Manual transfer's pending report | Not adopted: the pending state is reported with the protocol's handoff line, which is not a `blocked:` line |
+| P3 "not `blocked:`" vs Manual transfer's pending report | Settled in the challenge below |
+
+| Pass | Result file | Outcome |
+| --- | --- | --- |
+| Challenge | `evidence/challenge-C2.json` | 2 P1, 6 P2, 1 P3; last external pass |
+
+| Finding | Handling |
+| --- | --- |
+| P1 the brief-keep exception is unreachable when keep words suppress the reminder | Not adopted, as in the earlier passes |
+| P1 the `worktree-isolation` entrypoint row still said to recheck after release | The row now says to hand the cleanup now by Manual transfer to a session outside the tree; pinned |
+| P2 "not `blocked:`" conflicts with Manual transfer's pending report | Step 3: starting the session and handing off are not `blocked:`; a receiver that has not accepted is reported per Manual transfer's pending rule |
+| P2 joining a worker session | Step 3: a worker that only reports back cannot take the cleanup; a separate cleanup session is started |
+| P2 "takes it instead" reads as automatic | Step 3 and all three reminders: send the record and the wait condition to that session, which accepts under the same protocol |
+| P2 "uncertain next session" in `session-policy.md` permits deferring to a known one | Now "not left to the next session" |
+| P3 duplicate receiver while the tree stays registered | The reminder says to read the record before marking a receiver; no atomic reservation, as Manual transfer states |
+| P2 a later keep request before automatic deletion; P2 recreated checkout identity | Residuals, as on the base; adding inode and revocation rules was tried in the first challenge round and removed after the delta showed the same class recurring |
 
 ## Local checks on the final commit
 
