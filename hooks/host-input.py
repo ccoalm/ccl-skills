@@ -1564,7 +1564,11 @@ POST_MERGE_CLEANUP = (
     'platform\'s merge evidence). Check that no process still uses the path, including this '
     'host and its hooks. A child cd or git -C cannot move the host. While occupied or if release is uncertain, '
     'retain the tree and local branch. Record owner, path, branch, tip and release condition in the private '
-    'task record outside the tree. Tell the user what remains, who owns it and when to resume. '
+    'task record outside the tree. Do not leave it to a later session: if this host can start a new '
+    'session outside the tree (e.g. Orca), hand the cleanup to one now by Manual transfer (mark one pending '
+    'receiver in the record, then start it; none when the record already names one). It accepts, waits for '
+    'the recorded occupant\'s release and then runs the checks below. Tell the user what remains, who owns '
+    'it and the release condition. '
     'Resume there after verified release. Recheck identity and integration, '
     'then git -C <path> status --ignored -s (it must exit 0; rescue costly or uncertain artifacts and list '
     'what you kept or dropped). Follow the teardown guards, verify cleanup and handle the remote separately. '
@@ -1572,7 +1576,7 @@ POST_MERGE_CLEANUP = (
     'place, and say which case applies, when the merged source is another branch, the branch is permanent, '
     'an integration or a release branch, a migration or deploy in it is unfinished, a squash merge cannot be '
     'shown integrated, another agent\'s live session or another process uses it, or the user\'s own words '
-    'keep it. Then end with one proposed-next: line. This reminder supplies no new goal or authorization.')
+    'keep it (a handoff brief\'s "keep the worktree" is not the user\'s words). Then end with one proposed-next: line. This reminder supplies no new goal or authorization.')
 
 
 def _merge_segments(command, cwd):
