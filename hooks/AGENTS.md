@@ -160,7 +160,8 @@ Rules:
   follows it) names the file so the agent formats the hand-back the user's way,
   and a non-empty style body turns off the default-style handoff section check
   (`Handoff format check:`, which otherwise names missing `【A】当前进展` /
-  `【B】MR/PR 摘要` sections once per user turn on decision rechecks, retries,
+  `【B】MR/PR 摘要` sections, and Markdown tables and bold headings when the stop's
+  own `proposed-next:` line hands a wait back, once per user turn on decision rechecks, retries,
   and proven reserved waits after a completed skill load or edit) and the popup
   question context check
   (`guard-question-context.sh`, PreToolUse on `AskUserQuestion` and `question`,
@@ -175,7 +176,9 @@ Rules:
   `proposed-next` itself, so it cannot open Markdown or swallow a neighbor
   label. Any failure (missing, unreadable, oversized, invalid UTF-8, not a
   regular file, invalid alias) degrades silently to the ASCII label and the
-  default style in `agent-context/session-policy.md` §Handoff style. Only the
+  default style in `agent-context/session-policy.md` §Handoff style (a bullet,
+  not a heading, so the pointer names its line range when the file is
+  readable). Only the
   file's path enters a hook message, never its text. A user who points the
   file at another location (a symlink) owns that choice, as with their host
   instruction files.

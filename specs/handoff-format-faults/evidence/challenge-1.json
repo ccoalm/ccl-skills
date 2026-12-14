@@ -1,0 +1,43 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "inconclusive",
+  "reason_code": "candidate_changed",
+  "findings": [],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "ad9b98f78fd3f051f4d8f3c7cabb64753109116f",
+  "head": "41587a155595174e8d8fba497909c2a59620c296",
+  "candidate_digest": "83784078b04c2fb66d81c24c787b5f243f5d7324b128bf1da3c75c8609e9a20e",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "b4477a890f90f7b616b19fc23c6c728f87795f540b5416aa8514ea0a0b7832b2",
+  "elapsed_seconds": 106.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 105.1,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-14T03:17:12+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-14T031712Z-challenge-3253182.txt"
+}

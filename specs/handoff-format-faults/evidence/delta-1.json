@@ -1,0 +1,107 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Make table-row collection linear",
+      "file": "hooks/host-input.py",
+      "line": 1092,
+      "body": "Every delimiter rescans all subsequent pipe-containing lines. Repeating `|---|` on 8,000 lines took about four seconds in `format_faults` alone, before `without_tables` repeats the scan. Larger messages can exhaust the Stop timeout and bypass the checks. The new timing test exercises long individual lines but misses this quadratic case."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the exception for explicitly requested tables",
+      "file": "hooks/host-input.py",
+      "line": 1139,
+      "body": "When the user explicitly requests a comparison table and the assistant needs a decision, the new reminder tells the assistant to use numbered items and drops the previous instruction to keep requested tables. The standalone format reminder also directs a rewrite, so following it can violate the user's requested output format."
+    },
+    {
+      "severity": "P2",
+      "title": "Stop consuming table rows at Markdown block boundaries",
+      "file": "hooks/host-input.py",
+      "line": 1092,
+      "body": "A quoted table followed immediately by an unquoted list item such as `- Please provide the URL | ID` loses the actual request. `_unquote` removes the container distinction and the row loop consumes every subsequent line containing a pipe. I confirmed that `format_gaps` returns two empty lists for this hand-back, suppressing both the missing-section and table reminders."
+    },
+    {
+      "severity": "P2",
+      "title": "Derive handoff values from the table-free message",
+      "file": "hooks/host-input.py",
+      "line": 1130,
+      "body": "A status report with an outer-pipe-free table containing the row `proposed-next: blocked: example | rejected` still triggers the format check. `without_tables` removes the entire table, but `waits_on_user` receives values extracted from the original message and treats the example as a real wait. I reproduced this even when the filtered message was empty."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize quoted fences and indented code before inspecting quoted content",
+      "file": "hooks/host-input.py",
+      "line": 1070,
+      "body": "A quoted fenced example containing `> ~~~`, `> **Example**`, and `> ~~~` now produces a bold-heading fault because fence stripping runs before quote removal. A standalone indented code line containing four spaces followed by `> **Example**` also produces a fault because `_unquote` discards its indentation. Both previously passed as examples."
+    },
+    {
+      "severity": "P2",
+      "title": "Track list indentation relative to the item content",
+      "file": "hooks/host-input.py",
+      "line": 1075,
+      "body": "After `1. Example` and a blank line, seven spaces followed by `**code**` form indented code inside the list, but the new boolean accepts it as a heading. Conversely, a three-space continuation paragraph resets `in_list`, so a subsequent four-space-indented table in the same item escapes detection. The list marker's width and continuation indentation need to survive across paragraphs."
+    },
+    {
+      "severity": "P3",
+      "title": "Strip closing hashes only on valid ATX headings",
+      "file": "hooks/host-input.py",
+      "line": 1042,
+      "body": "The unconditional `rstrip('#')` turns `**C**#` and `## **Decision**#` into whole-line bold headings. In both cases the final hash is visible content because it lacks the whitespace required for a closing ATX sequence. These lines previously passed the format check."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the table-cell regression with evidence that activates the hand-back check",
+      "file": "hooks/test_proposed_next.py",
+      "line": 484,
+      "body": "The new status-report case uses an empty synthetic transcript. A `none — status only` label with a prose request needs completed work or a skill load to reach the decision recheck, so this assertion passes even if table filtering is removed entirely. Seed the work evidence and verify that the equivalent request outside the table produces a format reminder."
+    },
+    {
+      "severity": "P3",
+      "title": "Isolate direct format-check tests from the developer's handoff configuration",
+      "file": "hooks/test_proposed_next.py",
+      "line": 517,
+      "body": "The direct `module.sections_note` call runs after `run_hook` restores the process environment. On a machine with a nonempty personal `handoff-style.md`, the default checks are disabled and the new assertion fails because the note is empty. The timing calls also skip their intended scans under that configuration."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "0050133d70c1c095ec6424e1fa32ed9a4f8edc5b",
+  "head": "398b394ff3f292b072112fa767a89f0b361debc2",
+  "candidate_digest": "3080e3465b54a72eaf970a445e15e0671e9080d51e52f207d2b20a2132263aa6",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "de86cc76d05e0c27d18c20931852db80206a19c0278c16c62dbc325e501da86c",
+  "elapsed_seconds": 77.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 76.6,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-14T03:24:02+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-14T032402Z-review-3529926.txt"
+}

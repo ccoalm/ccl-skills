@@ -898,11 +898,40 @@ def localize_label(text, alias):
     return ''.join(rewrite(line) for line in text.splitlines(keepends=True))
 
 
+STYLE_BULLET = '- **Handoff style'
+
+
+def policy_style_lines(policy):
+    """(first, last) 1-based lines of the installed Handoff style bullet, or None.
+
+    session-policy.md has no section headings: the style is one top-level bullet plus its
+    indented sub-items, so a heading-range read of "§Handoff style" returns nothing. The read is
+    bounded to 256 KiB and any failure means no line numbers."""
+    try:
+        descriptor = os.open(policy, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(descriptor, 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return None
+            raw = stream.read(256 * 1024 + 1)
+        if len(raw) > 256 * 1024:
+            return None
+        lines = raw.decode('utf-8').splitlines()
+    except (OSError, UnicodeError, ValueError):
+        return None
+    first = next((i for i, line in enumerate(lines) if line.startswith(STYLE_BULLET)), None)
+    if first is None:
+        return None
+    last = next((i for i in range(first + 1, len(lines)) if lines[i].startswith('- **')), len(lines))
+    return first + 1, last
+
+
 def style_note(lead='If the hand-back stands'):
-    """Where the handoff style lives: the user's file, or the installed policy section."""
+    """Where the handoff style lives: the user's file, or the installed policy bullet."""
     path = handoff_style_config()[0]
+    policy = Path(__file__).resolve().parents[1] / 'agent-context' / 'session-policy.md'
+    span = None if path else policy_style_lines(policy)
     where = str(path) if path else (
-        str(Path(__file__).resolve().parents[1] / 'agent-context' / 'session-policy.md') + ' §Handoff style')
+        str(policy) + (' lines %d-%d' % span if span else '') + ' ("' + STYLE_BULLET + '")')
     return (' ' + lead + ', write it in the handoff style, in your reply language: read ' + where +
             ' unless it is already in this context, and put everything the user needs to decide in this one '
             'message.')
@@ -920,16 +949,14 @@ MR_SECTION = re.compile(SECTION_LEAD + r'(?:【B】|(?:\[B\][ \t]*)?(?:(?:MR/PR|
 # Scanned line-by-line so long unclosed runs of ` or ~ stay O(N) inside the Stop timeout
 # and CRLF fence closers work the same as LF ones.
 FENCE_OPEN = re.compile(r'^[ \t]*(`{3,}|~{3,})')
-# One-line code spans (including multi-backtick spans); run-delimited so unclosed backticks do not backtrack.
-SECTION_CODE = re.compile(r'(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)')
 MR_MENTION = re.compile(r'(?<![A-Za-z0-9_])(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
 SECTION_TEMPLATE = (
-    'Sections, titled in your reply language: 【A】当前进展 per task (说明, 状态); 【B】MR/PR 摘要 when one is '
-    'involved (分支 源→目标, 状态, 目的); 【C】遗留问题 (现象, 原因, 后果); 【D】需要你定 (对应哪条, 选项与代价, '
-    '推荐项在前).')
+    ': 【A】当前进展; 【B】MR/PR 摘要 if any; 【C】遗留问题; 【D】需要你定 (选项与代价, 推荐项在前); '
+    'numbered items')
 
 
 SECTIONS_LACK = 'This hand-back lacks'
+FAULTS_LEAD = 'It uses'
 
 
 def _strip_fences(text):
@@ -954,11 +981,104 @@ def missing_sections(final):
     if not isinstance(final, str) or handoff_style_config()[0]:
         return []
     no_fences = _strip_fences(final)
-    text = SECTION_CODE.sub(' ', no_fences)
+    text = blank_code_spans(no_fences)
     missing = [] if PROGRESS_SECTION.search(text) else ['【A】当前进展']
     if MR_MENTION.search(no_fences) and not MR_SECTION.search(text):
         missing.append('【B】MR/PR 摘要')
     return missing
+
+
+# The default style writes no tables and no bold headings; a hand-back that keeps them still reads
+# as a report the user has to scan, even when a progress heading is present.
+TABLE_CELL = re.compile(r'[ \t]*:?-+:?[ \t]*')
+
+
+def _table_delimiter(line):
+    """A Markdown table delimiter row (| --- | :-: |, or --- | --- without outer pipes)."""
+    body = line.strip()
+    if '|' not in body or '-' not in body:
+        return False
+    cells = body.strip('|').split('|')
+    return all(TABLE_CELL.fullmatch(cell) for cell in cells) and (len(cells) > 1 or body.startswith('|'))
+
+
+def blank_code_spans(text):
+    """Replace one-line code spans with a space, in linear time per line.
+
+    A run of N backticks opens a span that the next run of exactly N backticks on the same line
+    closes; an opener with no closer stays literal text. Each run is visited once, and a closer is
+    found through a per-length index, so unmatched openers never rescan the rest of the line."""
+    out = []
+    for line in text.splitlines(keepends=True):
+        if '`' not in line:
+            out.append(line)
+            continue
+        runs = [(m.start(), m.end()) for m in re.finditer(r'`+', line)]
+        by_length = {}
+        for index, (start, end) in enumerate(runs):
+            by_length.setdefault(end - start, []).append(index)
+        cursor = {length: 0 for length in by_length}
+        pieces, last, index = [], 0, 0
+        while index < len(runs):
+            start, end = runs[index]
+            same = by_length[end - start]
+            position = cursor[end - start]
+            while position < len(same) and same[position] <= index:
+                position += 1
+            cursor[end - start] = position
+            if position < len(same):
+                close = runs[same[position]]
+                pieces.append(line[last:start] + ' ')
+                last, index = close[1], same[position] + 1
+            else:
+                index += 1
+        out.append(''.join(pieces) + line[last:])
+    return ''.join(out)
+
+
+def _bold_heading(line):
+    """A whole line set in bold (** or __), after optional # marks, with at most a colon after it.
+    Closing # marks count only after whitespace, as in an ATX heading. String operations only."""
+    body = _unquote(line).strip().lstrip('#').strip()
+    trimmed = body.rstrip('#')
+    if trimmed != body and trimmed[-1:] in (' ', '\t'):
+        body = trimmed.strip()
+    for mark in ('**', '__'):
+        if body.startswith(mark):
+            end = body.find(mark, 2)
+            if end > 2 and mark[0] not in body[2:end] and body[end + 2:].strip() in ('', ':', '：'):
+                return True
+    return False
+
+
+def _unquote(line):
+    """The line without its blockquote markers (one optional space after each `>`)."""
+    index = len(line) - len(line.lstrip(' \t'))
+    if line[index:index + 1] != '>':
+        return line
+    while line[index:index + 1] == '>':
+        index += 1
+        if line[index:index + 1] in (' ', '\t'):
+            index += 1
+    return line[index:]
+
+
+def format_faults(final):
+    """Default-style format faults outside fenced code: Markdown tables (a delimiter row under a
+    line with a pipe) and whole-line bold headings, section headings included (the style titles
+    sections with 【A】 labels, not bold). Indentation is not parsed: an indented example can be
+    named, which costs at most the turn's one format reminder."""
+    if not isinstance(final, str) or handoff_style_config()[0]:
+        return []
+    lines = _strip_fences(final).splitlines()
+    cells = [_unquote(blank_code_spans(line)) for line in lines]
+    faults = []
+    if any(_table_delimiter(line) and '|' in prev for prev, line in zip([''] + cells, cells)):
+        faults.append('tables')
+    # Bold is judged on the line as written: a code span after a bold word leaves text after it.
+    if any(_bold_heading(line) for line in lines):
+        faults.append('bold headings')
+    return faults
 
 
 def hands_back_to_user(final, values):
@@ -968,13 +1088,28 @@ def hands_back_to_user(final, values):
                 or (not values and hands_decision(final)))
 
 
-def sections_note(final, values=None):
+def format_gaps(final, values):
+    """(missing sections, format faults) a hand-back owes. Missing sections follow the hand-back
+    test; format faults count only for a stop whose own proposed-next: line hands a wait back,
+    because the prose test can read a table cell or a quoted example as a request."""
+    missing, faults = missing_sections(final), format_faults(final)
+    owes_sections = bool(missing) and hands_back_to_user(final, values)
+    owes_format = bool(faults) and waits_on_user(values)
+    return (missing if owes_sections else []), (faults if owes_format else [])
+
+
+def sections_note(final, values=None, language=True):
     if not isinstance(final, str):
         return ''
-    if not hands_back_to_user(final, handoff_values(final) if values is None else values):
-        return ''
-    missing = missing_sections(final)
-    return (' ' + SECTIONS_LACK + ' ' + ' and '.join(missing) + '. ' + SECTION_TEMPLATE) if missing else ''
+    missing, faults = format_gaps(final, handoff_values(final) if values is None else values)
+    fault_note = (' ' + FAULTS_LEAD + ' ' + ' and '.join(faults) +
+                  '; keep them only if the user asked.') if faults else ''
+    if not missing:
+        # The sections are there: name the faults alone, which keeps every reminder short.
+        return fault_note
+    return (' ' + SECTIONS_LACK + ' ' + ' and '.join(missing) + '.' + fault_note +
+            (' Sections, in your reply language' if language else ' Sections') + SECTION_TEMPLATE +
+            ('.' if faults else ', no tables or bold headings.'))
 
 
 def sections_due(payload):
@@ -986,7 +1121,7 @@ def sections_due(payload):
     if handoff(final, actionable_only=True) or any(declares_close(value) for value in values):
         return None
     # A proven reserved wait still hands the decision to the user, so it owes the sections too.
-    if not hands_back_to_user(final, values) or not missing_sections(final):
+    if format_gaps(final, values) == ([], []):
         return None
     turn = stop_turn(payload)
     return None if turn is None else (final, turn)
@@ -1008,7 +1143,7 @@ def sections_reminder(payload):
                 return None
         return {'decision': 'block', 'reason': (
             'Handoff format check: this stop hands a decision or wait back to the user.' + sections_note(due[0]) +
-            ' Rewrite the message with those sections, keeping its content and proposed-next: line. '
+            ' Rewrite the message in that format, keeping its content and proposed-next: line. '
             'This reminder supplies no new goal or authorization.')}
     except Exception:  # advisory: a failed check never blocks
         return None
@@ -1037,7 +1172,8 @@ def decision_recheck(final=None, values=()):
     gets a sentence it can skip. The rules decide whether the hand-back stands, so they come before
     the style that says how to write it. The real blockers live in the rules sections; it grants no
     authority."""
-    sec_note = sections_note(final, values)
+    # The style pointer just before it already asks for the reply language.
+    sec_note = sections_note(final, values, language=False)
     return {'decision': 'block', '_sections_note': sec_note, 'reason': (
         'Decision recheck: this stop hands a decision, confirmation or wait back to the user.' +
         rules_note('Decision', 'Blockers', 'Scope limits', 'Status-only requests') + style_note() +
