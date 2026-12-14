@@ -2167,9 +2167,11 @@ class ProposedNextTests(unittest.TestCase):
                 # and a handoff brief's keep wording is not the user's keep.
                 self.assertIn('Do not leave it to a later session', result['reason'])
                 self.assertIn('hand the cleanup to one now by Manual transfer (mark one pending '
-                              'receiver in the record, then start it; none when the record already names one)',
+                              'receiver in the record, then start it; none when the record already names one;',
                               result['reason'])
                 self.assertIn("waits for the recorded occupant's release", result['reason'])
+                self.assertIn('a next-step handoff already started outside the tree takes it instead',
+                              result['reason'])
                 self.assertIn("a handoff brief's \"keep the worktree\" is not the user's words", result['reason'])
                 self.assertTrue(lane.is_dir())
         for filename in ('session-start.md', 'session-policy.md'):
@@ -2197,13 +2199,15 @@ class ProposedNextTests(unittest.TestCase):
         for phrase in ('待清理的树不限制开新会话', '不写成 `blocked:`', '开会话被拒（报告时引用拒绝原文）',
                        '接收者未接手', '原负责人保留该树', 'pre-final-continuation-gate.md',
                        '会话自己的私有记忆不算树外记录，接收者读不到',
-                       '本轮已为后续步骤开了工作目录在待删树外的新会话时，把清理并进同一份交接，不另开会话'):
+                       '本轮已为后续步骤开了工作目录在待删树外的新会话时，把清理并进同一份交接，不另开会话',
+                       '该会话须完整接手，不能是只回报结果的 worker'):
             self.assertIn(phrase, step3)
         recheck = (ROOT / 'agent-context/stop-recheck.md').read_text()
         self.assertIn('Do not leave cleanup to a later session or write it as blocked:', recheck)
         self.assertIn('by Manual transfer (one pending receiver in the record; none when the record already '
-                      'names one)', recheck)
-        self.assertIn('按 Manual transfer 把清理交给工作目录在树外的新会话（记录里只标一个待接收者，已有则不另开',
+                      'names one; a next-step handoff already started outside the tree takes it instead)', recheck)
+        self.assertIn('按 Manual transfer 把清理交给工作目录在树外的新会话（记录里只标一个待接收者，已有则不另开；'
+                      '本轮已开的树外后续交接会话则直接并入',
                       (ROOT / 'hooks/remind-post-merge-cleanup.sh').read_text())
         self.assertIn('不留给不确定的“下一个会话”', (ROOT / 'agent-context/session-policy.md').read_text())
         playbook = (ROOT / 'skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md').read_text()

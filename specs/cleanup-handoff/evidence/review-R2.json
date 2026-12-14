@@ -1,0 +1,102 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Make the new brief-keep exception reachable before KEEP_WORKTREE suppresses the reminder",
+      "file": "hooks/host-input.py",
+      "line": 1579,
+      "body": "When the receiving session's opening prompt is the handoff brief “write only your slice, keep the worktree, do not change other sessions”, `_turn_merges` collects that prompt and `post_merge_note` returns '' at host-input.py:1862 (`any(KEEP_WORKTREE.search(prompt) ...)`) before `POST_MERGE_CLEANUP` is emitted, so the new sentence “a handoff brief's 'keep the worktree' is not the user's words” at line 1579 can never be displayed in the exact case it was written for; on a host without the separate PostToolUse reminder (Codex) nothing surfaces the exception. The new assertion at hooks/test_proposed_next.py:2168 drives a plain merge prompt, not a brief with keep words, so it stays green. I could not confirm a hook-side provenance signal that separates a brief from a user message, but the clause being unreachable here is certain."
+    },
+    {
+      "severity": "P2",
+      "title": "Carry the “join the already-started next-step session” clause into the delivered reminders",
+      "file": "hooks/host-input.py",
+      "line": 1567,
+      "body": "If this turn already started an Orca session for the next step in the main checkout, the Stop reminder still says to hand cleanup over “by Manual transfer (mark one pending receiver in the record, then start it; none when the record already names one)”; agent-context/stop-recheck.md:23 and hooks/remind-post-merge-cleanup.sh:167 say the same, and session-policy.md:30 says to hand it to a new session. The cleanup record does not yet name that next-step session as receiver, so following the reminder launches a second session, while canonical step 3 (“本轮已为后续步骤开了…把清理并进同一份交接，不另开会话”, merge-and-teardown.md:29) forbids exactly that. The two new clauses exist only on the canonical page, so the most salient instruction at the merge moment contradicts them."
+    },
+    {
+      "severity": "P3",
+      "title": "Pin the join clause in the delivered reminders, not only on the canonical page",
+      "file": "hooks/test_proposed_next.py",
+      "line": 2190,
+      "body": "The new test pins step 3's phrases and the reminders' existing-receiver wording, but never asserts that host-input.py, stop-recheck.md, session-policy.md or remind-post-merge-cleanup.sh mention joining an already-started next-step session. If a later edit deletes that sentence from all reminders (or re-adds the duplicate-dispatch instruction), every assertion still passes, so the contradictory reminder in the finding above is not caught."
+    },
+    {
+      "severity": "P3",
+      "title": "Do not hand cleanup ownership to a leaf-worker session",
+      "file": "skills/worktree-isolation/references/merge-and-teardown.md",
+      "line": 29,
+      "body": "The join sentence treats any session started this turn for a later step as the receiver of a Manual-transfer cleanup, but multi-agent-delegation-playbook.md:107 says a worker or reviewer started in its own session “stays a leaf worker, whatever launches it”, and Manual transfer transfers ownership that a leaf worker never takes. Concretely, A dispatches session B to run the next step (a worker whose result A still consumes), then merges and “joins” cleanup to B; B never records cleanup ownership, so the tree is left with no owner until A notices. I could not confirm that the intended reading restricts “后续步骤的新会话” to a full handoff session; the clause does not say so."
+    },
+    {
+      "severity": "P3",
+      "title": "Reconcile “do not write it as blocked:” with Manual transfer's required pending-state report",
+      "file": "agent-context/stop-recheck.md",
+      "line": 23,
+      "body": "The new Stop rule and the teardown's “不写成 `blocked:`” forbid reporting the cleanup handoff as blocked, while the reused Manual transfer protocol (pre-final-continuation-gate.md step 2) prescribes `proposed-next: blocked: verify transfer — missing receiver acceptance for this round` when ownership cannot be verified but the sender has not stood down. If the receiver never records acceptance and the host cannot start another session, the owner has no sanctioned label for the unaccepted handoff. I could not confirm whether the owner-retains report is meant to replace that blocked form."
+    }
+  ],
+  "selected_client": "opencode",
+  "reviewer_family": "deepseek",
+  "implementer_family": "claude",
+  "base": "a402ec488b8a6f8e032b9c6033ec712a79487da1",
+  "head": "0e885d693ffe112694e51ca1fd1dbd1fee3f9329",
+  "candidate_digest": "94519b682e0eb666d5b368465d1e2823a290908d9d9e226fe8beb6ed7d517d5f",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "b77b83e2b7cd8d3e5ceaecd041114977bf3b08bcd4ad91c45cdfd9cbae03cd01",
+  "elapsed_seconds": 728.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "reviewer_failed",
+      "returncode": 1,
+      "elapsed_seconds": 6.3,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    },
+    {
+      "client": "gemini",
+      "status": "diff_not_read",
+      "returncode": 0,
+      "elapsed_seconds": 7.9,
+      "model": "gemini-4-neon"
+    },
+    {
+      "client": "grok",
+      "status": "reviewer_launch_failed",
+      "returncode": null,
+      "elapsed_seconds": 2.6
+    },
+    {
+      "client": "kimi",
+      "status": "reviewer_failed",
+      "returncode": 1,
+      "elapsed_seconds": 2.7,
+      "model": "kimi-code/k3.1-pro"
+    },
+    {
+      "client": "opencode",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 708.3,
+      "model": "baidu-deepseek/deepseek-v4.1-flash"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-14T12:28:21+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-14T122821Z-review-1887459.txt"
+}

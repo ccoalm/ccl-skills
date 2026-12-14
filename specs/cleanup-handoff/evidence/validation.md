@@ -58,6 +58,22 @@ No external pass ran after the delta, per the one-delta rule; these changes are 
 
 Two step 3 clauses were added after the delta for a further observed case (a session that started a next-step session but kept cleanup in its private memory): the cleanup joins a next-step handoff already started outside the tree, and private memory is not the record. Both are pinned on step 3's line in `hooks/test_proposed_next.py`; the assertion fails without them.
 
+### Review and challenge of the post-delta increment
+
+That increment (the Manual transfer reset and the two clauses) is new behavior, so it got its own review and challenge against origin/main. Codex, Gemini, Grok and Kimi failed to run for the review; OpenCode answered.
+
+| Pass | Result file | Outcome |
+| --- | --- | --- |
+| Review | `evidence/review-R2.json` | 2 P2, 3 P3 |
+
+| Finding | Handling |
+| --- | --- |
+| P2 the brief-keep exception is unreachable when keep words suppress the reminder | Not adopted, as in the first review |
+| P2 the join clause is only on the canonical page | All three reminders carry it, each pinned |
+| P3 pin the join clause in the delivered reminders | Pinned in the dedicated reminder's emitted text, `stop-recheck.md` and `hooks/remind-post-merge-cleanup.sh` |
+| P3 do not hand cleanup to a leaf worker | Step 3: the joined session must take the handoff in full, not be a worker that reports back |
+| P3 "not `blocked:`" vs Manual transfer's pending report | Not adopted: the pending state is reported with the protocol's handoff line, which is not a `blocked:` line |
+
 ## Local checks on the final commit
 
 - `hooks/test_proposed_next.py` focused test and `hooks/test_hook_remaining_field_reads.py`: OK.
