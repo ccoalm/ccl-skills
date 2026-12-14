@@ -898,11 +898,37 @@ def localize_label(text, alias):
     return ''.join(rewrite(line) for line in text.splitlines(keepends=True))
 
 
+STYLE_BULLET = '- **Handoff style'
+
+
+def policy_style_lines(policy):
+    """(first, last) 1-based lines of the installed Handoff style bullet, or None.
+
+    session-policy.md has no section headings: the style is one top-level bullet plus its
+    indented sub-items, so a heading-range read of "§Handoff style" returns nothing. The read is
+    bounded to 256 KiB and any failure means no line numbers."""
+    try:
+        with open(policy, 'rb') as stream:
+            raw = stream.read(256 * 1024 + 1)
+        if len(raw) > 256 * 1024:
+            return None
+        lines = raw.decode('utf-8').splitlines()
+    except (OSError, UnicodeError, ValueError):
+        return None
+    first = next((i for i, line in enumerate(lines) if line.startswith(STYLE_BULLET)), None)
+    if first is None:
+        return None
+    last = next((i for i in range(first + 1, len(lines)) if lines[i].startswith('- **')), len(lines))
+    return first + 1, last
+
+
 def style_note(lead='If the hand-back stands'):
-    """Where the handoff style lives: the user's file, or the installed policy section."""
+    """Where the handoff style lives: the user's file, or the installed policy bullet."""
     path = handoff_style_config()[0]
+    policy = Path(__file__).resolve().parents[1] / 'agent-context' / 'session-policy.md'
+    span = None if path else policy_style_lines(policy)
     where = str(path) if path else (
-        str(Path(__file__).resolve().parents[1] / 'agent-context' / 'session-policy.md') + ' §Handoff style')
+        str(policy) + (' lines %d-%d' % span if span else '') + ' ("' + STYLE_BULLET + '")')
     return (' ' + lead + ', write it in the handoff style, in your reply language: read ' + where +
             ' unless it is already in this context, and put everything the user needs to decide in this one '
             'message.')
@@ -924,12 +950,13 @@ FENCE_OPEN = re.compile(r'^[ \t]*(`{3,}|~{3,})')
 SECTION_CODE = re.compile(r'(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)')
 MR_MENTION = re.compile(r'(?<![A-Za-z0-9_])(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
 SECTION_TEMPLATE = (
-    'Sections, titled in your reply language: 【A】当前进展 per task (说明, 状态); 【B】MR/PR 摘要 when one is '
-    'involved (分支 源→目标, 状态, 目的); 【C】遗留问题 (现象, 原因, 后果); 【D】需要你定 (对应哪条, 选项与代价, '
-    '推荐项在前).')
+    'Sections: 【A】当前进展 per task (说明, 状态); 【B】MR/PR 摘要 if any '
+    '(分支 源→目标, 状态, 目的); 【C】遗留问题 (现象, 原因, 后果); 【D】需要你定 (对应哪条, 选项与代价, '
+    '推荐项在前); no tables or bold headings.')
 
 
 SECTIONS_LACK = 'This hand-back lacks'
+FAULTS_LEAD = 'It uses'
 
 
 def _strip_fences(text):
@@ -961,6 +988,37 @@ def missing_sections(final):
     return missing
 
 
+# The default style writes no tables and no bold headings; a hand-back that keeps them still reads
+# as a report the user has to scan, even when a progress heading is present.
+BOLD_HEADING = re.compile(r'\*\*([^*\n]+)\*\*[ \t]*[:：]?[ \t]*')
+TABLE_CELL = re.compile(r'[ \t]*:?-+:?[ \t]*')
+
+
+def _table_delimiter(line):
+    """A Markdown table delimiter row (| --- | :-: |, or --- | --- without outer pipes)."""
+    body = line.strip()
+    if '|' not in body or '-' not in body:
+        return False
+    cells = body.strip('|').split('|')
+    return all(TABLE_CELL.fullmatch(cell) for cell in cells) and (len(cells) > 1 or body.startswith('|'))
+
+
+def format_faults(final):
+    """Default-style format faults: Markdown tables and bold headings outside code."""
+    if not isinstance(final, str) or handoff_style_config()[0]:
+        return []
+    lines = SECTION_CODE.sub(' ', _strip_fences(final)).splitlines()
+    faults = []
+    if any(_table_delimiter(line) and '|' in prev for prev, line in zip([''] + lines, lines)):
+        faults.append('Markdown tables')
+    for line in lines:
+        heading = BOLD_HEADING.fullmatch(line.strip())
+        if heading and not re.match(r'[ \t]*(?:【|\[[A-D]\])', heading.group(1)):
+            faults.append('bold headings')
+            break
+    return faults
+
+
 def hands_back_to_user(final, values):
     """A stop that hands a wait, a permission question, a request or an unlabelled choice to the
     user; announcing work the agent will run itself is not one."""
@@ -973,8 +1031,12 @@ def sections_note(final, values=None):
         return ''
     if not hands_back_to_user(final, handoff_values(final) if values is None else values):
         return ''
-    missing = missing_sections(final)
-    return (' ' + SECTIONS_LACK + ' ' + ' and '.join(missing) + '. ' + SECTION_TEMPLATE) if missing else ''
+    missing, faults = missing_sections(final), format_faults(final)
+    if not (missing or faults):
+        return ''
+    return ((' ' + SECTIONS_LACK + ' ' + ' and '.join(missing) + '.' if missing else '') +
+            (' ' + FAULTS_LEAD + ' ' + ' and '.join(faults) + '; a table the user asked for in this '
+             'turn may stay.' if faults else '') + ' ' + SECTION_TEMPLATE)
 
 
 def sections_due(payload):
@@ -986,7 +1048,7 @@ def sections_due(payload):
     if handoff(final, actionable_only=True) or any(declares_close(value) for value in values):
         return None
     # A proven reserved wait still hands the decision to the user, so it owes the sections too.
-    if not hands_back_to_user(final, values) or not missing_sections(final):
+    if not hands_back_to_user(final, values) or not (missing_sections(final) or format_faults(final)):
         return None
     turn = stop_turn(payload)
     return None if turn is None else (final, turn)
@@ -1008,7 +1070,7 @@ def sections_reminder(payload):
                 return None
         return {'decision': 'block', 'reason': (
             'Handoff format check: this stop hands a decision or wait back to the user.' + sections_note(due[0]) +
-            ' Rewrite the message with those sections, keeping its content and proposed-next: line. '
+            ' Rewrite the message in that format, keeping its content and proposed-next: line. '
             'This reminder supplies no new goal or authorization.')}
     except Exception:  # advisory: a failed check never blocks
         return None

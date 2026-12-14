@@ -437,6 +437,61 @@ class ProposedNextTests(unittest.TestCase):
                 for name in absent:
                     self.assertNotIn(name, reason.split(lacks, 1)[1].split('.', 1)[0])
 
+    def test_hand_back_names_tables_and_bold_headings_under_the_default_style(self):
+        uses = 'It uses'
+        wait = '\nproposed-next: blocked: need an explicit decision'
+        sections = '【A】当前进展\n1. 修复\n   - 状态：完成\n\n'
+        cases = (
+            # A heading line that only says 当前进展 in bold still passes the section check, so
+            # the bold heading and the table are what this check names.
+            ('**当前进展**\n\n| 项 | 状态 |\n| --- | --- |\n| 修复 | 完成 |\n' + wait,
+             ['Markdown tables', 'bold headings']),
+            (sections + '| a | b |\n|:--|--:|\n| 1 | 2 |\n' + wait, ['Markdown tables']),
+            (sections + 'a | b\n--- | ---\n1 | 2\n' + wait, ['Markdown tables']),
+            (sections + '**需要你定的三件事**\n- d1：方向\n' + wait, ['bold headings']),
+            (sections + '**d1：方向**：\n- 选项 A\n' + wait, ['bold headings']),
+            # Bold inside a list item, a bold section heading, a fenced table, a lone rule and
+            # a pipe in prose are not faults.
+            (sections + '- **A（推荐）**：重启现有流程。\n' + wait, None),
+            ('**【A】当前进展**\n1. 修复\n' + wait, None),
+            (sections + '```\n| a | b |\n| --- | --- |\n```\n' + wait, None),
+            (sections + '---\nUse `a | b` or c|d.\n' + wait, None),
+        )
+        for text, faults in cases:
+            with self.subTest(text=text):
+                result = self.run_hook(dict(self.payload, last_assistant_message=text))
+                self.assert_block(result)
+                reason = delivered(result['reason'])
+                if faults is None:
+                    self.assertNotIn(uses, reason)
+                    continue
+                named = reason.split(uses, 1)[1].split('.', 1)[0]
+                for fault in faults:
+                    self.assertIn(fault, named)
+                self.assertIn('no tables', reason)
+        # A user's own style file replaces the default style, tables included.
+        self.style_file('Tables are fine.\n')
+        result = self.run_hook(dict(self.payload, last_assistant_message=cases[0][0]))
+        self.assertNotIn(uses, delivered(result['reason']))
+
+    def test_format_faults_alone_owe_one_format_check_per_turn(self):
+        turn = dict(self.payload, turn_id='format-turn')
+        action = 'Patched.\nproposed-next: run the remaining authorized checks'
+        self.run_hook(dict(turn, last_assistant_message=action), fresh_turn=False)
+        hand_back = ('【A】当前进展\n1. 检查\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n'
+                     'proposed-next: blocked: need an explicit decision')
+        result = self.run_hook(dict(turn, last_assistant_message=hand_back), fresh_turn=False)
+        self.assert_block(result)
+        self.assertTrue(delivered(result['reason']).startswith('Handoff format check:'))
+        self.assertIn('Markdown tables', delivered(result['reason']))
+        self.assertEqual(self.run_hook(dict(turn, last_assistant_message=hand_back), fresh_turn=False), {})
+        module = _get_inproc_host_input()
+        started = time.monotonic()
+        module.format_faults('|' * 100000)
+        module.format_faults('**' + '*' * 100000)
+        module.format_faults(('| a |\n' + '|-' * 50000) + '\n')
+        self.assertLess(time.monotonic() - started, 0.5)
+
     def test_users_own_handoff_style_replaces_the_section_check(self):
         style = self.root / 'xdg/ccl-skills/handoff-style.md'
         style.parent.mkdir(parents=True)
@@ -3037,12 +3092,26 @@ class ProposedNextTests(unittest.TestCase):
     def test_decision_recheck_names_the_handoff_style(self):
         wait = dict(self.payload,
                     last_assistant_message='Build ready.\nproposed-next: blocked: deploy — waiting for your approval')
-        default = str(self.root / 'agent-context' / 'session-policy.md') + ' §Handoff style'
+        policy = self.root / 'agent-context' / 'session-policy.md'
+        default = str(policy)
         result = self.run_hook(wait)
         self.assert_block(result)
         self.assertIn('Decision recheck', delivered(result['reason']))
         self.assertIn('handoff style', delivered(result['reason']))
         self.assertIn(default, delivered(result['reason']))
+        # The style is a bullet, not a heading, so the pointer names the bullet and, when the
+        # installed file is readable, the exact lines that hold it.
+        self.assertIn('"- **Handoff style"', delivered(result['reason']))
+        shutil.copyfile(ROOT / 'agent-context/session-policy.md', policy)
+        reason = delivered(self.run_hook(wait)['reason'])
+        found = re.search(re.escape(default) + r' lines (\d+)-(\d+)', reason)
+        self.assertIsNotNone(found, reason)
+        lines = policy.read_text(encoding='utf-8').splitlines()
+        first, last = int(found.group(1)), int(found.group(2))
+        self.assertTrue(lines[first - 1].startswith('- **Handoff style'))
+        self.assertIn('需要你定', '\n'.join(lines[first - 1:last]))
+        self.assertTrue(last == len(lines) or lines[last].startswith('- **'))
+        policy.unlink()
         custom = self.style_file('---\nproposed_next_alias: 下一步\n---\nThe team format.\n')
         result = self.run_hook(wait)
         self.assertIn(str(custom), delivered(result['reason']))
