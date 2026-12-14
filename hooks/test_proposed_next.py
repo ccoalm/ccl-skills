@@ -494,6 +494,11 @@ class ProposedNextTests(unittest.TestCase):
         result = self.run_hook(dict(self.payload, last_assistant_message=report +
                                     'proposed-next: blocked: need an explicit decision'))
         self.assertIn(uses + ' tables', delivered(result['reason']))
+        # Without its progress section the status report can still draw the missing-section
+        # reminder (the prose test is unchanged), but the table is not named.
+        result = self.run_hook(dict(self.payload, last_assistant_message=report.split('\n\n', 1)[1] +
+                                    'proposed-next: none — status only'))
+        self.assertNotIn(uses, delivered(result.get('reason', '')))
         self.events([])
         # A user's own style file replaces the default style, tables included.
         self.style_file('Tables are fine.\n')
