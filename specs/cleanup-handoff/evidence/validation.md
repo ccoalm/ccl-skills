@@ -89,6 +89,21 @@ That increment (the Manual transfer reset and the two clauses) is new behavior, 
 | P3 duplicate receiver while the tree stays registered | The reminder says to read the record before marking a receiver; no atomic reservation, as Manual transfer states |
 | P2 a later keep request before automatic deletion; P2 recreated checkout identity | Residuals, as on the base; adding inode and revocation rules was tried in the first challenge round and removed after the delta showed the same class recurring |
 
+| Pass | Result file | Outcome |
+| --- | --- | --- |
+| Delta | `evidence/delta-D2.json` (the challenge fixes only) | 1 P1, 2 P2, 3 P3; last external pass for this increment |
+
+| Finding | Handling |
+| --- | --- |
+| P1 "not `blocked:`" still clashes with Manual transfer's pending report | Step 3 and `stop-recheck.md`: the handoff itself is not `blocked:`; an unaccepted receiver is reported in the protocol's own form |
+| P2 the worker restriction is missing from the reminders | All three reminders and `session-policy.md` name it |
+| P2 the join clause has no existing-receiver guard | Step 3 and the reminders: either branch applies only when the record names no receiver yet |
+| P3 `session-policy.md` lacks Manual transfer and the join | Hard rule 1 names both |
+| P3 register row says the entrypoint is unchanged | The row names the entrypoint's new teardown row |
+| P3 worker restriction not pinned in the reminders | Pinned in each; removing it from any of the three reminders, the step 3 report form or the policy summary turns `hooks/test_proposed_next.py` red |
+
+No external pass ran after this delta; the changes are closed by the pins and mutations above.
+
 ## Local checks on the final commit
 
 - `hooks/test_proposed_next.py` focused test and `hooks/test_hook_remaining_field_reads.py`: OK.

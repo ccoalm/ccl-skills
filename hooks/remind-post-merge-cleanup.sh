@@ -164,7 +164,7 @@ fi
 # The text points at the canonical teardown section and carries the guards that
 # must not be lost at this moment; a digest that drops any of them would
 # out-vote the canonical rule the agent loaded earlier.
-reminder="🧹 worktree-isolation 收尾提醒（自动）：检测到 MR/PR 合并命令。动手前先读 worktree-isolation/references/merge-and-teardown.md 的「收尾」节，按其「已集成判据」确认这次合并**已真正完成**（平台 MR/PR 已在当前 head SHA 上 merged；仅授权、仅排队 auto-merge、或合并失败都不算已集成）；临时分支确认集成后，远端按授权处理。当前宿主、后续钩子或其他进程仍依赖该树或占用不明时，保留本地树和分支，负责人在树外私有任务记录中登记，并当场按 Manual transfer 把清理交给工作目录在树外的新会话（记录里只标一个待接收者，已有则不另开；或把记录发给本轮已开的树外后续交接会话；它等记录里的占用者释放后复核），不留给下一个会话。子进程切目录不能释放宿主。仅在核实释放、身份和集成后执行对应清理：
+reminder="🧹 worktree-isolation 收尾提醒（自动）：检测到 MR/PR 合并命令。动手前先读 worktree-isolation/references/merge-and-teardown.md 的「收尾」节，按其「已集成判据」确认这次合并**已真正完成**（平台 MR/PR 已在当前 head SHA 上 merged；仅授权、仅排队 auto-merge、或合并失败都不算已集成）；临时分支确认集成后，远端按授权处理。当前宿主、后续钩子或其他进程仍依赖该树或占用不明时，保留本地树和分支，负责人在树外私有任务记录中登记，并当场按 Manual transfer 把清理交给工作目录在树外的新会话（记录里还没有接收者时只标一个：新会话，或本轮已开的树外后续交接会话，不能是只回报结果的 worker；它等记录里的占用者释放后复核），不留给下一个会话。子进程切目录不能释放宿主。仅在核实释放、身份和集成后执行对应清理：
   git -C <path> status --ignored -s  # 删 worktree 前必须先跑且必须 exit 0；非空先按重算代价判定，贵的产物先救回主检出
   git worktree remove <path>        # 不加 --force（脏树/未合并被拒=安全网）
   git branch -d <branch>            # 不加 -D（未合并被拒=安全网）
