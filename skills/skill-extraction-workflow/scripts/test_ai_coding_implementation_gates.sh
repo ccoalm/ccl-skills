@@ -888,6 +888,36 @@ assert_contains "$DELEGATION_SKILL" 'method/evidence checkpoint, not renewed tas
 assert_contains "$DELEGATION_SKILL" 'unknown completion state or missing authority remains after bounded remediation' "delegation preserves unresolved blockers"
 assert_contains "$DELEGATION_SKILL" 'respecting explicit user limits' "delegation preserves user limits"
 
+# 8a. A session handoff is a complete takeover, not a leaf worker: the leaf
+# no-recursion and capability rules stay off it, and its brief adds no limits
+# the user did not state. One line carries the class, the exclusion and the ban.
+assert_same_bullet "$DELEGATION_SKILL" 'A session handoff is not a leaf worker.' \
+  'neither leaf rule applies to a handoff' "handoff excluded from leaf-worker rules"
+assert_same_bullet "$DELEGATION_SKILL" 'A session handoff is not a leaf worker.' \
+  'decides for itself whether part of it goes to yet another new session' "handoff session may hand off again"
+assert_same_bullet "$DELEGATION_SKILL" 'A session handoff is not a leaf worker.' \
+  "with this session's task authority (review, push, MR/PR, CI)" "handoff carries push and MR/PR authority"
+assert_same_bullet "$DELEGATION_SKILL" 'A session handoff is not a leaf worker.' \
+  'must never add limits the user or a binding contract did not set, such as no push, no further sessions' "handoff brief adds no unstated limits"
+assert_same_bullet "$DELEGATION_SKILL" 'A session handoff is not a leaf worker.' \
+  "Transferring a slice's ownership to a new session (e.g. a fresh Orca session) is a complete takeover" "handoff trigger is an ownership transfer"
+assert_same_bullet "$DELEGATION_SKILL" 'A session handoff is not a leaf worker.' \
+  'no further sessions, read-only or permission rules' "handoff brief bans default read-only and permission limits"
+PLAYBOOK_REF="$REPO_ROOT/skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md"
+assert_in_section "$PLAYBOOK_REF" '## Session Handoff' 'whose result the controller uses stays a leaf worker' "session-launched reviewers stay leaf workers"
+assert_in_section "$PLAYBOOK_REF" '## Session Handoff' 'full authority starts once its acceptance is recorded' "in-progress handoff waits for acceptance"
+assert_in_section "$PLAYBOOK_REF" '## Session Handoff' 'A step not yet started skips that protocol only when no earlier offer or ownership record for it exists' "unstarted handoff with an earlier offer still needs acceptance"
+assert_in_section "$PLAYBOOK_REF" '## Session Handoff' 'every binding limit verbatim (the user'"'"'s own words, and developer, repository or platform restrictions this session is under)' "handoff carries binding non-user limits"
+assert_in_section "$PLAYBOOK_REF" '## Session Handoff' 'inherited when the user already authorized merge' "handoff merge follows user authorization"
+assert_in_section "$PLAYBOOK_REF" '## Session Handoff' 'may not be disclosed to the receiving session keeps that slice in this session' "undisclosable limits keep the slice local"
+# Relocated product-agent links must resolve from the playbook's own directory,
+# not through a skill-root fallback.
+relocated_links="$(awk '$0 == "## Product-Agent Owners" {inside = 1; next} inside && /^#/ {exit} inside {print}' "$PLAYBOOK_REF" | grep -oE '\.\./[^`]+\.md' | sort -u)"
+[[ -n "$relocated_links" ]] || fail "relocated product-agent links: none found"
+while IFS= read -r rel; do
+  [[ -f "$(dirname "$PLAYBOOK_REF")/$rel" ]] || fail "relocated product-agent link does not resolve from the playbook: $rel"
+done <<< "$relocated_links"
+
 # 8b. What counts as a push limit: one canonical definition, pointers elsewhere.
 POLICY_DOC="$REPO_ROOT/agent-context/session-policy.md"
 BOOTSTRAP_DOC="$REPO_ROOT/agent-context/session-start.md"
