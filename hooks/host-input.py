@@ -908,7 +908,10 @@ def policy_style_lines(policy):
     indented sub-items, so a heading-range read of "§Handoff style" returns nothing. The read is
     bounded to 256 KiB and any failure means no line numbers."""
     try:
-        with open(policy, 'rb') as stream:
+        descriptor = os.open(policy, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(descriptor, 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return None
             raw = stream.read(256 * 1024 + 1)
         if len(raw) > 256 * 1024:
             return None

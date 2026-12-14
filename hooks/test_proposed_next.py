@@ -3112,6 +3112,13 @@ class ProposedNextTests(unittest.TestCase):
         self.assertIn('需要你定', '\n'.join(lines[first - 1:last]))
         self.assertTrue(last == len(lines) or lines[last].startswith('- **'))
         policy.unlink()
+        # A special file in its place never blocks the hook; the pointer just drops the lines.
+        os.mkfifo(policy)
+        started = time.monotonic()
+        reason = delivered(self.run_hook(wait)['reason'])
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertIn(default + ' ("- **Handoff style")', reason)
+        policy.unlink()
         custom = self.style_file('---\nproposed_next_alias: 下一步\n---\nThe team format.\n')
         result = self.run_hook(wait)
         self.assertIn(str(custom), delivered(result['reason']))
