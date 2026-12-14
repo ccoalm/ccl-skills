@@ -34,7 +34,7 @@ The agent's own explanation in the incident session named causes 2 and 4 and mis
 | `hooks/test_proposed_next.py` | updated |
 | `agent-context/session-policy.md` §Handoff style | updated (check description) |
 | `hooks/AGENTS.md` | updated (check description, pointer) |
-| `agent-context/stop-recheck.md` | unchanged (rules, not format; its own pointer is followed by the exact one in the same reason) |
+| `agent-context/stop-recheck.md` | unchanged (rules, not format; the Stop reason that sends the agent to it also carries the exact style pointer) |
 | `agent-context/session-start.md` | unchanged (see RCA 4) |
 | `skills/product-rd-workflow/references/pre-final-continuation-gate.md` | unchanged (names where the style lives, not the check details) |
 | `skills/skill-extraction-workflow` | unchanged (no new workflow lesson; the firing point is the existing Stop check) |
