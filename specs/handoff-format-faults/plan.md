@@ -45,7 +45,8 @@ Single implementation shared by all three hosts through `hooks/host-input.py`; n
 
 ## Design decisions
 
-- Format faults (tables, whole-line bold headings) join the existing once-per-turn format check. Missing sections keep the existing hand-back test; faults alone hold only a stop whose own `proposed-next:` line hands a wait back, because the prose hand-back test can read a table cell or a quoted example as a request.
+- Format faults (tables, whole-line bold headings) join the existing once-per-turn format check. Missing sections keep the existing hand-back test unchanged; faults count only for a stop whose own `proposed-next:` line hands a wait back, because the prose hand-back test can read a table cell or a quoted example as a request.
 - The check parses fences, one-line code spans and blockquote markers, not indentation or list structure. An indented example can be named; that costs at most the turn's one reminder. Earlier drafts parsed indentation, lists and table extents and drew a new edge case in every review round, so the parser stays this small.
 - A table the user asked for may stay: the note says so, and the next stop passes.
+- Pre-existing, not changed here: the prose hand-back test can read a request quoted in a table cell, so a status report without its progress section can draw the missing-section reminder (same on the base branch).
 - Declined: multi-line code spans (the section parser treats spans as one-line) and requiring `proposed-next:` to be the last line (a new rule, outside this round).

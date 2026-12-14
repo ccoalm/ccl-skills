@@ -1090,11 +1090,11 @@ def hands_back_to_user(final, values):
 
 def format_gaps(final, values):
     """(missing sections, format faults) a hand-back owes. Missing sections follow the hand-back
-    test; format faults alone hold only a stop whose own proposed-next: line hands a wait back,
+    test; format faults count only for a stop whose own proposed-next: line hands a wait back,
     because the prose test can read a table cell or a quoted example as a request."""
     missing, faults = missing_sections(final), format_faults(final)
     owes_sections = bool(missing) and hands_back_to_user(final, values)
-    owes_format = bool(faults) and (owes_sections or waits_on_user(values))
+    owes_format = bool(faults) and waits_on_user(values)
     return (missing if owes_sections else []), (faults if owes_format else [])
 
 

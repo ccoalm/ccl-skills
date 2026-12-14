@@ -160,8 +160,8 @@ Rules:
   follows it) names the file so the agent formats the hand-back the user's way,
   and a non-empty style body turns off the default-style handoff section check
   (`Handoff format check:`, which otherwise names missing `【A】当前进展` /
-  `【B】MR/PR 摘要` sections, Markdown tables and bold headings (these two alone
-  only when the stop's own `proposed-next:` line hands a wait back) once per user turn on decision rechecks, retries,
+  `【B】MR/PR 摘要` sections, and Markdown tables and bold headings when the stop's
+  own `proposed-next:` line hands a wait back, once per user turn on decision rechecks, retries,
   and proven reserved waits after a completed skill load or edit) and the popup
   question context check
   (`guard-question-context.sh`, PreToolUse on `AskUserQuestion` and `question`,
