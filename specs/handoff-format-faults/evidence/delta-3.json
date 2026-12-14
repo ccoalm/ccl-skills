@@ -1,0 +1,58 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Suppress fault notes when sections are missing",
+      "file": "hooks/host-input.py",
+      "line": 1097,
+      "body": "A stop containing `**Status**`, a Markdown table, no progress section and `proposed-next: blocked: need an explicit decision` still returns both missing sections and faults. `sections_note()` appends the fault note, making the standalone reminder longer than origin/main’s and violating the stated length guarantee. The existing test at `hooks/test_proposed_next.py:1135` explicitly expects this combination, so it cannot catch the defect."
+    },
+    {
+      "severity": "P3",
+      "title": "Cover the newly narrowed trigger with a regression test",
+      "file": "hooks/host-input.py",
+      "line": 1097,
+      "body": "The status-report test at `hooks/test_proposed_next.py:489` includes `[A] Progress`, so `owes_sections` is false and the test passes with the old condition too. Remove that heading in an additional case and assert that the quoted request still produces the missing-section reminder without naming the table. Otherwise reverting this delta would leave the existing tests green."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "82aa5fbcf27fab4fa2fb8925ab39693d139ce99e",
+  "head": "e47ad5451bc71c621720dae02751dd7b8e763415",
+  "candidate_digest": "9cce00979fa0efdc82bb4e327d87a28d8b8b6dac453608e59351eb4240bdc7f8",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "c4dfd64cb2531fe1e110b119ac7be4d7ab4cc9dd975b7125da4a58a8e157ac65",
+  "elapsed_seconds": 33.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 33.3,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-14T03:29:56+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-14T032956Z-review-3954406.txt"
+}

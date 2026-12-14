@@ -1,0 +1,100 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Replace the backtracking inline-code scan with a linear parser",
+      "file": "hooks/host-input.py",
+      "line": 1031,
+      "body": "A single line containing backtick runs of lengths 1 through 600 separated by `x`, followed by 360,000 `x` characters, took 8.1 seconds in `format_faults` alone. Each unmatched opener rescans the remaining text. This exceeds the five-second hook timeout and can suppress the entire Stop check."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent table contents from triggering a hand-back block",
+      "file": "hooks/host-input.py",
+      "line": 1070,
+      "body": "A status-only retry containing `[A] Progress`, a test-results table with the row `| Please provide the URL | Rejected |`, and `proposed-next: none — status only` qualifies for a format block. `hands_back` interprets the test input as a request, and the new table fault supplies the previously missing reason to block a non-hand-back."
+    },
+    {
+      "severity": "P2",
+      "title": "Account for appended guidance in the decision-recheck budget",
+      "file": "hooks/host-input.py",
+      "line": 1122,
+      "body": "When a Codex user requests a repair and the assistant reports `I lack access.` alongside `[A] Progress`, a table and a blocked handoff, `delivery_reminder` appends `ACCESS_NOTE` to the decision recheck. The resulting message measures 764 characters using the test’s path-removal method, up from 629 without the new format note. The budget test misses this delivery path."
+    },
+    {
+      "severity": "P2",
+      "title": "Detect tables nested inside Markdown list items",
+      "file": "hooks/host-input.py",
+      "line": 1029,
+      "body": "Under `1. Status`, a blank line followed by a four-space-indented table renders as a table inside the numbered item. `_indented_code` discards every row as code. With a valid progress section and a blocked proposed-next line, the hand-back incurs no format fault."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize report formatting inside blockquotes",
+      "file": "hooks/host-input.py",
+      "line": 1033,
+      "body": "A hand-back with `【A】当前进展`, followed by `> **Decision**` and a table whose rows all start with `> `, then an unquoted blocked proposed-next line, passes both format detectors. The quote prefix conceals the bold heading and prevents the delimiter cells from matching."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle closing ATX markers on bold headings",
+      "file": "hooks/host-input.py",
+      "line": 1014,
+      "body": "`## **【A】当前进展** ##` is a valid Markdown heading and satisfies the existing progress-section detector. The bold detector rejects the trailing hashes, so this heading followed by a blocked proposed-next line passes without a format warning."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude multiline inline-code examples from format faults",
+      "file": "hooks/host-input.py",
+      "line": 1031,
+      "body": "A compliant numbered item containing a backtick-delimited example spanning three lines, with `**Decision**` on the middle line, triggers a bold-heading fault. Markdown permits multiline code spans, but the scan processes each line independently and checks bold headings against the original text, causing an unnecessary format block."
+    },
+    {
+      "severity": "P2",
+      "title": "Check that proposed-next is the final substantive line",
+      "file": "hooks/host-input.py",
+      "line": 1037,
+      "body": "A hand-back containing `【A】当前进展`, then `proposed-next: blocked: need a choice`, followed by `【D】需要你定` and the options produces no format fault. The new check never validates label placement, so a retry can finish with the decision text after the protocol line despite the requested ordering."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "ad9b98f78fd3f051f4d8f3c7cabb64753109116f",
+  "head": "0050133d70c1c095ec6424e1fa32ed9a4f8edc5b",
+  "candidate_digest": "7623becc21a4876ae37c98895d9c2f7cb51d8f28e909ab84fcd320129fd0a72a",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "b4477a890f90f7b616b19fc23c6c728f87795f540b5416aa8514ea0a0b7832b2",
+  "elapsed_seconds": 106.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 105.2,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-14T03:19:13+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-14T031913Z-challenge-3295024.txt"
+}

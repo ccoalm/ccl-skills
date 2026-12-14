@@ -1,0 +1,86 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Eliminate quadratic backtracking in bold-heading detection",
+      "file": "hooks/host-input.py",
+      "line": 996,
+      "body": "A hand-back containing `**title**` followed by 30,000 spaces and ordinary text makes the two whitespace repetitions around the optional colon backtrack quadratically. I measured 3.3 seconds at 20,000 spaces, putting larger inputs beyond the five-second hook timeout. The new performance tests exercise asterisks and pipes but miss this case."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep decision reminders within the 700-character budget",
+      "file": "hooks/host-input.py",
+      "line": 1041,
+      "body": "A blocked hand-back containing both a table and a bold heading, mentioning PR #42 and missing A and B, produces a 781-character decision reminder after removing paths using the existing budget test’s method. Even a table alone with A present produces 720 characters. The budget test uses a fault-free message, so it passes despite this regression."
+    },
+    {
+      "severity": "P2",
+      "title": "Detect bold headings with section labels and Markdown heading prefixes",
+      "file": "hooks/host-input.py",
+      "line": 1019,
+      "body": "A blocked hand-back headed `**【A】当前进展**` and `**【D】需要你定**` passes the format check despite the no-bold-headings requirement. The exclusion also accepts arbitrary Chinese titles such as `**【风险】数据丢失**`, while `## **Decision**` and `__Decision__` evade the regex entirely. The new test explicitly expects the bold A heading to pass."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve inline-code content when distinguishing headings from prose",
+      "file": "hooks/host-input.py",
+      "line": 1013,
+      "body": "A legitimate line such as `` **Build** `v1.2.3` `` becomes `**Build**` after code-span removal and whitespace stripping. The hook reports a bold heading and spends the once-per-turn format claim, potentially leaving an actual table on the rewritten hand-back unchecked."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude indented Markdown code blocks from format detection",
+      "file": "hooks/host-input.py",
+      "line": 1015,
+      "body": "A hand-back with a blank line followed by a four-space-indented Markdown table example is flagged as a table even though Markdown renders it as code. The same happens to indented bold-heading examples. This can trigger an unnecessary standalone block on a retry or reserved wait, and the new tests cover only fenced examples."
+    },
+    {
+      "severity": "P2",
+      "title": "Retain the reply-language instruction in the standalone format template",
+      "file": "hooks/host-input.py",
+      "line": 956,
+      "body": "An English hand-back that first needs formatting on a re-stop or proven reserved wait receives the Chinese section template without the previous instruction to translate its headings. Those paths append `sections_note` without `style_note`, so the reminder no longer tells the agent to use `[A] Progress` and corresponding English headings as required by the policy."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "ad9b98f78fd3f051f4d8f3c7cabb64753109116f",
+  "head": "3d0b54c8077db6e1e99fddf9bdfaaa1ddddd27f9",
+  "candidate_digest": "5d8c66da83771b89ea2d019a4a6a6d48cf153a865c3096e915c63c95209d1cee",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "66fabd504c630579870848489114a28b7d130e150f77289112f45f3f26a3b3e8",
+  "elapsed_seconds": 67.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 66.5,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    }
+  ],
+  "recorded_at": "2026-12-14T03:11:17+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-14T031117Z-review-3072971.txt"
+}
