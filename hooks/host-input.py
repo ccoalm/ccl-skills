@@ -949,8 +949,6 @@ MR_SECTION = re.compile(SECTION_LEAD + r'(?:【B】|(?:\[B\][ \t]*)?(?:(?:MR/PR|
 # Scanned line-by-line so long unclosed runs of ` or ~ stay O(N) inside the Stop timeout
 # and CRLF fence closers work the same as LF ones.
 FENCE_OPEN = re.compile(r'^[ \t]*(`{3,}|~{3,})')
-# One-line code spans (including multi-backtick spans); run-delimited so unclosed backticks do not backtrack.
-SECTION_CODE = re.compile(r'(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)')
 MR_MENTION = re.compile(r'(?<![A-Za-z0-9_])(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
 SECTION_TEMPLATE = (
     ': 【A】当前进展; 【B】MR/PR 摘要 if any; 【C】遗留问题; 【D】需要你定 (选项与代价, 推荐项在前); '
@@ -983,7 +981,7 @@ def missing_sections(final):
     if not isinstance(final, str) or handoff_style_config()[0]:
         return []
     no_fences = _strip_fences(final)
-    text = SECTION_CODE.sub(' ', no_fences)
+    text = blank_code_spans(no_fences)
     missing = [] if PROGRESS_SECTION.search(text) else ['【A】当前进展']
     if MR_MENTION.search(no_fences) and not MR_SECTION.search(text):
         missing.append('【B】MR/PR 摘要')
@@ -1004,10 +1002,44 @@ def _table_delimiter(line):
     return all(TABLE_CELL.fullmatch(cell) for cell in cells) and (len(cells) > 1 or body.startswith('|'))
 
 
+def blank_code_spans(text):
+    """Replace one-line code spans with a space, in linear time per line.
+
+    A run of N backticks opens a span that the next run of exactly N backticks on the same line
+    closes; an opener with no closer stays literal text. Each run is visited once, and a closer is
+    found through a per-length index, so unmatched openers never rescan the rest of the line."""
+    out = []
+    for line in text.splitlines(keepends=True):
+        if '`' not in line:
+            out.append(line)
+            continue
+        runs = [(m.start(), m.end()) for m in re.finditer(r'`+', line)]
+        by_length = {}
+        for index, (start, end) in enumerate(runs):
+            by_length.setdefault(end - start, []).append(index)
+        cursor = {length: 0 for length in by_length}
+        pieces, last, index = [], 0, 0
+        while index < len(runs):
+            start, end = runs[index]
+            same = by_length[end - start]
+            position = cursor[end - start]
+            while position < len(same) and same[position] <= index:
+                position += 1
+            cursor[end - start] = position
+            if position < len(same):
+                close = runs[same[position]]
+                pieces.append(line[last:start] + ' ')
+                last, index = close[1], same[position] + 1
+            else:
+                index += 1
+        out.append(''.join(pieces) + line[last:])
+    return ''.join(out)
+
+
 def _bold_heading(line):
-    """A whole line set in bold (** or __), after optional # marks, with at most a colon after it.
-    String operations only, so long runs of spaces or markers stay linear."""
-    body = line.strip().lstrip('#').strip()
+    """A whole line set in bold (** or __), after optional # marks (opening or closing), with at
+    most a colon after it. String operations only, so long runs stay linear."""
+    body = line.strip().lstrip('#').rstrip('#').strip()
     for mark in ('**', '__'):
         if body.startswith(mark):
             end = body.find(mark, 2)
@@ -1016,9 +1048,51 @@ def _bold_heading(line):
     return False
 
 
-def _indented_code(line):
-    """Four spaces or a tab of indentation: an indented code block in Markdown."""
-    return line.startswith('\t') or line.startswith('    ')
+LIST_ITEM = re.compile(r'[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])[ \t]')
+
+
+def _unquote(line):
+    """The line without its blockquote markers (one optional space after each `>`)."""
+    index = len(line) - len(line.lstrip(' \t'))
+    if line[index:index + 1] != '>':
+        return line
+    while line[index:index + 1] == '>':
+        index += 1
+        if line[index:index + 1] in (' ', '\t'):
+            index += 1
+    return line[index:]
+
+
+def _format_lines(final):
+    """Fence-stripped, unquoted lines outside indented code. Four spaces or a tab start an
+    indented code block, except under a list item, where indentation continues the item."""
+    lines, in_list = [], False
+    for raw in _strip_fences(final).splitlines():
+        line = _unquote(raw)
+        if not line.strip():
+            lines.append(line)
+            continue
+        if line.startswith('\t') or line.startswith('    '):
+            if in_list:
+                lines.append(line)
+            continue
+        in_list = bool(LIST_ITEM.match(line))
+        lines.append(line)
+    return lines
+
+
+def _table_lines(lines):
+    """Indices of lines in Markdown tables: a delimiter row, its header and the rows below it."""
+    cells = [blank_code_spans(line) for line in lines]
+    rows = set()
+    for index, line in enumerate(cells):
+        if index and _table_delimiter(line) and '|' in cells[index - 1]:
+            rows.update((index - 1, index))
+            below = index + 1
+            while below < len(cells) and '|' in cells[below]:
+                rows.add(below)
+                below += 1
+    return rows
 
 
 def format_faults(final):
@@ -1026,15 +1100,19 @@ def format_faults(final):
     headings included (the style titles sections with 【A】 labels, not bold)."""
     if not isinstance(final, str) or handoff_style_config()[0]:
         return []
-    lines = [line for line in _strip_fences(final).splitlines() if not _indented_code(line)]
-    # Pipes inside a code span are text, not a table; a code span after a bold word is not a heading.
-    cells = [SECTION_CODE.sub(' ', line) for line in lines]
-    faults = []
-    if any(_table_delimiter(line) and '|' in prev for prev, line in zip([''] + cells, cells)):
-        faults.append('tables')
+    lines = _format_lines(final)
+    faults = ['tables'] if _table_lines(lines) else []
+    # Bold is judged on the line as written: a code span after a bold word leaves text after it.
     if any(_bold_heading(line) for line in lines):
         faults.append('bold headings')
     return faults
+
+
+def without_tables(final):
+    """The message without its table lines, so a table cell is never read as a request."""
+    lines = final.splitlines()
+    rows = _table_lines([_unquote(line) for line in lines])
+    return '\n'.join(line for index, line in enumerate(lines) if index not in rows)
 
 
 def hands_back_to_user(final, values):
@@ -1044,18 +1122,28 @@ def hands_back_to_user(final, values):
                 or (not values and hands_decision(final)))
 
 
+def format_gaps(final, values):
+    """(missing sections, format faults) a hand-back owes; two empty lists otherwise. With a
+    format fault the hand-back test reads the message without its tables, so a quoted request
+    in a table cell never makes a status report a hand-back."""
+    missing, faults = missing_sections(final), format_faults(final)
+    if not (missing or faults) or not hands_back_to_user(without_tables(final) if faults else final, values):
+        return [], []
+    return missing, faults
+
+
 def sections_note(final, values=None, language=True):
     if not isinstance(final, str):
         return ''
-    if not hands_back_to_user(final, handoff_values(final) if values is None else values):
-        return ''
-    missing, faults = missing_sections(final), format_faults(final)
-    if not (missing or faults):
-        return ''
-    return ((' ' + SECTIONS_LACK + ' ' + ' and '.join(missing) + '.' if missing else '') +
-            (' ' + FAULTS_LEAD + ' ' + ' and '.join(faults) + ' (keep a table the user asked for).'
-             if faults else '') + (' Sections, in your reply language' if language else ' Sections') +
-            SECTION_TEMPLATE + ('.' if faults else ', no tables or bold headings.'))
+    missing, faults = format_gaps(final, handoff_values(final) if values is None else values)
+    fault_note = (' ' + FAULTS_LEAD + ' ' + ' and '.join(faults) +
+                  '; use numbered items.') if faults else ''
+    if not missing:
+        # The sections are there: name the faults alone, which keeps every reminder short.
+        return fault_note
+    return (' ' + SECTIONS_LACK + ' ' + ' and '.join(missing) + '.' + fault_note +
+            (' Sections, in your reply language' if language else ' Sections') + SECTION_TEMPLATE +
+            ('.' if faults else ', no tables or bold headings.'))
 
 
 def sections_due(payload):
@@ -1067,7 +1155,7 @@ def sections_due(payload):
     if handoff(final, actionable_only=True) or any(declares_close(value) for value in values):
         return None
     # A proven reserved wait still hands the decision to the user, so it owes the sections too.
-    if not hands_back_to_user(final, values) or not (missing_sections(final) or format_faults(final)):
+    if format_gaps(final, values) == ([], []):
         return None
     turn = stop_turn(payload)
     return None if turn is None else (final, turn)

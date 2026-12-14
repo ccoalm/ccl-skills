@@ -454,6 +454,10 @@ class ProposedNextTests(unittest.TestCase):
             ('**【A】当前进展**\n1. 修复\n' + wait, ['bold headings']),
             (sections + '## **Decision**\n- 选项 A\n' + wait, ['bold headings']),
             (sections + '__Decision__\n- 选项 A\n' + wait, ['bold headings']),
+            ('## **【A】当前进展** ##\n1. 修复\n' + wait, ['bold headings']),
+            # A quote prefix or a list item does not hide a table or a bold heading.
+            (sections + '> **Decision**\n> | a | b |\n> | --- | --- |\n' + wait, ['tables', 'bold headings']),
+            (sections + '2. 检查\n\n    | a | b |\n    | --- | --- |\n    | 1 | 2 |\n' + wait, ['tables']),
             # Bold inside a list item or before other text, a fenced or indented table, a lone
             # rule and a pipe in prose are not faults.
             (sections + '- **A（推荐）**：重启现有流程。\n' + wait, None),
@@ -473,7 +477,12 @@ class ProposedNextTests(unittest.TestCase):
                 named = reason.split(uses, 1)[1].split('.', 1)[0]
                 for fault in faults:
                     self.assertIn(fault, named)
-                self.assertIn('keep a table the user asked for', reason)
+                self.assertIn('use numbered items', reason)
+        # A request quoted in a table cell does not make a status report a hand-back.
+        status = ('[A] Progress\n1. Tests\n\n| Case | Result |\n| --- | --- |\n'
+                  '| Please provide the URL | Rejected |\n\nproposed-next: none — status only')
+        result = self.run_hook(dict(self.payload, last_assistant_message=status))
+        self.assertNotIn(uses, delivered(result.get('reason', '')))
         # A user's own style file replaces the default style, tables included.
         self.style_file('Tables are fine.\n')
         result = self.run_hook(dict(self.payload, last_assistant_message=cases[0][0]))
@@ -497,7 +506,19 @@ class ProposedNextTests(unittest.TestCase):
         module.format_faults(('| a |\n' + '|-' * 50000) + '\n')
         module.format_faults('**title**' + ' ' * 100000 + 'text')
         module.format_faults('# ' + '#' * 100000 + ' **x')
-        self.assertLess(time.monotonic() - started, 0.5)
+        module.format_faults('>' * 100000 + ' **x**')
+        runs = 'x'.join('`' * n for n in range(1, 601)) + 'x' * 360000
+        module.format_faults(runs)
+        module.missing_sections(runs)
+        self.assertLess(time.monotonic() - started, 1)
+        self.assertEqual(module.blank_code_spans('a `b` c ``d`e`` f `g'), 'a   c   f `g')
+        # Faults alone carry no template, so a decision recheck that also gets the access note
+        # stays within the shown budget.
+        note = module.sections_note('【A】当前进展\n1. x\n\n**Decision**\n| a | b |\n| --- | --- |\n'
+                                    'proposed-next: blocked: need an explicit decision', language=False)
+        self.assertIn('It uses tables and bold headings', note)
+        self.assertNotIn('【C】', note)
+        self.assertTrue(note.endswith('use numbered items.'), note)
 
     def test_users_own_handoff_style_replaces_the_section_check(self):
         style = self.root / 'xdg/ccl-skills/handoff-style.md'
@@ -1099,6 +1120,15 @@ class ProposedNextTests(unittest.TestCase):
         for path in re.findall(r'/\S+', worst):
             worst = worst.replace(path, '')
         self.assertLess(len(worst), 700, worst)
+        # A hand-back with its sections but a table and a bold heading may also get the access
+        # note on the delivery path; the two together stay within the budget.
+        faults_only = self.run_hook(dict(self.payload, last_assistant_message=(
+            '【A】当前进展\n1. x\n\n**Decision**\n| a | b |\n| --- | --- |\n\n'
+            'proposed-next: blocked: pick the name — the user decides')))['reason']
+        self.assertIn('It uses tables and bold headings', faults_only)
+        for path in re.findall(r'/\S+', faults_only):
+            faults_only = faults_only.replace(path, '')
+        self.assertLess(len(faults_only) + len(_get_inproc_host_input().ACCESS_NOTE), 700, faults_only)
         (self.root / 'agent-context/session-policy.md').unlink()
         # The decision recheck names its rules before the handoff style: the rules decide whether
         # the hand-back stands, the style only how to write it.
