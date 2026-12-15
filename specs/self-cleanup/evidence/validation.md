@@ -54,3 +54,12 @@ The commit after 56693587 changes only the suite's main-checkout probe and remov
 A throwaway repo with a Stop hook that blocks once, run with a throwaway Claude session; a loop logged each `orca terminal wait --for tui-idle` return. The Stop hook blocked at t=502.5 and allowed at t=511.8; the first idle return came at t=513.3. A background-task notification woke the session around t=535; a wait issued then returned only at t=540.4, after the second allow at t=539.6. A `setsid nohup` child started by a throwaway session wrote its marker 14 s after that session's terminal was closed.
 
 In `review-R1.json` one finding quoted a glob path in backticks, which the spec-reference check reads as a citation; that one pair of backticks was removed from the stored copy, nothing else changed.
+
+## Local lanes
+
+Run in a separate worktree at 56693587 (`umask 022`, test venv first on `PATH`, `CCL_SKILL_BASE_REF=origin/main`):
+
+- `make test-repo-gates`: rc=0. `make test-regressions-fast`: rc=0.
+- `make test-code-review`: rc=2 from one timing case in shard 2 at load average 60–130 ("a started fallback that exhausts the remaining budget cannot starve a later lane"); both abort-leak legs passed. A shard 2 rerun at load 21 failed a different timing case ("a FIFO review plan fails quickly before provider execution"). Paired control: `make test-code-review-2` on `origin/main` passed at load 36, and on the candidate passed at load 30–67 (rc=0). The change does not touch any shard 2 input.
+- At 0c201af0, in a second worktree: `python3 scripts/check-skill-count.py .` rc=0; `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` rc=0; `npm test` and `npm run test:pack` in `packages/ccl-skills-npm` rc=0.
+- The commits after 56693587 change only `skills/worktree-isolation/scripts/` and this evidence; on HEAD, `test_worktree_self_cleanup.sh` passes 48/48 and `check-ccl-skills.sh` with the private audit gives `ccl_skill_check_clean_ok`.
