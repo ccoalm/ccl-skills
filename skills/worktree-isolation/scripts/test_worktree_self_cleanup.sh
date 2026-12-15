@@ -41,7 +41,10 @@ settle() {
 gone() { [ -d "$W" ] && echo present || echo gone; }
 has_branch() { git -C "$M" rev-parse --verify --quiet "refs/heads/$1" >/dev/null && echo yes || echo no; }
 
-mk feat/a; run "$M"; check "main checkout refused" "$rc" 3
+# The main checkout sits on a merged feature branch here, so only the
+# main-checkout predicate can refuse it.
+mk feat/a; git -C "$M" checkout -q -b feat/top; run "$M"; check "main checkout refused" "$rc" 3
+case "$out" in *"main checkout"*) check "main checkout reason" ok ok ;; *) check "main checkout reason" "$out" "main checkout" ;; esac
 mk feat/b; git -C "$W" checkout -q --detach; run "$W"; check "detached refused" "$rc" 3
 mk feat/c; echo x > "$W/new"; run "$W"; check "untracked refused" "$rc" 3
 mk feat/d; echo x >> "$W/.gitignore"; run "$W"; check "modified refused" "$rc" 3

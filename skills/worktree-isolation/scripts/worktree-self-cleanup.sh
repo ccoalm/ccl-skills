@@ -10,7 +10,7 @@
 # timeout or error it keeps the tree.
 # Elsewhere it sleeps WORKTREE_SELF_CLEANUP_DELAY seconds (default 5); a session
 # that a Stop hook sends back to work for longer than that loses its directory.
-# The process then rechecks branch, tip, cleanliness, the ignored list and that
+# The process then rechecks branch, tip, the ignored list and that
 # no file under the tree is newer than a stamp taken before the scans, runs
 # `git worktree remove` (no --force) and `git branch -d` (not -D) from the main
 # checkout, and appends every step to <git-common-dir>/worktree-self-cleanup.log.
@@ -100,7 +100,6 @@ else
 fi
 { [ "$(git -C "$WT" symbolic-ref --quiet HEAD 2>/dev/null)" = "refs/heads/$BR" ] &&
   [ "$(git -C "$WT" rev-parse HEAD 2>/dev/null)" = "$TIP" ]; } || keep "branch or tip changed since scheduling"
-status=$(git -C "$WT" status --porcelain -uall 2>&1) && [ -z "$status" ] || keep "tree changed since scheduling"
 now=$(git -C "$WT" status --ignored -s -uall 2>&1) && [ "$now" = "$(cat "$STATE/ignored")" ] ||
   keep "ignored files changed since scheduling"
 newer=$(cd "$WT" && find . -path ./.git -prune -o -newer "$STATE/stamp" -print) || keep "file scan failed"
