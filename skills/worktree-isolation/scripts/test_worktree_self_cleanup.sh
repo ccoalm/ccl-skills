@@ -49,6 +49,8 @@ mk Hotfix-Release; run "$W"; check "release branch refused" "$rc" 3
 mk feat/e; git -C "$W" commit -q --allow-empty -m unmerged; run "$W"; check "unmerged tip refused" "$rc" 3
 mk feat/f; mkdir "$W/sub"; run "$W/sub"; check "subdirectory path refused" "$rc" 3
 mk develop; run "$W"; check "permanent branch refused" "$rc" 3
+mk feat/s; echo edit >> "$W/.gitignore"; git -C "$W" update-index --assume-unchanged .gitignore; run "$W"
+check "assume-unchanged edit refused" "$rc" 3
 mk feat/g; mkdir -p "$W/ignored"; echo data > "$W/ignored/out.bin"; run "$W"
 check "unreviewed ignored refused" "$rc" 3
 case "$out" in *ignored/*) check "ignored entries listed" ok ok ;; *) check "ignored entries listed" "$out" listed ;; esac
@@ -110,7 +112,14 @@ case "$log" in *"tip changed"*) check "late commit logged" ok ok ;; *) check "la
 fake_orca 'mkdir -p "$WT/ignored"; echo result > "$WT/ignored/late.bin"; exit 0'
 mk feat/l; orca_run "$W"
 log=$(settle); check "late ignored file kept tree" "$(gone)" present
-case "$log" in *"ignored files changed"*) check "late ignored logged" ok ok ;; *) check "late ignored logged" "$log" "ignored files changed" ;; esac
+case "$log" in *"files changed since scheduling"*) check "late ignored logged" ok ok ;; *) check "late ignored logged" "$log" "files changed" ;; esac
+
+# A reviewed ignored file overwritten with new content keeps the same status
+# line; only its timestamp shows the change.
+fake_orca 'echo costly > "$WT/ignored/out.bin"; exit 0'
+mk feat/l2; mkdir -p "$W/ignored"; echo scratch > "$W/ignored/out.bin"; orca_run --ignored-reviewed "$W"
+settle >/dev/null; check "overwritten ignored file kept tree" "$(gone)" present
+check "no stamp left behind" "$(ls "$M/.git" | grep -c '^worktree-self-cleanup\.' )" 1
 
 run; check "usage error" "$rc" 2
 

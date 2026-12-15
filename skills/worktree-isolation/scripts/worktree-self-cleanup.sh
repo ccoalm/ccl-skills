@@ -10,7 +10,8 @@
 # timeout or error it keeps the tree.
 # Elsewhere it sleeps WORKTREE_SELF_CLEANUP_DELAY seconds (default 5); a session
 # that a Stop hook sends back to work for longer than that loses its directory.
-# The process then rechecks branch, tip, cleanliness and the ignored list, runs
+# The process then rechecks branch, tip, cleanliness and that no file under the
+# tree is newer than the scheduling time, runs
 # `git worktree remove` (no --force) and `git branch -d` (not -D) from the main
 # checkout, and appends every step to <git-common-dir>/worktree-self-cleanup.log.
 #
@@ -18,7 +19,8 @@
 # references/merge-and-teardown.md, 收尾). This script only refuses what it can
 # see: the main checkout, a detached HEAD, the default or a permanent branch
 # (main, master, dev, develop, trunk), release branches,
-# uncommitted or untracked files, a failed ignored scan, unreviewed ignored files
+# uncommitted or untracked files, files marked assume-unchanged or skip-worktree,
+# a failed ignored scan, unreviewed ignored files
 # (pass --ignored-reviewed after rescuing costly ones), and a tip that
 # `git branch -d` would refuse.
 # Output: the schedule line on stdout, refusals on stderr.
@@ -48,6 +50,8 @@ case "$branch" in main|master|dev|develop|trunk|"$default") refuse "default or p
 case "$(printf '%s' "$branch" | tr '[:upper:]' '[:lower:]')" in *release*) refuse "release branch: $branch" ;; esac
 tip=$(git -C "$wt" rev-parse HEAD) || refuse "cannot read HEAD"
 
+hidden=$(git -C "$wt" ls-files -v | grep -E '^([a-z]|S) ') && refuse "files marked assume-unchanged or skip-worktree hide edits:
+$hidden"
 dirty=$(git -C "$wt" status --porcelain -uall) || refuse "git status failed"
 [ -z "$dirty" ] || refuse "uncommitted or untracked files:
 $dirty"
@@ -70,6 +74,7 @@ fi
 
 log="$common/worktree-self-cleanup.log"
 { : >>"$log"; } 2>/dev/null || refuse "cannot write log $log"
+stamp=$(mktemp "$common/worktree-self-cleanup.XXXXXX") || refuse "cannot create a timestamp in $common"
 handle=${ORCA_TERMINAL_HANDLE:-}
 orca_cli=
 if [ -n "$handle" ]; then
@@ -83,24 +88,25 @@ say() { printf "%s %s\n" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 say "scheduled $WT ($BR @ $TIP)"
 if [ -n "$HANDLE" ]; then
   "$ORCA_CLI" terminal wait --terminal "$HANDLE" --for tui-idle --timeout-ms "$TIMEOUT_MS" >/dev/null 2>&1 ||
-    { say "kept $WT: session not idle within ${TIMEOUT_MS}ms or the wait failed"; exit 1; }
+    { rm -f "$STAMP"; say "kept $WT: session not idle within ${TIMEOUT_MS}ms or the wait failed"; exit 1; }
 else
-  sleep "$DELAY" || { say "kept $WT: invalid delay $DELAY"; exit 1; }
+  sleep "$DELAY" || { rm -f "$STAMP"; say "kept $WT: invalid delay $DELAY"; exit 1; }
 fi
 { [ "$(git -C "$WT" symbolic-ref --quiet --short HEAD 2>/dev/null)" = "$BR" ] &&
   [ "$(git -C "$WT" rev-parse HEAD 2>/dev/null)" = "$TIP" ]; } ||
-  { say "kept $WT: branch or tip changed since scheduling"; exit 1; }
+  { rm -f "$STAMP"; say "kept $WT: branch or tip changed since scheduling"; exit 1; }
 status=$(git -C "$WT" status --porcelain -uall 2>&1) && [ -z "$status" ] ||
-  { say "kept $WT: tree changed since scheduling"; exit 1; }
-now=$(git -C "$WT" status --ignored -s -uall 2>&1) && [ "$now" = "$IGNORED" ] ||
-  { say "kept $WT: ignored files changed since scheduling"; exit 1; }
+  { rm -f "$STAMP"; say "kept $WT: tree changed since scheduling"; exit 1; }
+newer=$(find "$WT" -path "$WT/.git" -prune -o -newer "$STAMP" -print 2>&1 | head -1)
+rm -f "$STAMP"
+[ -z "$newer" ] || { say "kept $WT: files changed since scheduling, e.g. $newer"; exit 1; }
 git -C "$MAIN" worktree remove "$WT" || { say "kept $WT: git worktree remove refused"; exit 1; }
 git -C "$MAIN" branch -d "$BR" || { say "removed $WT; kept branch $BR: git branch -d refused"; exit 1; }
 git -C "$MAIN" worktree prune
 say "removed $WT and branch $BR"
 '
 cd "$main" || refuse "cannot enter $main"
-export WT="$wt" BR="$branch" TIP="$tip" MAIN="$main" HANDLE="$handle" ORCA_CLI="$orca_cli" IGNORED="$ignored"
+export WT="$wt" BR="$branch" TIP="$tip" MAIN="$main" HANDLE="$handle" ORCA_CLI="$orca_cli" STAMP="$stamp"
 export DELAY="${WORKTREE_SELF_CLEANUP_DELAY:-5}" TIMEOUT_MS="${WORKTREE_SELF_CLEANUP_TIMEOUT_MS:-3600000}"
 if command -v setsid >/dev/null 2>&1; then
   setsid nohup sh -c "$body" >>"$log" 2>&1 </dev/null &
