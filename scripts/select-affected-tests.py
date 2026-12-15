@@ -1908,6 +1908,7 @@ def build_test_plan(
                 builder.add_suite("skills/worktree-isolation/scripts/test_worktree_status.sh")
                 if len(parts) >= 3 and parts[2] == "scripts":
                     builder.add_suite("skills/worktree-isolation/scripts/test_worktree_sweep.sh")
+                    builder.add_suite("skills/worktree-isolation/scripts/test_worktree_self_cleanup.sh")
                 else:
                     builder.add_suite("skills/skill-extraction-workflow/scripts/test_teardown_guard_pins.sh")
                 continue

@@ -1401,14 +1401,17 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertIn("If that merge integrated this worktree's branch", delivered(reason))
                 self.assertIn(f'{lane} (branch feature/lane)', delivered(reason))
                 self.assertNotIn('worktree remove', reason)
-                self.assertIn('host and its hooks', reason)
-                self.assertIn('retain', reason)
-                self.assertIn('owner', reason)
+                self.assertIn('If this session works in that tree, it is not an occupant', delivered(reason))
+                self.assertIn('make worktree-isolation/scripts/worktree-self-cleanup.sh <path> the last command',
+                              delivered(reason))
+                self.assertIn('once this session is idle', delivered(reason))
+                self.assertIn('if it already ran in this turn, say so instead of running it again',
+                              delivered(reason))
                 self.assertIn('status --ignored -s (it must exit 0', delivered(reason))
                 self.assertIn('First confirm that this branch is what merged and that it is integrated', delivered(reason))
                 self.assertIn("merged from this worktree's origin repository and branch at that head SHA", delivered(reason))
                 self.assertIn('the default branch needs the platform\'s merge evidence', delivered(reason))
-                self.assertIn('Check that no process still uses the path', delivered(reason))
+                self.assertIn("another agent's live session or another process uses it", delivered(reason))
                 self.assertIn('rescue costly or uncertain artifacts and list what you kept or dropped', delivered(reason))
         more = {
             'same repository by URL': self.claude_merge(
@@ -2125,7 +2128,9 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertIn('Your own judgment that a step needs permission, might lack access or cannot be '
                               'verified as authorized is not a proof', delivered(result['reason']))
 
-    def test_host_release_required_in_both_reminders(self):
+    def test_own_tree_is_not_a_blocker_in_both_reminders(self):
+        # Stops that keep the session's own integrated tree as a blocker get the self-cleanup
+        # rule: the session is not an occupant and schedules the deferred delete itself.
         cases = (
             ('PR merged; CI on the merge commit is green.\n'
              'proposed-next: blocked: remove the local worktree and branch — this session still '
@@ -2148,72 +2153,61 @@ class ProposedNextTests(unittest.TestCase):
                     self.assert_block(result)
                     self.assertTrue(result['reason'].startswith(reminder), result['reason'][:80])
                     rules = delivered(result['reason'])
-                    for phrase in ('host and its hooks', 'git -C', 'owner', 'release',
-                                   'status --ignored -s', 'migration or deploy'):
+                    for phrase in ('An integrated worktree this session works in is not occupied by it and is not '
+                                   'a blocker', 'worktree-isolation/scripts/worktree-self-cleanup.sh <path> as the '
+                                   'last command', 'once this session is idle', 'status --ignored -s',
+                                   'another session or process uses it', 'migration or deploy'):
                         self.assertIn(phrase, rules)
-                    self.assertNotIn('not a process occupying', rules)
+                    for phrase in ('host and its hooks', 'Manual transfer', 'release condition'):
+                        self.assertNotIn(phrase, rules)
 
-    def test_cleanup_requires_release_even_with_a_different_command_directory(self):
+    def test_post_merge_reminder_names_self_cleanup_for_every_command_directory(self):
         main, lane, git = self.merge_repo()
         self.events(self.codex_merge(f'cd {lane} && gh pr merge 7', main))
         for cwd in (None, str(lane / 'subdir'), str(main)):
             with self.subTest(cwd=cwd):
                 result = self.run_shell_hook(dict(self.payload, cwd=cwd))
                 self.assert_block(result)
-                self.assertIn('release is uncertain', result['reason'])
-                self.assertIn('Tell the user', result['reason'])
+                self.assertIn('it is not an occupant', result['reason'])
+                self.assertIn('worktree-self-cleanup.sh', result['reason'])
+                self.assertIn('tell the user', result['reason'])
                 self.assertNotIn('worktree remove', result['reason'])
-                # A pinned tree is handed to a new session now, never left to a later one,
-                # and a handoff brief's keep wording is not the user's keep.
-                self.assertIn('Do not leave it to a later session', result['reason'])
-                self.assertIn('the record names no receiver yet, hand the cleanup now by Manual transfer to one '
-                              'pending receiver marked in the record: a new session, or a next-step handoff '
-                              'already started outside the tree (not a worker that only reports back)',
-                              result['reason'])
+                for phrase in ('later session', 'Manual transfer', 'release is uncertain', 'outside the tree'):
+                    self.assertNotIn(phrase, result['reason'])
                 self.assertIn("a handoff brief's \"keep the worktree\" is not the user's words", result['reason'])
                 self.assertTrue(lane.is_dir())
-        for filename in ('session-start.md', 'session-policy.md'):
-            self.assertIn('host cwd', (ROOT / 'agent-context' / filename).read_text())
+        for filename, phrase in (('session-start.md', 'no other user or open external effect; self-delete own '
+                                  'tree last'), ('session-policy.md', 'worktree-self-cleanup.sh')):
+            text = (ROOT / 'agent-context' / filename).read_text()
+            self.assertIn(phrase, text)
+            self.assertNotIn('host cwd', text)
         owner = ROOT / 'skills/worktree-isolation'
-        self.assertIn('待清理记录', (owner / 'SKILL.md').read_text().split('## Step 0')[1].split('## ')[0])
+        self.assertNotIn('待清理记录', (owner / 'SKILL.md').read_text().split('## Step 0')[1].split('## ')[0])
         rules = (owner / 'references/merge-and-teardown.md').read_text()
         self.assertIn('禁止整批执行', rules.split('**批量清积压**')[1].split('\n\n')[0])
-        self.assertIn('*.cleanup.md', rules.split('**批量清积压**')[1].split('\n\n')[0])
+        self.assertNotIn('.cleanup.md', rules)
         steps = rules.split('**自动清理序列**')[1].split('\n\n')[1].split('\n')
-        step1 = next(s for s in steps if s.startswith('1. '))
-        step3 = next(s for s in steps if s.startswith('3. '))
+        self.assertEqual([s[:3] for s in steps], ['1. ', '2. ', '3. '])
+        step1, step2 = steps[0], steps[1]
         for phrase in ('其他 agent 自行加上的「保留工作树」不算用户的保留要求', '不豁免集成后的清理',
-                       'brief 转述的用户原话和仓库、平台约束照旧有效', '必须保留的情形也照旧'):
+                       'brief 转述的用户原话和仓库、平台约束照旧有效', '必须保留的情形也照旧',
+                       '包括在这棵树里接着干的接收会话', '外部副作用任务等其完成再清'):
             self.assertIn(phrase, step1)
-        # The handoff runs in this order: Manual transfer with one pending receiver marked before
-        # launch, the signal bound to the recorded occupant, acceptance, then step 4 unprompted.
-        ordered = ('不留给“下一个会话”', '按 Manual transfer', '先在记录里标记唯一的待接收者再启动它',
-                   '记录里已有待接收者或接手者时不另开', '释放信号绑定记录里的实际占用者',
-                   '接收者按该协议记录接受并回读后接手', '等到释放信号就自动执行第 4 步',
-                   '不等用户再下指令', '等待超时或信号不可观测时保留并报告，不按时间删')
-        positions = [step3.find(phrase) for phrase in ordered]
-        self.assertNotIn(-1, positions, ordered)
-        self.assertEqual(positions, sorted(positions))
-        for phrase in ('待清理的树不限制开新会话', '不写成 `blocked:`', '开会话被拒（报告时引用拒绝原文）',
-                       '接收者未接手', '原负责人保留该树', 'pre-final-continuation-gate.md',
-                       '会话自己的私有记忆不算树外记录，接收者读不到',
-                       '本轮已为后续步骤开了工作目录在待删树外的新会话时，把清理并进同一份交接',
-                       '把记录和等待条件发给它，由它按同一协议接受', '只是回报结果的 worker 时不能并入，另开清理会话',
-                       '接收者迟迟未接受时，按 Manual transfer 的待接手规则报告，用该协议规定的报告形式',
-                       '记录里还没有接收者、且本轮已为后续步骤开了'):
-            self.assertIn(phrase, step3)
+        for phrase in ('本会话不算占用，不为它保留、不交给别的会话，也不写成 `blocked:`',
+                       '已把剩余工作交接给另一棵树里的新会话、且对方已确认收到 brief 时同样适用',
+                       '先在前台做完下方 gitignored 扫描与产物处置',
+                       'worktree-self-cleanup.sh [--ignored-reviewed] <path>` 作为本轮最后一个命令',
+                       '`orca terminal wait --for tui-idle`', '超时则保留', '会失去工作目录',
+                       '后台进程保留并记日志', '不绕过', '告诉用户该树会在本会话空闲后删除'):
+            self.assertIn(phrase, step2)
         recheck = (ROOT / 'agent-context/stop-recheck.md').read_text()
-        self.assertIn('Do not leave cleanup to a later session or write the handoff itself as blocked:', recheck)
-        self.assertIn('either a new session or a next-step handoff already started outside the tree (not a worker '
-                      'that only reports back)', recheck)
-        self.assertIn('A receiver that has not accepted is reported per Manual transfer.', recheck)
-        self.assertIn('the record names no receiver yet, hand it now by Manual transfer to one pending receiver', recheck)
-        self.assertIn('（记录里还没有接收者时只标一个：新会话，或本轮已开的树外后续交接会话，不能是只回报结果的 worker；',
+        self.assertNotIn('Manual transfer', recheck.split('## Blockers')[1].split('\n## ')[0])
+        self.assertIn('# 本会话所在的树：作本轮最后一个命令，空闲后由后台进程删树和本地分支',
                       (ROOT / 'hooks/remind-post-merge-cleanup.sh').read_text())
         policy = (ROOT / 'agent-context/session-policy.md').read_text()
-        self.assertIn('不留给“下一个会话”', policy)
-        self.assertIn('按 Manual transfer 把清理交给一个工作目录在树外的接收会话', policy)
-        self.assertIn('并当场按 Manual transfer 把清理交给树外会话，由它在释放后复核清理',
+        self.assertIn('本会话所在的树不算占用', policy)
+        self.assertNotIn('Manual transfer 把清理', policy)
+        self.assertIn('由本会话以 `scripts/worktree-self-cleanup.sh` 作本轮最后一个命令',
                       (owner / 'SKILL.md').read_text())
         playbook = (ROOT / 'skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md').read_text()
         self.assertIn('Do not write "keep the worktree" into a brief',
@@ -2224,7 +2218,7 @@ class ProposedNextTests(unittest.TestCase):
         merged = self.codex_merge('gh pr merge 7 --squash', lane)
         self.events(merged[:2] + [self.assistant('Checking.')] + self.codex_hook_prompt(
             'Re-stop check: synthetic.') + merged[2:] + [self.assistant('Integrated.')])
-        self.assertIn('release is uncertain', self.run_shell_hook(dict(self.payload, cwd=str(lane))).get('reason', ''))
+        self.assertIn('it is not an occupant', self.run_shell_hook(dict(self.payload, cwd=str(lane))).get('reason', ''))
 
     def test_diagnosis_scope_and_question_turn_are_named_in_both_reminders(self):
         # Observed stops after a verified root cause: the agent read "missing
