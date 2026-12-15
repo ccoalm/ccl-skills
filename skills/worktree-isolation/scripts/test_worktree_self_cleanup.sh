@@ -49,8 +49,14 @@ mk Hotfix-Release; run "$W"; check "release branch refused" "$rc" 3
 mk feat/e; git -C "$W" commit -q --allow-empty -m unmerged; run "$W"; check "unmerged tip refused" "$rc" 3
 mk feat/f; mkdir "$W/sub"; run "$W/sub"; check "subdirectory path refused" "$rc" 3
 mk develop; run "$W"; check "permanent branch refused" "$rc" 3
-mk feat/s; echo edit >> "$W/.gitignore"; git -C "$W" update-index --assume-unchanged .gitignore; run "$W"
-check "assume-unchanged edit refused" "$rc" 3
+# Each index flag hides a real edit from git status; the flag must be set and
+# the edit invisible before the refusal counts as the guard's.
+for flag in assume-unchanged skip-worktree; do
+  mk "feat/$flag"; echo edit >> "$W/.gitignore"; git -C "$W" update-index "--$flag" .gitignore
+  check "$flag hides the edit" "$(git -C "$W" status --porcelain -uall)" ""
+  run "$W"; check "$flag edit refused" "$rc" 3
+  case "$out" in *"hide edits"*) check "$flag refusal reason" ok ok ;; *) check "$flag refusal reason" "$out" "hide edits" ;; esac
+done
 mk feat/g; mkdir -p "$W/ignored"; echo data > "$W/ignored/out.bin"; run "$W"
 check "unreviewed ignored refused" "$rc" 3
 case "$out" in *ignored/*) check "ignored entries listed" ok ok ;; *) check "ignored entries listed" "$out" listed ;; esac
@@ -94,6 +100,7 @@ mk feat/i2; ORCA_CLI_COMMAND="$FAKE/orca" ORCA_TERMINAL_HANDLE=term_x run "$W"; 
 settle >/dev/null; check "ORCA_CLI_COMMAND removed tree" "$(gone)" gone
 
 mk feat/i3; PATH="/usr/bin:/bin" ORCA_TERMINAL_HANDLE=term_x run "$W"; check "handle without CLI refused" "$rc" 3
+check "refusal leaves no state" "$(ls "$M/.git" | grep -c '^worktree-self-cleanup\.[^l]')" 0
 
 fake_orca 'exit 1'
 mk feat/j; orca_run "$W"; check "orca timeout scheduled" "$rc" 0
@@ -118,8 +125,16 @@ case "$log" in *"files changed since scheduling"*) check "late ignored logged" o
 # line; only its timestamp shows the change.
 fake_orca 'echo costly > "$WT/ignored/out.bin"; exit 0'
 mk feat/l2; mkdir -p "$W/ignored"; echo scratch > "$W/ignored/out.bin"; orca_run --ignored-reviewed "$W"
-settle >/dev/null; check "overwritten ignored file kept tree" "$(gone)" present
-check "no stamp left behind" "$(ls "$M/.git" | grep -c '^worktree-self-cleanup\.' )" 1
+log=$(settle); check "overwritten ignored file kept tree" "$(gone)" present
+case "$log" in *"files changed since scheduling"*) check "overwrite reached the stamp check" ok ok ;; *) check "overwrite reached the stamp check" "$log" "files changed" ;; esac
+
+# A new ignored file copied in with old timestamps (rsync -a style) is still a
+# new entry in the ignored list.
+fake_orca 'echo report > "$WT/ignored/new.bin"; touch -d 2000-01-01 "$WT/ignored/new.bin" "$WT/ignored"; exit 0'
+mk feat/l3; mkdir -p "$W/ignored"; echo scratch > "$W/ignored/out.bin"; orca_run --ignored-reviewed "$W"
+log=$(settle); check "old-mtime new file kept tree" "$(gone)" present
+case "$log" in *"ignored files changed"*) check "old-mtime new file logged" ok ok ;; *) check "old-mtime new file logged" "$log" "ignored files changed" ;; esac
+check "no state left behind" "$(ls "$M/.git" | grep -c '^worktree-self-cleanup\.' )" 1
 
 run; check "usage error" "$rc" 2
 
