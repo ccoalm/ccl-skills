@@ -101,6 +101,7 @@ test-repo-gates: ## 仓库确定性 gate 与脚本/Python 回归（CI repository
 	  skills/tighten-doc/scripts/test_figure_and_doc_lint.sh \
 	  skills/worktree-isolation/scripts/test_worktree_status.sh \
 	  skills/worktree-isolation/scripts/test_worktree_sweep.sh \
+	  skills/worktree-isolation/scripts/test_worktree_self_cleanup.sh \
 	  scripts/owner-dispatch/test.sh \
 	  scripts/control-plane/test.sh
 	# test_hook_field_reads.py and test_hook_remaining_field_reads.py run their

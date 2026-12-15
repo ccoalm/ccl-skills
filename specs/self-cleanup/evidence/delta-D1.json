@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve new ignored artifacts when a copy retains timestamps",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 100,
+      "body": "After scheduling, `rsync -a` can copy a new report into an existing ignored directory while restoring that directory’s older mtime and preserving the report’s older mtime. The `find` scan sees nothing newer, so cleanup deletes the report. The previous ignored-list comparison would have detected the new path. Strict timestamp comparison can also miss writes that land in the same filesystem timestamp tick as the marker."
+    },
+    {
+      "severity": "P2",
+      "title": "Start tracking changes before scanning ignored files",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 77,
+      "body": "A job can write a new ignored artifact after the foreground ignored scan finishes but while the ancestry check is running. The marker is created after the write, so the worker treats the artifact as old and deletes it even though it was never reviewed. The previous background comparison would have caught the new ignored path."
+    },
+    {
+      "severity": "P2",
+      "title": "Require the background filesystem scan to succeed before deleting",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 100,
+      "body": "If `find` is killed before it prints a path or error, `head` can return success with empty output. The worker treats that incomplete scan as proof that nothing changed and can delete a newly written ignored artifact."
+    },
+    {
+      "severity": "P2",
+      "title": "Prune only the root Git pointer",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 100,
+      "body": "For a worktree literally named `wt*`, `find -path` interprets the asterisk as a wildcard that can span directory separators. The exclusion then also prunes an existing `wt*/ignored/staging/.git` directory. A new artifact written inside that directory can be deleted because the scan never visits it."
+    },
+    {
+      "severity": "P2",
+      "title": "Refuse cleanup when the index flag check fails",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 53,
+      "body": "If `git ls-files -v` is killed before printing the flagged entries, `grep` reports no matches and scheduling continues. A subsequent `git status` can succeed while hiding an assume-unchanged edit, leaving the worker free to remove the worktree with the edit still in it."
+    },
+    {
+      "severity": "P3",
+      "title": "Remove the marker when foreground scheduling refuses",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 77,
+      "body": "With `ORCA_TERMINAL_HANDLE` set and no runnable Orca CLI, the script creates a marker and then exits with status 3. No worker starts to remove the marker, so every retry leaves another file in the common Git directory."
+    },
+    {
+      "severity": "P3",
+      "title": "Test both index flags against a verified hidden edit",
+      "file": "skills/worktree-isolation/scripts/test_worktree_self_cleanup.sh",
+      "line": 52,
+      "body": "Removing the uppercase `S` alternative from the guard leaves this suite green because the new test exercises only assume-unchanged. The test also accepts exit 3 if setting the flag fails and the ordinary dirty-tree check catches the visible edit, so it can pass without exercising the new guard."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert that the overwrite test reaches the timestamp guard",
+      "file": "skills/worktree-isolation/scripts/test_worktree_self_cleanup.sh",
+      "line": 120,
+      "body": "A regression that makes the Orca wait fail only for reviewed worktrees would leave the tree present and remove the marker. Both assertions would still pass even though the worker never checked the overwritten file’s timestamp."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "887c8f5c55c7af130e510bdbce95257cfd5f1962",
+  "head": "0b0bd0370d1904255a0024257cdfa3467d1651f7",
+  "candidate_digest": "2b8d684d2930145c94f8f879f9410904c8380cce03afa84f83ccd0a95e1894ce",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "06a44bb75374f793fa9431415406fd7207b257a3a8d7b921a3a6ccb3983892ce",
+  "elapsed_seconds": 115.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 114.9,
+      "model": "gpt-6.2-sol",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-15T11:56:09+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-15T115609Z-review-1514106.txt"
+}

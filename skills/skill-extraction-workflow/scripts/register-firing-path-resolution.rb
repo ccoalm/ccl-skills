@@ -88,6 +88,10 @@ end
 # those exact rows (one digest, or an array when several rows cited the retired
 # locator); a new row cannot inherit it by reusing the locator.
 EXEMPT = {
+  "file:skills/worktree-isolation/references/merge-and-teardown.md#当前宿主、后续钩子" =>
+    "the self-cleanup round restores deletion of the session's own tree after idle; the superseding row anchors the self-cleanup test",
+  "file:skills/worktree-isolation/references/merge-and-teardown.md#不留给“下一个会话”" =>
+    "the self-cleanup round retires the cleanup handoff to a new session; the superseding row anchors the self-cleanup test",
   "file:skills/worktree-isolation/references/merge-and-teardown.md#执行清理的本会话不算这种进程，不得把它报成 blocker" =>
     "the host-release rule replaces the self-occupancy exemption; the superseding row anchors the release check",
   "file:skills/code-review/references/development-completion.md#no further reviewer call when it only fixes findings below P0/P1" =>
@@ -581,6 +585,10 @@ end
 exempt_uses = {}
 EXEMPT_USE_ALLOWANCE = 1
 EXEMPT_ROW_DIGESTS = {
+  "file:skills/worktree-isolation/references/merge-and-teardown.md#当前宿主、后续钩子" =>
+    "e9a00ffa9803262def64cc13383022347c6ffedde08bac4fc804f7230f2e02d1",
+  "file:skills/worktree-isolation/references/merge-and-teardown.md#不留给“下一个会话”" =>
+    "d958f65eefa9a33cc036f408eaa75ecaf6d777e092a3632c81645c6240093102",
   "file:skills/worktree-isolation/references/merge-and-teardown.md#执行清理的本会话不算这种进程，不得把它报成 blocker" =>
     "b3d121abf3bf367050bb6db23db6c43cc459b640fb72e6e98d55cc81a73afada",
   "file:hooks/host-input.py#their own instruction makes its intent and target" =>

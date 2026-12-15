@@ -69,10 +69,10 @@ Rules:
   `glab mr merge|accept` run in a linked worktree, or `git merge <branch>`
   whose branch is now an ancestor of a non-default target) and that worktree is
   still registered, it blocks once with the `worktree-isolation` teardown
-  steps, conditional on the merge having integrated that branch. Neither
-  Stop nor PostToolUse proves release. Retain the local worktree and branch
-  while the host or its hooks depend on it or occupancy is uncertain. The
-  owner resumes from the private task record and rechecks after release. The command
+  steps, conditional on the merge having integrated that branch. The session
+  working in that tree is not an occupant: the reminder points it at
+  `worktree-isolation/scripts/worktree-self-cleanup.sh`, which deletes the
+  tree once the session is idle. The command
   match is best effort and the hook deletes nothing: it skips a merge followed
   by `||` or `&`, here-document bodies, queued merges, and a merge after any
   `cd` other than a `cd <dir> &&` right before it, which sets the directory
