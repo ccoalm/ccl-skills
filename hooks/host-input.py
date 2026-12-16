@@ -1164,6 +1164,13 @@ def restop_with_sections(payload):
     return restopped
 
 
+# Offered only beside a hand-back with no format gap, and only when the decision recheck is the
+# whole block: the stop that delivers it claims the turn's section check, so the one-line
+# confirmation it allows is not blocked again for lacking the sections its predecessor has.
+CONFIRM_NOTE = (' If it stands unchanged and your last message already holds it, do not repeat it: '
+                'reply with one line saying the recheck changed nothing, then the same proposed-next: line.')
+
+
 def decision_recheck(final=None, values=()):
     """One bounded recheck (host stop_hook_active) for stops that hand work back to the user.
 
@@ -1174,10 +1181,13 @@ def decision_recheck(final=None, values=()):
     authority."""
     # The style pointer just before it already asks for the reply language.
     sec_note = sections_note(final, values, language=False)
+    # A hand-back the format check finds complete may stand as written: observed, the
+    # "everything in this one message" request made agents repeat the whole message.
+    confirm = CONFIRM_NOTE if isinstance(final, str) and not sec_note else ''
     return {'decision': 'block', '_sections_note': sec_note, 'reason': (
         'Decision recheck: this stop hands a decision, confirmation or wait back to the user.' +
         rules_note('Decision', 'Blockers', 'Scope limits', 'Status-only requests') + style_note() +
-        sec_note + ' This reminder supplies no new goal or authorization.')}
+        confirm + sec_note + ' This reminder supplies no new goal or authorization.')}
 
 
 def running_tasks(payload):
@@ -1952,6 +1962,9 @@ def proposed_next(payload):
             raise
         truncated, result = error, close
     sec_note = result.pop('_sections_note', '') if isinstance(result, dict) else ''
+    if result and (note or cleanup) and CONFIRM_NOTE in result.get('reason', ''):
+        # The block asks for more than the hand-back: it is not the whole block any more.
+        result = dict(result, reason=result['reason'].replace(CONFIRM_NOTE, '', 1))
     if note:
         result = {'decision': 'block', 'reason': note + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': note + ' Then end with the same proposed-next: line. '
@@ -1959,13 +1972,14 @@ def proposed_next(payload):
     if cleanup:
         result = {'decision': 'block', 'reason': cleanup + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': cleanup}
-    restop, spent = result is None, False
+    restop, spent, confirm_turn = result is None, False, None
     if result and result.get('decision') == 'block':
         turn = stop_turn(payload)
         with _notice_lock(payload, turn, payload.get('last_assistant_message')) as mark_or_check:
             claimed = claim_notice(payload, 'delivery-recheck', turn) if turn is not None else None
             if claimed:
                 mark_or_check(True)
+                confirm_turn = turn if CONFIRM_NOTE in result['reason'] else None
                 if sec_note and claim_notice(payload, 'handoff-sections', turn) is False:
                     # An earlier stop in this turn already spent the format block.
                     result = dict(result, reason=result['reason'].replace(sec_note, '', 1))
@@ -1994,11 +2008,19 @@ def proposed_next(payload):
     if not later:
         if truncated is not None and not (result and result.get('decision') == 'block'):
             raise truncated  # the cleanup could not block: keep the overflow notice
+        if confirm_turn is not None and result and CONFIRM_NOTE in result.get('reason', ''):
+            # The hand-back already has its sections: a one-line confirmation must not draw the
+            # section check again. A failed claim only keeps today's extra format block.
+            try:
+                claim_notice(payload, 'handoff-sections', confirm_turn)
+            except Exception:
+                pass
         return result
     # Bounded by its own per-message claim, so it needs no per-turn claim and can
     # join a reminder that has one. It shares that reminder's one continuation.
     if result and result.get('decision') == 'block':
-        return {'decision': 'block', 'reason': later + ' ' + result['reason']}
+        # Later messages owe an answer, so the hand-back cannot stand as a one-line confirmation.
+        return {'decision': 'block', 'reason': later + ' ' + result['reason'].replace(CONFIRM_NOTE, '', 1)}
     # The per-turn claim can be unavailable, which drops the close conflict above. The
     # later-message block would ask to repeat the same line, so a contradicted close
     # replaces that instruction with the conflict itself.

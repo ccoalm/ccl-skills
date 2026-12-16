@@ -162,7 +162,10 @@ Rules:
   (`Handoff format check:`, which otherwise names missing `【A】当前进展` /
   `【B】MR/PR 摘要` sections, and Markdown tables and bold headings when the stop's
   own `proposed-next:` line hands a wait back, once per user turn on decision rechecks, retries,
-  and proven reserved waits after a completed skill load or edit) and the popup
+  and proven reserved waits after a completed skill load or edit; a decision recheck that is the
+  whole block on a hand-back with no format gap instead offers a one-line confirmation with the
+  same `proposed-next:` line in place of repeating the message, and the stop that delivers it
+  claims that turn's section check so the confirmation is not blocked for lacking sections) and the popup
   question context check
   (`guard-question-context.sh`, PreToolUse on `AskUserQuestion` and `question`,
   which denies a bare popup ask with no state sentence and fails open on any
