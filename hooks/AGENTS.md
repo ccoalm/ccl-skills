@@ -140,6 +140,35 @@ Rules:
   `~/.claude/rules/*.md`, `~/.codex/AGENTS.md`, 256 KiB each) only to match the
   quote and never echoes their text; an unreadable file is skipped, which can
   only turn a pass into the one-sentence correction.
+- The decision recheck can let the agent confirm a standing hand-back instead
+  of repeating it: one line on what changed, then the `proposed-next:` line in
+  a §Blockers proof form. The offer appears only when all of these hold:
+  - the stop hands back to the user (`hands_back_to_user`) and names no step
+    (`names_step`, the detector that also decides the recheck);
+  - the section check reports no gap (`sections_note` is empty: sections
+    present, or a personal style file turns the check off);
+  - the final is at most `CONFIRM_MAX_BYTES` (64 KiB of UTF-8), which also
+    keeps the offer's step scan within the Stop timeout;
+  - the host is shown to be interactive: not a Claude Code SDK entrypoint
+    (`NON_INTERACTIVE_ENTRYPOINT`), and the transcript's first line is
+    readable and is not a Codex `session_meta` with source `exec`;
+  - no outstanding-test or unproven-access note is joined, and the turn
+    summary is complete (`context_complete`) and shows no requested repair
+    still open (`remedy_due`, `checked_repair`), since such a hand-back may
+    not stand as it is.
+  Known limit: `codex exec resume` on a thread started interactively keeps its
+  first `cli` header, so that run still gets the offer.
+  The offer decides only how a standing hand-back is written. Whether it
+  stands is still the rules' call, and other reminders joined to the block
+  keep their own demands.
+- The stop that delivers the offer claims that user turn's `handoff-sections`
+  check inside the notice lock, tracked by an internal flag rather than the
+  rendered text, so the short reply is not blocked for lacking sections. Like
+  the section note, this spends the turn's one format check. When the claim
+  state is unavailable, the offer is withdrawn from that stop. On Codex the
+  `Re-stop check:` reads the short reply like a rewrite: a proven reserved
+  wait ends the turn, while a refused or free-form `blocked:` line is asked
+  once more.
 - The continuation reminder and the decision recheck keep their Stop reason to
   a few lines: hosts show the reason to the user verbatim (Claude Code shows a
   Stop hook's `additionalContext` too), so the rules live in

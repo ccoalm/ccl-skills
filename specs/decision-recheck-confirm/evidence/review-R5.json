@@ -1,0 +1,105 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Require an actual hand-back before offering confirmation",
+      "file": "hooks/host-input.py",
+      "line": 1186,
+      "body": "`sections_note()` also returns empty when the format check does not apply. I reproduced this with “Patch applied. Next, I will rerun the suite.” The announcement receives the offer and consumes the section claim. If the agent then runs the suite and encounters a genuine blocker, its first hand-back can omit all sections. The base blocked that reply with either retry flag."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the re-stop check for independent work omitted by confirmation",
+      "file": "hooks/host-input.py",
+      "line": 1172,
+      "body": "Given “Run the tests. Do not merge without my approval,” a formatted hand-back announcing the test run alongside a proven merge reservation receives the offer. I reproduced a Codex retry that retained only the reservation and ended the turn without running tests. Repeating the original message triggered the outstanding-test re-stop, and the base blocked the abbreviated reply for missing sections. A selectively rewritten full message could already evade the test reminder, but the new instruction explicitly invites dropping the prose that triggers it."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve format checks for replacement hand-backs",
+      "file": "hooks/host-input.py",
+      "line": 1984,
+      "body": "The unconditional turn-wide claim suppresses more than missing sections on a short confirmation. After a complete hand-back, the agent can perform additional work and submit a different decision containing a Markdown table, bold headings or a newly mentioned PR without its summary. I reproduced these retries passing where the base issued `Handoff format check:`. The original hand-back need not stand for the exemption to apply."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep hand-backs self-contained for consumers receiving only the final reply",
+      "file": "hooks/host-input.py",
+      "line": 1172,
+      "body": "A headless caller collecting only the last assistant message can receive “No change” and a reservation quote without the options, tradeoffs or evidence contained in the blocked message. The offer has no check that the recipient can see that earlier message. The repository supports headless hosts and last-message consumers, although I could not confirm which deployed integrations retain intermediate replies."
+    },
+    {
+      "severity": "P3",
+      "title": "Track confirmation eligibility separately from rendered reminder text",
+      "file": "hooks/host-input.py",
+      "line": 1982,
+      "body": "The substring check also matches dynamic text inserted by other reminders. I reproduced a document-closeout-only block consuming `handoff-sections` when an edited Markdown filename contained the confirmation sentence. The next genuine hand-back then escaped its format check. Carry an internal eligibility flag through reminder composition instead."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the confirmation offer within the joined access-reminder budget",
+      "file": "hooks/host-input.py",
+      "line": 1190,
+      "body": "A direct repair request followed by a complete hand-back claiming missing permission without evidence appends `ACCESS_NOTE`. With the installed policy pointer, I measured 801 characters after the existing test’s path normalization, up from 629 on base. The new budget assertion measures the offer alone and misses this regression against the 700-character limit."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise a proof-form confirmation through the actual retry lifecycle",
+      "file": "hooks/test_proposed_next.py",
+      "line": 550,
+      "body": "The positive fixture repeats `blocked: need an explicit decision`, which satisfies neither §Blockers proof form, and its empty transcript omits the delivered Codex reminder. With that reminder recorded, the same reply triggers `Re-stop check:`. The test would also pass if the instruction to explain what changed were removed. Add a genuine reservation and transcript-backed retry while retaining coverage of the independent re-stop."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the validation evidence for the submitted implementation",
+      "file": "specs/decision-recheck-confirm/evidence/validation.md",
+      "line": 8,
+      "body": "The reported final-candidate mutation walk describes predicates and an in-lock later-message read that this implementation removed. The subsequent dispositions also claim that joined reminders withdraw the offer and successful section claims precede it. A maintainer relying on this evidence would conclude that safeguards absent from the submitted code were tested successfully."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "c9e5d63a8b3a59fff6709c2a6197ae0cffdc01bf",
+  "head": "0ce35fd0182b0c292ae77369cce8e40997f2fb8c",
+  "candidate_digest": "0a4c9845174536ef032718d1f56eb06361fdc7f0c49a12ae59a74fc6a253f336",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "cb4b5f54873d3c53dd747f0be4873f6568b4ae3372759a3da1b6fe606f88bc8d",
+  "elapsed_seconds": 228.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 227.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    },
+    {
+      "client": "dsh",
+      "reason": "boundary_unverified",
+      "detail": "orca-agent-hooks, tool-registry-native"
+    }
+  ],
+  "recorded_at": "2026-12-16T08:43:07+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-16T084307Z-review-2916021.txt"
+}

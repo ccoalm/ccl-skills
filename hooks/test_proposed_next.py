@@ -542,6 +542,138 @@ class ProposedNextTests(unittest.TestCase):
         self.assertNotIn('【C】', note)
         self.assertTrue(note.endswith('keep them only if the user asked.'), note)
 
+    def test_complete_hand_back_may_be_confirmed_instead_of_repeated(self):
+        # A hand-back that already has its sections and draws the decision recheck may stand with
+        # a short reply; repeating the whole message adds nothing for the user.
+        self.env['CLAUDE_CODE_ENTRYPOINT'] = 'cli'  # the offer is withheld on headless entrypoints
+        # A readable first line that is not a `codex exec` header shows the host is interactive.
+        self.events([_IGNORED_EVENT])
+        wait = 'proposed-next: blocked: need an explicit decision'
+        complete = '【A】当前进展\n1. 方案已写好\n\n【D】需要你定\n1. 选 a 或 b\n\n' + wait
+        # The short reply carries a proof-form line, as the offer asks.
+        confirm = '复核未改变交回，内容见上条。\nproposed-next: blocked: refused — synthetic tool denial'
+        offer = 'do not repeat that message'
+        payload = dict(self.payload, turn_id='confirm-turn', last_assistant_message=complete)
+        first = self.run_hook(payload, fresh_turn=False)
+        self.assert_block(first)
+        reason = delivered(first['reason'])
+        self.assertTrue(reason.startswith('Decision recheck'), reason)
+        # The offer saves the body, not the recheck: the hand-back must still stand, and its line
+        # still owes a proof form.
+        self.assertIn('If it stands and your last message already holds it, ' + offer, reason)
+        self.assertIn('say in one line what changed', reason)
+        self.assertIn('§Blockers proof form', reason)
+        self.assertTrue(first['reason'].endswith('This reminder supplies no new goal or authorization.'))
+        # The stop that delivered the offer claimed the section check, so the short reply passes.
+        self.assertEqual(self.run_hook(dict(payload, stop_hook_active=True, last_assistant_message=confirm),
+                                       fresh_turn=False), {})
+        # Without the claim, the same short reply would be asked for its sections: the claim is
+        # what makes the offer usable.
+        unclaimed = dict(self.payload, turn_id='unclaimed-turn', last_assistant_message=complete)
+        module = _get_inproc_host_input()
+        real_claim = module.claim_notice
+        lost = lambda payload, lane, *args: None if lane == 'handoff-sections' else real_claim(payload, lane, *args)
+        with patch.object(module, 'claim_notice', lost):
+            withdrawn = self.run_hook(unclaimed, fresh_turn=False)
+        self.assert_block(withdrawn)
+        # So an unavailable claim withdraws the offer rather than inviting a reply it would block.
+        self.assertNotIn(offer, delivered(withdrawn['reason']))
+        retry = self.run_hook(dict(unclaimed, stop_hook_active=True, last_assistant_message=confirm),
+                              fresh_turn=False)
+        self.assertTrue(delivered(retry['reason']).startswith('Handoff format check:'), retry)
+        # A hand-back that lacks its sections still has to be rewritten, so it gets no offer.
+        bare = self.run_hook(dict(self.payload, turn_id='bare-turn', last_assistant_message=wait),
+                             fresh_turn=False)
+        self.assertIn('This hand-back lacks', delivered(bare['reason']))
+        self.assertNotIn(offer, delivered(bare['reason']))
+        # An announced step is not a hand-back: no offer, and the turn's section check stays for the
+        # hand-back that may follow it.
+        announce = dict(self.payload, turn_id='announce-turn',
+                        last_assistant_message='Patch applied. Next, I will rerun the suite.')
+        self.assertNotIn(offer, delivered(self.run_hook(announce, fresh_turn=False)['reason']))
+        followed = self.run_hook(dict(announce, stop_hook_active=True, last_assistant_message=wait),
+                                 fresh_turn=False)
+        self.assertTrue(delivered(followed['reason']).startswith('Handoff format check:'), followed)
+        # A status answer that draws the recheck only for an outstanding check hands nothing back.
+        module = _get_inproc_host_input()
+        status = dict(self.payload, turn_id='status-turn', last_assistant_message=(
+            '【A】当前进展\n1. Checks reported.\n\nproposed-next: none — status only'))
+        with patch.object(module, 'outstanding_note', lambda *args: ' Synthetic outstanding note.'):
+            result = self.run_hook(status, fresh_turn=False)
+        self.assertIn('Decision recheck', delivered(result['reason']))
+        self.assertNotIn(offer, delivered(result['reason']))
+        # The hand-back guard alone withholds it from a complete status answer, outstanding note or not.
+        status_text = status['last_assistant_message']
+        with patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):
+            direct = module.decision_recheck(status_text, module.handoff_values(status_text))
+            self.assertTrue(module.decision_recheck(complete, module.handoff_values(complete))['_confirm'])
+        self.assertFalse(direct['_confirm'])
+        self.assertNotIn(offer, direct['reason'])
+        # A step the hand-back still names keeps the full rewrite.
+        stepping = complete.replace(wait, 'Next, I will rerun the suite.\n' + wait)
+        result = self.run_hook(dict(self.payload, turn_id='stepping-turn', last_assistant_message=stepping),
+                               fresh_turn=False)
+        self.assertNotIn(offer, delivered(result['reason']))
+        # A headless caller may keep only the last reply, so it gets no offer.
+        headless = dict(self.payload, turn_id='headless-turn', last_assistant_message=complete)
+        with patch.dict(self.env, {'CLAUDE_CODE_ENTRYPOINT': 'sdk-cli'}):
+            result = self.run_hook(headless, fresh_turn=False)
+            # Withholding leaves the turn's format check unspent for a sectionless retry.
+            retry = self.run_hook(dict(headless, stop_hook_active=True, last_assistant_message=confirm),
+                                  fresh_turn=False)
+        self.assertIn('Decision recheck', delivered(result['reason']))
+        self.assertNotIn(offer, delivered(result['reason']))
+        self.assertTrue(delivered(retry['reason']).startswith('Handoff format check:'), retry)
+        # `codex exec` is headless too: its rollout starts with a session_meta whose source is exec.
+        # A first line that is missing, blank or unreadable is not proof of an interactive host.
+        for name, header in (('exec', json.dumps({'type': 'session_meta', 'payload': {'source': 'exec'}}) + '\n'),
+                             ('empty', ''), ('blank', '\n' + json.dumps(_IGNORED_EVENT) + '\n'),
+                             ('nested', '[' * 20000 + ']' * 20000 + '\n')):
+            with self.subTest(header=name):
+                self.path.write_text(header, encoding='utf-8')
+                codex = dict(self.payload, turn_id='headless-header-' + name, last_assistant_message=complete)
+                result = self.run_hook(codex, fresh_turn=False)
+                self.assertIn('Decision recheck', delivered(result['reason']))
+                self.assertNotIn(offer, delivered(result['reason']))
+                retry = self.run_hook(dict(codex, stop_hook_active=True, last_assistant_message=confirm),
+                                      fresh_turn=False)
+                self.assertTrue(delivered(retry['reason']).startswith('Handoff format check:'), retry)
+                self.assertIsNot(module.headless_codex_session(str(self.path)), False)
+        self.events([{'type': 'session_meta', 'payload': {'source': 'cli'}}])
+        interactive = dict(self.payload, turn_id='codex-interactive', last_assistant_message=complete)
+        self.assertIn(offer, delivered(self.run_hook(interactive, fresh_turn=False)['reason']))
+        self.events([_IGNORED_EVENT])
+        # A hand-back too long to restate gets no offer and skips the step scan; the bound counts
+        # UTF-8 bytes, so fewer characters of multibyte text exceed it too.
+        for filler in ('x' * module.CONFIRM_MAX_BYTES, '中' * (module.CONFIRM_MAX_BYTES // 3 + 1)):
+            long_text = complete.replace('1. 方案已写好', '1. ' + filler)
+            with patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}), \
+                    patch.object(module, 'names_step', side_effect=AssertionError('scanned')):
+                self.assertFalse(module.decision_recheck(long_text, module.handoff_values(long_text))['_confirm'])
+        # The turn summary must be complete and show no open repair, or the offer is withheld and the
+        # turn's format check stays unspent.
+        real_summary = module.stop_summary
+        def missing(payload):
+            raise ValueError('synthetic unreadable summary')
+        for name, summary in (('missing', missing),
+                              ('incomplete', lambda payload: dict(real_summary(payload), context_complete=False)),
+                              ('remedy', lambda payload: dict(real_summary(payload), remedy_due=True))):
+            with self.subTest(summary=name):
+                turn = dict(self.payload, turn_id='summary-' + name, last_assistant_message=complete)
+                with patch.object(module, 'stop_summary', summary):
+                    result = self.run_hook(turn, fresh_turn=False)
+                    retry = self.run_hook(dict(turn, stop_hook_active=True, last_assistant_message=confirm),
+                                          fresh_turn=False)
+                self.assertIn('Decision recheck', delivered(result['reason']))
+                self.assertNotIn(offer, delivered(result['reason']))
+                self.assertTrue(delivered(retry['reason']).startswith('Handoff format check:'), retry)
+        # A table or bold heading is a format gap too.
+        table = complete.replace('1. 选 a 或 b', '| a | b |\n| --- | --- |\n| 1 | 2 |')
+        faulted = self.run_hook(dict(self.payload, turn_id='table-turn', last_assistant_message=table),
+                                fresh_turn=False)
+        self.assertIn('It uses', delivered(faulted['reason']))
+        self.assertNotIn(offer, delivered(faulted['reason']))
+
     def test_users_own_handoff_style_replaces_the_section_check(self):
         style = self.root / 'xdg/ccl-skills/handoff-style.md'
         style.parent.mkdir(parents=True)
@@ -1103,6 +1235,7 @@ class ProposedNextTests(unittest.TestCase):
 
     def test_reminders_show_a_short_text_and_name_their_rules_sections(self):
         # Hosts show a Stop reason to the user verbatim; the rules stay in the installed file.
+        self.env['CLAUDE_CODE_ENTRYPOINT'] = 'cli'  # the confirmation offer below is interactive-only
         self.events(self.claude_load())
         reminders = {
             'continuation': self.run_hook(dict(self.payload, last_assistant_message='proposed-next: run the suite')),
@@ -1151,6 +1284,15 @@ class ProposedNextTests(unittest.TestCase):
         for path in re.findall(r'/\S+', faults_only):
             faults_only = faults_only.replace(path, '')
         self.assertLess(len(faults_only) + len(_get_inproc_host_input().ACCESS_NOTE), 700, faults_only)
+        # The confirmation offer, with the line-numbered policy pointer, keeps the same budget.
+        offered = self.run_hook(dict(self.payload, turn_id='budget-offer', last_assistant_message=(
+            '【A】当前进展\n1. x\n\nproposed-next: blocked: pick the name — the user decides')),
+            fresh_turn=False)['reason']
+        self.assertIn('do not repeat that message', offered)
+        self.assertRegex(offered, r'session-policy\.md lines \d+-\d+')
+        for path in re.findall(r'/\S+', offered):
+            offered = offered.replace(path, '')
+        self.assertLess(len(offered), 700, offered)
         (self.root / 'agent-context/session-policy.md').unlink()
         # The decision recheck names its rules before the handoff style: the rules decide whether
         # the hand-back stands, the style only how to write it.
@@ -3360,6 +3502,101 @@ class ProposedNextTests(unittest.TestCase):
             with self.subTest(stop_hook_active=flag):
                 self.assertEqual(self.run_hook(dict(retry, turn_id='codex-sections-' + str(flag),
                                                     stop_hook_active=flag), fresh_turn=False), {})
+
+    def test_codex_short_confirmation_is_rechecked_like_a_rewrite(self):
+        # On Codex the re-stop check reads the delivered recheck from the transcript and judges the
+        # short reply as it would a rewrite: a proven reserved wait ends the turn; a free-form line,
+        # and a refused line (the re-stop check exempts only reserved waits), are asked once more.
+        self.env['CLAUDE_CODE_ENTRYPOINT'] = 'cli'  # the offer is withheld on headless entrypoints
+        complete = ('【A】当前进展\n1. Conflict resolved, tests pass.\n\n【B】MR/PR 摘要\n1. PR #42 is green.\n\n'
+                    '【D】需要你定\n1. Merge PR #42 or not.\n\nproposed-next: blocked: need an explicit decision')
+        lead = '复核未改变交回，内容见上条。\nproposed-next: blocked: '
+        for name, work, short, expected in (
+                ('reserved', self.codex_tool(),
+                 lead + 'reserved — 「Do not merge until I confirm」 (your message)', None),
+                ('free-form', self.codex_tool(), lead + 'need an explicit decision', 'Re-stop check:'),
+                ('refused', self.codex_read('git push', 'Permission denied', 1),
+                 lead + 'refused — git push: Permission denied', 'Re-stop check:')):
+            with self.subTest(reply=name):
+                before = ([self.codex_user('Fix the merge conflict. Do not merge until I confirm.')] + work
+                          + [self.assistant(complete)])
+                self.events(before)
+                first = dict(self.payload, turn_id='codex-confirm-' + name, last_assistant_message=complete)
+                result = self.run_hook(first, fresh_turn=False)
+                self.assert_block(result)
+                self.assertIn('do not repeat that message', delivered(result['reason']))
+                # The retry runs in the same user turn, so any claim the offer spent is visible.
+                self.events(before + self.codex_hook_prompt(result['reason']) + [self.assistant(short)])
+                retry = self.run_hook(dict(first, stop_hook_active=True, last_assistant_message=short),
+                                      fresh_turn=False)
+                if expected is None:
+                    self.assertEqual(retry, {})
+                else:
+                    self.assertTrue(delivered(retry.get('reason', '')).startswith(expected), retry)
+                    # The offer spent the format check, so the short reply is not asked for sections.
+                    self.assertNotIn('This hand-back lacks', delivered(retry['reason']))
+                    self.assertNotIn('【A】当前进展', delivered(retry['reason']))
+
+    def test_open_repair_withholds_the_short_confirmation(self):
+        # A turn that asked for a repair and ran a command but changed no file may still owe that
+        # repair, so its hand-back gets no short reply, with or without a blocker label.
+        self.env['CLAUDE_CODE_ENTRYPOINT'] = 'cli'
+        hand_back = '【A】当前进展\n1. 已定位排序问题。\n\n【D】需要你定\n1. 是否按方案 a 修复\n\n'
+        for name, tail in (('question', 'Should I proceed with the fix?'),
+                           ('labelled', 'Should I proceed with the fix?\n'
+                                        'proposed-next: blocked: waiting for your approval')):
+            with self.subTest(reply=name):
+                final = hand_back + tail
+                command = {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                    'type': 'CommandExecution', 'status': 'completed', 'exit_code': 0,
+                    'command': ['bash', '-lc', 'git diff']}}}
+                self.events(self.design_turn('codex', '修复排序。') + [command, self.assistant(final)])
+                turn = dict(self.payload, turn_id='repair-' + name, last_assistant_message=final)
+                result = self.run_hook(turn, fresh_turn=False)
+                self.assert_block(result)
+                self.assertNotIn('do not repeat that message', delivered(result['reason']))
+                # The withheld offer leaves the format check for a sectionless retry.
+                short = 'proposed-next: blocked: waiting for your approval'
+                retry = self.run_hook(dict(turn, stop_hook_active=True, last_assistant_message=short),
+                                      fresh_turn=False)
+                self.assertIn('【A】当前进展', delivered(retry.get('reason', '')), retry)
+
+    def test_outstanding_work_withholds_the_short_confirmation(self):
+        # A recheck joined by an outstanding-test or unproven-access note may not stand as it is, so
+        # it offers no short reply and leaves the turn's format check unspent. The access join keeps
+        # the 700-character display budget; the test join is the base text unchanged.
+        self.env['CLAUDE_CODE_ENTRYPOINT'] = 'cli'  # headless alone would also withhold the offer
+        shutil.copyfile(ROOT / 'agent-context/session-policy.md', self.root / 'agent-context/session-policy.md')
+        hand_back = ('【A】当前进展\n1. {}\n\n【D】需要你定\n1. 选 a 或 b\n\n'
+                     'proposed-next: blocked: need an explicit decision')
+        for request, body, expected, budget in (
+                ('修复排序。', '我没有权限修改文件。', 'Check whether a tool actually refused', True),
+                ('修复排序后运行本地测试。', '排序已修复。', 'requested tests', False)):
+            with self.subTest(request=request):
+                final = hand_back.format(body)
+                before = self.design_turn('codex', request) + self.codex_tool() + [self.assistant(final)]
+                self.events(before)
+                first = dict(self.payload, turn_id='withhold-' + request, last_assistant_message=final)
+                result = self.run_shell_hook(first)
+                self.assert_block(result)
+                reason = result['reason']
+                self.assertIn('Decision recheck:', reason)
+                self.assertIn(expected, reason)
+                self.assertNotIn('do not repeat that message', reason)
+                for path in re.findall(r'/\S+', reason):
+                    reason = reason.replace(path, '')
+                if budget:
+                    self.assertLess(len(reason), 700, reason)
+                # Neither the re-stop nor the section claim was spent: a sectionless retry in the
+                # same turn draws the re-stop check carrying the missing-section note.
+                wait = 'proposed-next: blocked: need an explicit decision'
+                self.events(before + self.codex_hook_prompt(result['reason']) + [self.assistant(wait)])
+                retry = self.run_hook(dict(first, stop_hook_active=True, last_assistant_message=wait),
+                                      fresh_turn=False)
+                retried = delivered(retry.get('reason', ''))
+                self.assertTrue(retried.startswith('Re-stop check:'), retry)
+                self.assertIn('This hand-back lacks', retried)
+        (self.root / 'agent-context/session-policy.md').unlink()
 
     def test_a_proven_reserved_wait_owes_its_sections_once(self):
         prompt = self.codex_user('Find out why the feature branch cannot merge. Do not touch the branch itself.')

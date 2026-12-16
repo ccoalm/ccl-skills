@@ -140,6 +140,29 @@ def transcript_lines(path):
             raise TranscriptTruncated()
 
 
+def headless_codex_session(path):
+    """True for a `codex exec` rollout (first line a session_meta with source `exec`), whose caller
+    may keep only the last reply; False for another transcript; None when the first line is
+    missing, blank or unreadable, so nothing proves the host interactive."""
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(descriptor, 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return None
+            line = stream.readline(1024 * 1024 + 1)
+        if len(line) > 1024 * 1024 or not line.strip():
+            return None
+        event = json.loads(line)
+    except Exception:  # includes RecursionError from a deeply nested header
+        return None
+    if not isinstance(event, dict):
+        return None
+    if event.get('type') != 'session_meta':
+        return False
+    meta = event.get('payload')
+    return meta.get('source') == 'exec' if isinstance(meta, dict) else None
+
+
 def bounded_skill_source(path):
     descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
     with os.fdopen(descriptor, 'rb') as stream:
@@ -1164,7 +1187,21 @@ def restop_with_sections(payload):
     return restopped
 
 
-def decision_recheck(final=None, values=()):
+# Observed: a hand-back that already had its sections drew the decision recheck, and the request
+# for everything in one message made the agent repeat the whole message. The offer needs a stop
+# that hands back to the user with no format gap and no step it names (the same detectors that
+# decide the recheck), and a host whose user sees earlier replies. Whether the hand-back stands is
+# still the rules' call, and other reminders keep their own demands. The stop that delivers it
+# claims the turn's section check, so the short reply is not blocked for lacking the sections its
+# predecessor has.
+CONFIRM_NOTE = (' If it stands and your last message already holds it, do not repeat that message: say in '
+                'one line what changed, then give the proposed-next: line in a §Blockers proof form.')
+
+
+CONFIRM_MAX_BYTES = 64 * 1024
+
+
+def decision_recheck(final=None, values=(), offer=True):
     """One bounded recheck (host stop_hook_active) for stops that hand work back to the user.
 
     It names the rules sections first, then where the handoff style lives: the detectors miss many
@@ -1174,10 +1211,17 @@ def decision_recheck(final=None, values=()):
     authority."""
     # The style pointer just before it already asks for the reply language.
     sec_note = sections_note(final, values, language=False)
-    return {'decision': 'block', '_sections_note': sec_note, 'reason': (
+    # A hand-back too long to restate is not one to confirm, and the step scan below costs time.
+    confirm = bool(offer and isinstance(final, str) and len(final.encode('utf-8', 'replace')) <= CONFIRM_MAX_BYTES
+                   and not sec_note
+                   and hands_back_to_user(final, values)
+                   and not names_step(final)
+                   # A headless caller may keep only the last reply, which must then hold everything.
+                   and not NON_INTERACTIVE_ENTRYPOINT.fullmatch(os.environ.get('CLAUDE_CODE_ENTRYPOINT', '')))
+    return {'decision': 'block', '_sections_note': sec_note, '_confirm': confirm, 'reason': (
         'Decision recheck: this stop hands a decision, confirmation or wait back to the user.' +
         rules_note('Decision', 'Blockers', 'Scope limits', 'Status-only requests') + style_note() +
-        sec_note + ' This reminder supplies no new goal or authorization.')}
+        (CONFIRM_NOTE if confirm else '') + sec_note + ' This reminder supplies no new goal or authorization.')}
 
 
 def running_tasks(payload):
@@ -1952,6 +1996,13 @@ def proposed_next(payload):
             raise
         truncated, result = error, close
     sec_note = result.pop('_sections_note', '') if isinstance(result, dict) else ''
+    confirm = result.pop('_confirm', False) if isinstance(result, dict) else False
+    # What the offer needs from the transcript: a complete turn summary with no requested repair still
+    # open, and a host shown to be interactive (`codex exec` may hand its caller only the last reply).
+    if confirm and (not summary or summary.get('context_complete') is False
+                    or summary.get('remedy_due') or summary.get('checked_repair')
+                    or headless_codex_session(payload.get('transcript_path')) is not False):
+        confirm, result = False, dict(result, reason=result['reason'].replace(CONFIRM_NOTE, '', 1))
     if note:
         result = {'decision': 'block', 'reason': note + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': note + ' Then end with the same proposed-next: line. '
@@ -1969,6 +2020,9 @@ def proposed_next(payload):
                 if sec_note and claim_notice(payload, 'handoff-sections', turn) is False:
                     # An earlier stop in this turn already spent the format block.
                     result = dict(result, reason=result['reason'].replace(sec_note, '', 1))
+                elif confirm and claim_notice(payload, 'handoff-sections', turn) is None:
+                    # Without the claim the short reply would be asked for its sections: withdraw it.
+                    result = dict(result, reason=result['reason'].replace(CONFIRM_NOTE, '', 1))
             elif claimed is False:
                 duplicate = mark_or_check(False)
                 result, restop, spent = None, True, not duplicate
@@ -2377,7 +2431,8 @@ def delivery_reminder(payload):
             return None
         note = outstanding_note(path, final, payload.get('cwd')) if isinstance(path, str) and path else ''
         if note:
-            result = decision_recheck(final, values)
+            # Outstanding tests or unproven access mean the hand-back may not stand: no short reply.
+            result = decision_recheck(final, values, offer=False)
             result['reason'] += note
             return result
         if waiting is not None:
