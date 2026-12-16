@@ -3488,7 +3488,8 @@ class ProposedNextTests(unittest.TestCase):
                 ('修复排序后运行本地测试。', '排序已修复。', 'requested tests', False)):
             with self.subTest(request=request):
                 final = hand_back.format(body)
-                self.events(self.design_turn('codex', request) + self.codex_tool())
+                before = self.design_turn('codex', request) + self.codex_tool() + [self.assistant(final)]
+                self.events(before)
                 first = dict(self.payload, turn_id='withhold-' + request, last_assistant_message=final)
                 result = self.run_shell_hook(first)
                 self.assert_block(result)
@@ -3500,12 +3501,15 @@ class ProposedNextTests(unittest.TestCase):
                     reason = reason.replace(path, '')
                 if budget:
                     self.assertLess(len(reason), 700, reason)
-                # No section claim was spent: a sectionless hand-back later in the turn is still
-                # asked for its sections.
-                bare = dict(first, stop_hook_active=True,
-                            last_assistant_message='proposed-next: blocked: need an explicit decision')
-                self.assertIn('This hand-back lacks', delivered(self.run_hook(bare, fresh_turn=False)
-                                                                .get('reason', '')))
+                # Neither the re-stop nor the section claim was spent: a sectionless retry in the
+                # same turn draws the re-stop check carrying the missing-section note.
+                wait = 'proposed-next: blocked: need an explicit decision'
+                self.events(before + self.codex_hook_prompt(result['reason']) + [self.assistant(wait)])
+                retry = self.run_hook(dict(first, stop_hook_active=True, last_assistant_message=wait),
+                                      fresh_turn=False)
+                retried = delivered(retry.get('reason', ''))
+                self.assertTrue(retried.startswith('Re-stop check:'), retry)
+                self.assertIn('This hand-back lacks', retried)
         (self.root / 'agent-context/session-policy.md').unlink()
 
     def test_a_proven_reserved_wait_owes_its_sections_once(self):

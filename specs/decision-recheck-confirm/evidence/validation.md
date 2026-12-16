@@ -6,11 +6,13 @@ Base: `origin/main` at `c9e5d63a`. Commit ids below name the reviewed candidates
 
 - `hooks/test_proposed_next.py` with the offer cases, run against the base tree (`git archive origin/main`, test file copied in): `test_complete_hand_back_may_be_confirmed_instead_of_repeated` and `test_reminders_show_a_short_text_and_name_their_rules_sections` fail, because the base reason has no offer.
 - Mutation walk on the submitted implementation, each mutant restored after its run: dropping the `hands_back_to_user` condition, the `names_step` condition, the headless-entrypoint condition, the offer's section claim, or the no-format-gap condition turns `hooks/test_proposed_next.py` red; claiming the section check whenever no section note exists (instead of only with the offer) fails 5 existing tests.
-- `hooks/test_proposed_next.py`: 173 passed. `hooks/test_host_input.py`: 48 passed.
+- Follow-up round: `test_outstanding_work_withholds_the_short_confirmation` fails with the offer kept on the outstanding-note branch (`'do not repeat that message' unexpectedly found`). Mutants killed on the follow-up: keeping the offer on that branch; stripping only the offer text while the internal flag stays set; spending `delivery-restop` on that branch.
+- `test_codex_short_confirmation_is_rechecked_like_a_rewrite` checks the registered Codex limitation against current code in the delivering turn: a proven reserved wait ends the turn, while free-form and refused lines draw `Re-stop check:`, the same as for a rewrite. The limitation was recorded as closed, and the docs now describe this behavior.
+- `hooks/test_proposed_next.py`: 175 passed, both with an inherited `CLAUDE_CODE_ENTRYPOINT=sdk-cli` and without it. `hooks/test_host_input.py`: 48 passed.
 
 ## Review history
 
-Five external passes, all Codex (`evidence/*.json`). The first four reviewed candidates that gated the offer on new detectors; the fifth reviewed the simplified design.
+Seven external passes, all Codex (`evidence/*.json`). The first four reviewed candidates that gated the offer on new detectors. The fifth reviewed the simplified design. The sixth pair (R6 review and C6 challenge, base `0841f405`) reviewed the follow-up on the two items R5 left.
 
 - R1 `review-R1.json` on `acd1299d`: 8 findings (5 P2, 3 P3). The first candidate added the offer inside `decision_recheck` and stripped it when some notes joined; findings showed other joins it missed.
 - C1 `challenge-C1.json` on `5f9cbfbc`: 5 findings (1 P1, 3 P2, 1 P3). P1: a concurrent duplicate stop could take the later-message claim. Two P2 shared one cause: the offer told the agent to keep the same `proposed-next:` line, against the recheck's request that a free-form `blocked:` line change. The text now asks for a §Blockers proof form.
@@ -31,6 +33,17 @@ After D2 the design was revisited rather than patched again. The offer decides o
 | 6 | P3 offer plus a joined access note exceeds the 700-character budget | kept and recorded in `plan.md`: the budget test pins single notes; the joined case stays a few lines |
 | 7 | P3 positive fixture lacks a proof-form reply and the wording assertion | fixed: the reply uses `blocked: refused —`, and "say in one line what changed" is asserted; the Codex re-stop limit is recorded in `hooks/AGENTS.md` |
 | 8 | P3 evidence described removed safeguards | fixed: this file |
+
+## Follow-up R6 (`review-R6.json`, on `053d4325`): 4 findings (1 P2, 3 P3), no P0/P1
+
+1. P2 docs claimed a proven refused line passes the Codex re-stop: fixed, because only reserved waits are exempt. The docs now say so, and a refused leg is tested.
+2. P3 free-form retry used a new turn id: fixed, each leg runs its retry in its own delivering turn.
+3. P3 withholding could still spend the section claim: fixed, a sectionless same-turn retry must still be asked for sections.
+4. P3 an inherited SDK entrypoint could make offer tests pass or fail for the wrong reason: fixed, the offer tests set an interactive entrypoint.
+
+## Follow-up C6 (`challenge-C6.json`, on `2b537df2`): 1 finding (P3), no P0/P1
+
+1. The outstanding-work retry lacked the delivered hook prompt, so it exercised only the format reminder. Fixed: the retry now records the prompt and must return `Re-stop check:` with the missing-section note. This was a test-only change after the challenge, so it is covered by the mutation above, not by another external pass.
 
 ## Repository checks
 
