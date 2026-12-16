@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Reject relative diff paths embedded in punctuation-bearing filenames",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2166,
+      "body": "Under `--snapshot`, `cat ./fixtures,../change.diff` reads a file inside the checkout. The new `PATH_CHAR` excludes commas, so it credits the embedded `../change.diff` even though the previous implementation rejected this path. I confirmed that replaying the diff pages under this command earns full coverage. The challenged `./fixtures=../change.diff` case also remains incorrectly credited. Use boundaries that preserve literal filename punctuation and test both cases."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve the reviewer start directory before processing command events",
+      "file": "skills/code-review/scripts/review_diff_clients.py",
+      "line": 2182,
+      "body": "Without `--snapshot`, if the checkout resides on a hard-mounted NFS filesystem that becomes unavailable while Codex is running, even a successful `true` command now triggers `realpath(cwd)` after `run_child()` returns. That lookup can block indefinitely outside the reviewer timeout. Previously, a command without a candidate filename triggered no lookup of the checkout. Compute the trusted path forms once before launching the reviewer."
+    },
+    {
+      "severity": "P3",
+      "title": "Test that reviewer-supplied paths never trigger filesystem lookups",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 2265,
+      "body": "The negative cases assert only coverage. An implementation that calls `samefile()` on `../stale/change.diff` and then rejects it would pass these tests on a healthy filesystem while reintroducing the challenged hang on an unavailable mount. Add a regression case that fails if filesystem operations receive the reviewer-supplied path."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "c965515c5d9230410714c29fa0007982289cdf85",
+  "head": "063e1216a6113a8546ec6bba4705a4042d76d055",
+  "candidate_digest": "6150a76e7726f47816469ddf4c8838178f41be05b020be9201ec286c9658147d",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "fe94bf52f1a3302749971a2bd6528a8efb60d9238acfa821619228e7e8569b19",
+  "elapsed_seconds": 90.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 89.4,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-16T15:45:32+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-16T154532Z-review-1605793.txt"
+}

@@ -263,12 +263,12 @@ was written.
   read.
 - An answer counts only from a turn that ended in the client's own success
   event and whose reads returned the whole saved diff:
-  - Codex (`exec --json`): the last turn event is `turn.completed` (a
-    top-level `error` it retried does not count against it), and commands
-    that name the diff and exit 0 printed it, each output counting only up
-    to 32 KiB so the reviewer reads in pages within Codex's default output
-    budget (a tool call that asks Codex for a smaller budget can still be
-    cut, which the event stream does not show);
+  - Codex (`exec --json`): the last turn event is `turn.completed` (a top-level `error` it retried does
+    not count against it), and commands that name the diff and exit 0 printed it, each output counting only
+    up to 32 KiB so the reviewer reads in pages within Codex's default output budget (a tool call that asks
+    Codex for a smaller budget can still be cut, which the event stream does not show). A command names the
+    diff by its absolute path, or by its path from the directory Codex was started in, standing as a whole path
+    (`../change.diff` under `--snapshot`); another spelling of that path, or a name only a `cd`, a variable or a glob completes, does not count;
   - Claude (`stream-json`): a `result` event of subtype `success` with stop
     reason `end_turn`, and `Read` or `Grep` results on the diff;
   - OpenCode (`--format json`): the last step finishing with its own `stop`,

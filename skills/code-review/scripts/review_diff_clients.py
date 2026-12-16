@@ -391,7 +391,7 @@ class Codex(Client):
         cmd.extend(["-o", answer, "-"])
         try:
             run = run_child(cmd, prompt, cwd, env, timeout)
-            run.completed, seen = codex_turn(run.answer, (context or Context("")).diff_file)
+            run.completed, seen = codex_turn(run.answer, (context or Context("")).diff_file, cwd)
             run.read_diff, run.coverage = seen.complete(), seen.summary()
             run.answer = ""  # the answer is the -o file, never stdout
             if run.outcome == "ran" and os.path.exists(answer):
@@ -2161,17 +2161,37 @@ def names_file(value, diff_file: str, cwd: str) -> bool:
         return False
 
 
-def mentions_file(text, diff_file: str) -> bool:
-    """Whether a shell command names the saved diff by its full path."""
+# A character that would make a relative path part of a longer one, so
+# `sub/../change.diff` and `../change.diff.orig` do not name `../change.diff`.
+PATH_CHAR = r"[\w./~$*?{}\[\]-]"
+
+
+def mentions_file(text, diff_file: str, cwd: str = "") -> bool:
+    """Whether a shell command names the saved diff: by its full path, or by
+    its path from `cwd`, the directory the reviewer was started in, standing
+    as a whole path (a leading `./` aside). Nothing the reviewer typed is run
+    or looked up, so a `cd` in the command is not followed; the name only
+    selects an output, which then counts by the diff lines it holds."""
     if not diff_file or not isinstance(text, str):
         return False
-    return any(form in text for form in {diff_file, os.path.realpath(diff_file)})
+    if any(form in text for form in {diff_file, os.path.realpath(diff_file)}):
+        return True
+    if not cwd:
+        return False
+    forms = set()
+    for target, start in ((diff_file, cwd), (os.path.realpath(diff_file), os.path.realpath(cwd))):
+        try:
+            forms.add(os.path.relpath(target, start))
+        except ValueError:  # no relative path between them
+            pass
+    return any(re.search(rf"(?<!{PATH_CHAR})(?:\./)?{re.escape(form)}(?!{PATH_CHAR})", text) for form in forms)
 
 
-def codex_turn(stream: str, diff_file: str):
+def codex_turn(stream: str, diff_file: str, cwd: str = ""):
     """(completed, read_diff) from `codex exec --json`: the last turn event must
     be `turn.completed` (a top-level `error` is a retried stream failure), and
-    commands that name the diff and exited 0 must have printed all of it."""
+    commands that name the diff and exited 0 must have printed all of it. `cwd`
+    is the directory Codex was started in, for a diff named relative to it."""
     completed, seen = False, Coverage(diff_file)
     for event in _events(stream):
         kind = event.get("type")
@@ -2183,7 +2203,7 @@ def codex_turn(stream: str, diff_file: str):
             # Codex may show the model only part of a long output, so only a
             # page it shows whole counts; the prompt asks for pages.
             if (item.get("type") == "command_execution" and item.get("exit_code") == 0
-                    and mentions_file(item.get("command"), diff_file)
+                    and mentions_file(item.get("command"), diff_file, cwd)
                     and isinstance(output, str)
                     and len(output.encode("utf-8", "surrogatepass")) <= CODEX_PAGE):
                 seen.add(output)
