@@ -68,3 +68,12 @@ No code changed after D1.
 
 - The skills checker with the private leakage audit, on the candidate: `alias_audit_ok`, `r0_status=private-ok`, `ccl_skill_check_clean_ok`. Profile used: both (process-retro and the project aliases).
 - `python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --base-ref origin/main`: ok.
+
+## Local lanes
+
+Run with a umask of 022 and the test virtual environment (Python 3.12) first on the path.
+
+- `make -k test-regressions-fast test-code-review` on 063e1216: rc=0. Both code-review shards passed, and the abort-leak probe passed for leg 1 and for leg 2 with both clients. The probe ran with `ABORT_LEAK_PROBE_REACH=1500`: with the default of 420 seconds, an earlier run of both legs on this branch at a load average between 40 and 58 never reached the probe point (`abort_leak_probe_unreached`, three setup attempts each). The suite the probe drives does not use the changed check.
+- `make test-repo-gates` on the commit that adds these records: rc=0, with `alias_audit_ok`, `r0_status=private-ok` and `ccl_skill_check_clean_ok`. A first run failed on the reference line budget (505 lines against 500), which is why the Codex read rule is written in six longer lines; a second failed because the register row sat in a later commit than the first change to the skill, which is why the change is one commit.
+- `python3 skills/skill-extraction-workflow/scripts/check_review_evidence_present.py --repo-root . --base c9e5d63a`: ok.
+- `python3 scripts/check-skill-count.py .`: ok.
