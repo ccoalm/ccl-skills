@@ -90,8 +90,8 @@ read = events != "noread" and bool(diff)
 done = events not in ("incomplete", "nofinish", "maxtokens")
 closed = events != "nofinish"
 target = diff if read else "/elsewhere/notes.txt"
-if events == "relative":  # named from the client's own working directory
-    target = os.path.relpath(target)
+if events == "relative":  # named from the client's own working directory, never by the absolute path
+    target = os.path.relpath(os.path.realpath(target), os.path.realpath(os.getcwd()))
 text = "notes\n"
 if read:
     with open(diff, encoding="utf-8", errors="replace", newline="") as fh:
@@ -2197,6 +2197,88 @@ expect_eq coverage-exact "$coverage" "space-refused bigpage-refused pages-credit
 repo="$(new_repo ocrelative)"
 FAKE_EVENTS=relative run_runner ocrelative "$repo" --implementer-family claude --client-order opencode
 expect_eq opencode-relative "$(field "$out" status)/$(field "$out" reason_code)" passed/
+# Codex reading the diff by a path relative to the directory it was started
+# in: the frozen tree's sibling under --snapshot, in the scratch directory
+# outside the checkout without.
+repo="$(new_repo cxrelsnap)"
+FAKE_EVENTS=relative FAKE_CODEX=passed run_runner cxrelsnap "$repo" --implementer-family claude --client-order codex --snapshot
+expect_eq codex-relative-snapshot "$(field "$out" status)/$(field "$out" reason_code)" passed/
+repo="$(new_repo cxrel)"
+FAKE_EVENTS=relative FAKE_CODEX=passed run_runner cxrel "$repo" --implementer-family claude --client-order codex
+expect_eq codex-relative "$(field "$out" status)/$(field "$out" reason_code)" passed/
+# What a relative name does and does not count for, on codex_turn itself.
+relative="$(python3 - "$script_dir/review_diff_clients.py" "$work" <<'PYEOF3'
+import importlib.util, json, os, sys
+s = importlib.util.spec_from_file_location("c", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+run = os.path.join(sys.argv[2], "relrun")
+tree = os.path.join(run, "tree")
+os.makedirs(os.path.join(tree, "sub"))
+text = "diff --git a/data.txt b/data.txt\n" + "".join(f"+row {n:04d}\n" for n in range(40))
+diff = os.path.join(run, "change.diff")
+open(diff, "w").write(text)
+open(os.path.join(tree, "change.diff"), "w").write(text)  # another file of the same name and content
+os.chdir(tree)  # a fallback to the process's own directory would resolve the relative name
+lines = text.split("\n")
+def turn(commands, cwd=tree, code=0, saved=diff):
+    events = [{"type": "item.completed", "item": {"type": "command_execution", "command": command,
+                                                  "aggregated_output": output, "exit_code": code}}
+              for command, output in commands] + [{"type": "turn.completed"}]
+    args = (saved, cwd) if cwd is not None else (saved,)
+    return m.codex_turn("\n".join(json.dumps(e) for e in events), *args)[1]
+def got(seen):
+    return len(seen.wanted) - len(seen.missing())
+def whole(command, **kw):
+    return got(turn([(f"/bin/bash -lc '{command}'", text)], **kw))
+out = []
+pages = [(f"/bin/bash -lc \"sed -n '{a},{a + 9}p' ../change.diff\"", "\n".join(lines[a - 1:a + 9]))
+         for a in range(1, len(lines) + 1, 10)]
+out.append("pages-" + ("credited" if turn(pages).complete() else "refused"))
+out.append("onepage-" + ("partial" if got(turn(pages[:1])) == 10 else "wrong"))
+quoted = "/bin/bash -lc \"python3 -c 'print(open(\\\"../change.diff\\\").read())'\""
+out.append("quoted-" + ("credited" if turn([(quoted, text)]).complete() else "refused"))
+out.append("dotslash-" + ("credited" if whole("cat ./../change.diff") == 41 else "refused"))
+# Only the path from the start directory counts, not another spelling of it or a longer path that holds it.
+out.append("respelled-" + ("refused" if whole("cat .././change.diff") == 0 else "credited"))
+out.append("longer-" + ("refused" if whole("cat ../change.diff.orig") == 0 and whole("cat x../change.diff") == 0 else "credited"))
+out.append("lookalike-" + ("refused" if whole("cat ab/change.diff") == 0 and whole("cat ../changeXdiff") == 0 else "credited"))
+# A start directory reached through a link: the path from it counts as written and as resolved.
+os.mkdir(os.path.join(run, "deep"))
+linked = os.path.join(run, "deep", "link")
+os.symlink(tree, linked)
+out.append("linked-" + ("credited" if whole("cat ../../change.diff", cwd=linked) == 41
+                        and whole("cat ../change.diff", cwd=linked) == 41 else "refused"))
+# A saved diff whose path from the start directory holds a comma and a space.
+odd = os.path.join(run, "c,d e")
+os.mkdir(odd)
+open(os.path.join(odd, "change.diff"), "w").write(text)
+out.append("punctuated-" + ("credited" if got(turn([("/bin/bash -lc \"cat '../c,d e/change.diff'\"", text)],
+                                                    saved=os.path.join(odd, "change.diff"))) == 41 else "refused"))
+out.append("sibling-tree-" + ("refused" if whole("cat ../tree/change.diff") == 0 else "credited"))
+out.append("absolute-other-" + ("refused" if whole(f"cat {tree}/change.diff") == 0 else "credited"))
+out.append("samename-" + ("refused" if whole("cat ./change.diff") == 0 else "credited"))
+out.append("through-sub-" + ("refused" if whole("cat sub/../change.diff") == 0 else "credited"))
+out.append("barename-" + ("refused" if whole("cd .. && cat change.diff") == 0 else "credited"))
+# The command is not run: after a cd the name selects the output, which
+# counts only for the diff lines it holds.
+other = turn([("/bin/bash -lc 'cd sub && cat ../change.diff'", "notes about something else\n+row 0007\n+row 9999\n")])
+out.append("cdother-" + ("oneline" if got(other) == 1 else "wrong"))
+# A path that only normalising or expanding would turn into the diff's does not name it.
+out.append("missing-" + ("refused" if whole("cat missing/../../change.diff || cat ./change.diff") == 0 else "credited"))
+out.append("variable-" + ("refused" if whole("d=sub; cat $d/../../change.diff") == 0 else "credited"))
+# Nothing is looked up, so a link to the diff under another name does not name it.
+os.symlink(diff, os.path.join(tree, "alias"))
+out.append("alias-" + ("refused" if whole("cat alias") == 0 else "credited"))
+out.append("failed-" + ("refused" if whole("cat ../change.diff", code=1) == 0 else "credited"))
+big = text + "".join(f"+pad {n:06d}\n" for n in range(4000))
+out.append("bigpage-" + ("refused" if got(turn([("/bin/bash -lc 'cat ../change.diff'", big)])) == 0 else "credited"))
+mixed = turn(pages[:1] + [("/bin/bash -lc 'cat ./change.diff'", text)])
+out.append("mixed-" + ("firstpage" if got(mixed) == 10 else "wrong"))
+out.append("nocwd-" + ("refused" if got(turn(pages, cwd=None)) == 0 else "credited"))
+out.append("emptycwd-" + ("refused" if got(turn(pages, cwd="")) == 0 else "credited"))
+print(" ".join(out))
+PYEOF3
+)"
+expect_eq codex-relative-forms "$relative" "pages-credited onepage-partial quoted-credited dotslash-credited respelled-refused longer-refused lookalike-refused linked-credited punctuated-credited sibling-tree-refused absolute-other-refused samename-refused through-sub-refused barename-refused cdother-oneline missing-refused variable-refused alias-refused failed-refused bigpage-refused mixed-firstpage nocwd-refused emptycwd-refused"
 repo="$(new_repo coveragediag)"
 FAKE_EVENTS=partial run_runner coveragediag "$repo" --implementer-family claude --client-order codex
 diag="$(git -C "$repo" rev-parse --absolute-git-dir)/$(field "$out" diagnostics_path)"
