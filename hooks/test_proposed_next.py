@@ -3442,6 +3442,57 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertEqual(self.run_hook(dict(retry, turn_id='codex-sections-' + str(flag),
                                                     stop_hook_active=flag), fresh_turn=False), {})
 
+    def test_codex_short_confirmation_with_a_proven_wait_ends_the_turn(self):
+        # On Codex the re-stop check reads the delivered recheck from the transcript; a short reply
+        # whose proposed-next: line is a proven reserved wait passes it, like a full rewrite would.
+        prompt = self.codex_user('Fix the merge conflict. Do not merge until I confirm.')
+        complete = ('【A】当前进展\n1. Conflict resolved, tests pass.\n\n【B】MR/PR 摘要\n1. PR #42 is green.\n\n'
+                    '【D】需要你定\n1. Merge PR #42 or not.\n\nproposed-next: blocked: need an explicit decision')
+        first = dict(self.payload, turn_id='codex-confirm', last_assistant_message=complete)
+        before = [prompt] + self.codex_tool() + [self.assistant(complete)]
+        self.events(before)
+        result = self.run_hook(first, fresh_turn=False)
+        self.assert_block(result)
+        reason = result['reason']
+        self.assertIn('do not repeat that message', delivered(reason))
+        short = ('复核未改变交回，内容见上条。\n'
+                 'proposed-next: blocked: reserved — 「Do not merge until I confirm」 (your message)')
+        self.events(before + self.codex_hook_prompt(reason) + [self.assistant(short)])
+        retry = dict(first, stop_hook_active=True, last_assistant_message=short)
+        self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
+        # A free-form line is not proof: the re-stop check still asks, as it does for a rewrite.
+        loose = '复核未改变交回，内容见上条。\nproposed-next: blocked: need an explicit decision'
+        self.events(before + self.codex_hook_prompt(reason) + [self.assistant(loose)])
+        again = self.run_hook(dict(first, turn_id='codex-confirm-loose', stop_hook_active=True,
+                                   last_assistant_message=loose), fresh_turn=False)
+        self.assertIn('Re-stop check:', again.get('reason', ''))
+
+    def test_outstanding_work_withholds_the_short_confirmation(self):
+        # A recheck joined by an outstanding-test or unproven-access note may not stand as it is, so
+        # it offers no short reply. The access join keeps the 700-character display budget; the
+        # test join is the base text unchanged.
+        shutil.copyfile(ROOT / 'agent-context/session-policy.md', self.root / 'agent-context/session-policy.md')
+        hand_back = ('【A】当前进展\n1. {}\n\n【D】需要你定\n1. 选 a 或 b\n\n'
+                     'proposed-next: blocked: need an explicit decision')
+        for request, body, expected, budget in (
+                ('修复排序。', '我没有权限修改文件。', 'Check whether a tool actually refused', True),
+                ('修复排序后运行本地测试。', '排序已修复。', 'requested tests', False)):
+            with self.subTest(request=request):
+                final = hand_back.format(body)
+                self.events(self.design_turn('codex', request) + self.codex_tool())
+                result = self.run_shell_hook(dict(self.payload, turn_id='withhold-' + request,
+                                                  last_assistant_message=final))
+                self.assert_block(result)
+                reason = result['reason']
+                self.assertIn('Decision recheck:', reason)
+                self.assertIn(expected, reason)
+                self.assertNotIn('do not repeat that message', reason)
+                for path in re.findall(r'/\S+', reason):
+                    reason = reason.replace(path, '')
+                if budget:
+                    self.assertLess(len(reason), 700, reason)
+        (self.root / 'agent-context/session-policy.md').unlink()
+
     def test_a_proven_reserved_wait_owes_its_sections_once(self):
         prompt = self.codex_user('Find out why the feature branch cannot merge. Do not touch the branch itself.')
         first = dict(self.payload, turn_id='codex-reserved', last_assistant_message=(

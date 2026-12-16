@@ -20,4 +20,8 @@ The offer needs a stop that hands back to the user (`hands_back_to_user`), names
 
 Earlier candidates gated the offer on new detectors (a single `blocked:` wait, a per-sentence step scan, an in-lock later-message read). Review rounds kept finding races and edge cases in them, while a full repeat, the behavior they protected, gives the same room to ignore a reminder. They were removed (see `evidence/validation.md`).
 
-Known limits: the claim spends the turn's one format check, as the section note already does; on Codex the independent `Re-stop check:` still applies to the short reply, as it does to a rewrite; a joined outstanding-check or access note plus the offer runs past the 700-character display budget the tests pin for single notes.
+Withheld when an outstanding-test or unproven-access note joins the recheck: that hand-back may not stand as it is, and the joined text then stays within the 700-character display budget for the access note (the test-note join is the base text, unchanged).
+
+On Codex the `Re-stop check:` reads the short reply like a rewrite: a proven reserved or refused line ends the turn, a free-form `blocked:` line is asked again (tested with a transcript that records the delivered recheck).
+
+Known limit: the claim spends the turn's one format check, as the section note already does.

@@ -144,7 +144,9 @@ Rules:
   (`hands_back_to_user`), names no step (`names_step`) and has no format gap
   (sections present, no table or bold heading, or a personal style file that
   turns the check off), on a host that is not headless
-  (`NON_INTERACTIVE_ENTRYPOINT`), the reason also lets the agent skip repeating
+  (`NON_INTERACTIVE_ENTRYPOINT`), and with no outstanding-test or
+  unproven-access note joined (that hand-back may not stand as it is), the
+  reason also lets the agent skip repeating
   the message if it stands: one line on what changed, then the `proposed-next:`
   line in a §Blockers proof form. The offer decides only how a standing
   hand-back is written; whether it stands is still the rules' call, and other
@@ -153,8 +155,9 @@ Rules:
   lock (tracked by an internal flag, not the rendered text), so the short reply
   is not blocked for lacking sections; like the existing section note, that
   spends the turn's one format check. A lost claim costs at most the format
-  block the previous behavior also gave. On Codex the independent
-  `Re-stop check:` still applies to the short reply, as it does to a rewrite.
+  block the previous behavior also gave. On Codex the `Re-stop check:` that
+  follows reads the short reply like a rewrite: a proven reserved or refused
+  line ends the turn, a free-form `blocked:` line is asked again.
 - The continuation reminder and the decision recheck keep their Stop reason to
   a few lines: hosts show the reason to the user verbatim (Claude Code shows a
   Stop hook's `additionalContext` too), so the rules live in

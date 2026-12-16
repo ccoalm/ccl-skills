@@ -1175,7 +1175,7 @@ CONFIRM_NOTE = (' If it stands and your last message already holds it, do not re
                 'one line what changed, then give the proposed-next: line in a §Blockers proof form.')
 
 
-def decision_recheck(final=None, values=()):
+def decision_recheck(final=None, values=(), offer=True):
     """One bounded recheck (host stop_hook_active) for stops that hand work back to the user.
 
     It names the rules sections first, then where the handoff style lives: the detectors miss many
@@ -1185,7 +1185,7 @@ def decision_recheck(final=None, values=()):
     authority."""
     # The style pointer just before it already asks for the reply language.
     sec_note = sections_note(final, values, language=False)
-    confirm = bool(isinstance(final, str) and not sec_note and hands_back_to_user(final, values)
+    confirm = bool(offer and isinstance(final, str) and not sec_note and hands_back_to_user(final, values)
                    and not names_step(final)
                    # A headless caller may keep only the last reply, which must then hold everything.
                    and not NON_INTERACTIVE_ENTRYPOINT.fullmatch(os.environ.get('CLAUDE_CODE_ENTRYPOINT', '')))
@@ -2396,7 +2396,8 @@ def delivery_reminder(payload):
             return None
         note = outstanding_note(path, final, payload.get('cwd')) if isinstance(path, str) and path else ''
         if note:
-            result = decision_recheck(final, values)
+            # Outstanding tests or unproven access mean the hand-back may not stand: no short reply.
+            result = decision_recheck(final, values, offer=False)
             result['reason'] += note
             return result
         if waiting is not None:
