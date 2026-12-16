@@ -545,38 +545,76 @@ class ProposedNextTests(unittest.TestCase):
     def test_complete_hand_back_may_be_confirmed_instead_of_repeated(self):
         # A hand-back that already has its sections and draws the decision recheck may stand with
         # a one-line confirmation; repeating the whole message adds nothing for the user.
-        complete = ('【A】当前进展\n1. 方案已写好\n\n【D】需要你定\n1. 选 a 或 b\n\n'
-                    'proposed-next: blocked: need an explicit decision')
+        wait = 'proposed-next: blocked: need an explicit decision'
+        complete = '【A】当前进展\n1. 方案已写好\n\n【D】需要你定\n1. 选 a 或 b\n\n' + wait
+        confirm = '复核后交回成立，内容见上条。\n' + wait
+        offer = 'do not repeat your last message'
         payload = dict(self.payload, turn_id='confirm-turn', last_assistant_message=complete)
         first = self.run_hook(payload, fresh_turn=False)
         self.assert_block(first)
         reason = delivered(first['reason'])
-        self.assertIn('Decision recheck', reason)
-        self.assertIn('do not repeat it', reason)
-        confirm = '复核后交回成立，内容见上条。\nproposed-next: blocked: need an explicit decision'
+        self.assertTrue(reason.startswith('Decision recheck'), reason)
+        self.assertIn(offer, reason)
+        self.assertTrue(first['reason'].endswith('This reminder supplies no new goal or authorization.'))
+        self.assertNotIn('_confirmable', first)
         self.assertEqual(self.run_hook(dict(payload, stop_hook_active=True, last_assistant_message=confirm),
                                        fresh_turn=False), {})
-        # A hand-back that lacks its sections still has to be rewritten, so it gets no confirm path.
-        bare = dict(self.payload, turn_id='bare-turn',
-                    last_assistant_message='proposed-next: blocked: need an explicit decision')
-        bare_reason = delivered(self.run_hook(bare, fresh_turn=False)['reason'])
-        self.assertIn('This hand-back lacks', bare_reason)
-        self.assertNotIn('do not repeat it', bare_reason)
-        # A block that also asks for something else (later messages, document closeout) is not the
-        # hand-back alone: no confirm path, and the section check stays unclaimed for the turn.
-        module = _get_inproc_host_input()
-        for name, patched in (('checked_midtask_note', lambda *args: 'Later message note.'),
-                              ('doc_closeout_note', lambda *args: 'Document closeout: synthetic.')):
-            with self.subTest(note=name):
-                turn = 'confirm-joined-' + name
-                joined = dict(payload, turn_id=turn)
-                with patch.dict(os.environ, self.env, clear=True), patch.object(module, name, patched):
-                    reason = module.proposed_next(joined)['reason']
-                self.assertIn('Decision recheck', reason)
-                self.assertNotIn('do not repeat it', reason)
+
+        def first_and_retry(turn, final, **patches):
+            module = _get_inproc_host_input()
+            joined = dict(self.payload, turn_id=turn, last_assistant_message=final)
+            with patch.multiple(module, **patches) if patches else patch.dict({}):
+                first = self.run_hook(joined, fresh_turn=False)
                 retry = self.run_hook(dict(joined, stop_hook_active=True, last_assistant_message=confirm),
                                       fresh_turn=False)
-                self.assertTrue(delivered(retry['reason']).startswith('Handoff format check:'))
+            return first, retry
+
+        def no_offer(case, first, retry, owes_sections=True):
+            with self.subTest(case=case):
+                self.assert_block(first)
+                self.assertNotIn(offer, delivered(first['reason']))
+                if owes_sections:
+                    # The section check stays unclaimed, so the short reply is still asked for them.
+                    self.assertTrue(delivered(retry['reason']).startswith('Handoff format check:'), retry)
+
+        # A hand-back that lacks its sections still has to be rewritten.
+        bare, _ = first_and_retry('bare-turn', wait)
+        no_offer('bare', bare, None, owes_sections=False)
+        self.assertIn('This hand-back lacks', delivered(bare['reason']))
+        # Two waits leave no single line to repeat.
+        no_offer('two waits', *first_and_retry(
+            'two-waits-turn', complete + '\nproposed-next: blocked: need a second decision'), owes_sections=False)
+        # A block that also asks for something else is not the hand-back alone.
+        no_offer('later message', *first_and_retry(
+            'later-turn', complete, checked_midtask_note=lambda *args: 'Later message note.'))
+        no_offer('document closeout', *first_and_retry(
+            'doc-turn', complete, doc_closeout_note=lambda *args: 'Document closeout: synthetic.'))
+        no_offer('outstanding test or access note', *first_and_retry(
+            'outstanding-turn', complete, outstanding_note=lambda *args: ' Synthetic outstanding note.'))
+        # A contradicted close beside the wait cannot be repeated as it stands.
+        no_offer('close conflict', *first_and_retry(
+            'close-turn', complete + '\nproposed-next: done — all tasks finished'))
+        # A section claim that is not won withdraws the offer.
+        module = _get_inproc_host_input()
+        real_claim = module.claim_notice
+        lost = lambda payload, lane, *args: None if lane == 'handoff-sections' else real_claim(payload, lane, *args)
+        first, _ = first_and_retry('claim-lost-turn', complete, claim_notice=lost)
+        self.assertNotIn(offer, delivered(first['reason']))
+        # Unlabelled questions and announced steps have no line to repeat.
+        for case, final in (('question', '【A】当前进展\n1. 已修复\n\n要我现在合并还是等你看？'),
+                            ('announced', '【A】当前进展\n1. 已修复\n\nNext, I will rerun the suite.')):
+            result = self.run_hook(dict(self.payload, turn_id=case + '-turn', last_assistant_message=final),
+                                   fresh_turn=False)
+            if result:
+                self.assertNotIn(offer, delivered(result.get('reason', '')), case)
+        # A personal style the hook cannot check gets no offer either.
+        style = self.root / 'xdg/ccl-skills/handoff-style.md'
+        style.parent.mkdir(parents=True)
+        style.write_text('Write one short paragraph.\n', encoding='utf-8')
+        personal = self.run_hook(dict(payload, turn_id='personal-turn'), fresh_turn=False)
+        self.assert_block(personal)
+        self.assertNotIn(offer, delivered(personal['reason']))
+        style.unlink()
 
     def test_users_own_handoff_style_replaces_the_section_check(self):
         style = self.root / 'xdg/ccl-skills/handoff-style.md'

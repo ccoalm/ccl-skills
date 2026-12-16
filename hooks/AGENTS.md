@@ -140,6 +140,15 @@ Rules:
   `~/.claude/rules/*.md`, `~/.codex/AGENTS.md`, 256 KiB each) only to match the
   quote and never echoes their text; an unreadable file is skipped, which can
   only turn a pass into the one-sentence correction.
+- A decision recheck that is the whole block, exactly as `decision_recheck` wrote
+  it (no later-message, document, cleanup, outstanding-check or close-conflict
+  note joined), on a default-style hand-back (no personal style file) that has
+  its sections, no table or bold heading and exactly one `proposed-next: blocked:`
+  wait, also offers a one-line confirmation with the same line instead of
+  repeating the message. It is offered only after the same stop wins that user
+  turn's `handoff-sections` claim, so the confirmation is not blocked for lacking
+  sections; a lost claim withdraws the offer. On Codex the independent
+  `Re-stop check:` still applies to that confirmation, as it does to a rewrite.
 - The continuation reminder and the decision recheck keep their Stop reason to
   a few lines: hosts show the reason to the user verbatim (Claude Code shows a
   Stop hook's `additionalContext` too), so the rules live in
@@ -162,10 +171,7 @@ Rules:
   (`Handoff format check:`, which otherwise names missing `【A】当前进展` /
   `【B】MR/PR 摘要` sections, and Markdown tables and bold headings when the stop's
   own `proposed-next:` line hands a wait back, once per user turn on decision rechecks, retries,
-  and proven reserved waits after a completed skill load or edit; a decision recheck that is the
-  whole block on a hand-back with no format gap instead offers a one-line confirmation with the
-  same `proposed-next:` line in place of repeating the message, and the stop that delivers it
-  claims that turn's section check so the confirmation is not blocked for lacking sections) and the popup
+  and proven reserved waits after a completed skill load or edit) and the popup
   question context check
   (`guard-question-context.sh`, PreToolUse on `AskUserQuestion` and `question`,
   which denies a bare popup ask with no state sentence and fails open on any
