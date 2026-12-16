@@ -8,7 +8,7 @@ The `proposed-next` Stop hook's decision recheck fires once per user turn on a s
 
 | Previous wrong behavior | Contributing causes | Missed gate | Corrective rule | Target | Verification |
 | --- | --- | --- | --- | --- | --- |
-| A hand-back with its 【A】/【D】 sections drew the decision recheck and the agent repeated it in full | Wording gap: the recheck had no outlet for a hand-back that stands as written. Structural gap: the default section check reads only the final message, and the recheck did not claim it when the sections were present, so a one-line reply would draw a second block for lacking sections; only a full repeat passed | None: both checks behaved as written | When the recheck is this hook's whole block on an eligible hand-back, offer a short reply (what changed, then the `proposed-next:` line in a §Blockers proof form) and claim the turn's section check | `hooks/host-input.py` `CONFIRM_NOTE`, `confirmable_hand_back`, `proposed_next` | `hooks/test_proposed_next.py` `test_complete_hand_back_may_be_confirmed_instead_of_repeated` fails on base; mutation walk below |
+| A hand-back with its 【A】/【D】 sections drew the decision recheck and the agent repeated it in full | Wording gap: the recheck had no outlet for a hand-back that stands as written. Structural gap: the default section check reads only the final message, and the recheck did not claim it when the sections were present, so a one-line reply would draw a second block for lacking sections; only a full repeat passed | None: both checks behaved as written | When the recheck lands on a complete hand-back, offer a short reply (what changed, then the `proposed-next:` line in a §Blockers proof form) and claim the turn's section check | `hooks/host-input.py` `CONFIRM_NOTE`, `decision_recheck`, `delivery_reminder`, `proposed_next` | `hooks/test_proposed_next.py` `test_complete_hand_back_may_be_confirmed_instead_of_repeated` fails on base; mutation walk below |
 
 ## Scope
 
@@ -20,7 +20,7 @@ The offer needs a stop that hands back to the user (`hands_back_to_user`), names
 
 Earlier candidates gated the offer on new detectors (a single `blocked:` wait, a per-sentence step scan, an in-lock later-message read). Review rounds kept finding races and edge cases in them, while a full repeat, the behavior they protected, gives the same room to ignore a reminder. They were removed (see `evidence/validation.md`).
 
-Withheld when an outstanding-test or unproven-access note joins the recheck: that hand-back may not stand as it is, and the joined text then stays within the 700-character display budget for the access note (the test-note join is the base text, unchanged).
+The offer is withheld when an outstanding-test or unproven-access note joins the recheck, because that hand-back may not stand as it is. The access join then stays within the 700-character display budget; the test-note join is the base text, unchanged.
 
 On Codex the `Re-stop check:` reads the short reply like a rewrite: a proven reserved wait ends the turn, while a refused or free-form `blocked:` line is asked once more, since the re-stop check exempts only reserved waits (tested in the same user turn with a transcript that records the delivered recheck).
 

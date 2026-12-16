@@ -1,6 +1,6 @@
 # Validation — decision-recheck-confirm
 
-Base: `origin/main` at `c9e5d63a`. Commit ids below name the reviewed candidates. The submitted implementation is the last one described under Review R5.
+Base: `origin/main` at `c9e5d63a`. Commit ids below name the reviewed candidates. The submitted implementation is the one described under Follow-up C6.
 
 ## Behavioral evidence (RED-baseline)
 
@@ -12,7 +12,7 @@ Base: `origin/main` at `c9e5d63a`. Commit ids below name the reviewed candidates
 
 ## Review history
 
-Seven external passes, all Codex (`evidence/*.json`). The first four reviewed candidates that gated the offer on new detectors. The fifth reviewed the simplified design. The sixth pair (R6 review and C6 challenge, base `0841f405`) reviewed the follow-up on the two items R5 left.
+Seven external passes, all Codex (`evidence/*.json`). The first four reviewed candidates that gated the offer on new detectors. The fifth reviewed the simplified design. The last two (R6 review and C6 challenge, base `0841f405`) reviewed the follow-up on the two items R5 left open.
 
 - R1 `review-R1.json` on `acd1299d`: 8 findings (5 P2, 3 P3). The first candidate added the offer inside `decision_recheck` and stripped it when some notes joined; findings showed other joins it missed.
 - C1 `challenge-C1.json` on `5f9cbfbc`: 5 findings (1 P1, 3 P2, 1 P3). P1: a concurrent duplicate stop could take the later-message claim. Two P2 shared one cause: the offer told the agent to keep the same `proposed-next:` line, against the recheck's request that a free-form `blocked:` line change. The text now asks for a §Blockers proof form.
@@ -30,8 +30,8 @@ After D2 the design was revisited rather than patched again. The offer decides o
 | 3 | P2 the claim also spends the format check for a different later hand-back in the turn | kept: the section note already spends the turn's one format check the same way; recorded in `hooks/AGENTS.md` |
 | 4 | P2 headless callers may see only the last reply | fixed: no offer when `CLAUDE_CODE_ENTRYPOINT` is an SDK entrypoint; tested |
 | 5 | P3 claim decided from rendered text | fixed: internal `_confirm` flag |
-| 6 | P3 offer plus a joined access note exceeds the 700-character budget | kept and recorded in `plan.md`: the budget test pins single notes; the joined case stays a few lines |
-| 7 | P3 positive fixture lacks a proof-form reply and the wording assertion | fixed: the reply uses `blocked: refused —`, and "say in one line what changed" is asserted; the Codex re-stop limit is recorded in `hooks/AGENTS.md` |
+| 6 | P3 offer plus a joined access note exceeds the 700-character budget | left open at R5; closed in the follow-up: the offer is withheld when that note joins |
+| 7 | P3 positive fixture lacks a proof-form reply and the wording assertion | fixed: the reply uses `blocked: refused —`, and "say in one line what changed" is asserted; the Codex re-stop item was closed in the follow-up |
 | 8 | P3 evidence described removed safeguards | fixed: this file |
 
 ## Follow-up R6 (`review-R6.json`, on `053d4325`): 4 findings (1 P2, 3 P3), no P0/P1
