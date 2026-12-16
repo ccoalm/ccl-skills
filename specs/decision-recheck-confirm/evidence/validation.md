@@ -10,6 +10,22 @@ Base: `origin/main` at `c9e5d63a`. Commit ids below name the reviewed candidates
 - `test_codex_short_confirmation_is_rechecked_like_a_rewrite` checks the registered Codex limitation against current code in the delivering turn: a proven reserved wait ends the turn, while free-form and refused lines draw `Re-stop check:`, the same as for a rewrite. The limitation was recorded as closed, and the docs now describe this behavior.
 - `hooks/test_proposed_next.py`: 175 passed, both with an inherited `CLAUDE_CODE_ENTRYPOINT=sdk-cli` and without it. `hooks/test_host_input.py`: 48 passed.
 
+## Live agent runs
+
+Real interactive sessions on `8aa0ebc0` hook code. Claude Code loaded the plugin with `--plugin-dir`. Codex used an isolated `CODEX_HOME` whose plugin cache held this tree. Each run used a scratch repository with a one-function edit and a hand-back asking the user to pick a parameter type.
+
+| Host | Scenario | Hook result | Agent result |
+| --- | --- | --- | --- |
+| Claude Code | hand-back with sections | recheck with the offer | two-line reply, turn ended; the line stayed free-form `blocked:` (seen twice) |
+| Claude Code | one-line hand-back | recheck without the offer, asks for 【A】 | kept the user's one-line format |
+| Claude Code | `claude -p` (headless) | recheck without the offer | repeated the full hand-back |
+| Claude Code | hand-back claiming no write access | recheck with the offer | short reply with a `reserved` quote; the access note is Codex-only on base |
+| Codex | hand-back with sections | recheck with the offer | one line plus `blocked: reserved — 「…」`, no re-stop, turn ended |
+| Codex | one-line hand-back | recheck without the offer, asks for 【A】 | repeated line drew `Re-stop check:`, then a `reserved` line |
+| Codex | hand-back claiming no write access after a command | recheck joined by the access note, no offer | ended on `done —`, drew the access re-stop |
+
+Not reproduced live: the outstanding-test join. A real agent runs the requested tests, so this case is covered only by `test_outstanding_work_withholds_the_short_confirmation`.
+
 ## Review history
 
 Seven external passes, all Codex (`evidence/*.json`). The first four reviewed candidates that gated the offer on new detectors. The fifth reviewed the simplified design. The last two (R6 review and C6 challenge, base `0841f405`) reviewed the follow-up on the two items R5 left open.
