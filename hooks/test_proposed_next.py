@@ -600,13 +600,24 @@ class ProposedNextTests(unittest.TestCase):
         lost = lambda payload, lane, *args: None if lane == 'handoff-sections' else real_claim(payload, lane, *args)
         first, _ = first_and_retry('claim-lost-turn', complete, claim_notice=lost)
         self.assertNotIn(offer, delivered(first['reason']))
-        # Unlabelled questions and announced steps have no line to repeat.
-        for case, final in (('question', '【A】当前进展\n1. 已修复\n\n要我现在合并还是等你看？'),
-                            ('announced', '【A】当前进展\n1. 已修复\n\nNext, I will rerun the suite.')):
-            result = self.run_hook(dict(self.payload, turn_id=case + '-turn', last_assistant_message=final),
-                                   fresh_turn=False)
-            if result:
-                self.assertNotIn(offer, delivered(result.get('reason', '')), case)
+        # A runnable step beside the wait still has to be run, and an unlabelled question has no line
+        # to end on: both draw the recheck after an edit, without the offer.
+        self.events(self.edit_events())
+        for case, final in (('announced', complete.replace(wait, 'Next, I will rerun the suite.\n' + wait)),
+                            ('question', '【A】当前进展\n1. 已修复\n\nShould I merge it now or wait for you?')):
+            with self.subTest(case=case):
+                result = self.run_hook(dict(self.payload, turn_id=case + '-turn', last_assistant_message=final),
+                                       fresh_turn=False)
+                self.assert_block(result)
+                self.assertIn('Decision recheck', delivered(result['reason']))
+                self.assertNotIn(offer, delivered(result['reason']))
+        # An unanswered later message withdraws the offer even when a concurrent duplicate stop holds
+        # its claim, so this stop's own later-message check comes back empty.
+        self.events(self.edit_events() + [self.later_message()] + self.tool_calls(10))
+        first, retry = first_and_retry('later-claimed-elsewhere', complete,
+                                       checked_midtask_note=lambda *args: '')
+        no_offer('later message claimed elsewhere', first, retry)
+        self.events([])
         # A personal style the hook cannot check gets no offer either.
         style = self.root / 'xdg/ccl-skills/handoff-style.md'
         style.parent.mkdir(parents=True)

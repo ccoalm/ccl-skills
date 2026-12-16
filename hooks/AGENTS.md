@@ -140,15 +140,21 @@ Rules:
   `~/.claude/rules/*.md`, `~/.codex/AGENTS.md`, 256 KiB each) only to match the
   quote and never echoes their text; an unreadable file is skipped, which can
   only turn a pass into the one-sentence correction.
-- A decision recheck that is the whole block, exactly as `decision_recheck` wrote
-  it (no later-message, document, cleanup, outstanding-check or close-conflict
-  note joined), on a default-style hand-back (no personal style file) that has
-  its sections, no table or bold heading and exactly one `proposed-next: blocked:`
-  wait, also offers a one-line confirmation with the same line instead of
-  repeating the message. It is offered only after the same stop wins that user
-  turn's `handoff-sections` claim, so the confirmation is not blocked for lacking
-  sections; a lost claim withdraws the offer. On Codex the independent
-  `Re-stop check:` still applies to that confirmation, as it does to a rewrite.
+- A decision recheck that is this hook's whole block, exactly as
+  `decision_recheck` wrote it (no later-message, document, cleanup,
+  outstanding-check or close-conflict note joined), on a default-style hand-back
+  (no personal style file) that has its sections, no table or bold heading, no
+  runnable step (`names_step`) and exactly one `proposed-next: blocked:` wait,
+  with no unanswered later message in a complete summary (read, not claimed, so
+  a concurrent duplicate stop holding that claim cannot hide it), also lets the
+  agent skip repeating the message: one line on what the recheck changed, then
+  the `proposed-next:` line in a §Blockers proof form. It is offered only after
+  the same stop wins that user turn's `handoff-sections` claim, so the short
+  reply is not blocked for lacking sections; a lost or failed claim withdraws
+  the offer. Blocks from other hooks that the host joins are outside this
+  check, so the offer itself is conditional on no other reminder asking for
+  more. On Codex the independent `Re-stop check:` still applies to that reply,
+  as it does to a rewrite.
 - The continuation reminder and the decision recheck keep their Stop reason to
   a few lines: hosts show the reason to the user verbatim (Claude Code shows a
   Stop hook's `additionalContext` too), so the rules live in

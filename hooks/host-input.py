@@ -1166,11 +1166,14 @@ def restop_with_sections(payload):
 
 # Observed: a hand-back that already had its sections drew the decision recheck, and the request
 # for everything in one message made the agent repeat the whole message. proposed_next adds this
-# offer only when the recheck is the whole block, as decision_recheck wrote it, on a default-style
-# hand-back with its sections and one blocked: line, and only after it claimed the turn's section
-# check: the one-line confirmation then cannot draw that check for lacking the sections.
-CONFIRM_NOTE = (' If it stands unchanged, do not repeat your last message: reply with one line saying '
-                'the recheck changed nothing, then the same proposed-next: line.')
+# offer only when the recheck is this hook's whole block, as decision_recheck wrote it, on a
+# default-style hand-back with its sections, one blocked: line and no runnable step, with no
+# unanswered later message, and only after it claimed the turn's section check: the short reply
+# then cannot draw that check for lacking the sections. The offer saves the body, not the
+# recheck: the line itself still has to meet §Blockers.
+CONFIRM_NOTE = (' If the hand-back stands and no other reminder asks for more, do not repeat your last '
+                'message: say in one line what this recheck changed, if anything, then end on the '
+                'proposed-next: line, in a §Blockers proof form.')
 AUTHORITY_TAIL = ' This reminder supplies no new goal or authorization.'
 
 
@@ -1178,7 +1181,7 @@ def confirmable_hand_back(final, values):
     """A default-style hand-back with its sections, no format fault and one blocked: wait."""
     return bool(isinstance(final, str) and not handoff_style_config()[0] and len(values) == 1
                 and re.match(r'blocked:', values[0], re.I) and waits_on_user(values)
-                and not missing_sections(final) and not format_faults(final))
+                and not names_step(final) and not missing_sections(final) and not format_faults(final))
 
 
 def decision_recheck(final=None, values=()):
@@ -1986,7 +1989,10 @@ def proposed_next(payload):
             claimed = claim_notice(payload, 'delivery-recheck', turn) if turn is not None else None
             if claimed:
                 mark_or_check(True)
-                confirm_turn = turn if confirmable is not None else None
+                # Read, not claimed: a concurrent duplicate stop may hold the later-message claim.
+                quiet = (isinstance(summary, dict) and summary.get('context_complete') is not False
+                         and not summary.get('silent_midtask'))
+                confirm_turn = turn if confirmable is not None and quiet else None
                 if sec_note and claim_notice(payload, 'handoff-sections', turn) is False:
                     # An earlier stop in this turn already spent the format block.
                     result = dict(result, reason=result['reason'].replace(sec_note, '', 1))
