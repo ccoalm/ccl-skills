@@ -1,0 +1,125 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Check outstanding work on the repair-follow-up path",
+      "file": "hooks/host-input.py",
+      "line": 1188,
+      "body": "After a Codex request to fix sorting and run tests, a completed diagnostic command sets `checked_repair`. A formatted reply ending in “Should I merge this PR?” then reaches `decision_recheck()` through `repair_followup_reminder()`, bypassing `outstanding_note()`. I reproduced the offer and a successful short reserved-wait retry despite the requested tests remaining outstanding. The same bypass applies to unsupported access claims."
+    },
+    {
+      "severity": "P2",
+      "title": "Check for named steps throughout the hand-back",
+      "file": "hooks/host-input.py",
+      "line": 1189,
+      "body": "I reproduced an offer when “Next, I will rerun the suite” appeared under Progress, followed by four lines describing remaining issues and a deployment decision. `names_step()` examines only the last three non-label prose lines and also ignores commitments inside ordinary `blocked:` labels. The new shortcut can therefore drop an explicitly announced independent step and consume the format check."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude headless hosts beyond Claude SDK entrypoints",
+      "file": "hooks/host-input.py",
+      "line": 1191,
+      "body": "A headless Codex invocation with hooks enabled and `--output-last-message` can receive only the short confirmation, losing the original options and evidence. The predicate treats an absent `CLAUDE_CODE_ENTRYPOINT` as interactive, which also happens outside Claude. I confirmed the offer with that variable absent, although I could not verify the deployed Codex invocation configuration."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject format faults on unlabelled hand-backs",
+      "file": "hooks/host-input.py",
+      "line": 1188,
+      "body": "After a tool call, an unlabelled choice question with a Progress section and a Markdown table receives the offer. I reproduced this because `format_gaps()` suppresses table and bold-heading faults unless `waits_on_user(values)` is true. An empty `sections_note()` therefore does not establish the advertised absence of format faults."
+    },
+    {
+      "severity": "P2",
+      "title": "Avoid repeating expensive step detection inside the Stop timeout",
+      "file": "hooks/host-input.py",
+      "line": 1189,
+      "body": "A formatted blocked hand-back containing 510,000 repetitions of `if ` fits the hook’s input limit. With notice state mocked, I measured 3.75 seconds with the offer predicate disabled and 6.01 seconds with it enabled. `reserved_wait()` already scans this message for steps, and the new second scan pushes the hook beyond its five-second timeout, potentially losing the entire reminder."
+    },
+    {
+      "severity": "P3",
+      "title": "Withdraw the offer when the section claim fails",
+      "file": "hooks/host-input.py",
+      "line": 1990,
+      "body": "If the delivery claim succeeds but the section claim temporarily returns `None`, the agent is still offered a short reply. When state recovers, that reply receives the missing-section block the offer was intended to prevent. The new lost-claim fixture demonstrates this failure but never checks that the original offer was withheld."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish recommendations about a choice from runnable steps",
+      "file": "hooks/host-input.py",
+      "line": 1189,
+      "body": "A complete decision hand-back containing “I recommend A. Which option do you prefer, A or B?” and a blocked decision line loses the offer because `names_step()` treats the recommendation as work. I reproduced this despite the existing reserved-wait logic recognizing advice about a user choice separately. The agent is still asked to repeat an otherwise eligible hand-back."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the hand-back guard independently of outstanding work",
+      "file": "hooks/test_proposed_next.py",
+      "line": 596,
+      "body": "The status-only fixture forces an outstanding note, which now sets `offer=False` before `hands_back_to_user()` can run. The announcement fixture independently fails `names_step()`. Both assertions survive removal of the hand-back guard, contrary to the submitted mutation evidence. Exercise `decision_recheck()` directly with a complete status-only message and the offer enabled."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert that Codex retries omit the missing-section note",
+      "file": "hooks/test_proposed_next.py",
+      "line": 3476,
+      "body": "The free-form and refused legs check only that the reason starts with `Re-stop check:`. A regression that appends the missing-section demand to these short confirmations would pass both assertions, despite defeating the section claim. Assert that the returned reason contains no missing-section note or section template."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify that headless suppression preserves the section claim",
+      "file": "hooks/test_proposed_next.py",
+      "line": 610,
+      "body": "The headless fixture checks only the displayed offer. An implementation that hides the text for SDK entrypoints while retaining `_confirm=True` would pass and silently consume the format check. Exercise a sectionless retry under the same headless turn ID and require the format reminder."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the reviewed commit recorded for D2",
+      "file": "specs/decision-recheck-confirm/evidence/validation.md",
+      "line": 36,
+      "body": "The validation history attributes D2 to `d2754786`, while the committed `delta-D2.json` records `8d8610b5` as its reviewed head. A maintainer following the validation history would inspect a different candidate when verifying the ten reported findings."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "e6b20cfb8dc86f4dbe6c79568c30980a55817f7e",
+  "head": "f3148aa51d3aee6c9c92e91b4888a11c65ec0ae8",
+  "candidate_digest": "4c33d139bdaeb9c356c8d51b89bc0faf975fb1f7121bb6b2949e1c9e0e39b473",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "abdd29ac0d60001bd5fd6f1dc205a98d5184e0961df53b27a5e29d412f69eedb",
+  "elapsed_seconds": 1167.4,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "diff_not_read",
+      "returncode": 0,
+      "elapsed_seconds": 4.6,
+      "model": "gemini-4-neon"
+    },
+    {
+      "client": "kimi",
+      "status": "reviewer_timeout",
+      "returncode": null,
+      "elapsed_seconds": 900.1,
+      "model": "kimi-code/k3.1-pro"
+    },
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 261.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-16T17:46:37+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-16T174637Z-review-211038.txt"
+}

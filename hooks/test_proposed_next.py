@@ -572,7 +572,10 @@ class ProposedNextTests(unittest.TestCase):
         real_claim = module.claim_notice
         lost = lambda payload, lane, *args: None if lane == 'handoff-sections' else real_claim(payload, lane, *args)
         with patch.object(module, 'claim_notice', lost):
-            self.assert_block(self.run_hook(unclaimed, fresh_turn=False))
+            withdrawn = self.run_hook(unclaimed, fresh_turn=False)
+        self.assert_block(withdrawn)
+        # So an unavailable claim withdraws the offer rather than inviting a reply it would block.
+        self.assertNotIn(offer, delivered(withdrawn['reason']))
         retry = self.run_hook(dict(unclaimed, stop_hook_active=True, last_assistant_message=confirm),
                               fresh_turn=False)
         self.assertTrue(delivered(retry['reason']).startswith('Handoff format check:'), retry)
@@ -597,6 +600,13 @@ class ProposedNextTests(unittest.TestCase):
             result = self.run_hook(status, fresh_turn=False)
         self.assertIn('Decision recheck', delivered(result['reason']))
         self.assertNotIn(offer, delivered(result['reason']))
+        # The hand-back guard alone withholds it from a complete status answer, outstanding note or not.
+        status_text = status['last_assistant_message']
+        with patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):
+            direct = module.decision_recheck(status_text, module.handoff_values(status_text))
+            self.assertTrue(module.decision_recheck(complete, module.handoff_values(complete))['_confirm'])
+        self.assertFalse(direct['_confirm'])
+        self.assertNotIn(offer, direct['reason'])
         # A step the hand-back still names keeps the full rewrite.
         stepping = complete.replace(wait, 'Next, I will rerun the suite.\n' + wait)
         result = self.run_hook(dict(self.payload, turn_id='stepping-turn', last_assistant_message=stepping),
@@ -606,8 +616,33 @@ class ProposedNextTests(unittest.TestCase):
         headless = dict(self.payload, turn_id='headless-turn', last_assistant_message=complete)
         with patch.dict(self.env, {'CLAUDE_CODE_ENTRYPOINT': 'sdk-cli'}):
             result = self.run_hook(headless, fresh_turn=False)
+            # Withholding leaves the turn's format check unspent for a sectionless retry.
+            retry = self.run_hook(dict(headless, stop_hook_active=True, last_assistant_message=confirm),
+                                  fresh_turn=False)
         self.assertIn('Decision recheck', delivered(result['reason']))
         self.assertNotIn(offer, delivered(result['reason']))
+        self.assertTrue(delivered(retry['reason']).startswith('Handoff format check:'), retry)
+        # `codex exec` is headless too: its rollout starts with a session_meta whose source is exec.
+        self.events([{'type': 'session_meta', 'payload': {'source': 'exec'}}])
+        codex = dict(self.payload, turn_id='codex-headless', last_assistant_message=complete)
+        result = self.run_hook(codex, fresh_turn=False)
+        self.assertIn('Decision recheck', delivered(result['reason']))
+        self.assertNotIn(offer, delivered(result['reason']))
+        retry = self.run_hook(dict(codex, stop_hook_active=True, last_assistant_message=confirm), fresh_turn=False)
+        self.assertTrue(delivered(retry['reason']).startswith('Handoff format check:'), retry)
+        # A first line that cannot be read is not proof of an interactive host.
+        self.assertIsNone(module.headless_codex_session(str(self.root / 'missing.jsonl')))
+        self.assertIsNone(module.headless_codex_session(str(self.root)))
+        self.events([{'type': 'session_meta', 'payload': {'source': 'cli'}}])
+        interactive = dict(self.payload, turn_id='codex-interactive', last_assistant_message=complete)
+        self.assertIn(offer, delivered(self.run_hook(interactive, fresh_turn=False)['reason']))
+        self.events([])
+        # A permission question after a requested repair may leave that repair unfinished: no offer.
+        asking = complete.replace(wait, 'Should I merge this PR?')
+        with patch.dict(os.environ, {'CLAUDE_CODE_ENTRYPOINT': 'cli'}):
+            repair = module.repair_followup_reminder(asking, {'checked_repair': True})
+        self.assertTrue(repair['reason'].startswith('Decision recheck'), repair)
+        self.assertFalse(repair['_confirm'])
         # A table or bold heading is a format gap too.
         table = complete.replace('1. 选 a 或 b', '| a | b |\n| --- | --- |\n| 1 | 2 |')
         faulted = self.run_hook(dict(self.payload, turn_id='table-turn', last_assistant_message=table),
@@ -3474,6 +3509,9 @@ class ProposedNextTests(unittest.TestCase):
                     self.assertEqual(retry, {})
                 else:
                     self.assertTrue(delivered(retry.get('reason', '')).startswith(expected), retry)
+                    # The offer spent the format check, so the short reply is not asked for sections.
+                    self.assertNotIn('This hand-back lacks', delivered(retry['reason']))
+                    self.assertNotIn('【A】当前进展', delivered(retry['reason']))
 
     def test_outstanding_work_withholds_the_short_confirmation(self):
         # A recheck joined by an outstanding-test or unproven-access note may not stand as it is, so

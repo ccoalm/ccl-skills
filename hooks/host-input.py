@@ -8,6 +8,7 @@ text. Unsupported evidence remains unverifiable.
 """
 import contextlib
 import fcntl
+import functools
 import hashlib
 import html
 import importlib.util
@@ -138,6 +139,24 @@ def transcript_lines(path):
             yield line.decode('utf-8', errors='replace')
         if stream.read(1):
             raise TranscriptTruncated()
+
+
+def headless_codex_session(path):
+    """True when the transcript is a `codex exec` rollout (its session_meta source is `exec`),
+    whose caller may keep only the last reply; None when the first line cannot be read."""
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(descriptor, 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return None
+            line = stream.readline(1024 * 1024 + 1)
+        if len(line) > 1024 * 1024:
+            return None
+        event = json.loads(line) if line.strip() else {}
+    except (OSError, TypeError, ValueError):
+        return None
+    meta = event.get('payload') if isinstance(event, dict) and event.get('type') == 'session_meta' else None
+    return isinstance(meta, dict) and meta.get('source') == 'exec'
 
 
 def bounded_skill_source(path):
@@ -768,6 +787,9 @@ LABEL_PREFIX = re.compile(r'(?:done|none|blocked:\s*reserved)\b\s*[—–-]*\s*'
 COMMITMENT = re.compile(r'^(?:I(?:\'ll|’ll| will| am going to)|we(?:\'ll|’ll| will)|我(?:来|会|将|再|去))\s*\S', re.I)
 
 
+# Cached: the decision recheck asks again about a final reserved_wait already scanned, and a long
+# final costs seconds of the hook's timeout per scan.
+@functools.lru_cache(maxsize=4)
 def names_step(final):
     """The final names a step the agent can still run, in its prose or in a done/none/reserved label."""
     labels = [LABEL_PREFIX.sub('', value, count=1) for value in handoff_values(final) if LABEL_PREFIX.match(value)]
@@ -1518,7 +1540,8 @@ def repair_followup_reminder(final, summary):
     if any(declares_action(value) for value in values) or waits_on_user(values):
         return None  # preserve the dedicated action and blocker decisions
     if asks_permission(final):
-        return decision_recheck(final, values)
+        # A requested repair may still be unfinished here, so the hand-back may not stand.
+        return decision_recheck(final, values, offer=False)
     if not summary.get('remedy_due') or summary.get('remedy_probed'):
         for line in prose_lines(final):
             line = INLINE_CODE.sub('', line).strip('* ')
@@ -1968,6 +1991,10 @@ def proposed_next(payload):
         truncated, result = error, close
     sec_note = result.pop('_sections_note', '') if isinstance(result, dict) else ''
     confirm = result.pop('_confirm', False) if isinstance(result, dict) else False
+    if confirm and headless_codex_session(payload.get('transcript_path')) is not False:
+        # `codex exec` may hand its caller only the last reply; an unreadable transcript is treated
+        # the same way.
+        confirm, result = False, dict(result, reason=result['reason'].replace(CONFIRM_NOTE, '', 1))
     if note:
         result = {'decision': 'block', 'reason': note + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': note + ' Then end with the same proposed-next: line. '
@@ -1985,9 +2012,9 @@ def proposed_next(payload):
                 if sec_note and claim_notice(payload, 'handoff-sections', turn) is False:
                     # An earlier stop in this turn already spent the format block.
                     result = dict(result, reason=result['reason'].replace(sec_note, '', 1))
-                elif confirm:
-                    # A lost claim costs at most the format block the base would also give.
-                    claim_notice(payload, 'handoff-sections', turn)
+                elif confirm and claim_notice(payload, 'handoff-sections', turn) is None:
+                    # Without the claim the short reply would be asked for its sections: withdraw it.
+                    result = dict(result, reason=result['reason'].replace(CONFIRM_NOTE, '', 1))
             elif claimed is False:
                 duplicate = mark_or_check(False)
                 result, restop, spent = None, True, not duplicate

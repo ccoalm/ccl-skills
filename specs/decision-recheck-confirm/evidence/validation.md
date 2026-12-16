@@ -33,7 +33,7 @@ Seven external passes, all Codex (`evidence/*.json`). The first four reviewed ca
 - R1 `review-R1.json` on `acd1299d`: 8 findings (5 P2, 3 P3). The first candidate added the offer inside `decision_recheck` and stripped it when some notes joined; findings showed other joins it missed.
 - C1 `challenge-C1.json` on `5f9cbfbc`: 5 findings (1 P1, 3 P2, 1 P3). P1: a concurrent duplicate stop could take the later-message claim. Two P2 shared one cause: the offer told the agent to keep the same `proposed-next:` line, against the recheck's request that a free-form `blocked:` line change. The text now asks for a §Blockers proof form.
 - D1 `delta-D1.json` on `7de8f623`: 5 findings (2 P2, 3 P3) in the step and later-message detectors.
-- D2 `delta-D2.json` on `d2754786`: 10 findings (2 P1, 5 P2, 3 P3), again in those detectors: lock and claim availability, lock-held transcript reads, sentence-scan cost and quoting.
+- D2 `delta-D2.json` on `8d8610b5`: 10 findings (2 P1, 5 P2, 3 P3), again in those detectors: lock and claim availability, lock-held transcript reads, sentence-scan cost and quoting.
 
 After D2 the design was revisited rather than patched again. The offer decides only how a standing hand-back is written; whether it stands is the recheck rules' call, and a full repeat gives the same room to ignore a reminder. The new detectors and the in-lock later-message read were removed (`0ce35fd0`), which removes the premise of the C1 and D2 P1 findings.
 
@@ -60,6 +60,26 @@ After D2 the design was revisited rather than patched again. The offer decides o
 ## Follow-up C6 (`challenge-C6.json`, on `2b537df2`): 1 finding (P3), no P0/P1
 
 1. The outstanding-work retry lacked the delivered hook prompt, so it exercised only the format reminder. Fixed: the retry now records the prompt and must return `Re-stop check:` with the missing-section note. This was a test-only change after the challenge, so it is covered by the mutation above, not by another external pass.
+
+## Maintainer review M1 (`review-M1.json`, on `f3148aa5`, base `e6b20cfb`): 11 findings (5 P2, 6 P3), no P0/P1
+
+Run after merging `main`, over the whole PR diff, with `--client-order gemini,kimi,codex`. Gemini returned an account-suspension notice and read nothing. Kimi timed out after 900 s on a host at load ~50. Codex answered.
+
+| # | Finding | Decision |
+| --- | --- | --- |
+| 1 | P2 the repair follow-up's permission question reaches the recheck without the outstanding-work check | fixed: that path withholds the offer; tested |
+| 2 | P2 `names_step` reads only the closing prose lines | kept: the same detector decides whether the recheck fires at all, so the base shares the blind spot; the previous message, with that step, was already shown on an interactive host |
+| 3 | P2 a headless `codex exec` caller may keep only the short reply | fixed: a transcript whose first line is a Codex `session_meta` with source `exec`, or that cannot be read, withholds the offer; tested |
+| 4 | P2 an unlabelled hand-back with a table gets the offer | kept: the section check reports table faults only for hand-backs that wait on the user, and the table was already shown; `hooks/AGENTS.md` now names `sections_note` instead of claiming "no table" |
+| 5 | P2 a second `names_step` scan of a very long final may exceed the 5 s budget | fixed: `names_step` is cached per final; a 1.5 MB final's second scan fell from 3.47 s to 0.15 s |
+| 6 | P3 an unavailable section claim still leaves the offer | fixed: the offer is withdrawn from that stop; tested |
+| 7 | P3 a recommendation about the user's own choice reads as a step | kept: the miss withholds the offer, which is the base behavior |
+| 8 | P3 the status-only fixture does not isolate the hand-back guard | fixed: `decision_recheck` is called directly on a complete status answer |
+| 9 | P3 Codex retries do not assert the missing-section note is absent | fixed: asserted |
+| 10 | P3 the headless fixture does not check the claim stays unspent | fixed: a sectionless retry in the same turn must get the format check |
+| 11 | P3 D2's reviewed commit was recorded as `d2754786` | fixed: `8d8610b5`, as `delta-D2.json` records |
+
+Mutation walk on the fixes, each mutant restored after its run: dropping the Codex `exec` check, keeping the offer after an unavailable claim, and keeping the offer on the repair path each turn `hooks/test_proposed_next.py` red. With the fixes, `hooks/test_proposed_next.py` and `hooks/test_host_input.py` give 223 passed.
 
 ## Repository checks
 

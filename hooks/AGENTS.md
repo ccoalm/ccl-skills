@@ -142,20 +142,26 @@ Rules:
   only turn a pass into the one-sentence correction.
 - The decision recheck can let the agent confirm a standing hand-back instead
   of repeating it: one line on what changed, then the `proposed-next:` line in
-  a §Blockers proof form. The offer appears only when the stop hands back to
-  the user (`hands_back_to_user`), names no step (`names_step`), has no format
-  gap (sections present, no table or bold heading, or a personal style file
-  that turns the check off), runs on a host that is not headless
-  (`NON_INTERACTIVE_ENTRYPOINT`), and has no outstanding-test or
-  unproven-access note joined, since such a hand-back may not stand as it is.
+  a §Blockers proof form. The offer appears only when all of these hold:
+  - the stop hands back to the user (`hands_back_to_user`) and names no step
+    (`names_step`, the detector that also decides the recheck);
+  - the section check reports no gap (`sections_note` is empty: sections
+    present, or a personal style file turns the check off);
+  - the host is not headless: not a Claude Code SDK entrypoint
+    (`NON_INTERACTIVE_ENTRYPOINT`), and a transcript whose first line is a
+    Codex `session_meta` with source `exec`, or that cannot be read, counts
+    as headless;
+  - no outstanding-test or unproven-access note is joined, and the stop is not
+    the repair follow-up's permission question, since such a hand-back may
+    not stand as it is.
   The offer decides only how a standing hand-back is written. Whether it
   stands is still the rules' call, and other reminders joined to the block
   keep their own demands.
 - The stop that delivers the offer claims that user turn's `handoff-sections`
   check inside the notice lock, tracked by an internal flag rather than the
   rendered text, so the short reply is not blocked for lacking sections. Like
-  the section note, this spends the turn's one format check. A lost claim costs
-  at most the format block the hook gives without the offer. On Codex the
+  the section note, this spends the turn's one format check. When the claim
+  state is unavailable, the offer is withdrawn from that stop. On Codex the
   `Re-stop check:` reads the short reply like a rewrite: a proven reserved
   wait ends the turn, while a refused or free-form `blocked:` line is asked
   once more.
