@@ -1,0 +1,82 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve complete quoted path operands when matching relative names",
+      "file": "specs/codex-relative-diff-read/plan.md",
+      "line": 58,
+      "body": "Under `--snapshot`, `cat \"notes ../change.diff\"` reads a file inside the checkout's `notes ..` directory. Splitting on whitespace produces `../change.diff`, so an identical copy or overlapping page earns coverage despite A4 and the exclusion on line 69. Conversely, a genuine quoted relative path through a cache directory named `cache;old` loses its prefix when split on shell punctuation. Both cases can be handled lexically without interpreting commands."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude variable and glob expressions before resolving relative paths",
+      "file": "specs/codex-relative-diff-read/plan.md",
+      "line": 69,
+      "body": "With `d=sub/nested`, the command `cat \"$d/../../change.diff\"` reads the checkout's own `change.diff`. Python's non-strict `realpath` collapses the literal `$d/..` component even when it does not exist, making the proposed match resolve to the saved sibling instead. An identical copy earns full coverage despite the stated exclusion. Add a decision row and regression for expressions containing parent traversal."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle path-resolution failures from deep symlink chains",
+      "file": "specs/codex-relative-diff-read/plan.md",
+      "line": 58,
+      "body": "Without `--snapshot`, a successful command such as `printf '%s\\n' link/change.diff` can mention a checkout path whose first component starts a long chain of distinct symlinks. On Python 3.12, `realpath` can raise `RecursionError` while resolving it. `names_file()` catches only `OSError` and `ValueError`, so the new lookup can abort the runner even when another command returned the entire diff."
+    },
+    {
+      "severity": "P3",
+      "title": "Test that A5 actually selects matching output after a directory change",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 2245,
+      "body": "The `cdother` output contains zero wanted lines, so an implementation that discards every command containing `cd` passes this test despite violating A5. Include a distinct wanted line alongside unrelated content and assert that exactly that line receives credit."
+    },
+    {
+      "severity": "P3",
+      "title": "Qualify A7 for commands containing the absolute path as a substring",
+      "file": "specs/codex-relative-diff-read/plan.md",
+      "line": 89,
+      "body": "For a saved file at `/home/u/cache/change.diff`, the relative spelling `../../home/u/cache/change.diff` contains the entire absolute path. The retained substring check credits it even without a start directory. A7 promises refusal unconditionally, and the current no-directory fixtures cannot expose this exception."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve the saved diff for the planned coverage replay",
+      "file": "specs/codex-relative-diff-read/plan.md",
+      "line": 104,
+      "body": "Capturing the reviewer stream alone leaves the replay without its expected input. `review_diff.py` removes the scratch directory before returning, and `Coverage` treats a missing diff as an empty set that cannot complete. Capture the diff and start-directory layout as well, or replay before cleanup. The diagnostics mentioned on line 109 contain coverage only for unsuccessful `diff_not_read` attempts."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "c9e5d63a8b3a59fff6709c2a6197ae0cffdc01bf",
+  "head": "6e1ab8038ae42e16da0fb5ee2ce0105b5bd94e2f",
+  "candidate_digest": "e90eea3fffe744f91d592626328dab10f2ef9599116ed22e0d3f049b5d9e36ba",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "8b78b0390b0b5a18437a6957c9d6442e4a958deab3498d71ee2ff4e3635d5d6e",
+  "elapsed_seconds": 148.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 147.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-16T14:26:19+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-16T142619Z-review-3911770.txt"
+}
