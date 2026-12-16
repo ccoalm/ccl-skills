@@ -147,14 +147,15 @@ Rules:
     (`names_step`, the detector that also decides the recheck);
   - the section check reports no gap (`sections_note` is empty: sections
     present, or a personal style file turns the check off);
-  - the final is at most `CONFIRM_MAX_CHARS` (64 KiB), which also keeps the
-    step scan within the Stop timeout;
+  - the final is at most `CONFIRM_MAX_BYTES` (64 KiB of UTF-8), which also
+    keeps the offer's step scan within the Stop timeout;
   - the host is shown to be interactive: not a Claude Code SDK entrypoint
     (`NON_INTERACTIVE_ENTRYPOINT`), and the transcript's first line is
     readable and is not a Codex `session_meta` with source `exec`;
-  - no outstanding-test or unproven-access note is joined, and no requested
-    repair is still open in the turn (`remedy_due`, `checked_repair`), since
-    such a hand-back may not stand as it is.
+  - no outstanding-test or unproven-access note is joined, and the turn
+    summary is complete (`context_complete`) and shows no requested repair
+    still open (`remedy_due`, `checked_repair`), since such a hand-back may
+    not stand as it is.
   Known limit: `codex exec resume` on a thread started interactively keeps its
   first `cli` header, so that run still gets the offer.
   The offer decides only how a standing hand-back is written. Whether it

@@ -1198,7 +1198,7 @@ CONFIRM_NOTE = (' If it stands and your last message already holds it, do not re
                 'one line what changed, then give the proposed-next: line in a §Blockers proof form.')
 
 
-CONFIRM_MAX_CHARS = 64 * 1024
+CONFIRM_MAX_BYTES = 64 * 1024
 
 
 def decision_recheck(final=None, values=(), offer=True):
@@ -1212,7 +1212,8 @@ def decision_recheck(final=None, values=(), offer=True):
     # The style pointer just before it already asks for the reply language.
     sec_note = sections_note(final, values, language=False)
     # A hand-back too long to restate is not one to confirm, and the step scan below costs time.
-    confirm = bool(offer and isinstance(final, str) and len(final) <= CONFIRM_MAX_CHARS and not sec_note
+    confirm = bool(offer and isinstance(final, str) and len(final.encode('utf-8', 'replace')) <= CONFIRM_MAX_BYTES
+                   and not sec_note
                    and hands_back_to_user(final, values)
                    and not names_step(final)
                    # A headless caller may keep only the last reply, which must then hold everything.
@@ -1996,9 +1997,10 @@ def proposed_next(payload):
         truncated, result = error, close
     sec_note = result.pop('_sections_note', '') if isinstance(result, dict) else ''
     confirm = result.pop('_confirm', False) if isinstance(result, dict) else False
-    # What the offer needs from the transcript: a host shown to be interactive (`codex exec` may hand
-    # its caller only the last reply) and no requested repair still open in the turn.
-    if confirm and (not summary or summary.get('remedy_due') or summary.get('checked_repair')
+    # What the offer needs from the transcript: a complete turn summary with no requested repair still
+    # open, and a host shown to be interactive (`codex exec` may hand its caller only the last reply).
+    if confirm and (not summary or summary.get('context_complete') is False
+                    or summary.get('remedy_due') or summary.get('checked_repair')
                     or headless_codex_session(payload.get('transcript_path')) is not False):
         confirm, result = False, dict(result, reason=result['reason'].replace(CONFIRM_NOTE, '', 1))
     if note:

@@ -95,6 +95,21 @@ Codex only: Gemini is suspended on this account and Kimi times out on this host.
 
 Mutation walk on the final code, each mutant restored after its run: dropping the open-repair check, the `exec` check, the blank-header check, the broad decode `except`, the length bound, or the withdrawal after an unavailable claim each turns `hooks/test_proposed_next.py` red. `hooks/test_proposed_next.py` and `hooks/test_host_input.py`: 224 passed.
 
+## Maintainer delta M3 (`delta-M3.json`, on `00cab82f`, base `a4f22b92`): 6 findings (3 P2, 3 P3), no P0/P1
+
+The last external pass. The findings below are settled with tests that fail first or with measurements.
+
+| # | Finding | Decision |
+| --- | --- | --- |
+| 1 | P2 an incomplete turn summary (`context_complete` false) counts as no open repair | fixed: an incomplete summary withholds the offer; tested |
+| 2 | P2 the 64 KiB bound counts characters, not UTF-8 bytes | fixed: `CONFIRM_MAX_BYTES` measures the encoded final; tested with multibyte text |
+| 3 | P2 without the cache, other callers scan a long final several times | kept: pre-existing. The cache was added and removed inside this PR. With the reviewer's input (a 1.5 MB final ending in an announced rerun and `done —`), `origin/main` runs `names_step` 4 times (9.3 s) and this branch 4 times (8.7 s), at load ~60. The offer's own scan stops at 64 KiB. |
+| 4 | P3 the empty-header case wrote a newline | fixed: the case writes an empty file |
+| 5 | P3 missing-summary and `remedy_due` withholding were not isolated | fixed: each of a missing, incomplete and `remedy_due` summary is tested on an otherwise eligible hand-back with a readable header |
+| 6 | P3 the repair test did not check the claim stays unspent | fixed: a sectionless retry in the same turn must get the format check |
+
+Mutation walk on the final code, each mutant restored after its run: dropping the missing-summary, incomplete-summary, `remedy_due`, `checked_repair`, `exec`, blank-header, broad decode `except` or length check, counting characters instead of bytes, stripping the offer text while keeping the flag, or keeping the offer after an unavailable claim each turns `hooks/test_proposed_next.py` red (11 mutants, 11 killed).
+
 ## Repository checks
 
 - `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`: `ccl_skill_check_interim_ok`, `r0_status=public-fallback`. R0 pending maintainer audit: `ALIAS_AUDIT_CMD` is unset and no private audit wrapper exists in any host directory on this machine.
