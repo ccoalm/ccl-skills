@@ -8,7 +8,6 @@ text. Unsupported evidence remains unverifiable.
 """
 import contextlib
 import fcntl
-import functools
 import hashlib
 import html
 import importlib.util
@@ -142,21 +141,26 @@ def transcript_lines(path):
 
 
 def headless_codex_session(path):
-    """True when the transcript is a `codex exec` rollout (its session_meta source is `exec`),
-    whose caller may keep only the last reply; None when the first line cannot be read."""
+    """True for a `codex exec` rollout (first line a session_meta with source `exec`), whose caller
+    may keep only the last reply; False for another transcript; None when the first line is
+    missing, blank or unreadable, so nothing proves the host interactive."""
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         with os.fdopen(descriptor, 'rb') as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 return None
             line = stream.readline(1024 * 1024 + 1)
-        if len(line) > 1024 * 1024:
+        if len(line) > 1024 * 1024 or not line.strip():
             return None
-        event = json.loads(line) if line.strip() else {}
-    except (OSError, TypeError, ValueError):
+        event = json.loads(line)
+    except Exception:  # includes RecursionError from a deeply nested header
         return None
-    meta = event.get('payload') if isinstance(event, dict) and event.get('type') == 'session_meta' else None
-    return isinstance(meta, dict) and meta.get('source') == 'exec'
+    if not isinstance(event, dict):
+        return None
+    if event.get('type') != 'session_meta':
+        return False
+    meta = event.get('payload')
+    return meta.get('source') == 'exec' if isinstance(meta, dict) else None
 
 
 def bounded_skill_source(path):
@@ -787,9 +791,6 @@ LABEL_PREFIX = re.compile(r'(?:done|none|blocked:\s*reserved)\b\s*[—–-]*\s*'
 COMMITMENT = re.compile(r'^(?:I(?:\'ll|’ll| will| am going to)|we(?:\'ll|’ll| will)|我(?:来|会|将|再|去))\s*\S', re.I)
 
 
-# Cached: the decision recheck asks again about a final reserved_wait already scanned, and a long
-# final costs seconds of the hook's timeout per scan.
-@functools.lru_cache(maxsize=4)
 def names_step(final):
     """The final names a step the agent can still run, in its prose or in a done/none/reserved label."""
     labels = [LABEL_PREFIX.sub('', value, count=1) for value in handoff_values(final) if LABEL_PREFIX.match(value)]
@@ -1197,6 +1198,9 @@ CONFIRM_NOTE = (' If it stands and your last message already holds it, do not re
                 'one line what changed, then give the proposed-next: line in a §Blockers proof form.')
 
 
+CONFIRM_MAX_CHARS = 64 * 1024
+
+
 def decision_recheck(final=None, values=(), offer=True):
     """One bounded recheck (host stop_hook_active) for stops that hand work back to the user.
 
@@ -1207,7 +1211,9 @@ def decision_recheck(final=None, values=(), offer=True):
     authority."""
     # The style pointer just before it already asks for the reply language.
     sec_note = sections_note(final, values, language=False)
-    confirm = bool(offer and isinstance(final, str) and not sec_note and hands_back_to_user(final, values)
+    # A hand-back too long to restate is not one to confirm, and the step scan below costs time.
+    confirm = bool(offer and isinstance(final, str) and len(final) <= CONFIRM_MAX_CHARS and not sec_note
+                   and hands_back_to_user(final, values)
                    and not names_step(final)
                    # A headless caller may keep only the last reply, which must then hold everything.
                    and not NON_INTERACTIVE_ENTRYPOINT.fullmatch(os.environ.get('CLAUDE_CODE_ENTRYPOINT', '')))
@@ -1540,8 +1546,7 @@ def repair_followup_reminder(final, summary):
     if any(declares_action(value) for value in values) or waits_on_user(values):
         return None  # preserve the dedicated action and blocker decisions
     if asks_permission(final):
-        # A requested repair may still be unfinished here, so the hand-back may not stand.
-        return decision_recheck(final, values, offer=False)
+        return decision_recheck(final, values)
     if not summary.get('remedy_due') or summary.get('remedy_probed'):
         for line in prose_lines(final):
             line = INLINE_CODE.sub('', line).strip('* ')
@@ -1991,9 +1996,10 @@ def proposed_next(payload):
         truncated, result = error, close
     sec_note = result.pop('_sections_note', '') if isinstance(result, dict) else ''
     confirm = result.pop('_confirm', False) if isinstance(result, dict) else False
-    if confirm and headless_codex_session(payload.get('transcript_path')) is not False:
-        # `codex exec` may hand its caller only the last reply; an unreadable transcript is treated
-        # the same way.
+    # What the offer needs from the transcript: a host shown to be interactive (`codex exec` may hand
+    # its caller only the last reply) and no requested repair still open in the turn.
+    if confirm and (not summary or summary.get('remedy_due') or summary.get('checked_repair')
+                    or headless_codex_session(payload.get('transcript_path')) is not False):
         confirm, result = False, dict(result, reason=result['reason'].replace(CONFIRM_NOTE, '', 1))
     if note:
         result = {'decision': 'block', 'reason': note + ' ' + result['reason']} if result else {

@@ -67,11 +67,11 @@ Run after merging `main`, over the whole PR diff, with `--client-order gemini,ki
 
 | # | Finding | Decision |
 | --- | --- | --- |
-| 1 | P2 the repair follow-up's permission question reaches the recheck without the outstanding-work check | fixed: that path withholds the offer; tested |
+| 1 | P2 the repair follow-up's permission question reaches the recheck without the outstanding-work check | fixed on `a4f22b92`; generalized after M2 (below) |
 | 2 | P2 `names_step` reads only the closing prose lines | kept: the same detector decides whether the recheck fires at all, so the base shares the blind spot; the previous message, with that step, was already shown on an interactive host |
-| 3 | P2 a headless `codex exec` caller may keep only the short reply | fixed: a transcript whose first line is a Codex `session_meta` with source `exec`, or that cannot be read, withholds the offer; tested |
+| 3 | P2 a headless `codex exec` caller may keep only the short reply | fixed on `a4f22b92`; tightened after M2 (below) |
 | 4 | P2 an unlabelled hand-back with a table gets the offer | kept: the section check reports table faults only for hand-backs that wait on the user, and the table was already shown; `hooks/AGENTS.md` now names `sections_note` instead of claiming "no table" |
-| 5 | P2 a second `names_step` scan of a very long final may exceed the 5 s budget | fixed: `names_step` is cached per final; a 1.5 MB final's second scan fell from 3.47 s to 0.15 s |
+| 5 | P2 a second `names_step` scan of a very long final may exceed the 5 s budget | fixed on `a4f22b92` with a cache; replaced after M2 (below) |
 | 6 | P3 an unavailable section claim still leaves the offer | fixed: the offer is withdrawn from that stop; tested |
 | 7 | P3 a recommendation about the user's own choice reads as a step | kept: the miss withholds the offer, which is the base behavior |
 | 8 | P3 the status-only fixture does not isolate the hand-back guard | fixed: `decision_recheck` is called directly on a complete status answer |
@@ -79,7 +79,21 @@ Run after merging `main`, over the whole PR diff, with `--client-order gemini,ki
 | 10 | P3 the headless fixture does not check the claim stays unspent | fixed: a sectionless retry in the same turn must get the format check |
 | 11 | P3 D2's reviewed commit was recorded as `d2754786` | fixed: `8d8610b5`, as `delta-D2.json` records |
 
-Mutation walk on the fixes, each mutant restored after its run: dropping the Codex `exec` check, keeping the offer after an unavailable claim, and keeping the offer on the repair path each turn `hooks/test_proposed_next.py` red. With the fixes, `hooks/test_proposed_next.py` and `hooks/test_host_input.py` give 223 passed.
+Mutation walk on the fixes, each mutant restored after its run: dropping the Codex `exec` check, keeping the offer after an unavailable claim, and keeping the offer on the repair path each turn `hooks/test_proposed_next.py` red.
+
+## Maintainer challenge M2 (`challenge-M2.json`, on `a4f22b92`, base `f3148aa5`): 5 findings (4 P2, 1 P3), no P0/P1
+
+Codex only: Gemini is suspended on this account and Kimi times out on this host. The findings repeat M1's class: the offer is granted on evidence that is missing or read too narrowly. Instead of a patch per case, the transcript- and summary-dependent conditions now sit in one place in `proposed_next`, which withholds the offer unless the evidence is complete.
+
+| # | Finding | Decision |
+| --- | --- | --- |
+| 1 | P2 `codex exec resume` on a thread started interactively keeps its `cli` header | kept as a known limit, recorded in `hooks/AGENTS.md`: the rollout records no later source, and the rollout recorder appends to the existing file |
+| 2 | P2 an empty or blank first transcript line counts as interactive | fixed: only a readable first line that is not an `exec` header shows an interactive host; tested |
+| 3 | P2 a repair permission question with a `blocked:` label bypasses the repair withholding | fixed: the offer is withheld whenever the turn's summary shows an open repair (`remedy_due`, `checked_repair`) or is missing, whichever path drew the recheck; tested with and without the label |
+| 4 | P2 a choice question changes the cache key, so the step scan still runs twice | fixed: the cache is removed and the offer needs a final of at most 64 KiB, so a long final never reaches the extra scan; tested by failing the scan on a longer final |
+| 5 | P3 a deeply nested JSON header raises `RecursionError` from the header read | fixed: the read treats any decode error as unreadable; tested directly, since the same line also empties the turn summary |
+
+Mutation walk on the final code, each mutant restored after its run: dropping the open-repair check, the `exec` check, the blank-header check, the broad decode `except`, the length bound, or the withdrawal after an unavailable claim each turns `hooks/test_proposed_next.py` red. `hooks/test_proposed_next.py` and `hooks/test_host_input.py`: 224 passed.
 
 ## Repository checks
 
