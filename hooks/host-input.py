@@ -1165,10 +1165,12 @@ def restop_with_sections(payload):
 
 
 # Observed: a hand-back that already had its sections drew the decision recheck, and the request
-# for everything in one message made the agent repeat the whole message. The offer depends only on
-# the format check finding no gap; whether the hand-back stands is still the rules' call, and other
-# reminders keep their own demands. The stop that delivers it claims the turn's section check, so
-# the short reply is not blocked for lacking the sections its predecessor has.
+# for everything in one message made the agent repeat the whole message. The offer needs a stop
+# that hands back to the user with no format gap and no step it names (the same detectors that
+# decide the recheck), and a host whose user sees earlier replies. Whether the hand-back stands is
+# still the rules' call, and other reminders keep their own demands. The stop that delivers it
+# claims the turn's section check, so the short reply is not blocked for lacking the sections its
+# predecessor has.
 CONFIRM_NOTE = (' If it stands and your last message already holds it, do not repeat that message: say in '
                 'one line what changed, then give the proposed-next: line in a §Blockers proof form.')
 
@@ -1183,11 +1185,14 @@ def decision_recheck(final=None, values=()):
     authority."""
     # The style pointer just before it already asks for the reply language.
     sec_note = sections_note(final, values, language=False)
-    confirm = CONFIRM_NOTE if isinstance(final, str) and not sec_note else ''
-    return {'decision': 'block', '_sections_note': sec_note, 'reason': (
+    confirm = bool(isinstance(final, str) and not sec_note and hands_back_to_user(final, values)
+                   and not names_step(final)
+                   # A headless caller may keep only the last reply, which must then hold everything.
+                   and not NON_INTERACTIVE_ENTRYPOINT.fullmatch(os.environ.get('CLAUDE_CODE_ENTRYPOINT', '')))
+    return {'decision': 'block', '_sections_note': sec_note, '_confirm': confirm, 'reason': (
         'Decision recheck: this stop hands a decision, confirmation or wait back to the user.' +
         rules_note('Decision', 'Blockers', 'Scope limits', 'Status-only requests') + style_note() +
-        confirm + sec_note + ' This reminder supplies no new goal or authorization.')}
+        (CONFIRM_NOTE if confirm else '') + sec_note + ' This reminder supplies no new goal or authorization.')}
 
 
 def running_tasks(payload):
@@ -1962,6 +1967,7 @@ def proposed_next(payload):
             raise
         truncated, result = error, close
     sec_note = result.pop('_sections_note', '') if isinstance(result, dict) else ''
+    confirm = result.pop('_confirm', False) if isinstance(result, dict) else False
     if note:
         result = {'decision': 'block', 'reason': note + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': note + ' Then end with the same proposed-next: line. '
@@ -1979,7 +1985,7 @@ def proposed_next(payload):
                 if sec_note and claim_notice(payload, 'handoff-sections', turn) is False:
                     # An earlier stop in this turn already spent the format block.
                     result = dict(result, reason=result['reason'].replace(sec_note, '', 1))
-                elif not sec_note and CONFIRM_NOTE in result['reason']:
+                elif confirm:
                     # A lost claim costs at most the format block the base would also give.
                     claim_notice(payload, 'handoff-sections', turn)
             elif claimed is False:

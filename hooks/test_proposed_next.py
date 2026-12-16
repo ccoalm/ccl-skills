@@ -547,7 +547,8 @@ class ProposedNextTests(unittest.TestCase):
         # a short reply; repeating the whole message adds nothing for the user.
         wait = 'proposed-next: blocked: need an explicit decision'
         complete = '【A】当前进展\n1. 方案已写好\n\n【D】需要你定\n1. 选 a 或 b\n\n' + wait
-        confirm = '复核后交回成立，内容见上条。\n' + wait
+        # The short reply carries a proof-form line, as the offer asks.
+        confirm = '复核未改变交回，内容见上条。\nproposed-next: blocked: refused — synthetic tool denial'
         offer = 'do not repeat that message'
         payload = dict(self.payload, turn_id='confirm-turn', last_assistant_message=complete)
         first = self.run_hook(payload, fresh_turn=False)
@@ -557,6 +558,7 @@ class ProposedNextTests(unittest.TestCase):
         # The offer saves the body, not the recheck: the hand-back must still stand, and its line
         # still owes a proof form.
         self.assertIn('If it stands and your last message already holds it, ' + offer, reason)
+        self.assertIn('say in one line what changed', reason)
         self.assertIn('§Blockers proof form', reason)
         self.assertTrue(first['reason'].endswith('This reminder supplies no new goal or authorization.'))
         # The stop that delivered the offer claimed the section check, so the short reply passes.
@@ -578,6 +580,33 @@ class ProposedNextTests(unittest.TestCase):
                              fresh_turn=False)
         self.assertIn('This hand-back lacks', delivered(bare['reason']))
         self.assertNotIn(offer, delivered(bare['reason']))
+        # An announced step is not a hand-back: no offer, and the turn's section check stays for the
+        # hand-back that may follow it.
+        announce = dict(self.payload, turn_id='announce-turn',
+                        last_assistant_message='Patch applied. Next, I will rerun the suite.')
+        self.assertNotIn(offer, delivered(self.run_hook(announce, fresh_turn=False)['reason']))
+        followed = self.run_hook(dict(announce, stop_hook_active=True, last_assistant_message=wait),
+                                 fresh_turn=False)
+        self.assertTrue(delivered(followed['reason']).startswith('Handoff format check:'), followed)
+        # A status answer that draws the recheck only for an outstanding check hands nothing back.
+        module = _get_inproc_host_input()
+        status = dict(self.payload, turn_id='status-turn', last_assistant_message=(
+            '【A】当前进展\n1. Checks reported.\n\nproposed-next: none — status only'))
+        with patch.object(module, 'outstanding_note', lambda *args: ' Synthetic outstanding note.'):
+            result = self.run_hook(status, fresh_turn=False)
+        self.assertIn('Decision recheck', delivered(result['reason']))
+        self.assertNotIn(offer, delivered(result['reason']))
+        # A step the hand-back still names keeps the full rewrite.
+        stepping = complete.replace(wait, 'Next, I will rerun the suite.\n' + wait)
+        result = self.run_hook(dict(self.payload, turn_id='stepping-turn', last_assistant_message=stepping),
+                               fresh_turn=False)
+        self.assertNotIn(offer, delivered(result['reason']))
+        # A headless caller may keep only the last reply, so it gets no offer.
+        headless = dict(self.payload, turn_id='headless-turn', last_assistant_message=complete)
+        with patch.dict(self.env, {'CLAUDE_CODE_ENTRYPOINT': 'sdk-cli'}):
+            result = self.run_hook(headless, fresh_turn=False)
+        self.assertIn('Decision recheck', delivered(result['reason']))
+        self.assertNotIn(offer, delivered(result['reason']))
         # A table or bold heading is a format gap too.
         table = complete.replace('1. 选 a 或 b', '| a | b |\n| --- | --- |\n| 1 | 2 |')
         faulted = self.run_hook(dict(self.payload, turn_id='table-turn', last_assistant_message=table),
