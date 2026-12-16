@@ -14,14 +14,10 @@ The `proposed-next` Stop hook's decision recheck fires once per user turn on a s
 
 In scope: the offer's eligibility, its text and the section claim. Out of scope: which stops draw the recheck, the reserved-quote sources, the Codex re-stop check and `agent-context/stop-recheck.md`.
 
-## Eligibility
+## Design
 
-The offer is added last, only when all hold:
+The offer depends on one condition: the format check finds no gap in the hand-back (`sections_note` is empty). It decides only how a standing hand-back is written; whether the hand-back stands is still decided by the rules the recheck names, and other reminders joined to the block keep their own demands. The stop that delivers the offer claims the turn's `handoff-sections` check inside the notice lock, beside the existing section-note claim; a lost claim costs at most the format block the base also gave.
 
-- the delivered reason is exactly what `decision_recheck` wrote (no document, cleanup, outstanding-check, close-conflict or later-message note joined);
-- default handoff style (no personal style file), sections present, no table or bold heading;
-- exactly one `proposed-next: blocked:` wait and no runnable step in any sentence (advice beside a choice the user is asked to make excluded);
-- the later-message check, run inside the notice lock right after the delivery claim, is empty;
-- this stop wins the turn's `handoff-sections` claim (a lost or failed claim withdraws the offer).
+Earlier candidates gated the offer on more detectors (one `blocked:` wait, no runnable step, no later-message note, an in-lock later-message read). Four review rounds kept finding races and edge cases in those detectors, while a full repeat, the behavior they protected, offers the same room to ignore a reminder. They were removed (see `evidence/validation.md`).
 
-Known limits: blocks from other hooks that the host joins are outside this check, so the offer text is conditional on no other reminder asking for more; on Codex the independent `Re-stop check:` still applies to the short reply, as it does to a rewrite.
+Known limit: on Codex the independent `Re-stop check:` still applies to the short reply, as it does to a rewrite.

@@ -1165,31 +1165,12 @@ def restop_with_sections(payload):
 
 
 # Observed: a hand-back that already had its sections drew the decision recheck, and the request
-# for everything in one message made the agent repeat the whole message. proposed_next adds this
-# offer only when the recheck is this hook's whole block, as decision_recheck wrote it, on a
-# default-style hand-back with its sections, one blocked: line and no runnable step anywhere in it,
-# with no later-message note, and only after it claimed the turn's section check: the short reply
-# then cannot draw that check for lacking the sections. The offer saves the body, not the
-# recheck: the line itself still has to meet §Blockers.
-CONFIRM_NOTE = (' If it stands and no other reminder asks for more, do not repeat your last message: say '
-                'in one line what changed, then give the proposed-next: line in a §Blockers proof form.')
-AUTHORITY_TAIL = ' This reminder supplies no new goal or authorization.'
-
-
-def confirmable_hand_back(final, values):
-    """A default-style hand-back with its sections, no format fault and one blocked: wait."""
-    return bool(isinstance(final, str) and not handoff_style_config()[0] and len(values) == 1
-                and re.match(r'blocked:', values[0], re.I) and waits_on_user(values)
-                and not _names_step_anywhere(final) and not missing_sections(final)
-                and not format_faults(final))
-
-
-def _names_step_anywhere(final):
-    """names_step over every sentence, not only the last prose lines; advice beside a choice the
-    user is asked to make is not a step, as in _names_work_beyond_advice."""
-    choosing = _choice_question(final)
-    parts = (part for part in re.split(r'(?<=[。.!?！？])\s*|\n', final) if part.strip())
-    return any(names_step(part) for part in parts if not (choosing and ADVICE.search(part)))
+# for everything in one message made the agent repeat the whole message. The offer depends only on
+# the format check finding no gap; whether the hand-back stands is still the rules' call, and other
+# reminders keep their own demands. The stop that delivers it claims the turn's section check, so
+# the short reply is not blocked for lacking the sections its predecessor has.
+CONFIRM_NOTE = (' If it stands and your last message already holds it, do not repeat that message: say in '
+                'one line what changed, then give the proposed-next: line in a §Blockers proof form.')
 
 
 def decision_recheck(final=None, values=()):
@@ -1202,12 +1183,11 @@ def decision_recheck(final=None, values=()):
     authority."""
     # The style pointer just before it already asks for the reply language.
     sec_note = sections_note(final, values, language=False)
-    reason = ('Decision recheck: this stop hands a decision, confirmation or wait back to the user.' +
-              rules_note('Decision', 'Blockers', 'Scope limits', 'Status-only requests') + style_note() +
-              sec_note + AUTHORITY_TAIL)
-    # Any note joined later changes the reason, which withdraws the confirmation offer.
-    return {'decision': 'block', '_sections_note': sec_note, 'reason': reason,
-            '_confirmable': reason if confirmable_hand_back(final, values) else None}
+    confirm = CONFIRM_NOTE if isinstance(final, str) and not sec_note else ''
+    return {'decision': 'block', '_sections_note': sec_note, 'reason': (
+        'Decision recheck: this stop hands a decision, confirmation or wait back to the user.' +
+        rules_note('Decision', 'Blockers', 'Scope limits', 'Status-only requests') + style_note() +
+        confirm + sec_note + ' This reminder supplies no new goal or authorization.')}
 
 
 def running_tasks(payload):
@@ -1982,7 +1962,6 @@ def proposed_next(payload):
             raise
         truncated, result = error, close
     sec_note = result.pop('_sections_note', '') if isinstance(result, dict) else ''
-    confirmable = result.pop('_confirmable', None) if isinstance(result, dict) else None
     if note:
         result = {'decision': 'block', 'reason': note + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': note + ' Then end with the same proposed-next: line. '
@@ -1990,20 +1969,19 @@ def proposed_next(payload):
     if cleanup:
         result = {'decision': 'block', 'reason': cleanup + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': cleanup}
-    restop, spent, confirm_turn = result is None, False, None
+    restop, spent = result is None, False
     if result and result.get('decision') == 'block':
         turn = stop_turn(payload)
         with _notice_lock(payload, turn, payload.get('last_assistant_message')) as mark_or_check:
             claimed = claim_notice(payload, 'delivery-recheck', turn) if turn is not None else None
             if claimed:
                 mark_or_check(True)
-                if confirmable is not None and truncated is None:
-                    # Inside the lock and right after the delivery claim, as the unlocked read
-                    # below would be: a duplicate stop cannot take this message's claim first.
-                    later, confirm_turn = checked_midtask_note(payload, summary), turn
                 if sec_note and claim_notice(payload, 'handoff-sections', turn) is False:
                     # An earlier stop in this turn already spent the format block.
                     result = dict(result, reason=result['reason'].replace(sec_note, '', 1))
+                elif not sec_note and CONFIRM_NOTE in result['reason']:
+                    # A lost claim costs at most the format block the base would also give.
+                    claim_notice(payload, 'handoff-sections', turn)
             elif claimed is False:
                 duplicate = mark_or_check(False)
                 result, restop, spent = None, True, not duplicate
@@ -2024,18 +2002,11 @@ def proposed_next(payload):
         restopped = restop_with_sections(payload) or ((spent or reserved_worked) and sections_reminder(payload))
         if restopped:
             result = restopped
-    if truncated is None and confirm_turn is None:
+    if truncated is None:
         later = checked_midtask_note(payload, summary)
     if not later:
         if truncated is not None and not (result and result.get('decision') == 'block'):
             raise truncated  # the cleanup could not block: keep the overflow notice
-        if confirm_turn is not None and result and result.get('reason') == confirmable:
-            try:
-                confirm = claim_notice(payload, 'handoff-sections', confirm_turn) is True
-            except Exception:  # advisory: a failed claim only withdraws the offer
-                confirm = False
-            if confirm:
-                result = dict(result, reason=confirmable[:-len(AUTHORITY_TAIL)] + CONFIRM_NOTE + AUTHORITY_TAIL)
         return result
     # Bounded by its own per-message claim, so it needs no per-turn claim and can
     # join a reminder that has one. It shares that reminder's one continuation.

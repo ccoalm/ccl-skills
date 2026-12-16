@@ -140,23 +140,17 @@ Rules:
   `~/.claude/rules/*.md`, `~/.codex/AGENTS.md`, 256 KiB each) only to match the
   quote and never echoes their text; an unreadable file is skipped, which can
   only turn a pass into the one-sentence correction.
-- A decision recheck that is this hook's whole block, exactly as
-  `decision_recheck` wrote it (no later-message, document, cleanup,
-  outstanding-check or close-conflict note joined), on a default-style hand-back
-  (no personal style file) that has its sections, no table or bold heading, no
-  runnable step in any sentence (`names_step` per sentence, advice beside a
-  choice the user is asked to make excluded) and exactly one
-  `proposed-next: blocked:` wait, with no later-message note (that check runs
-  inside the notice lock right after the delivery claim, so a duplicate stop
-  cannot take the message's claim first), also lets the
-  agent skip repeating the message: one line on what the recheck changed, then
-  the `proposed-next:` line in a §Blockers proof form. It is offered only after
-  the same stop wins that user turn's `handoff-sections` claim, so the short
-  reply is not blocked for lacking sections; a lost or failed claim withdraws
-  the offer. Blocks from other hooks that the host joins are outside this
-  check, so the offer itself is conditional on no other reminder asking for
-  more. On Codex the independent `Re-stop check:` still applies to that reply,
-  as it does to a rewrite.
+- When the format check finds no gap in a hand-back (sections present, no table
+  or bold heading, or a personal style file that turns the check off), the
+  decision recheck also lets the agent skip repeating the message if it stands:
+  one line on what changed, then the `proposed-next:` line in a §Blockers proof
+  form. The offer decides only how a standing hand-back is written; whether it
+  stands is still the rules' call, and other reminders joined to the block keep
+  their own demands. The stop that delivers the offer claims that user turn's
+  `handoff-sections` check inside the notice lock, so the short reply is not
+  blocked for lacking sections; a lost claim costs at most the format block the
+  previous behavior also gave. On Codex the independent `Re-stop check:` still
+  applies to the short reply, as it does to a rewrite.
 - The continuation reminder and the decision recheck keep their Stop reason to
   a few lines: hosts show the reason to the user verbatim (Claude Code shows a
   Stop hook's `additionalContext` too), so the rules live in
