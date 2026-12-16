@@ -22,6 +22,6 @@ Earlier candidates gated the offer on new detectors (a single `blocked:` wait, a
 
 Withheld when an outstanding-test or unproven-access note joins the recheck: that hand-back may not stand as it is, and the joined text then stays within the 700-character display budget for the access note (the test-note join is the base text, unchanged).
 
-On Codex the `Re-stop check:` reads the short reply like a rewrite: a proven reserved or refused line ends the turn, a free-form `blocked:` line is asked again (tested with a transcript that records the delivered recheck).
+On Codex the `Re-stop check:` reads the short reply like a rewrite: a proven reserved wait ends the turn, while a refused or free-form `blocked:` line is asked once more, since the re-stop check exempts only reserved waits (tested in the same user turn with a transcript that records the delivered recheck).
 
 Known limit: the claim spends the turn's one format check, as the section note already does.

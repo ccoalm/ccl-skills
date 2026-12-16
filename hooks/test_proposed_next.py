@@ -545,6 +545,7 @@ class ProposedNextTests(unittest.TestCase):
     def test_complete_hand_back_may_be_confirmed_instead_of_repeated(self):
         # A hand-back that already has its sections and draws the decision recheck may stand with
         # a short reply; repeating the whole message adds nothing for the user.
+        self.env['CLAUDE_CODE_ENTRYPOINT'] = 'cli'  # the offer is withheld on headless entrypoints
         wait = 'proposed-next: blocked: need an explicit decision'
         complete = '【A】当前进展\n1. 方案已写好\n\n【D】需要你定\n1. 选 a 或 b\n\n' + wait
         # The short reply carries a proof-form line, as the offer asks.
@@ -1175,6 +1176,7 @@ class ProposedNextTests(unittest.TestCase):
 
     def test_reminders_show_a_short_text_and_name_their_rules_sections(self):
         # Hosts show a Stop reason to the user verbatim; the rules stay in the installed file.
+        self.env['CLAUDE_CODE_ENTRYPOINT'] = 'cli'  # the confirmation offer below is interactive-only
         self.events(self.claude_load())
         reminders = {
             'continuation': self.run_hook(dict(self.payload, last_assistant_message='proposed-next: run the suite')),
@@ -3442,35 +3444,42 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertEqual(self.run_hook(dict(retry, turn_id='codex-sections-' + str(flag),
                                                     stop_hook_active=flag), fresh_turn=False), {})
 
-    def test_codex_short_confirmation_with_a_proven_wait_ends_the_turn(self):
-        # On Codex the re-stop check reads the delivered recheck from the transcript; a short reply
-        # whose proposed-next: line is a proven reserved wait passes it, like a full rewrite would.
-        prompt = self.codex_user('Fix the merge conflict. Do not merge until I confirm.')
+    def test_codex_short_confirmation_is_rechecked_like_a_rewrite(self):
+        # On Codex the re-stop check reads the delivered recheck from the transcript and judges the
+        # short reply as it would a rewrite: a proven reserved wait ends the turn; a free-form line,
+        # and a refused line (the re-stop check exempts only reserved waits), are asked once more.
+        self.env['CLAUDE_CODE_ENTRYPOINT'] = 'cli'  # the offer is withheld on headless entrypoints
         complete = ('【A】当前进展\n1. Conflict resolved, tests pass.\n\n【B】MR/PR 摘要\n1. PR #42 is green.\n\n'
                     '【D】需要你定\n1. Merge PR #42 or not.\n\nproposed-next: blocked: need an explicit decision')
-        first = dict(self.payload, turn_id='codex-confirm', last_assistant_message=complete)
-        before = [prompt] + self.codex_tool() + [self.assistant(complete)]
-        self.events(before)
-        result = self.run_hook(first, fresh_turn=False)
-        self.assert_block(result)
-        reason = result['reason']
-        self.assertIn('do not repeat that message', delivered(reason))
-        short = ('复核未改变交回，内容见上条。\n'
-                 'proposed-next: blocked: reserved — 「Do not merge until I confirm」 (your message)')
-        self.events(before + self.codex_hook_prompt(reason) + [self.assistant(short)])
-        retry = dict(first, stop_hook_active=True, last_assistant_message=short)
-        self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
-        # A free-form line is not proof: the re-stop check still asks, as it does for a rewrite.
-        loose = '复核未改变交回，内容见上条。\nproposed-next: blocked: need an explicit decision'
-        self.events(before + self.codex_hook_prompt(reason) + [self.assistant(loose)])
-        again = self.run_hook(dict(first, turn_id='codex-confirm-loose', stop_hook_active=True,
-                                   last_assistant_message=loose), fresh_turn=False)
-        self.assertIn('Re-stop check:', again.get('reason', ''))
+        lead = '复核未改变交回，内容见上条。\nproposed-next: blocked: '
+        for name, work, short, expected in (
+                ('reserved', self.codex_tool(),
+                 lead + 'reserved — 「Do not merge until I confirm」 (your message)', None),
+                ('free-form', self.codex_tool(), lead + 'need an explicit decision', 'Re-stop check:'),
+                ('refused', self.codex_read('git push', 'Permission denied', 1),
+                 lead + 'refused — git push: Permission denied', 'Re-stop check:')):
+            with self.subTest(reply=name):
+                before = ([self.codex_user('Fix the merge conflict. Do not merge until I confirm.')] + work
+                          + [self.assistant(complete)])
+                self.events(before)
+                first = dict(self.payload, turn_id='codex-confirm-' + name, last_assistant_message=complete)
+                result = self.run_hook(first, fresh_turn=False)
+                self.assert_block(result)
+                self.assertIn('do not repeat that message', delivered(result['reason']))
+                # The retry runs in the same user turn, so any claim the offer spent is visible.
+                self.events(before + self.codex_hook_prompt(result['reason']) + [self.assistant(short)])
+                retry = self.run_hook(dict(first, stop_hook_active=True, last_assistant_message=short),
+                                      fresh_turn=False)
+                if expected is None:
+                    self.assertEqual(retry, {})
+                else:
+                    self.assertTrue(delivered(retry.get('reason', '')).startswith(expected), retry)
 
     def test_outstanding_work_withholds_the_short_confirmation(self):
         # A recheck joined by an outstanding-test or unproven-access note may not stand as it is, so
-        # it offers no short reply. The access join keeps the 700-character display budget; the
-        # test join is the base text unchanged.
+        # it offers no short reply and leaves the turn's format check unspent. The access join keeps
+        # the 700-character display budget; the test join is the base text unchanged.
+        self.env['CLAUDE_CODE_ENTRYPOINT'] = 'cli'  # headless alone would also withhold the offer
         shutil.copyfile(ROOT / 'agent-context/session-policy.md', self.root / 'agent-context/session-policy.md')
         hand_back = ('【A】当前进展\n1. {}\n\n【D】需要你定\n1. 选 a 或 b\n\n'
                      'proposed-next: blocked: need an explicit decision')
@@ -3480,8 +3489,8 @@ class ProposedNextTests(unittest.TestCase):
             with self.subTest(request=request):
                 final = hand_back.format(body)
                 self.events(self.design_turn('codex', request) + self.codex_tool())
-                result = self.run_shell_hook(dict(self.payload, turn_id='withhold-' + request,
-                                                  last_assistant_message=final))
+                first = dict(self.payload, turn_id='withhold-' + request, last_assistant_message=final)
+                result = self.run_shell_hook(first)
                 self.assert_block(result)
                 reason = result['reason']
                 self.assertIn('Decision recheck:', reason)
@@ -3491,6 +3500,12 @@ class ProposedNextTests(unittest.TestCase):
                     reason = reason.replace(path, '')
                 if budget:
                     self.assertLess(len(reason), 700, reason)
+                # No section claim was spent: a sectionless hand-back later in the turn is still
+                # asked for its sections.
+                bare = dict(first, stop_hook_active=True,
+                            last_assistant_message='proposed-next: blocked: need an explicit decision')
+                self.assertIn('This hand-back lacks', delivered(self.run_hook(bare, fresh_turn=False)
+                                                                .get('reason', '')))
         (self.root / 'agent-context/session-policy.md').unlink()
 
     def test_a_proven_reserved_wait_owes_its_sections_once(self):

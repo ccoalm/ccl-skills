@@ -1,0 +1,77 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Correct the Codex re-stop behavior documented for tool refusals",
+      "file": "hooks/AGENTS.md",
+      "line": 159,
+      "body": "A tool denial recorded before the decision recheck followed by a short `blocked: refused` reply still triggers `Re-stop check:`. `reserved_wait()` does not recognize refusals as an exemption. The new transcript test covers only reserved waits, so it cannot support the refusal claim here or in `specs/decision-recheck-confirm/plan.md:25`."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the free-form retry under the original turn ID",
+      "file": "hooks/test_proposed_next.py",
+      "line": 3466,
+      "body": "Changing the turn ID discards the original turn’s notice claims. The test passes even if delivering the offer accidentally consumes `delivery-restop`, which would let a free-form reply end the actual turn without another check. Reuse the original turn ID for the retry."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify that withholding the offer preserves the format check",
+      "file": "hooks/test_proposed_next.py",
+      "line": 3489,
+      "body": "Both outstanding-work cases pass if the implementation suppresses only the offer text while leaving `_confirm` true. That would consume `handoff-sections` and let a subsequent hand-back omit its required sections. Exercise a sectionless retry on the same turn and assert that the format reminder remains available."
+    },
+    {
+      "severity": "P3",
+      "title": "Isolate the interactive entrypoint in the new confirmation tests",
+      "file": "hooks/test_proposed_next.py",
+      "line": 3457,
+      "body": "With `CLAUDE_CODE_ENTRYPOINT=sdk-cli` inherited from the test runner, the proven-wait test fails because the hook correctly suppresses the offer. Both outstanding-work cases can also pass against the base implementation because the headless guard already suppresses it. Explicitly set an interactive entrypoint for these fixtures."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "0841f405b70c937dfa0c83ffbb85a11df6548682",
+  "head": "053d4325b5584c5206dfd248596454b246b34266",
+  "candidate_digest": "19846141c051d90e556fc2bfb83266eb860bbf7bd893cb56d7cab600b48822fd",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "a6c53f9b24e61bf96ae1c27d596042ec4018582e563ec2307e9fa59e209b6bfb",
+  "elapsed_seconds": 117.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 116.5,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    },
+    {
+      "client": "dsh",
+      "reason": "boundary_unverified",
+      "detail": "orca-agent-hooks, tool-registry-native"
+    }
+  ],
+  "recorded_at": "2026-12-16T11:18:11+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-16T111811Z-review-2442772.txt"
+}

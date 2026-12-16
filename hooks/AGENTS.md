@@ -156,8 +156,8 @@ Rules:
   is not blocked for lacking sections; like the existing section note, that
   spends the turn's one format check. A lost claim costs at most the format
   block the previous behavior also gave. On Codex the `Re-stop check:` that
-  follows reads the short reply like a rewrite: a proven reserved or refused
-  line ends the turn, a free-form `blocked:` line is asked again.
+  follows reads the short reply like a rewrite: a proven reserved wait ends the
+  turn, while a refused or free-form `blocked:` line is asked once more.
 - The continuation reminder and the decision recheck keep their Stop reason to
   a few lines: hosts show the reason to the user verbatim (Claude Code shows a
   Stop hook's `additionalContext` too), so the rules live in
