@@ -1,0 +1,105 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Restrict confirmation to actual hand-backs with complete default sections",
+      "file": "hooks/host-input.py",
+      "line": 1186,
+      "body": "`sections_note()` also returns an empty string when the section check does not apply. For example, “Patch applied. Next, I will rerun the suite.” triggers a decision recheck without handing anything back. The new code offers confirmation and consumes the section claim, so a subsequent genuine blocker missing its sections escapes the format check."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve personal handoff instructions when the default checks are disabled",
+      "file": "hooks/host-input.py",
+      "line": 1186,
+      "body": "A nonempty personal `handoff-style.md` makes both section and format checks return no gaps. Even a bare blocker that omits everything required by the personal style now receives the confirmation shortcut. The hook cannot establish that the previous message satisfies that style."
+    },
+    {
+      "severity": "P2",
+      "title": "Suppress confirmation when the session close is contradicted",
+      "file": "hooks/host-input.py",
+      "line": 1965,
+      "body": "A formatted message asking “Should I merge this PR?” and ending with `proposed-next: done — all tasks finished` receives both the confirmation offer and a session-close warning explicitly forbidding repetition of that line. `with_close_conflicts()` has already joined the warning before this filter runs, and the hook also consumes the section claim needed by a corrected hand-back."
+    },
+    {
+      "severity": "P2",
+      "title": "Suppress confirmation when outstanding tests or access checks join the recheck",
+      "file": "hooks/host-input.py",
+      "line": 1965,
+      "body": "When the user requests tests and no successful execution is recorded, `delivery_reminder()` appends `TEST_NOTE` directly to the decision reason. The same happens with `ACCESS_NOTE` for an unsupported access claim. Both bypass the new filter, leaving the confirmation offer and consuming the section check even though additional work requires attention."
+    },
+    {
+      "severity": "P2",
+      "title": "Account for Codex’s independent re-stop check before offering confirmation",
+      "file": "hooks/host-input.py",
+      "line": 2015,
+      "body": "With a Codex transcript containing the delivered decision reminder, the exact confirmation from the new test still triggers `Re-stop check:` when no tools ran or only guidance was read. Claiming `handoff-sections` suppresses only the format reminder. The new test uses an empty transcript, so it misses this second block on the advertised confirmation path."
+    },
+    {
+      "severity": "P3",
+      "title": "Require a handoff line that the confirmation can actually repeat",
+      "file": "hooks/host-input.py",
+      "line": 1171,
+      "body": "An unlabelled permission question with complete sections after observable work can trigger `decision_recheck()`. The new instruction asks the agent to reproduce the same `proposed-next:` line even though none exists. Multiple blocker lines similarly leave the instruction ambiguous."
+    },
+    {
+      "severity": "P3",
+      "title": "Withdraw the confirmation offer when its section claim fails",
+      "file": "hooks/host-input.py",
+      "line": 2015,
+      "body": "If the delivery claim succeeds but the section claim returns `None` because state is temporarily unavailable, the hook still advertises confirmation. If state recovers before the retry, the one-line response receives a format block. The current code ignores both the failed return value and exceptions."
+    },
+    {
+      "severity": "P3",
+      "title": "Use the same claim identity for both stops in the joined-note tests",
+      "file": "hooks/test_proposed_next.py",
+      "line": 574,
+      "body": "The first stop calls `module.proposed_next()` with the repository’s `__file__`, while `run_hook()` changes it to the temporary installation for the retry. `skill-loading.py` includes the installation root in its actor key, so these stops use different claim directories. The retry assertion therefore passes even if the first stop incorrectly consumed the section claim."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "c9e5d63a8b3a59fff6709c2a6197ae0cffdc01bf",
+  "head": "acd1299d85493257b7989490d5a235332fa2d1a1",
+  "candidate_digest": "c470ab7cb6ddde4df883e5bcf063191ebeeb1adc6ad88dfbe0262f7ed68d45c1",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "ecc4b1bfe274d71cc9bdd3ae3392c7cca6bc39a8f2c552837d863c93ed8abf87",
+  "elapsed_seconds": 150.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 149.1,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    },
+    {
+      "client": "kimi",
+      "reason": "not_installed"
+    },
+    {
+      "client": "dsh",
+      "reason": "boundary_unverified",
+      "detail": "orca-agent-hooks, tool-registry-native"
+    }
+  ],
+  "recorded_at": "2026-12-16T07:05:53+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-16T070553Z-review-3463103.txt"
+}
