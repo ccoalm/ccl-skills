@@ -1167,13 +1167,12 @@ def restop_with_sections(payload):
 # Observed: a hand-back that already had its sections drew the decision recheck, and the request
 # for everything in one message made the agent repeat the whole message. proposed_next adds this
 # offer only when the recheck is this hook's whole block, as decision_recheck wrote it, on a
-# default-style hand-back with its sections, one blocked: line and no runnable step, with no
-# unanswered later message, and only after it claimed the turn's section check: the short reply
+# default-style hand-back with its sections, one blocked: line and no runnable step anywhere in it,
+# with no later-message note, and only after it claimed the turn's section check: the short reply
 # then cannot draw that check for lacking the sections. The offer saves the body, not the
 # recheck: the line itself still has to meet §Blockers.
-CONFIRM_NOTE = (' If the hand-back stands and no other reminder asks for more, do not repeat your last '
-                'message: say in one line what this recheck changed, if anything, then end on the '
-                'proposed-next: line, in a §Blockers proof form.')
+CONFIRM_NOTE = (' If it stands and no other reminder asks for more, do not repeat your last message: say '
+                'in one line what changed, then give the proposed-next: line in a §Blockers proof form.')
 AUTHORITY_TAIL = ' This reminder supplies no new goal or authorization.'
 
 
@@ -1181,7 +1180,16 @@ def confirmable_hand_back(final, values):
     """A default-style hand-back with its sections, no format fault and one blocked: wait."""
     return bool(isinstance(final, str) and not handoff_style_config()[0] and len(values) == 1
                 and re.match(r'blocked:', values[0], re.I) and waits_on_user(values)
-                and not names_step(final) and not missing_sections(final) and not format_faults(final))
+                and not _names_step_anywhere(final) and not missing_sections(final)
+                and not format_faults(final))
+
+
+def _names_step_anywhere(final):
+    """names_step over every sentence, not only the last prose lines; advice beside a choice the
+    user is asked to make is not a step, as in _names_work_beyond_advice."""
+    choosing = _choice_question(final)
+    parts = (part for part in re.split(r'(?<=[。.!?！？])\s*|\n', final) if part.strip())
+    return any(names_step(part) for part in parts if not (choosing and ADVICE.search(part)))
 
 
 def decision_recheck(final=None, values=()):
@@ -1989,10 +1997,10 @@ def proposed_next(payload):
             claimed = claim_notice(payload, 'delivery-recheck', turn) if turn is not None else None
             if claimed:
                 mark_or_check(True)
-                # Read, not claimed: a concurrent duplicate stop may hold the later-message claim.
-                quiet = (isinstance(summary, dict) and summary.get('context_complete') is not False
-                         and not summary.get('silent_midtask'))
-                confirm_turn = turn if confirmable is not None and quiet else None
+                if confirmable is not None and truncated is None:
+                    # Inside the lock and right after the delivery claim, as the unlocked read
+                    # below would be: a duplicate stop cannot take this message's claim first.
+                    later, confirm_turn = checked_midtask_note(payload, summary), turn
                 if sec_note and claim_notice(payload, 'handoff-sections', turn) is False:
                     # An earlier stop in this turn already spent the format block.
                     result = dict(result, reason=result['reason'].replace(sec_note, '', 1))
@@ -2016,7 +2024,7 @@ def proposed_next(payload):
         restopped = restop_with_sections(payload) or ((spent or reserved_worked) and sections_reminder(payload))
         if restopped:
             result = restopped
-    if truncated is None:
+    if truncated is None and confirm_turn is None:
         later = checked_midtask_note(payload, summary)
     if not later:
         if truncated is not None and not (result and result.get('decision') == 'block'):

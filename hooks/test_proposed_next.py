@@ -555,6 +555,11 @@ class ProposedNextTests(unittest.TestCase):
         reason = delivered(first['reason'])
         self.assertTrue(reason.startswith('Decision recheck'), reason)
         self.assertIn(offer, reason)
+        # The offer saves the body, not the recheck: the line still owes its proof form, and another
+        # hook's reminder still stands.
+        self.assertIn('§Blockers proof form', reason)
+        self.assertIn('no other reminder asks for more', reason)
+        self.assertNotIn('same proposed-next', reason)
         self.assertTrue(first['reason'].endswith('This reminder supplies no new goal or authorization.'))
         self.assertNotIn('_confirmable', first)
         self.assertEqual(self.run_hook(dict(payload, stop_hook_active=True, last_assistant_message=confirm),
@@ -611,12 +616,24 @@ class ProposedNextTests(unittest.TestCase):
                 self.assert_block(result)
                 self.assertIn('Decision recheck', delivered(result['reason']))
                 self.assertNotIn(offer, delivered(result['reason']))
-        # An unanswered later message withdraws the offer even when a concurrent duplicate stop holds
-        # its claim, so this stop's own later-message check comes back empty.
+        # A runnable step earlier in the body counts too; advice on the user's choice does not.
+        early = complete.replace('1. 方案已写好', '1. Patched. Next, I will rerun the suite.')
+        result = self.run_hook(dict(self.payload, turn_id='early-step-turn', last_assistant_message=early),
+                               fresh_turn=False)
+        self.assertNotIn(offer, delivered(result['reason']))
+        advice = complete.replace('1. 选 a 或 b', '1. I recommend A. Which do you prefer, A or B?')
+        result = self.run_hook(dict(self.payload, turn_id='advice-turn', last_assistant_message=advice),
+                               fresh_turn=False)
+        self.assertIn(offer, delivered(result['reason']))
+        # An unanswered later message in this turn withdraws the offer; once its reminder has been
+        # delivered, a later turn's hand-back gets the offer again.
         self.events(self.edit_events() + [self.later_message()] + self.tool_calls(10))
-        first, retry = first_and_retry('later-claimed-elsewhere', complete,
-                                       checked_midtask_note=lambda *args: '')
-        no_offer('later message claimed elsewhere', first, retry)
+        joined = dict(self.payload, turn_id='later-real-turn', last_assistant_message=complete)
+        first = self.run_hook(joined, fresh_turn=False)
+        self.assertIn('Decision recheck', delivered(first['reason']))
+        self.assertNotIn(offer, delivered(first['reason']))
+        again = self.run_hook(dict(joined, turn_id='after-later-turn'), fresh_turn=False)
+        self.assertIn(offer, delivered(again['reason']))
         self.events([])
         # A personal style the hook cannot check gets no offer either.
         style = self.root / 'xdg/ccl-skills/handoff-style.md'
@@ -1236,6 +1253,15 @@ class ProposedNextTests(unittest.TestCase):
         for path in re.findall(r'/\S+', faults_only):
             faults_only = faults_only.replace(path, '')
         self.assertLess(len(faults_only) + len(_get_inproc_host_input().ACCESS_NOTE), 700, faults_only)
+        # The confirmation offer, with the line-numbered policy pointer, keeps the same budget.
+        offered = self.run_hook(dict(self.payload, turn_id='budget-offer', last_assistant_message=(
+            '【A】当前进展\n1. x\n\nproposed-next: blocked: pick the name — the user decides')),
+            fresh_turn=False)['reason']
+        self.assertIn('do not repeat your last message', offered)
+        self.assertRegex(offered, r'session-policy\.md lines \d+-\d+')
+        for path in re.findall(r'/\S+', offered):
+            offered = offered.replace(path, '')
+        self.assertLess(len(offered), 700, offered)
         (self.root / 'agent-context/session-policy.md').unlink()
         # The decision recheck names its rules before the handoff style: the rules decide whether
         # the hand-back stands, the style only how to write it.

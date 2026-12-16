@@ -144,9 +144,11 @@ Rules:
   `decision_recheck` wrote it (no later-message, document, cleanup,
   outstanding-check or close-conflict note joined), on a default-style hand-back
   (no personal style file) that has its sections, no table or bold heading, no
-  runnable step (`names_step`) and exactly one `proposed-next: blocked:` wait,
-  with no unanswered later message in a complete summary (read, not claimed, so
-  a concurrent duplicate stop holding that claim cannot hide it), also lets the
+  runnable step in any sentence (`names_step` per sentence, advice beside a
+  choice the user is asked to make excluded) and exactly one
+  `proposed-next: blocked:` wait, with no later-message note (that check runs
+  inside the notice lock right after the delivery claim, so a duplicate stop
+  cannot take the message's claim first), also lets the
   agent skip repeating the message: one line on what the recheck changed, then
   the `proposed-next:` line in a §Blockers proof form. It is offered only after
   the same stop wins that user turn's `handoff-sections` claim, so the short
