@@ -1,0 +1,160 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Validate contract contents and file modes from the index",
+      "file": "skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh",
+      "line": 248,
+      "body": "Stage an empty `svc/AGENTS.md` alongside `svc/s.go`, then fill the contract without staging it again. The new membership check succeeds and the subsequent size check reads the working copy, so enforcement passes a commit containing an empty contract. The reverse also rejects valid staged contracts when their working copies are emptied or deleted. The index-only contract requires checking staged blobs and modes."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject untracked symlinks at required contract paths",
+      "file": "skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh",
+      "line": 246,
+      "body": "With a staged source file and an untracked `svc/AGENTS.md` symlink, the first loop skips the contract before checking index membership. The new index-only enumeration excludes the symlink from the second loop, so enforcement succeeds despite the commit lacking a contract. Previously the untracked symlink was reported."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve the Skill call ID when searching jq results",
+      "file": "scripts/owner-dispatch/owner-dispatch.sh",
+      "line": 458,
+      "body": "Without Python, `$loaded | index([.id])` evaluates `.id` against the array of result IDs. I reproduced jq exiting with `Cannot index array with string \"id\"` on a successful Skill invocation. The suppressed error makes ordinary verification silently pass missing owners and can make strict worker verification reject successful loads."
+    },
+    {
+      "severity": "P1",
+      "title": "Distinguish failed Skill loads from absent invocation evidence",
+      "file": "scripts/owner-dispatch/owner-dispatch.sh",
+      "line": 441,
+      "body": "When the only Skill request returns an explicit error, `completed_skills` is empty and `owners_not_invoked` takes the main-session fail-open path. A boundary naming that owner and another never-requested owner therefore passes verification. Previously the never-requested owner was reported. R4 masks this regression by including a successful unrelated invocation."
+    },
+    {
+      "severity": "P1",
+      "title": "Track baselines separately for each checkout touched by a session",
+      "file": "scripts/owner-dispatch/owner-dispatch.sh",
+      "line": 1112,
+      "body": "A session first attempts an edit in linked worktree A, reverts it, then makes a real gated edit in worktree B at the same HEAD. The shared `.basehead` prevents capturing B, and Stop now redirects even a Stop running in B to clean A. The edit in B escapes verification, whereas previously Stop running there detected it."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve the recorded worktree before checking Stop opt-in",
+      "file": "scripts/owner-dispatch/owner-dispatch.sh",
+      "line": 1112,
+      "body": "When a feature worktree has a tracked enabled configuration but the main checkout still has the installer's disabled configuration, Stop exits at the earlier cwd configuration check before consulting `.baseroot`. The new worktree recovery therefore misses edits in precisely this cross-branch installation scenario. R5 creates both checkouts from identical configurations."
+    },
+    {
+      "severity": "P2",
+      "title": "Record activity before allowing an uninspectable patch",
+      "file": "scripts/owner-dispatch/owner-dispatch.sh",
+      "line": 91,
+      "body": "In an enabled non-strict repository without Python, an `apply_patch` changing product code now receives advisory context and proceeds without capturing a baseline or activity marker. If it is the session's only edit, Stop immediately allows it without checking the resulting tree or recorded owners. The fallback can use the same conservative activity mechanism as Bash writes."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep incomplete Skill evidence unverifiable for workers",
+      "file": "scripts/owner-dispatch/owner-dispatch.sh",
+      "line": 441,
+      "body": "A worker transcript containing a correctly named Skill request without an ID, or whose result has not yet been flushed, produces an empty completed set while the existing normalizer still declares the transcript verifiable. Strict worker verification consequently reports the owner as never invoked. The previous request-based verifier accepted this evidence, and the documented fail-open behavior for transcript-shape drift is lost."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude intent-to-add entries from commit coverage",
+      "file": "skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh",
+      "line": 157,
+      "body": "A developer can stage `svc/s.go` and run `git add -N svc/AGENTS.md` on a populated contract. `git ls-files -c` lists the intent-to-add path even though a normal commit excludes it. The new membership test therefore accepts an unstaged contract, contradicting the advertised commit-time check."
+    },
+    {
+      "severity": "P2",
+      "title": "Match root-level filenames without requiring a directory separator",
+      "file": "scripts/owner-dispatch/owner-dispatch.sh",
+      "line": 1049,
+      "body": "For `product_globs: [\"**/go.mod\"]`, the new suffix extraction produces `/go.mod`. A Bash command such as `echo x >> go.mod` contains no slash, so it leaves no marker despite the precise path matcher accepting the root file. The new root-glob tests exercise only suffixes containing another wildcard."
+    },
+    {
+      "severity": "P2",
+      "title": "Avoid loading entire transcripts into jq memory",
+      "file": "scripts/owner-dispatch/owner-dispatch.sh",
+      "line": 447,
+      "body": "The fallback previously processed JSONL incrementally. It now slurps the entire transcript, splits it, parses every event and retains a separate result-ID array. Large sessions containing command outputs can exhaust memory or exceed the Stop hook timeout on hosts without Python, silently losing verification. The Python normalizer already imposes explicit scan bounds."
+    },
+    {
+      "severity": "P3",
+      "title": "Avoid quadratic contract membership scans",
+      "file": "skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh",
+      "line": 248,
+      "body": "Every covered directory searches the entire concatenated contract list using a Bash pattern. An isolated measurement of this lookup grew from roughly 0.09 seconds for 500 contracts to 1.96 seconds for 2,000. Large product repositories can spend tens of seconds on membership checks alone, making the newly recommended pre-commit enforcement impractical."
+    },
+    {
+      "severity": "P3",
+      "title": "Require the expected usage-error exit code in timeout tests",
+      "file": "scripts/owner-dispatch/test.sh",
+      "line": 1447,
+      "body": "R8 accepts every nonzero result except 124. On a system without GNU `timeout`, the command exits 127 and all five tests pass without invoking the engine. A shell crash or unrelated startup failure also passes. Assert exit 2 and provide a portable timeout mechanism."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve installed dependencies when simulating missing Python",
+      "file": "scripts/owner-dispatch/test.sh",
+      "line": 1408,
+      "body": "The synthetic PATH includes only `/usr/bin` and `/bin`. On macOS with Homebrew-installed jq, this removes jq as well as Python, causing the engine to take its missing-jq fail-open branch. R6c and R6d then fail despite correct Python fallback behavior."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the Bash-write fixture portable to BSD sed",
+      "file": "scripts/owner-dispatch/test.sh",
+      "line": 1327,
+      "body": "BSD sed requires an argument after `-i`. On macOS this command consumes the substitution as the backup suffix and fails to modify the fixture, so R1b reports a missing Stop block even when the engine works correctly."
+    },
+    {
+      "severity": "P3",
+      "title": "Make the removed-worktree test prove cwd fallback",
+      "file": "scripts/owner-dispatch/test.sh",
+      "line": 1398,
+      "body": "R5c leaves the main checkout clean and expects Stop to allow. An implementation that simply exits when the recorded worktree disappears produces the same result, as does a failed worktree removal leaving the linked checkout clean. Assert removal and include a gated change in the fallback checkout that requires a block."
+    },
+    {
+      "severity": "P3",
+      "title": "Restore a result-bearing spoof fixture for the role check",
+      "file": "scripts/owner-dispatch/test.sh",
+      "line": 607,
+      "body": "VI-14's user-role Skill block has neither an ID nor a matching successful result. With the new completion requirement, a parser that incorrectly accepts user-role requests still ignores this fixture for lack of completion evidence. The test can now pass despite losing the assistant-only restriction."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the reported coverage RED baseline",
+      "file": "specs/install-gates-engine-hardening/evidence/validation.md",
+      "line": 16,
+      "body": "The recorded baseline lists 7a as failing while omitting 7b. On the base engine, writing through the symlinked parent necessarily reports that path as scaffolded, and the fixture contains no enumerated symlinked contract. The new 7b assertion must therefore fail on the same run. The stated failure count cannot represent the saved test suite against the specified base."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "04fd3efdfc5f3fb1dd4de28da554d164a907c206",
+  "head": "03272f2527dc0dc365859963db90c79efd08a13c",
+  "candidate_digest": "5e5c0de142d1833d76e44d711f270abe3a213ced16085875589b3abb20c79d66",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "08c8caa9a8cf65d463f9a1e1d2ca275db77e3bf4680405bea4b62c0ee9dd1656",
+  "elapsed_seconds": 235.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 235.0,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-17T12:38:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-17T123827Z-review-634162.txt"
+}

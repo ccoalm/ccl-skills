@@ -479,13 +479,18 @@ git -C "$REPO" checkout -q -- . 2>/dev/null; git -C "$REPO" clean -fdq 2>/dev/nu
 # ============================================================================
 # Synthetic transcript: one JSONL line per invoked skill (matches the real format:
 # message.content[] tool_use blocks with name=="Skill", input.skill=="plugin:name").
+# One Skill call plus the successful tool_result that proves it loaded (real host shape).
+SKN=0
+skillev() { # $1 skill
+  SKN=$((SKN+1))
+  printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"sk%s","name":"Skill","input":{"skill":"%s"}}]}}\n' "$SKN" "$1"
+  printf '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"sk%s","content":"loaded"}]}}\n' "$SKN"
+}
 mktr() { # $1 out-file  rest: skill invocations (plugin:name or bare)
   local out="$1"; shift; : > "$out"
   printf 'malformed leading line not json\n' > "$out"    # BEFORE skills: must not truncate the stream
   local s
-  for s in "$@"; do
-    printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"%s"}}]}}\n' "$s" >> "$out"
-  done
+  for s in "$@"; do skillev "$s" >> "$out"; done
   # a non-Skill line + a malformed line to prove tolerance
   printf '{"type":"user","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}\n' >> "$out"
   printf 'not json at all\n' >> "$out"
@@ -581,7 +586,7 @@ bash "$ENGINE" verify-invocations --owners "ccl-skills:go-microservice-dev" --tr
 
 # VI-12 (challenge R1): a same-named skill from an UNTRUSTED plugin does NOT satisfy a
 #        CCL owner (only ccl-skills: prefix is stripped for base matching).
-: > "$TR"; printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"evil-plugin:go-microservice-dev"}}]}}\n' > "$TR"
+: > "$TR"; skillev "evil-plugin:go-microservice-dev" > "$TR"
 out=$(bash "$ENGINE" verify-invocations --owners "go-microservice-dev" --transcript "$TR"); rc=$?
 [ "$rc" = 3 ] && printf '%s' "$out" | grep -q 'go-microservice-dev' \
   && ok "verify-invocations: untrusted-plugin same-name does NOT satisfy CCL owner" || bad "VI-12" "rc=$rc out=$out"
@@ -590,7 +595,7 @@ out=$(bash "$ENGINE" verify-invocations --owners "go-microservice-dev" --transcr
 #        must not abort the stream — the valid invocation is still found (strings guard).
 : > "$TR"
 printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":123}}]}}\n' > "$TR"
-printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"ccl-skills:go-microservice-dev"}}]}}\n' >> "$TR"
+skillev "ccl-skills:go-microservice-dev" >> "$TR"
 bash "$ENGINE" verify-invocations --owners "go-microservice-dev" --transcript "$TR" >/dev/null
 [ $? -eq 0 ] && ok "verify-invocations: non-string skill value skipped, later valid one found" || bad "VI-13"
 
@@ -598,8 +603,9 @@ bash "$ENGINE" verify-invocations --owners "go-microservice-dev" --transcript "$
 #        not count as a real invocation (spoof resistance). A real assistant invocation is
 #        present so the set is non-empty (not the fail-open path).
 : > "$TR"
-printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Skill","input":{"skill":"ccl-skills:testing-strategy"}}]}}\n' > "$TR"
-printf '{"type":"user","message":{"role":"user","content":[{"type":"tool_use","name":"Skill","input":{"skill":"ccl-skills:go-microservice-dev"}}]}}\n' >> "$TR"
+skillev "ccl-skills:testing-strategy" > "$TR"
+printf '{"type":"user","message":{"role":"user","content":[{"type":"tool_use","id":"spoof1","name":"Skill","input":{"skill":"ccl-skills:go-microservice-dev"}}]}}\n' >> "$TR"
+printf '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"spoof1","content":"loaded"}]}}\n' >> "$TR"
 out=$(bash "$ENGINE" verify-invocations --owners "go-microservice-dev,testing-strategy" --transcript "$TR"); rc=$?
 [ "$rc" = 3 ] && printf '%s' "$out" | grep -q 'go-microservice-dev' \
   && ! printf '%s' "$out" | grep -q 'testing-strategy' \
@@ -1293,5 +1299,374 @@ git -C "$RCR" config --worktree --unset include.path
 git -C "$RCR" config gc.reflogExpire bogus
 reflog_retention_cutoff "$RCR" >/dev/null && bad "retention: invalid value accepted" \
   || ok "retention: invalid value => failure (baseline kept)"
+
+# ============================================================================
+# Vendored-install regressions: each case below failed against the engine as
+# shipped by install-gates into a product repo (one fresh repo per case group).
+# ============================================================================
+echo "--- vendored-install regressions ---"
+fresh_repo() { # $1 dir  $2 config-json  (config committed => opted in)
+  rm -rf "$1"; mkdir -p "$1"; git -C "$1" init -q
+  git -C "$1" config user.email t@t; git -C "$1" config user.name t
+  mkdir -p "$1/src" "$1/pkg/store" "$1/prompts"
+  echo "package x" > "$1/src/foo.go"; echo "package store" > "$1/pkg/store/store.go"
+  echo "rules" > "$1/prompts/rules.md"
+  printf '%s\n' "$2" > "$1/.owner-dispatch.json"
+  git -C "$1" add -A; git -C "$1" commit -qm init
+}
+sdir() { printf '%s/owner-dispatch' "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)"; }
+# A PATH with every tool this host has except Python (jq/git may live outside /usr/bin).
+NOPY="$WORK/nopy"; mkdir -p "$NOPY"
+IFS=: read -r -a _pathdirs <<< "$PATH"
+for _d in "${_pathdirs[@]}"; do
+  for f in "$_d"/*; do
+    case "${f##*/}" in python*) continue ;; esac
+    [ -x "$f" ] && [ ! -e "$NOPY/${f##*/}" ] && ln -s "$f" "$NOPY/${f##*/}" 2>/dev/null
+  done
+done
+
+# R1: a root-level glob (`**/*.go`) has no literal prefix before its first `*`. The Bash
+#     heuristic used to drop such globs, so a shell write to a Go file left no activity
+#     marker and Stop never looked at the session.
+RV="$WORK/rv-glob"
+fresh_repo "$RV" '{ "enabled": true, "gate_bash": true, "product_globs": ["**/*.go"] }'
+( cd "$RV" && bashjs "sed -i s/store/st/ pkg/store/store.go" RG1 | bash "$ENGINE" pretool ) >/dev/null
+[ -r "$(sdir "$RV")/s.RG1.bashwrite" ] \
+  && ok "Bash write to a file matched only by a root-level glob records .bashwrite" \
+  || bad "R1: \`**/*.go\` Bash write left no activity marker"
+printf 'package st\n' > "$RV/pkg/store/store.go"
+d=$( cd "$RV" && stopj RG1 | bash "$ENGINE" stop | sdecision )
+[ "$d" = block ] && ok "Stop blocks the unrecorded \`**/*.go\` shell write" || bad "R1b: Stop expected block, got $d"
+# R1c: a glob that is all wildcards gates every path; a write must still be noted.
+fresh_repo "$RV" '{ "enabled": true, "gate_bash": true, "product_globs": ["**"] }'
+( cd "$RV" && bashjs "echo x >> anything.txt" RG2 | bash "$ENGINE" pretool ) >/dev/null
+[ -r "$(sdir "$RV")/s.RG2.bashwrite" ] && ok "Bash write under an all-wildcard glob records .bashwrite" \
+  || bad "R1c: \`**\` glob Bash write left no activity marker"
+# R1e: a root-level filename glob (`**/go.mod`) must match a write to the root file.
+fresh_repo "$RV" '{ "enabled": true, "gate_bash": true, "product_globs": ["**/go.mod"] }'
+( cd "$RV" && bashjs "echo x >> go.mod" RG4 | bash "$ENGINE" pretool ) >/dev/null
+[ -r "$(sdir "$RV")/s.RG4.bashwrite" ] && ok "Bash write to a root file matched by \`**/go.mod\` records .bashwrite" \
+  || bad "R1e: \`**/go.mod\` root write left no activity marker"
+# R1d (control): a write naming no product path still records nothing.
+fresh_repo "$RV" '{ "enabled": true, "gate_bash": true, "product_globs": ["src/**"] }'
+( cd "$RV" && bashjs "echo x >> notes.txt" RG3 | bash "$ENGINE" pretool ) >/dev/null
+[ ! -e "$(sdir "$RV")/s.RG3.bashwrite" ] && ok "control: Bash write outside product globs records nothing" \
+  || bad "R1d: unrelated Bash write recorded a marker"
+
+# R2: an explicit false for gate_bash must disable the Bash heuristic (jq's `//` used to
+#     treat false as missing and fall back to the default true).
+RF="$WORK/rv-false"
+fresh_repo "$RF" '{ "enabled": true, "gate_bash": false, "product_globs": ["src/**"] }'
+( cd "$RF" && bashjs "echo x >> src/foo.go" RB1 | bash "$ENGINE" pretool ) >/dev/null
+[ ! -e "$(sdir "$RF")/s.RB1.bashwrite" ] && ok "gate_bash:false disables the Bash heuristic" \
+  || bad "R2: gate_bash:false still recorded a Bash marker"
+[ "$( cd "$RF" && bash "$ENGINE" status | sed -n 's/^strict: *//p')" = false ] \
+  && ok "status reports strict:false for an absent strict key" || bad "R2b: strict default changed"
+fresh_repo "$RF" '{ "enabled": true, "strict": false, "product_globs": ["src/**"] }'
+[ "$(edit "$RF/src/foo.go" RB2 | bash "$ENGINE" pretool | decision)" = ask ] \
+  && ok "strict:false keeps the advisory ask" || bad "R2c: strict:false no longer asks"
+
+# R3: a Bash write made AFTER recording a boundary must still leave the activity marker,
+#     or Stop never verifies that the recorded owners were actually loaded.
+RB="$WORK/rv-bound"
+fresh_repo "$RB" '{ "enabled": true, "gate_bash": true, "product_globs": ["src/**"] }'
+( cd "$RB" && bash "$ENGINE" record --owners "go-microservice-dev" >/dev/null )
+( cd "$RB" && bashjs "echo x >> src/foo.go" RB3 | bash "$ENGINE" pretool ) >/dev/null
+[ -r "$(sdir "$RB")/s.RB3.bashwrite" ] && ok "Bash write under a valid boundary records .bashwrite" \
+  || bad "R3: valid boundary suppressed the Bash activity marker"
+echo "package x // RB3" > "$RB/src/foo.go"
+TRB="$WORK/rv-bound.jsonl"; mktr "$TRB" "ccl-skills:testing-strategy"
+d=$( cd "$RB" && stopjt RB3 "$TRB" | bash "$ENGINE" stop | sdecision )
+[ "$d" = block ] && ok "Stop checks recorded owners after a Bash-only change" || bad "R3b: Stop expected block, got $d"
+
+# R4: a Skill call whose tool_result is an error did not load the skill and must not count.
+TRE="$WORK/rv-err.jsonl"
+{ printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu1","name":"Skill","input":{"skill":"ccl-skills:go-microservice-dev"}}]}}\n'
+  printf '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu1","is_error":true,"content":"Unknown skill"}]}}\n'
+  printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu2","name":"Skill","input":{"skill":"ccl-skills:testing-strategy"}}]}}\n'
+  printf '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu2","content":"loaded"}]}}\n'
+} > "$TRE"
+out=$(bash "$ENGINE" verify-invocations --owners "go-microservice-dev" --transcript "$TRE"); rc=$?
+[ "$rc" = 3 ] && ok "verify-invocations: an errored Skill load does not count as invoked" \
+  || bad "R4: failed Skill load counted as invoked" "rc=$rc out=$out"
+out=$(bash "$ENGINE" verify-invocations --owners "testing-strategy" --transcript "$TRE"); rc=$?
+[ "$rc" = 0 ] && ok "verify-invocations: a successful Skill load still counts" || bad "R4b" "rc=$rc out=$out"
+# R4c: when every load failed, the empty set is evidence, not missing evidence: an owner
+#      that was never even requested must still be reported.
+TRF="$WORK/rv-onlyfail.jsonl"; head -n 2 "$TRE" > "$TRF"
+out=$(bash "$ENGINE" verify-invocations --owners "go-microservice-dev,testing-strategy" --transcript "$TRF"); rc=$?
+[ "$rc" = 3 ] && printf '%s' "$out" | grep -q testing-strategy && printf '%s' "$out" | grep -q go-microservice-dev \
+  && ok "verify-invocations: all loads failed => every owner reported" || bad "R4c" "rc=$rc out=$out"
+# R4d: the jq fallback (no Python) applies the same rule and does not error.
+out=$(PATH="$NOPY" bash "$ENGINE" verify-invocations --owners "go-microservice-dev" --transcript "$TRE"); rc=$?
+[ "$rc" = 3 ] && ok "verify-invocations without Python: errored load does not count" || bad "R4d" "rc=$rc out=$out"
+out=$(PATH="$NOPY" bash "$ENGINE" verify-invocations --owners "testing-strategy" --transcript "$TRE"); rc=$?
+[ "$rc" = 0 ] && ok "verify-invocations without Python: successful load counts" || bad "R4e" "rc=$rc out=$out"
+# R4f: a worker's Skill request with no id or no result yet is not a failed load; strict
+#      worker verification must not report it as never invoked.
+TRN="$WORK/rv-noid.jsonl"
+{ printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"ccl-skills:go-microservice-dev"}}]}}\n'
+  printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"e1","name":"Edit","input":{"file_path":"src/foo.go"}}]}}\n'
+} > "$TRN"
+out=$(bash "$ENGINE" verify-invocations --owners "go-microservice-dev" --transcript "$TRN" --empty-is-missing); rc=$?
+[ "$rc" = 0 ] && ok "verify-invocations: Skill request without a result is not a failed load" || bad "R4f" "rc=$rc out=$out"
+
+# R5: edits made in a linked worktree, Stop resolved from the main checkout (the harness
+#     resets cwd). The shared marker said "this session worked", but the diff examined the
+#     clean main checkout and allowed.
+RW="$WORK/rv-wt"; RWT="$WORK/rv-wt-linked"
+fresh_repo "$RW" '{ "enabled": true, "product_globs": ["src/**"] }'
+if git -C "$RW" worktree add -q -b rv-wt "$RWT" >/dev/null 2>&1; then
+  edit "$RWT/src/foo.go" RW1 | bash "$ENGINE" pretool >/dev/null
+  echo "package x // RW1" > "$RWT/src/foo.go"
+  d=$( cd "$RW" && stopj RW1 | bash "$ENGINE" stop | sdecision )
+  [ "$d" = block ] && ok "Stop from the main checkout sees gated edits left in the linked worktree" \
+    || bad "R5: worktree edit invisible to Stop from the main checkout" "got $d"
+  # R5b: the same shape with the edit reverted must not be blocked.
+  edit "$RWT/src/foo.go" RW2 | bash "$ENGINE" pretool >/dev/null
+  git -C "$RWT" checkout -q -- src/foo.go
+  d=$( cd "$RW" && stopj RW2 | bash "$ENGINE" stop | sdecision )
+  [ "$d" = stop ] && ok "reverted worktree edit => Stop allows from the main checkout" || bad "R5b: got $d"
+  # R5d: a session touches worktree A (reverts), then edits worktree B; Stop from B must
+  #      still judge B, not only the worktree the baseline was taken in.
+  RWB="$WORK/rv-wt-b"
+  git -C "$RW" worktree add -q -b rv-wt-b "$RWB" >/dev/null 2>&1
+  edit "$RWT/src/foo.go" RW4 | bash "$ENGINE" pretool >/dev/null
+  edit "$RWB/src/foo.go" RW4 | bash "$ENGINE" pretool >/dev/null
+  echo "package x // RW4" > "$RWB/src/foo.go"
+  d=$( cd "$RWB" && stopj RW4 | bash "$ENGINE" stop | sdecision )
+  [ "$d" = block ] && ok "Stop from worktree B sees B's edit after A held the baseline" || bad "R5d: got $d"
+  git -C "$RWB" checkout -q -- src/foo.go
+  # R5c: the recording worktree was removed before Stop: the cwd checkout is judged.
+  edit "$RWT/src/foo.go" RW3 | bash "$ENGINE" pretool >/dev/null
+  git -C "$RW" worktree remove --force "$RWT" >/dev/null 2>&1
+  [ ! -d "$RWT" ] && ok "fixture: recorded worktree removed" || bad "R5c fixture: worktree still present"
+  echo "package x // RW3 main" > "$RW/src/foo.go"
+  d=$( cd "$RW" && stopj RW3 | bash "$ENGINE" stop | sdecision )
+  [ "$d" = block ] && ok "removed worktree => Stop judges the cwd checkout" || bad "R5c: got $d"
+  git -C "$RW" checkout -q -- src/foo.go
+  # R5e: the main checkout still carries a disabled config, the feature worktree enabled
+  #      it on its branch; Stop from the main checkout must judge the worktree.
+  RWE="$WORK/rv-wt-e"
+  git -C "$RW" checkout -q -b rv-main-off
+  printf '{ "enabled": false, "product_globs": ["src/**"] }\n' > "$RW/.owner-dispatch.json"
+  git -C "$RW" commit -qam disable
+  git -C "$RW" worktree add -q -b rv-wt-e "$RWE" "$(git -C "$RW" rev-parse HEAD~1)" >/dev/null 2>&1
+  edit "$RWE/src/foo.go" RW5 | bash "$ENGINE" pretool >/dev/null
+  echo "package x // RW5" > "$RWE/src/foo.go"
+  d=$( cd "$RW" && stopj RW5 | bash "$ENGINE" stop | sdecision )
+  [ "$d" = block ] && ok "Stop from a disabled main checkout judges the enabled worktree" || bad "R5e: got $d"
+else
+  bad "R5 fixture: git worktree add failed"
+fi
+
+# R6: apply_patch with no Python normalizer must not hard-deny outside an opted-in,
+#     enabled, strict repository.
+patchj() { jq -nc --arg p "$1" '{tool_name:"apply_patch",tool_input:{command:$p},session_id:"RP1"}'; }
+PATCH=$'*** Begin Patch\n*** Update File: docs/x.md\n@@\n-a\n+b\n*** End Patch'
+RP="$WORK/rv-patch"
+rm -rf "$RP"; mkdir -p "$RP"; git -C "$RP" init -q
+out=$( cd "$RP" && patchj "$PATCH" | PATH="$NOPY" bash "$ENGINE" pretool )
+[ -z "$out" ] && ok "apply_patch without Python: not opted in => allow" \
+  || bad "R6: apply_patch hard-denied outside an opted-in repo" "$out"
+fresh_repo "$RP" '{ "enabled": false, "product_globs": ["src/**"] }'
+out=$( cd "$RP" && patchj "$PATCH" | PATH="$NOPY" bash "$ENGINE" pretool )
+[ -z "$out" ] && ok "apply_patch without Python: enabled:false => allow" || bad "R6b: enabled:false denied" "$out"
+fresh_repo "$RP" '{ "enabled": true, "strict": false, "product_globs": ["src/**"] }'
+out=$( cd "$RP" && patchj "$PATCH" | PATH="$NOPY" bash "$ENGINE" pretool )
+{ [ "$(printf '%s' "$out" | decision)" = allow ] \
+  && printf '%s' "$out" | jq -e '.hookSpecificOutput.additionalContext | test("normalizer unavailable")' >/dev/null; } \
+  && ok "apply_patch without Python: non-strict => advisory context, no deny" || bad "R6c: expected advisory, got $out"
+fresh_repo "$RP" '{ "enabled": true, "strict": true, "product_globs": ["src/**"] }'
+d=$( cd "$RP" && patchj "$PATCH" | PATH="$NOPY" bash "$ENGINE" pretool | decision )
+[ "$d" = deny ] && ok "apply_patch without Python: strict => deny (fail-closed kept)" || bad "R6d: expected deny, got $d"
+fresh_repo "$RP" '{ "enabled": true, "strict": false, "product_globs": ["src/**"] }'
+( cd "$RP" && patchj "$PATCH" | PATH="$NOPY" bash "$ENGINE" pretool ) >/dev/null
+[ -r "$(sdir "$RP")/s.RP1.bashwrite" ] && ok "apply_patch without Python: advisory path leaves an activity marker" \
+  || bad "R6e: unread patch left no activity marker for Stop"
+
+# R7: status must report opt-in with the same validation enforcement uses.
+RS="$WORK/rv-status"
+rm -rf "$RS"; mkdir -p "$RS"; git -C "$RS" init -q
+printf '{ "enabled": true, "product_globs": ["src/**"] }\n' > "$RS/.owner-dispatch.json"   # untracked
+( cd "$RS" && bash "$ENGINE" status ) | grep -q '^opted-in: yes' \
+  && bad "R7: status says opted-in for an untracked config enforcement ignores" \
+  || ok "status: untracked config is not reported as opted in"
+fresh_repo "$RS" '{ "enabled": true, "product_globs": ["src/**"] }'
+( cd "$RS" && bash "$ENGINE" status ) | grep -q '^opted-in: yes' \
+  && ok "status: tracked enabled config reports opted in" || bad "R7b: tracked config not opted in"
+
+# R8: a value-taking option given without its value must fail, not loop forever.
+for argv in "record --owners" "record --owners a --ttl" "record --artifact" \
+            "verify-invocations --owners" "verify-invocations --owners a --transcript"; do
+  # shellcheck disable=SC2086
+  ( cd "$RS" && timeout 5 bash "$ENGINE" $argv >/dev/null 2>&1 ); rc=$?
+  [ "$rc" = 2 ] && ok "'$argv' with a missing value exits 2" \
+    || bad "R8: '$argv' rc=$rc (expected 2; 124 = hang)"
+done
+
+# R9: Markdown that code reads as input can be gated by opting in with gate_markdown;
+#     without it, Markdown stays excluded as before.
+RM="$WORK/rv-md"
+fresh_repo "$RM" '{ "enabled": true, "product_globs": ["prompts/**", "src/**"] }'
+[ -z "$(edit "$RM/prompts/rules.md" RM1 | bash "$ENGINE" pretool)" ] \
+  && ok "Markdown stays excluded by default" || bad "R9: default Markdown exclusion changed"
+fresh_repo "$RM" '{ "enabled": true, "gate_markdown": true, "product_globs": ["prompts/**"] }'
+[ "$(edit "$RM/prompts/rules.md" RM2 | bash "$ENGINE" pretool | decision)" = ask ] \
+  && ok "gate_markdown:true gates a Markdown file matched by product_globs" \
+  || bad "R9b: gate_markdown:true did not gate prompts/rules.md"
+fresh_repo "$RM" '{ "enabled": true, "gate_markdown": true, "product_globs": ["prompts/**"], "exclude_globs": ["**/README.md"] }'
+echo "# r" > "$RM/prompts/README.md"
+[ -z "$(edit "$RM/prompts/README.md" RM3 | bash "$ENGINE" pretool)" ] \
+  && ok "gate_markdown:true still honours exclude_globs" || bad "R9c: exclude_globs ignored"
+edit "$RM/prompts/rules.md" RM4 | bash "$ENGINE" pretool >/dev/null
+echo "changed" > "$RM/prompts/rules.md"
+d=$( cd "$RM" && stopj RM4 | bash "$ENGINE" stop | sdecision )
+[ "$d" = block ] && ok "gate_markdown:true: Stop blocks an unrecorded Markdown change" || bad "R9d: got $d"
+
+# ----------------------------------------------------------------------------
+# Per-checkout baselines: every checkout a session touches is judged against its own
+# baseline, and the boundary must cover the checkout that changed.
+# ----------------------------------------------------------------------------
+echo "--- per-checkout baselines ---"
+PC="$WORK/pc"; PCW="$WORK/pc-wt"
+pc_reset() { # fresh main + one linked worktree, enabled everywhere
+  rm -rf "$PC" "$PCW"
+  fresh_repo "$PC" '{ "enabled": true, "gate_bash": true, "product_globs": ["**/*.go", "src/**"] }'
+  git -C "$PC" worktree add -q -b pc-wt "$PCW" >/dev/null 2>&1
+}
+# P1: Bash in main captured the session baseline first; a later Edit in the worktree must
+#     get its own baseline, and Stop from the clean main checkout must see it.
+pc_reset
+( cd "$PC" && bashjs "cat src/foo.go > /dev/null" PB1 | bash "$ENGINE" pretool ) >/dev/null
+edit "$PCW/src/foo.go" PB1 | bash "$ENGINE" pretool >/dev/null
+echo "package x // PB1" > "$PCW/src/foo.go"
+d=$( cd "$PC" && stopj PB1 | bash "$ENGINE" stop | sdecision )
+[ "$d" = block ] && ok "worktree edit after a main-checkout baseline is still judged" || bad "PB1: got $d"
+# P2: each checkout is compared with its own HEAD and content. The worktree's branch has
+#     version 2 committed; touching it must not hide main reaching version 2 by an edit.
+pc_reset
+echo "package x // v2" > "$PCW/src/foo.go"; git -C "$PCW" commit -qam v2
+edit "$PCW/src/foo.go" PB2 | bash "$ENGINE" pretool >/dev/null      # attempted, nothing changed
+edit "$PC/src/foo.go" PB2 | bash "$ENGINE" pretool >/dev/null
+echo "package x // v2" > "$PC/src/foo.go"
+d=$( cd "$PC" && stopj PB2 | bash "$ENGINE" stop | sdecision )
+[ "$d" = block ] && ok "main checkout judged against its own baseline, not the worktree's" || bad "PB2: got $d"
+# P3: the boundary must be valid for the checkout that changed. Recorded on main's newer
+#     commit; the worktree sits on a divergent line; owners loaded; Stop from main.
+pc_reset
+git -C "$PC" commit -q --allow-empty -m main-only
+( cd "$PC" && bash "$ENGINE" record --owners "go-microservice-dev" >/dev/null )
+git -C "$PCW" commit -q --allow-empty -m wt-only
+edit "$PCW/src/foo.go" PB3 | bash "$ENGINE" pretool >/dev/null
+echo "package x // PB3" > "$PCW/src/foo.go"
+TRP="$WORK/pc.jsonl"; mktr "$TRP" "ccl-skills:go-microservice-dev"
+d=$( cd "$PC" && stopjt PB3 "$TRP" | bash "$ENGINE" stop | sdecision )
+[ "$d" = block ] && ok "boundary from another line of history does not cover the worktree's change" || bad "PB3: got $d"
+# P3b (control): a fresh session whose boundary is recorded inside the worktree is satisfied.
+( cd "$PCW" && bash "$ENGINE" record --owners "go-microservice-dev" >/dev/null )
+edit "$PCW/src/foo.go" PB3C | bash "$ENGINE" pretool >/dev/null
+echo "package x // PB3C" > "$PCW/src/foo.go"
+d=$( cd "$PC" && stopjt PB3C "$TRP" | bash "$ENGINE" stop | sdecision )
+[ "$d" = stop ] && ok "control: a boundary recorded in the changed worktree satisfies Stop" || bad "PB3b: got $d"
+# P3c: both checkouts changed; the boundary covers only main's line. Stop must block.
+pc_reset
+git -C "$PCW" commit -q --allow-empty -m wt-only
+git -C "$PC" commit -q --allow-empty -m main-only
+( cd "$PC" && bash "$ENGINE" record --owners "go-microservice-dev" >/dev/null )
+edit "$PC/src/foo.go" PB3D | bash "$ENGINE" pretool >/dev/null
+edit "$PCW/src/foo.go" PB3D | bash "$ENGINE" pretool >/dev/null
+echo "package x // main" > "$PC/src/foo.go"; echo "package x // wt" > "$PCW/src/foo.go"
+d=$( cd "$PC" && stopjt PB3D "$TRP" | bash "$ENGINE" stop | sdecision )
+[ "$d" = block ] && ok "a boundary covering only one of two changed checkouts does not satisfy Stop" || bad "PB3D: got $d"
+# P4: a subagent is judged on paths it touched in the checkout where it touched them.
+pc_reset
+editaj(){ printf '{"tool_name":"Edit","tool_input":{"file_path":"%s"},"session_id":"%s","agent_id":"%s"}' "$1" "$2" "$3"; }
+editaj "$PCW/src/foo.go" PB4 W1 | bash "$ENGINE" pretool >/dev/null
+echo "package x // W1" > "$PCW/src/foo.go"
+editaj "$PC/src/foo.go" PB4 W2 | bash "$ENGINE" pretool >/dev/null   # rejected: no change in main
+d=$( cd "$PC" && printf '{"session_id":"PB4","agent_id":"W2"}' | bash "$ENGINE" stop | sdecision )
+[ "$d" = stop ] && ok "sibling's change in another checkout does not block this subagent" || bad "PB4: got $d"
+d=$( cd "$PC" && printf '{"session_id":"PB4","agent_id":"W1"}' | bash "$ENGINE" stop | sdecision )
+[ "$d" = block ] && ok "the worker that changed the worktree is still blocked" || bad "PB4b: got $d"
+# D1: worktree names that sanitize alike (`a+b`, `a_b`) keep separate baselines.
+pc_reset
+WA="$WORK/pcn/feat+a"; WB="$WORK/pcn/feat_a"; mkdir -p "$WORK/pcn"
+git -C "$PC" worktree add -q -b feat-plus "$WA" >/dev/null 2>&1
+git -C "$PC" worktree add -q -b feat-under "$WB" >/dev/null 2>&1
+edit "$WA/src/foo.go" PD1 | bash "$ENGINE" pretool >/dev/null          # touched, unchanged
+edit "$WB/src/foo.go" PD1 | bash "$ENGINE" pretool >/dev/null
+echo "package x // PD1" > "$WB/src/foo.go"
+d=$( cd "$PC" && stopj PD1 | bash "$ENGINE" stop | sdecision )
+[ "$d" = block ] && ok "worktrees named a+b and a_b keep separate baselines" || bad "PD1: got $d"
+# D2: a worktree moved after its baseline is still judged at its new path.
+pc_reset
+edit "$PCW/src/foo.go" PD2 | bash "$ENGINE" pretool >/dev/null
+git -C "$PC" worktree move "$PCW" "$WORK/pc-moved" >/dev/null 2>&1
+edit "$WORK/pc-moved/src/foo.go" PD2 | bash "$ENGINE" pretool >/dev/null
+echo "package x // PD2" > "$WORK/pc-moved/src/foo.go"
+d=$( cd "$PC" && stopj PD2 | bash "$ENGINE" stop | sdecision )
+[ "$d" = block ] && ok "moved worktree judged at its new path" || bad "PD2: got $d"
+git -C "$PC" worktree remove --force "$WORK/pc-moved" >/dev/null 2>&1
+# D3: a worktree path containing a tab survives enumeration.
+pc_reset
+WT3="$WORK/pc"$'\t'"tab"
+git -C "$PC" worktree add -q -b pc-tab "$WT3" >/dev/null 2>&1
+jq -nc --arg f "$WT3/src/foo.go" '{tool_name:"Edit",tool_input:{file_path:$f},session_id:"PD3"}' | bash "$ENGINE" pretool >/dev/null
+echo "package x // PD3" > "$WT3/src/foo.go"
+d=$( cd "$PC" && stopj PD3 | bash "$ENGINE" stop | sdecision )
+[ "$d" = block ] && ok "worktree path with a tab is judged" || bad "PD3: got $d"
+git -C "$PC" worktree remove --force "$WT3" >/dev/null 2>&1
+# D4: a main checkout with a separate git dir keeps a committed change visible.
+SG="$WORK/sepgit"; rm -rf "$SG" "$WORK/sepgit.git"; mkdir -p "$SG/src"
+git init -q --separate-git-dir "$WORK/sepgit.git" "$SG"
+git -C "$SG" config user.email t@t; git -C "$SG" config user.name t
+echo "package x" > "$SG/src/foo.go"
+printf '{ "enabled": true, "product_globs": ["src/**"] }\n' > "$SG/.owner-dispatch.json"
+git -C "$SG" add -A; git -C "$SG" commit -qm init
+edit "$SG/src/foo.go" PD4 | bash "$ENGINE" pretool >/dev/null
+echo "package x // PD4" > "$SG/src/foo.go"; git -C "$SG" commit -qam change
+d=$( cd "$SG" && stopj PD4 | bash "$ENGINE" stop | sdecision )
+[ "$d" = block ] && ok "separate git dir: committed change in main still judged" || bad "PD4: got $d"
+# D5: a normalizer that exits 0 with no output is treated as unavailable.
+EMPTYPY="$WORK/emptypy"; mkdir -p "$EMPTYPY"; printf '#!/bin/sh\nexit 0\n' > "$EMPTYPY/python3"; chmod +x "$EMPTYPY/python3"
+out=$( cd "$WORK" && patchj "$PATCH" | PATH="$EMPTYPY:$PATH" bash "$ENGINE" pretool )
+[ -z "$out" ] && ok "silent normalizer outside an opted-in repo => allow" || bad "PD5: $out"
+# D6: a symlinked payload cwd is resolved physically before opt-in discovery.
+fresh_repo "$RP" '{ "enabled": true, "strict": true, "product_globs": ["src/**"] }'
+ln -sfn "$RP/src" "$WORK/link-src"
+d=$( cd "$WORK" && jq -nc --arg p "$PATCH" --arg c "$WORK/link-src" '{tool_name:"apply_patch",tool_input:{command:$p},session_id:"RP3",cwd:$c}' \
+     | PATH="$NOPY" bash "$ENGINE" pretool | decision )
+[ "$d" = deny ] && ok "symlinked payload cwd resolves to the strict repo" || bad "PD6: got $d"
+# D7: an extglob alternative with wildcards still records the write.
+fresh_repo "$RV" '{ "enabled": true, "gate_bash": true, "product_globs": ["@(lib/*.c|src/*.h)"] }'
+( cd "$RV" && bashjs "echo x >> lib/a.c" RG6 | bash "$ENGINE" pretool ) >/dev/null
+[ -r "$(sdir "$RV")/s.RG6.bashwrite" ] && ok "extglob alternatives record the write" || bad "PD7: extglob literal"
+# P5: evidence that cannot be read (no writable temp dir) fails open instead of reporting
+#     a loaded owner as missing.
+pc_reset
+( cd "$PC" && bash "$ENGINE" record --owners "go-microservice-dev" >/dev/null )
+edit "$PC/src/foo.go" PB5 | bash "$ENGINE" pretool >/dev/null
+echo "package x // PB5" > "$PC/src/foo.go"
+d=$( cd "$PC" && stopjt PB5 "$TRP" | TMPDIR="$WORK/no-such-dir" bash "$ENGINE" stop | sdecision )
+[ "$d" = stop ] && ok "unwritable temp dir => owner evidence unverifiable => allow" || bad "PB5: got $d"
+# P6: character-class and extglob globs still yield a usable literal.
+fresh_repo "$RV" '{ "enabled": true, "gate_bash": true, "product_globs": ["**/*.[ch]"] }'
+( cd "$RV" && bashjs "echo x >> src/main.c" RG5 | bash "$ENGINE" pretool ) >/dev/null
+[ -r "$(sdir "$RV")/s.RG5.bashwrite" ] && ok "Bash write matched by \`**/*.[ch]\` records .bashwrite" || bad "PB6: [ch] glob"
+# P7: the patch fallback resolves the repository from the payload's cwd.
+fresh_repo "$RP" '{ "enabled": true, "strict": true, "product_globs": ["src/**"] }'
+d=$( cd "$WORK" && jq -nc --arg p "$PATCH" --arg c "$RP" '{tool_name:"apply_patch",tool_input:{command:$p},session_id:"RP2",cwd:$c}' \
+     | PATH="$NOPY" bash "$ENGINE" pretool | decision )
+[ "$d" = deny ] && ok "patch fallback judges the payload cwd's strict repo" || bad "PB7: got $d"
+# P8: a normalizer that fails to start is treated like a missing one.
+BADPY="$WORK/badpy"; mkdir -p "$BADPY"; printf '#!/bin/sh\nexit 1\n' > "$BADPY/python3"; chmod +x "$BADPY/python3"
+out=$( cd "$WORK" && patchj "$PATCH" | PATH="$BADPY:$PATH" bash "$ENGINE" pretool )
+[ -z "$out" ] && ok "failing normalizer outside an opted-in repo => allow" || bad "PB8: $out"
+# P9: an option value that is itself an option is refused.
+( cd "$RS" && bash "$ENGINE" verify-invocations --owners --transcript "$TRE" >/dev/null 2>&1 ); rc=$?
+[ "$rc" = 2 ] && ok "verify-invocations --owners --transcript => exit 2" || bad "PB9: rc=$rc"
+( cd "$RS" && bash "$ENGINE" record --owners --ttl 60 >/dev/null 2>&1 ); rc=$?
+[ "$rc" = 2 ] && ok "record --owners --ttl => exit 2" || bad "PB9b: rc=$rc"
 
 echo "---"; echo "PASS=$PASS FAIL=$FAIL"; [ "$FAIL" -eq 0 ]

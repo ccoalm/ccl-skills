@@ -21,14 +21,15 @@ set -euo pipefail
 #
 # Modes (default = check):
 #   --check    report missing/empty/symlinked contracts; exit 0 (guide; legacy-safe)
-#   --enforce  same checks, exit 1 on any gap (wire into CI once the repo has adopted the norm)
+#   --enforce  same checks against the INDEX (tracked + staged files: what a commit contains),
+#              exit 1 on any gap (wire into CI / pre-commit once the repo has adopted the norm)
 #   --fix      scaffold a stub contract in each code dir that lacks one (additive only — never
 #              edits or overwrites an existing file)
 
 repo="."
 contract_name="AGENTS.md"
 mode="check"
-exclude_segments="node_modules vendor third_party dist build out target bin obj .git .venv venv env .tox .mypy_cache .pytest_cache __pycache__ .next .nuxt .svelte-kit .output coverage .gradle generated gen .idea .vscode testdata fixtures"
+exclude_segments="node_modules vendor third_party dist build out target bin obj .git .venv venv env .tox .mypy_cache .pytest_cache __pycache__ .next .nuxt .svelte-kit .output coverage .gradle generated gen kitex_gen hertz_gen .idea .vscode testdata fixtures"
 source_exts=".go .py .ts .tsx .js .jsx .mjs .cjs .java .kt .kts .scala .rs .rb .php .swift .c .cc .cpp .cxx .h .hh .hpp .cs .m .mm .vue .svelte .dart .ex .exs .clj .cljs .erl .hs .ml .lua .sh .bash .sql .proto"
 
 usage() {
@@ -43,7 +44,8 @@ source file (by extension). Default mode reports gaps and exits 0 (legacy-safe
 guidance); --enforce blocks; --fix scaffolds missing contracts (additive).
 
   --check         report only, exit 0 (default)
-  --enforce       exit 1 on any missing/empty/symlinked contract
+  --enforce       exit 1 on any missing/empty/symlinked contract; checks only tracked and
+                  staged files, so an unstaged contract does not count
   --fix           create a stub contract in each in-scope dir that lacks one
   --source-ext S  space-separated extra source extensions (e.g. ".tf .razor")
   --exclude S     space-separated extra path segments to skip
@@ -145,9 +147,33 @@ is_source() {
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
 
-# 1. Enumerate tracked files (fall back to find outside a work tree).
+# 1. Enumerate files (fall back to find outside a work tree). --check/--fix also see untracked
+#    work so new directories get scaffolded; --enforce sees only the index, so a contract
+#    that was never staged cannot satisfy a commit-time or CI check. --enforce reads the
+#    tree a commit would record (`git write-tree`): intent-to-add entries are not in it,
+#    unresolved conflicts make it fail, and each contract's mode and blob come from it.
+index_mode=0
+empty_blob=""
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  git ls-files -co --exclude-standard -z >"$tmp_dir/files.z"
+  if [[ "$mode" == "enforce" ]]; then
+    index_mode=1
+    empty_blob="$(git hash-object -t blob --stdin </dev/null)"
+    # Work on a private copy of the index: write-tree may refresh the index it reads, and
+    # the live one can be locked by a concurrent git command.
+    cp "$(git rev-parse --git-path index)" "$tmp_dir/index" 2>/dev/null || rm -f "$tmp_dir/index"   # no index yet = empty
+    if [[ -n "$(GIT_INDEX_FILE="$tmp_dir/index" git ls-files -u 2>/dev/null | head -n 1)" ]]; then
+      echo "error: the index has unresolved entries; resolve them before --enforce" >&2
+      exit 1
+    fi
+    if ! index_tree="$(GIT_INDEX_FILE="$tmp_dir/index" git write-tree 2>"$tmp_dir/write-tree.err")"; then
+      echo "error: cannot read the staged tree:" >&2; cat "$tmp_dir/write-tree.err" >&2
+      exit 2
+    fi
+    # Replacement refs must not substitute another tree for what a commit would record.
+    GIT_NO_REPLACE_OBJECTS=1 git ls-tree -r -z "$index_tree" >"$tmp_dir/files.z"
+  else
+    git ls-files -co --exclude-standard -z >"$tmp_dir/files.z"
+  fi
 else
   find . -type f -print0 >"$tmp_dir/files.z"
 fi
@@ -172,8 +198,12 @@ dir_is_excluded() {
 
 printf '.\n' >"$tmp_dir/dirs"
 : >"$tmp_dir/contracts"
+: >"$tmp_dir/index_symlinked"
+: >"$tmp_dir/index_empty"
 while IFS= read -r -d '' file; do
   [[ -n "$file" ]] || continue
+  meta=""
+  if ((index_mode)); then meta="${file%%$'\t'*}"; file="${file#*$'\t'}"; fi   # "<mode> <type> <object>"
   file="${file#./}"
   case "$file" in *$'\n'*) echo "skipping path containing a newline: $file" >&2; continue ;; esac
   if [[ "$file" == */* ]]; then
@@ -185,15 +215,41 @@ while IFS= read -r -d '' file; do
     dir="."
   fi
   if [[ "$base" == "$contract_name" ]]; then
-    if ! dir_is_excluded "$dir"; then printf '%s\n' "$file" >&4; fi
+    if ! dir_is_excluded "$dir"; then
+      if ((index_mode)); then
+        # Only a regular file is a contract; a symlink is reported; anything else (a
+        # gitlink) leaves the directory missing its contract.
+        case "${meta%% *}" in
+          100644|100755) printf '%s\n' "$file" >&4
+                         [[ "${meta##* }" == "$empty_blob" ]] && printf '%s\n' "$file" >&6 ;;
+          120000)        printf '%s\n' "$file" >&4; printf '%s\n' "$file" >&5 ;;
+        esac
+      else
+        printf '%s\n' "$file" >&4
+      fi
+    fi
     continue
   fi
   if is_source "$base"; then
     if ! dir_is_excluded "$dir"; then printf '%s\n' "$dir" >&3; fi
   fi
-done <"$tmp_dir/files.z" 3>>"$tmp_dir/dirs" 4>>"$tmp_dir/contracts"
+done <"$tmp_dir/files.z" 3>>"$tmp_dir/dirs" 4>>"$tmp_dir/contracts" 5>>"$tmp_dir/index_symlinked" 6>>"$tmp_dir/index_empty"
 sort -u "$tmp_dir/dirs" -o "$tmp_dir/dirs"
 sort -u "$tmp_dir/contracts" -o "$tmp_dir/contracts"
+
+# True when any existing component of <dir> is a symlink: index paths survive a directory
+# being replaced by a link, and writing through it would land outside the repository.
+has_symlinked_parent() {
+  local rest="$1" probe="" seg
+  [[ "$rest" == "." ]] && return 1
+  while [[ -n "$rest" ]]; do
+    seg="${rest%%/*}"
+    [[ "$rest" == */* ]] && rest="${rest#*/}" || rest=""
+    probe="${probe:+$probe/}$seg"
+    [[ -L "$probe" ]] && return 0
+  done
+  return 1
+}
 
 contract_path() { [[ "$1" == "." ]] && printf '%s\n' "$contract_name" || printf '%s/%s\n' "$1" "$contract_name"; }
 
@@ -213,24 +269,39 @@ EOF
 
 # 3a. Missing contracts in in-scope dirs (only these are scaffolded). Skip symlinks here;
 #     they are reported in 3b without being followed.
-missing=(); created=()
-while IFS= read -r dir; do
-  cpath="$(contract_path "$dir")"
-  [[ -L "$cpath" ]] && continue
-  if [[ ! -f "$cpath" ]]; then
-    if [[ "$mode" == "fix" ]]; then scaffold "$cpath" "$dir"; created+=("$cpath"); else missing+=("$cpath"); fi
-  fi
-done <"$tmp_dir/dirs"
+missing=(); created=(); symlinked=(); empty=()
+if ((index_mode)); then
+  # Index mode: a required contract is missing unless it has a staged entry (one sorted
+  # comparison, no per-directory scan); symlinked and empty come from that entry.
+  # Each step writes a file and is checked, so a failing sort/comm stops the run instead
+  # of leaving the lists empty.
+  while IFS= read -r dir; do contract_path "$dir"; done <"$tmp_dir/dirs" >"$tmp_dir/expected.raw"
+  LC_ALL=C sort -u "$tmp_dir/expected.raw" -o "$tmp_dir/expected" \
+    && LC_ALL=C sort -u "$tmp_dir/contracts" -o "$tmp_dir/contracts" \
+    && LC_ALL=C comm -23 "$tmp_dir/expected" "$tmp_dir/contracts" >"$tmp_dir/missing" \
+    || { echo "error: could not compare contracts against source directories" >&2; exit 2; }
+  while IFS= read -r c; do missing+=("$c"); done <"$tmp_dir/missing"
+  while IFS= read -r c; do symlinked+=("$c"); done <"$tmp_dir/index_symlinked"
+  while IFS= read -r c; do empty+=("$c"); done <"$tmp_dir/index_empty"
+else
+  while IFS= read -r dir; do
+    cpath="$(contract_path "$dir")"
+    [[ -L "$cpath" ]] && continue
+    if has_symlinked_parent "$dir"; then symlinked+=("$cpath"); continue; fi
+    if [[ ! -f "$cpath" ]]; then
+      if [[ "$mode" == "fix" ]]; then scaffold "$cpath" "$dir"; created+=("$cpath"); else missing+=("$cpath"); fi
+    fi
+  done <"$tmp_dir/dirs"
 
-# 3b. Every existing tracked contract must be a real, non-empty file (anywhere — an empty
-#     or symlinked AGENTS.md is a defect wherever it sits).
-empty=(); symlinked=()
-while IFS= read -r c; do
-  [[ -n "$c" ]] || continue
-  if [[ -L "$c" ]]; then symlinked+=("$c")
-  elif [[ -f "$c" && ! -s "$c" ]]; then empty+=("$c")
-  fi
-done <"$tmp_dir/contracts"
+  # 3b. Every existing contract must be a real, non-empty file (anywhere — an empty or
+  #     symlinked AGENTS.md is a defect wherever it sits).
+  while IFS= read -r c; do
+    [[ -n "$c" ]] || continue
+    if [[ -L "$c" ]]; then symlinked+=("$c")
+    elif [[ -f "$c" && ! -s "$c" ]]; then empty+=("$c")
+    fi
+  done <"$tmp_dir/contracts"
+fi
 
 # 4. Report.
 status=0

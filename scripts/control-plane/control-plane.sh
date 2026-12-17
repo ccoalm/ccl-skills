@@ -293,6 +293,7 @@ DEFAULT_GLOBS = [
     "bun.lockb", "**/bun.lockb", "bun.lock", "**/bun.lock",
     "pyproject.toml", "**/pyproject.toml", "setup.py", "**/setup.py",
     "setup.cfg", "**/setup.cfg", "requirements*.txt", "**/requirements*.txt",
+    "requirements*.in", "**/requirements*.in",
     "Pipfile", "**/Pipfile", "Pipfile.lock", "**/Pipfile.lock",
     "poetry.lock", "**/poetry.lock", "uv.lock", "**/uv.lock",
     "Gemfile", "**/Gemfile", "Gemfile.lock", "**/Gemfile.lock",

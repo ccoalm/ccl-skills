@@ -1941,7 +1941,8 @@ def post_merge_note(payload):
     # A call the budget cut short reads like "no such ref", so a spent budget vouches for nothing.
     if not targets or time.monotonic() >= deadline:
         return ''
-    clean = lambda text: re.sub(r'[\x00-\x1f\x7f]', '?', text)[:300]
+    def clean(text):
+        return re.sub(r'[\x00-\x1f\x7f]', '?', text)[:300]
     named = '; '.join('{} (branch {})'.format(clean(w), clean(b))
                       for w, b in sorted(targets.items())[:MERGE_TARGETS_NAMED])
     if len(targets) > MERGE_TARGETS_NAMED:
