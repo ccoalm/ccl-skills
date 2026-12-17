@@ -75,6 +75,29 @@ emit_pretool_deny() { # $1 reason  $2 decision(deny|ask)
     '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:$d,permissionDecisionReason:$r}}'
   exit 0
 }
+# A value-taking option must have its value: `shift 2` on a lone trailing option fails
+# without consuming it, so the caller's parse loop would spin forever.
+need_value() { # $1 command label  $2 option  [$3 value]
+  [ $# -ge 3 ] && case "$3" in --*) false ;; *) true ;; esac && return 0
+  printf '%s: %s needs a value\n' "$1" "$2" >&2; return 1
+}
+# An apply_patch whose targets cannot be read. Without targets the repository is the one
+# the host runs in (the payload's cwd, else $PWD): outside an opted-in, enabled repo the
+# gate stays a no-op, and only strict mode keeps the hard deny; otherwise the reason is
+# advisory.
+patch_uninspectable() { # $1 reason  $2 hook payload
+  local root dir
+  dir=$(printf '%s' "$2" | jq -r '.cwd // empty | strings' 2>/dev/null)
+  [ -n "$dir" ] && [ -d "$dir" ] || dir=$PWD
+  dir=$(realpath "$dir" 2>/dev/null) || dir=$PWD          # walk physical parents, as git does
+  root=$(opt_in_root "$dir") || allow_pretool
+  [ "$(cfg_enabled "$root")" = enabled ] || allow_pretool
+  if [ "$(cfg_get "$root" '.strict' 'false')" = true ]; then emit_pretool_deny "$1" deny; fi
+  # Advisory only, so leave the same activity marker as a Bash write: Stop then diffs
+  # the tree instead of letting an unread patch through unexamined.
+  note_bashwrite "$root"
+  emit_pretool_deny "$1" ask
+}
 emit_stop_block() { jq -nc --arg r "$1" '{decision:"block",reason:$r}'; exit 0; }
 have() { command -v "$1" >/dev/null 2>&1; }
 # ----- cheap opt-in discovery (NO git; runs before any expensive call) ---------
@@ -123,7 +146,21 @@ cfg_enabled() { # $1 root
 }
 cfg_get() { # $1 root  $2 jq-filter  $3 default
   local c; c=$(config_path "$1"); [ -r "$c" ] || { printf '%s' "$3"; return; }
-  jq -r "$2 // \"$3\"" "$c" 2>/dev/null || printf '%s' "$3"
+  # Only an absent/null key takes the default: jq's `//` also replaces an explicit
+  # false, which silently turned `"gate_bash": false` back into true.
+  jq -r --arg d "$3" "($2) as \$v | if \$v == null then \$d else \$v end" "$c" 2>/dev/null || printf '%s' "$3"
+}
+# Literal text a command writing a path matched by glob <g> is likely to contain: the
+# part before the first glob character (`src` for `src/**`), else the part after the
+# last `*` up to the next glob character (`.go` for `**/*.go`, `go.mod` for `**/go.mod`,
+# `.` for `**/*.[ch]`). Empty means every write command matches; an extglob group
+# (`@(a|b)`) always gives empty, since its alternatives share no literal.
+glob_literal() { # $1 glob
+  local g="$1" lit
+  case "$g" in *'('*) return 0 ;; esac   # extglob group: alternatives differ, match every write
+  lit="${g%%[\*\?\[@!+(]*}"; lit="${lit%/}"
+  if [ -z "$lit" ]; then lit="${g##*\*}"; lit="${lit%%[\?\[@!+(]*}"; lit="${lit#/}"; fi
+  printf '%s' "$lit"
 }
 path_matches_any() { # $1 rel  $2.. globs
   local rel="$1"; shift
@@ -154,7 +191,10 @@ load_globs() { # $1 root  -> PRODUCT_GLOBS / EXCLUDE_GLOBS
   local line
   while IFS= read -r line; do [ -n "$line" ] && PRODUCT_GLOBS+=("$line"); done < <(jq -r '(.product_globs // [])[]' "$c" 2>/dev/null)
   while IFS= read -r line; do [ -n "$line" ] && EXCLUDE_GLOBS+=("$line"); done < <(jq -r '(.exclude_globs // [])[]' "$c" 2>/dev/null)
-  EXCLUDE_GLOBS+=("**/*.md" ".owner-dispatch.json" ".git/**")
+  # Markdown is exempt by default (docs edits). A repo whose code reads Markdown as input
+  # (prompt or rule files) opts in with "gate_markdown": true; exclude_globs still apply.
+  [ "$(jq -r '.gate_markdown == true' "$c" 2>/dev/null)" = true ] || EXCLUDE_GLOBS+=("**/*.md")
+  EXCLUDE_GLOBS+=(".owner-dispatch.json" ".git/**")
 }
 is_gated_path() { # $1 root  $2 rel
   load_globs "$1"
@@ -310,10 +350,10 @@ boundary_read() { # $1 boundary.json  -> sets b_repo b_exp b_head b_gitdir; fail
   esac
 }
 
-boundary_valid() { # $1 root  -> echo "valid" iff a non-expired boundary exists
+boundary_valid() { # $1 root  [$2 snapshot of boundary.json]  -> echo "valid" iff a non-expired boundary exists
   local d f now b_repo b_exp b_head b_gitdir cur
   d=$(boundary_dir "$1") || return 1
-  f="$d/boundary.json"; [ -r "$f" ] && [ ! -L "$f" ] || return 1
+  f="${2:-$d/boundary.json}"; [ -r "$f" ] && [ ! -L "$f" ] || return 1
   now=$(date +%s)
   # ONE snapshot, one jq. Reading the fields through separate jq processes was a torn-read
   # fail-open: `record` replaces this file by atomic rename, so a concurrent record between
@@ -414,26 +454,57 @@ boundary_state() { # $1 root  -> echo valid|expired|discontinuous|absent
 # verifiable tool-event shape but zero Skill calls proves the worker never loaded one.
 #
 # Emit the base skill names invoked in a transcript, ONE PER LINE (strip any "prefix:").
-invoked_skills() { # $1 transcript-path
-  [ -n "$1" ] && [ -r "$1" ] || return 0
-  if have python3 && [ -r "$HOST_INPUT" ]; then
-    python3 "$HOST_INPUT" transcript "$1" 2>/dev/null | jq -r '.requested_skills[] | if startswith("ccl-skills:") then ltrimstr("ccl-skills:") else . end' 2>/dev/null
-    return 0
-  fi
-  # Per-line jq (JSONL); tolerate malformed lines. A line's message.content[] may
-  # carry tool_use blocks. input.skill is "ccl-skills:foo" or bare "foo".
+# A Skill call counts unless its tool_result is marked is_error (it loaded nothing); a
+# call with no result or no id still counts, so a transcript flushed mid-turn or a
+# shape the parser half-knows stays fail-open. The normalizer adds Codex full reads.
+# Both jq passes stream line by line (-R), never slurping the transcript.
+failed_tool_ids() { # $1 transcript  -> ids of tool calls answered with is_error, one per line
   jq -rR '
     fromjson?
-    | select(.type=="assistant")   # real invocations live in assistant events only
+    | select(type=="object" and .type=="user")
+    | (.message.content // empty) | if type=="array" then .[] else empty end
+    | select(type=="object" and .type=="tool_result" and .is_error==true)
+    | .tool_use_id | strings
+  ' "$1" 2>/dev/null
+}
+skill_requests() { # $1 transcript  $2 JSON object file {id:true} of calls to drop
+  jq -rR --slurpfile drop "$2" '
+    fromjson?
+    | select(type=="object" and .type=="assistant")   # real invocations live in assistant events only
     | (.message.content // empty)
     | if type=="array" then .[] else empty end
     | select(type=="object" and .type=="tool_use" and .name=="Skill")
+    | select((.id | type) != "string" or ($drop[0][.id] | not))
     | (.input.skill)
     | strings                       # drop non-string skill values (no sub() abort)
     | select(length>0)
     | ascii_downcase
     | if startswith("ccl-skills:") then ltrimstr("ccl-skills:") else . end
   ' "$1" 2>/dev/null
+}
+invoked_skills() { # $1 transcript-path   (non-zero => evidence unreadable: fail open)
+  [ -n "$1" ] && [ -r "$1" ] || return 0
+  local failed; failed=$(mktemp "${TMPDIR:-/tmp}/od-failed.XXXXXX") || return 1
+  # One lookup object, built once, instead of re-splitting a list for every event.
+  failed_tool_ids "$1" | jq -Rn '[inputs | {(.): true}] | add // {}' > "$failed" 2>/dev/null \
+    || { rm -f "$failed"; return 1; }
+  local requests
+  requests=$(skill_requests "$1" "$failed") || { rm -f "$failed"; return 1; }
+  rm -f "$failed"
+  {
+    if have python3 && [ -r "$HOST_INPUT" ]; then
+      python3 "$HOST_INPUT" transcript "$1" 2>/dev/null | jq -r '.completed_skills[] | ascii_downcase | if startswith("ccl-skills:") then ltrimstr("ccl-skills:") else . end' 2>/dev/null
+    fi
+    [ -z "$requests" ] || printf '%s\n' "$requests"
+  } | sort -u
+}
+# True iff the transcript requested any skill at all, failed loads included: "every load
+# failed" is evidence that the owners were not loaded, unlike "nothing was requested".
+any_skill_requested() { # $1 transcript-path
+  local none; none=$(mktemp "${TMPDIR:-/tmp}/od-none.XXXXXX") || return 1
+  printf '{}' > "$none"
+  [ -n "$(skill_requests "$1" "$none" | head -n 1)" ]; local rc=$?
+  rm -f "$none"; return $rc
 }
 
 # True iff the transcript contains at least one recognized assistant tool_use block and
@@ -475,12 +546,12 @@ owners_not_invoked() { # $1 boundary.json  $2 transcript-path  $3 empty-is-missi
   local bf="$1" tp="$2" empty_is_missing="${3:-false}"
   [ -r "$bf" ] && [ -n "$tp" ] && [ -r "$tp" ] || return 0
   # newline-separated invoked base-name set for grep -Fxq membership
-  local invoked; invoked=$(invoked_skills "$tp")
+  local invoked; invoked=$(invoked_skills "$tp") || return 0   # unreadable => fail open
   # Main sessions preserve the historical fail-open behavior for an empty set. A worker
   # uses its dedicated transcript and strict mode: if that file contains a verifiable
   # tool-event shape but zero Skill calls, the empty set is evidence of a cold worker.
   # Missing, malformed, or Skill-shape-drifted evidence remains unverifiable/fail-open.
-  if [ -z "$invoked" ]; then
+  if [ -z "$invoked" ] && ! any_skill_requested "$tp"; then
     [ "$empty_is_missing" = "true" ] && transcript_has_verifiable_invocation_shape "$tp" || return 0
   fi
   local out="" o norm
@@ -522,14 +593,31 @@ note_touched() { # $1 root  $2 rel  (per-session, symlink-safe; + per-agent in a
   safe_append "$sd/s.$(sid_safe "$SID").touched" "$2"
   # In a subagent, ALSO record a per-agent marker so SubagentStop can tell THIS subagent
   # did gated work (vs. a read-only sibling or the main thread). NUL-delimited so the path
-  # is read back by exact byte-equality (the session marker above is existence-only).
-  [ -n "$AID" ] && safe_append_z "$sd/s.$(sid_safe "$SID").a.$AIDKEY.touched" "$2"
+  # is read back by exact byte-equality (the session marker above is existence-only). The
+  # list is per checkout: the same relative path in two worktrees is two different files.
+  [ -n "$AID" ] && safe_append_z "$sd/$(base_pfx "$1").a.$AIDKEY.touched" "$2"
 }
 note_bashwrite() { # $1 root  (per-session heuristic sentinel, symlink-safe; + per-agent in a subagent)
   local sd; sd=$(state_dir "$1") || return 0
   capture_baseline "$1"
   safe_put "$sd/s.$(sid_safe "$SID").bashwrite" "1"
   [ -n "$AID" ] && safe_put "$sd/s.$(sid_safe "$SID").a.$AIDKEY.bashwrite" "1"
+}
+
+# State-file prefix for this session's baseline of checkout <root>. Boundary state is
+# shared by every worktree of a repository, so each checkout gets its own baseline: the
+# main checkout keeps the plain session prefix, a linked worktree adds `.wt.<id>`: a hash
+# of its directory name under the common git dir's worktrees/ (injective in practice and
+# fixed-length, so `a+b` and `a_b` never share state and long names fit a file name).
+base_pfx() { # $1 root  -> s.<sid> | s.<sid>.wt.<name>
+  local sidf own common; sidf=$(sid_safe "$SID")
+  own=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null) && own=$(realpath "$own" 2>/dev/null) || own=""
+  common=$(boundary_dir "$1" 2>/dev/null) || common=""
+  if [ -n "$own" ] && [ -n "$common" ] && [ "$own/owner-dispatch" != "$common" ]; then
+    printf 's.%s.wt.%s' "$sidf" "$(printf '%s' "${own##*/}" | git hash-object --stdin 2>/dev/null)"
+  else
+    printf 's.%s' "$sidf"
+  fi
 }
 
 # Baseline globs captured at first touch (the authoritative classification at the time
@@ -552,22 +640,60 @@ path_hash() { # $1 root  $2 rel
 # content hash — so a pre-existing dirty file is excused only while its content is
 # unchanged; editing it further changes the hash and is caught). .basehead is written
 # LAST and is the idempotency guard.
-capture_baseline() { # $1 root
-  local sd sidf; sd=$(state_dir "$1") || return 0; sidf=$(sid_safe "$SID")
-  [ -e "$sd/s.$sidf.basehead" ] && return 0
+capture_baseline() { # $1 root   (once per session AND checkout; see base_pfx)
+  local sd bp; sd=$(state_dir "$1") || return 0; bp=$(base_pfx "$1")
+  if [ -e "$sd/$bp.basehead" ]; then
+    # `git worktree move` keeps the worktree's id but changes its path: follow it.
+    case "$bp" in *.wt.*) [ "$(cat "$sd/$bp.baseroot" 2>/dev/null)" = "$1" ] || safe_put "$sd/$bp.baseroot" "$1" ;; esac
+    return 0
+  fi
   local head; head=$(git -C "$1" rev-parse HEAD 2>/dev/null || printf 'UNBORN')
   load_globs "$1"; BASE_PRODUCT=(); BASE_EXCLUDE=()   # baseline classification == current here
   # Write the data files FIRST; .basehead is the success-guard written LAST, so a
   # partial write (disk full, RO fs) leaves no .basehead => the next touch re-captures
   # and meanwhile session_gated_changed falls back to gated_dirty (never a stale baseline).
   { local g; for g in ${PRODUCT_GLOBS[@]+"${PRODUCT_GLOBS[@]}"}; do [ -n "$g" ] && printf '%s\0' "$g"; done; } \
-    | safe_put_stdin "$sd/s.$sidf.baseglobs" || return 0
+    | safe_put_stdin "$sd/$bp.baseglobs" || return 0
   { local x; for x in ${EXCLUDE_GLOBS[@]+"${EXCLUDE_GLOBS[@]}"}; do [ -n "$x" ] && printf '%s\0' "$x"; done; } \
-    | safe_put_stdin "$sd/s.$sidf.baseexcl" || return 0
+    | safe_put_stdin "$sd/$bp.baseexcl" || return 0
   { local rel; while IFS= read -r -d '' rel; do
       [ -n "$rel" ] && printf '%s\0%s\0' "$rel" "$(path_hash "$1" "$rel")"
-    done < <(emit_changed_z "$1" "$head"); } | safe_put_stdin "$sd/s.$sidf.basepaths" || return 0
-  safe_put "$sd/s.$sidf.basehead" "$head"
+    done < <(emit_changed_z "$1" "$head"); } | safe_put_stdin "$sd/$bp.basepaths" || return 0
+  # A linked worktree's baseline also records its path, so Stop can find and judge it
+  # from any other checkout (the harness often resets cwd to the main checkout).
+  case "$bp" in *.wt.*) safe_put "$sd/$bp.baseroot" "$1" || return 0 ;; esac
+  safe_put "$sd/$bp.basehead" "$head"
+}
+
+# Emit "<root>\t<prefix>" for each checkout this session baselined that still exists as a
+# top level of the same repository as <root> and is itself opted in and enabled. A
+# removed worktree drops out. Main checkout first.
+baselined_checkouts() { # $1 any root of the repo  $2 state-dir  $3 sidf  -> NUL pairs root\0prefix\0
+  local main f r top
+  if [ -e "$2/s.$3.basehead" ]; then
+    # The cwd checkout when it is the main one (also right for a separate git dir), else
+    # the first entry git lists.
+    if [ "$(base_pfx "$1")" = "s.$3" ]; then main=$1
+    else
+      main=$(git -C "$1" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')
+      main=$(realpath "$main" 2>/dev/null) || main=""
+    fi
+    [ -n "$main" ] && checkout_enabled "$main" "$1" && printf '%s\0s.%s\0' "$main" "$3"
+  fi
+  for f in "$2/s.$3.wt."*.baseroot; do
+    [ -r "$f" ] && [ ! -L "$f" ] || continue
+    r=$(cat "$f" 2>/dev/null) || continue
+    checkout_enabled "$r" "$1" || continue
+    [ "$(base_pfx "$r")" = "$(basename "$f" .baseroot)" ] || continue   # same worktree name
+    printf '%s\0%s\0' "$r" "$(basename "$f" .baseroot)"
+  done
+}
+checkout_enabled() { # $1 candidate root  $2 a root of the same repo
+  local top
+  [ -n "$1" ] && [ -d "$1" ] || return 1
+  top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) && [ "$(realpath "$top" 2>/dev/null)" = "$1" ] || return 1
+  [ "$(boundary_dir "$1")" = "$(boundary_dir "$2")" ] || return 1
+  [ "$(opt_in_root "$1" 2>/dev/null)" = "$1" ] && [ "$(cfg_enabled "$1")" = "enabled" ]
 }
 
 # Load BASE_PRODUCT / BASE_EXCLUDE from the captured baseline glob files.
@@ -786,15 +912,15 @@ effective_base() { # $1 root  $2 basehead  $3 the .basehead file (its mtime is t
 # sessions yield no such path => return 1 (allow). No baseline (state write failed) =>
 # conservative fallback to gated_dirty. `< <(...)` keeps the loop in this shell so
 # `return` exits the function.
-session_gated_changed() { # $1 root  $2 state-dir  $3 sidf
-  local root="$1" sd="$2" sidf="$3" head rel
-  [ -r "$sd/s.$sidf.basehead" ] || { gated_dirty "$root"; return; }
-  head=$(effective_base "$root" "$(cat "$sd/s.$sidf.basehead" 2>/dev/null)" "$sd/s.$sidf.basehead")
+session_gated_changed() { # $1 root  $2 state-dir  $3 baseline prefix (base_pfx)
+  local root="$1" sd="$2" bp="$3" head rel
+  [ -r "$sd/$bp.basehead" ] || { gated_dirty "$root"; return; }
+  head=$(effective_base "$root" "$(cat "$sd/$bp.basehead" 2>/dev/null)" "$sd/$bp.basehead")
   load_globs "$root"
-  load_base_globs "$sd/s.$sidf.baseglobs" "$sd/s.$sidf.baseexcl"
+  load_base_globs "$sd/$bp.baseglobs" "$sd/$bp.baseexcl"
   while IFS= read -r -d '' rel; do
     [ -n "$rel" ] || continue
-    baseline_unchanged "$sd/s.$sidf.basepaths" "$root" "$rel" && continue
+    baseline_unchanged "$sd/$bp.basepaths" "$root" "$rel" && continue
     return 0
   done < <(emit_changed_z "$root" "$head")
   return 1
@@ -818,16 +944,16 @@ agent_touched_has() { # $1 touched-file(NUL-delimited)  $2 rel  -> 0 iff exact m
   while IFS= read -r -d '' p; do [ "$p" = "$2" ] && return 0; done < "$1"
   return 1
 }
-agent_gated_changed() { # $1 root  $2 state-dir  $3 sidf  $4 per-agent-touched-file
-  local root="$1" sd="$2" sidf="$3" tf="$4" head rel
-  [ -r "$sd/s.$sidf.basehead" ] || return 1   # no baseline => not attributable => allow
+agent_gated_changed() { # $1 root  $2 state-dir  $3 baseline prefix  $4 per-agent-touched-file
+  local root="$1" sd="$2" bp="$3" tf="$4" head rel
+  [ -r "$sd/$bp.basehead" ] || return 1   # no baseline => not attributable => allow
   [ -r "$tf" ] || return 1   # only a .bashwrite sentinel (or nothing) => not attributable
-  head=$(effective_base "$root" "$(cat "$sd/s.$sidf.basehead" 2>/dev/null)" "$sd/s.$sidf.basehead")
+  head=$(effective_base "$root" "$(cat "$sd/$bp.basehead" 2>/dev/null)" "$sd/$bp.basehead")
   load_globs "$root"
-  load_base_globs "$sd/s.$sidf.baseglobs" "$sd/s.$sidf.baseexcl"
+  load_base_globs "$sd/$bp.baseglobs" "$sd/$bp.baseexcl"
   while IFS= read -r -d '' rel; do
     [ -n "$rel" ] || continue
-    baseline_unchanged "$sd/s.$sidf.basepaths" "$root" "$rel" && continue
+    baseline_unchanged "$sd/$bp.basepaths" "$root" "$rel" && continue
     # rel is a newly-changed gated path this session — attribute it only if THIS
     # subagent touched that EXACT path (NUL-safe byte-equality, not line/substring match).
     agent_touched_has "$tf" "$rel" && return 0
@@ -914,9 +1040,13 @@ cmd_pretool() {
   if [ "$tool" = apply_patch ]; then
     # Inspect every target, including moves and deletions. A safe first path
     # must not short-circuit checks of the remaining paths in the same patch.
-    have python3 && [ -r "$HOST_INPUT" ] || emit_pretool_deny "owner-dispatch cannot inspect apply_patch: Python input normalizer unavailable." deny
+    have python3 && [ -r "$HOST_INPUT" ] || patch_uninspectable "owner-dispatch cannot inspect apply_patch: Python input normalizer unavailable." "$input"
     local normalized target converted response deny_response="" advisory_response=""
-    normalized=$(printf '%s' "$input" | python3 "$HOST_INPUT" paths 2>/dev/null) || emit_pretool_deny "owner-dispatch cannot inspect apply_patch input." deny
+    # A normalizer that fails to run (a partial install) is the same as no normalizer; a
+    # patch it parses and reports malformed cannot apply either, so denying that is free.
+    normalized=$(printf '%s' "$input" | python3 "$HOST_INPUT" paths 2>/dev/null) && [ -n "$normalized" ] \
+      && printf '%s' "$normalized" | jq -e 'has("malformed_patch")' >/dev/null 2>&1 \
+      || patch_uninspectable "owner-dispatch cannot inspect apply_patch input." "$input"
     [ "$(printf '%s' "$normalized" | jq -r '.malformed_patch')" = false ] || emit_pretool_deny "owner-dispatch cannot inspect malformed apply_patch targets." deny
     while IFS= read -r -d '' target; do
       converted=$(printf '%s' "$input" | jq -c --arg p "$target" '.tool_name="Edit" | .tool_input={file_path:$p}')
@@ -988,17 +1118,23 @@ cmd_pretool() {
       [ "${#PRODUCT_GLOBS[@]}" -gt 0 ] || allow_pretool   # empty/malformed globs => clean fail-open
       local matched="" g stem
       for g in "${PRODUCT_GLOBS[@]}"; do
-        stem="${g%%/\**}"; stem="${stem%%\**}"
-        [ -n "$stem" ] && printf '%s' "$cmd" | grep -Fq "$stem" && { matched=1; break; }
+        # Literal text the command must mention: the prefix before the first `*`, or for
+        # a root-level glob such as `**/*.go` (empty prefix) the suffix after the last `*`.
+        # A glob of only wildcards gates every path. Over-matching costs nothing: the
+        # marker only makes Stop diff the tree.
+        stem=$(glob_literal "$g")
+        [ -n "$stem" ] || { matched=1; break; }
+        printf '%s' "$cmd" | grep -Fq -- "$stem" && { matched=1; break; }
       done
       [ -n "$matched" ] || allow_pretool
-      boundary_valid "$repo" >/dev/null && allow_pretool
       # RECORD-ONLY: the Bash write-verb heuristic over-matches read-only commands
       # (`python -c`, heredocs, `>/dev/null`) and can never hard-deny anyway, so raising
       # a user `ask` popup here is pure false-positive noise that trains users to disable
       # the gate. Drop the activity marker for the Stop backstop and ALLOW SILENTLY (emit
       # nothing). Real gated work is caught by the evidence-based Stop hook; a real
       # Edit/Write to a gated file still prompts the agent via the Edit branch above.
+      # The marker is written even under a valid boundary, as on the Edit path: without it
+      # Stop never checks that the recorded owners were actually loaded.
       note_bashwrite "$repo"
       allow_pretool
       ;;
@@ -1040,32 +1176,72 @@ cmd_stop() {
   else
     transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
   fi
-  repo=$(opt_in_root "$PWD") || allow_stop
-  [ "$(cfg_enabled "$repo")" = "enabled" ] || allow_stop
-  sd=$(state_dir "$repo") || allow_stop
+  # Judge every checkout this session took a baseline in (the main checkout and each
+  # linked worktree it touched), each against its own baseline and only while its own
+  # config is opted in and enabled. cwd only locates the repository: the harness often
+  # resets it to the main checkout while the work sits in a worktree.
   sidf=$(sid_safe "$SID")
+  local cwd_root top bd
+  if ! cwd_root=$(opt_in_root "$PWD"); then
+    top=$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null) || allow_stop
+    cwd_root=$(realpath "$top" 2>/dev/null) || allow_stop
+  fi
+  bd=$(boundary_dir "$cwd_root") || allow_stop
+  { [ -d "$bd" ] && [ ! -L "$bd" ]; } || allow_stop          # no state => no activity
+  sd=$bd
   if [ -n "$AID" ]; then mpfx="s.$sidf.a.$AIDKEY"; else mpfx="s.$sidf"; fi
   capkey="$mpfx.blocked"
-  [ -r "$sd/$mpfx.touched" ] || [ -r "$sd/$mpfx.bashwrite" ] || allow_stop  # no activity by this actor
+  # Activity by this actor: the session markers, or a per-agent list in any checkout.
+  local act="" f
+  { [ -r "$sd/$mpfx.touched" ] || [ -r "$sd/$mpfx.bashwrite" ]; } && act=1
+  if [ -z "$act" ] && [ -n "$AID" ]; then
+    for f in "$sd/s.$sidf.wt."*".a.$AIDKEY.touched"; do [ -r "$f" ] && { act=1; break; }; done
+  fi
+  [ -n "$act" ] || allow_stop
+  # Checkouts holding new gated work by this actor. A subagent is judged only on the paths
+  # IT touched in each checkout; the main session on everything new since its baseline.
+  local changed=() r bp rows=0
+  while IFS= read -r -d '' r && IFS= read -r -d '' bp; do
+    [ -n "$r" ] || continue
+    rows=$((rows+1))
+    if [ -n "$AID" ]; then
+      agent_gated_changed "$r" "$sd" "$bp" "$sd/$bp.a.$AIDKEY.touched" && changed+=("$r")
+    else
+      session_gated_changed "$r" "$sd" "$bp" && changed+=("$r")
+    fi
+  done < <(baselined_checkouts "$cwd_root" "$sd" "$sidf")
+  # No usable baseline (its write failed): the main session falls back to the conservative
+  # dirty-only check of an enabled cwd checkout; a subagent cannot attribute and allows.
+  if [ "$rows" -eq 0 ] && [ -z "$AID" ] && [ "$(opt_in_root "$PWD" 2>/dev/null)" = "$cwd_root" ] \
+     && [ "$(cfg_enabled "$cwd_root")" = enabled ]; then
+    gated_dirty "$cwd_root" && changed+=("$cwd_root")
+  fi
+  [ "${#changed[@]}" -gt 0 ] || allow_stop
+  # The boundary must cover each checkout that changed (continuity is judged against that
+  # checkout's HEAD, not cwd's).
+  repo=${changed[0]}
+  # One snapshot of the record for every check below: `record` replaces it by rename, so a
+  # copy is one version, and no two checkouts can each be covered by a different record.
+  # Without a temp file, read the live record (the previous behaviour) rather than
+  # mistake "cannot copy" for "never recorded".
+  local snap tmpsnap="" all_valid=1
+  if tmpsnap=$(mktemp "${TMPDIR:-/tmp}/od-boundary.XXXXXX" 2>/dev/null); then
+    snap=$tmpsnap
+    { [ ! -L "$sd/boundary.json" ] && cat "$sd/boundary.json" > "$snap"; } 2>/dev/null || : > "$snap"
+  else
+    snap="$sd/boundary.json"
+  fi
+  for r in "${changed[@]}"; do boundary_valid "$r" "$snap" >/dev/null || { all_valid=""; repo=$r; break; }; done
   # Invocation-evidence check (name != invoke): a valid boundary normally satisfies the
   # gate — BUT if it recorded owners that were never actually invoked (loaded) this
   # session (per the transcript), the "record" was a bare name, not a real dispatch.
   # Block ONCE (same cap/waiver safety) to surface it. Fail-open: no transcript / no
   # un-invoked owner / parse gap => the boundary satisfies as before.
-  if boundary_valid "$repo" >/dev/null; then
-    local bdir bf missing
-    bdir=$(boundary_dir "$repo" 2>/dev/null); bf="$bdir/boundary.json"
-    missing=$(owners_not_invoked "$bf" "$transcript" "$empty_is_missing" 2>/dev/null)
+  if [ -n "$all_valid" ]; then
+    local bf missing
+    missing=$(owners_not_invoked "$snap" "$transcript" "$empty_is_missing" 2>/dev/null)
+    [ -z "$tmpsnap" ] || rm -f "$tmpsnap"
     if [ -z "$missing" ]; then allow_stop; fi                       # all recorded owners were invoked (or unverifiable)
-    # Same no-trap safety as the boundary-missing block: only block a session/actor that
-    # ACTUALLY changed gated code this session (not a reverted edit or a Bash-heuristic
-    # over-match). This preserves the prior invariant that a no-change session is never
-    # blocked, even though a valid boundary exists.
-    if [ -n "$AID" ]; then
-      agent_gated_changed "$repo" "$sd" "$sidf" "$sd/$mpfx.touched" || allow_stop
-    else
-      session_gated_changed "$repo" "$sd" "$sidf" || allow_stop
-    fi
     [ -e "$sd/s.$sidf.waiver" ] && allow_stop
     [ -n "$AID" ] && [ -e "$sd/$mpfx.waiver" ] && allow_stop
     [ -e "$sd/$capkey" ] && allow_stop
@@ -1073,27 +1249,18 @@ cmd_stop() {
     [ -r "$sd/$capkey" ] || allow_stop
     emit_stop_block "owner-dispatch: recorded owner(s) [$missing] in [$repo] but this actor's transcript shows they were never invoked (loaded) — naming an owner is not invoking it. Continue the same actor now: invoke each named owner skill, re-check the work against its rules, repair any miss, and re-record with: bash $SELF record --owners \"<owners-you-actually-invoked>\". If [$missing] is a non-skill reference (not an invocable skill), correct the record and proceed. (Fires at most once per actor per session.) This recovery is the agent's job; do not ask the user to perform it."
   fi
+  [ -z "$tmpsnap" ] || rm -f "$tmpsnap"
   [ -e "$sd/s.$sidf.waiver" ] && allow_stop          # session-level waiver suppresses both
   [ -n "$AID" ] && [ -e "$sd/$mpfx.waiver" ] && allow_stop  # per-subagent waiver
   [ -e "$sd/$capkey" ] && allow_stop                 # already blocked once for this actor
-  # Evidence gate: block only if this session actually changed a gated path, judged by
-  # diffing the current WORKING TREE against the baseline snapshot taken at the first
-  # touch. This blocks real new gated work whether it ended up committed or dirty (the
-  # worktree reflects committed content too), while a read-only, rejected, reverted/
-  # stashed-to-baseline, or untouched-pre-existing-dirty session produces no NEW gated
-  # path and is allowed (no false trap). Design boundary: Stop inspects the WORKTREE, so
-  # gated work that lives ONLY in the index/HEAD with a worktree deliberately restored to
-  # baseline (`git add` + `git restore --worktree`, or commit + `git checkout <base> --`),
-  # or a write the Bash heuristic never recorded (`node -e …`), is out of this nudge's
-  # reach, and nothing else gates them. Stop is an in-session nudge, not an
-  # enforcement boundary.
-  # Evidence gate — actor-precise: a subagent blocks only for a gated path IT touched
-  # (not a sibling's); the main session uses the session-wide check.
-  if [ -n "$AID" ]; then
-    agent_gated_changed "$repo" "$sd" "$sidf" "$sd/$mpfx.touched" || allow_stop
-  else
-    session_gated_changed "$repo" "$sd" "$sidf" || allow_stop
-  fi
+  # Evidence gate (computed above): block only if this actor actually changed a gated
+  # path, judged by diffing each checkout's WORKING TREE against its baseline snapshot.
+  # This blocks real new gated work whether committed or dirty, while a read-only,
+  # rejected, reverted/stashed-to-baseline, or untouched-pre-existing-dirty session is
+  # allowed (no false trap). Design boundary: gated work that lives ONLY in the index/HEAD
+  # with a worktree deliberately restored to baseline, or a write the Bash heuristic never
+  # recorded (`node -e …`), is out of this nudge's reach, and nothing else gates them.
+  # Stop is an in-session nudge, not an enforcement boundary.
   # Persist the cap FIRST; if we can't, fail open (never block forever on a RO FS).
   safe_put "$sd/$capkey" "1" || allow_stop
   [ -r "$sd/$capkey" ] || allow_stop
@@ -1123,8 +1290,8 @@ cmd_verify_invocations() {
   local owners="" transcript="" empty_is_missing="false"
   while [ $# -gt 0 ]; do
     case "$1" in
-      --owners) owners="${2:-}"; shift 2 ;;
-      --transcript) transcript="${2:-}"; shift 2 ;;
+      --owners) need_value verify-invocations "$@" || return 2; owners="$2"; shift 2 ;;
+      --transcript) need_value verify-invocations "$@" || return 2; transcript="$2"; shift 2 ;;
       --empty-is-missing) empty_is_missing="true"; shift ;;
       *) shift ;;
     esac
@@ -1149,13 +1316,14 @@ cmd_record() {
   local owners="" artifact="" ttl=28800
   while [ $# -gt 0 ]; do
     case "$1" in
-      --owners) owners="${2:-}"; shift 2 ;;
-      --artifact) artifact="${2:-}"; shift 2 ;;
-      --ttl) ttl="${2:-28800}"; shift 2 ;;
+      --owners) need_value "owner-dispatch record" "$@" || return 2; owners="$2"; shift 2 ;;
+      --artifact) need_value "owner-dispatch record" "$@" || return 2; artifact="$2"; shift 2 ;;
+      --ttl) need_value "owner-dispatch record" "$@" || return 2; ttl="$2"; shift 2 ;;
       *) shift ;;
     esac
   done
   [ -n "$owners" ] || { echo "owner-dispatch record: --owners \"a,b\" required (the owner skills you actually invoked)" >&2; return 2; }
+  case "$ttl" in ''|*[!0-9]*) echo "owner-dispatch record: --ttl must be a whole number of seconds" >&2; return 2 ;; esac
   local repo; repo=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "owner-dispatch record: not in a git repo" >&2; return 2; }
   local sd; sd=$(state_dir "$repo") || { echo "owner-dispatch record: state dir unavailable/unsafe" >&2; return 1; }
   local now exp head json gdir
@@ -1186,10 +1354,15 @@ cmd_status() {
   # boundary while pretool allowed the edit — the diagnostic surface contradicting the gate
   # it exists to explain. Fall back to the older resolution only when not opted in, so the
   # "opted-in: no" output still works outside a gated repo.
-  local repo; repo=$(opt_in_root "$PWD") || repo=$(find_config_dir "$PWD") || repo=$(git rev-parse --show-toplevel 2>/dev/null)
+  # `opted-in: yes` only when enforcement itself would accept the config (tracked, at the
+  # git top level, enabled). The fallbacks only name a repo for the remaining lines.
+  local repo verified=""
+  if repo=$(opt_in_root "$PWD"); then verified=1
+  else repo=$(find_config_dir "$PWD") || repo=$(git rev-parse --show-toplevel 2>/dev/null)
+  fi
   [ -n "${repo:-}" ] || { echo "not in a git repo / no opt-in found"; return 0; }
   echo "repo:     $repo"
-  echo "opted-in: $([ "$(cfg_enabled "$repo")" = enabled ] && echo yes || echo 'no (no/disabled/malformed .owner-dispatch.json)')"
+  echo "opted-in: $([ -n "$verified" ] && [ "$(cfg_enabled "$repo")" = enabled ] && echo yes || echo 'no (no/disabled/malformed/untracked .owner-dispatch.json, or not at the git top level)')"
   echo "strict:   $(cfg_get "$repo" '.strict' 'false')"
   echo "HEAD:     $(current_head "$repo")"
   # Report the actual state, not a valid/not-valid collapse: `status` is the command an

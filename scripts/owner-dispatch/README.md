@@ -37,7 +37,7 @@ below describes this subsystem, not that bounded recovery checkpoint.
 
 | Surface | When | Hard? | Bypassable? |
 |---|---|---|---|
-| `PreToolUse` (Edit/Write/MultiEdit/NotebookEdit + Bash) → `owner-dispatch-guard.sh` | at the first product-code edit (**fires in subagents too** — Claude Code runs PreToolUse inside dispatched workers, carrying `agent_id`) | Claude precise edits use `ask`, or `deny` under `strict`. Codex `apply_patch` uses advisory context by default and `deny` under `strict`; its native hook parser rejects `ask`. **Bash writes are record-only — silent allow, no prompt** (they only drop an activity marker for the Stop backstop). | Yes — the Bash heuristic never blocks (it over-matches read-only commands, so prompting on it is pure noise); many Bash write forms also slip it. This surface is a fast nudge on precise edits, not the gate. |
+| `PreToolUse` (Edit/Write/MultiEdit/NotebookEdit + Bash) → `owner-dispatch-guard.sh` | at the first product-code edit (**fires in subagents too** — Claude Code runs PreToolUse inside dispatched workers, carrying `agent_id`) | Claude precise edits use `ask`, or `deny` under `strict`. Codex `apply_patch` uses advisory context by default and `deny` under `strict`; its native hook parser rejects `ask`. When no Python normalizer is available, the targets cannot be read and the patch is judged against the repository the host runs in: allowed unless it is opted in and enabled, advisory there (with the same activity marker as a Bash write), denied only under `strict`. A patch the normalizer rejects as malformed is always denied (it could not apply anyway). **Bash writes are record-only — silent allow, no prompt** (they only drop an activity marker for the Stop backstop). | Yes — the Bash heuristic never blocks (it over-matches read-only commands, so prompting on it is pure noise); many Bash write forms also slip it. This surface is a fast nudge on precise edits, not the gate. |
 | `SubagentStart` → `subagent-start.sh` | when any subagent is spawned | injects a slim, **self-gating** ccl-skills routing pointer (impl/test/design/doc workers invoke their owning skill; read-only workers ignore it) for the new actor. Informational: SubagentStart **cannot block**. | n/a — additive context only; never overrides an owner-set the controller named in the dispatch prompt. |
 | `Stop` / `SubagentStop` → `owner-dispatch-stop.sh` | at session/subagent end, **only if that actor actually changed gated code** (current tree diffed against a baseline snapshot taken at the first touch) with no boundary or with required owners not actually invoked | Claude/Codex native hooks: block **once per actor per session** — `SubagentStop` verifies `agent_transcript_path` when present; a legacy controller-transcript fallback never uses strict empty-set proof. Zero Skill calls are a miss only when the worker tool-event shape is verifiable. `agent_id` scopes activity/cap/waiver so siblings do not contaminate each other. | one-block cap + fail-open for unreadable/malformed/shape-drifted evidence + evidence-gate (read-only / rejected / reverted / pre-existing-dirty actors never block) means it never traps the user. |
 
@@ -108,7 +108,11 @@ below describes this subsystem, not that bounded recovery checkpoint.
   back to a conservative dirty-only check, while **SubagentStop cannot attribute and therefore
   allows** (the missing per-actor evidence must not become a sibling-blaming session-wide block;
   the session Stop remains the check). Stop
-  inspects the **working tree**, so gated work parked only in the index/HEAD with the worktree
+  inspects the **working tree** of every checkout the session touched, each against its own
+  baseline (main checkout and each linked worktree; each only while its own config is opted in
+  and enabled; a removed worktree drops out), and the boundary must be valid for each checkout
+  that changed. A worktree deleted and recreated at the same path within one session is taken
+  for the original. So gated work parked only in the index/HEAD with the worktree
   deliberately restored to baseline (`git add` + `git restore --worktree`; commit + `git checkout
   <base> --`), a write the Bash heuristic never recorded (`node -e …`), a config mutation, or a
   cross-`PWD` repo is out of this nudge's reach, and nothing else gates them. Stop is a fast
@@ -208,6 +212,18 @@ Globs are matched with bash `case` (extglob). Two semantics to know:
   `**/`-prefixed **exclude** therefore covers the root-level file too, size excludes to
   intent (`**/generated.go` excludes `generated.go` at every depth **including the root**).
 
+Markdown (`**/*.md`) is excluded by default, because doc edits are exempt. A repo whose code
+reads Markdown as input (prompt or rule files such as `prompts/rules.md`) sets
+`"gate_markdown": true`; Markdown matched by `product_globs` is then gated, and `exclude_globs`
+(for example `**/README.md`) still apply. Boolean keys honour an explicit `false`
+(`"gate_bash": false` turns the Bash heuristic off).
+
+The Bash heuristic looks for literal text from each product glob in the command: the part
+before the first `*` (`src` for `src/**`), or for a root-level glob the part after the last
+`*` (`.go` for `**/*.go`). A glob made only of wildcards matches every write command. The
+heuristic only drops an activity marker; Stop then diffs the tree, so over-matching costs
+nothing.
+
 Gotcha: to gate a **top-level** product file, use `**/*.go` (or a bare `*.go`) — a
 dir-prefixed glob like `src/**` only covers files under that directory. A repo whose
 production code lives at the root with a `["src/**"]`-style config silently gates
@@ -244,7 +260,9 @@ actually **invoked** (loaded) this session — "naming an owner is not invoking 
 recognition-dependent. The Stop hook now closes that mechanically: main `Stop` reads
 `transcript_path`; `SubagentStop` reads the worker-only `agent_transcript_path` (falling back
 only for older hosts that omit it). It parses real `Skill` tool invocations and blocks once
-when a recorded skill-shaped owner was never loaded.
+when a recorded skill-shaped owner was never loaded. A `Skill` call whose result is marked
+`is_error` loaded nothing and does not count; a call still waiting for its result counts. When
+skills were requested but every load failed, the empty set is evidence, not a reason to fail open.
 
 - **Reliable firing point = the Stop hook** (it gets the host transcript path on stdin; a plain
   CLI cannot reliably locate the transcript). `owner-dispatch.sh verify-invocations

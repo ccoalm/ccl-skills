@@ -502,6 +502,14 @@ out=$(bash "$ENGINE" enforce --repo "$REPO" --base "$BASE" --head "$treeish" 2>&
 [ "$rc" = 3 ] && printf '%s' "$out" | grep -q 'cannot resolve --head to a commit' \
   && ok "non-commit --head refused at the single resolution point" || bad "non-commit head" "rc=$rc out=$out"
 
+# pip-tools inputs decide the installed toolchain exactly as requirements*.txt does.
+branch; mkdir -p "$REPO/svc"; echo "dep" > "$REPO/requirements.in"; echo "dep" > "$REPO/svc/requirements-dev.in"
+commit_all req-in
+out=$(run enforce); rc=$?
+[ "$rc" = 2 ] && printf '%s' "$out" | grep -q 'CONTROL-PLANE  requirements.in' \
+  && printf '%s' "$out" | grep -q 'CONTROL-PLANE  svc/requirements-dev.in' \
+  && ok "requirements*.in -> control-plane" || bad "requirements.in" "rc=$rc out=$out"
+
 echo
 echo "control-plane: $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ] || exit 1

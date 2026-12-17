@@ -86,6 +86,8 @@ run_gate --repo "$r1" --fix
   && [[ -s "$r1/dir with space/AGENTS.md" ]] \
   && ok || bad "case 1d --fix failed (rc=$RC out=$OUT err=$ERR)"
 
+# --enforce checks the index (what a commit contains), so stage the scaffolded tree first.
+git -C "$r1" add .
 run_gate --repo "$r1" --enforce
 [[ "$RC" -eq 0 ]] && [[ "$OUT" == "agent contract coverage ok" ]] && [[ -z "$ERR" ]] \
   && ok || bad "case 1e clean --enforce failed (rc=$RC out=$OUT err=$ERR)"
@@ -121,6 +123,7 @@ printf 'export type T = string;\n' >"$r3/types/api.d.ts"
 printf 'FROM scratch\n' >"$r3/docker/Dockerfile"
 printf 'x = 1\n' >"$r3/gen*/skip.py"
 printf 'x = 1\n' >"$r3/gen_keep/must_check.py"
+git -C "$r3" add .   # --enforce reads the index
 
 run_gate --repo "$r3" --enforce --source-ext ".tf .d.ts Dockerfile" --exclude "gen*"
 [[ "$RC" -eq 1 ]] \
@@ -155,7 +158,9 @@ run_gate --repo "$r4" --unknown-flag
 [[ "$RC" -eq 2 ]] && ok || bad "case 5b unknown flag expected rc=2, got $RC"
 
 # 5c. Differential parity against baseline 0ee3a4a on standard inputs (excluding the two
-#     bounded bug fixes covered in 1a -dash.py and 3 literal --exclude "gen*").
+#     bounded bug fixes covered in 1a -dash.py and 3 literal --exclude "gen*"). Both trees are
+#     staged after every run: --enforce now reads the index (case 8), and on a fully staged
+#     tree the index and the working tree agree, so the two versions must still match.
 BASE_COMMIT="0ee3a4a89f51098768830fe628bff525a94a3dee"
 if git -C "$REPO_ROOT" cat-file -e "${BASE_COMMIT}:skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh" 2>/dev/null; then
   git -C "$REPO_ROOT" show "${BASE_COMMIT}:skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh" >"$TMP/base_gate.sh"
@@ -170,6 +175,7 @@ if git -C "$REPO_ROOT" cat-file -e "${BASE_COMMIT}:skills/product-rd-workflow/sc
     printf 'y = 1\n' >"$d/.cache/y/c.py"
     printf 'resource "r" "n" {}\n' >"$d/dir space/infra.tf"
     : >"$d/pkg/logic/AGENTS.md"
+    git -C "$d" add -A
   done
   diff_ok=1
   for args in "--check --source-ext .tf" "--enforce --source-ext .tf" "--fix --source-ext .tf" "--enforce --source-ext .tf"; do
@@ -179,6 +185,7 @@ if git -C "$REPO_ROOT" cat-file -e "${BASE_COMMIT}:skills/product-rd-workflow/sc
     # shellcheck disable=SC2086
     bash "$GATE" --repo "$rdiff_b" $args >"$TMP/n_out" 2>"$TMP/n_err"; n_rc=$?
     set -e
+    git -C "$rdiff_a" add -A; git -C "$rdiff_b" add -A
     if [[ "$b_rc" -ne "$n_rc" ]] || ! cmp -s "$TMP/b_out" "$TMP/n_out" || ! cmp -s "$TMP/b_err" "$TMP/n_err"; then
       diff_ok=0
       bad "case 5c differential mismatch on '$args' (base_rc=$b_rc new_rc=$n_rc)"
@@ -215,6 +222,125 @@ repo_forks="$(wc -l <"$TMP/repo_forks" | tr -d ' ')"
 if [[ -n "${PERF_BOUND_MS:-}" ]]; then
   [[ "$elapsed_ms" -lt "$PERF_BOUND_MS" ]] && ok || bad "case 6c full-repo scan took ${elapsed_ms}ms (expected < ${PERF_BOUND_MS}ms)"
 fi
+
+# 7. --fix must not write through a symlinked PARENT directory: the index still lists the
+#    original source paths, so the final AGENTS.md component alone is not a safe check.
+r7="$TMP/r7"; outside7="$TMP/outside7"
+init_git "$r7"; mkdir -p "$r7/pkg" "$outside7"
+printf '# Root\n' >"$r7/AGENTS.md"; printf 'package p\n' >"$r7/pkg/p.go"
+printf '# P\n' >"$r7/pkg/AGENTS.md"
+git -C "$r7" add . && git -C "$r7" commit -qm init
+git -C "$r7" rm -q --cached pkg/AGENTS.md && git -C "$r7" commit -qm drop-contract
+rm -rf "$r7/pkg"; ln -s "$outside7" "$r7/pkg"
+run_gate --repo "$r7" --fix
+[[ ! -e "$outside7/AGENTS.md" ]] && ok || bad "case 7a --fix wrote a contract through a symlinked parent dir"
+[[ "$ERR" == *"symlinked contract paths"*"pkg/AGENTS.md"* ]] && [[ "$ERR" != *"scaffolded"*"pkg/AGENTS.md"* ]] \
+  && ok || bad "case 7b symlinked parent not reported as symlinked (rc=$RC err=$ERR)"
+
+# 8. --enforce checks what a commit would contain: a contract that exists only as an
+#    untracked file does not cover a staged source directory.
+r8="$TMP/r8"
+init_git "$r8"; mkdir -p "$r8/svc"
+printf '# Root\n' >"$r8/AGENTS.md"; git -C "$r8" add AGENTS.md && git -C "$r8" commit -qm root
+printf 'package svc\n' >"$r8/svc/s.go"; git -C "$r8" add svc/s.go
+printf '# Svc\n' >"$r8/svc/AGENTS.md"                       # present but never staged
+run_gate --repo "$r8" --enforce
+[[ "$RC" -eq 1 ]] && [[ "$ERR" == *"svc/AGENTS.md"* ]] && ok \
+  || bad "case 8a --enforce accepted an unstaged contract (rc=$RC err=$ERR)"
+git -C "$r8" add svc/AGENTS.md
+run_gate --repo "$r8" --enforce
+[[ "$RC" -eq 0 ]] && ok || bad "case 8b staged contract must satisfy --enforce (rc=$RC err=$ERR)"
+printf 'package other\n' >"$r8/svc/o.go"; mkdir -p "$r8/wip"; printf 'package wip\n' >"$r8/wip/w.go"
+run_gate --repo "$r8" --enforce
+[[ "$RC" -eq 0 ]] && ok || bad "case 8c untracked work outside the commit must not fail --enforce (rc=$RC err=$ERR)"
+run_gate --repo "$r8" --check
+[[ "$ERR" == *"wip/AGENTS.md"* ]] && ok || bad "case 8d --check still reports untracked source dirs (err=$ERR)"
+
+# 8e-8h. --enforce judges the staged entry, not the working copy.
+r8e="$TMP/r8e"
+init_git "$r8e"; mkdir -p "$r8e/svc"
+printf '# Root\n' >"$r8e/AGENTS.md"; printf 'package svc\n' >"$r8e/svc/s.go"
+: >"$r8e/svc/AGENTS.md"; git -C "$r8e" add .
+printf '# Svc\n' >"$r8e/svc/AGENTS.md"                       # filled, never re-staged
+run_gate --repo "$r8e" --enforce
+[[ "$RC" -eq 1 ]] && [[ "$ERR" == *"empty contract files"*"svc/AGENTS.md"* ]] && ok \
+  || bad "case 8e staged-empty contract passed because the working copy is filled (rc=$RC err=$ERR)"
+git -C "$r8e" add svc/AGENTS.md; rm "$r8e/svc/AGENTS.md"     # staged filled, working copy gone
+run_gate --repo "$r8e" --enforce
+[[ "$RC" -eq 0 ]] && ok || bad "case 8f staged contract must pass when the working copy is deleted (rc=$RC err=$ERR)"
+r8g="$TMP/r8g"; outside8g="$TMP/outside8g.md"
+init_git "$r8g"; mkdir -p "$r8g/svc"; printf '# Out\n' >"$outside8g"
+printf '# Root\n' >"$r8g/AGENTS.md"; printf 'package svc\n' >"$r8g/svc/s.go"; git -C "$r8g" add .
+ln -s "$outside8g" "$r8g/svc/AGENTS.md"                       # untracked symlink
+run_gate --repo "$r8g" --enforce
+[[ "$RC" -eq 1 ]] && [[ "$ERR" == *"svc/AGENTS.md"* ]] && ok \
+  || bad "case 8g untracked symlinked contract satisfied --enforce (rc=$RC err=$ERR)"
+r8h="$TMP/r8h"
+init_git "$r8h"; mkdir -p "$r8h/svc"
+printf '# Root\n' >"$r8h/AGENTS.md"; printf 'package svc\n' >"$r8h/svc/s.go"; git -C "$r8h" add .
+printf '# Svc\n' >"$r8h/svc/AGENTS.md"; git -C "$r8h" add -N svc/AGENTS.md   # intent-to-add only
+run_gate --repo "$r8h" --enforce
+[[ "$RC" -eq 1 ]] && [[ "$ERR" == *"svc/AGENTS.md"* ]] && ok \
+  || bad "case 8h intent-to-add contract satisfied --enforce (rc=$RC err=$ERR)"
+
+# 8i. A gitlink at the contract path is not a contract.
+r8i="$TMP/r8i"
+init_git "$r8i"; mkdir -p "$r8i/svc"
+printf '# Root\n' >"$r8i/AGENTS.md"; printf 'x = 1\n' >"$r8i/svc/main.py"; git -C "$r8i" add .
+git -C "$r8i" update-index --add --cacheinfo "160000,$(printf 'gitlink\n' | git -C "$r8i" hash-object -w --stdin),svc/AGENTS.md"
+run_gate --repo "$r8i" --enforce
+[[ "$RC" -eq 1 ]] && [[ "$ERR" == *"svc/AGENTS.md"* ]] && ok || bad "case 8i gitlink satisfied --enforce (rc=$RC err=$ERR)"
+# 8j. An intent-to-add source is not in the commit and needs no contract yet.
+r8j="$TMP/r8j"
+init_git "$r8j"; printf '# Root\n' >"$r8j/AGENTS.md"; git -C "$r8j" add .
+mkdir -p "$r8j/wip"; printf 'x = 1\n' >"$r8j/wip/new.py"; git -C "$r8j" add -N wip/new.py
+run_gate --repo "$r8j" --enforce
+[[ "$RC" -eq 0 ]] && ok || bad "case 8j intent-to-add source demanded a contract (rc=$RC err=$ERR)"
+# 8k. An unresolved contract conflict fails --enforce.
+r8k="$TMP/r8k"
+init_git "$r8k"; mkdir -p "$r8k/svc"
+printf '# Root\n' >"$r8k/AGENTS.md"; printf 'x = 1\n' >"$r8k/svc/main.py"; printf '# Svc\n' >"$r8k/svc/AGENTS.md"
+git -C "$r8k" add . && git -C "$r8k" commit -qm base
+git -C "$r8k" checkout -qb side; git -C "$r8k" rm -q svc/AGENTS.md; git -C "$r8k" commit -qm del
+git -C "$r8k" checkout -q main; printf '# Svc v2\n' >"$r8k/svc/AGENTS.md"; git -C "$r8k" commit -qam mod
+git -C "$r8k" merge -q side >/dev/null 2>&1 || true
+run_gate --repo "$r8k" --enforce
+[[ "$RC" -ne 0 ]] && [[ "$ERR" == *"unresolved"* ]] && ok || bad "case 8k unresolved contract conflict passed --enforce (rc=$RC err=$ERR)"
+# 8l. A failing comparison step fails the run instead of reporting coverage.
+NOCOMM="$TMP/nocomm"; mkdir -p "$NOCOMM"
+IFS=: read -r -a _pd <<< "$PATH"
+for _d in "${_pd[@]}"; do for _f in "$_d"/*; do
+  [[ "${_f##*/}" == comm ]] && continue
+  [[ -x "$_f" && ! -e "$NOCOMM/${_f##*/}" ]] && ln -s "$_f" "$NOCOMM/${_f##*/}" 2>/dev/null
+done; done
+set +e; err8l="$(cd "$r8" && PATH="$NOCOMM" bash "$GATE" --enforce 2>&1 >/dev/null)"; rc8l=$?; set -e
+[[ "$rc8l" -ne 0 ]] && [[ "$err8l" == *"could not compare"* ]] && ok \
+  || bad "case 8l missing comm: expected the comparison diagnostic (rc=$rc8l err=$err8l)"
+# 8m. A locked live index (a concurrent git command) does not fail --enforce.
+: >"$(git -C "$r8" rev-parse --absolute-git-dir)/index.lock"
+run_gate --repo "$r8" --enforce
+rm -f "$(git -C "$r8" rev-parse --absolute-git-dir)/index.lock"
+[[ "$RC" -eq 0 ]] && ok || bad "case 8m locked index failed --enforce (rc=$RC err=$ERR)"
+# 8n. A replacement ref cannot substitute a tree that contains the missing contract.
+r8n="$TMP/r8n"
+init_git "$r8n"; mkdir -p "$r8n/svc"
+printf '# Root\n' >"$r8n/AGENTS.md"; printf 'x = 1\n' >"$r8n/svc/main.py"; git -C "$r8n" add .
+t_real="$(git -C "$r8n" write-tree)"
+printf '# Svc\n' >"$r8n/svc/AGENTS.md"; git -C "$r8n" add svc/AGENTS.md
+t_fake="$(git -C "$r8n" write-tree)"
+git -C "$r8n" rm -q --cached svc/AGENTS.md; rm "$r8n/svc/AGENTS.md"
+git -C "$r8n" replace "$t_real" "$t_fake"
+run_gate --repo "$r8n" --enforce
+[[ "$RC" -eq 1 ]] && [[ "$ERR" == *"svc/AGENTS.md"* ]] && ok || bad "case 8n replace ref satisfied --enforce (rc=$RC err=$ERR)"
+
+# 9. Common RPC/HTTP code-generation output directories are not contract scope.
+r9="$TMP/r9"
+init_git "$r9"; mkdir -p "$r9/kitex_gen/api" "$r9/biz/hertz_gen/model"
+printf '# Root\n' >"$r9/AGENTS.md"
+printf 'package api\n' >"$r9/kitex_gen/api/a.go"; printf 'package model\n' >"$r9/biz/hertz_gen/model/m.go"
+git -C "$r9" add .
+run_gate --repo "$r9" --enforce
+[[ "$RC" -eq 0 ]] && ok || bad "case 9 generated kitex_gen/hertz_gen dirs must be excluded (rc=$RC err=$ERR)"
 
 echo "check_agent_contract_coverage_suite: $pass passed, $fail failed, $skip skipped (repo scan ${elapsed_ms}ms)"
 [[ "$fail" -eq 0 ]]

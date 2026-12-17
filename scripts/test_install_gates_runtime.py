@@ -12,6 +12,32 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST_INPUT_FILES = ('host-input.py', 'host_input_paths.py', 'host_input_prose.py', 'host_input_records.py')
 
 
+class VendoredLintTests(unittest.TestCase):
+    """Vendored Python lands in product repos, whose linters then check it.
+
+    Ruff's default rule set (E4, E7, E9, F) is the common product baseline. E731 (a
+    lambda bound to a name) is checked here without ruff so CI catches it too; the full
+    default set runs when ruff is installed.
+    """
+
+    def test_no_assigned_lambda(self):
+        import ast
+        for name in HOST_INPUT_FILES:
+            tree = ast.parse((ROOT / 'hooks' / name).read_text(), name)
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Lambda):
+                    self.fail(f'hooks/{name}:{node.lineno}: E731 lambda assigned to a name')
+
+    def test_ruff_default_rules(self):
+        ruff = shutil.which('ruff')
+        if not ruff:
+            self.skipTest('ruff not installed; test_no_assigned_lambda covers E731')
+        result = subprocess.run([ruff, 'check', '--no-cache', '--isolated', '--select', 'E4,E7,E9,F',
+                                 *(str(ROOT / 'hooks' / name) for name in HOST_INPUT_FILES)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
 class InstalledRuntimeTests(unittest.TestCase):
     def test_installed_normalizer_and_contract(self):
         with tempfile.TemporaryDirectory() as temporary:
