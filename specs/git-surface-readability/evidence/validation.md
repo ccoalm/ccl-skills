@@ -92,6 +92,25 @@ t1：让 agent 用 tighten-doc 润色一段带评审记录的 PR 正文，两组
   - P1 用户禁止调用工具时读不到完整规则，常驻句里又删掉了白话要求 → 不按 P1 处理，记为剩余风险。证据：常驻句带「plain problem/change first, ids explained」（`s1-final2-1.out.txt`）和「user-visible problem/change before ids」（`s1-final3-1.out.txt`、`s1-final3-2.out.txt`）时，禁用工具的场景里问题句照样以标识符开头，加回这句测不出效果。这个场景里语言已经纠正，写法与改动前相同，不是退步。
   - P1 直接改写上一轮的登记行，使那一轮的影响链证据在 HEAD 消失 → 登记表按只追加处理：本 PR 各轮（4e6d5c30、12381bd4、add13ea1）加过的行都保留在 HEAD，后一轮的行写明是对前一轮的修正。已修，`CCL_SKILL_BASE_REF=origin/main ruby skills/skill-extraction-workflow/scripts/impact-chain-gate.rb .` 退出码 0。
 
+## 增量评审第 2 次
+
+- 评审对象：add13ea1..05d15881。结果 `delta-2.json`，codex，findings 2（2 P1）。到这里外部评审已有 5 轮（方案评审、独立评审、对抗挑战、两次增量评审），按规则停止送审，改为自己深审，两条都用证据反驳。
+  - P1 以 12381bd4 或 add13ea1 为基线运行 `impact-chain-gate.rb`，会因为补回的历史登记行报 `impact_chain_row_vouches_for_unchanged_owner` → 反驳。CI 的基线是 PR 目标分支的 SHA（`.github/workflows/ci.yml` 的 `github.event.pull_request.base.sha`），对分支的 push 事件用上一次推送的头。本分支此前没有推送过，所有提交一次推上去，中途的 12381bd4、add13ea1 不会成为 CI 的基线。以目标分支为基线时，`impact-chain-gate.rb` 在内部按提交分轮判定，退出码 0。
+  - P1 缺少「最终常驻句 + 禁用工具」的对照，不能证明删掉白话要求后没有变差 → 补跑对照组，各 2 次，输入都是原始 `s1.txt`：
+    - `s1-A-notools-1.out.txt`、`s1-A-notools-2.out.txt`（main 的 `session-start.md`）：英文，问题句带 `state.last_cursor` 等标识符，其中一次以函数名开头。
+    - `s1-head-notools-1.out.txt`、`s1-head-notools-2.out.txt`（本 PR 的最终文本）：中文，问题句同样带标识符，但都先写现象。
+    - 结论：禁用工具时，可读性和 main 相当，没有变差，语言改对了。这个场景里写法上的问题本来就存在，不是本次改动引入的，在 PR 正文里作为剩余风险列出。
+
+## 最终检查
+
+对 05d15881 运行，检查期间工作树没有改动：
+
+- `make -k test`（`umask 022`，PATH 前置带 pytest 的虚拟环境）：regression-fast（48 个套件）、code-review 两组（12、10 个套件）通过。repo-gates 有 1 个失败：`eval.test_skill_effectiveness_bridge` 要求 `eval/skill-effectiveness/bridge.py` 的权限是 644。本机检出时 umask 是 077，文件实际是 600；本 PR 没有改动 `eval/` 下的任何文件。修正权限后单独重跑这组测试，24 个全部通过；再完整重跑 `make test-repo-gates`，退出码 0。
+- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`：`regression_heavy_lane_ok: 9 suites`。
+- `python3 scripts/check-skill-count.py`：`skill_count_ok`。
+- `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`：`r0_status=private-ok`，`ccl_skill_check_clean_ok`。
+- `python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --base-ref origin/main`：`shared_git_surface_gate_ok`。
+
 ## 本地检查
 
 - `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`（`ALIAS_AUDIT_CMD` 指向私有别名审计）：`r0_status=private-ok`，`ccl_skill_check_clean_ok`。

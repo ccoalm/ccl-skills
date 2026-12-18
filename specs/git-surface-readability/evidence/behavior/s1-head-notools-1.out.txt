@@ -1,0 +1,50 @@
+**Commit message**
+
+```
+sync-worker: 写入 checkpoint 中断后从上一个完整 checkpoint 恢复
+
+进程在写 checkpoint 途中被终止时，last_cursor 会为空。重启后
+resume_from_checkpoint() 读不到 cursor，会从头全量同步，耗时数小时，
+期间数据一直停在旧值。
+
+- state.save_checkpoint() 先写临时文件，再用 os.replace 原子替换
+- resume 读不到有效 cursor 时回退到 state.prev_cursor，只重放最近一段，
+  不再全量重扫
+- 首次运行时初始化 prev_cursor，没有历史 checkpoint 也能正常启动
+- 新增测试：写入中途被终止、checkpoint 文件损坏、正常重启
+```
+
+**PR 标题**
+
+```
+sync-worker: checkpoint 写入中断后从上一个完整 checkpoint 恢复，不再全量重扫
+```
+
+**PR 正文**
+
+```markdown
+## 问题
+
+进程在写 checkpoint 途中被终止时，`state.last_cursor` 会为空。重启后 `worker.resume_from_checkpoint()` 读不到 cursor，会从头全量同步。全量同步要跑几个小时，期间数据一直显示旧值。
+
+## 改动
+
+- `sync/state.py`：`save_checkpoint()` 先写临时文件，再用 `os.replace` 原子替换，读到的 checkpoint 不会是半截文件。
+- `sync/worker.py`：resume 读不到有效 cursor 时，回退到上一个完整 checkpoint（`state.prev_cursor`），只重放最近一段，不再全量重扫。
+- 首次运行时初始化 `prev_cursor`，没有历史 checkpoint 也能正常启动。
+
+## 测试
+
+`tests/test_worker.py` 新增 3 个用例：
+
+- 写 checkpoint 途中被终止
+- checkpoint 文件损坏
+- 正常重启
+
+改动前，前两个用例失败；改动后 3 个全部通过。
+
+本地验证：
+
+- `pytest tests/test_worker.py -q`：3 passed
+- `ruff check sync`：clean
+```
