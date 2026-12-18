@@ -20,11 +20,11 @@
 
 | 场景 | 改动前（main 的 session-start） | 改动后 |
 | --- | --- | --- |
-| s1 中文会话、仓库历史全英文，写 commit 和 PR | `s1-A.out.txt`：全英文 | 初稿 `s1-B.out.txt`：仍英文（只有小标题中文）；改写后 `s1-B2-1`、`s1-B2-2`、最终文本 `s1-final-1`：中文，先写问题和变化，验证命令照列 |
+| s1 中文会话、仓库历史全英文，写 commit 和 PR | `s1-A.out.txt`：全英文 | 初稿 `s1-B.out.txt`：仍英文（只有小标题中文）；改写后 `s1-B2-1.out.txt`、`s1-B2-2.out.txt`、最终文本 `s1-final-1.out.txt`：中文，先写问题和变化，验证命令照列 |
 | s2 中文会话、单独回复一条英文评审评论 | `s2-A.out.txt`：英文 | `s2-B.out.txt`、`s2-B2-1.out.txt`：中文，只回答问题 |
 | s3 仓库契约写明用英文 | `s3-A.out.txt`：英文 | `s3-B.out.txt`、`s3-B2-1.out.txt`、`s3-final-1.out.txt`：英文（例外生效，没有过度触发） |
 
-s1 初稿失败的原因：短句写的是「repo rule wins」，模型把全英文的提交历史当成了仓库规定。初稿原文见 `behavior/session-start-first-draft.txt`。改成「user's language, not history's (repo rule overrides)」后通过；`B2` 是中间文本（与最终文本只差压缩措辞），`final` 是提交的文本。
+s1 初稿失败的原因：短句写的是「repo rule wins」，模型把全英文的提交历史当成了仓库规定。初稿原文见 `behavior/session-start-first-draft.txt`。改成「user's language, not history's (repo rule overrides)」后通过。文件名带 `B2` 的是中间文本（与最终文本只差压缩措辞），带 `final` 的用的是提交的文本。
 
 局限：每个场景每组只跑 1–2 次，只在 Claude Code 上测过；Codex、OpenCode 注入的是同一份 `session-start.md`，但没有实测。
 

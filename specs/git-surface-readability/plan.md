@@ -14,7 +14,7 @@ agent 写的 commit message、PR 标题和正文，用户反映看不懂：
 | 位置 | 改什么 | 理由 |
 | --- | --- | --- |
 | `agent-context/session-policy.md` | 在 Handoff style 之后新增一条「共享 Git 面写给人看」，作为规则正文 | 各宿主都装这份文件，且它已是「回复语言」规则所在处 |
-| `agent-context/session-start.md` | 加一行短规则并指向上条 | 每次会话开头都注入，单独改 MR 标题、回评论、写合并说明等不经过开发收尾流程的场景也能看到；开发流程里先提交、后开 PR，也要在第一次提交前就生效 |
+| `agent-context/session-start.md` | 在 Handoffs 段加一句短规则：用用户的语言，提交历史的语言不算规定，只有仓库规则能覆盖；先写白话 | 每次会话开头都注入，单独改 MR 标题、回评论、写合并说明等不经过开发收尾流程的场景也能看到；开发流程里先提交、后开 PR，也要在第一次提交前就生效 |
 | `skills/code-review/references/development-completion.md` 第 5 步 | 写 PR 标题和正文时按上条规则；评审名和 commit 号保留，但作为补充放在白话说明之后 | 这一步要求正文列出每次评审和它覆盖的 commit，正是标识符堆积的来源，需要在原地说清先后 |
 | `skills/tighten-doc/SKILL.md` When to use | 提交说明、PR/MR 标题正文和评论算读者文本：按上条规则做一次轻量措辞回读；评审与 commit 的对应、原样的验证命令照留；不套文档收尾回读 | 让措辞 owner 覆盖这些文案，同时避免它的「删评审编排」「评审记录只进工作版」条款删掉开 PR 所需的评审凭据 |
 | 仓库 `AGENTS.md` 共享 Git 面条目 | 补一句指向上条规则 | 本仓的开工契约，改本仓的 agent 先读它 |
@@ -29,12 +29,13 @@ agent 写的 commit message、PR 标题和正文，用户反映看不懂：
 ## 不做
 
 - 不加检查脚本：脚本判断不了用户在会话里用的语言，可读性也不是确定性规则能判的。
-- 不改技能 `description` 等路由面。`session-start.md` 只加一行（它的注入总量有 9600 字节上限，由 `hooks/test_session_start.sh` 检查）。
+- 不改技能 `description` 等路由面。
 - 不改 `code-review-checklist.md`：它管正文要有哪些证据，与写法不冲突；触发点已放在 `development-completion.md`，不在第三处复述。
 
 ## 约束核查
 
 - `hooks/host-input.py` 按「下一条以 `- **` 开头的行」推算 Handoff style 的行号范围；新条目以 `- **` 开头放在其后，范围不变。`hooks/test_proposed_next.py` 只钉住其他短语，不受影响。
+- `session-start.md` 每次会话都注入：`check-size-budget.sh` 不允许它净增长，新增的一句要用同文件里不改意思的措辞压缩抵消；注入总量另有 9600 字节上限，由 `hooks/test_session_start.sh` 检查。
 - `session-policy.md` 无字节预算检查；`tighten-doc/SKILL.md` 的体积由 `skills/skill-extraction-workflow/scripts/check-size-budget.sh` 管，改动后跑一次。
 
 ## 安全与风险
