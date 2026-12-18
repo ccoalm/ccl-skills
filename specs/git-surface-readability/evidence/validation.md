@@ -90,7 +90,7 @@ t1：让 agent 用 tighten-doc 润色一段带评审记录的 PR 正文，两组
 - 评审对象：12381bd4..add13ea1（对抗挑战之后的修复）。结果 `delta-1.json`，codex，findings 2（2 P1）。
 - 处置：
   - P1 用户禁止调用工具时读不到完整规则，常驻句里又删掉了白话要求 → 不按 P1 处理，记为剩余风险。证据：常驻句带「plain problem/change first, ids explained」（`s1-final2-1.out.txt`）和「user-visible problem/change before ids」（`s1-final3-1.out.txt`、`s1-final3-2.out.txt`）时，禁用工具的场景里问题句照样以标识符开头，加回这句测不出效果。这个场景里语言已经纠正，写法与改动前相同，不是退步。
-  - P1 直接改写上一轮的登记行，使 12381bd4 那轮的影响链证据在 HEAD 消失 → 恢复原行，另追加一行记本轮修正。已修，`impact-chain-gate.rb` 复核通过。
+  - P1 直接改写上一轮的登记行，使那一轮的影响链证据在 HEAD 消失 → 登记表按只追加处理：本 PR 各轮（4e6d5c30、12381bd4、add13ea1）加过的行都保留在 HEAD，后一轮的行写明是对前一轮的修正。已修，`CCL_SKILL_BASE_REF=origin/main ruby skills/skill-extraction-workflow/scripts/impact-chain-gate.rb .` 退出码 0。
 
 ## 本地检查
 
