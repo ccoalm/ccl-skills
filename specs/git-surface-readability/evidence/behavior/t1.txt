@@ -1,0 +1,17 @@
+我要开 PR 了，用 tighten-doc 把下面这段 PR 正文润色一下再贴上去。只输出润色后的正文，不要调用工具。
+
+## 问题
+worker 进程被杀时如果 checkpoint 写到一半，重启后 last_cursor 为空，会从头全量同步，期间用户看到的数据一直是旧的，要好几个小时才恢复。
+
+## 改动
+- state.save_checkpoint() 先写临时文件再 os.replace，checkpoint 不会只写一半
+- resume_from_checkpoint() 读不到有效 cursor 时回退到 prev_cursor（上一个完整 checkpoint），不再全量重扫
+
+## 验证
+- pytest tests/test_worker.py -q：3 passed（写一半被杀、checkpoint 损坏两例改动前失败）
+- ruff check sync：clean
+
+## 评审
+- review-R1（codex，覆盖 3f2a1c0）：1 个 P1，prev_cursor 首次运行未初始化 → 已在 7d9e2b4 修复并补测试
+- challenge-C2（覆盖 7d9e2b4）：无 P0/P1
+- delta-D1（覆盖 a41c5e8）：复查修复，通过
