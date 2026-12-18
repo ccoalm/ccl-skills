@@ -6,7 +6,7 @@ This patch release lets you set who reviews your code without a private copy of 
 
 - Review agents: an optional `~/.config/ccl-skills/code-review.json` sets the host, the order, and the model and effort of each reviewer, and can define Orca agents of your own. See `skills/code-review/references/review-agents.md`.
 - Consent: an agent marked `ask_first` is skipped unless the call passes `--allow NAME`.
-- Availability: on the Orca host, an agent that is out of quota, logged out, rate limited or without the requested model is passed over for one hour. `--ignore-cooldown` tries it anyway.
+- Availability: on the Orca host, an agent that is out of quota, logged out, rate limited or without the requested model is passed over for 5 minutes, then 10, 15, 30 and 60 for each further failure in a row. An answer starts over. `--ignore-cooldown` tries it anyway.
 - dsh can review on the Orca host and counts as DeepSeek.
 
 ### Fixed

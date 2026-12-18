@@ -1,0 +1,76 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve the newest failure timestamp during out-of-order writes",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 241,
+      "body": "After a failure at 1000, concurrent failures at 1300 and 1301 can commit in reverse order. The older write moves expiry from 1901 to 1900, so a failure at 1900 incorrectly increases the wait to 15 minutes. The out-of-order test checks the duration relative to the older timestamp and therefore accepts this regression."
+    },
+    {
+      "severity": "P2",
+      "title": "Specify the SQLite upsert conflict target",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 240,
+      "body": "Python installations linked against SQLite 3.24 through 3.34 reject `ON CONFLICT DO UPDATE` without a conflict target. Every failure then produces a warning and goes unrecorded, disabling cooldowns entirely. The previous statement worked on those versions. Specify `(host, agent, model)` as the conflict target."
+    },
+    {
+      "severity": "P3",
+      "title": "Require a full day before resetting the cooldown",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 42,
+      "body": "Failure timestamps include fractional seconds. A third failure 86,399.5 seconds after the second receives a five-minute wait instead of 15 minutes because the inclusive upper bound is 86,399. Compare against 86,400 directly and test a fractional interval immediately below it."
+    },
+    {
+      "severity": "P3",
+      "title": "Reject malformed previous failures before inheriting their wait",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 40,
+      "body": "A damaged row with an unknown reason and a 3,600-second wait is ignored by `blocked()`, but a subsequent legitimate failure can inherit that entire hour. SQLite also coerces malformed timestamps with numeric prefixes during subtraction. Validate the previous reason and timestamp before using either row to extend the cooldown."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise successful concurrent updates in the cooldown test",
+      "file": "skills/code-review/scripts/test_review_agents.py",
+      "line": 197,
+      "body": "All twelve writers submit identical timestamps and reasons, and the test never asserts that the warning list is empty. It passes if only the first insert succeeds and every conflicting update fails. Use distinguishable failure times, verify expiry from the latest failure, and assert that every writer completed without warnings."
+    },
+    {
+      "severity": "P3",
+      "title": "Test clock rollback independently of the daily reset",
+      "file": "skills/code-review/scripts/test_review_agents.py",
+      "line": 186,
+      "body": "The clock rollback fixture starts with a five-minute wait and moves backward by more than a day. An implementation that incorrectly preserves the previous wait would still pass. Establish a longer wait first and move backward by more than that wait but less than a day to verify that the cooldown actually resets."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "2be9c2bd4121c1e38d6d4f17aded248964e42937",
+  "head": "2be9c2bd4121c1e38d6d4f17aded248964e42937",
+  "candidate_digest": "25e663481e2d1cc4449990432fdb79da9b437c7aef8c261e1b58a6ece455135f",
+  "worktree_clean": false,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "f613e070b821ba4fd95b00653fefd6de19a625e31a3657d73f2865e0134ebc6f",
+  "elapsed_seconds": 83.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 83.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-18T14:49:08+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-18T144908Z-review-933086.txt"
+}

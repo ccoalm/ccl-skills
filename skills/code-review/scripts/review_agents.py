@@ -5,11 +5,12 @@ order, and per agent the model, effort, family and whether the user must be
 asked first. An agent that is not a built-in client names the Orca agent that
 runs it. A setting that cannot be read as written is refused, never dropped.
 
-The availability store remembers for an hour, per (host, agent, model), that an
-agent was out of quota, not logged in, rate limited or had no such model, so
-the next run does not start it just to fail again. It holds a reason word and
-a time, never a provider's text. It is a hint: when it cannot be read or
-written the run goes on without it. Design: specs/review-agent-registry/plan.md.
+The availability store remembers, per (host, agent, model), that an agent was
+out of quota, not logged in, rate limited or had no such model, so the next
+run does not start it just to fail again. Each failure in a row is remembered
+longer (`WAITS`). It holds a reason word and times, never a provider's text.
+It is a hint: when it cannot be read or written the run goes on without it.
+Design: specs/review-agent-registry/plan.md.
 """
 # Loaded by path and never registered in sys.modules, so no string annotations
 # (and no `from __future__ import annotations`) in dataclasses here.
@@ -30,7 +31,9 @@ NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 ORCA_AGENT = re.compile(r"[a-z0-9][a-z0-9_-]*")
 AGENT_KEYS = {"orca_agent": str, "model": str, "effort": str, "family": str, "ask_first": bool}
 
-COOLDOWN = 3600  # seconds an agent is passed over after such a failure
+# Seconds an agent is passed over after the first, second, ... such failure in a row.
+WAITS = (300, 600, 900, 1800, 3600)
+FORGET = 86400  # a failure this long after the last one is a first one again
 # An HTTP status counts only where the text calls it one: 402 can be a duration.
 STATUS = r"(?:status|http|code|error)\W{0,3}%d(?!\d)"
 # The reason shown to the user; the first match names it. `.?` between two words
@@ -189,7 +192,8 @@ class Availability:
     def __init__(self, path: Path, warn):
         self.path, self.warn = path, warn
 
-    def _run(self, statement: str, values: tuple, write: bool = False):
+    def _open(self, work, write: bool = False):
+        """What `work(db)` returns, or None when the store is absent or unusable."""
         try:
             if self.path.exists() and not self.path.is_file():
                 raise OSError("not a regular file")
@@ -203,28 +207,46 @@ class Availability:
             with contextlib.closing(sqlite3.connect(address, uri=True, timeout=5)) as db, db:
                 if write:
                     db.execute("CREATE TABLE IF NOT EXISTS unavailable (host TEXT, agent TEXT, model TEXT, "
-                               "reason TEXT NOT NULL, failed_at REAL NOT NULL, PRIMARY KEY (host, agent, model))")
-                return db.execute(statement, values).fetchone()
+                               "reason TEXT NOT NULL, failed_at REAL NOT NULL, wait INTEGER NOT NULL, "
+                               "PRIMARY KEY (host, agent, model))")
+                    db.execute("BEGIN IMMEDIATE")
+                return work(db)
         except (OSError, ValueError, sqlite3.Error) as exc:  # ValueError: a key no text encoding takes
             self.warn(f"availability store {self.path} not used: {exc}")
             return None
 
+    @staticmethod
+    def _row(db, key: tuple):
+        """(reason, failed_at, wait), or None for a row this module would not have written."""
+        row = db.execute("SELECT reason, failed_at, wait FROM unavailable "
+                         "WHERE host = ? AND agent = ? AND model = ?", key).fetchone()
+        sound = row and row[0] in REASONS and isinstance(row[1], (int, float)) and row[2] in WAITS
+        return row if sound else None
+
     def blocked(self, key: tuple, now: Optional[float] = None):
         """(reason, retry_at) while the agent is passed over, else None. `key`
-        is (host, agent, model). A row this module would not have written, or
-        one ahead of the clock, is no reason."""
+        is (host, agent, model). A row ahead of the clock is no reason."""
         at = time.time() if now is None else now
-        row = self._run("SELECT reason, failed_at FROM unavailable WHERE host = ? AND agent = ? AND model = ?", key)
-        if row and row[0] in REASONS and isinstance(row[1], (int, float)) and 0 <= at - row[1] < COOLDOWN:
-            return row[0], row[1] + COOLDOWN
-        return None
+        row = self._open(lambda db: self._row(db, key))
+        return (row[0], row[1] + row[2]) if row and 0 <= at - row[1] < row[2] else None
 
     def record(self, key: tuple, reason: str, now: Optional[float] = None) -> None:
-        self._run("INSERT OR REPLACE INTO unavailable VALUES (?, ?, ?, ?, ?)",
-                  (*key, reason, time.time() if now is None else now), write=True)
+        """The agent failed. A failure within the wait (a review run beside it,
+        --ignore-cooldown) is the same outage: the wait restarts and does not grow."""
+        def write(db):
+            # Read while the store is held, so parallel failures are in order.
+            at = time.time() if now is None else now
+            row, wait = self._row(db, key), WAITS[0]
+            if row and 0 <= at - row[1] < FORGET:
+                step = WAITS.index(row[2]) + (at - row[1] >= row[2])
+                wait = WAITS[min(step, len(WAITS) - 1)]
+            db.execute("INSERT OR REPLACE INTO unavailable VALUES (?, ?, ?, ?, ?, ?)", (*key, reason, at, wait))
+        self._open(write, write=True)
 
     def clear(self, key: tuple, started: float) -> None:
-        """The agent answered a review begun at `started`; a failure seen since stays."""
-        if self.blocked(key):
-            self._run("DELETE FROM unavailable WHERE host = ? AND agent = ? AND model = ? AND failed_at <= ?",
-                      (*key, started), write=True)
+        """The agent answered a review begun at `started`; a failure seen since stays,
+        one ahead of the clock does not. A wait that is over counts too, or the next failure would wait longer."""
+        if self._open(lambda db: self._row(db, key)):
+            self._open(lambda db: db.execute(
+                "DELETE FROM unavailable WHERE host = ? AND agent = ? AND model = ? "
+                "AND (failed_at <= ? OR failed_at > ?)", (*key, started, time.time())), write=True)

@@ -89,17 +89,23 @@ mechanical.
 
 A small SQLite file, `$XDG_STATE_HOME/ccl-skills/review-availability.sqlite3`
 (default `~/.local/state`, mode 0600), one row per (host, agent, model):
-reason, failed_at. The agent is the Orca agent started and the model includes
+reason, failed_at, wait. The agent is the Orca agent started and the model includes
 the effort, so a changed setting is tried at once.
 
 - Reasons: quota or balance, model not offered, login, rate limit. Each skips
-  the agent for one hour. Times per reason were dropped: they made a wrong
-  guess from a provider's wording cost up to a day, and one extra failed start
-  an hour costs seconds.
+  the agent for 5 minutes, then 10, 15, 30 and 60 for each further failure in
+  a row; 60 is the most. A short outage or a wrong guess from a provider's
+  wording so costs minutes, and a lasting one at most one failed start an hour.
+- A failure within the wait (a review run beside it, `--ignore-cooldown`) is
+  the same outage: the wait restarts and does not grow. The time is read and
+  the new wait chosen while the store is held for writing, so parallel
+  failures are in order. A row ahead of the clock starts over.
+- An answer starts over, also one after the wait is over. So does a day
+  without a failure.
 - Selection skips such an agent as `cooling_down`, and the skip line says why
   and until when. An answer deletes the row unless the failure is newer than
   that review's start. There is no background probe: the next review after the
-  hour is the probe.
+  wait is the probe.
 - Only the fields of Orca's answer that name the error are read (`lastError`,
   the error message, the blocking prompt, an escalation's `error`), never a
   warning, a path or a local client's stderr, which can quote the candidate. A
@@ -108,7 +114,7 @@ the effort, so a changed setting is tried at once.
 - The model in the key is the one requested, or none, because that is all
   selection knows before a start.
 - Accepted: a failure whose cleanup ends after another review succeeded is
-  still recorded, for at most the hour.
+  still recorded, for at most one wait.
 - An unclassified error is not recorded. The stored reason is one of the four
   words, never the provider's text.
 - `--ignore-cooldown` runs the order as written, for use after a top-up or a
@@ -163,7 +169,7 @@ dispatch; `ask_first` named in the order without `--allow`.
 | Layer | Decision | Case |
 | --- | --- | --- |
 | unit | add | config: absent, precedence, unknown key, wrong type, custom agent without `orca_agent` |
-| unit | add | availability: record, skip, expiry, clear on an answer, unwritable store, concurrent writers |
+| unit | add | availability: record, skip, growing wait, expiry, clear on an answer, unwritable store, concurrent writers |
 | integration (fake orca) | add | escalation for this dispatch ends the attempt and the next reviewer runs; for another dispatch it is ignored |
 | integration (fake orca) | add | dsh and a custom agent start with the configured values; declared against reported family; `needs_consent` with and without `--allow` |
 | regression | run | `make test` |

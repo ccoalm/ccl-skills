@@ -35,10 +35,12 @@ optional JSON at `$XDG_CONFIG_HOME/ccl-skills/code-review.json` (default
 ## Availability
 
 When Orca reports that a worker stopped on, or could not start for, a spent
-quota or balance, a missing model, a login or a rate limit, runs in the next
-hour skip that agent with that model and effort as `cooling_down`. An answer
-clears the entry, and so does changing the setting, since it names another
-entry. Nothing is probed in the background. Timeouts, crashes and other errors
+quota or balance, a missing model, a login or a rate limit, later runs skip
+that agent with that model and effort as `cooling_down`: for 5 minutes after
+the first such failure, then 10, 15, 30 and 60 for each further one in a row.
+A failure during the wait restarts it without lengthening it. An answer, or a
+day without a failure, starts over at 5 minutes. A changed setting is tried at
+once, since it names another entry. Nothing is probed in the background. Timeouts, crashes and other errors
 are not remembered, and the local clients record nothing: their error output
 can quote the candidate. After a top-up or a new login pass
 `--ignore-cooldown`. The entries live in

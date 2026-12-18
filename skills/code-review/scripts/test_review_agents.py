@@ -4,6 +4,7 @@ worker errors on the Orca host (specs/review-agent-registry/plan.md).
 
 Run directly: python3 test_review_agents.py
 """
+import contextlib
 import json
 import time
 import os
@@ -144,13 +145,95 @@ class AvailabilityTests(unittest.TestCase):
     def test_record_skip_expire_and_clear(self):
         self.assertIsNone(self.store.blocked(KEY))
         self.store.record(KEY, "quota", now=1000)
-        self.assertEqual(self.store.blocked(KEY, now=1001), ("quota", 1000 + agents.COOLDOWN))
+        self.assertEqual(self.store.blocked(KEY, now=1001), ("quota", 1300))
         # Another host, agent or model is judged on its own.
         for key in (("local", "grok", "m:"), ("orca", "codex", "m:"), ("orca", "grok", "n:")):
             self.assertIsNone(self.store.blocked(key, now=1001))
-        self.assertIsNone(self.store.blocked(KEY, now=1000 + agents.COOLDOWN))
+        self.assertIsNone(self.store.blocked(KEY, now=1300))
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.warned, [])
+
+    def waits(self, *times):
+        """Minutes the agent is passed over after a failure at each of `times`."""
+        waits = []
+        for at in times:
+            self.store.record(KEY, "quota", now=at)
+            waits.append((self.store.blocked(KEY, now=at)[1] - at) / 60)
+        return waits
+
+    def test_each_failure_in_a_row_waits_longer_up_to_an_hour(self):
+        at, waits = 1000, []
+        for _ in range(7):
+            waits += self.waits(at)
+            at = self.store.blocked(KEY, now=at)[1]  # tried again as soon as it may be
+        self.assertEqual(waits, [5, 10, 15, 30, 60, 60, 60])
+        self.assertEqual(self.warned, [])
+
+    def test_a_failure_during_the_wait_restarts_it_and_does_not_lengthen_it(self):
+        self.assertEqual(self.waits(1000, 1000, 1299, 1598, 1898), [5, 5, 5, 5, 10])
+        self.assertEqual(self.waits(2298, 2898), [10, 15])  # past five minutes of a longer wait
+
+    def test_an_answer_after_the_wait_starts_over(self):
+        now = time.time()
+        self.assertEqual(self.waits(now - 2000, now - 1000), [5, 10])
+        self.assertIsNone(self.store.blocked(KEY))
+        self.store.clear(KEY, now - 10)
+        self.assertEqual(self.waits(now), [5])
+
+    def test_a_day_without_a_failure_starts_over(self):
+        self.assertEqual(self.waits(1000, 1300, 1300 + 86399.5, 1300 + 86399.5 + 86400), [5, 10, 15, 5])
+
+    def test_a_row_ahead_of_the_clock_or_with_an_odd_wait_starts_over(self):
+        self.assertEqual(self.waits(90000, 90300, 80000), [5, 10, 5])  # back by more than the wait, less than a day
+        for value in ("long", 0, -5, 10 ** 9):
+            with self.subTest(value=value):
+                with contextlib.closing(sqlite3.connect(self.path)) as db, db:
+                    db.execute("update unavailable set failed_at = 1000, wait = ?", (value,))
+                self.assertIsNone(self.store.blocked(KEY, now=1001))
+                self.assertEqual(self.waits(2000), [5])
+        for column, value in (("reason", "some text"), ("failed_at", "1000 or so"), ("failed_at", b"1000")):
+            with self.subTest(column=column):
+                with contextlib.closing(sqlite3.connect(self.path)) as db, db:
+                    db.execute(f"update unavailable set failed_at = 1000, wait = 3600, {column} = ?", (value,))
+                self.assertEqual(self.waits(2000), [5])
+
+    def test_a_clock_set_back_within_the_wait_starts_over(self):
+        self.assertEqual(self.waits(1000, 1300, 1200), [5, 10, 5])
+
+    def test_an_answer_clears_a_failure_ahead_of_the_clock(self):
+        now = time.time()
+        self.waits(now + 100, now + 400)
+        self.store.clear(KEY, now)
+        self.assertEqual(self.waits(now + 1000), [5])
+
+    def test_parallel_failures_count_once_in_the_order_they_are_written(self):
+        start = time.time()
+        self.store.record(KEY, "quota", now=start - 301)
+        threads = [threading.Thread(target=agents.Availability(self.path, self.warned.append).record,
+                                    args=(KEY, "quota")) for _ in range(12)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(self.warned, [])
+        reason, until = self.store.blocked(KEY)
+        self.assertEqual(reason, "quota")
+        self.assertTrue(start + 600 <= until <= time.time() + 600, until - start)
+
+    def test_a_failure_is_judged_once_the_store_is_held(self):
+        self.store.record(KEY, "quota", now=1000)
+        clock = mock.Mock(return_value=1300.0)
+        with contextlib.closing(sqlite3.connect(self.path, isolation_level=None)) as db:
+            db.execute("begin immediate")
+            with mock.patch.object(agents.time, "time", clock):
+                writer = threading.Thread(target=self.store.record, args=(KEY, "quota"))
+                writer.start()
+                time.sleep(0.3)
+                self.assertEqual(clock.call_count, 0)
+                db.execute("update unavailable set wait = 900, failed_at = 400")
+                db.execute("commit")
+                writer.join()
+        self.assertEqual(self.store.blocked(KEY, now=1300), ("quota", 1300 + 1800), self.warned)
 
     def test_an_answer_clears_only_a_failure_seen_before_its_review_began(self):
         now = int(time.time())
@@ -189,9 +272,9 @@ class AvailabilityTests(unittest.TestCase):
         self.path.parent.mkdir(parents=True)
         with sqlite3.connect(self.path) as db:
             db.execute("create table unavailable (host TEXT, agent TEXT, model TEXT, reason TEXT NOT NULL, "
-                       "failed_at INTEGER NOT NULL, PRIMARY KEY (host, agent, model))")
+                       "failed_at INTEGER NOT NULL, wait INTEGER NOT NULL, PRIMARY KEY (host, agent, model))")
         self.store.record(KEY, "login", now=1000.0)
-        self.assertEqual(self.store.blocked(KEY, now=1001), ("login", 1000 + agents.COOLDOWN))
+        self.assertEqual(self.store.blocked(KEY, now=1001), ("login", 1300))
 
     def test_a_row_that_holds_no_usable_time_is_ignored(self):
         self.store.record(KEY, "quota", now=1000)

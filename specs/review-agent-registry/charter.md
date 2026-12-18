@@ -23,3 +23,21 @@ scope and the cause until then.
 | `skill-extraction-workflow` | unchanged: its lane fixes `--host local` and passes the order on; only the register row is added |
 | `product-rd-workflow`, `testing-strategy` | unchanged: they call the runner and name no reviewer order |
 | `multi-agent-delegation` | not applicable: it does not start reviewers |
+
+## Second round: growing wait
+
+Written after the first edits of this round, before its last fixes.
+
+| Field | Answer |
+| --- | --- |
+| Purpose | An agent that failed once for a short reason is tried again in minutes, not after an hour. |
+| Scope | The availability store in `review_agents.py`, its tests and its usage text. Out: which failures count, consent, order, the local clients. No watermark. |
+| Depth | Generator/tooling change. |
+| Result classification | Correction by the user: one hour is too long for a first failure. |
+| Matching analysis | One constant served both a short rate limit and an empty balance, and the store kept no count of failures. |
+| Failure mode | Parallel reviews of one outage count as several failures, or an answer after the wait leaves the old count. |
+| Lifecycle impact | Review stage only. |
+| Evidence plan | Produced artifacts first: the store and its tests at `2be9c2bd`. External practice: not applicable, the steps are the user's. |
+| Completion standard | `AvailabilityTests` red before and green after, the code-review suites, a review, a challenge and one delta pass. |
+
+Target outputs: `code-review` updated; the other owners as above.

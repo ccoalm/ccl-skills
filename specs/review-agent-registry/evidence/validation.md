@@ -145,6 +145,31 @@ commit. These last fixes are proven by tests; no further external pass.
 | keys of an older store | not applicable | no release wrote such a store |
 | the store path swapped between two checks | not changed | the user's own state directory |
 
+## Growing wait
+
+Changed after the third delta pass, on the user's decision: 5, 10, 15, 30 and
+60 minutes in place of one hour (plan, section 3). Where the tables above say
+one hour, this holds now. The first cases for it in `AvailabilityTests` fail
+on `2be9c2bd` (8 failures); all pass on the changed tree.
+
+Reviewed as a change of its own against `2be9c2bd`: `wait-review-codex.json`
+(6 findings), `wait-challenge-codex.json` (5), `wait-delta-codex.json` (4). No
+P0 or P1. The first two found the same weakness twice: the time was read before
+the store was held, and one SQL statement repaired the order. The design was
+replaced: the time, the old row and the new wait are now handled while the
+store is held. Fixes after the delta pass are proven by tests only.
+
+| Finding | Verdict | Proof (`AvailabilityTests`) |
+| --- | --- | --- |
+| parallel failures written out of order shorten, lengthen or relabel the wait | fixed by the new design | `test_a_failure_is_judged_once_the_store_is_held`, `test_parallel_failures_count_once_in_the_order_they_are_written` |
+| `ON CONFLICT` needs a newer SQLite | fixed: not used | source |
+| a fraction under a day starts over | fixed | `test_a_day_without_a_failure_starts_over` |
+| a damaged row decides the wait | fixed | `test_a_row_ahead_of_the_clock_or_with_an_odd_wait_starts_over` |
+| clock set back by less than the wait | fixed | `test_a_clock_set_back_within_the_wait_starts_over` |
+| an answer leaves a row ahead of the clock | fixed | `test_an_answer_clears_a_failure_ahead_of_the_clock` |
+| a retry late in a longer wait untested | fixed | `test_a_failure_during_the_wait_restarts_it_and_does_not_lengthen_it` |
+| a row that is not valid UTF-8 blocks recording | not changed | the module writes no such text; the run warns and goes on |
+
 ## Suite failures not caused by this change
 
 - `scripts/test_install_status.py` (one case) also failed on `a5692310` where
