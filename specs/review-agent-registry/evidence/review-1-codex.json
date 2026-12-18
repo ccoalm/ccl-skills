@@ -1,0 +1,194 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Include review_agents.py in the repository hygiene test fixture",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 56,
+      "body": "`scripts/test_check_repo_hygiene.py` copies the runner and its dependencies using `_SIBLINGS`, which omits the new module. The import guard consequently sets `git_env` to `None`, and both environment-scrubbing tests fail with `AttributeError`. I reproduced this failure by simulating the missing module in memory. This breaks `make test-repo-gates`."
+    },
+    {
+      "severity": "P1",
+      "title": "Enforce consent when a custom name launches a protected Orca agent",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 1069,
+      "body": "Configure `dsh` with `ask_first: true` and `quick` with `orca_agent: dsh`. Selecting `quick` starts dsh without any `--allow` because consent checks only the requested name. I confirmed that selection accepts this configuration. The same issue affects aliases of other protected built-in agents."
+    },
+    {
+      "severity": "P1",
+      "title": "Apply the DeepSeek-only rule to local dsh selection",
+      "file": "skills/code-review/scripts/reviewer_identity.py",
+      "line": 101,
+      "body": "The new restriction lives in `reviewer_family()`, but the local `Dsh.snapshot()` still calls `identity.family(config[\"model\"])` directly. With a configured order containing dsh and a profile naming `qwen3`, a DeepSeek implementer gets an eligible Qwen reviewer even though dsh is DeepSeek-only. I confirmed the incorrect snapshot classification with a mocked profile. The new integration tests exercise only Orca."
+    },
+    {
+      "severity": "P1",
+      "title": "Prevent declarations from bypassing built-in model identity checks",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 387,
+      "body": "Configure Codex with `model: house-proxy` and `family: qwen`. The declaration makes the previously unrecognizable model eligible, and an equally opaque receipt is accepted as Qwen. If that proxy serves the implementer's model, the runner records a same-family review as independent. The test protecting built-in defaults covers only an absent requested model."
+    },
+    {
+      "severity": "P1",
+      "title": "Refuse dangling configuration links instead of dropping consent settings",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 97,
+      "body": "A user who symlinks `code-review.json` into a dotfiles directory loses all configured restrictions when that target temporarily disappears. `read_text()` raises `FileNotFoundError`, which returns an empty configuration. A subsequent invocation explicitly naming an agent previously marked `ask_first` can launch it without consent."
+    },
+    {
+      "severity": "P2",
+      "title": "Remember Orca's structured sign-in failures",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 436,
+      "body": "The existing `FAKE_ORCA_START=otherblocked` fixture returns `error.data.blockedReason=agent-sign-in-prompt`. Neither `error_text()` nor the login classifier recognizes this signal, so every subsequent review starts the logged-out agent again. I confirmed that this response produces an empty failure classification. The same problem affects a worker parked on a sign-in prompt."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize common logged-out and unavailable-model error messages",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 41,
+      "body": "Provider errors such as `Unsupported model: foo`, `Model is unavailable for this account`, `Please log in`, `logged out`, and `not authenticated` all return `None` from `classify()`. These failures end the current attempt but leave the next run free to retry the same unavailable agent immediately."
+    },
+    {
+      "severity": "P2",
+      "title": "Avoid cooling down valid models for unrelated errors",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 41,
+      "body": "The model pattern accepts any nearby `not found` or `not supported`. For example, `model gpt-6: parameter effort is not supported` produces a 24-hour model cooldown. Correcting the effort still leaves the model blocked because effort is absent from the cache key. I also confirmed that `model=gpt-6: file not found` receives the same classification."
+    },
+    {
+      "severity": "P2",
+      "title": "Classify structured start errors without unrelated stderr or command arguments",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 98,
+      "body": "`error_text()` combines the structured error with the exception's unfiltered diagnostic line. A quota warning accompanying an unrelated connection failure therefore blocks the agent for six hours. A CLI timeout can also include the complete command in its exception, so an agent named `rate-limit` incurs a cooldown merely because its start timed out. I confirmed both classifications."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish temporary request limits from exhausted account quota",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 39,
+      "body": "`HTTP 429: quota exceeded for requests per minute` matches the quota expression before the rate-limit expression. I confirmed it receives a six-hour cooldown even though the error explicitly describes a short-term request limit. This unnecessarily removes a usable reviewer from subsequent runs."
+    },
+    {
+      "severity": "P2",
+      "title": "Check the mailbox before discarding a settled failure",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 472,
+      "body": "When `worker-show` returns `stage: settled` and `state: failed` before a mailbox poll, the loop exits without reading the escalation. The resulting failed run has no cooldown classification. I confirmed this control flow with mocked Orca responses. I could not confirm whether every Orca version keeps failed workers unsettled until cleanup."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound mailbox polling independently of the worker deadline",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 514,
+      "body": "The optional inbox call receives the entire remaining polling deadline, subject only to the 60-second CLI timeout. With a 20-second attempt, a hanging inbox can consume all 15 seconds reserved for work even if the reviewer finishes immediately after the first `worker-show`. The runner then reports a timeout and discards the completed answer."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve escalation coverage across mailbox windows",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 514,
+      "body": "If a failed worker's escalation is followed by 200 coordinator messages before the next mailbox read, it falls outside every subsequent fixed-size window. The worker can remain `ready` until the full attempt timeout. Restricting the mailbox to the coordinator reduces traffic but does not guarantee coverage, and the new tests never simulate a full mailbox."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle structured escalation errors as well as strings",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 356,
+      "body": "An escalation carrying `error: {\"message\":\"Insufficient Balance\"}` for the correct dispatch is ignored because `worker_error()` accepts only strings. I confirmed this with the helper directly. If an Orca adapter preserves the provider's structured error object, the runner waits out the deadline and records no cooldown. I could not confirm which installed adapters emit that shape."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent an older successful attempt from clearing a newer cooldown",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 203,
+      "body": "Two reviews can start the same agent concurrently. If one exhausts the remaining quota while the other finishes a previously accepted request successfully, the latter unconditionally deletes the newer failure record. The next review retries the exhausted agent. The concurrent-writer test uses different agent names and cannot detect this race."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject unusable agent and model strings during configuration loading",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 142,
+      "body": "Whitespace-only strings and JSON strings containing an embedded NUL pass the non-empty-string check. An `orca_agent` containing a NUL reaches `subprocess.Popen`, which raises `ValueError` outside the launch-error handler and aborts the entire fallback chain. A whitespace-only model can also be credited through a declared family despite having no usable identifier."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject non-regular configuration files before reading them",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 96,
+      "body": "If `code-review.json` is accidentally replaced with a FIFO, `read_text()` waits indefinitely for a writer. Configuration loading occurs before the runner establishes its total deadline, so even a short `--total-timeout` cannot recover the review or report the invalid setting."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep availability operations from modifying unrelated SQLite files",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 178,
+      "body": "An existing state path that is a symlink to another SQLite database is followed even during `blocked()`. The unconditional `CREATE TABLE IF NOT EXISTS` can alter that database during reviewer selection, and subsequent record or clear operations can modify an existing table of the same name. The private creation mode also leaves an existing permissive database's permissions unchanged."
+    },
+    {
+      "severity": "P2",
+      "title": "Isolate runner regression tests from the developer's review configuration",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 1014,
+      "body": "`test_review_reliability.py` calls `runner.main()` without isolating the configuration directory or explicitly selecting the local host. A developer with the newly supported `host: orca` setting gets usage errors in the snapshot tests and potentially missing result files in other tests. The extraction wrapper tests likewise inherit an explicitly set `XDG_CONFIG_HOME`, allowing real consent settings to suppress their fake reviewers."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise cooldown recording through the actual failed-start path",
+      "file": "skills/code-review/scripts/test_review_agents.py",
+      "line": 146,
+      "body": "The structured-start-error test calls `agents.classify(orca.error_text(error))` directly. Removing the classification assignment from `Worker.run()` would leave this test green, and the integration cooldown test only simulates an escalation after a successful start. The suite therefore misses a regression that makes every refused model start again on the next review."
+    },
+    {
+      "severity": "P3",
+      "title": "Test escalation delivery after the first mailbox poll",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 255,
+      "body": "The fake supplies a run ID only when an error is already present, and that escalation is immediately available on the first inbox call. An implementation that checks the inbox just once would pass the new tests while waiting the full timeout for workers that fail later in their turn."
+    },
+    {
+      "severity": "P3",
+      "title": "Update the Orca eligibility documentation for the new family rules",
+      "file": "skills/code-review/references/diff-first-runner.md",
+      "line": 482,
+      "body": "The Orca section still lists five agent mappings and says that an absent or unrecognized model always voids the attempt. The new runner accepts dsh without a reported model and accepts declared families for opaque custom agents. A user following that eligibility contract can now receive an accepted review they were told would be refused."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "a5692310ecad3c8e2573a983071df86683a4d797",
+  "head": "b1337b825330973458a06503cc59fdfbf599ddb2",
+  "candidate_digest": "5492e38aef0cd0ea1b57f23d62e0f0cb65e58f84c68e27e5309bbbd23ddc3447",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "774bfab08aea1425f82a0e9e7624c66e7a5eb610918f102cb0a1e208f7c0680f",
+  "elapsed_seconds": 280.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 279.1,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-18T07:38:53+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-18T073853Z-review-2576855.txt"
+}

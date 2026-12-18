@@ -92,6 +92,11 @@ class Family(unittest.TestCase):
         self.assertIsNone(rf("codex", "house-model"))
         self.assertEqual(rf("claude", None), "claude")
         self.assertEqual(rf("claude", "kimi-k2"), "kimi")
+        # dsh is made for DeepSeek models: a model not known as one is refused.
+        for model in (None, "", "deepseek-v4"):
+            self.assertEqual(rf("dsh", model), "deepseek")
+        for model in ("qwen3", "house-model"):
+            self.assertIsNone(rf("dsh", model))
         # A client that can run any model has no family of its own.
         for client in ("opencode", "kimi", "gemini", "grok", "other"):
             with self.subTest(client=client):

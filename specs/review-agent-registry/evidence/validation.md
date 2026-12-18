@@ -1,0 +1,122 @@
+# Validation — review agents
+
+## RED baseline
+
+- Recorded incident: a dsh worker whose account had no balance kept answering
+  `state: ready` in `worker-show` while its escalation carried
+  `error: Insufficient Balance`. The wait was ended by hand.
+- `python3 skills/code-review/scripts/test_review_agents.py` before
+  `review_agents.py` existed: ModuleNotFoundError. After: passes.
+- The cases added for the review findings below: 11 red on the candidate that
+  was reviewed (28 tests, 9 failures and 2 errors) plus the release of an
+  already failed worker; 28 pass after the fixes.
+
+## Live run
+
+`review_diff.py --client-order grok,codex,gemini` with a user config that sets
+the Orca host, against real Orca workers (`live-orca-review-codex.json`):
+
+- Grok refused its model. The runner moved on after 15 s and stored
+  `(orca, grok, <model>, model)` for 24 h; file mode 0600.
+- Codex answered in 3 min 28 s with 13 findings; its worker was released.
+- The failed Grok worker's tab stayed open: `worker-stop` had answered
+  `alreadySettled: true, processAction: none`. `worker-release` closed it. The
+  runner now releases such a worker.
+
+This run is not the lane's review pass: an Orca worker's reads are not visible
+to the runner.
+
+## Dispositions of the live review
+
+| # | Finding | Verdict | Proof |
+| --- | --- | --- | --- |
+| 1 | `@` refusal checked by the user's name, not the client | fixed | superseded: such an agent is refused, `test_bad_settings_are_refused_and_named` |
+| 2 | default family looked up by the user's name | fixed | same case |
+| 3 | dsh believed with a model of another family | fixed | `test_dsh_with_a_model_of_another_family_is_refused` |
+| 4 | a repeated JSON key drops `ask_first` | fixed | `test_a_repeated_key_is_refused_so_none_is_dropped` |
+| 5 | a declaration covered an unrecognized receipt although the requested model was known | fixed | `test_a_declared_family_never_covers_for_a_receipt_that_contradicts_the_model` |
+| 6 | cooldown keyed by the requested model | not changed | selection knows only the request before a start; limit in the plan, section 3 |
+| 7 | start error read from stderr only | fixed | `test_only_the_fields_that_name_the_error_count`, `test_a_refused_start_is_remembered_until_the_setting_changes` |
+| 8 | a bare number or word classified as quota or login | fixed | `test_classify` |
+| 9 | other workers' mail could push the error out of the window | fixed | coordinator mailbox only; asserted in `test_an_error_of_another_dispatch_is_ignored` |
+| 10 | a row with a bad time ends the run | fixed | `test_a_row_that_holds_no_usable_time_is_ignored` |
+| 11 | the other-dispatch case never read the mailbox | fixed | same case as 9, red before the fixture change |
+| 12 | effort for an OpenCode agent of one's own not refused on the command line | fixed | same case as 1 |
+| 13 | the missing-receipt case failed on the wrong module | fixed | `test_review_diff.sh` copies `review_agents.py` |
+
+## Review 1 and challenge 1
+
+`review-1-codex.json` (22 findings) and `challenge-1-codex.json` (10), both on
+`b1337b82` through the lane wrapper. Three classes recurred from the live
+review: aliases of built-in clients, declared families, and wording taken for a
+provider error. Each got a smaller design instead of another check (plan,
+sections 1 and 3): such aliases and a declared family on a built-in client are
+refused, every cooldown is one hour, and only the fields of Orca's answer that
+name the error are read. A start refused by Orca was sampled first: its error
+is in `result.lastError`, not in `error.message`.
+
+| Finding | Verdict | Proof |
+| --- | --- | --- |
+| R: hygiene fixture lacks the new module | fixed | `scripts/test_check_repo_hygiene.py` |
+| R, C: consent walked around through an alias | fixed by refusing the alias | `test_bad_settings_are_refused_and_named` |
+| R, C: declared family over a built-in client's model | fixed by refusing it | same |
+| R: local dsh believed with another family's model | not changed | locally the model is read from the composed config, pinned, and checked in every request, so its family is known, not assumed; the fixed family is for Orca, which reports no model. `test_dsh_packet.py` a11 pins the local rule |
+| R, C: a dangling config link read as no config | fixed, special files too | `test_a_lost_link_or_special_file_is_refused_not_read_as_absent` |
+| R, C: structured sign-in failure not recognized | fixed | `test_only_the_fields_that_name_the_error_count`, `test_classify` |
+| R, C: wording taken for, or missed as, unavailability; text next to the error | fixed | same two cases |
+| R: request limit counted as quota for 6 h | fixed: one hour for all | plan, section 3 |
+| R: a settled failure loses its reason | fixed: `lastError` of `worker-show` | source |
+| R, C: a slow mailbox read eats the attempt | fixed: 5 s bound | `test_a_mailbox_that_hangs_does_not_cost_the_answer` |
+| R, C: 200 newer messages hide the error | not changed | needs 200 messages to one coordinator within 6 s, and then costs only the old wait |
+| R: an escalation `error` that is an object | not changed | every observed escalation carries a string; no adapter is named |
+| R: an old success clears a newer failure | fixed | `test_an_answer_clears_only_a_failure_seen_before_its_review_began` |
+| C: an old failure recorded after a newer success | accepted | at most one hour; plan, section 3 |
+| C: the key ignores the Orca agent | fixed, effort too | `test_a_refused_start_is_remembered_until_the_setting_changes` |
+| R: blank or control characters in ids | fixed | `test_bad_settings_are_refused_and_named` |
+| R: reading can alter a linked database | fixed for reads: opened read-only | source; the path is the user's own state directory |
+| R: suites read the developer's config | fixed | `test_review_reliability.py`, `test_extraction_review_gate.sh` set their own |
+| R: start failure and late escalation untested through the runner | fixed | `test_a_refused_start_is_remembered_until_the_setting_changes`, `test_an_error_that_comes_later_in_the_turn_is_seen` |
+| R: Orca section out of date | fixed | `diff-first-runner.md` |
+
+Lane suite with `XDG_CONFIG_HOME` pointing at
+`{"agents": {"codex": {"ask_first": true}}}`,
+`bash skills/skill-extraction-workflow/scripts/test_extraction_review_gate.sh`:
+the suite as of `a5692310` exits 1 (its fake reviewer is skipped as
+`needs_consent`), the changed one exits 0. A config that only sets the order
+does not redden the old suite.
+
+## Delta pass
+
+`delta-1-codex.json`, 18 findings on `2f2da9f2`. The cases added for them, run
+on that commit: 14 failures, and the pipe case hangs (stopped after 60 s). On
+the fixed tree all 38 tests pass. No further external pass: these fixes are
+proven by tests and source.
+
+| Finding | Verdict | Proof (`test_review_agents.py` unless named) |
+| --- | --- | --- |
+| an unsearchable config directory read as no config | fixed | `test_a_directory_that_cannot_be_searched_is_refused` |
+| two own names of one Orca agent, one `ask_first` | fixed | `test_consent_covers_every_name_of_one_orca_agent` |
+| another spelling of a built-in's Orca agent | fixed: lower-case ids only | `test_bad_settings_are_refused_and_named` |
+| sign-in prompt after the start not remembered | fixed | `test_a_worker_waiting_for_a_sign_in_is_remembered` |
+| a slow mailbox read in a short attempt | fixed: at most a quarter of the time left | source |
+| settled failure without `lastError` | fixed: the mailbox is read | source |
+| refusal that arrives in the teardown reserve | fixed: classified before the timeout | source |
+| availability not rechecked between attempts | not changed | costs one failed start in the run that overlaps the failure |
+| built-in key not the Orca agent | fixed | `test_the_key_names_the_orca_agent_the_model_and_the_effort` |
+| wording missed, or taken for unavailability | fixed | `test_classify` |
+| same-second clear | fixed | `test_a_failure_later_in_the_same_second_stays` |
+| a pipe as the store | fixed | `test_a_store_path_that_is_a_pipe_is_not_opened` |
+| unknown reason shown, unencodable key | fixed | `test_an_unknown_reason_or_key_is_no_reason_and_no_error` |
+| local dsh rule untested | not applicable | the local rule is unchanged, see above |
+| key parts untested | fixed | `test_the_key_names_the_orca_agent_the_model_and_the_effort` |
+| suite missing from affected-test routing | fixed | `scripts/select-affected-tests.py` |
+
+## Suite failures not caused by this change
+
+- `scripts/test_install_status.py` (one case) also failed on `a5692310` where
+  the host puts a wrapper for `rm` first on `PATH`: the wrapper runs the next
+  `rm` on `PATH`, which was the case's own fake, and the two called each other
+  until the timeout. The fake now hands over with the original `PATH`.
+- The dsh cases of `test_review_diff.sh` fail when `python3` is a virtual
+  environment's: the suite links it into its own directory, where it no longer
+  finds PyYAML. They pass with an interpreter that has PyYAML installed.

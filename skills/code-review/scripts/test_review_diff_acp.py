@@ -218,6 +218,12 @@ if args[:2] == ["orchestration", "worker-start"]:
     log.write(json.dumps({"spec": spec}) + "\n"); log.flush()
     if os.environ.get("FAKE_ORCA_START") == "fail":  # failed, yet the worker exists
         fail("start_failed", stage="failed", residualResources=[{"kind": "dispatch", "dispatchId": "ctx_9"}])
+    if os.environ.get("FAKE_ORCA_START") == "refused" and "grok" in args:  # as the real CLI answers
+        print(json.dumps({"ok": False, "result": {
+            "dispatchId": "ctx_4", "state": "failed", "failedStage": "dispatch_input",
+            "lastError": "The dispatch preamble was not delivered (providerRejected): unknown model id."}}))
+        sys.stderr.write("warning: something else\n")
+        sys.exit(1)
     if os.environ.get("FAKE_ORCA_START") == "hookblocked":  # the start stopped on Codex's hook review
         fail("start_blocked", dispatchId="ctx_8", state="starting", blockedReason="codex-hooks-review-prompt")
     if os.environ.get("FAKE_ORCA_START") == "hookreceipt":  # a live worker parked on it, reported as success
@@ -252,7 +258,23 @@ if args[:2] == ["orchestration", "worker-start"]:
     model = os.environ.get("FAKE_ORCA_MODEL", "gpt-6")
     if model:
         receipt["model"] = model
+    if os.environ.get("FAKE_ORCA_ERROR"):  # a real receipt names its Run
+        receipt["runId"] = "run_1"
     out(receipt)
+elif args[:2] == ["orchestration", "inbox"]:
+    # Like the real CLI with --full: the payload is a JSON string.
+    started = open(state_file + ".agent").read()
+    reads = int(open(state_file + ".mail").read()) if os.path.exists(state_file + ".mail") else 0
+    open(state_file + ".mail", "w").write(str(reads + 1))
+    if os.environ.get("FAKE_ORCA_MAIL") == "hang":
+        time.sleep(30)
+    messages = [{"type": "worker_done", "payload": json.dumps({"dispatchId": "ctx_0"})}]
+    if os.environ.get("FAKE_ORCA_ERROR_AGENT", started) == started and reads >= int(
+            os.environ.get("FAKE_ORCA_MAIL_AFTER", "0")):
+        messages.append({"type": "escalation", "payload": json.dumps({
+            "dispatchId": os.environ.get("FAKE_ORCA_ERROR_DISPATCH", "ctx_1"),
+            "error": os.environ["FAKE_ORCA_ERROR"]})})
+    out({"messages": messages})
 elif args[:2] == ["orchestration", "worker-show"]:
     if mode == "straggler":  # a helper keeps the output pipe open after the CLI is killed
         helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
@@ -281,7 +303,14 @@ elif args[:2] == ["orchestration", "worker-show"]:
                 view["waitingOnHuman"] = f"{reason} (via prompt-text)"
             out(view)
             sys.exit(0)
-    hang = mode == "hang"
+    # A worker whose turn ended in an error stays unsettled.
+    failed = os.environ.get("FAKE_ORCA_ERROR") and "FAKE_ORCA_ERROR_DISPATCH" not in os.environ \
+        and os.environ.get("FAKE_ORCA_ERROR_AGENT", agent) == agent
+    other = False  # another worker's error: this one settles on its second poll
+    if "FAKE_ORCA_ERROR_DISPATCH" in os.environ:
+        other = not os.path.exists(state_file + ".shown")
+        open(state_file + ".shown", "w").close()
+    hang = mode == "hang" or failed or other
     out({"dispatchId": "ctx_1", "state": "running" if hang else "succeeded",
          "stage": "running" if hang else "settled"})
 elif args[:2] == ["orchestration", "worker-read"]:
@@ -292,6 +321,9 @@ elif args[:2] in (["orchestration", "worker-stop"], ["orchestration", "worker-re
         time.sleep(20)
     if os.environ.get("FAKE_ORCA_" + args[1].split("-")[1].upper()) == "fail":
         fail(args[1].split("-")[1] + "_unknown", processAction=None)
+    if args[1] == "worker-stop" and os.environ.get("FAKE_ORCA_STOP") == "settled":
+        out({"dispatchId": "ctx_1", "state": "failed", "alreadySettled": True, "processAction": "none"})
+        sys.exit(0)
     out({"dispatchId": args[args.index("--dispatch") + 1], "status": "ok"})
 else:
     sys.exit(64)

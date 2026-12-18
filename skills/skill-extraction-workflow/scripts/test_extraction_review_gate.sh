@@ -278,6 +278,7 @@ run_real() {
   env -u ANTHROPIC_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL -u ANTHROPIC_DEFAULT_SONNET_MODEL \
     -u ANTHROPIC_DEFAULT_HAIKU_MODEL -u ANTHROPIC_SMALL_FAST_MODEL \
     PATH="${EXTRA_PATH:+$EXTRA_PATH:}$TEST_PATH" CODEX_HOME="$TMP/codex-home" XDG_CACHE_HOME="$TMP/cache" \
+    XDG_CONFIG_HOME="$TMP/config" XDG_STATE_HOME="$TMP/state" \
     HOME="$TMP/home" timeout 120 bash "$WRAPPER" --cwd "$REPO" --base "${BASE:-base-ref}" \
     --implementer-family "${IMPLEMENTER:-claude}" \
     --intent "Use get() for missing keys" --out "$result" --timeout 30 --watch none "$@" \

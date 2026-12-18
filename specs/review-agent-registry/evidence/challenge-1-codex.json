@@ -1,0 +1,110 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Enforce consent on the underlying Orca agent across aliases",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 1069,
+      "body": "With `dsh.ask_first=true` and `fast.orca_agent=\"dsh\"`, an order of `dsh,fast` skips `dsh` for consent and immediately starts the same agent as `fast` without `--allow`. The consent check only examines the configured name."
+    },
+    {
+      "severity": "P1",
+      "title": "Prevent declared families from overriding known client model aliases",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 387,
+      "body": "Configure Claude with `model=\"default\"` and `family=\"qwen\"` for a Claude implementer. The generic family matcher misses `default`, although `reviewer_identity.py` recognizes it as a Claude alias. If Orca echoes that alias or omits the model, the runner accepts the same-family review as an independent Qwen verdict."
+    },
+    {
+      "severity": "P1",
+      "title": "Fail closed when a configured symlink loses its target",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 97,
+      "body": "A developer symlinks `code-review.json` to a managed configuration containing `codex.ask_first=true`. If the target disappears during an update, `read_text()` raises `FileNotFoundError` and the runner silently restores unrestricted defaults. A Claude implementer can then launch Codex without consent."
+    },
+    {
+      "severity": "P2",
+      "title": "Restrict cooldown classification to authoritative startup error fields",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 98,
+      "body": "When `worker-start` fails with compact JSON and empty stderr, `str(exc)` includes the entire response. A generic startup failure whose diagnostic data includes a worktree path such as `/work/usage-limit` is classified as exhausted quota. The healthy reviewer is subsequently skipped for six hours."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish missing models from transient and request-specific errors",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 41,
+      "body": "The model pattern matches both `Model service error: code 503, server not available` and `Model gpt-6: image input is not supported`. Either error suppresses the reviewer for 24 hours, including subsequent ordinary text reviews that the model could handle."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize Orca's structured sign-in failures",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 436,
+      "body": "The existing `otherblocked` fixture returns a startup failure with `error.data.blockedReason=\"agent-sign-in-prompt\"` and a generic error message. The classifier recognizes neither the structured reason nor this spelling, so every subsequent review starts the logged-out agent again."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound mailbox polling independently of the review deadline",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 515,
+      "body": "With a 20-second attempt, an inbox call that hangs on the first poll consumes the entire 15-second working budget. Even if the worker succeeds after two seconds, the runner never checks its settled state again and reports a timeout. This regression also affects Orca users without a configuration file."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the ordering of concurrent availability observations",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 199,
+      "body": "One review observes exhausted quota and stalls during worker cleanup. After a top-up, a concurrent review succeeds and clears the entry. The older failure then finishes cleanup and unconditionally inserts a fresh six-hour cooldown, blocking the agent that just demonstrated it was healthy."
+    },
+    {
+      "severity": "P2",
+      "title": "Include the resolved Orca agent in availability keys",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 1073,
+      "body": "A custom reviewer named `mine` fails because its Orca agent lacks the requested model. The user redirects `mine` to another Orca agent that supports that same model. The existing 24-hour cooldown still suppresses it because the key contains only the configurable name, host and requested model."
+    },
+    {
+      "severity": "P3",
+      "title": "Prevent coordinator mailbox traffic from permanently hiding worker errors",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 514,
+      "body": "If 200 newer coordinator messages arrive between an escalation and the next mailbox poll, the escalation falls outside the fixed window. Every subsequent poll requests the same newest messages, leaving the failed worker in the polling loop until its full timeout."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "a5692310ecad3c8e2573a983071df86683a4d797",
+  "head": "b1337b825330973458a06503cc59fdfbf599ddb2",
+  "candidate_digest": "5492e38aef0cd0ea1b57f23d62e0f0cb65e58f84c68e27e5309bbbd23ddc3447",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "774bfab08aea1425f82a0e9e7624c66e7a5eb610918f102cb0a1e208f7c0680f",
+  "elapsed_seconds": 222.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 221.4,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-18T07:37:58+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-18T073758Z-challenge-2579256.txt"
+}

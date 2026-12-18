@@ -89,6 +89,12 @@ Rules:
   the turn streamed. Any tool request stops the lane, and a timeout after the
   prompt never falls back. A client joins only after its restriction and
   record are probed on a signed-in CLI (`packet_ready`); Grok has not been.
+- **`review_agents.py` holds the user's config and the availability store.** A
+  bad setting stops the run; a broken store never does. Record unavailability
+  only from the fields of Orca's answer that name the error, never from text that
+  can quote the candidate, and store no such text. An agent of the user's own
+  never runs a built-in client's Orca agent, so no name walks around that
+  client's family, consent or prompt rules.
 - **The Orca host (`review_diff_orca.py`) is opt-in and weaker.** Orca starts
   its agents with their own approval settings, so read-only rests on the
   prompt and the digest check; never make it the default, and always stop or

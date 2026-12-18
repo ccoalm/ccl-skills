@@ -63,6 +63,9 @@ OPENAI_REASONING = re.compile(r"^o[1-9][0-9]*(?:-|$)")
 # The family of the model a client runs when none is configured or reported.
 # A client that can run any model (OpenCode, Kimi Code, the ACP agents) has none.
 DEFAULT_MODEL_FAMILY = {"claude": "claude", "codex": "codex"}
+# Clients made for one family's models, so no model is needed to tell it. A
+# model of another family on one of them contradicts that and is unknown.
+CLIENT_FAMILY = {"dsh": "deepseek"}
 
 PACKET_WORDS = {"codex": "openai", "kimi": "moonshot"}
 
@@ -92,10 +95,13 @@ def family(value):
 
 def reviewer_family(client, model):
     """Family of a reviewer: its configured or reported model when there is one,
-    otherwise the family of the client's own default model, if it has one."""
-    if model:
-        return family(model)
-    return DEFAULT_MODEL_FAMILY.get(client)
+    otherwise the one family the client is made for, or that of its own default
+    model, if it has one."""
+    only = CLIENT_FAMILY.get(client)
+    if not model:
+        return only or DEFAULT_MODEL_FAMILY.get(client)
+    named = family(model)
+    return named if only in (None, named) else None
 
 
 # Claude Code's own model aliases (optionally with the `[1m]` suffix), and the

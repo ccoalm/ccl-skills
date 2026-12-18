@@ -320,14 +320,20 @@ class Reviewer:
 
 def local_host(name: str):
     """Offer the installed CLI for `name`: (client, None), or (None, why not)."""
-    client = CLIENTS[name]
+    client = CLIENTS.get(name)
+    if client is None:  # an agent of the user's own has no adapter, so no read-only boundary here
+        return None, "not_offered_by_host"
     if not shutil.which(client.binary or name):
         return None, "not_installed"
     return client, None
 
 
-def select_reviewers(order: str, implementer: str, host=None):
+def select_reviewers(order: str, implementer: str, host=None, custom=(), gate=None):
     """Return (reviewers, skipped) for the clients named in `order`, in that order.
+
+    `custom` names the user's own agents. `consent(name)` and `cooling(name,
+    model)` in `gate` may pass an agent over: each returns a skip entry's
+    {reason, detail} or None, the first before the client is probed.
 
     `host(name)` offers the client that runs `name` where the review runs, or
     says why it cannot (local_host by default; review_diff_orca.host for Orca).
@@ -339,7 +345,11 @@ def select_reviewers(order: str, implementer: str, host=None):
     if implementer not in identity.FAMILIES:
         return reviewers, skipped
     for name in (s.strip() for s in order.split(",")):
-        if name not in CLIENTS:
+        if name not in CLIENTS and name not in custom:
+            continue
+        held = gate.consent(name) if gate else None
+        if held:
+            skipped.append({"client": name, **held})
             continue
         client, reason = offer(name)
         if client is None:
@@ -357,6 +367,8 @@ def select_reviewers(order: str, implementer: str, host=None):
             skipped.append({"client": name, "reason": "reviewer_family_unknown", "model": model or ""})
         elif family == implementer:
             skipped.append({"client": name, "reason": "same_family", "model": model or ""})
+        elif gate and (held := gate.cooling(name, model)):
+            skipped.append({"client": name, **held})
         else:
             reviewers.append(Reviewer(client, family, model, snapshot))
     return reviewers, skipped

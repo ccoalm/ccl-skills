@@ -1877,7 +1877,7 @@ KIMI_MODEL_NAME=claude-opus-4 run_runner idkimienv "$repo" --implementer-family 
 [ ! -e "$FAKE_LOG.kimi" ] || note_fail idkimienv-skip "Kimi running a Claude model from KIMI_MODEL_NAME reviewed a Claude change"
 # 16f. A runner without reviewer_identity.py next to it exits 2, never 1.
 mkdir -p "$work/noident"
-for f in review_diff.py review_diff_clients.py review_diff_acp.py review_diff_orca.py git_env.py review_receipt.py; do cp "$script_dir/$f" "$work/noident/$f"; done
+for f in review_diff.py review_diff_clients.py review_diff_acp.py review_diff_orca.py review_agents.py git_env.py review_receipt.py; do cp "$script_dir/$f" "$work/noident/$f"; done
 set +e
 python3 "$work/noident/review_diff.py" --help >/dev/null 2>"$work/stderr-noident"
 rc=$?
@@ -1887,7 +1887,7 @@ has_line noident-line "$work/stderr-noident" 'reviewer_identity.py is not a regu
 # 16f2 (slice 6, A8). Without review_receipt.py, every other module present:
 # exit 2 naming it, never 1.
 mkdir -p "$work/noreceipt"
-for f in review_diff.py review_diff_clients.py review_diff_acp.py review_diff_orca.py git_env.py reviewer_identity.py; do
+for f in review_diff.py review_diff_clients.py review_diff_acp.py review_diff_orca.py review_agents.py git_env.py reviewer_identity.py; do
   cp "$script_dir/$f" "$work/noreceipt/$f"
 done
 set +e

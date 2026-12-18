@@ -53,12 +53,13 @@ try:
     # review_diff_clients.py loads git_env.py and reviewer_identity.py by path, no bytecode.
     git_env = clients._GIT_ENV
     orca = _load_sibling("review_diff_orca")
+    agents = _load_sibling("review_agents")
     # The worktree receipt, written through the module the packet controller
     # uses too; by path and without bytecode, like reviewer_identity.py.
     receipts = clients._load_by_path(HERE / "review_receipt.py", "ccl_review_receipt",
                                      ("update", "ReceiptLocked", "LOCK_WAIT"))
 except Exception as exc:  # a partial install; entry() reports it rather than exit 1
-    clients, git_env, orca, receipts, CLIENTS_ERROR = None, None, None, None, exc
+    clients, git_env, orca, agents, receipts, CLIENTS_ERROR = None, None, None, None, None, exc
 
 SCHEMA_VERSION = 3  # the envelope check_review_evidence_present.py accepts
 FINDING = re.compile(r"^\s*\[(P[0-3])\]\s+(.+?)\s+[—–-]{1,2}\s+(\S+?):(\d+)\s*$")
@@ -661,7 +662,8 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
 
 
 def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,
-                 reason: Optional[str], progress: "Progress", deadline: float = float("inf")) -> Review:
+                 reason: Optional[str], progress: "Progress", deadline: float = float("inf"),
+                 gate: Optional["Gate"] = None) -> Review:
     """Run each reviewer in turn until one answers.
 
     Every attempt has its own private home or scratch copy and its answer is
@@ -700,6 +702,8 @@ def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,
             if review.reason == "reviewer_timeout" and used["budget"] < timeout:
                 review.reason = "total_timeout"  # cut short by the total deadline, not by --timeout
             attempt.status = review.status or review.reason
+            if gate:
+                gate.finished(name, reviewer.model, review.status, run.failure, t0)
             if review.reason == "diff_not_read":
                 attempt.coverage = run.coverage
             known = reviewer.family if reviewer.family != clients.RUNTIME_FAMILY else ""
@@ -729,7 +733,9 @@ SKIP_TEXT = {"not_installed": "not installed", "config_unreadable": "config unre
              "not_offered_by_host": "not offered by the host",
              "client_version_unsupported": "OpenCode {detail}; needs OpenCode 2.4 or a later 2.x",
              "credential_import_unsafe": "its {detail} credential is not an API key",
-             "model_unresolved": "no plain default model in its config"}
+             "model_unresolved": "no plain default model in its config",
+             "needs_consent": "ask the user first, then pass --allow with its name",
+             "cooling_down": "{detail}"}
 FAILURE_TEXT = {"reviewer_timeout": "timed out", "reviewer_launch_failed": "could not start",
                 "same_family": "runs a model of the implementer's family, passed over",
                 "reviewer_family_unknown": "runs a model of unknown family, passed over",
@@ -841,6 +847,12 @@ class Progress:
                     a["status"] == "prompt_names_file" for a in result["attempts"]):
                 what = "no eligible reviewer for this prompt"
                 action = "remove the @ from the intent, focus or path, or select another reviewer with --client-order"
+            held = {s["reason"] for s in result["skipped"]}
+            if reason == "no_eligible_reviewer" and held & {"cooling_down", "needs_consent"}:
+                what = "no reviewer may run now"
+                action = "; ".join(text for key, text in (
+                    ("cooling_down", "wait, or pass --ignore-cooldown once the agent works again"),
+                    ("needs_consent", "ask the user whether to use the agent that needs consent")) if key in held)
             if what is None:
                 what = f"no reviewer answered; the last one {FAILURE_TEXT.get(reason, reason)}"
             self.say(f"inconclusive: {what}")
@@ -975,8 +987,13 @@ def parse_args(argv):
     ap.add_argument("--base", help="what to diff against: a branch means its merge base with HEAD, "
                     "any other revision (a commit id, a tag) is diffed directly (default: origin/HEAD)")
     ap.add_argument("--focus", default="", help="challenge: what to look at hardest")
-    ap.add_argument("--client-order", default=",".join(clients.CLIENT_ORDER),
-                    help="reviewers to try in turn until one answers (default: %(default)s)")
+    ap.add_argument("--client-order", help="reviewers to try in turn until one answers (default: the user "
+                    "config's order, else " + ",".join(clients.CLIENT_ORDER) + ")")
+    ap.add_argument("--allow", action="append", default=[], metavar="NAME",
+                    help="run an agent the user config marks ask_first; only after the user agreed to it for "
+                         "this review; repeatable")
+    ap.add_argument("--ignore-cooldown", action="store_true",
+                    help="also try reviewers remembered as unavailable, after a top-up or a new login")
     ap.add_argument("--timeout", type=int, default=900, help="seconds per reviewer attempt")
     ap.add_argument("--total-timeout", type=int, default=2400,
                     help="seconds for the whole run; no attempt starts or runs past it (default: %(default)s)")
@@ -986,17 +1003,26 @@ def parse_args(argv):
                     help="follow a streaming reviewer's live transcript in a tmux pane: auto (when inside "
                          "tmux), tmux, or none (default: %(default)s)")
     ap.add_argument("--host", help="where reviewers run: local, or orca to start each as a visible Orca "
-                                   "worker (default: $CODE_REVIEW_HOST, else local)")
+                                   "worker (default: $CODE_REVIEW_HOST, else the user config, else local)")
     ap.add_argument("--model", action="append", default=[], metavar="NAME=ID[:EFFORT]",
                     help="--host orca: the model (and effort) Orca starts that client with; repeatable")
     args = ap.parse_args(argv)
     if args.total_timeout < 1:
         ap.error("--total-timeout must be at least 1 second")
+    path = agents.config_path()
+    try:
+        args.config = agents.load_config(path, clients.CLIENTS, {agent: name for name, agent in orca.AGENTS.items()},
+                                         clients.identity.FAMILIES)
+    except agents.ConfigError as exc:
+        ap.error(f"{path} {exc}")
+    known = [*clients.CLIENT_ORDER, *(name for name in args.config.agents if name not in clients.CLIENT_ORDER)]
+    if args.client_order is None:
+        args.client_order = ",".join(args.config.order or clients.CLIENT_ORDER)
     # The order is the developer's list of reviewers: read it as the packet
     # controller reads CODE_REVIEW_CLIENT_ORDER, and refuse a list that would
     # otherwise run silently shorter or in another order.
     order = [name.strip().lower() for name in args.client_order.split(",")]
-    unknown = [name for name in order if name and name not in clients.CLIENTS]
+    unknown = [name for name in order if name and name not in clients.CLIENTS and name not in known]
     if order == [""]:
         ap.error("--client-order is empty")
     if "" in order:
@@ -1004,9 +1030,9 @@ def parse_args(argv):
     if len(set(order)) != len(order):
         ap.error(f"--client-order names a client twice: {args.client_order!r}")
     if unknown:
-        ap.error(f"--client-order names an unknown client {unknown[0]!r}; known: {', '.join(clients.CLIENT_ORDER)}")
+        ap.error(f"--client-order names an unknown client {unknown[0]!r}; known: {', '.join(known)}")
     args.client_order = ",".join(order)
-    args.host = (args.host or os.environ.get("CODE_REVIEW_HOST") or "local").strip()
+    args.host = (args.host or os.environ.get("CODE_REVIEW_HOST") or args.config.host or "local").strip()
     if args.host not in HOST_CHOICES:
         ap.error(f"--host must be one of {', '.join(HOST_CHOICES)}, not {args.host!r}")
     if args.snapshot and args.host != "local":
@@ -1014,9 +1040,11 @@ def parse_args(argv):
     if args.model and args.host != "orca":
         ap.error("--model applies only with --host orca")
     try:
-        args.models = orca.parse_models(args.model)
+        requested = orca.parse_models(args.model)
     except ValueError as exc:
         ap.error(str(exc))
+    args.models = {name: (own.model, own.effort) for name, own in args.config.agents.items() if own.model}
+    args.models.update(requested)
     # An argument cut mid-character arrives with surrogate escapes, which cannot
     # be sent to a reviewer; replace the broken bytes instead of crashing.
     args.intent, args.focus = (s.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
@@ -1026,6 +1054,42 @@ def parse_args(argv):
 
 def on_signal(signum, frame):
     clients.interrupt()  # deferred while a cleanup runs
+
+
+class Gate:
+    """Who may be asked to review now: the user's consent and the cooldowns."""
+
+    def __init__(self, args, store):
+        self.args, self.store = args, store
+
+    def consent(self, name: str) -> Optional[dict]:
+        """Consent is for the Orca agent, so any name of it marked ask_first counts for all."""
+        known = self.args.config.agents
+        own = known.get(name)
+        asked = own and (own.ask_first or own.orca_agent and any(
+            other.ask_first and other.orca_agent == own.orca_agent for other in known.values()))
+        return {"reason": "needs_consent"} if asked and name not in self.args.allow else None
+
+    def key(self, name: str, model: Optional[str]) -> tuple:
+        """What the availability store knows an attempt by: all that a change
+        of settings could mend, so a mended agent is tried at once."""
+        own = self.args.config.agents.get(name)
+        effort = (self.args.models.get(name) or (None, None))[1]
+        agent = (own.orca_agent if own else None) or orca.AGENTS.get(name, name)
+        return self.args.host, agent, f"{model or ''}:{effort or ''}"
+
+    def cooling(self, name: str, model: Optional[str]) -> Optional[dict]:
+        held = None if self.args.ignore_cooldown else self.store.blocked(self.key(name, model))
+        if not held:
+            return None
+        until = datetime.datetime.fromtimestamp(held[1], datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+        return {"reason": "cooling_down", "detail": f"{held[0]} until {until}"}
+
+    def finished(self, name: str, model: Optional[str], status: Optional[str], failure: str, started: float) -> None:
+        if status:
+            self.store.clear(self.key(name, model), started)
+        elif failure and self.args.host == "orca":  # a local client's error output can quote the candidate
+            self.store.record(self.key(name, model), failure)
 
 
 def watch_mode(watch: str, progress: "Progress") -> Optional[str]:
@@ -1092,7 +1156,8 @@ def main(argv=None) -> int:
         started = time.time()
         named = clients.identity.family(args.implementer_family)
         implementer = named or args.implementer_family.strip().lower()
-        host = orca.host(clients, command, args.models) if args.host == "orca" else None
+        host = orca.host(clients, command, args.models, args.config.agents, agents.classify) if args.host == "orca" else None
+        gate = Gate(args, agents.Availability(agents.store_path(), progress.say))
         reviewers, skipped = [], []
         reason = None if named else "implementer_family_ambiguous"
         if expired:
@@ -1108,7 +1173,8 @@ def main(argv=None) -> int:
             # selection makes (OpenCode's version, dsh's config), and they do
             # not spend the reviewer attempts' budget.
             selecting = time.monotonic()
-            reviewers, skipped = clients.select_reviewers(args.client_order, implementer, host)
+            reviewers, skipped = clients.select_reviewers(args.client_order, implementer, host,
+                                                          args.config.agents, gate)
             deadline += time.monotonic() - selecting
         setup = Setup(args.mode, candidate, args.intent, args.focus, diff_file, implementer,
                       watch_mode(args.watch, progress))
@@ -1116,7 +1182,7 @@ def main(argv=None) -> int:
         progress.skipped(skipped)
         handlers = {sig: signal.signal(sig, on_signal) for sig in (signal.SIGINT, signal.SIGTERM)}
         try:
-            review = run_attempts(reviewers, setup, diff_dir, args.timeout, reason, progress, deadline)
+            review = run_attempts(reviewers, setup, diff_dir, args.timeout, reason, progress, deadline, gate)
         finally:
             for sig, handler in handlers.items():
                 signal.signal(sig, handler)
@@ -1147,7 +1213,7 @@ def main(argv=None) -> int:
 def entry() -> int:
     """main() under one rule: exit 1 means recorded findings and nothing else."""
     if clients is None or receipts is None:
-        to_stderr("review_diff: cannot load review_diff_clients.py, review_diff_orca.py, git_env.py, "
+        to_stderr("review_diff: cannot load review_diff_clients.py, review_diff_orca.py, review_agents.py, git_env.py, "
                   f"reviewer_identity.py or review_receipt.py next to {Path(__file__).name}: "
                   f"{CLIENTS_ERROR}")
         to_stderr("  next: reinstall the code-review skill so all its files are present, then rerun")

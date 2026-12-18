@@ -1,0 +1,46 @@
+# Review Agents
+
+How the user sets who reviews in the [diff-first runner](diff-first-runner.md):
+optional JSON at `$XDG_CONFIG_HOME/ccl-skills/code-review.json` (default
+`~/.config`). A flag wins over `$CODE_REVIEW_HOST`, which wins over this file.
+
+```json
+{
+  "host": "orca",
+  "order": ["codex", "grok", "my-agent"],
+  "agents": {
+    "codex": {"model": "<model-id>", "effort": "high"},
+    "dsh": {"ask_first": true},
+    "my-agent": {"orca_agent": "<orca-agent-id>", "model": "<model-id>"}
+  }
+}
+```
+
+- A name that is not a built-in client defines an agent of your own and needs
+  `orca_agent`, an Orca agent no built-in client runs. It runs on the Orca host
+  only; elsewhere it is skipped as `not_offered_by_host`, since the runner has
+  no read-only adapter for it.
+- `model` and `effort` apply on the Orca host, like `--model`.
+- `family`, for an agent of your own only, names its family when neither its
+  model id nor Orca's start receipt does. Either of those always wins. The
+  attempt records `family_source`: `reported`, `model`, `client` (dsh on
+  Orca is DeepSeek) or `declared`.
+- `ask_first: true` skips the agent as `needs_consent` unless the call passes
+  `--allow NAME`; on an agent of your own it covers every name of the same
+  `orca_agent`. Pass it only after the user agreed to that agent for this
+  review; never decide it yourself.
+- A file that cannot be used as written, a link to nothing included, ends the
+  run with exit 2.
+
+## Availability
+
+When Orca reports that a worker stopped on, or could not start for, a spent
+quota or balance, a missing model, a login or a rate limit, runs in the next
+hour skip that agent with that model and effort as `cooling_down`. An answer
+clears the entry, and so does changing the setting, since it names another
+entry. Nothing is probed in the background. Timeouts, crashes and other errors
+are not remembered, and the local clients record nothing: their error output
+can quote the candidate. After a top-up or a new login pass
+`--ignore-cooldown`. The entries live in
+`$XDG_STATE_HOME/ccl-skills/review-availability.sqlite3`; a store that cannot
+be used costs a warning, not the review.
