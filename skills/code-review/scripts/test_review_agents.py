@@ -53,6 +53,10 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config.agents["mine"].orca_agent, "someagent")
         self.assertTrue(config.agents["mine"].ask_first)
 
+    def test_an_orca_agent_id_may_be_longer_than_a_name(self):
+        long = "company-product-security-reviewer-01"
+        self.assertEqual(self.load({"agents": {"mine": {"orca_agent": long}}}).agents["mine"].orca_agent, long)
+
     def test_a_repeated_key_is_refused_so_none_is_dropped(self):
         with self.assertRaisesRegex(agents.ConfigError, "'dsh' twice"):
             self.load('{"agents": {"dsh": {"ask_first": true}, "dsh": {}}}')
@@ -124,6 +128,15 @@ class AvailabilityTests(unittest.TestCase):
                 ("You have exhausted your quota", "quota"), ("Your credit balance is too low", "quota"),
                 ("Model service is unavailable", None), ("Failed to generate limited preview", None),
                 ("Model m-1: image input is not supported", None),
+                ("Invalid model ID: grok-old", "model"), ("invalid_model", "model"),
+                ("Model provider/qwen3 is not available", "model"), ("Model serverless-gpt-6 is unavailable", "model"),
+                ("Retries exhausted: quota service timed out", None), ("quota service timed out; retries exhausted", None),
+                ("Quota for gpt-4.1 exceeded", "quota"), ("Quota of 1,000 tokens exceeded", "quota"),
+                ("You exceeded your current quota, please check your plan", "quota"),
+                ("Retries exhausted\nQuota service timed out", None),
+                ("Model gpt_4o is not supported", "model"), ("model deepseek_v4_flash was not found", "model"),
+                ("Invalid model input: too many tokens", None), ("invalid_model_parameters", None),
+                ("ERR_RATE_LIMIT", "rate_limit"), ("API_RATE_LIMIT_EXCEEDED", "rate_limit"),
                 ("Model service error: code 503, server not available", None), ("authentication_error: invalid x-api-key", "login")):
             with self.subTest(text=text):
                 self.assertEqual(agents.classify(text), want)
@@ -165,6 +178,21 @@ class AvailabilityTests(unittest.TestCase):
         os.mkfifo(self.path)
         self.assertIsNone(self.store.blocked(KEY))
 
+    def test_nothing_is_written_to_a_path_that_is_no_regular_file(self):
+        self.path.parent.mkdir(parents=True)
+        os.mkfifo(self.path)
+        with mock.patch.object(agents.os, "open", side_effect=AssertionError("opened")):
+            self.store.record(KEY, "quota")
+        self.assertIn("not a regular file", self.warned[0])
+
+    def test_a_whole_second_is_a_time_whatever_the_column_type(self):
+        self.path.parent.mkdir(parents=True)
+        with sqlite3.connect(self.path) as db:
+            db.execute("create table unavailable (host TEXT, agent TEXT, model TEXT, reason TEXT NOT NULL, "
+                       "failed_at INTEGER NOT NULL, PRIMARY KEY (host, agent, model))")
+        self.store.record(KEY, "login", now=1000.0)
+        self.assertEqual(self.store.blocked(KEY, now=1001), ("login", 1000 + agents.COOLDOWN))
+
     def test_a_row_that_holds_no_usable_time_is_ignored(self):
         self.store.record(KEY, "quota", now=1000)
         for value in ("later", 10 ** 18):
@@ -203,6 +231,74 @@ class StartErrorTests(unittest.TestCase):
                          "x\nagent-sign-in-prompt")
         for payload in (None, {}, {"error": "usage limit"}, {"result": {"lastError": 3}}, {"result": []}):
             self.assertEqual(orca.start_error(payload), "")
+
+
+class WorkerTests(unittest.TestCase):
+    """One Worker.run() on a clock of its own, so no case waits or races."""
+
+    def attempt(self, answers, timeout=8):
+        """`answers(command, now)` -> (seconds it takes, its result or an OrcaError)."""
+        clock, asked = [100.0], []
+
+        def call(command, *args, **kwargs):
+            if args[1] in ("worker-stop", "worker-release"):
+                return {}
+            asked.append(args[1])
+            if args[1] == "worker-start":
+                self.answer_file = kwargs["stdin"].split("write your final answer to this file: ")[1].split("\n")[0]
+            took, result = answers(args[1], clock[0] - 100)
+            limit = max(1.0, kwargs["deadline"] - clock[0])
+            clock[0] += min(took, limit)
+            if took > limit:
+                raise orca.OrcaError("timed out")
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        worker = orca.Worker(runner.clients, "grok", ["orca"], "grok-4", None, classify=agents.classify)
+        context = mock.Mock(mode="review", implementer="claude")
+        with mock.patch.object(orca, "call", call), \
+                mock.patch.object(orca, "time", mock.Mock(monotonic=lambda: clock[0], sleep=sleep)):
+            return worker.run(None, "p", str(HERE), str(HERE), timeout, {}, context), asked
+
+    def test_a_refusal_that_arrives_as_time_runs_out_is_classified(self):
+        refused = orca.OrcaError("refused", {"result": {"lastError": "unknown model id"}})
+        run, _ = self.attempt(lambda command, now: (6.5, refused))
+        self.assertEqual((run.outcome, run.failure), ("timeout", "model"))
+
+    def test_a_settled_failure_without_its_error_is_looked_up_in_the_mailbox(self):
+        mail = {"messages": [{"type": "escalation", "payload": {"dispatchId": "d", "error": "Insufficient Balance"}}]}
+        answers = {"worker-start": {"dispatchId": "d", "runId": "r"}, "inbox": mail,
+                   "worker-show": {"stage": "settled", "state": "failed"}}
+        run, asked = self.attempt(lambda command, now: (0.1, answers[command]))
+        self.assertEqual((run.returncode, run.failure, asked), (1, "quota", ["worker-start", "worker-show", "inbox"]))
+
+    def test_the_state_is_read_once_more_before_time_runs_out(self):
+        def answers(command, now):
+            if command == "worker-start":
+                return 1, {"dispatchId": "d", "runId": "r"}
+            if command == "inbox":
+                return 2.8, {"messages": []}
+            if now < 5:
+                return 0, {"stage": "running", "state": "running"}
+            Path(self.answer_file).write_text("No findings.")
+            return 0, {"stage": "settled", "state": "succeeded"}
+        run, _ = self.attempt(answers)
+        self.assertEqual((run.outcome, run.answer), ("ran", "No findings."))
+
+
+class DshModelTests(unittest.TestCase):
+    def test_the_family_that_answered_is_compared_with_the_pinned_one(self):
+        pinned = ("gateway", "qwen3")
+        for response, other in (({"model": "qwen3", "responseModel": "deepseek-v4.1"}, True),
+                                ({"model": "deepseek-v4.1"}, True), ({"responseModel": "qwen3-max"}, False), ({}, False)):
+            source = {"provider": "gateway", "model": "qwen3", "replayState": {"response": response}}
+            with self.subTest(response=response):
+                self.assertEqual(runner.clients.dsh_other_model({"source": source}, pinned), other)
+        self.assertTrue(runner.clients.dsh_other_model({"source": {"provider": "x", "model": "qwen3"}}, pinned))
 
 
 class RunnerTests(unittest.TestCase):
@@ -322,6 +418,16 @@ class RunnerTests(unittest.TestCase):
         proc, result = self.run_review()
         self.assertEqual(self.skipped(result), [("first", "needs_consent"), ("second", "needs_consent")], proc.stderr)
         self.assertEqual(self.starts(), [])
+        proc, result = self.run_review("--client-order", "second", "--allow", "first", FAKE_ORCA_MODEL="qwen3")
+        self.assertEqual(result["selected_client"], "second", proc.stderr)
+
+    def test_text_no_encoding_takes_does_not_lose_the_answer(self):
+        proc, result = self.run_review("--host", "orca", "--client-order", "grok", "--model", "grok=grok-\udcff",
+                                       FAKE_ORCA_MODEL="")
+        self.assertEqual(result and result["status"], "passed", proc.stderr)
+        proc, result = self.run_review("--host", "orca", "--client-order", "grok,codex", FAKE_ORCA_ERROR="x \\ud800",
+                                       FAKE_ORCA_ERROR_AGENT="grok", FAKE_ORCA_ERROR_JSON="1")
+        self.assertEqual(result and result["selected_client"], "codex", proc.stderr)
 
     def test_a_worker_waiting_for_a_sign_in_is_remembered(self):
         wait = {"FAKE_ORCA_WAIT": "always", "FAKE_ORCA_WAIT_REASON": "agent-sign-in-prompt"}

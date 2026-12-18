@@ -58,6 +58,7 @@ CALL_TIMEOUT = 60  # seconds for one orca CLI call
 CLOSE_RESERVE = 20  # seconds of an attempt held back for stopping or releasing its worker
 REAP_TIMEOUT = 5  # seconds to drain a killed call's pipes
 POLL_SECONDS = 2
+LAST_LOOK = 1  # seconds kept for one more poll, so an answer that came during the last wait counts
 MAIL_POLLS = 3  # read the Run's mailbox on every third poll
 MAIL_LIMIT = "200"  # newest messages read from it
 MAIL_TIMEOUT = 5  # seconds for one such read
@@ -483,7 +484,7 @@ class Worker:
                 last_wait = wait
                 if waits >= WAIT_POLLS:
                     return self.passed_over_waiting(dispatch, wait, meta, deadline, family)
-                left = deadline - time.monotonic()
+                left = deadline - time.monotonic() - LAST_LOOK
                 if left <= 0:
                     return clients.Run("timeout", family=family)
                 time.sleep(min(POLL_SECONDS, left))

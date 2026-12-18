@@ -273,7 +273,9 @@ elif args[:2] == ["orchestration", "inbox"]:
             os.environ.get("FAKE_ORCA_MAIL_AFTER", "0")):
         messages.append({"type": "escalation", "payload": json.dumps({
             "dispatchId": os.environ.get("FAKE_ORCA_ERROR_DISPATCH", "ctx_1"),
-            "error": os.environ["FAKE_ORCA_ERROR"]})})
+            # FAKE_ORCA_ERROR_JSON: the text holds JSON escapes, such as half a surrogate pair.
+            "error": json.loads('"%s"' % os.environ["FAKE_ORCA_ERROR"]) if "FAKE_ORCA_ERROR_JSON" in os.environ
+            else os.environ["FAKE_ORCA_ERROR"]})})
     out({"messages": messages})
 elif args[:2] == ["orchestration", "worker-show"]:
     if mode == "straggler":  # a helper keeps the output pipe open after the CLI is killed

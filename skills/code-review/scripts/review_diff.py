@@ -868,7 +868,8 @@ def write_json(path: Path, value: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     # An exclusively created temp file, so a planted link is never followed.
     fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+    # Half a surrogate pair, as a model id or an error can hold, becomes its own JSON escape.
+    with os.fdopen(fd, "w", encoding="utf-8", errors="backslashreplace") as fh:
         fh.write(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
     os.replace(tmp, path)
 
@@ -912,7 +913,7 @@ def record(args, candidate: Candidate, review: Review, implementer: str, skipped
         clients.write_private(str(diag), "".join(
             f"## {a.client} answer\n{a.answer[:DIAG_LIMIT]}\n## {a.client} stderr (tail)\n{a.stderr[-DIAG_LIMIT:]}\n"
             + (f"## {a.client} {a.coverage}\n" if a.coverage else "")
-            for a in noisy))
+            for a in noisy).encode("utf-8", "backslashreplace").decode("utf-8"))
         # Relative to the git dir: result files are committed as evidence, and an
         # absolute path would carry the developer's home directory into them.
         result["diagnostics_path"] = str(diag.relative_to(candidate.git_dir))
@@ -1063,12 +1064,13 @@ class Gate:
         self.args, self.store = args, store
 
     def consent(self, name: str) -> Optional[dict]:
-        """Consent is for the Orca agent, so any name of it marked ask_first counts for all."""
+        """Consent is for the Orca agent: ask_first on any name of it, and
+        --allow of any name of it, count for all."""
         known = self.args.config.agents
-        own = known.get(name)
-        asked = own and (own.ask_first or own.orca_agent and any(
-            other.ask_first and other.orca_agent == own.orca_agent for other in known.values()))
-        return {"reason": "needs_consent"} if asked and name not in self.args.allow else None
+        agent = known[name].orca_agent if name in known else None
+        names = [other for other in known if other == name or agent and known[other].orca_agent == agent]
+        asked = any(known[other].ask_first for other in names) and not set(names) & set(self.args.allow)
+        return {"reason": "needs_consent"} if asked else None
 
     def key(self, name: str, model: Optional[str]) -> tuple:
         """What the availability store knows an attempt by: all that a change

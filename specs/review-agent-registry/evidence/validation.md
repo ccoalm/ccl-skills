@@ -89,8 +89,7 @@ does not redden the old suite.
 
 `delta-1-codex.json`, 18 findings on `2f2da9f2`. The cases added for them, run
 on that commit: 14 failures, and the pipe case hangs (stopped after 60 s). On
-the fixed tree all 38 tests pass. No further external pass: these fixes are
-proven by tests and source.
+the fixed tree all 38 tests pass.
 
 | Finding | Verdict | Proof (`test_review_agents.py` unless named) |
 | --- | --- | --- |
@@ -110,6 +109,41 @@ proven by tests and source.
 | local dsh rule untested | not applicable | the local rule is unchanged, see above |
 | key parts untested | fixed | `test_the_key_names_the_orca_agent_the_model_and_the_effort` |
 | suite missing from affected-test routing | fixed | `scripts/select-affected-tests.py` |
+
+## Second delta pass
+
+`delta-2-codex.json`, 14 findings on `9447935d` against `2f2da9f2`. The cases
+added for them fail on that commit (14 in `test_review_agents.py`, one in
+`test_review_diff.sh`) and pass on the fixed tree.
+
+| Finding | Verdict | Proof (`test_review_agents.py` unless named) |
+| --- | --- | --- |
+| P1: local dsh passes although the answer names another model family | fixed; the same gap is on `a5692310`, where only the packet path checked it. Both now use one check | `test_review_diff.sh`, modes `servedother` and `servedsame` |
+| no status check between the last mailbox read and the deadline | fixed: a second is kept for one | `test_the_state_is_read_once_more_before_time_runs_out` |
+| a shortened mailbox read loses a slow escalation | not changed | only in the last 20 s of an attempt; costs that attempt's wait and one more start |
+| `--allow` covers one name, `ask_first` all | fixed: both cover the Orca agent | `test_consent_covers_every_name_of_one_orca_agent` |
+| whole-second times in an older store ignored | fixed | `test_a_whole_second_is_a_time_whatever_the_column_type` |
+| wording: invalid model, `serverless`, exhausted retries, `ERR_RATE_LIMIT` | fixed, see the third pass | `test_classify` |
+| Orca agent ids limited to 32 characters | fixed | `test_an_orca_agent_id_may_be_longer_than_a_name` |
+| an unpaired surrogate in a model id or an error loses the answer | fixed: written as its escape | `test_text_no_encoding_takes_does_not_lose_the_answer` |
+| the store writes to a path that is no regular file | fixed | `test_nothing_is_written_to_a_path_that_is_no_regular_file` |
+| settled failure and late refusal proven by source only | fixed: tested on a simulated clock | `WorkerTests` |
+
+## Third delta pass
+
+`delta-3-codex.json` on `067de9e8` against `9447935d`: the P1 is closed, no P0
+or P1 is left, 9 P2 and 2 P3. The wording cases added for it were red on that
+commit. These last fixes are proven by tests; no further external pass.
+
+| Finding | Verdict | Proof |
+| --- | --- | --- |
+| wording: ids with `_`, quotas with punctuation, two error fields, invalid model input | fixed: the text is matched as written, no `_` is replaced | `test_classify` |
+| only a DeepSeek pin tested | fixed | `DshModelTests` |
+| duplicate model keys in a local dsh record | not applicable | dsh writes the record with `JSON.stringify`, which emits no key twice; the model cannot write it |
+| an answer in the last second of an attempt | accepted | up to one second of the attempt; before, up to two |
+| a slow mailbox in an eight-second attempt | accepted | the default attempt is 900 s; there each read has 5 s |
+| keys of an older store | not applicable | no release wrote such a store |
+| the store path swapped between two checks | not changed | the user's own state directory |
 
 ## Suite failures not caused by this change
 

@@ -27,23 +27,27 @@ HOSTS = ("local", "orca")
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
 WORD = re.compile(r"[!-~]+")  # an id reaches a command line: no space or control character
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
+ORCA_AGENT = re.compile(r"[a-z0-9][a-z0-9_-]*")
 AGENT_KEYS = {"orca_agent": str, "model": str, "effort": str, "family": str, "ask_first": bool}
 
 COOLDOWN = 3600  # seconds an agent is passed over after such a failure
 # An HTTP status counts only where the text calls it one: 402 can be a duration.
 STATUS = r"(?:status|http|code|error)\W{0,3}%d(?!\d)"
-# The reason shown to the user; the first match names it.
+# The reason shown to the user; the first match names it. `.?` between two words
+# also takes the `_` of an error code.
 FAILURES = tuple((reason, re.compile(pattern, re.IGNORECASE)) for reason, pattern in (
     ("quota", r"insufficient.?(?:balance|credit|quota|funds)|balance is too low|payment.?required|usage.?limit|spending.?limit"
-              r"|out of (?:credits|quota)|quota.{0,30}(?:exceeded|exhausted|reached|used up)|(?:exceeded|exhausted).{0,30}quota|"
+              r"|out of (?:credits|quota)|quota(?!.service).{0,30}(?:exceeded|exhausted|reached|used up)"
+              r"|(?:exceeded|exhausted)(?: [\w'-]+){0,4} quota|"
               + STATUS % 402),
     ("model", r"(?:unknown|unsupported).?model|model_not_found"
-              r"|model(?: id)?(?:\W{1,3}(?!service|server|provider)\S{1,60})? (?:is |was )?(?:not (?:found|available|supported)"
+              r"|invalid.?model(?![ _](?:response|output|reply|input|param|config|request))"
+              r"|model(?: id)?(?:\W{1,3}(?!(?:service|server|provider)[\s:])\S{1,60})? (?:is |was )?(?:not (?:found|available|supported)"
               r"|unavailable|does not exist)"),
     ("login", r"unauthori[sz]ed|not (?:logged in|signed in|authenticated)|logged out|(?:log|sign).?in.(?:required|prompt)"
               r"|please (?:log|sign) in|authentication.?(?:error|failed|required)|invalid.{0,5}api.?key|"
               + STATUS % 401),
-    ("rate_limit", r"\brate.?limit|too many requests|" + STATUS % 429),
+    ("rate_limit", r"(?<![a-z])rate.?limit|too many requests|" + STATUS % 429),
 ))
 REASONS = frozenset(reason for reason, _ in FAILURES)
 
@@ -154,7 +158,7 @@ def _agent(name: str, value, builtin, taken, families) -> Agent:
         if isinstance(item, str) and not WORD.fullmatch(item):
             raise ConfigError(f"{where}: {key!r} must hold no space or control character")
     agent = Agent(**value)
-    if agent.orca_agent and not NAME.fullmatch(agent.orca_agent):  # another spelling could hide a built-in
+    if agent.orca_agent and not ORCA_AGENT.fullmatch(agent.orca_agent):  # another spelling could hide a built-in
         raise ConfigError(f"{where}: 'orca_agent' is lower-case letters, digits, '-' and '_'")
     if name in builtin and agent.orca_agent:
         raise ConfigError(f"{where} is built in and takes no 'orca_agent'; define an agent under another name")
@@ -187,11 +191,13 @@ class Availability:
 
     def _run(self, statement: str, values: tuple, write: bool = False):
         try:
+            if self.path.exists() and not self.path.is_file():
+                raise OSError("not a regular file")
             if write:
                 self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
                 # Created private before SQLite opens it, so it is never readable by others.
                 os.close(os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600))
-            elif not self.path.is_file():
+            elif not self.path.exists():
                 return None
             address = self.path.absolute().as_uri() + ("" if write else "?mode=ro")
             with contextlib.closing(sqlite3.connect(address, uri=True, timeout=5)) as db, db:
@@ -209,7 +215,7 @@ class Availability:
         one ahead of the clock, is no reason."""
         at = time.time() if now is None else now
         row = self._run("SELECT reason, failed_at FROM unavailable WHERE host = ? AND agent = ? AND model = ?", key)
-        if row and row[0] in REASONS and isinstance(row[1], float) and 0 <= at - row[1] < COOLDOWN:
+        if row and row[0] in REASONS and isinstance(row[1], (int, float)) and 0 <= at - row[1] < COOLDOWN:
             return row[0], row[1] + COOLDOWN
         return None
 

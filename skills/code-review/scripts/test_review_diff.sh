@@ -463,8 +463,12 @@ with session("session-1") as fh:
         ev(fh, "compaction/summary", {"turn": 1, "provider": "other-gateway", "summary": "condensed"})
     if mode == "badcontent":  # a readable line whose payload has an unexpected shape
         ev(fh, "assistant/message", {"turn": 1, "message": {"role": "assistant", "content": 7}})
-    ev(fh, "assistant/message", {"turn": 2 if mode == "turn2tag" else 1,
-                                 "message": {"role": "assistant", "content": final}})
+    message = {"role": "assistant", "content": final}
+    if mode in ("servedother", "servedsame"):  # what the provider says it ran, whatever was requested
+        served = "claude-opus-5" if mode == "servedother" else "deepseek-v4.1"
+        message["source"] = {"provider": provider, "model": model,
+                             "replayState": {"response": {"model": model, "responseModel": served}}}
+    ev(fh, "assistant/message", {"turn": 2 if mode == "turn2tag" else 1, "message": message})
     if mode == "sandboxlater":
         ev(fh, "sandbox/mode", {"mode": "read-only"})
     if mode != "nofinish":
@@ -1104,14 +1108,14 @@ expect_eq dshfind-status "$(field "$out" status)" findings
 FAKE_EVENTS=noread run_runner dshnoread "$repo" --implementer-family claude --client-order dsh
 expect_eq dshnoread-reason "$(field "$out" reason_code)" diff_not_read
 # A record that does not prove the reviewer's model, tools, sandbox or turn is not a pass.
-for mode in othermodel othertool offered wrongsandbox policyask twosessions trailing noprompt nofinish \
+for mode in othermodel servedother othertool offered wrongsandbox policyask twosessions trailing noprompt nofinish \
     twoturns preread sandboxlater wrapped otherprovider compaction turn2tag beforestart; do
   FAKE_DSH="$mode" run_runner "dsh$mode" "$repo" --implementer-family claude --client-order dsh
   expect_eq "dsh$mode-status" "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/turn_incomplete
 done
 # Paged reads, a path relative to dsh's own directory, a line separator inside
 # a JSON string and a last request offering no tool all still count.
-for mode in paged relative u2028 notools; do
+for mode in paged relative u2028 notools servedsame; do
   FAKE_DSH="$mode" run_runner "dsh$mode" "$repo" --implementer-family claude --client-order dsh
   expect_eq "dsh$mode-status" "$(field "$out" status)/$(field "$out" reason_code)" passed/
 done
