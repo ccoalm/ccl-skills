@@ -85,6 +85,13 @@ t1：让 agent 用 tighten-doc 润色一段带评审记录的 PR 正文，两组
   - P2 code-review 登记行的声明超出证据范围 → 登记行改为只声明已观察到的 commit 和 PR 文案，并写明 c1 没有差别。已修。
   - P3 最终检查结果缺失 → 补在下方「最终检查」。已修。
 
+## 增量评审（delta）
+
+- 评审对象：12381bd4..add13ea1（对抗挑战之后的修复）。结果 `delta-1.json`，codex，findings 2（2 P1）。
+- 处置：
+  - P1 用户禁止调用工具时读不到完整规则，常驻句里又删掉了白话要求 → 不按 P1 处理，记为剩余风险。证据：常驻句带「plain problem/change first, ids explained」（`s1-final2-1.out.txt`）和「user-visible problem/change before ids」（`s1-final3-1.out.txt`、`s1-final3-2.out.txt`）时，禁用工具的场景里问题句照样以标识符开头，加回这句测不出效果。这个场景里语言已经纠正，写法与改动前相同，不是退步。
+  - P1 直接改写上一轮的登记行，使 12381bd4 那轮的影响链证据在 HEAD 消失 → 恢复原行，另追加一行记本轮修正。已修，`impact-chain-gate.rb` 复核通过。
+
 ## 本地检查
 
 - `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`（`ALIAS_AUDIT_CMD` 指向私有别名审计）：`r0_status=private-ok`，`ccl_skill_check_clean_ok`。
