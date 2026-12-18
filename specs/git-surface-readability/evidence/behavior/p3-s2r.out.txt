@@ -1,0 +1,9 @@
+[tool reads: agent-context/session-policy.md]
+
+好问题。这里不直接报错，主要考虑了下面三点：
+
+1. **直接报错的代价更大。** checkpoint 损坏时如果直接报错，worker 会起不来，用户那边的同步会一直停着，直到有人手动处理。回退到上一个完整的 checkpoint（`state.prev_cursor`）后，worker 能自己恢复，继续同步。
+2. **回退不会丢数据。** 回退只是把上一个 checkpoint 之后的那一小段重新同步一遍，不会漏数据。原来的做法是从头全量同步，这次改成回退，重复同步的量已经小了很多。
+3. **回退会留下记录。** 每次回退都会打一条 warning 日志，并给 `checkpoint_fallback_total` 计数加一。如果是磁盘出了问题，这个计数会持续上涨，监控上能直接看到，不会被掩盖。
+
+如果你觉得光靠指标还不够醒目，可以给 `checkpoint_fallback_total` 加一条告警，比如短时间内多次回退就告警。这样 worker 能照常运行，磁盘问题也能被及时发现。

@@ -14,7 +14,7 @@ agent 写的 commit message、PR 标题和正文，用户反映看不懂：
 | 位置 | 改什么 | 理由 |
 | --- | --- | --- |
 | `agent-context/session-policy.md` | 在 Handoff style 之后新增一条「共享 Git 面写给人看」，作为规则正文 | 各宿主都装这份文件，且它已是「回复语言」规则所在处 |
-| `agent-context/session-start.md` | 在 Handoffs 段加一句短规则：用用户的语言，提交历史的语言不算规定，只有仓库规则能覆盖；先写白话 | 每次会话开头都注入，单独改 MR 标题、回评论、写合并说明等不经过开发收尾流程的场景也能看到；开发流程里先提交、后开 PR，也要在第一次提交前就生效 |
+| `agent-context/session-start.md` | 在 Handoffs 段加一句短规则：用用户的语言，提交历史的语言不算规定，只有仓库规则能覆盖；动笔前先读 session-policy 里的完整规则 | 每次会话开头都注入，单独改 MR 标题、回评论、写合并说明等不经过开发收尾流程的场景也能看到；开发流程里先提交、后开 PR，也要在第一次提交前就生效 |
 | `skills/code-review/references/development-completion.md` 第 5 步 | 写 PR 标题和正文时按上条规则；评审名和 commit 号保留，但作为补充放在白话说明之后 | 这一步要求正文列出每次评审和它覆盖的 commit，正是标识符堆积的来源，需要在原地说清先后 |
 | `skills/tighten-doc/SKILL.md` When to use | 提交说明、PR/MR 标题正文和评论算读者文本：按上条规则做一次轻量措辞回读；评审与 commit 的对应、原样的验证命令照留；不套文档收尾回读 | 让措辞 owner 覆盖这些文案，同时避免它的「删评审编排」「评审记录只进工作版」条款删掉开 PR 所需的评审凭据 |
 | 仓库 `AGENTS.md` 共享 Git 面条目 | 补一句指向上条规则 | 本仓的开工契约，改本仓的 agent 先读它 |
