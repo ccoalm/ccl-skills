@@ -80,9 +80,10 @@ default stays as it is.
 
 An agent with `ask_first: true` is skipped as `needs_consent` unless the call
 passes `--allow NAME`, also when the order names it. Consent is for the Orca
-agent, so one marked name covers every other name of it. The skill text says the
-flag may be passed only after the user agreed to that agent for this review.
-The runner cannot tell who decided; it makes the default refusal mechanical.
+agent, so one marked name covers every other name of it. The skill text says
+the flag may be passed only after the user agreed to that agent for this
+review. The runner cannot tell who decided; it makes the default refusal
+mechanical.
 
 ### 3. Availability
 
@@ -118,23 +119,25 @@ the effort, so a changed setting is tried at once.
 ### 4. Worker errors on the Orca host
 
 While polling, `Worker.run()` also reads the coordinator's mailbox of the Run
-with `inbox`, which does not mark mail as read, and looks for an `escalation` whose payload names
-its own dispatch. When one carries `error`, the attempt ends at once, the
-worker is stopped as for any other failure, and the error text is classified
-for section 3. Stopping a worker Orca already counts as failed closes nothing
-(`alreadySettled`), so such a worker is released as well; otherwise its tab
-stays open. One mailbox read is bounded to 5 s
-and a quarter of the time left, so a slow one cannot cost a
-finished answer. It reads the newest 200 messages; more than that in the six
-seconds between two reads would hide the error and leave the wait for the
-deadline, as before this change. No error text reaches the shareable result.
+with `inbox`, which does not mark mail as read, and looks for an `escalation`
+whose payload names its own dispatch. When one carries `error`, the attempt
+ends at once, the worker is stopped as for any other failure, and the error
+text is classified for section 3. Stopping a worker Orca already counts as
+failed closes nothing (`alreadySettled`), so such a worker is released as
+well; otherwise its tab stays open.
+
+One mailbox read is bounded to 5 s or a quarter of the time left, whichever is
+less, so a slow read cannot cost a finished answer. It reads the newest 200
+messages; more than that in the six seconds between two reads would hide the
+error, and the wait would run to its deadline, as before this change. No error
+text reaches the shareable result.
 
 ### 5. Skill text
 
 `SKILL.md`, `references/review-agents.md` and
-`references/diff-first-runner.md`: the caller passes its own
-model family, the intent and the base, then reads the result. The text about
-choosing, skipping and replacing a reviewer moves to the runner reference.
+`references/diff-first-runner.md`: the caller passes its own model family, the
+intent and the base, then reads the result. The text about choosing, skipping
+and replacing a reviewer moves to the runner reference.
 
 ## Alternatives not taken
 
