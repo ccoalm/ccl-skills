@@ -45,7 +45,7 @@ function buildMiniSmokeRepo(sandbox) {
 		"hooks/skill-loading.py",
 		"hooks/guard-merge-authorization.sh",
 		"hooks/merge-guard-scan.sh",
-		"hooks/merge-guard-grant.sh",
+		"hooks/merge-guard-grant.py",
 		"hooks/merge-authorization-prompt.sh",
 		"packages/opencode-plugin/ccl-skills.ts",
 		"packages/opencode-plugin/commands/ccl-install-skills.md",

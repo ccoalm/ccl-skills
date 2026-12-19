@@ -66,7 +66,7 @@ const OPENCODE_HOOK_BINDINGS = Object.freeze({
   "guard-delegation-owner.sh": "tool.execute.before:task/agent",
   "guard-question-context.sh": "tool.execute.before:question",
   "remind-post-merge-cleanup.sh": "tool.execute.after:bash",
-  "merge-authorization-prompt.sh": "chat.message",
+  "merge-authorization-prompt.sh": "chat.message and tool.execute.after:question",
   "subagent-start.sh": "tool.execute.before:task/agent",
   "owner-dispatch-stop.sh": "event:session.idle/session.status",
   "skill-extraction-gate-stop.sh": "event:session.idle/session.status",
@@ -241,10 +241,12 @@ function existingDirectory(path: string, fallback: string) {
 function promptText(parts: unknown) {
   if (!Array.isArray(parts)) return ""
   return parts
-    .filter((part): part is { type: string; text: string } => Boolean(part) && typeof part === "object" && (part as { type?: unknown }).type === "text" && typeof (part as { text?: unknown }).text === "string")
+    .filter((part): part is { type: string; text: string } => Boolean(part) && typeof part === "object" && (part as { type?: unknown }).type === "text" && (part as { synthetic?: unknown }).synthetic !== true && typeof (part as { text?: unknown }).text === "string")
     .map((part) => part.text)
     .join("\n")
 }
+
+const STOP_BACKSTOP_MARKER = "[ccl-skills stop backstop]"
 
 function readBootstrap() {
   for (const path of BOOTSTRAP_PATHS) {
@@ -423,7 +425,7 @@ const MAX_SCHEDULED_COMMAND = 16 * 1024
 // within one command, and any curl or wget, is treated as landing.
 function scheduledLandingCommand(command: unknown) {
   if (typeof command !== "string") return false
-  if (/\b(?:curl|wget)\b/i.test(command)) return true
+  if (/\b(?:curl|wget|ccl-merge-grant)\b/i.test(command)) return true
   return command.split(/[\n;&|]/).some((part) => /\b(?:git|gh|glab|hub)\b/i.test(part) && /\b(?:push|merge|accept)\b/i.test(part))
 }
 
@@ -440,6 +442,7 @@ export const CclSkills = async (context: {
   expandHomePaths?: boolean
   client?: {
     session?: {
+      get?: (input: unknown) => Promise<unknown>
       prompt?: (input: unknown) => Promise<unknown>
       promptAsync?: (input: unknown) => Promise<unknown>
     }
@@ -738,7 +741,7 @@ export const CclSkills = async (context: {
     const request = {
       path: { id: sessionID },
       body: {
-        parts: [{ type: "text", text: `[ccl-skills stop backstop]\n${reasons.join("\n\n")}` }],
+        parts: [{ type: "text", text: `${STOP_BACKSTOP_MARKER}\n${reasons.join("\n\n")}` }],
       },
     }
     const session = context.client?.session
@@ -775,7 +778,18 @@ export const CclSkills = async (context: {
 
     "chat.message": async (input: { sessionID: string; directory?: string }, output: { message?: { role?: string }; parts?: unknown[] }) => {
       const cwd = callDirectory(input.directory)
-      const text = promptText(output.parts)
+      // The agent writes a subagent's prompt and this plugin writes Stop continuations:
+      // nothing in them can be quoted as the user's words.
+      const prompt = promptText(output.parts)
+      const session = context.client?.session
+      if (!parentSessions.has(input.sessionID) && session?.get) {
+        // A session resumed after a restart was created before this plugin listened: ask once.
+        const found = await session.get({ path: { id: input.sessionID } }).catch(() => undefined)
+        const info = (found as { data?: { parentID?: unknown } } | undefined)?.data
+        if (info) parentSessions.set(input.sessionID, typeof info.parentID === "string" ? info.parentID : "")
+      }
+      const topLevel = session?.get ? parentSessions.get(input.sessionID) === "" : !parentSessions.get(input.sessionID)
+      const text = !topLevel || prompt.startsWith(STOP_BACKSTOP_MARKER) ? "" : prompt
       // The runtime only needs structural tool/skill evidence. Do not persist a
       // second copy of user prompt contents in the temporary bridge transcript.
       appendTranscript(input.sessionID, { type: "user", message: { content: [{ type: "text", text: "" }] } })
@@ -923,6 +937,17 @@ export const CclSkills = async (context: {
       })
       const cards = takePendingHazardCards(sessionID, callID)
       if (cards) output.output = [typeof output.output === "string" ? output.output : "", cards].filter(Boolean).join("\n\n")
+      if (tool === "question") {
+        // The answers come as one list of labels per question, in question order.
+        const questions = Array.isArray(input.args?.questions) ? input.args.questions : []
+        const given = (output.metadata as { answers?: unknown } | null | undefined)?.answers
+        const answers = Array.isArray(given) ? given : []
+        const cwd = callDirectory(input.directory)
+        runHook(hooksRoot, "merge-authorization-prompt.sh", payload(sessionID, {
+          hook_event_name: "PostToolUse", tool_name: "question", tool_input: { questions }, tool_response: { answers },
+        }, cwd), cwd, 5_000)
+        return
+      }
       if (tool !== "bash" || input.final === false) return
       const commandCwd = commandDirectory(input.args ?? {}, callDirectory(input.directory), homePaths)
       const { workdir: _workdir, cwd: _cwd, Cwd: _Cwd, ...commandInput } = input.args ?? {}
@@ -1161,16 +1186,15 @@ async function setup(context: V2Context) {
     try {
       await hooks["chat.message"]({ sessionID, directory }, { message: { role: "user" }, parts: [{ type: "text", text }] })
     } catch {
-      // The grant hook is advisory on this path; a failure grants nothing.
+      // A prompt that was not recorded cannot be quoted, so a failure grants nothing.
     }
   }
 
   // Runs when a prompt is submitted, while OpenCode prepares it and before it
-  // is admitted, so a grant or a revocation applies before the next tool call,
+  // is admitted, so a sentence or a stop applies before the next tool call,
   // as Claude Code's UserPromptSubmit does. Only a top-level session's own
-  // prompt can carry a person's grant: children, automations and goals
-  // receive model- or schedule-written text. Any other prompt still counts as
-  // a new prompt, with its text withheld, so it revokes but never grants.
+  // prompt is the user's words: children, automations and goals receive model-
+  // or schedule-written text, which is withheld from the merge grant timeline.
   registrations.push(await context.session.hook("prompt", async (input: { sessionID: string; prompt?: { text?: unknown }; metadata?: unknown }) => {
     resumed.delete(input.sessionID)
     let directory = base, trusted = false
@@ -1262,7 +1286,8 @@ async function setup(context: V2Context) {
       const text = typeof result.output === "string" ? result.output : partsText(result.content)
       const args: Record<string, unknown> = { ...plainObject(call.input) }
       if (name === "skill" && args.name === undefined) args.name = args.id
-      const metadata = name === "skill" ? { name: args.name, dir: structured.directory } : result.metadata
+      const metadata = name === "skill" ? { name: args.name, dir: structured.directory }
+        : name === "question" ? { answers: structured.answers } : result.metadata
       const directory = sessions.get(call.sessionID)?.directory ?? (await lookup(call.sessionID)).directory
       const output = { output: text, metadata }
       await hooks["tool.execute.after"]({
@@ -1304,7 +1329,7 @@ async function setup(context: V2Context) {
 
   // The event stream carries every location's sessions: act only on ours.
   const stream = context.event.subscribe({
-    types: ["session.inbox.cancelled", "session.compaction.ended", "session.deleted"],
+    types: ["session.compaction.ended", "session.deleted"],
   })
   const iterator = stream[Symbol.asyncIterator]()
   void (async () => {
@@ -1315,11 +1340,7 @@ async function setup(context: V2Context) {
         const event = next.value
         const sessionID = typeof event?.data?.sessionID === "string" ? event.data.sessionID : ""
         if (!sessionID) continue
-        if (event.type === "session.inbox.cancelled") {
-          // A withdrawn prompt takes back what it granted.
-          const known = sessions.get(sessionID)
-          if (known) await promptHook(sessionID, known.directory, "")
-        } else if (event.type === "session.compaction.ended") {
+        if (event.type === "session.compaction.ended") {
           // Compaction runs hooks in the session's directory: only for ours.
           const known = sessions.get(sessionID)
           if (known) await hooks.event({ event: { type: "session.compacted", properties: { sessionID, directory: known.directory } } })

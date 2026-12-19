@@ -241,6 +241,7 @@ sync_runtime() {
     "$REPO_ROOT/hooks/host_input_paths.py" "$REPO_ROOT/hooks/host_input_prose.py" \
     "$REPO_ROOT/hooks/host_input_records.py" \
     "$REPO_ROOT/hooks/skill-loading.py" "$REPO_ROOT/hooks/hazard_cards.py" \
+    "$REPO_ROOT/hooks/merge-guard-grant.py" \
     "$stage/hooks/" || { rm -rf -- "$stage"; return 1; }
   for src in "$REPO_ROOT"/hooks/*.sh; do
     case "$(basename "$src")" in test_*) continue ;; esac

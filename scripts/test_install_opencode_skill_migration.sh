@@ -78,7 +78,7 @@ test -f "$compat_root/python-service-architecture/KEEP"
 
 runtime="$TEST_HOME/.config/opencode/ccl-skills/runtime"
 host_input_files=(host-input.py host_input_paths.py host_input_prose.py host_input_records.py)
-expected_hook_count=$((3 + ${#host_input_files[@]}))
+expected_hook_count=$((4 + ${#host_input_files[@]}))
 for name in "${host_input_files[@]}"; do
   cmp "$REPO_ROOT/hooks/$name" "$runtime/hooks/$name"
 done
@@ -101,7 +101,7 @@ cmp "$REPO_ROOT/agent-context/stop-recheck.md" "$runtime/agent-context/stop-rech
 cmp "$REPO_ROOT/scripts/owner-dispatch/owner-dispatch.sh" "$runtime/scripts/owner-dispatch/owner-dispatch.sh"
 
 merge_guard="$runtime/hooks/guard-merge-authorization.sh"
-for name in merge-guard-scan.sh merge-guard-grant.sh; do
+for name in merge-guard-scan.sh merge-guard-grant.py; do
   cmp "$REPO_ROOT/hooks/$name" "$runtime/hooks/$name"
 done
 printf '%s\n' '{"tool_input":{"command":"gh pr merge 11 --merge"}}' \
