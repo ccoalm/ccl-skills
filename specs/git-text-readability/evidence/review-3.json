@@ -1,0 +1,82 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Restore the problem-first fallback for sessions without tool access",
+      "file": "agent-context/session-start.md",
+      "line": 35,
+      "body": "When a user requests paste-ready commit and PR text and forbids tool calls, the agent cannot load `tighten-doc`. The previous always-on instruction still required the problem and change before internal names. The replacement preserves only the title constraint, allowing implementation-first descriptions again. The existing no-tools results cover the previous instruction."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the prohibition on leading with internal names",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 26,
+      "body": "A title such as `retry_budget (the retry allowance) is restored after skipped deliveries` explains the term immediately but still leads with an internal field name. The previous policy explicitly prohibited this ordering in titles and sentences describing the problem or change. The new first-use explanation rule permits it, despite the preservation table claiming that requirement moved intact."
+    },
+    {
+      "severity": "P2",
+      "title": "Check that the review list actually ends the PR description",
+      "file": "specs/git-text-readability/evidence/validation.md",
+      "line": 162,
+      "body": "Both `t3-new-1.out.txt` and `t3-new-2.out.txt` leave the review records before the remaining-risks section. Both baseline outputs moved them to the end. The comparison scores reference reads and retained vocabulary, overlooking a regression in the exact placement that determines whether the DELETE 12 class 4 exception applies."
+    },
+    {
+      "severity": "P2",
+      "title": "Exercise the commit and PR reread trigger before declaring RED-baseline coverage",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1093,
+      "body": "The recorded incident demonstrates failure before the change, but the revised scenario preloads `tighten-doc` and explicitly requests its use. Removing the new instruction from step 5 would still permit both revised runs to read the references. The evidence therefore cannot establish that candidate commits or PR edits actually trigger the reread, and lacks the with-change compliance result required by `dual-track-review-gate.md`."
+    },
+    {
+      "severity": "P3",
+      "title": "Score first-use explanations separately from retained terminology",
+      "file": "specs/git-text-readability/evidence/validation.md",
+      "line": 172,
+      "body": "The comparison counts surviving terms without checking whether the rewritten body explains them. For example, `t3-new-2.out.txt:64` retains the internal trigger terminology with a placeholder asking someone else to explain it. The current comparison treats that outcome like a completed explanation, so it cannot detect failure of the new replace-or-explain requirement."
+    },
+    {
+      "severity": "P3",
+      "title": "Prevent the new evidence fixtures from aborting affected-test runs",
+      "file": "specs/git-text-readability/evidence/behavior/t3-base-2.out.txt",
+      "line": 23,
+      "body": "The affected-test runner executes a base-to-head `git diff --check` preflight and stops on failure. Against the supplied base, that command exits 2 on this whitespace-only line and the additional blank lines at EOF in `t2-input-pr-body.md`, `t2-prompt.txt`, and `t3-prompt.txt`, preventing the selected suites from running."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "c46e83cd555b091cf862aaa1e9bd44b4288f5209",
+  "head": "8a443bf04633ea769b8f1b177bc361b7e2bb6aa9",
+  "candidate_digest": "c67649749fe5887fe61ebcd50435ebc35f05a2afc58ba66cceb78f03dad9fc9d",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "defb1dcf7689b9862ad1f217a21808306b252e89fea9dc6778ef54f08517512a",
+  "elapsed_seconds": 122.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 121.9,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-19T04:35:33+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-19T043533Z-review-1891230.txt"
+}

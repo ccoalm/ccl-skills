@@ -1,0 +1,89 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve redaction exceptions when requiring verbatim commands",
+      "file": "agent-context/session-policy.md",
+      "line": 61,
+      "body": "The new instruction forbids changing or omitting command arguments and paths. A verification command containing an authorization header or a private project path would therefore have to be reproduced in the shared PR description, conflicting with the confidentiality rule on line 39. Require verbatim preservation of safe arguments while explicitly allowing sensitive values to be redacted."
+    },
+    {
+      "severity": "P2",
+      "title": "Scope language consistency to text the agent controls",
+      "file": "agent-context/session-policy.md",
+      "line": 61,
+      "body": "A repository can require English commit messages and Chinese PR descriptions. The new same-language requirement and line 69's repository requirements cannot both be satisfied. The same conflict arises when drafting a PR over existing commits in different languages. Give repository requirements precedence and limit consistency to newly authored text where the agent can choose the language."
+    },
+    {
+      "severity": "P2",
+      "title": "Provide actionable readability guidance when policy reads are unavailable",
+      "file": "agent-context/session-start.md",
+      "line": 35,
+      "body": "A user requesting a paste-ready commit or MR comment with tools disabled receives only the generic instruction to write for an unfamiliar reader. None of the five checks is available, and the startup sentence does not explicitly mention MR comments. The recorded experiments all permit reads or inject the full policy, leaving this delivery path without the new behavior."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude fixed Git syntax from the completion step's ordering rule",
+      "file": "skills/code-review/references/development-completion.md",
+      "line": 33,
+      "body": "The new requirement to explain the problem and behavior before any file or function name conflicts with a required subject such as `fixup! parser.go: correct empty input handling`. Moving the filename after the explanation changes the original subject used for autosquash matching. Apply the ordering requirement only to freely authored prose, consistent with the fixed-format exceptions in the session policy."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct the registered comparison against the actual baseline",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1089,
+      "body": "The new row claims both old runs produced identifier-led titles and both new runs explained their terms. The actual baseline runs in `r3-base-*` use plain-language titles after the same repository prefix as the new runs. The earlier `r2-new-1` also leaves `pending_count` unexplained. The register consequently credits the changed completion rule with a behavioral improvement that its cited validation explicitly says was not demonstrated."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify actual review-to-commit mappings before claiming compliance",
+      "file": "specs/git-text-readability/evidence/validation.md",
+      "line": 34,
+      "body": "All four `r3-*` outputs use unresolved placeholders for the commits covered by each review. The input supplies no review-to-commit mapping, so the experiment cannot detect swapped or missing commit identities. The conclusion that both groups identified the covered commits overstates the evidence. Supply distinct known commits for each review and check their associations."
+    },
+    {
+      "severity": "P3",
+      "title": "Apply the five readability checks consistently to the recorded outputs",
+      "file": "specs/git-text-readability/evidence/validation.md",
+      "line": 32,
+      "body": "Both baseline titles combine quiet-hour batching and thread deduplication, two independently understandable changes that the table itself identifies separately. Declaring that neither group exhibits any of the five patterns overlooks precisely the second pattern. The resulting conclusion hides a measurable difference between the baseline and revised titles."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "5c6db72d31bcce4bdd3d2a8e6b457ee601068dee",
+  "head": "a761c1ee93ad538fe9d774e05afe35f89ccf7d61",
+  "candidate_digest": "7d9cafff499696f57b7b6904aa826898407f66585d18769d65c9d8c2bfd48433",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "fb92ae7504ada831145c76ed8a6bdd12d42cff78937338ebd601d2589d8d5952",
+  "elapsed_seconds": 109.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 109.0,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-19T00:39:03+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-19T003903Z-challenge-880725.txt"
+}
