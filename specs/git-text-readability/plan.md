@@ -21,7 +21,7 @@
 | 位置 | 改什么 |
 | --- | --- |
 | `agent-context/session-policy.md`「共享 Git 面写给人看」 | 删掉语言要求，写明语言不限、要求是读得懂；加上标题和正文先写什么，以及上面五类写法和各自的改法。命令和标识符照原样写、其中的敏感值打码；仓库规定了语言时按仓库规定；固定格式、评论、commit 不抄评审记录这几条保留 |
-| `agent-context/session-start.md` 常驻句 | 「user's language, not history's (repo rule overrides)」改为「problem/change before names, one change per title」，保留「先读完整规则」（对抗挑战后定稿；最初写的是「write for a reader who hasn't seen the code」，禁用工具时没有可操作的要求） |
+| `agent-context/session-start.md` 常驻句 | 「user's language, not history's (repo rule overrides)」改为「problem/change before names, one change per title」，保留「先读完整规则」 |
 | `skills/code-review/references/development-completion.md` 第 5 步 | 删掉语言要求，改为先说原来哪里有问题、现在有什么不同，再出现文件、函数和评审名；`fixup!`/`squash!` 这类固定格式不受这条先后要求约束 |
 | `AGENTS.md` 共享 Git 面条目 | 删掉「用用户的语言」「本仓不另行规定语言」，改为要让没读过代码的人看懂 |
 
