@@ -1,0 +1,69 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve missing-model errors containing resource names",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 206,
+      "body": "`Model publishers/google/models/gemini-2.5-pro not found` now returns `None` because the provider's model identifier contains multiple separators. A genuinely unavailable model escapes cooldown and can be selected again."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve quota errors containing service domains",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 216,
+      "body": "`Quota for api.openai.com exceeded` now returns `None` because the domain's `.com` suffix makes the entire quota match look like a file reference. The reviewer remains eligible despite exhausting its quota."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude quoted and whitespace-separated parameter names",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 48,
+      "body": "`Invalid model \"parameter_name\" is not supported` and `Invalid model  parameter_name is not supported` both still classify as missing models. The optional separator can backtrack and let `\\S{1,60}` consume the quoted parameter, while extra whitespace bypasses the initial exclusion. A request validation failure consequently benches a healthy reviewer."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize backup files when filtering failure matches",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 204,
+      "body": "`cannot read docs/unauthorized.md~` now classifies as a login failure. The scanner includes the editor backup suffix in the path word, but the anchored extension check rejects it. The previous extension check recognized `.md` before the tilde, so this change introduces a false cooldown."
+    },
+    {
+      "severity": "P2",
+      "title": "Recheck the polling deadline after Codex hook synchronization",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 426,
+      "body": "The new deadline check runs before `sync_hook_trust`. With a two-second timeout, only half a second remains before the last permissible poll. A slow filesystem check for the trust checker can consume that interval, after which `worker-start` still runs and the polling loop immediately times out without ever checking the worker."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "4e0fa459c97845c3208871416c66f3bbf9fd406a",
+  "head": "61481f6a609734f5abbbf3b98368c7fbbd183a09",
+  "candidate_digest": "03b2d34c165c6e7c556083ef96dd292c109123d0a409555c0febc9cbecb00a07",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "25ac030987a1166ae41bf79e4b5a08fe18796636a19739e1bea9a338f9a4f86d",
+  "elapsed_seconds": 52.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 52.2,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-19T17:06:01+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-19T170601Z-challenge-3113251.txt"
+}
