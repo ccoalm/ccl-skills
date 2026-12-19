@@ -1,0 +1,76 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Enforce the last-poll cutoff before starting worker-show",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 495,
+      "body": "The sleep targets exactly `deadline - LAST_LOOK`, but the next iteration checks only `deadline`. With an 8-second attempt, a 100 ms scheduling delay starts the last poll at 5.1 seconds. Its one-second minimum timeout can consume the teardown reserve. The fake clock always sleeps exactly as requested, hiding this race."
+    },
+    {
+      "severity": "P1",
+      "title": "Apply the mailbox cutoff to settled failures too",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 481,
+      "body": "A final poll that returns a settled failure without `lastError` bypasses the new mailbox guard and calls `reported_error` at line 499. If that poll starts at 5 seconds and takes 300 ms in an 8-second attempt, `inbox` starts at 5.3 seconds and can run past the 6-second polling deadline."
+    },
+    {
+      "severity": "P2",
+      "title": "Isolate JSON field values before testing filename extensions",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 223,
+      "body": "`{\"error\":\"Insufficient balance\",\"help\":\"https://example.org/docs.html\"}` returns no classification. The whitespace-delimited token containing `balance` also contains the adjacent URL and ends in `.html` after punctuation stripping. The filename check consequently suppresses a genuine quota failure, allowing another attempt against the exhausted provider."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve quoted slashed error codes",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 214,
+      "body": "`{\"message\":\"rate_limit_exceeded/retry\"}` returns no classification even though the identical unquoted error is covered by the new tests. Treating every single-word quoted value containing a separator as a path loses real provider errors when Orca forwards JSON."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude request errors from the generic model alternative",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 48,
+      "body": "`Invalid model request is not supported` still classifies as `model`. The preceding alternative excludes `request`, but the generic alternative consumes it as a model identifier and matches `is not supported`. A malformed request therefore cools down a healthy reviewer."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize filename locations with line and column suffixes",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 205,
+      "body": "`cannot open docs/unauthorized.md:42:1` now classifies as `login`. The location suffix prevents the extension from matching, and the relative path lacks a recognized path prefix. A worker reporting a source location can therefore trigger a spurious authentication cooldown."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "8048c40c8c02cce1b36f96c1c5e8fa4cfdb5a99d",
+  "head": "830a8ad30cc7dc3463d13159e816b9e61471f4e1",
+  "candidate_digest": "a9bddad3bf239dc63d2838c8b0e003bffc0e68dc57b9a4deedcf1c161a4fc91d",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "4985498bece6150d60e236756ad331a55fa0b24ce250c112e8b2e0bac1d20f81",
+  "elapsed_seconds": 41.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 41.6,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-19T13:24:26+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-19T132426Z-challenge-2774890.txt"
+}
