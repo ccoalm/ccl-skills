@@ -131,8 +131,8 @@ probe remind 'glab mr merge 123 --yes' 'Merged! https://.../merge_requests/123'
 # --- Reminder TEXT contract: the injected text is what the agent acts on right
 #     after the merge, so it must route to the canonical teardown section and
 #     carry the guards a lossy digest once dropped — the ignored-artifact scan
-#     that must exit 0 before any worktree removal, and the release-name branch
-#     exception — instead of claiming a single exception. ---
+#     that must exit 0 before any worktree removal, and the source branch that
+#     is still used after the merge — and must not decide by branch name. ---
 reminder_text=$(jq -nc --arg c 'gh pr merge 45 --merge' --arg r 'Merged' \
   '{tool_input:{command:$c},tool_response:$r,cwd:"/tmp"}' | bash "$HOOK" \
   | jq -r '.hookSpecificOutput.additionalContext // empty')
@@ -161,8 +161,8 @@ line_has_all() { # <label> <needle>...
        END{exit found?0:1}' "$@"; then pass=$((pass+1))
   else fail=$((fail+1)); printf 'FAIL  [reminder text lacks %s on one line]\n' "$label" >&2; fi
 }
-line_has_all 'release-name branch kept' '不删的例外' '分支名含 release' '要删由用户显式指名'
-line_has_all 'permanent/integration branch kept' '不删的例外' '源分支本身是永久/集成分支'
+line_has_all 'a branch still used after the merge is kept' '合并后还要继续使用的源分支不删' '按用途判断，不看分支名'
+text_lacks 'release-name exception' '分支名含 release'
 line_has_all 'another user keeps the tree' '别的会话或进程仍在用该树' '保留本地树和分支'
 line_has_all 'own tree cleaned by this session' '本会话所在的树不算占用' '由本会话自己清理'
 line_has_all 'own tree via the deferred script' 'worktree-self-cleanup.sh <path>' '本轮最后一个命令' '空闲后'

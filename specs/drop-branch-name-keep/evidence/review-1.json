@@ -1,0 +1,104 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Refuse self-cleanup when the repository default cannot be determined",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 55,
+      "body": "In a repository whose default branch is `develop`, a checkout created by adding and fetching a remote can lack the local `origin/HEAD` symref. The lookup then leaves `default` empty. A clean linked `develop` worktree tracking an up-to-date `origin/develop` now passes every check and is deleted, whereas the previous guard refused it."
+    },
+    {
+      "severity": "P1",
+      "title": "Resolve the default branch using its full symbolic ref",
+      "file": "skills/worktree-isolation/scripts/worktree-sweep.sh",
+      "line": 188,
+      "body": "If `origin/HEAD` points to `release/v2` and a local branch named `origin/release/v2` also exists, Git can disambiguate the shortened symbolic ref as `remotes/origin/release/v2`. The sweep treats that as a confirmed default but fails to protect `release/v2` itself. A sweep against a development branch containing its tip can now remove the actual default branch. The self-cleanup script has the same shortened-ref assumption."
+    },
+    {
+      "severity": "P1",
+      "title": "Protect release worktrees with edits hidden by index flags",
+      "file": "skills/worktree-isolation/scripts/worktree-sweep.sh",
+      "line": 189,
+      "body": "A merged `release/v2` worktree can contain an edited tracked file marked `assume-unchanged` or `skip-worktree`. The sweep relies on `git status`, which can report this tree as clean, and ordinary worktree removal can discard the hidden edit. Removing the release guard newly exposes these trees to data loss. The self-cleanup script checks index flags, but the sweep does not."
+    },
+    {
+      "severity": "P1",
+      "title": "Require integration evidence before removing a pushed release branch",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 55,
+      "body": "A `release/v3` branch with unpublished-to-target commits already pushed to `origin/release/v3` passes the upstream ancestry check even when none of those commits have reached the integration branch. Both the scheduled removal and `git branch -d` can succeed. The previous release guard prevented this deletion, and the unmerged test only exercises a branch without an upstream."
+    },
+    {
+      "severity": "P2",
+      "title": "Remove the remaining name-based suppression from local merge reminders",
+      "file": "hooks/host-input.py",
+      "line": 1932,
+      "body": "When a disposable branch named `develop` is merged into a non-default `qa` branch, the hook suppresses cleanup solely because `develop` belongs to `SYNC_SOURCES`. An otherwise identical `release/v2` merge produces the reminder. The new test explicitly preserves this distinction without establishing that the source remains in use, leaving the requested cleanup rule incomplete."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the exact local branch when a release tag shares its name",
+      "file": "hooks/host-input.py",
+      "line": 1934,
+      "body": "If an earlier tag named `release/v2` is already integrated but the branch of that name has additional commits, `git merge release/v2` can resolve to the tag. The hook's ancestry check also uses the ambiguous short name, so it can now issue a cleanup reminder for the unmerged branch. Use its full `refs/heads/` ref for the ancestry check."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply the continued-use exception to the Stop recheck instructions",
+      "file": "hooks/host-input.py",
+      "line": 1616,
+      "body": "After a release merge, the new reminder permits keeping a branch needed for later patches. However, a concurrent delivery recheck directs the agent to `agent-context/stop-recheck.md:26`, which permits retention only for another occupant or unfinished migration or deployment. Following that instruction can now delete the still-needed release worktree because the script no longer refuses it."
+    },
+    {
+      "severity": "P2",
+      "title": "Check continued branch use before applying a batch sweep",
+      "file": "skills/worktree-isolation/references/merge-and-teardown.md",
+      "line": 43,
+      "body": "A batch can contain a finished feature and a merged release branch awaiting a future patch, with neither worktree currently occupied. The batch procedure checks sessions, processes, locks and artifacts but never requires confirming future branch use for every removal candidate. Both now pass the sweep, and `--apply` removes both despite the new retention rule."
+    },
+    {
+      "severity": "P2",
+      "title": "Test release branch deletion when only the integration target contains its commits",
+      "file": "skills/worktree-isolation/scripts/test_worktree_sweep.sh",
+      "line": 293,
+      "body": "The new positive fixture creates `release/v2` at `C1`, already contained in the main checkout. In a real release merged only into `dev`, running the sweep from `main` with no configured upstream removes the worktree but `git branch -d` refuses the branch. The script silently ignores that failure and reports removal. The new assertion stays green because its fixture never exercises this case."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve locked-worktree refusal in cleanup scheduling and dry-run output",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 55,
+      "body": "A clean, merged, locked `Hotfix-Release` worktree now receives a successful scheduling response promising deletion. Only the detached worker discovers the lock when Git refuses removal. The sweep similarly advertises locked release worktrees as removable during dry-run. The new tests cover a locked hook candidate but do not verify either script's newly exposed behavior."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "5c6db72d31bcce4bdd3d2a8e6b457ee601068dee",
+  "head": "417f4ffd067079a85d89eaa8fc74d184f506b46e",
+  "candidate_digest": "b971499ca647eda71a5f3ee29057a0f48aad68a0b4b3398187ae14f48804b1b8",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "47f7ff14b792cb558ea547625e979b30159211a7f2caf0669476731333499b29",
+  "elapsed_seconds": 156.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 156.2,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-19T04:21:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-19T042127Z-review-1713415.txt"
+}

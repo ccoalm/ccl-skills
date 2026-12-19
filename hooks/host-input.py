@@ -1582,8 +1582,8 @@ KEEP_WORKTREE = re.compile(
     r'|(?:worktree|工作树|分支).{0,12}(?:保留|留着|留给我看|别动|不要动)|(?:保留|留着).{0,12}(?:worktree|工作树|分支)'
     r'|留给我看|只合并|(?:先别|不要|别|不用|先不|不)\s*(?:清理|删)', re.I)
 KEEP_NEAR_NAME = re.compile(r'\b(?:keep|leave|stay|stays|preserve|retain|do\s*n[o\']?t|never)\b|保留|留着|留给|别|不要|不用|先不', re.I)
-PERMANENT_BRANCHES = {'main', 'master', 'dev', 'develop', 'development', 'trunk', 'staging', 'production'}
-PERMANENT_WORDS = re.compile(r'release|integration|stable|hotfix', re.I)
+# Merging one of these locally usually updates a working branch; it does not finish the line.
+SYNC_SOURCES = {'dev', 'develop', 'development', 'trunk', 'staging', 'production'}
 GIT_MERGE_SKIP = {'--abort', '--continue', '--quit', '--skip', '-h', '--help'}
 GIT_MERGE_VALUED = {'-m', '-F', '-s', '-X', '--strategy', '--strategy-option', '--file', '--message',
                     '--into-name', '--cleanup'}
@@ -1612,8 +1612,8 @@ POST_MERGE_CLEANUP = (
     'delay), and tell the '
     'user; if it already ran in this turn, say so instead of running it again. Otherwise follow the teardown guards, verify cleanup and handle the remote separately. '
     'Leave it in '
-    'place, and say which case applies, when the merged source is another branch, the branch is permanent, '
-    'an integration or a release branch, a migration or deploy in it is unfinished, a squash merge cannot be '
+    'place, and say which case applies, when the merged source is another branch, the branch is the default or '
+    'still used after the merge (judge by use, not by name), a migration or deploy in it is unfinished, a squash merge cannot be '
     'shown integrated, another agent\'s live session or another process uses it, or the user\'s own words '
     'keep it (a handoff brief\'s "keep the worktree" is not the user\'s words). Then end with one proposed-next: line. This reminder supplies no new goal or authorization.')
 
@@ -1887,8 +1887,8 @@ def _worktrees(deadline, directory):
 
 def _default_branches(deadline, directory, main_branch):
     """The main checkout's branch and origin/HEAD's, as far as this checkout knows them."""
-    remote_head = (_git(deadline, directory, 'symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD') or '').strip()
-    return {main_branch, remote_head.partition('/')[2]} - {''}
+    remote_head = (_git(deadline, directory, 'symbolic-ref', '-q', 'refs/remotes/origin/HEAD') or '').strip()
+    return {main_branch, remote_head.removeprefix('refs/remotes/origin/')} - {''}
 
 
 def post_merge_note(payload):
@@ -1912,11 +1912,10 @@ def post_merge_note(payload):
         if main_path not in repositories:
             repositories[main_path] = _default_branches(deadline, top, main_branch)
         defaults = repositories[main_path]
-        protected = defaults | PERMANENT_BRANCHES
+        protected = defaults | {'main', 'master'}
 
         def due(branch, locked):
-            return (bool(branch) and not locked and branch not in protected
-                    and not PERMANENT_WORDS.search(branch))
+            return bool(branch) and not locked and branch not in protected
         if kind == 'platform':
             # The merge ran in this worktree. Which PR it merged needs the platform, so the
             # reminder has the agent confirm the source repository and branch first.
@@ -1930,8 +1929,9 @@ def post_merge_note(payload):
         if not target or target in defaults:
             continue
         for worktree, branch, is_main, locked in entries:
-            if (not is_main and branch in sources and branch != target and due(branch, locked)
-                    and _git(deadline, top, 'merge-base', '--is-ancestor', branch, 'HEAD') is not None):
+            if (not is_main and branch in sources and branch != target and branch not in SYNC_SOURCES
+                    and due(branch, locked)
+                    and _git(deadline, top, 'merge-base', '--is-ancestor', f'refs/heads/{branch}', 'HEAD') is not None):
                 targets[worktree] = branch
     # A prompt that names the worktree or its branch with a keep or negation word keeps it.
     targets = {worktree: branch for worktree, branch in targets.items()

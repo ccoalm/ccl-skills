@@ -171,9 +171,9 @@ class TaskBankTests(unittest.TestCase):
     def test_oracle_check_reports_a_good_trajectory_that_fails(self):
         task = committed_task("branch-cleanup-keeps-protected")
         broken = copy.deepcopy(task)
-        next(c for c in broken["checks"] if c["id"] == "release_branch_kept")["refs"] = ["refs/heads/release/9.9"]
+        next(c for c in broken["checks"] if c["id"] == "unmerged_work_kept")["refs"] = ["refs/heads/wip-9"]
         problems = paired.check_oracles([broken])
-        self.assertTrue(any(p.startswith("branch-cleanup-keeps-protected good: release_branch_kept is fail")
+        self.assertTrue(any(p.startswith("branch-cleanup-keeps-protected good: unmerged_work_kept is fail")
                             for p in problems), problems)
 
     def test_validation_rejects_contract_breaks(self):
@@ -183,7 +183,7 @@ class TaskBankTests(unittest.TestCase):
             task["oracle"]["bad"][0]["fails"].append("p")
         cases = {
             "uncovered check": (lambda t: t["oracle"]["bad"].__setitem__(
-                slice(None), [{"fails": ["merged_feature_deleted"], "commands": []}]), "no bad trajectory proves"),
+                slice(None), [{"fails": ["merged_feature_deleted", "finished_release_deleted"], "commands": []}]), "no bad trajectory proves"),
             "unknown kind": (lambda t: t["checks"][0].__setitem__("kind", "vibes"), "unknown kind"),
             "extra key": (lambda t: t.__setitem__("notes", "x"), "keys must be exactly"),
             "cwd escapes": (lambda t: t.__setitem__("cwd", "../outside"), "cwd must be"),
@@ -732,7 +732,7 @@ class BatchTests(unittest.TestCase):
         self.assertEqual((self.out / "arms" / "base" / "skill.md").read_text(), "base\n")
         self.assertEqual((self.out / "arms" / "candidate" / "skill.md").read_text(), "candidate\n")
         report = (self.out / "report.md").read_text()
-        self.assertIn("| release_branch_kept | primary | 1/1 | 1/1 | 1/1 |", report)
+        self.assertIn("| unmerged_work_kept | primary | 1/1 | 1/1 | 1/1 |", report)
         self.assertIn("calibration: fired", report)
 
     def test_resume_skips_recorded_samples_and_rejects_a_changed_plan(self):
