@@ -185,7 +185,12 @@ class AvailabilityTests(unittest.TestCase):
                 ("Model publishers/google/models/gemini-2.5-pro not found", "model"),
                 ("Quota for api.openai.com exceeded", "quota"), ("HTTP 429:https://api.example.com", "rate_limit"),
                 ("Unauthorized:https://api.example.com", "login"), ("cannot open docs/unauthorized.md:17-20", None),
-                ("cannot read docs/unauthorized.md~", None), ("Model C:\\weights\\model.gguf~ not found", None)):
+                ("cannot read docs/unauthorized.md~", None), ("Model C:\\weights\\model.gguf~ not found", None),
+                # Only text outside the match can show a file; a local disk quota is no provider's.
+                ("authentication.failed:invalid credentials", "login"), ("Model [weights.gguf] not found", None),
+                ('Model "weights.gguf": not found', None), ("Model weights.gguf: not found", None),
+                ("Model C:/weights/model not found", None), ("Disk quota for /srv/cache exceeded", None),
+                ("OSError: [Errno 122] Disk quota exceeded", None), ("You exceeded your disk quota", None)):
             with self.subTest(text=text):
                 self.assertEqual(agents.classify(text), want)
 

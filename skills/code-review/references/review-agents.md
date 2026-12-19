@@ -47,9 +47,11 @@ the same model and effort is skipped in the same run once one has failed,
 even when the store cannot be written or `--ignore-cooldown` is passed.
 Nothing is probed in the background. A word inside a file path the error
 quotes (`docs/unauthorized.md`, `/srv/x/unauthorized`) never counts, while a domain or
-model id inside the error (`api.openai.com`) is part of it; nor does the text of a prompt
+model id inside the error (`api.openai.com`) is part of it, and a full disk
+(`Disk quota exceeded`) is no provider's quota; nor does the text of a prompt
 a worker waits on: only Orca's reason code for it does. A quoted path with
-spaces can still be misread; `--ignore-cooldown` undoes that. Timeouts, crashes and other errors
+spaces, a file name holding a `:` or a path inside a quota phrase can still be
+misread; `--ignore-cooldown` undoes that. Timeouts, crashes and other errors
 are not remembered, and the local clients record nothing: their error output
 can quote the candidate. After a top-up or a new login pass
 `--ignore-cooldown`. The entries live in

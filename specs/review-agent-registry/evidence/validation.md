@@ -287,3 +287,26 @@ it.
 - Review P2 `review_agents.py:204`, `docs/unauthorized.md:17-20`, and challenge P2 `:204`, `docs/unauthorized.md~`, counted as login failures: fixed; the line range is split off at `:` and a trailing `~` is dropped. RED: 2 cases failed with `'login' != None`. The added `Model C:\weights\model.gguf~ not found` passed before the fix; it guards the model id.
 - Review and challenge P2 `review_diff_orca.py:426`, a Codex hook sync could use up the time before the last poll after the no-start check had passed: fixed; the check runs again after the sync. RED: `test_no_worker_starts_when_the_hook_sync_took_the_last_poll` failed with `AssertionError: an Orca call` (the `worker-start`).
 - Not changed, challenge P2 `review_agents.py:48`: `Invalid model "parameter_name" is not supported` and `Invalid model  parameter_name is not supported` (two spaces) stay missing-model errors. A quoted name after `Invalid model` is the model the request named, which is how a provider reports one it lacks, and no provider is known to send the double space. A misreading passes over that one model of that agent for 5 minutes at first; `--ignore-cooldown` undoes it.
+
+### Fifth delta review and the end of the path class
+
+`fix5-review.json` (exit 1, 5 findings) and `fix5-challenge.json` (exit 1, 4
+findings), Codex on another machine, base `165e9275`, head `3270116f`, clean
+tree, no P1. Every finding was again a file-path case of the failure
+classifier, the fifth pass in a row. The predicate is the shape of a file path
+in free error text, a vocabulary the runner does not own, so each round met a
+shape the rule before had not foreseen.
+
+Decision: narrow, not delete. The need is real: a worker error that quotes a
+repository file benched a healthy reviewer before the first fix. The rule keeps
+the shape of `3270116f` plus one invariant the classifier owns: the matched
+text is masked, so only the text around a match can show a file. The class is
+closed on tests and source proof, not on a sixth pass. A misreading in either
+direction costs at most one pass-over (5 minutes at first, `--ignore-cooldown`
+undoes it) or one attempt at an agent that then fails again.
+
+- Review P2 `review_agents.py:217`, `authentication.failed:invalid credentials` was no login failure: fixed by the mask. RED: `None != 'login'`.
+- Review and challenge P2 `review_agents.py:228`, `Model [weights.gguf] not found`, `Model "weights.gguf": not found` and `Model weights.gguf: not found` named a missing model: fixed; brackets, quotes and a `:` around the id are dropped. RED: 3 cases failed with `'model' != None`.
+- Review and challenge P2 `review_agents.py:228`, `Model C:/weights/model not found` named a missing model: fixed; a drive letter starts a path with either slash. RED: `'model' != None`.
+- Review and challenge P2 `review_agents.py:225`, `Disk quota for /srv/cache exceeded` counted as a provider quota: fixed, and wider than the finding: `Disk quota exceeded` (the file system's own error, which every earlier version also took for a quota) and `exceeded your disk quota` no longer count. RED: 3 cases failed with `'quota' != None`.
+- Not changed, accepted limits: a file name holding a `:` (`/srv/fixtures/401:Unauthorized`, `/var/log/2026-01-01T12:33:00-unauthorized`), since the `:` split is what keeps `429:https://...` and `x.md:17-20` right; a path inside a quota phrase without the word disk (`Quota for /srv/cache exceeded`), since a domain sits in the same place in a real quota error. `review-agents.md` names both.

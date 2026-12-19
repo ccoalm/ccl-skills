@@ -40,8 +40,8 @@ STATUS = r"(?:status|http|code|error)\W{0,3}%d(?!\d)"
 # also takes the `_` of an error code.
 FAILURES = tuple((reason, re.compile(pattern, re.IGNORECASE)) for reason, pattern in (
     ("quota", r"insufficient.?(?:balance|credit|quota|funds)|balance is too low|payment.?required|usage.?limit|spending.?limit"
-              r"|out of (?:credits|quota)|quota(?!.(?:service|check|lookup)).{0,30}(?<!retries )(?:exceeded|exhausted|reached|used up)"
-              r"|(?:exceeded|exhausted)(?: [\w'-]+){0,4} quota(?!.(?:service|check|lookup))|"
+              r"|out of (?:credits|quota)|(?<!disk )quota(?!.(?:service|check|lookup)).{0,30}(?<!retries )(?:exceeded|exhausted|reached|used up)"
+              r"|(?:exceeded|exhausted)(?: [\w'-]+){0,4}(?<! disk) quota(?!.(?:service|check|lookup))|"
               + STATUS % 402),
     ("model", r"(?:unknown|unsupported).?model(?!.(?:param|file|endpoint))|model_not_found"
               r"|invalid.?model(?![ _](?:response|output|reply|input|param|config|request|file|endpoint))"
@@ -56,21 +56,24 @@ REASONS = frozenset(reason for reason, _ in FAILURES)
 # A match inside a file path the error quotes counts for nothing: a worker
 # reading `docs/unauthorized.md` is not unauthorized. Only the words a match
 # starts and ends in are read, each the run of letters, digits and `._-/\\~`
-# around it (a `:` ends one, so `429:https://...` and `x.md:17-20` split). Such
+# around it (a `:` ends one, so `429:https://...` and `x.md:17-20` split), the
+# matched part masked, so only the text around a match can show a file. Such
 # a word is a file path when, without a trailing `.` or `~`, it ends in an
 # extension (`.md`, `.MD`; a version such as `gpt-4.1` has none), starts like a
 # path, or holds two separators. A domain or a qualified model id inside the
 # match (`api.openai.com`, `publishers/x/models/y`) is read as part of the
 # error; the model id a missing-model error names is a file only with an
 # extension or a path start. `401/Unauthorized` stays an error. A quoted path
-# with spaces still counts; the cost is one pass-over, and --ignore-cooldown.
+# with spaces, a file name holding a `:` and a path inside a quota phrase still
+# count; the cost is one pass-over, and --ignore-cooldown. A disk quota is the
+# local file system's, not a provider's.
 # The start and the end of a long error are read, each on its own, so the cost
 # stays bounded and no match joins the two.
 CLASSIFY_CHARS = 4000
 PATH_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/\\~")
 PATH_WORD = 300  # characters a path word is followed for, each way
 EXTENSION = re.compile(r"\.(?:[a-z][a-z0-9]{0,9}|[A-Z][A-Z0-9]{0,9})$")
-PATH_START = re.compile(r"(?:\.{0,2}[/\\]|~[/\\]|[A-Za-z]:\\)")
+PATH_START = re.compile(r"(?:\.{0,2}[/\\]|~[/\\]|[A-Za-z]:[/\\])")
 
 class ConfigError(ValueError):
     """The config file cannot be used as written."""
@@ -204,25 +207,27 @@ def _agent(name: str, value, builtin, taken, families) -> Agent:
 
 
 def _file_path(word: str, separators: bool = True) -> bool:
-    word = word.strip("\"'`").rstrip(".~")
+    word = word.strip("\"'`[](){}<>:,;").rstrip(".~")
     return bool(EXTENSION.search(word) or PATH_START.match(word)
                 or separators and len(re.findall(r"[/\\]", word)) >= 2)
 
 
-def _word(text: str, at: int) -> str:
-    """The path word around `text[at]`."""
+def _word(text: str, at: int, span: tuple) -> str:
+    """The path word around `text[at]`, the matched part masked: only the
+    text around a match can show a file (`authentication.failed` is a code)."""
     begin, stop = at, at + 1
     while begin > max(0, at - PATH_WORD) and text[begin - 1] in PATH_CHARS:
         begin -= 1
     while stop < min(len(text), at + 1 + PATH_WORD) and text[stop] in PATH_CHARS:
         stop += 1
-    return text[begin:stop]
+    left, right = max(begin, span[0]), min(stop, span[1])
+    return text[begin:left] + "x" * (right - left) + text[right:stop]
 
 
 def _in_file_path(text: str, match) -> bool:
     """Whether the match starts or ends in a file path, or names a model file."""
     start, end = match.span()
-    if _file_path(_word(text, start)) or _file_path(_word(text, end - 1)):
+    if _file_path(_word(text, start, (start, end))) or _file_path(_word(text, end - 1, (start, end))):
         return True
     model = match.groupdict().get("id")
     return bool(model) and _file_path(model, separators=False)
