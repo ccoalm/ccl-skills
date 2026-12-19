@@ -267,4 +267,23 @@ two separators.
 - Review P2 `review_agents.py:201`, `401/Unauthorized.` lost its login classification: fixed; one separator without an extension or a path start is no path. RED: `None != 'login'`.
 - Review P2 `review_agents.py:48`, `Invalid model parameter_name is not supported`, and challenge P2 `:48`, `Model "/srv/model.gguf" not found` and `Model C:\weights\model.gguf not found`: fixed; the exclusion takes `parameter_name`, and a path word anywhere in the match voids it. RED: 3 cases failed with `'model' != None`.
 - Challenge P2 `review_diff_orca.py:467`, a worker started when no poll could follow (`--timeout 1`): fixed; once the last poll time has passed no worker starts. RED: `test_no_worker_starts_when_no_poll_could_follow` failed with `('timeout', ['worker-start']) != ('timeout', [])`.
+- Accepted limit, alongside the quoted path with spaces: a word with one separator and no extension or path start (`docs/unauthorized`) is not taken for a path, since the same shape carries provider codes such as `401/Unauthorized` and `rate_limit_exceeded/retry`. A misreading costs a pass-over of 5 minutes at first, and `--ignore-cooldown`.
 - Review P3 `test_review_agents.py:473`, the settled-failure mailbox test did not tell `MAIL_FLOOR` from `LAST_LOOK`: added `test_a_settled_failure_reads_the_mailbox_only_with_mail_floor_left` (1.2 s left). It passes on `73295caa`; it guards the floor.
+
+### Fourth delta review
+
+`fix4-review.json` (exit 1, 5 findings) and `fix4-challenge.json` (exit 1, 5
+findings), Codex on another machine, base `4e0fa459`, head `61481f6a`, clean
+tree, no P1. Four passes running found file-path cases inside a match, each a
+word the rule of the round before had not foreseen. The test now reads only
+the words a match starts and ends in, with `:` ending a word, plus the model
+id of a missing-model error, which is a file only with an extension or a path
+start. Words inside a match, a domain or a qualified model id, no longer void
+it.
+
+- Review and challenge P2 `review_agents.py:206`, `Model publishers/google/models/gemini-2.5-pro not found` was no missing model: fixed. RED: `None != 'model'`.
+- Review and challenge P2 `review_agents.py:216`, `Quota for api.openai.com exceeded` was no quota failure: fixed. RED: `None != 'quota'`.
+- Review P2 `review_agents.py:214`, `HTTP 429:https://api.example.com` and `Unauthorized:https://api.example.com` lost their reasons: fixed; `:` ends a path word. RED: `None != 'rate_limit'` and `None != 'login'`.
+- Review P2 `review_agents.py:204`, `docs/unauthorized.md:17-20`, and challenge P2 `:204`, `docs/unauthorized.md~`, counted as login failures: fixed; the line range is split off at `:` and a trailing `~` is dropped. RED: 2 cases failed with `'login' != None`. The added `Model C:\weights\model.gguf~ not found` passed before the fix; it guards the model id.
+- Review and challenge P2 `review_diff_orca.py:426`, a Codex hook sync could use up the time before the last poll after the no-start check had passed: fixed; the check runs again after the sync. RED: `test_no_worker_starts_when_the_hook_sync_took_the_last_poll` failed with `AssertionError: an Orca call` (the `worker-start`).
+- Not changed, challenge P2 `review_agents.py:48`: `Invalid model "parameter_name" is not supported` and `Invalid model  parameter_name is not supported` (two spaces) stay missing-model errors. A quoted name after `Invalid model` is the model the request named, which is how a provider reports one it lacks, and no provider is known to send the double space. A misreading passes over that one model of that agent for 5 minutes at first; `--ignore-cooldown` undoes it.

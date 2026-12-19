@@ -179,7 +179,13 @@ class AvailabilityTests(unittest.TestCase):
                 ("cannot read '/srv/x/unauthorized'", None), ("cannot read ./rate_limit_exceeded.json", None),
                 ("cannot open tests/rate_limit_exceeded.json", None), ("cannot open docs/unauthorized-test.md", None),
                 ("401/Unauthorized.", "login"), ("Invalid model parameter_name is not supported", None),
-                ('Model "/srv/model.gguf" not found', None), ("Model C:\\weights\\model.gguf not found", None)):
+                ('Model "/srv/model.gguf" not found', None), ("Model C:\\weights\\model.gguf not found", None),
+                # Only the words a match starts and ends in, split at `:`, can be a file; a model id is one
+                # only with an extension or a path start.
+                ("Model publishers/google/models/gemini-2.5-pro not found", "model"),
+                ("Quota for api.openai.com exceeded", "quota"), ("HTTP 429:https://api.example.com", "rate_limit"),
+                ("Unauthorized:https://api.example.com", "login"), ("cannot open docs/unauthorized.md:17-20", None),
+                ("cannot read docs/unauthorized.md~", None), ("Model C:\\weights\\model.gguf~ not found", None)):
             with self.subTest(text=text):
                 self.assertEqual(agents.classify(text), want)
 
@@ -477,6 +483,19 @@ class WorkerTests(unittest.TestCase):
             return 0.2, {"stage": "settled", "state": "failed"}
         run, asked = self.attempt(answers)
         self.assertEqual((run.returncode, "inbox" in asked), (1, False), asked)
+
+    def test_no_worker_starts_when_the_hook_sync_took_the_last_poll(self):
+        worker = orca.Worker(runner.clients, "codex", ["orca"], None, None, classify=agents.classify)
+        clock = [100.0]
+
+        def sync(meta, deadline):
+            clock[0] = deadline - orca.LAST_LOOK + 0.1
+        context = mock.Mock(mode="review", implementer="claude")
+        with mock.patch.object(orca, "call", mock.Mock(side_effect=AssertionError("an Orca call"))), \
+                mock.patch.object(worker, "sync_hook_trust", sync), \
+                mock.patch.object(orca, "time", mock.Mock(monotonic=lambda: clock[0], sleep=lambda s: None)):
+            run = worker.run(None, "p", str(HERE), str(HERE), 22, {}, context)
+        self.assertEqual(run.outcome, "timeout")
 
     def test_no_worker_starts_when_no_poll_could_follow(self):
         run, asked = self.attempt(lambda command, now: (0, {"dispatchId": "d", "runId": "r"}), timeout=1)

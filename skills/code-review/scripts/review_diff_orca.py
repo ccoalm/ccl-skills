@@ -433,6 +433,8 @@ class Worker:
         try:
             if self.name == "codex":
                 self.sync_hook_trust(meta, deadline)
+                if deadline - LAST_LOOK <= time.monotonic():  # the sync took the last poll
+                    return clients.Run("timeout")
             try:
                 receipt = self.orca(*args, stdin=spec, deadline=end - reserve / 2)
             except OrcaError as exc:
