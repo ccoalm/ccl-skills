@@ -84,3 +84,17 @@
 - 标题塞几件事（第 2 类）：基线 4 次都犯，新版 4 次都没有，读得到和读不到完整规则时都如此。这是本次改动测得的可读性增量。
 - 评审与 commit 的对应：加载第 5 步的 4 次都写对。禁用工具时没有加载第 5 步，4 次都没有写评审记录，两组相同。
 - 其他四类在这组素材里两组差别不明显。
+
+## 增量评审
+
+- 评审对象：a761c1ee..061faaf4（对抗挑战之后的修复）。结果 `delta-1.json`，codex，passed，没有发现。
+
+## 最终检查
+
+对 061faaf4 运行，检查期间工作树没有改动：
+
+- `make -k test`（`umask 022`，PATH 前置带 pytest 的虚拟环境）：`repo_gates_ok`、`regression_fast_lane_ok`、`code_review_shard_1_ok`、`code_review_shard_2_ok`，退出码 0。
+- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`：`test_check_ccl_regressions_heavy_only_ok`。
+- `python3 scripts/check-skill-count.py`：`skill_count_ok`。
+- `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`：`r0_status=private-ok`，`ccl_skill_check_clean_ok`。
+- `agent-context/session-start.md` 比 main 小 3 字节。
