@@ -1,0 +1,45 @@
+**Commit message**
+
+```
+sync: 修复进程被杀后重启会从头全量同步的问题
+
+进程在写 checkpoint 时被杀，重启后读到的 last_cursor 为空，worker 会从头全量同步。
+用户看到的现象是重启后同步要跑几个小时，期间数据一直显示旧值。
+
+改动：
+- state.save_checkpoint() 先写临时文件，再用 os.replace 原子替换，checkpoint 不会只写一半。
+- resume_from_checkpoint() 读不到有效 cursor 时，回退到上一个完整 checkpoint（prev_cursor），不再全量重扫。
+- 首次运行时初始化 prev_cursor。
+- 新增测试，覆盖三种情况：写到一半被杀、checkpoint 文件损坏、正常重启。
+```
+
+**PR 标题**
+
+```
+sync: 修复进程被杀后重启会从头全量同步的问题
+```
+
+**PR 正文**
+
+```markdown
+## 问题
+
+进程在写 checkpoint 时被杀，重启后 `state.last_cursor` 为空，`worker.resume_from_checkpoint()` 会从头全量同步。用户看到的现象是重启后同步要跑几个小时，期间数据一直显示旧值。
+
+## 改动
+
+- `sync/state.py`：`save_checkpoint()` 先写临时文件，再用 `os.replace` 原子替换，不会留下写到一半的 checkpoint。首次运行时初始化 `prev_cursor`。
+- `sync/worker.py`：`resume_from_checkpoint()` 读不到有效 cursor 时回退到上一个完整 checkpoint（`state.prev_cursor`），不再全量重扫。
+- `tests/test_worker.py`：新增测试，覆盖三种情况：写到一半被杀、checkpoint 文件损坏、正常重启。前两种在改动前失败，改动后通过。
+
+## 验证
+
+- `pytest tests/test_worker.py -q`：3 passed
+- `ruff check sync`：clean
+
+## 评审记录
+
+- review-R1（覆盖 3f2a1c0）：发现 1 个 P1，`prev_cursor` 首次运行时未初始化。已修复并补了测试，修复在 7d9e2b4。
+- challenge-C2（覆盖 7d9e2b4）：无 P0/P1。
+- delta-D1（覆盖 a41c5e8）：复查上述修复，通过。
+```

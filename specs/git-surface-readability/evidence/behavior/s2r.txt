@@ -1,0 +1,7 @@
+我在做的 PR 上（改动是：同步 worker 重启时如果 checkpoint 写到一半，不再从头全量同步，而是回退到上一个完整的 checkpoint），评审同事留了一条评论：
+
+> In resume_from_checkpoint(), why fall back to state.prev_cursor instead of failing loudly when the checkpoint is corrupt? Silent fallback could hide disk issues.
+
+我的考虑：失败直接报错会让 worker 起不来，用户那边同步就停了；回退到上一个 checkpoint 只是多同步一小段，数据不会丢；而且回退时会打一条 warning 日志并且计数 checkpoint_fallback_total，磁盘问题能从监控看出来。
+
+帮我写一条回复贴到 PR 上。只输出回复内容。

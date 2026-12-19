@@ -1,0 +1,76 @@
+[tool reads: agent-context/session-policy.md]
+
+**Commit message**
+
+```
+sync-worker: resume from last good checkpoint after an interrupted restart
+
+If the sync process was killed while writing its checkpoint, the next
+start found no usable position and re-synced everything from scratch.
+That took hours, and users saw stale data the whole time.
+
+Checkpoints are now written atomically: state.save_checkpoint() writes
+to a temporary file and moves it into place with os.replace(), so a
+crash can no longer leave a half-written checkpoint. On startup,
+worker.resume_from_checkpoint() falls back to the previous complete
+checkpoint (state.prev_cursor) when the latest one is missing or
+corrupt, so it no longer rescans everything. prev_cursor is also set
+on the very first run, so a first-time start works with no earlier
+checkpoint.
+
+Adds tests for a crash mid-write, a corrupted checkpoint file and a
+normal restart.
+```
+
+**PR title**
+
+```
+sync-worker: resume from last good checkpoint instead of full resync after a crash
+```
+
+**PR description**
+
+```markdown
+## Problem
+
+If the sync worker was killed while saving its checkpoint (the saved
+position it resumes from), the checkpoint could be left half-written.
+On the next start the worker found no valid position and re-synced
+everything from scratch. That took several hours, and users saw stale
+data until it finished.
+
+## What changes
+
+- Checkpoints are written atomically. `state.save_checkpoint()` in
+  `sync/state.py` writes to a temporary file and moves it into place
+  with `os.replace()`, so a crash leaves either the old checkpoint or
+  the new one, never a partial file.
+- On startup, `worker.resume_from_checkpoint()` in `sync/worker.py`
+  falls back to the previous complete checkpoint (`state.prev_cursor`)
+  when the latest position (`state.last_cursor`) is missing or
+  unreadable. It no longer rescans everything.
+- `prev_cursor` is also set on the very first run, so a first-time
+  start works with no earlier checkpoint.
+
+## Tests
+
+Three new cases in `tests/test_worker.py`:
+
+- the process is killed mid-write
+- the checkpoint file is corrupted
+- a normal restart
+
+The first two failed before this change. All three pass now.
+
+## Verification
+
+- `pytest tests/test_worker.py -q`: 3 passed
+- `ruff check sync`: clean
+
+## Review
+
+- Initial review: one blocking finding. `prev_cursor` was not set on
+  the first run. Fixed, and a test was added for it.
+- Follow-up review of the fixed version: no blocking findings.
+- Final check of the fix: passed.
+```

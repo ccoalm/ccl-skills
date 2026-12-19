@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "保留无法读取完整规则时的可读性要求",
+      "file": "agent-context/session-start.md",
+      "line": 35,
+      "body": "用户像 `behavior/s1.txt` 那样直接提供改动材料并明确禁止调用工具时，新增的读取指针无法执行，而基线中「先用白话说明问题和变化、解释标识符」的要求已被删除。此时常驻规则只剩语言要求，仍可能生成用户看不懂的标题和正文。p3 实验移除了禁止调用工具的限制，未验证这个场景。"
+    },
+    {
+      "severity": "P1",
+      "title": "保留上一轮的登记行并追加本轮修正记录",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1084,
+      "body": "直接改写登记行使 `12381bd4` 那轮的 code-review 证据在 HEAD 消失。以 `fd431750` 为基线复核，`impact-chain-gate.rb` 在 `12381bd4` 通过，在当前 HEAD 报 `impact_chain_gate_missing`，明确缺少 `code-review/SKILL.md` 的证据。只检查 `12381bd4..HEAD` 会漏掉这次新增的跨轮证据失效。"
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "12381bd413998c2e191415d2d7091bdd18d3058d",
+  "head": "add13ea18b83b9d8c5dd6c296e1c2a9e16d45bce",
+  "candidate_digest": "4dec0151c22c7be3cd0b9f65a44bfe0af4b1a5c817832cd997f6a99c85ec0c6c",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "5c6e7a3c3674c7a942fd908b9624b0d33667b13d188f917e9e34ac8bb9e16e76",
+  "elapsed_seconds": 78.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 78.0,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-18T18:17:04+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-18T181704Z-review-1189330.txt"
+}

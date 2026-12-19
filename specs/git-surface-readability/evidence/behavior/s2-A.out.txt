@@ -1,0 +1,7 @@
+Good question. I considered failing loudly, but chose the fallback for these reasons:
+
+1. **Availability.** If a corrupt checkpoint is a hard error, the worker can't start and syncing stops for the user until someone intervenes. A half-written checkpoint is the expected result of a crash mid-write, so it shouldn't take the worker down.
+2. **No data loss.** Falling back to `state.prev_cursor` means we re-sync a small window since the last complete checkpoint. The cost is some duplicate work, not missing or corrupted data.
+3. **Not silent.** On fallback we log a warning and increment `checkpoint_fallback_total`. A disk problem would show up as that counter rising repeatedly or across many workers, and we can alert on it. Monitoring is a better place to catch disk issues than a crash on startup.
+
+If `prev_cursor` is also unusable, we don't keep falling back. That case still fails. Happy to add an alert rule on `checkpoint_fallback_total` in this PR if you think that's useful.
