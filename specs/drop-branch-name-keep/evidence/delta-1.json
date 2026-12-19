@@ -1,0 +1,76 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require a known default branch for every configured remote",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 58,
+      "body": "If `origin/HEAD` is missing but `upstream/HEAD` points to `main`, the nonempty `defaults` list bypasses the unknown-default refusal. A clean linked `develop` worktree tracking `origin/develop` can then be deleted even when `develop` is origin’s default. The previous implementation refused this configuration. The new test covers only a single remote."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle remote names containing slashes",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 56,
+      "body": "Git permits remote names such as `team/upstream`. The `refs/remotes/*/HEAD` pattern misses that remote’s HEAD because `*` does not cross directory separators. With another remote supplying a known HEAD, cleanup can delete `team/upstream`’s default branch. Even if the pattern matched, `${default#*/}` would strip only `team/`, producing the wrong branch name."
+    },
+    {
+      "severity": "P2",
+      "title": "Refuse cleanup when the default-branch loop cannot read its input",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 64,
+      "body": "If Bash cannot create the here-document for the default list, the loop fails before checking any remote. Its exit status is ignored, so execution continues toward deletion. A temporary-storage failure with a sufficiently large list can therefore leave a nonstandard default branch unprotected despite successful Git queries."
+    },
+    {
+      "severity": "P2",
+      "title": "Propagate failures from both sides of the index-filter pipeline",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 70,
+      "body": "The script enables `set -u` without `pipefail`. If the `printf` subprocess dies before delivering a hidden entry, `sed` can successfully process the truncated input and return an empty result. Cleanup then proceeds despite an `assume-unchanged` edit that ordinary status and removal can overlook."
+    },
+    {
+      "severity": "P2",
+      "title": "Make hidden index edits block the documented manual removal sequence",
+      "file": "skills/worktree-isolation/references/merge-and-teardown.md",
+      "line": 31,
+      "body": "The new prose asks operators to inspect flagged entries, but the executable sequence still goes from `status --ignored -s` to manual removal without an index check. It also gives no explicit stop condition for unresolved hidden edits. Following that sequence on a merged worktree containing an edited `skip-worktree` file can silently discard the edit."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise index-filter failures in both cleanup test suites",
+      "file": "skills/worktree-isolation/scripts/test_worktree_self_cleanup.sh",
+      "line": 66,
+      "body": "Neither suite injects a failing filter. The existing hidden-edit probes exercise successful filtering, and the sweep’s corrupt-index probe fails at `git status` before reaching the filter. Both suites can therefore remain green if a filter error once again gets interpreted as an empty, clean result."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "354bef470c9bab090d8932546b263f98c2399b61",
+  "head": "9bb320b59cf96c841c90364de140810ee9b38126",
+  "candidate_digest": "247448932f0a0132665969c9bc4bc711c5b49fd83933c520c6e397ed8382aca3",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "47f7ff14b792cb558ea547625e979b30159211a7f2caf0669476731333499b29",
+  "elapsed_seconds": 128.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 128.1,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-19T04:51:50+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-19T045150Z-review-3210804.txt"
+}

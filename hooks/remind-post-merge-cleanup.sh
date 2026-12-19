@@ -171,7 +171,7 @@ reminder="🧹 worktree-isolation 收尾提醒（自动）：检测到 MR/PR 合
   git branch -d <branch>            # 不加 -D（未合并被拒=安全网）
   git push origin --delete <branch> # 远端源分支——破坏性，务必先确认已集成再删
   git worktree prune && git worktree list && git branch   # 验证三侧都没了
-不删的例外：① 源分支本身是永久/集成分支（如 dev→main promotion，源是 dev）；② 分支名含 release 的分支（大小写不敏感，如 release/*、hotfix-release），要删由用户显式指名。squash 合并测不到祖先则保守保留、先确认已集成；worktree 里仍有未完成的外部副作用任务（迁移/部署等）时，等它完成再清。"
+合并后还要继续使用的源分支不删（如把 dev 合进 main 时的 dev），按用途判断，不看分支名。squash 合并测不到祖先则保守保留、先确认已集成；worktree 里仍有未完成的外部副作用任务（迁移/部署等）时，等它完成再清。"
 if [ -n "$wt" ]; then
   reminder="${reminder}
 当前 worktrees（挑出刚合并的那个源 worktree 清理）：
