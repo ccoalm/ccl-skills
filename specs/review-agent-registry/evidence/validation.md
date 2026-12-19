@@ -180,12 +180,14 @@ store is held. Fixes after the delta pass are proven by tests only.
   environment's: the suite links it into its own directory, where it no longer
   finds PyYAML. They pass with an interpreter that has PyYAML installed.
 
-## dsh 家族判定修复
+## dsh family fix
 
-dsh 原先在 Orca 上被当作 DeepSeek，只凭客户端名字，没有模型。这次修正后，运行阶段的家族只认请求或回执里的模型。charter 和改动范围见 `../dsh-family-fix.md`。
+On the Orca host dsh was counted as DeepSeek by its name when no model was
+requested or reported; the run now takes the family only from such a model.
+Charter and scope: `../dsh-family-fix.md`.
 
-- RED：先改测试再改代码。`python3 skills/code-review/scripts/test_review_agents.py -k dsh` 在修复前失败，`test_dsh_is_never_credited_a_family_by_its_name_alone` 报 `AssertionError: 'passed' != 'reviewer_family_unknown'`。
-- GREEN：修复后，`python3 skills/code-review/scripts/test_review_agents.py` 结果为 `OK`。
-- 原有用例 `test_ask_first_needs_allow_even_when_the_order_names_it` 原来断言 `family_source=client`。现在改成回执报 `deepseek-v4.1`，断言 `reported`，只测同意放行。
-- 来源：一个同家模型（Claude）子代理做挑战时提出了这个问题。我对照 `test_dsh_packet.py` a11 和 `reviewer_identity.py` 的模块说明核实过。它的另一条 P3（失败分类的正则可能误判）没有改：要看 Orca 的 `waitingOnHuman` 文本会不会带上待审内容，这在本容器无法核实，留待独立评审判断。
-- 独立评审：本容器无法运行。attempted: `python3 skills/code-review/scripts/review_diff.py --cwd "$PWD" --base origin/main --implementer-family claude --intent "dsh on the Orca host is never credited a model family by its client name alone"` rc=2，结果是 `no_eligible_reviewer`：claude 与实现方同家，codex、gemini、grok、kimi、opencode 都没有安装。需要在装了别家客户端的机器上补跑评审和挑战，结果放进本目录。
+- RED: with the test changed first, `python3 skills/code-review/scripts/test_review_agents.py -k dsh` failed in `test_dsh_is_never_credited_a_family_by_its_name_alone` with `AssertionError: 'passed' != 'reviewer_family_unknown'`.
+- GREEN: after the fix `python3 skills/code-review/scripts/test_review_agents.py` printed `OK`.
+- `test_ask_first_needs_allow_even_when_the_order_names_it` asserted `family_source=client`; its receipt now reports `deepseek-v4.1` and it asserts `reported`, so it tests consent only.
+- Source: a same-family (Claude) challenge raised it; checked against `test_dsh_packet.py` a11 and the `reviewer_identity.py` docstring. Its other finding, a P3 on the failure classifier, is not changed: whether Orca's `waitingOnHuman` text can quote the candidate cannot be checked here, so the independent review decides it.
+- Independent review not run here. attempted: `python3 skills/code-review/scripts/review_diff.py --cwd "$PWD" --base origin/main --implementer-family claude --intent "dsh on the Orca host is never credited a model family by its client name alone"` rc=2, `no_eligible_reviewer`: claude is the implementer's family and codex, gemini, grok, kimi and opencode are not installed. Run the review and challenge on a machine with another family's client and add the results here.
