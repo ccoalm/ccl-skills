@@ -43,7 +43,7 @@
 - **入口路由器**:跨阶段交付先走 `product-rd-workflow`,它再分派设计/架构/dev/测试/发布。
 - **会话注入**:`agent-context/session-start.md` 经 SessionStart hook 注入 Claude Code 与 Codex；OpenCode 在源仓内通过 `opencode.json` 加载，在安装场景由原生 plugin 的 system transform 调用 bundled `session-start.sh`。
 - **任务入口**:`task-entry.sh` 从同一启动文件提取有界路由段，在 Claude Code/Codex 的 `UserPromptSubmit` 和 OpenCode 的 system transform 中提示先加载 owner，再探索或分析任务；实现和修复遇到未测、失败或结论不明时继续查证、修复、复测，报告本身不算完成。它不读取用户 prompt、不按关键词选 owner、不产生权限决定；当前上下文已加载的技能可复用。注入成功只证明提示送达，不证明模型遵循。
-- **Antigravity 原生路径**:`.antigravity-plugin/plugin.json` 让 `agy plugin install` 原生加载，不走有损的 Claude 扩展转换。`SessionStart` 注入启动路由；每个用户回合首次 `PreInvocation` 注入任务入口并武装合并授权；`PreToolUse` 覆盖编辑类工具、`run_command` 和 `invoke_subagent`（子 agent 上下文经 `overwrite.Prompt` 前置）；`PostToolUse` 与非阻断提醒在下一次 `PreInvocation` 送达；`Stop` 在 `continuationActive` 或非 `NO_TOOL_CALL` 时放行。编辑、委派与 owner 派发守卫跑不起来时拒绝（与 OpenCode adapter 一致）；合并守卫跑不起来时拒绝全部命令，比 OpenCode 只拒落地类命令更严，因为命令文本无法可靠判定是否落地。没有压缩与子 agent 结束事件，相应 backstop 在该宿主不运行。
+- **Antigravity 原生路径**:`.antigravity-plugin/plugin.json` 让 `agy plugin install` 原生加载，不走有损的 Claude 扩展转换。`SessionStart` 注入启动路由；每个用户回合首次 `PreInvocation` 注入任务入口并记录用户原话；`PreToolUse` 覆盖编辑类工具、`run_command` 和 `invoke_subagent`（子 agent 上下文经 `overwrite.Prompt` 前置）；`PostToolUse` 记录弹窗回答，它产生的提醒与其他非阻断提醒在下一次 `PreInvocation` 送达；`Stop` 在 `continuationActive` 或非 `NO_TOOL_CALL` 时放行。编辑、委派与 owner 派发守卫跑不起来时拒绝（与 OpenCode adapter 一致）；合并守卫跑不起来时拒绝全部命令，比 OpenCode 只拒落地类命令更严，因为命令文本无法可靠判定是否落地。没有压缩与子 agent 结束事件，相应 backstop 在该宿主不运行。
 - **OpenCode 原生路径**:`scripts/install-opencode.sh` 默认同步 skills、commands、plugin、bootstrap 和 `ccl-skills/runtime`，并兼容刷新 `~/.agents/skills`；`--project` 把同一闭包同步到当前仓 `.opencode/`。
 - **运行时检查**:编辑隔离与授权检查保持各自策略。首次明确的源码编辑、当前上下文未核实 owner 加载的委派，各退回 Agent 一次，让它按已有路由补读技能后重试；不请求用户批准读技能。重试和并行的其它调用仍可能执行，因此这个检查点不保证 owner 选择正确，也不替代项目自选的 owner-dispatch 检查。
 - **压缩恢复**:`PreCompact` 记录旧边界，`PostCompact` 按 actor 作废旧状态；确认新原生边界后才接受重新加载的证据，避免延迟日志把旧读取算成新读取。恢复提示在下一次源码编辑或委派前送达。只读技能名称、失败或截断的结果不算完整加载；分段读取须覆盖完整正文。标记只限制提醒次数，不表示已加载或已授权。
@@ -64,9 +64,9 @@ owner 之间的关系边按作用分四组：路由与边界（入口分派、Sk
 | `SessionStart` · `SubagentStart` | 注入 `agent-context/` 下同名文件的路由纪律 + 当前 repo/branch/head/dirty/近期提交等会话上下文 |
 | `PreToolUse` | 编辑隔离、项目 owner-dispatch、合并授权、拦截不带筛选的本地测试，以及源码编辑与委派的有限技能加载检查点 |
 | `PreCompact` · `PostCompact` | 前者记录旧边界，后者作废当前 actor 的旧技能状态；恢复提示由后续 `PreToolUse` 送达 |
-| `UserPromptSubmit` | 任务处理前注入 owner 加载与路由提示；独立的合并授权哨兵按既定指令布防 |
+| `UserPromptSubmit` | 任务处理前注入 owner 加载与路由提示；另把用户原话记入会话时间线，供合并授权闸核对登记 |
 | `Stop` · `SubagentStop` | 收尾核 owner 是否真被调用、技能改动是否挂过提炼 |
-| `PostToolUse` | 合并命令跑完注入 worktree 清理清单(非阻断提醒) |
+| `PostToolUse` | 合并命令跑完注入 worktree 清理清单(非阻断提醒)；弹窗回答记入会话时间线 |
 
 ## 分发与更新
 

@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Differential, stall, RSS, and jq-count suite for the remaining five multi-jq hooks.
+"""Differential, stall, RSS, and jq-count suite for the remaining four multi-jq hooks.
 
-Five shipped hooks read stdin JSON payloads (and local JSON state) with jq:
+Four shipped hooks read stdin JSON payloads (and local JSON state) with jq:
 
 - ``hooks/skill-extraction-gate-stop.sh``;
 - ``hooks/remind-review-covers-head.sh``;
 - ``hooks/remind-post-merge-cleanup.sh``;
-- ``hooks/merge-authorization-prompt.sh``;
 - ``hooks/remind-unverified-cli-flag.sh``.
 
 Unlike ``test_hook_field_reads.py`` (which compares against a static multi-OS
@@ -42,14 +41,12 @@ BASELINE_COMMIT = "788470c31d70de3c11ef1a5e2df9c95a57916b94"
 EXTRACTION_STOP = "hooks/skill-extraction-gate-stop.sh"
 REVIEW_COVERS = "hooks/remind-review-covers-head.sh"
 POST_MERGE = "hooks/remind-post-merge-cleanup.sh"
-MERGE_PROMPT = "hooks/merge-authorization-prompt.sh"
 CLI_FLAG = "hooks/remind-unverified-cli-flag.sh"
 
 TARGET_HOOKS = (
     EXTRACTION_STOP,
     REVIEW_COVERS,
     POST_MERGE,
-    MERGE_PROMPT,
     CLI_FLAG,
 )
 
@@ -62,8 +59,6 @@ JQ_SAVED = {
     "review-covers-head-passed": 5,
     "review-covers-head-remind": 5,
     "post-merge-cleanup-remind": 3,
-    "merge-prompt-arm": 1,
-    "merge-prompt-target-goal": 2,
     "unverified-cli-flag-remind": 1,
 }
 
@@ -283,7 +278,7 @@ class Sandbox:
             for ev in invoked_events:
                 fh.write(json.dumps(ev) + "\n")
 
-        # 2. Git repo + linked worktree + receipt path for review-covers-head, post-merge-cleanup, merge-prompt
+        # 2. Git repo + linked worktree + receipt path for review-covers-head, post-merge-cleanup
         self.repo = os.path.join(self.root, "repo")
         os.makedirs(self.repo)
         self.git("init", "-q", "-b", "main", cwd=self.repo)
@@ -530,28 +525,6 @@ def group_post_merge_cleanup(sb: Sandbox, record) -> None:
         )
 
 
-def group_merge_prompt(sb: Sandbox, record) -> None:
-    base = {"prompt": "merge #42", "session_id": "S-merge", "cwd": "<T>/repo"}
-    for case_id, payload in field_cases("merge-prompt", base, [("prompt",), ("session_id",), ("cwd",)]):
-        sb.reset()
-        res = sb.run(MERGE_PROMPT, payload, cwd=sb.repo)
-        res["grants"] = sb.grants_state()
-        record(case_id, res)
-
-    # Multi-step target-goal lifecycle: arm -> neutral -> suspend -> revoke, plus batch arm.
-    sb.reset()
-    seq = []
-    for step_prompt in ("完成并合并 PR #42", "continue", "check status details", "取消合并", "批量合并 3"):
-        step_res = sb.run(
-            MERGE_PROMPT,
-            jtext({"prompt": step_prompt, "session_id": "S-goal", "cwd": "<T>/repo"}),
-            cwd=sb.repo,
-        )
-        step_res["grants"] = sb.grants_state()
-        seq.append(step_res)
-    record("merge-prompt/scenario/lifecycle", {"steps": seq})
-
-
 def group_unverified_cli_flag(sb: Sandbox, record) -> None:
     base = {"tool_input": {"command": "glab mr list --state opened"}, "session_id": "S-cli"}
     for case_id, payload in field_cases("cli-flag", base, [("tool_input", "command"), ("session_id",)]):
@@ -600,11 +573,6 @@ def group_stall_and_env(sb: Sandbox, record) -> None:
                 },
                 sb.repo,
             ),
-            "merge-prompt": (
-                MERGE_PROMPT,
-                {"prompt": "merge #42" + suffix, "session_id": "S-mp", "cwd": "<T>/repo"},
-                sb.repo,
-            ),
             "cli-flag": (
                 CLI_FLAG,
                 {"tool_input": {"command": "glab mr list --state opened" + capped_suffix}, "session_id": "S-cf"},
@@ -627,7 +595,6 @@ def group_stall_and_env(sb: Sandbox, record) -> None:
         "receipt_fields": "inherited",
         "receipt_read": "1",
         "hf_cmd": "touch PWNED",
-        "hf_prompt": "merge",
         "hf_sid": "S-poison",
         "hf_session": "S-poison",
     }
@@ -645,11 +612,6 @@ def group_stall_and_env(sb: Sandbox, record) -> None:
         "post-merge": (
             POST_MERGE,
             {"tool_input": {"command": "gh pr merge 42 --squash " + quoted}, "tool_response": "Merged #42", "cwd": "<T>/repo"},
-            sb.repo,
-        ),
-        "merge-prompt": (
-            MERGE_PROMPT,
-            {"prompt": "status " + quoted, "session_id": "S-env", "cwd": "<T>/repo"},
             sb.repo,
         ),
         "cli-flag": (
@@ -672,7 +634,6 @@ GROUPS = (
     group_extraction_stop,
     group_review_covers_head,
     group_post_merge_cleanup,
-    group_merge_prompt,
     group_unverified_cli_flag,
     group_stall_and_env,
 )
@@ -722,18 +683,6 @@ def count_jq(sb: Sandbox) -> dict[str, int]:
             sb.repo,
             None,
         ),
-        "merge-prompt-arm": (
-            MERGE_PROMPT,
-            {"prompt": "merge #42", "session_id": "S-cnt", "cwd": "<T>/repo"},
-            sb.repo,
-            None,
-        ),
-        "merge-prompt-target-goal": (
-            MERGE_PROMPT,
-            {"prompt": "完成并合并 PR #42", "session_id": "S-goal", "cwd": "<T>/repo"},
-            sb.repo,
-            None,
-        ),
         "unverified-cli-flag-remind": (
             CLI_FLAG,
             {"tool_input": {"command": "glab mr list --state opened"}, "session_id": "S-cnt"},
@@ -774,11 +723,6 @@ def peak_ratios(sb: Sandbox) -> dict[str, float]:
             POST_MERGE,
             {"tool_input": {"command": "gh pr merge 42 --squash"}, "tool_response": "ok" + "\0" * 800000, "cwd": "<T>/repo"},
             ".tool_response",
-        ),
-        "merge-prompt": (
-            MERGE_PROMPT,
-            {"prompt": "merge #42" + "\0" * 800000, "session_id": "S-rss", "cwd": "<T>/repo"},
-            ".prompt",
         ),
     }
     ratios: dict[str, float] = {}

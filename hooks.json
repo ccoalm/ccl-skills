@@ -16,7 +16,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "run_command",
+        "matcher": "run_command|ask_question",
         "hooks": [
           { "type": "command", "command": "python3 -I ./hooks/agy-bridge.py PostToolUse", "timeout": 15 }
         ]

@@ -1,0 +1,286 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Prevent popup answers from reviving expired grants",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 259,
+      "body": "After seven idle days, `load()` ignores the timeline, but a popup answer appends to it without sweeping it first. The refreshed modification time makes every expired grant and quotation usable again. I reproduced this with an eight-day-old timeline. A project-specific `revoke` can similarly revive grants for other projects."
+    },
+    {
+      "severity": "P1",
+      "title": "Invalidate quotations from cancelled OpenCode prompts",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 1321,
+      "body": "OpenCode records prompts during preparation, before admission. Removing the cancellation handler leaves a withdrawn merge instruction available for registration indefinitely within the active session. The change also removes the regression test that exercised cancellation."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject partial quotations at GitLab MR number prefixes",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 51,
+      "body": "The sentence separator treats the `!` in a GitLab MR reference as punctuation. I confirmed that a user typing `Merge !7 after tests` allows registration with just `Merge`. This defeats the whole-sentence requirement without involving any interpretation of the instruction."
+    },
+    {
+      "severity": "P1",
+      "title": "Prevent normalization from joining distinct identifiers and sentences",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 196,
+      "body": "The matcher compares the entire message after removing every non-alphanumeric character. I confirmed that `Merge #1, #2` matches `Merge 12`, and separate sentences can be concatenated into a quotation the user never supplied. Preserve boundaries that distinguish identifiers and separate sentences."
+    },
+    {
+      "severity": "P1",
+      "title": "Stop deriving unselected popup options from complete answers",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 235,
+      "body": "Given options `Hold, Merge`, `Hold`, and `Merge`, choosing only the first records all three as independently quotable answers. I reproduced this for both string and array responses. The splitter runs even for single-select questions and already-separated answers."
+    },
+    {
+      "severity": "P1",
+      "title": "Apply stop-word revocation to popup answers",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 255,
+      "body": "With an existing repository-wide grant, a user answering a popup with `stop` or `不要合并` only creates a `choice` event. The early return skips revocation, so subsequent merges remain authorized and the stop answer itself can be quoted for registration."
+    },
+    {
+      "severity": "P1",
+      "title": "Exclude subagent-authored prompts at the shared recorder",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 261,
+      "body": "A prompt payload carrying `agent_id` and an agent-written instruction is recorded as ordinary user speech. I confirmed this directly. The shared Claude Code and Codex path has no actor check, and I could not confirm that every supported host suppresses these events for child agents."
+    },
+    {
+      "severity": "P1",
+      "title": "Exclude synthetic OpenCode messages from quotations",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 779,
+      "body": "The new check excludes known child sessions but still collects every text part in top-level messages. OpenCode 1.x also submits plugin-generated Stop continuations through `promptAsync`. If these traverse `chat.message`, their generated instructions become quotable user speech. Synthetic text parts are likewise accepted without checking their provenance."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep OpenCode automations from changing session grants",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 1185,
+      "body": "Scheduled tool calls share the owning session ID. The existing automation check blocks platform merges but does not recognize the new `ccl-merge-grant` command. An automation can register a repository-wide grant using an earlier user quotation or revoke existing grants, affecting subsequent interactive commands."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve existing revocation when the recorder cannot run",
+      "file": "hooks/merge-authorization-prompt.sh",
+      "line": 12,
+      "body": "If Python is temporarily unavailable when the user says `stop`, the wrapper silently succeeds without invalidating an existing timeline. When Python becomes available again, the old grant still releases merges. The same issue occurs when the recorder crashes because its exit status and diagnostics are discarded."
+    },
+    {
+      "severity": "P1",
+      "title": "Fail closed when explicit revocation cannot be appended",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 361,
+      "body": "With a readable but read-only timeline, `ccl-merge-grant revoke` fails while existing grants remain usable. The typed-stop path attempts to remove the file in this situation, but explicit revocation has no equivalent fallback. This affects revocations expressed in natural language that the agent must execute manually."
+    },
+    {
+      "severity": "P1",
+      "title": "Propagate failed revocation warnings through OpenCode",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 783,
+      "body": "When neither appending a stop event nor deleting the timeline succeeds, the recorder emits a warning that authorization remains active. OpenCode discards the complete hook result, so the user receives no warning and the previous grant continues to authorize merges."
+    },
+    {
+      "severity": "P1",
+      "title": "Allow Antigravity revocations to reach an in-flight branch check",
+      "file": "hooks/agy-bridge.py",
+      "line": 1383,
+      "body": "The bridge holds the conversation lock throughout `PreToolUse`, including the platform lookup. A concurrent `PreInvocation` carrying `停` waits behind that lock, so the guard's post-query reread cannot see it and the merge can be released first. The direct-hook concurrency test bypasses this bridge lock."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject malformed revocations when loading the timeline",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 129,
+      "body": "A valid JSON record with `kind` equal to `revoke` but a missing or null `project` passes validation and silently matches no grants. I confirmed that existing grants survive both forms. A damaged revocation must invalidate earlier authorization just like an unreadable line."
+    },
+    {
+      "severity": "P1",
+      "title": "Require surviving grants to reference surviving user speech",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 160,
+      "body": "If registration reads an earlier quotation, a concurrent revocation leaves a torn line, and registration then appends its grant, `load()` clears the earlier events but retains the later grant. `held()` accepts it without checking that its quoted speech survived the corruption boundary."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject uncertain fork ownership during branch verification",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 442,
+      "body": "I confirmed that GitHub returning a null `isCrossRepository`, or GitLab returning two null project IDs, is treated as proof of same-repository ownership. A matching source branch can consequently qualify despite unresolved fork identity. Validate the ownership fields before accepting a source-branch grant."
+    },
+    {
+      "severity": "P1",
+      "title": "Protect target-branch grants against retargeting before execution",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 475,
+      "body": "A collaborator can change a PR's base branch after the lookup succeeds but before the host executes the approved command, especially while host approval is pending. The source SHA can remain unchanged, so even `--match-head-commit` does not enforce the authorized target. The new branch-scoped grant can therefore merge into an uncovered branch."
+    },
+    {
+      "severity": "P1",
+      "title": "Prevent branch-scoped grants from releasing mandatory queue operations",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 435,
+      "body": "The new branch lookup checks branch names and fork ownership only. For a GitHub branch requiring a merge queue, the installed `gh` help confirms that `pr merge` can enable auto-merge or enqueue the PR. An explicit strategy alone does not establish immediate execution, so a matching branch grant can release an operation the stated contract forbids."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject missing decisions from the grant helper during merge checks",
+      "file": "hooks/guard-merge-authorization.sh",
+      "line": 184,
+      "body": "Exit status 3 is accepted even when invoking the helper with `--merge`. A broken or incompatible helper returning that status causes a scanner-classified merge to fall through without a denial. The new helper-failure test exercises only exit status 1."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve the complete popup answer when enforcing size limits",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 256,
+      "body": "A free-text popup answer longer than 16 KiB is truncated to its last retained sentence boundary. For example, an answer starting with `Merge now!` followed by a long qualification can be registered using just that opening sentence. Oversized popup answers must not become independently quotable prefixes."
+    },
+    {
+      "severity": "P1",
+      "title": "Exclude nested pasted content and indented code from user quotations",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 57,
+      "body": "The paste expression stops at the first closing tag, so a nested pasted block can expose its remaining lines as user speech. I also confirmed that an ordinary four-space-indented Markdown code block containing `merge 7` is independently quotable. Both violate the documented exclusion of pasted content and code blocks."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize complete English sentences separated by periods",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 51,
+      "body": "A user typing `Wait. Merge now.` cannot register the complete second sentence `Merge now.` because the separator omits ASCII periods. I reproduced the rejection. The agent must quote unrelated preceding text or ask the user to repeat the authorization."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve exact non-alphanumeric popup answers",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 190,
+      "body": "A popup offering emoji-only responses can receive a valid selection such as `👍`, but normalization produces an empty string and registration always fails. The documented whole-answer contract permits such selections."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate popup event provenance before recording answers",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 255,
+      "body": "Any `PostToolUse` payload containing an `answers` object is accepted, even with no tool name and an invalid question input. I confirmed that the malformed payload in the new test creates a quotable choice. An incorrectly matched or forwarded tool result can therefore supply authorization evidence."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject failed Antigravity popup results",
+      "file": "hooks/agy-bridge.py",
+      "line": 1506,
+      "body": "The new popup path parses `result` without checking `error`. If a cancelled or failed question returns partial `A1:` output alongside an error, that output becomes a user quotation. I could not confirm whether all Antigravity versions suppress partial results on failure."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve separate answers to identically worded popup questions",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 931,
+      "body": "Two questions with identical display text overwrite each other in `Object.fromEntries`, losing the earlier selection. Antigravity has the same collision at `hooks/agy-bridge.py:1499`. A user who approved one item and declined another can no longer register the first answer."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent multiline Antigravity answers from being split into invented responses",
+      "file": "hooks/agy-bridge.py",
+      "line": 1494,
+      "body": "A free-text answer containing a new line beginning with `A2: ` is interpreted as another answer. With only one question, the remaining text is discarded and the prefix becomes independently quotable. I reproduced the parser behavior but could not confirm whether Antigravity escapes these prefixes in live responses."
+    },
+    {
+      "severity": "P2",
+      "title": "Avoid using synthetic process IDs for persistent authorization",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 906,
+      "body": "A popup event lacking a session ID is recorded under the parent process ID. Shell calls lacking that ID use the same fallback, so separate sessions served by one process can share answers and grants. The new popup path should require a genuine session identifier. Antigravity has a similar fallback for missing conversation IDs."
+    },
+    {
+      "severity": "P2",
+      "title": "Bound authorization lookup time for long-lived sessions",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 161,
+      "body": "Every grant scans the complete event list for revocations, and some merge decisions repeat that work three times. With thousands of registrations and ordinary messages, this becomes quadratic and can exceed the host timeout before emitting a denial. The 32 MiB file limit permits far more events than needed to trigger this behavior."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent active timelines from becoming permanently unusable at the size limit",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 118,
+      "body": "Recording continues after a timeline exceeds 32 MiB, but every subsequent registration, listing and merge check rejects the file. Continued user activity refreshes its modification time, preventing cleanup. A long-running session can lose all merge functionality until it is abandoned for a week."
+    },
+    {
+      "severity": "P2",
+      "title": "Enforce the promised retention period for plaintext prompts",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 271,
+      "body": "Only a subsequent eligible typed prompt triggers deletion of idle timelines. If the user stops using the plugin, or only popup events occur afterward, plaintext user messages can remain on disk indefinitely despite the documented seven-day deletion policy."
+    },
+    {
+      "severity": "P2",
+      "title": "Select the new grant suite when the guard or scanner changes",
+      "file": "scripts/select-affected-tests.py",
+      "line": 847,
+      "body": "The affected-test mapping still selects only the shell suite for changes to the guard entrypoint or scanner. The change moved successful authorization and most grant-boundary assertions into the Python suite, so a future change that breaks grant forwarding can pass the selected tests while every authorized merge fails."
+    },
+    {
+      "severity": "P2",
+      "title": "Assert that malformed hook payloads leave no authorization evidence",
+      "file": "hooks/test_merge_guard_grant.py",
+      "line": 436,
+      "body": "The malformed-input test checks only exit status and stdout. Its own payload with an empty-list `tool_input` and an answer creates a timeline record while satisfying both assertions. Verify the resulting timeline and attempt registration with that answer."
+    },
+    {
+      "severity": "P2",
+      "title": "Synchronize the revocation race test with the actual platform lookup",
+      "file": "hooks/test_merge_guard_grant.py",
+      "line": 293,
+      "body": "The test sleeps for a fixed interval before revoking. On a slow runner, the stop can arrive before the first grant read, allowing the test to pass even if the post-lookup reread is removed. Have the platform stub signal that the lookup has started before triggering revocation."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the real Codex popup event binding and response shape",
+      "file": "hooks/hooks.json",
+      "line": 141,
+      "body": "The new matcher assumes `request_user_input`, while the Python tests submit Codex-shaped responses under `AskUserQuestion` and never exercise host dispatch. A different tool name or response envelope would silently disable popup registration. The referenced live-host validation file contains no results, so I could not confirm this integration."
+    },
+    {
+      "severity": "P3",
+      "title": "Restore the packed-runtime check for the prompt recorder as a required dependency",
+      "file": "packages/ccl-skills-npm/scripts/verify-packed.mjs",
+      "line": 25,
+      "body": "A regenerated package inventory that omits `merge-authorization-prompt.sh` can pass the updated merge-runtime verifier. The new authorization protocol then has no way to record user speech or stop messages, even though the guard and Python module are installed. The corresponding omission test also excludes this dependency."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "c97ed2974782a9bf4563922960c095346a4fe922",
+  "head": "133a0aaee6fccfbc294e6b08bc7438d8c4abcff0",
+  "candidate_digest": "f791d9e7dc874df74f935d64b0f182557b85ced2a2f344506ffb8d87ef97b54c",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "7ddd792ff697e4774ef96bab7ee2a4ba7db6ffe0a01779dff9e67373dbb6c7d0",
+  "elapsed_seconds": 319.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 318.9,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-19T06:01:49+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-19T060149Z-review-952523.txt"
+}

@@ -2232,7 +2232,6 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             "hooks/test_hook_remaining_field_reads.py",
             "hooks/remind-review-covers-head.sh",
             "hooks/remind-post-merge-cleanup.sh",
-            "hooks/merge-authorization-prompt.sh",
             "hooks/remind-unverified-cli-flag.sh",
         ):
             plan = mod.build_test_plan([rem_target], repo_root=REPO_ROOT)
@@ -2252,8 +2251,9 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             self.assertIn(field_cmd, plan["serial_commands"], msg=orig_target)
             self.assertNotIn("hooks/test_hook_field_reads.py", plan["parallel_suites"], msg=orig_target)
 
-        for module in ("hooks/merge-guard-scan.sh", "hooks/merge-guard-grant.sh"):
+        for module in ("hooks/guard-merge-authorization.sh", "hooks/merge-guard-scan.sh", "hooks/merge-guard-grant.py"):
             plan = mod.build_test_plan([module], repo_root=REPO_ROOT)
+            self.assertIn("hooks/test_merge_guard_grant.py", plan["parallel_suites"], msg=module)
             self.assertIn("hooks/test_guard_merge_authorization.sh", plan["parallel_suites"], msg=module)
             self.assertIn(field_cmd, plan["serial_commands"], msg=module)
             self.assertNotIn(rem_cmd, plan["serial_commands"], msg=module)

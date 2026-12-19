@@ -39,6 +39,7 @@ class SourceInstallStatusTests(unittest.TestCase):
             "hooks/host_input_records.py": "# synthetic normalizer module\n",
             "hooks/skill-loading.py": "# synthetic skill-loading helper fixture\n",
             "hooks/hazard_cards.py": "# synthetic hazard-cards helper fixture\n",
+            "hooks/merge-guard-grant.py": "# synthetic merge grant fixture\n",
             "hooks/sample.sh": "exit 0\n",
             "scripts/owner-dispatch/owner-dispatch.sh": "exit 0\n",
         }
@@ -177,7 +178,7 @@ class SourceInstallStatusTests(unittest.TestCase):
     def test_copy_failure_propagates_and_does_not_refresh_receipt(self):
         fragments = ("/source/skills/sample", "/commands/ccl-sample.md", "/ccl-skills.ts",
                      "/bootstrap.md", "/source/hooks/hooks.json", "/source/hooks/skill-loading.py",
-                     "/source/hooks/hazard_cards.py")
+                     "/source/hooks/hazard_cards.py", "/source/hooks/merge-guard-grant.py")
         for project in (False, True):
             for fragment in fragments:
                 with self.subTest(project=project, copy=fragment):

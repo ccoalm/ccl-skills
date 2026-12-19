@@ -137,8 +137,12 @@ function source(context: OpenCodeContext) {
 	const mergeGuard = join(hooks, "guard-merge-authorization.sh");
 	if (!override || existsSync(mergeGuard)) {
 		regular(mergeGuard);
-		if (!override || /^[ \t]*# CCL merge guard runtime: split[ \t]*\r?$/m.test(readFileSync(mergeGuard, "utf8"))) {
-			for (const part of ["merge-guard-scan.sh", "merge-guard-grant.sh"]) {
+		const guard = readFileSync(mergeGuard, "utf8");
+		if (!override || /^[ \t]*# CCL merge guard runtime: split[ \t]*\r?$/m.test(guard)) {
+			// An older override still names the shell module.
+			const grant = override && guard.includes("merge-guard-grant.sh") ? "merge-guard-grant.sh" : "merge-guard-grant.py";
+			runtimeHelpers.push(grant);
+			for (const part of ["merge-guard-scan.sh", grant]) {
 				if (regular(join(hooks, part)).size === 0) throw new Error(`empty merge guard module: ${part}`);
 			}
 		}
