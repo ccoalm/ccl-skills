@@ -1071,6 +1071,7 @@ class Gate:
 
     def __init__(self, args, store):
         self.args, self.store = args, store
+        self.failed = {}  # key -> reason for this run, kept even when the store cannot be written
 
     def consent(self, name: str) -> Optional[dict]:
         """Consent is for the Orca agent: ask_first on any name of it, and
@@ -1090,9 +1091,12 @@ class Gate:
         return self.args.host, agent, f"{model or ''}:{effort or ''}"
 
     def cooling(self, name: str, model: Optional[str]) -> Optional[dict]:
-        held = None if self.args.ignore_cooldown else self.store.blocked(self.key(name, model))
-        if not held:
+        if self.args.ignore_cooldown:
             return None
+        key = self.key(name, model)
+        held = self.store.blocked(key)
+        if not held:
+            return {"reason": "cooling_down", "detail": f"{self.failed[key]} in this run"} if key in self.failed else None
         until = datetime.datetime.fromtimestamp(held[1], datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
         return {"reason": "cooling_down", "detail": f"{held[0]} until {until}"}
 
@@ -1100,6 +1104,7 @@ class Gate:
         if status:
             self.store.clear(self.key(name, model), started)
         elif failure and self.args.host == "orca":  # a local client's error output can quote the candidate
+            self.failed[self.key(name, model)] = failure
             self.store.record(self.key(name, model), failure)
 
 

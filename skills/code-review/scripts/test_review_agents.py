@@ -154,9 +154,26 @@ class AvailabilityTests(unittest.TestCase):
                 ("cannot open C:\\src\\quota_exceeded.txt", None), ("reading insufficient_balance.json failed", None),
                 ("Rate limit exceeded.", "rate_limit"), ("Error: Unauthorized.", "login"),
                 ("rate_limit_error: slow down", "rate_limit"), ("GET /v1/messages: 429 Too Many Requests", "rate_limit"),
-                ("Model gpt-4.1 is not supported", "model"), ("Model qwen2.5 was not found", "model")):
+                ("Model gpt-4.1 is not supported", "model"), ("Model qwen2.5 was not found", "model"),
+                ("Model openai/gpt-4.1 not found", "model"), ("Insufficient balance/credits", "quota"),
+                ("HTTP 401/Unauthorized", "login"), ("rate_limit_exceeded/retry", "rate_limit"),
+                ('error reading "docs/my unauthorized test.md"', None), ("cannot open unauthorized.MD", None),
+                ("cannot open unauthorized.markdown", None), ("Model parameter is not supported", None),
+                ("Invalid model endpoint", None), ("Invalid model file format", None),
+                ("Unsupported model parameter is not supported", None),
+                ("Retries exhausted during quota check", None), ("Deadline exceeded during quota lookup", None),
+                ("x" * 20000 + " Insufficient Balance", "quota"), ("Unauthorized " + "y" * 20000, "login"),
+                ('{"error": "Insufficient balance. Top up at https://example.invalid/billing"}', "quota"),
+                ('{"error": "Rate limit reached, see https://example.invalid/docs/limits.html"}', "rate_limit"),
+                ('"Unauthorized: check the key in config.yaml"', "login"), ("cannot read '/srv/x/unauthorized'", None)):
             with self.subTest(text=text):
                 self.assertEqual(agents.classify(text), want)
+
+    def test_a_long_error_is_classified_in_bounded_time(self):
+        for text in ("a" * 64000, "/" + "a" * 64000, '"' * 20000, ("x." * 32000)):
+            started = time.perf_counter()
+            agents.classify(text)
+            self.assertLess(time.perf_counter() - started, 0.5, text[:10])
 
     def test_record_skip_expire_and_clear(self):
         self.assertIsNone(self.store.blocked(KEY))
@@ -348,11 +365,14 @@ class WorkerTests(unittest.TestCase):
     def attempt(self, answers, timeout=8):
         """`answers(command, now)` -> (seconds it takes, its result or an OrcaError)."""
         clock, asked = [100.0], []
+        self.shows = []
 
         def call(command, *args, **kwargs):
             if args[1] in ("worker-stop", "worker-release"):
                 return {}
             asked.append(args[1])
+            if args[1] in ("worker-show", "inbox"):
+                self.shows.append((args[1], clock[0] - 100))
             if args[1] == "worker-start":
                 self.answer_file = kwargs["stdin"].split("write your final answer to this file: ")[1].split("\n")[0]
             took, result = answers(args[1], clock[0] - 100)
@@ -371,7 +391,9 @@ class WorkerTests(unittest.TestCase):
         context = mock.Mock(mode="review", implementer="claude")
         with mock.patch.object(orca, "call", call), \
                 mock.patch.object(orca, "time", mock.Mock(monotonic=lambda: clock[0], sleep=sleep)):
-            return worker.run(None, "p", str(HERE), str(HERE), timeout, {}, context), asked
+            run = worker.run(None, "p", str(HERE), str(HERE), timeout, {}, context)
+            self.ended = clock[0] - 100
+            return run, asked
 
     def test_a_refusal_that_arrives_as_time_runs_out_is_classified(self):
         refused = orca.OrcaError("refused", {"result": {"lastError": "unknown model id"}})
@@ -411,9 +433,13 @@ class WorkerTests(unittest.TestCase):
             return 0, {"stage": "settled", "state": "succeeded"}
         return answers
 
-    def test_an_answer_in_the_last_second_still_counts(self):
-        run, _ = self.attempt(self.settles_at(1, 0.5, 5.3))
+    def test_the_last_poll_is_one_call_floor_before_the_deadline(self):
+        # An 8 s attempt polls until 6 s; a call is granted at least LAST_LOOK.
+        run, _ = self.attempt(self.settles_at(1, 0.5, 4.9))
         self.assertEqual((run.outcome, run.answer), ("ran", "No findings."))
+        run, _ = self.attempt(self.settles_at(1, 0.5, 5.3))
+        self.assertEqual(run.outcome, "timeout")
+        self.assertLessEqual(max(at for _, at in self.shows), 6 - orca.LAST_LOOK)
 
     def test_the_state_is_read_again_after_a_late_mailbox_read(self):
         run, _ = self.attempt(self.settles_at(4.5, 0.7, 5))
@@ -422,6 +448,8 @@ class WorkerTests(unittest.TestCase):
     def test_a_worker_that_never_finishes_still_times_out_by_the_deadline(self):
         run, asked = self.attempt(self.settles_at(1, 0.5, 99))
         self.assertEqual(run.outcome, "timeout")
+        self.assertLessEqual(self.ended, 6)
+        self.assertLessEqual(max(at for _, at in self.shows), 6 - orca.LAST_LOOK)
 
 class DshModelTests(unittest.TestCase):
     def test_the_family_that_answered_is_compared_with_the_pinned_one(self):
@@ -524,6 +552,11 @@ class RunnerTests(unittest.TestCase):
         proc, result = self.run_review("--host", "orca", "--client-order", "dsh", FAKE_ORCA_MODEL="claude-opus-5")
         self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
 
+    def test_a_dsh_that_fails_to_start_is_credited_no_family(self):
+        proc, result = self.run_review("--host", "orca", "--client-order", "dsh", FAKE_ORCA_START="fail")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_launch_failed", proc.stderr)
+        self.assertEqual(result["reviewer_family"], "", proc.stderr)
+
     def test_dsh_is_judged_by_the_model_it_runs(self):
         proc, result = self.run_review("--host", "orca", "--client-order", "dsh", FAKE_ORCA_MODEL="qwen3")
         self.assertEqual((result["status"], result["reviewer_family"]), ("passed", "qwen"), proc.stderr)
@@ -588,6 +621,23 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result["attempts"][0]["status"], "reviewer_waits_for_input", proc.stderr)
         proc, result = self.run_review("--host", "orca", "--client-order", "codex")
         self.assertEqual(result["status"], "passed", proc.stderr)
+
+    def test_a_prompt_code_that_is_not_orcas_is_not_read_as_a_failure(self):
+        wait = {"FAKE_ORCA_WAIT": "always", "FAKE_ORCA_WAIT_REASON": "usage-limit"}
+        proc, result = self.run_review("--host", "orca", "--client-order", "codex", **wait)
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_waits_for_input", proc.stderr)
+        proc, result = self.run_review("--host", "orca", "--client-order", "codex")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+
+    def test_a_second_name_is_skipped_even_when_the_store_cannot_be_written(self):
+        self.config({"host": "orca", "order": ["first", "second", "codex"], "agents": {
+            "first": {"orca_agent": "x", "model": "qwen3"}, "second": {"orca_agent": "x", "model": "qwen3"}}})
+        store = self.fx.root / "home" / ".local" / "state" / "ccl-skills" / "review-availability.sqlite3"
+        store.parent.mkdir(parents=True, exist_ok=True)
+        store.symlink_to(self.fx.root / "elsewhere.sqlite3")
+        proc, result = self.run_review(FAKE_ORCA_MODEL="qwen3", FAKE_ORCA_ERROR="Insufficient Balance",
+                                       FAKE_ORCA_ERROR_AGENT="x")
+        self.assertEqual(self.agents_started(), ["x", "codex"], proc.stderr)
 
     def test_a_second_name_of_an_agent_that_just_failed_is_not_started(self):
         self.config({"host": "orca", "order": ["first", "second", "codex"], "agents": {

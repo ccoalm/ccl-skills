@@ -59,7 +59,7 @@ CLOSE_RESERVE = 20  # seconds of an attempt held back for stopping or releasing 
 REAP_TIMEOUT = 5  # seconds to drain a killed call's pipes
 POLL_SECONDS = 2
 LAST_LOOK = 1  # seconds kept for one more poll, so an answer that came during the last wait counts
-FINAL_LOOK = 0.25  # seconds before the deadline of the very last poll, so the last second counts too
+MAIL_FLOOR = 1.5  # seconds a mailbox read may take at least: a call's floor and the drain of a killed one
 MAIL_POLLS = 3  # read the Run's mailbox on every third poll
 MAIL_LIMIT = "200"  # newest messages read from it
 MAIL_TIMEOUT = 5  # seconds for one such read
@@ -460,7 +460,7 @@ class Worker:
             if family is None or family == context.implementer:
                 return clients.Run("ineligible", reason="same_family" if family else "reviewer_family_unknown",
                                    family=family or "")
-            state, waits, last_wait, polls, final = "", 0, None, 0, False
+            state, waits, last_wait, polls = "", 0, None, 0
             while True:
                 if time.monotonic() >= deadline:  # the rest of the attempt is teardown's
                     return clients.Run("timeout", family=family)
@@ -474,7 +474,11 @@ class Worker:
                 if shown.get("stage") == "settled":
                     settled = True
                     break
-                error = self.reported_error(receipt.get("runId"), dispatch, deadline) if polls % MAIL_POLLS == 0 else None
+                # A mailbox read must leave the last poll its LAST_LOOK, or a
+                # worker that settles meanwhile is timed out unseen.
+                last_poll = deadline - LAST_LOOK
+                mail = polls % MAIL_POLLS == 0 and last_poll - time.monotonic() >= MAIL_FLOOR
+                error = self.reported_error(receipt.get("runId"), dispatch, last_poll) if mail else None
                 polls += 1
                 if error:
                     return clients.Run("ran", 1, stderr=error, family=family, failure=self.classify(error) or "")
@@ -487,11 +491,7 @@ class Worker:
                     return self.passed_over_waiting(dispatch, wait, meta, deadline, family)
                 left = deadline - time.monotonic() - LAST_LOOK
                 if left <= 0:
-                    # One more look just before the deadline: the worker may
-                    # settle in the last second, or during a slow mailbox read.
-                    if final:
-                        return clients.Run("timeout", family=family)
-                    final, left = True, max(0.0, deadline - time.monotonic() - FINAL_LOOK)
+                    return clients.Run("timeout", family=family)
                 time.sleep(min(POLL_SECONDS, left))
             if state not in ("succeeded", "completed", "done"):
                 error = shown.get("lastError")
@@ -577,7 +577,7 @@ class Worker:
         # Only Orca's own reason code (`agent-sign-in-prompt`) names a failure;
         # a prompt's text can quote anything.
         code = wait.split(" (via ", 1)[0]
-        failure = self.classify(code) if re.fullmatch(r"[a-z0-9-]+", code) else None
+        failure = self.classify(code) if re.fullmatch(r"[a-z0-9-]+-prompt", code) else None
         return self.clients.Run("ineligible", reason=reason, family=family, failure=failure or "")
 
     def close(self, dispatch: str, settled: bool, end: float) -> None:
