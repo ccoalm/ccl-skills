@@ -233,6 +233,7 @@ _SIBLINGS = {
         "review_diff_clients.py",
         "review_diff_acp.py",
         "review_diff_orca.py",
+        "review_agents.py",
         "reviewer_identity.py",
         "review_receipt.py",
     ),

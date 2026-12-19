@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -71,7 +72,9 @@ class SourceInstallStatusTests(unittest.TestCase):
         (self.bin / command).write_text(
             "#!/bin/bash\n"
             f"if [[ \"$*\" == *{json.dumps(fragment)}* ]]; then echo 'synthetic operation failure' >&2; exit 42; fi\n"
-            f"exec {json.dumps(str(real))} \"$@\"\n")
+            # The real one may itself be a wrapper that runs the next one on PATH,
+            # which must not be this fake.
+            f"PATH={shlex.quote(os.environ['PATH'])} exec {json.dumps(str(real))} \"$@\"\n")
         (self.bin / command).chmod(0o700)
 
     def run_install(self, name="install-opencode.sh", *args):

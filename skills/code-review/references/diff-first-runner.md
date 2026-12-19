@@ -63,13 +63,12 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   family is skipped. A client that can run any model (`opencode`) or `other`
   is refused with `implementer_family_ambiguous`; pass the family of the model
   it ran.
-- `--client-order` defaults to `claude,codex,gemini,grok,kimi,opencode`; the
-  opt-in client runs only when named there. Gemini and Grok load the user's
-  own configuration, hooks and MCP servers included (see their section below);
-  name an order without them to keep a change away from them. The runner reads only this
-  option: `CODE_REVIEW_CLIENT_ORDER` reaches it through the extraction lane,
-  which passes it on. Entries
-  are trimmed and lower-cased; an empty list, an empty entry, a duplicate or an
+- `--client-order` defaults to the `order` in the [user config](review-agents.md),
+  else `claude,codex,gemini,grok,kimi,opencode`; the opt-in client runs only
+  when named. Gemini and Grok load the user's own configuration, hooks and MCP
+  servers included (see below); name an order without them to keep a change
+  away from them. The runner does not read `CODE_REVIEW_CLIENT_ORDER`; the
+  extraction lane passes it on as this option. Entries are trimmed and lower-cased; an empty list, an empty entry, a duplicate or an
   unknown client is a usage error (exit 2) before any reviewer starts. Installed clients
   of another family run in that order until one answers: a timeout, failed
   exit, empty or unparseable answer moves on to the next. An interrupt, a
@@ -147,7 +146,7 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   pass's saved diff, so a review result would reach the challenge. Copy the
   results into the round's `evidence/` directory afterwards.
 - `--watch auto|tmux|none` (default `auto`) and `--host local|orca` (default
-  `$CODE_REVIEW_HOST`, else `local`) are described below; `--model
+  `$CODE_REVIEW_HOST`, else the user config, else `local`) are described below; `--model
   NAME=ID[:EFFORT]` applies only to the Orca host.
 
 ## Following a review
@@ -176,13 +175,13 @@ reviewer as a visible Orca worker in the caller's Orca workspace instead
 need not manage, and tells the worker to work there): it starts
 the worker with the prompt plus a private answer file to write, waits for the
 worker to settle, reads the file and releases the worker so its tab closes; a
-timeout, a refused model or a failed or killed start that still printed a
-dispatch stops it. Each attempt holds back a quarter of its budget, at most
+timeout, a refused model, an error Orca reports for its turn, or a failed or
+killed start that still printed a dispatch stops it. Each attempt holds back a quarter of its budget, at most
 20 s, for that: polling ends before it, a slow start may run into half of
 it so a worker created late is still found, and the stop and release calls
 end with the attempt; a stop cut there is not followed by a release. A start
-killed before it printed anything cannot be found and is left to Orca. Every orchestration call pins `--environment local`, since the answer file exists only
-on this machine. An answer over 1 MiB counts as a failed run, not a verdict.
+killed before it printed anything cannot be found and is left to Orca. Every
+call pins `--environment local`, where the answer file is. An answer over 1 MiB counts as a failed run, not a verdict.
 A worker parked on the same prompt only a person can answer on two polls in a
 row (Orca reports it in `worker-show` as `waitingOnHuman`) is stopped and
 passed over at once instead of at its deadline: `codex_hook_review_pending`
@@ -200,15 +199,15 @@ the result as `hook_trust_sync` (`not-enabled`, the sync's status, `timeout`,
 whatever it is.
 A stop or release that cannot be confirmed prints
 `orca: worker <dispatch> may still be running: <reason>` on stderr. Clients
-map to Orca agents `claude`, `codex`, `antigravity` (for `gemini`), `grok` and
-`opencode`; Kimi is skipped as `not_offered_by_host`. Reviewers are chosen by
+map to the Orca agents of the same name, `gemini` to `antigravity`; Kimi is
+skipped as `not_offered_by_host`. Reviewers are chosen by
 the runner's own selection with Orca as the host: a model requested with
 `--model` that belongs to the implementer's family, or to no family the table
 names, is skipped before any worker starts, and with none requested a Codex or
 Claude whose default model is the implementer's family is skipped too. The
 model in Orca's start receipt is classified again (the requested model when
 the receipt names none); one of the implementer's or of no known family, or no
-model at all, voids the attempt.
+model at all, voids the attempt; only a [declared](review-agents.md) family stands in for a missing model.
 `--model codex=<model-id>:high` picks the model and effort Orca starts that
 client with; without it Orca uses its own default. OpenCode takes no effort
 there, so `opencode=<id>:<effort>` is a usage error. Run one runner per
@@ -480,7 +479,8 @@ process id, so two runs in the same second do not share them.
   a profile changed between that check and the launch. Like Claude Code and
   OpenCode, dsh's read cuts lines at 2,000 characters unless the profile
   raises the limit. Every dsh start regenerates its profile's own `cordis.yml`.
-  The Orca host offers no dsh agent (`not_offered_by_host`).
+  On the Orca host dsh runs with the user's own profile and tools; any provider
+  can serve it, so with no model requested or reported its attempt is void.
 - The Orca host's boundary is weaker: Orca starts its agents with their own
   approval settings, so read-only rests on the prompt and on the digest check.
   Use it when seeing the reviewer work matters more than that boundary.

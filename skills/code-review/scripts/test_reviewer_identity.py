@@ -92,8 +92,11 @@ class Family(unittest.TestCase):
         self.assertIsNone(rf("codex", "house-model"))
         self.assertEqual(rf("claude", None), "claude")
         self.assertEqual(rf("claude", "kimi-k2"), "kimi")
+        # dsh can pin any provider's model: its model alone tells its family.
+        self.assertIsNone(rf("dsh", None))
+        self.assertEqual(rf("dsh", "qwen3"), "qwen")
         # A client that can run any model has no family of its own.
-        for client in ("opencode", "kimi", "gemini", "grok", "other"):
+        for client in ("opencode", "kimi", "gemini", "grok", "dsh", "other"):
             with self.subTest(client=client):
                 self.assertIsNone(rf(client, None))
 

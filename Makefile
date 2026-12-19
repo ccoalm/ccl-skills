@@ -138,6 +138,7 @@ test-code-review-1: ## code-review 分片 1（CI code-review-regressions-1 job�
 	  skills/code-review/scripts/test_abort_leak_state_helpers.sh \
 	  skills/code-review/scripts/test_review_diff.sh \
 	  skills/code-review/scripts/test_review_diff_acp.py \
+	  skills/code-review/scripts/test_review_agents.py \
 	  skills/code-review/scripts/test_review_scratch_cleanup.py \
 	  skills/code-review/scripts/test_reviewer_identity.py \
 	  skills/code-review/scripts/test_review_reliability.py \

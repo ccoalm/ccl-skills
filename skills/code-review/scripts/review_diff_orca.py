@@ -52,11 +52,18 @@ import time
 from typing import Optional
 
 # Review client name -> Orca agent id. Kimi has no Orca agent.
-AGENTS = {"claude": "claude", "codex": "codex", "gemini": "antigravity", "grok": "grok", "opencode": "opencode"}
+AGENTS = {"claude": "claude", "codex": "codex", "gemini": "antigravity", "grok": "grok", "opencode": "opencode",
+          "dsh": "dsh"}
 CALL_TIMEOUT = 60  # seconds for one orca CLI call
 CLOSE_RESERVE = 20  # seconds of an attempt held back for stopping or releasing its worker
 REAP_TIMEOUT = 5  # seconds to drain a killed call's pipes
 POLL_SECONDS = 2
+LAST_LOOK = 1  # seconds before the deadline after which no poll starts: a call is granted at least that
+WAKE_EARLY = 0.1  # seconds a poll's sleep ends early, so a late wakeup still polls before LAST_LOOK
+MAIL_FLOOR = 1.5  # seconds a mailbox read may take at least: a call's floor and the drain of a killed one
+MAIL_POLLS = 3  # read the Run's mailbox on every third poll
+MAIL_LIMIT = "200"  # newest messages read from it
+MAIL_TIMEOUT = 5  # seconds for one such read
 ANSWER_LIMIT = 1024 * 1024
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
 WAIT_POLLS = 2  # polls in a row a worker must be parked on the same prompt before it is passed over
@@ -85,6 +92,17 @@ class OrcaError(Exception):
     def __init__(self, message: str, payload=None):
         super().__init__(message)
         self.payload = payload
+
+
+def start_error(payload) -> str:
+    """What a failed worker-start says stopped it: `lastError` of its result,
+    `message` of its error, and the prompt it was blocked on. Nothing else it
+    printed counts: warnings, paths and the command line can hold any text."""
+    payload = payload if isinstance(payload, dict) else {}
+    result, error = (payload.get(key) if isinstance(payload.get(key), dict) else {} for key in ("result", "error"))
+    data = error.get("data") if isinstance(error.get("data"), dict) else {}
+    said = (result.get("lastError"), error.get("message"), result.get("blockedReason"), data.get("blockedReason"))
+    return "\n".join(text for text in said if isinstance(text, str))
 
 
 def cli() -> Optional[list]:
@@ -313,15 +331,38 @@ def parse_models(specs: list) -> dict:
     return models
 
 
-def host(clients, command: list, models: dict):
+def host(clients, command: list, models: dict, agents: dict, classify):
     """The Orca host for clients.select_reviewers: offers a Worker per client
-    Orca can start, with the model requested for it."""
+    Orca can start, with the model requested for it. `agents` holds the user's
+    settings by name: the Orca agent of one that is not built in, and a
+    declared family."""
     def offer(name: str):
-        if name not in AGENTS:
+        own = agents.get(name)
+        agent = AGENTS.get(name) or (own.orca_agent if own else None)
+        if not agent:
             return None, "not_offered_by_host"
         model, effort = models.get(name, (None, None))
-        return Worker(clients, name, command, model, effort), None
+        return Worker(clients, name, command, model, effort, agent, own.family if own else None, classify), None
     return offer
+
+
+def worker_error(messages, dispatch: str) -> Optional[str]:
+    """The error Orca reported for this worker's turn, or None. Such a worker
+    stays unsettled in `worker-show`; only its escalation says it stopped."""
+    for message in messages if isinstance(messages, list) else ():
+        if not isinstance(message, dict) or message.get("type") != "escalation":
+            continue
+        payload = message.get("payload")
+        if isinstance(payload, str):
+            try:
+                payload = json.loads(payload)
+            except (ValueError, RecursionError):
+                continue
+        if isinstance(payload, dict) and payload.get("dispatchId") == dispatch:
+            error = payload.get("error")
+            if isinstance(error, str) and error:
+                return error
+    return None
 
 
 class Worker:
@@ -329,28 +370,37 @@ class Worker:
     copy = False
     live = False
 
-    def __init__(self, clients, name: str, command: list, model: Optional[str], effort: Optional[str]):
+    def __init__(self, clients, name: str, command: list, model: Optional[str], effort: Optional[str],
+                 agent: Optional[str] = None, declared: Optional[str] = None, classify=lambda text: None):
         self.clients, self.name, self.command = clients, name, command
         self.binary, self.model, self.effort = name, model, effort
+        self.agent, self.declared, self.classify = agent or AGENTS[name], declared, classify
 
     def orca(self, *args: str, **kwargs) -> dict:
         return call(self.command, *args, env=self.clients.git_environment(), **kwargs)
 
+    def identify(self, reported: str = ""):
+        """(family, where it comes from) for the model Orca reported, else the
+        one requested, else the client's own. The model Orca reports wins; one
+        no family matches is unknown, whatever the client. A family the user
+        declared counts only where neither model names one."""
+        identity = self.clients.identity
+        family = identity.reviewer_family(self.name, reported or self.model)
+        if family:
+            return family, "reported" if reported else "model" if self.model else "default"
+        if self.declared and not identity.family(reported) and not identity.family(self.model):
+            return self.declared, "declared"
+        return None, None
+
     def snapshot(self):
-        """(family, model, requested family): the requested model's family; with
-        none requested, the client's default model's family (so selection can
-        skip a same-family client before any start) or the runtime marker. Only
-        a requested or reported model is credited: Orca may start a client on
-        a default of its own."""
-        family = self.clients.identity.reviewer_family(self.name, self.model)
-        if family is None and not self.model:
-            family = self.clients.RUNTIME_FAMILY
-        return family, self.model, family if self.model else None
+        """(family, model, None). With no model requested, a client's default
+        model's family lets selection skip a same-family client before any
+        start; a family that cannot be told yet is the runtime marker."""
+        family, _ = self.identify()
+        return family or (None if self.model else self.clients.RUNTIME_FAMILY), self.model, None
 
     def run(self, snapshot, prompt, cwd, diff_dir, timeout, meta, context=None):
         clients = self.clients
-        # Selection refused a requested model of no or the implementer's family.
-        selected = snapshot
         end = time.monotonic() + timeout
         reserve = min(CLOSE_RESERVE, timeout / 4)
         deadline = end - reserve  # polling and the answer; the rest is teardown's
@@ -369,15 +419,22 @@ class Worker:
             # (the repository's real path, the answer file).
             shutil.rmtree(box, ignore_errors=True)
             return clients.Run("ineligible", reason="prompt_names_file")
-        args = ["orchestration", "worker-start", "--spec-file", "-", "--agent", AGENTS[self.name],
+        args = ["orchestration", "worker-start", "--spec-file", "-", "--agent", self.agent,
                 "--worktree", "current", "--task-title", f"code {context.mode} ({self.name})"]
         if self.model:
             args += ["--model", self.model] + (["--effort", self.effort] if self.effort else [])
+        if deadline - LAST_LOOK <= time.monotonic():
+            # No poll could follow the start: a worker started now could
+            # never be credited.
+            shutil.rmtree(box, ignore_errors=True)
+            return clients.Run("timeout")
         # Every exit leaves the worker either released (settled) or stopped.
         dispatch, settled = None, False
         try:
             if self.name == "codex":
                 self.sync_hook_trust(meta, deadline)
+                if deadline - LAST_LOOK <= time.monotonic():  # the sync took the last poll
+                    return clients.Run("timeout")
             try:
                 receipt = self.orca(*args, stdin=spec, deadline=end - reserve / 2)
             except OrcaError as exc:
@@ -385,9 +442,10 @@ class Worker:
                 if blocked_on_hook_review(exc.payload):
                     meta["waiting_on"] = "hook-review"
                     return clients.Run("ineligible", reason="codex_hook_review_pending")
+                failure = self.classify(start_error(exc.payload)) or ""
                 if time.monotonic() >= deadline:
-                    return clients.Run("timeout")
-                return clients.Run("missing", stderr=str(exc))
+                    return clients.Run("timeout", failure=failure)
+                return clients.Run("missing", stderr=str(exc), failure=failure)
             except BaseException as exc:  # an interrupt: stop what the start printed, then end the run
                 dispatch = find_dispatch(getattr(exc, "orca_payload", None))
                 raise
@@ -399,16 +457,23 @@ class Worker:
                 return clients.Run("ineligible", reason="codex_hook_review_pending")
             model = receipt.get("model") if isinstance(receipt.get("model"), str) else ""
             meta.update(model=model or self.model or "")
-            # The model Orca reports wins over the one requested; one it names
-            # but no family matches is unknown, whatever the client, and with
-            # neither the family is unknown.
-            family = clients.identity.family(model) if model else selected
+            # With no model requested or reported the family stays unknown: Orca
+            # may start a client on a default of its own. A default model's
+            # family only lets selection skip a same-family client before start.
+            family, source = self.identify(model)
+            if source == "default":
+                family = None
+            elif family:
+                meta["family_source"] = source
             if family is None or family == context.implementer:
                 return clients.Run("ineligible", reason="same_family" if family else "reviewer_family_unknown",
                                    family=family or "")
-            state, waits, last_wait = "", 0, None
+            state, waits, last_wait, polls = "", 0, None, 0
+            # No Orca call starts after `last_poll`: each is granted at least
+            # LAST_LOOK, and the rest of the attempt is teardown's.
+            last_poll = deadline - LAST_LOOK
             while True:
-                if time.monotonic() >= deadline:  # the rest of the attempt is teardown's
+                if time.monotonic() > last_poll:
                     return clients.Run("timeout", family=family)
                 try:
                     shown = self.orca("orchestration", "worker-show", "--dispatch", dispatch, deadline=deadline)
@@ -420,6 +485,13 @@ class Worker:
                 if shown.get("stage") == "settled":
                     settled = True
                     break
+                # A mailbox read must end before the last poll, or a worker that
+                # settles meanwhile is timed out unseen.
+                mail = polls % MAIL_POLLS == 0 and last_poll - time.monotonic() >= MAIL_FLOOR
+                error = self.reported_error(receipt.get("runId"), dispatch, last_poll) if mail else None
+                polls += 1
+                if error:
+                    return clients.Run("ran", 1, stderr=error, family=family, failure=self.classify(error) or "")
                 # Only the same wait seen on WAIT_POLLS polls in a row counts, so
                 # a prompt Orca answers itself, or one replaced by another, passes.
                 wait = person_wait(shown)
@@ -427,12 +499,17 @@ class Worker:
                 last_wait = wait
                 if waits >= WAIT_POLLS:
                     return self.passed_over_waiting(dispatch, wait, meta, deadline, family)
-                left = deadline - time.monotonic()
+                left = last_poll - time.monotonic()
                 if left <= 0:
                     return clients.Run("timeout", family=family)
-                time.sleep(min(POLL_SECONDS, left))
+                time.sleep(min(POLL_SECONDS, left - WAKE_EARLY if left > WAKE_EARLY else left))
             if state not in ("succeeded", "completed", "done"):
-                return clients.Run("ran", 1, stderr=f"worker settled in state {state!r}", family=family)
+                error = shown.get("lastError")
+                if (not isinstance(error, str) or not error) and deadline - time.monotonic() >= MAIL_FLOOR:
+                    error = self.reported_error(receipt.get("runId"), dispatch, deadline) or ""
+                error = error if isinstance(error, str) else ""
+                return clients.Run("ran", 1, stderr=f"worker settled in state {state!r}: {error}", family=family,
+                                   failure=self.classify(error) or "")
             text = ""
             if os.path.isfile(answer) and not os.path.islink(answer):
                 with open(answer, encoding="utf-8", errors="replace") as fh:
@@ -449,6 +526,21 @@ class Worker:
                     # including on timeout, a refused model or an interrupt.
                     self.close(dispatch, settled, end)
                 shutil.rmtree(box, ignore_errors=True)
+
+    def reported_error(self, run_id, dispatch: str, deadline: float) -> Optional[str]:
+        """This worker's error in the Run's mailbox, or None. `inbox` leaves
+        the mail unread for the session that owns it; an Orca that cannot
+        answer costs the attempt nothing but the early exit. Only the
+        coordinator's mailbox is read, not the mail of every worker."""
+        if not isinstance(run_id, str) or not run_id:
+            return None
+        now = time.monotonic()
+        try:
+            mail = self.orca("orchestration", "inbox", "--terminal", f"run:{run_id}", "--full", "--limit", MAIL_LIMIT,
+                             deadline=now + min(MAIL_TIMEOUT, (deadline - now) / 4))
+        except OrcaError:
+            return None
+        return worker_error(mail.get("messages"), dispatch)
 
     def sync_hook_trust(self, meta: dict, deadline: float) -> None:
         """Run the plugin's hook trust sync before a Codex worker starts, so an
@@ -483,7 +575,8 @@ class Worker:
         prompt is a hook review when Orca's reason names one; when its reason
         names no prompt, the last lines of the worker's output decide."""
         hook = bool(HOOK_REVIEW.search(wait))
-        if not hook and not re.search(r"-prompt\b", wait):
+        # The read is skipped when it could not end by the deadline (MAIL_FLOOR).
+        if not hook and not re.search(r"-prompt\b", wait) and deadline - time.monotonic() >= MAIL_FLOOR:
             try:
                 output = self.orca("orchestration", "worker-read", "--dispatch", dispatch, "--source", "terminal",
                                    "--limit", WAIT_READ_LINES,
@@ -493,17 +586,23 @@ class Worker:
             hook = any(HOOK_REVIEW.search(text) for text in strings(output))
         meta["waiting_on"] = "hook-review" if hook else "input"
         reason = "codex_hook_review_pending" if hook else "reviewer_waits_for_input"
-        return self.clients.Run("ineligible", reason=reason, family=family)
+        # Only Orca's own reason code (`agent-sign-in-prompt`) names a failure;
+        # a prompt's text can quote anything.
+        code = wait.split(" (via ", 1)[0]
+        failure = self.classify(code) if re.fullmatch(r"[a-z0-9-]+-prompt", code) else None
+        return self.clients.Run("ineligible", reason=reason, family=family, failure=failure or "")
 
     def close(self, dispatch: str, settled: bool, end: float) -> None:
         """Release a settled worker; stop any other, then try a release in case
         the stop was refused because the worker settled meanwhile. Each call
-        ends by `end`; a stop cut there is not followed by a release."""
+        ends by `end`; a stop cut there is not followed by a release. Stopping
+        a worker that had already failed closes nothing, so it is released too."""
         reason = None
         for action in ("worker-release",) if settled else ("worker-stop", "worker-release"):
             try:
-                self.orca("orchestration", action, "--dispatch", dispatch, deadline=end)
-                return
+                done = self.orca("orchestration", action, "--dispatch", dispatch, deadline=end)
+                if not done.get("alreadySettled") or action == "worker-release":
+                    return
             except OrcaError as exc:
                 reason = exc
             if time.monotonic() >= end:

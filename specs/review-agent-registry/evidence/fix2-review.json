@@ -1,0 +1,104 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Enforce the last-poll cutoff before starting worker-show",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 465,
+      "body": "With an 8-second attempt, worker-start can return at 5.5 seconds against a 6-second polling deadline. The loop still starts worker-show, whose one-second minimum extends into teardown. A delayed wakeup after the final sleep has the same effect. The new timing tests use instantaneous shows and exact sleeps, so they miss both cases."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply the mailbox deadline guard to settled failures",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 481,
+      "body": "If the last worker-show starts at 5 seconds and returns a settled failure without lastError at 5.4 seconds, the fallback at line 499 starts inbox despite the 5-second cutoff. Its minimum timeout can exceed the 6-second polling deadline. The new guard covers only periodic mailbox reads."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep adjacent JSON fields out of filename detection",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 223,
+      "body": "`{\"url\":\"https://example.com\", \"message\":\"Unauthorized\",\"type\":\"auth.failed\"}` previously classified as login but now returns None. The whitespace-delimited token containing Unauthorized ends in another field's dotted value, so `_file_name` suppresses the real error. Compact JSON with a trailing URL can likewise hide quota and rate-limit messages."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude file paths embedded in missing-model matches",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 221,
+      "body": "`Model /tmp/model.gguf not found` now cools down the reviewer for a missing provider model, whereas the base returned None. The model regex consumes the local path as the model identifier, and checking only the first and last words misses the filename in the middle."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize relative paths with source locations and extensionless components",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 205,
+      "body": "`cannot open docs/unauthorized.md:17` and `cannot open docs/unauthorized/test` now classify as login failures. Neither token has a recognized path prefix or terminal extension, so ordinary diagnostics about repository files can bench a healthy reviewer."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve quoted HTTP errors that mention a configuration file",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 215,
+      "body": "`\"HTTP/1.1 401 Unauthorized. See config.yaml\"` previously classified as login but now returns None. The protocol version supplies a slash and the final word supplies an extension, causing the entire quoted diagnostic to be treated as a path."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve slashed provider codes inside JSON strings",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 214,
+      "body": "The newly tested `rate_limit_exceeded/retry` returns rate_limit as plain text but returns None inside `{\"error\":\"rate_limit_exceeded/retry\"}`. The single-word quoted-span rule treats every separator as proof of a path, so serializing a genuine provider code defeats the fix."
+    },
+    {
+      "severity": "P2",
+      "title": "Restrict the parameter exclusion to actual parameter names",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 48,
+      "body": "`Model parametric not found` previously classified as model but now returns None because `param\\w*` rejects any model identifier beginning with `param`. A configured provider model with such an identifier will be retried despite an explicit missing-model response."
+    },
+    {
+      "severity": "P3",
+      "title": "Avoid matching HTTP statuses across discarded input",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 232,
+      "body": "If the first 4,000 characters end in `HTTP` and the last 4,000 begin with `429`, the inserted newline satisfies the status regex even when hundreds of unrelated characters originally separated them. This fabricates a rate-limit failure and records a cooldown. Scan the two windows independently while preserving reason priority."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep same-run failure suppression active when overriding stored cooldowns",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 1094,
+      "body": "With `--ignore-cooldown`, two names for the same Orca agent, model and effort are both attempted even if the first just reported insufficient balance. The early return bypasses the new in-memory failure map along with historical cooldowns, contradicting the documented same-run skip guarantee."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "8048c40c8c02cce1b36f96c1c5e8fa4cfdb5a99d",
+  "head": "830a8ad30cc7dc3463d13159e816b9e61471f4e1",
+  "candidate_digest": "a9bddad3bf239dc63d2838c8b0e003bffc0e68dc57b9a4deedcf1c161a4fc91d",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "4985498bece6150d60e236756ad331a55fa0b24ce250c112e8b2e0bac1d20f81",
+  "elapsed_seconds": 74.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 74.0,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-19T13:23:44+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-19T132344Z-review-2751648.txt"
+}
