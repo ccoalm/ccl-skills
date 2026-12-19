@@ -1,0 +1,96 @@
+# 验证记录
+
+基线：`origin/main` 的 `5c6db72d`。
+
+## 先失败、后通过
+
+先改测试，在未改动的实现上运行，再改实现重跑。两次用的是同一份测试。
+
+| 套件 | 旧实现 | 新实现 |
+| --- | --- | --- |
+| `skills/worktree-isolation/scripts/test_worktree_self_cleanup.sh` | 47 通过、7 失败 | 54 通过、0 失败 |
+| `skills/worktree-isolation/scripts/test_worktree_sweep.sh` | 13 通过、9 失败（3 处来自 p6c，其余是变异对照因此无法归因） | 15 通过、0 失败 |
+| `hooks/test_remind_post_merge_cleanup.sh` | 69 通过、2 失败 | 71 通过、0 失败 |
+| `hooks/test_proposed_next.py`（`-k post_merge`） | 5 处失败 | 6 项通过 |
+| `skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh` | 失败：缺少按用途判断的文字 | 通过 |
+| `hooks/test_hook_remaining_field_reads.py`（`REQUIRE_BASELINE=1`） | 合并提醒的用例与基线不一致 | 532 个用例一致 |
+
+第一次评审后补的用例，同样先在修复前运行：
+
+| 套件 | 修复前 | 修复后 |
+| --- | --- | --- |
+| `test_worktree_self_cleanup.sh` | 54 通过、4 失败 | 58 通过、0 失败（当时的用例数） |
+| `test_worktree_sweep.sh` | 14 通过、10 失败（p6d 及因此无法归因的变异对照） | 16 通过、0 失败 |
+| `hooks/test_proposed_next.py`（`-k post_merge`） | 同名 tag 的用例失败 | 6 项通过 |
+
+## 保护仍然有效
+
+- `origin/HEAD` 指向的分支（测试里叫 `lts`）：自清理脚本拒绝，收尾提醒不出现。
+- 未合并的 `release/v3`：批量清理保留，原因写的是未合并；`merged_into_any_always_true` 变异会让这个用例失败。
+- 主检出、游离 HEAD、加锁、未提交、未跟踪、被标记隐藏的改动、未处理的忽略文件：原有用例未改，全部通过。批量清理原来不检查加锁和被标记隐藏的改动，这次补上。
+
+## 自审
+
+- `hooks/host-input.py` 原来的名单还有一个作用：在功能分支里执行 `git merge develop` 只是同步，不该提醒清理 `develop` 的树。直接删掉名单会造成误提醒，所以名单只留在本地合并这一处，用来判断合并方向；在 `develop` 自己的树里合并平台 MR 时照常提醒。用例「Updating a working branch from a development line」覆盖这一点。
+- 用 `git grep` 查 `release`、`永久`、`permanent` 与删除、清理、保留同现的规则文字：只剩按用途判断的新规则，以及差分测试里引用的基线旧文案。
+- `hooks/merge-guard-scan.sh` 的分支名用于识别直推默认分支，与清理无关，没有改。
+
+## 评审处置
+
+第一次独立评审（`review-1.json`）共 10 条。
+
+已修：
+
+1. 远端默认分支查不到时，自清理改为拒绝。
+2. 默认分支按完整引用名读取，不受同名本地分支影响；两个清理脚本和收尾提醒一起改。
+3. 批量清理保留改动被标记隐藏的树。
+4. 收尾提醒按 `refs/heads/` 判断祖先关系，不受同名 tag 影响（评审编号 6）。
+5. `agent-context/stop-recheck.md` 的清理提示补上「合并后仍在使用的分支不清理」（评审编号 7）。
+6. `merge-and-teardown.md` 的批量清理一节补上逐个核对后续用途（评审编号 8）。
+7. 分支没删掉时，批量清理的输出如实写明（评审编号 9）。
+8. 加锁的树提前拒绝或保留（评审编号 10）。
+
+不采纳：
+
+- 编号 4：自清理脚本只验证已推送，不验证已合入默认分支。脚本开头写明是否已集成由调用者确认，对所有分支一视同仁；本地分支删除后提交仍在远端。这次没有改变这一点。
+- 编号 5：`hooks/host-input.py` 仍有一份名单。它只用来识别「把开发线同步进功能分支」的方向，不保护任何分支；去掉它会误提醒清理 `develop`，有用例覆盖。
+
+对抗挑战（`challenge-1.json`）共 8 条。
+
+已修：
+
+1. 自清理认所有远端的默认分支，不只认 `origin`。用例先失败 2 处，改后 60 通过、0 失败。
+2. 过滤隐藏改动的命令出错时按没扫处理，两个清理脚本一起改。
+3. `merge-and-teardown.md` 的手工删树步骤补上核对被标记隐藏的改动。
+4. 同一文件写明：别人是否在用拿不准时，保留分支并说明。
+
+不采纳：
+
+- 等待会话空闲期间默认分支被改名：脚本只删本地 worktree 和本地分支，且要求提交已在远端，不会丢内容。
+- 排期前分支又有新提交：与第一次评审编号 4 相同，是否已集成由调用者确认。
+- 本地分支恰好叫 `origin/dev`：集成目标由调用者传入，Git 本身会提示引用有歧义；`git branch -d` 仍要求分支已合并。
+- `SYNC_SOURCES`：与第一次评审编号 5 相同。它只影响提醒，提醒文字要求按用途判断。
+
+增量复查（`delta-1.json`，范围是挑战之后的修复）共 6 条，全部修复。之后没有再送外部评审，以下面的用例为据：
+
+1. `origin` 的默认分支未知、另一个远端已知时，恢复拒绝。新用例在修复前失败（实际放行），修复后通过。
+2. 远端名带斜杠时也认得它的默认分支，有用例。
+3. 读取默认分支列表失败时拒绝，不再依赖 here-document。
+4. 自清理脚本启用 `pipefail`，管道任一侧失败都拒绝。
+5. 手工删树的命令序列加上 `ls-files -v` 检查，有输出就停。
+6. 两个测试套件都注入了会失败的过滤命令，确认拒绝或保留。
+
+最终结果：`test_worktree_self_cleanup.sh` 63 通过、0 失败；`test_worktree_sweep.sh` 16 通过、0 失败。
+
+## 全量测试
+
+- 第一次 `make test` 失败：改动了 `skill-extraction-workflow` 的脚本，缺一行影响链登记，已补。
+- 第二次失败在 `scripts/test_install_status.py` 和 `test_skill_paired_eval.py`：本机系统 Python 3.11.2 没有 `tarfile.FilterError`。改用 Python 3.11.17 运行。
+- 第三次在独立检出上跑完，除下面两处外全部通过：
+  - `skills/code-review/scripts/test_review_diff.sh` 的 dsh 用例失败。本次没有改动评审脚本，同一台机器在基线上也失败，由 CI 复核。
+  - `test-repo-gates` 停在共享面检查：独立检出没有分支名，该检查要求有。改在分支上完整重跑这一组，rc=0。
+- `test_check_ccl_regressions.sh --heavy-only`：9 个套件全部通过，rc=0。
+
+## 残留
+
+- 长期集成分支要不要留，改由 Agent 按用途判断，脚本看不出来。清理脚本只删本地 worktree 和本地分支，提交仍在目标分支里；远端分支只在合并授权内删除。
