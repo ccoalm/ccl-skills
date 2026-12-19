@@ -1,0 +1,62 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Reject quoted and drive-qualified model paths",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 48,
+      "body": "`Model \"/srv/model.gguf\" not found` and `Model C:\\weights\\model.gguf not found` both classify as `model`. The separator expression can backtrack and leave the opening quote in the identifier, and a drive letter passes the path check directly. A missing local file therefore benches a healthy reviewer."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve filename detection when the match ends before a suffix",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 201,
+      "body": "An Orca error such as `cannot open tests/rate_limit_exceeded.json` now classifies as `rate_limit` because the match ends before `_exceeded`, leaving neither an adjacent extension nor a separator. The previous classifier excluded this filename. A failed file read now triggers a persistent provider cooldown."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve extensionless path exclusions at the end of a filename",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 201,
+      "body": "`cannot read '/srv/x/unauthorized'` now classifies as `login` because the closing quote fails the trailing separator check. This previously covered case was removed from the tests. The path contains no spaces, and a filesystem error now suppresses an authenticated reviewer."
+    },
+    {
+      "severity": "P2",
+      "title": "Check the polling budget before starting an Orca worker",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 467,
+      "body": "With `--timeout 1`, or when the remaining total budget is rounded down to one second, the polling deadline is 0.75 seconds after entry and `last_poll` is already in the past. The runner still dispatches the worker before checking that cutoff, then immediately times out even if startup succeeds instantly. This can launch a paid review that cannot possibly be credited."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "08709235d9c368d6941df2615a0c4ac47bd05aec",
+  "head": "73295caa41039ce6a697f318b8ecd7349de081d5",
+  "candidate_digest": "1e83ede8cd927ceb4cead1f0ad1726e8fd365bda8eda0a2e01fb24e231c86d1a",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "d6d14998286b9688281ad7c68127ad9cf315c9a15c6952f23c476b896f3887cb",
+  "elapsed_seconds": 46.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 45.9,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-19T15:10:38+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-19T151038Z-challenge-748144.txt"
+}
