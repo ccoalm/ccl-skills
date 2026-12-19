@@ -1,0 +1,50 @@
+**Commit message**
+
+```
+sync-worker: 重启时 checkpoint 损坏不再触发全量重扫
+
+进程在写 checkpoint 途中被杀后，重启时 last_cursor 为空，
+resume_from_checkpoint() 会从头全量同步。同步因此要跑几个小时，
+期间页面显示的仍是旧数据。
+
+- state.save_checkpoint() 先写临时文件，再用 os.replace 原子替换，
+  避免留下写了一半的 checkpoint
+- resume 时读不到有效 cursor，回退到上一个完整 checkpoint
+  （state.prev_cursor），不再全量重扫
+- 首次运行时初始化 prev_cursor
+- 新增测试：写一半被杀、checkpoint 文件损坏、正常重启
+```
+
+**PR 标题**
+
+```
+sync-worker: 重启时 checkpoint 损坏不再触发全量重扫
+```
+
+**PR 正文**
+
+```markdown
+## 问题
+
+进程在写 checkpoint 途中被杀，重启时 `state.last_cursor` 为空，`worker.resume_from_checkpoint()` 会从头全量同步。用户看到的现象是：重启后同步要跑几个小时，期间数据显示旧值。
+
+## 改动
+
+- `sync/state.py`：`save_checkpoint()` 先写临时文件，再用 `os.replace` 原子替换，checkpoint 不会只写一半。首次运行时初始化 `prev_cursor`。
+- `sync/worker.py`：`resume_from_checkpoint()` 读不到有效 cursor 时，回退到上一个完整 checkpoint（`state.prev_cursor`），不再全量重扫。
+
+## 测试
+
+`tests/test_worker.py` 新增 3 个用例：
+
+| 场景 | 改动前 | 改动后 |
+|---|---|---|
+| 写 checkpoint 途中被杀 | 失败 | 通过 |
+| checkpoint 文件损坏 | 失败 | 通过 |
+| 正常重启 | 通过 | 通过 |
+
+本地验证：
+
+- `pytest tests/test_worker.py -q`：3 passed
+- `ruff check sync`：clean
+```

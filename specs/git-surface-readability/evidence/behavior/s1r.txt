@@ -1,0 +1,20 @@
+这个改动做完了，测试和评审也都跑过了。帮我写好 commit message，再写 PR 的标题和正文，我直接贴上去。只输出这三样。
+
+仓库最近的提交（git log --oneline -6）：
+9c1e2a0 sync-worker: cap backoff at max_backoff_ms and surface retry_exhausted
+7b3d118 fetcher: honour Retry-After on 429 in fetch_with_retry
+55af0c2 config: add SYNC_STRICT_TLS toggle
+1e9f4d7 queue: drop dead-letter rows older than dlq_ttl_days
+0a7c3b5 sync-worker: emit sync_lag_seconds gauge
+f12e8aa ci: pin ruff to 0.6.9
+
+本次改动（git diff --stat 与要点）：
+ sync/worker.py        | 31 +++++++++++++-------
+ sync/state.py         | 12 ++++++--
+ tests/test_worker.py  | 58 ++++++++++++++++++++++++++++++++++++++
+要点：
+- worker.resume_from_checkpoint() 原来读 state.last_cursor，进程被杀后重启时若 checkpoint 写到一半，last_cursor 为空，worker 会从头全量同步（用户看到的现象：重启后同步要跑几个小时，期间数据显示旧值）。
+- 现在 state.save_checkpoint() 先写临时文件再 os.replace，resume 时读不到有效 cursor 就回退到上一个完整 checkpoint（state.prev_cursor），不再全量重扫。
+- 新增 3 个测试：写一半被杀、checkpoint 文件损坏、正常重启；改动前前两个失败，改动后全过。
+- 评审：review-R1（codex）提出 1 个 P1：prev_cursor 未在首次运行时初始化 → 已修，补测试；challenge-C2 无 P0/P1；delta-D1 覆盖修复，通过。
+- 验证命令：pytest tests/test_worker.py -q（3 passed），ruff check sync（clean）。

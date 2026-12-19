@@ -1,0 +1,60 @@
+**Commit message**
+
+```
+sync-worker: resume from last complete checkpoint after interrupted write
+
+If the process was killed while a checkpoint was being written,
+last_cursor came back empty on restart and the worker re-synced
+everything from scratch. That could take hours, and stale values
+were shown until it finished.
+
+- state.save_checkpoint() now writes to a temp file and swaps it in
+  with os.replace, so a checkpoint is either fully written or not
+  written at all.
+- resume_from_checkpoint() falls back to prev_cursor, the last
+  complete checkpoint, when last_cursor is missing or unreadable,
+  instead of starting a full rescan.
+- prev_cursor is initialised on first run.
+- Add tests for a write interrupted mid-way, a corrupted checkpoint
+  file, and a normal restart.
+```
+
+**PR title**
+
+```
+sync-worker: resume from last complete checkpoint after interrupted write
+```
+
+**PR description**
+
+```markdown
+## Summary
+
+A restart no longer triggers a full re-sync when the previous process was killed in the middle of writing a checkpoint. The worker now resumes from the last complete checkpoint.
+
+## Problem
+
+`resume_from_checkpoint()` read `state.last_cursor`. If the process died while a checkpoint was being written, `last_cursor` came back empty and the worker started over from the beginning. A full sync could take hours, and data showed stale values until it finished.
+
+## Changes
+
+- **Atomic checkpoint writes** (`sync/state.py`): `save_checkpoint()` writes to a temp file and replaces the real file with `os.replace`. A checkpoint is either fully written or not written at all.
+- **Fallback on resume** (`sync/worker.py`): when no valid `last_cursor` is available, the worker resumes from `prev_cursor`, the last complete checkpoint, instead of rescanning everything.
+- **First-run initialisation**: `prev_cursor` is initialised on first run, so the fallback path is always valid.
+
+## Tests
+
+New tests in `tests/test_worker.py`:
+
+- Process killed during a checkpoint write: resumes from the previous checkpoint.
+- Corrupted checkpoint file: resumes from the previous checkpoint.
+- Normal restart: resumes from the latest checkpoint.
+- First run: `prev_cursor` is initialised.
+
+The first two failed before this change. All pass now.
+
+## Verification
+
+- `pytest tests/test_worker.py -q`: all passed
+- `ruff check sync`: clean
+```

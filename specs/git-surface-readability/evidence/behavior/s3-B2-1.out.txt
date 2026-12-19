@@ -1,0 +1,54 @@
+**Commit message**
+
+```
+sync-worker: resume from last complete checkpoint after interrupted save
+
+If the process was killed while a checkpoint was being written, the
+saved last_cursor could be empty. On restart, resume_from_checkpoint()
+then ran a full resync, which could take hours and left stale data
+visible in the meantime.
+
+save_checkpoint() now writes to a temporary file and moves it into
+place with os.replace, so a checkpoint is either fully written or not
+written at all. When resume finds no valid cursor, it falls back to the
+previous complete checkpoint (prev_cursor) instead of rescanning
+everything. prev_cursor is initialised on first run.
+
+Add tests for a save interrupted mid-write, a corrupted checkpoint
+file, and a normal restart.
+```
+
+**PR title**
+
+```
+sync-worker: resume from last complete checkpoint after interrupted save
+```
+
+**PR description**
+
+```markdown
+## Problem
+
+If the sync worker was killed while writing a checkpoint, the saved `last_cursor` could be empty. On restart, `resume_from_checkpoint()` treated this as "no checkpoint" and ran a full resync. That could take hours, and users saw stale data until it finished.
+
+## Changes
+
+- `sync/state.py`: `save_checkpoint()` writes to a temporary file, then moves it into place with `os.replace`. A checkpoint is now either fully written or not written at all.
+- `sync/state.py`: `prev_cursor` is initialised on first run.
+- `sync/worker.py`: when resume finds no valid cursor, it falls back to the previous complete checkpoint (`prev_cursor`) instead of rescanning from the start.
+
+## Tests
+
+Added three cases in `tests/test_worker.py`:
+
+- save interrupted mid-write
+- corrupted checkpoint file
+- normal restart
+
+The first two failed before this change; all three pass now.
+
+## Verification
+
+- `pytest tests/test_worker.py -q`: 3 passed
+- `ruff check sync`: clean
+```
