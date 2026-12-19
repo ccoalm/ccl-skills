@@ -251,3 +251,20 @@ quoted spans and neighbouring JSON fields no longer count.
 - Self-review, same class as the two above: a worker parked on a prompt could have its terminal read near the deadline. Fixed; that read also needs `MAIL_FLOOR` left. RED: `test_a_late_wait_does_not_read_the_terminal_past_the_deadline` failed with a `worker-read` at 4.9 s.
 - Review P3 `review_diff.py:1094`, `--ignore-cooldown` also ignored a failure seen in the same run: fixed. RED: `test_ignore_cooldown_does_not_ignore_a_failure_in_this_run` failed with `['x', 'x', 'codex'] != ['x', 'codex']`.
 - Not changed: a quoted path with spaces (`"docs/my unauthorized notes.md"`) is classified again, which the first delta review had asked to exclude. Telling it from a quoted provider message needs the quotes parsed, which is what three rounds of findings came from; a misreading costs a pass-over of 5 minutes at first, and `--ignore-cooldown`. `review-agents.md` says so.
+
+### Third delta review
+
+`fix3-review.json` (exit 1, 5 findings) and `fix3-challenge.json` (exit 1, 4
+findings), Codex on another machine, base `08709235`, head `73295caa`, clean
+tree, no P1. The adjacency rule of the previous round dropped cases the round
+before had covered, so the file test now looks at the whole path word around
+a match (letters, digits and `._-/\:~`): it is a file path when, without a
+trailing `.` or `:line`, it ends in an extension, starts like a path, or holds
+two separators.
+
+- Review and challenge P2 `review_agents.py:201`, `cannot read '/srv/x/unauthorized'` was a login failure again, and its test had been removed: fixed; the case is back in `test_classify`. RED: `'login' != None`.
+- Review and challenge P2 `review_agents.py:199`/`:201`, `./rate_limit_exceeded.json`, `tests/rate_limit_exceeded.json` and `docs/unauthorized-test.md` counted: fixed. RED: 3 cases failed.
+- Review P2 `review_agents.py:201`, `401/Unauthorized.` lost its login classification: fixed; one separator without an extension or a path start is no path. RED: `None != 'login'`.
+- Review P2 `review_agents.py:48`, `Invalid model parameter_name is not supported`, and challenge P2 `:48`, `Model "/srv/model.gguf" not found` and `Model C:\weights\model.gguf not found`: fixed; the exclusion takes `parameter_name`, and a path word anywhere in the match voids it. RED: 3 cases failed with `'model' != None`.
+- Challenge P2 `review_diff_orca.py:467`, a worker started when no poll could follow (`--timeout 1`): fixed; once the last poll time has passed no worker starts. RED: `test_no_worker_starts_when_no_poll_could_follow` failed with `('timeout', ['worker-start']) != ('timeout', [])`.
+- Review P3 `test_review_agents.py:473`, the settled-failure mailbox test did not tell `MAIL_FLOOR` from `LAST_LOOK`: added `test_a_settled_failure_reads_the_mailbox_only_with_mail_floor_left` (1.2 s left). It passes on `73295caa`; it guards the floor.

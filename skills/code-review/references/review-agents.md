@@ -45,8 +45,8 @@ day without a failure, starts over at 5 minutes. A changed setting is tried at
 once, since it names another entry. Another name of the same Orca agent with
 the same model and effort is skipped in the same run once one has failed,
 even when the store cannot be written or `--ignore-cooldown` is passed.
-Nothing is probed in the background. A word that a quoted file name or path
-continues (`docs/unauthorized.md`) never counts, nor does the text of a prompt
+Nothing is probed in the background. A word inside a file path the error
+quotes (`docs/unauthorized.md`, `/srv/x/unauthorized`) never counts, nor does the text of a prompt
 a worker waits on: only Orca's reason code for it does. A quoted path with
 spaces can still be misread; `--ignore-cooldown` undoes that. Timeouts, crashes and other errors
 are not remembered, and the local clients record nothing: their error output

@@ -45,7 +45,7 @@ FAILURES = tuple((reason, re.compile(pattern, re.IGNORECASE)) for reason, patter
               + STATUS % 402),
     ("model", r"(?:unknown|unsupported).?model(?!.(?:param|file|endpoint))|model_not_found"
               r"|invalid.?model(?![ _](?:response|output|reply|input|param|config|request|file|endpoint))"
-              r"|model(?: id)?(?:\W{1,3}(?<![./~\\])(?!(?:service|server|provider|file|endpoint|param(?:eter)?s?|request|response|input|output|config)[\s:]|[./~\\])\S{1,60})? (?:is |was )?(?:not (?:found|available|supported)"
+              r"|model(?: id)?(?:\W{1,3}(?<![./~\\])(?!(?:service|server|provider|file|endpoint|param(?:eter)?s?(?:_\w+)?|request|response|input|output|config)[\s:]|[./~\\])\S{1,60})? (?:is |was )?(?:not (?:found|available|supported)"
               r"|unavailable|does not exist)"),
     ("login", r"unauthori[sz]ed|not (?:logged in|signed in|authenticated)|logged out|(?:log|sign).?in.(?:required|prompt)"
               r"|please (?:log|sign) in|authentication.?(?:error|failed|required)|invalid.{0,5}api.?key|"
@@ -53,16 +53,21 @@ FAILURES = tuple((reason, re.compile(pattern, re.IGNORECASE)) for reason, patter
     ("rate_limit", r"(?<![a-z])rate.?limit|too many requests|" + STATUS % 429),
 ))
 REASONS = frozenset(reason for reason, _ in FAILURES)
-# A match that a file name or path continues counts for nothing: a worker
-# reading `docs/unauthorized.md` or `tests/rate_limit/` is not unauthorized or
-# rate limited. Only the characters right beside the match decide: a file
-# extension after it (`.md`, `.MD`; a version such as `gpt-4.1` has none), or
-# a separator before it and a separator or dot after it. A quoted path with
-# spaces still counts; the cost is one pass-over, and --ignore-cooldown. The
-# start and the end of a long error are read, each on its own, so the cost
-# stays bounded and no match joins the two.
+# A match inside a file path the error quotes counts for nothing: a worker
+# reading `docs/unauthorized.md` is not unauthorized. The path word is the run
+# of letters, digits and `._-/\\:~` around the match; it is a file path when,
+# without a trailing `.` or `:line` suffix, it ends in an extension (`.md`,
+# `.MD`; a version such as `gpt-4.1` has none), starts like a path, or holds
+# two separators. `401/Unauthorized` and `rate_limit_exceeded/retry` stay
+# errors. A quoted path with spaces still counts; the cost is one pass-over,
+# and --ignore-cooldown. The start and the end of a long error are read, each
+# on its own, so the cost stays bounded and no match joins the two.
 CLASSIFY_CHARS = 4000
-EXTENSION_AFTER = re.compile(r"\.(?:[a-z][a-z0-9]{0,9}|[A-Z][A-Z0-9]{0,9})(?![A-Za-z0-9])")
+PATH_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/\\:~")
+PATH_WORD = 300  # characters a path word is followed for, each way
+EXTENSION = re.compile(r"\.(?:[a-z][a-z0-9]{0,9}|[A-Z][A-Z0-9]{0,9})$")
+PATH_START = re.compile(r"(?:\.{0,2}[/\\]|~[/\\]|[A-Za-z]:\\)")
+LOCATION = re.compile(r"(?::\d+)+$")
 
 class ConfigError(ValueError):
     """The config file cannot be used as written."""
@@ -195,10 +200,20 @@ def _agent(name: str, value, builtin, taken, families) -> Agent:
     return agent
 
 
-def _in_file_name(text: str, start: int, end: int) -> bool:
-    if EXTENSION_AFTER.match(text, end):
-        return True
-    return text[start - 1:start] in ("/", "\\") and text[end:end + 1] in ("/", "\\", ".")
+def _file_path(word: str) -> bool:
+    word = LOCATION.sub("", word.rstrip(".:"))
+    return bool(EXTENSION.search(word) or PATH_START.match(word)
+                or len(re.findall(r"[/\\]", word)) >= 2)
+
+
+def _in_file_path(text: str, start: int, end: int) -> bool:
+    """Whether a path word the match touches is a file path."""
+    begin, stop = start, end
+    while begin > max(0, start - PATH_WORD) and text[begin - 1] in PATH_CHARS:
+        begin -= 1
+    while stop < min(len(text), end + PATH_WORD) and text[stop] in PATH_CHARS:
+        stop += 1
+    return any(_file_path(word) for word in re.findall(r"[^\s\"'`,;()\[\]{}<>=]+", text[begin:stop]))
 
 
 def classify(text: str) -> Optional[str]:
@@ -207,7 +222,7 @@ def classify(text: str) -> Optional[str]:
     windows = [text] if len(text) <= 2 * CLASSIFY_CHARS else [text[:CLASSIFY_CHARS], text[-CLASSIFY_CHARS:]]
     for reason, pattern in FAILURES:
         for window in windows:
-            if any(not _in_file_name(window, *m.span()) for m in pattern.finditer(window)):
+            if any(not _in_file_path(window, *m.span()) for m in pattern.finditer(window)):
                 return reason
     return None
 

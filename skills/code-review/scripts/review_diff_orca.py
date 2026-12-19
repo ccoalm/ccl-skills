@@ -423,6 +423,11 @@ class Worker:
                 "--worktree", "current", "--task-title", f"code {context.mode} ({self.name})"]
         if self.model:
             args += ["--model", self.model] + (["--effort", self.effort] if self.effort else [])
+        if deadline - LAST_LOOK <= time.monotonic():
+            # No poll could follow the start: a worker started now could
+            # never be credited.
+            shutil.rmtree(box, ignore_errors=True)
+            return clients.Run("timeout")
         # Every exit leaves the worker either released (settled) or stopped.
         dispatch, settled = None, False
         try:

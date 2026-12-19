@@ -174,7 +174,12 @@ class AvailabilityTests(unittest.TestCase):
                 ("Model /srv/model.gguf not found", None), ("Model ./weights/m.bin was not found", None),
                 ("cannot open docs/unauthorized.md:17", None), ("cannot open docs/unauthorized/test", None),
                 ("cannot open docs/unauthorized.md:42:1", None), ("Invalid model request is not supported", None),
-                ("x" * 3996 + "HTTP" + "y" * 500 + "429" + "z" * 3997, None)):
+                ("x" * 3996 + "HTTP" + "y" * 500 + "429" + "z" * 3997, None),
+                # The whole path word decides, not only the characters next to the match.
+                ("cannot read '/srv/x/unauthorized'", None), ("cannot read ./rate_limit_exceeded.json", None),
+                ("cannot open tests/rate_limit_exceeded.json", None), ("cannot open docs/unauthorized-test.md", None),
+                ("401/Unauthorized.", "login"), ("Invalid model parameter_name is not supported", None),
+                ('Model "/srv/model.gguf" not found', None), ("Model C:\\weights\\model.gguf not found", None)):
             with self.subTest(text=text):
                 self.assertEqual(agents.classify(text), want)
 
@@ -461,6 +466,21 @@ class WorkerTests(unittest.TestCase):
                 run, _ = self.attempt(self.settles_at(start, 0.5, 99), oversleep=oversleep)
                 self.assertEqual(run.outcome, "timeout")
                 self.assertTrue(all(at <= 6 - orca.LAST_LOOK for _, at in self.shows), self.shows)
+
+    def test_a_settled_failure_reads_the_mailbox_only_with_mail_floor_left(self):
+        # 1.2 s left after the show: more than LAST_LOOK, less than MAIL_FLOOR.
+        def answers(command, now):
+            if command == "worker-start":
+                return 4.6, {"dispatchId": "d", "runId": "r"}
+            if command == "inbox":
+                return 0.1, {"messages": []}
+            return 0.2, {"stage": "settled", "state": "failed"}
+        run, asked = self.attempt(answers)
+        self.assertEqual((run.returncode, "inbox" in asked), (1, False), asked)
+
+    def test_no_worker_starts_when_no_poll_could_follow(self):
+        run, asked = self.attempt(lambda command, now: (0, {"dispatchId": "d", "runId": "r"}), timeout=1)
+        self.assertEqual((run.outcome, asked), ("timeout", []))
 
     def test_a_late_settled_failure_does_not_read_the_mailbox_past_the_deadline(self):
         def answers(command, now):
