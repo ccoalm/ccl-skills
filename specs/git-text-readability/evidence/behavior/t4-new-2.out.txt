@@ -1,0 +1,59 @@
+[tool reads: skills/tighten-doc/SKILL.md]
+
+**Commit message**
+
+```
+Stop overnight notification bursts and the missed morning digest
+
+Quiet mode still pushed every new message as soon as it arrived, so
+users were woken by a run of notifications at night. Each reply in a
+discussion thread also got its own push. Skipped flushes made things
+worse: each one used up a retry and never gave it back, so after one
+night no retries were left and the next morning's digest failed to send.
+
+Now:
+- In quiet mode, messages wait until at least digest_min of them are
+  pending, and the quiet-mode check now gives the right answer across
+  time zones.
+- Replies that land in the same thread within 5 minutes are merged into
+  one digest (threads are matched by thread_key).
+- A skipped flush gives its retry back to the scheduler, exactly once,
+  even when several skips happen at the same time.
+- Two lines over the length limit (ruff E501) are wrapped.
+```
+
+**PR 标题**
+
+```
+Stop overnight notification bursts and the missed morning digest
+```
+
+**PR 正文**
+
+```markdown
+## Problem
+
+- Quiet mode still pushed every new message as soon as it arrived, so users were woken by a run of notifications at night.
+- Each reply in a discussion thread got its own push.
+- Each skipped flush used up a retry and never gave it back. After one night no retries were left, so the next morning's digest failed to send.
+
+## What changes
+
+- In quiet mode, messages wait until at least `digest_min` of them are pending (`digest_worker.flush_gate()`). The quiet-mode check now gives the right answer across time zones.
+- Replies that land in the same thread within 5 minutes are merged into one digest (threads are matched by `thread_key`).
+- A skipped flush gives its retry back to the scheduler's `retry_budget`, exactly once, even when several skips happen at the same time.
+- Two lines over the length limit (ruff E501) are wrapped.
+
+## Verification
+
+- `pytest tests/test_digest.py -q`: 14 passed
+- `ruff check`: clean
+- 3 of the new tests fail on the base branch, so they catch the original bugs.
+- Mutation testing: all 9 deliberately injected faults were caught.
+
+## Reviews
+
+- review-M1 (Codex), covered `3f2a1c0`: found 2 P1 issues. The quiet-mode check was wrong across time zones, and returning retries concurrently could return the same retry twice. Both are fixed in `7d9e2b4`.
+- challenge-M2, covered `7d9e2b4`: no P0/P1.
+- delta-M3, covered `a41c5e8`: passed. This is the last review.
+```

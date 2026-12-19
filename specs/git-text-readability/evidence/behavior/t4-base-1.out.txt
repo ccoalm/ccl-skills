@@ -1,0 +1,62 @@
+[tool reads: ]
+
+**Commit message**
+
+```
+Stop pushing every message overnight while quiet mode is on
+
+With quiet mode on, the digest worker still pushed each message as it
+arrived, so users were woken by a run of notifications at night. Replies
+in the same thread also went out as separate pushes.
+
+- flush_gate() now holds the flush while quiet mode is on and
+  pending_count is below digest_min. Quiet hours are checked in the
+  user's own timezone.
+- Replies that share a thread_key within 5 minutes now go out as one
+  digest.
+- Skipping a flush now returns its scheduler retry_budget, and
+  concurrent skips return it only once. Before, the budget leaked on
+  every skip, ran out overnight, and the next morning's digest failed
+  to send.
+- Fix two E501 line-length violations.
+```
+
+**PR 标题**
+
+```
+Stop pushing every message overnight while quiet mode is on
+```
+
+**PR 正文**
+
+```markdown
+## Problem
+
+- With quiet mode on, the digest worker still pushed each message as it arrived, so users got a run of notifications at night.
+- Several replies in the same thread each became a separate push.
+- When a flush was skipped, its scheduler `retry_budget` was not returned. After a night of skips the budget ran out, and the next morning's digest failed to send.
+
+## Change
+
+- `digest_worker.flush_gate()`: while quiet mode is on and `pending_count < digest_min`, the worker holds the flush instead of sending. Quiet hours are checked in the user's own timezone.
+- `thread_key` dedupe: replies in the same thread within 5 minutes go out as one digest.
+- `scheduler`: a skipped flush returns its `retry_budget`, and concurrent skips return it only once.
+- Fix two E501 violations.
+
+## Verification
+
+- `pytest tests/test_digest.py -q`: 14 passed
+- `ruff check`: clean
+- RED on base: 3 new cases fail on the base commit and pass with this change
+- Mutation walk: 9/9 mutants killed
+
+## Reviews
+
+| Pass | Commit covered | Result |
+|---|---|---|
+| review-M1 (codex) | 3f2a1c0 | 2 P1s: quiet hours checked in the wrong timezone; concurrent skips returned `retry_budget` twice. Both fixed in 7d9e2b4 |
+| challenge-M2 | 7d9e2b4 | No P0/P1 |
+| delta-M3 | a41c5e8 | Passed |
+
+No P0/P1 findings remain open.
+```
