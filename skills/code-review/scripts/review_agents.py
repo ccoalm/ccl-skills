@@ -45,7 +45,7 @@ FAILURES = tuple((reason, re.compile(pattern, re.IGNORECASE)) for reason, patter
               + STATUS % 402),
     ("model", r"(?:unknown|unsupported).?model(?!.(?:param|file|endpoint))|model_not_found"
               r"|invalid.?model(?![ _](?:response|output|reply|input|param|config|request|file|endpoint))"
-              r"|model(?: id)?(?:\W{1,3}(?!(?:service|server|provider|file|endpoint|param\w*)[\s:])\S{1,60})? (?:is |was )?(?:not (?:found|available|supported)"
+              r"|model(?: id)?(?:\W{1,3}(?<![./~\\])(?!(?:service|server|provider|file|endpoint|param(?:eter)?s?|request|response|input|output|config)[\s:]|[./~\\])\S{1,60})? (?:is |was )?(?:not (?:found|available|supported)"
               r"|unavailable|does not exist)"),
     ("login", r"unauthori[sz]ed|not (?:logged in|signed in|authenticated)|logged out|(?:log|sign).?in.(?:required|prompt)"
               r"|please (?:log|sign) in|authentication.?(?:error|failed|required)|invalid.{0,5}api.?key|"
@@ -53,20 +53,16 @@ FAILURES = tuple((reason, re.compile(pattern, re.IGNORECASE)) for reason, patter
     ("rate_limit", r"(?<![a-z])rate.?limit|too many requests|" + STATUS % 429),
 ))
 REASONS = frozenset(reason for reason, _ in FAILURES)
-# A match inside a file name or path the error quotes counts for nothing: a
-# worker reading `docs/unauthorized.md` is not unauthorized. A word is a file
-# name when it has an extension (`.md`, `.MD`; a version such as `gpt-4.1` has
-# none) or starts like a path. A quoted span is one when it is such a word or
-# holds a separator without a space, or when its first word holds a separator
-# or starts like a path and its last is a file name; a span with a URL is not. Only the start and end of a long error are read,
-# so the cost stays bounded.
+# A match that a file name or path continues counts for nothing: a worker
+# reading `docs/unauthorized.md` or `tests/rate_limit/` is not unauthorized or
+# rate limited. Only the characters right beside the match decide: a file
+# extension after it (`.md`, `.MD`; a version such as `gpt-4.1` has none), or
+# a separator before it and a separator or dot after it. A quoted path with
+# spaces still counts; the cost is one pass-over, and --ignore-cooldown. The
+# start and the end of a long error are read, each on its own, so the cost
+# stays bounded and no match joins the two.
 CLASSIFY_CHARS = 4000
-EXTENSION = re.compile(r"\.(?:[a-z][a-z0-9]{0,9}|[A-Z][A-Z0-9]{0,9})$")
-PATH_START = re.compile(r"(?:\.{0,2}/|~/|[A-Za-z]:\\)")
-QUOTED = re.compile(r"\"[^\"\n]{1,300}\"|'[^'\n]{1,300}'|`[^`\n]{1,300}`")
-TOKEN = re.compile(r"\S*")
-SEPARATOR = re.compile(r"[/\\]")
-
+EXTENSION_AFTER = re.compile(r"\.(?:[a-z][a-z0-9]{0,9}|[A-Z][A-Z0-9]{0,9})(?![A-Za-z0-9])")
 
 class ConfigError(ValueError):
     """The config file cannot be used as written."""
@@ -199,41 +195,20 @@ def _agent(name: str, value, builtin, taken, families) -> Agent:
     return agent
 
 
-def _file_name(word: str) -> bool:
-    word = word.strip("\"'`()[]{}<>,;:")
-    word = word[:-1] if word.endswith(".") else word  # a full stop is not an extension
-    return bool(PATH_START.match(word) or EXTENSION.search(word))
-
-
-def _quoted_path(span: str) -> bool:
-    inner = span[1:-1]
-    words = inner.split()
-    if "://" in inner or not words:
-        return False
-    if len(words) == 1:
-        return bool(SEPARATOR.search(inner)) or _file_name(inner)
-    return bool(SEPARATOR.search(words[0]) or PATH_START.match(words[0])) and _file_name(words[-1])
-
-
-def _quotes_a_file(text: str, start: int, end: int, quoted: list) -> bool:
-    if any(a <= start < b for a, b in quoted):
+def _in_file_name(text: str, start: int, end: int) -> bool:
+    if EXTENSION_AFTER.match(text, end):
         return True
-    for at in (start, end - 1):
-        begin = max(text.rfind(c, 0, at) for c in " \t\n") + 1
-        if _file_name(TOKEN.match(text, begin).group()):
-            return True
-    return False
+    return text[start - 1:start] in ("/", "\\") and text[end:end + 1] in ("/", "\\", ".")
 
 
 def classify(text: str) -> Optional[str]:
     """The kind of unavailability a provider's or Orca's error names, or None."""
     text = text or ""
-    if len(text) > 2 * CLASSIFY_CHARS:
-        text = text[:CLASSIFY_CHARS] + "\n" + text[-CLASSIFY_CHARS:]
-    quoted = [m.span() for m in QUOTED.finditer(text) if _quoted_path(m.group())]
+    windows = [text] if len(text) <= 2 * CLASSIFY_CHARS else [text[:CLASSIFY_CHARS], text[-CLASSIFY_CHARS:]]
     for reason, pattern in FAILURES:
-        if any(not _quotes_a_file(text, *m.span(), quoted) for m in pattern.finditer(text)):
-            return reason
+        for window in windows:
+            if any(not _in_file_name(window, *m.span()) for m in pattern.finditer(window)):
+                return reason
     return None
 
 

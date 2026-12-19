@@ -58,7 +58,8 @@ CALL_TIMEOUT = 60  # seconds for one orca CLI call
 CLOSE_RESERVE = 20  # seconds of an attempt held back for stopping or releasing its worker
 REAP_TIMEOUT = 5  # seconds to drain a killed call's pipes
 POLL_SECONDS = 2
-LAST_LOOK = 1  # seconds kept for one more poll, so an answer that came during the last wait counts
+LAST_LOOK = 1  # seconds before the deadline after which no poll starts: a call is granted at least that
+WAKE_EARLY = 0.1  # seconds a poll's sleep ends early, so a late wakeup still polls before LAST_LOOK
 MAIL_FLOOR = 1.5  # seconds a mailbox read may take at least: a call's floor and the drain of a killed one
 MAIL_POLLS = 3  # read the Run's mailbox on every third poll
 MAIL_LIMIT = "200"  # newest messages read from it
@@ -461,8 +462,11 @@ class Worker:
                 return clients.Run("ineligible", reason="same_family" if family else "reviewer_family_unknown",
                                    family=family or "")
             state, waits, last_wait, polls = "", 0, None, 0
+            # No Orca call starts after `last_poll`: each is granted at least
+            # LAST_LOOK, and the rest of the attempt is teardown's.
+            last_poll = deadline - LAST_LOOK
             while True:
-                if time.monotonic() >= deadline:  # the rest of the attempt is teardown's
+                if time.monotonic() > last_poll:
                     return clients.Run("timeout", family=family)
                 try:
                     shown = self.orca("orchestration", "worker-show", "--dispatch", dispatch, deadline=deadline)
@@ -474,9 +478,8 @@ class Worker:
                 if shown.get("stage") == "settled":
                     settled = True
                     break
-                # A mailbox read must leave the last poll its LAST_LOOK, or a
-                # worker that settles meanwhile is timed out unseen.
-                last_poll = deadline - LAST_LOOK
+                # A mailbox read must end before the last poll, or a worker that
+                # settles meanwhile is timed out unseen.
                 mail = polls % MAIL_POLLS == 0 and last_poll - time.monotonic() >= MAIL_FLOOR
                 error = self.reported_error(receipt.get("runId"), dispatch, last_poll) if mail else None
                 polls += 1
@@ -489,14 +492,15 @@ class Worker:
                 last_wait = wait
                 if waits >= WAIT_POLLS:
                     return self.passed_over_waiting(dispatch, wait, meta, deadline, family)
-                left = deadline - time.monotonic() - LAST_LOOK
+                left = last_poll - time.monotonic()
                 if left <= 0:
                     return clients.Run("timeout", family=family)
-                time.sleep(min(POLL_SECONDS, left))
+                time.sleep(min(POLL_SECONDS, left - WAKE_EARLY if left > WAKE_EARLY else left))
             if state not in ("succeeded", "completed", "done"):
                 error = shown.get("lastError")
-                if not isinstance(error, str) or not error:
+                if (not isinstance(error, str) or not error) and deadline - time.monotonic() >= MAIL_FLOOR:
                     error = self.reported_error(receipt.get("runId"), dispatch, deadline) or ""
+                error = error if isinstance(error, str) else ""
                 return clients.Run("ran", 1, stderr=f"worker settled in state {state!r}: {error}", family=family,
                                    failure=self.classify(error) or "")
             text = ""
@@ -564,7 +568,8 @@ class Worker:
         prompt is a hook review when Orca's reason names one; when its reason
         names no prompt, the last lines of the worker's output decide."""
         hook = bool(HOOK_REVIEW.search(wait))
-        if not hook and not re.search(r"-prompt\b", wait):
+        # The read is skipped when it could not end by the deadline (MAIL_FLOOR).
+        if not hook and not re.search(r"-prompt\b", wait) and deadline - time.monotonic() >= MAIL_FLOOR:
             try:
                 output = self.orca("orchestration", "worker-read", "--dispatch", dispatch, "--source", "terminal",
                                    "--limit", WAIT_READ_LINES,

@@ -157,7 +157,7 @@ class AvailabilityTests(unittest.TestCase):
                 ("Model gpt-4.1 is not supported", "model"), ("Model qwen2.5 was not found", "model"),
                 ("Model openai/gpt-4.1 not found", "model"), ("Insufficient balance/credits", "quota"),
                 ("HTTP 401/Unauthorized", "login"), ("rate_limit_exceeded/retry", "rate_limit"),
-                ('error reading "docs/my unauthorized test.md"', None), ("cannot open unauthorized.MD", None),
+                ("cannot open unauthorized.MD", None),
                 ("cannot open unauthorized.markdown", None), ("Model parameter is not supported", None),
                 ("Invalid model endpoint", None), ("Invalid model file format", None),
                 ("Unsupported model parameter is not supported", None),
@@ -165,7 +165,16 @@ class AvailabilityTests(unittest.TestCase):
                 ("x" * 20000 + " Insufficient Balance", "quota"), ("Unauthorized " + "y" * 20000, "login"),
                 ('{"error": "Insufficient balance. Top up at https://example.invalid/billing"}', "quota"),
                 ('{"error": "Rate limit reached, see https://example.invalid/docs/limits.html"}', "rate_limit"),
-                ('"Unauthorized: check the key in config.yaml"', "login"), ("cannot read '/srv/x/unauthorized'", None)):
+                ('"Unauthorized: check the key in config.yaml"', "login"),
+                # Only the characters right beside a match tell a file name; a neighbouring JSON field does not.
+                ('{"url":"https://example.com", "message":"Unauthorized","type":"auth.failed"}', "login"),
+                ('{"error":"Insufficient balance","help":"https://example.org/docs.html"}', "quota"),
+                ('"HTTP/1.1 401 Unauthorized. See config.yaml"', "login"),
+                ('{"error":"rate_limit_exceeded/retry"}', "rate_limit"), ("Model parametric not found", "model"),
+                ("Model /srv/model.gguf not found", None), ("Model ./weights/m.bin was not found", None),
+                ("cannot open docs/unauthorized.md:17", None), ("cannot open docs/unauthorized/test", None),
+                ("cannot open docs/unauthorized.md:42:1", None), ("Invalid model request is not supported", None),
+                ("x" * 3996 + "HTTP" + "y" * 500 + "429" + "z" * 3997, None)):
             with self.subTest(text=text):
                 self.assertEqual(agents.classify(text), want)
 
@@ -362,7 +371,7 @@ class StartErrorTests(unittest.TestCase):
 class WorkerTests(unittest.TestCase):
     """One Worker.run() on a clock of its own, so no case waits or races."""
 
-    def attempt(self, answers, timeout=8):
+    def attempt(self, answers, timeout=8, oversleep=0.0):
         """`answers(command, now)` -> (seconds it takes, its result or an OrcaError)."""
         clock, asked = [100.0], []
         self.shows = []
@@ -371,7 +380,7 @@ class WorkerTests(unittest.TestCase):
             if args[1] in ("worker-stop", "worker-release"):
                 return {}
             asked.append(args[1])
-            if args[1] in ("worker-show", "inbox"):
+            if args[1] in ("worker-show", "inbox", "worker-read"):
                 self.shows.append((args[1], clock[0] - 100))
             if args[1] == "worker-start":
                 self.answer_file = kwargs["stdin"].split("write your final answer to this file: ")[1].split("\n")[0]
@@ -385,7 +394,7 @@ class WorkerTests(unittest.TestCase):
             return result
 
         def sleep(seconds):
-            clock[0] += seconds
+            clock[0] += seconds + oversleep
 
         worker = orca.Worker(runner.clients, "grok", ["orca"], "grok-4", None, classify=agents.classify)
         context = mock.Mock(mode="review", implementer="claude")
@@ -444,6 +453,39 @@ class WorkerTests(unittest.TestCase):
     def test_the_state_is_read_again_after_a_late_mailbox_read(self):
         run, _ = self.attempt(self.settles_at(4.5, 0.7, 5))
         self.assertEqual((run.outcome, run.answer), ("ran", "No findings."))
+
+    def test_no_orca_call_starts_after_the_last_poll(self):
+        # The polling deadline of an 8 s attempt is 6 s; every call is granted LAST_LOOK.
+        for start, oversleep in ((5.5, 0), (1, 0.1), (1, 0.3)):
+            with self.subTest(start=start, oversleep=oversleep):
+                run, _ = self.attempt(self.settles_at(start, 0.5, 99), oversleep=oversleep)
+                self.assertEqual(run.outcome, "timeout")
+                self.assertTrue(all(at <= 6 - orca.LAST_LOOK for _, at in self.shows), self.shows)
+
+    def test_a_late_settled_failure_does_not_read_the_mailbox_past_the_deadline(self):
+        def answers(command, now):
+            if command == "worker-start":
+                return 1, {"dispatchId": "d", "runId": "r"}
+            if command == "inbox":
+                return 0.1, {"messages": []}
+            if now < 4.9:
+                return 0, {"stage": "running", "state": "running"}
+            return 0.3, {"stage": "settled", "state": "failed"}
+        run, _ = self.attempt(answers)
+        self.assertEqual(run.returncode, 1)
+        inbox = [at for name, at in self.shows if name == "inbox"]
+        self.assertTrue(all(at <= 6 - orca.MAIL_FLOOR for at in inbox), self.shows)
+
+    def test_a_late_wait_does_not_read_the_terminal_past_the_deadline(self):
+        def answers(command, now):
+            if command == "worker-start":
+                return 3.5, {"dispatchId": "d", "runId": "r"}
+            if command == "worker-read":
+                return 0, {"lines": []}
+            return 0, {"stage": "running", "state": "running", "waitingOnHuman": "approval (via prompt-text)"}
+        run, _ = self.attempt(answers)
+        self.assertEqual(run.reason, "reviewer_waits_for_input")
+        self.assertTrue(all(at <= 6 - orca.MAIL_FLOOR for name, at in self.shows if name == "worker-read"), self.shows)
 
     def test_a_worker_that_never_finishes_still_times_out_by_the_deadline(self):
         run, asked = self.attempt(self.settles_at(1, 0.5, 99))
@@ -637,6 +679,13 @@ class RunnerTests(unittest.TestCase):
         store.symlink_to(self.fx.root / "elsewhere.sqlite3")
         proc, result = self.run_review(FAKE_ORCA_MODEL="qwen3", FAKE_ORCA_ERROR="Insufficient Balance",
                                        FAKE_ORCA_ERROR_AGENT="x")
+        self.assertEqual(self.agents_started(), ["x", "codex"], proc.stderr)
+
+    def test_ignore_cooldown_does_not_ignore_a_failure_in_this_run(self):
+        self.config({"host": "orca", "order": ["first", "second", "codex"], "agents": {
+            "first": {"orca_agent": "x", "model": "qwen3"}, "second": {"orca_agent": "x", "model": "qwen3"}}})
+        proc, result = self.run_review("--ignore-cooldown", FAKE_ORCA_MODEL="qwen3",
+                                       FAKE_ORCA_ERROR="Insufficient Balance", FAKE_ORCA_ERROR_AGENT="x")
         self.assertEqual(self.agents_started(), ["x", "codex"], proc.stderr)
 
     def test_a_second_name_of_an_agent_that_just_failed_is_not_started(self):

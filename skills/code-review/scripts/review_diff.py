@@ -1091,12 +1091,12 @@ class Gate:
         return self.args.host, agent, f"{model or ''}:{effort or ''}"
 
     def cooling(self, name: str, model: Optional[str]) -> Optional[dict]:
-        if self.args.ignore_cooldown:
-            return None
         key = self.key(name, model)
-        held = self.store.blocked(key)
+        if key in self.failed:  # seen in this run: --ignore-cooldown is for failures before it
+            return {"reason": "cooling_down", "detail": f"{self.failed[key]} in this run"}
+        held = None if self.args.ignore_cooldown else self.store.blocked(key)
         if not held:
-            return {"reason": "cooling_down", "detail": f"{self.failed[key]} in this run"} if key in self.failed else None
+            return None
         until = datetime.datetime.fromtimestamp(held[1], datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
         return {"reason": "cooling_down", "detail": f"{held[0]} until {until}"}
 

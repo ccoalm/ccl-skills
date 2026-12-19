@@ -230,3 +230,24 @@ tree. Dispositions:
 - Review P3 `review_diff_orca.py:580`, a code-shaped prompt such as `usage-limit` was classified: fixed. Only a code ending in `-prompt`, Orca's form, is classified. RED: `test_a_prompt_code_that_is_not_orcas_is_not_read_as_a_failure` failed with `'inconclusive' != 'passed'`.
 - Review P3 `test_review_agents.py:523`, no test of a dsh whose start fails: added `test_a_dsh_that_fails_to_start_is_credited_no_family`. It passes on `3f6f6666` and fails on `f051d966` with `'deepseek' != ''`.
 - Challenge P1 `review_agents.py:214`, a link swapped in between the link check and SQLite's open: not changed. The store's directory is created private (0700); a process that can swap files in it runs as the user and could write the target database directly. The check guards a link that is already there, such as one a dotfile manager made.
+
+### Second delta review
+
+`fix2-review.json` (exit 1, 10 findings) and `fix2-challenge.json` (exit 1, 6
+findings), Codex on another machine, base `8048c40c`, head `830a8ad3`, clean
+tree. The classifier drew findings for a third round in a row, each fix
+opening a neighbouring case, so its file-name rule was narrowed rather than
+extended: only the characters right beside a match decide (an extension after
+it, or a separator before it and a separator or dot after it). Whole words,
+quoted spans and neighbouring JSON fields no longer count.
+
+- Review and challenge P2 `review_agents.py:223`/`:214`/`:215`, JSON fields, a quoted HTTP status line and a quoted slashed code hid real errors: fixed by the narrowed rule. RED: 4 `test_classify` cases failed (for example `None != 'login'` for `{"url":"https://example.com", "message":"Unauthorized","type":"auth.failed"}`).
+- Review P2 `review_agents.py:221`, `Model /srv/model.gguf not found` named a missing model: fixed; the model alternative takes no identifier that starts like a path. RED: 2 cases failed with `'model' != None`.
+- Review P2 and challenge P2 `review_agents.py:205`, `docs/unauthorized.md:42:1` and `docs/unauthorized/test`: fixed by the narrowed rule. RED: 3 cases failed with `'login' != None`.
+- Review P2 `review_agents.py:48`, `Model parametric not found` was no longer a missing model, and challenge P2 `:48`, `Invalid model request is not supported` was one: fixed; the exclusion names `param`, `parameter(s)`, `request`, `response`, `input`, `output` and `config` only. RED: both cases failed.
+- Review P3 `review_agents.py:232`, a status matched across the two halves of a long error: fixed; each half is scanned on its own. RED: the case failed with `'rate_limit' != None`.
+- Review P2 and challenge P1 `review_diff_orca.py:465`/`:495`, a poll started after `deadline - LAST_LOOK` when the start returned late or a sleep overran: fixed. No Orca call starts after that point, and each sleep ends `WAKE_EARLY` (0.1 s) before it. RED: `test_no_orca_call_starts_after_the_last_poll` failed in all three subtests (a show at 5.5, 5.1 and 5.3 s).
+- Review P2 and challenge P1 `review_diff_orca.py:481`, the settled-failure mailbox read was not bounded: fixed; it starts only with `MAIL_FLOOR` left before the deadline. RED: `test_a_late_settled_failure_does_not_read_the_mailbox_past_the_deadline` failed with an `inbox` at 5.3 s.
+- Self-review, same class as the two above: a worker parked on a prompt could have its terminal read near the deadline. Fixed; that read also needs `MAIL_FLOOR` left. RED: `test_a_late_wait_does_not_read_the_terminal_past_the_deadline` failed with a `worker-read` at 4.9 s.
+- Review P3 `review_diff.py:1094`, `--ignore-cooldown` also ignored a failure seen in the same run: fixed. RED: `test_ignore_cooldown_does_not_ignore_a_failure_in_this_run` failed with `['x', 'x', 'codex'] != ['x', 'codex']`.
+- Not changed: a quoted path with spaces (`"docs/my unauthorized notes.md"`) is classified again, which the first delta review had asked to exclude. Telling it from a quoted provider message needs the quotes parsed, which is what three rounds of findings came from; a misreading costs a pass-over of 5 minutes at first, and `--ignore-cooldown`. `review-agents.md` says so.

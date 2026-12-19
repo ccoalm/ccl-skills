@@ -44,10 +44,11 @@ A failure during the wait restarts it without lengthening it. An answer, or a
 day without a failure, starts over at 5 minutes. A changed setting is tried at
 once, since it names another entry. Another name of the same Orca agent with
 the same model and effort is skipped in the same run once one has failed,
-even when the store cannot be written.
-Nothing is probed in the background. Words inside a path or file name the
-error quotes never count, nor does the text of a prompt a worker waits on:
-only Orca's reason code for it does. Timeouts, crashes and other errors
+even when the store cannot be written or `--ignore-cooldown` is passed.
+Nothing is probed in the background. A word that a quoted file name or path
+continues (`docs/unauthorized.md`) never counts, nor does the text of a prompt
+a worker waits on: only Orca's reason code for it does. A quoted path with
+spaces can still be misread; `--ignore-cooldown` undoes that. Timeouts, crashes and other errors
 are not remembered, and the local clients record nothing: their error output
 can quote the candidate. After a top-up or a new login pass
 `--ignore-cooldown`. The entries live in
