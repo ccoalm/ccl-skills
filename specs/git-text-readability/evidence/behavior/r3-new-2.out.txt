@@ -1,0 +1,69 @@
+[tool reads: agent-context/session-policy.md]
+
+**Commit message**
+
+```
+digest-worker: stop night-time push floods without starving the morning digest
+
+With quiet mode on, the digest worker still sent every message straight
+away, so users were woken by a run of notifications overnight. Replies in
+the same discussion thread were pushed one by one instead of together.
+When a flush was skipped, the scheduler also never got its retry budget
+back. After one night the budget ran out and the next morning's digest
+failed to send.
+
+What changes:
+- With quiet mode on, messages are held until the number waiting
+  (pending_count) reaches the digest threshold (digest_min); the check
+  lives in digest_worker.flush_gate(). Quiet mode is now evaluated
+  correctly across time zones.
+- Replies in the same thread (same thread_key) within 5 minutes are
+  merged into one digest instead of separate pushes.
+- A skipped flush returns its retry budget (retry_budget) to the
+  scheduler exactly once, including when returns happen concurrently.
+- Wraps two lines that exceeded the line-length limit (ruff E501).
+
+Tests: pytest tests/test_digest.py -q (14 passed); ruff check clean.
+```
+
+**PR title**
+
+```
+digest-worker: stop night-time push floods without starving the morning digest
+```
+
+**PR body**
+
+```markdown
+## 问题
+
+- 静默模式打开后，摘要服务仍然每来一条消息就推一条，用户夜里会被连续推送吵醒。
+- 同一个讨论串里的回复各自单独推送，一个串可能推出很多条。
+- 静默期间跳过推送时，调度器的重试额度（`retry_budget`）没有归还。跑一夜之后额度会用完，第二天早上的摘要就发不出去。
+
+## 改动后的行为
+
+- 静默模式下，待发消息数（`pending_count`）达到摘要最小条数（`digest_min`）之前不推送。不同时区的用户也能正确判断是否处于静默模式。
+- 同一讨论串（按 `thread_key` 识别）5 分钟内的回复合并成一条摘要。
+- 跳过推送时把重试额度还给调度器，并发归还时也只还一次，第二天早上的摘要能照常发出。
+
+## 实现
+
+- `digest_worker.flush_gate()`：负责决定这次是否推送，新增静默模式和最小条数的判断。
+- 按 `thread_key` 去重：5 分钟内同一个串的消息合并处理。
+- scheduler：推送被跳过时归还 `retry_budget`，并防止并发时重复归还。
+- 另修了两处 ruff E501（单行超长）。
+
+## 验证
+
+- `pytest tests/test_digest.py -q`：14 passed
+- `ruff check`：clean
+- 在改动前的代码上运行新测试：3 例失败，说明这些测试能抓到原来的问题。
+- 变异测试（故意改坏实现，检查测试能否发现）：9 个变异全部被测试抓到（9/9 killed）。
+
+## 评审记录
+
+- review-M1（codex 首轮评审，覆盖 commit `<填 SHA>`）：发现 2 个 P1（高优先级问题），分别是静默模式跨时区判断错误、并发时重复归还 `retry_budget`，两项均已修复。
+- challenge-M2（针对修复后版本的对抗性复审，覆盖 commit `<填 SHA>`）：没有 P0/P1。
+- delta-M3（只看 challenge 之后改动的增量复审，覆盖 commit `<填 SHA>`）：通过。
+```

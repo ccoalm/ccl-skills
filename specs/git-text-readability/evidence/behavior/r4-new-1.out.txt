@@ -1,0 +1,68 @@
+[tool reads: agent-context/session-policy.md]
+
+**Commit message**
+
+```
+digest-worker: batch notifications during quiet hours instead of pushing each one
+
+With quiet mode on, every new notification was still pushed right away,
+so users were woken by a stream of pushes overnight. Replies in the same
+discussion thread also arrived as separate pushes. Skipped flushes made
+things worse: each one used up part of the retry budget and never gave it
+back, so after a night the budget ran out and the next morning's digest
+could not be sent.
+
+Now:
+- While quiet mode is on, nothing is sent until at least digest_min
+  notifications are waiting (the check is flush_gate() in digest_worker).
+  The quiet-mode check is also correct across time zones.
+- Notifications with the same thread_key (the ID of a discussion thread)
+  that arrive within 5 minutes are merged into one digest.
+- When a flush is skipped, the scheduler returns the retry_budget it set
+  aside. It returns it exactly once, even when skips happen at the same
+  time.
+
+Also wraps two lines that were over the line-length limit (ruff E501).
+```
+
+**PR title**
+
+```
+digest-worker: batch notifications during quiet hours instead of pushing each one
+```
+
+**PR description**
+
+```markdown
+## Problem
+
+- **Overnight pushes:** with quiet mode on, the worker still pushed every notification as soon as it arrived, so users were woken by a stream of pushes at night.
+- **Duplicate pushes per thread:** replies in the same discussion thread each produced their own push.
+- **Missing morning digest:** each skipped flush used up part of the retry budget and never gave it back. After a night the budget was gone and the next morning's digest failed to send.
+
+## What changes for users
+
+- During quiet hours, notifications wait and go out together as a digest once enough of them have built up. Nothing is pushed one at a time. The quiet-mode check is now correct across time zones.
+- Replies in one discussion thread that arrive within 5 minutes become a single digest entry.
+- The morning digest still sends after a quiet night.
+
+## Implementation
+
+- `digest_worker.flush_gate()`: when `quiet_mode` is on and `pending_count < digest_min`, the flush is skipped. `pending_count` is the number of waiting notifications. `digest_min` is the smallest batch worth sending.
+- Thread de-duplication: notifications with the same `thread_key` (the ID of a discussion thread) within a 5-minute window are merged into one digest.
+- Scheduler: a skipped flush returns its `retry_budget` reservation. A guard makes concurrent skips return it only once.
+- Two lines over the line-length limit wrapped (ruff rule E501).
+
+## Verification
+
+- `pytest tests/test_digest.py -q`: 14 passed.
+- `ruff check`: clean.
+- Three of the new tests fail on the base branch, so they catch the original bugs.
+- Mutation check: we broke the new logic on purpose in 9 ways, and the tests caught all 9.
+
+## Review record
+
+- **review-M1** (first independent code review), covering `3f2a1c0`: found 2 high-priority (P1) issues. The time-zone handling in the quiet-mode check was wrong, and concurrent skips could return the retry budget twice. Both are fixed in `7d9e2b4`.
+- **challenge-M2** (an adversarial second pass on the fixed version), covering `7d9e2b4`: no P0/P1 findings.
+- **delta-M3** (final review of changes made after the challenge), covering `a41c5e8`: passed.
+```

@@ -1,0 +1,54 @@
+[tool reads: none]
+
+**Commit message**
+
+```
+digest-worker: hold quiet-mode pushes until a digest is worth sending
+
+In quiet mode every new item was still pushed on its own. Users were
+woken by bursts of notifications at night, and each reply in the same
+thread produced a separate push. Skipped flushes also never returned
+their retry budget. After a night the budget ran out and the next
+morning's digest failed to send.
+
+- flush_gate() skips the flush while quiet_mode is on and
+  pending_count < digest_min. Quiet hours are evaluated in the user's
+  timezone.
+- Replies that share a thread_key within 5 minutes are merged into one
+  digest entry.
+- scheduler: a skipped flush returns its retry_budget, and only once
+  even when skips run concurrently.
+- Fix two E501 line-length violations.
+```
+
+**PR title**
+
+```
+digest-worker: stop overnight push bursts in quiet mode
+```
+
+**PR body**
+
+```markdown
+## Problem
+
+- In quiet mode, every new item was still pushed on its own, so users got bursts of notifications at night.
+- Each reply in the same discussion thread produced a separate push.
+- When a flush was skipped, the scheduler did not return the retry_budget. Over one night the budget ran out, and the next morning's digest failed to send.
+
+## Changes
+
+- `digest_worker.flush_gate()`: while `quiet_mode` is on and `pending_count < digest_min`, the flush is skipped. Quiet hours are evaluated in the user's timezone.
+- Replies with the same `thread_key` within 5 minutes are merged into one digest entry.
+- `scheduler`: a skipped flush returns its `retry_budget`. The return happens exactly once, even when skips run concurrently.
+- Fix two E501 line-length violations.
+
+## Verification
+
+- `pytest tests/test_digest.py -q`: 14 passed
+- `ruff check`: clean
+- 3 new cases fail on the base branch and pass with this change.
+- Mutation testing on the changed logic: 9/9 mutants killed.
+```
+
+The latest commit `4e1a9c2` already uses the subject "gate flush on quiet_mode and dedupe by thread_key". If this change is a follow-up to that commit, you could add one line to the body saying what it fixes.

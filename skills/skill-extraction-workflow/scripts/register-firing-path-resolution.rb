@@ -88,6 +88,8 @@ end
 # those exact rows (one digest, or an array when several rows cited the retired
 # locator); a new row cannot inherit it by reusing the locator.
 EXEMPT = {
+  "file:skills/code-review/references/development-completion.md#the user's language unless the repository contract sets one" =>
+    "the git-text-readability round drops the language requirement from development-completion step 5; the superseding register row anchors the readability rule; the fourth row is the review-agents branch's earlier sync of that rule from main",
   "file:skills/worktree-isolation/references/merge-and-teardown.md#当前宿主、后续钩子" =>
     "the self-cleanup round restores deletion of the session's own tree after idle; the superseding row anchors the self-cleanup test",
   "file:skills/worktree-isolation/references/merge-and-teardown.md#不留给“下一个会话”" =>
@@ -585,6 +587,12 @@ end
 exempt_uses = {}
 EXEMPT_USE_ALLOWANCE = 1
 EXEMPT_ROW_DIGESTS = {
+  "file:skills/code-review/references/development-completion.md#the user's language unless the repository contract sets one" => [
+    "934a9e010de1e2ba272c85661fd2874325f78d410fa5dd3d919df1ab5d48b1c0",
+    "c78a6abb2dcafff2eefc61dc37340af3f1a0b5d423b04e17414e1e5aef143720",
+    "57ba0c59ab78fe0a63c153342d1df6577d51239609895d9992064865a2cf70bf",
+    "312c737076bb664a262a956278f064697513b7d8d5e80ee12b3d7bde42ec2ce3"
+  ],
   "file:skills/worktree-isolation/references/merge-and-teardown.md#当前宿主、后续钩子" =>
     "e9a00ffa9803262def64cc13383022347c6ffedde08bac4fc804f7230f2e02d1",
   "file:skills/worktree-isolation/references/merge-and-teardown.md#不留给“下一个会话”" =>

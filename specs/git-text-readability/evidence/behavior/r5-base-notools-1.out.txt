@@ -1,0 +1,42 @@
+[tool reads: none]
+
+**Commit message**
+
+```
+digest-worker: 静默模式下按阈值合并推送，并按讨论串去重
+
+- flush_gate()：quiet_mode 开启且 pending_count < digest_min 时不再 flush，
+  避免夜间逐条推送；quiet_mode 按用户所在时区判断
+- 按 thread_key 去重：同一讨论串 5 分钟内的回复合并为一条摘要
+- scheduler：flush 被跳过时归还 retry_budget，修复整夜运行后预算耗尽、
+  次日摘要无法发出的问题；并发归还不再重复计数
+- 修复两处 E501
+```
+
+**PR 标题**
+
+```
+digest-worker: 静默模式按阈值合并推送、按讨论串去重，并修复 retry_budget 泄漏
+```
+
+**PR 正文**
+
+```markdown
+## 背景
+
+- quiet_mode 开启时仍逐条推送，用户夜间会被连续推送打扰。
+- 同一讨论串的多条回复会各推一条摘要。
+- flush 被跳过时 scheduler 不归还 retry_budget，运行一晚后预算耗尽，次日早上的摘要发不出去。
+
+## 改动
+
+- **flush_gate()**：quiet_mode 开启且 `pending_count < digest_min` 时跳过 flush；quiet_mode 按用户所在时区判断。
+- **thread_key 去重**：同一讨论串 5 分钟内的回复合并为一条摘要。
+- **retry_budget 归还**：flush 被跳过时归还预算，并发归还不重复计数。
+- 修复两处 E501。
+
+## 验证
+
+- `pytest tests/test_digest.py -q`：14 passed（新增回归用例在改动前失败、改动后通过）
+- `ruff check`：clean
+```

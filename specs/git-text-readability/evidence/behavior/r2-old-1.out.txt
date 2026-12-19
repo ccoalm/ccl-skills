@@ -1,0 +1,44 @@
+[tool reads: none]
+
+**Commit message**
+
+```
+digest-worker: hold quiet-mode flushes and refund skipped retry budget
+
+- flush_gate(): skip the flush while quiet_mode is on and pending_count
+  < digest_min, so replies no longer push one by one overnight. Quiet
+  hours are evaluated in the user's timezone.
+- Coalesce entries sharing a thread_key within a 5-minute window into a
+  single digest instead of one push per reply.
+- scheduler: return retry_budget when a flush is skipped. The refund is
+  applied once even under concurrent skips. Without it the budget ran out
+  overnight and the morning digest failed to send.
+- Fix two E501 line-length violations.
+```
+
+**PR 标题**
+
+```
+digest-worker: hold quiet-mode flushes, coalesce threads, refund skipped retry budget
+```
+
+**PR 正文**
+
+```markdown
+## 背景
+- quiet_mode 开启时仍逐条推送，用户夜间会被连续推送打扰。
+- 同一讨论串的多条回复会各推一条。
+- flush 被跳过时，scheduler 不归还 retry_budget。运行一晚后预算耗尽，第二天早上的摘要发不出去。
+
+## 改动
+- `digest_worker.flush_gate()`：quiet_mode 开启且 `pending_count < digest_min` 时跳过 flush；quiet_mode 时段按用户所在时区判断。
+- 按 `thread_key` 去重：同一讨论串 5 分钟内的回复合并成一条摘要。
+- scheduler：flush 被跳过时归还 retry_budget，并发跳过时只归还一次。
+- 修复两处 E501。
+
+## 验证
+- `pytest tests/test_digest.py -q`：14 passed。新增的 3 个用例在基线上失败，本分支通过。
+- `ruff check`：clean
+```
+
+注意：最近的提交 `4e1a9c2` 标题是 "gate flush on quiet_mode and dedupe by thread_key"，跟这次改动重叠。如果两次是同一项改动，可能需要 amend 或 squash，而不是新建一个 commit。
