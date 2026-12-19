@@ -1,0 +1,132 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "orca",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "按实际 Orca agent 执行 Grok 的文件引用保护",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 403,
+      "body": "配置别名 `fast` 指向 `orca_agent: grok` 后，启动使用 `self.agent`，但两处 `MENTION_READERS` 检查都使用别名。若评审意图含有 `@notes.txt`，内置 Grok 会被跳过，别名却会把同一提示发给 Grok，导致其自动附带本地文件内容。"
+    },
+    {
+      "severity": "P1",
+      "title": "用实际客户端判定别名的默认家族",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 374,
+      "body": "将 `mine` 指向 `dsh`、声明 `family: qwen` 且不指定模型时，快照按 `mine` 查家族，遗漏 dsh 固有的 DeepSeek 身份。若启动回执也没有模型，DeepSeek 实现者的改动就能由同家族评审并被记为独立的 Qwen 评审。指向 Claude 或 Codex 的别名也会丢失启动前的默认家族检查。"
+    },
+    {
+      "severity": "P1",
+      "title": "拒绝与 dsh 固定家族冲突的模型配置",
+      "file": "skills/code-review/scripts/reviewer_identity.py",
+      "line": 100,
+      "body": "DeepSeek 实现者指定 `--model dsh=qwen3` 时，代码先按模型将 dsh 判成 Qwen。若 Orca 接受参数且回执不含模型，运行器便沿用 Qwen 并接受结果。新增测试还明确要求这种分类。未确认哪些 Orca 模式会接受冲突参数，运行器自身没有落实 dsh 仅支持 DeepSeek 的约束。"
+    },
+    {
+      "severity": "P1",
+      "title": "防止重复 JSON 键静默取消用户确认",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 83,
+      "body": "用户分两处配置同一个 agent，先写 `\"dsh\":{\"ask_first\":true}`，再写 `\"dsh\":{}` 时，默认 JSON 解码会直接丢掉前一个对象。若顺序包含 dsh，运行器便会在没有 `--allow dsh` 的情况下启动它。应在解码各层对象时拒绝重复键并指出冲突位置。"
+    },
+    {
+      "severity": "P2",
+      "title": "避免用声明家族覆盖已知的模型身份",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 437,
+      "body": "自定义 agent 配置了可识别的 `gpt-6` 和声明家族 `qwen`，Orca 却回报无法识别的 `house-proxy` 时，代码只解析回执并直接采用声明，最终把已请求的 Codex 模型记成 Qwen。原有契约要求无法识别的回执使本次尝试无效，至少不能在已有可识别模型时由声明取代它。"
+    },
+    {
+      "severity": "P2",
+      "title": "让冷却记录区分 Orca 实际使用的模型",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 706,
+      "body": "未传模型时，Orca 回执即使明确报告了模型 A，写入冷却表的仍是 `reviewer.model=None`。A 额度用完后，显式指定同一模型会再次启动，切换 Orca 默认模型到可用的 B 却会被空模型键拦住。显式指定 A 成功后也清不掉先前的空键记录。"
+    },
+    {
+      "severity": "P2",
+      "title": "从结构化启动错误提取不可用原因",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 421,
+      "body": "若 `worker-start` 在 stdout 返回含有 `unknown model` 的 JSON，同时在 stderr 输出一行通用警告，`call()` 只把 stderr 最后一行放进异常文本。这里忽略已解析的 `exc.payload`，模型不会进入 24 小时冷却，多行 JSON 末尾只有右花括号时也一样。未实测当前 Orca 是否会同时输出这两路内容。"
+    },
+    {
+      "severity": "P2",
+      "title": "限定冷却分类匹配的错误上下文",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 35,
+      "body": "例如 `connection reset after 402 ms` 会被当作余额不足，`authentication service temporarily unavailable` 会被当作需要登录。前者会让正常账号被跳过 6 小时，后者会跳过 1 小时。现有测试只排除了更长数字中的 402，没有排除耗时、行号或临时服务故障。"
+    },
+    {
+      "severity": "P2",
+      "title": "防止繁忙 Run 的其他消息挤掉当前 worker 的错误",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 499,
+      "body": "`inbox --run` 包括发给该 Run 所有 worker 的消息，每次仅读最新 50 条。若两次读取之间当前 worker 报错后又来了 50 条其他消息，该错误此后始终在窗口外，而 `worker-show` 仍可保持 ready，评审会再次等完整个超时。应缩小到协调者邮箱并确保覆盖上次读取后的消息。"
+    },
+    {
+      "severity": "P2",
+      "title": "校验冷却行再格式化到期时间",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 1072,
+      "body": "SQLite 的普通 INTEGER 列仍可保存非数字文本。若损坏或旧版记录的 `retry_at` 为文本，SQLite 比较时它可能大于当前整数时间，随后 `fromtimestamp` 抛出 TypeError。超出日期范围的整数也会抛异常，整个评审以内部错误退出，违反存储异常只告警并继续的约定。"
+    },
+    {
+      "severity": "P2",
+      "title": "让其他 dispatch 的错误测试实际读取邮箱",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 296,
+      "body": "测试设置 `FAKE_ORCA_ERROR_DISPATCH=ctx_other` 后，替身第一次 `worker-show` 就返回 settled，运行器在调用 `inbox` 前已经跳出循环。即使删除 `worker_error` 的 dispatch 匹配，这个测试仍会通过。应先返回运行中，让测试确认读过含其他 dispatch 错误的邮箱，再正常结束。"
+    },
+    {
+      "severity": "P3",
+      "title": "对 OpenCode 别名的命令行模型覆盖执行相同校验",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 1046,
+      "body": "配置 `mine.orca_agent=opencode` 后，文件里的 effort 会被拒绝，但 `--model mine=qwen3:high` 只按名称 `mine` 校验，合并后直接把不支持的 `--effort` 传给 Orca。原本应在启动前报告的配置错误变成启动失败，还可能改用下一个评审器。"
+    },
+    {
+      "severity": "P3",
+      "title": "恢复缺失回执模块测试的单一故障条件",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 56,
+      "body": "新增的 `review_agents.py` 在 `review_receipt.py` 之前加载，但 `test_review_diff.sh` 的 noreceipt 用例没有复制它。该用例现在先因缺少 agents 模块退出，通用错误前缀又恰好包含 `review_receipt.py`，因此即使回执模块缺失时的处理失效，测试仍会通过。"
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "a5692310ecad3c8e2573a983071df86683a4d797",
+  "head": "e874070d5d4e5a616e6f00134f47eed26cdfe613",
+  "candidate_digest": "951a71f0d0a0554874ab75b2d77fee3f01b0d1479de4f1d5367f9b2ed2f26c87",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "774bfab08aea1425f82a0e9e7624c66e7a5eb610918f102cb0a1e208f7c0680f",
+  "elapsed_seconds": 223.0,
+  "attempts": [
+    {
+      "client": "grok",
+      "status": "reviewer_launch_failed",
+      "returncode": null,
+      "elapsed_seconds": 15.3
+    },
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 207.5,
+      "hook_trust_sync": "not-enabled",
+      "model": "gpt-6.3-astra",
+      "family_source": "reported"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-18T07:26:54+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-18T072654Z-review-2093971.txt"
+}

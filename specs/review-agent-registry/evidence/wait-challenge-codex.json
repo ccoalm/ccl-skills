@@ -1,0 +1,69 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve cooldown length when concurrent failures straddle expiry",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 64,
+      "body": "After a failure at 1000, two failures at 1299.99 and 1300.01 should both restart the five-minute wait. If the later writer commits first, it increases the wait to ten minutes, and the delayed writer preserves that increase. I reproduced expiry at 1900.01 instead of 1600.01."
+    },
+    {
+      "severity": "P2",
+      "title": "Recover from clock rollbacks shorter than the current wait",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 63,
+      "body": "If an hour-long cooldown starts at 4600 and the clock moves back to 4300, a fresh failure retains the future timestamp because `SAME` uses an absolute difference. `blocked()` then permits every retry until 4600, and even a successful review started at 4350 cannot clear the row. The old cooldown reappears when the clock catches up."
+    },
+    {
+      "severity": "P3",
+      "title": "Reject BLOB timestamps before calculating the next wait",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 59,
+      "body": "A damaged row containing `failed_at` as the BLOB `b\"1000\"` passes `SOUND`. A failure at 1001 satisfies the arithmetic comparison, but SQLite's `max()` retains the BLOB over the numeric timestamp. I reproduced `blocked()` returning `None` after successive fresh failures because it rejects the retained bytes."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the failure reason paired with its timestamp",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 62,
+      "body": "If a login failure at 1301 commits before a delayed quota failure at 1300, the upsert preserves the timestamp 1301 but overwrites the reason with `quota`. The next review reports the wrong cause for the latest failure, directing the user toward the wrong remedy."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve cooldown recording on SQLite versions before 3.24",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 62,
+      "body": "On a Python installation linked against SQLite 3.22, the new `ON CONFLICT ... DO UPDATE` syntax fails on every record attempt. `_run()` catches the syntax error and continues, so an unavailable agent is retried on every review. The previous `INSERT OR REPLACE` worked on that runtime."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "2be9c2bd4121c1e38d6d4f17aded248964e42937",
+  "head": "2be9c2bd4121c1e38d6d4f17aded248964e42937",
+  "candidate_digest": "3b127a262f903af5c2f21adfcd3347489e63c9dcbea808b5dd05e38fbda8758d",
+  "worktree_clean": false,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "f613e070b821ba4fd95b00653fefd6de19a625e31a3657d73f2865e0134ebc6f",
+  "elapsed_seconds": 85.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 85.3,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-18T14:53:11+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-18T145311Z-challenge-1083006.txt"
+}

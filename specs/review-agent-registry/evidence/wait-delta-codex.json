@@ -1,0 +1,62 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Prevent a clock rollback from reviving a cleared failure streak",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 251,
+      "body": "After failures at 1000 and 1300, roll the clock back to 1200. The agent is eligible and answers successfully, but `failed_at <= started` leaves the future row intact. A failure at 2000 then incurs 15 minutes instead of 5. I reproduced this sequence with an in-memory SQLite store."
+    },
+    {
+      "severity": "P3",
+      "title": "Allow a fresh failure to replace a row containing invalid UTF-8",
+      "file": "skills/code-review/scripts/review_agents.py",
+      "line": 239,
+      "body": "If a damaged row contains invalid UTF-8 in a TEXT field, `_row()` raises `sqlite3.OperationalError` before the replacement executes. Every subsequent failure for that key encounters the same error, permanently disabling its cooldown until the store is repaired. The previous unconditional replacement recovered from this damage."
+    },
+    {
+      "severity": "P3",
+      "title": "Test that the previous wait is read under the write lock",
+      "file": "skills/code-review/scripts/test_review_agents.py",
+      "line": 220,
+      "body": "Moving the previous-row lookup before `BEGIN IMMEDIATE` while keeping the clock read inside the transaction can pass both concurrency tests. The lock holder rolls back without changing the row, and parallel writers reading the same expired seed all calculate the expected 10 minutes. Have the lock holder commit an updated failure that changes the expected wait before releasing the writer."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise failures partway through a longer cooldown",
+      "file": "skills/code-review/scripts/test_review_agents.py",
+      "line": 173,
+      "body": "The restart test exercises only the initial five-minute wait. Replacing the growth threshold with a constant 300 seconds still passes the added sequences, but failures at 1000, 1300 and 1700 then yield 5, 10 and 15 minutes instead of 5, 10 and 10. Add a retry more than five minutes into an active longer wait."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "2be9c2bd4121c1e38d6d4f17aded248964e42937",
+  "head": "2be9c2bd4121c1e38d6d4f17aded248964e42937",
+  "candidate_digest": "574d651970ca0d1b3f6e119e16127e9525546f2d4be6dbe2465b200f7815f9eb",
+  "worktree_clean": false,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "67e50c9c6b25001373cd3a308e7132f5d63083ded367b5b15620847b3cefe7e0",
+  "elapsed_seconds": 76.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 76.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-18T14:59:16+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-18T145916Z-review-1234746.txt"
+}

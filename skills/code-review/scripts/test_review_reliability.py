@@ -125,7 +125,9 @@ class Repository(unittest.TestCase):
             return runner.clients.Run("ran", 0, "No findings.", completed=True, read_diff=True)
 
         client.run.side_effect = inspect
-        with mock.patch.object(runner.clients, "select_reviewers", select), \
+        # The developer's own review config must not choose this run's host.
+        with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": f"{self.repo}-config", "CODE_REVIEW_HOST": "local"}), \
+                mock.patch.object(runner.clients, "select_reviewers", select), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             rc = runner.main(["--mode", "challenge", "--cwd", str(self.repo), "--base", "target",
                               "--out", os.path.relpath(out), "--intent", "check", "--watch", "none",

@@ -320,14 +320,20 @@ class Reviewer:
 
 def local_host(name: str):
     """Offer the installed CLI for `name`: (client, None), or (None, why not)."""
-    client = CLIENTS[name]
+    client = CLIENTS.get(name)
+    if client is None:  # an agent of the user's own has no adapter, so no read-only boundary here
+        return None, "not_offered_by_host"
     if not shutil.which(client.binary or name):
         return None, "not_installed"
     return client, None
 
 
-def select_reviewers(order: str, implementer: str, host=None):
+def select_reviewers(order: str, implementer: str, host=None, custom=(), gate=None):
     """Return (reviewers, skipped) for the clients named in `order`, in that order.
+
+    `custom` names the user's own agents. `consent(name)` and `cooling(name,
+    model)` in `gate` may pass an agent over: each returns a skip entry's
+    {reason, detail} or None, the first before the client is probed.
 
     `host(name)` offers the client that runs `name` where the review runs, or
     says why it cannot (local_host by default; review_diff_orca.host for Orca).
@@ -339,7 +345,11 @@ def select_reviewers(order: str, implementer: str, host=None):
     if implementer not in identity.FAMILIES:
         return reviewers, skipped
     for name in (s.strip() for s in order.split(",")):
-        if name not in CLIENTS:
+        if name not in CLIENTS and name not in custom:
+            continue
+        held = gate.consent(name) if gate else None
+        if held:
+            skipped.append({"client": name, **held})
             continue
         client, reason = offer(name)
         if client is None:
@@ -357,6 +367,8 @@ def select_reviewers(order: str, implementer: str, host=None):
             skipped.append({"client": name, "reason": "reviewer_family_unknown", "model": model or ""})
         elif family == implementer:
             skipped.append({"client": name, "reason": "same_family", "model": model or ""})
+        elif gate and (held := gate.cooling(name, model)):
+            skipped.append({"client": name, **held})
         else:
             reviewers.append(Reviewer(client, family, model, snapshot))
     return reviewers, skipped
@@ -1635,17 +1647,7 @@ def dsh_packet_audit(record: Optional[dict], prompt: str, config: dict) -> dict:
             if not prompts:
                 damaged = True
             message = data.get("message") if isinstance(data.get("message"), dict) else {}
-            source = message.get("source") if isinstance(message.get("source"), dict) else {}
-            if source and (source.get("provider"), source.get("model")) != pinned:
-                other_model = True
-            replay = source.get("replayState") if isinstance(source.get("replayState"), dict) else {}
-            response = replay.get("response") if isinstance(replay.get("response"), dict) else {}
-            # What a pi-ai adapter says the provider ran. dsh's native DeepSeek
-            # adapter writes the requested model here, so for it this repeats
-            # the request check: no record shows the model on the wire.
-            for key in ("model", "responseModel"):
-                if isinstance(response.get(key), str) and identity.family(response[key]) != identity.family(pinned[1]):
-                    other_model = True
+            other_model = other_model or dsh_other_model(message, pinned)
             parts = message.get("content") if isinstance(message.get("content"), list) else []
             texts.append("".join(part["text"] for part in parts if isinstance(part, dict)
                                  and part.get("type") == "text" and isinstance(part.get("text"), str)))
@@ -1895,8 +1897,9 @@ def dsh_record(root: str, prompt: str, config: dict, diff_file: str, cwd: str):
     sandbox with approval requests never made and never left them; a user
     message whose text block is exactly the prompt; every request naming the
     pinned provider and model and offering no tool but read, glob and grep; no
-    other tool called; an assistant message with text after the last tool
-    result; and a `turn/end` that completed, with nothing of the turn after it.
+    answer naming another provider or model family; no other tool called; an
+    assistant message with text after the last tool result; and a `turn/end`
+    that completed, with nothing of the turn after it.
     `why` says what failed. The answer is that last assistant text; when the
     turn does not count it is everything any assistant message said, so a
     finding said before a failure still ends the run. Reads are read and grep
@@ -1957,6 +1960,21 @@ def dsh_record(root: str, prompt: str, config: dict, diff_file: str, cwd: str):
     if problems:
         return False, seen, "\n".join(said), "; ".join(problems)
     return True, seen, answer, ""
+
+
+def dsh_other_model(message: dict, pinned: tuple) -> bool:
+    """Whether an assistant message names another model than the pinned
+    (provider, model): as its source, or, by family, as what answered."""
+    source = message.get("source") if isinstance(message.get("source"), dict) else {}
+    if source and (source.get("provider"), source.get("model")) != pinned:
+        return True
+    replay = source.get("replayState") if isinstance(source.get("replayState"), dict) else {}
+    response = replay.get("response") if isinstance(replay.get("response"), dict) else {}
+    # What a pi-ai adapter says the provider ran. dsh's native DeepSeek adapter
+    # writes the requested model here, so for it this repeats the request
+    # check: no record shows the model on the wire.
+    return any(isinstance(response.get(key), str) and identity.family(response[key]) != identity.family(pinned[1])
+               for key in ("model", "responseModel"))
 
 
 def _dsh_event(index, event, ends, other, calls, seen, said, wanted, config, diff_file, cwd, state):
@@ -2022,6 +2040,8 @@ def _dsh_event(index, event, ends, other, calls, seen, said, wanted, config, dif
                 seen.add(output)
     elif kind == "assistant/message":
         message = data.get("message") if isinstance(data.get("message"), dict) else {}
+        if dsh_other_model(message, (config["provider"], config["model"])):
+            other.add("an answer from another model")
         text = "".join(part.get("text", "") for part in message.get("content") or ()
                        if isinstance(part, dict) and part.get("type") == "text"
                        and isinstance(part.get("text"), str))

@@ -919,11 +919,18 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
     "parse_probe_result.py": PROBE_PARSER_SUITES,
     "probe_envelope.py": PROBE_PARSER_SUITES,
     "probe_init_policy.py": PROBE_PARSER_SUITES,
+    "review_agents.py": (
+        "skills/code-review/scripts/test_review_agents.py",
+        "skills/code-review/scripts/test_review_diff.sh",
+        "scripts/test_check_repo_hygiene.py",
+    ),
     "review_diff.py": (
+        "skills/code-review/scripts/test_review_agents.py",
         "skills/code-review/scripts/test_review_diff.sh",
         "skills/code-review/scripts/test_review_client_compat.py",
     ),
     "review_diff_clients.py": (
+        "skills/code-review/scripts/test_review_agents.py",
         "skills/code-review/scripts/test_review_diff.sh",
         "skills/code-review/scripts/test_review_client_compat.py",
         "skills/code-review/scripts/test_review_scratch_cleanup.py",
