@@ -12,13 +12,13 @@ Artifact classification: `gate implementation`（随插件分发的合并授权�
 | --- | --- |
 | Purpose | 用户说过一次要合并，本会话内覆盖的合并都能执行；没说过的照样拦下。 |
 | Scope | 在范围内：合并授权闸门、登记模块、用户原话与弹窗回答的记录、Claude Code、Codex、Antigravity、OpenCode 的适配、对应规则和测试。不在范围内：命令扫描（`hooks/merge-guard-scan.sh`）、直推默认分支的防护、用户目标授权范围的判断规则。 |
-| Depth | 重写登记模块，规则文字同步；有确定性测试和三个宿主的真机验证。 |
+| Depth | 重写登记模块，规则文字同步；有确定性测试和四个宿主的真机验证。 |
 | Result classification | failure/correction：仓库所有者指出重复授权，并定下会话级登记。 |
 | Matching analysis | 原机制用额度、期限和会话锁代替“用户同意过没有”。额度和期限都与用户意思无关，所以合法的合并会被拦，补丁又不断增加状态。改为只核对一件事：用户说过这句话，之后没有撤销。 |
 | Failure mode or success boundary | 改得不够：普通聊天、通知、命令写错仍会清掉登记。改过头：Agent 自己写的话能当授权，撤销后还能合并，硬红线被登记放开。 |
 | Lifecycle impact | 实现（钩子与适配）、测试、发布（合并步骤）、新人上手（闸门文案自带下一步）。产品意图、设计：不适用。 |
 | Evidence plan | 先看产物：现有闸门、登记模块、四个适配和它们的测试，以及本机真实会话里提示、通知、弹窗回答的格式。再看所有写了旧机制的文档，用全仓搜索列全。外部资料：宿主钩子行为以真机运行为准。 |
-| Completion standard | 新用例通过；原有硬红线用例仍通过；三个宿主真机走完拦截、登记、放行、撤销；全仓不再描述旧机制；`make test`、评审和挑战有结论。 |
+| Completion standard | 新用例通过；原有硬红线用例仍通过；四个宿主真机走完拦截、登记、放行、撤销；全仓不再描述旧机制；`make test`、评审和挑战有结论。 |
 
 ## 设计
 
@@ -82,13 +82,13 @@ Artifact classification: `gate implementation`（随插件分发的合并授权�
 | G9 | 记录损坏、写不进去、停用一周、没有 Python、超长命令 | 不放行，并说明原因 | `hooks/test_merge_guard_grant.py` |
 | A1 | Antigravity：打字、弹窗、子 Agent 提示 | 前两种可登记，子 Agent 不行 | `hooks/test_agy_bridge.py` |
 | O1 | OpenCode：提示、弹窗、子会话 | 同上 | `opencode-hooks.test.mjs`、`opencode-v2-plugin.test.mjs` |
-| H1 | Claude Code、Codex、Antigravity 真机 | 拦截、登记、放行、弹窗登记、撤销都成立 | `evidence/validation.md` |
+| H1 | Claude Code、Codex、Antigravity、OpenCode 真机 | 拦截、登记、放行、弹窗登记、撤销都成立 | `evidence/validation.md` |
 
 ## 质量检查
 
 - 领域模型：唯一的状态是会话时间线；登记写入后重新读取，期间有撤销就不算登记成功；并发写入靠单次追加，有用例。
 - 可观测性：拦截、登记、放行的原因都直接返回给 Agent 和用户，不新增日志。
-- 用户体验：闸门文案写明下一步；Agent 登记后要告诉用户登记了什么范围。三个宿主真机走过。
+- 用户体验：闸门文案写明下一步；Agent 登记后要告诉用户登记了什么范围。四个宿主真机走过。
 - 性能：普通命令不启动 Python。登记命令超过两万字符直接拒绝，避免解析超时。
 
 ## 评审
