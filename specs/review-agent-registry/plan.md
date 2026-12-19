@@ -64,8 +64,11 @@ default stays as it is.
 - `family` is for the user's own agents only and counts when neither Orca nor
   the requested model names one, so a declaration cannot hide a same-family
   reviewer that identifies itself. The result records
-  `family_source: reported | model | client | declared`; `client` is dsh, which
-  is made for DeepSeek models and is refused with a model of another family.
+  `family_source: reported | model | declared`. dsh by name alone only lets a
+  DeepSeek implementer skip it before start: its profile can pin any provider,
+  so with no model requested or reported the attempt is void
+  (correction in [dsh-family-fix.md](dsh-family-fix.md); `client` was recorded
+  as a source before it).
   The local host keeps reading the model from dsh's own config.
 - An agent of the user's own may not name the Orca agent of a built-in client.
   Such an alias walked around that client's consent, family, `@` and hook

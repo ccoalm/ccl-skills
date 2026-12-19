@@ -458,9 +458,20 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.skipped(result), [("dsh", "needs_consent")], proc.stderr)
         self.assertEqual(self.starts(), [])
         self.assertIn("--allow", proc.stderr)
-        proc, result = self.run_review("--host", "orca", "--client-order", "dsh", "--allow", "dsh", FAKE_ORCA_MODEL="")
+        proc, result = self.run_review("--host", "orca", "--client-order", "dsh", "--allow", "dsh",
+                                       FAKE_ORCA_MODEL="deepseek-v4.1")
         self.assertEqual((result["status"], self.agents_started()), ("passed", ["dsh"]), proc.stderr)
-        self.assertEqual((result["reviewer_family"], result["attempts"][0]["family_source"]), ("deepseek", "client"))
+        self.assertEqual((result["reviewer_family"], result["attempts"][0]["family_source"]), ("deepseek", "reported"))
+
+    def test_dsh_is_never_credited_a_family_by_its_name_alone(self):
+        # dsh can pin any provider's model, so a worker with no model requested
+        # or reported may run the implementer's own family.
+        proc, result = self.run_review("--host", "orca", "--client-order", "dsh", FAKE_ORCA_MODEL="")
+        self.assertEqual(self.agents_started(), ["dsh"], proc.stderr)
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
+        self.assertNotEqual(result["status"], "passed", proc.stderr)
+        proc, result = self.run_review("--host", "orca", "--client-order", "dsh", FAKE_ORCA_MODEL="claude-opus-5")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
 
     def test_dsh_is_skipped_for_a_deepseek_implementer(self):
         proc, result = self.run_review("--host", "orca", "--client-order", "dsh",

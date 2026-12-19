@@ -450,9 +450,11 @@ class Worker:
             model = receipt.get("model") if isinstance(receipt.get("model"), str) else ""
             meta.update(model=model or self.model or "")
             # With no model requested or reported the family stays unknown: Orca
-            # may start a client on a default of its own.
+            # may start a client on a default of its own, and a client made for
+            # one family (dsh) can still be pinned to another's model. Those two
+            # sources only let selection skip a same-family client before start.
             family, source = self.identify(model)
-            if source == "default":
+            if source in ("default", "client"):
                 family = None
             elif family:
                 meta["family_source"] = source

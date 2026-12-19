@@ -207,7 +207,7 @@ names, is skipped before any worker starts, and with none requested a Codex or
 Claude whose default model is the implementer's family is skipped too. The
 model in Orca's start receipt is classified again (the requested model when
 the receipt names none); one of the implementer's or of no known family, or no
-model at all, voids the attempt, except for dsh and [declared](review-agents.md) families.
+model at all, voids the attempt; only a [declared](review-agents.md) family stands in for a missing model.
 `--model codex=<model-id>:high` picks the model and effort Orca starts that
 client with; without it Orca uses its own default. OpenCode takes no effort
 there, so `opencode=<id>:<effort>` is a usage error. Run one runner per
@@ -479,8 +479,8 @@ process id, so two runs in the same second do not share them.
   a profile changed between that check and the launch. Like Claude Code and
   OpenCode, dsh's read cuts lines at 2,000 characters unless the profile
   raises the limit. Every dsh start regenerates its profile's own `cordis.yml`.
-  On the Orca host dsh runs with the user's own profile and tools. It counts as
-  DeepSeek when no model is named, and is refused with a model of another family.
+  On the Orca host dsh runs with the user's own profile and tools; any provider
+  can serve it, so with no model requested or reported its attempt is void.
 - The Orca host's boundary is weaker: Orca starts its agents with their own
   approval settings, so read-only rests on the prompt and on the digest check.
   Use it when seeing the reviewer work matters more than that boundary.
