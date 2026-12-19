@@ -25,13 +25,14 @@ optional JSON at `$XDG_CONFIG_HOME/ccl-skills/code-review.json` (default
   model id nor Orca's start receipt does. Either of those always wins. The
   attempt records `family_source`: `reported`, `model` or `declared`.
 - dsh on Orca never counts as a family by its name alone, since its profile can
-  pin any provider: give it a `model` here or let Orca's receipt name one.
+  pin any provider: give it a `model` here or let Orca's receipt name one. That
+  model's family decides, as for any client.
 - `ask_first: true` skips the agent as `needs_consent` unless the call passes
   `--allow NAME`; on an agent of your own it covers every name of the same
   `orca_agent`. Pass it only after the user agreed to that agent for this
   review; never decide it yourself.
 - A file that cannot be used as written, a link to nothing included, ends the
-  run with exit 2.
+  run with exit 2, and so does a linked config directory whose target is gone.
 
 ## Availability
 
@@ -41,9 +42,13 @@ that agent with that model and effort as `cooling_down`: for 5 minutes after
 the first such failure, then 10, 15, 30 and 60 for each further one in a row.
 A failure during the wait restarts it without lengthening it. An answer, or a
 day without a failure, starts over at 5 minutes. A changed setting is tried at
-once, since it names another entry. Nothing is probed in the background. Timeouts, crashes and other errors
+once, since it names another entry. Another name of the same Orca agent with
+the same model and effort is skipped in the same run once one has failed.
+Nothing is probed in the background. Words inside a path or file name the
+error quotes never count, nor does the text of a prompt a worker waits on:
+only Orca's reason code for it does. Timeouts, crashes and other errors
 are not remembered, and the local clients record nothing: their error output
 can quote the candidate. After a top-up or a new login pass
 `--ignore-cooldown`. The entries live in
 `$XDG_STATE_HOME/ccl-skills/review-availability.sqlite3`; a store that cannot
-be used costs a warning, not the review.
+be used, or is a link, costs a warning, not the review.

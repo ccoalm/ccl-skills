@@ -59,6 +59,7 @@ CLOSE_RESERVE = 20  # seconds of an attempt held back for stopping or releasing 
 REAP_TIMEOUT = 5  # seconds to drain a killed call's pipes
 POLL_SECONDS = 2
 LAST_LOOK = 1  # seconds kept for one more poll, so an answer that came during the last wait counts
+FINAL_LOOK = 0.25  # seconds before the deadline of the very last poll, so the last second counts too
 MAIL_POLLS = 3  # read the Run's mailbox on every third poll
 MAIL_LIMIT = "200"  # newest messages read from it
 MAIL_TIMEOUT = 5  # seconds for one such read
@@ -385,8 +386,7 @@ class Worker:
         identity = self.clients.identity
         family = identity.reviewer_family(self.name, reported or self.model)
         if family:
-            return family, ("reported" if reported else "model" if self.model else
-                            "client" if self.name in identity.CLIENT_FAMILY else "default")
+            return family, "reported" if reported else "model" if self.model else "default"
         if self.declared and not identity.family(reported) and not identity.family(self.model):
             return self.declared, "declared"
         return None, None
@@ -450,18 +450,17 @@ class Worker:
             model = receipt.get("model") if isinstance(receipt.get("model"), str) else ""
             meta.update(model=model or self.model or "")
             # With no model requested or reported the family stays unknown: Orca
-            # may start a client on a default of its own, and a client made for
-            # one family (dsh) can still be pinned to another's model. Those two
-            # sources only let selection skip a same-family client before start.
+            # may start a client on a default of its own. A default model's
+            # family only lets selection skip a same-family client before start.
             family, source = self.identify(model)
-            if source in ("default", "client"):
+            if source == "default":
                 family = None
             elif family:
                 meta["family_source"] = source
             if family is None or family == context.implementer:
                 return clients.Run("ineligible", reason="same_family" if family else "reviewer_family_unknown",
                                    family=family or "")
-            state, waits, last_wait, polls = "", 0, None, 0
+            state, waits, last_wait, polls, final = "", 0, None, 0, False
             while True:
                 if time.monotonic() >= deadline:  # the rest of the attempt is teardown's
                     return clients.Run("timeout", family=family)
@@ -488,7 +487,11 @@ class Worker:
                     return self.passed_over_waiting(dispatch, wait, meta, deadline, family)
                 left = deadline - time.monotonic() - LAST_LOOK
                 if left <= 0:
-                    return clients.Run("timeout", family=family)
+                    # One more look just before the deadline: the worker may
+                    # settle in the last second, or during a slow mailbox read.
+                    if final:
+                        return clients.Run("timeout", family=family)
+                    final, left = True, max(0.0, deadline - time.monotonic() - FINAL_LOOK)
                 time.sleep(min(POLL_SECONDS, left))
             if state not in ("succeeded", "completed", "done"):
                 error = shown.get("lastError")
@@ -571,7 +574,11 @@ class Worker:
             hook = any(HOOK_REVIEW.search(text) for text in strings(output))
         meta["waiting_on"] = "hook-review" if hook else "input"
         reason = "codex_hook_review_pending" if hook else "reviewer_waits_for_input"
-        return self.clients.Run("ineligible", reason=reason, family=family, failure=self.classify(wait) or "")
+        # Only Orca's own reason code (`agent-sign-in-prompt`) names a failure;
+        # a prompt's text can quote anything.
+        code = wait.split(" (via ", 1)[0]
+        failure = self.classify(code) if re.fullmatch(r"[a-z0-9-]+", code) else None
+        return self.clients.Run("ineligible", reason=reason, family=family, failure=failure or "")
 
     def close(self, dispatch: str, settled: bool, end: float) -> None:
         """Release a settled worker; stop any other, then try a release in case

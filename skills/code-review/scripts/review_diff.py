@@ -663,7 +663,7 @@ def attempt_once(reviewer, setup: Setup, diff_dir: str, timeout: int, meta: dict
 
 def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,
                  reason: Optional[str], progress: "Progress", deadline: float = float("inf"),
-                 gate: Optional["Gate"] = None) -> Review:
+                 gate: Optional["Gate"] = None, skipped: Optional[list] = None) -> Review:
     """Run each reviewer in turn until one answers.
 
     Every attempt has its own private home or scratch copy and its answer is
@@ -672,7 +672,9 @@ def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,
     like a skipped client. An interrupt ends the chain, and so does an answer
     that names a finding without its scenario: a later clean answer must not
     replace a likely finding. Every attempt ends by `deadline`, and none starts
-    after it. `reason` stands when no reviewer runs."""
+    after it. `reason` stands when no reviewer runs. A reviewer an earlier
+    attempt put in a cooldown (another name of the same agent) is skipped,
+    and added to `skipped`."""
     review = Review(reason=reason)
     try:
         for index, reviewer in enumerate(reviewers):
@@ -683,6 +685,13 @@ def run_attempts(reviewers: list, setup: Setup, diff_dir: str, timeout: int,
             budget = min(timeout, max(1, int(remaining)))
             used = {"budget": budget}
             name = reviewer.client.name
+            held = gate.cooling(name, reviewer.model) if gate and index else None
+            if held:
+                entry = {"client": name, **held}
+                if skipped is not None:
+                    skipped.append(entry)
+                progress.skipped([entry])
+                continue
             earlier = (review.reason, review.selected, review.family)
             review.selected, review.family = name, ""  # an interrupt must not keep the last one's
             attempt = Attempt(name)
@@ -1184,7 +1193,8 @@ def main(argv=None) -> int:
         progress.skipped(skipped)
         handlers = {sig: signal.signal(sig, on_signal) for sig in (signal.SIGINT, signal.SIGTERM)}
         try:
-            review = run_attempts(reviewers, setup, diff_dir, args.timeout, reason, progress, deadline, gate)
+            review = run_attempts(reviewers, setup, diff_dir, args.timeout, reason, progress, deadline, gate,
+                                  skipped)
         finally:
             for sig, handler in handlers.items():
                 signal.signal(sig, handler)

@@ -71,6 +71,13 @@ class ConfigTests(unittest.TestCase):
                 with self.subTest(path=path.name), self.assertRaisesRegex(agents.ConfigError, "regular file"):
                     agents.load_config(path, BUILTIN, TAKEN, {"claude"})
 
+    def test_a_directory_link_to_nothing_is_refused_not_read_as_absent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "ccl-skills"
+            folder.symlink_to(Path(tmp) / "gone")
+            with self.assertRaisesRegex(agents.ConfigError, "link to nothing"):
+                agents.load_config(folder / "code-review.json", BUILTIN, TAKEN, {"claude"})
+
     def test_a_directory_that_cannot_be_searched_is_refused(self):
         with mock.patch.object(agents.os, "lstat", side_effect=PermissionError(13, "Permission denied")), \
                 self.assertRaisesRegex(agents.ConfigError, "cannot be read"):
@@ -138,7 +145,16 @@ class AvailabilityTests(unittest.TestCase):
                 ("Model gpt_4o is not supported", "model"), ("model deepseek_v4_flash was not found", "model"),
                 ("Invalid model input: too many tokens", None), ("invalid_model_parameters", None),
                 ("ERR_RATE_LIMIT", "rate_limit"), ("API_RATE_LIMIT_EXCEEDED", "rate_limit"),
-                ("Model service error: code 503, server not available", None), ("authentication_error: invalid x-api-key", "login")):
+                ("Model service error: code 503, server not available", None), ("authentication_error: invalid x-api-key", "login"),
+                # A request's own fault, or the model's host, is no missing model.
+                ("Unsupported model parameter: temperature", None), ("Model file not found", None),
+                ("Model endpoint is unavailable", None), ("Quota check failed: retries exhausted", None),
+                # A word inside a path or file name the worker quotes counts for nothing.
+                ("permission denied: docs/unauthorized.md", None), ("worker exited while reading tests/rate_limit.py", None),
+                ("cannot open C:\\src\\quota_exceeded.txt", None), ("reading insufficient_balance.json failed", None),
+                ("Rate limit exceeded.", "rate_limit"), ("Error: Unauthorized.", "login"),
+                ("rate_limit_error: slow down", "rate_limit"), ("GET /v1/messages: 429 Too Many Requests", "rate_limit"),
+                ("Model gpt-4.1 is not supported", "model"), ("Model qwen2.5 was not found", "model")):
             with self.subTest(text=text):
                 self.assertEqual(agents.classify(text), want)
 
@@ -268,6 +284,16 @@ class AvailabilityTests(unittest.TestCase):
             self.store.record(KEY, "quota")
         self.assertIn("not a regular file", self.warned[0])
 
+    def test_a_store_path_that_is_a_link_is_neither_read_nor_written(self):
+        other = Path(self.tmp.name) / "other.sqlite3"
+        agents.Availability(other, self.warned.append).record(KEY, "quota")
+        self.path.parent.mkdir(parents=True)
+        self.path.symlink_to(other)
+        self.assertIsNone(self.store.blocked(KEY))
+        self.store.record(("orca", "y", ":"), "quota")
+        self.assertIsNone(agents.Availability(other, self.warned.append).blocked(("orca", "y", ":")))
+        self.assertTrue(any("link" in text for text in self.warned), self.warned)
+
     def test_a_whole_second_is_a_time_whatever_the_column_type(self):
         self.path.parent.mkdir(parents=True)
         with sqlite3.connect(self.path) as db:
@@ -373,6 +399,30 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual((run.outcome, run.answer), ("ran", "No findings."))
 
 
+    def settles_at(self, start, inbox, done):
+        def answers(command, now):
+            if command == "worker-start":
+                return start, {"dispatchId": "d", "runId": "r"}
+            if command == "inbox":
+                return inbox, {"messages": []}
+            if now < done:
+                return 0, {"stage": "running", "state": "running"}
+            Path(self.answer_file).write_text("No findings.")
+            return 0, {"stage": "settled", "state": "succeeded"}
+        return answers
+
+    def test_an_answer_in_the_last_second_still_counts(self):
+        run, _ = self.attempt(self.settles_at(1, 0.5, 5.3))
+        self.assertEqual((run.outcome, run.answer), ("ran", "No findings."))
+
+    def test_the_state_is_read_again_after_a_late_mailbox_read(self):
+        run, _ = self.attempt(self.settles_at(4.5, 0.7, 5))
+        self.assertEqual((run.outcome, run.answer), ("ran", "No findings."))
+
+    def test_a_worker_that_never_finishes_still_times_out_by_the_deadline(self):
+        run, asked = self.attempt(self.settles_at(1, 0.5, 99))
+        self.assertEqual(run.outcome, "timeout")
+
 class DshModelTests(unittest.TestCase):
     def test_the_family_that_answered_is_compared_with_the_pinned_one(self):
         pinned = ("gateway", "qwen3")
@@ -470,14 +520,16 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.agents_started(), ["dsh"], proc.stderr)
         self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
         self.assertNotEqual(result["status"], "passed", proc.stderr)
+        self.assertNotEqual(result["reviewer_family"], "deepseek", proc.stderr)
         proc, result = self.run_review("--host", "orca", "--client-order", "dsh", FAKE_ORCA_MODEL="claude-opus-5")
-        self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
 
-    def test_dsh_is_skipped_for_a_deepseek_implementer(self):
+    def test_dsh_is_judged_by_the_model_it_runs(self):
+        proc, result = self.run_review("--host", "orca", "--client-order", "dsh", FAKE_ORCA_MODEL="qwen3")
+        self.assertEqual((result["status"], result["reviewer_family"]), ("passed", "qwen"), proc.stderr)
         proc, result = self.run_review("--host", "orca", "--client-order", "dsh",
-                                       "--implementer-family", "deepseek", FAKE_ORCA_MODEL="")
-        self.assertEqual(self.skipped(result), [("dsh", "same_family")], proc.stderr)
-        self.assertEqual(self.starts(), [])
+                                       "--implementer-family", "deepseek", FAKE_ORCA_MODEL="deepseek-v4.1")
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
 
     def test_worker_error_ends_the_attempt_and_cools_the_agent_down(self):
         order = ("--host", "orca", "--client-order", "grok,codex")
@@ -530,6 +582,21 @@ class RunnerTests(unittest.TestCase):
         proc, result = self.run_review("--host", "orca", "--client-order", "codex")
         self.assertEqual(self.skipped(result), [("codex", "cooling_down")], proc.stderr)
 
+    def test_the_text_of_a_prompt_is_not_read_as_a_failure(self):
+        wait = {"FAKE_ORCA_WAIT": "always", "FAKE_ORCA_WAIT_REASON": "Raise the usage limit of this repository?"}
+        proc, result = self.run_review("--host", "orca", "--client-order", "codex", **wait)
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_waits_for_input", proc.stderr)
+        proc, result = self.run_review("--host", "orca", "--client-order", "codex")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+
+    def test_a_second_name_of_an_agent_that_just_failed_is_not_started(self):
+        self.config({"host": "orca", "order": ["first", "second", "codex"], "agents": {
+            "first": {"orca_agent": "x", "model": "qwen3"}, "second": {"orca_agent": "x", "model": "qwen3"}}})
+        proc, result = self.run_review(FAKE_ORCA_MODEL="qwen3", FAKE_ORCA_ERROR="Insufficient Balance",
+                                       FAKE_ORCA_ERROR_AGENT="x")
+        self.assertEqual(self.agents_started(), ["x", "codex"], proc.stderr)
+        self.assertIn(("second", "cooling_down"), self.skipped(result), proc.stderr)
+
     def test_the_key_names_the_orca_agent_the_model_and_the_effort(self):
         config = agents.Config(agents={"mine": agents.Agent(orca_agent="x")})
         args = mock.Mock(host="orca", config=config, models={"mine": ("m", "high")})
@@ -559,10 +626,14 @@ class RunnerTests(unittest.TestCase):
                                        FAKE_ORCA_ERROR="x", FAKE_ORCA_ERROR_DISPATCH="ctx_other", FAKE_ORCA_MAIL="hang")
         self.assertEqual(result["status"], "passed", proc.stderr)
 
-    def test_dsh_with_a_model_of_another_family_is_refused(self):
-        proc, result = self.run_review("--host", "orca", "--client-order", "dsh", "--model", "dsh=qwen3")
-        self.assertEqual(self.skipped(result), [("dsh", "reviewer_family_unknown")], proc.stderr)
-        self.assertEqual(self.starts(), [])
+    def test_dsh_with_a_model_of_another_family_reviews(self):
+        proc, result = self.run_review("--host", "orca", "--client-order", "dsh", "--model", "dsh=qwen3",
+                                       FAKE_ORCA_MODEL="qwen3")
+        self.assertEqual(result["selected_client"], "dsh", proc.stderr)
+        proc, result = self.run_review("--host", "orca", "--client-order", "dsh", "--model", "dsh=deepseek-v4",
+                                       "--implementer-family", "deepseek")
+        self.assertEqual(self.skipped(result), [("dsh", "same_family")], proc.stderr)
+        self.assertEqual(self.starts()[1:], [])
 
     def test_a_declared_family_never_covers_for_a_receipt_that_contradicts_the_model(self):
         self.config({"agents": {"mine": {"orca_agent": "x", "model": "gpt-6", "family": "qwen"}}})

@@ -363,7 +363,7 @@ if "--dump-config" in args:
   name: '@deepseek-ai/dsh-agent-default-model'
   config:
     provider: deepseek-official
-    model: deepseek-v4.1-flash
+    model: """ + os.environ.get("FAKE_DSH_PINNED_MODEL", "deepseek-v4.1-flash") + """
     reasoningEffort: high
     maxTokens: !!js process.env.MAX
 - id: tool-fs-search
@@ -1119,6 +1119,13 @@ for mode in paged relative u2028 notools servedsame; do
   FAKE_DSH="$mode" run_runner "dsh$mode" "$repo" --implementer-family claude --client-order dsh
   expect_eq "dsh$mode-status" "$(field "$out" status)/$(field "$out" reason_code)" passed/
 done
+# A profile pinned to another family reviews a DeepSeek implementer's change,
+# but not when the answer comes from a DeepSeek model all the same.
+FAKE_DSH_PINNED_MODEL=qwen3-max run_runner dshqwen "$repo" --implementer-family deepseek --client-order dsh
+expect_eq dshqwen-status "$(field "$out" status)/$(field "$out" reason_code)" passed/
+FAKE_DSH_PINNED_MODEL=qwen3-max FAKE_DSH=servedsame run_runner dshqwenserved "$repo" --implementer-family deepseek \
+  --client-order dsh
+expect_eq dshqwenserved-status "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/turn_incomplete
 # A read over one page, or a result matched to no call, is not a read.
 for mode in bigpage nocallid; do
   FAKE_DSH="$mode" run_runner "dsh$mode" "$repo" --implementer-family claude --client-order dsh

@@ -40,12 +40,12 @@ STATUS = r"(?:status|http|code|error)\W{0,3}%d(?!\d)"
 # also takes the `_` of an error code.
 FAILURES = tuple((reason, re.compile(pattern, re.IGNORECASE)) for reason, pattern in (
     ("quota", r"insufficient.?(?:balance|credit|quota|funds)|balance is too low|payment.?required|usage.?limit|spending.?limit"
-              r"|out of (?:credits|quota)|quota(?!.service).{0,30}(?:exceeded|exhausted|reached|used up)"
+              r"|out of (?:credits|quota)|quota(?!.(?:service|check|lookup)).{0,30}(?<!retries )(?:exceeded|exhausted|reached|used up)"
               r"|(?:exceeded|exhausted)(?: [\w'-]+){0,4} quota|"
               + STATUS % 402),
-    ("model", r"(?:unknown|unsupported).?model|model_not_found"
+    ("model", r"(?:unknown|unsupported).?model(?!.(?:param|file|endpoint))|model_not_found"
               r"|invalid.?model(?![ _](?:response|output|reply|input|param|config|request))"
-              r"|model(?: id)?(?:\W{1,3}(?!(?:service|server|provider)[\s:])\S{1,60})? (?:is |was )?(?:not (?:found|available|supported)"
+              r"|model(?: id)?(?:\W{1,3}(?!(?:service|server|provider|file|endpoint)[\s:])\S{1,60})? (?:is |was )?(?:not (?:found|available|supported)"
               r"|unavailable|does not exist)"),
     ("login", r"unauthori[sz]ed|not (?:logged in|signed in|authenticated)|logged out|(?:log|sign).?in.(?:required|prompt)"
               r"|please (?:log|sign) in|authentication.?(?:error|failed|required)|invalid.{0,5}api.?key|"
@@ -53,6 +53,9 @@ FAILURES = tuple((reason, re.compile(pattern, re.IGNORECASE)) for reason, patter
     ("rate_limit", r"(?<![a-z])rate.?limit|too many requests|" + STATUS % 429),
 ))
 REASONS = frozenset(reason for reason, _ in FAILURES)
+# A path, or a file name with an extension, that an error quotes: a worker
+# reading `docs/unauthorized.md` is not unauthorized. A version (`gpt-4.1`) is no file name.
+QUOTED_FILE = re.compile(r"\S*[/\\]\S*|[\w-]+\.[a-z][a-z0-9]{0,3}\b")
 
 
 class ConfigError(ValueError):
@@ -105,6 +108,11 @@ def load_config(path: Path, builtin, taken, families) -> Config:
     try:
         os.lstat(path)
     except FileNotFoundError:
+        # A linked directory whose target is gone (a managed config being
+        # replaced) loses its settings: absent would drop ask_first.
+        for parent in path.parents:
+            if os.path.islink(parent) and not parent.exists():
+                raise ConfigError(f"lies under {parent}, a link to nothing") from None
         return Config()
     except OSError as exc:  # present or not, nobody can tell
         raise ConfigError(f"cannot be read: {exc.strerror}") from exc
@@ -183,7 +191,8 @@ def _agent(name: str, value, builtin, taken, families) -> Agent:
 
 def classify(text: str) -> Optional[str]:
     """The kind of unavailability a provider's or Orca's error names, or None."""
-    return next((reason for reason, pattern in FAILURES if pattern.search(text or "")), None)
+    text = QUOTED_FILE.sub(" ", text or "")
+    return next((reason for reason, pattern in FAILURES if pattern.search(text)), None)
 
 
 class Availability:
@@ -195,12 +204,14 @@ class Availability:
     def _open(self, work, write: bool = False):
         """What `work(db)` returns, or None when the store is absent or unusable."""
         try:
+            if self.path.is_symlink():  # it could name a database of another program
+                raise OSError("a link, not the store itself")
             if self.path.exists() and not self.path.is_file():
                 raise OSError("not a regular file")
             if write:
                 self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
                 # Created private before SQLite opens it, so it is never readable by others.
-                os.close(os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600))
+                os.close(os.open(self.path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600))
             elif not self.path.exists():
                 return None
             address = self.path.absolute().as_uri() + ("" if write else "?mode=ro")
