@@ -153,7 +153,7 @@
 | --- | --- | --- |
 | 标题一句话说清改了什么；第 2 种「一个标题塞几件事」 | tighten-doc Git text 条「The title says in plain words the one change」「independent changes become separate commits」 | 搬到 tighten-doc |
 | 正文先写问题和变化；第 3 种「按文件罗列实现条件」 | 同条「what behaves differently now before any implementation detail」 | 搬到 tighten-doc |
-| 第 1 种「拿内部名字当主语」；第 5 种「缩写和检查名不解释」；评审编号首次出现要解释 | 同条「Replace or explain at first use every term…internal check or process labels, abbreviations」「Explain every review id at its first use」 | 搬到 tighten-doc |
+| 第 1 种「拿内部名字当主语」；第 5 种「缩写和检查名不解释」；评审编号首次出现要解释 | 同条「Replace every term that reader would not know with plain words…internal check or process labels, abbreviations」「Explain every review id at its first use」 | 搬到 tighten-doc |
 | 第 4 种「记过程不记结果」 | 同条「apply its class 4 everywhere except the review record」；评审记录放末尾并写明覆盖的 commit、commit 不抄评审记录仍在 `session-policy.md`「评审记录：」 | 拆开：写法归 tighten-doc，位置要求留在原处 |
 | 标识符、命令原样写，敏感值打码；固定格式；评论；仓库其他要求 | `session-policy.md` 原处 | 保留 |
 
@@ -207,8 +207,34 @@
 - P2 评审编号只是列在「读者可能不认识的词」里，仍由 agent 判断要不要解释 → 单独写一句：每个评审编号第一次出现都要解释，不管看起来多直白。已修。
 - P3 上面「搬到了哪里」表里引用的原文，改写后对不上了 → 表里的引用改成现在的原文。已修；复核命令见下。
 
-复核：对表里每句引用跑 `git grep -c -F -e "<引用>" -- skills agent-context AGENTS.md`，6 句各命中 1 处。
+复核（后来「换掉或解释」改成「换成白话」，表里引用已同步）：对表里每句引用跑 `git grep -c -F -e "<引用>" -- skills agent-context AGENTS.md`，6 句各命中 1 处。
 
 这一节的三次评审分别看的是本地提交 8a443bf0（独立评审）、ff3b5d86（挑错评审，含独立评审的修复）、345dc26b 相对 ff3b5d86 的差异（增量评审）。这几个提交没有推送过，最后和增量评审的修复一起合成了一个提交推上去，所以分支历史里只有合成后的那一个。
 
 仓库的路径引用检查（`scripts/check-spec-references.py`）要求反引号里以 `specs/` 开头的路径必须存在。为通过它，两份原始输出各改了一处写法，内容不变：`t2-base-1.out.txt` 第 86 行的通配路径去掉了开头的 `specs/`；`delta-4.json` 里带行号的引用把行号移到了反引号外。
+
+
+## 行话要换成白话，不能只加解释
+
+上面几组对照里，agent 遇到读者不认识的词，几乎总是在旁边加个解释，词本身留着，读起来仍然费劲。tighten-doc 那条原来写「换掉或解释」，现在改为：读者不认识的词换成白话，旁边加解释不算换；只有必须照原样写的东西（`session-policy.md` 要求原样写的代码标识符、命令、路径和协议关键字，Git 固定格式，评审编号）保留原文，并在第一次出现时解释。
+
+对照（`t5-*`）：设置同 `t3`，输入同为这一轮最初的 PR 正文。`cur` 用改前的提交（6d8a78fe），`try` 只换了这一句，各跑 3 次。数改后正文（代码块里的那份正文，不含正文外的补充说明）里还剩的行话（豁免表、lane、触发点、基线、素材、私有别名审计、小 3 字节、对照）：
+
+| 版本 | 第 1 次 | 第 2 次 | 第 3 次 |
+| --- | --- | --- | --- |
+| `cur`（换掉或解释） | 12 | 13 | 12 |
+| `try`（换成白话） | 11 | 10 | 9 |
+
+- 改后 3 次都比改前少；「基线」在 `try-3` 里换成了「旧版取 #336 合入后的版本」。
+- 「素材」「对照」「豁免表」在两组里都基本留着，agent 把它们当普通词。改善是部分的，不是解决。
+- 副作用：`try-1`、`try-2` 改写时把评审记录里的新 commit 编号说成了改写前的旧编号，事实写错了。只数行话发现不了这类错误，改写后仍要核对事实。
+- 原始输出里以 `specs/` 开头、在仓库里不存在的路径去掉了这个前缀，原因同上一节；存在的路径原样保留。
+
+增量评审（`delta-5.json`）：对象是 6d8a78fe 之后这一句的改动，codex，6 条发现（5 P2 / 1 P3）。
+
+- P2 只保留「这次改到的代码名」，会让没改到的字段名、协议关键字被换成白话，和 `session-policy.md`「照原样写」冲突 → 改为必须照原样写的东西一律保留原文。已修。
+- P2 评审编号可能被当成内部叫法换掉 → 同上，评审编号列入保留原文。已修。
+- P2 `fixup!` 这类固定格式里的原标题可能被改写 → 同上，Git 固定格式列入保留原文。已修。
+- P2 计数把正文外的补充说明也算进去了，改前的数字偏高 → 只数代码块里的正文，改前改为 12/13/12。已修，登记行同步。
+- P2 改写把新旧 commit 编号说反了，计数发现不了 → 写进上面的副作用。已记录，规则不改。
+- P3 存在的 `specs/` 路径也被去掉了前缀 → 只去掉不存在的，存在的恢复原样。已修。
