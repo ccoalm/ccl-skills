@@ -18,7 +18,7 @@ Run the existing Stop test suite with synthetic transcripts and a temporary Git 
 | Same turn after the check, either retry flag | No further cleanup check | Existing retry limit |
 | New user turn, tool use, another hook or no retention claim | No extra cleanup check | Already quiet |
 | User asks to keep the tree during the merge turn | No initial cleanup reminder | Already quiet |
-| Cleanup prompt recorded as a user message, earlier direct or relayed hold | Check the source without overriding the hold | Missing |
+| Worker assignment recorded as a user message, earlier direct or relayed hold | Check the source without overriding the hold | Missing |
 | Combined delivery and cleanup reminders | Include the source check in the same retry and preserve delivery checks | Missing source check |
 
 Check the installed worker separately. Compare the invoked script with the deployed revision and the target branch, then inspect Git registration, terminal and workspace state independently. An older worker that removes the directory on idle cannot close the session. A review of the Stop hook cannot establish a host upgrade.

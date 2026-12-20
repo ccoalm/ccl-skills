@@ -3543,6 +3543,10 @@ class ProposedNextTests(unittest.TestCase):
                 (self.codex_hook_prompt('Document closeout: synthetic.'), [], claim),
                 (self.codex_hook_prompt(note), [], 'Another process is active.'),
                 (self.codex_hook_prompt(note), [], '工作树已清理，保留远端分支。'),
+                (self.codex_hook_prompt(note), [], '已删除工作树并保留远端分支。'),
+                (self.codex_hook_prompt(note), [], '没有保留工作树。'),
+                (self.codex_hook_prompt(note), [], '工作树不保留。'),
+                (self.codex_hook_prompt(note), [], 'Did not keep the worktree.'),
                 (self.codex_hook_prompt(note), [], '原先保留工作树的限制已解除。\nproposed-next: done — scheduled cleanup-0123456789ab'),
                 (self.codex_hook_prompt(note), [], '已安排清理。\nproposed-next: done — scheduled cleanup-0123456789ab'))):
             with self.subTest(index=index):
@@ -3554,6 +3558,22 @@ class ProposedNextTests(unittest.TestCase):
         result = self.run_hook(dict(self.payload, stop_hook_active=True, last_assistant_message=claim))
         self.assert_restop_reminder(result)
         self.assertIn('worker assignment', result['reason'])
+
+    def test_cleanup_after_other_notes_shares_one_retry(self):
+        claim = '按要求保留工作树。\nproposed-next: done — merged'
+        payload = dict(self.payload, stop_hook_active=True, last_assistant_message=claim)
+        note = 'Later-message recheck: synthetic. Post-merge cleanup: synthetic.'
+        for request, suffix, between in (('merge', '', []),
+                                         ('合并后运行本地测试。', ' Decision recheck: synthetic.', []),
+                                         ('合并后运行本地测试。', ' Decision recheck: synthetic.', self.codex_tool())):
+            with self.subTest(request=request, progress=bool(between)):
+                self.events([self.codex_user(request), self.assistant('Merged.')] +
+                            self.codex_hook_prompt(note + suffix) + between + [self.assistant(claim)])
+                result = self.run_hook(payload)
+                self.assertEqual(result.get('decision'), 'block')
+                self.assertEqual('worker assignment' in result['reason'], not between)
+                if suffix:
+                    self.assertIn('requested tests', result['reason'])
 
     def test_codex_restop_on_the_same_action_after_the_continuation_reminder(self):
         prompt = self.codex_user('Find out why the feature branch cannot merge.')
