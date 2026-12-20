@@ -176,6 +176,7 @@ class BindingTests(BridgeCase):
         matcher = config['PreToolUse'][0]['matcher'].split('|')
         bridge = load_bridge()
         self.assertEqual(set(matcher), set(bridge.EDIT_TOOLS) | {'run_command', 'invoke_subagent'})
+        self.assertEqual(config['PostToolUse'][0]['matcher'].split('|'), ['run_command', 'ask_question'])
 
 
 class GuardParityTests(BridgeCase):
@@ -384,31 +385,87 @@ class EventShapeTests(BridgeCase):
         next_notx = self.bridge('PreInvocation', {**notx, 'invocationNum': 0, 'initialNumSteps': 12})
         self.assertIn('<ccl-task-entry>', next_notx['injectSteps'][0]['systemMessage']['systemMessage'])
 
-    def test_multi_step_turn_does_not_rearm_consumed_merge_grant(self):
+    def merge_session(self, conversation, linked):
+        """(say, answer, run) for one conversation: what the user types, a popup answer, a command."""
+        def base(event, **extra):
+            return {'conversationId': conversation, 'rootConversationId': conversation, 'hookEventName': event,
+                    'cwd': str(linked), 'workspacePaths': [str(linked)], **extra}
+
+        def say(text, step, **extra):
+            return self.bridge('PreInvocation', base('PreInvocation', lastUserInput=text, invocationNum=0,
+                                                     initialNumSteps=step, **extra))
+
+        def answer(questions, result, error='', **extra):
+            return self.bridge('PostToolUse', base('PostToolUse', error=error, result=result, toolCall={
+                'id': 'q1', 'name': 'ask_question', 'args': {'questions': questions}}, **extra))
+
+        def run(command):
+            return self.bridge('PreToolUse', base('PreToolUse', toolCall={
+                'id': 'm1', 'name': 'run_command', 'args': {'CommandLine': command}}))
+        return say, answer, run
+
+    MERGE = ' '.join(('gh', 'pr', 'merge', '123', '--repo', 'github.com/example/project', '--squash'))
+    GRANT = 'ccl-merge-grant add --project github.com/example/project --mr 123 --quote '
+
+    def test_a_typed_sentence_authorizes_merges_until_the_user_stops(self):
         _, linked = self.protected_repo()
-        transcript = self.tmp / 'merge-logs/transcript_full.jsonl'
-        transcript.parent.mkdir()
-        transcript.write_text(json.dumps({'type': 'USER_INPUT', 'source': 'USER_EXPLICIT',
-                                          'step_index': 0, 'content': 'merge #123'}) + '\n')
-        pre = {'conversationId': 'merge-once', 'cwd': str(linked), 'lastUserInput': 'merge #123',
-               'transcriptPath': str(transcript.with_name('transcript.jsonl'))}
-        self.bridge('PreInvocation', {**pre, 'invocationNum': 0, 'initialNumSteps': 1})
+        say, _, run = self.merge_session('merge-typed', linked)
+        say('先看看 CI。123 可以合并了', 1)
+        self.assertEqual(run(self.MERGE)['decision'], 'deny')
+        registered = run(self.GRANT + "'123 可以合并了'")
+        self.assertEqual(registered['decision'], 'deny', 'the guard does the work; nothing runs')
+        self.assertIn('已登记合并授权', registered['reason'])
+        self.assertEqual(run(self.MERGE)['decision'], 'allow')
+        say('CI 怎么样了', 5)
+        self.assertEqual(run(self.MERGE)['decision'], 'allow', 'ordinary talk keeps the grant')
+        say('停', 9)
+        self.assertEqual(run(self.MERGE)['decision'], 'deny')
 
-        merge_cmd = ' '.join(('gh', 'pr', 'merge', '123', '--merge'))
-        merge_call = {'conversationId': 'merge-once', 'hookEventName': 'PreToolUse', 'cwd': str(linked),
-                      'workspacePaths': [str(linked)], 'transcriptPath': pre['transcriptPath'],
-                      'toolCall': {'id': 'm1', 'name': 'run_command', 'args': {'CommandLine': merge_cmd}}}
-        first_merge = self.bridge('PreToolUse', merge_call)
-        self.assertEqual(first_merge['decision'], 'allow', first_merge)
-        second_merge = self.bridge('PreToolUse', merge_call)
-        self.assertEqual(second_merge['decision'], 'deny', second_merge)
+    def test_a_popup_answer_authorizes_merges(self):
+        _, linked = self.protected_repo()
+        questions = [{'question': '是否合并 #123？', 'options': ['现在合并', '先不合并'], 'is_multi_select': False},
+                     {'question': '通知谁？', 'options': ['群里', '私聊'], 'is_multi_select': True}]
+        # The host sends the list itself; its transcripts also carry arguments as JSON strings.
+        for number, shape in enumerate((questions, json.dumps(questions, ensure_ascii=False))):
+            say, answer, run = self.merge_session(f'merge-popup-{number}', linked)
+            say('继续', 1)
+            self.assertIn('未登记', run(self.GRANT + "'现在合并'")['reason'])
+            self.assertEqual(answer(shape, 'Duration: 33s\nA1: 现在合并\nA2: 群里, 私聊'), {})
+            self.assertIn('未登记', run(self.GRANT + "'先不合并'")['reason'], 'an option nobody chose is not an answer')
+            self.assertIn('未登记', run(self.GRANT + "'33s'")['reason'])
+            self.assertIn('已登记合并授权', run(self.GRANT + "'私聊'")['reason'], 'each choice of a multi-select counts')
+            self.assertIn('已登记合并授权', run(self.GRANT + "'现在合并'")['reason'])
+            self.assertEqual(run(self.MERGE)['decision'], 'allow')
+            same = [{'question': '继续？', 'options': ['好']}] * 2
+            self.assertEqual(answer(same, 'A1: 停\nA2: 好'), {})
+            self.assertEqual(run(self.MERGE)['decision'], 'deny', 'both answers count when the questions read the same')
 
-        # Next model step of the SAME user turn advances initialNumSteps; must not re-arm merge grant,
-        # while queued advisory notes must still be delivered.
+    def test_a_popup_without_a_readable_answer_records_nothing(self):
+        _, linked = self.protected_repo()
+        _, answer, run = self.merge_session('merge-popup-odd', linked)
+        questions = [{'question': '是否合并？', 'options': ['现在合并']}]
+        for shape, result in ((questions, None), (questions, 'Duration: 3s'), (questions, 'A7: 现在合并'),
+                              ('not json', 'A1: 现在合并'), (None, 'A1: 现在合并'), (['x'], 'A1: 现在合并')):
+            self.assertEqual(answer(shape, result), {})
+        self.assertEqual(answer(questions, 'A1: 现在合并', error='cancelled'), {})
+        self.assertEqual(answer(questions, 'A1: 现在合并\nA2: 但先等 CI'), {}, 'one question cannot have two answers')
+        self.assertIn('未登记', run(self.GRANT + "'现在合并'")['reason'])
+
+    def test_a_subagents_prompt_is_not_the_users_words(self):
+        _, linked = self.protected_repo()
+        say, answer, run = self.merge_session('merge-child', linked)
+        say('现在合并', 1, rootConversationId='merge-parent')
+        answer([{'question': '合并？', 'options': ['现在合并']}], 'A1: 现在合并', rootConversationId='merge-parent')
+        self.assertIn('未登记', run(self.GRANT + "'现在合并'")['reason'])
+
+    def test_a_multi_step_turn_records_the_prompt_once(self):
+        _, linked = self.protected_repo()
+        pre = {'conversationId': 'merge-steps', 'cwd': str(linked), 'lastUserInput': '合并 123'}
         bridge = load_bridge()
+        self.bridge('PreInvocation', {**pre, 'invocationNum': 0, 'initialNumSteps': 1})
         os.environ['TMPDIR'] = self.env['TMPDIR']
         try:
-            _, conv_key = bridge.conversation({'conversationId': 'merge-once'})
+            _, conv_key = bridge.conversation({'conversationId': 'merge-steps'})
             bridge.push_notes(conv_key, ['advisory-step-2'])
         finally:
             del os.environ['TMPDIR']
@@ -416,8 +473,8 @@ class EventShapeTests(BridgeCase):
         delivered_text = step2['injectSteps'][0]['systemMessage']['systemMessage']
         self.assertIn('advisory-step-2', delivered_text)
         self.assertNotIn('<ccl-task-entry>', delivered_text)
-        third_merge = self.bridge('PreToolUse', merge_call)
-        self.assertEqual(third_merge['decision'], 'deny', third_merge)
+        timeline, = (self.tmp / 'state').glob('ccl-skills-merge-auth-*/merge-steps.jsonl')
+        self.assertEqual(timeline.read_text(encoding='utf-8').count('"say"'), 1)
 
     def test_mid_turn_missing_or_late_transcript_preserves_turn_key(self):
         # Late transcript flush: step 0 sees no transcript yet, step 1 sees turn-0, step 2 sees absorbed turn-9.

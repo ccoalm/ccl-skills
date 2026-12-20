@@ -79,7 +79,7 @@ for (const file of ["host-input.py", "host_input_paths.py", "host_input_prose.py
 		assertRequiredAssetOmissionFails("marketplace/plugins/ccl-skills/hooks/" + file);
 	});
 }
-for (const file of ["guard-merge-authorization.sh", "merge-guard-scan.sh", "merge-guard-grant.sh"]) {
+for (const file of ["guard-merge-authorization.sh", "merge-guard-scan.sh", "merge-guard-grant.py", "merge-authorization-prompt.sh"]) {
 	test("packed verifier requires merge guard asset " + file, () => {
 		assertRequiredAssetOmissionFails("marketplace/plugins/ccl-skills/hooks/" + file);
 	});

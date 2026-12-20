@@ -9,8 +9,10 @@ Four scripts read PreToolUse payload fields with jq:
 - ``hooks/guard-edit-isolation.sh``.
 
 Each case feeds one payload to one script and records stdout, stderr, the exit
-code and the state the script leaves behind: owner-dispatch markers, the
-following Stop verdict and merge grants. The expected results come from the
+code and the state the script leaves behind: owner-dispatch markers and the
+following Stop verdict. The merge guard answers differently from the baseline by
+design, so only its jq count and peak memory are compared; what it decides for
+odd payloads is pinned in test_merge_guard_grant.py. The expected results come from the
 pinned baseline ``788470c`` and live in ``test_hook_field_reads.expected.json``,
 so a shallow clone can run the test. Both sides run in the same sandbox layout,
 and the sandbox path is replaced by ``<T>`` before comparison.
@@ -52,7 +54,7 @@ EDIT = "hooks/guard-edit-isolation.sh"
 STOP = "hooks/owner-dispatch-stop.sh"
 # jq processes each script stops starting for the counted payload: the engine
 # merges 5 reads on Edit and skips jq altogether (saving all 5) on non-opted-in
-# Bash, the merge guard merges 4, the broad-test guard 2, the edit guard 2.
+# Bash, the merge guard reads 2 where the baseline read 4, the broad-test guard 2, the edit guard 2.
 JQ_SAVED = {"engine-edit": 4, "engine-bash": 5, "merge": 3, "merge-trailing-newline": 3,
             "broad": 1, "edit": 1}
 # Half the 10 s timeout hooks.json gives every PreToolUse hook: a hook that
@@ -360,31 +362,6 @@ def group_stop(sb, record):
 
 
 
-def group_merge(sb, record):
-    # Merge guard. Two sessions hold one-shot grants; a landing command must
-    # consume only its own session's grant, once.
-    merge = {"session_id": "SA", "cwd": "<T>/mr-feat",
-             "transcript_path": "<T>/home/.claude/projects/t.jsonl",
-             "tool_input": {"command": "gh pr merge 12 --squash"}}
-    for case_id, payload in field_cases("merge", merge, [
-            ("tool_input", "command"), ("cwd",), ("session_id",), ("transcript_path",)]):
-        sb.reset()
-        res = sb.run(MERGE, payload, extra_env={"CLAUDECODE": "1"})
-        res["again"] = sb.run(MERGE, payload, extra_env={"CLAUDECODE": "1"})
-        res["grants"] = sb.grants()
-        record(case_id, res)
-    for label, cmd, cwd in (
-            ("denied-git-push", "git push origin main", "<T>/mr-main"),
-            ("compound", "gh pr merge 12 --squash && git push origin main", "<T>/mr-feat"),
-            ("landing-from-main", "gh pr merge 12 --squash", "<T>/mr-main")):
-        sb.reset()
-        payload = jtext(dict(merge, cwd=cwd, tool_input={"command": cmd}))
-        res = sb.run(MERGE, payload, extra_env={"CLAUDECODE": "1"})
-        res["grants"] = sb.grants()
-        record("merge/scenario/" + label, res)
-
-
-
 def group_broad(sb, record):
     # Broad local test guard.
     broad = {"tool_name": "Bash", "tool_input": {"command": "pytest"}}
@@ -455,9 +432,6 @@ def group_stall(sb, record):
             "engine-bash": (ENGINE, {"session_id": "S1", "tool_name": "Bash",
                                      "tool_input": {"command": "echo x > src/foo.go" + suffix}},
                             sb.prod, ("pretool",)),
-            "merge": (MERGE, {"session_id": "SA", "cwd": "<T>/mr-feat",
-                              "tool_input": {"command": "gh pr merge 12 --squash" + suffix}},
-                      None, ()),
             "broad": (BROAD, {"tool_name": "Bash",
                               "tool_input": {"command": "pytest" + broad_suffix}},
                       sb.plain, ()),
@@ -477,9 +451,6 @@ def group_stall(sb, record):
             "engine-bash": (ENGINE, {"session_id": "S1", "tool_name": "Bash",
                                      "tool_input": {"command": "echo x > src/foo.go " + quoted}},
                             sb.prod, ("pretool",)),
-            "merge": (MERGE, {"session_id": "SA", "cwd": "<T>/mr-feat",
-                              "tool_input": {"command": "gh pr merge 12 --squash " + quoted}},
-                      None, ()),
             "broad": (BROAD, {"tool_name": "Bash", "tool_input": {"command": "pytest " + quoted}},
                       sb.plain, ()),
     }.items():
@@ -518,7 +489,7 @@ def group_stall(sb, record):
     record("stall/engine-bash/agent-key", res)
 
 
-GROUPS = (group_engine_edit, group_engine_bash, group_stop, group_merge, group_broad, group_edit,
+GROUPS = (group_engine_edit, group_engine_bash, group_stop, group_broad, group_edit,
           group_stall)
 
 

@@ -87,7 +87,7 @@ test-repo-gates: ## 仓库确定性 gate 与脚本/Python 回归（CI repository
 	  hooks/test_guard_edit_isolation.sh \
 	  hooks/test_guard_merge_authorization.sh \
 	  hooks/test_headless_background_stop.sh \
-	  hooks/test_merge_authorization_prompt.sh \
+	  hooks/test_merge_guard_grant.py \
 	  hooks/test_remind_post_merge_cleanup.sh \
 	  hooks/test_remind_review_covers_head.sh \
 	  hooks/test_guard_broad_local_test.sh \

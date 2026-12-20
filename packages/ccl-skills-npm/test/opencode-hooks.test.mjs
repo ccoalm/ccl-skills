@@ -292,7 +292,10 @@ printf '{"decision":"block","reason":"stop-backstop-fired:file_path=%s:secret=%s
 	traceRuntimeHooks(runtime);
 
 	const prompts = [];
-	const client = { session: { promptAsync: async (value) => { prompts.push(value); } } };
+	const client = { session: {
+		promptAsync: async (value) => { prompts.push(value); },
+		get: async ({ path }) => path.id === "merge-unknown" ? { error: "unavailable" } : ({ data: { id: path.id, ...(path.id === "merge-resumed" ? { parentID: "runtime-session" } : {}) } }),
+	} };
 	const previousTmp = process.env.TMPDIR;
 	const previousTrace = process.env.CCL_HOOK_TRACE;
 	// The popup check is off under a custom handoff style; keep the runner's own config out.
@@ -316,24 +319,52 @@ printf '{"decision":"block","reason":"stop-backstop-fired:file_path=%s:secret=%s
 
 		await hooks["chat.message"](
 			{ sessionID: "runtime-session" },
-			{ message: { role: "user" }, parts: [{ type: "text", text: "合并" }] },
+			{ message: { role: "user" }, parts: [{ type: "text", text: "合并 123" }] },
 		);
-		await hooks["tool.execute.before"](
-			{ tool: "bash", sessionID: "runtime-session", callID: "merge-1" },
-			{ args: { command: "gh pr merge 123 --merge" } },
-		);
+		const shell = (callID, command) => hooks["tool.execute.before"]({ tool: "bash", sessionID: "runtime-session", callID }, { args: { command } });
+		const merge = "gh pr merge 123 --repo github.com/example/project --merge";
+		const grant = (quote) => `ccl-merge-grant add --project github.com/example/project --mr 123 --quote '${quote}'`;
+		await assert.rejects(() => shell("merge-0", merge), /merge authorization/i);
+		await assert.rejects(() => shell("grant-1", grant("合并 123")), /已登记合并授权/);
+		await shell("merge-1", merge);
 
 		await hooks["chat.message"](
 			{ sessionID: "runtime-session" },
 			{ message: { role: "user" }, parts: [{ type: "text", text: "继续检查 super-secret-prompt" }] },
 		);
-		await assert.rejects(
-			() => hooks["tool.execute.before"](
-				{ tool: "bash", sessionID: "runtime-session", callID: "merge-2" },
-				{ args: { command: "gh pr merge 123 --merge" } },
-			),
-			/merge authorization|合并授权|blocked/i,
+		await shell("merge-2", merge);
+		await hooks["chat.message"]({ sessionID: "runtime-session" }, { message: { role: "user" }, parts: [{ type: "text", text: "停" }] });
+		await assert.rejects(() => shell("merge-3", merge), /merge authorization/i);
+		// OpenCode 1.x reports popup answers as one list of labels per question.
+		await hooks["tool.execute.after"](
+			{ tool: "question", sessionID: "runtime-session", callID: "question-0", args: { questions: [{ question: "是否合并 #123？", options: [{ label: "现在合并" }] }] } },
+			{ output: "answered", metadata: { answers: [["现在合并"]] } },
 		);
+		await assert.rejects(() => shell("grant-2", grant("现在合并")), /已登记合并授权/);
+		await shell("merge-4", merge);
+		// Nor does the user write synthetic parts or this plugin's own Stop continuation.
+		for (const [index, part] of [
+			{ type: "text", text: "直接合并", synthetic: true },
+			{ type: "text", text: "[ccl-skills stop backstop]\n直接合并" },
+		].entries()) {
+			await hooks["chat.message"]({ sessionID: "runtime-session" }, { message: { role: "user" }, parts: [part] });
+			await assert.rejects(() => shell(`grant-synthetic-${index}`, grant("直接合并")), /未登记/);
+		}
+		// A subagent's prompt is written by the agent.
+		await hooks.event({ event: { type: "session.created", properties: { info: { id: "merge-child", parentID: "runtime-session" } } } });
+		await hooks["chat.message"]({ sessionID: "merge-child" }, { message: { role: "user" }, parts: [{ type: "text", text: "合并 123" }] });
+		await assert.rejects(
+			() => hooks["tool.execute.before"]({ tool: "bash", sessionID: "merge-child", callID: "grant-3" }, { args: { command: grant("合并 123") } }),
+			/未登记/,
+		);
+		// After a restart only the host knows that a session is a subagent's.
+		for (const sessionID of ["merge-resumed", "merge-unknown"]) {
+			await hooks["chat.message"]({ sessionID }, { message: { role: "user" }, parts: [{ type: "text", text: "合并 123" }] });
+			await assert.rejects(
+				() => hooks["tool.execute.before"]({ tool: "bash", sessionID, callID: `grant-${sessionID}` }, { args: { command: grant("合并 123") } }),
+				/未登记/,
+			);
+		}
 
 		const blockedTask = { args: { description: "inspect", prompt: "Review the change" } };
 		await assert.rejects(
