@@ -53,19 +53,25 @@ touch "$state/stamp" || refuse "cannot create a timestamp in $state"
 ref=$(git -C "$wt" symbolic-ref --quiet HEAD) || refuse "detached HEAD"
 branch=${ref#refs/heads/}
 case "$branch" in main|master) refuse "default branch: $branch" ;; esac
-# A clone may name its remote anything, so every remote HEAD counts. A fork added
-# beside origin may have none; origin, or the only remotes there are, may not.
-defaults=$(git -C "$wt" for-each-ref --format='%(refname) %(symref)' refs/remotes | awk '
-  $1 ~ /\/HEAD$/ { sub(/HEAD$/, "", $1); if (index($2, $1) == 1) print substr($2, length($1) + 1) }') \
-  || refuse "cannot read remote HEADs"
+# Read HEAD itself: for-each-ref omits it when the tracking ref is missing.
 remotes=$(git -C "$wt" remote) || refuse "cannot list remotes"
-for default in $defaults; do
-  [ "$default" != "$branch" ] || refuse "default branch: $branch"
-done
-{ [ -n "$defaults" ] || [ -z "$remotes" ]; } &&
-  { git -C "$wt" symbolic-ref --quiet refs/remotes/origin/HEAD >/dev/null ||
-    ! git -C "$wt" config --get remote.origin.url >/dev/null; } \
-  || refuse "default branch unknown; run git remote set-head <remote> -a, then retry"
+unknown="default branch unknown; run git remote set-head <remote> -a, then retry"
+known=0
+while IFS= read -r remote; do
+  prefix="refs/remotes/$remote/"
+  if default=$(git -C "$wt" symbolic-ref --quiet "${prefix}HEAD"); then
+    case "$default" in
+      "$prefix$branch") refuse "default branch: $branch" ;;
+      "$prefix"?*) known=1 ;;
+      *) refuse "$unknown" ;;
+    esac
+  else
+    # Additional forks often have no HEAD. A configured origin must have one.
+    [ "$?" = 1 ] || refuse "cannot read $remote/HEAD"
+    [ "$remote" != origin ] || [ -z "$remotes" ] || refuse "$unknown"
+  fi
+done <<< "${remotes:-origin}"
+[ "$known" = 1 ] || [ -z "$remotes" ] || refuse "$unknown"
 tip=$(git -C "$wt" rev-parse HEAD) || refuse "cannot read HEAD"
 
 flags=$(git -C "$wt" ls-files -v) || refuse "git ls-files -v failed"

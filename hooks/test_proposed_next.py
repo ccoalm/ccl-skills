@@ -1644,9 +1644,11 @@ class ProposedNextTests(unittest.TestCase):
             self.events(events)
             with patch.dict(os.environ, self.env, clear=True), patch.object(module.subprocess, 'run', record):
                 self.assertIn('Post-merge cleanup:', module.post_merge_note(dict(self.payload, cwd=str(cwd))))
-        commands = {tuple(args[3:5]) if args[3] == 'worktree' else (args[3],) for args in seen}
+        commands = {tuple(args[3:]) if args[3] == 'remote' else
+                    tuple(args[3:5]) if args[3] == 'worktree' else (args[3],) for args in seen}
         self.assertTrue(commands)
-        self.assertLessEqual(commands, {('rev-parse',), ('worktree', 'list'), ('symbolic-ref',), ('merge-base',)})
+        self.assertLessEqual(commands, {('rev-parse',), ('worktree', 'list'), ('symbolic-ref',),
+                                        ('remote',), ('merge-base',)})
 
     def test_post_merge_cleanup_that_cannot_block_keeps_the_overflow_signal(self):
         # An oversized transcript normally surfaces its overflow; a cleanup that lost the turn's
@@ -1745,12 +1747,20 @@ class ProposedNextTests(unittest.TestCase):
         self.events(self.claude_merge('gh pr merge 7', other))
         result = self.run_hook(dict(self.payload, cwd=str(other), last_assistant_message=final))
         self.assertNotIn('Post-merge cleanup:', delivered(result.get('reason', '')))
-        # Updating a working branch from a development line integrates nothing into that line.
+        # Check continued use after a local merge too, even for a branch called develop.
         sync_main, sync_lane, sync_git = self.merge_repo()
         sync_dev = sync_main.parent / 'dev'
         sync_git('worktree', 'add', '-q', '-b', 'develop', str(sync_dev), 'main')
         sync_git('commit', '-q', '--allow-empty', '-m', 'dev work', cwd=sync_dev)
         sync_git('merge', '-q', '--no-ff', '-m', 'update', 'develop', cwd=sync_lane)
+        self.events(self.claude_merge('git merge develop', sync_lane))
+        result = self.run_hook(dict(self.payload, cwd=str(sync_lane), last_assistant_message=final))
+        self.assertIn('(branch develop)', delivered(result.get('reason', '')))
+        self.events(self.claude_merge('git merge develop', sync_lane, prompt='merge and keep develop'))
+        result = self.run_hook(dict(self.payload, cwd=str(sync_lane), last_assistant_message=final))
+        self.assertNotIn('Post-merge cleanup:', delivered(result.get('reason', '')))
+        sync_git('remote', 'add', 'team/upstream', 'https://example.invalid/team/upstream.git')
+        sync_git('symbolic-ref', 'refs/remotes/team/upstream/HEAD', 'refs/remotes/team/upstream/develop')
         self.events(self.claude_merge('git merge develop', sync_lane))
         result = self.run_hook(dict(self.payload, cwd=str(sync_lane), last_assistant_message=final))
         self.assertNotIn('Post-merge cleanup:', delivered(result.get('reason', '')))

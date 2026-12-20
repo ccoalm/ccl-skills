@@ -75,13 +75,26 @@ TARGETS_STR="$(IFS=', '; echo "${TARGETS[*]}")"
 
 DEFAULT_NAMES=()
 [ -n "$DEFAULT_BRANCH" ] && DEFAULT_NAMES+=("$DEFAULT_BRANCH")
+# Protect other remotes' defaults as sources. Only origin defines the default target.
+PROTECTED=(main master "$DEFAULT_BRANCH")
+remotes=$(git remote) || { echo "worktree-sweep: cannot list remotes" >&2; exit 2; }
+while IFS= read -r remote; do
+  [ -n "$remote" ] && [ "$remote" != origin ] || continue
+  prefix="refs/remotes/$remote/"
+  if head=$(git symbolic-ref --quiet "${prefix}HEAD"); then
+    case "$head" in
+      "$prefix"?*) PROTECTED+=("${head#"$prefix"}") ;;
+      *) echo "worktree-sweep: invalid $remote/HEAD" >&2; exit 2 ;;
+    esac
+  elif [ "$?" != 1 ]; then
+    echo "worktree-sweep: cannot read $remote/HEAD" >&2; exit 2
+  fi
+done <<< "$remotes"
 DEFAULT_COMMIT=""
 [ "$DEFAULT_CONFIRMED" = 1 ] && DEFAULT_COMMIT="$(git rev-parse --verify --quiet "refs/remotes/origin/$DEFAULT_BRANCH^{commit}" 2>/dev/null || git rev-parse --verify --quiet "refs/heads/$DEFAULT_BRANCH^{commit}" 2>/dev/null || true)"
 
-# Protected branch names = default branch + each target normalized to a local short name
+# Also protect each target normalized to a local short name
 # (so `origin/release`, `refs/heads/release`, `release` all protect a worktree on `release`).
-PROTECTED=()
-[ -n "$DEFAULT_BRANCH" ] && PROTECTED+=("$DEFAULT_BRANCH")
 HAS_DEFAULT_TARGET=0
 SWEEP_TARGETS=()
 is_default_name() {

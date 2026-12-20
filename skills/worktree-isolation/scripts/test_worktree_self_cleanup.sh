@@ -70,6 +70,26 @@ run "$W"; check "default branch of a remote with a slash refused" "$rc" 3
 mk develop; git -C "$M" remote add origin "$M"; git -C "$M" remote add upstream "$M"
 git -C "$M" update-ref refs/remotes/upstream/main main; git -C "$M" symbolic-ref refs/remotes/upstream/HEAD refs/remotes/upstream/main
 run "$W"; check "unknown origin default refused beside a known remote" "$rc" 3
+# A dangling HEAD disappears from for-each-ref. Without the branch match,
+# the same fixture must reach cleanup, not a different refusal.
+mutant="$ROOT/ignore-default.sh"
+sed '/"\$prefix\$branch") refuse /d' "$SELF" > "$mutant" || exit 1
+bash -n "$mutant" && chmod +x "$mutant" || exit 1
+for remote in origin upstream; do
+  mk develop
+  for r in origin upstream; do
+    git -C "$M" remote add "$r" "$M"
+    git -C "$M" update-ref "refs/remotes/$r/main" main
+    git -C "$M" symbolic-ref "refs/remotes/$r/HEAD" "refs/remotes/$r/main"
+  done
+  git -C "$M" symbolic-ref "refs/remotes/$remote/HEAD" "refs/remotes/$remote/develop"
+  WORKTREE_SELF_CLEANUP_DELAY=0 run "$W"
+  check "dangling $remote/HEAD protects develop" "$rc:$out" "3:refused: default branch: develop"
+  if [ "$rc" = 0 ]; then settle >/dev/null; continue; fi
+  SELF="$mutant" WORKTREE_SELF_CLEANUP_DELAY=0 run "$W"
+  settle >/dev/null
+  check "only $remote/HEAD protected develop" "$rc:$(gone):$(has_branch develop)" "0:gone:no"
+done
 mk develop; git -C "$M" remote add origin "$M"; run "$W"; check "unknown default refused" "$rc" 3
 case "$out" in *"set-head"*) check "unknown default reason" ok ok ;; *) check "unknown default reason" "$out" set-head ;; esac
 mk feat/lock; git -C "$M" worktree lock "$W"; run "$W"; check "locked refused" "$rc" 3

@@ -49,12 +49,14 @@ Artifact classification: `gate implementation`（随插件分发的清理脚本�
 | --- | --- | --- | --- |
 | S1 | 自清理：已合并的 `Hotfix-Release`、`develop` | 安排清理，树和分支都删除 | `test_worktree_self_cleanup.sh` |
 | S2 | 自清理：`origin/HEAD` 指向的分支 | 拒绝 | 同上 |
+| S2a | 两个远端中一个缺少默认分支的跟踪引用 | 直接读各远端 HEAD，仍保护它指向的本地分支 | 同上 |
 | S3 | 批量清理：已合并的 `release/v2` | 删除 | `test_worktree_sweep.sh` p6c |
 | S4 | 批量清理：未合并的 `release/v3` | 保留，原因是未合并 | 同上 |
 | S5 | 自清理：远端默认分支查不到，或本地有名为 `origin/lts` 的分支干扰 | 查不到就拒绝；有干扰时仍认得默认分支 | `test_worktree_self_cleanup.sh` |
 | S6 | 两个清理脚本：加锁的树、改动被 `assume-unchanged`/`skip-worktree` 隐藏的树 | 拒绝或保留，并写明原因 | 两个脚本的测试 |
 | S7 | 批量清理：树已删、`git branch -d` 拒绝删分支 | 输出注明分支还在 | `test_worktree_sweep.sh` p6d |
 | H1 | 合并后收尾提醒：`release/2026-12`、`develop`、`qa/integration` | 提醒清理 | `hooks/test_proposed_next.py` |
+| H1a | 本地合入 `develop` 后，分别有无明确保留要求 | 要求保留时静默，否则提醒核实后续用途 | 同上 |
 | H2 | 同上：`origin/HEAD` 指向的 `lts`、`main`、加锁的树 | 不提醒 | 同上 |
 | H4 | 同上：存在与分支同名的 tag | 按分支判断是否已合并 | 同上 |
 | H3 | 合并命令后的提醒文案 | 写明按用途判断，不再出现「分支名含 release」 | `hooks/test_remind_post_merge_cleanup.sh` |

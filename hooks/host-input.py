@@ -1582,8 +1582,6 @@ KEEP_WORKTREE = re.compile(
     r'|(?:worktree|工作树|分支).{0,12}(?:保留|留着|留给我看|别动|不要动)|(?:保留|留着).{0,12}(?:worktree|工作树|分支)'
     r'|留给我看|只合并|(?:先别|不要|别|不用|先不|不)\s*(?:清理|删)', re.I)
 KEEP_NEAR_NAME = re.compile(r'\b(?:keep|leave|stay|stays|preserve|retain|do\s*n[o\']?t|never)\b|保留|留着|留给|别|不要|不用|先不', re.I)
-# Merging one of these locally usually updates a working branch; it does not finish the line.
-SYNC_SOURCES = {'dev', 'develop', 'development', 'trunk', 'staging', 'production'}
 GIT_MERGE_SKIP = {'--abort', '--continue', '--quit', '--skip', '-h', '--help'}
 GIT_MERGE_VALUED = {'-m', '-F', '-s', '-X', '--strategy', '--strategy-option', '--file', '--message',
                     '--into-name', '--cleanup'}
@@ -1886,9 +1884,17 @@ def _worktrees(deadline, directory):
 
 
 def _default_branches(deadline, directory, main_branch):
-    """The main checkout's branch and origin/HEAD's, as far as this checkout knows them."""
-    remote_head = (_git(deadline, directory, 'symbolic-ref', '-q', 'refs/remotes/origin/HEAD') or '').strip()
-    return {main_branch, remote_head.removeprefix('refs/remotes/origin/')} - {''}
+    """Protect remote defaults even when their tracking branches are missing."""
+    remotes = _git(deadline, directory, 'remote')
+    if remotes is None:
+        return None
+    defaults = {main_branch}
+    for remote in remotes.splitlines() or ['origin']:
+        prefix = f'refs/remotes/{remote}/'
+        head = (_git(deadline, directory, 'symbolic-ref', '-q', prefix + 'HEAD') or '').strip()
+        if head.startswith(prefix):
+            defaults.add(head[len(prefix):])
+    return defaults
 
 
 def post_merge_note(payload):
@@ -1912,6 +1918,8 @@ def post_merge_note(payload):
         if main_path not in repositories:
             repositories[main_path] = _default_branches(deadline, top, main_branch)
         defaults = repositories[main_path]
+        if defaults is None:
+            continue
         protected = defaults | {'main', 'master'}
 
         def due(branch, locked):
@@ -1929,7 +1937,7 @@ def post_merge_note(payload):
         if not target or target in defaults:
             continue
         for worktree, branch, is_main, locked in entries:
-            if (not is_main and branch in sources and branch != target and branch not in SYNC_SOURCES
+            if (not is_main and branch in sources and branch != target
                     and due(branch, locked)
                     and _git(deadline, top, 'merge-base', '--is-ancestor', f'refs/heads/{branch}', 'HEAD') is not None):
                 targets[worktree] = branch

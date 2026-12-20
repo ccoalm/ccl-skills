@@ -77,9 +77,9 @@ Rules:
   by `||` or `&`, here-document bodies, queued merges, and a merge after any
   `cd` other than a `cd <dir> &&` right before it, which sets the directory
   (otherwise the call's). It runs only read-only git commands; the reminder has
-  the agent confirm the PR's source repository and branch. The default branch
-  (`main`, `master`, `origin/HEAD`), a local merge whose source is a
-  development line such as `dev` (it updates the working branch), locked
+  the agent confirm the PR's source repository and branch. For local merges
+  too, check continued use regardless of the source branch name.
+  Default branches (`main`, `master`, any remote's HEAD), locked
   worktrees (still valid merge targets), a turn it cannot bound in the last 1
   MiB of the transcript (the window the turn claim reads), and this turn's
   keep words, or a keep word with the worktree's path or branch, stay quiet.

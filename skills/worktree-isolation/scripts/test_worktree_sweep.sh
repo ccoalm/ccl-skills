@@ -291,6 +291,12 @@ ok
 begin
 d6c="$ROOT/p6c"; mk_repo "$d6c" || exit 1
 git -C "$d6c" worktree add -q -b release/v2 "$d6c-rel" "$C1"
+git -C "$d6c" worktree add -q -b lts "$d6c-lts" "$C1"
+git -C "$d6c" worktree add -q -b master "$d6c-master" "$C1"
+git -C "$d6c" remote add team/upstream "$d6c"
+git -C "$d6c" symbolic-ref refs/remotes/team/upstream/HEAD refs/remotes/team/upstream/lts
+git -C "$d6c" remote add fork "$d6c"
+git -C "$d6c" symbolic-ref refs/remotes/fork/HEAD refs/remotes/fork/dev
 git -C "$d6c" worktree add -q -b release/v3 "$d6c-wip" "$C1"
 git -C "$d6c-wip" -c user.email=t@t -c user.name=t commit -q --allow-empty -m unmerged
 rel_dev=$(git -C "$d6c" -c user.email=t@t -c user.name=t commit-tree "$(git -C "$d6c" rev-parse "$C1^{tree}")" -p "$C1" -m dev-ahead)
@@ -299,6 +305,10 @@ git -C "$d6c" update-ref refs/heads/dev "$rel_dev"
 OUT=$(cd "$d6c" && bash "$SWEEP" dev --apply 2>&1); RC=$?
 [ "$RC" -eq 0 ] || note "p6c: --apply exit $RC, want 0"
 [ -d "$d6c-rel" ] && note "p6c: merged release-named worktree was kept: $OUT"
+[ -d "$d6c-lts" ] || note "p6c: default of another remote was removed"
+assert_keep p6c "$d6c-lts" 'protected branch' "$OUT"
+[ -d "$d6c-master" ] || note "p6c: master was removed"
+assert_keep p6c "$d6c-master" 'protected branch' "$OUT"
 git -C "$d6c" rev-parse --verify --quiet refs/heads/release/v2 >/dev/null \
   && note "p6c: merged release-named branch was kept: $OUT"
 [ -d "$d6c-wip" ] || note "p6c: unmerged release-named worktree was removed"
@@ -396,6 +406,12 @@ if [ "${SWEEP_SUITE_MUTATION_CHILD:-0}" = "0" ]; then
     "$SWEEP" > "$MUT_DIR/default_target_guard_dropped.sh"
   cmp -s "$SWEEP" "$MUT_DIR/default_target_guard_dropped.sh" \
     && note "p7: default-target-guard mutation did not change the script (anchor moved?)"
+  sed 's/^remotes=$(git remote).*/remotes=/' "$SWEEP" > "$MUT_DIR/other_defaults_missing.sh"
+  cmp -s "$SWEEP" "$MUT_DIR/other_defaults_missing.sh" \
+    && note "p7: other remote mutation did not change the script (anchor moved?)"
+  sed 's/PROTECTED=(main master /PROTECTED=(/' "$SWEEP" > "$MUT_DIR/conventional_defaults_missing.sh"
+  cmp -s "$SWEEP" "$MUT_DIR/conventional_defaults_missing.sh" \
+    && note "p7: main/master mutation did not change the script (anchor moved?)"
 
   # <mutant> owns <probe-ids>: the probes that actually assert the mutated
   # predicate. Attribution is DIFFERENTIAL, not a substring match on aggregate
@@ -420,6 +436,7 @@ if [ "${SWEEP_SUITE_MUTATION_CHILD:-0}" = "0" ]; then
       include_ignored_noop)          printf 'p1c p1e' ;;
       state_sample_suppressed)       printf 'p1d p1e' ;;
       default_target_guard_dropped)  printf 'p6a' ;;
+      other_defaults_missing|conventional_defaults_missing) printf 'p6c' ;;
     esac
   }
   # A declared owner that no longer EXISTS must fail closed. Checking declarations only
@@ -433,7 +450,8 @@ if [ "${SWEEP_SUITE_MUTATION_CHILD:-0}" = "0" ]; then
   [ "$fail" -eq 0 ] || note "p7: control run already has $fail failure(s) — differential attribution is meaningless until the clean suite is green"
 
   for mutant in has_local_state_never_blocks merged_into_any_always_true no_fail_closed \
-                include_ignored_noop state_sample_suppressed default_target_guard_dropped; do
+                include_ignored_noop state_sample_suppressed default_target_guard_dropped \
+                other_defaults_missing conventional_defaults_missing; do
     [ -s "$MUT_DIR/$mutant.sh" ] || continue
     # Fail closed on a stale declaration before trusting anything it says.
     for id in $(mutant_owner "$mutant"); do
