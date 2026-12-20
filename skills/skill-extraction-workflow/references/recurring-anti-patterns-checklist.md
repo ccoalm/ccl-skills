@@ -315,6 +315,10 @@ The waiver is a **proxy** for "this site consults process state", not an invaria
 
 **Occurrences that promoted it**: the code-review abort-leak probe red CI three times, each on a different leg-2 assertion, each asserting the probe's environment rather than the suite — the reparent check accepted a zombie, the "still alive right after the kill" check rejected that same zombie, and the verdict scan reported it gone. The rule forbidding this already existed in `testing-strategy`, and the suite's own hang cases followed it while the probe did not: the gap was enforcement, not content.
 
+## Anti-pattern 29 — Testing a reminder only until it appears
+
+When an agent repeats a rejected reason, replay the reply **after** the reminder through the host entry point. Check that the next decision addresses the reason, respects a genuine user limit and stops retrying at the stated bound. Include a worker assignment in a user message and a separate human instruction. A matching role alone cannot establish who set the limit.
+
 ## How to use this checklist
 
 Before committing any skill or reference change touching operational/architectural rules:

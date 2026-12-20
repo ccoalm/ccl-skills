@@ -3500,6 +3500,61 @@ class ProposedNextTests(unittest.TestCase):
         self.assertIn('last reminder', delivered(value['reason']))
         self.assertIn('supplies no new goal or authorization', delivered(value['reason']))
 
+    def test_cleanup_retention_rechecks_source_once(self):
+        _, lane, _ = self.merge_repo()
+        first = 'Merged.\nproposed-next: done — merge verified'
+        for index, (earlier, claim) in enumerate((
+                ('Worker assignment: do not clean up during implementation.', '按此前要求保留本地工作树。'),
+                ('Worker assignment: leave the checkout alone.', 'Kept the local worktree.'),
+                ('Keep the worktree after merge.', 'As requested, keep the worktree.'),
+                ('Dispatch: user said “合并后保留工作树”。', '工作树保留。'))):
+            turn = [self.codex_user(earlier)] + self.codex_merge('glab mr merge 7', lane, code_mode=True)
+            turn.append(self.assistant(first))
+            for flag in (False, True):
+                with self.subTest(index=index, active=flag):
+                    payload = dict(self.payload, cwd=str(lane), turn_id=f'keep-{index}-{flag}',
+                                   last_assistant_message=first)
+                    self.events(turn)
+                    reason = self.first_reminder(payload)
+                    self.assertTrue(reason.startswith('Post-merge cleanup:'))
+                    final = claim + '\nproposed-next: done — merged'
+                    retry = dict(payload, stop_hook_active=flag, last_assistant_message=final)
+                    events = turn + self.codex_hook_prompt(reason) + [self.assistant(final)]
+                    self.events(events)
+                    result = self.run_shell_hook(retry, fresh_turn=False)
+                    self.assert_block(result)
+                    self.assertTrue(result['reason'].startswith('Re-stop check:'))
+                    self.assertIn('worker assignment', result['reason'])
+                    self.assertIn('earlier or relayed user instructions', result['reason'])
+                    self.assertIn('no new goal or authorization', result['reason'])
+                    self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
+                    self.events(events + self.codex_hook_prompt(result['reason']) + [self.assistant(final)])
+                    self.assertEqual(self.run_hook(dict(retry, turn_id='changed'), fresh_turn=False), {})
+                    self.assertTrue(lane.is_dir())
+
+    def test_cleanup_restop_boundaries(self):
+        note = 'Post-merge cleanup: synthetic.'
+        claim = '按要求保留工作树。\nproposed-next: done — merged'
+        turn = [self.codex_user('merge'), self.assistant('Merged.')]
+        for index, (feedback, between, final) in enumerate((
+                (self.codex_hook_prompt(note), self.codex_tool(), claim),
+                (self.codex_hook_prompt(note), [self.codex_user('Keep the worktree.')], claim),
+                (self.codex_hook_prompt(note, source='/other/hooks.json'), [], claim),
+                (self.codex_hook_prompt('Document closeout: synthetic.'), [], claim),
+                (self.codex_hook_prompt(note), [], 'Another process is active.'),
+                (self.codex_hook_prompt(note), [], '工作树已清理，保留远端分支。'),
+                (self.codex_hook_prompt(note), [], '原先保留工作树的限制已解除。\nproposed-next: done — scheduled cleanup-0123456789ab'),
+                (self.codex_hook_prompt(note), [], '已安排清理。\nproposed-next: done — scheduled cleanup-0123456789ab'))):
+            with self.subTest(index=index):
+                self.events(turn + feedback + between + [self.assistant(final)])
+                self.assertEqual(self.run_hook(dict(self.payload, stop_hook_active=True,
+                                                   last_assistant_message=final)), {})
+        joined = note + ' Decision recheck: synthetic.'
+        self.events(turn + self.codex_hook_prompt(joined) + [self.assistant(claim)])
+        result = self.run_hook(dict(self.payload, stop_hook_active=True, last_assistant_message=claim))
+        self.assert_restop_reminder(result)
+        self.assertIn('worker assignment', result['reason'])
+
     def test_codex_restop_on_the_same_action_after_the_continuation_reminder(self):
         prompt = self.codex_user('Find out why the feature branch cannot merge.')
         first = dict(self.payload, turn_id='codex-turn-one', last_assistant_message=(

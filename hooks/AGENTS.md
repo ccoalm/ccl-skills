@@ -90,6 +90,11 @@ Rules:
   spent budget or any failure is silent. It runs first in the hook, shares the
   turn's one claim with the other reminders, and survives a delivery scan that
   overflows; when it cannot block, the overflow still surfaces.
+- On Codex, if the agent responds to our cleanup reminder with a worktree
+  hold and no intervening work, use the same single re-stop below to check
+  who requested the hold. A worker assignment may appear as a user message.
+  Preserve real user limits and occupancy safeguards. The reminder never
+  grants authority or schedules cleanup.
 - Direct Codex test requests in the last 1 MiB get a decision recheck
   without a recognized successful test command. This uses genuine user
   events and command results, never grants authority and cannot certify

@@ -2509,6 +2509,19 @@ def delivery_reminder(payload):
 # hook prompts, tool records and user prompts.
 FIRST_REMINDERS = ('Delivery continuation reminder:', 'Decision recheck:')
 RESTOP_HEADER = 'Re-stop check:'
+CLEANUP_HEADER = 'Post-merge cleanup:'
+# A reply describes a decision in the past tense, unlike a user's keep instruction.
+WORKTREE_HOLD = re.compile(
+    r'\b(?:kept|keeping|keep|retained|left)\s+(?:(?:the|this|local|my|your)\s+)*worktree\b'
+    r'|\bworktree\s+(?:was |is )?(?:kept|retained)\b'
+    r'|(?:保留|留着|禁止清理|不清理|未清理)[^，。；,;\n]{0,12}(?:worktree|工作树)'
+    r'|(?:worktree|工作树)[^，。；,;\n]{0,12}(?:保留|留着|不清理|未清理)', re.I)
+CLEANUP_SOURCE_CHECK = (
+    'Check the source of the worktree hold. A worker assignment can appear as a user message. '
+    'Distinguish its temporary limits from earlier or relayed user instructions, which still apply. '
+    'Respect binding contracts and other occupants. If unsure, keep the tree. If only an expired '
+    'assignment limit remains, resume the original cleanup checks. Never repeat a scheduled cleanup. '
+    'Report the outcome with one proposed-next: line.')
 CODEX_HOOK_PROMPT = '<hook_prompt'
 # A Plan item is rendered from the reply's own text, not a tool call.
 CODEX_QUIET_ITEMS = {'Reasoning', 'AgentMessage', 'HookPrompt', 'Plan'}
@@ -2531,7 +2544,7 @@ RESTOP_REMINDER = {'decision': 'block', 'reason': (
 # can carry several prompts, each XML-escaped.
 CODEX_PROMPT_ELEMENT = re.compile(r'<hook_prompt\b([^>]*)>(.*?)</hook_prompt>', re.S)
 CODEX_STOP_RUN = re.compile(r'\bhook_run_id="stop:\d+:([^"]+)"')
-OWN_STOP_HEADS = FIRST_REMINDERS + (RESTOP_HEADER, 'Post-merge cleanup:', 'Document closeout:',
+OWN_STOP_HEADS = FIRST_REMINDERS + (RESTOP_HEADER, CLEANUP_HEADER, 'Document closeout:',
                                     'Later-message recheck:', 'Handoff format check:')
 # A header counts at the start of a reason or of a sentence after a note, never inside a name.
 REASON_START = r'(?:^|[.!?。]\s+)'
@@ -2711,9 +2724,10 @@ def _own_stop_prompts(text):
     return bodies
 
 
-def restop_state(path, *, outstanding=False):
+def restop_state(path, *, outstanding=False, final=''):
     """'capped' after the re-stop check ('progress' if new tools ran), 'reminded' when it drew its
-    continuation or decision reminder. Other tools normally end the check unless a direct request
+    continuation or decision reminder. A worktree hold after a cleanup prompt gets a source check.
+    Other tools normally end the check unless a direct request
     still lacks evidence."""
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
@@ -2752,7 +2766,11 @@ def restop_state(path, *, outstanding=False):
         return 'progress' if tools and not _only_guidance_reads(tools) else 'capped'
     if tools and not outstanding and not _only_guidance_reads(tools):
         return None
-    return 'reminded' if any(FIRST_AT.search(body) for body in own) else None
+    reminded = any(FIRST_AT.search(body) for body in own)
+    if (any(body.startswith(CLEANUP_HEADER) for body in own) and WORKTREE_HOLD.search(final)
+            and not re.search(r'(?:^|\n)proposed-next: done — .+ cleanup-[0-9a-f]{12}$', final)):
+        return 'combined' if reminded else 'cleanup'
+    return 'reminded' if reminded else None
 
 
 def restop_reminder(payload):
@@ -2765,7 +2783,8 @@ def restop_reminder(payload):
                 or not isinstance(path, str) or not path):
             return None
         outstanding = outstanding_note(path, final, payload.get('cwd'))
-        if restop_state(path, outstanding=outstanding) != 'reminded':
+        state = restop_state(path, outstanding=outstanding, final=final)
+        if state not in ('reminded', 'cleanup', 'combined'):
             return None
         values = handoff_values(final)
         # Only a proven reserved wait or an option-question status answer ends the turn here, as in
@@ -2781,9 +2800,11 @@ def restop_reminder(payload):
         turn = stop_turn(payload)
         if turn is None or claim_notice(payload, 'delivery-restop', turn) is not True:
             return None
-        if outstanding:
-            return {'decision': 'block', 'reason': RESTOP_HEADER + outstanding +
+        if outstanding or state == 'cleanup':
+            return {'decision': 'block', 'reason': RESTOP_HEADER + (outstanding or ' ' + CLEANUP_SOURCE_CHECK) +
                     ' This is the last reminder in this user turn. It supplies no new goal or authorization.'}
+        if state == 'combined':
+            return dict(RESTOP_REMINDER, reason=RESTOP_REMINDER['reason'] + ' ' + CLEANUP_SOURCE_CHECK)
         return dict(RESTOP_REMINDER)
     except Exception:  # advisory: a failed check never blocks
         return None
