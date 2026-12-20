@@ -77,14 +77,15 @@ Rules:
   by `||` or `&`, here-document bodies, queued merges, and a merge after any
   `cd` other than a `cd <dir> &&` right before it, which sets the directory
   (otherwise the call's). It runs only read-only git commands; the reminder has
-  the agent confirm the PR's source repository and branch. Permanent, integration,
-  release and `origin/HEAD` branches, locked worktrees (still valid merge
-  targets), a turn it cannot bound in the last 1 MiB of the transcript (the
-  window the turn claim reads), and this turn's keep words, or a keep word with
-  the worktree's path or branch, stay quiet. All git
-  calls share one 1.5 s budget inside the hook's 5 s host timeout; a spent
-  budget or any failure is silent. It runs first in the hook, shares the turn's
-  one claim with the other reminders, and survives a delivery scan that
+  the agent confirm the PR's source repository and branch. For local merges
+  too, check continued use regardless of the source branch name.
+  Default branches (`main`, `master`, any remote's HEAD), locked
+  worktrees (still valid merge targets), a turn it cannot bound in the last 1
+  MiB of the transcript (the window the turn claim reads), and this turn's
+  keep words, or a keep word with the worktree's path or branch, stay quiet.
+  All git calls share one 1.5 s budget inside the hook's 5 s host timeout; a
+  spent budget or any failure is silent. It runs first in the hook, shares the
+  turn's one claim with the other reminders, and survives a delivery scan that
   overflows; when it cannot block, the overflow still surfaces.
 - Direct Codex test requests in the last 1 MiB get a decision recheck
   without a recognized successful test command. This uses genuine user

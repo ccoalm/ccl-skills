@@ -17,15 +17,16 @@
 #
 # The caller has already confirmed integration (worktree-isolation
 # references/merge-and-teardown.md, 收尾). This script only refuses what it can
-# see: the main checkout, a detached HEAD, the default or a permanent branch
-# (main, master, dev, develop, trunk), release branches,
+# see: the main checkout, a detached HEAD, the default branch (main, master or
+# the one a remote's HEAD names; an unknown default is refused too),
+# a locked worktree,
 # uncommitted or untracked files, files marked assume-unchanged or skip-worktree,
 # a failed ignored scan, unreviewed ignored files
 # (pass --ignored-reviewed after rescuing costly ones), and a tip that
 # `git branch -d` would refuse.
 # Output: the schedule line on stdout, refusals on stderr.
 # Exit: 0 scheduled, 2 usage, 3 refused.
-set -u
+set -uo pipefail
 
 reviewed=0
 if [ "${1:-}" = "--ignored-reviewed" ]; then reviewed=1; shift; fi
@@ -48,16 +49,34 @@ log="$common/worktree-self-cleanup.log"
 state=$(mktemp -d "$common/worktree-self-cleanup.XXXXXX") || refuse "cannot create a state directory in $common"
 touch "$state/stamp" || refuse "cannot create a timestamp in $state"
 
+[ ! -e "$gitdir/locked" ] || refuse "locked worktree"
 ref=$(git -C "$wt" symbolic-ref --quiet HEAD) || refuse "detached HEAD"
 branch=${ref#refs/heads/}
-default=$(git -C "$wt" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)
-default=${default#origin/}
-case "$branch" in main|master|dev|develop|trunk|"$default") refuse "default or permanent branch: $branch" ;; esac
-case "$(printf '%s' "$branch" | tr '[:upper:]' '[:lower:]')" in *release*) refuse "release branch: $branch" ;; esac
+case "$branch" in main|master) refuse "default branch: $branch" ;; esac
+# Read HEAD itself: for-each-ref omits it when the tracking ref is missing.
+remotes=$(git -C "$wt" remote) || refuse "cannot list remotes"
+unknown="default branch unknown; run git remote set-head <remote> -a, then retry"
+known=0
+while IFS= read -r remote; do
+  prefix="refs/remotes/$remote/"
+  if default=$(git -C "$wt" symbolic-ref --quiet "${prefix}HEAD"); then
+    case "$default" in
+      "$prefix$branch") refuse "default branch: $branch" ;;
+      "$prefix"?*) known=1 ;;
+      *) refuse "$unknown" ;;
+    esac
+  else
+    # Additional forks often have no HEAD. A configured origin must have one.
+    [ "$?" = 1 ] || refuse "cannot read $remote/HEAD"
+    [ "$remote" != origin ] || [ -z "$remotes" ] || refuse "$unknown"
+  fi
+done <<< "${remotes:-origin}"
+[ "$known" = 1 ] || [ -z "$remotes" ] || refuse "$unknown"
 tip=$(git -C "$wt" rev-parse HEAD) || refuse "cannot read HEAD"
 
 flags=$(git -C "$wt" ls-files -v) || refuse "git ls-files -v failed"
-hidden=$(printf '%s\n' "$flags" | grep -E '^([a-z]|S) ') && refuse "files marked assume-unchanged or skip-worktree hide edits:
+hidden=$(printf '%s\n' "$flags" | LC_ALL=C sed -n '/^[a-zS] /p') || refuse "cannot filter git ls-files -v"
+[ -z "$hidden" ] || refuse "files marked assume-unchanged or skip-worktree hide edits:
 $hidden"
 dirty=$(git -C "$wt" status --porcelain -uall) || refuse "git status failed"
 [ -z "$dirty" ] || refuse "uncommitted or untracked files:

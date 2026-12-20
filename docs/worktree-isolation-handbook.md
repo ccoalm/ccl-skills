@@ -121,13 +121,13 @@ git worktree prune
 git worktree list && git branch # 验证都没了
 ```
 
-**分支名里带 `release` 的一律不自动删**（`release/*`、`release-1.2`、`hotfix-release` 都算，大小写不敏感）。
+**要不要删，看分支合并后还用不用，不看名字。**
 
-- 判据是**名字**，不是拓扑——发布分支在 git 里跟临时功能分支长得一模一样。
-- 它合并后还要打 tag、追溯发版内容、出补丁，所以"已合并"在这里不等于"可删"。
-- 要删由人指名；建 MR 时也别给它设 remove-source-branch。
+- 远端只清理本次交付创建、合并后无人再用的临时源分支。已发布完的 `release/*` 也按这个条件判断。
+- 还要继续使用的分支留着，建 MR 时也别给它设 remove-source-branch：例如把 `dev` 合进 `main` 时的 `dev`，或还要打 tag、出补丁的发布分支。
+- 拿不准就先留着，并说明原因。
 
-远端分支：MR 路径在**用户已明确下达合并指令**（按「合并执行协议」——见 [合并执行与收尾清理](../skills/worktree-isolation/references/merge-and-teardown.md)）后，随合并用平台 remove-source-branch 顺手删（执行建议的守卫命令形态见该协议第 3 条，`--remove-source-branch` 随之附带；本页不给可复制的裸 merge 命令）；清理压力不是合并授权，`dev` 等永久/集成分支绝不设 remove-source-branch。本地 merge 路径推过远端的用 `git push origin --delete <branch>`。
+远端分支：MR 路径在**用户已明确下达合并指令**（按「合并执行协议」——见 [合并执行与收尾清理](../skills/worktree-isolation/references/merge-and-teardown.md)）后，随合并用平台 remove-source-branch 顺手删（执行建议的守卫命令形态见该协议第 3 条，`--remove-source-branch` 随之附带；本页不给可复制的裸 merge 命令）；清理压力不是合并授权，合并后还要继续使用的分支绝不设 remove-source-branch。本地 merge 路径推过远端的用 `git push origin --delete <branch>`。
 
 **安全红线**：只在确认已集成后删；用 `remove`（不 `--force`）+ `branch -d`（不 `-D`），被拒绝正是防误删未交付工作；绝不盲删主检出/默认分支。批量清积压用 `skills/worktree-isolation/scripts/worktree-sweep.sh`（默认 dry-run，`--apply` 才动手）。
 

@@ -1,0 +1,59 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Keep remote source-branch deletion limited to temporary feature branches",
+      "file": "skills/worktree-isolation/references/merge-and-teardown.md",
+      "line": 44,
+      "body": "The old rule allowed remote-source-branch deletion only for temporary feature branches. The new text deletes \"其余源分支\" (every other source branch), local and remote, under the merge authorization whenever the branch is no longer used. `release-coordination/SKILL.md:42` and its cleanup row still allow the flag only for a temp branch created for this delivery with no other consumer. Failing scenario: someone merges an older shared `release/2.0` that was created for an earlier delivery. The agent follows the worktree-isolation teardown page, sets `--remove-source-branch` or runs `git push origin --delete release/2.0`, and deletes a shared remote branch the authorization never covered. The plan says remote-deletion authorization is out of scope, yet this hunk widens it, and the two skills now contradict each other."
+    },
+    {
+      "severity": "P3",
+      "title": "Read every remote's HEAD in the hook, not only origin/HEAD",
+      "file": "hooks/host-input.py",
+      "line": 1888,
+      "body": "The self-cleanup script now protects the default of every remote. It also refuses when origin has no HEAD. `_default_branches` still reads only `refs/remotes/origin/HEAD`, and the change removed the name list that used to cover `develop`. Failing scenario: a clone made with `git clone -o upstream` has `upstream/HEAD` → `develop`, or an origin added by `remote add` plus fetch has no origin/HEAD. Running `git merge develop` in a feature worktree, or `gh pr merge` inside the linked `develop` worktree, now produces \"Post-merge cleanup: … (branch develop)\" for the repository's default branch. The script would refuse this tree, but the reminder's manual path (`git worktree remove` plus `git branch -d`) does not check the default. If `develop` is pushed, an agent following the reminder can remove the default branch's worktree and local branch. I did not run this end to end."
+    },
+    {
+      "severity": "P3",
+      "title": "Fix validation.md where it says the sync-source list was kept",
+      "file": "specs/drop-branch-name-keep/evidence/validation.md",
+      "line": 34,
+      "body": "Lines 34 and 72 say `host-input.py` keeps a name list (`SYNC_SOURCES`) to stop a cleanup reminder after `git merge develop` into a feature branch, and give that as the reason for rejecting review items 5 and 8. The diff removes the list, and the new test expects `(branch develop)` in the reminder after exactly that sync. So the evidence describes behavior the code no longer has. The sync merge now triggers a reminder that blocks Stop. That change to a shared gate came after the last external review and delta check, and no review evidence covers it."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "cae5077da75e08b20dc60fff93dc9fd8674a2e60",
+  "head": "9dfb3968e847aa8db9b4b6247d4bcff997cadb83",
+  "candidate_digest": "42b0a519d8b7f9fdaa6ce18751f0979d5c5a8c2bc89abf2faae04fec333a9f95",
+  "worktree_clean": false,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "8c8381a5f9905beffc76699c3220f1dfd4efc66140b3197b2de02430621955c0",
+  "elapsed_seconds": 181.0,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 180.6
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family",
+      "model": "gpt-6.3-astra"
+    }
+  ],
+  "recorded_at": "2026-12-20T07:47:25+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-20T074725Z-review-3056394.txt"
+}

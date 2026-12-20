@@ -51,7 +51,7 @@ git rev-parse --git-dir >/dev/null 2>&1 || { echo "worktree-sweep: not inside a 
 # Confirm repo default branch from origin/HEAD only. If the local symref is absent,
 # try the remote symref; if both fail, default-target safety cannot be proven.
 DEFAULT_CONFIRMED=0
-DEFAULT_BRANCH="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')"
+DEFAULT_BRANCH="$(git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null | sed 's#^refs/remotes/origin/##')"
 if [ -n "$DEFAULT_BRANCH" ]; then
   DEFAULT_CONFIRMED=1
 elif git remote get-url origin >/dev/null 2>&1; then
@@ -75,13 +75,26 @@ TARGETS_STR="$(IFS=', '; echo "${TARGETS[*]}")"
 
 DEFAULT_NAMES=()
 [ -n "$DEFAULT_BRANCH" ] && DEFAULT_NAMES+=("$DEFAULT_BRANCH")
+# Protect other remotes' defaults as sources. Only origin defines the default target.
+PROTECTED=(main master "$DEFAULT_BRANCH")
+remotes=$(git remote) || { echo "worktree-sweep: cannot list remotes" >&2; exit 2; }
+while IFS= read -r remote; do
+  [ -n "$remote" ] && [ "$remote" != origin ] || continue
+  prefix="refs/remotes/$remote/"
+  if head=$(git symbolic-ref --quiet "${prefix}HEAD"); then
+    case "$head" in
+      "$prefix"?*) PROTECTED+=("${head#"$prefix"}") ;;
+      *) echo "worktree-sweep: invalid $remote/HEAD" >&2; exit 2 ;;
+    esac
+  elif [ "$?" != 1 ]; then
+    echo "worktree-sweep: cannot read $remote/HEAD" >&2; exit 2
+  fi
+done <<< "$remotes"
 DEFAULT_COMMIT=""
 [ "$DEFAULT_CONFIRMED" = 1 ] && DEFAULT_COMMIT="$(git rev-parse --verify --quiet "refs/remotes/origin/$DEFAULT_BRANCH^{commit}" 2>/dev/null || git rev-parse --verify --quiet "refs/heads/$DEFAULT_BRANCH^{commit}" 2>/dev/null || true)"
 
-# Protected branch names = default branch + each target normalized to a local short name
+# Also protect each target normalized to a local short name
 # (so `origin/release`, `refs/heads/release`, `release` all protect a worktree on `release`).
-PROTECTED=()
-[ -n "$DEFAULT_BRANCH" ] && PROTECTED+=("$DEFAULT_BRANCH")
 HAS_DEFAULT_TARGET=0
 SWEEP_TARGETS=()
 is_default_name() {
@@ -143,7 +156,15 @@ has_local_state() {
     HAS_LOCAL_STATE_REASON="unscannable: git status exit $rc — treat as unscanned, inspect manually"
     return 0
   fi
-  [ -n "$out" ] || return 1
+  if [ -z "$out" ]; then
+    # git status does not report edits behind assume-unchanged or skip-worktree.
+    out="$(git -C "$1" ls-files -v 2>/dev/null | LC_ALL=C sed -n '/^[a-zS] /p')" \
+      || { HAS_LOCAL_STATE_REASON="unscannable: git ls-files failed — inspect manually"; return 0; }
+    [ -n "$out" ] || return 1
+    HAS_LOCAL_STATE_REASON="files marked assume-unchanged or skip-worktree hide edits"
+    HAS_LOCAL_STATE_SAMPLE="$(printf '%s\n' "$out" | head -n "$STATE_SAMPLE_LINES")"
+    return 0
+  fi
   HAS_LOCAL_STATE_REASON="local changes / untracked$([ "$INCLUDE_IGNORED" = 0 ] && printf ' / ignored') files present"
   local total; total="$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
   HAS_LOCAL_STATE_SAMPLE="$(printf '%s\n' "$out" | head -n "$STATE_SAMPLE_LINES")"
@@ -158,26 +179,8 @@ echo "worktree-sweep: integration ref(s) = [$TARGETS_STR]  mode = $([ "$APPLY" =
 echo
 
 removed=0; kept=0
-wt=""; br=""; det=0; bare=0
+wt=""; br=""; det=0; bare=0; locked=0
 is_protected_name() { local b="$1" p; for p in "${PROTECTED[@]}"; do [ "$b" = "$p" ] && return 0; done; return 1; }
-# Release-named branches are never auto-deleted, however merged they look: a release branch is
-# kept after merge to tag from, to trace what shipped, and to cut patches off — yet in git
-# topology it is indistinguishable from a finished feature branch, so "merged" does not imply
-# "disposable" here. Name-based on purpose; substring + case-insensitive so release/v2,
-# release-1.2, and hotfix-RELEASE all match. Deleting one is a user-named action, never a sweep.
-# One hardcoded keyword, deliberately not extensible. Three rounds of adversarial review
-# each found a new way a configurable list fails to TRAVEL: an env var protects only the
-# invocation that exported it; `.git/config` is per-clone and a fresh CI clone loses it.
-# Every fix chased vocabulary the script does not own. The keyword lives in this shared
-# script, so it travels wherever the skill is installed — that is the property a delete
-# guard needs. A repo whose release branches are named otherwise (`rc/`, `stabilization/`)
-# is NOT auto-protected here, and that is the deliberate residual: the sweep prints its
-# full KEEP/REMOVE plan for a human before `--apply`, and deleting anything is a
-# user-named action to begin with. Do not re-add a config source without first solving
-# how it reaches a fresh clone.
-is_release_named() {
-  case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in *release*) return 0 ;; *) return 1 ;; esac
-}
 # A worktree sitting exactly at an integration ref's tip is on the integration branch itself
 # (not a finished feature ahead of it) -> never remove. A real merged feature (--no-ff) has a
 # tip that is an ANCESTOR of, but != , the target tip, so it is not caught here.
@@ -204,7 +207,7 @@ sweep_one() {
   elif [ "$(cd "$path" 2>/dev/null && pwd -P)" = "$MAIN_ROOT" ]; then reason="main worktree";
   elif [ "$det" = 1 ] || [ -z "$branch" ]; then reason="detached / no branch";
   elif is_protected_name "$branch"; then reason="protected branch (default / integration target)";
-  elif is_release_named "$branch"; then reason="release-named branch (never auto-deleted; delete only when the user names it)";
+  elif [ "$locked" = 1 ]; then reason="locked";
   elif is_at_target_tip "$branch"; then reason="at an integration ref tip";
   elif has_local_state "$path"; then reason="$HAS_LOCAL_STATE_REASON";
   elif [ "${#SWEEP_TARGETS[@]}" -eq 0 ]; then reason="default target requires platform MR evidence; inspect manually";
@@ -221,8 +224,9 @@ sweep_one() {
     printf '  WOULD-REMOVE %-44s (branch %s, merged)\n' "$path" "$branch"; removed=$((removed+1)); return 0
   fi
   if git worktree remove "$path" 2>/dev/null; then
-    git branch -d "$branch" >/dev/null 2>&1 || true
-    printf '  REMOVED %-49s (branch %s)\n' "$path" "$branch"; removed=$((removed+1))
+    local kept_note=""
+    git branch -d "$branch" >/dev/null 2>&1 || kept_note=" kept: git branch -d refused it"
+    printf '  REMOVED %-49s (branch %s%s)\n' "$path" "$branch" "$kept_note"; removed=$((removed+1))
   else
     printf '  KEEP   %-50s [remove refused: dirty/locked — inspect manually]\n' "$path"; kept=$((kept+1))
   fi
@@ -230,10 +234,11 @@ sweep_one() {
 
 while IFS= read -r line; do
   case "$line" in
-    "worktree "*) sweep_one; wt="${line#worktree }"; br=""; det=0; bare=0 ;;
+    "worktree "*) sweep_one; wt="${line#worktree }"; br=""; det=0; bare=0; locked=0 ;;
     "branch "*)   br="${line#branch refs/heads/}" ;;
     "detached")   det=1 ;;
     "bare")       bare=1 ;;
+    "locked"*)    locked=1 ;;
   esac
 done < <(git worktree list --porcelain)
 sweep_one  # flush last block

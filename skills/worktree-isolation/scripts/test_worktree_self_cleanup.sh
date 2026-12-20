@@ -48,10 +48,54 @@ case "$out" in *"main checkout"*) check "main checkout reason" ok ok ;; *) check
 mk feat/b; git -C "$W" checkout -q --detach; run "$W"; check "detached refused" "$rc" 3
 mk feat/c; echo x > "$W/new"; run "$W"; check "untracked refused" "$rc" 3
 mk feat/d; echo x >> "$W/.gitignore"; run "$W"; check "modified refused" "$rc" 3
-mk Hotfix-Release; run "$W"; check "release branch refused" "$rc" 3
 mk feat/e; git -C "$W" commit -q --allow-empty -m unmerged; run "$W"; check "unmerged tip refused" "$rc" 3
 mk feat/f; mkdir "$W/sub"; run "$W/sub"; check "subdirectory path refused" "$rc" 3
-mk develop; run "$W"; check "permanent branch refused" "$rc" 3
+# The default branch is whatever origin/HEAD names, not a fixed word.
+mk lts; git -C "$M" update-ref refs/remotes/origin/lts main
+git -C "$M" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/lts
+run "$W"; check "origin/HEAD branch refused" "$rc" 3
+case "$out" in *"default branch"*) check "origin/HEAD refusal reason" ok ok ;; *) check "origin/HEAD refusal reason" "$out" "default branch" ;; esac
+# A tag or branch that shadows the short name must not hide the default branch.
+mk lts; git -C "$M" update-ref refs/remotes/origin/lts main
+git -C "$M" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/lts; git -C "$M" branch -q origin/lts main
+run "$W"; check "origin/HEAD branch refused despite a shadowing branch" "$rc" 3
+# A clone may name its remote anything (git clone -o upstream).
+mk lts; git -C "$M" remote add upstream "$M"; git -C "$M" update-ref refs/remotes/upstream/lts main
+git -C "$M" symbolic-ref refs/remotes/upstream/HEAD refs/remotes/upstream/lts
+run "$W"; check "default branch of another remote refused" "$rc" 3
+case "$out" in *"default branch: lts"*) check "other remote reason" ok ok ;; *) check "other remote reason" "$out" "default branch: lts" ;; esac
+mk lts; git -C "$M" remote add team/up "$M"; git -C "$M" update-ref refs/remotes/team/up/lts main
+git -C "$M" symbolic-ref refs/remotes/team/up/HEAD refs/remotes/team/up/lts
+run "$W"; check "default branch of a remote with a slash refused" "$rc" 3
+mk develop; git -C "$M" remote add origin "$M"; git -C "$M" remote add upstream "$M"
+git -C "$M" update-ref refs/remotes/upstream/main main; git -C "$M" symbolic-ref refs/remotes/upstream/HEAD refs/remotes/upstream/main
+run "$W"; check "unknown origin default refused beside a known remote" "$rc" 3
+# A dangling HEAD disappears from for-each-ref. Without the branch match,
+# the same fixture must reach cleanup, not a different refusal.
+mutant="$ROOT/ignore-default.sh"
+sed '/"\$prefix\$branch") refuse /d' "$SELF" > "$mutant" || exit 1
+bash -n "$mutant" && chmod +x "$mutant" || exit 1
+for remote in origin upstream; do
+  mk develop
+  for r in origin upstream; do
+    git -C "$M" remote add "$r" "$M"
+    git -C "$M" update-ref "refs/remotes/$r/main" main
+    git -C "$M" symbolic-ref "refs/remotes/$r/HEAD" "refs/remotes/$r/main"
+  done
+  git -C "$M" symbolic-ref "refs/remotes/$remote/HEAD" "refs/remotes/$remote/develop"
+  WORKTREE_SELF_CLEANUP_DELAY=0 run "$W"
+  check "dangling $remote/HEAD protects develop" "$rc:$out" "3:refused: default branch: develop"
+  if [ "$rc" = 0 ]; then settle >/dev/null; continue; fi
+  SELF="$mutant" WORKTREE_SELF_CLEANUP_DELAY=0 run "$W"
+  settle >/dev/null
+  check "only $remote/HEAD protected develop" "$rc:$(gone):$(has_branch develop)" "0:gone:no"
+done
+mk develop; git -C "$M" remote add origin "$M"; run "$W"; check "unknown default refused" "$rc" 3
+case "$out" in *"set-head"*) check "unknown default reason" ok ok ;; *) check "unknown default reason" "$out" set-head ;; esac
+mk feat/lock; git -C "$M" worktree lock "$W"; run "$W"; check "locked refused" "$rc" 3
+# A filter that fails has not shown that nothing is hidden.
+mkdir -p "$ROOT/badsed"; printf '%s\n' '#!/usr/bin/env bash' 'case "$*" in *a-zS*) exit 4 ;; esac' "exec $(command -v sed) \"\$@\"" > "$ROOT/badsed/sed"
+chmod +x "$ROOT/badsed/sed"; mk feat/filter; PATH="$ROOT/badsed:$PATH" run "$W"; check "failed index filter refused" "$rc" 3
 # Each index flag hides a real edit from git status; the flag must be set and
 # the edit invisible before the refusal counts as the guard's.
 for flag in assume-unchanged skip-worktree; do
@@ -70,6 +114,7 @@ check "ignored found despite showUntrackedFiles=no" "$rc" 3
 # The main checkout contains the tip but the configured upstream does not:
 # `git branch -d` would refuse, so scheduling must refuse too.
 mk feat/u; git -C "$M" remote add origin "$M"; git -C "$M" update-ref refs/remotes/origin/feat/u main~1
+git -C "$M" update-ref refs/remotes/origin/main main; git -C "$M" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 git -C "$W" branch -q --set-upstream-to=origin/feat/u; run "$W"; check "upstream without tip refused" "$rc" 3
 
 # Non-Orca path: short delay, then remove tree and branch.
@@ -78,6 +123,12 @@ WORKTREE_SELF_CLEANUP_DELAY=0 run --ignored-reviewed "$W"; check "reviewed ignor
 log=$(settle); check "delay path removed tree" "$(gone)" gone
 check "delay path removed branch" "$(has_branch feat/h)" no
 case "$log" in *"removed $W and branch feat/h"*) check "delay path logged" ok ok ;; *) check "delay path logged" "$log" removed ;; esac
+# A branch name never keeps a merged tree.
+for name in Hotfix-Release develop; do
+  mk "$name"; WORKTREE_SELF_CLEANUP_DELAY=0 run "$W"; check "merged $name scheduled" "$rc" 0
+  settle >/dev/null; check "merged $name tree removed" "$(gone)" gone
+  check "merged $name branch removed" "$(has_branch "$name")" no
+done
 mk feat/h2; WORKTREE_SELF_CLEANUP_DELAY=bogus run "$W"
 log=$(settle); check "invalid delay kept tree" "$(gone)" present
 
