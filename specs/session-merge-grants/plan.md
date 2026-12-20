@@ -74,12 +74,15 @@ Artifact classification: `gate implementation`（随插件分发的合并授权�
 | G1 | 没有登记就合并 | 拦下，并给出登记命令 | `hooks/test_merge_guard_grant.py` |
 | G2 | 引用用户原话登记后合并，再次合并 | 都放行 | 同上 |
 | G3 | 仓库、目标分支、源分支范围 | 只覆盖对应的 PR/MR | 同上 |
+| G3a | 引用中明确点名 PR/MR 编号 | 只能按所列编号登记。跨仓任务仍可引用同一句话逐仓登记 | 同上 |
 | G4 | 半句话、粘贴内容、代码块、引用行、别的会话 | 登记不了 | 同上 |
+| G4a | 列表里的引用行和相邻的正文 | 只接受正文 | 同上 |
 | G5 | 弹窗选项、自填内容、多选、带“推荐”标记的选项 | 完整回答可登记 | 同上 |
 | G6 | 普通聊天、后台通知 | 登记仍在 | 同上 |
 | G7 | 停止词、`revoke`、查询平台期间撤销 | 不放行，旧话不能再登记 | 同上 |
 | G8 | 拼接命令、API 合并、auto-merge、`--admin`、直推默认分支 | 有登记也拦 | 同上及 `hooks/test_guard_merge_authorization.sh` |
 | G9 | 记录损坏、写不进去、停用一周、没有 Python、超长命令 | 不放行，并说明原因 | `hooks/test_merge_guard_grant.py` |
+| G9a | 过期文件删除失败后又收到普通消息 | 写入前复核文件时间，拒绝追加，旧授权仍失效 | 同上 |
 | A1 | Antigravity：打字、弹窗、子 Agent 提示 | 前两种可登记，子 Agent 不行 | `hooks/test_agy_bridge.py` |
 | O1 | OpenCode：提示、弹窗、子会话 | 同上 | `opencode-hooks.test.mjs`、`opencode-v2-plugin.test.mjs` |
 | H1 | Claude Code、Codex、Antigravity、OpenCode 真机 | 拦截、登记、放行、弹窗登记、撤销都成立 | `evidence/validation.md` |

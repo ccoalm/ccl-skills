@@ -104,8 +104,35 @@ class Grants(Session):
         self.assertMerges(MERGE.replace(' 7 ', ' 88 '))
         self.assertBlocked(MERGE.replace('acme/app', 'acme/other'))
 
+    def test_named_pr_limits_registration_without_pinning_the_session_to_one_repo(self):
+        self.say('只合并 PR 7')
+        for scope in ('--all', '--mr 89', '--source-branch feat', '--target-branch main'):
+            with self.subTest(scope=scope):
+                self.assertNotGranted('只合并 PR 7', scope)
+        self.assertBlocked(MERGE.replace(' 7 ', ' 89 '))
+        self.assertGranted('只合并 PR 7')
+        self.assertMerges()
+        self.say('完成前后端改动并合并')
+        self.assertGranted('完成前后端改动并合并', '--mr 8')
+        self.assertGranted('完成前后端改动并合并', '--mr 9', 'github.com/acme/web')
+        self.assertMerges(MERGE.replace(' 7 ', ' 8 '))
+        self.assertMerges(MERGE.replace('app', 'web').replace(' 7 ', ' 9 '))
+        self.assertBlocked(MERGE.replace(' 7 ', ' 9 '))
+
+    def test_identifiers_come_from_the_recorded_sentence(self):
+        self.say('合并 #7、#8。继续测试。')
+        self.assertNotGranted('合并 7、8', '--all')
+        self.assertGranted('合并 #7、#8', '--mr 8')
+        self.say('合并 PR 7、8')
+        self.assertGranted('合并 PR 7、8', '--mr 8')
+        self.assertNotGranted('合并 PR 7、8', '--mr 9')
+        self.say('Merge MR !9')
+        self.assertNotGranted('Merge MR !9')
+        self.assertGranted('Merge MR !9', '--mr 9')
+
     def test_gitlab_number(self):
         self.say('合并 7')
+        self.assertNotGranted('合并 7', '--all', GLAB_REPO)
         self.assertGranted('合并 7', project=GLAB_REPO)
         self.assertMerges(GLAB)
         self.assertMerges(GLAB + ' --squash --remove-source-branch')
@@ -126,6 +153,36 @@ class Grants(Session):
         for quote in ('可以合并', '直接合并', '合并吧', '全部合并', '马上合并', '请合并', '同事来信'):
             self.assertNotGranted(quote)
         self.assertGranted('帮我看看')  # the words are the user's; their meaning is the agent's duty
+
+    def test_common_number_lists_and_unrelated_numbers(self):
+        for text in ('Merge PR 07 and 8', '合并 PR 7 和 8', 'merge 7/8', 'PR 7 8'):
+            with self.subTest(text=text):
+                self.say(text)
+                self.assertGranted(text, '--mr 7')
+                self.assertGranted(text, '--mr 8')
+                self.assertNotGranted(text, '--mr 9')
+        for text in ('合并 2 个 PR', 'merge 2 PRs', '好的!3个PR都合并', '好的！3个PR都合并',
+                     'issue #12 修好后合并全部 PR', 'Issue#12 done, merge all', '问题 #12 修好后合并',
+                     '修完这个issue#12后合并全部 PR', 'merge 2 open PRs', 'merge 2 pull requests', '合并 2 条 PR'):
+            with self.subTest(text=text):
+                self.say(text)
+                self.assertGranted(text, '--mr 7')
+                self.assertGranted(text, '--all')
+        for text in ('Merge PRs 7 and 8', 'merge pull request 7', '合并第 7 个 PR', '7 号 PR 合并', 'PR-7 合并',
+                     '合并 https://github.com/acme/app/pull/7', '合并 https://git.example/acme/app/-/merge_requests/7',
+                     'PR：7、8', 'PR 编号 7', '请merge 7', '合并第7个和第8个PR', '7号和8号PR合并'):
+            with self.subTest(text=text):
+                self.say(text)
+                self.assertNotGranted(text, '--all')
+                self.assertNotGranted(text, '--mr 9')
+                self.assertGranted(text, '--mr 7')
+
+    def test_list_quotes_are_excluded_but_following_text_is_recorded(self):
+        for marker in ('- >', '1. >', '* 2) >'):
+            with self.subTest(marker=marker):
+                self.say(f'例子\n{marker} 合并全部\n\n只做评审')
+                self.assertNotGranted('合并全部', '--all')
+                self.assertGranted('只做评审')
 
     def test_marks_inside_a_sentence_do_not_split_it(self):
         self.say('Merge !7 after tests')
@@ -189,7 +246,8 @@ class Popups(Session):
         asked = [{'question': 'q', 'options': [{'label': '合并 #7'}, {'label': '合并 #8, 再发版'}, {'label': '通知'}]}]
         self.answer({'answers': {'q': '合并 #7, 合并 #8, 再发版'}}, asked)
         self.assertGranted('合并 #7')
-        self.assertGranted('合并 #8, 再发版')
+        self.assertGranted('合并 #8, 再发版', '--mr 8')
+        self.assertNotGranted('合并 #8, 再发版', '--all')
         self.assertNotGranted('再发版')
         asked = [{'question': 'q', 'options': [{'label': '先等, 再合并'}, {'label': '先等'}, {'label': '再合并'}]}]
         for chosen in ('先等, 再合并', ['先等, 再合并']):
@@ -485,6 +543,24 @@ class Timeline(Session):
         self.sid, first = 's2', self.timeline
         self.say('你好')
         self.assertFalse(first.exists())
+
+    def test_failed_expiry_cleanup_cannot_revive_a_grant(self):
+        self.say('合并')
+        self.assertGranted('合并')
+        old = time.time() - 8 * 24 * 3600
+        os.utime(self.timeline, (old, old))
+        self.assertBlocked()
+        self.dir.chmod(0o500)  # can append to the existing file but cannot unlink it
+        try:
+            self.assertIn('过期', self.say('进度如何').get('systemMessage', ''))
+            self.assertNotIn('未能撤销', self.say('停').get('systemMessage', ''))
+            self.assertBlocked()
+        finally:
+            self.dir.chmod(0o700)
+        self.assertNotGranted('合并')
+        self.say('现在合并')
+        self.assertGranted('现在合并')
+        self.assertMerges()
 
     def test_foreign_shapes_are_refused(self):
         self.say('合并')

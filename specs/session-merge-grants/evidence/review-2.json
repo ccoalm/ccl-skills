@@ -1,0 +1,73 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Treat bare numbers as named PR/MR numbers too",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 49,
+      "body": "`NAMED_NUMBERS` only catches a number that follows `PR`, `MR`, `#` or `!`. If the user types \"合并 7\" (the wording `test_gitlab_number` uses) or \"merge 7 and 8\", `said_at` finds no numbers. The agent can then register `--all`, `--target-branch main` or `--mr 99` with that quote, and every PR in the repo is covered. G3a says a sentence that names numbers should only allow `--mr` for those numbers, so this sentence slips past it. No test checks that a bare-number sentence refuses `--all`."
+    },
+    {
+      "severity": "P2",
+      "title": "Capture every number joined by \"and\"/\"和\"/\"/\" or spaces",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 50,
+      "body": "The capture group only joins numbers separated by `,` or `、`. For \"Merge PR 7 and 8\", \"合并 PR 7 和 8\", \"合并 PR 7/8\" or \"PR 7 8\", only `7` is captured. `--mr 8` is then refused with \"原话点名了 PR/MR，请按原编号用 --mr 逐个登记\", even though the user gave that number. The agent has to go back and ask again for permission the user already gave, which goes against the \"日常开发，别搞太复杂\" goal. Tests only cover the `、` form."
+    },
+    {
+      "severity": "P3",
+      "title": "Stop counting `#`/`!` + digit as a PR number in any context",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 49,
+      "body": "The bare `[#!]` branch matches any `#N` or `!N` in the matched text, and that text is NFKC-normalized first. Three examples that now refuse `--all`: \"issue #12 修好后合并全部 PR\" (only `--mr 12` is allowed, which on GitHub may not even be a PR), \"#1 优先：全部合并\", and a whole-message quote such as \"好的！3个PR都合并\" (the full-width \"！\" becomes `!`, giving `!3`). In each case the user gave a broad grant, and the agent is pushed toward a wrong `--mr` number."
+    },
+    {
+      "severity": "P3",
+      "title": "Do not reject zero-padded named numbers",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 230,
+      "body": "If the user writes \"合并 PR 07\", `numbers` is `['07']`. `--mr 07` fails `NUMBER` (no leading zero allowed) and `--mr 7` fails `value not in numbers`, so no scope can be registered from that sentence. The comparison is between strings, not integers."
+    },
+    {
+      "severity": "P3",
+      "title": "Avoid false \"未能撤销\" warnings and silently dropped messages while an expired file stays",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 112,
+      "body": "Once sweep cannot delete an expired timeline, every `append` now raises. In `record`, normal messages are dropped without notice, so later `add` calls fail with \"本会话的用户发言里没有这句完整的话\", even though the user just said it. A stop word, or `ccl-merge-grant revoke`, then fails to both append and unlink, and the user is told \"⚠️ 合并授权未能撤销\" (or gets an OSError) when no grant was in effect. I could not confirm how `grant_call`'s caller presents an uncaught OSError."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "4bcbe6dc132daccc64e6436394842402dc11ad37",
+  "head": "4bcbe6dc132daccc64e6436394842402dc11ad37",
+  "candidate_digest": "576fdf498905dad708be5704243143c087700972c3e279ff25e6a4f798effa05",
+  "worktree_clean": false,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "94b809d0b5694c9d0e4cb295790cb70258372b51ef67fc471cc778867ad3375a",
+  "elapsed_seconds": 79.6,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 79.2
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family",
+      "model": "gpt-6.3-astra"
+    }
+  ],
+  "recorded_at": "2026-12-20T07:47:42+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-20T074742Z-review-3286113.txt"
+}

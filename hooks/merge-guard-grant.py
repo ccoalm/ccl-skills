@@ -46,6 +46,14 @@ PLATFORM_SECONDS = 3
 SESSION = re.compile(r'(?!\.)[A-Za-z0-9._-]{1,200}\Z')
 PROJECT = re.compile(r'[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9_][A-Za-z0-9._-]*){2,}\Z')
 NUMBER = re.compile(r'[1-9][0-9]{0,8}\Z')
+NUMBER_LIST = r'[0-9]+(?:(?:\s*(?:[,、/和]|and)\s*|\s+)[0-9]+)*'
+ORDINAL = r'(?:第\s*[0-9]+\s*个|[0-9]+\s*号)'
+NAMED_NUMBERS = re.compile(
+    rf'(?:(?<![a-z0-9_])(?:[PM]Rs?|(?:pull|merge) requests?)\s*(?:编号|[-#!:])?|#|!(?![0-9]+个))\s*{NUMBER_LIST}'
+    r'|/(?:pull|merge_requests)/[0-9]+'
+    rf'|(?<![0-9]){ORDINAL}(?:\s*[,、和]\s*{ORDINAL})*\s*[PM]R'
+    # An unlabelled list must stand alone: "merge 2 open PRs" specifies a count.
+    rf'|(?:\bmerge\b|合并)\s*{NUMBER_LIST}(?=\s*(?:[。.!?;，,]|$))', re.I | re.ASCII)
 BRANCH = re.compile(r'(?![-/.])[A-Za-z0-9._/-]{1,200}(?<![/.])\Z')
 SHA = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})\Z')
 RECOMMENDED = re.compile(r'\s*[(（](?:recommended|推荐)[)）]\s*\Z', re.I)  # a mark hosts add to an option label
@@ -59,7 +67,7 @@ NOT_THE_USERS_WORDS = (
     re.compile(r'<pasted_content\b([^>]*)>.*?(?:</pasted_content\1>|\Z)', re.S),
     re.compile(r'<system-reminder\b[^>]*>.*?(?:</system-reminder>|\Z)', re.S),
     re.compile(r'^(?:[ \t]*| {0,3}(?:[-*+]|\d+[.)])[ \t]+)(`{3,}|~{3,}).*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)', re.S | re.M),
-    re.compile(r'^(?:[ \t]*>| {4}| {0,3}\t).*$', re.M),
+    re.compile(r'^(?:[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*>| {4}| {0,3}\t).*$', re.M),
 )
 QUESTION_TOOLS = ('AskUserQuestion', 'request_user_input', 'ask_question', 'question')
 GRANT_CALL = re.compile(r'\s*ccl-merge-grant(?:\s|\Z)')
@@ -72,6 +80,10 @@ USAGE = ("ccl-merge-grant add --project host/owner/repo (--mr N | --all | --targ
 
 class Refused(Exception):
     """A reason to show the agent."""
+
+
+class ExpiredTimeline(OSError):
+    """A failed sweep left an expired file in place."""
 
 
 # --- timeline --------------------------------------------------------------
@@ -106,6 +118,9 @@ def append(path, *events):
         info = os.fstat(descriptor)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
             raise OSError('merge grant timeline is not a private file of this user')
+        # A failed sweep can leave the file writable. Appending would refresh its mtime.
+        if time.time() - info.st_mtime > KEEP_SECONDS:
+            raise ExpiredTimeline
         raw = data.encode('utf-8', 'replace')
         if os.write(descriptor, raw) != len(raw):
             raise OSError('short write to the merge grant timeline')
@@ -117,6 +132,8 @@ def revoke(path, *events):
     """Append events that revoke. When that fails, dropping the timeline revokes everything."""
     try:
         append(path, *events)
+    except ExpiredTimeline:
+        return  # already inactive
     except OSError:
         try:
             os.unlink(path)
@@ -206,8 +223,16 @@ def bounded(text):
     return text[:max((match.end() for match in SENTENCE_END.finditer(text) if match.end() <= kept), default=0)]
 
 
-def said_at(events, quote):
-    """When the user last said this: a whole message or sentence, or a whole popup answer."""
+def named_numbers(text):
+    """Common PR/MR references, excluding issue labels and counts such as 'merge 2 PRs'."""
+    text = unicodedata.normalize('NFKC', text)
+    text = re.sub(r'(?:\bissue|问题)\s*#\s*[0-9]+', ' ', text, flags=re.I | re.ASCII)
+    return {n.lstrip('0') for match in NAMED_NUMBERS.finditer(text)
+            for n in re.findall(r'[0-9]+', match.group())}
+
+
+def said_at(events, quote, scope, value):
+    """Match a whole message, sentence or popup answer and respect any explicit numbers."""
     wanted = normal(quote)
     if not wanted:
         return None
@@ -216,7 +241,13 @@ def said_at(events, quote):
         if event['kind'] not in ('say', 'choice') or not isinstance(text, str):
             continue
         parts = [text] + (SENTENCE_END.split(text) if event['kind'] == 'say' else [RECOMMENDED.sub('', text)])
-        if any(normal(part) == wanted for part in parts):
+        for part in parts:
+            if normal(part) != wanted:
+                continue
+            # The caller's normalized quote can omit # or !. Check the recorded words.
+            numbers = named_numbers(part)
+            if numbers and (scope != 'mr' or value not in numbers):
+                raise Refused('原话点名了 PR/MR，请按原编号用 --mr 逐个登记。')
             return event['at']
     return None
 
@@ -303,6 +334,10 @@ def record(payload):
         if not stop:
             append(path, *events)
             return
+    except ExpiredTimeline:
+        print(json.dumps({'systemMessage': '合并授权记录已过期，清理失败。本次发言未记录，请检查临时目录权限后重试。'},
+                         ensure_ascii=False))
+        return
     except OSError:
         return  # nothing recorded means nothing to quote; the user can say it again
     try:
@@ -394,7 +429,7 @@ def grant_call(words, payload):
         raise Refused('--mr 要写一个 PR/MR 编号，例如 --mr 12；多个编号逐个登记。')
     if scope in ('target', 'source') and (not BRANCH.match(value) or '..' in value):
         raise Refused('分支名不合法；不支持通配符。')
-    moment = said_at(load(path), quote)
+    moment = said_at(load(path), quote, scope, value)
     if moment is None:
         raise Refused('本会话的用户发言里没有这句完整的话。--quote 要逐字引用用户自己说过的完整一句，'
                       '或弹窗里的完整回答；粘贴内容、代码块和引用行不算。用户没有说过时直接问用户，不要改写原话再试。')
