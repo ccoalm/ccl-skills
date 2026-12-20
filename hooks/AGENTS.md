@@ -35,17 +35,20 @@ Rules:
   four files together. Missing or unusable siblings are runtime failures,
   not valid empty parse results.
 - Install `guard-merge-authorization.sh` with its adjacent
-  `merge-guard-scan.sh` and `merge-guard-grant.sh`. Register only the
+  `merge-guard-scan.sh` and `merge-guard-grant.py`. Register only the
   entrypoint. A broken module is a hook invocation failure, not an empty
   authorization decision. The existing missing-jq or missing-Git warning
-  still takes precedence. `merge-authorization-prompt.sh` and
-  `merge-guard-grant.sh` support 1–10 distinct target numbers in `target-goal`
-  grants (via 1–10 targets on `完成并合并`/`finish and merge` or 2–10 targets
-  on short `合并`/`merge`/`land`, with `PR`/`MR` optional and single-target
-  `.id` preserved for baseline parity), matching closed `gh pr merge` or
-  `glab mr merge` commands against the bound `origin` repository and removing
-  each matched number atomically inside the session lock without refreshing
-  the arming timestamp.
+  still takes precedence. The scanner classifies commands; the Python module
+  owns the session timeline, `ccl-merge-grant` and the decision on one platform
+  merge, and any failure there is a deny.
+- `merge-authorization-prompt.sh` records what the user typed and answered in a
+  popup. It must never record text an agent or a host wrote: task
+  notifications, cross-session messages and subagent prompts stay out. Register
+  it for every host event that carries a popup answer.
+- A merge grant holds while no covering revocation follows the quoted sentence
+  in the timeline. The agent chooses the repository and scope from context.
+  Check the quote against the record without inferring scope from its wording.
+  Keep the timeline free of counters, locks and per-grant expiry.
 - `host-input.py` reads a Codex code-mode turn (tools wrapped in an `exec`
   script) only through its completed `event_msg` `item_completed` records,
   never the script text: a `FileChange` adds its paths to the edit paths, and a
@@ -196,8 +199,8 @@ Rules:
   question context check
   (`guard-question-context.sh`, PreToolUse on `AskUserQuestion` and `question`,
   which denies a bare popup ask with no state sentence and fails open on any
-  hook or input error; listed in `UNSUPPORTED` in `agy-bridge.py` because
-  Antigravity has no popup question tool). The read takes at most 32 KiB of UTF-8 from a regular file
+  hook or input error; listed in `UNSUPPORTED` in `agy-bridge.py` because the
+  bridge does not route `ask_question` before it runs). The read takes at most 32 KiB of UTF-8 from a regular file
   without blocking on special files; the alias is a YAML scalar (one pair of
   quotes, an optional trailing ` #` comment; the key may be indented or have
   spaces before its colon; frontmatter ends at the first `---` line) that must start with a letter and
@@ -264,8 +267,8 @@ Rules:
   edit-isolation guards and the owner-dispatch engine;
   `test_hook_remaining_field_reads.py` pins live `788470c` differential parity,
   stall bounds, peak RSS and jq-spawn counts for `skill-extraction-gate-stop.sh`,
-  `remind-review-covers-head.sh`, `remind-post-merge-cleanup.sh`,
-  `merge-authorization-prompt.sh` and `remind-unverified-cli-flag.sh`.
+  `remind-review-covers-head.sh`, `remind-post-merge-cleanup.sh` and
+  `remind-unverified-cli-flag.sh`.
 - `session-start.sh` starts `codex-hook-trust-sync.py sync --from-hook` only
   when the user's consent file
   (`${XDG_CONFIG_HOME:-~/.config}/ccl-skills/codex-hook-trust-sync.json`,
@@ -305,6 +308,8 @@ Validation:
 
 - `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`
 - `git diff --check`
+- `python3 hooks/test_merge_guard_grant.py` and
+  `bash hooks/test_guard_merge_authorization.sh` when merge authorization changes
 - `python3 hooks/test_agy_bridge.py` when the bridge, `hooks.json` or the root
   `hooks.json` changes
 - `python3 hooks/test_hook_field_reads.py` and

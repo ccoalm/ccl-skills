@@ -24,42 +24,27 @@
 # merge/rebase between dev branches; merging main INTO a feature branch;
 # glab/gh view/create/list; quoted mentions (commit messages) are masked.
 #
-# RELEASE VALVE (user-directive — specs:
-# specs/007-merge-gate-user-directive-valve/spec.md +
-# specs/008-batch-merge-grant/spec.md): the prose contract says the USER's
-# explicit merge directive ("合并"/"merge") IS the authorization.
-# hooks/merge-authorization-prompt.sh (UserPromptSubmit) observes the
-# harness-delivered human prompt and arms a session-scoped sentinel; at the
-# would-deny moment this guard consumes it and ALLOWS platform merge shapes
-# only (glab mr merge / gh pr merge / merge API / merge GraphQL). Two grant
-# kinds:
-#   `armed` / `armed <id>`  — ONE-SHOT (≤60 min), optionally bound to an
-#                             MR/PR number ("merge !546").
-#   `armed batch <N>`       — COUNTED batch (≤240 min from arming), armed by
-#                             "批量合并 <N>": each platform merge consumes ONE
-#                             unit; unbound by design (dependent-repo MRs do
-#                             not exist yet when a dependency chain starts) —
-#                             the duty to merge only the presented release
-#                             plan stays prose (worktree-isolation 合并执行
-#                             协议). Any new user prompt revokes the rest.
-#   JSON target-goal     — 1–10 explicit PR/MR targets, ≤60 min from arming,
-#                          repository + PR/MR bound, consumed one ID at a time;
-#                          neutral prompts preserve, unknown prompts suspend.
+# SESSION GRANTS: the user's own words authorize a merge, and the agent registers
+# them with `ccl-merge-grant add --project host/owner/repo <scope> --quote '<words>'`.
+# That is a command shape, not a program: merge-guard-grant.py answers it here and
+# the deny text carries the result, so nothing runs. It checks the quote against
+# what merge-authorization-prompt.sh recorded, then a platform merge shape (glab mr
+# merge / gh pr merge) whose repository and number a grant covers is released. The
+# grant lasts for the session until revoked; ordinary messages do not affect it.
 # Direct default-branch advancement (git push main, git merge on main, …)
-# is NEVER released by the valve — the sanctioned landing path is the MR.
-# The sentinel is legitimately written only by the prompt hook; an agent
-# forging it via Bash is deliberate circumvention, same declared
-# out-of-scope class as the obfuscation exclusions below.
+# is NEVER released by a grant — the sanctioned landing path is the MR.
+# The timeline is legitimately written only by these hooks; an agent forging
+# it via Bash is deliberate circumvention, same declared out-of-scope class
+# as the obfuscation exclusions below.
 #
 # Degrade semantics (per hooks/AGENTS.md):
 #   - jq or git missing → visible warning, NOT enforced (do not brick Bash).
 #   - Internal parse errors → fail-open (allow), same as the edit guard.
 #   - The deny itself is fail-closed for the matched command shapes: an agent
-#     cannot self-clear this gate. Release paths: the user's explicit merge
-#     directive (valve above) or a human disabling the hook via /hooks.
-#   - Valve failure modes (no session_id, unreadable/stale/foreign sentinel,
-#     malformed grant/count, session lock unavailable) fall back to deny —
-#     fail-closed.
+#     cannot self-clear this gate. Release paths: a registered grant (above)
+#     or a human disabling the hook via /hooks.
+#   - No session_id, no python3, an unreadable or foreign timeline, or a failed
+#     branch lookup falls back to deny — fail-closed.
 # Enforcement is Claude-Code-hard only; hosts that ignore PreToolUse deny
 # (e.g. Codex) get advisory coverage via bootstrap + worktree-isolation.
 # NOT a security boundary: obfuscation (eval, subshell, interpreter -e,
@@ -84,17 +69,17 @@
 #   2. A digit-led redirect used as a command PREFIX that hides the command word
 #      (`10>/log git push main`, `2>/dev/null git push main`).
 #   3. Heredoc bodies (`<<EOF`… whose data lines are walked as commands).
-# Raw HTTP merge REST coverage reuses the SAME normalized segment and release
-# valve as glab/gh; it is not a second shell tokenizer or grant state machine.
+# Raw HTTP merge REST coverage reuses the SAME normalized segment as glab/gh;
+# it is not a second shell tokenizer, and no grant releases an API merge.
 # Routine direct `curl` PUT spellings (`-X`/`--request`, upload-file implicit
 # PUT) and `wget --method PUT` are classified for exact GitLab v4 and GitHub
 # REST merge paths on any non-empty HTTP(S) host. Query/fragment are removed;
 # path case is preserved and percent escapes are not decoded. Header, body,
 # output, referer, DoH, proxy, and user-agent values are not URL operands.
 # An unrecognized option adjacent to a merge-shaped value is ambiguous and
-# cannot consume a grant. Repeated curl request options follow curl's
+# is denied. Repeated curl request options follow curl's
 # last-option-wins rule; conflicting wget methods, curl `--next` with a changed
-# method, and multiple merge URLs deny without consuming a grant.
+# method, and multiple merge URLs deny.
 # Deliberate command construction remains out of scope with the general
 # non-security-boundary declaration above: dynamic/eval/interpreter/xargs URLs,
 # external curl/wget config, and encoded path or command obfuscation. The raw
@@ -135,15 +120,16 @@ if ! merge_guard_dir=$(merge_guard_directory "${BASH_SOURCE[0]}") || [ -z "$merg
   printf '%s\n' 'merge-authorization guard: could not resolve hook directory; reinstall the hook runtime' >&2
   exit 2
 fi
-for merge_guard_part in merge-guard-scan.sh merge-guard-grant.sh; do
+for merge_guard_part in merge-guard-scan.sh merge-guard-grant.py; do
   merge_guard_file="$merge_guard_dir/$merge_guard_part"
   if [ -L "$merge_guard_file" ] || [ ! -f "$merge_guard_file" ] || [ ! -r "$merge_guard_file" ] \
-      || [ ! -s "$merge_guard_file" ] || ! source "$merge_guard_file"; then
+      || [ ! -s "$merge_guard_file" ]; then
     printf 'merge-authorization guard: cannot load %s; reinstall the hook runtime\n' "$merge_guard_part" >&2
     exit 2
   fi
 done
-if ! declare -F merge_guard_scan ensure_base_git_context merge_guard_use_grant >/dev/null; then
+if ! source "$merge_guard_dir/merge-guard-scan.sh" \
+    || ! declare -F merge_guard_scan ensure_base_git_context >/dev/null; then
   printf '%s\n' 'merge-authorization guard: incomplete hook runtime; reinstall the hook runtime' >&2
   exit 2
 fi
@@ -157,17 +143,17 @@ fi
 # costs more than linear time or memory, and a crafted payload could stall the
 # hook past the host timeout, where it no longer blocks.
 # The values land in hf_* variables, unset first so an inherited export of
-# these names cannot pass them to children; cmd, cwd, sid and tpath are then
+# these names cannot pass them to children; cmd and cwd are then
 # assigned where the per-field reads assign them.
-unset fields fields_read hf_cmd hf_cwd hf_sid hf_tpath
+unset fields fields_read hf_cmd hf_cwd
 fields=$(printf '%s' "$input" | jq -rs '
   def trim_nl($n): if endswith("\n") then (if $n == 0 then null else .[:-1] | trim_nl($n - 1) end) else . end;
   select(length == 1) | .[0]
-  | [(.tool_input.command // ""), (.cwd // ""), (.session_id // ""), (.transcript_path // "")]
+  | [(.tool_input.command // ""), (.cwd // "")]
   | select(all(.[]; type == "string" and length <= 65536
       and (split("\u0000") | length) < 2))
   | map(trim_nl(16)) | select(all(.[]; type == "string"))
-  | "hf_cmd=\(.[0] | @sh) hf_cwd=\(.[1] | @sh) hf_sid=\(.[2] | @sh) hf_tpath=\(.[3] | @sh) fields_read=1"' 2>/dev/null)
+  | "hf_cmd=\(.[0] | @sh) hf_cwd=\(.[1] | @sh) fields_read=1"' 2>/dev/null)
 fields_read=""
 case "$fields" in *' fields_read=1') eval "$fields" ;; esac   # every value is @sh-quoted
 
@@ -180,30 +166,29 @@ if [ -n "$fields_read" ]; then cwd=$hf_cwd; else
 fi
 [ -n "$cwd" ] && [ -d "$cwd" ] || cwd=$(pwd)
 
-# Release-valve sentinel (armed by hooks/merge-authorization-prompt.sh on an
-# explicit user merge directive; consumed below on platform merge shapes —
-# one-shot grants whole, batch grants one unit at a time). KEEP IN SYNC with
-# that script's path derivation and lock protocol.
-if [ -n "$fields_read" ]; then sid=$hf_sid; tpath=$hf_tpath; else
-  sid=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null)
-  tpath=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
-fi
-case "$sid" in */*|*..*) sid="" ;; esac   # session_id is a path component
-sentinel=""; lock_dir=""
-if [ -n "$sid" ]; then
-  sentinel="${TMPDIR:-/tmp}/ccl-skills-merge-auth-$(id -u)/$sid"
-  lock_dir="${TMPDIR:-/tmp}/ccl-skills-merge-auth-$(id -u)/$sid.lock"
-fi
-
 deny() {
   jq -nc --arg r "$1" \
     '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
   exit 0
 }
 
-DENY_TEXT_MR="合并授权闸：该命令会合并 MR/PR，但本闸没有可核验的有效执行额度（可能缺失、过期、撤销或因未识别消息而暂停）。这不等于用户的目标授权不存在。先检查已有目标和宿主正常审批路径；没有可用路径时说明限制并请求最小放行，不得自行写哨兵或绕过。支持独立合并指令、批量合并 N，以及当前 origin 仓库的明确指令：完成并合并 PR #123 / 完成并合并 MR !123。任意发布目标及后续 PR 归属不由正则推断。"
-DENY_TEXT_GOAL="合并授权闸：目标授权仅适用于原仓库和指定 PR/MR。请使用单条直接 gh pr merge / glab mr merge 命令，显式编号；gh 使用 --repo host/owner/repo，glab 使用 --repo https://host/namespace/repo。gh 指定 --merge/--squash/--rebase，glab 指定 --auto-merge=false --yes，可附完整 head SHA。其他参数、API、shell 组合或不同目标未核验，额度未消费。"
-DENY_TEXT_GIT="合并授权闸：该命令会直接推进 main/默认分支（push/merge/pull 到默认分支）。该形态不适用用户回复\"合并\"的放行阀——落地必须走 MR 流程（push 功能分支 → MR → 用户授权后平台合并）；人工确需直推可经 /hooks 关闭本闸。"
+# merge-guard-grant.py decides from the original payload. No answer is a deny.
+merge_guard_grant() {
+  local answer
+  if ! command -v python3 >/dev/null 2>&1; then
+    deny "合并授权闸：登记和核对合并授权需要 python3，当前 PATH 里没有，命令未放行。"
+  fi
+  answer=$(printf '%s' "$input" | python3 -I "$merge_guard_dir/merge-guard-grant.py" guard "$@" 2>/dev/null)
+  case $? in
+    0) if [ -n "$answer" ] && printf '%s' "$answer" | jq -e '.hookSpecificOutput.permissionDecision // .systemMessage | strings' >/dev/null 2>&1; then
+         printf '%s\n' "$answer"; exit 0
+       fi ;;
+    3) [ "$*" = --merge ] || return 0 ;;   # a merge always needs a decision
+  esac
+  deny "合并授权闸：授权记录核对失败，命令未放行。重试一次；仍失败时重新安装 ccl-skills 钩子。"
+}
+
+DENY_TEXT_GIT="合并授权闸：该命令会直接推进 main/默认分支（push/merge/pull 到默认分支）。会话合并授权不适用于这种形态——落地必须走 MR 流程（推送功能分支 → MR → 用户授权后平台合并）；人工确需直推可经 /hooks 关闭本闸。"
 # Same deny, accurate reason. This闸 reads the command TEXT, so a `-C`/--git-dir/
 # --work-tree target written as a shell variable cannot be expanded here; the branch
 # context then falls back to the cwd (fail-closed, because that unknown path may be
@@ -211,12 +196,12 @@ DENY_TEXT_GIT="合并授权闸：该命令会直接推进 main/默认分支（pu
 # them read it as "the gate is broken" — merging main INTO a feature worktree is
 # explicitly allowed, it just has to be legible.
 DENY_TEXT_GIT_UNRESOLVED="合并授权闸：命令用 -C/--git-dir/--work-tree 指向了另一个仓库，但目标路径写成了 shell 变量，本闸读的是命令文本、展开不了，因此无法确认它不是默认分支检出——按闭式失败处理。若这是「把 main 合进功能分支/worktree」（允许的形态），把目标写成**字面绝对路径**（git -C /abs/path/to/worktree merge origin/main），或直接 cd 进该 worktree 再执行；若确实要推进 main/默认分支，仍按 MR 流程走。"
-DENY_TEXT_AUTO="合并授权闸：该命令会开启 auto-merge / merge-when-pipeline-succeeds / 排队合并，或用 --admin 绕过平台检查。即便用户已授权合并，执行也必须一次性立即合并且不绕过检查（如 glab mr merge <iid> --auto-merge=false --yes），不得转 auto-merge/排队/--admin（见 worktree-isolation 合并执行协议）；该形态不适用放行阀。"
-DENY_TEXT_SPELL="合并授权闸：授权有效但命令拼写不满足一次性立即合并要求——glab 需显式 --auto-merge=false（pipeline 运行中裸 merge 会默认转 auto-merge），gh 需显式 --merge/--squash/--rebase 策略，merge REST API 需显式 -X PUT。授权未消费，按上述拼写改写命令直接重试即可（无需用户重新授权）。"
-DENY_TEXT_TARGET="合并授权闸：用户授权指向了特定 MR/PR 编号，但该命令的合并对象与之不符或无法识别。授权未消费——请显式点名该编号（如 glab mr merge <授权编号> --auto-merge=false --yes）后重试；确需合并其他 MR 请让用户重新授权。"
-DENY_TEXT_MULTI="合并授权闸：同一条命令内检测到多个平台合并调用。每条命令只放行一个合并——把命令拆开逐条执行（单个授权下每个合并由用户分别授权；批量授权下每条命令消费 1 个额度，无需用户再次回复）。"
-DENY_TEXT_HELP="合并授权闸：命令带 -h/--help，只会打印帮助、不会合并，因此拒绝且不消费授权。查看帮助请用 glab help mr merge 或 gh help pr merge；正式合并时去掉帮助参数，用户已给的授权仍然有效。"
-DENY_TEXT_AMBIGUOUS="合并授权闸：检测到原始 HTTP 客户端、变更 method 的选项和 merge endpoint，但 method、transfer 边界、目标或动作数无法可靠关联。授权未消费——请改写成单个 curl/wget、单个明确 PUT method 和单个 merge URL 后重试。"
+DENY_TEXT_AUTO="合并授权闸：该命令会开启 auto-merge / merge-when-pipeline-succeeds / 排队合并，或用 --admin 绕过平台检查。会话合并授权不适用于这些形态：执行必须一次性立即合并且不绕过检查（如 glab mr merge <iid> --repo https://host/group/repo --auto-merge=false --yes，见 worktree-isolation 合并执行协议）。"
+DENY_TEXT_MULTI="合并授权闸：同一条命令内检测到多个平台合并调用。每条命令只放行一个合并，拆开逐条执行；授权不受影响。"
+DENY_TEXT_HELP="合并授权闸：命令带 -h/--help，只会打印帮助、不会合并。查看帮助请用 glab help mr merge 或 gh help pr merge；正式合并时去掉帮助参数，授权不受影响。"
+DENY_TEXT_AMBIGUOUS="合并授权闸：检测到原始 HTTP 客户端、变更 method 的选项和 merge endpoint。API 合并一律不放行，请改用 gh pr merge 或 glab mr merge，并写明编号和仓库；授权不受影响。"
+
+case "$cmd" in *ccl-merge-grant*) merge_guard_grant ;; esac
 
 merge_guard_scan
 
@@ -237,15 +222,13 @@ fi
 if printf '%s\n' "$verdicts" | grep -q '^DENY_HTTP_AMBIGUOUS'; then
   deny "$DENY_TEXT_AMBIGUOUS"
 fi
-# Exactly ONE platform merge per COMMAND: a compound command with several
-# merge calls is denied whole (grant intact). Under a one-shot grant the
-# split commands each need a fresh directive; under a batch grant each
-# split command consumes one unit.
+# Exactly ONE platform merge per COMMAND: a compound command with several merge
+# calls is denied whole, so each released command names one verified target.
 if [ "$(printf '%s\n' "$verdicts" | grep -c '^DENY_MR')" -gt 1 ]; then
   deny "$DENY_TEXT_MULTI"
 fi
 if printf '%s\n' "$verdicts" | grep -q '^DENY_MR'; then
-  merge_guard_use_grant
+  merge_guard_grant --merge
 fi
 
 # Visible-degrade warning (allow still stands): the repo has an origin remote

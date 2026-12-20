@@ -8,8 +8,8 @@ new permission request. It does not authorize unrelated releases, protection
 changes or destructive data operations. Preparation-only and stop instructions
 prevail. A single "merge" covers the one MR/PR under discussion; an explicit
 "批量合并 N" remains limited to N merges in the presented plan.
-Execution and host-grant limits are canonical in `worktree-isolation`
-「合并执行协议」.
+Execution rules and the session grant registration are canonical in
+`worktree-isolation` 「合并执行协议」.
 
 Before asking for or acting on authorization, read back the current MR/PR
 (single form), or present the concrete delivery sequence (goal/batch form):

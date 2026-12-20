@@ -53,6 +53,7 @@ exec '{shutil.which("git")}' -c 'url.{self.origin}.insteadOf={URL}' "$@"
                          "agent-context/stop-recheck.md", "agent-context/subagent-start.md", "hooks/host-input.py",
                          "hooks/host_input_paths.py", "hooks/host_input_prose.py", "hooks/host_input_records.py",
                          "hooks/hooks.json", "hooks/skill-loading.py", "hooks/hazard_cards.py", "hooks/sample.sh",
+                         "hooks/merge-guard-grant.py",
                          "scripts/owner-dispatch/owner-dispatch.sh"):
                 path = directory / name
                 path.parent.mkdir(exist_ok=True, parents=True)

@@ -1,0 +1,52 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Stop treating counts and issue references as named PR numbers",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 49,
+      "body": "`NAMED_NUMBERS` takes any digits that come right after `合并`, `merge`, a bare `#` or an ASCII `!`. Suppose the user says \"合并 2 个 PR\", \"merge 2 PRs\", \"好的!3个PR都合并\", \"问题 #12 修好后合并全部 PR\" or \"Issue#12 done, merge all\". In each case `said_at` finds a named number ({2}, {3} or {12}) and refuses `--all`. The refusal then tells the agent \"请按原编号用 --mr 逐个登记\", and `--mr 2`, `--mr 3` or `--mr 12` is accepted. The gate has turned a count or an issue number into an authorized PR number. Following the hook's own instruction, the agent registers and merges an unrelated PR #2/#3/#12, while the PRs the user meant stay blocked. The `issue ` lookbehind only skips the English word followed by exactly one space. The `！`→`。` swap only covers the full-width mark."
+    },
+    {
+      "severity": "P2",
+      "title": "Detect common phrasings that name PRs without a trigger directly before the digits",
+      "file": "hooks/merge-guard-grant.py",
+      "line": 49,
+      "body": "The pattern only finds a number when it comes right after `PR`, `MR`, `merge`, `合并`, `#` or `!`, with nothing but optional spaces or a `#`/`!` in between. \"Merge PRs 7 and 8\", \"merge pull request 7\", \"合并第 7 个 PR\", \"7 号 PR 合并\" and \"PR-7 合并\" all produce an empty number set. `said_at` therefore accepts `--all` for these sentences, and that grant covers every PR in the repository, including ones the user never named. G3a says \"引用中明确点名 PR/MR 编号 → 只能按所列编号登记\", and that guarantee silently fails for these everyday wordings."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "4bcbe6dc132daccc64e6436394842402dc11ad37",
+  "head": "4bcbe6dc132daccc64e6436394842402dc11ad37",
+  "candidate_digest": "6913ab45e32aee935482031c99ec339a329e0df6af0dc04a1c2c07195d38c424",
+  "worktree_clean": false,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "94b809d0b5694c9d0e4cb295790cb70258372b51ef67fc471cc778867ad3375a",
+  "elapsed_seconds": 59.8,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 59.2
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family",
+      "model": "gpt-6.3-astra"
+    }
+  ],
+  "recorded_at": "2026-12-20T07:52:35+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-20T075235Z-challenge-3921308.txt"
+}

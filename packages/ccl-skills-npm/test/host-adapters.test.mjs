@@ -242,6 +242,7 @@ test("OpenCode installs bundled skills and preserves shared files on uninstall",
 		"hooks/host_input_prose.py",
 		"hooks/host_input_records.py",
 		"hooks/skill-loading.py",
+		"hooks/merge-guard-grant.py",
 		...readdirSync(join(pluginAssets, "hooks"), { withFileTypes: true })
 			.filter((entry) => entry.isFile() && entry.name.endsWith(".sh") && !entry.name.startsWith("test_"))
 			.map((entry) => `hooks/${entry.name}`),
@@ -495,6 +496,20 @@ test("OpenCode installs an override whose hook predates the Stop rules file", (t
 	assert.equal(existsSync(join(f.home, ".config/opencode/ccl-skills/runtime/agent-context/stop-recheck.md")), false);
 });
 
+test("OpenCode installs an override whose merge guard still uses the shell grant module", (t) => {
+	const f = fixture(), override = join(f.root, "checkout");
+	t.after(() => rmSync(f.root, { recursive: true, force: true }));
+	cpSync(join(assets, "marketplace/plugins/ccl-skills"), override, { recursive: true });
+	const hook = join(override, "hooks/guard-merge-authorization.sh");
+	writeFileSync(hook, readFileSync(hook, "utf8").replaceAll("merge-guard-grant.py", "merge-guard-grant.sh"));
+	const context = { home: f.home, assets, env: { ...f.env, CCL_SKILLS_REPO: override } };
+	assert.equal(runOpenCode("install", {}, context).status, "invalid-source-override");
+	writeFileSync(join(override, "hooks/merge-guard-grant.sh"), "# synthetic merge module\n");
+	rmSync(join(override, "hooks/merge-guard-grant.py"));
+	assert.equal(runOpenCode("install", {}, context).status, "installed");
+	assert.equal(existsSync(join(f.home, ".config/opencode/ccl-skills/runtime/hooks/merge-guard-grant.sh")), true);
+});
+
 test("OpenCode update refuses a retired skill with a symlinked parent before deleting external files", (t) => {
 	const f = fixture(), override = join(f.root, "checkout"), outside = join(f.root, "outside");
 	t.after(() => rmSync(f.root, { recursive: true, force: true }));
@@ -714,7 +729,7 @@ test("OpenCode refuses incomplete split merge guards but accepts a legacy overri
 	const f = fixture(), source = join(f.root, "merge-source");
 	cpSync(join(assets, "marketplace/plugins/ccl-skills"), source, { recursive: true });
 	const hook = join(source, "hooks/guard-merge-authorization.sh");
-	const parts = ["hooks/merge-guard-scan.sh", "hooks/merge-guard-grant.sh"];
+	const parts = ["hooks/merge-guard-scan.sh", "hooks/merge-guard-grant.py"];
 	const context = { home: f.home, assets, env: { ...f.env, CCL_SKILLS_REPO: source } };
 	const runtime = join(f.home, ".config/opencode/ccl-skills/runtime");
 	writeFileSync(hook, "#!/usr/bin/env bash\n \t# CCL merge guard runtime: split\t \r\n");

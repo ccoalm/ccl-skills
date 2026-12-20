@@ -44,6 +44,7 @@ DISPATCH = {
                                'remind-test-pipeline.sh'),
     'PreToolUse:invoke_subagent': ('guard-delegation-owner.sh', 'subagent-start.sh'),
     'PostToolUse:run_command': ('remind-post-merge-cleanup.sh',),
+    'PostToolUse:ask_question': ('merge-authorization-prompt.sh',),
     # headless-background-stop.sh is inert here: it acts only for a Claude Code sdk
     # entrypoint, which the bridge never passes on.
     'Stop': ('owner-dispatch-stop.sh', 'skill-extraction-gate-stop.sh', 'proposed-next-stop.sh',
@@ -57,7 +58,7 @@ FAIL_CLOSED = {'PreToolUse:edit': DISPATCH['PreToolUse:edit'],
                'PreToolUse:run_command': ('owner-dispatch-guard.sh', 'guard-merge-authorization.sh'),
                'PreToolUse:invoke_subagent': DISPATCH['PreToolUse:invoke_subagent']}
 UNSUPPORTED = {'skill-context-compact.sh': 'unsupported:no-compaction-event',
-               'guard-question-context.sh': 'unsupported:no-popup-question-tool'}
+               'guard-question-context.sh': 'unsupported:popup-question-check-not-wired'}
 STOP_CAPS = {'owner-dispatch-stop.sh': 10, 'skill-extraction-gate-stop.sh': 15}
 
 
@@ -82,6 +83,7 @@ SHOWING_RE = re.compile(r'^Showing lines (\d+)-(\d+) of (\d+)\s*$', re.M)
 # A read past the byte limit: offsets index the formatted `N: line` stream of lines A-B.
 PARTIAL_RE = re.compile(r'^Partial read \(lines (\d{1,9})-(\d{1,9}) of (\d{1,9})\)\. Showing bytes '
                         r'(\d{1,9})-(\d{1,9}) of (\d{1,9}) in this line range\b[^\n]*$', re.M)
+ANSWER_RE = re.compile(r'^A([1-9][0-9]?): ', re.M)  # one answer in an ask_question result
 NUMBERED_RE = re.compile(r'(\d+): ?(.*)\Z', re.S)
 SESSION_RE = re.compile(r'[A-Za-z0-9_-]{1,128}\Z')
 HANDLER_BUDGET = {'SessionStart': 12, 'PreInvocation': 17, 'PreToolUse': 77,
@@ -125,6 +127,12 @@ def conversation(agy):
     raw = value if isinstance(value, str) and value else f'pid-{os.getppid()}'
     session = raw if SESSION_RE.match(raw) else digest(raw)
     return session, digest(raw)
+
+
+def subagent(agy):
+    """True in a child conversation, where the agent wrote the prompt, not the user."""
+    root = agy.get('rootConversationId')
+    return bool(root) and root != agy.get('conversationId')
 
 
 def resolve_cwd(agy):
@@ -1372,6 +1380,8 @@ def pre_invocation(agy, deadline):
     texts = []
     key, prompt = resolve_turn_key(agy, ctx)
     for script in DISPATCH['PreInvocation:first-of-turn']:
+        if script == 'merge-authorization-prompt.sh' and subagent(agy):
+            continue
         marker = state_dir() / f"{ctx['key']}.{script}.turn"
         try:
             if not key or marker.read_text(encoding='utf-8').strip() == key:
@@ -1469,11 +1479,38 @@ def pre_tool_use(agy, deadline):
     return {'decision': 'allow', 'overwrite': {'Prompt': f'{prefix}\n\n{original}'.strip()}}
 
 
+def popup_answers(args, result):
+    """The Claude form of an ask_question call: ({'questions'}, {'answers': [text per question]}).
+
+    The result reads "Duration: 33s\nA1: <label>\nA2: <label>, <label>".
+    """
+    questions = args.get('questions')
+    if isinstance(questions, str):
+        try:
+            questions = json.loads(questions)
+        except ValueError:
+            questions = None
+    questions = questions if isinstance(questions, list) else []
+    parts = ANSWER_RE.split(result) if isinstance(result, str) else []
+    if parts[1::2] != [str(number) for number in range(1, len(questions) + 1)]:
+        parts = []  # an answer missing, or one typed with a line that reads like the next answer
+    return {'questions': questions}, {'answers': [text.strip() for text in parts[2::2]]}
+
+
 def post_tool_use(agy, deadline):
     call = agy.get('toolCall') if isinstance(agy.get('toolCall'), dict) else {}
+    args = tool_args(call)
+    if call.get('name') == 'ask_question':
+        if subagent(agy) or agy.get('error'):
+            return {}
+        tool_input, response = popup_answers(args, agy.get('result'))
+        ctx = context(agy)
+        for script in DISPATCH['PostToolUse:ask_question']:
+            run_hook(script, payload(ctx, 'PostToolUse', tool_name='ask_question', tool_input=tool_input,
+                                     tool_response=response), ctx['cwd'], deadline, 5)
+        return {}
     if call.get('name') != 'run_command':
         return {}
-    args = tool_args(call)
     ctx = context(agy)
     error = agy.get('error') if isinstance(agy.get('error'), str) else ''
     data = payload(ctx, 'PostToolUse', tool_name='Bash', tool_input={'command': command_of(args) or ''},
