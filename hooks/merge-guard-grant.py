@@ -46,14 +46,6 @@ PLATFORM_SECONDS = 3
 SESSION = re.compile(r'(?!\.)[A-Za-z0-9._-]{1,200}\Z')
 PROJECT = re.compile(r'[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9_][A-Za-z0-9._-]*){2,}\Z')
 NUMBER = re.compile(r'[1-9][0-9]{0,8}\Z')
-NUMBER_LIST = r'[0-9]+(?:(?:\s*(?:[,、/和]|and)\s*|\s+)[0-9]+)*'
-ORDINAL = r'(?:第\s*[0-9]+\s*个|[0-9]+\s*号)'
-NAMED_NUMBERS = re.compile(
-    rf'(?:(?<![a-z0-9_])(?:[PM]Rs?|(?:pull|merge) requests?)\s*(?:编号|[-#!:])?|#|!(?![0-9]+个))\s*{NUMBER_LIST}'
-    r'|/(?:pull|merge_requests)/[0-9]+'
-    rf'|(?<![0-9]){ORDINAL}(?:\s*[,、和]\s*{ORDINAL})*\s*[PM]R'
-    # An unlabelled list must stand alone: "merge 2 open PRs" specifies a count.
-    rf'|(?:\bmerge\b|合并)\s*{NUMBER_LIST}(?=\s*(?:[。.!?;，,]|$))', re.I | re.ASCII)
 BRANCH = re.compile(r'(?![-/.])[A-Za-z0-9._/-]{1,200}(?<![/.])\Z')
 SHA = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})\Z')
 RECOMMENDED = re.compile(r'\s*[(（](?:recommended|推荐)[)）]\s*\Z', re.I)  # a mark hosts add to an option label
@@ -223,16 +215,8 @@ def bounded(text):
     return text[:max((match.end() for match in SENTENCE_END.finditer(text) if match.end() <= kept), default=0)]
 
 
-def named_numbers(text):
-    """Common PR/MR references, excluding issue labels and counts such as 'merge 2 PRs'."""
-    text = unicodedata.normalize('NFKC', text)
-    text = re.sub(r'(?:\bissue|问题)\s*#\s*[0-9]+', ' ', text, flags=re.I | re.ASCII)
-    return {n.lstrip('0') for match in NAMED_NUMBERS.finditer(text)
-            for n in re.findall(r'[0-9]+', match.group())}
-
-
-def said_at(events, quote, scope, value):
-    """Match a whole message, sentence or popup answer and respect any explicit numbers."""
+def said_at(events, quote):
+    """When the user last said this: a whole message or sentence, or a whole popup answer."""
     wanted = normal(quote)
     if not wanted:
         return None
@@ -241,13 +225,7 @@ def said_at(events, quote, scope, value):
         if event['kind'] not in ('say', 'choice') or not isinstance(text, str):
             continue
         parts = [text] + (SENTENCE_END.split(text) if event['kind'] == 'say' else [RECOMMENDED.sub('', text)])
-        for part in parts:
-            if normal(part) != wanted:
-                continue
-            # The caller's normalized quote can omit # or !. Check the recorded words.
-            numbers = named_numbers(part)
-            if numbers and (scope != 'mr' or value not in numbers):
-                raise Refused('原话点名了 PR/MR，请按原编号用 --mr 逐个登记。')
+        if any(normal(part) == wanted for part in parts):
             return event['at']
     return None
 
@@ -429,7 +407,7 @@ def grant_call(words, payload):
         raise Refused('--mr 要写一个 PR/MR 编号，例如 --mr 12；多个编号逐个登记。')
     if scope in ('target', 'source') and (not BRANCH.match(value) or '..' in value):
         raise Refused('分支名不合法；不支持通配符。')
-    moment = said_at(load(path), quote, scope, value)
+    moment = said_at(load(path), quote)
     if moment is None:
         raise Refused('本会话的用户发言里没有这句完整的话。--quote 要逐字引用用户自己说过的完整一句，'
                       '或弹窗里的完整回答；粘贴内容、代码块和引用行不算。用户没有说过时直接问用户，不要改写原话再试。')

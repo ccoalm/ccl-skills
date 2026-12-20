@@ -46,8 +46,8 @@ Rules:
   notifications, cross-session messages and subagent prompts stay out. Register
   it for every host event that carries a popup answer.
 - A merge grant holds while no covering revocation follows the quoted sentence
-  in the timeline. At registration, check explicit PR/MR numbers against
-  the recorded sentence. Leave intent and repository selection to the agent.
+  in the timeline. The agent chooses the repository and scope from context.
+  Check the quote against the record without inferring scope from its wording.
   Keep the timeline free of counters, locks and per-grant expiry.
 - `host-input.py` reads a Codex code-mode turn (tools wrapped in an `exec`
   script) only through its completed `event_msg` `item_completed` records,
