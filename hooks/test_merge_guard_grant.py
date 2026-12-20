@@ -311,7 +311,7 @@ class Revocation(Session):
         self.assertGranted('合并')
         time.sleep(0.005)
 
-    def test_stop_phrases_revoke_everything(self):
+    def test_stop_revokes_all_grants(self):
         for words in ('停', '不要合并。', 'STOP', 'cancel merge!', '别合并'):
             self.sid = f's{abs(hash(words))}'
             self.grant()
