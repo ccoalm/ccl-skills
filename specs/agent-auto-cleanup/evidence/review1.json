@@ -1,0 +1,92 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Don't close the pane while the agent's own background jobs are still running",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 254,
+      "body": "`own_processes` allows every process that descends from the invoking agent or its pty shell and has its cwd in the tree. `check_tree` only requires the current users to be a subset of that set. Scenario: earlier in the session the agent started a migration, deploy or long build in the background (for example Claude Code `run_in_background`, or `cmd &`) inside the tree. It then runs the cleanup script as its last command. The job counts as \"own\", so every pre-close check passes, and `terminal close` kills the pty and with it the job's process group. The policy says unfinished external side-effect tasks must never be killed for cleanup. Here they are killed silently. The tree is only kept afterwards if the job survived the hangup. No test covers a pre-existing descendant."
+    },
+    {
+      "severity": "P1",
+      "title": "Require more than a 5-second quiet window before treating a \"done\" turn as final",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 379,
+      "body": "The old code waited for the terminal to exit because Codex can look idle between replies while a Stop hook still needs its working directory. The new worker closes the terminal after one `done` snapshot that stays unchanged for `QUIET_SECONDS = 5`. Scenario: the agent prints the receipt line, and a Stop hook blocks the stop (for example this repo's session-close recheck or the closeout gates). The hook process exits, and the agent sends a new model request with no subprocess and no terminal output for more than 5 s. If Orca hasn't yet moved the agent's `state` back to `working`, the second snapshot equals the first, and the worker closes the pane in the middle of the continuation. I could not confirm how quickly Orca updates `state` for Codex, Claude or other agents after a hook blocks."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the \"pane will close automatically\" wording from tripping the done-close recheck",
+      "file": "skills/worktree-isolation/references/merge-and-teardown.md",
+      "line": 177,
+      "body": "The docs tell the agent to say that the pane will close and the workspace will be removed, and to put the receipt on the `proposed-next: done` line. The worker requires the next turn to keep the same `stateStartedAt`, so any Stop-hook continuation ends in \"another turn started\" and the tree is kept. Scenario: `session_close_recheck` runs `names_step(final)` (hooks/host-input.py:1261). Wording like \"Orca will close this pane and remove the workspace\" can read as a step still to run, so the hook blocks the stop and the cleanup quietly never happens, for every agent. I did not run `announces_steps` against this wording to confirm. No test sends a receipt-bearing final through the real Stop hook."
+    },
+    {
+      "severity": "P2",
+      "title": "Don't require byte-identical terminal output across the quiet window",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 381,
+      "body": "`snapshot()` returns `terminal[\"lastOutputAt\"]`, and the worker keeps the tree if it changed after the 5 s sleep. Scenario: an agent TUI that keeps redrawing while idle (spinner, clock or elapsed time in a status line, cursor refresh) moves `lastOutputAt` forward every few seconds. Every attempt then ends in \"new output or follow-up\", so for those agents the tree is never cleaned and the \"same rule for all agents\" goal fails. I could not confirm whether Orca's `lastOutputAt` counts idle redraws."
+    },
+    {
+      "severity": "P2",
+      "title": "Make sure untracked agents still have a working path",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 321,
+      "body": "Scheduling requires exactly one entry in `agents` with `state == \"working\"`, `orcaSessionId`, `paneKey` and `lastAssistantMessage`. It also requires `agent read` to return `kind == \"terminal\"`. Scenario: an agent Orca has no hook integration for (OpenCode, Gemini, Kimi, or a plain shell running the script by hand) has `ORCA_TERMINAL_HANDLE` set but no agent row, or a row without `lastAssistantMessage`. Before, this case used `tui-idle`. Now it is always refused, or later kept with a `KeyError` in the log. The non-Orca delay path also refuses because `ORCA_*` is set. The fake Orca returns full agent rows for the `other` provider, so the test cannot catch this. I could not confirm which agents Orca tracks."
+    },
+    {
+      "severity": "P2",
+      "title": "Confirm `orca worktree rm --delete-branch` keeps git's no-force guarantees",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 392,
+      "body": "Removal used to be `git worktree remove` without `--force` plus `git branch -d`, so git itself refused dirty trees and unmerged branches. Now it goes to Orca. Scenario: Orca's rm runs `git worktree remove --force` or `branch -D`, or archive hooks, as GUI tools often do. Then a file written between the last `check_tree` and the rm (the plan admits this window cannot be closed), or a tip that moved, is deleted with no git safety net. The test fake implements rm as a plain `git worktree remove` / `branch -d`, and the \"lock\" test relies on that assumption. I could not confirm what Orca's rm actually runs."
+    },
+    {
+      "severity": "P3",
+      "title": "Catch a process that exits inside the PermissionError handler",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 238,
+      "body": "The `except PermissionError` branch reads `/proc/<pid>/stat` again. If that process exits in between, the `FileNotFoundError` raised there is not caught by the sibling `except` clause. During scheduling this gives \"refused: Orca preflight failed\". In the worker it gives \"kept … FileNotFoundError\". A short-lived non-dumpable process in the same UID is enough to make cleanup fail intermittently."
+    },
+    {
+      "severity": "P3",
+      "title": "Add mutation tests for the completion guards",
+      "file": "skills/worktree-isolation/scripts/test_orca_cleanup.py",
+      "line": 648,
+      "body": "`test_mutations` never removes these guards: `agent[\"state\"] == \"working\"` at scheduling, `stateStartedAt > self.started`, `history[\"kind\"] == \"terminal\"`, `reply.count(\"proposed-next:\") == 1`, `row[\"childWorktreeIds\"] == []`, and the `cwd_users` check in `check_tree`. No kept case sends two `proposed-next:` lines, a done state with an unchanged `stateStartedAt`, a non-terminal history, child worktrees, or a process that joins after scheduling. Deleting any of those guards would leave the suite green. The removed shell probes (Codex without pane, Codex without thread ID) also have no replacement."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "272fde794c45dcf1bc0f66d4aa351a48fc914790",
+  "head": "272fde794c45dcf1bc0f66d4aa351a48fc914790",
+  "candidate_digest": "daaa4a6f3f5a54c3921d5b52d512aa242d3dd0b1cb60555ad2f116d4fde9cbff",
+  "worktree_clean": false,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "408340c2ab2c2c8d299406f2a8b25428389c850325a2f53fd31ba6a81f536f87",
+  "elapsed_seconds": 152,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 151.7
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family"
+    }
+  ],
+  "recorded_at": "2026-12-20T16:17:54+00:00"
+}

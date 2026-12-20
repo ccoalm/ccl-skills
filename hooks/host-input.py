@@ -1606,7 +1606,7 @@ POST_MERGE_CLEANUP = (
     'platform\'s merge evidence). Then run git -C <path> status --ignored -s (it must exit 0; rescue costly '
     'or uncertain artifacts and list what you kept or dropped). If this session works in that tree, it is '
     'not an occupant: finish everything else, then make worktree-isolation/scripts/worktree-self-cleanup.sh '
-    '<path> the last command. Under Orca, the worker waits until the Codex terminal exits. Other agents wait for their own terminal to go idle. Report the timeout and log location, then finish without polling. '
+    '<path> the last command. Under Orca, the worker closes only the originating pane after verified completion. All agents must have no follow-up or other occupants. Report the timeout and log location. Only when finished, append the printed cleanup receipt to the final proposed-next: done line. Do not poll. '
     'Without Orca, Codex keeps the tree and other agents use a short delay. Check the result and tell the user '
     'the wait condition or refusal reason; if it already ran in this turn, say so instead of running it again. Otherwise follow the teardown guards, verify cleanup and handle the remote separately. '
     'Leave it in '

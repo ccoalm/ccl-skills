@@ -1,0 +1,50 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Check the whole process tree of the originating pane before closing it",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 408,
+      "body": "The only process check before `orca terminal close` is `cwd_users`, which looks for processes whose cwd is inside the worktree. Closing the pane kills its pty, and that takes down every process in the pane's session, wherever its cwd is. Scenario: earlier in the turn the agent starts a migration or deploy in the background from the main checkout (`cd <main> && make deploy &`, or a Claude Code background Bash task). The process's cwd is outside the tree, so the scheduling check and both `check_tree` passes don't see it. The agent then ends with the receipt line, and the worker closes the pane. The pty closes, the half-finished deploy gets SIGHUP or is killed with the agent, and the worktree is removed anyway. The policy says unfinished external work must keep the tree and must never be killed for cleanup, but the worker only checks for processes running in the tree, not for jobs it kills by closing the pane."
+    },
+    {
+      "severity": "P2",
+      "title": "Take the last Orca snapshot right before `terminal close`, after the slow tree scan",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 406,
+      "body": "`finish()` compares `snapshot() == final` first. Only after that does it run `check_tree()`, which does a full `git status --ignored -uall` and a whole-tree `find` (up to 30s each in a tree with node_modules or large data). Then it closes the terminal without checking Orca again. Scenario: the agent prints the done line with the receipt. Five seconds later the snapshot matches, and `check_tree` starts walking a large tree. During that walk the user sends a follow-up (\"also fix X\") and the agent starts a new turn. The worker never looks at agent state again: it closes the pane, kills the new turn, and, unless the new turn already wrote files, goes on to `orca worktree rm --delete-branch`. The new request is lost and the user gets no notice. The plan accepts a small gap here; this ordering makes it as long as the slow scan."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "272fde794c45dcf1bc0f66d4aa351a48fc914790",
+  "head": "272fde794c45dcf1bc0f66d4aa351a48fc914790",
+  "candidate_digest": "059392309d83f09e0cd21eab36f339111c2f8121a0b12dfe88bfcf7c3fdc55ad",
+  "worktree_clean": false,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "408340c2ab2c2c8d299406f2a8b25428389c850325a2f53fd31ba6a81f536f87",
+  "elapsed_seconds": 127.8,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 127.3
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family"
+    }
+  ],
+  "recorded_at": "2026-12-20T16:27:11+00:00"
+}

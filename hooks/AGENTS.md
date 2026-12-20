@@ -75,7 +75,7 @@ Rules:
   steps, conditional on the merge having integrated that branch. The session
   working in that tree is not an occupant: the reminder points it at
   `worktree-isolation/scripts/worktree-self-cleanup.sh`, which reports when cleanup can run.
-  Under Orca, Codex waits for terminal exit and other agents wait for idle. The command
+  Orca uses one rule for every agent. Close only the original pane after verified completion with no follow-up or other occupants. The command
   match is best effort and the hook deletes nothing: it skips a merge followed
   by `||` or `&`, here-document bodies, queued merges, and a merge after any
   `cd` other than a `cd <dir> &&` right before it, which sets the directory
