@@ -165,7 +165,7 @@ line_has_all 'a branch still used after the merge is kept' '合并后还要继�
 text_lacks 'release-name exception' '分支名含 release'
 line_has_all 'another user keeps the tree' '别的会话或进程仍在用该树' '保留本地树和分支'
 line_has_all 'own tree cleaned by this session' '本会话所在的树不算占用' '由本会话自己清理'
-line_has_all 'own tree via the deferred script' 'worktree-self-cleanup.sh <path>' '本轮最后一个命令' 'Codex 等终端退出' '其他 Orca 会话等空闲'
+line_has_all 'own tree via the deferred script' 'worktree-self-cleanup.sh <path>' '本轮最后一个命令' 'Orca 核实无后续工作和其他占用' '关闭本窗格并清理工作区'
 text_lacks 'retired handoff' 'Manual transfer'
 line_has_all 'external-side-effect wait' '未完成的外部副作用任务' '等它完成再清'
 # The scan guards the removal, so it must come first — an order the substring

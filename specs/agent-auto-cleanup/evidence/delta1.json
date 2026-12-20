@@ -1,0 +1,71 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Stop the pane walk at a tool-owned PTY, or tell that case apart from the pane",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 43,
+      "body": "`origin()` takes the first ancestor that has a tty and leads its own session to be the Orca pane. Some agents run each tool command in its own PTY (for example, Codex unified exec, if enabled; I could not confirm it is used here). In that case the walk stops at the tool shell, so `session` is the short-lived tool session. `parents` then holds only script → wrapper → tool shell. Before this change, every ancestor up to pid 1 was allowed. Now the agent and the pane shell are left out of `allowed`. Their cwd is inside the tree, so scheduling always refuses with \"another process uses the tree or terminal\", and auto-cleanup never runs for that agent. Suppose instead the agent or pane shell sits outside the tree. Then the worker watches only the dead tool session, never sees the real pane's background jobs, and `terminal close` kills them. The tests use `start_new_session` with no tty, so this path is not exercised."
+    },
+    {
+      "severity": "P2",
+      "title": "Treat any non-allowlisted child of the agent or pane shell as a blocker only when it would actually be affected",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 82,
+      "body": "`occupants` now adds every descendant of the pane session, whatever its cwd, and `own_processes` refuses unless each one is an ancestor or matches `tool_transport`. That allowlist only covers `--mcp`, `codex-code-mode-host`, context-mode `./server.mjs` and the CodeGraph watchdog. Failing scenario: an agent other than Codex/Claude (or Codex/Claude itself) keeps an MCP or LSP server started as `npx -y pkg` or `uvx pkg` without `--mcp`, with its cwd outside the tree. Before this change it was ignored. Now every scheduling attempt refuses, so the cleanup no longer works as a \"通用规则\" for other agents. It fails safe, but it defeats the stated scope."
+    },
+    {
+      "severity": "P2",
+      "title": "Detect orphaned background jobs that run outside the tree, or soften the docs claim",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 70,
+      "body": "A job counts only if it is in the pane's session or is still a ppid-descendant of a pane process. Per the code comment, agent tool shells may call setsid. Failing scenario: from such a shell the agent runs `cd .. && nohup long_job_that_writes_into_tree/... &`, and the shell exits. The job is reparented to init/subreaper, is in neither the pane session nor the descendant closure, and has its cwd outside the tree. It is not reported, and `orca worktree rm` removes the directory while the job will still write into it later. `find -newer` only catches writes made before the final check. The docs line \"切到别的目录的后台任务也会阻止关窗\" claims more than the code guarantees. I could not confirm whether Codex tool shells really setsid."
+    },
+    {
+      "severity": "P2",
+      "title": "Make the test fixture independent of the runner's terminal session",
+      "file": "skills/worktree-isolation/scripts/test_orca_cleanup.py",
+      "line": 183,
+      "body": "`start_new_session=True` was meant to isolate the probe. But `origin()` deliberately walks past sessions that have no tty, up to the first session leader that has one. Run from an interactive terminal or an Orca pane, it picks the developer's shell or agent session. Every other descendant of that session then counts as an occupant: a `| tail`/`| tee` sibling, a parallel `make -j` recipe, or the agent's MCP servers. So `test_agents`/`test_asynchronous_removal` (\"done\"/\"async\") refuse and fail when an agent in Orca runs `make test`. CI, which has no tty, still passes."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert the refusal reason for the new `outside` probe",
+      "file": "skills/worktree-isolation/scripts/test_orca_cleanup.py",
+      "line": 197,
+      "body": "`assertIn(case, [...], result.stderr)` only checks that the case name is in a hard-coded list. It never checks stderr. The `outside` probe therefore passes on any exit-3 refusal, including an unrelated preflight crash (\"Orca preflight failed\") or a different occupant. It does not show that the outside-the-tree job was the cause. Also, no mutation targets the descendant-closure loop (`pane.update(children)`), so the setsid'd tool-shell path the code comment describes is untested."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "24f866272df5414499a3c01821a96f53c9145c7c",
+  "head": "272fde794c45dcf1bc0f66d4aa351a48fc914790",
+  "candidate_digest": "d3ed58889547f5af123f53d6229134f6517fc913c005da06e3392997ec1fda05",
+  "worktree_clean": false,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "408340c2ab2c2c8d299406f2a8b25428389c850325a2f53fd31ba6a81f536f87",
+  "elapsed_seconds": 137.9,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 137.4
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family"
+    }
+  ],
+  "recorded_at": "2026-12-20T16:33:55+00:00"
+}

@@ -3,15 +3,14 @@
 #
 # Usage: worktree-self-cleanup.sh [--ignored-reviewed] <worktree-path>
 #
-# Under Orca, Codex can report idle before a Stop hook continues the turn.
-# Wait for the originating terminal to exit. Never close it or type into it.
-# Other Orca sessions wait for tui-idle. Timeout or error keeps the tree.
+# Orca agents must finish in their own exclusive workspace. The worker
+# checks completion, closes that pane and asks Orca for safe removal.
 # Without Orca refuse Codex cleanup. Other hosts retain the short delay
 # (WORKTREE_SELF_CLEANUP_DELAY, default 5 seconds).
 # The process then rechecks branch, tip, the ignored list and that
-# no file under the tree is newer than a stamp taken before the scans, runs
-# `git worktree remove` (no --force) and `git branch -d` (not -D) from the main
-# checkout, and appends every step to <git-common-dir>/worktree-self-cleanup.log.
+# no file under the tree is newer than a stamp taken before the scans.
+# Outside Orca use git worktree remove and git branch -d from the main checkout.
+# Both routes log to <git-common-dir>/worktree-self-cleanup.log.
 #
 # The caller has already confirmed integration (worktree-isolation
 # references/merge-and-teardown.md, 收尾). This script only refuses what it can
@@ -102,45 +101,20 @@ orca_cli=
 if [ -n "$handle" ]; then
   orca_cli=${ORCA_CLI_COMMAND:-$(command -v orca)}
   [ -n "$orca_cli" ] && [ -x "$orca_cli" ] || refuse "ORCA_TERMINAL_HANDLE is set but no Orca CLI is runnable (ORCA_CLI_COMMAND or orca on PATH)"
+  helper=$(cd "$(dirname "$0")" && pwd -P)/orca_cleanup.py
+  export WT="$wt" BR="$branch" TIP="$tip" MAIN="$main" ORCA_CLI="$orca_cli" STATE="$state" GITDIR="$gitdir"
+  python3 -I "$helper" || refuse "Orca cleanup not scheduled; inspect from the main checkout"
+  exit 0
 fi
-
-# Codex sets these in its tool processes. A missing handle must never
-# silently downgrade a Codex invocation to the fixed-delay path.
-wait_exit=0
-if [ -n "${CODEX_THREAD_ID:-}${CODEX_SESSION_ID:-}${CODEX_CI:-}${CODEX_SANDBOX:-}${CODEX_MANAGED_BY_NPM:-}" ]; then
-  [ -n "$handle" ] && [ -n "${ORCA_PANE_KEY:-}" ] ||
-    refuse "Codex needs an Orca terminal exit signal; clean up from the main checkout after exit"
-  command -v jq >/dev/null || refuse "jq is needed to verify the Codex terminal"
-  "$orca_cli" terminal show --terminal "$handle" --json 2>/dev/null |
-    jq -se --arg h "$handle" --arg path "$wt" --arg pane "$ORCA_PANE_KEY" '
-      length == 1 and .[0].ok == true and (.[0].result.terminal |
-        .handle == $h and .agentIdentity == "codex" and .worktreePath == $path and
-        (.tabId + ":" + .leafId) == $pane)' >/dev/null 2>&1 ||
-    refuse "cannot verify this Codex pane and worktree; for a separate unused tree, follow teardown step 3"
-  wait_exit=1
-fi
+[ -z "${ORCA_PANE_KEY:-}${ORCA_WORKTREE_ID:-}${CODEX_THREAD_ID:-}${CODEX_SESSION_ID:-}${CODEX_CI:-}${CODEX_SANDBOX:-}${CODEX_MANAGED_BY_NPM:-}" ] ||
+  refuse "no originating terminal; inspect from the main checkout after exit"
 
 # shellcheck disable=SC2016  # expanded by the detached shell
 worker='
 say() { printf "%s %s\n" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 keep() { rm -rf "$STATE"; say "kept $WT: $*"; exit 1; }
 say "scheduled $WT ($BR @ $TIP)"
-if [ "$WAIT_EXIT" = 1 ]; then
-  reply=$("$ORCA_CLI" terminal wait --terminal "$HANDLE" --for exit --timeout-ms "$TIMEOUT_MS" --json 2>/dev/null) ||
-    keep "terminal exit wait failed or timed out (limit ${TIMEOUT_MS}ms)"
-  printf "%s\n" "$reply" | jq -se --arg h "$HANDLE" "$EXIT_FILTER" >/dev/null 2>&1 ||
-    keep "terminal exit not confirmed"
-  # A second pane can start during the wait without writing any files.
-  panes=$("$ORCA_CLI" terminal list --worktree "path:$WT" --json 2>/dev/null) ||
-    keep "terminal list failed"
-  printf "%s\n" "$panes" | jq -se "$PANES_FILTER" >/dev/null 2>&1 ||
-    keep "terminal list incomplete or another terminal is active"
-elif [ -n "$HANDLE" ]; then
-  "$ORCA_CLI" terminal wait --terminal "$HANDLE" --for tui-idle --timeout-ms "$TIMEOUT_MS" >/dev/null 2>&1 ||
-    keep "session not idle within ${TIMEOUT_MS}ms or the wait failed"
-else
-  sleep "$DELAY" || keep "invalid delay $DELAY"
-fi
+sleep "$DELAY" || keep "invalid delay $DELAY"
 { [ "$(git -C "$WT" symbolic-ref --quiet HEAD 2>/dev/null)" = "refs/heads/$BR" ] &&
   [ "$(git -C "$WT" rev-parse HEAD 2>/dev/null)" = "$TIP" ]; } || keep "branch or tip changed since scheduling"
 now=$(git -C "$WT" status --ignored -s -uall 2>&1) && [ "$now" = "$(cat "$STATE/ignored")" ] ||
@@ -154,23 +128,12 @@ git -C "$MAIN" worktree prune
 say "removed $WT and branch $BR"
 '
 cd "$main" || refuse "cannot enter $main"
-export WT="$wt" BR="$branch" TIP="$tip" MAIN="$main" HANDLE="$handle" ORCA_CLI="$orca_cli" STATE="$state"
-export WAIT_EXIT="$wait_exit"
-export EXIT_FILTER='length == 1 and .[0].ok == true and (.[0].result.wait |
-  .handle == $h and .condition == "exit" and .satisfied == true and .status == "exited")'
-export PANES_FILTER='length == 1 and .[0].ok == true and .[0].result.truncated == false and
-  (.[0].result.terminals | type == "array" and all(.[]; .verdict == "exited"))'
-export DELAY="${WORKTREE_SELF_CLEANUP_DELAY:-5}" TIMEOUT_MS="${WORKTREE_SELF_CLEANUP_TIMEOUT_MS:-3600000}"
+export WT="$wt" BR="$branch" TIP="$tip" MAIN="$main" STATE="$state"
+export DELAY="${WORKTREE_SELF_CLEANUP_DELAY:-5}"
 if command -v setsid >/dev/null 2>&1; then
   setsid nohup sh -c "$worker" >>"$log" 2>&1 </dev/null &
 else
   nohup sh -c "$worker" >>"$log" 2>&1 </dev/null &
 fi
-if [ "$wait_exit" = 1 ]; then when="after this Codex terminal exits (Orca waits ${TIMEOUT_MS}ms, then keeps the tree on timeout)"
-elif [ -n "$handle" ]; then when="once this session is idle (orca tui-idle)"; else when="in ${DELAY}s"; fi
-echo "scheduled: $wt ($branch) cleanup $when; log: $log"
-if [ "$wait_exit" = 1 ]; then
-  echo "The worker waits in the background. Close this pane when finished. Quitting Codex alone may leave the shell open."
-  echo "If the wait expires, check the log and review the retained worktree from the main checkout."
-fi
+echo "scheduled: $wt ($branch) cleanup in ${DELAY}s; log: $log"
 echo "Run nothing else in $wt after this."

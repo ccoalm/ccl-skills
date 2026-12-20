@@ -1912,6 +1912,7 @@ def build_test_plan(
                 if len(parts) >= 3 and parts[2] == "scripts":
                     builder.add_suite("skills/worktree-isolation/scripts/test_worktree_sweep.sh")
                     builder.add_suite("skills/worktree-isolation/scripts/test_worktree_self_cleanup.sh")
+                    builder.add_suite("skills/worktree-isolation/scripts/test_orca_cleanup.py")
                 else:
                     builder.add_suite("skills/skill-extraction-workflow/scripts/test_teardown_guard_pins.sh")
                 continue
