@@ -1663,6 +1663,24 @@ class ProposedNextTests(unittest.TestCase):
                         self.assertRaises(module.TranscriptTruncated):
                     module.proposed_next(payload)
 
+    def test_post_merge_cleanup_ignores_what_the_branch_is_called(self):
+        final = 'Merged.\nproposed-next: none — status only'
+        for branch in ('release/2026-12', 'Hotfix-Release', 'develop', 'qa/integration'):
+            with self.subTest(branch):
+                _, lane, _ = self.merge_repo(branch)
+                self.events(self.claude_merge('gh pr merge 7', lane))
+                result = self.run_hook(dict(self.payload, cwd=str(lane), last_assistant_message=final))
+                reason = delivered(result.get('reason', ''))
+                self.assertIn(f'{lane} (branch {branch})', reason)
+                self.assertIn('still used after the merge', reason)
+        main, _, git = self.merge_repo('release/v2')
+        integ = main.parent / 'integ'
+        git('worktree', 'add', '-q', '-b', 'dev', str(integ), 'main')
+        git('merge', '-q', '--no-ff', '-m', 'merge release', 'release/v2', cwd=integ)
+        self.events(self.claude_merge('git merge release/v2', integ))
+        result = self.run_hook(dict(self.payload, cwd=str(integ), last_assistant_message=final))
+        self.assertIn('(branch release/v2)', delivered(result.get('reason', '')))
+
     def test_post_merge_cleanup_stays_quiet_for_each_exception(self):
         main, lane, git = self.merge_repo()
         final = 'Merged.\nproposed-next: none — status only'
@@ -1721,15 +1739,21 @@ class ProposedNextTests(unittest.TestCase):
                 self.events(events)
                 result = self.run_hook(dict(self.payload, cwd=str(lane), last_assistant_message=final))
                 self.assertNotIn('Post-merge cleanup:', delivered(result.get('reason', '')))
-        # Permanent, integration and release branches are kept.
-        for branch in ('release/2026-12', 'develop', 'qa/integration', 'lts'):
-            with self.subTest(branch):
-                other_main, other, other_git = self.merge_repo(branch)
-                if branch == 'lts':
-                    other_git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/lts')
-                self.events(self.claude_merge('gh pr merge 7', other))
-                result = self.run_hook(dict(self.payload, cwd=str(other), last_assistant_message=final))
-                self.assertNotIn('Post-merge cleanup:', delivered(result.get('reason', '')))
+        # The default branch, whatever origin/HEAD calls it, is kept.
+        _, other, other_git = self.merge_repo('lts')
+        other_git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/lts')
+        self.events(self.claude_merge('gh pr merge 7', other))
+        result = self.run_hook(dict(self.payload, cwd=str(other), last_assistant_message=final))
+        self.assertNotIn('Post-merge cleanup:', delivered(result.get('reason', '')))
+        # Updating a working branch from a development line integrates nothing into that line.
+        sync_main, sync_lane, sync_git = self.merge_repo()
+        sync_dev = sync_main.parent / 'dev'
+        sync_git('worktree', 'add', '-q', '-b', 'develop', str(sync_dev), 'main')
+        sync_git('commit', '-q', '--allow-empty', '-m', 'dev work', cwd=sync_dev)
+        sync_git('merge', '-q', '--no-ff', '-m', 'update', 'develop', cwd=sync_lane)
+        self.events(self.claude_merge('git merge develop', sync_lane))
+        result = self.run_hook(dict(self.payload, cwd=str(sync_lane), last_assistant_message=final))
+        self.assertNotIn('Post-merge cleanup:', delivered(result.get('reason', '')))
         # A locked worktree is kept.
         locked_main, locked_lane, locked_git = self.merge_repo()
         locked_git('worktree', 'lock', str(locked_lane))
@@ -1751,6 +1775,14 @@ class ProposedNextTests(unittest.TestCase):
         dev_git('worktree', 'add', '-q', '-b', 'dev', str(integ), 'main')
         self.events(self.claude_merge('git merge feature/lane', integ))
         result = self.run_hook(dict(self.payload, cwd=str(integ), last_assistant_message=final))
+        self.assertNotIn('Post-merge cleanup:', delivered(result.get('reason', '')))
+        # A tag with the branch's name is not the branch: the branch here is ahead of what merged.
+        tag_main, tag_lane, tag_git = self.merge_repo('release/v2')
+        tag_integ = tag_main.parent / 'integ'
+        tag_git('worktree', 'add', '-q', '-b', 'qa', str(tag_integ), 'main')
+        tag_git('tag', 'release/v2', 'main')
+        self.events(self.claude_merge('git merge release/v2', tag_integ))
+        result = self.run_hook(dict(self.payload, cwd=str(tag_integ), last_assistant_message=final))
         self.assertNotIn('Post-merge cleanup:', delivered(result.get('reason', '')))
         # A local merge into the default branch needs the platform's evidence, even when it integrated.
         merged_main, merged_lane, merged_git = self.merge_repo()

@@ -286,52 +286,48 @@ grep -qE '^\s*git push' "$SWEEP" && note "p6b: sweep contains a push command"
 fi
 ok
 
-# P6c: a release-named branch is never auto-removed, and the probe is differential:
-# the SAME repo also holds an ordinary merged feature worktree that MUST be removed.
-# Without that control the probe would pass under any blanket-KEEP regression (e.g.
-# the conservative default-target path swallowing everything), proving nothing about
-# the release predicate. `dev` is the non-default target so both candidates reach the
-# ancestor check; both are merged, so the only thing separating them is the name.
+# P6c: a branch name never decides KEEP. A merged release-named worktree goes like any
+# other merged one; an unmerged one in the same repo stays, and for being unmerged.
 begin
 d6c="$ROOT/p6c"; mk_repo "$d6c" || exit 1
 git -C "$d6c" worktree add -q -b release/v2 "$d6c-rel" "$C1"
-git -C "$d6c" worktree add -q -b feature-x "$d6c-feat" "$C1"
+git -C "$d6c" worktree add -q -b release/v3 "$d6c-wip" "$C1"
+git -C "$d6c-wip" -c user.email=t@t -c user.name=t commit -q --allow-empty -m unmerged
 rel_dev=$(git -C "$d6c" -c user.email=t@t -c user.name=t commit-tree "$(git -C "$d6c" rev-parse "$C1^{tree}")" -p "$C1" -m dev-ahead)
 [ -n "$rel_dev" ] || { note "p6c fixture: commit-tree produced empty dev tip"; exit 1; }
 git -C "$d6c" update-ref refs/heads/dev "$rel_dev"
 OUT=$(cd "$d6c" && bash "$SWEEP" dev --apply 2>&1); RC=$?
 [ "$RC" -eq 0 ] || note "p6c: --apply exit $RC, want 0"
-[ -d "$d6c-rel" ] || note "p6c: release-named worktree was removed — release branches are never auto-deleted"
-assert_keep p6c "$d6c-rel" 'release-named' "$OUT"
-[ -d "$d6c-feat" ] && note "p6c: control feature worktree survived — the probe cannot tell a release KEEP from a blanket KEEP: $OUT"
+[ -d "$d6c-rel" ] && note "p6c: merged release-named worktree was kept: $OUT"
+git -C "$d6c" rev-parse --verify --quiet refs/heads/release/v2 >/dev/null \
+  && note "p6c: merged release-named branch was kept: $OUT"
+[ -d "$d6c-wip" ] || note "p6c: unmerged release-named worktree was removed"
+assert_keep p6c "$d6c-wip" 'not merged' "$OUT"
 ok
 
-# P6d: the release predicate is name-based, case-insensitive, and matches anywhere in
-# the branch name — pinned so a later tightening to a `release/*` prefix or a
-# case-sensitive compare cannot silently narrow it.
+# P6d: what would stop or outlive the removal shows in the plan: an index flag hiding
+# an edit, a locked tree, and a branch `git branch -d` keeps because HEAD lacks it.
 begin
 d6d="$ROOT/p6d"; mk_repo "$d6d" || exit 1
-git -C "$d6d" worktree add -q -b hotfix-RELEASE-1.2 "$d6d-side" "$C1"
-side_dev=$(git -C "$d6d" -c user.email=t@t -c user.name=t commit-tree "$(git -C "$d6d" rev-parse "$C1^{tree}")" -p "$C1" -m dev-ahead)
-git -C "$d6d" update-ref refs/heads/dev "$side_dev"
-OUT=$(cd "$d6d" && bash "$SWEEP" dev --apply 2>&1); RC=$?
-[ "$RC" -eq 0 ] || note "p6d: --apply exit $RC, want 0"
-[ -d "$d6d-side" ] || note "p6d: mixed-case substring release name was removed"
-assert_keep p6d "$d6d-side" 'release-named' "$OUT"
-ok
-
-# P6e: the keyword set is deliberately NOT extensible — an `rc/` branch is swept.
-# Pinned on purpose so a later "just make it configurable" re-add has to face the
-# travel problem first (three adversarial rounds each found a config source that
-# does not reach a fresh clone).
-begin
-d6e="$ROOT/p6e"; mk_repo "$d6e" || exit 1
-git -C "$d6e" worktree add -q -b rc/1.2 "$d6e-side" "$C1"
-rc_dev=$(git -C "$d6e" -c user.email=t@t -c user.name=t commit-tree "$(git -C "$d6e" rev-parse "$C1^{tree}")" -p "$C1" -m dev-ahead)
-git -C "$d6e" update-ref refs/heads/dev "$rc_dev"
-OUT=$(cd "$d6e" && bash "$SWEEP" dev 2>&1)
-printf '%s\n' "$OUT" | grep -q "WOULD-REMOVE $d6e-side" \
-  || note "p6e: rc/1.2 was protected — the keyword set must stay exactly the one documented keyword: $OUT"
+echo base > "$d6d/f"; git -C "$d6d" add f; git -C "$d6d" -c user.email=t@t -c user.name=t commit -q -m file
+base=$(git -C "$d6d" rev-parse HEAD)
+for n in hidden locked devonly; do git -C "$d6d" worktree add -q -b "release/$n" "$d6d-$n" "$base"; done
+echo edit >> "$d6d-hidden/f"; git -C "$d6d-hidden" update-index --skip-worktree f
+git -C "$d6d" worktree lock "$d6d-locked"
+git -C "$d6d-devonly" -c user.email=t@t -c user.name=t commit -q --allow-empty -m only-in-dev
+tip=$(git -C "$d6d-devonly" rev-parse HEAD)
+git -C "$d6d" update-ref refs/heads/dev "$(git -C "$d6d" -c user.email=t@t -c user.name=t commit-tree "$tip^{tree}" -p "$tip" -m dev-ahead)"
+OUT=$(cd "$d6d" && bash "$SWEEP" dev 2>&1)
+assert_keep p6d "$d6d-hidden" 'hide edits' "$OUT"
+assert_keep p6d "$d6d-locked" 'locked' "$OUT"
+mkdir -p "$ROOT/badsed"; printf '%s\n' '#!/usr/bin/env bash' 'case "$*" in *a-zS*) exit 4 ;; esac' "exec $(command -v sed) \"\$@\"" > "$ROOT/badsed/sed"
+chmod +x "$ROOT/badsed/sed"
+OUT=$(cd "$d6d" && PATH="$ROOT/badsed:$PATH" bash "$SWEEP" dev 2>&1)
+assert_keep p6d "$d6d-devonly" 'unscannable' "$OUT"
+OUT=$(cd "$d6d" && bash "$SWEEP" dev --apply 2>&1)
+[ -d "$d6d-hidden" ] || note "p6d: a tree with a hidden edit was removed"
+printf '%s\n' "$OUT" | grep -q "REMOVED $d6d-devonly .*release/devonly kept" \
+  || note "p6d: the plan hides that the branch was kept: $OUT"
 ok
 
 # P6: setup failure exits 2 with a visible message (no silent no-op)
@@ -375,8 +371,12 @@ if [ "${SWEEP_SUITE_MUTATION_CHILD:-0}" = "0" ]; then
     || note "p7: could not build has_local_state mutant (anchor moved?)"
   mk_mutant merged_into_any_always_true 'merged_into_any() {' '  return 0  # MUTANT' \
     || note "p7: could not build merged_into_any mutant (anchor moved?)"
-  # Drop the fail-closed branch by making its condition unreachable.
-  sed 's/\[ "\$rc" -ne 0 \]/[ "$rc" -lt 0 ]/' "$SWEEP" > "$MUT_DIR/no_fail_closed.sh"
+  # Drop both fail-closed branches: a failed status scan and the failed ls-files scan
+  # behind it. Either one alone still keeps the corrupt-index worktree.
+  sed -e 's/\[ "\$rc" -ne 0 \]/[ "$rc" -lt 0 ]/' \
+    -e '/git ls-files failed/s/return 0; }/return 1; }/' "$SWEEP" > "$MUT_DIR/no_fail_closed.sh"
+  grep -q 'git ls-files failed.*return 1; }' "$MUT_DIR/no_fail_closed.sh" \
+    || note "p7: ls-files fail-closed mutation did not change the script (anchor moved?)"
   cmp -s "$SWEEP" "$MUT_DIR/no_fail_closed.sh" \
     && note "p7: fail-closed mutation did not change the script (anchor moved?)"
   # The remaining protected predicates. The rule this suite implements says to iterate
@@ -396,14 +396,6 @@ if [ "${SWEEP_SUITE_MUTATION_CHILD:-0}" = "0" ]; then
     "$SWEEP" > "$MUT_DIR/default_target_guard_dropped.sh"
   cmp -s "$SWEEP" "$MUT_DIR/default_target_guard_dropped.sh" \
     && note "p7: default-target-guard mutation did not change the script (anchor moved?)"
-  # Drop the release-name KEEP: release-named worktrees must then reach the removal
-  # path, which p6c/p6d own. Replacing the predicate (not the branch) keeps the
-  # mutation semantic — a commented-out line would break syntax and bank a broken
-  # build as sensitivity.
-  sed 's|^is_release_named() {|is_release_named() { return 1  # MUTANT|' \
-    "$SWEEP" > "$MUT_DIR/release_guard_dropped.sh"
-  cmp -s "$SWEEP" "$MUT_DIR/release_guard_dropped.sh" \
-    && note "p7: release-guard mutation did not change the script (anchor moved?)"
 
   # <mutant> owns <probe-ids>: the probes that actually assert the mutated
   # predicate. Attribution is DIFFERENTIAL, not a substring match on aggregate
@@ -422,13 +414,12 @@ if [ "${SWEEP_SUITE_MUTATION_CHILD:-0}" = "0" ]; then
   # predicate, the mutant or the predicate is wrong — not this table.
   mutant_owner() {
     case "$1" in
-      has_local_state_never_blocks)  printf 'p1 p1b p1c p1d p1e p2 p2b' ;;
-      merged_into_any_always_true)   printf 'p5' ;;
-      no_fail_closed)                printf 'p2b' ;;
+      has_local_state_never_blocks)  printf 'p1 p1b p1c p1d p1e p2 p2b p6d' ;;
+      merged_into_any_always_true)   printf 'p5 p6c' ;;
+      no_fail_closed)                printf 'p2b p6d' ;;
       include_ignored_noop)          printf 'p1c p1e' ;;
       state_sample_suppressed)       printf 'p1d p1e' ;;
       default_target_guard_dropped)  printf 'p6a' ;;
-      release_guard_dropped)         printf 'p6c p6d' ;;  # NOT p6e: it asserts rc/ IS swept, so it passes under this mutant either way
     esac
   }
   # A declared owner that no longer EXISTS must fail closed. Checking declarations only
@@ -442,8 +433,7 @@ if [ "${SWEEP_SUITE_MUTATION_CHILD:-0}" = "0" ]; then
   [ "$fail" -eq 0 ] || note "p7: control run already has $fail failure(s) — differential attribution is meaningless until the clean suite is green"
 
   for mutant in has_local_state_never_blocks merged_into_any_always_true no_fail_closed \
-                include_ignored_noop state_sample_suppressed default_target_guard_dropped \
-                release_guard_dropped; do
+                include_ignored_noop state_sample_suppressed default_target_guard_dropped; do
     [ -s "$MUT_DIR/$mutant.sh" ] || continue
     # Fail closed on a stale declaration before trusting anything it says.
     for id in $(mutant_owner "$mutant"); do

@@ -887,7 +887,7 @@ def main() -> int:
             f"extra={sorted(set(cand_results) - set(ref_results))[:5]}"
         )
 
-    # Only the completion and host-release instructions changed. Still compare the whole
+    # Only the completion, branch-keep and host-release instructions changed. Still compare the whole
     # output, including its exact replacement, against the pinned baseline.
     if have_baseline:
         for run in walk_runs(ref_results):
@@ -899,6 +899,10 @@ def main() -> int:
                 "  <skills根>/worktree-isolation/scripts/worktree-self-cleanup.sh <path>  "
                 "# 本会话所在的树：作本轮最后一个命令，空闲后由后台进程删树和本地分支\\n"
                 "  git worktree remove <path>        # 其他树：不加 --force",
+            ).replace(
+                "不删的例外：① 源分支本身是永久/集成分支（如 dev→main promotion，源是 dev）；"
+                "② 分支名含 release 的分支（大小写不敏感，如 release/*、hotfix-release），要删由用户显式指名。",
+                "合并后还要继续使用的源分支不删（如把 dev 合进 main 时的 dev），按用途判断，不看分支名。",
             ).replace(
                 "、或只新增/加强了测试且已跑绿时可忽略本提醒（删除、跳过或放宽断言不在此列）。",
                 "时可忽略本提醒。日常开发仅改测试时，按完成流程运行 check_test_delta.py；只有它对挑战提交与当前 HEAD 正面证明测试仍运行、只增强且跑绿才免复审（删除、跳过或放宽断言不在此列）。未运行、失败或判断不了都要复审。",

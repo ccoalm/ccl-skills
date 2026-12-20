@@ -45,7 +45,7 @@ At closeout, after the work lands or is abandoned, clean up the worktree and pri
 - Judge each listed entry by what it costs to recreate: drop regenerable outputs (dependency directories, build and test outputs, caches, logs) and copy costly ones (long-running results, collected data, trained artifacts) back to the primary checkout before removal. When unsure, treat an entry as costly.
 - If a task with unfinished external side effects, such as a migration or a deployment, still runs from the worktree, wait for it to finish; never kill it to clean up.
 - Never pass `--force` to `git worktree remove` or use `git branch -D`: a refusal means unmerged or uncommitted work. An abandoned line's branch usually fails `-d`; keep it and report it.
-- Never delete a permanent or integration branch, or any branch whose name contains `release`, as part of this cleanup.
+- Keep the default branch and any source branch still used after the merge, such as a long-lived integration branch; judge by use, never by name.
 
 ```bash
 git -C <path> status --ignored -s   # must exit 0; copy costly ignored outputs out first
