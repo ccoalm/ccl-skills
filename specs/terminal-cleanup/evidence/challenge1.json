@@ -1,0 +1,50 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Release the tree when Codex exits, not only when the pane closes, or warn when the exit wait times out",
+      "file": "skills/worktree-isolation/scripts/worktree-self-cleanup.sh",
+      "line": 129,
+      "body": "The worker deletes only after `orca terminal wait --for exit` gets an exited receipt for the whole Orca terminal within one hour (3600000ms by default). An Orca Codex pane is usually a shell that runs `codex`, and the trial noted above shows such a shell stays live after its child exits. Scenario: the user merges at 10:00, Codex prints \"cleanup after this Codex terminal exits (Orca waits 3600000ms…)\", and the user quits Codex but leaves the pane open, or closes it at 11:30. The wait times out and the worker writes `kept …: terminal exit wait failed or timed out` only to `.git/worktree-self-cleanup.log`, keeping the tree and local branch. Nothing tells anyone. The post-merge reminder will not fire again, and the session that step 2 tells to \"超时后从主检出复查并按第 3 步处理\" has already ended. An ordinary integrated, eligible tree is leaked every time unless someone reads the log. The test fake always answers the exit wait directly, so it never covers a shell that outlives Codex."
+    },
+    {
+      "severity": "P3",
+      "title": "Word the reminder so the agent is not told to wait for its own terminal to exit",
+      "file": "hooks/host-input.py",
+      "line": 53,
+      "body": "The post-merge reason now gives the agent the command \"Under Orca, wait until this Codex terminal exits.\" The same imperative is in `agent-context/stop-recheck.md:23`. A Codex agent reading this in the Stop/post-merge reminder cannot make its own terminal exit. It can reasonably take this as a condition to meet before ending the turn, then poll or sleep, or end with `blocked:` waiting on terminal exit. That is the kind of invented blocker the Stop recheck is meant to stop. Claude sessions get the same Codex-specific instruction. The text should say that the script waits for the terminal to exit and the agent just reports that wait condition."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "928e897232997e9ea2f5316ec9c234f477a6696a",
+  "head": "928e897232997e9ea2f5316ec9c234f477a6696a",
+  "candidate_digest": "5b7e116b3d877f4e512483af3a73ab6fd0a96bb97375bdbfa2b6fa95b160b651",
+  "worktree_clean": false,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "1009774aeeaa7a68a5423d2bc93c866d34cd2bdfc9dc3f40016fe3a406700a21",
+  "elapsed_seconds": 86.3,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 86.0
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family"
+    }
+  ],
+  "recorded_at": "2026-12-20T12:01:59+00:00"
+}

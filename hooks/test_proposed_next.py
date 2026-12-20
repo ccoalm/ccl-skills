@@ -1546,7 +1546,8 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertIn('If this session works in that tree, it is not an occupant', delivered(reason))
                 self.assertIn('make worktree-isolation/scripts/worktree-self-cleanup.sh <path> the last command',
                               delivered(reason))
-                self.assertIn('once this session is idle', delivered(reason))
+                self.assertIn('the worker waits until the Codex terminal exits', delivered(reason))
+                self.assertIn('Other agents wait for their own terminal to go idle', delivered(reason))
                 self.assertIn('if it already ran in this turn, say so instead of running it again',
                               delivered(reason))
                 self.assertIn('status --ignored -s (it must exit 0', delivered(reason))
@@ -2339,7 +2340,8 @@ class ProposedNextTests(unittest.TestCase):
                     rules = delivered(result['reason'])
                     for phrase in ('An integrated worktree this session works in is not occupied by it and is not '
                                    'a blocker', 'worktree-isolation/scripts/worktree-self-cleanup.sh <path> as the '
-                                   'last command', 'once this session is idle', 'status --ignored -s',
+                                   'last command', 'the worker waits until the Codex terminal exits', 'Other agents wait for their own terminal to go idle',
+                                   'status --ignored -s',
                                    'another session or process uses it', 'migration or deploy'):
                         self.assertIn(phrase, rules)
                     for phrase in ('host and its hooks', 'Manual transfer', 'release condition'):
@@ -2381,12 +2383,12 @@ class ProposedNextTests(unittest.TestCase):
                        '已把剩余工作交接给另一棵树里的新会话、且对方已确认收到 brief 时同样适用',
                        '先在前台做完下方 gitignored 扫描与产物处置',
                        'worktree-self-cleanup.sh [--ignored-reviewed] <path>` 作为本轮最后一个命令',
-                       '`orca terminal wait --for tui-idle`', '超时则保留', '会失去工作目录',
-                       '后台进程保留并记日志', '不绕过', '告诉用户该树会在本会话空闲后删除'):
+                       '`orca terminal wait --for exit`', '`orca terminal wait --for tui-idle`', '超时则保留',
+                       '后台进程保留并记日志', '不绕过', '告诉用户脚本返回的等待条件'):
             self.assertIn(phrase, step2)
         recheck = (ROOT / 'agent-context/stop-recheck.md').read_text()
         self.assertNotIn('Manual transfer', recheck.split('## Blockers')[1].split('\n## ')[0])
-        self.assertIn('# 本会话所在的树：作本轮最后一个命令，空闲后由后台进程删树和本地分支',
+        self.assertIn('# 本会话所在的树：作本轮最后一个命令，Codex 等终端退出，其他 Orca 会话等空闲',
                       (ROOT / 'hooks/remind-post-merge-cleanup.sh').read_text())
         policy = (ROOT / 'agent-context/session-policy.md').read_text()
         self.assertIn('本会话所在的树不算占用', policy)
