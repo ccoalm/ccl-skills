@@ -3547,6 +3547,8 @@ class ProposedNextTests(unittest.TestCase):
                 (self.codex_hook_prompt(note), [], '没有保留工作树。'),
                 (self.codex_hook_prompt(note), [], '工作树不保留。'),
                 (self.codex_hook_prompt(note), [], 'Did not keep the worktree.'),
+                (self.codex_hook_prompt(note), [], 'I left the worktree and returned to the main checkout.'),
+                (self.codex_hook_prompt(note), [], 'Kept the worktree clean.'),
                 (self.codex_hook_prompt(note), [], '原先保留工作树的限制已解除。\nproposed-next: done — scheduled cleanup-0123456789ab'),
                 (self.codex_hook_prompt(note), [], '已安排清理。\nproposed-next: done — scheduled cleanup-0123456789ab'))):
             with self.subTest(index=index):
@@ -3558,6 +3560,18 @@ class ProposedNextTests(unittest.TestCase):
         result = self.run_hook(dict(self.payload, stop_hook_active=True, last_assistant_message=claim))
         self.assert_restop_reminder(result)
         self.assertIn('worker assignment', result['reason'])
+
+    def test_cleanup_restop_recognizes_leaving_a_tree_in_place(self):
+        earlier = [self.codex_user('merge'), self.assistant('Merged.')]
+        reminder = self.codex_hook_prompt('Post-merge cleanup: leave it in place if still in use.')
+        for reply in ('Leaving the worktree in place.', 'Left the worktree intact.',
+                      "I will leave the worktree.", 'The worktree stays.', 'The worktree remains.',
+                      '按要求没有清理工作树。', '工作树没清理。'):
+            with self.subTest(reply=reply):
+                final = reply + '\nproposed-next: done — merged'
+                self.events(earlier + reminder + [self.assistant(final)])
+                result = self.run_hook(dict(self.payload, stop_hook_active=True, last_assistant_message=final))
+                self.assertIn('worker assignment', result.get('reason', ''))
 
     def test_cleanup_after_other_notes_shares_one_retry(self):
         claim = '按要求保留工作树。\nproposed-next: done — merged'

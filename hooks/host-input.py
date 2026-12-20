@@ -2511,11 +2511,13 @@ FIRST_REMINDERS = ('Delivery continuation reminder:', 'Decision recheck:')
 RESTOP_HEADER = 'Re-stop check:'
 CLEANUP_HEADER = 'Post-merge cleanup:'
 # Match the object of the hold, not another branch or artifact kept after removal.
+WORKTREE_OBJECT = r'\s+(?:(?:the|this|local|my|your)\s+){0,2}worktree\b'
 WORKTREE_HOLD = re.compile(
-    r'\b(?:kept|keeping|keep|retained|left)\s+(?:(?:the|this|local|my|your)\s+){0,2}worktree\b'
-    r'|\bworktree\s+(?:was |is )?(?:kept|retained)\b'
-    r'|(?:保留|留着|禁止清理|不清理|未清理)(?:了|本地|当前|该|这个|的|\s){0,6}(?:worktree|工作树)'
-    r'|(?:worktree|工作树)\s*(?:仍然|仍|暂时|继续|已|按要求)?(?:保留|留着|不清理|未清理)', re.I)
+    rf'\b(?:kept|keeping|keep|retained|leave|leaving){WORKTREE_OBJECT}(?!\s+clean\b)'
+    rf'|\bleft{WORKTREE_OBJECT}\s+(?:in place|intact|alone|untouched|as is)\b'
+    r'|\bworktree\s+(?:(?:was |is )?(?:kept|retained)|stays|remains)\b(?!\s+clean\b)'
+    r'|(?:保留|留着|禁止清理|不清理|未清理|没(?:有)?清理)(?:了|本地|当前|该|这个|的|\s){0,6}(?:worktree|工作树)'
+    r'|(?:worktree|工作树)\s*(?:仍然|仍|暂时|继续|已|按要求)?(?:保留|留着|不清理|未清理|没(?:有)?清理)', re.I)
 HOLD_NEGATION = re.compile(r"(?:\bnot|n't|never|没(?:有)?|未|不再|不|无需|取消)\s*$", re.I)
 CLEANUP_SOURCE_CHECK = (
     'Check the source of the worktree hold. A worker assignment can appear as a user message. '
