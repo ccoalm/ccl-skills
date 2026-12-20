@@ -3548,6 +3548,9 @@ class ProposedNextTests(unittest.TestCase):
                 (self.codex_hook_prompt(note), [], '工作树不保留。'),
                 (self.codex_hook_prompt(note), [], 'Did not keep the worktree.'),
                 (self.codex_hook_prompt(note), [], 'I left the worktree and returned to the main checkout.'),
+                (self.codex_hook_prompt(note), [], 'Leaving the worktree and returning to the main checkout.'),
+                (self.codex_hook_prompt(note), [], 'I will leave the worktree and remove it from the main checkout.'),
+                (self.codex_hook_prompt(note), [], 'Removed it. No worktree remains.'),
                 (self.codex_hook_prompt(note), [], 'Kept the worktree clean.'),
                 (self.codex_hook_prompt(note), [], '原先保留工作树的限制已解除。\nproposed-next: done — scheduled cleanup-0123456789ab'),
                 (self.codex_hook_prompt(note), [], '已安排清理。\nproposed-next: done — scheduled cleanup-0123456789ab'))):
