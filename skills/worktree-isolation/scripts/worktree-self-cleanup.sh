@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
-# Schedule removal of the worktree this session works in, after the session goes idle.
+# Schedule removal of the worktree this session works in, after the host releases it.
 #
 # Usage: worktree-self-cleanup.sh [--ignored-reviewed] <worktree-path>
 #
-# All checks run now, in the foreground; only the deletion is left to a detached
-# process, so the session's final report and last Stop hook still run inside an
-# existing tree. Under Orca (ORCA_TERMINAL_HANDLE set) the process waits for
-# `orca terminal wait --for tui-idle` (ORCA_CLI_COMMAND, else orca on PATH); on a
-# timeout or error it keeps the tree.
-# Elsewhere it sleeps WORKTREE_SELF_CLEANUP_DELAY seconds (default 5); a session
-# that a Stop hook sends back to work for longer than that loses its directory.
+# Under Orca, Codex can report idle before a Stop hook continues the turn.
+# Wait for the originating terminal to exit. Never close it or type into it.
+# Other Orca sessions wait for tui-idle. Timeout or error keeps the tree.
+# Without Orca refuse Codex cleanup. Other hosts retain the short delay
+# (WORKTREE_SELF_CLEANUP_DELAY, default 5 seconds).
 # The process then rechecks branch, tip, the ignored list and that
 # no file under the tree is newer than a stamp taken before the scans, runs
 # `git worktree remove` (no --force) and `git branch -d` (not -D) from the main
@@ -106,12 +104,38 @@ if [ -n "$handle" ]; then
   [ -n "$orca_cli" ] && [ -x "$orca_cli" ] || refuse "ORCA_TERMINAL_HANDLE is set but no Orca CLI is runnable (ORCA_CLI_COMMAND or orca on PATH)"
 fi
 
+# Codex sets these in its tool processes. A missing handle must never
+# silently downgrade a Codex invocation to the fixed-delay path.
+wait_exit=0
+if [ -n "${CODEX_THREAD_ID:-}${CODEX_SESSION_ID:-}${CODEX_CI:-}${CODEX_SANDBOX:-}${CODEX_MANAGED_BY_NPM:-}" ]; then
+  [ -n "$handle" ] && [ -n "${ORCA_PANE_KEY:-}" ] ||
+    refuse "Codex needs an Orca terminal exit signal; clean up from the main checkout after exit"
+  command -v jq >/dev/null || refuse "jq is needed to verify the Codex terminal"
+  "$orca_cli" terminal show --terminal "$handle" --json 2>/dev/null |
+    jq -se --arg h "$handle" --arg path "$wt" --arg pane "$ORCA_PANE_KEY" '
+      length == 1 and .[0].ok == true and (.[0].result.terminal |
+        .handle == $h and .agentIdentity == "codex" and .worktreePath == $path and
+        (.tabId + ":" + .leafId) == $pane)' >/dev/null 2>&1 ||
+    refuse "cannot verify this Codex pane and worktree; for a separate unused tree, follow teardown step 3"
+  wait_exit=1
+fi
+
 # shellcheck disable=SC2016  # expanded by the detached shell
 worker='
 say() { printf "%s %s\n" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 keep() { rm -rf "$STATE"; say "kept $WT: $*"; exit 1; }
 say "scheduled $WT ($BR @ $TIP)"
-if [ -n "$HANDLE" ]; then
+if [ "$WAIT_EXIT" = 1 ]; then
+  reply=$("$ORCA_CLI" terminal wait --terminal "$HANDLE" --for exit --timeout-ms "$TIMEOUT_MS" --json 2>/dev/null) ||
+    keep "terminal exit wait failed or timed out (limit ${TIMEOUT_MS}ms)"
+  printf "%s\n" "$reply" | jq -se --arg h "$HANDLE" "$EXIT_FILTER" >/dev/null 2>&1 ||
+    keep "terminal exit not confirmed"
+  # A second pane can start during the wait without writing any files.
+  panes=$("$ORCA_CLI" terminal list --worktree "path:$WT" --json 2>/dev/null) ||
+    keep "terminal list failed"
+  printf "%s\n" "$panes" | jq -se "$PANES_FILTER" >/dev/null 2>&1 ||
+    keep "terminal list incomplete or another terminal is active"
+elif [ -n "$HANDLE" ]; then
   "$ORCA_CLI" terminal wait --terminal "$HANDLE" --for tui-idle --timeout-ms "$TIMEOUT_MS" >/dev/null 2>&1 ||
     keep "session not idle within ${TIMEOUT_MS}ms or the wait failed"
 else
@@ -131,12 +155,22 @@ say "removed $WT and branch $BR"
 '
 cd "$main" || refuse "cannot enter $main"
 export WT="$wt" BR="$branch" TIP="$tip" MAIN="$main" HANDLE="$handle" ORCA_CLI="$orca_cli" STATE="$state"
+export WAIT_EXIT="$wait_exit"
+export EXIT_FILTER='length == 1 and .[0].ok == true and (.[0].result.wait |
+  .handle == $h and .condition == "exit" and .satisfied == true and .status == "exited")'
+export PANES_FILTER='length == 1 and .[0].ok == true and .[0].result.truncated == false and
+  (.[0].result.terminals | type == "array" and all(.[]; .verdict == "exited"))'
 export DELAY="${WORKTREE_SELF_CLEANUP_DELAY:-5}" TIMEOUT_MS="${WORKTREE_SELF_CLEANUP_TIMEOUT_MS:-3600000}"
 if command -v setsid >/dev/null 2>&1; then
   setsid nohup sh -c "$worker" >>"$log" 2>&1 </dev/null &
 else
   nohup sh -c "$worker" >>"$log" 2>&1 </dev/null &
 fi
-if [ -n "$handle" ]; then when="once this session is idle (orca tui-idle)"; else when="in ${DELAY}s"; fi
-echo "scheduled: $wt ($branch) will be removed $when; log: $log"
+if [ "$wait_exit" = 1 ]; then when="after this Codex terminal exits (Orca waits ${TIMEOUT_MS}ms, then keeps the tree on timeout)"
+elif [ -n "$handle" ]; then when="once this session is idle (orca tui-idle)"; else when="in ${DELAY}s"; fi
+echo "scheduled: $wt ($branch) cleanup $when; log: $log"
+if [ "$wait_exit" = 1 ]; then
+  echo "The worker waits in the background. Close this pane when finished. Quitting Codex alone may leave the shell open."
+  echo "If the wait expires, check the log and review the retained worktree from the main checkout."
+fi
 echo "Run nothing else in $wt after this."
