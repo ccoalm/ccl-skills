@@ -319,6 +319,8 @@ The waiver is a **proxy** for "this site consults process state", not an invaria
 
 When an agent repeats a rejected reason, replay the reply **after** the reminder through the host entry point. Check that the next decision addresses the reason, respects a genuine user limit and stops retrying at the stated bound. Include a worker assignment in a user message and a separate human instruction. A matching role alone cannot establish who set the limit.
 
+**Grep**: `grep -nE 'first_reminder|codex_hook_prompt' hooks/test_proposed_next.py`. For each changed reminder, find a test that feeds the reply back into the hook and checks the next decision.
+
 ## How to use this checklist
 
 Before committing any skill or reference change touching operational/architectural rules:
