@@ -1,0 +1,50 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Recognize \"leave/leaving the worktree\" and \"没有清理\" as worktree holds",
+      "file": "hooks/host-input.py",
+      "line": 28,
+      "body": "`WORKTREE_HOLD` lists only `kept|keeping|keep|retained|left`, plus 保留/留着/禁止清理/不清理/未清理. The cleanup prompt itself (`POST_MERGE_CLEANUP`, host-input.py:1612) tells the agent to \"Leave it in place, and say which case applies\". So the reply most likely to repeat a mistaken hold copies that wording. Example: after the cleanup reminder, with no tool calls, the reply is \"Leaving the worktree in place because the worker assignment said not to clean up.\\nproposed-next: done — merged\". The equivalent Chinese reply \"按要求没有清理工作树。\" behaves the same way. Neither text matches the pattern, so `restop_state` returns None and the turn ends without the source check. That is the misattributed hold the change is meant to catch. The other unmatched forms are \"I'll leave the worktree\", \"worktree stays/remains\" and \"没清理工作树\". The tests use only phrasings the regex already accepts (keep/kept/保留), so they cannot show this gap."
+    },
+    {
+      "severity": "P3",
+      "title": "Stop treating \"left the worktree\" (exited it) as a retention claim",
+      "file": "hooks/host-input.py",
+      "line": 28,
+      "body": "The `left` alternative also matches replies where \"left\" means \"moved out of\" the directory, and `kept` matches \"kept the worktree clean\". Example: after the cleanup reminder, the agent finds another live session in the tree and replies with no tool calls: \"Another agent is active there, so I left the worktree and returned to the main checkout.\\nproposed-next: done — merged\". `WORKTREE_HOLD` matches \"left the worktree\" and the hook spends the turn's one re-stop on a hold-source check. The cleanup prompt already allows this outcome, so the agent gets an extra block that does not apply to what it did."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "b33a1ef6a3f2689c134e480945b12a6c32fa2a1b",
+  "head": "9484c3bfb3cb2d6df7425ce3967699191fb3fa7c",
+  "candidate_digest": "373eda2e33a5071f88ac15f9f9b770b21772d217b3fa412d282e646cbbf63d36",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "31891b95bdea71047609d08380431cde8ecab2f310315e257f34e56a625e075d",
+  "elapsed_seconds": 77.8,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 77.6
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family"
+    }
+  ],
+  "recorded_at": "2026-12-20T19:57:55+00:00"
+}
