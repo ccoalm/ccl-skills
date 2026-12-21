@@ -378,12 +378,14 @@ class Transport(unittest.TestCase):
         self.assertTrue(self.allowed(node))
         self.assertTrue(self.worker["tool_transport"](self.child(node), node, self.tree))
 
-    def test_near_misses_are_refused(self):
+    def test_lookalikes_are_rejected(self):
         os.chdir(self.plugin)
         self.addCleanup(os.chdir, Path(__file__).resolve().parent)
         for case, start in self.negatives().items():
             with self.subTest(case=case):
                 self.assertFalse(self.allowed(start(), tree=self.root if case == "tree" else None))
+        with self.subTest(case="tree root"):
+            self.assertFalse(self.allowed(self.spawn([self.plugin / "start.mjs"]), tree=self.plugin))
 
     def test_each_predicate_is_needed(self):
         # Dropping a predicate must let exactly its near miss through.
@@ -404,7 +406,7 @@ class Transport(unittest.TestCase):
                 tree = self.root if case == "tree" else None
                 self.assertTrue(self.allowed(starts[case](), load_worker(predicate), tree))
 
-    def test_own_processes_allows_the_plugin_pair(self):
+    def test_node_and_bun_child_pass_together(self):
         me = os.getpid()
         node = self.spawn([self.plugin / "start.mjs"], bun=True)
         bun = self.child(node)
@@ -417,7 +419,7 @@ class Transport(unittest.TestCase):
         node = self.spawn([self.plugin / "start.mjs"])
         stray = self.spawn([self.other / "start.mjs", "--token", "SECRET"], cwd=self.other,
                            argv0="evil\nline" + "A" * 200)
-        uri = self.spawn([self.other / "start.mjs"], cwd=self.other, argv0="db://alice:hunter2@host/x")
+        uri = self.spawn([self.other / "start.mjs"], cwd=self.other, argv0="db://alice:hun@ter2@host/x")
         users = {me: (os.getppid(), "0"), node: (me, "0"), stray: (me, "0"), uri: (me, "0")}
         self.worker["occupants"] = lambda tree, session: users
         with self.assertRaises(self.worker["Retain"]) as caught:
@@ -431,7 +433,7 @@ class Transport(unittest.TestCase):
         self.assertNotIn("\n", message)
         self.assertNotIn(f"{node} ", message)
         self.assertIn(f"{uri} node [db://***@host/x ", message)
-        self.assertNotIn("hunter2", message)
+        self.assertNotIn("ter2", message)
 
     def test_occupant_without_stdin_is_named(self):
         me = os.getpid()

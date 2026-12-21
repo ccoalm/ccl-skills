@@ -103,7 +103,7 @@ def describe(pid):
     except OSError:
         return f"{pid} (gone)"
     def clean(text):
-        text = re.sub(r"://[^/@\s]*@", "://***@", text)
+        text = re.sub(r"://[^/\s]*@", "://***@", text)  # up to the last @ before the host
         return "".join(c if c.isprintable() else "?" for c in text[:80])
     return f"{pid} {clean(exe)} [{' '.join(clean(os.fsdecode(arg)) for arg in args)}]"
 
