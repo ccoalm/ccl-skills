@@ -140,10 +140,8 @@ def transcript_lines(path):
             raise TranscriptTruncated()
 
 
-def headless_codex_session(path):
-    """True for a `codex exec` rollout (first line a session_meta with source `exec`), whose caller
-    may keep only the last reply; False for another transcript; None when the first line is
-    missing, blank or unreadable, so nothing proves the host interactive."""
+def transcript_header(path):
+    """The transcript's first record, or None when it is missing, blank, oversized or unreadable."""
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         with os.fdopen(descriptor, 'rb') as stream:
@@ -155,11 +153,23 @@ def headless_codex_session(path):
         event = json.loads(line)
     except Exception:  # includes RecursionError from a deeply nested header
         return None
-    if not isinstance(event, dict):
+    return event if isinstance(event, dict) else None
+
+
+def codex_rollout(header):
+    """Whether a transcript_header record opens a Codex rollout."""
+    return header.get('type') == 'session_meta'
+
+
+def headless_codex_session(header):
+    """True for a `codex exec` rollout (a session_meta header with source `exec`), whose caller
+    may keep only the last reply; False for another transcript; None when transcript_header found
+    no header or its payload is malformed, so nothing proves the host interactive."""
+    if header is None:
         return None
-    if event.get('type') != 'session_meta':
+    if not codex_rollout(header):
         return False
-    meta = event.get('payload')
+    meta = header.get('payload')
     return meta.get('source') == 'exec' if isinstance(meta, dict) else None
 
 
@@ -2006,12 +2016,18 @@ def proposed_next(payload):
         truncated, result = error, close
     sec_note = result.pop('_sections_note', '') if isinstance(result, dict) else ''
     confirm = result.pop('_confirm', False) if isinstance(result, dict) else False
-    # What the offer needs from the transcript: a complete turn summary with no requested repair still
-    # open, and a host shown to be interactive (`codex exec` may hand its caller only the last reply).
-    if confirm and (not summary or summary.get('context_complete') is False
-                    or summary.get('remedy_due') or summary.get('checked_repair')
-                    or headless_codex_session(payload.get('transcript_path')) is not False):
-        confirm, result = False, dict(result, reason=result['reason'].replace(CONFIRM_NOTE, '', 1))
+    # What the offer needs from the transcript: a turn summary with no requested repair still open,
+    # and a host shown to be interactive (`codex exec` may hand its caller only the last reply).
+    # `summarize` reads an open repair from Codex records alone, so an unread part of a Claude Code
+    # session, such as a large image record, hides none and keeps the offer. The entrypoint names
+    # Claude Code: the Antigravity bridge drops it, and its transcripts look like Claude Code's.
+    if confirm:
+        header = transcript_header(payload.get('transcript_path'))
+        if (not summary or summary.get('remedy_due') or summary.get('checked_repair')
+                or headless_codex_session(header) is not False
+                or (summary.get('context_complete') is False
+                    and (codex_rollout(header) or not os.environ.get('CLAUDE_CODE_ENTRYPOINT')))):
+            confirm, result = False, dict(result, reason=result['reason'].replace(CONFIRM_NOTE, '', 1))
     if note:
         result = {'decision': 'block', 'reason': note + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': note + ' Then end with the same proposed-next: line. '

@@ -1,0 +1,66 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Withhold confirmation when the fallback summary cannot be read",
+      "file": "hooks/host-input.py",
+      "line": 2027,
+      "body": "After a scan exceeds its limits, `context_transcript()` returns a nonempty dictionary with `context_complete=False` on an I/O error or short read. If the Claude header remains readable, the new condition accepts that dictionary and offers confirmation despite the unreadable summary. I reproduced this with a failed fallback read. Distinguish read failures from ordinary size-limit overflow."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize incomplete Codex transcripts that start with a native event",
+      "file": "hooks/host-input.py",
+      "line": 161,
+      "body": "A transcript beginning with `event_msg` instead of `session_meta`, as in the existing Codex repair fixtures, is classified as non-Codex. Adding an oversized record to the open-repair fixture discards `checked_repair` and incorrectly enables confirmation. I reproduced this with synthetic records, although I could not confirm whether a native Codex rollout can lose its metadata header during normal operation."
+    },
+    {
+      "severity": "P3",
+      "title": "Cover both context-window limits in the confirmation regression test",
+      "file": "hooks/test_proposed_next.py",
+      "line": 696,
+      "body": "The new test covers only an oversized individual record. That case retains `context_id='start:0'`, whereas exceeding 16 MiB or 20,000 records without compaction produces `context_id=None`. A regression that withheld confirmation whenever the context ID was unavailable would pass this test while breaking both required Claude Code window-overflow cases."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify that the large-record offer actually permits a short retry",
+      "file": "hooks/test_proposed_next.py",
+      "line": 701,
+      "body": "The regression test checks only the rendered offer. An implementation that preserved the offer text but cleared the internal confirmation flag for incomplete Claude summaries would pass, leaving the section claim unspent and blocking the promised short reply. Exercise a sectionless retry in the same turn to verify the complete behavior."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "60e4bb1f9c131a8e2921dceb6e18b35876bf5600",
+  "head": "3cf229e629fe3a38cab31c7ea896405c6b6f8afa",
+  "candidate_digest": "95aa22ecb3427f7a396d625570ee82d69807596c42938514d19934c92d9774f1",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "967e8163637a9c46f66696ea49a5a94e949c8d59e5282fc396006ec157eece0b",
+  "elapsed_seconds": 92.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 91.8,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family"
+    }
+  ],
+  "recorded_at": "2026-12-21T04:11:48+00:00"
+}
