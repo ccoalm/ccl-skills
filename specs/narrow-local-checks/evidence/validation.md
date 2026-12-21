@@ -88,3 +88,16 @@ The "Hook repeat check" section above records a design that did not land. Its hi
 
 - `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` → `ccl_skill_check_ok`, `ccl_skill_check_interim_ok` (private R0 audit not part of that run).
 - `git diff --check` → clean.
+
+## Rebase onto the updated target
+
+The branch was private and unpushed; it was rebased onto `6e5000be` after the target released 0.26.0. The only collision was `skills/skill-extraction-workflow/references/source-register.md` (rows appended on both sides; resolved without conflict). Commits named above and in the review receipts map as follows: `784eda0b` → `a40933d5`, `d01877fd` → `9a9edf5f`, `2a8e20ed` → `b1a5e8ac`, `b170babe` → `e06b6810`, `1a676e82` → `4499335e`, `ede3827e` → `088b5cbd`. Contents are unchanged by the rebase apart from the rows the target added to the register.
+
+## Local lanes on the rebased candidate (`088b5cbd`)
+
+- `CCL_BROAD_TEST_REASON=repo-required make -k test` (umask 022) → regressions-fast, code-review and both abort-leak legs passed (`review_gate_abort_leak_ok` for leg 1 and both leg-2 clients); repo-gates failed one suite: `skills/worktree-isolation/scripts/test_orca_cleanup.py` (`test_optional_fields`, cases `unknown-forever` and `null-state`, a timeout-path assertion), at host load about 37. That suite arrived with the target's latest merge and this change does not touch it.
+- The failing suite alone, paired, at load about 7: `python3 skills/worktree-isolation/scripts/test_orca_cleanup.py` → `OK` on `6e5000be` and `OK` on `088b5cbd`.
+- `CCL_BROAD_TEST_REASON=repo-required make test-repo-gates` → `repo_gates_ok: 47 suites, jobs=8`.
+- `npm --prefix packages/ccl-skills-npm test` (umask 022) → `tests 535`, `pass 532`, `fail 0`.
+- Earlier, before the rebase, both abort-leak leg-2 runs failed identically on `477613ad` and the candidate at host load about 65 ("the scenario was built — controller removed, live wrapper reparented to init"), a host-load baseline; they passed on the rebased candidate.
+- Private R0: `alias_audit_ok`, `r0_status=private-ok` over `origin/main..HEAD`.
