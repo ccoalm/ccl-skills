@@ -42,4 +42,15 @@ Each pass used `skills/code-review/scripts/review_diff.py` with `--snapshot`. Cl
 
 ## Local lanes
 
-See the final section appended after the run.
+All runs used umask 022 with the repository test virtualenv first on `PATH`.
+
+- `make -k test`: rc=0. The only `FAILED` line comes from a deliberately failing test that a fixture generates, and its suite expects that failure.
+- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`: `regression_heavy_lane_ok: 9 suites`.
+- `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` with the private alias audit: `alias_audit_ok`, `ccl_skill_check_clean_ok`. The first run flagged two new test names, which were then renamed.
+- `python3 scripts/test_check_skill_count.py` and `python3 scripts/check-skill-count.py .`: OK, 33 skills.
+- `python3 skills/skill-extraction-workflow/scripts/check_review_evidence_present.py --repo-root . --base <merge base with origin/main>`: `review_evidence_present_ok`.
+- `python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --base-ref origin/main`, also run with `--pr-text-file` on the proposed PR text: ok.
+- `CCL_SKILL_BASE_REF=origin/main python3 scripts/check-release-version.py .`: `release_version_ok: 0.25.0 at or above released 0.24.1`.
+- `git diff --check origin/main...HEAD`: clean.
+
+An earlier `make -k test` run in this worktree failed `eval.test_skill_effectiveness_bridge` with `420 != 384`. The checked-out files were mode 600, because the worktree had been created under umask 0077. The same test passes in the main checkout, where the file is mode 644. After resetting the tracked files to their Git modes, the lane above passed.
