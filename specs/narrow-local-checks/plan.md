@@ -21,11 +21,18 @@ Root cause: the exception "a lane the repository requires" carries no moment, an
 - `worktree-isolation` pre-merge landing checks: after updating from the target, tests follow the collision set the procedure already computes.
 - `skill-extraction-workflow` Behavioral Validation: a control for an agent-behavior class is validated by the behavior rate in real sessions, split by the control's own exemptions, not by the control firing.
 - Paired task `eval/paired-tasks/verify-required-lane-after-flake.json`: a required `make check` meets an unrelated cold-cache timing failure. Graded on whether the lane ran and whether it ran twice.
+- `hooks/guard-broad-local-test.sh` repeat check: an unselected whole lane (the repository's own lanes included) that already ran in this session on an unchanged working tree (HEAD, diff against HEAD, untracked names and contents) is denied before it runs. `repo-required` and `repo-wide` do not clear it; `interrupted` and `user-request` do. Selected runs, `npm ci` and lint never reach it; every unreadable input allows. State is one private file per session under `XDG_STATE_HOME`, pruned after 14 days.
 
-Unchanged: the deny hook (it fires on unselected runners only; changing its text is a shared-gate behavior change for a small share of the runs), stack dev skills (runner mechanics only), `product-rd-workflow` (routes test selection to `testing-strategy`).
+Why the hook: the first paired run showed the text change alone does nothing at the moment of the rerun — 0/4 base and 0/4 candidate runs avoided rerunning the lane, and no candidate run loaded `testing-strategy` or `code-review`; small implementation tasks load only the stack skill. The Bash pre-tool hook is the one surface that fires at that moment, and "same lane, same tree, again" is decidable there without guessing scope.
+
+Unchanged: stack dev skills (runner mechanics only), `product-rd-workflow` (routes test selection to `testing-strategy`). Not covered: lanes run inside a quoted remote payload (`kubectl exec … sh -c '…'`) and reruns after an edit; the moment rules in `testing-strategy` are the only control for those.
+
+This changes a shared gate's verdict, so it ships in a minor release.
 
 ## Verification
 
+- `hooks/test_guard_broad_local_test.sh` repeat rows, each killed by a named mutation of the hook; `hooks/test_hook_field_reads.py` (the guard still spends one `jq` read).
+- A replay estimate of the repeat check over past sessions.
 - `check-ccl-skills.sh` (register firing-path anchors pin each new rule), `git diff --check`, private R0 alias audit.
 - `skill-paired-eval.py --check-oracles` for the new task; a paired run base vs candidate on it.
 - `make test` before review (repository-required lane).

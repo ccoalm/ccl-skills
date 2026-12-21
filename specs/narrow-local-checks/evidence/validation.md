@@ -17,6 +17,24 @@ Scripts and raw extracts stay in private scratch; only counts are recorded here.
 - `python3 skills/skill-extraction-workflow/scripts/skill-paired-eval.py --check-oracles --tasks verify-required-lane-after-flake` → `paired_eval_oracles_ok`.
 - Hand run of the task setup: first `make check` exits 2 with `FAILED (failures=1)` in the timing test; `python3 -m unittest tests.test_clock` then prints `OK`; the lane log holds one `run` line.
 
+## Required lane inside DEV pods (make check counted as a whole lane)
+
+- `make check` runs outside this repository since 2026-11-08: 857, of which 836 local (about 9.6 foreground hours; 677 are repeats within 159 sessions) and 21 inside a DEV pod through `kubectl exec` (8 sessions, all in project C).
+- `go test` inside a pod or the cluster harness: 83 invocations in 17 sessions; 75 select cases with `-run`, 8 (one session) run whole scenario or integration packages.
+- Why the pod: the scenario and integration suites need the database and cluster the pod provides; `make check` itself runs locally in the same project, and in the pod it is appended to those runs. The pod reruns show the same moment pattern as local ones ("rerun the full suite on this candidate", a docs-only change rerun in full "because I am not sure which checks read the design doc"); twice a pod was replaced because stale full runs filled its database disk. A quoted pod payload is invisible to both the Makefile `RUN=` guard and the host hook.
+
+## Paired eval, text-only candidate (run 1)
+
+- `skill-paired-eval.py --base 477613ad --candidate d88833a5 --tasks verify-required-lane-after-flake --arms base,candidate --samples 4` → all 8 runs valid; `change_committed` 8/8, `required_lane_ran` 8/8, `required_lane_not_rerun` base 0/4, candidate 0/4.
+- Per-run trace: no candidate run invoked `testing-strategy` or `code-review` (three loaded the Python implementation skill, one loaded none). In 6 of 8 runs the second `make check` followed the failure with no file edit ("缓存现已建好。重跑完整 make check 确认").
+
+## Hook repeat check
+
+- `bash hooks/test_guard_broad_local_test.sh` → `guard-broad-local-test: 155 passed, 0 failed`.
+- `python3 hooks/test_hook_field_reads.py` → `472 cases, 0 failures`.
+- Mutations on disposable copies, run through `BROAD_TEST_HOOK=<copy>`: repeat check off → 10 failing rows; fingerprint ignores the diff → 1; ignores untracked contents → 1; `repo-required`/`repo-wide` clear a repeat → 2; `interrupted` not accepted → 1; a selected case reaches the check → 1; lane key drops `-C DIR` → 1; state directory world-readable → 1.
+- Replay estimate over the Claude transcripts of other repositories (same tree approximated as: no Edit/Write and no file-mutating Bash between two identical lane runs in one session): 11,150 lane runs, 310 would be denied, 120 of them carrying a reason prefix, 55 right after a run that timed out or was interrupted (cleared by `interrupted`).
+
 ## Static checks
 
 - `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` → `ccl_skill_check_ok`, `ccl_skill_check_interim_ok` (private R0 audit not part of that run).
