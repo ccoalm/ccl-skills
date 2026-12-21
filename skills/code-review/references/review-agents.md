@@ -22,10 +22,10 @@ optional JSON at `$XDG_CONFIG_HOME/ccl-skills/code-review.json` (default
   no read-only adapter for it.
 - `model` and `effort` apply on the Orca host, like `--model`.
 - `family`, for an agent of your own only, names its family when neither its
-  model id nor Orca's start receipt does. Either of those always wins. The
+  model id nor the model Orca reports for it does. Either of those always wins. The
   attempt records `family_source`: `reported`, `model` or `declared`.
 - dsh on Orca never counts as a family by its name alone, since its profile can
-  pin any provider: give it a `model` here or let Orca's receipt name one. That
+  pin any provider: give it a `model` here or let Orca report one. That
   model's family decides, as for any client.
 - `ask_first: true` skips the agent as `needs_consent` unless the call passes
   `--allow NAME`; on an agent of your own it covers every name of the same

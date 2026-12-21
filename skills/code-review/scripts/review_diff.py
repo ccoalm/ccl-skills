@@ -838,6 +838,9 @@ class Progress:
         failure = FAILURE_TEXT.get(reason, reason)
         if reason == "reviewer_failed":
             failure = f"exited {attempt.returncode}"
+        if reason == "reviewer_family_unknown" and attempt.meta.get("model_reported") is False:
+            failure = (f"reported no model to Orca, so its family is unknown; passed over (name one with "
+                       f"--model {attempt.client}=<model-id>)")
         then = f"; trying {following}" if following and reason != "operator_interrupt" else ""
         self.say(f"{attempt.client} {failure} after {took}{then}")
 
@@ -859,6 +862,12 @@ class Progress:
                     a["status"] == "prompt_names_file" for a in result["attempts"]):
                 what = "no eligible reviewer for this prompt"
                 action = "remove the @ from the intent, focus or path, or select another reviewer with --client-order"
+            unnamed = [a["client"] for a in result["attempts"]
+                       if a["status"] == "reviewer_family_unknown" and a.get("model_reported") is False]
+            if reason == "no_eligible_reviewer" and unnamed:
+                what = "Orca reported no model for " + ", ".join(unnamed) + ", so no family could be checked"
+                action = "name the model Orca starts each with: " + " ".join(
+                    f"--model {name}=<model-id>" for name in unnamed)
             held = {s["reason"] for s in result["skipped"]}
             if reason == "no_eligible_reviewer" and held & {"cooling_down", "needs_consent"}:
                 what = "no reviewer may run now"
