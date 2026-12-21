@@ -695,11 +695,14 @@ class ProposedNextTests(unittest.TestCase):
         filler = json.dumps({'type': 'ignored', 'pad': 'x' * (1000 * 1000)}).encode() + b'\n'
         codex = {'type': 'session_meta', 'payload': {'source': 'cli'}}
         for size, body in (('large-record', image + b'\n'), ('records', _IGNORED_20001_BYTES), ('bytes', filler * 17)):
-            for host, entrypoint, header, offered in (('claude', 'orca', _IGNORED_EVENT, True),
+            for host, entrypoint, header, offered in (('claude-cli', 'cli', _IGNORED_EVENT, True),
+                                                      ('claude-app', 'orca', _IGNORED_EVENT, True),
                                                       ('codex', 'cli', codex, False),
-                                                      ('bridge', '', _IGNORED_EVENT, False)):
+                                                      ('bridge', None, _IGNORED_EVENT, False)):
                 with self.subTest(size=size, host=host):
-                    self.env['CLAUDE_CODE_ENTRYPOINT'] = entrypoint
+                    self.env.pop('CLAUDE_CODE_ENTRYPOINT', None)
+                    if entrypoint:
+                        self.env['CLAUDE_CODE_ENTRYPOINT'] = entrypoint
                     self.path.write_bytes(json.dumps(header).encode() + b'\n' + body)
                     turn = dict(self.payload, turn_id=size + '-' + host, last_assistant_message=complete)
                     self.assertIs(module.stop_summary(turn)['context_complete'], False)
