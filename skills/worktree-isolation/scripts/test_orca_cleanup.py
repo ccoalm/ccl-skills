@@ -58,11 +58,19 @@ def fake_orca():
             message = "> " + message
         if case == "stale":
             message = "proposed-next: done — old"
-        if case == "continued" and n >= 3:
+        if case in ("continued", "stale-wait") and n >= 3:
             ready = False
+        reopened = case == "sent-back" and (directory / "read").exists()
         row = dict(agentType=agent, hasLivePty=True, interrupted=case == "interrupted",
                    paneKey="tab:leaf", orcaSessionId="s", state="done" if ready else "working",
                    stateStartedAt=2 if ready else 1, lastAssistantMessage=message if ready else "")
+        if reopened:
+            # A Stop hook sent the turn back after the receipt reply.
+            row.update(state="working", stateStartedAt=3)
+        if case == "no-pty" and n > 1:
+            del row["hasLivePty"]
+        if case in ("no-message", "stale-wait") and n == 2:
+            del row["lastAssistantMessage"]
         if case == "initial" and n == 1:
             row["state"] = "done"
         if case == "unchanged":
@@ -78,6 +86,8 @@ def fake_orca():
             workspace["childWorktreeIds"] = ["dependent"]
         if case == "reuse" and n > 1:
             workspace["address"]["worktree"] = "identity:other"
+        if case == "no-address" and n > 1:
+            workspace["address"] = None
         rows = [workspace] if tree.exists() else []
         result = dict(truncated=case == "partial", worktrees=rows, totalCount=len(rows))
     elif command == ["terminal", "list"]:
@@ -90,6 +100,11 @@ def fake_orca():
             terminal["incarnationId"] = "new"
         if case == "input" and n > 2:
             terminal["lastOutputAt"] += n
+        if case == "changed-unknown" and calls.read_text().count("agent read") == 1:
+            # Only the recheck that also lacks a state sees new output; later reads look unchanged.
+            terminal["lastOutputAt"] += 1
+        if case == "no-output-time" and n > 1:
+            del terminal["lastOutputAt"]
         rows = [] if closed else [terminal]
         if n > 1 and case == "second":
             rows.append(dict(terminal, handle="term_y"))
@@ -102,12 +117,23 @@ def fake_orca():
         result = dict(orcaSessionId="s", kind="chat" if case == "kind" else "terminal",
                       entries=[dict(role="assistant", kind="message", text=text)],
                       state="working" if case == "hook" else "done")
+        reads = calls.read_text().count("agent read")
+        if (case in ("unknown-state", "chat-unknown") and reads == 1) \
+                or (case in ("late-unknown", "changed-unknown") and reads == 2) \
+                or case in ("sent-back", "unknown-forever"):
+            # Orca leaves out state while the transcript does not show a finished turn.
+            del result["state"]
+            (directory / "read").touch()
+        if case == "chat-unknown" and reads == 1:
+            result["kind"] = "chat"
+        if case == "null-state":
+            result["state"] = None
     elif command == ["terminal", "close"]:
         assert args == ["terminal", "close", "--terminal", "term_x", "--json"]
         if case == "close-failed":
             sys.exit(1)
         (directory / "closed").touch()
-        result = dict(close=dict(ptyKilled=True, handle="term_x"))
+        result = {} if case == "close-shape" else dict(close=dict(ptyKilled=True, handle="term_x"))
     elif command == ["terminal", "wait"]:
         assert args[2:6] == ["--terminal", "term_x", "--for", "exit"] and closed
         result = dict(wait=dict(condition="exit", handle="bad" if case == "wrong-exit" else "term_x",
@@ -138,7 +164,7 @@ def default_hangup():
 
 
 class Cleanup(unittest.TestCase):
-    def probe(self, case, provider="codex", edit=None):
+    def probe(self, case, provider="codex", edit=None, reason=None):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name).resolve()
             main = root / "main"
@@ -150,7 +176,9 @@ class Cleanup(unittest.TestCase):
             env = dict(os.environ, ORCA_TERMINAL_HANDLE="term_x", ORCA_CLI_COMMAND=str(cli),
                        ORCA_PANE_KEY="other" if case == "pane" else "tab:leaf",
                        ORCA_WORKTREE_ID="git::" + str(tree), CASE=case, PROVIDER=provider,
-                       WORKTREE_SELF_CLEANUP_TIMEOUT_MS="2000" if case == "timeout" else "20000",
+                       WORKTREE_SELF_CLEANUP_TIMEOUT_MS="2000" if case in ("timeout", "unknown-forever", "null-state",
+                                                                    "stale-wait")
+                       else "20000",
                        FIXTURE=str(main))
             env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null",
                        GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
@@ -224,15 +252,21 @@ class Cleanup(unittest.TestCase):
             calls = (main / "calls").read_text() if (main / "calls").exists() else ""
             self.assertNotIn("verified", log.read_text())
             # A missing lock guard loses the terminal, but Git still rejects removal.
-            attempted = case in ("done", "async", "nested") or edit is not None
+            attempted = (case in ("done", "async", "nested", "unknown-state", "late-unknown", "no-message")
+                         or edit is not None)
             removed = attempted and case != "lock"
-            close = attempted or case in ("joined", "wrong-exit", "after-close", "close-failed", "false-success")
+            close = attempted or case in ("joined", "wrong-exit", "after-close", "close-failed",
+                                          "false-success", "close-shape")
             self.assertEqual(calls.count("terminal close"), int(close), (log.read_text(), calls))
             self.assertEqual(calls.count("worktree rm"), int(attempted or case == "false-success"), calls)
             self.assertEqual(tree.exists(), not removed, log.read_text())
             self.assertEqual((main / ".git/refs/heads/topic").exists(), not removed)
             self.assertEqual("removed " in log.read_text(), removed, log.read_text())
             self.assertFalse(list((main / ".git").glob("worktree-self-cleanup.??????")))
+            if reason:
+                self.assertIn(reason, log.read_text())
+            elif case != "close-shape":
+                self.assertNotIn("Error", log.read_text())
 
     def test_agents(self):
         for agent in ("codex", "claude", "other"):
@@ -257,8 +291,9 @@ class Cleanup(unittest.TestCase):
             ("pane", 'terminal["tabId"] + ":" + terminal["leafId"] == self.pane == agent["paneKey"]'),
             ("replacement", "self.identity == identity"),
             ("wrong-exit", 'wait["handle"] == self.handle'),
-            ("interrupted", 'agent["interrupted"] is False'),
+            ("interrupted", 'agent.get("interrupted") is False'),
             ("hook", 'history["state"] == "done"'),
+            ("changed-unknown", "all(seen is None or seen == known for seen, known in zip(self.seen, final))"),
             ("lock", 'not (self.gitdir / "locked").exists()'),
         ]:
             with self.subTest(guard=check):
@@ -271,6 +306,26 @@ class Cleanup(unittest.TestCase):
 
     def test_nested_pty(self):
         self.probe("nested")
+
+    def test_optional_fields(self):
+        # Orca leaves out fields it cannot establish; each case must end in a readable outcome.
+        for case, reason in [
+            ("unknown-state", "removed "),
+            ("no-message", "removed "),
+            ("sent-back", ": another turn started"),
+            ("unknown-forever", ": timeout while the transcript state is unknown"),
+            ("null-state", ": timeout while the transcript state is unknown"),
+            ("late-unknown", "removed "),
+            ("changed-unknown", ": new output or follow-up"),
+            ("chat-unknown", ": turn still active or unknown"),
+            ("stale-wait", ": timeout\n"),
+            ("no-output-time", ": cannot verify originating terminal"),
+            ("no-pty", ": cannot verify originating terminal"),
+            ("no-address", ": workspace changed or has children"),
+            ("close-shape", ": KeyError 'close'"),
+        ]:
+            with self.subTest(case=case):
+                self.probe(case, reason=reason)
 
     def test_old_history(self):
         self.probe("old-history")
