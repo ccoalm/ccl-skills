@@ -628,7 +628,8 @@ class ProposedNextTests(unittest.TestCase):
         # A first line that is missing, blank or unreadable is not proof of an interactive host.
         for name, header in (('exec', json.dumps({'type': 'session_meta', 'payload': {'source': 'exec'}}) + '\n'),
                              ('empty', ''), ('blank', '\n' + json.dumps(_IGNORED_EVENT) + '\n'),
-                             ('nested', '[' * 20000 + ']' * 20000 + '\n')):
+                             ('nested', '[' * 20000 + ']' * 20000 + '\n'), ('array', '[]\n'),
+                             ('oversized', json.dumps(dict(_IGNORED_EVENT, pad='x' * (1024 * 1024))) + '\n')):
             with self.subTest(header=name):
                 self.path.write_text(header, encoding='utf-8')
                 codex = dict(self.payload, turn_id='headless-header-' + name, last_assistant_message=complete)
@@ -682,8 +683,8 @@ class ProposedNextTests(unittest.TestCase):
         # A record over the 1 MiB line limit, such as an image tool result, or a session past the
         # record or byte window leaves the summary incomplete. A Claude Code transcript carries no
         # open-repair state, so the offer stays; a Codex rollout may hide one in the unread part,
-        # so the offer is withheld there.
-        self.env['CLAUDE_CODE_ENTRYPOINT'] = 'cli'
+        # so the offer is withheld there. A host that sets no entrypoint, such as the Antigravity
+        # bridge, may be headless behind a Claude-shaped transcript, so it gets no offer either.
         module = _get_inproc_host_input()
         complete = ('【A】当前进展\n1. 方案已写好\n\n【D】需要你定\n1. 选 a 或 b\n\n'
                     'proposed-next: blocked: need an explicit decision')
@@ -694,8 +695,11 @@ class ProposedNextTests(unittest.TestCase):
         filler = json.dumps({'type': 'ignored', 'pad': 'x' * (1000 * 1000)}).encode() + b'\n'
         codex = {'type': 'session_meta', 'payload': {'source': 'cli'}}
         for size, body in (('large-record', image + b'\n'), ('records', _IGNORED_20001_BYTES), ('bytes', filler * 17)):
-            for host, header, offered in (('claude', _IGNORED_EVENT, True), ('codex', codex, False)):
+            for host, entrypoint, header, offered in (('claude', 'orca', _IGNORED_EVENT, True),
+                                                      ('codex', 'cli', codex, False),
+                                                      ('bridge', '', _IGNORED_EVENT, False)):
                 with self.subTest(size=size, host=host):
+                    self.env['CLAUDE_CODE_ENTRYPOINT'] = entrypoint
                     self.path.write_bytes(json.dumps(header).encode() + b'\n' + body)
                     turn = dict(self.payload, turn_id=size + '-' + host, last_assistant_message=complete)
                     self.assertIs(module.stop_summary(turn)['context_complete'], False)

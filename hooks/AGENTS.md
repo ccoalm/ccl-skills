@@ -168,7 +168,9 @@ Rules:
     summary (`context_complete`): only Codex records carry an open repair, so
     only there can an unread part hide one. A Claude Code session keeps the
     offer when part of it was not read, for example a record over 1 MiB such
-    as an image tool result.
+    as an image tool result. `CLAUDE_CODE_ENTRYPOINT` identifies Claude Code;
+    without it a complete summary is still required, because the Antigravity
+    bridge drops it and may run headless.
   Known limit: `codex exec resume` on a thread started interactively keeps its
   first `cli` header, so that run still gets the offer.
   The offer decides only how a standing hand-back is written. Whether it

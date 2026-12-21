@@ -2018,13 +2018,15 @@ def proposed_next(payload):
     confirm = result.pop('_confirm', False) if isinstance(result, dict) else False
     # What the offer needs from the transcript: a turn summary with no requested repair still open,
     # and a host shown to be interactive (`codex exec` may hand its caller only the last reply).
-    # `summarize` reads an open repair from Codex records alone, so only a Codex rollout can hide one
-    # in an unread part; a Claude Code session with a large image record keeps the offer.
+    # `summarize` reads an open repair from Codex records alone, so an unread part of a Claude Code
+    # session, such as a large image record, hides none and keeps the offer. The entrypoint names
+    # Claude Code: the Antigravity bridge drops it, and its transcripts look like Claude Code's.
     if confirm:
         header = transcript_header(payload.get('transcript_path'))
         if (not summary or summary.get('remedy_due') or summary.get('checked_repair')
                 or headless_codex_session(header) is not False
-                or (summary.get('context_complete') is False and codex_rollout(header))):
+                or (summary.get('context_complete') is False
+                    and (codex_rollout(header) or not os.environ.get('CLAUDE_CODE_ENTRYPOINT')))):
             confirm, result = False, dict(result, reason=result['reason'].replace(CONFIRM_NOTE, '', 1))
     if note:
         result = {'decision': 'block', 'reason': note + ' ' + result['reason']} if result else {
