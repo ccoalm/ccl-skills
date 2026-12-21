@@ -1,0 +1,43 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "orca",
+  "mode": "review",
+  "status": "passed",
+  "reason_code": null,
+  "findings": [],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "60e4bb1f9c131a8e2921dceb6e18b35876bf5600",
+  "head": "5f29e7ca2433d7cf9f887e14376f7d503e576e0f",
+  "candidate_digest": "1fb2d554a5964ab68ba7887cd836b94876d8765d6d937ad2258702a3b66bc5ec",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "9e7781973a6377848a1ae0a510ab02a614043b1e6733b66b01257736397539a5",
+  "elapsed_seconds": 77.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "passed",
+      "returncode": 0,
+      "elapsed_seconds": 77.0,
+      "hook_trust_sync": "not-enabled",
+      "model": "gpt-6.3-astra",
+      "family_source": "reported"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": "claude-opus-5-5"
+    },
+    {
+      "client": "dsh",
+      "reason": "needs_consent"
+    }
+  ],
+  "recorded_at": "2026-12-21T03:55:06+00:00"
+}
