@@ -1,0 +1,67 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reject malformed settlement views instead of crediting the previous family",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 604,
+      "body": "If the final `worker-show --full` exits successfully with a missing or non-object `result`, `call()` returns `{}`. `running_model()` converts that into `\"\"`, which counts as a successful check. A worker that switched from GPT to the implementer's Claude family can consequently receive credit under GPT without a usable settlement view. Distinguish a missing worker response from a valid view that names no model."
+    },
+    {
+      "severity": "P2",
+      "title": "Account for the timeout drain when reserving teardown time",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 547,
+      "body": "On a four-second attempt, the teardown reserve is one second. A final read starting at 2.5 seconds can run until 3.5 seconds, then spend another half second draining pipes if a helper keeps them open. This consumes the entire reserve, leaving `worker-release` to run beyond the attempt budget. The new check allows only for the call's one-second minimum and omits its drain time."
+    },
+    {
+      "severity": "P2",
+      "title": "Exercise the unknown-family cutoff at the start of the next poll",
+      "file": "skills/code-review/scripts/test_review_agents.py",
+      "line": 455,
+      "body": "The fake's first concise show takes four seconds, so the model wait expires inside that show and the post-show guard ends the attempt. Removing the new top-of-loop cutoff would still pass this test. With a fast first show and an empty full view followed by a sleep across the cutoff, the missing guard would start another potentially blocking concise show. Add that scenario and assert that no second poll starts."
+    },
+    {
+      "severity": "P2",
+      "title": "Test the last-poll cutoff independently of the model wait",
+      "file": "skills/code-review/scripts/test_review_agents.py",
+      "line": 460,
+      "body": "The eight-second attempt leaves five seconds before the last-poll cutoff, and the fake's first show finishes at 4.1 seconds. Only the model wait has expired, so replacing `min(model_by, last_poll)` with `model_by` would still pass. A short attempt with a slow start can put `last_poll` before `model_by`, allowing an extra full read to consume teardown time if that guard regresses."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "ef8ab5abcf0a29baef11239e2b6e5ee7eae1fda7",
+  "head": "cf63a8859c8574f7e4d18b5a1af506d5c1d2223e",
+  "candidate_digest": "13a3ea4944fad3e0244857a187df5859e6e240f9bb0488b5f19a4fe267ffc039",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "07d6fa4132012e4813d27affccfa8a684df9dfa86f6880106bcf0c06923753ff",
+  "elapsed_seconds": 37.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 36.8,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-21T15:32:30+00:00"
+}

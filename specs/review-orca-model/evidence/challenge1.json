@@ -1,0 +1,74 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Revalidate the running model at settlement even after an earlier report",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 487,
+      "body": "Once a full view reports an eligible model, `reported` permanently disables further checks, including the settlement check. If an agent starts on GPT and switches to Claude after a provider fallback, a Claude implementer can receive credit for a Claude review under the earlier GPT family even when the settled projection reports Claude."
+    },
+    {
+      "severity": "P1",
+      "title": "Refuse fallback credit when the final model check cannot run",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 535,
+      "body": "A worker requested with `gemini=gpt-6.2-sol` can first report the implementer's Claude model after `model_by` and settle on the last poll. With less than 1.5 seconds remaining, the final check is skipped and the answer is credited to the requested GPT family despite Orca having the contradictory model available."
+    },
+    {
+      "severity": "P1",
+      "title": "Distinguish failed model reads from successful views with no model",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 587,
+      "body": "If the concise view reports success but `worker-show --full` fails or times out, `running_model` returns the same empty string as a successful view with no model. A requested or declared family then receives credit even if the worker actually ran the implementer's model. The fake's `FAKE_ORCA_FULL=fail` can reproduce this with an eligible requested model."
+    },
+    {
+      "severity": "P2",
+      "title": "Enforce the unknown-family cutoff across the polling loop",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 496,
+      "body": "Only the full read receives `model_by`. The concise show, mailbox read and sleep can run past it, and `call()` grants even an expired deadline at least one second. With a 20-second attempt and a 3.75-second model window, polls at approximately 0, 2 and 4 seconds can accept a model first reported at 4 seconds. A stalled concise show can instead consume the entire working budget and return `reviewer_timeout` without the promised model hint."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the teardown reserve before starting a full model read",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 496,
+      "body": "If a slow concise show returns near the working deadline while the family is unknown, the runner still starts a full show with an expired model deadline. The call's one-second minimum plus up to half a second of pipe draining can consume the entire teardown reserve on a short attempt, leaving `worker-stop` with only its minimum timeout and potentially leaving a running worker behind."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "477613ad68db1d75ee4038a42091be89384c4513",
+  "head": "ef8ab5abcf0a29baef11239e2b6e5ee7eae1fda7",
+  "candidate_digest": "6349502ff7af0fe861154ea3f251753607798a6579b5804d412b63b719203ae7",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "031c999b85aa15b3a8bb8143a4526b844b35e50727f624127709165bfe4ac0bb",
+  "elapsed_seconds": 45.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 45.3,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-21T15:23:25+00:00"
+}

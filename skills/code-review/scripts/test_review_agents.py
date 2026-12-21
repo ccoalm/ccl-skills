@@ -389,7 +389,7 @@ class StartErrorTests(unittest.TestCase):
 class WorkerTests(unittest.TestCase):
     """One Worker.run() on a clock of its own, so no case waits or races."""
 
-    def attempt(self, answers, timeout=8, oversleep=0.0):
+    def attempt(self, answers, timeout=8, oversleep=0.0, model="grok-4", malformed=False):
         """`answers(command, now)` -> (seconds it takes, its result or an OrcaError)."""
         clock, asked = [100.0], []
         self.shows = []
@@ -403,6 +403,9 @@ class WorkerTests(unittest.TestCase):
             if args[1] == "worker-start":
                 self.answer_file = kwargs["stdin"].split("write your final answer to this file: ")[1].split("\n")[0]
             took, result = answers(args[1], clock[0] - 100)
+            if "--full" in args and isinstance(result, dict) and "projection" not in result and not malformed:
+                # A full view names the agent's provider; its model is unknown here.
+                result = {**result, "projection": {"provider": {"id": "grok", "model": None}}}
             limit = max(1.0, kwargs["deadline"] - clock[0])
             clock[0] += min(took, limit)
             if took > limit:
@@ -414,7 +417,7 @@ class WorkerTests(unittest.TestCase):
         def sleep(seconds):
             clock[0] += seconds + oversleep
 
-        worker = orca.Worker(runner.clients, "grok", ["orca"], "grok-4", None, classify=agents.classify)
+        worker = orca.Worker(runner.clients, "grok", ["orca"], model, None, classify=agents.classify)
         context = mock.Mock(mode="review", implementer="claude")
         with mock.patch.object(orca, "call", call), \
                 mock.patch.object(orca, "time", mock.Mock(monotonic=lambda: clock[0], sleep=sleep)):
@@ -432,7 +435,70 @@ class WorkerTests(unittest.TestCase):
         answers = {"worker-start": {"dispatchId": "d", "runId": "r"}, "inbox": mail,
                    "worker-show": {"stage": "settled", "state": "failed"}}
         run, asked = self.attempt(lambda command, now: (0.1, answers[command]))
-        self.assertEqual((run.returncode, run.failure, asked), (1, "quota", ["worker-start", "worker-show", "inbox"]))
+        # The second worker-show is the full one that looks for the model Orca
+        # reports, which the receipt does not name.
+        self.assertEqual((run.returncode, run.failure, asked),
+                         (1, "quota", ["worker-start", "worker-show", "worker-show", "inbox"]))
+
+    def test_no_answer_is_credited_without_time_for_the_model_check(self):
+        # The worker is seen settled with too little time left to read the
+        # model Orca reports, so its answer is not credited.
+        def answers(command, now):
+            if command == "worker-start":
+                return 0.1, {"dispatchId": "d", "runId": "r"}
+            if command == "inbox":
+                return 0.1, {"messages": []}
+            if now < 1.5:
+                return 0, {"stage": "running", "state": "running"}
+            Path(self.answer_file).write_text("No findings.")
+            return 1.0, {"stage": "settled", "state": "succeeded"}
+        run, _ = self.attempt(answers, timeout=4)
+        self.assertEqual(run.outcome, "timeout")
+
+    def test_the_final_model_check_leaves_time_for_a_drain(self):
+        # Seen settled 1.1 s before the reserve's halfway point: a read could
+        # start, but one cut at its deadline would drain into the teardown.
+        def answers(command, now):
+            if command == "worker-start":
+                return 0.1, {"dispatchId": "d", "runId": "r"}
+            if command == "inbox":
+                return 0.1, {"messages": []}
+            if now < 1.5:
+                return 0, {"stage": "running", "state": "running"}
+            Path(self.answer_file).write_text("No findings.")
+            return 0.5, {"stage": "settled", "state": "succeeded"}
+        run, asked = self.attempt(answers, timeout=4)
+        self.assertEqual(run.outcome, "timeout")
+        self.assertEqual(asked.count("worker-show"), 3, asked)  # two default views and one full, no final read
+
+    def test_a_settled_view_without_a_provider_is_no_model_check(self):
+        answers = {"worker-start": {"dispatchId": "d", "runId": "r"}, "inbox": {"messages": []},
+                   "worker-show": {"stage": "settled", "state": "succeeded"}}
+        run, _ = self.attempt(lambda command, now: (0.1, answers[command]), malformed=True)
+        self.assertEqual((run.outcome, run.returncode), ("ran", 1))
+
+    def test_a_worker_of_unknown_family_starts_no_poll_after_the_wait(self):
+        # Fast polls that find no model: the poll after the wait does not start.
+        def answers(command, now):
+            if command == "worker-start":
+                return 0.1, {"dispatchId": "d", "runId": "r"}
+            if command == "inbox":
+                return 0.1, {"messages": []}
+            return 0, {"stage": "running", "state": "running"}
+        run, asked = self.attempt(answers, timeout=20, model=None)
+        self.assertEqual((run.outcome, run.reason), ("ineligible", "reviewer_family_unknown"))
+        shows = [(name, when) for name, when in self.shows if name == "worker-show"]
+        self.assertLess(max(when for _, when in shows), 3.8, shows)  # the wait: a quarter of 15 s after the start
+
+    def test_no_model_read_starts_after_the_last_poll(self):
+        # A slow start leaves the last poll before the end of the wait; the
+        # default view that ends between the two is followed by no full read.
+        def answers(command, now):
+            if command == "worker-start":
+                return 4.8, {"dispatchId": "d", "runId": "r"}
+            return 0.25, {"stage": "running", "state": "running"}
+        run, asked = self.attempt(answers, model=None)
+        self.assertEqual(asked, ["worker-start", "worker-show"])
 
     def test_the_state_is_read_once_more_before_time_runs_out(self):
         def answers(command, now):
