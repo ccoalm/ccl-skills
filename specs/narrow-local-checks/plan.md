@@ -21,18 +21,19 @@ Root cause: the exception "a lane the repository requires" carries no moment, an
 - `worktree-isolation` pre-merge landing checks: after updating from the target, tests follow the collision set the procedure already computes.
 - `skill-extraction-workflow` Behavioral Validation: a control for an agent-behavior class is validated by the behavior rate in real sessions, split by the control's own exemptions, not by the control firing.
 - Paired task `eval/paired-tasks/verify-required-lane-after-flake.json`: a required `make check` meets an unrelated cold-cache timing failure. Graded on whether the lane ran and whether it ran twice.
-- `hooks/guard-broad-local-test.sh` repeat check: an unselected whole lane (the repository's own lanes included) that already ran in this session on an unchanged working tree (HEAD, diff against HEAD, untracked names and contents) is denied before it runs. `repo-required` and `repo-wide` do not clear it; `interrupted` and `user-request` do. Selected runs, `npm ci` and lint never reach it; every unreadable input allows. State is one private file per session under `XDG_STATE_HOME`, pruned after 14 days.
+- `hooks/guard-broad-local-test.sh`, after the run: bound to PostToolUse on every host, it adds the moment rules to the result of an unselected whole lane (the repository's own lanes included). It never blocks and keeps no state. The pre-run scope check is unchanged.
 
-Why the hook: the first paired run showed the text change alone does nothing at the moment of the rerun — 0/4 base and 0/4 candidate runs avoided rerunning the lane, and no candidate run loaded `testing-strategy` or `code-review`; small implementation tasks load only the stack skill. The Bash pre-tool hook is the one surface that fires at that moment, and "same lane, same tree, again" is decidable there without guessing scope.
+Why after the run: the first paired run showed the text change alone does nothing at the moment of the rerun (0/4 base, 0/4 candidate), and no candidate run loaded `testing-strategy` or `code-review`. Small implementation tasks load only the stack skill, so the rule has to reach the agent without a skill load, at the moment it picks the next command: right after a lane returns.
 
-Unchanged: stack dev skills (runner mechanics only), `product-rd-workflow` (routes test selection to `testing-strategy`). Not covered: lanes run inside a quoted remote payload (`kubectl exec … sh -c '…'`) and reruns after an edit; the moment rules in `testing-strategy` are the only control for those.
+A pre-run deny of "the same lane on the same tree" was built and dropped. Review and challenge kept finding the same class (14 and then 16 findings, mostly false denials: other subdirectories, arguments, `-C` targets, submodules, ignored inputs, timeouts, state-file safety). A paired run of the narrowed version never fired, because agents reworded every rerun. And a git tree does not cover the ignored files, environment and services a lane reads, so the deny's premise was false.
 
-This changes a shared gate's verdict, so it ships in a minor release.
+Unchanged: stack dev skills (runner mechanics only), `product-rd-workflow` (routes test selection to `testing-strategy`). Not covered: a lane inside a quoted remote payload (`kubectl exec … sh -c '…'`) gets no note.
+
+The hook gains a PostToolUse binding, so this ships in a minor release.
 
 ## Verification
 
-- `hooks/test_guard_broad_local_test.sh` repeat rows, each killed by a named mutation of the hook; `hooks/test_hook_field_reads.py` (the guard still spends one `jq` read).
-- A replay estimate of the repeat check over past sessions.
+- `hooks/test_guard_broad_local_test.sh` after-run rows, each killed by a named mutation of the hook; `hooks/test_hook_field_reads.py` (the guard still spends one `jq` read); `hooks/test_agy_bridge.py` and the npm package tests (the binding inventory).
 - `check-ccl-skills.sh` (register firing-path anchors pin each new rule), `git diff --check`, private R0 alias audit.
 - `skill-paired-eval.py --check-oracles` for the new task; a paired run base vs candidate on it.
 - `make test` before review (repository-required lane).

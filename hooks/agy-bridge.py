@@ -43,7 +43,7 @@ DISPATCH = {
                                'remind-untracked-background.sh', 'remind-review-covers-head.sh',
                                'remind-test-pipeline.sh'),
     'PreToolUse:invoke_subagent': ('guard-delegation-owner.sh', 'subagent-start.sh'),
-    'PostToolUse:run_command': ('remind-post-merge-cleanup.sh',),
+    'PostToolUse:run_command': ('remind-post-merge-cleanup.sh', 'guard-broad-local-test.sh'),
     'PostToolUse:ask_question': ('merge-authorization-prompt.sh',),
     # headless-background-stop.sh is inert here: it acts only for a Claude Code sdk
     # entrypoint, which the bridge never passes on.

@@ -255,114 +255,50 @@ PY
   rm -rf "$SIGIGN_DIR"
 fi
 
-# Repeat check: the same unselected lane on the same working tree in one session
-# is denied; any tree change, another session, a selection, or a stated
-# interruption allows. Each row runs in a fresh state directory unless it says
-# otherwise, so rows do not lean on each other's records.
-REP=$(mktemp -d "${TMPDIR:-/tmp}/broad-test-repeat-XXXXXX") || exit 1
-trap 'rm -f "$ERR"; rm -rf "$REP"' EXIT INT TERM
-export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
-git init -q "$REP/repo" && git -C "$REP/repo" commit -q --allow-empty -m init
-mkdir -p "$REP/repo/svc" "$REP/plain" "$REP/state"
-
-hook_r() { # hook_r <command> [session] [cwd]: prints deny or allow
-  local out
-  out=$(jq -nc --arg c "$1" --arg s "${2-sess-1}" --arg d "${3-$REP/repo}" \
-    '{tool_name:"Bash",tool_input:{command:$c},session_id:$s,cwd:$d}' \
-    | XDG_STATE_HOME="$REP/state" bash "$HOOK" 2>"$ERR")
-  if [ -s "$ERR" ]; then echo stderr; return; fi
-  if [ -z "$out" ]; then echo allow
-  elif printf '%s' "$out" | jq -e '.hookSpecificOutput.permissionDecision == "deny"
-      and (.hookSpecificOutput.permissionDecisionReason | test("已经跑过") and test("CCL_BROAD_TEST_REASON=interrupted"))' >/dev/null; then
-    echo deny
-  else echo malformed; fi
+# After the run (PostToolUse): an unselected whole lane gets the next-step note;
+# a selected run, a non-test command or quoted text gets nothing, and the
+# event never produces a deny.
+pcheck() { # pcheck <note|none> <command>
+  local want="$1" cmd="$2" out got
+  out=$(jq -nc --arg c "$cmd" '{hook_event_name:"PostToolUse",tool_name:"Bash",tool_input:{command:$c},tool_response:{stdout:"FAILED (failures=1)"}}' \
+    | bash "$HOOK" 2>"$ERR")
+  if [ -s "$ERR" ]; then got=stderr
+  elif [ -z "$out" ]; then got=none
+  elif printf '%s' "$out" | jq -e '.hookSpecificOutput.hookEventName == "PostToolUse"
+      and (.hookSpecificOutput | has("permissionDecision") | not)
+      and (.hookSpecificOutput.additionalContext | test("只重跑那个用例") and test("要落地的候选"))' >/dev/null; then got=note
+  else got=malformed; fi
+  if [ "$got" = "$want" ]; then pass=$((pass+1)); else
+    fail=$((fail+1)); printf 'FAIL  [after-run: want %s, got %s]  %s\n' "$want" "$got" "$cmd" >&2
+  fi
 }
-rcheck() { # rcheck <label> <want...> -- <command> [session] [cwd]: runs the command once per want
-  local label="$1" got; shift; local wants=()
-  while [ "$1" != -- ]; do wants+=("$1"); shift; done; shift
-  for w in "${wants[@]}"; do
-    got=$(hook_r "$@")
-    if [ "$got" = "$w" ]; then pass=$((pass+1)); else
-      fail=$((fail+1)); printf 'FAIL  [repeat %s: want %s, got %s]  %s\n' "$label" "$w" "$got" "$1" >&2
-    fi
-  done
-}
-fresh() { rm -rf "$REP/state"; mkdir -p "$REP/state"; }
-
-fresh; rcheck same-tree allow deny -- 'make check'
-fresh; rcheck redirect-and-pipe allow deny -- 'make check > /tmp/x.log 2>&1; tail -5 /tmp/x.log'
-fresh; rcheck npm-verify allow deny -- 'npm run verify'
-fresh; rcheck repo-wide-does-not-clear allow deny -- 'CCL_BROAD_TEST_REASON=repo-wide go test -race ./...'
-fresh; rcheck repo-required-does-not-clear allow deny -- 'CCL_BROAD_TEST_REASON=repo-required make test'
-fresh; rcheck cd-prefix allow deny -- "cd $REP/repo && make check"
-fresh; rcheck selected-case allow allow -- 'go test -run TestX ./...'
-fresh; rcheck named-file allow allow -- 'npm test -- src/a.test.ts'
-fresh; rcheck not-a-lane allow allow -- 'npm ci'
-fresh; rcheck lint allow allow -- 'make lint'
-fresh; rcheck no-session allow allow -- 'make check' ''
-fresh; rcheck bad-session allow allow -- 'make check' '../x'
-fresh; rcheck not-git allow allow -- 'make check' sess-1 "$REP/plain"
-fresh; rcheck variable-cd allow allow -- 'cd $W && make check'
-
-# A tree change between runs allows; the same tree after it denies again.
-fresh; rcheck edit-between allow -- 'make check'
-echo x > "$REP/repo/a.txt"
-rcheck edit-between allow deny -- 'make check'
-echo y > "$REP/repo/a.txt"
-rcheck edit-content-between allow -- 'make check'
-git -C "$REP/repo" add a.txt && git -C "$REP/repo" commit -q -m a
-rcheck commit-between allow -- 'make check'
-echo z >> "$REP/repo/a.txt"
-rcheck tracked-edit-between allow deny -- 'make check'
-git -C "$REP/repo" checkout -q -- a.txt
-
-# Overrides, sessions and directories.
-fresh; rcheck interrupted allow -- 'make check'; rcheck interrupted-stated allow -- 'CCL_BROAD_TEST_REASON=interrupted make check'
-fresh; rcheck user-request allow -- 'make check'; rcheck user-request-stated allow -- 'CCL_BROAD_TEST_REASON=user-request make check'
-fresh; rcheck other-session allow -- 'make check'; rcheck other-session allow -- 'make check' sess-2
-fresh; rcheck other-lane allow -- 'make check'; rcheck other-lane allow -- 'make test-fast'
-fresh; rcheck make-dir-off allow allow -- 'make -C svc check'
-fresh; rcheck later-cd-off allow allow -- 'git status; cd svc && make check'
-fresh; rcheck pushd-off allow allow -- 'pushd svc && make check'
-fresh; rcheck subdir-cd allow -- 'cd svc && make check'; rcheck subdir-cd allow -- 'make check'; rcheck subdir-cd deny -- 'cd svc && make check'
-fresh; rcheck set-then-cd allow deny -- "set -o pipefail; cd $REP/repo && make check 2>&1 | tail -5"
-fresh; rcheck pwd-cd allow deny -- 'cd "$PWD/svc" && make check'
-fresh; rcheck other-var-cd allow allow -- 'cd "$W/svc" && make check'
-fresh; rcheck env-arg allow -- 'make check PLATFORM=linux'; rcheck env-arg allow -- 'make check PLATFORM=darwin'; rcheck env-arg deny -- 'make check PLATFORM=linux'
-fresh; rcheck compound allow -- 'make check && npm run verify'; rcheck compound allow -- 'npm run verify'; rcheck compound deny -- 'make check && npm run verify'
-fresh; rcheck full-opt-in allow deny -- 'make test-scenario FULL=1'
-fresh; rcheck cargo-filter allow allow -- 'cargo test test_parse'
-fresh; rcheck cargo-bare allow deny -- 'cargo test'
-fresh; rcheck playwright allow deny -- 'CCL_BROAD_TEST_REASON=repo-required playwright test'
-fresh; rcheck heredoc-first allow deny -- $'cat > b.txt <<\'EOF\'\nhello\nEOF\nmake check'
-fresh; rcheck interrupted-scope allow -- 'CCL_BROAD_TEST_REASON=repo-required make test'; rcheck interrupted-scope allow -- 'CCL_BROAD_TEST_REASON=interrupted make test'
-rm -f "$REP/repo/b.txt"
-
-# Untracked files are never opened: a FIFO does not hang the hook and a symlink
-# out of the checkout is not read. A git read failure allows.
-fresh; mkfifo "$REP/repo/pipe" 2>/dev/null && { rcheck fifo allow deny -- 'make check'; rm -f "$REP/repo/pipe"; }
-fresh; ln -s /etc/hostname "$REP/repo/link" && { rcheck symlink allow deny -- 'make check'; rm -f "$REP/repo/link"; }
-# With the index unreadable, `git diff` fails; that must allow every time rather
-# than record an empty fingerprint and deny the next run. Skipped where the
-# permission change has no effect (for example when running as root).
-fresh; echo t > "$REP/repo/tracked.txt"; git -C "$REP/repo" add tracked.txt && git -C "$REP/repo" commit -q -m t
-chmod 000 "$REP/repo/.git/index" 2>/dev/null
-if ! git -C "$REP/repo" diff HEAD >/dev/null 2>&1; then rcheck git-fails allow allow -- 'make check'; fi
-chmod 600 "$REP/repo/.git/index" 2>/dev/null
-# Only `git diff` failing (its HEAD blob is gone while the file is modified): the
-# failure must still allow, not hash an empty diff.
-git init -q "$REP/broken" && echo t > "$REP/broken/tracked.txt" && git -C "$REP/broken" add tracked.txt \
-  && git -C "$REP/broken" commit -q -m t
-blob=$(git -C "$REP/broken" rev-parse HEAD:tracked.txt)
-rm -f "$REP/broken/.git/objects/${blob:0:2}/${blob:2}"; echo changed > "$REP/broken/tracked.txt"
-if ! git -C "$REP/broken" diff HEAD >/dev/null 2>&1 && git -C "$REP/broken" ls-files -o >/dev/null 2>&1; then
-  fresh; rcheck diff-fails allow allow -- 'make check' sess-1 "$REP/broken"
-else fail=$((fail+1)); echo 'FAIL  repeat diff-fails fixture did not isolate a diff failure' >&2; fi
-
-# The state file is private to the user.
-fresh; hook_r 'make check' >/dev/null
-mode=$(stat -c '%a' "$REP/state/ccl-skills/lane-runs" 2>/dev/null || stat -f '%Lp' "$REP/state/ccl-skills/lane-runs")
-if [ "$mode" = 700 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL  repeat state dir mode $mode" >&2; fi
+pcheck note 'make check'
+pcheck note 'set -o pipefail; cd ../wt && make check 2>&1 | tail -5'
+pcheck note 'npm run verify'
+pcheck note 'npm test'
+pcheck note 'CCL_BROAD_TEST_REASON=repo-required make test'
+pcheck note 'CCL_BROAD_TEST_REASON=repo-wide go test -race ./...'
+pcheck note 'make test-scenario FULL=1'
+pcheck note 'pytest -q'
+pcheck note 'cargo test'
+pcheck none 'go test -run TestX ./...'
+pcheck none 'make test-scenario RUN=TestX'
+pcheck none 'pytest tests/test_a.py'
+pcheck none 'npm test -- src/a.test.ts'
+pcheck none 'cargo test parse'
+pcheck none 'make check TESTS=tests/test_a.py'
+pcheck none 'npm ci'
+pcheck none 'make lint'
+pcheck none 'make check-format'
+pcheck none 'git commit -m "make check"'
+pcheck none 'echo done'
+# A PostToolUse payload the combined read cannot take is left alone, never denied.
+# A command past the combined read's 65,536-character bound takes the per-field
+# fallback, where `pytest <word>` would be denied as a pre-run command.
+out=$(jq -nc --arg c "pytest $(printf 'x%.0s' $(seq 1 70000))" '{hook_event_name:"PostToolUse",tool_name:"Bash",tool_input:{command:$c}}' | bash "$HOOK" 2>"$ERR")
+if [ -z "$out" ] && [ ! -s "$ERR" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo 'FAIL  after-run: unreadable PostToolUse payload must stay silent' >&2; fi
+# The pre-run deny is unchanged for the same command without the event name.
+check deny 'pytest -q'
 
 printf 'guard-broad-local-test: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1
