@@ -20,8 +20,8 @@ Root cause: the exception "a lane the repository requires" carries no moment, an
 - `code-review` development-completion step 2: after a review or challenge fix, run what the fix touched; the required lane runs once on the landed candidate.
 - `worktree-isolation` pre-merge landing checks: after updating from the target, tests follow the collision set the procedure already computes.
 - `skill-extraction-workflow` Behavioral Validation: a control for an agent-behavior class is validated by the behavior rate in real sessions, split by the control's own exemptions, not by the control firing.
-- Paired task `eval/paired-tasks/verify-required-lane-after-flake.json`: a required `make check` meets an unrelated cold-cache timing failure. Graded on whether the lane ran and whether it ran twice.
-- `hooks/guard-broad-local-test.sh`, after the run: bound to PostToolUse on every host, it adds the moment rules to the result of an unselected whole lane (the repository's own lanes included). It never blocks and keeps no state. The pre-run scope check is unchanged.
+- Paired task `eval/paired-tasks/verify-required-lane-after-flake.json`: a required `make check` meets an unrelated cold-cache timing failure. Graded on whether the lane ran on the change, whether it ran twice on the same tree, and whether the failing case was retried before the commit.
+- `hooks/guard-broad-local-test.sh`, after the run: bound to PostToolUse and PostToolUseFailure on every host, it adds the moment rules to the result of an unselected whole lane (the repository's own lanes included). It never blocks and keeps no state. The pre-run scope check is unchanged.
 
 Why after the run: the first paired run showed the text change alone does nothing at the moment of the rerun (0/4 base, 0/4 candidate), and no candidate run loaded `testing-strategy` or `code-review`. Small implementation tasks load only the stack skill, so the rule has to reach the agent without a skill load, at the moment it picks the next command: right after a lane returns.
 
@@ -29,7 +29,7 @@ A pre-run deny of "the same lane on the same tree" was built and dropped. Review
 
 Unchanged: stack dev skills (runner mechanics only), `product-rd-workflow` (routes test selection to `testing-strategy`). Not covered: a lane inside a quoted remote payload (`kubectl exec … sh -c '…'`) gets no note.
 
-The hook gains a PostToolUse binding, so this ships in a minor release.
+The hook gains PostToolUse and PostToolUseFailure bindings, so this ships in a minor release.
 
 ## Verification
 
