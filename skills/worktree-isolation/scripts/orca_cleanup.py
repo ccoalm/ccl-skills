@@ -26,6 +26,12 @@ def require(ok, reason):
         raise Retain(reason)
 
 
+def unexpected(error):
+    """Name an error the checks did not anticipate, such as the key a KeyError lacked."""
+    text = f"{type(error).__name__} {error}"
+    return "".join(c if c.isprintable() else "?" for c in text[:200])
+
+
 def run(*args, timeout=30, cwd=None):
     return subprocess.run(args, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, check=True, timeout=timeout).stdout.rstrip(b"\n")
@@ -170,6 +176,7 @@ class Cleanup:
         self.deadline = time.monotonic() + self.timeout / 1000
         self.receipt = "cleanup-" + secrets.token_hex(6)
         self.identity = None
+        self.waiting = None
         self.gitdir = Path(env["GITDIR"])
         self.inode = self.tree.stat().st_ino
         self.session, parents = origin()
@@ -178,10 +185,12 @@ class Cleanup:
 
     def orca(self, group, verb, *args):
         left = self.deadline - time.monotonic()
-        require(left > 0, "timeout")
+        expired = "timeout" + (f" while {self.waiting}" if self.waiting else "")
+        require(left > 0, expired)
         try:
             data = json.loads(run(self.cli, group, verb, *args, "--json", timeout=min(left, 30)))
         except (subprocess.SubprocessError, OSError, ValueError):
+            require(time.monotonic() < self.deadline, expired)
             raise Retain(f"Orca {group} {verb} failed or timed out") from None
         require(data["ok"] is True, f"Orca {group} {verb} rejected")
         return data["result"]
@@ -201,13 +210,14 @@ class Cleanup:
         rows = self.workspaces()
         require(len(rows) == 1, "missing or ambiguous workspace")
         row = rows[0]
-        address = row["address"]
-        selector = address["worktree"]
-        require(row["workspaceKind"] == "git" and row["hostId"] == address["environment"] == "local"
+        # Orca leaves out a field it cannot establish; absence never passes a check.
+        address = row.get("address") or {}
+        selector = address.get("worktree")
+        require(row["workspaceKind"] == "git" and row["hostId"] == address.get("environment") == "local"
                 and row["isMainWorktree"] is False and row["defaultBranch"] is False
                 and row["branch"] == "refs/heads/" + self.branch and row["worktreeId"] == self.workspace
-                and selector.startswith("identity:") and row["childWorktreeIds"] == [],
-                "workspace changed or has children")
+                and isinstance(selector, str) and selector.startswith("identity:")
+                and row["childWorktreeIds"] == [], "workspace changed or has children")
         terms = self.inventory("terminal", "list", "terminals", "--worktree", selector)
         agents = row["agents"]
         count = 0 if empty else 1
@@ -224,9 +234,10 @@ class Cleanup:
                 and terminal["orphaned"] is False and terminal["writable"] is True
                 and terminal["tabId"] + ":" + terminal["leafId"] == self.pane == agent["paneKey"]
                 and terminal["agentIdentity"] == agent["agentType"]
-                and agent["hasLivePty"] is True and agent["interrupted"] is False,
+                and agent.get("hasLivePty") is True and agent.get("interrupted") is False
+                and type(agent.get("stateStartedAt")) in (int, float),
                 "cannot verify originating terminal")
-        identity = (selector, terminal["incarnationId"], agent["orcaSessionId"], agent["agentType"])
+        identity = (selector, terminal.get("incarnationId"), agent.get("orcaSessionId"), agent["agentType"])
         require(all(isinstance(v, str) and v for v in identity), "incomplete session identity")
         if self.identity is None:
             require(agent["state"] == "working", "schedule from the active task")
@@ -239,18 +250,28 @@ class Cleanup:
             return None
         require(agent["state"] == "done" and agent["stateStartedAt"] > self.started,
                 "task interrupted or waiting")
-        reply = agent["lastAssistantMessage"].strip()
+        reply = agent.get("lastAssistantMessage")
+        if not isinstance(reply, str):
+            self.waiting = "the final reply is unknown"
+            return None
+        reply = reply.strip()
         require(reply.count("proposed-next:") == 1 and
                 re.fullmatch(r"proposed-next: done — .+ " + self.receipt, reply.splitlines()[-1]),
                 "no matching final completion line")
         history = self.orca("agent", "read", "orca_session_id:" + identity[2], "--limit", "1")
         require(history["orcaSessionId"] == identity[2] and history["kind"] == "terminal"
-                and history["state"] == "done", "turn still active or unknown")
+                and history.get("state") in ("done", None), "turn still active or unknown")
+        if "state" not in history:
+            # A missing state means unknown, never done; a Stop hook may have sent the turn back.
+            self.waiting = "the transcript state is unknown"
+            return None
         entries = history["entries"]
-        require(len(entries) == 1 and entries[0]["role"] == "assistant"
-                and entries[0]["text"].strip().endswith(reply.splitlines()[-1]),
+        entry = entries[0] if len(entries) == 1 else {}
+        require(entry.get("role") == "assistant" and isinstance(entry.get("text"), str)
+                and entry["text"].strip().endswith(reply.splitlines()[-1]),
                 "latest transcript does not confirm this completion")
-        return agent["stateStartedAt"], terminal["lastOutputAt"], reply
+        self.waiting = None
+        return agent["stateStartedAt"], terminal.get("lastOutputAt"), reply
 
     def check_tree(self, empty=False):
         def git(*args):
@@ -332,7 +353,7 @@ def main():
             message = f"removed {job.tree} and branch {job.branch}"
         except Exception as error:
             outcome = "incomplete" if job.removal_requested else "kept"
-            reason = str(error) if isinstance(error, Retain) else type(error).__name__
+            reason = str(error) if isinstance(error, Retain) else unexpected(error)
             message = f"{outcome} {job.tree}: {reason}"
         shutil.rmtree(job.state)
         log_event(message)
@@ -344,4 +365,4 @@ if __name__ == "__main__":
     except Retain as exc:
         sys.exit("refused: " + str(exc))
     except Exception as exc:
-        sys.exit(f"refused: Orca preflight failed ({type(exc).__name__})")
+        sys.exit(f"refused: Orca preflight failed ({unexpected(exc)})")
