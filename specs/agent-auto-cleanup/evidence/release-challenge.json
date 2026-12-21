@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Abort the worker if the parent cannot deliver the cleanup receipt",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 274,
+      "body": "If the PTY hangs up after installing `SIG_IGN` but before `fork()`, the parent now survives, forks, and fails to print the receipt with `EIO`. I reproduced the parent failure while the child entered `finish()`. With the Orca agent still working, that child can poll for an hour for a receipt the caller never received. Gate the worker on successful delivery and flushing of the scheduling output."
+    },
+    {
+      "severity": "P3",
+      "title": "Reset inherited SIGHUP state in the nested PTY regression test",
+      "file": "skills/worktree-isolation/scripts/test_orca_cleanup.py",
+      "line": 183,
+      "body": "When the suite runs under `nohup` or a runner that blocks SIGHUP, the delayed child inherits that disposition or mask. I reproduced the original worker surviving the same PTY hangup in both cases. The test then passes even if the fix is reverted. Restore the default disposition and unblock SIGHUP in the test launcher before exercising the scheduler."
+    },
+    {
+      "severity": "P2",
+      "title": "Document the upgrade command for shared OpenCode skills",
+      "file": "specs/short-confirm-large-record/release-notes-0.24.0.md",
+      "line": 18,
+      "body": "A default `make install-opencode` also installs skills under `~/.agents/skills`. The recommended `make update` deliberately skips that directory, leaving consumers such as dsh running the 0.23.1 cleanup script, which can remove a worktree on terminal idle. Include `make update-opencode` for installations that use the shared copy."
+    },
+    {
+      "severity": "P3",
+      "title": "Clear the OpenCode source override during npm upgrades",
+      "file": "specs/short-confirm-large-record/release-notes-0.24.0.md",
+      "line": 17,
+      "body": "With `CCL_SKILLS_REPO` pointing to a 0.23.1 checkout, the documented npm upgrade installs that checkout's OpenCode hooks and cleanup scripts while recording the new package version. The override survives the CLI self-update. Tell users to unset it before upgrading to the bundled release, as the recovery instructions already do."
+    },
+    {
+      "severity": "P3",
+      "title": "Describe incomplete cleanup as an unconfirmed removal attempt",
+      "file": "specs/short-confirm-large-record/release-notes-0.24.0.md",
+      "line": 12,
+      "body": "The worker sets `removal_requested` before `orca()` checks its remaining deadline. If the final process scan exhausts the timeout, the log reports `incomplete` without ever invoking `worktree rm`. The notes incorrectly imply that Orca received a request and might still finish it."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "67dc13f04b1711d285a24bb39b4f16f68ad62b5b",
+  "head": "e32300138982c7b64c2a66806d4095c079116f46",
+  "candidate_digest": "40e8002a29afa25bfa66d1046f9099473fbe4d8c1ff0a184980a0a5a724d8923",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "9ae6ef1e995ebbba210b9aed84fb22e29dddea4729d82271aeb1f3c07feebd2c",
+  "elapsed_seconds": 167.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 167.2,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-21T07:17:51+00:00"
+}

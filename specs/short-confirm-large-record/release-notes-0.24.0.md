@@ -15,7 +15,7 @@ This minor release stops Claude Code from repeating a finished summary in sessio
 ### Upgrade
 
 - npm installations: unset `CCL_SKILLS_REPO` if you set it, because OpenCode would copy from that checkout. Then run `npx @ccoalm/ccl-skills@latest update --yes`, or `npx @ccoalm/ccl-skills@latest update --host <host> --yes` for one host. Start a new session or restart the host.
-- Installations made from a Git checkout, OpenCode included: run `make update` from an updated checkout, then restart the host. Check that the installed commit matches the `ccl-skills-v0.24.0` tag. Codex asks you to review the plugin hooks again. If you keep a copy of the skills in `~/.agents/skills` (`make install-opencode` creates one, and dsh can read it), also run `make update-opencode`.
+- Installations made from a Git checkout, OpenCode included: run `make update` from an updated checkout. If `make install-opencode` also put a copy of the skills in `~/.agents/skills`, which dsh can read, run `make update-opencode` too; refresh a copy installed any other way with the command that created it. Then restart the host. Check that the installed commit matches the `ccl-skills-v0.24.0` tag. Codex asks you to review the plugin hooks again.
 - OpenCode plugins added directly with `opencode plugin add`: run `opencode plugin update 'git+https://github.com/ccoalm/ccl-skills.git#stable'`, then restart OpenCode.
 
 ### Compatibility
