@@ -10,9 +10,15 @@ select_reviewers) with this module as the host, so the family rule is the
 shared one (reviewer_identity.py): a requested model of the implementer's
 family, or of no family it can name, is refused before any start; with no
 model requested, a Codex or Claude of the implementer's family by default is
-skipped. The model in the start receipt is classified again (the requested
-model when the receipt names none), and one of the implementer's or of no
-known family, or no model at all, voids the attempt.
+skipped. The model Orca reports is classified again: the start receipt's when
+it names one, otherwise the one Orca reads from the running agent
+(`projection.provider.model` in the full `worker-show`, read on each poll until
+it appears, and once more when the worker settles), the requested model
+standing in until then. One of the implementer's or of no known family voids
+the attempt, and so does no model at all once the worker settles or MODEL_WAIT
+passes (`model_reported: false`). An answer is never credited without that
+last read: when Orca does not answer it, or no time is left for it, the
+attempt fails or times out.
 
 Each attempt holds back part of its budget (CLOSE_RESERVE, at most a quarter)
 for teardown: polling ends at the working deadline, the start may run half
@@ -57,6 +63,7 @@ AGENTS = {"claude": "claude", "codex": "codex", "gemini": "antigravity", "grok":
 CALL_TIMEOUT = 60  # seconds for one orca CLI call
 CLOSE_RESERVE = 20  # seconds of an attempt held back for stopping or releasing its worker
 REAP_TIMEOUT = 5  # seconds to drain a killed call's pipes
+DRAIN_FLOOR = 0.5  # seconds a killed call drains at least, even past its deadline
 POLL_SECONDS = 2
 LAST_LOOK = 1  # seconds before the deadline after which no poll starts: a call is granted at least that
 WAKE_EARLY = 0.1  # seconds a poll's sleep ends early, so a late wakeup still polls before LAST_LOOK
@@ -66,6 +73,9 @@ MAIL_LIMIT = "200"  # newest messages read from it
 MAIL_TIMEOUT = 5  # seconds for one such read
 ANSWER_LIMIT = 1024 * 1024
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
+# Seconds (at most a quarter of the working time) a worker may run before Orca
+# names its model; one whose family is still unknown then is passed over.
+MODEL_WAIT = 45
 WAIT_POLLS = 2  # polls in a row a worker must be parked on the same prompt before it is passed over
 WAIT_READ_LINES = "40"  # last lines of worker output read when Orca's wait reason does not name the prompt
 WAIT_READ_SECONDS = 10  # at most this long for that read
@@ -138,7 +148,7 @@ def call(command: list, *args: str, env: dict, stdin: str = "", deadline: Option
         # Draining is bounded by the call's deadline too (at least a moment to
         # collect what the killed call printed), so a helper holding a pipe
         # cannot spend the attempt's teardown reserve.
-        drain = REAP_TIMEOUT if deadline is None else min(REAP_TIMEOUT, max(0.5, deadline - time.monotonic()))
+        drain = REAP_TIMEOUT if deadline is None else min(REAP_TIMEOUT, max(DRAIN_FLOOR, deadline - time.monotonic()))
         try:
             partial = proc.communicate(timeout=drain)[0] or partial
         except subprocess.TimeoutExpired as drained:  # a helper that left the group still holds a pipe
@@ -456,25 +466,24 @@ class Worker:
                 meta["waiting_on"] = "hook-review"
                 return clients.Run("ineligible", reason="codex_hook_review_pending")
             model = receipt.get("model") if isinstance(receipt.get("model"), str) else ""
+            reported = bool(model)
             meta.update(model=model or self.model or "")
-            # With no model requested or reported the family stays unknown: Orca
-            # may start a client on a default of its own. A default model's
-            # family only lets selection skip a same-family client before start.
-            family, source = self.identify(model)
-            if source == "default":
-                family = None
-            elif family:
-                meta["family_source"] = source
-            if family is None or family == context.implementer:
-                return clients.Run("ineligible", reason="same_family" if family else "reviewer_family_unknown",
-                                   family=family or "")
+            family, refused = self.judge(model, meta, context.implementer)
+            if refused:
+                return refused
             state, waits, last_wait, polls = "", 0, None, 0
             # No Orca call starts after `last_poll`: each is granted at least
             # LAST_LOOK, and the rest of the attempt is teardown's.
             last_poll = deadline - LAST_LOOK
+            # A worker whose family is still unknown is passed over once this
+            # passes: Orca reads an agent's model within seconds of its start.
+            model_by = time.monotonic() + min(MODEL_WAIT, (deadline - time.monotonic()) / 4)
             while True:
                 if time.monotonic() > last_poll:
                     return clients.Run("timeout", family=family)
+                if family is None and time.monotonic() >= model_by:
+                    meta["model_reported"] = False
+                    return clients.Run("ineligible", reason="reviewer_family_unknown")
                 try:
                     shown = self.orca("orchestration", "worker-show", "--dispatch", dispatch, deadline=deadline)
                 except OrcaError as exc:
@@ -482,6 +491,26 @@ class Worker:
                         return clients.Run("timeout", family=family)
                     return clients.Run("ran", 1, stderr=str(exc), family=family)
                 state = str(shown.get("state") or "")
+                # The model Orca reads from the running agent wins over the
+                # receipt's and a requested one; with neither it is the only
+                # way to learn the family. It is read on each poll until Orca
+                # names one or the wait ends, so polls do not double for good,
+                # and no read starts after the wait or the last poll.
+                seen = None  # what this poll's full read said: None when it did not run or failed
+                if not reported and time.monotonic() < min(model_by, last_poll):
+                    # Bounded by the wait while the family is unknown, so a
+                    # stalled read cannot spend the working time.
+                    seen = self.running_model(dispatch, min(deadline, model_by) if family is None else deadline)
+                    if seen:
+                        reported = True
+                        meta["model"] = seen
+                        family, refused = self.judge(seen, meta, context.implementer)
+                        if refused:
+                            return refused
+                if family is None and (shown.get("stage") == "settled" or time.monotonic() >= model_by):
+                    # Its answer, if any, cannot be credited to a family.
+                    meta["model_reported"] = False
+                    return clients.Run("ineligible", reason="reviewer_family_unknown")
                 if shown.get("stage") == "settled":
                     settled = True
                     break
@@ -510,6 +539,25 @@ class Worker:
                 error = error if isinstance(error, str) else ""
                 return clients.Run("ran", 1, stderr=f"worker settled in state {state!r}: {error}", family=family,
                                    failure=self.classify(error) or "")
+            if seen is None:
+                # Before an answer is credited, the model Orca reports for the
+                # settled worker decides once more: the agent may have switched,
+                # and a requested or declared family may have stood in. Like the
+                # start, this read may use half the teardown reserve; with no
+                # time for it, or no answer from Orca, nothing is credited.
+                # Less the half second a timed-out call spends draining its pipes.
+                check_by = end - reserve / 2 - DRAIN_FLOOR
+                if check_by - time.monotonic() < LAST_LOOK:
+                    return clients.Run("timeout", family=family)
+                seen = self.running_model(dispatch, check_by)
+                if seen is None:
+                    return clients.Run("ran", 1, stderr="orca worker-show --full gave no model check for the settled "
+                                       "worker", family=family)
+                if seen:
+                    meta["model"] = seen
+                    family, refused = self.judge(seen, meta, context.implementer)
+                    if refused:
+                        return refused
             text = ""
             if os.path.isfile(answer) and not os.path.islink(answer):
                 with open(answer, encoding="utf-8", errors="replace") as fh:
@@ -526,6 +574,41 @@ class Worker:
                     # including on timeout, a refused model or an interrupt.
                     self.close(dispatch, settled, end)
                 shutil.rmtree(box, ignore_errors=True)
+
+    def judge(self, model: str, meta: dict, implementer: str):
+        """(family, None) for a worker that may go on, (None, the run) for one
+        passed over. With no model requested or reported the family stays
+        unknown for now: Orca may start a client on a default of its own. A
+        default model's family only lets selection skip a same-family client
+        before start. A model of no known family, or the implementer's, voids
+        the attempt."""
+        family, source = self.identify(model)
+        if source == "default":
+            return None, None
+        if family:
+            meta["family_source"] = source
+        if family is None and (model or self.model):
+            meta.pop("family_source", None)  # a family an earlier model gave no longer holds
+            return None, self.clients.Run("ineligible", reason="reviewer_family_unknown")
+        if family is not None and family == implementer:
+            return None, self.clients.Run("ineligible", reason="same_family", family=family)
+        return family, None
+
+    def running_model(self, dispatch: str, deadline: float) -> Optional[str]:
+        """The model Orca reads from the running agent (`projection.provider.
+        model` in the full `worker-show`), "" when it names none (an agent
+        started on its own default shows its model only once it runs), or
+        None when Orca did not answer or answered without a provider."""
+        try:
+            shown = self.orca("orchestration", "worker-show", "--dispatch", dispatch, "--full", deadline=deadline)
+        except OrcaError:
+            return None
+        projection = shown.get("projection")
+        provider = projection.get("provider") if isinstance(projection, dict) else None
+        if not isinstance(provider, dict):
+            return None
+        model = provider.get("model")
+        return model.strip() if isinstance(model, str) else ""
 
     def reported_error(self, run_id, dispatch: str, deadline: float) -> Optional[str]:
         """This worker's error in the Run's mailbox, or None. `inbox` leaves

@@ -255,9 +255,11 @@ if args[:2] == ["orchestration", "worker-start"]:
     open(state_file, "w").write("started")
     open(state_file + ".agent", "w").write(args[args.index("--agent") + 1])
     receipt = {"dispatchId": "ctx_1", "taskId": "task_1", "state": "ready", "agent": args[args.index("--agent") + 1]}
-    model = os.environ.get("FAKE_ORCA_MODEL", "gpt-6")
-    if model:
-        receipt["model"] = model
+    # Like the real CLI, the receipt names no model; FAKE_ORCA_RECEIPT_MODEL
+    # stands in for an Orca that does. The model the agent runs is in
+    # `worker-show --full` (FAKE_ORCA_MODEL).
+    if os.environ.get("FAKE_ORCA_RECEIPT_MODEL"):
+        receipt["model"] = os.environ["FAKE_ORCA_RECEIPT_MODEL"]
     if os.environ.get("FAKE_ORCA_ERROR"):  # a real receipt names its Run
         receipt["runId"] = "run_1"
     out(receipt)
@@ -288,6 +290,23 @@ elif args[:2] == ["orchestration", "worker-show"]:
     # Like the real CLI, the default view reports it as `waitingOnHuman` and
     # `--full` as `observation.agentWait`.
     full = "--full" in args
+    if full:
+        # The agent's model, as Orca reads it from the running agent
+        # (`projection.provider.model`): FAKE_ORCA_MODEL, none when empty, and
+        # only from the FAKE_ORCA_MODEL_AFTER-th full read on.
+        reads_file = state_file + ".fullreads"
+        reads = int(open(reads_file).read()) if os.path.exists(reads_file) else 0
+        open(reads_file, "w").write(str(reads + 1))
+        model = os.environ.get("FAKE_ORCA_MODEL", "gpt-6")
+        if reads < int(os.environ.get("FAKE_ORCA_MODEL_AFTER", "0")):
+            model = ""
+        if os.environ.get("FAKE_ORCA_FULL") == "fail":
+            fail("show_failed")
+        if os.environ.get("FAKE_ORCA_FULL") == "slow":
+            time.sleep(20)
+        projection = {"provider": {"id": "x", "model": model or None}}
+        if os.environ.get("FAKE_ORCA_FULL") == "noprovider":  # a view that says nothing about the agent
+            projection = {}
     waiting = os.environ.get("FAKE_ORCA_WAIT")
     agent = open(state_file + ".agent").read() if os.path.exists(state_file + ".agent") else ""
     if waiting and os.environ.get("FAKE_ORCA_WAIT_AGENT", agent) == agent:
@@ -301,6 +320,7 @@ elif args[:2] == ["orchestration", "worker-show"]:
             view = {"dispatchId": "ctx_1", "state": "running", "stage": "running"}
             if full:
                 view["observation"] = {"agentWait": {"source": "prompt-text", "reason": reason}}
+                view["projection"] = projection
             else:
                 view["waitingOnHuman"] = f"{reason} (via prompt-text)"
             out(view)
@@ -309,12 +329,25 @@ elif args[:2] == ["orchestration", "worker-show"]:
     failed = os.environ.get("FAKE_ORCA_ERROR") and "FAKE_ORCA_ERROR_DISPATCH" not in os.environ \
         and os.environ.get("FAKE_ORCA_ERROR_AGENT", agent) == agent
     other = False  # another worker's error: this one settles on its second poll
-    if "FAKE_ORCA_ERROR_DISPATCH" in os.environ:
+    if "FAKE_ORCA_ERROR_DISPATCH" in os.environ and not full:
         other = not os.path.exists(state_file + ".shown")
         open(state_file + ".shown", "w").close()
     hang = mode == "hang" or failed or other
-    out({"dispatchId": "ctx_1", "state": "running" if hang else "succeeded",
-         "stage": "running" if hang else "settled"})
+    if "FAKE_ORCA_SETTLE_AFTER" in os.environ:  # running until the N-th default view; a full one follows the last
+        seen_file = state_file + ".views"
+        seen = int(open(seen_file).read()) if os.path.exists(seen_file) else 0
+        if full:
+            seen -= 1
+        else:
+            open(seen_file, "w").write(str(seen + 1))
+        hang = hang or seen < int(os.environ["FAKE_ORCA_SETTLE_AFTER"])
+    view = {"dispatchId": "ctx_1", "state": "running" if hang else "succeeded",
+            "stage": "running" if hang else "settled"}
+    if full:
+        if not hang and os.environ.get("FAKE_ORCA_MODEL_FINAL"):  # the agent switched model before it settled
+            projection = {"provider": {"id": "x", "model": os.environ["FAKE_ORCA_MODEL_FINAL"]}}
+        view["projection"] = projection
+    out(view)
 elif args[:2] == ["orchestration", "worker-read"]:
     out({"dispatchId": "ctx_1", "source": "terminal",
          "lines": os.environ.get("FAKE_ORCA_SCREEN", "").split("\n")})
@@ -930,7 +963,10 @@ class OrcaHostTests(unittest.TestCase):
         # default of its own, so the family is unknown, not Codex's default.
         proc, result = self.orca("--client-order", "codex", "--implementer-family", "claude", FAKE_ORCA_MODEL="")
         self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
+        self.assertIs(result["attempts"][0].get("model_reported"), False)
         self.assertIn(["orchestration", "worker-stop"], [c[:2] for c in self.calls()])
+        self.assertIn("inconclusive: Orca reported no model for codex", proc.stderr)
+        self.assertIn("next: name the model Orca starts each with: --model codex=<model-id>", proc.stderr)
 
     def test_same_family_default_is_skipped_before_start(self):  # slice 3
         proc, result = self.orca("--client-order", "codex", "--implementer-family", "openai")
@@ -945,6 +981,88 @@ class OrcaHostTests(unittest.TestCase):
     def test_receipt_without_model_falls_back_to_requested_model(self):
         proc, result = self.orca("--client-order", "gemini", "--model", "gemini=gpt-6.2-sol", FAKE_ORCA_MODEL="")
         self.assertEqual(result["status"], "passed", proc.stderr)
+
+    def test_model_orca_reports_for_the_running_agent_names_the_family(self):
+        # Orca's receipt names no model; the agent's own model is in
+        # `worker-show --full` once it runs, and that decides the family.
+        proc, result = self.orca("--client-order", "codex", FAKE_ORCA_MODEL="gpt-6.3-astra")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        attempt = result["attempts"][0]
+        self.assertEqual((attempt["model"], attempt.get("family_source")), ("gpt-6.3-astra", "reported"))
+        self.assertIn(["orchestration", "worker-show", "--dispatch", "ctx_1", "--full"],
+                      [c[:5] for c in self.calls()])
+
+    def test_model_reported_late_is_waited_for_and_judged(self):
+        # Named on the second poll, within the wait (a quarter of the working time).
+        proc, result = self.orca("--client-order", "gemini", FAKE_ORCA="hang", FAKE_ORCA_MODEL="claude-opus-5-5",
+                                 FAKE_ORCA_MODEL_AFTER="1")
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
+        self.assertEqual(result["attempts"][0]["model"], "claude-opus-5-5")
+
+    def test_a_model_orca_never_reports_is_named_with_the_next_step(self):
+        # A worker that keeps running without a model Orca can read is passed
+        # over well before the attempt's deadline, saying how to name one.
+        t0 = time.monotonic()
+        proc, result = self.orca("--client-order", "opencode", FAKE_ORCA="hang", FAKE_ORCA_MODEL="")
+        self.assertLess(time.monotonic() - t0, 15, proc.stderr)
+        attempt = result["attempts"][0]
+        self.assertEqual((attempt["status"], attempt["model"], attempt.get("model_reported")),
+                         ("reviewer_family_unknown", "", False), proc.stderr)
+        self.assertIn("opencode reported no model to Orca", proc.stderr)
+        self.assertIn("--model opencode=", proc.stderr)
+        self.assertIn(["orchestration", "worker-stop"], [c[:2] for c in self.calls()])
+
+    def test_a_worker_on_a_sign_in_prompt_is_passed_over_before_its_model_is_known(self):
+        proc, result = self.orca("--client-order", "grok", "--timeout", "60", FAKE_ORCA_MODEL="",
+                                 FAKE_ORCA_WAIT="always", FAKE_ORCA_WAIT_REASON="agent-sign-in-prompt")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_waits_for_input", proc.stderr)
+
+    def test_a_requested_model_orca_never_confirms_stops_the_full_reads(self):
+        proc, result = self.orca("--client-order", "gemini", "--model", "gemini=gpt-6.2-sol", "--timeout", "20",
+                                 FAKE_ORCA="hang", FAKE_ORCA_MODEL="")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_timeout", proc.stderr)
+        shows = [c for c in self.calls() if c[:2] == ["orchestration", "worker-show"]]
+        full = [c for c in shows if "--full" in c]
+        self.assertGreater(len(full), 0)
+        self.assertLess(len(full) * 2, len(shows) - len(full), shows)
+
+    def test_a_model_orca_reports_only_at_the_end_is_checked_before_crediting(self):
+        # The requested model stands in once the wait is over; the model Orca
+        # reports when the worker settles still decides.
+        proc, result = self.orca("--client-order", "gemini", "--model", "gemini=gpt-6.2-sol", "--timeout", "20",
+                                 FAKE_ORCA_SETTLE_AFTER="4", FAKE_ORCA_MODEL="claude-opus-5-5",
+                                 FAKE_ORCA_MODEL_AFTER="2")
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
+        self.assertEqual(result["attempts"][0]["model"], "claude-opus-5-5")
+
+    def test_a_model_switch_before_the_worker_settles_is_judged(self):
+        proc, result = self.orca("--client-order", "codex", FAKE_ORCA_SETTLE_AFTER="3", FAKE_ORCA_MODEL="gpt-6",
+                                 FAKE_ORCA_MODEL_FINAL="claude-opus-5-5")
+        self.assertEqual((result["attempts"][0]["status"], result["attempts"][0]["model"]),
+                         ("same_family", "claude-opus-5-5"), proc.stderr)
+
+    def test_a_failed_model_check_credits_no_answer(self):
+        proc, result = self.orca("--client-order", "gemini", "--model", "gemini=gpt-6.2-sol", FAKE_ORCA_FULL="fail",
+                                 FAKE_ORCA_MODEL="")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_failed", proc.stderr)
+        self.assertNotEqual(result["status"], "passed")
+
+    def test_a_view_without_a_provider_credits_no_answer(self):
+        proc, result = self.orca("--client-order", "gemini", "--model", "gemini=gpt-6.2-sol",
+                                 FAKE_ORCA_FULL="noprovider", FAKE_ORCA_MODEL="")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_failed", proc.stderr)
+
+    def test_a_stalled_model_read_ends_with_the_wait(self):
+        t0 = time.monotonic()
+        proc, result = self.orca("--client-order", "opencode", "--timeout", "20", FAKE_ORCA="hang",
+                                 FAKE_ORCA_MODEL="", FAKE_ORCA_FULL="slow")
+        self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
+        self.assertLess(time.monotonic() - t0, 10, proc.stderr)
+
+    def test_a_model_in_the_receipt_is_still_read(self):
+        proc, result = self.orca("--client-order", "gemini", FAKE_ORCA_RECEIPT_MODEL="claude-opus-5-5",
+                                 FAKE_ORCA_MODEL="")
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
 
     def test_failed_start_that_left_a_worker_stops_it(self):
         proc, result = self.orca("--client-order", "codex", FAKE_ORCA_START="fail")
@@ -1211,6 +1329,7 @@ class OrcaHostTests(unittest.TestCase):
         proc, result = self.orca("--client-order", "gemini", "--model", "gemini=gpt-6.2-sol",
                                  FAKE_ORCA_MODEL="house-proxy")
         self.assertEqual(result["attempts"][0]["status"], "reviewer_family_unknown", proc.stderr)
+        self.assertNotIn("family_source", result["attempts"][0])  # the requested model's family no longer holds
         self.assertIn(["orchestration", "worker-stop"], [c[:2] for c in self.calls()])
 
     def test_slow_stop_ends_near_the_attempt_end(self):  # slice 6, A9

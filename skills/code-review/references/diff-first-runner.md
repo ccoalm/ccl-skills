@@ -204,10 +204,8 @@ skipped as `not_offered_by_host`. Reviewers are chosen by
 the runner's own selection with Orca as the host: a model requested with
 `--model` that belongs to the implementer's family, or to no family the table
 names, is skipped before any worker starts, and with none requested a Codex or
-Claude whose default model is the implementer's family is skipped too. The
-model in Orca's start receipt is classified again (the requested model when
-the receipt names none); one of the implementer's or of no known family, or no
-model at all, voids the attempt; only a [declared](review-agents.md) family stands in for a missing model.
+Claude whose default model is the implementer's family is skipped too. The model Orca reports decides the family: the start receipt's, else `projection.provider.model` from `worker-show --full`, read on each poll and again when the worker settles (the requested model stands in until then). One of the implementer's or of no known family voids the attempt, and no answer is credited without that last read: when Orca does not answer it or answers without the provider, or too little time is left, the attempt fails or times out.
+With no model requested, a worker Orca names no model for before it settles, or within a quarter of the working time (at most 45 s), is passed over as `reviewer_family_unknown` with `model_reported: false`, and the runner says to name one with `--model NAME=<model-id>`; OpenCode, which Orca starts on its own config default, names none. Only a [declared](review-agents.md) family stands in for a missing model.
 `--model codex=<model-id>:high` picks the model and effort Orca starts that
 client with; without it Orca uses its own default. OpenCode takes no effort
 there, so `opencode=<id>:<effort>` is a usage error. Run one runner per
