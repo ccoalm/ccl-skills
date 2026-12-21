@@ -58,7 +58,7 @@ const OPENCODE_HOOK_BINDINGS = Object.freeze({
   "guard-edit-isolation.sh": "tool.execute.before:edit/write/apply_patch",
   "owner-dispatch-guard.sh": "tool.execute.before:edit/write/apply_patch/bash",
   "guard-merge-authorization.sh": "tool.execute.before:bash",
-  "guard-broad-local-test.sh": "tool.execute.before:bash",
+  "guard-broad-local-test.sh": "tool.execute.before:bash and tool.execute.after:bash",
   "remind-unverified-cli-flag.sh": "tool.execute.before:bash",
   "remind-untracked-background.sh": "tool.execute.before:bash",
   "remind-test-pipeline.sh": "tool.execute.before:bash",
@@ -962,7 +962,15 @@ export const CclSkills = async (context: {
         },
       }, commandCwd), existingDirectory(commandCwd, callDirectory(input.directory)), 10_000)
       const reminder = additionalContext(run)
-      if (reminder) output.output = [output.output ?? "", reminder].filter(Boolean).join("\n\n")
+      // Mirrors the PostToolUse binding of hooks/guard-broad-local-test.sh: a note
+      // after an unselected whole test lane on what to rerun next.
+      const lane = runHook(hooksRoot, "guard-broad-local-test.sh", payload(sessionID, {
+        hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: commandInput,
+        tool_response: { ...(input.interrupted ? { interrupted: true } : {}) },
+      }, commandCwd), existingDirectory(commandCwd, callDirectory(input.directory)), 10_000)
+      const laneNote = additionalContext(lane)
+      const notes = [reminder, laneNote].filter(Boolean)
+      if (notes.length) output.output = [output.output ?? "", ...notes].filter(Boolean).join("\n\n")
     },
 
     event: async (input: { event?: { type?: string; properties?: Record<string, unknown> } }) => {

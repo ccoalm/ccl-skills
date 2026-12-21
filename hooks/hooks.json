@@ -138,12 +138,36 @@
         ]
       },
       {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard-broad-local-test.sh\"",
+            "timeout": 10,
+            "async": false
+          }
+        ]
+      },
+      {
         "matcher": "AskUserQuestion|request_user_input",
         "hooks": [
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/merge-authorization-prompt.sh\"",
             "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard-broad-local-test.sh\"",
+            "timeout": 10,
+            "async": false
           }
         ]
       }

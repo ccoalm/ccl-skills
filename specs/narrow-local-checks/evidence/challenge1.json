@@ -1,0 +1,152 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Include the effective working directory in the repeat key",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 214,
+      "body": "Run `make check` in `services/a`, then in `services/b` within the same Git checkout and session. Both calls produce the same command key, repository root and fingerprint. The second service's first run is denied even if it has an entirely different Makefile. OpenCode explicitly supplies the command's working directory through the payload, so this happens without any shell `cd`."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve distinct quoted arguments when comparing commands",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 119,
+      "body": "`make check CASE=\"parser accepts spaces\"` and `make check CASE=\"parser rejects spaces\"` both become `make check CASE=QUOTED`. A Makefile using `CASE` to select tests therefore loses the second selection. The repeat key is derived from the lossy detection mask, so changing a quoted argument cannot reliably distinguish runs."
+    },
+    {
+      "severity": "P1",
+      "title": "Detect attached directory options before fingerprinting the parent repository",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 236,
+      "body": "GNU Make accepts `make -C../service check`. The directory-change expression requires whitespace, `=` or end-of-string after `-C`, so this command fingerprints the invoking repository. After fixing code in the sibling service, running the identical command again is denied because the invoking repository stayed unchanged."
+    },
+    {
+      "severity": "P1",
+      "title": "Account for changed contents inside dirty submodules",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 210,
+      "body": "Run `make check` with a modified tracked file inside a submodule, edit that file again without committing, and repeat the command from the superproject. Git's default superproject diff represents both states with the same dirty gitlink, and the superproject's untracked listing does not enumerate the submodule's files. The hook denies verification of the fix."
+    },
+    {
+      "severity": "P1",
+      "title": "Allow reruns after ignored build or configuration inputs change",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 211,
+      "body": "A repository can generate an ignored configuration file that `make check` consumes. If the first run fails because that file is stale, regenerating it changes neither `git diff HEAD` nor `ls-files -o --exclude-standard`. The corrected run is denied, and neither documented override describes what happened."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish changes to untracked files with preserved metadata",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 200,
+      "body": "Replacing an untracked generated fixture with a different same-length version using a timestamp-preserving copy leaves the recorded name, size and mtime unchanged when both versions share the same build timestamp. The hook denies the next run despite the changed fixture contents. This also occurs with same-size edits on filesystems with coarse timestamp resolution."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep the scope check independent of the repeat heredoc scanner",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 125,
+      "body": "I reproduced a regression against the base commit with `echo \"<<EOF\"` followed by a newline and bare `pytest`. The new scanner treats the quoted literal as a heredoc opener, discards the test command and exits at the fast filter. The base hook denies this unselected run. The regression applies even without a session ID."
+    },
+    {
+      "severity": "P1",
+      "title": "Bound Git fingerprinting within the host timeout",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 210,
+      "body": "A checkout containing a large modified binary causes `git diff HEAD --binary` to read and compress the entire change before the hook can decide. A slow filesystem or sufficiently large binary can exhaust the 10-second host timeout. The untracked-file limit runs afterward and offers no protection. Every matching invocation can incur the delay and lose repeat enforcement."
+    },
+    {
+      "severity": "P1",
+      "title": "Avoid persisting raw command arguments in session state",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 250,
+      "body": "A lane invoked with an inline credential assignment or a credential-bearing command argument retains that value in `rmasked` when it contains no whitespace or shell delimiters. The hook then writes it verbatim to a persistent session file and passes it in grep's argument list on subsequent calls. A digest of the comparison key would avoid creating this additional credential record."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject nonregular session files before appending state",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 262,
+      "body": "If the session path already exists as a FIFO, the regular-file check at line 254 skips the lookup, but the append opens the FIFO for writing and blocks until a reader appears. A symlink at that path also redirects the append to its target. The restrictive umask only governs newly created files and does not protect either existing entry."
+    },
+    {
+      "severity": "P2",
+      "title": "Silence state-file open failures before attempting the append",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 262,
+      "body": "With a writable state directory and an existing read-only session file, the append fails before Bash processes the trailing stderr redirection. The hook returns allow but emits a permission error to stderr, violating its silent degradation behavior. The same happens when the session path is an existing directory."
+    },
+    {
+      "severity": "P2",
+      "title": "Serialize repeat lookup and recording across parallel tool calls",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 254,
+      "body": "Two identical `make check` calls launched concurrently in one session can both finish their lookup before either appends its record. Both are allowed to start the full lane on the same tree, potentially competing for the same test database or build outputs. Atomic append alone does not make the preceding lookup atomic."
+    },
+    {
+      "severity": "P2",
+      "title": "Detect duplicate lane invocations within a single Bash call",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 250,
+      "body": "`make check || make check` runs the entire lane twice after the first failure without an edit or stated reason. The hook records the compound command once and allows both invocations. This is precisely the failing behavior in the new paired task's first bad oracle, which the hook still permits."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent unrelated command arguments from disabling repeat detection",
+      "file": "hooks/guard-broad-local-test.sh",
+      "line": 224,
+      "body": "`make check && git log -g -1` bypasses repeat detection on every invocation because `-g` matches the test selector expression anywhere in the command. The flag belongs to Git's reflog operation and selects no tests. The same unchanged whole-lane command can consequently run repeatedly without an override."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve per-change lane requirements in the post-update instructions",
+      "file": "skills/worktree-isolation/references/pre-merge-landing-checks.md",
+      "line": 71,
+      "body": "After a docs-only target update, this instruction directs the agent to run only static checks and explicitly preserves only lanes required before push. A repository requiring a local lane after every change, including documentation changes, loses that requirement at this decision point. This repository's own `AGENTS.md` requires `make test` after documentation changes, and the more general testing-strategy rule explicitly recognizes per-change contracts."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve repository requirements for a successful complete lane after a flake",
+      "file": "skills/testing-strategy/references/ci-fixtures-and-flake-control.md",
+      "line": 84,
+      "body": "A repository may require a successful `make check` exit before committing. If that command exits unsuccessfully on a timing test that subsequently passes alone, the new instruction treats the failed lane plus solo pass as sufficient evidence and prohibits rerunning the lane. The repeat hook also rejects `repo-required` in this situation, leaving the repository's actual success requirement unsatisfied."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "477613ad68db1d75ee4038a42091be89384c4513",
+  "head": "2a8e20ed501fcfab5c36bc1c40b5715368e2b67b",
+  "candidate_digest": "64c87664eaeab8a8f9239d590473488ca2de95a2f50c952564c32d48f108fad1",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "2d68a30c574eced40b244f141eebea7aaba6e5d8107a49465b703d33102f9446",
+  "elapsed_seconds": 89.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 88.9,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-21T16:06:03+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-21T160603Z-challenge-1857490.txt"
+}

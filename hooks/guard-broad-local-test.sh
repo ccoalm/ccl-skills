@@ -55,17 +55,25 @@ input=$(head -c 1048576) || exit 0
 # trimming newlines or evaluating the quoted value costs more than linear time
 # or memory. The values land in hf_* variables, unset first so an inherited
 # export of these names cannot pass them to children.
-unset fields fields_read hf_tool hf_cmd
+unset fields fields_read hf_tool hf_cmd hf_event hf_intr
 fields=$(printf '%s' "$input" 2>/dev/null | jq -rs '
   def trim_nl($n): if endswith("\n") then (if $n == 0 then null else .[:-1] | trim_nl($n - 1) end) else . end;
+  def str: if type == "string" then . else "" end;
   select(length == 1) | .[0]
-  | [(.tool_name // ""), (.tool_input.command // "")]
+  | [(.tool_name // ""), (.tool_input.command // ""), (.hook_event_name | str),
+     (if (.tool_response | type) == "object" and .tool_response.interrupted == true then "1" else "" end)]
   | select(all(.[]; type == "string" and length <= 65536
       and (split("\u0000") | length) < 2))
   | map(trim_nl(16)) | select(all(.[]; type == "string"))
-  | "hf_tool=\(.[0] | @sh) hf_cmd=\(.[1] | @sh) fields_read=1"' 2>/dev/null)
+  | "hf_tool=\(.[0] | @sh) hf_cmd=\(.[1] | @sh) hf_event=\(.[2] | @sh) hf_intr=\(.[3] | @sh) fields_read=1"' 2>/dev/null)
 fields_read=""
 case "$fields" in *' fields_read=1') eval "$fields" ;; esac   # every value is @sh-quoted
+# The PostToolUse reminder below needs the combined read; without it a payload
+# that names that event is left alone rather than judged as a pre-run command.
+if [ -n "$fields_read" ]; then event=$hf_event; else
+  event=$(printf '%s' "$input" 2>/dev/null | jq -r '.hook_event_name | strings' 2>/dev/null)
+  case "$event" in PostToolUse*) exit 0 ;; esac
+fi
 
 if [ -n "$fields_read" ]; then tool=$hf_tool; else
   tool=$(printf '%s' "$input" 2>/dev/null | jq -r '.tool_name // empty' 2>/dev/null)
@@ -97,7 +105,9 @@ masked=$(printf '%s' "$cmd" 2>/dev/null | tr '\n' '\036' 2>/dev/null | sed -E \
   | sed -E 's/[0-9]*(>>?|<)&?[[:space:]]*[^;&|()[:space:]]+/ /g' 2>/dev/null) || exit 0
 
 # A cheap exit for the common case, since this runs before every Bash call.
-printf '%s' "$masked" 2>/dev/null | grep -Eq 'make|npm|pnpm|yarn|bun|pytest|go|playwright|node' 2>/dev/null || exit 0
+# After a run the raw command is read, so a heredoc cannot hide the lane.
+case "$event" in PostToolUse*) quick=$cmd ;; *) quick=$masked ;; esac
+printf '%s' "$quick" 2>/dev/null | grep -Eq 'make|npm|pnpm|yarn|bun|pytest|go|playwright|node|cargo' 2>/dev/null || exit 0
 
 sp='[[:space:]]'
 tok='[^;&|()[:space:]]'
@@ -117,12 +127,47 @@ broad="$broad|pytest|playwright$sp+test"
 broad="$broad|node$sp+--test($sp+$tok*\\*$tok*)*"
 broad="$broad|go$sp+test($sp+$tok+)*$sp+(\\./\\.\\.\\.|\\./$tok*(integration|scenario|e2e)$tok*))$end"
 
-printf '%s' "$scan" 2>/dev/null | grep -Eq -- "$broad" 2>/dev/null || exit 0
+# AFTER THE RUN (PostToolUse). Session replay found most whole-lane runs repeated
+# a lane already run in the same session, after a flaky case, a review fix or a
+# rebase, and a paired eval showed small tasks never load the skill that says
+# what to rerun. The moment that choice is made is right after a lane returns, so
+# the reminder rides on its result. It never blocks and keeps no state: an
+# earlier attempt to deny "the same lane on the same tree" could not tell a
+# reworded rerun from a new run, and a git tree does not cover what a lane reads
+# (ignored files, environment, databases).
+if [ "$event" = PostToolUse ] || [ "$event" = PostToolUseFailure ]; then
+  [ -z "$hf_intr" ] || exit 0   # an interrupted run did not finish; nothing to advise
+  # Here heredoc BODIES are skipped instead of everything after the first one
+  # dropped: `cat > f <<'EOF' … EOF` followed by a lane is a common shape, and a
+  # missed note is the worst a misread opener can cause. The scope check keeps
+  # its own reading.
+  scan=$(printf '%s' "$cmd" 2>/dev/null | awk '
+    skip { t = $0; if (dash) sub(/^\t+/, "", t); if (t == term) skip = 0; next }
+    { print }
+    match($0, /<<-?[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?/) {
+      h = substr($0, RSTART, RLENGTH); dash = (h ~ /^<<-/)
+      sub(/^<<-?[ \t]*["\047]?/, "", h); sub(/["\047]$/, "", h); term = h; skip = 1 }' 2>/dev/null \
+    | tr '\n' '\036' 2>/dev/null | sed -E \
+    -e 's/\\.//g' \
+    -e $'s/"([^"[:space:];|&<>()\036]*)"/\\1/g' \
+    -e $'s/\'([^\'[:space:];|&<>()\036]*)\'/\\1/g' \
+    -e 's/"[^"]*"/QUOTED/g' \
+    -e "s/'[^']*'/QUOTED/g" 2>/dev/null \
+    | tr '\036' ';' 2>/dev/null \
+    | sed -E 's/[0-9]*(>>?|<)&?[[:space:]]*[^;&|()[:space:]]+/ /g; s/[;[:space:]]+$//' 2>/dev/null) || exit 0
+  lane="($broad)|($pos(make($sp+$tok+)*$sp+(check|verify|ci|test$tok*)"
+  lane="$lane|(npm|pnpm|yarn|bun)$jsopt$sp+(run|run-script)$jsopt$sp+(verify|ci|check)|cargo$sp+test)$end)"
+  printf '%s' "$scan" 2>/dev/null | grep -Eq -- "$lane" 2>/dev/null || exit 0
+  after_run=1
+else
+  printf '%s' "$scan" 2>/dev/null | grep -Eq -- "$broad" 2>/dev/null || exit 0
+  after_run=""
+fi
 
 # Anything that names tests, reads instead of runs, or states a reason. A grep
 # error (status 2) allows, like a match.
 selects="(^|$sp)(-run|-bench|-k|-g|-t|--grep|--test-name-pattern|--testNamePattern|--testPathPattern|--filter|--project|--lf|--last-failed|--failed)([=[:space:]]|\$)"
-selects="$selects|(^|$sp)[A-Z_]*RUN=[^[:space:]]|(^|$sp)FULL=1($sp|\$)"
+selects="$selects|(^|$sp)[A-Z_]*RUN=[^[:space:]]"
 selects="$selects|(^|$sp)(-h|--help|--version|--collect-only|--co|--list|-list|--dry-run|--just-print)($sp|=|\$)"
 selects="$selects|(^|$sp)make$sp+-n($sp|\$)"
 # Positional selections after the entry. Jest, Vitest, Bun and Playwright filter
@@ -134,6 +179,24 @@ patharg="[^-;&|<>()[:space:]*][^;&|<>()[:space:]*]*(/|\\.[A-Za-z]+|::)[^;&|<>()[
 selects="$selects|$jsrun$sp+(t|$entry)$sp+(--$sp+)?$arg"
 selects="$selects|playwright$sp+test($sp+-$tok+)*$sp+$arg"
 selects="$selects|(pytest|node$sp+--test)($sp+$tok+)*$sp+$patharg"
+if [ -n "$after_run" ]; then
+  # A run that selected cases, or ran none, gets no note. Cargo filters by a
+  # positional word (an option's value is not one) or a target flag; pytest by
+  # marker; a repository lane by a TESTS-style variable.
+  cval="-j|--jobs|-p|--package|-F|--features|--target|--target-dir|--profile|--manifest-path|--color|--message-format|-Z|--config"
+  # Drop valued options with their values first, so `-j 4` is not read as a filter.
+  cargo=$(printf '%s' "$scan" 2>/dev/null | sed -E "s/$sp($cval)$sp+$tok+/ /g" 2>/dev/null) || exit 0
+  printf '%s' "$cargo" 2>/dev/null | grep -Eq -- "cargo$sp+test($sp+-$tok+)*$sp+[^-;&|<>()[:space:]]" 2>/dev/null && exit 0
+  selects="$selects|cargo$sp+test($sp+$tok+)*$sp+--(test|tests|lib|bin|bins|doc|example|examples|bench|benches|no-run)([=[:space:]]|\$)"
+  selects="$selects|pytest($sp+$tok+)*$sp+-m($sp|=)|(^|$sp)[A-Z_]*TESTS?=[^[:space:]]"
+  selects="$selects|make($sp+$tok+)*$sp+(-n|--dry-run|--just-print|--recon)([[:space:];&|)]|\$)"
+  selects="$selects|(^|$sp)(--collect-only|--co|--list)([[:space:];&|)=]|\$)"
+  printf '%s' "$scan" 2>/dev/null | grep -Eq -- "$selects" 2>/dev/null && exit 0
+  note="刚跑完的是一整条测试 lane。下一步按时点选：某个用例失败而它和这次改动无关时，只重跑那个用例（Go 用 -run，pytest 用 -k 或文件路径，Node 用文件路径），代码没改就不要把整条 lane 再跑一遍，要看结果就读这次的输出；失败打断了 lane 的后续步骤时把没跑到的步骤补上；修完一处先跑这处改动碰到的检查，仓库要求的 lane 在要落地的候选上再跑一次。仓库契约要求每次改动都跑、或要求整条 lane 成功才能提交时，按契约来。"
+  jq -nc --arg c "$note" --arg e "$event" '{hookSpecificOutput:{hookEventName:$e,additionalContext:$c}}'
+  exit 0
+fi
+selects="$selects|(^|$sp)FULL=1($sp|\$)"
 selects="$selects|(^|$sp)CCL_BROAD_TEST_REASON=(user-request|ci-failure|repo-wide|repo-required)($sp|\$)"
 printf '%s' "$scan" 2>/dev/null | grep -Eq -- "$selects" 2>/dev/null
 [ $? -eq 1 ] || exit 0

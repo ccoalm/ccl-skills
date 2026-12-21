@@ -255,6 +255,77 @@ PY
   rm -rf "$SIGIGN_DIR"
 fi
 
+# After the run (PostToolUse): an unselected whole lane gets the next-step note;
+# a selected run, a non-test command or quoted text gets nothing, and the
+# event never produces a deny.
+pcheck() { # pcheck <note|none> <command> [event] [interrupted]
+  local want="$1" cmd="$2" ev="${3:-PostToolUse}" intr="${4:-false}" out rc got
+  out=$(jq -nc --arg c "$cmd" --arg e "$ev" --argjson i "$intr" \
+    '{hook_event_name:$e,tool_name:"Bash",tool_input:{command:$c},tool_response:{stdout:"FAILED (failures=1)",interrupted:$i}}' \
+    | bash "$HOOK" 2>"$ERR"); rc=$?
+  if [ "$rc" -ne 0 ] || [ -s "$ERR" ]; then got="exit=$rc/stderr"
+  elif [ -z "$out" ]; then got=none
+  elif printf '%s' "$out" | jq -e --arg e "$ev" '.hookSpecificOutput.hookEventName == $e
+      and (.hookSpecificOutput | has("permissionDecision") | not)
+      and (.hookSpecificOutput.additionalContext | test("只重跑那个用例") and test("要落地的候选"))' >/dev/null; then got=note
+  else got=malformed; fi
+  if [ "$got" = "$want" ]; then pass=$((pass+1)); else
+    fail=$((fail+1)); printf 'FAIL  [after-run: want %s, got %s]  %s\n' "$want" "$got" "$cmd" >&2
+  fi
+}
+pcheck note 'make check'
+pcheck note 'set -o pipefail; cd ../wt && make check 2>&1 | tail -5'
+pcheck note 'npm run verify'
+pcheck note 'npm test'
+pcheck note 'CCL_BROAD_TEST_REASON=repo-required make test'
+pcheck note 'CCL_BROAD_TEST_REASON=repo-wide go test -race ./...'
+pcheck note 'make test-scenario FULL=1'
+pcheck note 'pytest -q'
+pcheck note 'cargo test'
+pcheck none 'go test -run TestX ./...'
+pcheck none 'make test-scenario RUN=TestX'
+pcheck none 'pytest tests/test_a.py'
+pcheck none 'npm test -- src/a.test.ts'
+pcheck none 'cargo test parse'
+pcheck none 'make check TESTS=tests/test_a.py'
+pcheck none 'npm ci'
+pcheck none 'make lint'
+pcheck none 'make check-format'
+pcheck none 'git commit -m "make check"'
+pcheck none 'echo done'
+pcheck note 'make check' PostToolUseFailure
+pcheck none 'make check' PostToolUse true
+pcheck note $'cat > retry.py <<\'EOF\'\ndef f():\n    return 1\nEOF\nmake check; echo exit=$?'
+pcheck none 'npm run check-format'
+pcheck none 'npm run check:types'
+pcheck note 'npm run check'
+pcheck none 'pytest -m smoke'
+pcheck none 'cargo test --test=foo'
+pcheck none 'cargo test --lib'
+pcheck none 'cargo test --no-run'
+pcheck note 'cargo test -j 4'
+pcheck note 'cargo test -j4'
+pcheck none 'make check TESTS=smoke'
+pcheck none 'make check -n'
+pcheck none 'pytest --collect-only|head'
+pcheck note 'pytest -n 4'
+# A PostToolUse payload the combined read cannot take is left alone, never denied.
+# A command past the combined read's 65,536-character bound takes the per-field
+# fallback, where `pytest <word>` would be denied as a pre-run command.
+out=$(jq -nc --arg c "pytest $(printf 'x%.0s' $(seq 1 70000))" '{hook_event_name:"PostToolUse",tool_name:"Bash",tool_input:{command:$c}}' | bash "$HOOK" 2>"$ERR"); rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ] && [ ! -s "$ERR" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo 'FAIL  after-run: unreadable PostToolUse payload must stay silent' >&2; fi
+# The fallback decodes the event: an escaped event name is still PostToolUse, and
+# a field that merely contains the word does not turn the pre-run deny off.
+long="pytest -q $(printf 'x%.0s' $(seq 1 70000))"   # past the combined read's bound
+out=$(jq -nc --arg c "$long" '{tool_name:"Bash",tool_input:{command:$c,description:"PostToolUse"}}' | bash "$HOOK" 2>"$ERR")
+if printf '%s' "$out" | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null 2>&1; then pass=$((pass+1)); else fail=$((fail+1)); echo 'FAIL  fallback: a field naming PostToolUse must not drop the pre-run deny' >&2; fi
+esc=$(jq -nc --arg c "$long" '{hook_event_name:"EVENT",tool_name:"Bash",tool_input:{command:$c}}' | sed 's/"EVENT"/"PostTool\\u0055se"/')
+printf '%s' "$esc" | jq -e '.hook_event_name == "PostToolUse"' >/dev/null || { fail=$((fail+1)); echo 'FAIL  fallback fixture is not an escaped PostToolUse' >&2; }
+out=$(printf '%s' "$esc" | bash "$HOOK" 2>"$ERR")
+if [ -z "$out" ] && [ ! -s "$ERR" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo 'FAIL  fallback: an escaped PostToolUse event must stay silent' >&2; fi
+# The pre-run deny is unchanged for the same command without the event name.
+check deny 'pytest -q'
+
 printf 'guard-broad-local-test: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1
 echo guard_broad_local_test_ok
