@@ -235,7 +235,8 @@ class Cleanup:
                 and terminal["tabId"] + ":" + terminal["leafId"] == self.pane == agent["paneKey"]
                 and terminal["agentIdentity"] == agent["agentType"]
                 and agent.get("hasLivePty") is True and agent.get("interrupted") is False
-                and type(agent.get("stateStartedAt")) in (int, float),
+                and type(agent.get("stateStartedAt")) in (int, float)
+                and type(terminal.get("lastOutputAt")) in (int, float),
                 "cannot verify originating terminal")
         identity = (selector, terminal.get("incarnationId"), agent.get("orcaSessionId"), agent["agentType"])
         require(all(isinstance(v, str) and v for v in identity), "incomplete session identity")
@@ -259,19 +260,19 @@ class Cleanup:
                 re.fullmatch(r"proposed-next: done — .+ " + self.receipt, reply.splitlines()[-1]),
                 "no matching final completion line")
         history = self.orca("agent", "read", "orca_session_id:" + identity[2], "--limit", "1")
-        require(history["orcaSessionId"] == identity[2] and history["kind"] == "terminal"
-                and history.get("state") in ("done", None), "turn still active or unknown")
-        if "state" not in history:
+        if history.get("state") is None:
             # A missing state means unknown, never done; a Stop hook may have sent the turn back.
             self.waiting = "the transcript state is unknown"
             return None
+        require(history["orcaSessionId"] == identity[2] and history["kind"] == "terminal"
+                and history["state"] == "done", "turn still active or unknown")
         entries = history["entries"]
         entry = entries[0] if len(entries) == 1 else {}
         require(entry.get("role") == "assistant" and isinstance(entry.get("text"), str)
                 and entry["text"].strip().endswith(reply.splitlines()[-1]),
                 "latest transcript does not confirm this completion")
         self.waiting = None
-        return agent["stateStartedAt"], terminal.get("lastOutputAt"), reply
+        return agent["stateStartedAt"], terminal["lastOutputAt"], reply
 
     def check_tree(self, empty=False):
         def git(*args):
@@ -296,12 +297,18 @@ class Cleanup:
 
     def finish(self):
         final = self.snapshot()
-        while final is None:
-            time.sleep(min(2, QUIET_SECONDS, self.timeout / 3000))
-            final = self.snapshot()
-        time.sleep(QUIET_SECONDS)
-        self.check_tree()
-        require(self.snapshot() == final, "new output or follow-up")
+        while True:
+            while final is None:
+                time.sleep(min(2, QUIET_SECONDS, self.timeout / 3000))
+                final = self.snapshot()
+            time.sleep(QUIET_SECONDS)
+            self.check_tree()
+            again = self.snapshot()
+            if again == final:
+                break
+            # Evidence that became unknown again is waited for; anything else is a change.
+            require(again is None and self.waiting, "new output or follow-up")
+            final = None
         self.check_processes()
         closed = self.orca("terminal", "close", "--terminal", self.handle)["close"]
         require(closed["handle"] == self.handle and closed["ptyKilled"] is True, "close not confirmed")

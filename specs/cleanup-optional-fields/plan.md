@@ -54,8 +54,9 @@ Cause status: the missing `agent read` `state` is the strongest-supported key fo
 ## Change
 
 1. `snapshot()` reads optional fields with `.get()`:
-   - `agent read` without `state`, or a `done` agent row without `lastAssistantMessage`: return "not final yet", so the worker polls again until the existing deadline. The deadline's reason names what it was waiting for.
-   - `address` null, or `hasLivePty`, `interrupted`, `orcaSessionId`, `incarnationId` or `stateStartedAt` missing or of the wrong type: the existing `Retain` reason for that check.
+   - `agent read` with a missing or null `state`, or a `done` agent row without `lastAssistantMessage`: return "not final yet", so the worker polls again until the existing deadline. The deadline's reason names what it was waiting for. Only an explicit `"done"` passes.
+   - The same applies when the snapshot after the quiet period returns to unknown: the worker waits for a new final snapshot and a new quiet period. Any other difference still keeps the tree as `new output or follow-up`.
+   - `address` null, or `hasLivePty`, `interrupted`, `orcaSessionId`, `incarnationId`, `stateStartedAt` or `lastOutputAt` missing or of the wrong type: the existing `Retain` reason for that check. `lastOutputAt` must be a number, so two snapshots without it can never count as quiet.
 2. Non-`Retain` exceptions are logged as `<Type> <message>`, cut to 200 printable characters, in the background log and in the preflight refusal.
 
 ## Test matrix
@@ -65,7 +66,10 @@ Cause status: the missing `agent read` `state` is the strongest-supported key fo
 | `unknown-state` | first `agent read` omits `state`, later reads include it | removed |
 | `no-message` | first `done` row omits `lastAssistantMessage` | removed |
 | `sent-back` | `agent read` omits `state`, then the row is `working` with a new `stateStartedAt` | kept: another turn started |
-| `unknown-forever` | `agent read` never includes `state` while the row stays `done`; also in the mutation walk with the wait removed, which then removes the tree | kept: timeout while the transcript state is unknown |
+| `unknown-forever` | `agent read` never includes `state` while the row stays `done` | kept: timeout while the transcript state is unknown |
+| `null-state` | `agent read` returns `"state": null` | kept: timeout while the transcript state is unknown |
+| `late-unknown` | the read at the quiet-period recheck omits `state`, later reads include it | removed |
+| `no-output-time` | `terminal list` omits `lastOutputAt` after scheduling | kept: cannot verify originating terminal |
 | `no-pty` | rows omit `hasLivePty` | kept: cannot verify originating terminal |
 | `no-address` | `address` is null | kept: workspace changed or has children |
 | `close-shape` | `terminal close` result lacks `close` | kept: KeyError 'close' |

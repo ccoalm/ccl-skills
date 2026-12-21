@@ -5,8 +5,8 @@ This minor release stops worktree cleanup under Orca from giving up with a bare 
 ### Fixed
 
 - Orca: after `worktree-isolation/scripts/worktree-self-cleanup.sh <path>`, the background check no longer keeps the tree with `kept <path>: KeyError` when a reply leaves out a field. This happened, for example, when a Stop hook sent the turn back right after the final reply, and `orca agent read` then returned no `state`. Orca documents a missing `state` as unknown, never done.
-  - Unknown, such as `agent read` with no `state` or a finished agent with no last message: the check keeps waiting, up to the existing timeout. A missing field never counts as passing.
-  - Missing or malformed identity or terminal fields, or a workspace without an address: the tree is kept, and the log gives the usual reason, such as `cannot verify originating terminal`.
+  - Unknown, such as `agent read` with no `state` or a finished agent with no last message: the check keeps waiting, up to the existing timeout, also when this happens during the final quiet-period recheck. A missing field never counts as passing.
+  - Missing or malformed identity or terminal fields, including the terminal's last-output time, or a workspace without an address: the tree is kept, and the log gives the usual reason, such as `cannot verify originating terminal`.
   - A turn the Stop hook sent back is still kept, now with the reason `another turn started`. Schedule cleanup again from the session's last command, as before.
 
 ### Changed

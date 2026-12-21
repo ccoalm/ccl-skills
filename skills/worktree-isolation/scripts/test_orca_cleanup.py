@@ -100,6 +100,8 @@ def fake_orca():
             terminal["incarnationId"] = "new"
         if case == "input" and n > 2:
             terminal["lastOutputAt"] += n
+        if case == "no-output-time" and n > 1:
+            del terminal["lastOutputAt"]
         rows = [] if closed else [terminal]
         if n > 1 and case == "second":
             rows.append(dict(terminal, handle="term_y"))
@@ -113,10 +115,13 @@ def fake_orca():
                       entries=[dict(role="assistant", kind="message", text=text)],
                       state="working" if case == "hook" else "done")
         reads = calls.read_text().count("agent read")
-        if (case == "unknown-state" and reads == 1) or case in ("sent-back", "unknown-forever"):
+        if (case == "unknown-state" and reads == 1) or (case == "late-unknown" and reads == 2) \
+                or case in ("sent-back", "unknown-forever"):
             # Orca leaves out state while the transcript does not show a finished turn.
             del result["state"]
             (directory / "read").touch()
+        if case == "null-state":
+            result["state"] = None
     elif command == ["terminal", "close"]:
         assert args == ["terminal", "close", "--terminal", "term_x", "--json"]
         if case == "close-failed":
@@ -165,7 +170,8 @@ class Cleanup(unittest.TestCase):
             env = dict(os.environ, ORCA_TERMINAL_HANDLE="term_x", ORCA_CLI_COMMAND=str(cli),
                        ORCA_PANE_KEY="other" if case == "pane" else "tab:leaf",
                        ORCA_WORKTREE_ID="git::" + str(tree), CASE=case, PROVIDER=provider,
-                       WORKTREE_SELF_CLEANUP_TIMEOUT_MS="2000" if case in ("timeout", "unknown-forever") else "20000",
+                       WORKTREE_SELF_CLEANUP_TIMEOUT_MS="2000" if case in ("timeout", "unknown-forever", "null-state")
+                       else "20000",
                        FIXTURE=str(main))
             env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null",
                        GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
@@ -187,7 +193,7 @@ class Cleanup(unittest.TestCase):
                 body = worker.read_text().replace("QUIET_SECONDS = 5", "QUIET_SECONDS = 0.03")
                 if edit:
                     self.assertIn(edit, body)
-                    body = body.replace(edit, "False" if case in ("outside", "detached", "unknown-forever") else "True", 1)
+                    body = body.replace(edit, "False" if case in ("outside", "detached") else "True", 1)
                 (root / worker.name).write_text(body)
             script = root / "worktree-self-cleanup.sh"
             shutil.copy(src / script.name, script)
@@ -239,7 +245,8 @@ class Cleanup(unittest.TestCase):
             calls = (main / "calls").read_text() if (main / "calls").exists() else ""
             self.assertNotIn("verified", log.read_text())
             # A missing lock guard loses the terminal, but Git still rejects removal.
-            attempted = case in ("done", "async", "nested", "unknown-state", "no-message") or edit is not None
+            attempted = (case in ("done", "async", "nested", "unknown-state", "late-unknown", "no-message")
+                         or edit is not None)
             removed = attempted and case != "lock"
             close = attempted or case in ("joined", "wrong-exit", "after-close", "close-failed",
                                           "false-success", "close-shape")
@@ -278,8 +285,7 @@ class Cleanup(unittest.TestCase):
             ("replacement", "self.identity == identity"),
             ("wrong-exit", 'wait["handle"] == self.handle'),
             ("interrupted", 'agent.get("interrupted") is False'),
-            ("hook", 'history.get("state") in ("done", None)'),
-            ("unknown-forever", '"state" not in history'),
+            ("hook", 'history["state"] == "done"'),
             ("lock", 'not (self.gitdir / "locked").exists()'),
         ]:
             with self.subTest(guard=check):
@@ -300,6 +306,9 @@ class Cleanup(unittest.TestCase):
             ("no-message", "removed "),
             ("sent-back", ": another turn started"),
             ("unknown-forever", ": timeout while the transcript state is unknown"),
+            ("null-state", ": timeout while the transcript state is unknown"),
+            ("late-unknown", "removed "),
+            ("no-output-time", ": cannot verify originating terminal"),
             ("no-pty", ": cannot verify originating terminal"),
             ("no-address", ": workspace changed or has children"),
             ("close-shape", ": KeyError 'close'"),
