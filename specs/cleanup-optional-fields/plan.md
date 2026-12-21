@@ -55,7 +55,7 @@ Cause status: the missing `agent read` `state` is the strongest-supported key fo
 
 1. `snapshot()` reads optional fields with `.get()`:
    - `agent read` with a missing or null `state`, or a `done` agent row without `lastAssistantMessage`: return "not final yet", so the worker polls again until the existing deadline. The deadline's reason names what it was waiting for. Only an explicit `"done"` passes.
-   - The same applies when the snapshot after the quiet period returns to unknown: the worker keeps the confirmed snapshot and waits until a recheck equals it exactly, rechecking the tree each time. Any other difference still keeps the tree as `new output or follow-up`.
+   - The same applies when the snapshot after the quiet period returns to unknown: the worker keeps the confirmed snapshot and waits until a recheck equals it exactly, checking the tree before each recheck. While a recheck is unknown, the fields it still reports (turn start, last output time, reply) must already equal the confirmed ones. Any other difference keeps the tree as `new output or follow-up`.
    - The transcript's session and kind are checked before the state, so a wrong transcript keeps the tree even without a state. The wait reason is cleared whenever the agent is seen working.
    - `address` null, or `hasLivePty`, `interrupted`, `orcaSessionId`, `incarnationId`, `stateStartedAt` or `lastOutputAt` missing or of the wrong type: the existing `Retain` reason for that check. `lastOutputAt` must be a number, so two snapshots without it can never count as quiet.
 2. Non-`Retain` exceptions are logged as `<Type> <message>`, cut to 200 printable characters, in the background log and in the preflight refusal.
@@ -70,7 +70,7 @@ Cause status: the missing `agent read` `state` is the strongest-supported key fo
 | `unknown-forever` | `agent read` never includes `state` while the row stays `done` | kept: timeout while the transcript state is unknown |
 | `null-state` | `agent read` returns `"state": null` | kept: timeout while the transcript state is unknown |
 | `late-unknown` | the read at the quiet-period recheck omits `state`, later reads include it | removed |
-| `changed-unknown` | the quiet-period recheck omits `state` while `lastOutputAt` moves on | kept: new output or follow-up |
+| `changed-unknown` | the quiet-period recheck omits `state` and reports a newer `lastOutputAt`; later reads look unchanged again (also in the mutation walk) | kept: new output or follow-up |
 | `chat-unknown` | the first `agent read` is a chat transcript without `state` | kept: turn still active or unknown |
 | `stale-wait` | a `done` row without a reply, then `working` again until the timeout | kept: timeout (no stale wait reason) |
 | `no-output-time` | `terminal list` omits `lastOutputAt` after scheduling | kept: cannot verify originating terminal |
