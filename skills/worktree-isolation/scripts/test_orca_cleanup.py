@@ -312,6 +312,8 @@ class Transport(unittest.TestCase):
         for name in ("start.mjs", "server.mjs"):
             (self.plugin / name).write_text(HELPER)
         (self.other / "start.mjs").write_text(HELPER)
+        (self.other / "wait.sh").write_text("sleep 30\n")
+        (self.plugin.parent.parent / "start.mjs").write_text(HELPER)
         for name in ("node", "bun", "deno"):
             shutil.copy("/bin/bash", self.root / "bin" / name)
         self.worker = load_worker()
@@ -361,6 +363,9 @@ class Transport(unittest.TestCase):
             "name": lambda: self.spawn([self.plugin / "server.mjs"]),
             "cwd": lambda: self.spawn([script], cwd=self.root),
             "absolute": lambda: self.spawn([relative]),
+            # `..` as the version runs a script from outside the version directory.
+            "traversal": lambda: self.spawn([self.plugin.parent / ".." / "start.mjs"],
+                                            cwd=self.plugin.parent.parent),
             "pipe": lambda: self.spawn([script], stdin="pipe"),
         }
 
@@ -388,6 +393,7 @@ class Transport(unittest.TestCase):
             ("name", 'path.name == "start.mjs"'),
             ("cwd", '(proc / "cwd").resolve() == path.parent.resolve()'),
             ("absolute", "path.is_absolute()"),
+            ("traversal", '".." not in path.parts'),
         ]:
             with self.subTest(predicate=predicate):
                 self.assertTrue(self.allowed(starts[case](), load_worker(predicate)))
@@ -417,6 +423,18 @@ class Transport(unittest.TestCase):
         self.assertNotIn("SECRET", message)
         self.assertNotIn("\n", message)
         self.assertNotIn(f"{node} ", message)
+
+    def test_occupant_without_stdin_is_named(self):
+        me = os.getpid()
+        stray = subprocess.Popen(["node", self.other / "wait.sh"], executable=self.root / "bin/node",
+                                 preexec_fn=lambda: os.close(0))
+        self.addCleanup(stray.wait)
+        self.addCleanup(stray.kill)
+        users = {me: (os.getppid(), "0"), stray.pid: (me, "0")}
+        self.worker["occupants"] = lambda tree, session: users
+        with self.assertRaises(self.worker["Retain"]) as caught:
+            self.worker["own_processes"](self.root, 0, {me})
+        self.assertIn(f"{stray.pid} node [node ", str(caught.exception))
 
     def test_late_occupant_is_named(self):
         cleanup = object.__new__(self.worker["Cleanup"])

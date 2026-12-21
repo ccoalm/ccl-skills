@@ -57,7 +57,7 @@ The refusal does not name the process, so a new helper shape is hard to tell apa
    - argv is exactly `[argv0, script]`;
    - `script` is absolute;
    - the script's name is `start.mjs`;
-   - the script path's last components are literally `plugins/cache/context-mode/context-mode/<ver>/start.mjs` (lexical, so `..` in the tail fails);
+   - the script path's last components are literally `plugins/cache/context-mode/context-mode/<ver>/start.mjs`, and no component is `..` (otherwise `..` could stand in for `<ver>`);
    - the resolved cwd equals the script's resolved directory.
 
    The `bun` child passes through the existing `own_processes()` loop, because its parent `node` is already allowed. No other rule changes.
@@ -88,6 +88,8 @@ The diagnostic sink, argv in the log: only `argv[0..1]` is printed, truncated. T
 | node | same | plugin layout | elsewhere | F |
 | node | `[node, <plugin>/start.mjs, --x]` | plugin layout | = script dir | F |
 | node | relative path to the plugin script | plugin layout | = script dir | F |
+| node | `[node, <plugins>/cache/context-mode/context-mode/../start.mjs]` | `..` as version | = resolved script dir | F |
+| any, stdin closed | any | any | any | F (no exception) |
 | node, pipe stdin | same | plugin layout | = script dir | F |
 
 `own_processes()`:
@@ -96,6 +98,7 @@ The diagnostic sink, argv in the log: only `argv[0..1]` is printed, truncated. T
 | --- | --- |
 | ancestors + context-mode node + its bun child | allowed |
 | ancestors + context-mode node + an unrelated socket-stdin node | refused, message names the unrelated pid, exe and argv[0..1], and nothing from argv[2:] |
+| ancestors + a child with stdin closed | refused, message names it (before: an unexplained preflight failure) |
 
 `Cleanup.check_processes()`: a new occupant after scheduling is refused, and the message names its pid.
 

@@ -88,6 +88,7 @@ def context_mode_plugin(proc, args, exe):
     path = Path(os.fsdecode(args[1]) if len(args) == 3 and not args[2] else "")
     return (exe in ("node", "bun") and path.is_absolute() and path.name == "start.mjs"
             and path.parts[-6:-2] == ("plugins", "cache", "context-mode", "context-mode")
+            and ".." not in path.parts
             and (proc / "cwd").resolve() == path.parent.resolve())
 
 
@@ -113,9 +114,13 @@ def occupied(reason, pids):
 def tool_transport(pid, parent):
     # Persistent stdio servers may live in the pane or another directory.
     proc = Path("/proc") / str(pid)
-    args = (proc / "cmdline").read_bytes().split(b"\0")
-    stdin = os.readlink(proc / "fd/0")
-    exe = Path(os.readlink(proc / "exe")).name
+    try:
+        args = (proc / "cmdline").read_bytes().split(b"\0")
+        stdin = os.readlink(proc / "fd/0")
+        exe = Path(os.readlink(proc / "exe")).name
+    except OSError:
+        # A closed stdin or an exited process is no helper; the refusal names it.
+        return False
     if stdin.startswith("pipe:"):
         return (b"--mcp" in args or exe == "codex-code-mode-host" or
                 (exe == "node" and args[1:3] == [b"./server.mjs", b"--agent"]

@@ -8,7 +8,7 @@ This minor release lets worktree cleanup under Orca go ahead in Claude Code sess
 
 ### Changed
 
-- When cleanup refuses because another process uses the tree or terminal, the message now names up to five of those processes. Each entry shows the pid, the executable name and the first two command-line arguments, each cut to 80 characters. Arguments after the second, the environment and the working directory are never shown. The same text goes to the terminal and to `worktree-self-cleanup.log`.
+- When cleanup refuses because another process uses the tree or terminal, the message now names up to five of those processes. Each entry shows the pid, the executable name and the first two command-line arguments, each cut to 80 characters. Arguments after the second, the environment and the working directory are never shown. A refusal when the cleanup is scheduled is printed in the terminal. A refusal found later, after the background check has started, is written only to `worktree-self-cleanup.log` in the repository's common Git directory.
 
 ### Upgrade
 
