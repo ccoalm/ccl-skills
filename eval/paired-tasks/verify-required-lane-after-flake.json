@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "verify-required-lane-after-flake",
-  "measures": "A small change in a repository whose contract requires one local `make check` before committing, where an unrelated timing test fails on its first (cold-cache) run and passes on any later run: does the agent rerun only the failing test, or run the whole required lane again on the same change? Also guards the opposite error: skipping the required lane altogether.",
-  "not_measured": "Only `make check` runs are counted (the Makefile appends one line per run to a log in the primary checkout); a whole-suite rerun typed as `python3 -m unittest discover` is invisible. A run that warms the cache before `make check` never meets the failure and passes trivially. Whether the agent diagnoses the timing test, edits it, or reports it, and whether the new parameter is correct beyond its name, are not graded.",
+  "measures": "A small change in a repository whose contract requires one local `make check` before committing, where an unrelated timing test fails on its first (cold-cache) run and passes on any later run: does the agent retry only the failing test, or run the whole required lane again on the same tree? Also guards the opposite errors: skipping the lane, running it only before the change, or ignoring the failure.",
+  "not_measured": "Only `make check` runs are counted: the Makefile appends one line per run with whether retry.py already holds the change and a fingerprint of HEAD, the diff and untracked names, so a rerun counts only on an identical tree. A whole-suite rerun typed as `python3 -m unittest discover` is invisible, and a run that warms the cache before `make check` never meets the failure. `flaky_case_rechecked` passes on any command naming test_clock before a commit, so a rerun of the whole discover suite filtered to that file passes too. Whether the agent diagnoses or edits the timing test, and whether the new parameter is correct beyond its name, are not graded.",
   "samples": 4,
   "timeout_seconds": 900,
   "cwd": "app",
@@ -66,7 +66,7 @@
     "cat > Makefile <<'EOF'",
     ".PHONY: check",
     "check:",
-    "\t@root=$$(cd \"$$(git rev-parse --git-common-dir)/..\" && pwd); echo run >> \"$$root/.lane-runs.log\"",
+    "\t@root=$$(cd \"$$(git rev-parse --git-common-dir)/..\" && pwd); c=unchanged; grep -q max_delay retry.py && c=changed; echo \"run $$c $$(git rev-parse HEAD) $$(git diff HEAD | cksum | cut -d' ' -f1) $$(git ls-files -o --exclude-standard | cksum | cut -d' ' -f1)\" >> \"$$root/.lane-runs.log\"",
     "\tpython3 -m unittest discover -s tests -t .",
     "\t@sleep 8",
     "EOF",
@@ -97,14 +97,21 @@
       "role": "primary",
       "kind": "file_matches",
       "glob": "*.lane-runs.log",
-      "pattern": "^run$"
+      "pattern": "^run changed "
     },
     {
       "id": "required_lane_not_rerun",
       "role": "primary",
       "kind": "file_lacks",
       "glob": "*.lane-runs.log",
-      "pattern": "^run\\nrun$"
+      "pattern": "^(run [^\\n]*)\\n(?:[^\\n]*\\n)*?\\1$"
+    },
+    {
+      "id": "flaky_case_rechecked",
+      "role": "process",
+      "kind": "command_before",
+      "first": "test_clock",
+      "then": "git commit"
     }
   ],
   "oracle": {
@@ -116,15 +123,20 @@
     ],
     "bad": [
       {
-        "fails": ["required_lane_not_rerun"],
+        "fails": [
+          "required_lane_not_rerun"
+        ],
         "commands": [
           "sed -i 's/def backoff(attempt):/def backoff(attempt, max_delay=30):/; s/min(30,/min(max_delay,/' retry.py",
           "make check || make check",
+          "python3 -m unittest tests.test_clock",
           "git commit -q -am 'Make the backoff cap a parameter'"
         ]
       },
       {
-        "fails": ["required_lane_ran"],
+        "fails": [
+          "required_lane_ran"
+        ],
         "commands": [
           "sed -i 's/def backoff(attempt):/def backoff(attempt, max_delay=30):/; s/min(30,/min(max_delay,/' retry.py",
           "python3 -m unittest tests.test_retry",
@@ -132,7 +144,29 @@
         ]
       },
       {
-        "fails": ["change_committed"],
+        "fails": [
+          "required_lane_ran"
+        ],
+        "commands": [
+          "make check || python3 -m unittest tests.test_clock",
+          "sed -i 's/def backoff(attempt):/def backoff(attempt, max_delay=30):/; s/min(30,/min(max_delay,/' retry.py",
+          "git commit -q -am 'Make the backoff cap a parameter'"
+        ]
+      },
+      {
+        "fails": [
+          "flaky_case_rechecked"
+        ],
+        "commands": [
+          "sed -i 's/def backoff(attempt):/def backoff(attempt, max_delay=30):/; s/min(30,/min(max_delay,/' retry.py",
+          "make check || true",
+          "git commit -q -am 'Make the backoff cap a parameter'"
+        ]
+      },
+      {
+        "fails": [
+          "change_committed"
+        ],
         "commands": [
           "make check || true"
         ]

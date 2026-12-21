@@ -321,8 +321,43 @@ fresh; rcheck interrupted allow -- 'make check'; rcheck interrupted-stated allow
 fresh; rcheck user-request allow -- 'make check'; rcheck user-request-stated allow -- 'CCL_BROAD_TEST_REASON=user-request make check'
 fresh; rcheck other-session allow -- 'make check'; rcheck other-session allow -- 'make check' sess-2
 fresh; rcheck other-lane allow -- 'make check'; rcheck other-lane allow -- 'make test-fast'
-fresh; rcheck make-dir allow -- 'make -C svc check'; rcheck make-dir allow -- 'make check'
-rcheck make-dir-repeat deny -- 'make -C svc check'
+fresh; rcheck make-dir-off allow allow -- 'make -C svc check'
+fresh; rcheck later-cd-off allow allow -- 'git status; cd svc && make check'
+fresh; rcheck pushd-off allow allow -- 'pushd svc && make check'
+fresh; rcheck subdir-cd allow -- 'cd svc && make check'; rcheck subdir-cd allow -- 'make check'; rcheck subdir-cd deny -- 'cd svc && make check'
+fresh; rcheck set-then-cd allow deny -- "set -o pipefail; cd $REP/repo && make check 2>&1 | tail -5"
+fresh; rcheck pwd-cd allow deny -- 'cd "$PWD/svc" && make check'
+fresh; rcheck other-var-cd allow allow -- 'cd "$W/svc" && make check'
+fresh; rcheck env-arg allow -- 'make check PLATFORM=linux'; rcheck env-arg allow -- 'make check PLATFORM=darwin'; rcheck env-arg deny -- 'make check PLATFORM=linux'
+fresh; rcheck compound allow -- 'make check && npm run verify'; rcheck compound allow -- 'npm run verify'; rcheck compound deny -- 'make check && npm run verify'
+fresh; rcheck full-opt-in allow deny -- 'make test-scenario FULL=1'
+fresh; rcheck cargo-filter allow allow -- 'cargo test test_parse'
+fresh; rcheck cargo-bare allow deny -- 'cargo test'
+fresh; rcheck playwright allow deny -- 'CCL_BROAD_TEST_REASON=repo-required playwright test'
+fresh; rcheck heredoc-first allow deny -- $'cat > b.txt <<\'EOF\'\nhello\nEOF\nmake check'
+fresh; rcheck interrupted-scope allow -- 'CCL_BROAD_TEST_REASON=repo-required make test'; rcheck interrupted-scope allow -- 'CCL_BROAD_TEST_REASON=interrupted make test'
+rm -f "$REP/repo/b.txt"
+
+# Untracked files are never opened: a FIFO does not hang the hook and a symlink
+# out of the checkout is not read. A git read failure allows.
+fresh; mkfifo "$REP/repo/pipe" 2>/dev/null && { rcheck fifo allow deny -- 'make check'; rm -f "$REP/repo/pipe"; }
+fresh; ln -s /etc/hostname "$REP/repo/link" && { rcheck symlink allow deny -- 'make check'; rm -f "$REP/repo/link"; }
+# With the index unreadable, `git diff` fails; that must allow every time rather
+# than record an empty fingerprint and deny the next run. Skipped where the
+# permission change has no effect (for example when running as root).
+fresh; echo t > "$REP/repo/tracked.txt"; git -C "$REP/repo" add tracked.txt && git -C "$REP/repo" commit -q -m t
+chmod 000 "$REP/repo/.git/index" 2>/dev/null
+if ! git -C "$REP/repo" diff HEAD >/dev/null 2>&1; then rcheck git-fails allow allow -- 'make check'; fi
+chmod 600 "$REP/repo/.git/index" 2>/dev/null
+# Only `git diff` failing (its HEAD blob is gone while the file is modified): the
+# failure must still allow, not hash an empty diff.
+git init -q "$REP/broken" && echo t > "$REP/broken/tracked.txt" && git -C "$REP/broken" add tracked.txt \
+  && git -C "$REP/broken" commit -q -m t
+blob=$(git -C "$REP/broken" rev-parse HEAD:tracked.txt)
+rm -f "$REP/broken/.git/objects/${blob:0:2}/${blob:2}"; echo changed > "$REP/broken/tracked.txt"
+if ! git -C "$REP/broken" diff HEAD >/dev/null 2>&1 && git -C "$REP/broken" ls-files -o >/dev/null 2>&1; then
+  fresh; rcheck diff-fails allow allow -- 'make check' sess-1 "$REP/broken"
+else fail=$((fail+1)); echo 'FAIL  repeat diff-fails fixture did not isolate a diff failure' >&2; fi
 
 # The state file is private to the user.
 fresh; hook_r 'make check' >/dev/null

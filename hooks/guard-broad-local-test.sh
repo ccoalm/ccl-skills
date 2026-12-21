@@ -102,8 +102,27 @@ masked=$(printf '%s' "$cmd" 2>/dev/null | tr '\n' '\036' 2>/dev/null | sed -E \
   | awk '!s { print } /<</ { s = 1 }' 2>/dev/null \
   | sed -E 's/[0-9]*(>>?|<)&?[[:space:]]*[^;&|()[:space:]]+/ /g' 2>/dev/null) || exit 0
 
+# The repeat check below reads the same mask with heredoc BODIES skipped rather
+# than everything after the first heredoc dropped: `cat > f <<'EOF' … EOF` and a
+# lane in one command is a common shape, and a lane the check never records
+# cannot be recognised when it runs again. The scope check keeps `masked`.
+rmasked=$(printf '%s' "$cmd" 2>/dev/null | awk '
+  skip { t = $0; if (dash) sub(/^\t+/, "", t); if (t == term) skip = 0; next }
+  { print }
+  match($0, /<<-?[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?/) {
+    h = substr($0, RSTART, RLENGTH); dash = (h ~ /^<<-/)
+    sub(/^<<-?[ \t]*["\047]?/, "", h); sub(/["\047]$/, "", h); term = h; skip = 1 }' 2>/dev/null \
+  | tr '\n' '\036' 2>/dev/null | sed -E \
+  -e 's/\\.//g' \
+  -e $'s/"([^"[:space:];|&<>()\036]*)"/\\1/g' \
+  -e $'s/\'([^\'[:space:];|&<>()\036]*)\'/\\1/g' \
+  -e 's/"[^"]*"/QUOTED/g' \
+  -e "s/'[^']*'/QUOTED/g" 2>/dev/null \
+  | tr '\036' '\n' 2>/dev/null \
+  | sed -E 's/[0-9]*(>>?|<)&?[[:space:]]*[^;&|()[:space:]]+/ /g' 2>/dev/null) || rmasked=$masked
+
 # A cheap exit for the common case, since this runs before every Bash call.
-printf '%s' "$masked" 2>/dev/null | grep -Eq 'make|npm|pnpm|yarn|bun|pytest|go|playwright|node' 2>/dev/null || exit 0
+printf '%s' "$rmasked" 2>/dev/null | grep -Eq 'make|npm|pnpm|yarn|bun|pytest|go|playwright|node|cargo' 2>/dev/null || exit 0
 
 sp='[[:space:]]'
 tok='[^;&|()[:space:]]'
@@ -117,47 +136,110 @@ jsopt="($sp+-$tok+($sp+[^-;&|()[:space:]]$tok*)?)*"
 jsrun="(npm|pnpm|yarn|bun)$jsopt($sp+(run|run-script)$jsopt)?"
 scan=$(printf '%s' "$masked" 2>/dev/null | sed -E "s/(^|$sp)(-C|-f|--directory|--file|--makefile)$sp+$tok+/ /g" 2>/dev/null) || exit 0
 
-# REPEAT CHECK. A whole lane that already ran in this session on the same working
-# tree (same HEAD, same diff, same untracked files) is denied: nothing it reads
-# changed, so the run can only repeat the last result or fish for a flaky pass.
-# Unlike the scope check, it covers the repository's own lanes (`make check`,
-# `npm run verify`), because most observed reruns were of those. `repo-required`
-# does not clear it; `user-request` and `interrupted` (the last run did not
-# finish) do. State is one line per lane run in a per-session file. Every
-# failure to read a session, a directory, git state or the state file allows.
-lane="$pos(make($sp+$tok+)*$sp+(check|verify|ci|test$tok*)"
-lane="$lane|$jsrun$sp+(t|test$tok*)"
+broad="$pos(make($sp+$tok+)*$sp+$entry"
+broad="$broad|$jsrun$sp+(t|$entry)"
+broad="$broad|pytest|playwright$sp+test"
+broad="$broad|node$sp+--test($sp+$tok*\\*$tok*)*"
+broad="$broad|go$sp+test($sp+$tok+)*$sp+(\\./\\.\\.\\.|\\./$tok*(integration|scenario|e2e)$tok*))$end"
+
+# Anything that names tests, reads instead of runs, or states a reason. A grep
+# error (status 2) allows, like a match.
+named="(^|$sp)(-run|-bench|-k|-g|-t|--grep|--test-name-pattern|--testNamePattern|--testPathPattern|--filter|--project|--lf|--last-failed|--failed)([=[:space:]]|\$)"
+named="$named|(^|$sp)[A-Z_]*RUN=[^[:space:]]"
+named="$named|(^|$sp)(-h|--help|--version|--collect-only|--co|--list|-list|--dry-run|--just-print)($sp|=|\$)"
+named="$named|(^|$sp)make$sp+-n($sp|\$)"
+# Positional selections after the entry. Jest, Vitest, Bun and Playwright filter
+# by any word. pytest and node take paths, so only a path-like word counts there,
+# which keeps an option's value (`pytest --tb short`) from reading as one. A glob
+# is not a selection.
+arg="[^-;&|<>()[:space:]*][^;&|<>()[:space:]*]*$end"
+patharg="[^-;&|<>()[:space:]*][^;&|<>()[:space:]*]*(/|\\.[A-Za-z]+|::)[^;&|<>()[:space:]*]*$end"
+named="$named|$jsrun$sp+(t|$entry)$sp+(--$sp+)?$arg"
+named="$named|playwright$sp+test($sp+-$tok+)*$sp+$arg"
+named="$named|(pytest|node$sp+--test)($sp+$tok+)*$sp+$patharg"
+# Cargo filters by a positional word, like Jest.
+picks="$named|cargo$sp+test($sp+-$tok+)*$sp+[^-;&|<>()[:space:]]"
+# The scope check also takes the explicit opt-in and the stated reasons.
+selects="$named|(^|$sp)FULL=1($sp|\$)"
+selects="$selects|(^|$sp)CCL_BROAD_TEST_REASON=(user-request|ci-failure|repo-wide|repo-required|interrupted)($sp|\$)"
+
+# A named file or directory selects, unless it is a glob or a Go package tree.
+names_tests() { # names_tests <text>
+  printf '%s' "$1" 2>/dev/null | tr -s '[:space:]' '\n' 2>/dev/null | grep -Ev '[*]|\.\.\.$' 2>/dev/null \
+    | grep -Eq '(\.test\.|\.spec\.|_test\.(go|py)|(^|/)test_[^/]*\.py|::|(^|/)tests?/[^/]|(^|/)__tests__/)' 2>/dev/null
+}
+
+# REPEAT CHECK. An unselected lane that already ran in this session on the same
+# working tree (same HEAD, same diff, same untracked files) is denied: nothing it
+# reads changed, so the run can only repeat the last result or fish for a flaky
+# pass. It covers the repository's own lanes (`make check`, `npm run verify`) as
+# well as the runners above, because most observed reruns were of those.
+# `repo-required` does not clear it; `user-request` and `interrupted` (the last
+# run did not finish, or never started) do.
+#   - KEY. The whole command, minus redirection targets and the stated reason, so
+#     a different directory, argument, variable or companion lane is a different
+#     key. No lane is parsed out of it.
+#   - TREE. The payload cwd, or one leading `cd DIR` (after `set` options). Any
+#     other change of directory in the command (`cd` later on, `pushd`, `-C`,
+#     `--prefix`, `--cwd`, `--dir`, `-chdir`) turns the check off.
+#   - Untracked files count by name, size and mtime (sub-second where the
+#     platform has it); the hook never opens them, so a symlink or FIFO is safe.
+# ACCEPTED residuals: the record is written when the command is allowed here, so
+# a command that another hook or the shell then never starts still counts as
+# run (cleared by `interrupted`); a lane inside a quoted remote payload
+# (`kubectl exec … sh -c '…'`) is invisible, like it is to the scope check.
+# Every failure to read a session, a directory, git state or the state file allows.
+lane="($broad)|($pos(make($sp+$tok+)*$sp+(check|verify|ci|test$tok*|$tok*(integration|scenario|e2e)$tok*)"
 lane="$lane|(npm|pnpm|yarn|bun)$jsopt$sp+(run|run-script)$jsopt$sp+(verify|ci|check$tok*)"
-lane="$lane|go$sp+test($sp+$tok+)*$sp+\\./\\.\\.\\.|pytest|cargo$sp+test)$end"
+lane="$lane|cargo$sp+test)$end)"
+
+file_stats() { # one "name size mtime" line per untracked path, never opening it
+  local f s
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    s=$(stat -c '%s %y' -- "$f" 2>/dev/null || stat -f '%z %Fm' -- "$f" 2>/dev/null) || return 1
+    printf '%s %s\n' "$f" "$s"
+  done
+}
 
 tree_state() { # tree_state <dir>: prints "<toplevel>\t<fingerprint>", or fails
-  local top head diff names hashes
+  local top head diff names stats
+  set -o pipefail
   top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
   head=$(git -C "$top" rev-parse -q --verify HEAD 2>/dev/null) || return 1
   diff=$(git -C "$top" diff HEAD --binary --no-ext-diff --no-textconv 2>/dev/null | cksum) || return 1
-  names=$(git -C "$top" ls-files -o --exclude-standard 2>/dev/null | head -n 2001) || return 1
-  [ "$(printf '%s' "$names" | grep -c .)" -le 2000 ] || return 1
-  hashes=""
-  if [ -n "$names" ]; then
-    hashes=$(cd "$top" 2>/dev/null && printf '%s\n' "$names" | git hash-object --stdin-paths 2>/dev/null) || return 1
-  fi
-  printf '%s\t%s %s %s\n' "$top" "$head" "$diff" "$(printf '%s\n%s' "$names" "$hashes" | cksum)"
+  names=$(git -C "$top" -c core.quotepath=off ls-files -o --exclude-standard 2>/dev/null) || return 1
+  [ "$(printf '%s' "$names" | grep -c .)" -le 500 ] || return 1
+  stats=$(cd "$top" 2>/dev/null && printf '%s\n' "$names" | file_stats) || return 1
+  printf '%s\t%s %s %s\n' "$top" "$head" "$diff" "$(printf '%s' "$stats" | cksum)"
 }
 
 repeat_check() {
-  local sid=$hf_sid key dir base state file line r
+  local sid=$hf_sid text key dir base state file line r
   [ -n "$fields_read" ] || return 0
   case "$sid" in ''|.*|*[!A-Za-z0-9._-]*) return 0 ;; esac
   [ "${#sid}" -le 128 ] || return 0
-  key=$(printf '%s' "$masked" 2>/dev/null | grep -Eo -- "$lane" 2>/dev/null | head -n 1 \
-    | sed -E "s/^[;&|(]?$sp*//; s/^(([A-Za-z_][A-Za-z0-9_]*=$tok*|time|env|nice|command|exec|timeout$sp+$tok+)$sp+)*//; s/$sp+/ /g; s/[ ;&|)]+\$//" 2>/dev/null)
-  [ -n "$key" ] || return 0
-  # The directory the lane runs in: a leading `cd DIR` segment, else the payload cwd.
+  text=$(printf '%s' "$rmasked" | tr '\n' ';')
+  printf '%s' "$text" | grep -Eq -- "$lane" 2>/dev/null || return 0
+  printf '%s' "$text" | grep -Eq -- "$picks" 2>/dev/null && return 0
+  names_tests "$text" && return 0
+  # The tree: an optional `set …;` prefix, then at most one leading `cd DIR`.
+  text=$(printf '%s' "$text" | sed -E "s/^$sp*(set$sp+[-+][A-Za-z]+($sp+[A-Za-z]+)?$sp*;$sp*)*//")
   base=${hf_cwd:-$PWD}
-  dir=$(printf '%s' "$cmd" | sed -nE "1s/^$sp*cd$sp+([^;&|[:space:]]+)$sp*(&&|;).*/\\1/p" 2>/dev/null)
+  dir=""
+  case "$text" in
+    cd[[:space:]]*)
+      dir=$(printf '%s' "$text" | sed -nE "s/^cd$sp+([^;&|()[:space:]]+)$sp*(&&|;).*/\\1/p")
+      [ -n "$dir" ] || return 0
+      text=$(printf '%s' "$text" | sed -E "s/^cd$sp+[^;&|()[:space:]]+$sp*(&&|;)//") ;;
+  esac
+  printf '%s' "$text" | grep -Eq -- "(^|[;&|(]|$sp)(cd|pushd|popd)($sp|\$)|(^|$sp)(-C|--directory|--prefix|--cwd|--dir|-chdir)([=[:space:]]|\$)" 2>/dev/null && return 0
   case "$dir" in
     '') dir=$base ;;
-    *[\$\`\"\'\\]*) return 0 ;;
+    '$PWD'|'${PWD}') dir=$base ;;
+    '$PWD/'*) dir=$base/${dir#\$PWD/} ;;
+    '${PWD}/'*) dir=$base/${dir#\$\{PWD\}/} ;;
+    *[\$\`\"\'\\]*|-|QUOTED) return 0 ;;
     '~'|'~/'*) [ -n "${HOME:-}" ] || return 0; dir=$HOME${dir#\~} ;;
     /*) ;;
     *) dir=$base/$dir ;;
@@ -165,13 +247,14 @@ repeat_check() {
   [ -d "$dir" ] || return 0
   state=$(tree_state "$dir") || return 0
   [ -n "${HOME:-}${XDG_STATE_HOME:-}" ] || return 0
+  key=$(printf '%s' "$rmasked" | tr '\n\t' '  ' | sed -E "s/(^|$sp)CCL_BROAD_TEST_REASON=$tok*//g; s/$sp+/ /g; s/^ //; s/ \$//")
   r="${XDG_STATE_HOME:-$HOME/.local/state}/ccl-skills/lane-runs"
   file="$r/$sid"
-  line=$(printf '%s\t%s' "$(printf '%s' "$key" | tr '\t' ' ')" "$state")
+  line=$(printf '%s\t%s' "$key" "$state")
   if [ -f "$file" ] && grep -Fxq -- "$line" "$file" 2>/dev/null; then
-    printf '%s' "$scan" | grep -Eq "(^|$sp)CCL_BROAD_TEST_REASON=(user-request|interrupted)($sp|\$)" 2>/dev/null && return 0
-    reason="这条 lane（${key}）在这份代码上已经跑过，之后没有文件改动，已拦下，命令没有执行。偶发失败只重跑失败的那个用例：Go 用 -run，pytest 用 -k 或文件路径，Node 用文件路径；要看上次的结果就读它的输出或日志。
-上次没有跑完（超时、被中断）时写 CCL_BROAD_TEST_REASON=interrupted，用户要求重跑时写 CCL_BROAD_TEST_REASON=user-request，再执行。"
+    printf '%s' "$rmasked" | grep -Eq "(^|$sp)CCL_BROAD_TEST_REASON=(user-request|interrupted)($sp|\$)" 2>/dev/null && return 0
+    reason="这条测试命令在这份代码上已经跑过（之后没有文件改动），已拦下，命令没有执行。偶发失败只重跑失败的那个用例：Go 用 -run，pytest 用 -k 或文件路径，Node 用文件路径；要看上次的结果就读它的输出或日志。
+上次没有跑完（超时、被中断、没有启动）时写 CCL_BROAD_TEST_REASON=interrupted，用户要求重跑时写 CCL_BROAD_TEST_REASON=user-request，再执行。"
     jq -nc --arg r "$reason" \
       '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
     exit 0
@@ -182,45 +265,7 @@ repeat_check() {
 }
 
 # Every path below that would allow a run goes through the repeat check first.
-finish_allow() { repeat_check; exit 0; }
-
-broad="$pos(make($sp+$tok+)*$sp+$entry"
-broad="$broad|$jsrun$sp+(t|$entry)"
-broad="$broad|pytest|playwright$sp+test"
-broad="$broad|node$sp+--test($sp+$tok*\\*$tok*)*"
-broad="$broad|go$sp+test($sp+$tok+)*$sp+(\\./\\.\\.\\.|\\./$tok*(integration|scenario|e2e)$tok*))$end"
-
-# Anything that names tests, reads instead of runs, or states a reason. A grep
-# error (status 2) allows, like a match.
-selects="(^|$sp)(-run|-bench|-k|-g|-t|--grep|--test-name-pattern|--testNamePattern|--testPathPattern|--filter|--project|--lf|--last-failed|--failed)([=[:space:]]|\$)"
-selects="$selects|(^|$sp)[A-Z_]*RUN=[^[:space:]]|(^|$sp)FULL=1($sp|\$)"
-selects="$selects|(^|$sp)(-h|--help|--version|--collect-only|--co|--list|-list|--dry-run|--just-print)($sp|=|\$)"
-selects="$selects|(^|$sp)make$sp+-n($sp|\$)"
-# Positional selections after the entry. Jest, Vitest, Bun and Playwright filter
-# by any word. pytest and node take paths, so only a path-like word counts there,
-# which keeps an option's value (`pytest --tb short`) from reading as one. A glob
-# is not a selection.
-arg="[^-;&|<>()[:space:]*][^;&|<>()[:space:]*]*$end"
-patharg="[^-;&|<>()[:space:]*][^;&|<>()[:space:]*]*(/|\\.[A-Za-z]+|::)[^;&|<>()[:space:]*]*$end"
-selects="$selects|$jsrun$sp+(t|$entry)$sp+(--$sp+)?$arg"
-selects="$selects|playwright$sp+test($sp+-$tok+)*$sp+$arg"
-selects="$selects|(pytest|node$sp+--test)($sp+$tok+)*$sp+$patharg"
-picks=$selects   # a selection without the stated reasons, for the repeat check
-selects="$selects|(^|$sp)CCL_BROAD_TEST_REASON=(user-request|ci-failure|repo-wide|repo-required)($sp|\$)"
-
-# A named file or directory selects, unless it is a glob or a Go package tree.
-names_tests() {
-  printf '%s' "$scan" 2>/dev/null | tr -s '[:space:]' '\n' 2>/dev/null | grep -Ev '[*]|\.\.\.$' 2>/dev/null \
-    | grep -Eq '(\.test\.|\.spec\.|_test\.(go|py)|(^|/)test_[^/]*\.py|::|(^|/)tests?/[^/]|(^|/)__tests__/)' 2>/dev/null
-}
-
-# A run that selects cases is what the repeat check asks for, so it is never a
-# repeat; only an unselected lane reaches the check.
-lane_allow() {
-  printf '%s' "$scan" 2>/dev/null | grep -Eq -- "$picks" 2>/dev/null && exit 0
-  names_tests && exit 0
-  finish_allow
-}
+lane_allow() { repeat_check; exit 0; }
 
 printf '%s' "$scan" 2>/dev/null | grep -Eq -- "$broad" 2>/dev/null || lane_allow
 

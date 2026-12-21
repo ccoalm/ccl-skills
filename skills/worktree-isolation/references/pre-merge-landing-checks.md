@@ -68,7 +68,7 @@ git diff "$TARGET" <AFTER> -- <碰撞集文件>           # 出现目标已修�
 git diff "$OLD_BASE" "$TARGET" -- <碰撞集文件>       # 对照：目标侧本应保留的修复（确认这些 hunk 仍体现在 AFTER 里）
 ```
 
-**更新后跑哪些测试也由碰撞集决定**：只跑碰撞集文件、解过的冲突、以及本分支调用而目标改过的接口对应的检查；目标只带来文档时只跑静态检查。仓库契约要求 push 前本地跑的 lane，在更新后的候选上跑一次，不在更新前后各跑一遍（[testing-strategy Local Evidence Selection](../../testing-strategy/references/ci-fixtures-and-flake-control.md#local-evidence-selection)）。
+**更新后跑哪些测试也由碰撞集决定**：只跑碰撞集文件、解过的冲突、本分支调用而目标改过的接口对应的检查；目标改了依赖、lockfile、工具链或构建配置时，再加构建和本分支自己的测试；目标只带来文档时只跑静态检查。仓库契约要求 push 前本地跑的 lane，在更新后的候选上跑一次，不在更新前后各跑一遍（[testing-strategy Local Evidence Selection](../../testing-strategy/references/ci-fixtures-and-flake-control.md#local-evidence-selection)）。
 
 `--stat` 只答“哪些文件、改了多少”，答不了“目标的新 hunk 是否幸存”——**文件内的回退** stat 看不出来，必须看碰撞集的全内容 diff。出现意外删除 / 目标修复被改回旧样 = stale 回退红旗，停下排查别推。本会话即按此做：每次 ff-merge 前先 `git diff <base>..origin/main -- <我改的文件>` 确认无碰撞、再 rebase、落后零碰撞才 ff。
 
