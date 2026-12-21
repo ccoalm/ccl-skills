@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Reset inherited SIGHUP before exercising the PTY regression",
+      "file": "skills/worktree-isolation/scripts/test_orca_cleanup.py",
+      "line": 183,
+      "body": "When the test runner inherits `SIGHUP` ignored, such as under `nohup`, the nested shell and Python helper inherit that disposition too. I reproduced the original worker surviving the delayed `setsid()` in this environment. The regression test can therefore pass with the fix reverted. Reset SIGHUP to its default disposition before launching the scheduler."
+    },
+    {
+      "severity": "P3",
+      "title": "Test the signal disposition at fork time",
+      "file": "skills/worktree-isolation/scripts/test_orca_cleanup.py",
+      "line": 183,
+      "body": "Moving the handler into the child immediately before `os.setsid()` would leave a race between `fork()` and handler installation. The injected sleep would then occur after the handler was installed, allowing the test to pass despite that race. Assert that SIGHUP is already ignored when the scheduler forks."
+    },
+    {
+      "severity": "P2",
+      "title": "Clear the OpenCode source override before upgrading",
+      "file": "specs/short-confirm-large-record/release-notes-0.24.0.md",
+      "line": 17,
+      "body": "An npm user with `CCL_SKILLS_REPO` pointing at a 0.23.1 checkout can follow these instructions and receive a successful 0.24.0 update while retaining the old cleanup implementation. The OpenCode adapter reads assets from the override but records the npm package version. Include the same unset instruction already given for recovery."
+    },
+    {
+      "severity": "P2",
+      "title": "Document the separate OpenCode compatibility update",
+      "file": "specs/short-confirm-large-record/release-notes-0.24.0.md",
+      "line": 18,
+      "body": "Users who installed through `make install-opencode` have a second copy of the skills in `~/.agents/skills`. The recommended `make update` explicitly skips that copy, leaving clients such as dsh running the old cleanup script even after the OpenCode installation reports the new commit. Direct these users to `make update-opencode`."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "67dc13f04b1711d285a24bb39b4f16f68ad62b5b",
+  "head": "e32300138982c7b64c2a66806d4095c079116f46",
+  "candidate_digest": "40e8002a29afa25bfa66d1046f9099473fbe4d8c1ff0a184980a0a5a724d8923",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "9ae6ef1e995ebbba210b9aed84fb22e29dddea4729d82271aeb1f3c07feebd2c",
+  "elapsed_seconds": 126.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 126.5,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-21T07:17:10+00:00"
+}

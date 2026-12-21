@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -129,6 +130,12 @@ def fake_orca():
     print(json.dumps(dict(ok=True, result=result)))
 
 
+def default_hangup():
+    # A runner under nohup would pass its ignored SIGHUP on and hide a lost worker.
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGHUP})
+
+
 class Cleanup(unittest.TestCase):
     def probe(self, case, provider="codex", edit=None):
         with tempfile.TemporaryDirectory() as name:
@@ -175,6 +182,13 @@ class Cleanup(unittest.TestCase):
                 self.addCleanup(process.terminate)
             cmd = ["bash", script, "--ignored-reviewed", tree]
             if case == "nested":
+                # Let the PTY hang up before the worker runs anything after fork.
+                helper = script.with_name("orca_cleanup.py")
+                fork = "        if os.fork():\n"
+                source = helper.read_text()
+                self.assertEqual(source.count(fork), 1)
+                helper.write_text(source.replace(
+                    fork, "        pid = os.fork()\n        pid or time.sleep(1)\n        if pid:\n"))
                 cmd = ["script", "-qec", shlex.join(map(str, cmd)), "/dev/null"]
             if case in ("background", "outside", "detached"):
                 cmd = ["bash", "-c", 'if [ "$CASE" != background ]; then cd ..; fi; '
@@ -187,7 +201,7 @@ class Cleanup(unittest.TestCase):
             shutil.copy("/bin/bash", host)
             cmd = [host, "-c", '"$@"; exit $?', "host", *cmd]
             result = subprocess.run(cmd, env=env, cwd=tree, capture_output=True, text=True,
-                                    start_new_session=True, timeout=12)
+                                    start_new_session=True, timeout=12, preexec_fn=default_hangup)
             log = main / ".git/worktree-self-cleanup.log"
             if result.returncode == 0:
                 token = re.search(r"cleanup-[a-f0-9]{12}", result.stdout)
