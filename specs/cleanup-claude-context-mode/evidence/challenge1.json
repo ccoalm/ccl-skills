@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require the context-mode launcher relationship before allowing cleanup",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 130,
+      "body": "A standalone bun job started by an allowed shell passes independently when its script path, cwd and stdin match. The same applies to node and bun processes running different plugin versions. Cleanup can close the pane and terminate an unrelated job despite the release notes promising that both processes belong to the same plugin launch."
+    },
+    {
+      "severity": "P1",
+      "title": "Exclude worktree-local scripts from the plugin exception",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 90,
+      "body": "The suffix check accepts a repository fixture under `plugins/cache/context-mode/context-mode/1.0.0/start.mjs`. A socket-backed Node test running there under an allowed parent satisfies every predicate while actively using the worktree. The cleanup gate consequently permits closing its pane."
+    },
+    {
+      "severity": "P2",
+      "title": "Redact sensitive first arguments from refusal diagnostics",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 105,
+      "body": "An unrelated process can receive credentials in its first argument, such as a database client accepting a connection URI. Both refusal paths print that argument verbatim up to 80 characters, potentially persisting credentials in the shared Git cleanup log. Filtering nonprintable characters and omitting later arguments does not prevent this disclosure."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep unreadable processes refused throughout helper discovery",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 121,
+      "body": "When another helper is accepted in the same iteration, `own_processes()` retries previously rejected processes. A transient `/proc` read failure can therefore return `False` initially and become an allow on the next iteration. Before this change the exception stopped cleanup, so the new catch can turn an unreadable process into an accepted occupant."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "d2c522dfe09d67549e0b783c5c54688582a532ae",
+  "head": "8977fd1435e691f10120e234ca9cf7e39e75bb79",
+  "candidate_digest": "32e67a3569e271b0e555f7ff6d7533e49ec1d349a0accbf3bb8a606d73999319",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "03820428a37bbd2eb3ee8d1fba0d91a3b1396c8ca96c41b514ee92091ee51d6a",
+  "elapsed_seconds": 34.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 34.0,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-21T10:00:12+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-21T100012Z-challenge-1940656.txt"
+}

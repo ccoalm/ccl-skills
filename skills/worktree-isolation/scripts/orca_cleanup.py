@@ -82,18 +82,20 @@ def occupants(tree, session):
     return {pid: processes[pid] for pid in (pane | local) - {os.getpid()}}
 
 
-def context_mode_plugin(proc, args, exe):
+def context_mode_plugin(proc, args, exe, tree):
     # Claude runs the context-mode plugin as `node <plugin>/start.mjs` from the plugin
-    # directory; that process starts the same script under bun.
+    # directory; that process starts the same script under bun. A copy inside the tree
+    # being removed is a user of the tree, not the plugin.
     path = Path(os.fsdecode(args[1]) if len(args) == 3 and not args[2] else "")
+    cwd = (proc / "cwd").resolve()
     return (exe in ("node", "bun") and path.is_absolute() and path.name == "start.mjs"
             and path.parts[-6:-2] == ("plugins", "cache", "context-mode", "context-mode")
-            and ".." not in path.parts
-            and (proc / "cwd").resolve() == path.parent.resolve())
+            and ".." not in path.parts and cwd == path.parent.resolve()
+            and tree != cwd and tree not in cwd.parents)
 
 
 def describe(pid):
-    """Name a process without its environment or any argument after argv[1]."""
+    """Name a process without its environment, any argument after argv[1] or URI credentials."""
     proc = Path("/proc") / str(pid)
     try:
         exe = Path(os.readlink(proc / "exe")).name
@@ -101,6 +103,7 @@ def describe(pid):
     except OSError:
         return f"{pid} (gone)"
     def clean(text):
+        text = re.sub(r"://[^/@\s]*@", "://***@", text)
         return "".join(c if c.isprintable() else "?" for c in text[:80])
     return f"{pid} {clean(exe)} [{' '.join(clean(os.fsdecode(arg)) for arg in args)}]"
 
@@ -111,7 +114,7 @@ def occupied(reason, pids):
     return reason + ": " + ", ".join(listed)
 
 
-def tool_transport(pid, parent):
+def tool_transport(pid, parent, tree):
     # Persistent stdio servers may live in the pane or another directory.
     proc = Path("/proc") / str(pid)
     try:
@@ -127,7 +130,7 @@ def tool_transport(pid, parent):
                  and "context-mode" in (proc / "cwd").resolve().parts))
     if not stdin.startswith("socket:"):
         return False
-    if context_mode_plugin(proc, args, exe):
+    if context_mode_plugin(proc, args, exe, tree):
         return True
     # CodeGraph starts a watchdog with the server PID and timeout arguments.
     return (exe == "node" and len(args) >= 6
@@ -141,7 +144,7 @@ def own_processes(tree, session, parents):
     allowed = parents & users.keys()
     while True:
         helpers = {pid for pid, (parent, _) in users.items()
-                   if pid not in allowed and parent in allowed and tool_transport(pid, parent)}
+                   if pid not in allowed and parent in allowed and tool_transport(pid, parent, tree)}
         if not helpers:
             break
         allowed.update(helpers)

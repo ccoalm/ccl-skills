@@ -58,10 +58,11 @@ The refusal does not name the process, so a new helper shape is hard to tell apa
    - `script` is absolute;
    - the script's name is `start.mjs`;
    - the script path's last components are literally `plugins/cache/context-mode/context-mode/<ver>/start.mjs`, and no component is `..` (otherwise `..` could stand in for `<ver>`);
-   - the resolved cwd equals the script's resolved directory.
+   - the resolved cwd equals the script's resolved directory;
+   - that cwd is not the tree being removed and is not inside it, because a copy of the layout inside the tree is a user of the tree.
 
    The `bun` child passes through the existing `own_processes()` loop, because its parent `node` is already allowed. No other rule changes.
-2. Both refusals, in `own_processes()` and `Cleanup.check_processes()`, list the processes that were not allowed. Each entry gives the pid, the exe basename and only `argv[0]` and `argv[1]`, each cut to 80 characters. Non-printable characters become `?`, so argv cannot inject log lines. The list stops at 5 entries, followed by `+N more`. A process that exits before it is described shows as `<pid> (gone)`. Environment, cwd and later arguments are never printed.
+2. Both refusals, in `own_processes()` and `Cleanup.check_processes()`, list the processes that were not allowed. Each entry gives the pid, the exe basename and only `argv[0]` and `argv[1]`, each cut to 80 characters. URI credentials (`scheme://user:pass@`) become `scheme://***@`. Non-printable characters become `?`, so argv cannot inject log lines. The list stops at 5 entries, followed by `+N more`. A process that exits before it is described shows as `<pid> (gone)`. Environment, cwd and later arguments are never printed.
 
 Out of scope: any other helper shape, and the Orca/terminal checks.
 
@@ -90,6 +91,7 @@ The diagnostic sink, argv in the log: only `argv[0..1]` is printed, truncated. T
 | node | relative path to the plugin script | plugin layout | = script dir | F |
 | node | `[node, <plugins>/cache/context-mode/context-mode/../start.mjs]` | `..` as version | = resolved script dir | F |
 | any, stdin closed | any | any | any | F (no exception) |
+| node | same | plugin layout inside the tree being removed | = script dir | F |
 | node, pipe stdin | same | plugin layout | = script dir | F |
 
 `own_processes()`:

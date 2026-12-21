@@ -316,6 +316,8 @@ class Transport(unittest.TestCase):
         (self.plugin.parent.parent / "start.mjs").write_text(HELPER)
         for name in ("node", "bun", "deno"):
             shutil.copy("/bin/bash", self.root / "bin" / name)
+        self.tree = self.root / "tree"
+        self.tree.mkdir()
         self.worker = load_worker()
 
     def spawn(self, args, cwd=None, exe="node", stdin="socket", bun=False, argv0=None):
@@ -347,8 +349,8 @@ class Transport(unittest.TestCase):
             time.sleep(.01)
         self.fail("no bun child")
 
-    def allowed(self, pid, worker=None):
-        return (worker or self.worker)["tool_transport"](pid, os.getpid())
+    def allowed(self, pid, worker=None, tree=None):
+        return (worker or self.worker)["tool_transport"](pid, os.getpid(), tree or self.tree)
 
     def negatives(self):
         """Each case differs from the allowed node helper in one input."""
@@ -367,19 +369,21 @@ class Transport(unittest.TestCase):
             "traversal": lambda: self.spawn([self.plugin.parent / ".." / "start.mjs"],
                                             cwd=self.plugin.parent.parent),
             "pipe": lambda: self.spawn([script], stdin="pipe"),
+            # The same layout inside the tree being removed.
+            "tree": lambda: self.spawn([script]),
         }
 
     def test_context_mode_helper_and_bun_child_are_allowed(self):
         node = self.spawn([self.plugin / "start.mjs"], bun=True)
         self.assertTrue(self.allowed(node))
-        self.assertTrue(self.worker["tool_transport"](self.child(node), node))
+        self.assertTrue(self.worker["tool_transport"](self.child(node), node, self.tree))
 
     def test_near_misses_are_refused(self):
         os.chdir(self.plugin)
         self.addCleanup(os.chdir, Path(__file__).resolve().parent)
         for case, start in self.negatives().items():
             with self.subTest(case=case):
-                self.assertFalse(self.allowed(start()))
+                self.assertFalse(self.allowed(start(), tree=self.root if case == "tree" else None))
 
     def test_each_predicate_is_needed(self):
         # Dropping a predicate must let exactly its near miss through.
@@ -391,12 +395,14 @@ class Transport(unittest.TestCase):
             ("argv", "len(args) == 3 and not args[2]"),
             ("layout", 'path.parts[-6:-2] == ("plugins", "cache", "context-mode", "context-mode")'),
             ("name", 'path.name == "start.mjs"'),
-            ("cwd", '(proc / "cwd").resolve() == path.parent.resolve()'),
+            ("cwd", "cwd == path.parent.resolve()"),
             ("absolute", "path.is_absolute()"),
             ("traversal", '".." not in path.parts'),
+            ("tree", "tree != cwd and tree not in cwd.parents"),
         ]:
             with self.subTest(predicate=predicate):
-                self.assertTrue(self.allowed(starts[case](), load_worker(predicate)))
+                tree = self.root if case == "tree" else None
+                self.assertTrue(self.allowed(starts[case](), load_worker(predicate), tree))
 
     def test_own_processes_allows_the_plugin_pair(self):
         me = os.getpid()
@@ -404,17 +410,18 @@ class Transport(unittest.TestCase):
         bun = self.child(node)
         users = {me: (os.getppid(), "0"), node: (me, "0"), bun: (node, "0")}
         self.worker["occupants"] = lambda tree, session: users
-        self.assertEqual(self.worker["own_processes"](self.root, 0, {me}), users)
+        self.assertEqual(self.worker["own_processes"](self.tree, 0, {me}), users)
 
     def test_refusal_names_the_process_without_later_arguments(self):
         me = os.getpid()
         node = self.spawn([self.plugin / "start.mjs"])
         stray = self.spawn([self.other / "start.mjs", "--token", "SECRET"], cwd=self.other,
                            argv0="evil\nline" + "A" * 200)
-        users = {me: (os.getppid(), "0"), node: (me, "0"), stray: (me, "0")}
+        uri = self.spawn([self.other / "start.mjs"], cwd=self.other, argv0="db://alice:hunter2@host/x")
+        users = {me: (os.getppid(), "0"), node: (me, "0"), stray: (me, "0"), uri: (me, "0")}
         self.worker["occupants"] = lambda tree, session: users
         with self.assertRaises(self.worker["Retain"]) as caught:
-            self.worker["own_processes"](self.root, 0, {me})
+            self.worker["own_processes"](self.tree, 0, {me})
         message = str(caught.exception)
         self.assertIn(f"another process uses the tree or terminal: {stray} node [evil?line", message)
         self.assertIn(str(self.other / "start.mjs"), message)
@@ -423,6 +430,8 @@ class Transport(unittest.TestCase):
         self.assertNotIn("SECRET", message)
         self.assertNotIn("\n", message)
         self.assertNotIn(f"{node} ", message)
+        self.assertIn(f"{uri} node [db://***@host/x ", message)
+        self.assertNotIn("hunter2", message)
 
     def test_occupant_without_stdin_is_named(self):
         me = os.getpid()
@@ -433,7 +442,7 @@ class Transport(unittest.TestCase):
         users = {me: (os.getppid(), "0"), stray.pid: (me, "0")}
         self.worker["occupants"] = lambda tree, session: users
         with self.assertRaises(self.worker["Retain"]) as caught:
-            self.worker["own_processes"](self.root, 0, {me})
+            self.worker["own_processes"](self.tree, 0, {me})
         self.assertIn(f"{stray.pid} node [node ", str(caught.exception))
 
     def test_late_occupant_is_named(self):

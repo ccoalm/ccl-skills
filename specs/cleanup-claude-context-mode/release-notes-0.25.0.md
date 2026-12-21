@@ -4,11 +4,11 @@ This minor release lets worktree cleanup under Orca go ahead in Claude Code sess
 
 ### Fixed
 
-- Claude Code under Orca: `worktree-isolation/scripts/worktree-self-cleanup.sh <path>` no longer refuses with "another process uses the tree or terminal" just because the context-mode plugin is running. The check now accepts its `node <plugins>/cache/context-mode/context-mode/<version>/start.mjs` process and the `bun` process started from it. It accepts them only when both run from that plugin directory with a socket as standard input and no other arguments. Any other process still blocks cleanup.
+- Claude Code under Orca: `worktree-isolation/scripts/worktree-self-cleanup.sh <path>` no longer refuses with "another process uses the tree or terminal" just because the context-mode plugin is running. The check now accepts its `node <plugins>/cache/context-mode/context-mode/<version>/start.mjs` process and the `bun` process started from it. It accepts them only when they run from that plugin directory, outside the worktree being removed, with a socket as standard input and no other arguments. Any other process still blocks cleanup.
 
 ### Changed
 
-- When cleanup refuses because another process uses the tree or terminal, the message now names up to five of those processes. Each entry shows the pid, the executable name and the first two command-line arguments, each cut to 80 characters. Arguments after the second, the environment and the working directory are never shown. A refusal when the cleanup is scheduled is printed in the terminal. A refusal found later, after the background check has started, is written only to `worktree-self-cleanup.log` in the repository's common Git directory.
+- When cleanup refuses because another process uses the tree or terminal, the message now names up to five of those processes. Each entry shows the pid, the executable name and the first two command-line arguments, each cut to 80 characters, with any `user:password@` in a URI replaced by `***@`. Arguments after the second, the environment and the working directory are never shown. A refusal when the cleanup is scheduled is printed in the terminal. A refusal found later, after the background check has started, is written only to `worktree-self-cleanup.log` in the repository's common Git directory.
 
 ### Upgrade
 
