@@ -9,14 +9,14 @@ This minor release stops Claude Code from repeating a finished summary in sessio
 ### Changed
 
 - Cleanup after a merge, under Orca: every terminal agent now follows one rule. `worktree-isolation/scripts/worktree-self-cleanup.sh <path>` prints a cleanup code and the exact final line to use, `proposed-next: done — <evidence> <code>`. The agent ends its last reply with that line once all work is finished. A background process then checks that the session has ended and that nothing else uses the tree, closes only that pane, checks again, and removes the worktree and the merged local branch through Orca.
-- If a check fails before the pane closes, the pane, tree and branch stay. If one fails afterwards, the pane is gone but the tree and branch stay. The outcome is in `worktree-self-cleanup.log` in the repository's common Git directory. Read it from the main checkout before cleaning up by hand.
+- If a check fails before the pane closes, the pane, tree and branch stay. If one fails afterwards, the pane is gone but the tree and branch can remain. The log, `worktree-self-cleanup.log` in the repository's common Git directory, says `kept` when removal was not requested and `incomplete` when it was requested but not confirmed; Orca may still finish it. Check `git worktree list` and the branch from the main checkout before cleaning up by hand.
 - Codex: when the assistant answers a cleanup reminder by keeping the worktree without checking anything, the Stop hook can ask once who set that restriction and whether it still applies. It recognizes common wordings only and never deletes anything.
 
 ### Upgrade
 
 - npm installations: run `npx @ccoalm/ccl-skills@latest update --yes`, or `npx @ccoalm/ccl-skills@latest update --host <host> --yes` for one host. Then start a new session or restart the host.
-- Claude Code and Codex Git installations: run `make update` from an updated checkout, then restart the host. Check that the installed commit matches the `ccl-skills-v0.24.0` tag. Codex asks you to review the plugin hooks again.
-- OpenCode Git installations: run `opencode plugin update 'git+https://github.com/ccoalm/ccl-skills.git#stable'`, then restart OpenCode.
+- Installations made from a Git checkout, OpenCode included: run `make update` from an updated checkout, then restart the host. Check that the installed commit matches the `ccl-skills-v0.24.0` tag. Codex asks you to review the plugin hooks again.
+- OpenCode plugins added directly with `opencode plugin add`: run `opencode plugin update 'git+https://github.com/ccoalm/ccl-skills.git#stable'`, then restart OpenCode.
 
 ### Compatibility
 
@@ -28,6 +28,6 @@ This minor release stops Claude Code from repeating a finished summary in sessio
 
 ### Recovery
 
-- npm installations: run `npx @ccoalm/ccl-skills@0.23.1 update --host <host> --yes --allow-downgrade` for each host. This restores the host's files and leaves a globally installed CLI as it is. Turn off automatic updates first with `npx @ccoalm/ccl-skills@latest auto-update disable --host <host>` if you enabled them, or the next run installs the latest version again.
-- Git installations follow the `stable` branch, so `make update` from an older tag still installs the current release. Wait for a fixed release there.
+- npm installations: unset `CCL_SKILLS_REPO` if you set it, then run `npx @ccoalm/ccl-skills@0.23.1 update --host <host> --yes --allow-downgrade` for each host. This restores the host's files and leaves a globally installed CLI as it is. Turn off automatic updates first with `npx @ccoalm/ccl-skills@latest auto-update disable --host <host>` if you enabled them, or the next run installs the latest version again.
+- Git installations follow the `stable` branch, so `make update` from the 0.23.1 tag still installs the current release. Wait for a fixed release there.
 - If a publication step fails, follow "Recover partial releases" in `docs/npm-release.md`.
