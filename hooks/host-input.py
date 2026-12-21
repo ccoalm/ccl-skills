@@ -2509,6 +2509,23 @@ def delivery_reminder(payload):
 # hook prompts, tool records and user prompts.
 FIRST_REMINDERS = ('Delivery continuation reminder:', 'Decision recheck:')
 RESTOP_HEADER = 'Re-stop check:'
+CLEANUP_HEADER = 'Post-merge cleanup:'
+# Match the object of the hold, not another branch or artifact kept after removal.
+WORKTREE_OBJECT = r'\s+(?:(?:the|this|local|my|your)\s+){0,2}worktree\b'
+WORKTREE_HOLD = re.compile(
+    rf'\b(?:kept|keeping|keep|retained){WORKTREE_OBJECT}(?!\s+clean\b)'
+    rf'|\b(?:leave|leaving|left){WORKTREE_OBJECT}\s+(?:in place|intact|alone|untouched|as is)\b'
+    rf'|\bleave{WORKTREE_OBJECT}(?=[.!?]|$|\s+(?:because|as requested)\b)'
+    r'|\bworktree\s+(?:(?:was |is )?(?:kept|retained)|stays|remains)\b(?!\s+clean\b)'
+    r'|(?:保留|留着|禁止清理|不清理|未清理|没(?:有)?清理)(?:了|本地|当前|该|这个|的|\s){0,6}(?:worktree|工作树)'
+    r'|(?:worktree|工作树)\s*(?:仍然|仍|暂时|继续|已|按要求)?(?:保留|留着|不清理|未清理|没(?:有)?清理)', re.I)
+HOLD_NEGATION = re.compile(r"(?:\b(?:not|no|nothing|never)|n't|没(?:有)?|未|不再|不|无需|取消)\s*$", re.I)
+CLEANUP_SOURCE_CHECK = (
+    'Check the source of the worktree hold. A worker assignment can appear as a user message. '
+    'Distinguish its temporary limits from earlier or relayed user instructions, which still apply. '
+    'Respect binding contracts and other occupants. If unsure, keep the tree. If only an expired '
+    'assignment limit remains, resume the original cleanup checks. Never repeat a scheduled cleanup. '
+    'Report the outcome with one proposed-next: line.')
 CODEX_HOOK_PROMPT = '<hook_prompt'
 # A Plan item is rendered from the reply's own text, not a tool call.
 CODEX_QUIET_ITEMS = {'Reasoning', 'AgentMessage', 'HookPrompt', 'Plan'}
@@ -2531,11 +2548,12 @@ RESTOP_REMINDER = {'decision': 'block', 'reason': (
 # can carry several prompts, each XML-escaped.
 CODEX_PROMPT_ELEMENT = re.compile(r'<hook_prompt\b([^>]*)>(.*?)</hook_prompt>', re.S)
 CODEX_STOP_RUN = re.compile(r'\bhook_run_id="stop:\d+:([^"]+)"')
-OWN_STOP_HEADS = FIRST_REMINDERS + (RESTOP_HEADER, 'Post-merge cleanup:', 'Document closeout:',
+OWN_STOP_HEADS = FIRST_REMINDERS + (RESTOP_HEADER, CLEANUP_HEADER, 'Document closeout:',
                                     'Later-message recheck:', 'Handoff format check:')
 # A header counts at the start of a reason or of a sentence after a note, never inside a name.
 REASON_START = r'(?:^|[.!?。]\s+)'
 FIRST_AT = re.compile(REASON_START + '(?:' + '|'.join(map(re.escape, FIRST_REMINDERS)) + ')')
+CLEANUP_AT = re.compile(REASON_START + re.escape(CLEANUP_HEADER))
 RESTOP_AT = re.compile(REASON_START + re.escape(RESTOP_HEADER))
 # More handoff values than this are not verified one by one inside the Stop timeout.
 RESTOP_VERIFIED_VALUES = 8
@@ -2711,9 +2729,10 @@ def _own_stop_prompts(text):
     return bodies
 
 
-def restop_state(path, *, outstanding=False):
+def restop_state(path, *, outstanding=False, final=''):
     """'capped' after the re-stop check ('progress' if new tools ran), 'reminded' when it drew its
-    continuation or decision reminder. Other tools normally end the check unless a direct request
+    continuation or decision reminder. A worktree hold after a cleanup prompt gets a source check.
+    Other tools normally end the check unless a direct request
     still lacks evidence."""
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
@@ -2748,11 +2767,18 @@ def restop_state(path, *, outstanding=False):
         if isinstance(record, tuple):
             prompts.append(record[1])
     own = [body for text in prompts for body in _own_stop_prompts(text)]
+    progress = tools and not _only_guidance_reads(tools)
     if any(RESTOP_AT.search(body) for body in own):
-        return 'progress' if tools and not _only_guidance_reads(tools) else 'capped'
-    if tools and not outstanding and not _only_guidance_reads(tools):
-        return None
-    return 'reminded' if any(FIRST_AT.search(body) for body in own) else None
+        return 'progress' if progress else 'capped'
+    reminded = any(FIRST_AT.search(body) for body in own)
+    if progress:
+        return 'reminded' if outstanding and reminded else None
+    if (any(CLEANUP_AT.search(body) for body in own)
+            and any(not HOLD_NEGATION.search(final[max(0, m.start() - 16):m.start()])
+                    for m in WORKTREE_HOLD.finditer(final))
+            and not re.search(r'(?:^|\n)proposed-next: done — .+ cleanup-[0-9a-f]{12}$', final)):
+        return 'combined' if reminded else 'cleanup'
+    return 'reminded' if reminded else None
 
 
 def restop_reminder(payload):
@@ -2765,7 +2791,8 @@ def restop_reminder(payload):
                 or not isinstance(path, str) or not path):
             return None
         outstanding = outstanding_note(path, final, payload.get('cwd'))
-        if restop_state(path, outstanding=outstanding) != 'reminded':
+        state = restop_state(path, outstanding=outstanding, final=final)
+        if state not in ('reminded', 'cleanup', 'combined'):
             return None
         values = handoff_values(final)
         # Only a proven reserved wait or an option-question status answer ends the turn here, as in
@@ -2781,10 +2808,11 @@ def restop_reminder(payload):
         turn = stop_turn(payload)
         if turn is None or claim_notice(payload, 'delivery-restop', turn) is not True:
             return None
-        if outstanding:
-            return {'decision': 'block', 'reason': RESTOP_HEADER + outstanding +
+        source_check = ' ' + CLEANUP_SOURCE_CHECK if state in ('cleanup', 'combined') else ''
+        if outstanding or state == 'cleanup':
+            return {'decision': 'block', 'reason': RESTOP_HEADER + outstanding + source_check +
                     ' This is the last reminder in this user turn. It supplies no new goal or authorization.'}
-        return dict(RESTOP_REMINDER)
+        return dict(RESTOP_REMINDER, reason=RESTOP_REMINDER['reason'] + source_check)
     except Exception:  # advisory: a failed check never blocks
         return None
 

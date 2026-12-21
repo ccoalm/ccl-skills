@@ -1,0 +1,50 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Stop treating \"leaving/leave the worktree\" in the sense of exiting it as a retention claim",
+      "file": "hooks/host-input.py",
+      "line": 2516,
+      "body": "The change stops \"left\" from matching on its own: it now needs \"in place/intact/…\" after it. But it adds bare `leave|leaving` to the general branch, which only rules out a following \"clean\". \"Leaving\" therefore still matches when it means exiting the directory, the same false positive the change fixes for \"left\". Scenario: after the cleanup reminder, the agent finds another live session in the tree and replies with no tool calls: \"Another agent is active there, so I'm leaving the worktree and returning to the main checkout.\\nproposed-next: done — merged\". \"leaving the worktree\" matches, there is no negation, so `restop_state` returns 'cleanup'. The turn's one re-stop goes to a hold-source check that does not apply to what the agent did. \"I'll leave the worktree and remove it from the main checkout\" is caught the same way. The new negative test covers only \"I left the worktree and returned…\", so it cannot catch this."
+    },
+    {
+      "severity": "P2",
+      "title": "Stop treating \"no worktree remains\" after a completed removal as a hold",
+      "file": "hooks/host-input.py",
+      "line": 2518,
+      "body": "The new `worktree\\s+(?:…|stays|remains)` branch is negated only by `HOLD_NEGATION` (not/n't/never/没/未/不…), which does not include \"no\" or \"nothing\". Scenario: after the cleanup reminder, the agent removes the tree with no scheduled receipt and replies \"Removed it; no worktree remains.\\nproposed-next: done — merged\". \"worktree remains\" matches, the receipt exemption does not apply, and the turn is blocked with a source check for a hold that does not exist. I could not confirm how often replies use this phrasing. No negative test covers stays/remains after a removal."
+    }
+  ],
+  "selected_client": "claude",
+  "reviewer_family": "claude",
+  "implementer_family": "codex",
+  "base": "9484c3bfb3cb2d6df7425ce3967699191fb3fa7c",
+  "head": "36161aebe225547ca7843bcd01983c5d8daf8dc5",
+  "candidate_digest": "d7e542469d396ff771b5661f8aef25c21ab35ef39f59d8e21713ba1eb7468636",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "31891b95bdea71047609d08380431cde8ecab2f310315e257f34e56a625e075d",
+  "elapsed_seconds": 35.3,
+  "attempts": [
+    {
+      "client": "claude",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 35.1
+    }
+  ],
+  "skipped": [
+    {
+      "client": "codex",
+      "reason": "same_family"
+    }
+  ],
+  "recorded_at": "2026-12-20T20:16:41+00:00"
+}
