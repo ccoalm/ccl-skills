@@ -1,0 +1,52 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Test the bridge with an absent entrypoint",
+      "file": "hooks/test_proposed_next.py",
+      "line": 700,
+      "body": "Both adapters remove `CLAUDE_CODE_ENTRYPOINT`, but the fixture sets it to an empty string. A regression checking `os.environ.get('CLAUDE_CODE_ENTRYPOINT') == ''` would pass every bridge case while restoring the unwanted offer on actual Antigravity sessions. Remove the key from `self.env` for the bridge case."
+    },
+    {
+      "severity": "P3",
+      "title": "Retain incomplete-session coverage for Claude Code CLI",
+      "file": "hooks/test_proposed_next.py",
+      "line": 698,
+      "body": "Replacing the positive `cli` case with `orca` leaves `cli` represented only by the negative Codex case in this matrix. A regression allowing incomplete summaries exclusively for `orca` would pass while withholding the offer from interactive Claude Code CLI sessions. Keep both positive entrypoints to distinguish host detection from transcript classification."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "bba6473d784ea15d3ad8e20022f6dd0f243b0643",
+  "head": "eeac2fb2081050c53eedb2225f34788e5531152c",
+  "candidate_digest": "dc3c7201d60a5bc3fdb7dc434da947b8bc1e49ce8799063d3c47994910863ce1",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "14c627a8561e5961b30077cd48eec700b6bc919da3df74c58c98fa4ffa5ebf07",
+  "elapsed_seconds": 46.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 46.2,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family"
+    }
+  ],
+  "recorded_at": "2026-12-21T04:17:15+00:00"
+}

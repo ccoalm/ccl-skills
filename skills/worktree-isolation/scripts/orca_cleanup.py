@@ -270,6 +270,8 @@ def main():
     job.snapshot()
     log = job.state.parent / "worktree-self-cleanup.log"
     with log.open("a") as stream:
+        # The caller's PTY can hang up before the worker reaches setsid.
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
         if os.fork():
             print(f"scheduled: {job.tree}, timeout {job.timeout}ms, log: {log}")
             print("Only when all work is done, end the final reply with:")
@@ -277,7 +279,6 @@ def main():
             print("Orca will close this pane and remove the workspace. Unverified or busy trees stay.")
             return
         os.setsid()
-        signal.signal(signal.SIGHUP, signal.SIG_IGN)
         with open(os.devnull, "rb") as null:
             os.dup2(null.fileno(), 0)
         os.dup2(stream.fileno(), 1)

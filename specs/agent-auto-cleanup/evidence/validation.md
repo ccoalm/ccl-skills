@@ -25,3 +25,26 @@ The design review covered continuation, file and process checks, normal removal,
 Local Linux process visibility and a known terminal host are required. The caller must check integration and unfinished external work. A disowned job outside both the worktree and the pane's process tree can escape detection. There is no atomic operation combining the last inventory with terminal close or workspace removal. Input after that snapshot can race closure. If the host cannot verify a completed turn, or an idle client continuously repaints the terminal, the workspace may stay open.
 
 Reproduce with `make test`, `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` and the focused worker command above. The local probes use isolated test data. Distribution and live client acceptance remain separate from these checks.
+
+## Release check for 0.24.0
+
+A full test run failed once in `test_nested_pty` with an empty cleanup log.
+The worker ignored SIGHUP only after the fork. If the calling PTY hung up
+first, the worker died after the script had reported a schedule. The pane and
+tree stayed with nothing in the log. Nothing was removed.
+
+- Delaying the worker by one second right after the fork makes this
+  repeatable. The old order fails and so does installing the handler just
+  before `setsid`. Ignoring the signal before the fork passes. All three were
+  run under `nohup`, which used to hide the failure.
+- The same full run failed `test_huge_commands_are_answered_in_time` in
+  `hooks/test_merge_guard_grant.py` at 8.7 of 8 seconds with a load average
+  near 50 on 16 cores. Alone it passed 54 tests. It is unrelated to this fix.
+- `release-review.json` and `release-challenge.json` cover e3230013,
+  `release-delta.json` covers the changes up to 997b06dd. The findings on the
+  test and the release notes were fixed.
+- Not adopted: stopping the worker when the schedule line cannot be printed.
+  Without that line no final reply can carry the cleanup code, so the worker
+  can only time out and keep everything.
+- The two delta findings changed the wording of the upgrade step. That text
+  and this record were not reviewed again.
