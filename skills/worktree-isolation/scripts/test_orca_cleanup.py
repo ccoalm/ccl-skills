@@ -175,6 +175,12 @@ class Cleanup(unittest.TestCase):
                 self.addCleanup(process.terminate)
             cmd = ["bash", script, "--ignored-reviewed", tree]
             if case == "nested":
+                # Let the PTY hang up before the worker leaves its session.
+                helper = script.with_name("orca_cleanup.py")
+                leave = "        os.setsid()\n"
+                source = helper.read_text()
+                self.assertEqual(source.count(leave), 1)
+                helper.write_text(source.replace(leave, "        time.sleep(1)\n" + leave))
                 cmd = ["script", "-qec", shlex.join(map(str, cmd)), "/dev/null"]
             if case in ("background", "outside", "detached"):
                 cmd = ["bash", "-c", 'if [ "$CASE" != background ]; then cd ..; fi; '
