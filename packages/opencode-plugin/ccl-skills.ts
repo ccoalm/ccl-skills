@@ -966,6 +966,7 @@ export const CclSkills = async (context: {
       // after an unselected whole test lane on what to rerun next.
       const lane = runHook(hooksRoot, "guard-broad-local-test.sh", payload(sessionID, {
         hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: commandInput,
+        tool_response: { ...(input.interrupted ? { interrupted: true } : {}) },
       }, commandCwd), existingDirectory(commandCwd, callDirectory(input.directory)), 10_000)
       const laneNote = additionalContext(lane)
       const notes = [reminder, laneNote].filter(Boolean)
