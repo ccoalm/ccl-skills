@@ -100,7 +100,8 @@ def fake_orca():
             terminal["incarnationId"] = "new"
         if case == "input" and n > 2:
             terminal["lastOutputAt"] += n
-        if case == "changed-unknown" and (directory / "read").exists():
+        if case == "changed-unknown" and calls.read_text().count("agent read") == 1:
+            # Only the recheck that also lacks a state sees new output; later reads look unchanged.
             terminal["lastOutputAt"] += 1
         if case == "no-output-time" and n > 1:
             del terminal["lastOutputAt"]
@@ -292,6 +293,7 @@ class Cleanup(unittest.TestCase):
             ("wrong-exit", 'wait["handle"] == self.handle'),
             ("interrupted", 'agent.get("interrupted") is False'),
             ("hook", 'history["state"] == "done"'),
+            ("changed-unknown", "all(seen is None or seen == known for seen, known in zip(self.seen, final))"),
             ("lock", 'not (self.gitdir / "locked").exists()'),
         ]:
             with self.subTest(guard=check):

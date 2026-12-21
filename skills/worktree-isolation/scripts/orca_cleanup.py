@@ -255,6 +255,7 @@ class Cleanup:
         reply = agent.get("lastAssistantMessage")
         if not isinstance(reply, str):
             self.waiting = "the final reply is unknown"
+            self.seen = (agent["stateStartedAt"], terminal["lastOutputAt"], None)
             return None
         reply = reply.strip()
         require(reply.count("proposed-next:") == 1 and
@@ -266,6 +267,7 @@ class Cleanup:
         if history.get("state") is None:
             # A missing state means unknown, never done; a Stop hook may have sent the turn back.
             self.waiting = "the transcript state is unknown"
+            self.seen = (agent["stateStartedAt"], terminal["lastOutputAt"], reply)
             return None
         require(history["state"] == "done", "turn still active or unknown")
         entries = history["entries"]
@@ -307,10 +309,13 @@ class Cleanup:
         self.check_tree()
         again = self.snapshot()
         while again is None and self.waiting:
-            # Evidence became unknown again: only the confirmed snapshot itself may follow.
+            # Evidence became unknown again: what is still known must match, and only the
+            # confirmed snapshot itself may follow.
+            require(all(seen is None or seen == known for seen, known in zip(self.seen, final)),
+                    "new output or follow-up")
             time.sleep(poll)
-            again = self.snapshot()
             self.check_tree()
+            again = self.snapshot()
         require(again == final, "new output or follow-up")
         self.check_processes()
         closed = self.orca("terminal", "close", "--terminal", self.handle)["close"]
