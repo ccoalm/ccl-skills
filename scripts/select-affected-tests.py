@@ -954,6 +954,7 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_dsh_packet.py",
         "skills/code-review/scripts/test_acp_packet.py",
         "skills/code-review/scripts/test_init_policy_matrix.sh",
+        "skills/code-review/scripts/test_review_agents.py",
     ),
     "test_abort_leak_readiness.py": ("skills/code-review/scripts/test_abort_leak_state_helpers.sh",),
     # Its fake Claude CLI drives the controller suites and the abort-leak readiness test.

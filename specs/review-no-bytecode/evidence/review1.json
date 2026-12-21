@@ -1,0 +1,53 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Limit bytecode suppression to the review module loads",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 40,
+      "body": "Loading this script with `runpy.run_path()` permanently changes the caller’s `sys.dont_write_bytecode` setting. I confirmed that subsequent imports of unrelated modules stop writing caches. `verify_native_skill_binding.py:11` has the same side effect. Load the neighboring modules from source directly or restore the previous setting after each load, including `_secret_patterns()`."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify that the regression fixture can produce bytecode",
+      "file": "skills/code-review/scripts/test_review_agents.py",
+      "line": 809,
+      "body": "`shutil.copytree()` preserves directory permissions. When a non-root user runs the suite from a checkout whose scripts directory has mode `0555`, the copied directory also prevents cache creation. Python silently skips failed cache writes, so all three cases pass even with the fix removed. Make the copied scripts directory writable and verify that a control import produces a cache before testing the entrypoints."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "60e4bb1f9c131a8e2921dceb6e18b35876bf5600",
+  "head": "781912e66f1f6a1e652f48a331425a55d3ca1c08",
+  "candidate_digest": "43a5d93ed6cebc175595b809c8f741633a6470ac837ce294a2b4195029d6f90a",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "c74e0b1f5e9ed074fa07eb137a02072c1f430f639db2ce1ea5e78b145aeba143",
+  "elapsed_seconds": 71.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 71.4,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-21T04:08:16+00:00"
+}

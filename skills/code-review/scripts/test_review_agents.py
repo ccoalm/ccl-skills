@@ -8,7 +8,9 @@ import contextlib
 import json
 import time
 import os
+import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -795,6 +797,33 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result["attempts"][0]["status"], "reviewer_failed", proc.stderr)
         proc, result = self.run_review("--host", "orca", "--client-order", "codex")
         self.assertEqual(result["status"], "passed", proc.stderr)
+
+
+class InstalledTreeTests(unittest.TestCase):
+    def test_a_run_writes_no_bytecode_into_the_installed_tree(self):
+        # The npm installer refuses to update a tree holding a file it did not put there.
+        load_patterns = "import runpy, sys; runpy.run_path(sys.argv[1])['_secret_patterns']()"
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+        with tempfile.TemporaryDirectory() as tmp:
+            skill = Path(tmp) / "code-review"
+            shutil.copytree(HERE.parent, skill, ignore=shutil.ignore_patterns("__pycache__", "test_*"))
+            scripts = skill / "scripts"
+            scripts.chmod(0o755)  # copied from a read-only checkout, no cache could be written at all
+            subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import git_env",
+                            str(scripts)], timeout=60, check=True, env=env, cwd=tmp)
+            self.assertTrue(list(skill.rglob("*.pyc")), "control: this interpreter writes no bytecode here")
+            shutil.rmtree(scripts / "__pycache__")
+            for args in ([str(scripts / "review_diff.py"), "--help"],
+                         ["-c", load_patterns, str(scripts / "review_diff.py")],
+                         [str(scripts / "verify_native_skill_binding.py"), "--help"]):
+                with self.subTest(args=args[0] if args[0] != "-c" else "_secret_patterns"):
+                    done = subprocess.run([sys.executable, *args], capture_output=True, text=True,
+                                          timeout=60, check=False, env=env, cwd=tmp)
+                    self.assertEqual(done.returncode, 0, done.stderr)
+                    written = sorted(p.name for p in skill.rglob("*.pyc"))
+                    for cache in list(skill.rglob("__pycache__")):
+                        shutil.rmtree(cache)
+                    self.assertEqual(written, [])
 
 
 if __name__ == "__main__":

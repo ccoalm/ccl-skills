@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Prevent module execution from caching the entrypoint itself",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 40,
+      "body": "Running `python3 -m review_diff --help` from the installed scripts directory causes Python to cache `review_diff.py` before line 40 executes. The same applies to `verify_native_skill_binding.py`. These invocations still leave unknown files that block the next installer update."
+    },
+    {
+      "severity": "P3",
+      "title": "Avoid disabling bytecode caching for the entire calling interpreter",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 40,
+      "body": "A caller loading the runner through `runpy.run_path()` permanently inherits `sys.dont_write_bytecode = True`, suppressing cache writes for unrelated subsequent imports. The verifier has the same side effect at line 11. Loading sibling source through the existing compile-based mechanism would avoid changing caller state."
+    },
+    {
+      "severity": "P3",
+      "title": "Ensure the regression fixture permits bytecode writes",
+      "file": "skills/code-review/scripts/test_review_agents.py",
+      "line": 809,
+      "body": "`shutil.copytree` preserves directory permissions. With a read-only source checkout and an unprivileged test process, the copied scripts directory remains unwritable. Python silently ignores cache creation failures, so all three assertions pass even if both bytecode protections are removed. Make the copied scripts directory writable or verify cache creation with a control import."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "60e4bb1f9c131a8e2921dceb6e18b35876bf5600",
+  "head": "781912e66f1f6a1e652f48a331425a55d3ca1c08",
+  "candidate_digest": "43a5d93ed6cebc175595b809c8f741633a6470ac837ce294a2b4195029d6f90a",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "c74e0b1f5e9ed074fa07eb137a02072c1f430f639db2ce1ea5e78b145aeba143",
+  "elapsed_seconds": 110.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 110.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-21T04:08:55+00:00"
+}
