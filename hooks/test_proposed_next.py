@@ -678,27 +678,37 @@ class ProposedNextTests(unittest.TestCase):
         self.assertIn('It uses', delivered(faulted['reason']))
         self.assertNotIn(offer, delivered(faulted['reason']))
 
-    def test_large_record_keeps_the_short_confirmation_outside_codex(self):
-        # One record over the 1 MiB line limit, such as an image tool result, leaves the summary
-        # incomplete. A Claude Code transcript carries no open-repair state, so the offer stays;
-        # a Codex rollout may hide one in the unread part, so the offer is withheld there.
+    def test_partly_read_session_keeps_the_short_confirmation_outside_codex(self):
+        # A record over the 1 MiB line limit, such as an image tool result, or a session past the
+        # record or byte window leaves the summary incomplete. A Claude Code transcript carries no
+        # open-repair state, so the offer stays; a Codex rollout may hide one in the unread part,
+        # so the offer is withheld there.
         self.env['CLAUDE_CODE_ENTRYPOINT'] = 'cli'
         module = _get_inproc_host_input()
         complete = ('【A】当前进展\n1. 方案已写好\n\n【D】需要你定\n1. 选 a 或 b\n\n'
                     'proposed-next: blocked: need an explicit decision')
-        image = {'type': 'user', 'message': {'role': 'user', 'content': [
+        confirm = '复核未改变交回，内容见上条。\nproposed-next: blocked: refused — synthetic tool denial'
+        image = json.dumps({'type': 'user', 'message': {'role': 'user', 'content': [
             {'type': 'tool_result', 'tool_use_id': 'shot', 'content': [
-                {'type': 'image', 'source': {'type': 'base64', 'data': 'A' * (1024 * 1024 + 1)}}]}]}}
-        for name, header, offered in (
-                ('claude', _IGNORED_EVENT, True),
-                ('codex', {'type': 'session_meta', 'payload': {'source': 'cli'}}, False)):
-            with self.subTest(host=name):
-                self.events([header, image])
-                turn = dict(self.payload, turn_id='large-' + name, last_assistant_message=complete)
-                self.assertIs(module.stop_summary(turn)['context_complete'], False)
-                reason = delivered(self.run_hook(turn, fresh_turn=False)['reason'])
-                self.assertTrue(reason.startswith('Decision recheck'), reason)
-                self.assertEqual('do not repeat that message' in reason, offered, reason)
+                {'type': 'image', 'source': {'type': 'base64', 'data': 'A' * (1024 * 1024 + 1)}}]}]}}).encode()
+        filler = json.dumps({'type': 'ignored', 'pad': 'x' * (1000 * 1000)}).encode() + b'\n'
+        codex = {'type': 'session_meta', 'payload': {'source': 'cli'}}
+        for size, body in (('large-record', image + b'\n'), ('records', _IGNORED_20001_BYTES), ('bytes', filler * 17)):
+            for host, header, offered in (('claude', _IGNORED_EVENT, True), ('codex', codex, False)):
+                with self.subTest(size=size, host=host):
+                    self.path.write_bytes(json.dumps(header).encode() + b'\n' + body)
+                    turn = dict(self.payload, turn_id=size + '-' + host, last_assistant_message=complete)
+                    self.assertIs(module.stop_summary(turn)['context_complete'], False)
+                    reason = delivered(self.run_hook(turn, fresh_turn=False)['reason'])
+                    self.assertTrue(reason.startswith('Decision recheck'), reason)
+                    self.assertEqual('do not repeat that message' in reason, offered, reason)
+                    # The offer claims the format check, so the short reply it invites is accepted.
+                    retry = self.run_hook(dict(turn, stop_hook_active=True, last_assistant_message=confirm),
+                                          fresh_turn=False)
+                    if offered:
+                        self.assertEqual(retry, {})
+                    else:
+                        self.assertTrue(delivered(retry['reason']).startswith('Handoff format check:'), retry)
 
     def test_users_own_handoff_style_replaces_the_section_check(self):
         style = self.root / 'xdg/ccl-skills/handoff-style.md'

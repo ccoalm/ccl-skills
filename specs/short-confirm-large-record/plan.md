@@ -29,9 +29,9 @@ After the decision recheck, a complete hand-back may be confirmed in one line in
 | Transcript | Summary | Offer |
 | --- | --- | --- |
 | Claude Code | complete | yes (unchanged) |
-| Claude Code | incomplete: one record over 1 MiB | yes (was no) |
+| Claude Code | incomplete: a record over 1 MiB, the 16 MiB or 20,000-record window, or a failed fallback read | yes (was no) |
 | Codex rollout, interactive | incomplete | no (unchanged) |
-| any | unreadable (`None`) | no (unchanged) |
+| any | missing (`None`) | no (unchanged) |
 | any | open repair | no (unchanged) |
 | first line missing, blank or unreadable | any | no (unchanged) |
 
