@@ -1,58 +1,60 @@
 {
   "schema_version": 3,
   "runner": "review_diff",
-  "host": "orca",
+  "host": "local",
   "mode": "challenge",
   "status": "findings",
   "reason_code": null,
   "findings": [
     {
-      "severity": "P3",
-      "title": "将禁写字节码的范围限制在评审模块加载期间",
+      "severity": "P2",
+      "title": "Prevent module execution from caching the entrypoint itself",
       "file": "skills/code-review/scripts/review_diff.py",
       "line": 40,
-      "body": "调用方像新增测试一样用 runpy.run_path 加载脚本后，sys.dont_write_bytecode 会从 False 永久变为 True。实测随后首次导入无关的 wave 模块时，解释器也不再尝试写缓存，恢复原值后重新加载才会写入。verify_native_skill_binding.py:11 同样会改变宿主进程的设置。可沿用现有按路径编译源码的方式加载相邻模块，避免影响调用方。"
+      "body": "Running `python3 -m review_diff --help` from the installed scripts directory causes Python to cache `review_diff.py` before line 40 executes. The same applies to `verify_native_skill_binding.py`. These invocations still leave unknown files that block the next installer update."
     },
     {
       "severity": "P3",
-      "title": "将验证脚本的缓存回归用例纳入对应的快速选测",
+      "title": "Avoid disabling bytecode caching for the entire calling interpreter",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 40,
+      "body": "A caller loading the runner through `runpy.run_path()` permanently inherits `sys.dont_write_bytecode = True`, suppressing cache writes for unrelated subsequent imports. The verifier has the same side effect at line 11. Loading sibling source through the existing compile-based mechanism would avoid changing caller state."
+    },
+    {
+      "severity": "P3",
+      "title": "Ensure the regression fixture permits bytecode writes",
       "file": "skills/code-review/scripts/test_review_agents.py",
-      "line": 813,
-      "body": "仅修改 verify_native_skill_binding.py 时，scripts/select-affected-tests.py --files skills/code-review/scripts/verify_native_skill_binding.py --json 的结果不含 test_review_agents.py。若单独把禁写设置移到导入 review_gate 之后，make test-affected 会漏掉这次回归，直到全量测试才会发现。请在 CODE_REVIEW_LEAF_MAP 的验证脚本条目中补入该套件。"
+      "line": 809,
+      "body": "`shutil.copytree` preserves directory permissions. With a read-only source checkout and an unprivileged test process, the copied scripts directory remains unwritable. Python silently ignores cache creation failures, so all three assertions pass even if both bytecode protections are removed. Make the copied scripts directory writable or verify cache creation with a control import."
     }
   ],
   "selected_client": "codex",
   "reviewer_family": "codex",
   "implementer_family": "claude",
   "base": "60e4bb1f9c131a8e2921dceb6e18b35876bf5600",
-  "head": "5f29e7ca2433d7cf9f887e14376f7d503e576e0f",
-  "candidate_digest": "1fb2d554a5964ab68ba7887cd836b94876d8765d6d937ad2258702a3b66bc5ec",
+  "head": "781912e66f1f6a1e652f48a331425a55d3ca1c08",
+  "candidate_digest": "43a5d93ed6cebc175595b809c8f741633a6470ac837ce294a2b4195029d6f90a",
   "worktree_clean": true,
   "snapshot": false,
   "untracked_files": [],
-  "intent_sha256": "9e7781973a6377848a1ae0a510ab02a614043b1e6733b66b01257736397539a5",
-  "elapsed_seconds": 115.0,
+  "intent_sha256": "c74e0b1f5e9ed074fa07eb137a02072c1f430f639db2ce1ea5e78b145aeba143",
+  "elapsed_seconds": 110.9,
   "attempts": [
     {
       "client": "codex",
       "status": "findings",
       "returncode": 0,
-      "elapsed_seconds": 114.9,
-      "hook_trust_sync": "not-enabled",
+      "elapsed_seconds": 110.7,
       "model": "gpt-6.3-astra",
-      "family_source": "reported"
+      "provider": "openai"
     }
   ],
   "skipped": [
     {
       "client": "claude",
       "reason": "same_family",
-      "model": "claude-opus-5-5"
-    },
-    {
-      "client": "dsh",
-      "reason": "needs_consent"
+      "model": ""
     }
   ],
-  "recorded_at": "2026-12-21T03:55:44+00:00"
+  "recorded_at": "2026-12-21T04:08:55+00:00"
 }

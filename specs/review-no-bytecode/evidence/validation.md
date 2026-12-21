@@ -6,14 +6,22 @@ An update of an npm installation stopped with `owned-drift`. The three files it 
 
 `InstalledTreeTests` in `skills/code-review/scripts/test_review_agents.py` failed for all three loads before the change and passes after it. Removing the change again made the same three cases fail.
 
+## Earlier passes on Orca workers
+
+- Commit `5f29e7ca` got no finding from the review and two P3 findings from the challenge. The affected-test map now runs the new case when only `verify_native_skill_binding.py` changes. The CI evidence check does not count Orca results, so both passes were repeated locally on the full change.
+
 ## Review pass
 
-- Reviewed `5f29e7c`. No findings.
+- Reviewed `781912e6`. Two P3 findings.
 
 ## Challenge pass
 
-- Reviewed `5f29e7c`. Two P3 findings.
-- Changed: `scripts/select-affected-tests.py` did not select the new test when only `verify_native_skill_binding.py` changed. The map now names the suite.
-- Not changed: loading either script inside another process leaves bytecode writing off there. In this repository only tests do that, and the cost is a slower first import. `claude_consult.py`, `check_test_delta.py` and the hooks use the same setting.
+- Reviewed `781912e6`. One P2 and two P3 findings, the P3 ones the same as in the review.
+
+## What was done with the findings
+
+- Changed: copied from a read-only checkout, the test tree could not hold a cache, so the test would pass without the fix. The test now makes the directory writable and first proves that a plain import does leave a cache there.
+- Not changed (P2): `python3 -m review_diff` started inside the scripts directory caches the entry file before its first line runs, so nothing in the file can prevent it. No document, script or hook here starts either file that way.
+- Not changed (P3): loading either script inside another process leaves bytecode writing off there. In this repository only tests do that, and the cost is a slower first import. `claude_consult.py`, `check_test_delta.py` and the hooks use the same setting.
 
 The result files omit local diagnostic paths.

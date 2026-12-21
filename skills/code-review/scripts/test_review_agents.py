@@ -808,6 +808,11 @@ class InstalledTreeTests(unittest.TestCase):
             skill = Path(tmp) / "code-review"
             shutil.copytree(HERE.parent, skill, ignore=shutil.ignore_patterns("__pycache__", "test_*"))
             scripts = skill / "scripts"
+            scripts.chmod(0o755)  # copied from a read-only checkout, no cache could be written at all
+            subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import git_env",
+                            str(scripts)], timeout=60, check=True, env=env, cwd=tmp)
+            self.assertTrue(list(skill.rglob("*.pyc")), "control: this interpreter writes no bytecode here")
+            shutil.rmtree(scripts / "__pycache__")
             for args in ([str(scripts / "review_diff.py"), "--help"],
                          ["-c", load_patterns, str(scripts / "review_diff.py")],
                          [str(scripts / "verify_native_skill_binding.py"), "--help"]):
