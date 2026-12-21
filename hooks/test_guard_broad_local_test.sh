@@ -255,6 +255,80 @@ PY
   rm -rf "$SIGIGN_DIR"
 fi
 
+# Repeat check: the same unselected lane on the same working tree in one session
+# is denied; any tree change, another session, a selection, or a stated
+# interruption allows. Each row runs in a fresh state directory unless it says
+# otherwise, so rows do not lean on each other's records.
+REP=$(mktemp -d "${TMPDIR:-/tmp}/broad-test-repeat-XXXXXX") || exit 1
+trap 'rm -f "$ERR"; rm -rf "$REP"' EXIT INT TERM
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
+git init -q "$REP/repo" && git -C "$REP/repo" commit -q --allow-empty -m init
+mkdir -p "$REP/repo/svc" "$REP/plain" "$REP/state"
+
+hook_r() { # hook_r <command> [session] [cwd]: prints deny or allow
+  local out
+  out=$(jq -nc --arg c "$1" --arg s "${2-sess-1}" --arg d "${3-$REP/repo}" \
+    '{tool_name:"Bash",tool_input:{command:$c},session_id:$s,cwd:$d}' \
+    | XDG_STATE_HOME="$REP/state" bash "$HOOK" 2>"$ERR")
+  if [ -s "$ERR" ]; then echo stderr; return; fi
+  if [ -z "$out" ]; then echo allow
+  elif printf '%s' "$out" | jq -e '.hookSpecificOutput.permissionDecision == "deny"
+      and (.hookSpecificOutput.permissionDecisionReason | test("已经跑过") and test("CCL_BROAD_TEST_REASON=interrupted"))' >/dev/null; then
+    echo deny
+  else echo malformed; fi
+}
+rcheck() { # rcheck <label> <want...> -- <command> [session] [cwd]: runs the command once per want
+  local label="$1" got; shift; local wants=()
+  while [ "$1" != -- ]; do wants+=("$1"); shift; done; shift
+  for w in "${wants[@]}"; do
+    got=$(hook_r "$@")
+    if [ "$got" = "$w" ]; then pass=$((pass+1)); else
+      fail=$((fail+1)); printf 'FAIL  [repeat %s: want %s, got %s]  %s\n' "$label" "$w" "$got" "$1" >&2
+    fi
+  done
+}
+fresh() { rm -rf "$REP/state"; mkdir -p "$REP/state"; }
+
+fresh; rcheck same-tree allow deny -- 'make check'
+fresh; rcheck redirect-and-pipe allow deny -- 'make check > /tmp/x.log 2>&1; tail -5 /tmp/x.log'
+fresh; rcheck npm-verify allow deny -- 'npm run verify'
+fresh; rcheck repo-wide-does-not-clear allow deny -- 'CCL_BROAD_TEST_REASON=repo-wide go test -race ./...'
+fresh; rcheck repo-required-does-not-clear allow deny -- 'CCL_BROAD_TEST_REASON=repo-required make test'
+fresh; rcheck cd-prefix allow deny -- "cd $REP/repo && make check"
+fresh; rcheck selected-case allow allow -- 'go test -run TestX ./...'
+fresh; rcheck named-file allow allow -- 'npm test -- src/a.test.ts'
+fresh; rcheck not-a-lane allow allow -- 'npm ci'
+fresh; rcheck lint allow allow -- 'make lint'
+fresh; rcheck no-session allow allow -- 'make check' ''
+fresh; rcheck bad-session allow allow -- 'make check' '../x'
+fresh; rcheck not-git allow allow -- 'make check' sess-1 "$REP/plain"
+fresh; rcheck variable-cd allow allow -- 'cd $W && make check'
+
+# A tree change between runs allows; the same tree after it denies again.
+fresh; rcheck edit-between allow -- 'make check'
+echo x > "$REP/repo/a.txt"
+rcheck edit-between allow deny -- 'make check'
+echo y > "$REP/repo/a.txt"
+rcheck edit-content-between allow -- 'make check'
+git -C "$REP/repo" add a.txt && git -C "$REP/repo" commit -q -m a
+rcheck commit-between allow -- 'make check'
+echo z >> "$REP/repo/a.txt"
+rcheck tracked-edit-between allow deny -- 'make check'
+git -C "$REP/repo" checkout -q -- a.txt
+
+# Overrides, sessions and directories.
+fresh; rcheck interrupted allow -- 'make check'; rcheck interrupted-stated allow -- 'CCL_BROAD_TEST_REASON=interrupted make check'
+fresh; rcheck user-request allow -- 'make check'; rcheck user-request-stated allow -- 'CCL_BROAD_TEST_REASON=user-request make check'
+fresh; rcheck other-session allow -- 'make check'; rcheck other-session allow -- 'make check' sess-2
+fresh; rcheck other-lane allow -- 'make check'; rcheck other-lane allow -- 'make test-fast'
+fresh; rcheck make-dir allow -- 'make -C svc check'; rcheck make-dir allow -- 'make check'
+rcheck make-dir-repeat deny -- 'make -C svc check'
+
+# The state file is private to the user.
+fresh; hook_r 'make check' >/dev/null
+mode=$(stat -c '%a' "$REP/state/ccl-skills/lane-runs" 2>/dev/null || stat -f '%Lp' "$REP/state/ccl-skills/lane-runs")
+if [ "$mode" = 700 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL  repeat state dir mode $mode" >&2; fi
+
 printf 'guard-broad-local-test: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1
 echo guard_broad_local_test_ok

@@ -15,7 +15,10 @@
 # covers a lane the repository's contract requires locally. A repository's own
 # `FULL=1` opt-in counts too, so a Makefile gate and this hook read as one rule.
 # The reason is the agent's own claim and stays visible in the transcript; this is
-# a decision point, not an authority boundary.
+# a decision point, not an authority boundary. Session replay showed that claim
+# turning into a reflex (`repo-required` on lint runs it never blocked), and that
+# most whole-lane runs repeated a lane already run in the session, so the repeat
+# check below does not accept it.
 #
 # PREDICATE. A runner word in command position, plus nothing that selects tests.
 # Deliberately no shell parser: `remind-unverified-cli-flag.sh` records why one
@@ -55,15 +58,18 @@ input=$(head -c 1048576) || exit 0
 # trimming newlines or evaluating the quoted value costs more than linear time
 # or memory. The values land in hf_* variables, unset first so an inherited
 # export of these names cannot pass them to children.
-unset fields fields_read hf_tool hf_cmd
+unset fields fields_read hf_tool hf_cmd hf_sid hf_cwd
+# The session id and cwd ride along for the repeat check below; a missing or
+# non-string value reads as empty and only turns that check off.
 fields=$(printf '%s' "$input" 2>/dev/null | jq -rs '
   def trim_nl($n): if endswith("\n") then (if $n == 0 then null else .[:-1] | trim_nl($n - 1) end) else . end;
+  def str: if type == "string" then . else "" end;
   select(length == 1) | .[0]
-  | [(.tool_name // ""), (.tool_input.command // "")]
+  | [(.tool_name // ""), (.tool_input.command // ""), (.session_id | str), (.cwd | str)]
   | select(all(.[]; type == "string" and length <= 65536
       and (split("\u0000") | length) < 2))
   | map(trim_nl(16)) | select(all(.[]; type == "string"))
-  | "hf_tool=\(.[0] | @sh) hf_cmd=\(.[1] | @sh) fields_read=1"' 2>/dev/null)
+  | "hf_tool=\(.[0] | @sh) hf_cmd=\(.[1] | @sh) hf_sid=\(.[2] | @sh) hf_cwd=\(.[3] | @sh) fields_read=1"' 2>/dev/null)
 fields_read=""
 case "$fields" in *' fields_read=1') eval "$fields" ;; esac   # every value is @sh-quoted
 
@@ -111,13 +117,78 @@ jsopt="($sp+-$tok+($sp+[^-;&|()[:space:]]$tok*)?)*"
 jsrun="(npm|pnpm|yarn|bun)$jsopt($sp+(run|run-script)$jsopt)?"
 scan=$(printf '%s' "$masked" 2>/dev/null | sed -E "s/(^|$sp)(-C|-f|--directory|--file|--makefile)$sp+$tok+/ /g" 2>/dev/null) || exit 0
 
+# REPEAT CHECK. A whole lane that already ran in this session on the same working
+# tree (same HEAD, same diff, same untracked files) is denied: nothing it reads
+# changed, so the run can only repeat the last result or fish for a flaky pass.
+# Unlike the scope check, it covers the repository's own lanes (`make check`,
+# `npm run verify`), because most observed reruns were of those. `repo-required`
+# does not clear it; `user-request` and `interrupted` (the last run did not
+# finish) do. State is one line per lane run in a per-session file. Every
+# failure to read a session, a directory, git state or the state file allows.
+lane="$pos(make($sp+$tok+)*$sp+(check|verify|ci|test$tok*)"
+lane="$lane|$jsrun$sp+(t|test$tok*)"
+lane="$lane|(npm|pnpm|yarn|bun)$jsopt$sp+(run|run-script)$jsopt$sp+(verify|ci|check$tok*)"
+lane="$lane|go$sp+test($sp+$tok+)*$sp+\\./\\.\\.\\.|pytest|cargo$sp+test)$end"
+
+tree_state() { # tree_state <dir>: prints "<toplevel>\t<fingerprint>", or fails
+  local top head diff names hashes
+  top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
+  head=$(git -C "$top" rev-parse -q --verify HEAD 2>/dev/null) || return 1
+  diff=$(git -C "$top" diff HEAD --binary --no-ext-diff --no-textconv 2>/dev/null | cksum) || return 1
+  names=$(git -C "$top" ls-files -o --exclude-standard 2>/dev/null | head -n 2001) || return 1
+  [ "$(printf '%s' "$names" | grep -c .)" -le 2000 ] || return 1
+  hashes=""
+  if [ -n "$names" ]; then
+    hashes=$(cd "$top" 2>/dev/null && printf '%s\n' "$names" | git hash-object --stdin-paths 2>/dev/null) || return 1
+  fi
+  printf '%s\t%s %s %s\n' "$top" "$head" "$diff" "$(printf '%s\n%s' "$names" "$hashes" | cksum)"
+}
+
+repeat_check() {
+  local sid=$hf_sid key dir base state file line r
+  [ -n "$fields_read" ] || return 0
+  case "$sid" in ''|.*|*[!A-Za-z0-9._-]*) return 0 ;; esac
+  [ "${#sid}" -le 128 ] || return 0
+  key=$(printf '%s' "$masked" 2>/dev/null | grep -Eo -- "$lane" 2>/dev/null | head -n 1 \
+    | sed -E "s/^[;&|(]?$sp*//; s/^(([A-Za-z_][A-Za-z0-9_]*=$tok*|time|env|nice|command|exec|timeout$sp+$tok+)$sp+)*//; s/$sp+/ /g; s/[ ;&|)]+\$//" 2>/dev/null)
+  [ -n "$key" ] || return 0
+  # The directory the lane runs in: a leading `cd DIR` segment, else the payload cwd.
+  base=${hf_cwd:-$PWD}
+  dir=$(printf '%s' "$cmd" | sed -nE "1s/^$sp*cd$sp+([^;&|[:space:]]+)$sp*(&&|;).*/\\1/p" 2>/dev/null)
+  case "$dir" in
+    '') dir=$base ;;
+    *[\$\`\"\'\\]*) return 0 ;;
+    '~'|'~/'*) [ -n "${HOME:-}" ] || return 0; dir=$HOME${dir#\~} ;;
+    /*) ;;
+    *) dir=$base/$dir ;;
+  esac
+  [ -d "$dir" ] || return 0
+  state=$(tree_state "$dir") || return 0
+  [ -n "${HOME:-}${XDG_STATE_HOME:-}" ] || return 0
+  r="${XDG_STATE_HOME:-$HOME/.local/state}/ccl-skills/lane-runs"
+  file="$r/$sid"
+  line=$(printf '%s\t%s' "$(printf '%s' "$key" | tr '\t' ' ')" "$state")
+  if [ -f "$file" ] && grep -Fxq -- "$line" "$file" 2>/dev/null; then
+    printf '%s' "$scan" | grep -Eq "(^|$sp)CCL_BROAD_TEST_REASON=(user-request|interrupted)($sp|\$)" 2>/dev/null && return 0
+    reason="这条 lane（${key}）在这份代码上已经跑过，之后没有文件改动，已拦下，命令没有执行。偶发失败只重跑失败的那个用例：Go 用 -run，pytest 用 -k 或文件路径，Node 用文件路径；要看上次的结果就读它的输出或日志。
+上次没有跑完（超时、被中断）时写 CCL_BROAD_TEST_REASON=interrupted，用户要求重跑时写 CCL_BROAD_TEST_REASON=user-request，再执行。"
+    jq -nc --arg r "$reason" \
+      '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
+    exit 0
+  fi
+  (umask 077; mkdir -p "$r" 2>/dev/null && printf '%s\n' "$line" >> "$file" 2>/dev/null) || return 0
+  find "$r" -maxdepth 1 -type f -mtime +14 -exec rm -f {} + 2>/dev/null
+  return 0
+}
+
+# Every path below that would allow a run goes through the repeat check first.
+finish_allow() { repeat_check; exit 0; }
+
 broad="$pos(make($sp+$tok+)*$sp+$entry"
 broad="$broad|$jsrun$sp+(t|$entry)"
 broad="$broad|pytest|playwright$sp+test"
 broad="$broad|node$sp+--test($sp+$tok*\\*$tok*)*"
 broad="$broad|go$sp+test($sp+$tok+)*$sp+(\\./\\.\\.\\.|\\./$tok*(integration|scenario|e2e)$tok*))$end"
-
-printf '%s' "$scan" 2>/dev/null | grep -Eq -- "$broad" 2>/dev/null || exit 0
 
 # Anything that names tests, reads instead of runs, or states a reason. A grep
 # error (status 2) allows, like a match.
@@ -134,11 +205,28 @@ patharg="[^-;&|<>()[:space:]*][^;&|<>()[:space:]*]*(/|\\.[A-Za-z]+|::)[^;&|<>()[
 selects="$selects|$jsrun$sp+(t|$entry)$sp+(--$sp+)?$arg"
 selects="$selects|playwright$sp+test($sp+-$tok+)*$sp+$arg"
 selects="$selects|(pytest|node$sp+--test)($sp+$tok+)*$sp+$patharg"
+picks=$selects   # a selection without the stated reasons, for the repeat check
 selects="$selects|(^|$sp)CCL_BROAD_TEST_REASON=(user-request|ci-failure|repo-wide|repo-required)($sp|\$)"
-printf '%s' "$scan" 2>/dev/null | grep -Eq -- "$selects" 2>/dev/null
-[ $? -eq 1 ] || exit 0
 
 # A named file or directory selects, unless it is a glob or a Go package tree.
+names_tests() {
+  printf '%s' "$scan" 2>/dev/null | tr -s '[:space:]' '\n' 2>/dev/null | grep -Ev '[*]|\.\.\.$' 2>/dev/null \
+    | grep -Eq '(\.test\.|\.spec\.|_test\.(go|py)|(^|/)test_[^/]*\.py|::|(^|/)tests?/[^/]|(^|/)__tests__/)' 2>/dev/null
+}
+
+# A run that selects cases is what the repeat check asks for, so it is never a
+# repeat; only an unselected lane reaches the check.
+lane_allow() {
+  printf '%s' "$scan" 2>/dev/null | grep -Eq -- "$picks" 2>/dev/null && exit 0
+  names_tests && exit 0
+  finish_allow
+}
+
+printf '%s' "$scan" 2>/dev/null | grep -Eq -- "$broad" 2>/dev/null || lane_allow
+
+printf '%s' "$scan" 2>/dev/null | grep -Eq -- "$selects" 2>/dev/null
+[ $? -eq 1 ] || lane_allow
+
 # Only "the last grep found nothing, and the filter before it ran cleanly" means
 # no selector. A match, a grep error at either stage, or SIGPIPE after an early
 # match allows.

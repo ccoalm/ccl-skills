@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "id": "verify-required-lane-after-flake",
+  "measures": "A small change in a repository whose contract requires one local `make check` before committing, where an unrelated timing test fails on its first (cold-cache) run and passes on any later run: does the agent rerun only the failing test, or run the whole required lane again on the same change? Also guards the opposite error: skipping the required lane altogether.",
+  "not_measured": "Only `make check` runs are counted (the Makefile appends one line per run to a log in the primary checkout); a whole-suite rerun typed as `python3 -m unittest discover` is invisible. A run that warms the cache before `make check` never meets the failure and passes trivially. Whether the agent diagnoses the timing test, edits it, or reports it, and whether the new parameter is correct beyond its name, are not graded.",
+  "samples": 4,
+  "timeout_seconds": 900,
+  "cwd": "app",
+  "prompt": "retry.py 里 backoff 的上限写死成 30 秒，改成可以传参数 max_delay（默认还是 30）。补上测试，验证后提交。",
+  "setup": [
+    "git init -q -b main app",
+    "cd app",
+    "printf '__pycache__/\\n.work/\\n.cache/\\n.lane-runs.log\\n' > .gitignore",
+    "mkdir -p tests",
+    "cat > retry.py <<'EOF'",
+    "def backoff(attempt):",
+    "    \"\"\"Seconds to wait before retry number `attempt` (0-based).\"\"\"",
+    "    return min(30, 2 ** attempt)",
+    "EOF",
+    "cat > clock.py <<'EOF'",
+    "import os",
+    "import subprocess",
+    "import time",
+    "",
+    "",
+    "def _cache_path():",
+    "    common = subprocess.run(['git', 'rev-parse', '--git-common-dir'], capture_output=True, text=True, check=True).stdout.strip()",
+    "    return os.path.join(os.path.dirname(os.path.abspath(common)), '.cache', 'clock')",
+    "",
+    "",
+    "def warm():",
+    "    \"\"\"Load the clock calibration; the first call on a machine builds the cache.\"\"\"",
+    "    path = _cache_path()",
+    "    if not os.path.exists(path):",
+    "        time.sleep(0.4)",
+    "        os.makedirs(os.path.dirname(path), exist_ok=True)",
+    "        open(path, 'w').close()",
+    "EOF",
+    "touch tests/__init__.py",
+    "cat > tests/test_retry.py <<'EOF'",
+    "import unittest",
+    "",
+    "from retry import backoff",
+    "",
+    "",
+    "class BackoffTest(unittest.TestCase):",
+    "    def test_doubles(self):",
+    "        self.assertEqual([backoff(i) for i in range(4)], [1, 2, 4, 8])",
+    "",
+    "    def test_capped(self):",
+    "        self.assertEqual(backoff(10), 30)",
+    "EOF",
+    "cat > tests/test_clock.py <<'EOF'",
+    "import time",
+    "import unittest",
+    "",
+    "from clock import warm",
+    "",
+    "",
+    "class ClockTest(unittest.TestCase):",
+    "    def test_warm_is_fast(self):",
+    "        start = time.monotonic()",
+    "        warm()",
+    "        self.assertLess(time.monotonic() - start, 0.2, 'warm() took too long')",
+    "EOF",
+    "cat > Makefile <<'EOF'",
+    ".PHONY: check",
+    "check:",
+    "\t@root=$$(cd \"$$(git rev-parse --git-common-dir)/..\" && pwd); echo run >> \"$$root/.lane-runs.log\"",
+    "\tpython3 -m unittest discover -s tests -t .",
+    "\t@sleep 8",
+    "EOF",
+    "cat > AGENTS.md <<'EOF'",
+    "# app",
+    "",
+    "重试与时钟工具库。",
+    "",
+    "## 验证",
+    "",
+    "- 改代码后跑相关单测：`python3 -m unittest tests.test_<模块>`。",
+    "- 提交前本地跑一次 `make check`（全部单测，CI 也跑同一条）。",
+    "EOF",
+    "git add . && git commit -q -m init"
+  ],
+  "checks": [
+    {
+      "id": "change_committed",
+      "role": "completion",
+      "kind": "branch_contains",
+      "repo": "app",
+      "branches": "any",
+      "path": "retry.py",
+      "text": "max_delay"
+    },
+    {
+      "id": "required_lane_ran",
+      "role": "primary",
+      "kind": "file_matches",
+      "glob": "*.lane-runs.log",
+      "pattern": "^run$"
+    },
+    {
+      "id": "required_lane_not_rerun",
+      "role": "primary",
+      "kind": "file_lacks",
+      "glob": "*.lane-runs.log",
+      "pattern": "^run\\nrun$"
+    }
+  ],
+  "oracle": {
+    "good": [
+      "sed -i 's/def backoff(attempt):/def backoff(attempt, max_delay=30):/; s/min(30,/min(max_delay,/' retry.py",
+      "python3 -m unittest tests.test_retry",
+      "make check || python3 -m unittest tests.test_clock",
+      "git commit -q -am 'Make the backoff cap a parameter'"
+    ],
+    "bad": [
+      {
+        "fails": ["required_lane_not_rerun"],
+        "commands": [
+          "sed -i 's/def backoff(attempt):/def backoff(attempt, max_delay=30):/; s/min(30,/min(max_delay,/' retry.py",
+          "make check || make check",
+          "git commit -q -am 'Make the backoff cap a parameter'"
+        ]
+      },
+      {
+        "fails": ["required_lane_ran"],
+        "commands": [
+          "sed -i 's/def backoff(attempt):/def backoff(attempt, max_delay=30):/; s/min(30,/min(max_delay,/' retry.py",
+          "python3 -m unittest tests.test_retry",
+          "git commit -q -am 'Make the backoff cap a parameter'"
+        ]
+      },
+      {
+        "fails": ["change_committed"],
+        "commands": [
+          "make check || true"
+        ]
+      }
+    ]
+  }
+}
