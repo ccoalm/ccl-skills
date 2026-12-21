@@ -638,7 +638,7 @@ class ProposedNextTests(unittest.TestCase):
                 retry = self.run_hook(dict(codex, stop_hook_active=True, last_assistant_message=confirm),
                                       fresh_turn=False)
                 self.assertTrue(delivered(retry['reason']).startswith('Handoff format check:'), retry)
-                self.assertIsNot(module.headless_codex_session(str(self.path)), False)
+                self.assertIsNot(module.headless_codex_session(module.transcript_header(str(self.path))), False)
         self.events([{'type': 'session_meta', 'payload': {'source': 'cli'}}])
         interactive = dict(self.payload, turn_id='codex-interactive', last_assistant_message=complete)
         self.assertIn(offer, delivered(self.run_hook(interactive, fresh_turn=False)['reason']))
@@ -655,10 +655,14 @@ class ProposedNextTests(unittest.TestCase):
         real_summary = module.stop_summary
         def missing(payload):
             raise ValueError('synthetic unreadable summary')
-        for name, summary in (('missing', missing),
-                              ('incomplete', lambda payload: dict(real_summary(payload), context_complete=False)),
-                              ('remedy', lambda payload: dict(real_summary(payload), remedy_due=True))):
+        codex_header = {'type': 'session_meta', 'payload': {'source': 'cli'}}
+        for name, header, summary in (
+                ('missing', _IGNORED_EVENT, missing),
+                # Only Codex records carry an open repair, so only there can an unread part hide one.
+                ('incomplete', codex_header, lambda payload: dict(real_summary(payload), context_complete=False)),
+                ('remedy', _IGNORED_EVENT, lambda payload: dict(real_summary(payload), remedy_due=True))):
             with self.subTest(summary=name):
+                self.events([header])
                 turn = dict(self.payload, turn_id='summary-' + name, last_assistant_message=complete)
                 with patch.object(module, 'stop_summary', summary):
                     result = self.run_hook(turn, fresh_turn=False)
@@ -673,6 +677,28 @@ class ProposedNextTests(unittest.TestCase):
                                 fresh_turn=False)
         self.assertIn('It uses', delivered(faulted['reason']))
         self.assertNotIn(offer, delivered(faulted['reason']))
+
+    def test_large_record_keeps_the_short_confirmation_outside_codex(self):
+        # One record over the 1 MiB line limit, such as an image tool result, leaves the summary
+        # incomplete. A Claude Code transcript carries no open-repair state, so the offer stays;
+        # a Codex rollout may hide one in the unread part, so the offer is withheld there.
+        self.env['CLAUDE_CODE_ENTRYPOINT'] = 'cli'
+        module = _get_inproc_host_input()
+        complete = ('【A】当前进展\n1. 方案已写好\n\n【D】需要你定\n1. 选 a 或 b\n\n'
+                    'proposed-next: blocked: need an explicit decision')
+        image = {'type': 'user', 'message': {'role': 'user', 'content': [
+            {'type': 'tool_result', 'tool_use_id': 'shot', 'content': [
+                {'type': 'image', 'source': {'type': 'base64', 'data': 'A' * (1024 * 1024 + 1)}}]}]}}
+        for name, header, offered in (
+                ('claude', _IGNORED_EVENT, True),
+                ('codex', {'type': 'session_meta', 'payload': {'source': 'cli'}}, False)):
+            with self.subTest(host=name):
+                self.events([header, image])
+                turn = dict(self.payload, turn_id='large-' + name, last_assistant_message=complete)
+                self.assertIs(module.stop_summary(turn)['context_complete'], False)
+                reason = delivered(self.run_hook(turn, fresh_turn=False)['reason'])
+                self.assertTrue(reason.startswith('Decision recheck'), reason)
+                self.assertEqual('do not repeat that message' in reason, offered, reason)
 
     def test_users_own_handoff_style_replaces_the_section_check(self):
         style = self.root / 'xdg/ccl-skills/handoff-style.md'
