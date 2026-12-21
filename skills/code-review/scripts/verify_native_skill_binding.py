@@ -8,7 +8,9 @@ import json
 from pathlib import Path
 import sys
 
-from review_gate import GateError, MAX_PROFILE_BYTES, _hash_skill_package
+sys.dont_write_bytecode = True  # writes nothing into the installed tree
+
+from review_gate import GateError, MAX_PROFILE_BYTES, _hash_skill_package  # noqa: E402
 
 MAX_LEGACY_PROFILE_BYTES = 245_000
 

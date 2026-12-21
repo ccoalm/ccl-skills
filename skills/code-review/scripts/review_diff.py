@@ -36,6 +36,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Optional
 
+# The npm installer refuses to update a tree holding a file it did not put there.
+sys.dont_write_bytecode = True
+
 HERE = Path(__file__).resolve().parent
 
 
