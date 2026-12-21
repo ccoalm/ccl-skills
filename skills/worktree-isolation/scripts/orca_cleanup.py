@@ -82,18 +82,58 @@ def occupants(tree, session):
     return {pid: processes[pid] for pid in (pane | local) - {os.getpid()}}
 
 
-def tool_transport(pid, parent):
+def context_mode_plugin(proc, args, exe, tree):
+    # Claude runs the context-mode plugin as `node <plugin>/start.mjs` from the plugin
+    # directory; that process starts the same script under bun. A copy inside the tree
+    # being removed is a user of the tree, not the plugin.
+    path = Path(os.fsdecode(args[1]) if len(args) == 3 and not args[2] else "")
+    cwd = (proc / "cwd").resolve()
+    return (exe in ("node", "bun") and path.is_absolute() and path.name == "start.mjs"
+            and path.parts[-6:-2] == ("plugins", "cache", "context-mode", "context-mode")
+            and ".." not in path.parts and cwd == path.parent.resolve()
+            and tree != cwd and tree not in cwd.parents)
+
+
+def describe(pid):
+    """Name a process without its environment, any argument after argv[1] or URI credentials."""
+    proc = Path("/proc") / str(pid)
+    try:
+        exe = Path(os.readlink(proc / "exe")).name
+        args = (proc / "cmdline").read_bytes().split(b"\0")[:2]
+    except OSError:
+        return f"{pid} (gone)"
+    def clean(text):
+        text = re.sub(r"://[^/\s]*@", "://***@", text)  # up to the last @ before the host
+        return "".join(c if c.isprintable() else "?" for c in text[:80])
+    return f"{pid} {clean(exe)} [{' '.join(clean(os.fsdecode(arg)) for arg in args)}]"
+
+
+def occupied(reason, pids):
+    pids = sorted(pids)
+    listed = [describe(pid) for pid in pids[:5]] + [f"+{len(pids) - 5} more"] * (len(pids) > 5)
+    return reason + ": " + ", ".join(listed)
+
+
+def tool_transport(pid, parent, tree):
     # Persistent stdio servers may live in the pane or another directory.
     proc = Path("/proc") / str(pid)
-    args = (proc / "cmdline").read_bytes().split(b"\0")
-    stdin = os.readlink(proc / "fd/0")
-    exe = Path(os.readlink(proc / "exe")).name
+    try:
+        args = (proc / "cmdline").read_bytes().split(b"\0")
+        stdin = os.readlink(proc / "fd/0")
+        exe = Path(os.readlink(proc / "exe")).name
+    except OSError:
+        # A closed stdin or an exited process is no helper; the refusal names it.
+        return False
     if stdin.startswith("pipe:"):
         return (b"--mcp" in args or exe == "codex-code-mode-host" or
                 (exe == "node" and args[1:3] == [b"./server.mjs", b"--agent"]
                  and "context-mode" in (proc / "cwd").resolve().parts))
+    if not stdin.startswith("socket:"):
+        return False
+    if context_mode_plugin(proc, args, exe, tree):
+        return True
     # CodeGraph starts a watchdog with the server PID and timeout arguments.
-    return (stdin.startswith("socket:") and exe == "node" and len(args) >= 6
+    return (exe == "node" and len(args) >= 6
             and args[1] == b"-e" and b"const parentPid = Number(process.argv[1])" in args[2]
             and args[3] == str(parent).encode()
             and b"--mcp" in Path(f"/proc/{parent}/cmdline").read_bytes().split(b"\0"))
@@ -104,11 +144,12 @@ def own_processes(tree, session, parents):
     allowed = parents & users.keys()
     while True:
         helpers = {pid for pid, (parent, _) in users.items()
-                   if pid not in allowed and parent in allowed and tool_transport(pid, parent)}
+                   if pid not in allowed and parent in allowed and tool_transport(pid, parent, tree)}
         if not helpers:
             break
         allowed.update(helpers)
-    require(users.keys() == allowed, "another process uses the tree or terminal")
+    require(users.keys() == allowed,
+            occupied("another process uses the tree or terminal", users.keys() - allowed))
     return users
 
 
@@ -228,8 +269,9 @@ class Cleanup:
         self.check_processes(empty)
 
     def check_processes(self, empty=False):
-        require(occupants(self.tree, self.session).items() <= ({} if empty else self.users).items(),
-                "another process uses this tree or terminal")
+        known = {} if empty else self.users
+        late = {pid for pid, row in occupants(self.tree, self.session).items() if known.get(pid) != row}
+        require(not late, occupied("another process uses this tree or terminal", late))
 
     def finish(self):
         final = self.snapshot()

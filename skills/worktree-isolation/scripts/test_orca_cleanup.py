@@ -6,6 +6,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -282,6 +283,188 @@ class Cleanup(unittest.TestCase):
                      "close-failed", "wrong-exit", "after-close", "joined", "false-success"):
             with self.subTest(case=case):
                 self.probe(case)
+
+
+# Each fake helper is a renamed bash copy, so /proc reports its exe as node, bun or deno.
+# With BUN set it starts the same script under bun, as Claude's context-mode plugin does.
+HELPER = 'if [ -n "$BUN" ]; then BUN= "$BUN" "$0" <&0 & fi\nread -r -t 30 _ || true\n'
+PLUGIN = ("home", "plugins", "cache", "context-mode", "context-mode", "1.0.0")
+
+
+def load_worker(edit=None):
+    source = (Path(__file__).resolve().parent / "orca_cleanup.py").read_text()
+    if edit:
+        assert source.count(edit) == 1, edit
+        source = source.replace(edit, "True")
+    module = {"__name__": "orca_cleanup_under_test"}
+    exec(compile(source, "orca_cleanup.py", "exec"), module)
+    return module
+
+
+class Transport(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.root)
+        self.plugin = self.root.joinpath(*PLUGIN)
+        self.other = self.root / "other"
+        for directory in (self.plugin, self.other, self.root / "bin"):
+            directory.mkdir(parents=True)
+        for name in ("start.mjs", "server.mjs"):
+            (self.plugin / name).write_text(HELPER)
+        (self.other / "start.mjs").write_text(HELPER)
+        (self.other / "wait.sh").write_text("sleep 30\n")
+        (self.plugin.parent.parent / "start.mjs").write_text(HELPER)
+        for name in ("node", "bun", "deno"):
+            shutil.copy("/bin/bash", self.root / "bin" / name)
+        self.tree = self.root / "tree"
+        self.tree.mkdir()
+        self.worker = load_worker()
+
+    def spawn(self, args, cwd=None, exe="node", stdin="socket", bun=False, argv0=None):
+        env = dict(os.environ, BUN=str(self.root / "bin/bun") if bun else "")
+        if stdin == "socket":
+            ours, theirs = socket.socketpair()
+            self.addCleanup(ours.close)
+            stream = theirs
+        else:
+            stream = subprocess.PIPE
+        process = subprocess.Popen([argv0 or exe, *map(str, args)], executable=self.root / "bin" / exe,
+                                   cwd=cwd or self.plugin, stdin=stream, env=env,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        if stdin == "socket":
+            theirs.close()
+        else:
+            self.addCleanup(process.stdin.close)
+        return process.pid
+
+    def child(self, pid):
+        children = Path(f"/proc/{pid}/task/{pid}/children")
+        for _ in range(200):
+            kids = children.read_text().split()
+            if kids and Path(os.readlink(f"/proc/{kids[0]}/exe")).name == "bun":
+                self.addCleanup(lambda: os.kill(int(kids[0]), signal.SIGKILL))
+                return int(kids[0])
+            time.sleep(.01)
+        self.fail("no bun child")
+
+    def allowed(self, pid, worker=None, tree=None):
+        return (worker or self.worker)["tool_transport"](pid, os.getpid(), tree or self.tree)
+
+    def negatives(self):
+        """Each case differs from the allowed node helper in one input."""
+        script = self.plugin / "start.mjs"
+        # A relative path that names the plugin from the plugin directory through a link.
+        (self.plugin / "home").symlink_to(self.root / "home")
+        relative = Path(*PLUGIN, "start.mjs")
+        return {
+            "exe": lambda: self.spawn([script], exe="deno"),
+            "argv": lambda: self.spawn([script, "--x"]),
+            "layout": lambda: self.spawn([self.other / "start.mjs"], cwd=self.other),
+            "name": lambda: self.spawn([self.plugin / "server.mjs"]),
+            "cwd": lambda: self.spawn([script], cwd=self.root),
+            "absolute": lambda: self.spawn([relative]),
+            # `..` as the version runs a script from outside the version directory.
+            "traversal": lambda: self.spawn([self.plugin.parent / ".." / "start.mjs"],
+                                            cwd=self.plugin.parent.parent),
+            "pipe": lambda: self.spawn([script], stdin="pipe"),
+            # The same layout inside the tree being removed.
+            "tree": lambda: self.spawn([script]),
+        }
+
+    def test_context_mode_helper_and_bun_child_are_allowed(self):
+        node = self.spawn([self.plugin / "start.mjs"], bun=True)
+        self.assertTrue(self.allowed(node))
+        self.assertTrue(self.worker["tool_transport"](self.child(node), node, self.tree))
+
+    def test_lookalikes_are_rejected(self):
+        os.chdir(self.plugin)
+        self.addCleanup(os.chdir, Path(__file__).resolve().parent)
+        for case, start in self.negatives().items():
+            with self.subTest(case=case):
+                self.assertFalse(self.allowed(start(), tree=self.root if case == "tree" else None))
+        with self.subTest(case="tree root"):
+            self.assertFalse(self.allowed(self.spawn([self.plugin / "start.mjs"]), tree=self.plugin))
+
+    def test_each_predicate_is_needed(self):
+        # Dropping a predicate must let exactly its near miss through.
+        os.chdir(self.plugin)
+        self.addCleanup(os.chdir, Path(__file__).resolve().parent)
+        starts = self.negatives()
+        for case, predicate in [
+            ("exe", 'exe in ("node", "bun")'),
+            ("argv", "len(args) == 3 and not args[2]"),
+            ("layout", 'path.parts[-6:-2] == ("plugins", "cache", "context-mode", "context-mode")'),
+            ("name", 'path.name == "start.mjs"'),
+            ("cwd", "cwd == path.parent.resolve()"),
+            ("absolute", "path.is_absolute()"),
+            ("traversal", '".." not in path.parts'),
+            ("tree", "tree != cwd and tree not in cwd.parents"),
+        ]:
+            with self.subTest(predicate=predicate):
+                tree = self.root if case == "tree" else None
+                self.assertTrue(self.allowed(starts[case](), load_worker(predicate), tree))
+
+    def test_node_and_bun_child_pass_together(self):
+        me = os.getpid()
+        node = self.spawn([self.plugin / "start.mjs"], bun=True)
+        bun = self.child(node)
+        users = {me: (os.getppid(), "0"), node: (me, "0"), bun: (node, "0")}
+        self.worker["occupants"] = lambda tree, session: users
+        self.assertEqual(self.worker["own_processes"](self.tree, 0, {me}), users)
+
+    def test_refusal_names_the_process_without_later_arguments(self):
+        me = os.getpid()
+        node = self.spawn([self.plugin / "start.mjs"])
+        stray = self.spawn([self.other / "start.mjs", "--token", "SECRET"], cwd=self.other,
+                           argv0="evil\nline" + "A" * 200)
+        uri = self.spawn([self.other / "start.mjs"], cwd=self.other, argv0="db://alice:hun@ter2@host/x")
+        users = {me: (os.getppid(), "0"), node: (me, "0"), stray: (me, "0"), uri: (me, "0")}
+        self.worker["occupants"] = lambda tree, session: users
+        with self.assertRaises(self.worker["Retain"]) as caught:
+            self.worker["own_processes"](self.tree, 0, {me})
+        message = str(caught.exception)
+        self.assertIn(f"another process uses the tree or terminal: {stray} node [evil?line", message)
+        self.assertIn(str(self.other / "start.mjs"), message)
+        self.assertIn("A" * 71 + " ", message)
+        self.assertNotIn("A" * 72, message)
+        self.assertNotIn("SECRET", message)
+        self.assertNotIn("\n", message)
+        self.assertNotIn(f"{node} ", message)
+        self.assertIn(f"{uri} node [db://***@host/x ", message)
+        self.assertNotIn("ter2", message)
+
+    def test_occupant_without_stdin_is_named(self):
+        me = os.getpid()
+        stray = subprocess.Popen(["node", self.other / "wait.sh"], executable=self.root / "bin/node",
+                                 preexec_fn=lambda: os.close(0))
+        self.addCleanup(stray.wait)
+        self.addCleanup(stray.kill)
+        users = {me: (os.getppid(), "0"), stray.pid: (me, "0")}
+        self.worker["occupants"] = lambda tree, session: users
+        with self.assertRaises(self.worker["Retain"]) as caught:
+            self.worker["own_processes"](self.tree, 0, {me})
+        self.assertIn(f"{stray.pid} node [node ", str(caught.exception))
+
+    def test_late_occupant_is_named(self):
+        cleanup = object.__new__(self.worker["Cleanup"])
+        cleanup.tree, cleanup.session = self.root, 0
+        stray = self.spawn([self.other / "start.mjs"], cwd=self.other)
+        cleanup.users = {stray: (1, "0")}
+        gone = range(4194305, 4194312)
+        self.worker["occupants"] = lambda tree, session: {
+            stray: (1, "1"), **{pid: (1, "0") for pid in gone}}
+        with self.assertRaises(self.worker["Retain"]) as caught:
+            cleanup.check_processes()
+        message = str(caught.exception)
+        self.assertTrue(message.startswith("another process uses this tree or terminal: "), message)
+        self.assertIn(f"{stray} node [node {self.other / 'start.mjs'}]", message)
+        self.assertIn("4194305 (gone)", message)
+        self.assertIn("+3 more", message)
+        cleanup.users = {}
+        self.worker["occupants"] = lambda tree, session: {}
+        cleanup.check_processes(empty=True)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require a matching node and bun parent-child pair before allowing cleanup",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 125,
+      "body": "The new rule accepts either executable independently whenever its parent is already allowed. A standalone bun process started by the session shell, a node process without a bun child, or a node and bun running different plugin versions all pass. Cleanup can consequently close the pane and kill an unrelated job. The refusal test at line 405 even treats a standalone node as allowed, masking this regression."
+    },
+    {
+      "severity": "P1",
+      "title": "Reject parent traversal in the plugin version component",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 90,
+      "body": "The suffix comparison leaves the version component unchecked. A socket-backed node process running `.../plugins/cache/context-mode/context-mode/../start.mjs` from `.../plugins/cache/context-mode` passes because `Path` preserves `..` and the resolved directories match. This admits a script outside the required version directory, contrary to the narrow allow rule. The layout test never exercises traversal."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve named refusals when an occupant has closed stdin",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 144,
+      "body": "An unrelated background process whose parent is allowed can close descriptor 0 while remaining alive. `tool_transport()` then raises `FileNotFoundError` reading `/proc/<pid>/fd/0` before the new `occupied()` diagnostic runs. The caller receives only a generic preflight failure, with no PID, executable or arguments. The new refusal tests always supply an open stdin and miss this case."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the documented destinations of cleanup refusal messages",
+      "file": "specs/cleanup-claude-context-mode/release-notes-0.25.0.md",
+      "line": 11,
+      "body": "The release notes promise the same diagnostic in the terminal and cleanup log. Initial occupancy refusals occur during `Cleanup()` construction before the worker opens its log and appear only on stderr. Late refusals occur after the detached worker redirects both output streams to the log and never reach the terminal. Users looking in the documented destinations can therefore miss the diagnostic."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "d2c522dfe09d67549e0b783c5c54688582a532ae",
+  "head": "fb0bdd06b11b29770d1eedcae30c70e537b1bb78",
+  "candidate_digest": "7a2babbcc1ddcd5d0d88ed11be804e943e31985912f3d6a6673ef02f64a90075",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "d23ed60a1bf011d320f86f5922583b5579215d27f94f2fa1c72db385a8c23fd1",
+  "elapsed_seconds": 39.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 39.4,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-21T09:55:42+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-21T095542Z-review-1753503.txt"
+}
