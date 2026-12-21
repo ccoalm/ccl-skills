@@ -58,7 +58,7 @@ def fake_orca():
             message = "> " + message
         if case == "stale":
             message = "proposed-next: done — old"
-        if case == "continued" and n >= 3:
+        if case in ("continued", "stale-wait") and n >= 3:
             ready = False
         reopened = case == "sent-back" and (directory / "read").exists()
         row = dict(agentType=agent, hasLivePty=True, interrupted=case == "interrupted",
@@ -69,7 +69,7 @@ def fake_orca():
             row.update(state="working", stateStartedAt=3)
         if case == "no-pty" and n > 1:
             del row["hasLivePty"]
-        if case == "no-message" and n == 2:
+        if case in ("no-message", "stale-wait") and n == 2:
             del row["lastAssistantMessage"]
         if case == "initial" and n == 1:
             row["state"] = "done"
@@ -100,6 +100,8 @@ def fake_orca():
             terminal["incarnationId"] = "new"
         if case == "input" and n > 2:
             terminal["lastOutputAt"] += n
+        if case == "changed-unknown" and (directory / "read").exists():
+            terminal["lastOutputAt"] += 1
         if case == "no-output-time" and n > 1:
             del terminal["lastOutputAt"]
         rows = [] if closed else [terminal]
@@ -115,11 +117,14 @@ def fake_orca():
                       entries=[dict(role="assistant", kind="message", text=text)],
                       state="working" if case == "hook" else "done")
         reads = calls.read_text().count("agent read")
-        if (case == "unknown-state" and reads == 1) or (case == "late-unknown" and reads == 2) \
+        if (case in ("unknown-state", "chat-unknown") and reads == 1) \
+                or (case in ("late-unknown", "changed-unknown") and reads == 2) \
                 or case in ("sent-back", "unknown-forever"):
             # Orca leaves out state while the transcript does not show a finished turn.
             del result["state"]
             (directory / "read").touch()
+        if case == "chat-unknown" and reads == 1:
+            result["kind"] = "chat"
         if case == "null-state":
             result["state"] = None
     elif command == ["terminal", "close"]:
@@ -170,7 +175,8 @@ class Cleanup(unittest.TestCase):
             env = dict(os.environ, ORCA_TERMINAL_HANDLE="term_x", ORCA_CLI_COMMAND=str(cli),
                        ORCA_PANE_KEY="other" if case == "pane" else "tab:leaf",
                        ORCA_WORKTREE_ID="git::" + str(tree), CASE=case, PROVIDER=provider,
-                       WORKTREE_SELF_CLEANUP_TIMEOUT_MS="2000" if case in ("timeout", "unknown-forever", "null-state")
+                       WORKTREE_SELF_CLEANUP_TIMEOUT_MS="2000" if case in ("timeout", "unknown-forever", "null-state",
+                                                                    "stale-wait")
                        else "20000",
                        FIXTURE=str(main))
             env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null",
@@ -308,6 +314,9 @@ class Cleanup(unittest.TestCase):
             ("unknown-forever", ": timeout while the transcript state is unknown"),
             ("null-state", ": timeout while the transcript state is unknown"),
             ("late-unknown", "removed "),
+            ("changed-unknown", ": new output or follow-up"),
+            ("chat-unknown", ": turn still active or unknown"),
+            ("stale-wait", ": timeout\n"),
             ("no-output-time", ": cannot verify originating terminal"),
             ("no-pty", ": cannot verify originating terminal"),
             ("no-address", ": workspace changed or has children"),

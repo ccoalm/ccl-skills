@@ -248,6 +248,7 @@ class Cleanup:
         require(self.identity == identity, "terminal or session replaced")
         if agent["state"] == "working":
             require(agent["stateStartedAt"] == self.started, "another turn started")
+            self.waiting = None
             return None
         require(agent["state"] == "done" and agent["stateStartedAt"] > self.started,
                 "task interrupted or waiting")
@@ -260,12 +261,13 @@ class Cleanup:
                 re.fullmatch(r"proposed-next: done — .+ " + self.receipt, reply.splitlines()[-1]),
                 "no matching final completion line")
         history = self.orca("agent", "read", "orca_session_id:" + identity[2], "--limit", "1")
+        require(history["orcaSessionId"] == identity[2] and history["kind"] == "terminal",
+                "turn still active or unknown")
         if history.get("state") is None:
             # A missing state means unknown, never done; a Stop hook may have sent the turn back.
             self.waiting = "the transcript state is unknown"
             return None
-        require(history["orcaSessionId"] == identity[2] and history["kind"] == "terminal"
-                and history["state"] == "done", "turn still active or unknown")
+        require(history["state"] == "done", "turn still active or unknown")
         entries = history["entries"]
         entry = entries[0] if len(entries) == 1 else {}
         require(entry.get("role") == "assistant" and isinstance(entry.get("text"), str)
@@ -296,19 +298,20 @@ class Cleanup:
         require(not late, occupied("another process uses this tree or terminal", late))
 
     def finish(self):
+        poll = min(2, QUIET_SECONDS, self.timeout / 3000)
         final = self.snapshot()
-        while True:
-            while final is None:
-                time.sleep(min(2, QUIET_SECONDS, self.timeout / 3000))
-                final = self.snapshot()
-            time.sleep(QUIET_SECONDS)
-            self.check_tree()
+        while final is None:
+            time.sleep(poll)
+            final = self.snapshot()
+        time.sleep(QUIET_SECONDS)
+        self.check_tree()
+        again = self.snapshot()
+        while again is None and self.waiting:
+            # Evidence became unknown again: only the confirmed snapshot itself may follow.
+            time.sleep(poll)
             again = self.snapshot()
-            if again == final:
-                break
-            # Evidence that became unknown again is waited for; anything else is a change.
-            require(again is None and self.waiting, "new output or follow-up")
-            final = None
+            self.check_tree()
+        require(again == final, "new output or follow-up")
         self.check_processes()
         closed = self.orca("terminal", "close", "--terminal", self.handle)["close"]
         require(closed["handle"] == self.handle and closed["ptyKilled"] is True, "close not confirmed")

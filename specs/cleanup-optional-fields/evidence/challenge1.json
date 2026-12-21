@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve the confirmed snapshot across unknown-state retries",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 311,
+      "body": "If the quiet-period recheck observes a changed `lastOutputAt` but `agent read` omits `state`, the worker discards the original snapshot. Two subsequent stable snapshots with the changed timestamp then authorize terminal closure and deletion. This loses evidence of intervening output that the original comparison would have rejected. Preserve the confirmed baseline while retrying unknown evidence and reject changes to already-known fields."
+    },
+    {
+      "severity": "P1",
+      "title": "Validate transcript identity before waiting for an unknown state",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 263,
+      "body": "An `agent read` response with a different `orcaSessionId` or `kind: \"chat\"` and no `state` bypasses both identity checks. If subsequent reads return the expected terminal transcript, cleanup can proceed despite having observed a definite identity mismatch. The base retained the tree on either mismatch before evaluating `state`."
+    },
+    {
+      "severity": "P3",
+      "title": "Clear stale waiting reasons when the agent resumes working",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 256,
+      "body": "After a missing reply or transcript state sets `self.waiting`, a subsequent `working` snapshot with the original `stateStartedAt` returns without clearing it. If the agent remains working until the deadline, the log incorrectly attributes the timeout to the earlier missing evidence. Reset the waiting reason when the current snapshot establishes a different reason to poll."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "477613ad68db1d75ee4038a42091be89384c4513",
+  "head": "a2884e358c6012d6c058d608c20409b9faf5f823",
+  "candidate_digest": "3b88fed9808f3f7e3d34f03442422dbfd8597d3cdd33fbbc444d4607472a9a52",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "dfafb02efaf29248d923bfed3899c9d9004b834316fcf2dc47ce37fdd4378b5c",
+  "elapsed_seconds": 31.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 31.0,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-21T15:50:43+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-21T155043Z-challenge-1254864.txt"
+}
