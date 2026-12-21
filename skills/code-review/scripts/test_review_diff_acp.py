@@ -360,6 +360,16 @@ elif args[:2] in (["orchestration", "worker-stop"], ["orchestration", "worker-re
         out({"dispatchId": "ctx_1", "state": "failed", "alreadySettled": True, "processAction": "none"})
         sys.exit(0)
     out({"dispatchId": args[args.index("--dispatch") + 1], "status": "ok"})
+elif args[:2] == ["worktree", "show"]:
+    # Where the workspace is and runs its agents: FAKE_ORCA_HOST for both host
+    # fields unless FAKE_ORCA_EXEC_HOST names the execution host apart; "fail" fails.
+    host = os.environ.get("FAKE_ORCA_HOST", "local")
+    if host == "fail":
+        fail("worktree_not_found")
+    # An environment value holds no NUL: the escape `\\u0000` stands for one.
+    path = os.environ.get("FAKE_ORCA_WORKSPACE", os.getcwd()).replace("\\u0000", "\0")
+    out({"worktree": {"path": path, "hostId": host,
+                      "identity": {"executionHostId": os.environ.get("FAKE_ORCA_EXEC_HOST", host)}}})
 else:
     sys.exit(64)
 '''
@@ -441,7 +451,8 @@ class Fixture:
         cmd = [sys.executable, str(self.runner), "--cwd", str(self.repo), "--base", self.base,
                "--intent", "return 2 instead of 1", "--implementer-family", "claude",
                "--out", str(out), "--timeout", "20", *args]
-        proc = subprocess.run(cmd, capture_output=True, text=True, env=self.env(**env), timeout=120)
+        # From the fixture root, so no config around the caller's directory reaches the runner.
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=self.env(**env), timeout=120, cwd=self.root)
         result = json.loads(out.read_text()) if out.exists() else None
         return proc, result
 
@@ -1011,6 +1022,141 @@ class OrcaHostTests(unittest.TestCase):
         self.assertIn("opencode reported no model to Orca", proc.stderr)
         self.assertIn("--model opencode=", proc.stderr)
         self.assertIn(["orchestration", "worker-stop"], [c[:2] for c in self.calls()])
+
+    def opencode_config(self, text: str) -> None:
+        config = self.fx.root / "home" / ".config" / "opencode"
+        config.mkdir(parents=True, exist_ok=True)
+        (config / "opencode.json").write_text(text)
+
+    def starts(self):
+        return [c for c in self.calls() if c[:2] == ["orchestration", "worker-start"]]
+
+    def started_model(self):
+        start = self.starts()[0]
+        return start[start.index("--model") + 1] if "--model" in start else None
+
+    REVIEW_AGENT = json.dumps({"model": "acme/gemini-3", "agent": {"ccl-review": {"model": "acme/deepseek-v4"}}})
+
+    def test_opencode_starts_on_the_review_agent_model(self):
+        # Orca names no model for OpenCode, and its own default is the
+        # top-level one; the review agent's model is asked for and judged.
+        self.opencode_config(self.REVIEW_AGENT)
+        proc, result = self.orca("--client-order", "opencode", FAKE_ORCA_MODEL="")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(self.started_model(), "acme/deepseek-v4")
+        self.assertNotIn("--effort", self.starts()[0])
+        # Asked only after Orca said the workspace runs its agents on this machine.
+        self.assertEqual(self.calls()[0][:5], ["worktree", "show", "--worktree", "current", "--environment"])
+        attempt = result["attempts"][0]
+        self.assertEqual((attempt["model"], attempt.get("family_source")), ("acme/deepseek-v4", "model"))
+
+    def test_an_orca_that_echoes_the_requested_model_credits_it_as_reported(self):
+        # As the live Orca does: the receipt names the requested model, and the
+        # running agent's model stays empty in `worker-show --full`.
+        self.opencode_config(self.REVIEW_AGENT)
+        proc, result = self.orca("--client-order", "opencode", FAKE_ORCA_MODEL="",
+                                 FAKE_ORCA_RECEIPT_MODEL="acme/deepseek-v4")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        attempt = result["attempts"][0]
+        self.assertEqual((attempt["model"], attempt.get("family_source")), ("acme/deepseek-v4", "reported"))
+
+    def test_the_top_level_model_stands_in_without_a_review_agent(self):
+        self.opencode_config(json.dumps({"model": "acme/deepseek-v4"}))
+        proc, result = self.orca("--client-order", "opencode", FAKE_ORCA_MODEL="")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(self.started_model(), "acme/deepseek-v4")
+
+    def test_a_project_config_without_providers_keeps_the_review_agent_model(self):
+        self.opencode_config(self.REVIEW_AGENT)
+        (self.fx.repo / "opencode.json").write_text(json.dumps({"instructions": ["AGENTS.md"]}))
+        proc, result = self.orca("--client-order", "opencode", FAKE_ORCA_MODEL="")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(self.started_model(), "acme/deepseek-v4")
+
+    def test_review_agent_model_of_the_implementer_family_is_skipped_before_start(self):
+        self.opencode_config(self.REVIEW_AGENT)
+        proc, result = self.orca("--client-order", "opencode", "--implementer-family", "deepseek")
+        self.assertEqual(self.skipped(result), [("opencode", "same_family")], proc.stderr)
+        self.assertEqual(self.starts(), [])
+
+    def test_a_named_opencode_model_wins_over_the_review_agent(self):
+        self.opencode_config(self.REVIEW_AGENT)
+        proc, result = self.orca("--client-order", "opencode", "--model", "opencode=acme/qwen-4", FAKE_ORCA_MODEL="")
+        self.assertEqual(result["status"], "passed", proc.stderr)
+        self.assertEqual(self.started_model(), "acme/qwen-4")
+
+    def test_a_reported_model_still_wins_over_the_review_agent(self):
+        self.opencode_config(self.REVIEW_AGENT)
+        proc, result = self.orca("--client-order", "opencode", FAKE_ORCA_MODEL="claude-opus-5-5")
+        self.assertEqual(result["attempts"][0]["status"], "same_family", proc.stderr)
+
+    def test_no_usable_opencode_config_model_keeps_the_pass_over(self):
+        # Nothing to ask for: the worker starts on Orca's default and is passed
+        # over as before, with the hint to name a model.
+        # A project config where Orca starts OpenCode is layered over the
+        # user's, so one that can change the providers leaves nothing to trust.
+        remap = json.dumps({"provider": {"acme": {"models": {"deepseek-v4": {"id": "claude-opus-5"}}}}})
+        configs = {"unreadable": ("{not json", None),
+                   "no model": (json.dumps({"agent": {"ccl-review": {}}}), None),
+                   "bad model": (json.dumps({"agent": {"ccl-review": {"model": "deepseek"}}}), None),
+                   "model of no known family": (json.dumps({"model": "acme/house-proxy"}), None),
+                   "disabled provider": (json.dumps({"model": "acme/deepseek-v4", "disabled_providers": ["acme"]}),
+                                         None),
+                   "upstream of another family": (json.dumps(
+                       {"model": "acme/deepseek-v4",
+                        "provider": {"acme": {"models": {"deepseek-v4": {"id": "claude-opus-5"}}}}}), None),
+                   "project config with providers": (self.REVIEW_AGENT, remap),
+                   "unreadable project config": (self.REVIEW_AGENT, "{not json"),
+                   "inline config": (self.REVIEW_AGENT, "inline"),
+                   # The runner reads this machine's config: it says nothing of
+                   # an OpenCode that Orca runs elsewhere, or nobody can say where.
+                   "agents run on another host": (self.REVIEW_AGENT, {"FAKE_ORCA_HOST": "ssh:devbox"}),
+                   "local workspace, agents elsewhere": (self.REVIEW_AGENT, {"FAKE_ORCA_EXEC_HOST": "wsl:dev"}),
+                   "workspace elsewhere, local agents": (self.REVIEW_AGENT, {"FAKE_ORCA_HOST": "ssh:devbox",
+                                                                            "FAKE_ORCA_EXEC_HOST": "local"}),
+                   "no answer where agents run": (self.REVIEW_AGENT, {"FAKE_ORCA_HOST": "fail"}),
+                   # The worker opens in Orca's workspace, which can be another checkout.
+                   "providers in the Orca workspace": (self.REVIEW_AGENT, "workspace"),
+                   "project config that is no file": (self.REVIEW_AGENT, "fifo"),
+                   "upstream of no known family": (json.dumps(
+                       {"model": "acme/deepseek-v4",
+                        "provider": {"acme": {"models": {"deepseek-v4": {"id": "deployment-17"}}}}}), None),
+                   "upstream ids that disagree": (json.dumps(
+                       {"model": "acme/deepseek-v4", "provider": {"acme": {"models": {
+                           "deepseek-v4": {"modelID": "deepseek-v4", "id": "claude-opus-5"}}}}}), None),
+                   "family only in the variant": (json.dumps({"model": "gw/review#deepseek"}), None),
+                   "project config over 1 MiB": (self.REVIEW_AGENT, "large"),
+                   "workspace path with a NUL": (self.REVIEW_AGENT,
+                                                 {"FAKE_ORCA_WORKSPACE": f"{self.fx.root}/a\\u0000b"}),
+                   "alias only its upstream names": (json.dumps(
+                       {"model": "gw/review", "provider": {"gw": {"models": {"review": {"id": "deepseek-v4"}}}}}),
+                       None)}
+        for label, (text, project) in configs.items():
+            with self.subTest(label):
+                self.fx.orca_log.unlink(missing_ok=True)
+                self.opencode_config(text)
+                (self.fx.repo / "opencode.json").unlink(missing_ok=True)
+                extra = {"OPENCODE_CONFIG_CONTENT": remap} if project == "inline" else {}
+                if isinstance(project, dict):
+                    extra, project = project, None
+                if project in ("workspace", "fifo", "large"):
+                    workspace = self.fx.root / "workspace"
+                    shutil.rmtree(workspace, ignore_errors=True)
+                    workspace.mkdir()
+                    if project == "fifo":  # a read would wait for a writer forever
+                        os.mkfifo(workspace / "opencode.json")
+                    elif project == "large":  # names no provider, but past the limit
+                        (workspace / "opencode.json").write_text(json.dumps({"instructions": ["x" * (1 << 20)]}))
+                    else:
+                        (workspace / "opencode.json").write_text(remap)
+                    extra = {"FAKE_ORCA_WORKSPACE": str(workspace)}
+                elif project and project != "inline":
+                    (self.fx.repo / "opencode.json").write_text(project)
+                proc, result = self.orca("--client-order", "opencode", FAKE_ORCA="hang", FAKE_ORCA_MODEL="", **extra)
+                attempt = result["attempts"][0]
+                self.assertEqual((attempt["status"], attempt.get("model_reported")),
+                                 ("reviewer_family_unknown", False), proc.stderr)
+                self.assertIsNone(self.started_model())
 
     def test_a_worker_on_a_sign_in_prompt_is_passed_over_before_its_model_is_known(self):
         proc, result = self.orca("--client-order", "grok", "--timeout", "60", FAKE_ORCA_MODEL="",

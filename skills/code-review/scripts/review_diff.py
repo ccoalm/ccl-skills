@@ -1184,7 +1184,8 @@ def main(argv=None) -> int:
         started = time.time()
         named = clients.identity.family(args.implementer_family)
         implementer = named or args.implementer_family.strip().lower()
-        host = orca.host(clients, command, args.models, args.config.agents, agents.classify) if args.host == "orca" else None
+        host = (orca.host(clients, command, args.models, args.config.agents, agents.classify, args.cwd)
+                if args.host == "orca" else None)
         gate = Gate(args, agents.Availability(agents.store_path(), progress.say))
         reviewers, skipped = [], []
         reason = None if named else "implementer_family_ambiguous"
