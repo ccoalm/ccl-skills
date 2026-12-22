@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Deliver the brief check on allowed shell writes",
+      "file": "hooks/skill-loading.py",
+      "line": 512,
+      "body": "With an implementation skill already loaded, a session whose first source edit is `printf x > src/x.tsx` returns before reaching the new check. A session using only shell writes can therefore complete the implementation without ever receiving the question. OpenCode also discards additional context from its Bash dispatch, so that path needs forwarding too."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify the brief check appears in the denial reason",
+      "file": "hooks/test_skill_loading.py",
+      "line": 1122,
+      "body": "The denied-first case searches the entire serialized response. If the hook accidentally puts the question in `additionalContext` instead of `permissionDecisionReason`, this test still passes, but OpenCode throws the denial using only the reason. The question would be lost for the entire context because its claim was already consumed."
+    },
+    {
+      "severity": "P3",
+      "title": "Test that the brief check resets after compaction",
+      "file": "hooks/test_skill_loading.py",
+      "line": 1114,
+      "body": "The new test uses separate session IDs and never changes the context epoch within a session. If the brief-check claim were accidentally keyed only by session, every new assertion would still pass while the first edit after compaction would receive no question."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "4e4e82b15532efe5e2cdf7221eeabf99cdbfe542",
+  "head": "6fd36880abd1627be9cfc88506c663d57de395b7",
+  "candidate_digest": "fb8679eb5094ea709cf1df38b848ade116fda042f3841999f19a3aa96de235b1",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "28e5041d9e19735b8a528e270a59c1bcab316140b2c2969e0afbaa6d948fa385",
+  "elapsed_seconds": 29.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 29.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T20:54:18+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T205418Z-review-719125.txt"
+}
