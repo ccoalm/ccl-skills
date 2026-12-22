@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -14,6 +15,7 @@ import provider_probe
 
 MAX_EVENTS_BYTES = 64 * 1024
 MAX_EXPORT_BYTES = 128 * 1024
+CLAUDE_KEY = "sk-ant-"
 TOOL_TYPE_MARKERS = ("tool", "command_execution", "command-execution")
 
 
@@ -228,22 +230,25 @@ def _source_auth_path() -> Path:
     return source_data / "opencode" / "auth.json"
 
 
-def _bind_auth(source_auth: Path, private_auth: Path) -> bool:
+def _write_auth(source_auth: Path, private_auth: Path, provider_id: str) -> None:
+    """Write only the tested provider's API key; the source also holds other logins."""
     if not os.path.lexists(source_auth):
-        return False
-    if not source_auth.is_file() or not os.access(source_auth, os.R_OK):
-        raise ValueError("OpenCode auth binding source is invalid")
-    private_auth.symlink_to(source_auth)
-    return True
-
-
-def _verify_auth_binding(
-    source_auth: Path, private_auth: Path, binding_required: bool
-) -> None:
-    if not binding_required:
         return
-    if not private_auth.is_symlink() or os.readlink(private_auth) != str(source_auth):
-        raise ValueError("OpenCode auth binding was replaced")
+    if not source_auth.is_file() or not os.access(source_auth, os.R_OK):
+        raise ValueError("OpenCode auth source is invalid")
+    logins = _strict_json_object(
+        source_auth.read_text(encoding="utf-8"), "OpenCode auth source"
+    )
+    entry = logins.get(provider_id)
+    if entry is None:
+        return
+    if not isinstance(entry, Mapping) or entry.get("type") != "api":
+        raise ValueError("OpenCode login for this provider is not an API key")
+    if CLAUDE_KEY in str(entry.get("key")):
+        raise ValueError("a Claude key may not be passed to OpenCode")
+    descriptor = os.open(private_auth, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+        json.dump({provider_id: entry}, stream)
 
 
 def _agent_definition() -> str:
@@ -270,6 +275,8 @@ def invoke_json_no_tools(
     """Run one fresh OpenCode session and return its bound JSON payload."""
 
     expected_model = validate_expected_model(model)
+    if re.search("claude|anthropic", model, re.IGNORECASE):
+        raise ValueError("Claude models run only through Claude Code with its own login")
     if (
         not isinstance(prompt, str)
         or not prompt
@@ -292,8 +299,7 @@ def invoke_json_no_tools(
         (agent_root / "reviewer-calibration.md").write_text(
             _agent_definition(), encoding="utf-8"
         )
-        source_auth = _source_auth_path()
-        binding_required = _bind_auth(source_auth, private_auth)
+        _write_auth(_source_auth_path(), private_auth, expected_model[0])
         session_environment = dict(environment)
         session_environment.update(
             {
@@ -325,7 +331,6 @@ def invoke_json_no_tools(
             stderr_path=run_stderr_path,
             environment=session_environment,
         )
-        _verify_auth_binding(source_auth, private_auth, binding_required)
         session_id = _audit_events(events_path)
 
         export_path = session_root / "session-export.json"
@@ -338,7 +343,6 @@ def invoke_json_no_tools(
             stderr_path=export_stderr_path,
             environment=session_environment,
         )
-        _verify_auth_binding(source_auth, private_auth, binding_required)
         return dict(
             _audit_export(
                 export_path,

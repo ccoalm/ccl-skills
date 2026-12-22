@@ -168,7 +168,7 @@ class OpenCode:
         config = Path.home() / ".config/opencode/opencode.json"
         provider = model.split("/", 1)[0]
         user = json.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
-        login = Path.home() / ".local/share/opencode/auth.json"
+        login = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "opencode/auth.json"
         stored = (json.loads(login.read_text(encoding="utf-8")) if login.is_file() else {}).get(provider) or {}
         entry = json.loads(json.dumps((user.get("provider") or {}).get(provider) or {}))
         options = entry.setdefault("options", {})
@@ -176,7 +176,7 @@ class OpenCode:
         variable = re.fullmatch(r"\{env:(\w+)\}", self.key)
         if variable:
             self.key = os.environ.get(variable.group(1), "")
-        if self.key.startswith(CLAUDE_KEY):
+        if CLAUDE_KEY in self.key:
             raise paired.TaskError(f"{provider} uses a Claude key, which may not be passed on")
         if not self.key or self.key.startswith("{"):
             raise paired.TaskError(f"no API key for {provider} in the OpenCode configuration or login file")
@@ -269,7 +269,7 @@ def run_sample(host, task, arm, index, out, arm_dirs, plan_hash):
     home = sample_dir / "home"
     home.mkdir(mode=0o700)
     env = paired.clean_env(gitconfig, sample_dir)
-    for name in [n for n, value in env.items() if value.startswith(CLAUDE_KEY)
+    for name in [n for n, value in env.items() if CLAUDE_KEY in value
                  or n.startswith(("ANTHROPIC_", "CODEX_", "OPENCODE", "XDG_", "ORCA_"))]:
         del env[name]
     env.update(HOME=str(home), PYTHONDONTWRITEBYTECODE="1", GOTOOLCHAIN="local", GOPROXY="off")

@@ -167,7 +167,7 @@ class BatchTests(unittest.TestCase):
             "oracle": {"good": ["echo done > done.txt"], "bad": [{"fails": ["c"], "commands": []}]}}))
         self.argv = ["--out", str(self.out), "--base", "main", "--candidate", "main", "--tasks-dir", str(tasks)]
         env = {"FAKE_LOOK": str(self.out / "runs/t/off/1/world"), "HOME": str(self.home), "PATH": f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "FAKE_LOG": str(self.log),
-               "ANTHROPIC_API_KEY": "claude-key", "OTHER_NAME": "sk-ant-y", "MY_PROVIDER_KEY": "env-key",
+               "ANTHROPIC_API_KEY": "claude-key", "OTHER_NAME": "{\"key\": \"sk-ant-y\"}", "MY_PROVIDER_KEY": "env-key",
                "OPENCODE_CONFIG": "/operator/config", "CODEX_HOME": str(self.home / ".codex")}
         for patch in (mock.patch.dict(os.environ, env), mock.patch.object(TOOL, "REPO", repo)):
             patch.start()
