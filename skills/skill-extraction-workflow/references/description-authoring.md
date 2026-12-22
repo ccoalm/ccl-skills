@@ -14,20 +14,13 @@ When this reference does NOT apply:
 
 ## The 4-section structure
 
-Block-scalar YAML, ordered:
+Four jobs a description may need to do. Write them as one short line, trigger phrases first, and leave out the ones this skill does not need:
 
 ```yaml
-description: |
-  <One-line capability statement: what this skill does, what it owns, what it routes out. Product-agnostic; no business nouns.>
-
-  Use when asked to "<CN trigger 1>", "<CN trigger 2>", ..., "<EN trigger 1>", "<EN trigger 2>", ...
-
-  Proactively invoke when <indirect signal A>, <indirect signal B>, ... — even when the literal skill name is absent. Do not invoke just because <common over-fire situation>.
-
-  Skip when <already-scoped-to-other-skill situation> (e.g. "<example phrase>" → <other-skill>; "<example phrase>" → <other-skill>).
+description: "<phrase users say> / <phrase> / <English phrase> → <what this skill produces>。<colliding request> → <other-skill>。"
 ```
 
-Four sections. In order. Each does a different job:
+The sections below say what each job is for. They are not headings or sentence openers to copy into the description.
 
 ### Section 1 — Capability one-liner
 
@@ -123,7 +116,9 @@ Phrases that are tightly bound to one skill's territory:
 - `"这个页面怎么设计"`, `"设计走查"`, `"设计验收"` — clearly product-ui-ux-design.
 - `"立项"`, `"新项目怎么搞"`, `"让我们做一个 X"` — clearly product-rd-workflow.
 
-## Length discipline: 800-char cap
+## Length discipline: 800-char cap, 5,500 in total
+
+All descriptions share one host listing, so `scripts/check-size-budget.sh` also blocks a change that raises their total above 5,500 characters. Aim for 110–270 characters each; `skill-listing-budget.md` has the measurements.
 
 The repo validator enforces an 800-character maximum on `description` (parsed as YAML): `check-ccl-skills.sh` fails with `description_too_long_for_opencode` above 800 chars and warns with `description_long_for_opencode` above 600, because longer descriptions dilute the trigger signal and can be truncated in host skill listings. If either threshold changes, update this section in the same diff — this file is the pre-edit reading for description authors and must not drift from the executor again. Practical tips when you exceed:
 
@@ -146,9 +141,10 @@ The repo validator enforces an 800-character maximum on `description` (parsed as
 
 Before committing a description rewrite:
 
-- [ ] YAML parses with `YAML.safe_load(frontmatter_raw, aliases: false)`. If you use `|` block scalar (recommended for multi-line), validators must rescue `Psych::Exception` (covers `SyntaxError` AND `BadAlias`), not only `Psych::SyntaxError`.
-- [ ] `desc.length <= 800` chars after YAML parse.
-- [ ] All four sections present in order: capability / Use-when / Proactively-invoke / Skip-when. This applies to routing/workflow/cross-cutting skills; stack-specific implementation skills may keep the shorter capability-plus-quoted-triggers form (see "When this reference applies").
+- [ ] YAML parses with `YAML.safe_load(frontmatter_raw, aliases: false)`. Validators must rescue `Psych::Exception` (covers `SyntaxError` AND `BadAlias`), not only `Psych::SyntaxError`.
+- [ ] `desc.length <= 800` chars after YAML parse, and the total over all skills stays within 5,500.
+- [ ] The description is on one line: one host adapter reads only the line that starts with `description:`.
+- [ ] Trigger phrases lead, then the deliverable, then redirects for real collisions. The four-section form (capability / Use-when / Proactively-invoke / Skip-when) is a checklist of what to consider, not text to spell out.
 - [ ] Every quoted Use-when phrase passes the 80% precision threshold or is anchored.
 - [ ] Proactively-invoke clause has a "do not invoke when ..." negative or a "Skip when ..." reverse-trigger covering the most likely over-fire.
 - [ ] Skip-when names concrete `→ skill-name` targets, not abstract criteria.

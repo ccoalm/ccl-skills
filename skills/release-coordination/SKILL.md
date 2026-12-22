@@ -1,6 +1,6 @@
 ---
 name: release-coordination
-description: 发版 / 生产发布 / prod release / 上线范围确认 / 合并 main / 打 tag / 生产构建 / 发布后 reset / 按已确认的上线范围产出测试范围提示（提测范围、这次要回归哪些面）→ coordinate release scope, docs, MR/tag gates, pipeline evidence, rollout handoff, watchers, reset. 从已确认发布范围派生的测试范围提示归本技能——它是发布交接物；完整测试层级/矩阵/CI gate 设计 → testing-strategy。
+description: "发版 / 生产发布 / prod release / 确认上线范围 / 合并 main / 打 tag / 生产构建 / 发布后 reset / 按已确认范围提示要回归哪些面 → 执行并协调一次发布。灰度与回滚策略 → platform-release-engineering；写上线文档 → release-doc-writer。"
 ---
 
 # Release Coordination（生产发版协调）

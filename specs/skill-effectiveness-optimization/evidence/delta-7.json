@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Recognize Unicode whitespace before redirect targets",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 33,
+      "body": "`→　gone-skill` with an ideographic space and ``→ `gone-skill` `` with a nonbreaking space both produce empty target lists because Ruby’s `\\s` excludes those spaces. A renamed skill therefore escapes the blocking check even though it is the first ASCII word after the arrow."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve hyphenated paths and commands containing internal separators",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 33,
+      "body": "``→ `C:\\gone-skill` `` and ``→ `src[1]/gone-skill` `` pass because the scanner stops at the colon or opening bracket, leaving a fragment without a hyphen or closing backtick. Both are single ASCII paths that the fail-closed rule requires blocking."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize angle-bracketed redirect targets",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 33,
+      "body": "`→ <gone-skill>` produces no target because `<` is excluded from both the opening wrappers and captured word. A missing skill enclosed in angle brackets therefore passes validation."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert the complete filename in the collision fixture",
+      "file": "skills/skill-extraction-workflow/scripts/test_eval_routing_prose_target.sh",
+      "line": 174,
+      "body": "A regression that drops `two-skill.md` entirely, or reports a truncated unknown prefix, still leaves the trigger collision blocking and passes both assertions. The separate filename fixture lacks an installed skill sharing its prefix, so it would miss a regression specific to that case."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "97df3f3bb26483524f8d7d9a3624edbc7bcd31b1",
+  "head": "90fe39b93219c0648f65e5574388e29838bc3892",
+  "candidate_digest": "87f01327fa2c80577277d29b2698d88d99cd1d53fda0f60e415f05fcd9e99850",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "14cd21b7ca6a901605e5c02f5d4c0b331e5c9c5eebbab2970da119a8cf4b00d8",
+  "elapsed_seconds": 35.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 35.2,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T09:00:21+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T090021Z-review-2431683.txt"
+}

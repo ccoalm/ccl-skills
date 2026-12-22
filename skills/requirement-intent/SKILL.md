@@ -1,6 +1,6 @@
 ---
 name: requirement-intent
-description: 产品需求沟通 / 需求讨论完善 / 产品需求澄清 / 澄清 PRD / 需求对齐会 / 需求讨论会后整理 / 用户故事 / 验收标准 / 产品意图 / 需求不清楚 / clarify requirement / requirement discussion —— 交付物是「这需求到底要什么」：意图、目标用户、成功标准、用户路径、意图级非目标、功能点验收点、拷问问题池、决策关闭 backlog。Skip 要的是现状清单（现有流程·页面·API·数据·运营规则怎么运作、已有什么能力、缺口在哪）→ requirement-baseline；要的是变更边界（in/out、受影响对象、依赖、版本切片、appetite）→ requirement-scope；要成文 PRD → requirement-doc-writer；一问一答拷问 → grill-me；已有 spec/PRD 实质内容写错要改对（substance 修正，非澄清）、多阶段交付计划 → product-rd-workflow。
+description: "需求到底要什么 / 需求澄清 / 需求不清楚 / 需求对齐会后整理 / 用户故事 / 验收标准 / 目标用户与场景 / 拷问问题池 / clarify requirement → 产出产品意图、成功标准和待确认项。盘点现状 → requirement-baseline；划改动范围 → requirement-scope。"
 ---
 
 # Requirement Intent

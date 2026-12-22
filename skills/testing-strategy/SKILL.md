@@ -1,6 +1,6 @@
 ---
 name: testing-strategy
-description: 怎么测 / 测试方案 / 测试覆盖 / 先写测试用例（可执行测试代码/覆盖） / test cases first for test code / 写测试 / 写测试代码 / 补测试 / 补测试用例（未指向文档/Bitable/source-to-TC 时按可执行测试覆盖处理） / mock / 单元测试 / 集成测试 / E2E / 回归 / CI gate → choose test layers, scenarios, fixtures, mocks, regression coverage, smoke, verification evidence, and runner-config policy. Skip structured test-case documents, Feishu/Bitable TC sync, or source-to-TC generation → test-artifact-management. Skip 具体的 runner 调用（pytest / go test 命令与参数怎么写）→ 该技术栈 dev 技能；覆盖阈值与 CI gate 策略仍归本技能。
+description: "怎么测 / 先写测试用例 / test cases first / 写测试 / 补测试用例 / 单元测试 / 集成、契约测试 / E2E / 回归 / mock / 覆盖率 / 测试矩阵 / CI gate → 选测试层级和场景，写可执行测试并给出验证证据。用例文档或 Bitable → test-artifact-management；pytest、go test 命令怎么写 → 对应语言的 dev 技能。"
 ---
 
 # Testing Strategy

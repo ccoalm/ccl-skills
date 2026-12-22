@@ -1,6 +1,6 @@
 ---
 name: software-architecture
-description: 后端架构怎么设计 / 服务边界·微服务怎么拆 / 数据归属 / Go 后端架构怎么设计 / Go 微服务怎么拆 / RPC 接口怎么定义 / Go 服务边界 / Python 后端架构 / FastAPI 项目结构 / Celery worker 拆分 / Python 微服务边界 / Node.js·TypeScript 服务架构与服务边界 / 多租户隔离怎么设计 / 消费 Kafka·消息队列与事件驱动架构 / 数据平台（分库分表·读写分离·备份恢复） / 服务分层重构 / Go 服务重构 / Python 服务重构 / 拆分上帝类·模块边界 (decompose a god class) → design or review service architecture for Go, Python, Node.js/TypeScript or cross-stack backends (boundaries, contracts, data ownership, async/worker model, reliability, runtime) with no code changes; implementation and localized refactor (某文件/某类) go to go-microservice-dev / python-service-dev / nodejs-service-dev; multi-stage / cross-module refactor delivery re-enters product-rd-workflow.
+description: "后端架构怎么设计 / 服务边界、微服务怎么拆 / 分层与模块 / 数据归属 / 领域模型 / 多租户隔离 / Kafka 消费与重试 / 分库分表 / 扩容 / RPC 接口定义 / Go 服务重构 / Python 服务重构 / Node.js·TypeScript 服务架构与服务边界 → 只做架构设计与评审。只改某个文件或函数 → 对应语言的 dev 技能。"
 ---
 
 # Software Architecture

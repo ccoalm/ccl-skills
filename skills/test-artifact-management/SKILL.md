@@ -1,6 +1,6 @@
 ---
 name: test-artifact-management
-description: 'Create and maintain structured test cases from requirements or code, including initializing or reusing the Feishu Bitable, canonical fields, import, update, status sync, and deprecation. Use for 写测试用例, 写测试用例文档, test-case documents, TC, source-to-TC generation, 初始化测试用例多维表格, 测试用例放飞书, and 导入/更新/同步/废弃测试用例. Skip executable test code, coverage, CI gates, mocks, and regression verification → testing-strategy; broader feature delivery → product-rd-workflow.'
+description: "写测试用例文档 / 结构化测试用例 / TC / 根据需求或代码生成用例 / 测试用例多维表格（飞书 Bitable）初始化、导入、同步、废弃。test-case documents, source-to-TC. 可执行的测试代码和覆盖率 → testing-strategy。"
 ---
 
 # Test Artifact Management

@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "校验括号内去向的完整名称，避免文件名消除真实撞词",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 29,
+      "body": "新增的括号识别没有检查名称右边界。已安装 `code-review` 时，另一技能写 `alpha / common → (code-review.md)`，会把文件名的前缀识别为指向 `code-review` 的去向。实测两者都声明 `common` 时，检查将真实撞词降为 advisory，返回 0。"
+    },
+    {
+      "severity": "P2",
+      "title": "避免把括号内带连字符的命令误判为失效技能",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 113,
+      "body": "例如说明写 ``检查提交 → (`pre-commit`)``，且没有安装同名技能时，新增的括号识别会将该命令判为 `dangling_redirect`，阻断检查。实测返回 1。新增的 `pytest` 用例只覆盖不带连字符的命令，无法发现这种新增误拦。"
+    },
+    {
+      "severity": "P2",
+      "title": "让无后续空格的英文冒号也终止开头列表识别",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 101,
+      "body": "英文冒号只有紧接空白才会被识别。两条说明分别为 `Tools:Go / Redis / Kafka → build` 和 `Data:SQL / Redis / Mongo → run` 时，第一个标点均为英文冒号，但实测仍将 `Redis` 判为重复触发词并阻断，与处置表描述的规则不符。"
+    },
+    {
+      "severity": "P3",
+      "title": "补测英文句号和冒号后仍有箭头的场景",
+      "file": "skills/skill-extraction-workflow/scripts/test_eval_routing_prose_target.sh",
+      "line": 148,
+      "body": "新增的两条英文说明都以句号直接结束，正则实际命中的是 `\\z`。即使删除 `[:.]\\s` 分支，这两条用例也会通过，而 `Build Go / Redis / Kafka. Details → elsewhere` 这类说明会重新产生误拦。应增加后续存在箭头的句号和冒号用例，验证确实由第一个标点决定是否提取列表。"
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "6fbc8073d14af1813484415f4a0a5d1359f26db3",
+  "head": "5ce0d38b34dd39cdc451906c7f17cc457df52384",
+  "candidate_digest": "f7fd880de287fd86aff0ca9da45071ebf53e30dc164e2b92740a01a2aa4e4ff4",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "5e9d38d5d2874ba0029ba61708633c7c499e221a93ffeafbea4e1ac0b23dcedc",
+  "elapsed_seconds": 53.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 52.5,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T07:35:46+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T073546Z-review-1181031.txt"
+}

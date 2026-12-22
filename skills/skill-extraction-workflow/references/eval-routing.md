@@ -19,11 +19,10 @@
 
 | 类型 | 级别 | 判据 |
 |---|---|---|
-| `dangling_redirect` | **blocking** | backtick 的 `` `X` `` redirect,X 不是已装 skill(显式 skill-ref 语法 + 未知目标) |
+| `dangling_redirect` | **blocking** | 箭头后的词带连字符(有无 backtick 都算),却不是已装 skill;文件名、路径、命令也不例外;Skip 段里任何 backtick 的未知名字也算 |
 | `exact_trigger_collision` | **blocking** | 同一归一触发词被 ≥2 skill 认领,且认领方之间无互相 redirect 消歧 |
 | `exact_trigger_collision_disambiguated` | advisory | 同上但认领方之间存在 redirect(已消歧) |
 | `fuzzy_collision` | advisory | 一个 skill 的完整触发词是另一 skill 触发词的子串 |
-| `possible_dangling` | advisory | 裸(无 backtick)redirect 目标含连字符、像 skill 名但未安装(疑似改名/删除) |
 | `prose_redirect_target` | advisory | Skip redirect 的目标从句含 `owner`/`reviewer` 却没有任何 backtick 的已装 skill —— 无法确定路由的散文死链(如 `→ the adversarial or delete-code review owner`) |
 
 **为什么这么分级**:真正的风险是造出 flaky/可作弊、于是被无视的门禁。裸单词 redirect(`-> stack skill`)按普通英文忽略,不误报;单向 `A->B`(枢纽→叶)是正确路由,不报。`prose_redirect_target` 只在从句显式说"owner/reviewer"却给不出可解析 skill 时报,避免对通用散文误报——刻意留在 advisory:散文匹配非 ground truth,只 nudge 作者点名真 skill,不挡 merge。
@@ -36,7 +35,7 @@
 
 ## 解 blocking
 
-- `dangling_redirect`:目标 skill 不存在 —— 改对名字,或目标确实没装就别用 backtick skill-ref 语法。
+- `dangling_redirect`:目标 skill 不存在 —— 改对名字;如果它不是 skill(文件、路径、命令),就别紧跟在箭头后面。
 - `exact_trigger_collision`:两个 skill 抢同一触发词 —— 要么在一方 `Skip when … → 另一方` 显式消歧,要么把触发词改具体让两者不再字面相同。
 
 ## Tier-2:路由 task-bank + 廉价 grader(已落地,advisory)

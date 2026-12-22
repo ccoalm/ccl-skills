@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Use automatically after changing code or executable tests, before completion or landing handoff, even without a user review request. Obtain independent CLI review/challenge across Claude Code, Kimi, OpenCode, or Codex by capability, model-family independence, and the user's client order; also covers Claude-only consultation, code review, Claude review, Kimi review, OpenCode review, second opinion, 找茬, 唱反调, or 第二意见. Skip 改动/提交值不值得修这类交付裁决 → product-rd-workflow；本技能执行评审，不裁决交付价值。
+description: "改完代码或可执行测试后、交付前自动使用，无需用户开口：找独立模型评审 diff（Claude / Codex / Kimi / OpenCode）。code review, second opinion, challenge, 第二意见, 找茬, 唱反调；也可单独问 Claude 一个问题。改动值不值得做 → product-rd-workflow。"
 ---
 
 # Code Review

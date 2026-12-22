@@ -1,6 +1,6 @@
 ---
 name: platform-service-connectivity
-description: 服务互通 / service mesh / service discovery / mTLS / retry / timeout / circuit breaker / lane routing → design or debug how one request safely reaches another service across environments, mesh, clients, HTTP/RPC, and queues.
+description: "服务间调用：超时 / 重试 / 熔断 / mTLS / service mesh / 服务发现 / 泳道路由 → 设计或排查请求如何跨环境、网格、HTTP/RPC、队列安全到达另一个服务。timeout, retry, circuit breaker."
 ---
 
 # Platform Service Connectivity

@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve detection of malformed hyphenated redirect targets",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 32,
+      "body": "`Skip work → `gone--skill`` now passes because the matcher rejects consecutive hyphens and cannot reach the closing backtick. The previous matcher captured the entire unknown name and blocked it. A bare `→ gone--skill` also passes because only `gone` is captured and subsequently ignored."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude paths containing hidden files or non-ASCII components",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 32,
+      "body": "`export → import-data/.env` and `export → import-data/报告.csv` now block on the nonexistent skill `import-data`. The path exclusion requires an ASCII word character immediately after the slash, so both valid paths bypass the filename exemption and become blocking findings."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude filenames with additional punctuation before their extension",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 32,
+      "body": "`export → import-data+v2.csv` now blocks on `import-data` because the matcher accepts `+` as a target boundary without checking the remaining filename. The same issue affects `import-data--backup.csv`, where the new hyphen grouping stops before the double hyphen. Neither filename should block routing validation."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "97df3f3bb26483524f8d7d9a3624edbc7bcd31b1",
+  "head": "147f33542ae17bedc346e8ac04f79ad520dfecfc",
+  "candidate_digest": "72ab7faa33e7e66d607ffb7068073ac49ab289edbf75813d1f393ff798f0e94b",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "926c14cfd933be5b1d289144683ac94151f87fd35e48ee432bc92f92d07d8c1d",
+  "elapsed_seconds": 34.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 33.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T08:51:53+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T085153Z-review-2345104.txt"
+}

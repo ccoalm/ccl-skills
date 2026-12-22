@@ -7,7 +7,8 @@
 # `->`/`→` arrow also appears in prose) and flags routing-surface defects:
 #
 #   BLOCKING (objective, deterministic):
-#     - dangling redirect: a backticked `skill-ref` redirect target that is not an installed skill
+#     - dangling redirect: a hyphenated name after an arrow that is not an installed skill,
+#       backticked or bare; in a Skip section also any backticked name
 #     - exact trigger collision: an identical normalized trigger claimed by >=2 skills with
 #       no mutual skip/redirect disambiguation between them
 #
@@ -24,6 +25,21 @@
 require "yaml"
 require "json"
 require "set"
+
+# The whole ASCII word after an arrow, optionally inside an opening bracket or
+# quote, up to a space, a separator, a non-ASCII character or the next arrow. It is
+# taken as written: a file, a path or "a+b" stays one word, so it can never pass
+# for the skill it starts with.
+ARROW_WORD = /(?:->|→)[[:space:](（［【「『“‘《〈<\[{"'*]*((?:(?!->)[!-~&&[^\s,;:|<>"'()\[\]{}*]])+)/
+
+# => [[backticked, name], ...]. Only a pair of backticks around the whole word is
+# dropped; one inside it is part of a wrong name.
+def redirect_targets(text)
+  text.scan(ARROW_WORD).map do |raw,|
+    raw = raw.sub(/[.!?]+\z/, "")
+    [raw.count("`") > 1, raw.sub(/\A`([^`]+)`\z/, '\1')]
+  end
+end
 
 root = ARGV[0]
 if root.nil? || root.empty?
@@ -49,7 +65,7 @@ end
 installed = skill_files.map { |p| File.basename(File.dirname(p)) }.to_set
 
 # --- parse each skill's routing surface -------------------------------------
-# claims[skill]   => [{trigger:, norm:, kind: use|proactive}]
+# claims[skill]   => [{trigger:, norm:, kind: use|proactive|lead}]
 # redirects[skill]=> [{target:, backticked:, in_skip:}]
 claims = Hash.new { |h, k| h[k] = [] }
 redirects = Hash.new { |h, k| h[k] = [] }
@@ -91,13 +107,32 @@ skill_files.each do |path|
     end
   end
 
+  # Leading list: "phrase / phrase / phrase → what it does" (or "：", "。").
+  # The first mark decides: an English colon or sentence end means the slashes
+  # are prose, not triggers. Quoted Use-when triggers, when present, stay the
+  # source above.
+  lead, mark = pre_skip.match(/\A(.*?)(->|→|：|。|:|\.\s|\z)/m).captures
+  if claims[name].empty? && lead.include?(" / ") && ["->", "→", "：", "。"].include?(mark)
+    lead.split(" / ").each do |q|
+      norm = q.strip.downcase
+      claims[name] << { trigger: q.strip, norm: norm, kind: "lead" } unless norm.empty?
+    end
+  end
+
+  # Pointers outside a Skip section ("X → skill-name"). An arrow there may also
+  # introduce prose or a command, so a word counts only when it is an installed
+  # skill or has a hyphen.
+  redirect_targets(pre_skip).each do |backticked, target|
+    next if target == name || !(installed.include?(target) || target.include?("-"))
+    redirects[name] << { target: target, backticked: backticked, in_skip: false }
+  end
+
   # Redirect targets: a skill token immediately after an arrow, backticked or bare.
   # Bare targets that are not installed skills are treated as generic English
   # ("-> stack skill") and ignored; only a backticked unknown is a dangling defect.
   # Allow leading whitespace and any opening bracket/quote (ASCII + fullwidth +
   # CJK) after the arrow, e.g. "→ (`missing-skill`)" / "→ ［`x`］" / "→ 「x」".
-  skip_seg.scan(/(?:->|→)[\s(（［【「『\[{"']*(`?)([a-z][a-z0-9-]+)\1/).each do |bt, target|
-    backticked = bt == "`"
+  redirect_targets(skip_seg).each do |backticked, target|
     redirects[name] << { target: target, backticked: backticked, in_skip: true }
   end
 
@@ -136,17 +171,20 @@ end
 blocking = []
 advisory = []
 
-# Dangling redirect (BLOCKING): backticked skill-ref that is not installed.
+# Dangling redirect (BLOCKING): the target is not installed. A word with
+# a hyphen must be a skill, with or without backticks. There is no exemption for
+# files, paths or commands: telling them apart let renamed skills through, and their
+# author only has to write them without the arrow.
 redirects.each do |skill, list|
   list.each do |r|
-    next unless r[:backticked]
     target = r[:target]
+    next unless target.include?("-") || (r[:backticked] && r[:in_skip])
     next if target == skill
     next if installed.include?(target)
     blocking << {
       type: "dangling_redirect",
       skill: skill,
-      detail: "Skip redirect to `#{target}` but no such installed skill"
+      detail: "redirect to `#{target}` but no such installed skill; fix the name, or drop the arrow if it is not a skill"
     }
   end
 end
@@ -192,24 +230,6 @@ norms.each do |a|
     advisory << {
       type: "fuzzy_collision",
       detail: "trigger #{a.inspect} (#{a_skills.sort.join(',')}) is a substring of #{b.inspect} (#{b_skills.sort.join(',')})"
-    }
-  end
-end
-
-# Possible dangling (ADVISORY): a BARE (un-backticked) redirect target that looks
-# like a skill name (kebab with a hyphen) but is not installed — likely a renamed
-# or removed skill referenced without backticks. Single-word bare targets are
-# treated as generic English ("-> stack skill") and ignored. (One-way A->B
-# redirects are NOT flagged: hub->leaf routing is correct, not a defect.)
-redirects.each do |skill, list|
-  list.uniq { |r| r[:target] }.each do |r|
-    target = r[:target]
-    next if r[:backticked]            # backticked unknowns are BLOCKING above
-    next unless target.include?("-")  # hyphen => looks like a skill ref, not English
-    next if installed.include?(target)
-    advisory << {
-      type: "possible_dangling",
-      detail: "#{skill} bare redirect to #{target} (hyphenated, not installed — renamed/removed skill?)"
     }
   end
 end

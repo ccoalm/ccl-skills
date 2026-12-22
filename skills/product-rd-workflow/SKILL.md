@@ -1,6 +1,6 @@
 ---
 name: product-rd-workflow
-description: 加功能/新需求/技术方案/方案评估/技术选型/可行性评估/工作量评估/多阶段重构/推倒重来/重新开发/完全重新开始/清除代码重新开发/redo-from-scratch/继续之前的重构·开发/resume-in-flight-delivery/项目分析/无栈 owner 的服务边界·数据归属/service-boundary-data-ownership/spec·PRD·需求文档实质内容写错要改对（substance 修正）/方案评审通过·进入实现阶段 → end-to-end product R&D router for requirement shaping, spec/plan, implementation gates, assessment, redo/refactor, and multi-stack standards.
+description: "加新功能 / 新需求怎么做 / 技术方案 / 选型 / 可行性与工作量评估 / 项目分析 / 多阶段重构 / 推倒重来 / 重新开发 / 完全重新开始 / 清除代码重来 / redo from scratch / 继续之前的重构或开发 / 方案通过开始实现 / 功能下线 / spec·PRD 内容写错要改对 → 端到端研发流程入口：分类、方案、实现 gate、跨端统筹，以及没有对应语言技能时的服务边界。end-to-end product R&D router."
 ---
 # Product R&D Workflow
 

@@ -1,6 +1,6 @@
 ---
 name: go-microservice-dev
-description: Use when implementing, modifying, scaffolding, generating, or testing a new product's Go microservice, backend feature, or standalone Go CLI/tooling binary using protobuf IDL, Kitex or similar RPC, Hertz or similar HTTP, Wire/DI, MySQL/GORM-style DAL, Redis, MQ, dynamic config, code generation, and focused tests. For reproduction, isolation, or root-cause debugging, use defect-diagnosis first; this skill owns the Go implementation/fix. Triggers also include "用 Go 写一个服务", "Go 后端怎么搞", "Kitex 接口怎么写", "GORM 加索引", "用 Go 写个命令行工具", "重构 Go 服务里的某文件/某类(局部)", "拆分 Go 服务中的大文件或大类", "refactor a file/class within a Go service".
+description: "用 Go 写或改服务与接口：Kitex / Hertz / protobuf / Wire / GORM / Redis / MQ / errgroup 并发、代码生成、单测；用 Go 写个命令行工具；拆大文件等局部重构。implement or refactor Go code. 服务怎么拆 → software-architecture；查根因 → defect-diagnosis。"
 ---
 
 # Go Microservice Dev

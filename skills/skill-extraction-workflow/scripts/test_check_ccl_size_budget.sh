@@ -663,7 +663,7 @@ git -C "$WORD_REPO" checkout -qb feature
 # Case f1: frontmatter words do not consume the body budget. The changed-file
 # token pins the exact metric so silently counting YAML makes this test red.
 {
-  printf -- '---\nname: demo-skill\ndescription: '
+  printf -- '---\nname: demo-skill\ndescription: fixture\nnotes: '
   repeat_word meta 6000
   printf -- '---\n\nonly two\n'
 } > "$WORD_SKILL"
@@ -1155,5 +1155,86 @@ assert_rc "$nested_rc" 0 "nested export inside enclosing checkout must downgrade
 assert_contains "entrypoint_size_trend_partial: base=unknown reason=not-a-git-worktree" "$nested_out" "nested export reports not-a-git-worktree"
 assert_contains "entrypoint_size_blocking_unevaluated" "$nested_out" "nested export emits unevaluated token"
 assert_not_contains "entrypoint_size_blocking_ok" "$nested_out" "nested export must not claim blocking_ok"
+
+# ---------------------------------------------------------------------------
+# Skill-listing budget: hosts put every description into one shared listing, so
+# the total over all skills is budgeted, not only each description.
+# ---------------------------------------------------------------------------
+LIST_REPO="$TMP/listing"
+mkdir -p "$LIST_REPO/agent-context"
+git init -q -b main "$LIST_REPO"
+git -C "$LIST_REPO" config user.email test@example.invalid
+git -C "$LIST_REPO" config user.name "Test User"
+write_listing_skill() { # <name> <description>
+  mkdir -p "$LIST_REPO/skills/$1"
+  printf '%s\n' '---' "name: $1" "description: $2" '---' '' 'Body.' > "$LIST_REPO/skills/$1/SKILL.md"
+}
+run_listing() { # [env assignments...]
+  set +e
+  list_out="$(env -u CCL_SKILL_BASE_REF "$@" bash "$SIZE_SCRIPT" "$LIST_REPO" 2>&1)"
+  list_rc=$?
+  set -e
+}
+commit_listing() { git -C "$LIST_REPO" add -A; git -C "$LIST_REPO" commit -qm "$1"; }
+# 3000 Han characters are 9000 bytes: the budget counts characters.
+han_3000="$(ruby -e 'print "\u6d4b" * 3000')"
+write_listing_skill one "$han_3000"
+write_listing_skill two "$(repeat_char a 2400)"
+commit_listing "listing base"
+git -C "$LIST_REPO" checkout -qb feature
+
+# Case i1: exactly at the budget passes, and the total is reported.
+write_listing_skill two "$(repeat_char a 2500)"
+run_listing
+assert_rc "$list_rc" 0 "a listing exactly at the budget must pass"
+assert_contains "skill_listing_chars_head=5500 skill_listing_chars_base=5400 budget=5500" "$list_out" "listing total is reported in characters"
+assert_contains "skill_listing_budget_ok" "$list_out" "clean listing verdict"
+
+# Case i1b: surrounding whitespace is not part of the description, as in the metadata validator.
+write_listing_skill two "\"$(repeat_char a 2500)  \""
+run_listing
+assert_rc "$list_rc" 0 "trailing whitespace must not count"
+write_listing_skill two "$(repeat_char a 2500)"
+
+# Case i1c: a hidden directory is not a skill in the base either.
+mkdir -p "$LIST_REPO/skills/.archive"
+write_listing_skill .archive "$(repeat_char a 200)"
+run_listing CCL_SKILL_BASE_REF="$(git -C "$LIST_REPO" add -A && git -C "$LIST_REPO" commit -qm hidden && git -C "$LIST_REPO" rev-parse HEAD)"
+assert_contains "skill_listing_chars_head=5500 skill_listing_chars_base=5500 " "$list_out" "hidden directories are left out of both totals"
+git -C "$LIST_REPO" reset -q --soft main
+
+# Case i2: one character over the total blocks.
+write_listing_skill three "b"
+run_listing
+assert_rc "$list_rc" 1 "crossing the listing budget must block"
+assert_contains "skill_listing_budget_block: total=5501" "$list_out" "crossing names the total"
+assert_not_contains "skill_listing_budget_ok" "$list_out" "no ok token beside a listing block"
+assert_not_contains "entrypoint_size_blocking_ok" "$list_out" "no aggregate ok token beside a listing block"
+
+# Case i3: a block-scalar description is measured by its value, not by its first line.
+rm -rf "$LIST_REPO/skills/three"
+{ printf '%s\n' '---' 'name: two' 'description: |'; printf '  %s\n' "$(repeat_char a 3500)"; printf '%s\n' '---' '' 'Body.'; } > "$LIST_REPO/skills/two/SKILL.md"
+run_listing
+assert_rc "$list_rc" 1 "a block-scalar description must not hide its length"
+
+# Case i4: over budget in the base => level and shrinking land, growth blocks.
+write_listing_skill two "$(repeat_char a 4000)"
+commit_listing "over-budget state"
+git -C "$LIST_REPO" branch -f main HEAD
+printf 'More body.\n' >> "$LIST_REPO/skills/two/SKILL.md"
+run_listing
+assert_rc "$list_rc" 0 "an over-budget base must not redden a body-only change"
+assert_contains "skill_listing_budget_legacy_ok" "$list_out" "level over-budget listing is reported as legacy"
+write_listing_skill two "$(repeat_char a 3900)"
+run_listing
+assert_rc "$list_rc" 0 "shrinking an over-budget listing lands"
+write_listing_skill two "$(repeat_char a 4001)"
+run_listing
+assert_rc "$list_rc" 1 "growing an over-budget listing blocks"
+
+# Case i5: without a base, an over-budget listing fails closed and an in-budget one passes.
+run_listing CCL_SKILL_BASE_REF=no-such-ref
+assert_rc "$list_rc" 1 "over budget with no base must fail closed"
+assert_contains "skill_listing_budget_block_partial" "$list_out" "the missing base is named"
 
 echo "test_check_ccl_size_budget: ok"

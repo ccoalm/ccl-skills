@@ -1,6 +1,6 @@
 ---
 name: llm-inference-integration
-description: Use when designing, implementing, reviewing, debugging, or operating LLM, agent, RAG, prompt, model-routing, streaming, evaluation, replay, shadow, token-cost, or batch inference features across backend products. Product-agnostic; do not depend on prior codebase names, paths, providers, or business domains. Triggers also include "接 LLM", "大模型怎么调", "提示词怎么写", "RAG 怎么实现", "LLM 智能体 / 工具调用怎么搭", "模型评测".
+description: "接 LLM / 大模型怎么调 / 提示词 / RAG / 智能体 agent / 工具调用 schema / 流式输出 / 模型路由 / 模型评测与回放 / token 成本 / 批量推理：设计、实现、评审和运维产品里的 LLM 功能。build or debug LLM, agent, RAG features."
 ---
 
 # LLM Inference Integration

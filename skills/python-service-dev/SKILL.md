@@ -1,6 +1,6 @@
 ---
 name: python-service-dev
-description: 用 Python 写接口 / FastAPI / Django model / Celery 任务 / pytest → implement, modify, scaffold, test, and wire Python backend services, workers, packages, standalone CLI/tooling, migrations, Redis, queues, config, observability, and clients. Triggers also include "用 Python 写个命令行工具", "重构 Python 服务里的某文件/某类(局部)", "refactor a file/class within a Python service". For reproduction, isolation, or root-cause debugging, use defect-diagnosis first; for architecture/layering decisions or a service-wide refactor, use software-architecture; for a multi-stage / cross-module refactor delivery, re-enter product-rd-workflow.
+description: "用 Python 写或改接口与服务：FastAPI / Django model / Celery 任务 / 迁移 / Redis / 队列 / pytest 命令；用 Python 写个命令行工具；重构 Python 服务里的某文件/某类(局部)或单个函数。implement Python code. 整体分层或重构 → software-architecture；查根因 → defect-diagnosis。"
 ---
 
 # Python Service Dev
