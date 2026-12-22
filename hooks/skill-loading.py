@@ -22,6 +22,10 @@ SOURCE_EXTENSIONS = frozenset((
 EXTRACTION_OWNER = 'ccl-skills:skill-extraction-workflow'
 PRODUCT_WORKFLOW = 'ccl-skills:product-rd-workflow'
 STAGE_REFERENCES = ('references/stage-plan-and-design.md', 'references/stage-quality-and-landing.md')
+# The workflow entry carries stage summaries; the stage text is in references a
+# session reaches only if something makes it read them.
+STAGE_NOTE = (PRODUCT_WORKFLOW + ' is loaded in this context: {}, read its `' + '` and `'.join(STAGE_REFERENCES)
+              + '` in full. Its entry only summarizes the plan, quality-gate and landing rules those files hold. ')
 BASH_WRITE_HINT_RE = re.compile(
     r'(?:^|[\s;&|<>()/`{!])(?:mv|rm|tee|sed|perl|cp|install|ln|rsync|touch|truncate|unlink'
     r'|bash|sh|zsh|python[0-9.]*|node|ruby)(?=$|[\s;&|<>()`}])'
@@ -126,6 +130,46 @@ def ccl_skill_loaded(loaded):
                 ROOT / 'skills' / bare / 'SKILL.md').is_file():
             return True
     return False
+
+
+def extraction_owner_loaded(loaded):
+    # Some hosts (OpenCode) load CCL skills under bare names.
+    return EXTRACTION_OWNER in loaded or EXTRACTION_OWNER.rpartition(':')[2] in loaded
+
+
+def manifest_scope(path, cwd):
+    """(path, root) of the checkout an edited file belongs to.
+
+    The file may sit outside the session's project, or in a checkout nested in it.
+    """
+    root = project_root(cwd)[0]
+    if not root and not os.path.isabs(path):
+        return path, root
+    target = os.path.join(root or '/', path)
+    if not root or not _under(target, root):
+        directory = os.path.realpath(os.path.dirname(target))
+        return os.path.join(directory, os.path.basename(target)), project_root(directory)[0]
+    directory = os.path.dirname(target)
+    while directory != root and _under(directory, root):
+        if os.path.lexists(os.path.join(directory, '.git')):
+            return target, directory
+        directory = os.path.dirname(directory)
+    return target, root
+
+
+def edit_owners_loaded(helper, paths, shared, loaded, cwd):
+    """Whether every file of an edit already has its owning skill in this context.
+
+    The shared surface also needs the extraction owner, which owns its markdown.
+    Without a usable owner map nothing is proven.
+    """
+    if helper is None or not loaded or shared and not extraction_owner_loaded(loaded):
+        return False
+    try:
+        scoped = [manifest_scope(path, cwd) for path in paths if Path(path).suffix.lower() in SOURCE_EXTENSIONS]
+        return all(helper.owners_loaded([path], loaded, root) for path, root in scoped)
+    except Exception:
+        return False
 
 
 def digest(value):
@@ -408,7 +452,7 @@ def handle(payload, base):
         loaded = summary.get('completed_skills', []) if complete else []
         if lane == 'delegation' and 'ccl-skills:multi-agent-delegation' in loaded:
             return base
-        if shell and shared and EXTRACTION_OWNER in loaded:
+        if shell and shared and extraction_owner_loaded(loaded):
             return base
         if shell and not shared and (not complete or ccl_skill_loaded(loaded)):
             return base  # unknown load state, or an owner is already in context
@@ -422,18 +466,12 @@ def handle(payload, base):
                       + ' did not execute. Before retrying, '
                       'apply the canonical routing rule and load the owning implementation skill if missing '
                       'from the current context. If already loaded, apply it without unnecessary re-reading. ')
-            if shared and EXTRACTION_OWNER not in loaded:
+            if shared and not extraction_owner_loaded(loaded):
                 reason += ('This edit targets a ccl-skills shared-skill or plugin-behavior surface ('
                            + shared[0] + '). Invoke ' + EXTRACTION_OWNER + ' now and record its extraction '
                            'charter before this edit, even when another owner (a bug fix, a test change) also '
                            'applies: the charter cannot be written after the edits, and the stop backstop '
                            'fires only after commit, push and pull request. ')
-            if PRODUCT_WORKFLOW in loaded:
-                # The workflow entry carries stage summaries; the stage text is in
-                # references a session reaches only if something makes it read them.
-                reason += (PRODUCT_WORKFLOW + ' is loaded in this context: before retrying, read its `'
-                           + '` and `'.join(STAGE_REFERENCES) + '` in full. Its entry only summarizes the '
-                           'plan, quality-gate and landing rules those files hold. ')
         reason += routing_rule() + (' Resolve this checkpoint yourself; do not ask the user to approve skill loading. '
                           'Respect explicit user scope and skill choices. This is one bounded replan opportunity, '
                           'not new authority or proof that the owner is correct.')
@@ -441,7 +479,11 @@ def handle(payload, base):
         # hint, and loads the helper only when its denial is actually emitted.
         hazards = hazard_helper() if lane == 'implementation' and not shell else None
         targets = (shared or project) if shell else parsed['paths']
-        first = state.claim_attempt(lane, epoch)
+        # An edit whose files all have their owner loaded passes without spending the
+        # attempt, so a later edit in another language still meets the checkpoint.
+        covered = lane == 'implementation' and not shell and edit_owners_loaded(
+            hazards, targets, shared, loaded, cwd)
+        first = not covered and state.claim_attempt(lane, epoch)
         owners = hazard_helper() if shell and first else hazards
         missing = []
         if owners and (first or complete):
@@ -456,6 +498,8 @@ def handle(payload, base):
             cards = hazard_cards(hazards, state, epoch, targets, payload.get('tool_input')) if hazards else ''
             if missing:
                 cards = (cards + '\nCandidate stack owner(s): ' + ', '.join(missing) + '.').lstrip()
+            if covered and PRODUCT_WORKFLOW in loaded and state.claim_hazard('stage-references', epoch, 'note-'):
+                cards = (STAGE_NOTE.format('if not read yet') + '\n' + cards).rstrip()
             if not cards:
                 return base
             result = dict(base)
@@ -466,6 +510,9 @@ def handle(payload, base):
             output.update(hookEventName='PreToolUse', additionalContext=cards)
             result['hookSpecificOutput'] = output
             return result
+        if (lane == 'implementation' and PRODUCT_WORKFLOW in loaded
+                and state.claim_hazard('stage-references', epoch, 'note-')):
+            reason += ' ' + STAGE_NOTE.format('before retrying').rstrip()
         if missing:
             reason += ' Candidate stack owner(s) from the target file extension: ' + ', '.join(missing) + '.'
         if hazards:

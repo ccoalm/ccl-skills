@@ -157,19 +157,25 @@ function additionalContext(run: HookRun) {
 // Mirrors hooks/hazard_cards.py: the five card classes and the 1,200-byte card budget.
 const HAZARD_CARD_LINE = /^\[ccl-hazard-card:(?:concurrency|tx_money_auth|retry_idempotency|contract_schema|failure_timeout)\] /
 const MAX_HAZARD_CARD_BYTES = 1200
+// Mirrors STAGE_NOTE in hooks/skill-loading.py. One fixed line, outside the card budget.
+const STAGE_NOTE_LINE = /^ccl-skills:product-rd-workflow is loaded in this context: /
 
 function hazardCardBlocks(text: string) {
   const disabled = (process.env.CCL_DISABLE_HAZARD_CARDS ?? "").trim().toLowerCase()
   if (["1", "true", "yes", "on"].includes(disabled)) return []
   const ownerHint = /^Candidate stack owner\(s\): ccl-skills:[a-z-]+(?:, ccl-skills:[a-z-]+)*\.$/
-  return text.split("\n").filter((line) => HAZARD_CARD_LINE.test(line) || ownerHint.test(line))
+  return text.split("\n").filter((line) => HAZARD_CARD_LINE.test(line) || ownerHint.test(line) || STAGE_NOTE_LINE.test(line))
 }
 
 function boundedHazardCards(lines: string[]) {
   const kept: string[] = []
   let used = 0
   for (const line of new Set(lines)) {
-    const bytes = Buffer.byteLength(line, "utf8") + (kept.length ? 1 : 0)
+    if (STAGE_NOTE_LINE.test(line)) {
+      kept.push(line)
+      continue
+    }
+    const bytes = Buffer.byteLength(line, "utf8") + (used ? 1 : 0)
     if (used + bytes > MAX_HAZARD_CARD_BYTES) continue
     kept.push(line)
     used += bytes
@@ -818,21 +824,28 @@ export const CclSkills = async (context: {
         // advisories stay unsurfaced as before. Cards are claimed when emitted (at most once).
         const hazardCards: string[] = []
         for (const filePath of targets) {
-          const reason = blockReason(filePath)
-          if (reason) {
-            throw new Error(
-              [
-                "ccl-skills worktree guard blocked this edit.",
-                `Target file: ${filePath}`,
-                reason,
-                "Create a feature worktree first (git worktree add -b <branch> <path>), then retry the edit there.",
-              ].join("\n"),
-            )
-          }
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { ...args, file_path: filePath } }, cwd)
-          enforce(runHook(hooksRoot, "guard-edit-isolation.sh", hookPayload, cwd, 10_000), "ccl-skills edit-isolation guard")
-          const dispatch = runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, cwd, 10_000)
-          enforce(dispatch, "ccl-skills owner-dispatch guard")
+          let dispatch: HookRun
+          try {
+            const reason = blockReason(filePath)
+            if (reason) {
+              throw new Error(
+                [
+                  "ccl-skills worktree guard blocked this edit.",
+                  `Target file: ${filePath}`,
+                  reason,
+                  "Create a feature worktree first (git worktree add -b <branch> <path>), then retry the edit there.",
+                ].join("\n"),
+              )
+            }
+            enforce(runHook(hooksRoot, "guard-edit-isolation.sh", hookPayload, cwd, 10_000), "ccl-skills edit-isolation guard")
+            dispatch = runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, cwd, 10_000)
+            enforce(dispatch, "ccl-skills owner-dispatch guard")
+          } catch (error) {
+            // An earlier file of this patch already claimed its cards; a retry cannot show them again.
+            if (error instanceof Error && hazardCards.length) error.message += `\n\n${boundedHazardCards(hazardCards)}`
+            throw error
+          }
           hazardCards.push(...hazardCardBlocks(additionalContext(dispatch)))
         }
         if (hazardCards.length) setPendingHazardCards(sessionID, callID, boundedHazardCards(hazardCards))

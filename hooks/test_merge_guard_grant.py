@@ -415,6 +415,11 @@ class Commands(Session):
                 decision, text = self.run_command(command)
                 self.assertEqual(decision, 'deny', text)
 
+    def test_help_beside_a_granted_merge_is_not_released(self):
+        for command in (MERGE + ' && gh pr merge --help', 'gh pr merge --help; ' + MERGE):
+            with self.subTest(command=command):
+                self.assertEqual(self.run_command(command)[0], 'deny')
+
     def test_a_trailing_newline_changes_nothing(self):
         self.assertMerges(MERGE + '\n')
 

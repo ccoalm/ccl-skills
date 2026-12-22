@@ -112,6 +112,41 @@ class TaskEntryTests(unittest.TestCase):
                 output, _ = self.run_hook(prompt=prompt)
                 self.assertEqual(output, expected)
 
+    def boundary_for(self, payload, **env):
+        result = subprocess.run(['bash', str(ROOT / 'hooks/task-entry.sh')], input=json.dumps(payload), text=True,
+                                capture_output=True, timeout=5, env={'PATH': os.environ['PATH'], **env})
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        context = json.loads(result.stdout)['hookSpecificOutput']['additionalContext']
+        self.assertLessEqual(len(context.encode()), 4096)
+        self.assertIn('a partial read is not a load', context.lower())
+        self.assertIn('Verify the end of SKILL.md before proceeding', context)
+        return context
+
+    def test_only_a_proven_claude_code_prompt_drops_the_chunked_read_demand(self):
+        # Claude Code states what it cut from a tool result; other hosts may drop the middle unmarked.
+        claude = {'prompt': 'Add a feature', 'session_id': 'abc-1',
+                  'transcript_path': '/home/u/profile/projects/-repo/abc-1.jsonl'}
+        context = self.boundary_for(claude, CLAUDECODE='1', CODEX_HOME='/exported/for/other/tools')
+        self.assertNotIn('bounded chunks', context)
+        self.assertIn('notice', context)
+        # Only a Skill call is credited as a load on Claude Code, so nothing else is offered.
+        self.assertIn('Load it with the Skill tool', context)
+        self.assertNotIn('read it whole', context)
+        codex = '/home/u/.codex/sessions/2026/01/02/rollout-2026-01-02T00-00-00-abc-1.jsonl'
+        for name, payload, env in (
+                ('no host sign', claude, {}),
+                ('codex started inside claude', {**claude, 'transcript_path': codex}, {'CLAUDECODE': '1'}),
+                ('another session transcript', {**claude, 'session_id': 'other'}, {'CLAUDECODE': '1'}),
+                ('bridge shadow transcript', {**claude, 'transcript_path': '/srv/shadow/abc-1.jsonl'},
+                 {'CLAUDECODE': '1'}),
+                ('no transcript', {'prompt': 'x'}, {'CLAUDECODE': '1'}),
+                ('empty session', {**claude, 'session_id': '', 'transcript_path': '/srv/projects/p/.jsonl'},
+                 {'CLAUDECODE': '1'}),
+                ('empty directory', {**claude, 'transcript_path': '/srv/projects//abc-1.jsonl'}, {'CLAUDECODE': '1'}),
+                ('malformed fields', {**claude, 'session_id': 7, 'transcript_path': ['x']}, {'CLAUDECODE': '1'})):
+            with self.subTest(name=name):
+                self.assertIn('bounded chunks', self.boundary_for(payload, **env))
+
     def test_unreadable_hook_input_keeps_the_entry(self):
         expected, _ = self.run_hook(prompt='Add a feature')
         for raw in ['', 'not json', json.dumps(['<task-notification>']),

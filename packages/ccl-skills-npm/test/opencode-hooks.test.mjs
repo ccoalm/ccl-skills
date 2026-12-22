@@ -915,6 +915,52 @@ test("OpenCode pairs omitted and empty callID across before/after, rolls back fa
 	}
 });
 
+test("OpenCode delivers the stage note, and keeps cards when a later file of the patch is denied", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-opencode-note-"));
+	const home = join(root, "home"), project = join(root, "project");
+	mkdirSync(project, { recursive: true });
+	const runtime = copyRuntime(home);
+	// First file passes with a note and a card; the second file is denied.
+	writeFileSync(join(runtime, "scripts/owner-dispatch/owner-dispatch.sh"), "#!/bin/sh\nprintf '{}\\n'\n");
+	writeFileSync(join(runtime, "hooks/owner-dispatch-guard.sh"), `#!/bin/sh
+case "$(cat)" in
+*'denied.py"'*) printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"load the python skill"}}' ;;
+*) printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"ccl-skills:product-rd-workflow is loaded in this context: read its references.\\n[ccl-hazard-card:concurrency] card\\nother advisory"}}' ;;
+esac
+`);
+	const { hooks } = await loadPlugin(home, project);
+	try {
+		await hooks["tool.execute.before"]({ tool: "write", sessionID: "s", callID: "ok" },
+			{ args: { filePath: join(project, "a.go"), content: "x" } });
+		const output = { output: "Wrote file", metadata: {} };
+		await hooks["tool.execute.after"]({ tool: "write", sessionID: "s", callID: "ok" }, output);
+		assert.match(output.output, /product-rd-workflow is loaded in this context/);
+		assert.match(output.output, /\[ccl-hazard-card:concurrency\]/);
+		assert.doesNotMatch(output.output, /other advisory/);
+
+		const patchText = "*** Begin Patch\n*** Add File: a.go\n+x\n*** Add File: denied.py\n+x\n*** End Patch";
+		await assert.rejects(() => hooks["tool.execute.before"](
+			{ tool: "apply_patch", sessionID: "s", callID: "multi" }, { args: { patchText } }),
+		(error) => /load the python skill/.test(error.message)
+			&& /\[ccl-hazard-card:concurrency\] card/.test(error.message)
+			&& /product-rd-workflow is loaded in this context/.test(error.message));
+
+		// The adapter's own worktree guard refuses the second file before any hook runs.
+		const primary = join(root, "primary");
+		mkdirSync(primary);
+		assert.equal(spawnSync("git", ["init", "-q", primary]).status, 0);
+		writeFileSync(join(primary, ".worktree-only"), "");
+		const guarded = `*** Begin Patch\n*** Add File: a.go\n+x\n*** Add File: ${join(primary, "b.go")}\n+x\n*** End Patch`;
+		await assert.rejects(() => hooks["tool.execute.before"](
+			{ tool: "apply_patch", sessionID: "s", callID: "guarded" }, { args: { patchText: guarded } }),
+		(error) => /worktree guard blocked this edit/.test(error.message)
+			&& /\[ccl-hazard-card:concurrency\] card/.test(error.message));
+	} finally {
+		await hooks.dispose();
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("OpenCode surfaces hazard cards on the first-edit deny and appends later ones to the edit output once", async () => {
 	const root = mkdtempSync(join(tmpdir(), "ccl-opencode-hazard-"));
 	const home = join(root, "home"), project = join(root, "project"), state = join(root, "tmp");

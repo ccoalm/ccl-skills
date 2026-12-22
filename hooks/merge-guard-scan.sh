@@ -90,6 +90,61 @@ is_default_name() {
   fi
 }
 
+# Print the command with every quoted span made safe for the line-based masking in
+# merge_guard_scan: a quote or newline INSIDE a span becomes a neutral character,
+# so `"Bob's"` cannot pair its apostrophe with a later one and hide what is between.
+# Fails when the pairing is not certain (an escaped quote, `$'`, a heredoc, a quote
+# in a comment, nested quotes or several lines in a substitution, an open quote) or
+# a line continues.
+merge_guard_plain_quotes() {
+  awk '
+BEGIN { RS = "\001"; q = sprintf("%c", 39) }
+{
+  n = length($0); state = ""; out = ""; prev = " "
+  for (i = 1; i <= n; i++) {
+    c = substr($0, i, 1); d = substr($0, i + 1, 1)
+    if (state == "") {
+      if (c == "\\") {
+        if (d == q || d == "\"" || d == "\n") exit bad = 1
+        out = out c d; i++; prev = "x"; continue
+      }
+      if (c == "$" && d == q) exit bad = 1
+      if (c == "<" && d == "<") {
+        if (substr($0, i + 2, 1) != "<") exit bad = 1
+        out = out "<<<"; i += 2; prev = " "; continue
+      }
+      if (c == "#" && prev ~ /[[:space:];|&()]/) {
+        rest = substr($0, i); sub(/\n.*/, "", rest)
+        if (index(rest, q) || index(rest, "\"")) exit bad = 1
+      }
+      if (c == q || c == "\"") { state = c; from = i }
+      out = out c; prev = c; continue
+    }
+    if (c == state) {
+      if (c == "\"") {
+        span = substr($0, from, i - from)
+        opened = gsub(/\(/, "", span); closed = gsub(/\)/, "", span)
+        ticks = gsub(/`/, "", span)
+        if (ticks % 2 || (span ~ /\$/ && opened != closed)) exit bad = 1
+        if (span ~ /\n/ && (ticks || (span ~ /\$/ && opened))) exit bad = 1
+      }
+      state = ""; out = out c; prev = "x"; continue
+    }
+    if (state == "\"" && c == "\\") {
+      if (d == "\n") exit bad = 1
+      out = out "XX"; i++; continue
+    }
+    if (c == q || c == "\"") c = "X"
+    else if (c == "\n") c = " "
+    out = out c
+  }
+  if (state != "") exit bad = 1
+  printf "%s", out
+}
+END { exit bad }
+'
+}
+
 merge_guard_scan() {
 # Default branch of the repo at cwd; empty when cwd is not a git repo.
 # origin/HEAD is the only per-repo authoritative signal, and it is frequently
@@ -126,7 +181,17 @@ base_git_loaded=0
 # syntax; then unwrap single-word quotes (left-to-right pair consumption); then
 # mask remaining metachar spans. A "span-with-whitespace" pattern run first
 # would cross-pair a closing quote with the next opening one.
-masked=$(printf '%s' "$cmd" | sed -E \
+# A help spelling is released below only when the quotes around it pair exactly;
+# otherwise the text is masked as written and the help spelling keeps its deny.
+to_mask="$cmd"
+help_released=0
+help_spelling="(merge|accept)[[:space:]]+[\"']?(--help|-h)"
+if [[ "$cmd" =~ $help_spelling ]] \
+   && plain=$(printf '%s' "$cmd" | merge_guard_plain_quotes 2>/dev/null) && [ -n "$plain" ]; then
+  to_mask="$plain"
+  help_released=1
+fi
+masked=$(printf '%s' "$to_mask" | sed -E \
   -e 's/\\([<>&])/X/g' \
   -e 's/>\|/>/g' \
   -e 's#"([Hh][Tt][Tt][Pp][Ss]?://[^"[:space:]?#]*)([?#][^"]*)"#"\1"#g' \
@@ -135,6 +200,18 @@ masked=$(printf '%s' "$cmd" | sed -E \
   -e "s/'([^'[:space:];|&<>()]*)'/\\1/g" \
   -e 's/"[^"]*"/QUOTED/g' \
   -e "s/'[^']*'/QUOTED/g")
+# A merge subcommand followed by nothing but its help flag prints help and merges
+# nothing, so that one spelling becomes `true` and the rest of the command is
+# judged as usual. Only `2>&1` or a /dev/null redirect may follow,
+# up to `;`, `|`, `)`, `&&` or the line end: any other word could still turn the
+# call into a merge (`--help --help=false 45`), so it keeps DENY_HELP. This runs
+# before the segment split, which would tear `2>&1` away from the words after it.
+if [ "$help_released" = 1 ]; then
+  masked=$(printf '%s\n' "$masked" | sed -E \
+    -e ':a' \
+    -e 's#(^|[[:space:];|&(])(gh[[:space:]]+pr[[:space:]]+merge|glab[[:space:]]+mr[[:space:]]+(merge|accept))[[:space:]]+(--help|-h)([[:space:]]+(2>&1|[12]?>/dev/null))*[[:space:]]*($|[;|)]|&&)#\1true \7#' \
+    -e 'ta')
+fi
 # `>|` (clobber-override) is redirection-equivalent to `>`, but its `|` would be
 # torn by the `tr ';|&(){}'` segment split below and strand the command word in
 # a fragment (e.g. `git merge>|/log --ff-only origin/main` → the sync's flags
@@ -661,8 +738,9 @@ printf '%s\n' "$masked" | tr ';|&(){}' '\n' | while IFS= read -r seg; do
         # the id unresolvable so bound grants deny (unbound grants keep the
         # agent-side duty to target the discussed MR — documented residual).
         [ "$retarget" = 1 ] && mid="?"
-        # A help flag in flag position means the CLI prints help and merges
-        # nothing; deny it without touching any grant. A help token taken as a
+        # The bare help spelling was already replaced above. A help flag mixed
+        # with other words most likely prints help too, but that is not proven;
+        # deny it without touching any grant. A help token taken as a
         # known flag's value never reaches here, and an unknown value-taking
         # flag only makes this deny a real merge, never release one.
         if [ "$help" = 1 ]; then echo DENY_HELP; elif [ "$auto" = 1 ]; then echo DENY_AUTO; else

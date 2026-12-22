@@ -198,7 +198,7 @@ DENY_TEXT_GIT="合并授权闸：该命令会直接推进 main/默认分支（pu
 DENY_TEXT_GIT_UNRESOLVED="合并授权闸：命令用 -C/--git-dir/--work-tree 指向了另一个仓库，但目标路径写成了 shell 变量，本闸读的是命令文本、展开不了，因此无法确认它不是默认分支检出——按闭式失败处理。若这是「把 main 合进功能分支/worktree」（允许的形态），把目标写成**字面绝对路径**（git -C /abs/path/to/worktree merge origin/main），或直接 cd 进该 worktree 再执行；若确实要推进 main/默认分支，仍按 MR 流程走。"
 DENY_TEXT_AUTO="合并授权闸：该命令会开启 auto-merge / merge-when-pipeline-succeeds / 排队合并，或用 --admin 绕过平台检查。会话合并授权不适用于这些形态：执行必须一次性立即合并且不绕过检查（如 glab mr merge <iid> --repo https://host/group/repo --auto-merge=false --yes，见 worktree-isolation 合并执行协议）。"
 DENY_TEXT_MULTI="合并授权闸：同一条命令内检测到多个平台合并调用。每条命令只放行一个合并，拆开逐条执行；授权不受影响。"
-DENY_TEXT_HELP="合并授权闸：命令带 -h/--help，只会打印帮助、不会合并。查看帮助请用 glab help mr merge 或 gh help pr merge；正式合并时去掉帮助参数，授权不受影响。"
+DENY_TEXT_HELP="合并授权闸：-h/--help 和其他参数写在一起，无法确认只是查看帮助。查看帮助时合并命令后面只写 --help（可接 2>&1 或管道），或用 glab help mr merge、gh help pr merge；正式合并时去掉帮助参数，授权不受影响。"
 DENY_TEXT_AMBIGUOUS="合并授权闸：检测到原始 HTTP 客户端、变更 method 的选项和 merge endpoint。API 合并一律不放行，请改用 gh pr merge 或 glab mr merge，并写明编号和仓库；授权不受影响。"
 
 case "$cmd" in *ccl-merge-grant*) merge_guard_grant ;; esac
