@@ -64,7 +64,7 @@ Before pushing, commit and run the checks your change affects:
 CCL_SKILL_BASE_REF=origin/main make test-affected
 ```
 
-It always runs `check-ccl-skills.sh`, the shared Git text gate, and the `AGENTS.md` coverage gate, then picks the remaining checks and suites from the changed paths. Put `test-affected-plan` in the same command to preview them. Suites it reports as skipped or does not select run in CI; run one locally when you changed that suite or the script it tests. One exception: no CI job runs the `scripts/verify-sandbox/` suite, so after changing it run `make test-verify-sandbox` locally (needs Docker). After a fix, rerun only what the fix affects. When CI fails, reproduce the failing suite alone. Every CI check must pass before merge.
+It always runs `check-ccl-skills.sh`, the shared Git text gate, and the `AGENTS.md` coverage gate, then picks the remaining checks and suites from the changed paths. Put `test-affected-plan` in the same command to preview them. Suites it reports as skipped or does not select run in CI; run one locally when you changed that suite or the script it tests. CI cannot cover a suite it does not run: `test-affected` selects the public-data recipe suite of `multi-perspective-research` itself, but skips `scripts/verify-sandbox/` by default, so after changing that run `make test-verify-sandbox` locally (needs Docker). After a fix, rerun only what the fix affects. When CI fails, reproduce the failing suite alone. Every CI check must pass before merge.
 
 `make test` runs everything CI splits into the jobs below. Use it when CI is unavailable or a change is too broad for a narrower selection:
 

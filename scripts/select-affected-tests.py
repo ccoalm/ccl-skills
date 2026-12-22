@@ -1923,6 +1923,13 @@ def build_test_plan(
                 need_pytest_report = True
                 continue
 
+            if skill_name == "multi-perspective-research":
+                # No CI job runs this suite, so this selection is its only trigger.
+                recipe_suite = "skills/multi-perspective-research/scripts/test-public-data-acquisition-recipes.sh"
+                if path in (recipe_suite, "skills/multi-perspective-research/references/public-data-acquisition.md"):
+                    builder.add_suite(recipe_suite)
+                continue
+
             if skill_name == "product-rd-workflow":
                 if len(parts) >= 3 and parts[2] == "scripts":
                     builder.add_suite("skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh")

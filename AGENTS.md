@@ -63,7 +63,7 @@ CCL_SKILL_BASE_REF=origin/main make test-affected
 目标分支不是 `main` 时换成对应的远端分支。它总会跑结构检查 `check-ccl-skills.sh`、Git 文案检查和 `AGENTS.md` 覆盖检查，再按改动路径选其余检查与测试；把命令里的 `test-affected` 换成 `test-affected-plan` 可先看会跑什么。
 
 - **另外要跑的：** 改了 `skills/` 或 `hooks/` 时，先把结论性评审结果提交进本轮 specs 下的 `evidence/`，`git fetch` 目标分支后跑 `python3 skills/skill-extraction-workflow/scripts/check_review_evidence_present.py --repo-root . --base "$(git merge-base <target> HEAD)"`（不 fetch 时，过期的目标引用会让本地放行而 CI 拒绝）。改了 `packages/` 时跑 `npm --prefix packages/ccl-skills-npm test` 与 `npm --prefix packages/ccl-skills-npm run test:pack`。
-- **不在本地跑的：** 输出里标为 `skipped` 的慢套件，以及没被选中的套件，由 CI 运行，不算本地漏跑，也不阻塞推送。改的正是某个慢套件或它直接测的脚本时，只单独跑那一个。例外：CI 不跑 `scripts/verify-sandbox/` 的测试，改了它必须在本地跑 `make test-verify-sandbox`（需要 docker）。
+- **不在本地跑的：** 输出里标为 `skipped` 的慢套件，以及没被选中的套件，由 CI 运行，不算本地漏跑，也不阻塞推送。改的正是某个慢套件或它直接测的脚本时，只单独跑那一个。没有接进 CI 的测试不能靠 CI 兜底：`test-affected` 选中的照跑；`scripts/verify-sandbox/` 的测试它默认跳过，改了它必须在本地跑 `make test-verify-sandbox`（需要 docker）。
 - **修复之后：** 只重跑这次修复影响的检查，不重跑整组。
 - **CI 没过时：** 本地只复现失败的那一个套件，修好再推。合并前 CI 必须全部通过。
 - **`make test`：** 只在用户要求、CI 不可用，或改动大到选不出更小范围时跑。

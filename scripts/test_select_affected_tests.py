@@ -1333,13 +1333,22 @@ class SelectAffectedTestsUnit(unittest.TestCase):
         missing = sorted(p for p in literals if not (REPO_ROOT / p).is_file())
         self.assertEqual(missing, [], msg="selector names suites that do not exist")
 
+    def test_suite_that_ci_does_not_run_is_selected(self):
+        mod = load_selector()
+        suite = "skills/multi-perspective-research/scripts/test-public-data-acquisition-recipes.sh"
+        for path in (suite, "skills/multi-perspective-research/references/public-data-acquisition.md"):
+            with self.subTest(path=path):
+                self.assertIn(suite, mod.build_test_plan([path], repo_root=REPO_ROOT)["parallel_suites"])
+        contract = "skills/multi-perspective-research/scripts/AGENTS.md"
+        self.assertNotIn(suite, mod.build_test_plan([contract], repo_root=REPO_ROOT)["parallel_suites"])
+
     def test_path_without_a_mapped_suite_is_left_to_ci(self):
         mod = load_selector()
         # path -> (reported as unmapped, suite found next to it)
         cases = {
             "AGENTS.md": (False, None),
             ".gitignore": (True, None),
-            "scripts/install-dsh.sh": (True, None),
+            ".worktree-only": (True, None),
             "scripts/stable-update.py": (False, "scripts/test_stable_update.py"),
         }
         for path, (unmapped, sibling) in cases.items():
