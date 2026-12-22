@@ -1132,6 +1132,10 @@ class LoadedLanguageOwnerTests(HookFixture):
         self.assertNotIn('\n', note)
         self.assertIn('Try that step for real first', note)
         self.assertIn('do not build what depends on it', note)
+        # The session tries it, then whoever has the access; the user comes last.
+        self.assertIn('yourself, as small as possible, with the access this session has', note)
+        self.assertIn('hand the try to a session or owner that has it', note)
+        self.assertIn('Ask the user only for what nobody else can do', note)
         self.assertIn('name it and its owner instead of working around it here', note)
 
     def test_the_brief_check_is_asked_again_after_compaction(self):

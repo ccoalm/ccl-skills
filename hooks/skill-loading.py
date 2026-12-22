@@ -32,9 +32,11 @@ STAGE_NOTE = (PRODUCT_WORKFLOW + ' is loaded in this context: {}, read its `' + 
 BRIEF_CHECK = ('If this work starts from a brief, task file or earlier plan, answer this in your reply '
               'before building on it: which step between here and the user getting the result has nobody '
               "seen working in the real system? A brief's claim, a fake or a mock does not count. Try that "
-              'step for real first, as small as possible; if this session cannot, do not build what depends '
-              'on it: say who tries it and what the plan becomes if it fails. When the real fix belongs in '
-              "another owner's repository, name it and its owner instead of working around it here.")
+              'step for real first, yourself, as small as possible, with the access this session has. If '
+              'that access is truly missing, do not build what depends on it: name what is missing, hand '
+              'the try to a session or owner that has it, and say what the plan becomes if it fails. Ask '
+              "the user only for what nobody else can do. When the real fix belongs in another owner's "
+              'repository, name it and its owner instead of working around it here.')
 BASH_WRITE_HINT_RE = re.compile(
     r'(?:^|[\s;&|<>()/`{!])(?:mv|rm|tee|sed|perl|cp|install|ln|rsync|touch|truncate|unlink'
     r'|bash|sh|zsh|python[0-9.]*|node|ruby)(?=$|[\s;&|<>()`}])'
