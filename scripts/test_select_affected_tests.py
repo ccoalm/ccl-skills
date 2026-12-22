@@ -435,6 +435,17 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             self.assertIn("eval.test_owner_role_audit", unittest_cmds[0], msg=touched)
             self.assertIn("eval.test_design_judge", unittest_cmds[0], msg=touched)
 
+    def test_code_quality_tasks_and_their_runner_select_the_grader_check(self):
+        mod = load_selector()
+        command = ["make", "-f", "Makefile", "test-code-quality-tasks"]
+        for touched, expected in (
+            ("eval/code-quality-tasks/event-stream-ts.json", True),
+            ("skills/skill-extraction-workflow/scripts/skill-paired-eval.py", True),
+            ("eval/paired-tasks/git-commit-unattended.json", False),
+        ):
+            plan = mod.build_test_plan([touched], repo_root=REPO_ROOT)
+            self.assertEqual(command in plan["serial_commands"], expected, msg=touched)
+
     def test_package_and_antigravity_surfaces_track_npm_checks(self):
         mod = load_selector()
         for changed in (

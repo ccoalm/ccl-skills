@@ -241,6 +241,23 @@ jobs:
           fi
           bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only
 
+  # The graders of eval/code-quality-tasks run real Go, Python and TypeScript tests. They need a Go
+  # toolchain and a Node that runs .ts files directly, which the Node 20 jobs do not have.
+  code-quality-tasks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Every grader passes the good solution and fails each bad one
+        run: make test-code-quality-tasks
+
   npm-packages:
     runs-on: ubuntu-latest
     steps:

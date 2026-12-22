@@ -99,7 +99,11 @@ _DEFAULT_EVAL_UNITTEST_MODULES = (
     "eval.test_reviewer_calibration_protocol",
     "eval.test_design_judge",
     "eval.test_owner_role_audit",
+    "eval.test_code_quality_summary",
+    "eval.test_code_quality_agents",
 )
+
+_PAIRED_EVAL_TOOL = "skills/skill-extraction-workflow/scripts/skill-paired-eval.py"
 
 _MAKEFILE_NAMES = ("Makefile", "GNUmakefile", "makefile")
 _MAKEFILE_PATH_RE = re.compile(
@@ -1834,6 +1838,9 @@ def build_test_plan(
             elif not sibling_found:
                 unmapped.append(path)
             continue
+
+        if path.startswith("eval/code-quality-tasks/") or path == _PAIRED_EVAL_TOOL:
+            builder.add_serial(["make", "-f", "Makefile", "test-code-quality-tasks"])
 
         if path.startswith("eval/"):
             need_eval_unittest = True
