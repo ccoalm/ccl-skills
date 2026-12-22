@@ -1043,7 +1043,7 @@ class LoadedLanguageOwnerTests(HookFixture):
 
     def test_a_covered_edit_does_not_spend_the_checkpoint(self):
         self.with_loaded('ccl-skills:python-service-dev')
-        self.assertEqual(self.run_hook(self.edit('a.py')), {})
+        self.assertIsNone(self.decision(self.run_hook(self.edit('a.py'))))
         self.assertEqual(self.decision(self.run_hook(self.edit('a.go'))), 'deny')
         self.assertEqual(self.run_hook(self.edit('a.go')), {})
 
@@ -1110,6 +1110,31 @@ class LoadedLanguageOwnerTests(HookFixture):
         self.assertIsNone(self.decision(result))
         self.assertIn('ccl-skills:typescript-dev', self.context(result))
         self.assertEqual(self.run_hook(self.edit('a.ts')), {})
+
+    def test_the_brief_check_is_asked_once_whether_the_first_edit_is_denied_or_passes(self):
+        # Sessions built on a step nobody had seen working, and merged work the user
+        # could not use; asked at the first edit, they planned to try it first.
+        ask = 'has nobody seen working in the real system?'
+        for order in (('a.py', 'a.go'), ('a.go', 'a.py')):
+            with self.subTest(order=order):
+                self.with_loaded('ccl-skills:python-service-dev')
+                seen = [self.run_hook(self.edit(target, session='brief-' + order[0])) for target in order]
+                texts = [json.dumps(result, ensure_ascii=False) for result in seen]
+                self.assertIn(ask, texts[0])
+                self.assertNotIn(ask, texts[1])
+                self.assertEqual(self.run_hook(self.edit(order[0], session='brief-' + order[0])), {})
+        self.with_loaded('ccl-skills:python-service-dev')
+        note = self.context(self.run_hook(self.edit('a.py', session='brief-text')))
+        # One line: the OpenCode plugin forwards passed-edit notes line by line.
+        self.assertNotIn('\n', note)
+        self.assertIn('Try that step for real first', note)
+        self.assertIn('do not build what depends on it', note)
+        self.assertIn('name it and its owner instead of working around it here', note)
+
+    def test_the_brief_check_is_not_added_to_a_dispatch_checkpoint(self):
+        result = self.run_hook(self.payload('Agent', tool_input={'prompt': 'x'}))
+        self.assertEqual(self.decision(result), 'deny')
+        self.assertNotIn('nobody seen working', json.dumps(result))
 
     def test_stage_references_are_still_named_once_when_the_edit_passes(self):
         self.with_loaded('ccl-skills:python-service-dev', 'ccl-skills:product-rd-workflow')

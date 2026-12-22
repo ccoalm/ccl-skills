@@ -925,7 +925,7 @@ test("OpenCode delivers the stage note, and keeps cards when a later file of the
 	writeFileSync(join(runtime, "hooks/owner-dispatch-guard.sh"), `#!/bin/sh
 case "$(cat)" in
 *'denied.py"'*) printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"load the python skill"}}' ;;
-*) printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"ccl-skills:product-rd-workflow is loaded in this context: read its references.\\n[ccl-hazard-card:concurrency] card\\nother advisory"}}' ;;
+*) printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"ccl-skills:product-rd-workflow is loaded in this context: read its references.\\nIf this work starts from a brief, task file or earlier plan, answer this.\\n[ccl-hazard-card:concurrency] card\\nother advisory"}}' ;;
 esac
 `);
 	const { hooks } = await loadPlugin(home, project);
@@ -935,6 +935,7 @@ esac
 		const output = { output: "Wrote file", metadata: {} };
 		await hooks["tool.execute.after"]({ tool: "write", sessionID: "s", callID: "ok" }, output);
 		assert.match(output.output, /product-rd-workflow is loaded in this context/);
+		assert.match(output.output, /If this work starts from a brief/);
 		assert.match(output.output, /\[ccl-hazard-card:concurrency\]/);
 		assert.doesNotMatch(output.output, /other advisory/);
 

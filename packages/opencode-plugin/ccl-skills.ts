@@ -159,19 +159,22 @@ const HAZARD_CARD_LINE = /^\[ccl-hazard-card:(?:concurrency|tx_money_auth|retry_
 const MAX_HAZARD_CARD_BYTES = 1200
 // Mirrors STAGE_NOTE in hooks/skill-loading.py. One fixed line, outside the card budget.
 const STAGE_NOTE_LINE = /^ccl-skills:product-rd-workflow is loaded in this context: /
+// Mirrors the opening of BRIEF_CHECK in hooks/skill-loading.py, under the same rules.
+const BRIEF_CHECK_LINE = /^If this work starts from a brief, task file or earlier plan, /
 
 function hazardCardBlocks(text: string) {
   const disabled = (process.env.CCL_DISABLE_HAZARD_CARDS ?? "").trim().toLowerCase()
   if (["1", "true", "yes", "on"].includes(disabled)) return []
   const ownerHint = /^Candidate stack owner\(s\): ccl-skills:[a-z-]+(?:, ccl-skills:[a-z-]+)*\.$/
-  return text.split("\n").filter((line) => HAZARD_CARD_LINE.test(line) || ownerHint.test(line) || STAGE_NOTE_LINE.test(line))
+  return text.split("\n").filter((line) => HAZARD_CARD_LINE.test(line) || ownerHint.test(line)
+    || STAGE_NOTE_LINE.test(line) || BRIEF_CHECK_LINE.test(line))
 }
 
 function boundedHazardCards(lines: string[]) {
   const kept: string[] = []
   let used = 0
   for (const line of new Set(lines)) {
-    if (STAGE_NOTE_LINE.test(line)) {
+    if (STAGE_NOTE_LINE.test(line) || BRIEF_CHECK_LINE.test(line)) {
       kept.push(line)
       continue
     }
