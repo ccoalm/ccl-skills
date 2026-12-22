@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve the full OCI generator migration contract",
+      "file": "skills/platform-release-engineering/references/deploy-pipeline.md",
+      "line": 82,
+      "body": "The previous rule required comparing both inputs and outputs. A custom plugin and the native generator can emit identical parameters for today's artifact while interpreting revision constraints or directory exclusions differently. Comparing only generated parameters lets that migration pass and can cause subsequent releases to deploy a different set of applications."
+    },
+    {
+      "severity": "P2",
+      "title": "Specify the legacy Vitest browser provider packages",
+      "file": "skills/testing-strategy/references/integration-contract-testing.md",
+      "line": 234,
+      "body": "A project pinned to Vitest 3 following the new instructions can install `@vitest/browser-playwright` and set the provider to a string, combining incompatible generations of the configuration. The [Vitest 3 installation guide](https://v3.vitest.dev/guide/browser/) requires `@vitest/browser` and `playwright`. Branch the installation instructions alongside the provider syntax so the legacy configuration actually runs."
+    },
+    {
+      "severity": "P2",
+      "title": "Retain the native histogram remote-write activation check",
+      "file": "skills/platform-observability/references/metrics-conventions.md",
+      "line": 92,
+      "body": "A Prometheus 3.8 deployment can enable `scrape_native_histograms`, switch a metric to native-only, and see it locally while losing it in the remote backend. The refreshed guidance describes scraping and wire support but omits the separate `send_native_histograms` configuration required for applicable remote-write configurations. The [Prometheus specification](https://prometheus.io/docs/specs/native_histograms/) distinguishes these activation steps."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve the explicit reasoning-default revalidation trigger",
+      "file": "skills/llm-inference-integration/references/model-prompt-evaluation.md",
+      "line": 18,
+      "body": "The rewrite removes the existing `revalidate-when` instruction without replacing it with a version-independent trigger. A team maintaining an OpenAI route can consequently miss the scheduled review when a new reasoning revision appears, leaving its cost and latency assumptions stale until someone actively revisits the route. Keep the trigger generalized to new reasoning-model revisions."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "7a28bbd40ae5c2eb6a57dce3bb4f289536c7ed65",
+  "head": "c18fe50c49bd73cc053a5b1c375444f79e2fd68c",
+  "candidate_digest": "a36764bc09be1940b8e8ce29f8691a9065d603da5ce1c327c8aa2fd50aa5ff16",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "af85f955fb30be53ec06cd9f35d329ec313db6873d81dd3cc89b95e03e2358c2",
+  "elapsed_seconds": 107.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 106.9,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T10:19:04+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T101904Z-review-3050596.txt"
+}

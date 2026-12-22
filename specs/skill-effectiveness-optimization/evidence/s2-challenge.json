@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve classic histogram series during native histogram migration",
+      "file": "skills/platform-observability/references/metrics-conventions.md",
+      "line": 93,
+      "body": "Enabling `scrape_native_histograms` on targets exposing both representations drops their classic buckets by default. Existing `_bucket` alerts then silently stop firing even though the recommended remote-backend verification succeeds. Require `always_scrape_classic_histograms: true` during coexistence until dependent queries have migrated, as documented in the [Prometheus configuration reference](https://prometheus.io/docs/prometheus/latest/configuration/configuration/)."
+    },
+    {
+      "severity": "P1",
+      "title": "Require explicit-only caching before treating a breakpoint as a tenant boundary",
+      "file": "skills/llm-inference-integration/references/llm-client-gateway.md",
+      "line": 41,
+      "body": "A shared-account integration can follow the new breakpoint advice, put private tenant content below its explicit breakpoint, and still cache that content. OpenAI's [caching guide](https://developers.openai.com/api/docs/guides/prompt-caching) confirms that implicit mode adds another breakpoint at the latest eligible message. Require explicit-only mode where available and verify isolation separately for implicit-only models."
+    },
+    {
+      "severity": "P2",
+      "title": "Check the effective Go build experiment before permitting JSON v2 imports",
+      "file": "skills/go-microservice-dev/references/engineering-patterns.md",
+      "line": 119,
+      "body": "A Go 1.27 service can retain `GOEXPERIMENT=nojsonv2` in its production builder to work around a compatibility regression. Following the new `go.mod`-only decision permits imports that compile locally but fail in that builder because the [v2 source](https://github.com/golang/go/blob/go1.27.0/src/encoding/json/v2/arshal.go) still requires the experiment build tag. Check the effective build configuration across CI and production before adopting v2."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "7a28bbd40ae5c2eb6a57dce3bb4f289536c7ed65",
+  "head": "6def15e9f756b03b833d6898b63460405fb41d90",
+  "candidate_digest": "bac301ece64fc767dc17bbeb26d4cc48676757d454a7fcfc9b3ca26f194354df",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "4ba781a828435461ef5a7b318958ff6b9ca90b1b926e745b4f0c75851dc23969",
+  "elapsed_seconds": 77.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 77.2,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T10:20:40+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T102040Z-challenge-3068367.txt"
+}
