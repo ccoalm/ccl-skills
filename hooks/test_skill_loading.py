@@ -1130,13 +1130,16 @@ class LoadedLanguageOwnerTests(HookFixture):
         note = self.context(self.run_hook(self.edit('a.py', session='brief-text')))
         # One line: the OpenCode plugin forwards passed-edit notes line by line.
         self.assertNotIn('\n', note)
-        self.assertIn('Try that step for real first', note)
-        self.assertIn('do not build what depends on it', note)
-        # The session tries it, then whoever has the access; the user comes last.
-        self.assertIn('yourself, as small as possible, with the access this session has', note)
-        self.assertIn('hand the try to a session or owner that has it', note)
-        self.assertIn('Ask the user only for what nobody else can do', note)
-        self.assertIn('name it and its owner instead of working around it here', note)
+        # The session finds out itself. Guessed missing access, another owner, or a
+        # limit the brief made up were the excuses for not looking.
+        self.assertIn('Find out yourself, in another repository or service too', note)
+        self.assertIn('logs, the database and production (read-only)', note)
+        self.assertIn('Never assume you lack access', note)
+        self.assertIn('only a refusal it returns counts', note)
+        self.assertIn('nor a limit the user did not state is a reason not to look', note)
+        # An outage leaves the step unseen just as a refusal does.
+        self.assertIn('Until that step is seen working, do not build what depends on it', note)
+        self.assertIn('instead of working around it here', note)
 
     def test_the_brief_check_is_asked_again_after_compaction(self):
         self.with_loaded('ccl-skills:python-service-dev')
