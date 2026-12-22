@@ -1,0 +1,82 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Exclude the variant when determining the catalog model’s family",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 418,
+      "body": "For `gw/review#deepseek` with no upstream mapping, `identity.family(model)` recognizes DeepSeek solely from the variant. The previous `opencode_family()` check stripped the variant and rejected the opaque catalog name. The new check accepts it, so Orca can credit a same-family review if `review` actually serves Claude and the implementer is Claude."
+    },
+    {
+      "severity": "P1",
+      "title": "Enforce the project config size and file-type limits on the opened file",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 388,
+      "body": "The two metadata checks and `load_jsonc()` open the path independently. If a config or symlink is replaced between the checks and the read, the runner can still block on a FIFO or read an arbitrarily large file. A regular file that grows during the read also bypasses the limit because `load_jsonc()` calls unbounded `read_text()`."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject malformed workspace paths before resolving them",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 371,
+      "body": "A `worktree show` response containing an absolute path with an embedded NUL passes `isabs()`. The subsequent `realpath()` raises `ValueError` outside the exception handler, interrupting reviewer selection instead of preserving the default-worker pass-over. I confirmed the exception locally but could not establish whether Orca validates its stored paths before returning them."
+    },
+    {
+      "severity": "P3",
+      "title": "Isolate the fixture root from ancestor project configs",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 453,
+      "body": "When `TMPDIR` points inside a checkout containing a provider-naming `opencode.json`, the fixture root has no `.git` marker, so the new subprocess working directory still allows the scan to reach that checkout. Automatic-selection success tests then fail despite the isolated fixture. This also occurs with a provider config directly in the system temporary directory."
+    },
+    {
+      "severity": "P3",
+      "title": "Add a regression case for oversized regular project configs",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 1118,
+      "body": "Removing the `getsize()` check leaves the FIFO and provider-remapping cases passing. A valid provider-free JSON object padded beyond 1 MiB would then incorrectly allow automatic model selection without failing any of the added tests."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise multiple upstream IDs on the same catalog entry",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 1119,
+      "body": "All the added upstream cases use only `id`. An implementation that checks only the first upstream would pass them while accepting an entry with `modelID` naming DeepSeek and `id` naming an unknown deployment or Claude. The tests therefore do not enforce the requirement that every mapped upstream share the catalog family."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "41a23c921a39e2110c2df5a9688bb1fed5b6b015",
+  "head": "13d82379feb8ef3e3cf0ce07ec9a277984feba60",
+  "candidate_digest": "3b163400c9be7a42d4ba0c0fd0594cb504200760d57491019f4ca70108202b95",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "35ffc133fa59139b4c81d9e34d1721c6fa6483cb6288265a89263930f18ebc3e",
+  "elapsed_seconds": 42.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 41.6,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-21T17:20:37+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-21T172037Z-review-3990949.txt"
+}

@@ -1,0 +1,89 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reject provider remaps to an unknown upstream family",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 409,
+      "body": "For `acme/deepseek-v4` mapped through `modelID` to `deployment-17`, `opencode_family()` discards the unknown upstream family and returns DeepSeek from the catalog name alone. Both checks pass even if that deployment serves Claude. Orca echoes the requested name and reports no running model, so a Claude implementer gets credit for a same-family review."
+    },
+    {
+      "severity": "P1",
+      "title": "Bound project config reads and reject special files",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 382,
+      "body": "An `opencode.json` FIFO with no writer blocks `load_jsonc()` indefinitely, and a committed symlink to `/dev/zero` causes an unbounded read. Git does not list FIFOs in the candidate. Selection probes every configured reviewer before starting any attempt, so even a Codex-first run can hang or exhaust memory with OpenCode last in the order."
+    },
+    {
+      "severity": "P1",
+      "title": "Revalidate the provider mapping before starting the OpenCode worker",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 431,
+      "body": "Selection caches the model before earlier reviewers run. If an ignored `.opencode/opencode.json` is created during a preceding review attempt and remaps DeepSeek to Claude, the fallback worker starts with the stale DeepSeek classification. The ignored file does not change the candidate digest, and Orca's echoed model leaves the same-family answer eligible for credit."
+    },
+    {
+      "severity": "P1",
+      "title": "Check the actual Orca workspace root for project providers",
+      "file": "skills/code-review/scripts/review_diff_orca.py",
+      "line": 431,
+      "body": "An Orca terminal can change into a different Git checkout and run the review there. When `os.getcwd()` and `--cwd` both point at that checkout, neither scan reaches the original Orca workspace where `worker-start --worktree current` opens OpenCode. A provider remap in that workspace can therefore change the answering family without invalidating the review."
+    },
+    {
+      "severity": "P2",
+      "title": "Isolate the Orca tests from the caller's project configuration",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 1036,
+      "body": "`Fixture.run()` inherits the test process's working directory. The new scan reads that directory as well as the fixture repository, so running the suite from a checkout with provider settings in `opencode.json` makes the successful automatic-selection tests fail despite their isolated `HOME`. Run the subprocess from a controlled fixture directory."
+    },
+    {
+      "severity": "P3",
+      "title": "Exercise the two locality checks independently",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 367,
+      "body": "The fake always gives `hostId` and `executionHostId` identical values. Removing either locality check leaves every new test green, including the remote-host case. Add mixed-host responses so a local workspace with remote agent execution cannot silently become eligible."
+    },
+    {
+      "severity": "P3",
+      "title": "Test the catalog-family check with an opaque alias",
+      "file": "skills/code-review/scripts/test_review_diff_acp.py",
+      "line": 1099,
+      "body": "The conflicting upstream case already makes `opencode_family()` return `None`, so removing the comparison against `identity.family(model)` still passes the suite. A catalog alias such as `gw/review` mapped to `deepseek-v4` would then be accepted by the helper and skipped before startup by `Worker.snapshot()`, losing the required default-worker pass-over and model hint."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "2aad90066ef39ab890d8340c3ca8877a07b5d037",
+  "head": "41a23c921a39e2110c2df5a9688bb1fed5b6b015",
+  "candidate_digest": "913180d613503ac762882596e2a7735de5f26ef4c2d01e71b894135ccca64eb4",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "d2f4db38291be8c3d2568e5c0fa8c2fdd2c5a22b86edfb9189a89c8ddcf52673",
+  "elapsed_seconds": 54.6,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 54.4,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-21T17:09:11+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-21T170911Z-challenge-3814177.txt"
+}

@@ -3944,7 +3944,11 @@ def _trailing_comma(text: str, i: int) -> int:
 
 def load_jsonc(path: Path):
     """Parse JSON with comments and trailing commas, as OpenCode config allows."""
-    text = path.read_text(encoding="utf-8", errors="replace")
+    return parse_jsonc(path.read_text(encoding="utf-8", errors="replace"))
+
+
+def parse_jsonc(text: str):
+    """load_jsonc for text already read."""
     return json.loads(_outside_strings(_outside_strings(text, _comment), _trailing_comma))
 
 

@@ -49,3 +49,62 @@ With only the test fake changed to the real receipt shape, 26 of the 58 `OrcaHos
 ## After the last external pass
 
 - The runner reference was at its 500-line budget, so the new paragraph in `skills/code-review/references/diff-first-runner.md` was rejoined into two long lines with the same content; nothing in the scripts or tests changed.
+
+# OpenCode on the review agent's model
+
+## Live check (2026-12-21)
+
+Throwaway OpenCode workers were started on this machine's Orca in this worktree with a one-word prompt, then stopped and released. The OpenCode config's top-level model is a Gemini model; its `ccl-review` agent runs `baidu-deepseek/deepseek-v4.1-flash`.
+
+| Start | Receipt `model` | `startOptions.launch.effective.model` (external) | `projection.provider` | Model shown in OpenCode |
+| --- | --- | --- | --- | --- |
+| `--model baidu-deepseek/deepseek-v4.1-flash` (twice) | the requested id | the requested id | `{"id": "opencode", "model": null}` at 0 to 60 s | DeepSeek V4.1 Flash (Baidu) |
+| no `--model` | none | none | `{"id": "opencode", "model": null}` | Gemini 4 Carbon (the top-level model) |
+
+- Orca accepts the id and OpenCode runs it. Orca still reports no model in `projection.provider`, so the runner keeps the requested model's family. The final read returns an empty model with the provider present, which the runner already treats as "no model named".
+- In all three starts the prompt was pasted but not submitted: OpenCode had opened its "Connect an integration" dialog over it. After Escape and Enter in the `--model` worker, DeepSeek answered `ok` in 5.9 s. In a plain Orca terminal running `opencode`, a prompt sent the way Orca sends one failed with "Your Google AI Ultra plan sign-in expired. Run /connect to sign in with Google again." The expired sign-in belongs to the top-level provider. It is the likely reason the dialog opens and takes the Enter, but that was not proven in the worker itself. It is machine state, not runner behaviour. Until the sign-in is renewed, an OpenCode worker here waits until the attempt times out instead of being passed over within 45 s.
+
+## Regression evidence
+
+Each new `OrcaHostTests` case was first run against the runner without the matching change. Before any change: `test_opencode_starts_on_the_review_agent_model` failed (`inconclusive`: passed over as of unknown family) and `test_review_agent_model_of_the_implementer_family_is_skipped_before_start` failed (no skip; the worker ran). After the review fixes were written as tests: the `model of no known family`, `project config with providers`, `unreadable project config` and `inline config` cases of `test_no_usable_opencode_config_model_keeps_the_pass_over` failed (the model was requested). After the execution-host condition was added: its `agents run on another host` and `no answer where agents run` cases failed, and so did the check that the host is asked before the start. All pass after the change. On this machine the real lookup gives `local`, this repository's `opencode.json` names no providers, and the resolved model is `baidu-deepseek/deepseek-v4.1-flash`.
+
+## Review pass
+
+- Reviewed `35675591` with Codex (`gpt-6.3-astra`, `opencode-review1.json`): one P1, two P2 and two P3 findings.
+- Changed (P1): a project config in the workspace could remap the provider, and the global config alone cannot show that. A project config that names providers or does not parse, and inline `OPENCODE_CONFIG_CONTENT`, now keep the pass-over.
+- Changed (P2): a model of no known family passed, because both lookups returned none. A known family is now required.
+- Not changed (P2): an opaque alias that only its upstream id names (`gw/review` to `deepseek-v4`) keeps the pass-over. The worker judges the family by the id it was started with, including the final check, so crediting the upstream family would need a second source of family. The configured model here names its family.
+- Changed (P3): the top-level fallback and the receipt echo the live Orca gives now have their own cases.
+
+## Added after the review
+
+Asked for during the work: use the `ccl-review` model only when Orca runs OpenCode on this machine from the same config. `orca worktree show --worktree current` now has to report `hostId` and `identity.executionHostId` as `local`; another host or no answer keeps the pass-over.
+
+## Challenge pass
+
+- Challenged `41a23c92` with Codex (`gpt-6.3-astra`, `opencode-challenge1.json`): four P1, one P2 and two P3 findings.
+- Changed (P1): a provider that maps the model to an upstream id of no known family let the catalog name alone decide. Every upstream id must now name the model's family.
+- Changed (P1): a project config that is a FIFO blocked the read for good, and one linked to an endless file had no size limit. Only a regular file up to 1 MiB is read; anything else keeps the pass-over.
+- Changed (P1): the worker opens in Orca's workspace, which can be another checkout than the runner's directory and `--cwd`. The workspace path from `worktree show` is scanned too, and an answer without a path counts as no answer.
+- Not changed (P1): a provider config written by an earlier reviewer during the run would not be seen, because the model is chosen once at selection. A reviewer that writes files has already broken the read-only boundary every reviewer runs under; this change does not widen that, and checking again before each start would add a second decision point for that case alone.
+- Changed (P2): the test runner inherited the caller's directory, which the scan reads. It now runs from the fixture root.
+- Changed (P3): the two host fields and the alias check each have a case that fails when its guard is removed.
+- RED: `providers in the Orca workspace`, `project config that is no file` and `upstream of no known family` failed against `41a23c92` (the model was requested). The mixed-host and alias cases passed there, as they pin checks that already existed. All 72 Orca host tests pass after the change. On this machine the lookup still gives this worktree as the workspace and `baidu-deepseek/deepseek-v4.1-flash` as the model.
+
+## Delta pass
+
+- Reviewed `41a23c92..13d82379` with Codex (`gpt-6.3-astra`, `opencode-delta1.json`): two P1, one P2 and three P3 findings. This was the last external pass; what follows was settled with tests that fail before the change, or with the source where no test can force the race.
+- Changed (P1): a family named only in a `#variant` (`gw/review#deepseek`) was accepted. The family now comes from the id without the variant, and the full id must name the same one. `family only in the variant` failed against `13d82379` (the model was requested).
+- Changed (P1): the file-type and size checks and the read opened the path separately, and the read had no limit. The config is now opened once without waiting for a writer, checked as a regular file through the open descriptor, and read at most 1 MiB plus one byte. No test can force the swap between check and read; `read_limited` in `review_diff_orca.py` is the evidence.
+- Changed (P2): a workspace path with a NUL made the scan raise and stopped selection. Such a path now counts as no answer. `workspace path with a NUL` failed against `13d82379`: the run ended without a result.
+- Changed (P3): `project config over 1 MiB` and `upstream ids that disagree` pin the size limit and the check of every upstream id. Both passed against `13d82379`, where the guards already existed. With the limit and the bounded read removed, the size case fails. Removing only the limit check is not enough, because the bounded read still cuts the file into JSON that does not parse.
+- Not changed (P3): a temporary directory inside a checkout whose project config names providers would make the fixture's success cases fail. A `.git` marker in the fixture root would make Git read that directory as a broken repository. Such a setup fails loudly rather than hiding a regression.
+- All 72 Orca host tests pass after the change.
+
+## Local lanes
+
+Run in a separate worktree with `umask 022`, the test venv first on `PATH`, `CCL_SKILL_BASE_REF=origin/main`, and the Orca variables unset.
+
+- `make -k test` on the rebased commit: regressions-fast, the code-review shards and abort-leak leg 2 passed. Repository gates and the fast lane's copied-tree checks failed on two lines of this change: a register cell quoted the review agent's name like a skill route, and an Orca field in the table above was not marked `(external)`. Both were reworded. Abort-leak leg 1 could not build its scenario under this Orca session (`could not build the scenario in 3 attempts`); with `ABORT_LEAK_PROBE_REACH=1500` under `unshare --user --map-current-user --pid --fork --mount-proc` it passed (`rc=0`).
+- Repository gates and regressions-fast again after the rewording: regressions-fast passed. The lane-isolation check flagged a literal temp path in the NUL-path test case; it now builds the path under the fixture root.
+- `check-ccl-skills.sh` with the private alias audit: `ccl_skill_check_clean_ok`, `r0_status=private-ok`. The CI-only steps (skill count test and gate, review evidence present) passed.

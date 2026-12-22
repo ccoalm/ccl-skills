@@ -10,7 +10,9 @@ select_reviewers) with this module as the host, so the family rule is the
 shared one (reviewer_identity.py): a requested model of the implementer's
 family, or of no family it can name, is refused before any start; with no
 model requested, a Codex or Claude of the implementer's family by default is
-skipped. The model Orca reports is classified again: the start receipt's when
+skipped. Orca reports no model for OpenCode, so with none requested OpenCode
+is asked for the model the local host runs it on (opencode_model), when Orca
+runs it on this machine from the same config. The model Orca reports is classified again: the start receipt's when
 it names one, otherwise the one Orca reads from the running agent
 (`projection.provider.model` in the full `worker-show`, read on each poll until
 it appears, and once more when the worker settles), the requested model
@@ -52,6 +54,7 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -341,17 +344,118 @@ def parse_models(specs: list) -> dict:
     return models
 
 
-def host(clients, command: list, models: dict, agents: dict, classify):
+HOST_TIMEOUT = 10  # seconds for asking Orca where the workspace runs its agents
+CONFIG_LIMIT = 1024 * 1024  # bytes a project config may hold
+# OpenCode project config files, in each directory from where it starts up to
+# the worktree root, and the keys in them that change which provider serves a model.
+PROJECT_CONFIGS = ("opencode.json", "opencode.jsonc", os.path.join(".opencode", "opencode.json"),
+                   os.path.join(".opencode", "opencode.jsonc"))
+PROVIDER_KEYS = ("provider", "providers", "disabled_providers", "enabled_providers")
+
+
+def local_workspace(clients, command: list) -> Optional[str]:
+    """The path of the current Orca workspace when Orca says it runs its agents
+    on this machine (`worktree show`: `hostId` and `identity.executionHostId`
+    both `local`), else None. An SSH host, a WSL distro, a paired server, no
+    answer or no path is not this machine."""
+    try:
+        shown = call(command, "worktree", "show", "--worktree", "current", env=clients.git_environment(),
+                     deadline=time.monotonic() + HOST_TIMEOUT)
+    except OrcaError:
+        return None
+    worktree = shown.get("worktree") if isinstance(shown.get("worktree"), dict) else {}
+    identity = worktree.get("identity") if isinstance(worktree.get("identity"), dict) else {}
+    path = worktree.get("path")
+    if worktree.get("hostId") != "local" or identity.get("executionHostId") != "local":
+        return None
+    return path if isinstance(path, str) and os.path.isabs(path) and "\0" not in path else None
+
+
+def read_limited(path: str) -> str:
+    """The text of `path`, opened once without waiting for a writer; OSError
+    unless what was opened is a regular file of at most CONFIG_LIMIT bytes."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))  # no O_NONBLOCK on Windows
+    with os.fdopen(fd, "rb") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            raise OSError(f"{path} is no regular file")
+        data = fh.read(CONFIG_LIMIT + 1)
+    if len(data) > CONFIG_LIMIT:
+        raise OSError(f"{path} is larger than {CONFIG_LIMIT} bytes")
+    return data.decode("utf-8", "replace")
+
+
+def project_providers(clients, starts) -> bool:
+    """Whether an OpenCode project config in a directory OpenCode may start in
+    (each of `starts` up to its worktree root) names providers, or cannot be
+    read: one that is no regular file (a FIFO would block the read) or larger
+    than CONFIG_LIMIT counts as unreadable. OpenCode lays such a file over the
+    user's config, which opencode_config reads alone."""
+    for start in starts:
+        folder = os.path.realpath(start)
+        while True:
+            for name in PROJECT_CONFIGS:
+                path = os.path.join(folder, name)
+                if not os.path.lexists(path):
+                    continue
+                try:
+                    data = clients.parse_jsonc(read_limited(path))
+                except (OSError, ValueError, RecursionError):
+                    return True
+                if not isinstance(data, dict) or any(key in data for key in PROVIDER_KEYS):
+                    return True
+            parent = os.path.dirname(folder)
+            if os.path.lexists(os.path.join(folder, ".git")) or parent == folder:
+                break
+            folder = parent
+    return False
+
+
+def opencode_model(clients, command: list, starts) -> Optional[str]:
+    """The model the local host runs OpenCode on (the user's `ccl-review`
+    agent's, else the top-level one), when Orca runs OpenCode on this machine
+    from the same config. None when the user's config cannot be read or names
+    no model; when the model names no known family, or its provider maps it to
+    an upstream id of another or of no known family; when config content is
+    given inline; when Orca runs the workspace's agents elsewhere or cannot say
+    where; and when a project config there or around `starts` names providers.
+    Orca starts OpenCode on the config's top-level default and never reports
+    which model runs, so this is the model to ask for."""
+    if os.environ.get("OPENCODE_CONFIG_CONTENT"):
+        return None
+    try:
+        model, _, table = clients.opencode_config()
+    except (OSError, ValueError, RecursionError, clients.Unavailable):
+        return None
+    # The catalog name decides, not a `#variant`, and the full id the worker
+    # is judged by must name the same family.
+    family = clients.identity.family(model.split("#", 1)[0]) if model else None
+    upstream = clients.opencode_upstream_models(model, table) if family else []
+    if family is None or any(clients.identity.family(name) != family for name in [model, *upstream]):
+        return None
+    workspace = local_workspace(clients, command)
+    if workspace is None or project_providers(clients, [workspace, *starts]):
+        return None
+    return model
+
+
+def host(clients, command: list, models: dict, agents: dict, classify, cwd: Optional[str] = None):
     """The Orca host for clients.select_reviewers: offers a Worker per client
-    Orca can start, with the model requested for it. `agents` holds the user's
-    settings by name: the Orca agent of one that is not built in, and a
-    declared family."""
+    Orca can start, with the model requested for it (for OpenCode, without
+    one, the model of opencode_model, looked up once). `agents` holds the
+    user's settings by name: the Orca agent of one that is not built in, and a
+    declared family. `cwd` is the reviewed checkout."""
+    found = []
+
     def offer(name: str):
         own = agents.get(name)
         agent = AGENTS.get(name) or (own.orca_agent if own else None)
         if not agent:
             return None, "not_offered_by_host"
         model, effort = models.get(name, (None, None))
+        if model is None and name == "opencode":
+            if not found:
+                found.append(opencode_model(clients, command, [os.getcwd(), *([cwd] if cwd else [])]))
+            model = found[0]
         return Worker(clients, name, command, model, effort, agent, own.family if own else None, classify), None
     return offer
 
