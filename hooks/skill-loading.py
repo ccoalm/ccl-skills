@@ -344,6 +344,17 @@ def routing_rule():
     raise ValueError('canonical routing rule unavailable')
 
 
+def with_context(base, text):
+    """The earlier hook's allow result with `text` added to its context."""
+    specific = base.get('hookSpecificOutput')
+    output = dict(specific) if isinstance(specific, dict) else {}
+    existing = output.get('additionalContext')
+    if isinstance(existing, str) and existing.strip():
+        text = existing.rstrip() + '\n\n' + text
+    output.update(hookEventName='PreToolUse', additionalContext=text)
+    return {**base, 'hookSpecificOutput': output}
+
+
 def handle(payload, base):
     specific = base.get('hookSpecificOutput', {})
     if (base.get('continue') is False or base.get('decision') == 'block'
@@ -461,10 +472,11 @@ def handle(payload, base):
         loaded = summary.get('completed_skills', []) if complete else []
         if lane == 'delegation' and 'ccl-skills:multi-agent-delegation' in loaded:
             return base
-        if shell and shared and extraction_owner_loaded(loaded):
+        if shell and (extraction_owner_loaded(loaded) if shared else not complete or ccl_skill_loaded(loaded)):
+            # Unknown load state, or an owner is already in context: never a denial.
+            if complete and state.claim_hazard('brief-check', epoch, 'note-'):
+                return with_context(base, BRIEF_CHECK)
             return base
-        if shell and not shared and (not complete or ccl_skill_loaded(loaded)):
-            return base  # unknown load state, or an owner is already in context
         if lane == 'delegation':
             reason = ('Delegation skill checkpoint: load ccl-skills:multi-agent-delegation in this actor\'s '
                       'current context before dispatch. A prior-context read, a name, or a partial read is '
@@ -513,14 +525,7 @@ def handle(payload, base):
                 cards = (BRIEF_CHECK + '\n' + cards).rstrip()
             if not cards:
                 return base
-            result = dict(base)
-            output = dict(specific) if isinstance(specific, dict) else {}
-            existing = output.get('additionalContext')
-            if isinstance(existing, str) and existing.strip():
-                cards = existing.rstrip() + '\n\n' + cards
-            output.update(hookEventName='PreToolUse', additionalContext=cards)
-            result['hookSpecificOutput'] = output
-            return result
+            return with_context(base, cards)
         if (lane == 'implementation' and PRODUCT_WORKFLOW in loaded
                 and state.claim_hazard('stage-references', epoch, 'note-')):
             reason += ' ' + STAGE_NOTE.format('before retrying').rstrip()

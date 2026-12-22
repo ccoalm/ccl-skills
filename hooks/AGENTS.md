@@ -28,8 +28,8 @@ Rules:
   current-context summary and the helper. The product workflow's stage-reference
   note then arrives once as context instead of in the `deny`. `BRIEF_CHECK`, the
   question about the step nobody has seen working, goes out the same way: once per
-  context epoch, in the first-edit `deny` or as context when that edit passes. Keep
-  it one line, opening as `BRIEF_CHECK_LINE` in the OpenCode plugin expects. The first-edit
+  context epoch, in the first-edit `deny`, or as context when that edit passes or when
+  a shell command writes source while a ccl-skills skill is loaded. Keep it one line, opening as `BRIEF_CHECK_LINE` in the OpenCode plugin expects. The first-edit
   `deny` names unloaded candidate stack owners from `FILE_TYPE_OWNERS` (kept
   equal to `review_gate_profile.py`'s map), and for edit tools both that `deny` and
   later `allow` results carry fixed-text hazard cards (`<= 1,200B`) for the

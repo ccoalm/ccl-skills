@@ -861,7 +861,10 @@ export const CclSkills = async (context: {
           // read another directory from the arguments.
           const { workdir: _workdir, cwd: _cwd, Cwd: _Cwd, ...commandInput } = args
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: commandInput }, commandCwd)
-          enforce(runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, hookCwd, 10_000), "ccl-skills owner-dispatch guard")
+          const dispatch = runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, hookCwd, 10_000)
+          enforce(dispatch, "ccl-skills owner-dispatch guard")
+          // The question about an untested step also comes with a source write from the shell.
+          const afterNotes = additionalContext(dispatch).split("\n").filter((line) => BRIEF_CHECK_LINE.test(line))
           const merge = runHook(hooksRoot, "guard-merge-authorization.sh", hookPayload, hookCwd, 10_000)
           if (merge.status !== "ok" && potentialLandingCommand(args.command)) {
             throw new Error(`ccl-skills merge authorization blocked this operation.\n${merge.message ?? "OpenCode hook runtime unavailable."}`)
@@ -883,8 +886,9 @@ export const CclSkills = async (context: {
           if (coverNote) prependTaskContext(args, [coverNote])
           if (typeof args.command === "string" && /[|;]/.test(args.command)) {
             const note = additionalContext(runHook(hooksRoot, "remind-test-pipeline.sh", hookPayload, hookCwd, 5_000))
-            if (note) setPendingHazardCards(sessionID, callID, note)
+            if (note) afterNotes.push(note)
           }
+          if (afterNotes.length) setPendingHazardCards(sessionID, callID, afterNotes.join("\n\n"))
         }
 
         if (tool === "task" || tool === "agent") {

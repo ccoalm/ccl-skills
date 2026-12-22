@@ -325,7 +325,7 @@ class SkillLoadingTests(HookFixture):
     def test_bash_write_with_the_extraction_owner_loaded_is_not_checkpointed(self):
         root = self.shared_files()
         self.extraction_loaded()
-        self.assertEqual(self.run_hook(self.bash('echo x > hooks/gate.sh', root)), {})
+        self.assertIsNone(self.decision(self.run_hook(self.bash('echo x > hooks/gate.sh', root))))
         self.assertEqual(self.attempts(), 0)
 
     def test_bash_write_after_an_edit_checkpoint_in_the_same_context_is_not_denied_again(self):
@@ -794,7 +794,8 @@ class GeneralShellLaneTests(HookFixture):
             with self.subTest(name=name):
                 self.log.write_text('')
                 self.skill_loaded(name, ident)
-                self.assertEqual(self.run_hook(self.bash('printf x > src/x.tsx', session='loaded-' + ident)), {})
+                self.assertIsNone(self.decision(self.run_hook(
+                    self.bash('printf x > src/x.tsx', session='loaded-' + ident))))
         self.assertEqual(self.attempts(), 0)
 
     def test_a_loaded_non_ccl_skill_does_not_count(self):
@@ -1119,9 +1120,11 @@ class LoadedLanguageOwnerTests(HookFixture):
             with self.subTest(order=order):
                 self.with_loaded('ccl-skills:python-service-dev')
                 seen = [self.run_hook(self.edit(target, session='brief-' + order[0])) for target in order]
-                texts = [json.dumps(result, ensure_ascii=False) for result in seen]
-                self.assertIn(ask, texts[0])
-                self.assertNotIn(ask, texts[1])
+                # A host shows a denial's reason only, so the question must sit there.
+                denied = self.decision(seen[0]) == 'deny'
+                self.assertIn(ask, seen[0]['hookSpecificOutput'][
+                    'permissionDecisionReason' if denied else 'additionalContext'])
+                self.assertNotIn(ask, json.dumps(seen[1]))
                 self.assertEqual(self.run_hook(self.edit(order[0], session='brief-' + order[0])), {})
         self.with_loaded('ccl-skills:python-service-dev')
         note = self.context(self.run_hook(self.edit('a.py', session='brief-text')))
@@ -1130,6 +1133,28 @@ class LoadedLanguageOwnerTests(HookFixture):
         self.assertIn('Try that step for real first', note)
         self.assertIn('do not build what depends on it', note)
         self.assertIn('name it and its owner instead of working around it here', note)
+
+    def test_the_brief_check_is_asked_again_after_compaction(self):
+        self.with_loaded('ccl-skills:python-service-dev')
+        self.assertIn('nobody seen working', self.context(self.run_hook(self.edit('a.py'))))
+        self.compact()
+        self.assertIn('nobody seen working', json.dumps(self.run_hook(self.edit('a.py'))))
+        self.assertNotIn('nobody seen working', json.dumps(self.run_hook(self.edit('a.py'))))
+
+    def test_a_shell_source_write_carries_the_brief_check_without_a_denial(self):
+        # Some sessions write source only from the shell and never use an edit tool.
+        def shell(command):
+            return self.run_hook(self.payload('Bash', tool_input={'command': command}))
+        (self.root / '.git').mkdir()
+        self.with_loaded('ccl-skills:python-service-dev')
+        self.assertEqual(shell('cat a.py'), {})
+        first = shell('printf x > a.py')
+        self.assertIsNone(self.decision(first))
+        self.assertIn('nobody seen working', self.context(first))
+        self.assertEqual(shell('printf x > b.py'), {})
+        self.assertEqual(self.run_hook(self.edit('a.py')), {})
+        # The note spends no attempt: another language still meets the checkpoint.
+        self.assertEqual(self.decision(self.run_hook(self.edit('a.go'))), 'deny')
 
     def test_the_brief_check_is_not_added_to_a_dispatch_checkpoint(self):
         result = self.run_hook(self.payload('Agent', tool_input={'prompt': 'x'}))
