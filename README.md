@@ -372,6 +372,6 @@ AGENTS.md         Rules for coding agents working in this repository
 
 Read [the contribution guide](docs/CONTRIBUTING.md) before making a change. It covers worktree setup, repository rules, review, and required checks.
 
-Verify with `make test`. It chains the three local lanes CI splits into `repository-gates`, `regression-fast`, and the `code-review` regression and abort-leak jobs. Several CI checks remain outside `make test`, so a green local run is not a green CI run: `regression-heavy` (`test_check_ccl_regressions.sh --heavy-only`), `repository-gates`'s `check-skill-count.py` and PR-only `check_review_evidence_present.py` (when `skills/` or `hooks/` change), and `npm-packages` (`packages/ccl-skills-npm`). The [contribution guide](docs/CONTRIBUTING.md) has the per-lane table.
+Before pushing, run the checks your change affects with `CCL_SKILL_BASE_REF=origin/main make test-affected`; CI runs the full suites, and every CI check must pass before merge. The [contribution guide](docs/CONTRIBUTING.md) lists the extra checks for some changes and what each CI job runs.
 
 Maintainers should also read the [npm and plugin release runbook](docs/npm-release.md) before changing a version or creating a release tag.

@@ -3,7 +3,7 @@
 
 Maps changed files (branch diff against merge-base + staged + unstaged + untracked)
 to a fast advisory set of repository preflight checks, parallel suites, and serial
-commands. Does not replace `make test` or CI lanes before pushing.
+commands. This is the local check before a push; CI runs the full lanes.
 
 Usage:
   python3 scripts/select-affected-tests.py [--repo .] [--base-ref REF] [--dry-run|--json|--run]
@@ -30,7 +30,7 @@ import time
 
 sys.dont_write_bytecode = True
 
-ADVISORY_FOOTER = "advisory: run make test before push"
+ADVISORY_FOOTER = "advisory: CI runs the full suites and must pass before merge"
 _JSON_BYTES_PREFIX = "\x00hex:"
 _TERMINATION_GRACE_SECONDS = 1.5
 _POLL_INTERVAL_SECONDS = 0.03
@@ -1619,6 +1619,7 @@ def build_test_plan(
     need_fast_regressions = False
     selected_heavy_individuals: list[str] = []
     fallback_full = False
+    unmapped: list[str] = []
 
     hook_suites = sorted(
         s for s in registered_suites if s.startswith("hooks/") and not _is_dedicated_suite(s, heavy_suites)
@@ -1826,12 +1827,12 @@ def build_test_plan(
                 else:
                     builder.add_skip(
                         "verify-sandbox",
-                        "verify-sandbox: Docker daemon unavailable or FULL!=1; run 'make test-verify-sandbox' with Docker running.",
+                        "verify-sandbox: Docker daemon unavailable or FULL!=1; CI does not run this suite, so run 'make test-verify-sandbox' with Docker running.",
                     )
             elif _is_suite_filename(Path(path).name):
                 builder.add_changed_suite(path)
-            else:
-                fallback_full = True
+            elif not sibling_found:
+                unmapped.append(path)
             continue
 
         if path.startswith("eval/"):
@@ -2005,7 +2006,17 @@ def build_test_plan(
                                 )
             continue
 
-        fallback_full = True
+        # The root contract is a document: the doc, routing and coverage checks
+        # selected above are what applies to it.
+        if path != "AGENTS.md" and not sibling_found:
+            unmapped.append(path)
+
+    if unmapped:
+        builder.add_note(
+            "unmapped: no suite is mapped to "
+            + ", ".join(_terminal_safe(p) for p in unmapped)
+            + "; only the checks listed here run, and CI covers the rest."
+        )
 
     if untracked_clean and (need_doc_gates or need_spec_refs or need_sanitization):
         preview_names = ", ".join(_terminal_safe(p) for p in untracked_clean[:5])
@@ -2079,7 +2090,7 @@ def build_test_plan(
         else:
             builder.add_skip(
                 "heavy-regressions",
-                "heavy-regressions: skipped clone-heavy suites; pass --include-slow or run 'make test-check-ccl-regressions' before PR.",
+                "heavy-regressions: skipped clone-heavy suites; CI runs them. Pass --include-slow to run them here.",
             )
     elif selected_heavy_individuals:
         if include_slow:
@@ -2088,7 +2099,7 @@ def build_test_plan(
         else:
             builder.add_skip(
                 "heavy-regressions",
-                "heavy-regressions: skipped clone-heavy suite(s); pass --include-slow or run 'make test-check-ccl-regressions' before PR.",
+                "heavy-regressions: skipped clone-heavy suite(s); CI runs them. Pass --include-slow to run them here.",
             )
 
     if builder.abort_leak_needed:
@@ -2127,7 +2138,7 @@ def build_test_plan(
         else:
             builder.add_skip(
                 "abort-leak",
-                "abort-leak: skipped slow abort-leak probes (~3 min); pass --include-slow or run 'make test-code-review-abort-leak' before landing.",
+                "abort-leak: skipped slow abort-leak probes; CI runs them. Pass --include-slow to run them here.",
             )
 
     if builder.npm_required:
@@ -2176,7 +2187,7 @@ def build_test_plan(
             )
         else:
             builder.add_note(
-                "fallback: unrecognized path or selector drift; escalating to make -f Makefile test-repo-gates + test-regressions-fast + test-code-review-1/2."
+                "fallback: selector drift; escalating to make -f Makefile test-repo-gates + test-regressions-fast + test-code-review-1/2."
             )
             builder.add_serial(["make", "-f", "Makefile", "test-repo-gates"])
             builder.add_serial(["make", "-f", "Makefile", "test-regressions-fast"])

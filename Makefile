@@ -37,7 +37,7 @@ export FULL
 endif
 endif
 
-test-affected: ## 按改动路径快速运行相关检查与并行套件（内环辅助工具，推送前仍须跑 make test；FULL=1 含慢速套件）
+test-affected: ## 按改动路径快速运行相关检查与并行套件（推送前跑这个；全量由 CI 跑；FULL=1 含慢速套件）
 	python3 scripts/select-affected-tests.py --repo . --run
 
 test-affected-plan: ## 预览按改动路径选中的辅助测试命令（只读干跑）
