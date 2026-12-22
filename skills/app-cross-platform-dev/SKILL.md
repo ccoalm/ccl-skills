@@ -1,6 +1,6 @@
 ---
 name: app-cross-platform-dev
-description: Use when designing, implementing, reviewing, debugging, testing, or shipping mobile app client features across Flutter, React Native, native Android, and native iOS, including navigation, state, API integration, offline/cache, platform capabilities, accessibility, performance, app build/release, and rendered device verification. Product-agnostic; use miniapp-product-dev for mini-programs, web-react-dev for React web, product-ui-ux-design for UI/UX, backend skills for services, and testing-strategy for test planning. Triggers include "移动端怎么做", "Flutter / React Native / iOS / Android App 端怎么写", "RN 端", "原生 iOS / Android 页面怎么写", "重构这个 App 页面/组件(局部)", "refactor an app screen/widget".
+description: "移动端 App 开发：Flutter / React Native（RN）/ 原生 iOS / Android 页面、组件、导航、状态、离线、权限、打包上架与真机验证，含局部重构。build, fix, or refactor a mobile app screen/widget. 小程序 → miniapp-product-dev。"
 ---
 
 # App Cross-Platform Dev

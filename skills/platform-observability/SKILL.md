@@ -1,6 +1,6 @@
 ---
 name: platform-observability
-description: Use when designing, reviewing, debugging, or shipping observability — service logs, metrics, distributed tracing, log/trace correlation, 给接口·服务加结构化日志与 trace 透传, dashboards, alerts, on-call routing（值班/排班 SOP、P0/P1 打断；发布值班/回滚除外）, SLI/SLO, error budgets, 线上是否已启用（开关·配置在生产的实际生效状态）— for a backend product. Owns the cross-cutting evidence layer — what signals must exist, what fields must propagate, what middleware must auto-wire, what verification proves a change is observable in production. Hand off mesh/routing/mTLS to `platform-service-connectivity`, release gates and rollback evidence to `platform-release-engineering`, service-internal architecture (HTTP/RPC/DB/queue) to `software-architecture`. Product-agnostic.
+description: "可观测性：结构化日志 / 指标 metrics / 链路追踪 trace 透传 / 看板 / 告警 / SLO / oncall 值班 SOP；也查线上开关或配置是否已启用。add or design logs, metrics, tracing, alerts. 发布值班与回滚 → platform-release-engineering。"
 ---
 
 # Platform Observability

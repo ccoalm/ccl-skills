@@ -1,6 +1,6 @@
 ---
 name: feature-risk-router
-description: 风险定级 / 要不要灰度 / 需要哪些 gate / 双人 review / 架构评审 / 安全审计 / 安全评审 / 威胁建模 / security audit / threat model / OWASP / pentest review / risky → classify a feature, fix, or change by risk tags (incl. a security-review gate) and name required design, arch, dev, test, review, security, launch, and rollout gates.
+description: "风险大不大 / 风险定级 / 要不要灰度 / 需要哪些 gate / 双人 review / 安全评审 / 安全审计 / 威胁建模 / security audit / threat model / pentest review / OWASP → 给功能、修复或改动定风险级别，列出必须过的设计、测试、评审、安全和上线 gate。"
 ---
 
 # Feature Risk Router

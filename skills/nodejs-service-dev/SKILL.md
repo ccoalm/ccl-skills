@@ -1,6 +1,6 @@
 ---
 name: nodejs-service-dev
-description: Use when implementing, modifying, scaffolding, or testing Node.js backend and service code, including HTTP/RPC handlers, workers, jobs, standalone Node.js CLI/tooling, runtime configuration, Node.js module and TypeScript execution setup, async cancellation, streams, graceful shutdown, and Node-specific test mechanics. Triggers include "用 Node.js 写接口", "Node 后端实现", "用 Node.js 写个命令行工具", "重构 Node 服务里的某文件/某类(局部)", "refactor a file/class within a Node.js service", "Fastify/Express/NestJS 服务", "node:test 怎么写", and "event loop / worker_threads 怎么改". Route active failures to defect-diagnosis, test-layer choices to testing-strategy, terminal contracts to terminal-cli-dev, architecture and service-boundary decisions to software-architecture, and multi-stage delivery to product-rd-workflow.
+description: "用 Node.js 写或改后端：Fastify / Express / NestJS 接口、worker、stream、取消与优雅退出、event loop、node:test；用 Node.js 写个命令行工具；局部重构。implement Node.js services. Route architecture and service-boundary decisions to software-architecture；查根因 → defect-diagnosis。"
 ---
 
 # Node.js Service Development

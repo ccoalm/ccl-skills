@@ -1,6 +1,6 @@
 ---
 name: typescript-dev
-description: Use when the TypeScript language or compiler layer is the work in any TypeScript or JSDoc-checked JavaScript project on any runtime — type design (unknown/any, narrowing, discriminated unions, generics, satisfies), tsconfig and strict migration, module resolution and ESM/CJS types, declaration files and library type publishing, project references, type-check and typed-lint gates, type tests, compiler upgrades, typing untrusted input. Triggers include "TypeScript 类型怎么写", "tsconfig 怎么配", "moduleResolution 选哪个", "库的类型声明怎么发", "开 strict 迁移". Compose with the runtime owner (nodejs-service-dev, web-react-dev, app-cross-platform-dev, miniapp-product-dev); failures → defect-diagnosis; test layers → testing-strategy; architecture → software-architecture.
+description: "TypeScript 类型怎么写 / tsconfig 怎么配 / moduleResolution 选哪个 / 开 strict 迁移 / 类型声明与 ESM、CJS 发布 / 项目引用 tsc -b / 外部数据安全定型：任何运行时的 TS 语言与编译器层。types, narrowing, declaration files. 写接口或页面 → 对应的端技能。"
 ---
 
 # TypeScript Development

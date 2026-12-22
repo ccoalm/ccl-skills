@@ -1,6 +1,6 @@
 ---
 name: release-doc-writer
-description: 提测文档 / 上线文档 / 发布文档 / test handoff / release doc / launch notes / 补上线范围 / 发布证据 → write, fill, or review test-handoff and release-document substance from Git/config/deploy/verification evidence without owning release orchestration, merge authorization, or production mutation.
+description: "提测文档 / 上线文档 / 发布文档 / 补上线范围 / 发布证据 / release notes / test handoff / launch notes → 依据 Git、配置、部署和测试证据写、补或审发布文档；不负责执行发布。"
 ---
 
 # Release Doc Writer（提测 / 上线文档编写）

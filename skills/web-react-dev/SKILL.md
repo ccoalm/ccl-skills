@@ -1,6 +1,6 @@
 ---
 name: web-react-dev
-description: Use when designing, implementing, reviewing, debugging, testing, or shipping React web client features, including component structure, routing, state ownership, API/data fetching, forms, browser behavior, accessibility, performance, build/deploy, and rendered browser verification. Product-agnostic; use miniapp-product-dev for WeChat/Alipay/Douyin/Baidu mini-programs, app-cross-platform-dev for Flutter/React Native/Android/iOS apps, product-ui-ux-design for UI/UX rules, backend skills for services, and testing-strategy for test-layer planning. Triggers also include "用 React 实现这个前端", "React 组件怎么写", "React 写一个", "Tailwind 怎么写", "Next.js / Vite 项目配置", "重构这个 React 组件/页面(局部)", "refactor a React component/file".
+description: "用 React 写前端：页面、组件、表单、路由、状态、数据请求、Tailwind、Next.js / Vite 配置、可访问性、性能与浏览器验证，含局部重构。build, fix, or refactor a React component/page. 视觉与交互决策 → product-ui-ux-design。"
 ---
 
 # Web React Dev

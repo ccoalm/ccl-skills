@@ -1,6 +1,6 @@
 ---
 name: product-ui-ux-design
-description: "页面怎么设计 / 交互怎么做 / 设计走查 / 设计验收 / 页面别扭 / 空状态 / 错误提示 / UI polish → own product UI/UX decisions: layout, interaction, visual craft, states, accessibility, design-system consistency, and launch acceptance."
+description: "页面怎么设计 / 交互怎么做 / 设计走查 / 设计验收 / 页面别扭 / 间距 / 空状态 / 错误提示 / UI polish / redesign the UX → 决定产品界面的布局、交互、视觉、状态、可访问性和设计系统一致性。"
 ---
 
 # Product UI/UX Design Skill

@@ -1,6 +1,6 @@
 ---
 name: terminal-cli-dev
-description: CLI/terminal/console/PTY/ANSI/keyboard/TUI design, implementation, review, debugging, testing, or shipping. Owns the command/subcommand/flag/help contract (owned here even when nothing is rendered), with defaults/output/exit/action/confirmation/progress/recovery, plus layout, input, accessibility, and real-terminal evidence. Triggers include "命令行/TUI 界面怎么做", "CLI 界面怎么写", "refactor a terminal command / TUI view". Skip only parser/library/tooling internals owned by a language skill ("用 Python 写个命令行工具" → python-service-dev, Go CLI → go-microservice-dev, Node.js CLI → nodejs-service-dev) that provably preserve every user-facing command tree, default/action path, help/output/exit behavior, confirmation, progress, and recovery path; compose both owners when user-visible semantics change.
+description: 'CLI / 终端 / TUI 界面怎么做：子命令、flag、help 文案、输出、退出码、确认、进度、快捷键、滚动、命令面板。Owns the command/subcommand/flag/help contract (owned here even when nothing is rendered). Skip 内部实现："用 Python 写个命令行工具" → python-service-dev, Go CLI → go-microservice-dev, Node.js CLI → nodejs-service-dev。'
 ---
 
 # Terminal CLI Dev
