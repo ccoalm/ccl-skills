@@ -5720,7 +5720,8 @@ if behavior == "multiple-sessions":
         (auth_root / "auth.json").write_text(
             json.dumps(
                 {
-                    "deepseek": login or {"type": "api", "key": "deepseek-key"},
+                    "deepseek": login
+                    or {"type": "api", "key": "deepseek-key", "note": "sk-ant-x"},
                     "anthropic": {"type": "api", "key": "sk-ant-other"},
                 }
             ),

@@ -168,7 +168,10 @@ class OpenCode:
         config = Path.home() / ".config/opencode/opencode.json"
         provider = model.split("/", 1)[0]
         user = json.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
-        login = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "opencode/auth.json"
+        data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+        if not data.is_absolute():
+            raise paired.TaskError("XDG_DATA_HOME must be an absolute path")
+        login = data / "opencode/auth.json"
         stored = (json.loads(login.read_text(encoding="utf-8")) if login.is_file() else {}).get(provider) or {}
         entry = json.loads(json.dumps((user.get("provider") or {}).get(provider) or {}))
         options = entry.setdefault("options", {})

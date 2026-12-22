@@ -244,11 +244,14 @@ def _write_auth(source_auth: Path, private_auth: Path, provider_id: str) -> None
         return
     if not isinstance(entry, Mapping) or entry.get("type") != "api":
         raise ValueError("OpenCode login for this provider is not an API key")
-    if CLAUDE_KEY in str(entry.get("key")):
+    key = entry.get("key")
+    if not isinstance(key, str) or not key:
+        raise ValueError("OpenCode login for this provider has no API key")
+    if CLAUDE_KEY in key:
         raise ValueError("a Claude key may not be passed to OpenCode")
     descriptor = os.open(private_auth, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-        json.dump({provider_id: entry}, stream)
+        json.dump({provider_id: {"type": "api", "key": key}}, stream)
 
 
 def _agent_definition() -> str:

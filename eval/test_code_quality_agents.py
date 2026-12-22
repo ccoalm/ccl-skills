@@ -168,7 +168,7 @@ class BatchTests(unittest.TestCase):
         self.argv = ["--out", str(self.out), "--base", "main", "--candidate", "main", "--tasks-dir", str(tasks)]
         env = {"FAKE_LOOK": str(self.out / "runs/t/off/1/world"), "HOME": str(self.home), "PATH": f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "FAKE_LOG": str(self.log),
                "ANTHROPIC_API_KEY": "claude-key", "OTHER_NAME": "{\"key\": \"sk-ant-y\"}", "MY_PROVIDER_KEY": "env-key",
-               "OPENCODE_CONFIG": "/operator/config", "CODEX_HOME": str(self.home / ".codex")}
+               "OPENCODE_CONFIG": "/operator/config", "XDG_DATA_HOME": "", "CODEX_HOME": str(self.home / ".codex")}
         for patch in (mock.patch.dict(os.environ, env), mock.patch.object(TOOL, "REPO", repo)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -240,6 +240,16 @@ class BatchTests(unittest.TestCase):
                 config = json.loads(self.calls()[-1]["config"])["provider"][model.split("/")[0]]
                 self.assertEqual(config["options"]["apiKey"], "{env:CODE_QUALITY_PROVIDER_KEY}")
         self.assertNotIn("auth.json", Path(f"{self.log}.bwrap").read_text())
+
+    def test_the_login_file_is_looked_up_where_opencode_keeps_it(self):
+        moved = self.tmp / "data/opencode"
+        moved.mkdir(parents=True)
+        (moved / "auth.json").write_text('{"stored": {"type": "api", "key": "moved-key"}}')
+        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(moved.parent)}):
+            self.assertEqual(TOOL.OpenCode("stored/m").key, "moved-key")
+        relative = os.path.relpath(moved.parent)  # the same file, but it depends on where the tool was started
+        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": relative}), self.assertRaises(TOOL.paired.TaskError):
+            TOOL.OpenCode("stored/m")
 
     def test_claude_and_logins_that_need_the_file_are_refused(self):
         for model in ("anthropic/m", "p/claude-opus", "p/Claude-x", "signed-in/m", "unknown/m", "renamed/m", "from-file/m"):
