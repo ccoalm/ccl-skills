@@ -33,6 +33,13 @@
 #   100 lines with no "##" section headings draws an advisory token (never
 #   blocks). Rename credit is path-paired and non-growing, same as entrypoints.
 #
+# Blocking (delta-scoped, all skills/*/SKILL.md descriptions together): hosts show
+#   the descriptions in one shared listing and cut or drop the least-used ones
+#   when it is full, so the TOTAL is budgeted (characters, after YAML parsing):
+#   - total over 5500 and larger than in base => block ("skill_listing_budget_block")
+#   A total already over budget in base may stay level or shrink. How the figure
+#   was measured: references/skill-listing-budget.md.
+#
 # Advisory (never blocks on its own): the recommended-band body-char debt
 # counters, severe-debt counters, per-file deltas, and the agent-context/session-start.md 13000B
 # byte tripwire BAND remain VISIBILITY / DEBT-MANAGEMENT only (the band flags the
@@ -93,7 +100,7 @@ if [[ ! -d "$root/skills" ]]; then
   exit 0
 fi
 
-ruby -rdigest -e '# encoding: UTF-8
+ruby -rdigest -ryaml -e '# encoding: UTF-8
 begin
 root = ARGV.fetch(0)
 size_state = "ok"
@@ -127,6 +134,8 @@ end
 WORD_BUDGET_MAX = 5000
 WORD_TOKEN_PATTERN = /\p{Han}|\uFFFD|(?:(?!\p{Han})[\p{L}\p{N}])+(?:[\u0027\u2019_-](?:(?!\p{Han})[\p{L}\p{N}])+)*/u
 
+LISTING_CHARS_MAX = 5500
+
 REF_LINE_MAX = 500
 REF_NAV_MIN_LINES = 100
 REF_PATH_RE = %r{\Askills/[^/]+/references/.+\.md\z}
@@ -143,6 +152,18 @@ end
 
 def metric_for_file(path)
   metric_for_text(File.binread(path))
+end
+
+# Length of the parsed description. The canonical validator rejects malformed
+# frontmatter on its own; here it counts whole, so it cannot hide length.
+def description_chars(raw)
+  text = raw.b.dup.force_encoding(Encoding::UTF_8).scrub.gsub(/\r\n?/, "\n")
+  frontmatter = text[/\A---\n(.*?)\n---(?:\n|\z)/m, 1]
+  return 0 unless frontmatter
+  data = YAML.safe_load(frontmatter, aliases: false)
+  data.is_a?(Hash) ? data["description"].to_s.length : frontmatter.length
+rescue Psych::Exception
+  frontmatter.length
 end
 
 def debt_count(metrics)
@@ -700,6 +721,28 @@ ref_changed.sort.each do |rel|
   end
 end
 
+# --- shared skill-listing budget (delta-scoped) --------------------------------
+listing_blocks = []
+listing_partials = []
+listing_head = skill_files.sum { |path| description_chars(File.binread(path)) }
+listing_base = nil
+if base_oids && base_metrics
+  listing_base = base_oids.sum do |rel, oid|
+    next 0 unless rel.match?(%r{\Askills/[^/]+/SKILL\.md\z})
+    description_chars(head_sha1_by_rel[rel] == oid ? head_raw_by_rel.fetch(rel) : blob_cache.fetch(oid))
+  end
+end
+puts "skill_listing_chars_head=#{listing_head} skill_listing_chars_base=#{listing_base.nil? ? "unknown" : listing_base} budget=#{LISTING_CHARS_MAX}"
+if listing_head > LISTING_CHARS_MAX
+  if listing_base.nil?
+    listing_partials << "total=#{listing_head} (> #{LISTING_CHARS_MAX}) and base unknown — cannot tell growth from existing debt (fail-closed)"
+  elsif listing_head > listing_base
+    listing_blocks << "total=#{listing_head} base=#{listing_base} (> #{LISTING_CHARS_MAX}) — all skill descriptions share one host listing; shorten descriptions until the total fits (see references/skill-listing-budget.md)"
+  else
+    puts "skill_listing_budget_legacy_ok: total=#{listing_head} base=#{listing_base}"
+  end
+end
+
 # Advisory markers only when the blocking verdict is clean — a consumer reading
 # the preserved legacy token must never see ok next to a block.
 #
@@ -714,8 +757,9 @@ end
 # — but the token says un-evaluated, not ok.
 # NOTE: this comment lives inside the single-quoted `ruby -e` program; an
 # apostrophe here terminates the shell quote and breaks the script.
-if blocks.empty? && partials.empty? && word_blocks.empty? && word_partials.empty? && ref_blocks.empty? && ref_partials.empty?
+if blocks.empty? && partials.empty? && word_blocks.empty? && word_partials.empty? && ref_blocks.empty? && ref_partials.empty? && listing_blocks.empty? && listing_partials.empty?
   puts "size_budget_advisory_#{size_state}"
+  puts "skill_listing_budget_ok" if listing_head <= LISTING_CHARS_MAX
   puts "entrypoint_size_budget_advisory_ok"
   if base.nil?
     puts "entrypoint_size_blocking_unevaluated: base=unknown — committed changes were NOT delta-checked; this is not a pass"
@@ -737,6 +781,8 @@ word_blocks.each { |b| warn "entrypoint_word_budget_block: #{b}" }
 word_partials.each { |b| warn "entrypoint_word_budget_block_partial: #{b}" }
 ref_blocks.each { |b| warn "reference_line_block: #{b}" }
 ref_partials.each { |b| warn "reference_line_block_partial: #{b}" }
+listing_blocks.each { |b| warn "skill_listing_budget_block: #{b}" }
+listing_partials.each { |b| warn "skill_listing_budget_block_partial: #{b}" }
 puts "entrypoint_word_budget_blocking_failed" unless word_blocks.empty? && word_partials.empty?
 puts "reference_line_budget_blocking_failed" unless ref_blocks.empty? && ref_partials.empty?
 # Legacy aggregate token for every blocking verdict owned by this size-budget

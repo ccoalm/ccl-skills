@@ -49,7 +49,7 @@ end
 installed = skill_files.map { |p| File.basename(File.dirname(p)) }.to_set
 
 # --- parse each skill's routing surface -------------------------------------
-# claims[skill]   => [{trigger:, norm:, kind: use|proactive}]
+# claims[skill]   => [{trigger:, norm:, kind: use|proactive|lead}]
 # redirects[skill]=> [{target:, backticked:, in_skip:}]
 claims = Hash.new { |h, k| h[k] = [] }
 redirects = Hash.new { |h, k| h[k] = [] }
@@ -89,6 +89,27 @@ skill_files.each do |path|
       next if norm.empty?
       claims[name] << { trigger: q.strip, norm: norm, kind: kind }
     end
+  end
+
+  # Leading list: "phrase / phrase / phrase → what it does" (or "：", "。").
+  # The list ends at the first of those marks or at an English sentence end, so
+  # slashes in later prose are not triggers. Quoted Use-when triggers, when
+  # present, stay the source above.
+  lead = pre_skip[/\A(.*?)(?:->|→|：|。|[:.]\s|\z)/m, 1].to_s
+  if claims[name].empty? && lead.include?(" / ")
+    lead.split(" / ").each do |q|
+      norm = q.strip.downcase
+      claims[name] << { trigger: q.strip, norm: norm, kind: "lead" } unless norm.empty?
+    end
+  end
+
+  # Pointers outside a Skip section ("X → skill-name"). An arrow there may also
+  # introduce prose, so a bare word counts only when it is an installed skill or
+  # is hyphenated like one; the checks below then treat it as they do in Skip.
+  pre_skip.scan(/(?:->|→)\s*(`?)([a-z][a-z0-9-]+)\1/).each do |bt, target|
+    backticked = bt == "`"
+    next unless backticked || installed.include?(target) || target.include?("-")
+    redirects[name] << { target: target, backticked: backticked, in_skip: false } unless target == name
   end
 
   # Redirect targets: a skill token immediately after an arrow, backticked or bare.

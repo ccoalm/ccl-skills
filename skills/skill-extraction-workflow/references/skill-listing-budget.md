@@ -1,19 +1,37 @@
-# Claude Code skill-listing budget — mechanism, cold-start trap, levers
+# Claude Code skill-listing budget — mechanism, repository budget, levers
 
-Companion to the **budget-dropped** Core Rule in `SKILL.md` (under *Triggers, routing surfaces & isolation*). The Core Rule carries the gate (before fixing a routing miss with a trigger-word edit, check whether the description was even in the host listing; the evidence bar; the two host corollaries). This file carries the **mechanism detail and the remediation levers**. It adds no new gate.
+Companion to the listing-budget axis in `description-authoring.md`. Before fixing a routing miss with a trigger-word edit, check what the host listing actually showed.
 
 ## Mechanism
 
-Claude Code always loads every skill *name*, but when many skills are installed it collapses the *descriptions* of the **least-invoked** skills to bare name-only to fit a skill-listing budget (default ~1% of the context window via `skillListingBudgetFraction`). `/doctor` shows the overflow and which skills lost their description.
+Claude Code puts the names and descriptions of every installed skill into one listing with a fixed budget (default ~1% of the context window, `skillListingBudgetFraction`). When the listing is full, descriptions of some skills are cut short or dropped, and the least-used skills lose theirs first; the name always stays. `/doctor` shows the overflow.
 
-While an entry is name-only, **trigger-word edits are invisible to description-based routing** — the skill is still reachable by explicit `/skill-name` or by name semantics, just not by the new keywords.
+Observed on one machine with about 100 installed skills, one run per row, changing only this package's descriptions:
 
-## The cold-start trap
+| Total of this package's descriptions (characters) | Shortest description still shown |
+| ---: | ---: |
+| 15,833 | 9 |
+| 7,000 | 51 |
+| 6,000 | 85 |
+| 5,500 | 85 |
+| 5,320 | 107 |
 
-A rarely-used gate skill can spiral: never invoked → description dropped → never auto-routed → never invoked. The trigger-word edit that was supposed to fix routing has no effect because the description it edits is not in the listing.
+The figures move with the other installed plugins and the host version. They show that the total matters, not what another machine will display.
 
-## Levers (once confirmed name-only)
+## Repository budget
 
-- **Raise `skillListingBudgetFraction`** — applies to ALL skills incl. plugins, but it is a global per-turn context/cost tradeoff, not a default fix.
-- **Disable unused plugins** via `/plugin` — note `skillOverrides: name-only` does NOT apply to plugin skills (personal/project only).
-- **Invoke the skill once** — a single invocation lifts it out of the least-invoked set.
+`scripts/check-size-budget.sh` blocks a change that raises the total above 5,500 characters. The per-description cap of 800 stays, but it does not protect the listing: every description can be under it while the total overflows. To add a trigger when the budget is full, shorten another description.
+
+- Put the words that tell this skill from its neighbours in the first 100 characters.
+- Keep phrases users really say, the deliverable, and one or two redirects for real collisions. Technology inventories and detailed ownership rules belong in the body.
+
+## What a cut description does and does not show
+
+A cut description makes trigger words invisible, so a trigger edit cannot help while it is cut. It does not by itself explain why a skill was not loaded. Before blaming the listing, check that users asked for that skill's work in the same period, and that the skill they got was wrong. In one measured case a skill group had zero loads and cut descriptions, but there had been no matching requests either; the full routing bank also scored the same with full and with cut descriptions, because the names alone were enough for its cases.
+
+## Levers
+
+- **Shorten descriptions** — the only lever this repository controls.
+- **Raise `skillListingBudgetFraction`** — a user setting that applies to all skills; every session pays for the longer listing.
+- **Invoke the skill once** — use lifts it out of the least-used set.
+- `skillOverrides: name-only` does not apply to plugin skills (personal and project skills only).

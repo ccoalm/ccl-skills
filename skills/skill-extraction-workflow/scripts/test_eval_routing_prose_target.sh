@@ -85,4 +85,64 @@ grep -q 'chained skip redirect' "$JSON" || fail "chained prose dead-end not flag
 grep -q '"resolvable skip redirect' "$JSON" && fail "false positive: backticked-resolvable owner flagged\n$(cat "$JSON")"
 grep -q '"generic skip redirect' "$JSON" && fail "false positive: generic non-owner redirect flagged\n$(cat "$JSON")"
 
+# ---------------------------------------------------------------------------
+# Triggers written as a leading "a / b / c" list are claims too: without this a
+# description that uses no "Use when" section contributes nothing to compare.
+# ---------------------------------------------------------------------------
+lead() { # <root> <name> <description>
+  mkdir -p "$1/skills/$2"
+  printf '%s\n' '---' "name: $2" "description: \"$3\"" '---' 'body' > "$1/skills/$2/SKILL.md"
+}
+run_lead() {
+  set +e
+  lead_out="$(ruby "$EVAL" "$1" --json "$1/out.json" 2>&1)"; lead_rc=$?
+  set -e
+}
+
+# (5) Two owners leading with the same phrase and no redirect => blocking.
+lead "$TMP/clash" one "alpha task / shared phrase / beta → do the first thing."
+lead "$TMP/clash" two "gamma task / shared phrase：the second thing. Other work → elsewhere."
+run_lead "$TMP/clash"
+[ "$lead_rc" -eq 1 ] || fail "a phrase two skills lead with must block (rc=$lead_rc)\n$lead_out"
+grep -q '"trigger": "shared phrase"' "$TMP/clash/out.json" || fail "the shared leading phrase is not named\n$lead_out"
+
+# (6) A plain "X → skill" pointer outside a Skip section disambiguates the pair.
+lead "$TMP/clear" one "alpha task / shared phrase / beta → do the first thing。gamma → two。"
+lead "$TMP/clear" two "gamma task / shared phrase：the second thing."
+run_lead "$TMP/clear"
+[ "$lead_rc" -eq 0 ] || fail "a pointer between the two owners must disambiguate (rc=$lead_rc)\n$lead_out"
+
+# (7) Slashes inside later prose are not triggers.
+lead "$TMP/prose" one "alpha → first thing, for red / blue / green。"
+lead "$TMP/prose" two "beta → second thing, for red / blue / green。"
+run_lead "$TMP/prose"
+[ "$lead_rc" -eq 0 ] || fail "slashes after the leading list must not count as triggers (rc=$lead_rc)\n$lead_out"
+
+# (8) A backticked target outside a Skip section that is not installed blocks,
+# and a bare hyphenated one is reported, exactly as inside a Skip section.
+lead "$TMP/gone" one "alpha / beta → do it。gamma → \`gone\`。"
+run_lead "$TMP/gone"
+[ "$lead_rc" -eq 1 ] || fail "a dangling backticked pointer outside Skip must block (rc=$lead_rc)\n$lead_out"
+grep -q '"type": "dangling_redirect"' "$TMP/gone/out.json" || fail "the dangling pointer is not named\n$lead_out"
+lead "$TMP/bare" one "alpha / beta → do it。gamma → gone-skill。"
+run_lead "$TMP/bare"
+[ "$lead_rc" -eq 0 ] || fail "a bare unknown target is advisory only (rc=$lead_rc)\n$lead_out"
+grep -q 'bare redirect to gone-skill' "$TMP/bare/out.json" || fail "a bare unknown target outside Skip must be reported\n$lead_out"
+
+# (9) The list ends at an English sentence: neither Skip prose nor the next
+# sentence is a trigger.
+lead "$TMP/skip" one "Alpha work. Skip red / blue / green → two."
+lead "$TMP/skip" two "Beta work. Skip red / blue / green → three."
+lead "$TMP/skip" three "Gamma work. Skip red / blue / green → elsewhere."
+lead "$TMP/skip" four "Delta work. Covers red / blue / green."
+lead "$TMP/skip" five "Epsilon work. Covers red / blue / green."
+run_lead "$TMP/skip"
+[ "$lead_rc" -eq 0 ] || fail "prose after the first sentence must not count as triggers (rc=$lead_rc)\n$lead_out"
+
+# (10) An unquoted Use-when sentence does not switch the leading list off.
+lead "$TMP/mixed" one "alpha / shared phrase / beta → do work. Use when needed."
+lead "$TMP/mixed" two "gamma / shared phrase / delta → other work."
+run_lead "$TMP/mixed"
+[ "$lead_rc" -eq 1 ] || fail "a Use-when sentence without quoted triggers must not hide the list (rc=$lead_rc)\n$lead_out"
+
 echo "test_eval_routing_prose_target: ok"

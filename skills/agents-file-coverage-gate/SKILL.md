@@ -43,3 +43,4 @@ After bootstrap, every commit/CI run enforces coverage automatically; the on-dem
 
 - This skill is the **on-demand** path (a short ask → run the gate) plus **one-time bootstrap** (vendor + hook/CI). The steady-state automatic enforcement is the vendored script in a hook/CI, not this skill.
 - It does not decide *when* contracts must change or what layering rules to impose — route those to `product-rd-workflow`'s sync gate.
+- An agent's tool-call or function schema, or its calling contract, is not an `AGENTS.md` file: never scan for it here — route to `llm-inference-integration`.

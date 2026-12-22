@@ -1,6 +1,6 @@
 ---
 name: skill-extraction-workflow
-description: 复盘 / 沉淀 / 总结经验 / 补进技能 / 技能缺陷 / 流程优化 / would other teammates hit this / will we forget next time / teamwide recurrence / extract skill / post-mortem / 深度 review·审计技能仓库 / 对标外部技能包找 gap（benchmark superpowers·gstack 等） / 核查全局安装点（~/.config/opencode 等）旧快照是否遮蔽本仓技能 / 本仓（ccl-skills 等共享技能仓）OpenCode 项目配置·命令治理 → turn reusable lessons into durable CCL skills.
+description: "复盘 / 沉淀 / 总结经验 / 补进技能 / 技能缺陷 / 流程改进 / 审计技能仓库 / 查全局旧技能是否遮蔽本仓 / ccl-skills 仓的 OpenCode 配置与项目命令 / 对标外部技能包 / would other teammates hit this / will we forget next time / teamwide recurrence / post-mortem / extract skill → 把可复用经验变成长期有效的共享技能。"
 ---
 
 # Skill Extraction Workflow
