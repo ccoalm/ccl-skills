@@ -118,26 +118,75 @@ lead "$TMP/prose" two "beta → second thing, for red / blue / green。"
 run_lead "$TMP/prose"
 [ "$lead_rc" -eq 0 ] || fail "slashes after the leading list must not count as triggers (rc=$lead_rc)\n$lead_out"
 
-# (8) Outside a Skip section an arrow may introduce a command or a file, so an
-# unknown hyphenated target is reported and never blocks; a single word is ignored.
-lead "$TMP/gone" one "alpha / beta → do it。gamma → （\`gone-skill\`）。"
-run_lead "$TMP/gone"
-[ "$lead_rc" -eq 0 ] || fail "an unknown pointer outside Skip is advisory only (rc=$lead_rc)\n$lead_out"
-grep -q 'redirect to gone-skill' "$TMP/gone/out.json" || fail "a wrapped, backticked unknown target outside Skip must be reported\n$lead_out"
-lead "$TMP/bare" one "alpha / beta → do it。gamma → gone-skill。"
-run_lead "$TMP/bare"
-[ "$lead_rc" -eq 0 ] || fail "a bare unknown target is advisory only (rc=$lead_rc)\n$lead_out"
-grep -q 'redirect to gone-skill' "$TMP/bare/out.json" || fail "a bare unknown target outside Skip must be reported\n$lead_out"
+# (8) A word with a hyphen after an arrow must be an installed skill, wrapped,
+# backticked or bare: a renamed skill must not leave a pointer to nothing. Each
+# line is "expected name|description text".
+while IFS='|' read -r name pointer; do
+  lead "$TMP/gone" one "alpha / beta → do it。${pointer}"
+  lead "$TMP/gone" two-skill "delta → do that。"
+  run_lead "$TMP/gone"
+  [ "$lead_rc" -eq 1 ] || fail "an unknown target must block: ${pointer} (rc=$lead_rc)\n$lead_out"
+  grep -qF "redirect to \`${name}\` but" "$TMP/gone/out.json" || fail "the unknown target is not named: ${pointer}\n$lead_out"
+done <<'POINTERS'
+gone-skill|gamma → gone-skill。
+gone-skill|gamma → （`gone-skill`）。
+gone-skill|gamma → “gone-skill”。
+gone-skill|gamma → **gone-skill**。
+gone-skill|gamma →　gone-skill。
+gone-skill|gamma → `gone-skill`。
+gone-skill|gamma → <gone-skill>。
+gone-skill|gamma → 《gone-skill》。
+gone-skill|gamma → gone-skill.
+gone-skill|gamma → gone-skill, then
+gone-skill|gamma → gone-skill(when needed)
+gone-skill|gamma → gone-skill做A/B测试
+gone--skill|gamma → gone--skill。
+3d-gone|gamma → 3d-gone。
+123-456|gamma → 123-456。
+Gone-skill|gamma → Gone-skill。
+./gone-skill|gamma → `./gone-skill`。
+--dry-run|gamma → --dry-run。
+gone-skill|gamma->one->gone-skill
+one+gone-skill|gamma → one+gone-skill。
+`one`+gone-skill|gamma → `one`+gone-skill。
+one+`gone-skill`|gamma → one+`gone-skill`。
+`two-`skill|gamma → `two-`skill。
+gone-skill|Skip gamma → gone-skill。
+gone|Skip gamma → `gone`。
+`gone`+backup|Skip gamma → `gone`+backup。
+import-data_v2.csv|gamma → import-data_v2.csv。
+my-dir/run|gamma → my-dir/run。
+POINTERS
 
-lead "$TMP/cmd" one "alpha / beta → \`pytest\` runs the tests."
-run_lead "$TMP/cmd"
-[ "$lead_rc" -eq 0 ] && ! grep -q 'pytest' "$TMP/cmd/out.json" || fail "a command after an arrow is not a pointer (rc=$lead_rc)\n$lead_out"
+# A word without a hyphen is prose or a command.
+while IFS= read -r pointer; do
+  lead "$TMP/other" one "alpha / beta → do it。${pointer}"
+  run_lead "$TMP/other"
+  [ "$lead_rc" -eq 0 ] && ! grep -q 'redirect to' "$TMP/other/out.json" || fail "not a pointer to a skill: ${pointer} (rc=$lead_rc)\n$lead_out"
+done <<'POINTERS'
+gamma → `pytest` runs the tests.
+gamma → pytest。
+gamma → 需要 pre-commit 的改动。
+Skip gamma → `git status`。
+Skip gamma → stack skill。
+POINTERS
+
 # A file name does not stand for the installed skill it starts with.
 lead "$TMP/file" one "alpha / shared phrase → do it。more → (two-skill.md)。"
 lead "$TMP/file" two-skill "beta / shared phrase → do that。"
 run_lead "$TMP/file"
-[ "$lead_rc" -eq 1 ] || fail "a file name must not count as a pointer to a skill (rc=$lead_rc)\n$lead_out"
-grep -q 'redirect to two-skil' "$TMP/file/out.json" && fail "part of a file name must not be reported as a target\n$lead_out"
+[ "$lead_rc" -eq 1 ] && grep -q '"type": "exact_trigger_collision"' "$TMP/file/out.json" &&
+  grep -q 'redirect to `two-skill.md` but' "$TMP/file/out.json" ||
+  fail "a file name must not count as a pointer to a skill (rc=$lead_rc)\n$lead_out"
+# In a chain of ASCII arrows every name counts, without the next arrow's hyphen.
+lead "$TMP/chain" one "alpha->two-skill->three-skill"
+lead "$TMP/chain" two-skill "beta → do that。"
+lead "$TMP/chain" three-skill "gamma → do that。"
+run_lead "$TMP/chain"
+[ "$lead_rc" -eq 0 ] || fail "a chain of installed skills must pass (rc=$lead_rc)\n$lead_out"
+rm -r "$TMP/chain/skills/three-skill"
+run_lead "$TMP/chain"
+[ "$lead_rc" -eq 1 ] || fail "the second name in a chain must be checked (rc=$lead_rc)\n$lead_out"
 
 # (9) The list ends at an English sentence: neither Skip prose nor the next
 # sentence is a trigger.

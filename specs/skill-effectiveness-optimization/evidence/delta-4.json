@@ -1,0 +1,75 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Recognize hyphenated skill names that start with a digit",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 34,
+      "body": "Both `→ 3d-design` and `` → `3d-design` `` pass when the skill is missing. `SKILL_NAME` requires an initial letter, although `validate-skill.sh` accepts digit-leading skill names in cross-skill references. Renaming such a skill leaves its redirects unchecked."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve complete backticked targets before classifying them",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 33,
+      "body": "`` Skip work → `git status` `` now blocks on the nonexistent skill `git`. The matcher consumes the opening backtick without requiring its closing counterpart, so it treats the first word of a command as an explicit skill reference. The previous matcher required matching backticks."
+    },
+    {
+      "severity": "P2",
+      "title": "Exempt filenames containing parentheses or non-ASCII characters",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 33,
+      "body": "`export → import-data(1).csv` blocks on `import-data`, and `export → import-data报告.csv` produces the same false positive. The scanner stops before the filename extension in both cases, including when the filename is backticked."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve redirects separated by compact punctuation",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 33,
+      "body": "`review → gone-skill+code-review` passes even when `gone-skill` is missing. The scanner consumes both names as one word and discards it because it contains `+`. The previous matcher recognized the first target, so this change removes even the advisory for that stale redirect."
+    },
+    {
+      "severity": "P2",
+      "title": "Retain Ruby 2.6 compatibility for the routing analyzer",
+      "file": "skills/skill-extraction-workflow/scripts/eval-routing.rb",
+      "line": 37,
+      "body": "On macOS system Ruby 2.6, `filter_map` raises `NoMethodError` on the first nonempty description, preventing the analyzer from producing a report. The previous implementation worked without this Ruby 2.7 dependency, and the sibling `eval-routing-bank.rb` explicitly preserves compatibility with that host."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "97df3f3bb26483524f8d7d9a3624edbc7bcd31b1",
+  "head": "c9aceb0a4d481ec8269c5157e117ee0ba3d25a71",
+  "candidate_digest": "29a067b0878d9dd250486aa6860063e755bc3d6e469974ce78e77f571d07abe5",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "926c14cfd933be5b1d289144683ac94151f87fd35e48ee432bc92f92d07d8c1d",
+  "elapsed_seconds": 47.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 46.9,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T08:53:35+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T085335Z-review-2358765.txt"
+}
