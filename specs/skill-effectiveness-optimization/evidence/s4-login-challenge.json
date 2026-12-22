@@ -1,0 +1,116 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Link only the tested provider's key, not the shared OpenCode auth file, in the reviewer-calibration sandbox",
+      "file": "eval/skill-effectiveness/opencode_provider.py",
+      "line": 236,
+      "body": "`_bind_auth` symlinks the operator's whole `opencode/auth.json` into the calibration's private XDG data root (`private_auth.symlink_to(source_auth)`, then `XDG_DATA_HOME=private_data`). That file holds the Claude/Anthropic OAuth access+refresh tokens for every provider the operator has signed into, and unlike `code-quality-agents.py` this adapter refuses nothing by model family (`reviewer_calibration.py:600` only requires `family == provider_id`), so `run.py reviewer-calibration --provider opencode --reviewer-family anthropic --model anthropic/…` links a Claude credential into a temporary home and lets the child read it — exactly the path the new rule in `eval/AGENTS.md:96` (\"Never copy, mount (read-only too) or link one into a sandbox, a temporary home …\") declares impossible. The safe sibling pattern in `review_diff_clients.opencode_credential` writes the single approved API key and refuses OAuth instead."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve the OpenCode login from XDG_DATA_HOME, not the hard-coded default path",
+      "file": "eval/code-quality-agents.py",
+      "line": 171,
+      "body": "The key is now read from `Path.home()/\".local/share/opencode/auth.json\"`, but OpenCode itself (and `opencode_provider._source_auth_path`, and `review_diff_clients.py:4428`) honors `$XDG_DATA_HOME` first. With `XDG_DATA_HOME=~/.xdg` the real entry lives at `~/.xdg/opencode/auth.json`; the runner reads a path that is missing (→ spurious \"no API key\") or holds an older login from before the switch (→ the stale provider key is passed silently as `CODE_QUALITY_PROVIDER_KEY`, so the run counts against the wrong credential)."
+    },
+    {
+      "severity": "P2",
+      "title": "Strip Claude-key environment values that merely contain the prefix, not only those that start with it",
+      "file": "eval/code-quality-agents.py",
+      "line": 272,
+      "body": "`value.startswith(CLAUDE_KEY)` only removes variables whose value begins with `sk-ant-`; a variable that carries a Claude key anywhere else is copied into the sample environment and handed to OpenCode. An operator with e.g. `LITELLM_CONFIG='{\"api_keys\":{\"anthropic\":\"<claude key>\"}}'` or a comma/space-joined token bundle (which does not start with the prefix) has that Claude key passed to the sandbox and to another agent, contradicting the docstring's \"variables that hold a Claude key are not passed on either\". The accompanying test only exercises `OTHER_NAME=\"sk-ant-y\"` (the leading-prefix case), so the special case passes tests while production misses it."
+    },
+    {
+      "severity": "P3",
+      "title": "Fall back to the stored login key when an `{env:…}` apiKey reference is unset",
+      "file": "eval/code-quality-agents.py",
+      "line": 175,
+      "body": "`self.key = options.get(\"apiKey\") or (stored…) or \"\"` lets a literal `{env:P_KEY}` win the `or`, and line 178 replaces it with `os.environ.get(...)` — if `P_KEY` is unset this becomes `\"\"` and line 181 aborts, never retrying the valid `{\"type\":\"api\",\"key\":…}` entry that `opencode auth login` wrote for that provider. The same provider ran fine before the change because the file was linked; now a stale-but-set-config reference makes a configured provider unrunnable."
+    },
+    {
+      "severity": "P3",
+      "title": "Fix the plan's claim that every tested session runs confined with its login files",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 223,
+      "body": "The line still reads \"所有被测会话都在沙箱里运行（现为 `eval/confined.py`…），只看得到系统目录、自己的工具和登录文件、本次运行的目录\", but the change makes Claude Code run unconfined on the host with its own login directory and mounts no login file for OpenCode at all, so this plan sentence now contradicts both `eval/AGENTS.md:96` and the code."
+    },
+    {
+      "severity": "P3",
+      "title": "Drop the stale `eval/confined_claude.py` references from the source register",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1180,
+      "body": "Rows 1180 and 1181 still assert current behavior of the deleted file (\"`eval/confined_claude.py` keeps every tested agent away from other samples and graders\", \"keeps transcripts in the run's own directory\"), while the change deletes that program and the new row added at 1182 says it \"became `eval/confined.py`\"; the register now points at a file that no longer exists."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the claim that Claude transcripts stay in the run and the operator's history is untouched",
+      "file": "specs/skill-effectiveness-optimization/evidence/s4-validation.md",
+      "line": 145,
+      "body": "The unchanged bullet says \"Claude Code 的会话记录…现在写到本次运行自己的目录，不再读写或删除使用者的会话记录\", but `skill-paired-eval.py:1272` was changed to always read `Path.home()/\".claude\"/\"projects\"` and `shutil.move` matching transcripts out of it, and the unconfined `claude -p` writes them there too — so the runner does read and delete the operator's session records, and the docs assert the opposite."
+    }
+  ],
+  "selected_client": "opencode",
+  "reviewer_family": "deepseek",
+  "implementer_family": "claude",
+  "base": "78d62a442724e817c03a1dccc818fc26c41c9c68",
+  "head": "e8f5cafef961fbf222b7047cc5f6e8189fa92809",
+  "candidate_digest": "1d4fd421ac000d9bea3736827f639084dae253bb4e5b79b51dcd6a3281ed5ee3",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "f1bf8dd606c0ba90711b2ec945d79cdc43a0413a94d610e95054cb0dbccc2d67",
+  "elapsed_seconds": 1580.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "diff_not_read",
+      "returncode": 0,
+      "elapsed_seconds": 8.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    },
+    {
+      "client": "gemini",
+      "status": "diff_not_read",
+      "returncode": 0,
+      "elapsed_seconds": 6.5,
+      "model": "gemini-helium"
+    },
+    {
+      "client": "grok",
+      "status": "reviewer_launch_failed",
+      "returncode": null,
+      "elapsed_seconds": 3.0
+    },
+    {
+      "client": "kimi",
+      "status": "reviewer_timeout",
+      "returncode": null,
+      "elapsed_seconds": 900.2,
+      "model": "kimi-code/k3.1-pro"
+    },
+    {
+      "client": "opencode",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 661.2,
+      "model": "baidu-deepseek/deepseek-v4.1-flash"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T19:28:48+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T192848Z-challenge-3898349.txt"
+}

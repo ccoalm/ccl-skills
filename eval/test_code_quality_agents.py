@@ -25,7 +25,7 @@ def load_tool():
 
 
 TOOL = load_tool()
-CONFINE = sys.modules["confined_claude"]
+CONFINE = sys.modules["confined"]
 
 FAKE = r'''#!/usr/bin/env python3
 import json, os, sys, time
@@ -35,6 +35,7 @@ if argv == ["--version"]:
     print("fake 1"); sys.exit(0)
 with open(os.environ["FAKE_LOG"], "a") as log:
     log.write(json.dumps({"argv": argv, "home": str(home), "env": sorted(os.environ),
+                          "key": os.environ.get("CODE_QUALITY_PROVIDER_KEY"),
                           "config": os.environ.get("OPENCODE_CONFIG_CONTENT")}) + "\n")
 mode = os.environ.get("FAKE_MODE", "")
 if name == "codex" and argv[0] == "plugin":
@@ -98,30 +99,16 @@ class ConfinementTests(unittest.TestCase):
             self.assertEqual((mine / "made.txt").read_text(), "new\n")
 
 
-    def test_claude_transcripts_stay_in_the_run_and_the_operators_are_untouched(self):
+    def test_it_does_not_stand_in_for_claude(self):
         with tempfile.TemporaryDirectory() as tmp:
-            home, session = Path(tmp).resolve() / "home", "0" * 8 + "-0000-0000-0000-" + "0" * 12
-            run, theirs = home / "out/1", home / ".claude/projects/-other/x.jsonl"
-            earlier = [run / "claude-projects/-w/old.jsonl", run / f"transcript-{session}.jsonl",
-                       run / f"transcript-{session}/subagents/a.jsonl"]
-            kept = run / "transcript-notes.txt"
-            for path in (theirs, *earlier, kept, home / ".claude/.credentials.json", run / "world/a"):
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text("x")
-            claude = home / "bin/claude"
-            claude.parent.mkdir()
-            claude.write_text('#!/bin/sh\nfind "$HOME/.claude" "$GIT_CEILING_DIRECTORIES" -name "*.jsonl"\n'
-                              'mkdir "$HOME/.claude/projects/-w" && echo new > "$HOME/.claude/projects/-w/new.jsonl"\n')
+            claude = Path(tmp) / "claude"
+            claude.write_text("#!/bin/sh\necho started\n")
             claude.chmod(0o755)
-            env = dict(os.environ, HOME=str(home), GIT_CEILING_DIRECTORIES=str(run),
-                       PATH=f"{claude.parent}{os.pathsep}{os.environ['PATH']}")
-            env.pop("CODE_QUALITY_CLAUDE_CONFIG", None)
-            done = subprocess.run([sys.executable, CONFINE.__file__, "-p", "x"], cwd=run / "world", env=env,
-                                  capture_output=True, text=True, timeout=30)
-            self.assertEqual((done.returncode, done.stdout), (0, ""), done.stderr)
-            self.assertEqual([p for p in (home / ".claude/projects").rglob("*") if p.is_file()], [theirs])
-            self.assertEqual((run / "claude-projects/-w/new.jsonl").read_text(), "new\n")
-            self.assertEqual(([p for p in earlier if p.exists()], kept.exists()), ([], True))
+            env = dict(os.environ, PATH=f"{tmp}{os.pathsep}{os.environ['PATH']}", GIT_CEILING_DIRECTORIES=tmp)
+            for args in (["--version"], ["-p", "x"]):
+                done = subprocess.run([sys.executable, CONFINE.__file__, *args], cwd=tmp, env=env,
+                                      capture_output=True, text=True, timeout=30)
+                self.assertEqual((done.returncode, done.stdout), (2, ""), done.stderr)
 
     def test_hidden_tests_run_where_the_agents_code_sees_only_its_own_work(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -149,9 +136,15 @@ class BatchTests(unittest.TestCase):
             (self.tmp / "bin" / name).chmod(0o755)
         (self.tmp / "bin/bwrap").write_text(FAKE_BWRAP)
         (self.tmp / "bin/bwrap").chmod(0o755)
-        for path, text in {".codex/auth.json": "{}", ".local/share/opencode/auth.json": "{}",
+        for path, text in {".codex/auth.json": "{}", ".local/share/opencode/auth.json": json.dumps({
+                               "stored": {"type": "api", "key": "stored-key"},
+                               "anthropic": {"type": "api", "key": "claude-key"},
+                               "signed-in": {"type": "oauth", "access": "a", "refresh": "r"}}),
                            ".config/opencode/opencode.json": json.dumps({"plugin": ["mine"], "provider": {
-                               "p": {"options": {"apiKey": "secret-key"}}, "q": {"options": {"apiKey": "other-key"}}}})}.items():
+                               "p": {"options": {"apiKey": "secret-key"}},
+                               "from-env": {"options": {"apiKey": "{env:MY_PROVIDER_KEY}"}},
+                               "from-file": {"options": {"apiKey": "{file:~/key}"}},
+                               "renamed": {"options": {"apiKey": "sk-ant-x"}}, "q": {"options": {"apiKey": "other-key"}}}})}.items():
             (self.home / path).parent.mkdir(parents=True, exist_ok=True)
             (self.home / path).write_text(text)
         repo = self.tmp / "repo"
@@ -174,7 +167,8 @@ class BatchTests(unittest.TestCase):
             "oracle": {"good": ["echo done > done.txt"], "bad": [{"fails": ["c"], "commands": []}]}}))
         self.argv = ["--out", str(self.out), "--base", "main", "--candidate", "main", "--tasks-dir", str(tasks)]
         env = {"FAKE_LOOK": str(self.out / "runs/t/off/1/world"), "HOME": str(self.home), "PATH": f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "FAKE_LOG": str(self.log),
-               "OPENCODE_CONFIG": "/operator/config", "CODEX_HOME": str(self.home / ".codex")}
+               "ANTHROPIC_API_KEY": "claude-key", "OTHER_NAME": "{\"key\": \"sk-ant-y\"}", "MY_PROVIDER_KEY": "env-key",
+               "OPENCODE_CONFIG": "/operator/config", "XDG_DATA_HOME": "", "CODEX_HOME": str(self.home / ".codex")}
         for patch in (mock.patch.dict(os.environ, env), mock.patch.object(TOOL, "REPO", repo)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -226,9 +220,42 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(sorted(config), ["$schema", "permission", "provider"])
             self.assertEqual(config["provider"], {"p": {"options": {"apiKey": "{env:CODE_QUALITY_PROVIDER_KEY}"}}})
             self.assertNotIn("OPENCODE_CONFIG", call["env"])
+            self.assertFalse({"ANTHROPIC_API_KEY", "OTHER_NAME"} & set(call["env"]))
+            self.assertEqual(call["key"], "secret-key")
+        self.assertNotIn("auth.json", Path(f"{self.log}.bwrap").read_text())
         for path in self.out.rglob("*"):
-            if path.is_file() and not path.is_symlink():
+            self.assertFalse(path.is_symlink(), path)
+            if path.is_file():
                 self.assertNotIn(b"secret-key", path.read_bytes(), path)
+
+    def test_a_key_from_the_login_file_or_a_variable_is_used_without_showing_the_file(self):
+        login = self.home / ".local/share/opencode/auth.json"
+        for model, key in {"stored/m": "stored-key", "from-env/m": "env-key", "p/m": "secret-key"}.items():
+            with self.subTest(model=model):
+                if model != "stored/m":
+                    login.unlink(missing_ok=True)  # the configuration alone is enough
+                self.argv[1] = str(self.tmp / key)
+                code, err = self.main("--arms", "off", host="opencode", model=model)
+                self.assertEqual((code, self.calls()[-1]["key"]), (0, key), err)
+                config = json.loads(self.calls()[-1]["config"])["provider"][model.split("/")[0]]
+                self.assertEqual(config["options"]["apiKey"], "{env:CODE_QUALITY_PROVIDER_KEY}")
+        self.assertNotIn("auth.json", Path(f"{self.log}.bwrap").read_text())
+
+    def test_the_login_file_is_looked_up_where_opencode_keeps_it(self):
+        moved = self.tmp / "data/opencode"
+        moved.mkdir(parents=True)
+        (moved / "auth.json").write_text('{"stored": {"type": "api", "key": "moved-key"}}')
+        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(moved.parent)}):
+            self.assertEqual(TOOL.OpenCode("stored/m").key, "moved-key")
+        relative = os.path.relpath(moved.parent)  # the same file, but it depends on where the tool was started
+        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": relative}), self.assertRaises(TOOL.paired.TaskError):
+            TOOL.OpenCode("stored/m")
+
+    def test_claude_and_logins_that_need_the_file_are_refused(self):
+        for model in ("anthropic/m", "p/claude-opus", "p/Claude-x", "signed-in/m", "unknown/m", "renamed/m", "from-file/m"):
+            with self.subTest(model=model):
+                self.assertEqual(self.main("--arms", "off", host="opencode", model=model)[0], 2)
+        self.assertFalse(self.out.exists())
 
     def test_a_run_that_is_not_what_the_plan_says_is_invalid(self):
         for mode, host, arm, reason in (("wrong_model", "codex", "off", "model_mismatch"),

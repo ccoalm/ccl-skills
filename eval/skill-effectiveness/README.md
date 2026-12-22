@@ -316,8 +316,9 @@ residency.
 The OpenCode adapter is independent of `code-review` response parsing. It
 creates a temporary `reviewer-calibration` agent with every tool disabled,
 passes the requested model explicitly, and gives each repeat private XDG
-data/state roots. If the normal OpenCode `auth.json` exists, only that file is
-linked into the private data root so an existing login remains usable. The
+data/state roots. If the normal OpenCode `auth.json` holds an API key for the
+tested provider, only that entry is written into the private data root, which is
+deleted afterwards. A web login, a Claude model or a Claude key is refused. The
 committed calibration schema and cases travel in the generic CLI prompt; truth
 does not. The adapter then binds the public event stream to `opencode export`,
 requires the dedicated agent and exact provider/model on the exported session

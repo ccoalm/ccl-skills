@@ -5364,7 +5364,7 @@ record = {
     "xdg_data_home": str(xdg_data),
     "xdg_state_home": str(xdg_state),
     "auth_is_link": auth_path.is_symlink(),
-    "auth_target": os.readlink(auth_path) if auth_path.is_symlink() else None,
+    "auth": json.loads(auth_path.read_text(encoding="utf-8")) if auth_path.exists() else None,
     "env_keys": sorted(os.environ),
     "agent_text": agent_path.read_text(encoding="utf-8") if agent_path.exists() else None,
 }
@@ -5701,7 +5701,14 @@ if behavior == "multiple-sessions":
         return result, output_root, log_path
 
     def _run_opencode_reviewer_calibration(
-        self, directory, *, behavior="pass", repeats=2, output_root=None
+        self,
+        directory,
+        *,
+        behavior="pass",
+        repeats=2,
+        output_root=None,
+        model="deepseek/deepseek-v4-pro",
+        login=None,
     ):
         root = Path(directory)
         fake_bin = self._write_fake_opencode(directory, behavior=behavior)
@@ -5711,7 +5718,13 @@ if behavior == "multiple-sessions":
         auth_root = ambient_data / "opencode"
         auth_root.mkdir(parents=True, exist_ok=True)
         (auth_root / "auth.json").write_text(
-            '{"deepseek":{"type":"oauth","refresh":"secret"}}',
+            json.dumps(
+                {
+                    "deepseek": login
+                    or {"type": "api", "key": "deepseek-key", "note": "sk-ant-x"},
+                    "anthropic": {"type": "api", "key": "sk-ant-other"},
+                }
+            ),
             encoding="utf-8",
         )
         environment = os.environ.copy()
@@ -5732,9 +5745,9 @@ if behavior == "multiple-sessions":
                 "--opencode-path",
                 str(fake_bin / "opencode"),
                 "--model",
-                "deepseek/deepseek-v4-pro",
+                model,
                 "--reviewer-family",
-                "deepseek",
+                model.split("/")[0],
                 "--repeats",
                 str(repeats),
                 "--out",
@@ -6050,12 +6063,12 @@ command = "ambient-hook"
                 self.assertEqual(expected_cases, request["cases"])
             self.assertEqual(2, len({row["xdg_data_home"] for row in runs}))
             self.assertEqual(2, len({row["cwd"] for row in runs}))
-            expected_auth = str(
-                Path(directory) / "ambient-xdg-data" / "opencode" / "auth.json"
-            )
             for invocation in invocations:
-                self.assertTrue(invocation["auth_is_link"])
-                self.assertEqual(expected_auth, invocation["auth_target"])
+                self.assertFalse(invocation["auth_is_link"])
+                self.assertEqual(
+                    {"deepseek": {"type": "api", "key": "deepseek-key"}},
+                    invocation["auth"],
+                )
                 self.assertNotIn("FAKE_SHOULD_NOT_LEAK", invocation["env_keys"])
                 self.assertNotIn("OPENAI_API_KEY", invocation["env_keys"])
                 self.assertIn('"*": false', invocation["agent_text"])
@@ -6068,6 +6081,21 @@ command = "ambient-hook"
                     report_path,
                     json.loads(PILOT_GATES_PATH.read_text(encoding="utf-8")),
                 )
+
+    def test_opencode_reviewer_calibration_never_passes_on_a_claude_login(self):
+        for options in (
+            {"model": "anthropic/claude-x"},
+            {"model": "deepseek/claude-x"},
+            {"login": {"type": "api", "key": "sk-ant-renamed"}},
+            {"login": {"type": "oauth", "refresh": "secret"}},
+        ):
+            with self.subTest(**options), tempfile.TemporaryDirectory() as directory:
+                result, _, log_path = self._run_opencode_reviewer_calibration(
+                    directory, **options
+                )
+                self.assertNotEqual(0, result.returncode)
+                started = log_path.read_text(encoding="utf-8") if log_path.exists() else ""
+                self.assertNotIn('"run"', started)
 
     def test_opencode_reviewer_calibration_fails_closed_on_unbound_runtime(self):
         for behavior, expected_error in (
