@@ -11,9 +11,9 @@ reads. Arms:
 
 WHAT THE NUMBER IS NOT:
 - Not a merge gate and not a ranking of agents. Compare arms within one agent only.
-- Isolation is bubblewrap's (see confined_claude.py): a run sees system files, its tools, its login
-  and its own directory, and the hidden tests run its work confined as well. The network is open. Paths outside that an agent still names are recorded
-  as suspect. A run is invalid when the host's own session shows another model, or when the
+- Isolation is bubblewrap's (see confined.py): a run sees system files, its tools, its login
+  and its own directory, and the hidden tests run its work confined as well. The network is open.
+  Paths outside that an agent still names are recorded as suspect. A run is invalid when the host's own session shows another model, or when the
   routing text is present or absent against the arm; for OpenCode, whose events do not show system
   text or model, only the installed files are checked.
 - Not the full plugin experience. The home holds only this host's login, so reviewers from other
@@ -24,8 +24,10 @@ WHAT THE NUMBER IS NOT:
 - Codex and subscription providers report no cost; tokens are recorded instead.
 
 Safety: agents run without approval prompts as the current OS user, in synthetic worlds under --out,
-which must be outside every checkout. The login file is linked into the temporary home, never copied.
-A provider key from the operator's OpenCode configuration is passed in the environment, not written.
+which must be outside every checkout. Codex's login file is linked into the temporary home, never copied.
+OpenCode's holds the logins of every provider, and OpenCode copies them into its database, so that file is
+never shown: only the key of the tested provider is passed, in the environment. Claude models are refused,
+because a Claude login may not leave its place; variables that hold a Claude key are not passed on either.
 
 Usage: python3 eval/code-quality-agents.py --host codex|opencode --model M --out DIR --base REF
          --candidate REF [--arms off,base,candidate] [--tasks a,b] [--samples N] [--jobs N]
@@ -48,13 +50,14 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from confined_claude import confined, tool_dirs  # noqa: E402
+from confined import confined, tool_dirs  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 RUNNER = REPO / "skills/skill-extraction-workflow/scripts/skill-paired-eval.py"
-TEST_WRAPPER = (sys.executable, str(Path(__file__).resolve().with_name("confined_claude.py")))
+TEST_WRAPPER = (sys.executable, str(Path(__file__).resolve().with_name("confined.py")))
 ROUTING = "<ccl-skills-routing"
 ARMS = ("off", "base", "candidate")
+CLAUDE_KEY = "sk-ant-"
 NO_WEB = ("websearch", "webfetch", "question")  # as in skill-paired-eval.py; nobody can answer a question either
 
 
@@ -160,28 +163,36 @@ class OpenCode:
 
     def __init__(self, model):
         self.model = model
-        self.login = Path.home() / ".local/share/opencode/auth.json"
+        if re.search("claude|anthropic", model, re.IGNORECASE):
+            raise paired.TaskError("Claude models run only through Claude Code with its own login")
         config = Path.home() / ".config/opencode/opencode.json"
         provider = model.split("/", 1)[0]
         user = json.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
-        entry, self.key = (user.get("provider") or {}).get(provider), None
-        self.config = {"$schema": "https://opencode.ai/config.json", "permission": {t: "deny" for t in NO_WEB}}
-        if entry:
-            entry = json.loads(json.dumps(entry))
-            key = (entry.get("options") or {}).get("apiKey")
-            if key and not key.startswith("{"):
-                self.key, entry["options"]["apiKey"] = key, "{env:CODE_QUALITY_PROVIDER_KEY}"
-            self.config["provider"] = {provider: entry}
+        data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+        if not data.is_absolute():
+            raise paired.TaskError("XDG_DATA_HOME must be an absolute path")
+        login = data / "opencode/auth.json"
+        stored = (json.loads(login.read_text(encoding="utf-8")) if login.is_file() else {}).get(provider) or {}
+        entry = json.loads(json.dumps((user.get("provider") or {}).get(provider) or {}))
+        options = entry.setdefault("options", {})
+        self.key = options.get("apiKey") or (stored.get("key") if stored.get("type") == "api" else None) or ""
+        variable = re.fullmatch(r"\{env:(\w+)\}", self.key)
+        if variable:
+            self.key = os.environ.get(variable.group(1), "")
+        if CLAUDE_KEY in self.key:
+            raise paired.TaskError(f"{provider} uses a Claude key, which may not be passed on")
+        if not self.key or self.key.startswith("{"):
+            raise paired.TaskError(f"no API key for {provider} in the OpenCode configuration or login file")
+        options["apiKey"] = "{env:CODE_QUALITY_PROVIDER_KEY}"
+        self.config = {"$schema": "https://opencode.ai/config.json", "permission": {t: "deny" for t in NO_WEB},
+                       "provider": {provider: entry}}
 
     def logins(self):
-        return {self.login: self.login} if self.login.is_file() else {}
+        return {}
 
     def prepare(self, home, arm, arm_dir, env):
-        if self.login.is_file() or not self.key:
-            link_login(self.login, home / ".local/share/opencode/auth.json")
         env["OPENCODE_CONFIG_CONTENT"] = json.dumps(self.config)
-        if self.key:
-            env["CODE_QUALITY_PROVIDER_KEY"] = self.key
+        env["CODE_QUALITY_PROVIDER_KEY"] = self.key
         config = home / ".config/opencode"
         if arm == "base":
             copy_skills(arm_dir, config / "skills")
@@ -261,7 +272,8 @@ def run_sample(host, task, arm, index, out, arm_dirs, plan_hash):
     home = sample_dir / "home"
     home.mkdir(mode=0o700)
     env = paired.clean_env(gitconfig, sample_dir)
-    for name in [n for n in env if n.startswith(("CODEX_", "OPENCODE", "XDG_", "ORCA_"))]:
+    for name in [n for n, value in env.items() if CLAUDE_KEY in value
+                 or n.startswith(("ANTHROPIC_", "CODEX_", "OPENCODE", "XDG_", "ORCA_"))]:
         del env[name]
     env.update(HOME=str(home), PYTHONDONTWRITEBYTECODE="1", GOTOOLCHAIN="local", GOPROXY="off")
     env.pop("GOCACHE", None)
@@ -290,7 +302,7 @@ def run_sample(host, task, arm, index, out, arm_dirs, plan_hash):
 
 
 def make_plan(args, tasks, commits, arm_dirs):
-    sources = [Path(__file__), Path(__file__).with_name("confined_claude.py"), RUNNER]
+    sources = [Path(__file__), Path(__file__).with_name("confined.py"), RUNNER]
     version = subprocess.run([HOSTS[args.host].binary, "--version"], stdin=subprocess.DEVNULL, capture_output=True,
                              text=True, timeout=60).stdout.strip()
     plan = {"host": args.host, "host_version": version, "model": args.model, "effort": None, "max_budget_usd": None,

@@ -1269,9 +1269,7 @@ def collect_transcripts(stream_path, dest, cwd=None, interrupted=False):
             session = event.get("session_id")
             if isinstance(session, str) and SESSION_ID.fullmatch(session):
                 sessions.add(session)
-    projects = dest / "claude-projects"  # where eval/confined_claude.py keeps them
-    if not projects.is_dir():
-        projects = Path.home() / ".claude" / "projects"
+    projects = Path.home() / ".claude" / "projects"
     transcripts, others = [], []
     for session in sorted(sessions):
         for source in sorted(projects.glob(f"*/{session}.jsonl")) + sorted(projects.glob(f"*/{session}")):
@@ -1596,7 +1594,6 @@ def _locked_batch(args, out, arms, tasks, commits, planned, repo, roots, version
         "tool_version": TOOL_VERSION, "tool_sha256": tool_sha256(),
         "model": args.model, "effort": args.effort or "cli-default", "effort_flag": args.effort,
         "max_budget_usd": args.max_budget_usd, "disallowed_tools": DISALLOWED_TOOLS, "claude_version": version,
-        # a wrapper that confines the agent answers --version like the program behind it
         "claude_sha256": file_digest(shutil.which(args.claude)),
         "test_wrapper_sha256": file_digest(args.test_wrapper[0]) if args.test_wrapper else None,
         "arms": arm_info, "unrouted_arms": args.unrouted_arms, "plugin_name": plugin_name,
@@ -1745,8 +1742,8 @@ def main(argv=None):
                         help="stop starting runs once any rate-limit window reaches this utilization")
     parser.add_argument("--claude", default="claude", help="claude executable")
     parser.add_argument("--test-wrapper", type=Path,
-                        help="program that confines the hidden tests, which run the tested agent's code; use it "
-                             "together with a --claude that confines the agent")
+                        help="program that confines the hidden tests, which run the tested agent's code, "
+                             "such as eval/confined.py")
     parser.add_argument("--repo", type=Path, default=REPO_ROOT, help="repository the refs are exported from")
     parser.add_argument("--dry-run", action="store_true", help="print the plan; no runs, nothing written")
     parser.add_argument("--report-only", action="store_true", help="rebuild report.md from saved records")
