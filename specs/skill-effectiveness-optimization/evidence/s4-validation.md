@@ -137,7 +137,7 @@ GIT_COMMITTER_NAME=eval GIT_COMMITTER_EMAIL=eval@example.invalid GIT_COMMITTER_D
 
 ## 评审发现与处理
 
-四轮都由 Codex 执行，结果是 `s4-plan-review.json`（14 条）、`s4-review.json`（43 条）、`s4-challenge.json`（13 条）和 `s4-delta.json`（26 条）。增量复查是最后一次外部评审。之后只改了计划和本记录的文字，没有改代码、题目和技能。
+四轮都由 Codex 执行，结果是 `s4-plan-review.json`（14 条）、`s4-review.json`（43 条）、`s4-challenge.json`（13 条）和 `s4-delta.json`（26 条）。增量复查是最后一次外部评审。之后按它的发现改了六道题、沙箱、对照工具和说明，用每道题的正反例校验和单元测试确认，没有再送外部评审。正式结果用的是改好后的题目。
 
 没有采纳或只写进说明的：
 
