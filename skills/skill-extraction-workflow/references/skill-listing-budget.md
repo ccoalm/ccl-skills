@@ -27,7 +27,7 @@ The figures move with the other installed plugins and the host version. They sho
 
 ## What a cut description does and does not show
 
-A cut description makes trigger words invisible, so a trigger edit cannot help while it is cut. It does not by itself explain why a skill was not loaded. Before blaming the listing, check that users asked for that skill's work in the same period, and that the skill they got was wrong. In one measured case a skill group had zero loads and cut descriptions, but there had been no matching requests either; the full routing bank also scored the same with full and with cut descriptions, because the names alone were enough for its cases.
+The words past the cut are invisible, so a trigger added there cannot help. A cut does not by itself explain why a skill was not loaded. Before blaming the listing, check that users asked for that skill's work in the same period, and that the skill they got was wrong. In one measured case a skill group had zero loads and cut descriptions, but there had been no matching requests either; the full routing bank also scored the same with full and with cut descriptions, so the bank does not detect this kind of cut.
 
 ## Levers
 

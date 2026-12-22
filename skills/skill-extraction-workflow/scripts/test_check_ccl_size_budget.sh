@@ -1190,6 +1190,19 @@ assert_rc "$list_rc" 0 "a listing exactly at the budget must pass"
 assert_contains "skill_listing_chars_head=5500 skill_listing_chars_base=5400 budget=5500" "$list_out" "listing total is reported in characters"
 assert_contains "skill_listing_budget_ok" "$list_out" "clean listing verdict"
 
+# Case i1b: surrounding whitespace is not part of the description, as in the metadata validator.
+write_listing_skill two "\"$(repeat_char a 2500)  \""
+run_listing
+assert_rc "$list_rc" 0 "trailing whitespace must not count"
+write_listing_skill two "$(repeat_char a 2500)"
+
+# Case i1c: a hidden directory is not a skill in the base either.
+mkdir -p "$LIST_REPO/skills/.archive"
+write_listing_skill .archive "$(repeat_char a 200)"
+run_listing CCL_SKILL_BASE_REF="$(git -C "$LIST_REPO" add -A && git -C "$LIST_REPO" commit -qm hidden && git -C "$LIST_REPO" rev-parse HEAD)"
+assert_contains "skill_listing_chars_head=5500 skill_listing_chars_base=5500 " "$list_out" "hidden directories are left out of both totals"
+git -C "$LIST_REPO" reset -q --soft main
+
 # Case i2: one character over the total blocks.
 write_listing_skill three "b"
 run_listing

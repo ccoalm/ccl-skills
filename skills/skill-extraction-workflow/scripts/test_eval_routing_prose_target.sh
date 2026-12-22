@@ -119,8 +119,9 @@ run_lead "$TMP/prose"
 [ "$lead_rc" -eq 0 ] || fail "slashes after the leading list must not count as triggers (rc=$lead_rc)\n$lead_out"
 
 # (8) A backticked target outside a Skip section that is not installed blocks,
-# and a bare hyphenated one is reported, exactly as inside a Skip section.
-lead "$TMP/gone" one "alpha / beta → do it。gamma → \`gone\`。"
+# and a bare one is reported, wrapped or not, exactly as inside a Skip section.
+# Skill names carry a hyphen; a backticked single word there is a command.
+lead "$TMP/gone" one "alpha / beta → do it。gamma → （\`gone-skill\`）。"
 run_lead "$TMP/gone"
 [ "$lead_rc" -eq 1 ] || fail "a dangling backticked pointer outside Skip must block (rc=$lead_rc)\n$lead_out"
 grep -q '"type": "dangling_redirect"' "$TMP/gone/out.json" || fail "the dangling pointer is not named\n$lead_out"
@@ -128,6 +129,10 @@ lead "$TMP/bare" one "alpha / beta → do it。gamma → gone-skill。"
 run_lead "$TMP/bare"
 [ "$lead_rc" -eq 0 ] || fail "a bare unknown target is advisory only (rc=$lead_rc)\n$lead_out"
 grep -q 'bare redirect to gone-skill' "$TMP/bare/out.json" || fail "a bare unknown target outside Skip must be reported\n$lead_out"
+
+lead "$TMP/cmd" one "alpha / beta → \`pytest\` runs the tests."
+run_lead "$TMP/cmd"
+[ "$lead_rc" -eq 0 ] || fail "a command after an arrow is not a pointer (rc=$lead_rc)\n$lead_out"
 
 # (9) The list ends at an English sentence: neither Skip prose nor the next
 # sentence is a trigger.
@@ -138,6 +143,12 @@ lead "$TMP/skip" four "Delta work. Covers red / blue / green."
 lead "$TMP/skip" five "Epsilon work. Covers red / blue / green."
 run_lead "$TMP/skip"
 [ "$lead_rc" -eq 0 ] || fail "prose after the first sentence must not count as triggers (rc=$lead_rc)\n$lead_out"
+
+# Slashes inside an English sentence are prose, not a list of triggers.
+lead "$TMP/prose" one "Build services using Go / Redis / Kafka for billing."
+lead "$TMP/prose" two "Monitor infrastructure using MySQL / Redis / MongoDB for operations."
+run_lead "$TMP/prose"
+[ "$lead_rc" -eq 0 ] || fail "an English sentence with slashes is not a trigger list (rc=$lead_rc)\n$lead_out"
 
 # (10) An unquoted Use-when sentence does not switch the leading list off.
 lead "$TMP/mixed" one "alpha / shared phrase / beta → do work. Use when needed."

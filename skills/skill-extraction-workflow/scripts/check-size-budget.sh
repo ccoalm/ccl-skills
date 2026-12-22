@@ -161,7 +161,7 @@ def description_chars(raw)
   frontmatter = text[/\A---\n(.*?)\n---(?:\n|\z)/m, 1]
   return 0 unless frontmatter
   data = YAML.safe_load(frontmatter, aliases: false)
-  data.is_a?(Hash) ? data["description"].to_s.length : frontmatter.length
+  data.is_a?(Hash) ? data["description"].to_s.strip.length : frontmatter.length
 rescue Psych::Exception
   frontmatter.length
 end
@@ -728,7 +728,7 @@ listing_head = skill_files.sum { |path| description_chars(File.binread(path)) }
 listing_base = nil
 if base_oids && base_metrics
   listing_base = base_oids.sum do |rel, oid|
-    next 0 unless rel.match?(%r{\Askills/[^/]+/SKILL\.md\z})
+    next 0 unless rel.match?(%r{\Askills/[^./][^/]*/SKILL\.md\z})
     description_chars(head_sha1_by_rel[rel] == oid ? head_raw_by_rel.fetch(rel) : blob_cache.fetch(oid))
   end
 end

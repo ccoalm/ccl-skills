@@ -25,6 +25,9 @@ require "yaml"
 require "json"
 require "set"
 
+# A skill token right after an arrow, optionally inside an opening bracket or quote.
+REDIRECT_TARGET = /(?:->|→)[\s(（［【「『\[{"']*(`?)([a-z][a-z0-9-]+)\1/
+
 root = ARGV[0]
 if root.nil? || root.empty?
   warn "usage: eval-routing.rb <repo-root> [--json <path>] [--quiet]"
@@ -92,11 +95,11 @@ skill_files.each do |path|
   end
 
   # Leading list: "phrase / phrase / phrase → what it does" (or "：", "。").
-  # The list ends at the first of those marks or at an English sentence end, so
-  # slashes in later prose are not triggers. Quoted Use-when triggers, when
-  # present, stay the source above.
-  lead = pre_skip[/\A(.*?)(?:->|→|：|。|[:.]\s|\z)/m, 1].to_s
-  if claims[name].empty? && lead.include?(" / ")
+  # The first mark decides: an English colon or sentence end means the slashes
+  # are prose, not triggers. Quoted Use-when triggers, when present, stay the
+  # source above.
+  lead, mark = pre_skip.match(/\A(.*?)(->|→|：|。|[:.]\s|\z)/m).captures
+  if claims[name].empty? && lead.include?(" / ") && ["->", "→", "：", "。"].include?(mark)
     lead.split(" / ").each do |q|
       norm = q.strip.downcase
       claims[name] << { trigger: q.strip, norm: norm, kind: "lead" } unless norm.empty?
@@ -104,12 +107,11 @@ skill_files.each do |path|
   end
 
   # Pointers outside a Skip section ("X → skill-name"). An arrow there may also
-  # introduce prose, so a bare word counts only when it is an installed skill or
-  # is hyphenated like one; the checks below then treat it as they do in Skip.
-  pre_skip.scan(/(?:->|→)\s*(`?)([a-z][a-z0-9-]+)\1/).each do |bt, target|
-    backticked = bt == "`"
-    next unless backticked || installed.include?(target) || target.include?("-")
-    redirects[name] << { target: target, backticked: backticked, in_skip: false } unless target == name
+  # introduce prose or a command, so a word counts only when it is an installed
+  # skill or is hyphenated like one; the checks below then treat it as in Skip.
+  pre_skip.scan(REDIRECT_TARGET).each do |bt, target|
+    next if target == name || !(installed.include?(target) || target.include?("-"))
+    redirects[name] << { target: target, backticked: bt == "`", in_skip: false }
   end
 
   # Redirect targets: a skill token immediately after an arrow, backticked or bare.
@@ -117,7 +119,7 @@ skill_files.each do |path|
   # ("-> stack skill") and ignored; only a backticked unknown is a dangling defect.
   # Allow leading whitespace and any opening bracket/quote (ASCII + fullwidth +
   # CJK) after the arrow, e.g. "→ (`missing-skill`)" / "→ ［`x`］" / "→ 「x」".
-  skip_seg.scan(/(?:->|→)[\s(（［【「『\[{"']*(`?)([a-z][a-z0-9-]+)\1/).each do |bt, target|
+  skip_seg.scan(REDIRECT_TARGET).each do |bt, target|
     backticked = bt == "`"
     redirects[name] << { target: target, backticked: backticked, in_skip: true }
   end
