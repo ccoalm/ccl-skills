@@ -18,7 +18,7 @@ import json
 import os
 import sys
 
-host_turn = False
+host_turn = claude_code = False
 try:
     with os.fdopen(3, 'rb') as hook_input:
         raw = hook_input.read(1048577)
@@ -27,9 +27,19 @@ try:
     envelope = prompt.strip() if isinstance(prompt, str) else ''
     host_turn = (envelope.startswith('<task-notification>') and envelope.endswith('</task-notification>')
                  and envelope.count('<task-notification>') == 1 and envelope.count('</task-notification>') == 1)
+    # Claude Code says what it cut from a tool result, so only a proven Claude Code
+    # prompt drops the demand to split reads in advance. The variable alone is not
+    # proof: a Codex started inside Claude Code inherits it, but its transcript is
+    # not `projects/<directory>/<session id>.jsonl`.
+    session, transcript = (payload.get(key) if isinstance(payload, dict) else None
+                           for key in ('session_id', 'transcript_path'))
+    if os.environ.get('CLAUDECODE') == '1' and isinstance(session, str) and isinstance(transcript, str):
+        parts = transcript.split('/')
+        claude_code = bool(session and len(parts) > 3 and parts[-3] == 'projects' and parts[-2]
+                           and parts[-1] == session + '.jsonl')
 except (OSError, ValueError, RecursionError):
     # Unreadable input keeps the full entry: trimming is only for a proven host turn.
-    host_turn = False
+    host_turn = claude_code = False
 
 try:
     with open(sys.argv[1], 'rb') as stream:
@@ -46,7 +56,9 @@ try:
         raise ValueError('invalid routing order')
     entry = source[len(opening):source.index(end) + len(end)].strip()
     boundary = ('Before task-specific investigation or substantive analysis, load the owning SKILL.md body. '
-                'Read long skill bodies in bounded chunks until complete; a partial read is not a load. '
+                + ('Load it with the Skill tool, and read on when a result carries a truncation notice; '
+                   'a partial read is not a load. ' if claude_code else
+                   'Read long skill bodies in bounded chunks until complete; a partial read is not a load. ') +
                 'Verify the end of SKILL.md before proceeding. '
                 'Wait for the skill read results before dependent investigation tools; do not batch these reads together. '
                 'Discovery and required contract reads may come first; do not wait for a source edit. '

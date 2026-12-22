@@ -500,8 +500,45 @@ for auto in 'gh pr merge 7 --auto --squash' 'gh pr merge 7 --admin --merge' \
 done
 for help_cmd in 'glab mr merge --help --auto-merge=false' 'glab mr merge 123 -h --auto-merge=false --yes' \
                 'gh pr merge 45 --merge --help' 'gh pr merge --squash -h' \
-                'glab mr merge 123 --auto-merge=false --yes && glab mr merge --help'; do
+                'gh pr merge --help 45 --squash' 'gh pr merge --help --help=false 45 --squash' \
+                'gh pr merge --help 2>&1 --help=false 45 --squash' 'gh pr merge --help $ARGS' \
+                'gh pr merge --help &>out.txt --help=false 45' 'gh pr merge --help > out.txt --help=false 45' \
+                $'gh pr merge --help \\\n --help=false 45 --squash' 'gh pr merge --help "a b" 45' \
+                'gh pr merge --help 1>&2' 'gh pr merge --help 3>&4' 'gh pr merge --help >out.txt' \
+                $'gh pr merge --help && gh pr \\\nmerge 45 --squash' \
+                $'gh pr merge --help; echo it\\\'s; gh pr merge 45; echo it\\\'s' \
+                $'gh pr merge --help; true # Bob\'s\ngh pr merge 45 # Bob\'s' \
+                $'gh pr merge --help; cat <<E\nBob\'s\nE\ngh pr merge 45\ncat <<E\nBob\'s\nE' \
+                $'gh pr merge --help; echo $\'it\\\'s\'; gh pr merge 45 # \'' \
+                'gh pr merge --help; echo "$(echo "a b")"' \
+                $'gh pr merge --help; x="$(\ngh pr merge 45 --squash\n)"' \
+                $'gh pr merge --help; x="`\ngh pr merge 45 --squash\n`"' \
+                $'gh pr merge --help; git push origin "HEAD:\\\nmain"' \
+                "gh pr merge --help; echo 'open"; do
   text_has 'glab help mr merge' "$help_cmd"
+done
+# The bare help spelling prints help and merges nothing, alone or inside a command.
+for help_only in 'gh pr merge --help' 'gh pr merge "--help"' "glab mr merge '-h'" 'glab mr merge --help' 'gh pr merge -h' 'glab mr accept --help' \
+                 'gh pr merge --help 2>&1' 'glab mr merge --help 2>/dev/null' 'glab mr merge --help 2>&1 | head -40' \
+                 'gh pr merge --help | grep -n admin' 'gh pr view 7 && gh pr merge --help | grep admin; git status' \
+                 'glab mr merge --help;gh pr merge --help' 'x=$(gh pr merge --help)' 'timeout 10 glab mr merge --help' \
+                 $'gh pr merge --help\ngit status' 'gh pr merge --help || true' \
+                 $'gh pr merge --help; echo "Bob\'s" PR' $'gh pr merge --help | jq \'."a b"\'' \
+                 $'gh pr merge --help; echo \'two\nlines\'; x="$(git status)"' $'gh pr merge --help; echo "a \\" b"'; do
+  probe allow "$FEAT_CWD" "$help_only"
+done
+# Reading the help never releases a real merge or push next to it.
+for beside_help in 'glab mr merge 123 --auto-merge=false --yes && glab mr merge --help' \
+                   'gh pr merge --help && gh pr merge 45 --squash' 'gh pr merge --help; gh pr merge 45 --squash' \
+                   'gh pr merge --help | head; gh pr merge 45 --squash' $'gh pr merge --help\ngh pr merge 45 --squash' \
+                   'gh pr merge --help & gh pr merge 45 --squash' 'gh pr merge 45 --squash --body gh pr merge --help' \
+                   'gh pr merge --help && git push origin main' \
+                   $'gh pr merge --help; echo "Bob\'s" PR; gh pr merge 45 --squash; echo "Bob\'s" PR merged' \
+                   $'gh pr merge --help; echo "Bob\'s" PR; git push origin main; echo "Bob\'s" PR merged' \
+                   $'gh pr merge --help; echo \'a\nb\'; gh pr merge 45 --squash; echo \'x y\'' \
+                   $'gh pr merge --help; echo "a \\" b"; gh pr merge 45 --squash; echo "x"' \
+                   'gh pr merge --help; gh api -X PUT repos/o/r/pulls/7/merge'; do
+  probe deny "$FEAT_CWD" "$beside_help"
 done
 # A value-taking flag swallows a following --help: the command still merges.
 text_has '目标没有核实' 'glab mr merge 123 -m --help --auto-merge=false --yes'

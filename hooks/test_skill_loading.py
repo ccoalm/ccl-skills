@@ -112,7 +112,7 @@ class SkillLoadingTests(HookFixture):
             self.assertTrue((ROOT / 'skills/product-rd-workflow/references' / name).is_file(), name)
 
     def test_first_edit_without_the_product_workflow_does_not_name_its_stage_references(self):
-        self.skill_loaded('ccl-skills:python-service-dev', 'py')
+        self.skill_loaded('ccl-skills:go-microservice-dev', 'go')
         result = self.run_hook(self.payload())
         self.assertEqual(self.decision(result), 'deny')
         self.assertNotIn('stage-plan-and-design', result['hookSpecificOutput']['permissionDecisionReason'])
@@ -867,9 +867,10 @@ class HazardCardTests(HookFixture):
 
     def test_loaded_owner_is_not_named_again(self):
         self.skill_loaded('ccl-skills:go-microservice-dev', 'go')
-        reason = self.run_hook(self.edit())['hookSpecificOutput']['permissionDecisionReason']
-        self.assertNotIn('Candidate stack owner', reason)
-        self.assertIn('[ccl-hazard-card:concurrency]', reason)
+        result = self.run_hook(self.edit())
+        self.assertIsNone(self.decision(result))
+        self.assertNotIn('Candidate stack owner', self.context(result))
+        self.assertIn('[ccl-hazard-card:concurrency]', self.context(result))
 
     def test_post_checkpoint_edit_gets_only_unseen_cards_once(self):
         self.assertEqual(self.decision(self.run_hook(self.edit(text='plain := 1'))), 'deny')
@@ -988,6 +989,171 @@ class HazardCardTests(HookFixture):
                                             tool_input={'command': f"echo 'go func() {{}}()' > {target}"}))
         self.assertEqual(self.decision(result), 'deny')
         self.assertNotIn('[ccl-hazard-card:', result['hookSpecificOutput']['permissionDecisionReason'])
+
+
+class LoadedLanguageOwnerTests(HookFixture):
+    """A first edit is not denied once every edited file's language skill is in context."""
+
+    def edit(self, *targets, session='synthetic', text='x = 1'):
+        if len(targets) == 1:
+            return self.payload(tool_input={'file_path': str(self.root / targets[0]), 'new_string': text},
+                                session_id=session)
+        patch = '*** Begin Patch\n' + ''.join(f'*** Add File: {t}\n+{text}\n' for t in targets) + '*** End Patch'
+        return self.payload('apply_patch', tool_input={'command': patch}, session_id=session)
+
+    def context(self, result):
+        return result.get('hookSpecificOutput', {}).get('additionalContext', '')
+
+    def with_loaded(self, *names):
+        self.log.write_text('')
+        for index, name in enumerate(names):
+            self.skill_loaded(name, f'load-{index}')
+
+    def package(self, name):
+        (self.root / 'package.json').write_text(json.dumps({'dependencies': {name: '1'}}))
+
+    def test_loaded_language_skill_lets_the_first_edit_through(self):
+        for index, (target, owner) in enumerate((
+                ('a.py', 'python-service-dev'), ('a.go', 'go-microservice-dev'), ('a.sh', 'terminal-cli-dev'),
+                ('a.dart', 'app-cross-platform-dev'), ('a.ts', 'typescript-dev'), ('a.ts', 'nodejs-service-dev'),
+                ('a.mjs', 'nodejs-service-dev'), ('a.tsx', 'web-react-dev'), ('a.jsx', 'miniapp-product-dev'))):
+            for prefix in ('ccl-skills:', ''):
+                with self.subTest(target=target, owner=prefix + owner):
+                    self.with_loaded(prefix + owner)
+                    result = self.run_hook(self.edit(target, session=f's{index}{bool(prefix)}'))
+                    self.assertIsNone(self.decision(result), result)
+        self.assertEqual(self.attempts(), 0)
+
+    def test_a_skill_for_another_language_or_no_skill_still_denies(self):
+        for index, (target, names) in enumerate((
+                ('a.py', ()), ('a.py', ('ccl-skills:go-microservice-dev',)),
+                ('a.ts', ('ccl-skills:python-service-dev',)), ('a.go', ('ccl-skills:nodejs-service-dev',)),
+                ('a.py', ('ccl-skills:product-rd-workflow', 'ccl-skills:testing-strategy')),
+                ('a.py', ('other-pack:python-service-dev',)),
+                ('a.rs', ('ccl-skills:python-service-dev',)))):
+            with self.subTest(target=target, names=names):
+                self.with_loaded(*names)
+                self.assertEqual(self.decision(self.run_hook(self.edit(target, session=f'd{index}'))), 'deny')
+
+    def test_every_edited_file_needs_its_own_owner(self):
+        self.with_loaded('ccl-skills:python-service-dev')
+        self.assertEqual(self.decision(self.run_hook(self.edit('a.py', 'b.go', session='one'))), 'deny')
+        self.with_loaded('ccl-skills:python-service-dev', 'ccl-skills:go-microservice-dev')
+        self.assertIsNone(self.decision(self.run_hook(self.edit('a.py', 'b.go', 'notes.md', session='two'))))
+
+    def test_a_covered_edit_does_not_spend_the_checkpoint(self):
+        self.with_loaded('ccl-skills:python-service-dev')
+        self.assertEqual(self.run_hook(self.edit('a.py')), {})
+        self.assertEqual(self.decision(self.run_hook(self.edit('a.go'))), 'deny')
+        self.assertEqual(self.run_hook(self.edit('a.go')), {})
+
+    def test_the_package_manifest_narrows_script_owners(self):
+        self.package('react')
+        self.with_loaded('ccl-skills:nodejs-service-dev')
+        self.assertEqual(self.decision(self.run_hook(self.edit('a.ts', session='react-node'))), 'deny')
+        for owner in ('web-react-dev', 'typescript-dev', 'miniapp-product-dev'):
+            with self.subTest(owner=owner):
+                self.with_loaded('ccl-skills:' + owner)
+                self.assertIsNone(self.decision(self.run_hook(self.edit('a.ts', session='react-' + owner))))
+        self.package('fastify')
+        self.with_loaded('ccl-skills:nodejs-service-dev')
+        self.assertIsNone(self.decision(self.run_hook(self.edit('a.ts', session='node'))))
+        self.with_loaded('ccl-skills:web-react-dev')
+        self.assertEqual(self.decision(self.run_hook(self.edit('a.js', session='node-web'))), 'deny')
+
+    def test_an_outside_file_is_judged_by_its_own_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            other = Path(directory).resolve()
+            (other / '.git').write_text('gitdir: elsewhere')
+            (other / 'package.json').write_text(json.dumps({'dependencies': {'react': '1'}}))
+            target = str(other / 'src' / 'a.ts')
+            self.with_loaded('ccl-skills:nodejs-service-dev')
+            self.assertEqual(self.decision(self.run_hook(self.edit(target, session='node'))), 'deny')
+            self.assertEqual(self.decision(self.run_hook(
+                {**self.edit(target, session='rootdir'), 'cwd': '/'})), 'deny')
+            self.with_loaded('ccl-skills:web-react-dev')
+            self.assertIsNone(self.decision(self.run_hook(self.edit(target, session='web'))))
+
+    def test_a_manifest_that_cannot_be_read_accepts_only_the_language_skill(self):
+        manifest = self.root / 'package.json'
+        real = self.root / 'real.json'
+        real.write_text(json.dumps({'dependencies': {'react': '1'}}))
+        for name in ('large', 'link', 'broken'):
+            with self.subTest(manifest=name):
+                manifest.unlink(missing_ok=True)
+                if name == 'large':
+                    manifest.write_text(json.dumps({'dependencies': {'react': '1'}, 'pad': 'x' * 40000}))
+                elif name == 'link':
+                    manifest.symlink_to(real)
+                else:
+                    manifest.write_text('{')
+                self.with_loaded('ccl-skills:nodejs-service-dev')
+                self.assertEqual(self.decision(self.run_hook(self.edit('a.tsx', session=name + 'n'))), 'deny')
+                self.with_loaded('ccl-skills:typescript-dev')
+                self.assertIsNone(self.decision(self.run_hook(self.edit('a.tsx', session=name + 't'))))
+
+    def test_a_nested_checkout_does_not_inherit_the_outer_manifest(self):
+        self.package('react')
+        nested = self.root / 'vendor' / 'service'
+        nested.mkdir(parents=True)
+        (nested / '.git').write_text('gitdir: elsewhere')
+        self.with_loaded('ccl-skills:nodejs-service-dev')
+        self.assertEqual(self.decision(self.run_hook(self.edit('src/a.ts', session='outer'))), 'deny')
+        for target in ('vendor/service/src/a.ts', 'vendor/service/a.ts'):
+            self.assertIsNone(self.decision(self.run_hook(self.edit(target, session=target))))
+        (nested / 'package.json').write_text(json.dumps({'dependencies': {'react': '1'}}))
+        self.assertEqual(self.decision(self.run_hook(self.edit('vendor/service/src/a.ts', session='own'))), 'deny')
+
+    def test_an_unloaded_companion_owner_is_named_without_a_denial(self):
+        self.with_loaded('ccl-skills:nodejs-service-dev')
+        result = self.run_hook(self.edit('a.ts'))
+        self.assertIsNone(self.decision(result))
+        self.assertIn('ccl-skills:typescript-dev', self.context(result))
+        self.assertEqual(self.run_hook(self.edit('a.ts')), {})
+
+    def test_stage_references_are_still_named_once_when_the_edit_passes(self):
+        self.with_loaded('ccl-skills:python-service-dev', 'ccl-skills:product-rd-workflow')
+        result = self.run_hook(self.edit('a.py'))
+        self.assertIsNone(self.decision(result))
+        self.assertIn('references/stage-plan-and-design.md', self.context(result))
+        self.assertIn('references/stage-quality-and-landing.md', self.context(result))
+        self.assertEqual(self.run_hook(self.edit('a.py')), {})
+
+    def test_stage_references_are_named_once_across_passed_and_denied_edits(self):
+        for order in (('a.py', 'a.go'), ('a.go', 'a.py')):
+            with self.subTest(order=order):
+                self.with_loaded('ccl-skills:python-service-dev', 'ccl-skills:product-rd-workflow')
+                seen = [json.dumps(self.run_hook(self.edit(target, session=order[0]))) for target in order]
+                self.assertEqual(sum('stage-plan-and-design' in result for result in seen), 1)
+
+    def test_shared_surface_needs_the_extraction_owner_as_well(self):
+        root = self.ccl_checkout()
+        gate, rule = str(root / 'hooks/gate.sh'), str(root / 'skills/sample-owner/references/rule.md')
+        self.with_loaded('ccl-skills:terminal-cli-dev')
+        result = self.run_hook(self.edit(gate, session='language-only'))
+        self.assertEqual(self.decision(result), 'deny')
+        self.assertIn('charter', result['hookSpecificOutput']['permissionDecisionReason'])
+        self.with_loaded('ccl-skills:skill-extraction-workflow')
+        self.assertEqual(self.decision(self.run_hook(self.edit(gate, session='extraction-only'))), 'deny')
+        self.assertIsNone(self.decision(self.run_hook(self.edit(rule, session='rule'))))
+        self.with_loaded('ccl-skills:skill-extraction-workflow', 'ccl-skills:terminal-cli-dev')
+        self.assertIsNone(self.decision(self.run_hook(self.edit(gate, session='both'))))
+        self.with_loaded('skill-extraction-workflow', 'terminal-cli-dev')
+        self.assertIsNone(self.decision(self.run_hook(self.edit(gate, session='bare'))))
+
+    def test_unproven_or_expired_loads_still_deny(self):
+        self.with_loaded('ccl-skills:python-service-dev')
+        with self.log.open('a') as stream:
+            stream.write('not json\n')
+        self.assertEqual(self.decision(self.run_hook(self.edit('a.py', session='broken'))), 'deny')
+        self.with_loaded('ccl-skills:python-service-dev')
+        self.boundary()
+        self.assertEqual(self.decision(self.run_hook(self.edit('a.py', session='compacted'))), 'deny')
+
+    def test_without_the_owner_map_the_edit_still_denies(self):
+        self.env['CCL_DISABLE_HAZARD_CARDS'] = '1'
+        self.with_loaded('ccl-skills:python-service-dev')
+        self.assertEqual(self.decision(self.run_hook(self.edit('a.py'))), 'deny')
 
 
 class HazardHelperTests(unittest.TestCase):

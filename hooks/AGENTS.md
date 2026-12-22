@@ -21,7 +21,12 @@ Rules:
   root) while the complete current-context summary shows no ccl-skills skill
   loaded. On source edits it also loads the optional `hazard_cards.py` helper
   (skipped before import when `CCL_DISABLE_HAZARD_CARDS` is `1`/`true`/`yes`/`on`;
-  any helper failure leaves the checkpoint decision unchanged). The first-edit
+  any helper failure leaves the checkpoint decision unchanged). An edit-tool call
+  whose files all have a loaded owner (`owners_loaded` in `hazard_cards.py`; on the
+  shared surface also the extraction owner) passes without spending the attempt,
+  so a later edit in another language still meets it. That needs a complete
+  current-context summary and the helper. The product workflow's stage-reference
+  note then arrives once as context instead of in the `deny`. The first-edit
   `deny` names unloaded candidate stack owners from `FILE_TYPE_OWNERS` (kept
   equal to `review_gate_profile.py`'s map), and for edit tools both that `deny` and
   later `allow` results carry fixed-text hazard cards (`<= 1,200B`) for the
@@ -45,6 +50,14 @@ Rules:
   popup. It must never record text an agent or a host wrote: task
   notifications, cross-session messages and subagent prompts stay out. Register
   it for every host event that carries a popup answer.
+- A merge subcommand followed only by its help flag (optionally a fixed `2>&1` or
+  `/dev/null` redirect) is not a merge; the scanner blanks that one spelling and
+  judges the rest of the command. Any other word beside a help flag keeps
+  the deny, and so does a command with a continued line or with quotes the scan
+  cannot pair exactly (`merge_guard_plain_quotes`).
+- `task-entry.sh` asks for chunked skill reads except on a proven Claude Code
+  prompt (`CLAUDECODE=1` and a `projects/<dir>/<session id>.jsonl` transcript):
+  that host states every cut, the others may drop the middle unmarked.
 - A merge grant holds while no covering revocation follows the quoted sentence
   in the timeline. The agent chooses the repository and scope from context.
   Check the quote against the record without inferring scope from its wording.

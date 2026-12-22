@@ -38,7 +38,7 @@
 - `gh pr merge <编号> --repo <host/owner/repo>`，加 `--squash`、`--merge` 或 `--rebase`；可加 `--match-head-commit <完整 SHA>`、`--delete-branch`。
 - `glab mr merge <编号> --repo https://<host/group/repo> --auto-merge=false --yes`；可加 `--sha <完整 SHA>`、`--squash`、`--rebase`、`--remove-source-branch`。
 
-以下形式有授权也不放行：直推默认分支、auto-merge、排队合并、`--admin`、API 合并、一条命令里多个合并、带 `--help`。命令写错被拦不影响授权，改对后重试。
+以下形式有授权也不放行：直推默认分支、auto-merge、排队合并、`--admin`、API 合并、一条命令里多个合并、合并参数里混着 `--help`。只查帮助的 `gh pr merge --help`、`glab mr merge --help` 不算合并，后面可以接 `2>&1` 或管道，也可以和其他命令写在一起，但整条命令里不能有反斜杠续行、heredoc 或转义在引号外的引号。命令写错被拦不影响授权，改对后重试。
 
 按分支登记的授权要向平台查一次这个 PR/MR 的分支，3 秒内查不到就不放行。
 

@@ -1,0 +1,75 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve the denial when quote masking hides a neighboring merge",
+      "file": "hooks/merge-guard-scan.sh",
+      "line": 151,
+      "body": "`gh pr merge --help; echo \"Bob's\" PR; gh pr merge 45 --squash; echo \"Bob's\" PR merged` executes a real merge. The existing quote normalization strips the double quotes and pairs the two apostrophes across the merge, producing `gh pr merge --help; echo BobQUOTEDs PR merged`. The new substitution removes the only remaining denial. The base rejected this command."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish unreadable manifests from packages with an unknown stack",
+      "file": "hooks/hazard_cards.py",
+      "line": 211,
+      "body": "A React project with a valid `package.json` larger than 32 KiB returns `None` from `_package_owner`, as does a symlinked manifest. The new fallback accepts every script owner in either case, so loading only `nodejs-service-dev` lets the first React `.tsx` edit through. The same manifest below the size limit correctly produces a denial."
+    },
+    {
+      "severity": "P2",
+      "title": "Deliver the stage-reference reminder through the OpenCode adapter",
+      "file": "hooks/skill-loading.py",
+      "line": 490,
+      "body": "With `product-rd-workflow` and the Python owner loaded, the first Python edit claims the stage-reference reminder and puts it in `additionalContext`. OpenCode's `hazardCardBlocks` in `packages/opencode-plugin/ccl-skills.ts` discards every line except recognized hazard cards and owner hints. The reminder never reaches the model, and its claimed marker prevents a later denied edit from delivering it."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve hazard cards when a later file in an OpenCode patch is denied",
+      "file": "hooks/skill-loading.py",
+      "line": 487,
+      "body": "With only the Go owner loaded, an OpenCode patch that first adds Go concurrency code and then edits Python passes the first per-file hook and claims the concurrency card. The Python hook then denies the patch. OpenCode throws before saving the accumulated cards, and the retry cannot emit the already claimed card. The original first-file denial delivered that warning directly."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent an outer checkout’s manifest from classifying a nested checkout",
+      "file": "hooks/skill-loading.py",
+      "line": 143,
+      "body": "When a session starts in a React repository and edits `vendor/service/src/a.ts` inside a nested Git checkout without a package manifest, `_under` selects the outer repository root. `_package_owner` walks past the nested `.git` and finds the outer React manifest. A loaded Node.js owner is consequently rejected even though the nested checkout has no identified stack and should accept it."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "2c226b6bbe13730cd26b9115219a91745a002e20",
+  "head": "9caf8a395ab728b52faa906c4bf33ee2df97bd0a",
+  "candidate_digest": "7f163108025ff980430100de371e91b8124c2add1350396946129b22ce75df19",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "a29a23a84658940d45b2dccc33821c444097bc6501cad6465ca493edc59eba6c",
+  "elapsed_seconds": 92.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 91.0,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T10:53:03+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T105303Z-challenge-3634845.txt"
+}

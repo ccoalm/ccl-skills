@@ -37,6 +37,10 @@ FILE_TYPE_OWNERS: dict[str, tuple[str, ...]] = {
     '.tsx': ('typescript-dev', 'web-react-dev'),
     '.vue': ('web-react-dev',),
 }
+SCRIPT_SUFFIXES = ('.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.cjs', '.mjs')
+# Any one of these is a suitable skill for a script file whose stack is unknown.
+SCRIPT_OWNERS = ('typescript-dev', 'nodejs-service-dev', 'web-react-dev', 'app-cross-platform-dev',
+                 'miniapp-product-dev')
 
 # Edit-text fields across Claude Code, Codex (`command` carries apply_patch),
 # OpenCode and the Antigravity bridge (`edit_snippet`).
@@ -133,13 +137,20 @@ HAZARD_SPECS: tuple[tuple[str, re.Pattern[str], str], ...] = (
 _CARD_BY_TAG = {tag: text for tag, _, text in HAZARD_SPECS}
 
 
+UNREADABLE_STACK = ''
+
+
 def _package_owner(raw, root):
-    """Walk lexical parents from a pinned root. Never retry a rejected component by pathname."""
+    """The runtime skill the nearest package.json names, None when it names none.
+
+    UNREADABLE_STACK when a manifest or path could not be inspected. Walks lexical
+    parents from a pinned root. Never retry a rejected component by pathname.
+    """
     try:
         base = Path(root)
         parts = (base / raw).parent.relative_to(base).parts
         if '..' in parts or len(parts) > 64:
-            return None
+            return UNREADABLE_STACK
         flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
         dirs = [os.open(base, flags | os.O_DIRECTORY)]
         try:
@@ -156,7 +167,7 @@ def _package_owner(raw, root):
                 with os.fdopen(fd, 'rb') as stream:
                     info = os.fstat(fd)
                     if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_SCAN_BYTES:
-                        return None
+                        return UNREADABLE_STACK
                     data = json.loads(stream.read(MAX_SCAN_BYTES))
                 deps = {name for key in ('dependencies', 'devDependencies', 'peerDependencies')
                         for name in data.get(key, {}) if isinstance(data.get(key), dict)}
@@ -171,7 +182,7 @@ def _package_owner(raw, root):
             for directory in dirs:
                 os.close(directory)
     except (OSError, ValueError, TypeError, AttributeError, RecursionError):
-        return None
+        return UNREADABLE_STACK
 
 
 def candidate_owners(paths, root=None) -> list[str]:
@@ -181,7 +192,7 @@ def candidate_owners(paths, root=None) -> list[str]:
             continue
         suffix = Path(raw).suffix.lower()
         slugs = FILE_TYPE_OWNERS.get(suffix, ())
-        if root and suffix in ('.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.cjs', '.mjs'):
+        if root and suffix in SCRIPT_SUFFIXES:
             stack = _package_owner(raw, root)
             if stack:
                 slugs = tuple(s for s in slugs if s != 'web-react-dev') + (stack,)
@@ -190,6 +201,26 @@ def candidate_owners(paths, root=None) -> list[str]:
             if qualified not in ordered:
                 ordered.append(qualified)
     return ordered
+
+
+def owners_loaded(paths, loaded, root=None) -> bool:
+    """Whether every path has a language or runtime skill for it among ``loaded``.
+
+    One suitable skill is enough: `.ts` accepts the language skill or a runtime
+    skill. A package manifest that names the stack narrows the runtime choice; one
+    that cannot be read leaves only the language skill, which fits every stack.
+    A path with no owner here is never covered. Some hosts load bare names.
+    """
+    for raw in paths:
+        suffix = Path(raw).suffix.lower()
+        accepted = FILE_TYPE_OWNERS.get(suffix, ())
+        if suffix in SCRIPT_SUFFIXES:
+            stack = _package_owner(raw, root) if root else None
+            accepted = SCRIPT_OWNERS if stack is None else (stack, 'typescript-dev') + (
+                ('miniapp-product-dev',) if stack == 'web-react-dev' else ())
+        if not any(slug in loaded or 'ccl-skills:' + slug in loaded for slug in accepted):
+            return False
+    return True
 
 
 def truncate_utf8(text: str, max_bytes: int) -> str:
