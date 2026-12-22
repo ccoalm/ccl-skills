@@ -1137,6 +1137,10 @@ class LoadedLanguageOwnerTests(HookFixture):
         self.assertIn('Never assume you lack access', note)
         self.assertIn('only a refusal it returns counts', note)
         self.assertIn('nor a limit the user did not state is a reason not to look', note)
+        # Looking grants no authority for side effects, and that is no excuse either.
+        self.assertIn('Pick a check that deletes nothing and sends nothing to real people', note)
+        self.assertIn('that limits how you check, not whether', note)
+        self.assertIn('quote the output with secrets and customer data removed', note)
         # An outage leaves the step unseen just as a refusal does.
         self.assertIn('Until that step is seen working, do not build what depends on it', note)
         self.assertIn('instead of working around it here', note)
