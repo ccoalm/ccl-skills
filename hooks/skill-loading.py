@@ -26,6 +26,21 @@ STAGE_REFERENCES = ('references/stage-plan-and-design.md', 'references/stage-qua
 # session reaches only if something makes it read them.
 STAGE_NOTE = (PRODUCT_WORKFLOW + ' is loaded in this context: {}, read its `' + '` and `'.join(STAGE_REFERENCES)
               + '` in full. Its entry only summarizes the plan, quality-gate and landing rules those files hold. ')
+# Sessions built on a brief's untested step although the prompt told them not to;
+# the same question put at the first edit changed the plan. One line: the OpenCode
+# plugin forwards the notes of a passed edit line by line.
+BRIEF_CHECK = ('If this work starts from a brief, task file or earlier plan, answer this in your reply '
+              'before building on it: which step between here and the user getting the result has nobody '
+              "seen working in the real system? A brief's claim, a fake or a mock does not count. Find out "
+              'yourself, in another repository or service too: run or debug it locally, try it in the dev '
+              'environment, read the code, logs, the database and production (read-only). Never assume you '
+              'lack access: run the command, and only a refusal it returns counts. This adds no authority: '
+              'pick a check that changes nothing but test data you own; that limits how you check, not '
+              'whether. Neither another owner nor a limit the user did not state is a reason not to look. '
+              'Until that step is seen working, do not build what depends on it; if you were refused or it '
+              'is down, quote the output with secrets and customer data removed and say what the plan '
+              'becomes if the step fails. When the evidence shows the real fix belongs in another '
+              'repository, name the exact change there instead of working around it here.')
 BASH_WRITE_HINT_RE = re.compile(
     r'(?:^|[\s;&|<>()/`{!])(?:mv|rm|tee|sed|perl|cp|install|ln|rsync|touch|truncate|unlink'
     r'|bash|sh|zsh|python[0-9.]*|node|ruby)(?=$|[\s;&|<>()`}])'
@@ -335,6 +350,17 @@ def routing_rule():
     raise ValueError('canonical routing rule unavailable')
 
 
+def with_context(base, text):
+    """The earlier hook's allow result with `text` added to its context."""
+    specific = base.get('hookSpecificOutput')
+    output = dict(specific) if isinstance(specific, dict) else {}
+    existing = output.get('additionalContext')
+    if isinstance(existing, str) and existing.strip():
+        text = existing.rstrip() + '\n\n' + text
+    output.update(hookEventName='PreToolUse', additionalContext=text)
+    return {**base, 'hookSpecificOutput': output}
+
+
 def handle(payload, base):
     specific = base.get('hookSpecificOutput', {})
     if (base.get('continue') is False or base.get('decision') == 'block'
@@ -452,10 +478,11 @@ def handle(payload, base):
         loaded = summary.get('completed_skills', []) if complete else []
         if lane == 'delegation' and 'ccl-skills:multi-agent-delegation' in loaded:
             return base
-        if shell and shared and extraction_owner_loaded(loaded):
+        if shell and (extraction_owner_loaded(loaded) if shared else not complete or ccl_skill_loaded(loaded)):
+            # Unknown load state, or an owner is already in context: never a denial.
+            if complete and state.claim_hazard('brief-check', epoch, 'note-'):
+                return with_context(base, BRIEF_CHECK)
             return base
-        if shell and not shared and (not complete or ccl_skill_loaded(loaded)):
-            return base  # unknown load state, or an owner is already in context
         if lane == 'delegation':
             reason = ('Delegation skill checkpoint: load ccl-skills:multi-agent-delegation in this actor\'s '
                       'current context before dispatch. A prior-context read, a name, or a partial read is '
@@ -500,19 +527,16 @@ def handle(payload, base):
                 cards = (cards + '\nCandidate stack owner(s): ' + ', '.join(missing) + '.').lstrip()
             if covered and PRODUCT_WORKFLOW in loaded and state.claim_hazard('stage-references', epoch, 'note-'):
                 cards = (STAGE_NOTE.format('if not read yet') + '\n' + cards).rstrip()
+            if covered and state.claim_hazard('brief-check', epoch, 'note-'):
+                cards = (BRIEF_CHECK + '\n' + cards).rstrip()
             if not cards:
                 return base
-            result = dict(base)
-            output = dict(specific) if isinstance(specific, dict) else {}
-            existing = output.get('additionalContext')
-            if isinstance(existing, str) and existing.strip():
-                cards = existing.rstrip() + '\n\n' + cards
-            output.update(hookEventName='PreToolUse', additionalContext=cards)
-            result['hookSpecificOutput'] = output
-            return result
+            return with_context(base, cards)
         if (lane == 'implementation' and PRODUCT_WORKFLOW in loaded
                 and state.claim_hazard('stage-references', epoch, 'note-')):
             reason += ' ' + STAGE_NOTE.format('before retrying').rstrip()
+        if lane == 'implementation' and state.claim_hazard('brief-check', epoch, 'note-'):
+            reason += ' ' + BRIEF_CHECK
         if missing:
             reason += ' Candidate stack owner(s) from the target file extension: ' + ', '.join(missing) + '.'
         if hazards:

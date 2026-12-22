@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require a probe free of destructive and external side effects",
+      "file": "hooks/skill-loading.py",
+      "line": 38,
+      "body": "A verification command can overwrite shared development data or trigger a live payment without deleting anything or sending anything to real people. Both satisfy the new wording, and the added test accepts it. Require an authorized, side-effect-free check while retaining the obligation to investigate."
+    },
+    {
+      "severity": "P3",
+      "title": "Remove the reference to the missing incremental review result",
+      "file": "specs/skill-effectiveness-optimization/evidence/s6-replay.md",
+      "line": 60,
+      "body": "The evidence list names `s6-delta-3.json`, but that file is absent from both the saved diff and the working tree. A reviewer following the list cannot verify the latest incremental review."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "78dc537adfbba4d701613e31fde16d0c281ddcb6",
+  "head": "c3b8cd5b42ed8d3829cd23eb912a3f5f6a900f56",
+  "candidate_digest": "6fb5862d10e81ba2f85920c48de626dba9c41b66018ef0dae42013014f45fb77",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "7bec48b0afd8d91fceac55d02df0c8cefe4098174fe3630620c7815e8dda347c",
+  "elapsed_seconds": 17.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 17.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T21:38:33+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T213833Z-review-1857122.txt"
+}

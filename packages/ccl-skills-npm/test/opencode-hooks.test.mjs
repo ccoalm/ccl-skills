@@ -925,8 +925,11 @@ test("OpenCode delivers the stage note, and keeps cards when a later file of the
 	writeFileSync(join(runtime, "hooks/owner-dispatch-guard.sh"), `#!/bin/sh
 case "$(cat)" in
 *'denied.py"'*) printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"load the python skill"}}' ;;
-*) printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"ccl-skills:product-rd-workflow is loaded in this context: read its references.\\n[ccl-hazard-card:concurrency] card\\nother advisory"}}' ;;
+*) printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"ccl-skills:product-rd-workflow is loaded in this context: read its references.\\nIf this work starts from a brief, task file or earlier plan, answer this.\\n[ccl-hazard-card:concurrency] card\\nother advisory"}}' ;;
 esac
+`);
+	writeFileSync(join(runtime, "hooks/remind-test-pipeline.sh"), `#!/bin/sh
+printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"pipeline note"}}'
 `);
 	const { hooks } = await loadPlugin(home, project);
 	try {
@@ -935,8 +938,24 @@ esac
 		const output = { output: "Wrote file", metadata: {} };
 		await hooks["tool.execute.after"]({ tool: "write", sessionID: "s", callID: "ok" }, output);
 		assert.match(output.output, /product-rd-workflow is loaded in this context/);
+		assert.match(output.output, /If this work starts from a brief/);
 		assert.match(output.output, /\[ccl-hazard-card:concurrency\]/);
 		assert.doesNotMatch(output.output, /other advisory/);
+
+		// A shell source write carries only the question about the untested step, beside
+		// the pipeline note that also lands on the output.
+		const command = "ls | tail -3; printf x > a.go";
+		await hooks["tool.execute.before"]({ tool: "bash", sessionID: "s", callID: "sh" }, { args: { command } });
+		const shell = { output: "ran", metadata: {} };
+		await hooks["tool.execute.after"]({ tool: "bash", sessionID: "s", callID: "sh", args: { command } }, shell);
+		assert.match(shell.output, /If this work starts from a brief/);
+		assert.match(shell.output, /pipeline note/);
+		assert.doesNotMatch(shell.output, /other advisory|hazard-card/);
+
+		// The hook has already spent the question when a later guard refuses the command.
+		await assert.rejects(() => hooks["tool.execute.before"](
+			{ tool: "bash", sessionID: "s", callID: "refused" }, { args: { command: "printf x > a.go; npm test" } }),
+		(error) => /broad local test guard/.test(error.message) && /If this work starts from a brief/.test(error.message));
 
 		const patchText = "*** Begin Patch\n*** Add File: a.go\n+x\n*** Add File: denied.py\n+x\n*** End Patch";
 		await assert.rejects(() => hooks["tool.execute.before"](

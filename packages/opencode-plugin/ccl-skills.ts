@@ -159,19 +159,22 @@ const HAZARD_CARD_LINE = /^\[ccl-hazard-card:(?:concurrency|tx_money_auth|retry_
 const MAX_HAZARD_CARD_BYTES = 1200
 // Mirrors STAGE_NOTE in hooks/skill-loading.py. One fixed line, outside the card budget.
 const STAGE_NOTE_LINE = /^ccl-skills:product-rd-workflow is loaded in this context: /
+// Mirrors the opening of BRIEF_CHECK in hooks/skill-loading.py, under the same rules.
+const BRIEF_CHECK_LINE = /^If this work starts from a brief, task file or earlier plan, /
 
 function hazardCardBlocks(text: string) {
   const disabled = (process.env.CCL_DISABLE_HAZARD_CARDS ?? "").trim().toLowerCase()
   if (["1", "true", "yes", "on"].includes(disabled)) return []
   const ownerHint = /^Candidate stack owner\(s\): ccl-skills:[a-z-]+(?:, ccl-skills:[a-z-]+)*\.$/
-  return text.split("\n").filter((line) => HAZARD_CARD_LINE.test(line) || ownerHint.test(line) || STAGE_NOTE_LINE.test(line))
+  return text.split("\n").filter((line) => HAZARD_CARD_LINE.test(line) || ownerHint.test(line)
+    || STAGE_NOTE_LINE.test(line) || BRIEF_CHECK_LINE.test(line))
 }
 
 function boundedHazardCards(lines: string[]) {
   const kept: string[] = []
   let used = 0
   for (const line of new Set(lines)) {
-    if (STAGE_NOTE_LINE.test(line)) {
+    if (STAGE_NOTE_LINE.test(line) || BRIEF_CHECK_LINE.test(line)) {
       kept.push(line)
       continue
     }
@@ -819,6 +822,7 @@ export const CclSkills = async (context: {
       if (!explicitCallID) enqueueSyntheticCall(sessionID, tool, callID, validSkillName)
       if (validSkillName) setBoundedPendingSkill(sessionID, callID, validSkillName)
 
+      let afterNotes: string[] = []
       try {
         // Only hazard cards from an edit's owner-dispatch advisory reach the model; other edit
         // advisories stay unsurfaced as before. Cards are claimed when emitted (at most once).
@@ -858,7 +862,10 @@ export const CclSkills = async (context: {
           // read another directory from the arguments.
           const { workdir: _workdir, cwd: _cwd, Cwd: _Cwd, ...commandInput } = args
           const hookPayload = payload(sessionID, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: commandInput }, commandCwd)
-          enforce(runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, hookCwd, 10_000), "ccl-skills owner-dispatch guard")
+          const dispatch = runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, hookCwd, 10_000)
+          enforce(dispatch, "ccl-skills owner-dispatch guard")
+          // The question about an untested step also comes with a source write from the shell.
+          afterNotes = additionalContext(dispatch).split("\n").filter((line) => BRIEF_CHECK_LINE.test(line))
           const merge = runHook(hooksRoot, "guard-merge-authorization.sh", hookPayload, hookCwd, 10_000)
           if (merge.status !== "ok" && potentialLandingCommand(args.command)) {
             throw new Error(`ccl-skills merge authorization blocked this operation.\n${merge.message ?? "OpenCode hook runtime unavailable."}`)
@@ -880,8 +887,9 @@ export const CclSkills = async (context: {
           if (coverNote) prependTaskContext(args, [coverNote])
           if (typeof args.command === "string" && /[|;]/.test(args.command)) {
             const note = additionalContext(runHook(hooksRoot, "remind-test-pipeline.sh", hookPayload, hookCwd, 5_000))
-            if (note) setPendingHazardCards(sessionID, callID, note)
+            if (note) afterNotes.push(note)
           }
+          if (afterNotes.length) setPendingHazardCards(sessionID, callID, afterNotes.join("\n\n"))
         }
 
         if (tool === "task" || tool === "agent") {
@@ -903,6 +911,8 @@ export const CclSkills = async (context: {
       } catch (error) {
         if (!explicitCallID) rollbackSyntheticCall(sessionID, tool, callID)
         else deletePendingSkill(sessionID, callID)
+        // A later guard refused the command: the hook will not ask the question again.
+        if (error instanceof Error && afterNotes.length) error.message += `\n\n${afterNotes.join("\n\n")}`
         throw error
       }
 

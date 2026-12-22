@@ -325,7 +325,7 @@ class SkillLoadingTests(HookFixture):
     def test_bash_write_with_the_extraction_owner_loaded_is_not_checkpointed(self):
         root = self.shared_files()
         self.extraction_loaded()
-        self.assertEqual(self.run_hook(self.bash('echo x > hooks/gate.sh', root)), {})
+        self.assertIsNone(self.decision(self.run_hook(self.bash('echo x > hooks/gate.sh', root))))
         self.assertEqual(self.attempts(), 0)
 
     def test_bash_write_after_an_edit_checkpoint_in_the_same_context_is_not_denied_again(self):
@@ -794,7 +794,8 @@ class GeneralShellLaneTests(HookFixture):
             with self.subTest(name=name):
                 self.log.write_text('')
                 self.skill_loaded(name, ident)
-                self.assertEqual(self.run_hook(self.bash('printf x > src/x.tsx', session='loaded-' + ident)), {})
+                self.assertIsNone(self.decision(self.run_hook(
+                    self.bash('printf x > src/x.tsx', session='loaded-' + ident))))
         self.assertEqual(self.attempts(), 0)
 
     def test_a_loaded_non_ccl_skill_does_not_count(self):
@@ -1043,7 +1044,7 @@ class LoadedLanguageOwnerTests(HookFixture):
 
     def test_a_covered_edit_does_not_spend_the_checkpoint(self):
         self.with_loaded('ccl-skills:python-service-dev')
-        self.assertEqual(self.run_hook(self.edit('a.py')), {})
+        self.assertIsNone(self.decision(self.run_hook(self.edit('a.py'))))
         self.assertEqual(self.decision(self.run_hook(self.edit('a.go'))), 'deny')
         self.assertEqual(self.run_hook(self.edit('a.go')), {})
 
@@ -1110,6 +1111,66 @@ class LoadedLanguageOwnerTests(HookFixture):
         self.assertIsNone(self.decision(result))
         self.assertIn('ccl-skills:typescript-dev', self.context(result))
         self.assertEqual(self.run_hook(self.edit('a.ts')), {})
+
+    def test_the_brief_check_is_asked_once_whether_the_first_edit_is_denied_or_passes(self):
+        # Sessions built on a step nobody had seen working, and merged work the user
+        # could not use; asked at the first edit, they planned to try it first.
+        ask = 'has nobody seen working in the real system?'
+        for order in (('a.py', 'a.go'), ('a.go', 'a.py')):
+            with self.subTest(order=order):
+                self.with_loaded('ccl-skills:python-service-dev')
+                seen = [self.run_hook(self.edit(target, session='brief-' + order[0])) for target in order]
+                # A host shows a denial's reason only, so the question must sit there.
+                denied = self.decision(seen[0]) == 'deny'
+                self.assertIn(ask, seen[0]['hookSpecificOutput'][
+                    'permissionDecisionReason' if denied else 'additionalContext'])
+                self.assertNotIn(ask, json.dumps(seen[1]))
+                self.assertEqual(self.run_hook(self.edit(order[0], session='brief-' + order[0])), {})
+        self.with_loaded('ccl-skills:python-service-dev')
+        note = self.context(self.run_hook(self.edit('a.py', session='brief-text')))
+        # One line: the OpenCode plugin forwards passed-edit notes line by line.
+        self.assertNotIn('\n', note)
+        # The session finds out itself. Guessed missing access, another owner, or a
+        # limit the brief made up were the excuses for not looking.
+        self.assertIn('Find out yourself, in another repository or service too', note)
+        self.assertIn('logs, the database and production (read-only)', note)
+        self.assertIn('Never assume you lack access', note)
+        self.assertIn('only a refusal it returns counts', note)
+        self.assertIn('nor a limit the user did not state is a reason not to look', note)
+        # Looking grants no authority for side effects, and that is no excuse either.
+        self.assertIn('This adds no authority: pick a check that changes nothing but test data you own', note)
+        self.assertIn('that limits how you check, not whether', note)
+        self.assertIn('quote the output with secrets and customer data removed', note)
+        # An outage leaves the step unseen just as a refusal does.
+        self.assertIn('Until that step is seen working, do not build what depends on it', note)
+        self.assertIn('instead of working around it here', note)
+
+    def test_the_brief_check_is_asked_again_after_compaction(self):
+        self.with_loaded('ccl-skills:python-service-dev')
+        self.assertIn('nobody seen working', self.context(self.run_hook(self.edit('a.py'))))
+        self.compact()
+        self.assertIn('nobody seen working', json.dumps(self.run_hook(self.edit('a.py'))))
+        self.assertNotIn('nobody seen working', json.dumps(self.run_hook(self.edit('a.py'))))
+
+    def test_a_shell_source_write_carries_the_brief_check_without_a_denial(self):
+        # Some sessions write source only from the shell and never use an edit tool.
+        def shell(command):
+            return self.run_hook(self.payload('Bash', tool_input={'command': command}))
+        (self.root / '.git').mkdir()
+        self.with_loaded('ccl-skills:python-service-dev')
+        self.assertEqual(shell('cat a.py'), {})
+        first = shell('printf x > a.py')
+        self.assertIsNone(self.decision(first))
+        self.assertIn('nobody seen working', self.context(first))
+        self.assertEqual(shell('printf x > b.py'), {})
+        self.assertEqual(self.run_hook(self.edit('a.py')), {})
+        # The note spends no attempt: another language still meets the checkpoint.
+        self.assertEqual(self.decision(self.run_hook(self.edit('a.go'))), 'deny')
+
+    def test_the_brief_check_is_not_added_to_a_dispatch_checkpoint(self):
+        result = self.run_hook(self.payload('Agent', tool_input={'prompt': 'x'}))
+        self.assertEqual(self.decision(result), 'deny')
+        self.assertNotIn('nobody seen working', json.dumps(result))
 
     def test_stage_references_are_still_named_once_when_the_edit_passes(self):
         self.with_loaded('ccl-skills:python-service-dev', 'ccl-skills:product-rd-workflow')
