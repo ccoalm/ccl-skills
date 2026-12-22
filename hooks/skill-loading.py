@@ -34,13 +34,13 @@ BRIEF_CHECK = ('If this work starts from a brief, task file or earlier plan, ans
               "seen working in the real system? A brief's claim, a fake or a mock does not count. Find out "
               'yourself, in another repository or service too: run or debug it locally, try it in the dev '
               'environment, read the code, logs, the database and production (read-only). Never assume you '
-              'lack access: run the command, and only a refusal it returns counts. Pick a check that '
-              'deletes nothing and sends nothing to real people; that limits how you check, not whether. '
-              'Neither another owner nor a limit the user did not state is a reason not to look. Until that '
-              'step is seen working, do not build what depends on it; if you were refused or it is down, '
-              'quote the output with secrets and customer data removed and say what the plan becomes if the '
-              'step fails. When the evidence shows the real fix belongs in another repository, name the '
-              'exact change there instead of working around it here.')
+              'lack access: run the command, and only a refusal it returns counts. This adds no authority: '
+              'pick a check that changes nothing but test data you own; that limits how you check, not '
+              'whether. Neither another owner nor a limit the user did not state is a reason not to look. '
+              'Until that step is seen working, do not build what depends on it; if you were refused or it '
+              'is down, quote the output with secrets and customer data removed and say what the plan '
+              'becomes if the step fails. When the evidence shows the real fix belongs in another '
+              'repository, name the exact change there instead of working around it here.')
 BASH_WRITE_HINT_RE = re.compile(
     r'(?:^|[\s;&|<>()/`{!])(?:mv|rm|tee|sed|perl|cp|install|ln|rsync|touch|truncate|unlink'
     r'|bash|sh|zsh|python[0-9.]*|node|ruby)(?=$|[\s;&|<>()`}])'
