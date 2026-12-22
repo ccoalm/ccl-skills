@@ -1587,12 +1587,11 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertIn(f'{lane} (branch feature/lane)', delivered(reason))
                 self.assertNotIn('worktree remove', reason)
                 self.assertIn('If this session works in that tree, it is not an occupant', delivered(reason))
-                self.assertIn('make worktree-isolation/scripts/worktree-self-cleanup.sh <path> the last command',
-                              delivered(reason))
-                self.assertIn('the worker closes only the originating pane after verified completion', delivered(reason))
-                self.assertIn('All agents must have no follow-up or other occupants', delivered(reason))
-                self.assertIn('if it already ran in this turn, say so instead of running it again',
-                              delivered(reason))
+                self.assertIn('Under Orca, run worktree-isolation/scripts/worktree-self-cleanup.sh <path> now, even '
+                              'if a retest or other work remains', delivered(reason))
+                self.assertIn('three minutes after a final reply that ends with the printed receipt, and a user '
+                              'message stops it', delivered(reason))
+                self.assertIn('Without Orca make the script the last command', delivered(reason))
                 self.assertIn('status --ignored -s (it must exit 0', delivered(reason))
                 self.assertIn('First confirm that this branch is what merged and that it is integrated', delivered(reason))
                 self.assertIn("merged from this worktree's origin repository and branch at that head SHA", delivered(reason))
@@ -2382,13 +2381,35 @@ class ProposedNextTests(unittest.TestCase):
                     self.assertTrue(result['reason'].startswith(reminder), result['reason'][:80])
                     rules = delivered(result['reason'])
                     for phrase in ('An integrated worktree this session works in is not occupied by it and is not '
-                                   'a blocker', 'worktree-isolation/scripts/worktree-self-cleanup.sh <path> as the '
-                                   'last command', 'the worker closes only the originating pane after verified completion', 'All agents must have no follow-up or other occupants',
+                                   'a blocker', 'worktree-isolation/scripts/worktree-self-cleanup.sh <path> right '
+                                   'after the merge', 'three minutes after a final reply that ends with the printed '
+                                   'receipt, and a user message stops it', 'make the script the last command',
                                    'status --ignored -s',
                                    'another session or process uses it', 'migration or deploy'):
                         self.assertIn(phrase, rules)
                     for phrase in ('host and its hooks', 'Manual transfer', 'release condition'):
                         self.assertNotIn(phrase, rules)
+
+    def test_post_merge_reminder_is_quiet_once_this_turn_scheduled_the_cleanup(self):
+        main, lane, git = self.merge_repo()
+        script = 'skills/worktree-isolation/scripts/worktree-self-cleanup.sh'
+        final = 'Merged; the retest is next.\nproposed-next: retest the deployment'
+
+        def reminded(command, output, error=False):
+            self.events(self.claude_merge('gh pr merge 7', lane) + [
+                {'type': 'assistant', 'cwd': str(lane), 'message': {'content': [
+                    {'type': 'tool_use', 'id': 'c1', 'name': 'Bash', 'input': {'command': command}}]}},
+                {'type': 'user', 'message': {'content': [
+                    {'type': 'tool_result', 'tool_use_id': 'c1', 'is_error': error, 'content': output}]}}])
+            result = self.run_hook(dict(self.payload, cwd=str(lane), last_assistant_message=final)) or {}
+            return 'Post-merge cleanup:' in delivered(result.get('reason', ''))
+        ran = f'{script} {lane}'
+        self.assertFalse(reminded(ran, f'scheduled: {lane}, log: /x/worktree-self-cleanup.log\nmore'))
+        self.assertFalse(reminded(ran, f'scheduled: {lane} (feature/lane) cleanup in 5s; log: /x'))
+        self.assertTrue(reminded(ran, f'refused: uncommitted or untracked files: {lane}', error=True))
+        self.assertTrue(reminded(ran, f'scheduled: {lane}-other, log: /x'))
+        self.assertTrue(reminded(f'{ran} && gh pr merge 8', f'scheduled: {lane}, log: /x'))
+        self.assertTrue(reminded('cat notes', f'scheduled: {lane}, log: /x'))
 
     def test_post_merge_reminder_names_self_cleanup_for_every_command_directory(self):
         main, lane, git = self.merge_repo()
@@ -2399,14 +2420,13 @@ class ProposedNextTests(unittest.TestCase):
                 self.assert_block(result)
                 self.assertIn('it is not an occupant', result['reason'])
                 self.assertIn('worktree-self-cleanup.sh', result['reason'])
-                self.assertIn('tell the user', result['reason'])
+                self.assertIn('Tell the user', result['reason'])
                 self.assertNotIn('worktree remove', result['reason'])
                 for phrase in ('later session', 'Manual transfer', 'release is uncertain', 'outside the tree'):
                     self.assertNotIn(phrase, result['reason'])
                 self.assertIn("a handoff brief's \"keep the worktree\" is not the user's words", result['reason'])
                 self.assertTrue(lane.is_dir())
-        for filename, phrase in (('session-start.md', 'no other user or open external effect; self-delete own '
-                                  'tree last'), ('session-policy.md', 'worktree-self-cleanup.sh')):
+        for filename, phrase in (('session-start.md', 'self-schedule own tree'), ('session-policy.md', 'worktree-self-cleanup.sh')):
             text = (ROOT / 'agent-context' / filename).read_text()
             self.assertIn(phrase, text)
             self.assertNotIn('host cwd', text)
@@ -2415,7 +2435,9 @@ class ProposedNextTests(unittest.TestCase):
         rules = (owner / 'references/merge-and-teardown.md').read_text()
         self.assertIn('禁止整批执行', rules.split('**批量清积压**')[1].split('\n\n')[0])
         self.assertNotIn('.cleanup.md', rules)
-        steps = rules.split('**自动清理序列**')[1].split('\n\n')[1].split('\n')
+        sequence = rules.split('**自动清理序列**')[1].split('\n\n')[1].split('\n')
+        steps = [s for s in sequence if not s.startswith('   - ')]
+        own = '\n'.join(sequence)
         self.assertEqual([s[:3] for s in steps], ['1. ', '2. ', '3. '])
         step1, step2 = steps[0], steps[1]
         for phrase in ('其他 agent 自行加上的「保留工作树」不算用户的保留要求', '不豁免集成后的清理',
@@ -2425,18 +2447,20 @@ class ProposedNextTests(unittest.TestCase):
         for phrase in ('本会话不算占用，不为它保留、不交给别的会话，也不写成 `blocked:`',
                        '已把剩余工作交接给另一棵树里的新会话、且对方已确认收到 brief 时同样适用',
                        '先在前台做完下方 gitignored 扫描与产物处置',
-                       'worktree-self-cleanup.sh [--ignored-reviewed] <path>` 作为本轮最后一个命令',
-                       '`orca terminal wait --for exit`', '`orca worktree rm`', '超时则保留',
-                       '后台进程保留并记日志', '不绕过', '告诉用户脚本返回的等待条件'):
+                       'worktree-self-cleanup.sh [--ignored-reviewed] <path>`'):
             self.assertIn(phrase, step2)
+        for phrase in ('**Orca 下合并后立刻运行**', '3 分钟内没有新一轮', '用户在这 3 分钟里发消息即可打断',
+                       '`orca terminal wait --for exit`', '`orca worktree rm`', '还有后续就不写清理码',
+                       '必须作为本轮最后一个命令', '不绕过', '告诉用户脚本返回的等待条件'):
+            self.assertIn(phrase, own)
         recheck = (ROOT / 'agent-context/stop-recheck.md').read_text()
         self.assertNotIn('Manual transfer', recheck.split('## Blockers')[1].split('\n## ')[0])
-        self.assertIn('# 本会话所在的树：作本轮最后一个命令，Orca 核实无后续工作和其他占用后关闭本窗格并清理工作区',
+        self.assertIn('# 本会话所在的树：Orca 下合并后立刻运行，全部完成 3 分钟后关闭本窗格并清理工作区；其他宿主作本轮最后一个命令',
                       (ROOT / 'hooks/remind-post-merge-cleanup.sh').read_text())
         policy = (ROOT / 'agent-context/session-policy.md').read_text()
         self.assertIn('本会话所在的树不算占用', policy)
         self.assertNotIn('Manual transfer 把清理', policy)
-        self.assertIn('由本会话以 `scripts/worktree-self-cleanup.sh` 作本轮最后一个命令',
+        self.assertIn('由本会话运行 `scripts/worktree-self-cleanup.sh`：Orca 下合并后立刻运行',
                       (owner / 'SKILL.md').read_text())
         playbook = (ROOT / 'skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md').read_text()
         self.assertIn('Do not write "keep the worktree" into a brief',

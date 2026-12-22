@@ -1,6 +1,7 @@
 """Exercise the real scheduler and worker against a disposable Git repo and fake Orca."""
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
 import shlex
@@ -36,7 +37,7 @@ def fake_orca():
     command = args[:2]
     assert args[-1] == "--json"
     if command == ["worktree", "ps"]:
-        ready = n > 1 and case != "timeout"
+        ready = n > 1 and case != "working"
         if n == 2:
             if case == "late":
                 (tree / "ignored").write_text("new")
@@ -50,6 +51,8 @@ def fake_orca():
             if case == "lock":
                 subprocess.run(["git", "-C", directory, "worktree", "lock", tree], check=True)
         message = "proposed-next: done — verified " + suffix
+        if case == "long":
+            message = "report " * 400 + "\n" + message
         if case == "multiple":
             message = "proposed-next: later\n" + message
         if case == "followup":
@@ -58,24 +61,19 @@ def fake_orca():
             message = "> " + message
         if case == "stale":
             message = "proposed-next: done — old"
-        if case in ("continued", "stale-wait") and n >= 3:
-            ready = False
-        reopened = case == "sent-back" and (directory / "read").exists()
         row = dict(agentType=agent, hasLivePty=True, interrupted=case == "interrupted",
                    paneKey="tab:leaf", orcaSessionId="s", state="done" if ready else "working",
                    stateStartedAt=2 if ready else 1, lastAssistantMessage=message if ready else "")
-        if reopened:
-            # A Stop hook sent the turn back after the receipt reply.
-            row.update(state="working", stateStartedAt=3)
-        if case == "no-pty" and n > 1:
-            del row["hasLivePty"]
-        if case in ("no-message", "stale-wait") and n == 2:
+        if case == "no-message" and n > 1:
             del row["lastAssistantMessage"]
+        if case == "no-interrupted" and n > 1:
+            del row["interrupted"]
         if case == "initial" and n == 1:
             row["state"] = "done"
-        if case == "unchanged":
-            row["stateStartedAt"] = 1
-        agents = [] if closed or case == "unknown" else [row]
+        agents = [] if closed or case == "unknown" or (directory / "gone").exists() else [row]
+        if case == "slow-exit" and closed and not (directory / "listed").exists():
+            (directory / "listed").touch()
+            agents = [row]
         if n > 1 and (case == "chat" or (case == "joined" and closed)):
             agents.append(dict(row, paneKey="chat"))
         workspace = dict(path=str(tree), branch="refs/heads/topic", worktreeId=worktree,
@@ -86,8 +84,6 @@ def fake_orca():
             workspace["childWorktreeIds"] = ["dependent"]
         if case == "reuse" and n > 1:
             workspace["address"]["worktree"] = "identity:other"
-        if case == "no-address" and n > 1:
-            workspace["address"] = None
         rows = [workspace] if tree.exists() else []
         result = dict(truncated=case == "partial", worktrees=rows, totalCount=len(rows))
     elif command == ["terminal", "list"]:
@@ -95,44 +91,24 @@ def fake_orca():
         terminal = dict(handle="term_x", worktreeId=worktree, worktreePath=str(tree),
                         tabId="tab", leafId="leaf", agentIdentity=agent, executionHostId="local",
                         connected=True, orphaned=False, writable=True, verdict="live",
-                        incarnationId="old", lastOutputAt=12)
+                        incarnationId="old")
         if case == "replacement" and n > 1:
             terminal["incarnationId"] = "new"
-        if case == "input" and n > 2:
-            terminal["lastOutputAt"] += n
-        if case == "changed-unknown" and calls.read_text().count("agent read") == 1:
-            # Only the recheck that also lacks a state sees new output; later reads look unchanged.
-            terminal["lastOutputAt"] += 1
-        if case == "no-output-time" and n > 1:
-            del terminal["lastOutputAt"]
+        if case == "other-pane":
+            terminal["leafId"] = "other"
         rows = [] if closed else [terminal]
         if n > 1 and case == "second":
             rows.append(dict(terminal, handle="term_y"))
         result = dict(truncated=case == "truncated", totalCount=len(rows), terminals=rows)
-    elif command == ["agent", "read"]:
-        assert args[2] == "orca_session_id:s"
-        text = "proposed-next: done — verified " + suffix
-        if case == "old-history":
-            text = "old final reply"
-        result = dict(orcaSessionId="s", kind="chat" if case == "kind" else "terminal",
-                      entries=[dict(role="assistant", kind="message", text=text)],
-                      state="working" if case == "hook" else "done")
-        reads = calls.read_text().count("agent read")
-        if (case in ("unknown-state", "chat-unknown") and reads == 1) \
-                or (case in ("late-unknown", "changed-unknown") and reads == 2) \
-                or case in ("sent-back", "unknown-forever"):
-            # Orca leaves out state while the transcript does not show a finished turn.
-            del result["state"]
-            (directory / "read").touch()
-        if case == "chat-unknown" and reads == 1:
-            result["kind"] = "chat"
-        if case == "null-state":
-            result["state"] = None
     elif command == ["terminal", "close"]:
         assert args == ["terminal", "close", "--terminal", "term_x", "--json"]
         if case == "close-failed":
             sys.exit(1)
         (directory / "closed").touch()
+        for _ in range(100):
+            if not (directory / "pane").exists():
+                break
+            time.sleep(.05)
         result = {} if case == "close-shape" else dict(close=dict(ptyKilled=True, handle="term_x"))
     elif command == ["terminal", "wait"]:
         assert args[2:6] == ["--terminal", "term_x", "--for", "exit"] and closed
@@ -157,28 +133,43 @@ def fake_orca():
     print(json.dumps(dict(ok=True, result=result)))
 
 
-def default_hangup():
-    # A runner under nohup would pass its ignored SIGHUP on and hide a lost worker.
-    signal.signal(signal.SIGHUP, signal.SIG_DFL)
-    signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGHUP})
+# Stands in for an agent that stays in its pane until Orca closes it. It has no children of its own.
+PANE = """
+import os, signal, sys, time
+open("pane", "w").close()
+for _ in range(300):
+    if os.path.exists("closed") or "kept " in open(".git/worktree-self-cleanup.log").read():
+        break
+    time.sleep(.05)
+try:
+    os.kill(int(sys.argv[1]), signal.SIGKILL)
+except ProcessLookupError:
+    pass
+os.remove("pane")
+"""
 
 
 class Cleanup(unittest.TestCase):
-    def probe(self, case, provider="codex", edit=None, reason=None):
+    @classmethod
+    def setUpClass(cls):
+        # Shared by all probes: a copy made while another thread forks cannot be executed yet.
+        cls.bin = Path(tempfile.mkdtemp()).resolve()
+        cls.addClassCleanup(shutil.rmtree, cls.bin)
+        # A runner under nohup would pass its ignored SIGHUP on and hide a lost worker.
+        cls.addClassCleanup(signal.signal, signal.SIGHUP, signal.signal(signal.SIGHUP, signal.SIG_DFL))
+        shutil.copy("/bin/bash", cls.bin / "orca-terminal-host")
+        (cls.bin / "orca").write_text("#!/usr/bin/env python3\n" + Path(__file__).read_text())
+        (cls.bin / "orca").chmod(0o700)
+
+    def probe(self, case, provider="codex", edit=None, reason=None, waiting=False):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name).resolve()
             main = root / "main"
             tree = main / "tree"
             main.mkdir()
-            cli = root / "orca"
-            cli.write_text("#!/usr/bin/env python3\n" + Path(__file__).read_text())
-            cli.chmod(0o700)
-            env = dict(os.environ, ORCA_TERMINAL_HANDLE="term_x", ORCA_CLI_COMMAND=str(cli),
+            env = dict(os.environ, ORCA_TERMINAL_HANDLE="term_x", ORCA_CLI_COMMAND=str(self.bin / "orca"),
                        ORCA_PANE_KEY="other" if case == "pane" else "tab:leaf",
                        ORCA_WORKTREE_ID="git::" + str(tree), CASE=case, PROVIDER=provider,
-                       WORKTREE_SELF_CLEANUP_TIMEOUT_MS="2000" if case in ("timeout", "unknown-forever", "null-state",
-                                                                    "stale-wait")
-                       else "20000",
                        FIXTURE=str(main))
             env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null",
                        GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
@@ -197,10 +188,11 @@ class Cleanup(unittest.TestCase):
             src = Path(__file__).resolve().parent
             worker = src / "orca_cleanup.py"
             if worker.exists():
-                body = worker.read_text().replace("QUIET_SECONDS = 5", "QUIET_SECONDS = 0.03")
+                body = worker.read_text().replace("WAIT_SECONDS = 180", "WAIT_SECONDS = " + ("5" if case == "slow-exit" else "0.5")).replace(
+                    "POLL_SECONDS = 5", "POLL_SECONDS = 0.05")
                 if edit:
                     self.assertIn(edit, body)
-                    body = body.replace(edit, "False" if case in ("outside", "detached") else "True", 1)
+                    body = body.replace(edit, "False" if case in ("outside", "detached", "interrupted") else "True", 1)
                 (root / worker.name).write_text(body)
             script = root / "worktree-self-cleanup.sh"
             shutil.copy(src / script.name, script)
@@ -220,22 +212,29 @@ class Cleanup(unittest.TestCase):
                     fork, "        pid = os.fork()\n        pid or time.sleep(1)\n        if pid:\n"))
                 cmd = ["script", "-qec", shlex.join(map(str, cmd)), "/dev/null"]
             if case in ("background", "outside", "detached"):
-                cmd = ["bash", "-c", 'if [ "$CASE" != background ]; then cd ..; fi; '
-                       'prefix=""; if [ "$CASE" = detached ]; then prefix=setsid; fi; '
-                       '$prefix sleep 20 </dev/null >/dev/null 2>&1 & p=$!; '
-                       '"$@"; rc=$?; kill "$p"; wait "$p"; exit "$rc"', "launch", *cmd]
+                # The pane outlives the script. "background" ends its job before the session is done.
+                stop = 'kill "$p"; ' if case == "background" else ""
+                cmd = ["bash", "-c", 'cd ..; prefix=""; if [ "$CASE" = detached ]; then prefix=setsid; fi; '
+                       '$prefix sleep 30 </dev/null >/dev/null 2>&1 & p=$!; '
+                       'out=$("$@") || exit; echo "$out"; ' + stop +
+                       'echo "$out" | grep -o "cleanup-[a-f0-9]\\{12\\}" >receipt; '
+                       'exec python3 -c "$PANE" "$p"', "launch", *cmd]
+                env["PANE"] = PANE
             if case == "missing":
                 env.pop("ORCA_PANE_KEY")
-            host = root / "orca-terminal-host"
-            shutil.copy("/bin/bash", host)
-            cmd = [host, "-c", '"$@"; exit $?', "host", *cmd]
+            cmd = [self.bin / "orca-terminal-host", "-c", '"$@"; exit $?', "host", *cmd]
             result = subprocess.run(cmd, env=env, cwd=tree, capture_output=True, text=True,
-                                    start_new_session=True, timeout=12, preexec_fn=default_hangup)
+                                    start_new_session=True, timeout=20)
             log = main / ".git/worktree-self-cleanup.log"
             if result.returncode == 0:
                 token = re.search(r"cleanup-[a-f0-9]{12}", result.stdout)
                 self.assertTrue(token, result.stdout)
                 (main / "receipt").write_text(token[0])
+                if waiting:
+                    time.sleep(2)  # four times the wait after a final reply
+                    self.assertNotRegex(log.read_text(), "removed |kept |incomplete ")
+                    self.assertNotIn("terminal close", (main / "calls").read_text())
+                    (main / "gone").touch()
                 for _ in range(300):
                     if re.search("removed |kept |incomplete ", log.read_text()):
                         break
@@ -244,16 +243,12 @@ class Cleanup(unittest.TestCase):
                     self.fail(log.read_text())
             else:
                 self.assertEqual(result.returncode, 3, result.stderr)
-                self.assertIn(case, ["partial", "pane", "truncated", "interrupted", "external", "initial",
-                                     "child", "unknown", "background", "outside", "detached", "missing"],
+                self.assertIn(case, ["partial", "pane", "other-pane", "truncated", "initial", "unknown", "missing"],
                               result.stderr)
-                if case in ("outside", "background", "detached"):
-                    self.assertIn("another process uses the tree or terminal", result.stderr)
             calls = (main / "calls").read_text() if (main / "calls").exists() else ""
             self.assertNotIn("verified", log.read_text())
             # A missing lock guard loses the terminal, but Git still rejects removal.
-            attempted = (case in ("done", "async", "nested", "unknown-state", "late-unknown", "no-message")
-                         or edit is not None)
+            attempted = case in ("done", "async", "nested", "long", "background", "slow-exit") or edit is not None
             removed = attempted and case != "lock"
             close = attempted or case in ("joined", "wrong-exit", "after-close", "close-failed",
                                           "false-success", "close-shape")
@@ -265,8 +260,16 @@ class Cleanup(unittest.TestCase):
             self.assertFalse(list((main / ".git").glob("worktree-self-cleanup.??????")))
             if reason:
                 self.assertIn(reason, log.read_text())
-            elif case != "close-shape":
+            elif case not in ("close-shape", "no-message", "no-interrupted"):
                 self.assertNotIn("Error", log.read_text())
+
+    def each(self, cases, probe):
+        """Run probes side by side: they only wait, and each has its own repository."""
+        with ThreadPoolExecutor(4) as pool:
+            running = [(case, pool.submit(probe, case)) for case in cases]
+        for case, future in running:
+            with self.subTest(case=case):
+                future.result()
 
     def test_agents(self):
         for agent in ("codex", "claude", "other"):
@@ -277,67 +280,166 @@ class Cleanup(unittest.TestCase):
         self.probe("async")
 
     def test_mutations(self):
-        for case, check in [
+        self.each([
             ("outside", "int(fields[3]) == session"),
             ("detached", "parent in pane"),
-            ("initial", 'agent["state"] == "working"'),
-            ("unchanged", 'agent["stateStartedAt"] > self.started'),
+            ("initial", 'self.worked > 0'),
             ("multiple", 'reply.count("proposed-next:") == 1'),
+            ("quote", 're.fullmatch(r"proposed-next: done — .+ " + self.receipt, reply.splitlines()[-1])'),
+            ("interrupted", 'agent["interrupted"] is True'),
             ("child", 'row["childWorktreeIds"] == []'),
-            ("kind", 'history["kind"] == "terminal"'),
             ("partial", 'data["truncated"] is False'),
             ("second", 'len(terms) == count'),
-            ("chat", 'len(agents) == count'),
-            ("pane", 'terminal["tabId"] + ":" + terminal["leafId"] == self.pane == agent["paneKey"]'),
-            ("replacement", "self.identity == identity"),
+            ("chat", 'len(row["agents"]) == count'),
+            ("other-pane", 'terminal["tabId"] + ":" + terminal["leafId"] == self.pane'),
+            ("replacement", "self.agent == session"),
             ("wrong-exit", 'wait["handle"] == self.handle'),
-            ("interrupted", 'agent.get("interrupted") is False'),
-            ("hook", 'history["state"] == "done"'),
-            ("changed-unknown", "all(seen is None or seen == known for seen, known in zip(self.seen, final))"),
             ("lock", 'not (self.gitdir / "locked").exists()'),
-        ]:
-            with self.subTest(guard=check):
-                self.probe(case, edit=check)
+        ], lambda pair: self.probe(pair[0], edit=pair[1]))
 
     def test_background(self):
-        self.probe("background")
-        self.probe("outside")
-        self.probe("detached")
+        self.probe("background", reason="removed ")
+        for case in ("outside", "detached", "external"):
+            with self.subTest(case=case):
+                self.probe(case, reason=": another process uses the tree or terminal")
 
     def test_nested_pty(self):
         self.probe("nested")
 
-    def test_optional_fields(self):
-        # Orca leaves out fields it cannot establish; each case must end in a readable outcome.
-        for case, reason in [
-            ("unknown-state", "removed "),
-            ("no-message", "removed "),
-            ("sent-back", ": another turn started"),
-            ("unknown-forever", ": timeout while the transcript state is unknown"),
-            ("null-state", ": timeout while the transcript state is unknown"),
-            ("late-unknown", "removed "),
-            ("changed-unknown", ": new output or follow-up"),
-            ("chat-unknown", ": turn still active or unknown"),
-            ("stale-wait", ": timeout\n"),
-            ("no-output-time", ": cannot verify originating terminal"),
-            ("no-pty", ": cannot verify originating terminal"),
-            ("no-address", ": workspace changed or has children"),
-            ("close-shape", ": KeyError 'close'"),
-        ]:
-            with self.subTest(case=case):
-                self.probe(case, reason=reason)
+    def test_agent_listed_for_a_moment_after_its_pane_closed(self):
+        self.probe("slow-exit", reason="removed ")
 
-    def test_old_history(self):
-        self.probe("old-history")
+    def test_long_reply(self):
+        self.probe("long", reason="removed ")
+
+    def test_unfinished_session_is_waited_for(self):
+        self.each(("working", "followup", "stale", "quote", "multiple", "interrupted"),
+                  lambda case: self.probe(case, reason=": the session is gone", waiting=True))
 
     def test_kept(self):
-        for case in ("initial", "unchanged", "kind", "multiple", "child", "unknown", "missing",
-                     "pane", "partial", "interrupted", "external", "chat", "second", "truncated",
-                     "late", "ignored", "newfile", "commit", "lock", "continued", "hook",
-                     "followup", "timeout", "quote", "stale", "reuse", "input", "replacement",
-                     "close-failed", "wrong-exit", "after-close", "joined", "false-success"):
-            with self.subTest(case=case):
-                self.probe(case)
+        self.each(("initial", "child", "unknown", "missing", "pane", "other-pane", "partial", "chat", "second",
+                   "truncated", "late", "ignored", "newfile", "commit", "lock", "reuse", "replacement",
+                   "close-failed", "close-shape", "no-message", "no-interrupted", "wrong-exit", "after-close", "joined", "false-success"),
+                  self.probe)
+
+
+class Wait(unittest.TestCase):
+    """Drive the wait with a fake clock: each answer is what one look at the session returns."""
+    def run_wait(self, answers, check=None, occupants=None, latest="cleanup-1"):
+        module = load_worker()
+        clock = [0]
+        module["time"] = type("Clock", (), {
+            "monotonic": staticmethod(lambda: clock[0]),
+            "sleep": staticmethod(lambda seconds: clock.__setitem__(0, clock[0] + seconds))})
+        job = object.__new__(module["Cleanup"])
+        job.own = {}
+        looks = []
+
+        def completed():
+            answer = answers[min(len(looks), len(answers) - 1)]
+            looks.append(clock[0])
+            job.seen = len(looks), []
+            if answer == "error":
+                raise module["Retain"]("Orca worktree ps failed or timed out")
+            return answer
+        job.completed = completed
+        job.receipt = "cleanup-1"
+        job.latest = type("Latest", (), {"read_text": lambda self: latest})()
+        job.check_occupants = occupants or (lambda count, row, terms: None)
+        job.check_tree = check or (lambda own: None)
+        job.check_processes = lambda own: None
+        try:
+            job.wait_until_done()
+        except module["Retain"] as error:
+            return clock[0], str(error)
+        return clock[0], None
+
+    def test_three_minutes_after_the_final_reply(self):
+        self.assertEqual(self.run_wait(["a"]), (180, None))
+        self.assertEqual(self.run_wait([None] * 5000 + ["a"]), (25000 + 180, None))
+
+    def test_a_new_turn_starts_the_wait_over(self):
+        self.assertEqual(self.run_wait(["a"] * 30 + [None] + ["b"]), (155 + 180, None))
+        # A whole turn between two looks still changes the finished turn.
+        self.assertEqual(self.run_wait(["a"] * 30 + ["b"]), (150 + 180, None))
+        # 37 looks fill the first wait; the 38th follows the tree check.
+        self.assertEqual(self.run_wait(["a"] * 37 + [None] + ["b"]), (185 + 180, None))
+
+    def test_orca_errors(self):
+        self.assertEqual(self.run_wait([None] + ["error"] * 36 + ["a"]), (185 + 180, None))
+        self.assertEqual(self.run_wait([None] + ["error"]), (185, "Orca worktree ps failed or timed out"))
+
+    def test_a_later_run_takes_over(self):
+        self.assertEqual(self.run_wait(["a"], latest="cleanup-2"), (180, "a later run of the script took over"))
+
+    def test_occupants_are_judged_on_the_last_look(self):
+        # Look 37 completes the wait. Look 38 follows the tree scan and must be the one judged.
+        judged = []
+
+        def joined(count, look, terms):
+            judged.append(look)
+            if len(judged) == 1:
+                raise KeyError("a second chat")
+        self.assertEqual(self.run_wait(["a"], occupants=joined), (185, None))
+        self.assertEqual(judged, [38, 40])
+
+    def test_only_the_latest_run_may_act(self):
+        module = load_worker()
+        job = object.__new__(module["Cleanup"])
+        job.branch, job.workspace_id, job.receipt = "topic", "id", "cleanup-1"
+        row = dict(workspaceKind="git", hostId="local", isMainWorktree=False, defaultBranch=False,
+                   branch="refs/heads/topic", worktreeId="id", childWorktreeIds=[], liveTerminalCount=0,
+                   unverifiableTerminalCount=0, agents=[])
+        for latest in ("cleanup-1", "cleanup-2"):
+            job.latest = type("Latest", (), {"read_text": lambda self: latest})()
+            if latest == job.receipt:
+                job.check_occupants(0, row, [])
+            else:
+                with self.assertRaisesRegex(module["Retain"], "a later run"):
+                    job.check_occupants(0, row, [])
+
+    def test_a_failed_check_is_repeated_before_giving_up(self):
+        checks = []
+
+        def busy_until(count):
+            def check(own):
+                checks.append(own)
+                if len(checks) <= count:
+                    raise subprocess.TimeoutExpired("find", 30)
+            checks.clear()
+            return check
+        self.assertEqual(self.run_wait(["a"], busy_until(3)), (180 + 15, None))
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.run_wait(["a"], busy_until(1000))
+        self.assertEqual(len(checks), 37)
+        # The resumed turn that made the check fail finishes again: a full new wait.
+        self.assertEqual(self.run_wait(["a"] * 37 + [None] + ["b"], busy_until(1)), (190 + 180, None))
+
+    def test_a_finished_turn_is_told_from_the_ones_before_it(self):
+        module = load_worker()
+        job = object.__new__(module["Cleanup"])
+        job.handle, job.pane, job.receipt, job.agent, job.worked = "term_x", "tab:leaf", "cleanup-1", None, 0
+        terminal = dict(handle="term_x", tabId="tab", leafId="leaf", agentIdentity="claude", incarnationId="i",
+                        verdict="live", connected=True, orphaned=False)
+
+        def look(state, started, **changed):
+            agent = dict(paneKey="tab:leaf", agentType="claude", orcaSessionId="s", state=state,
+                         stateStartedAt=started, interrupted=False,
+                         lastAssistantMessage="proposed-next: done — verified cleanup-1")
+            job.workspace = lambda: dict(agents=[agent])
+            job.terminals = lambda: [dict(terminal, **changed)] if changed != dict(error=1) else 1 / 0
+            return job.completed()
+        self.assertIsNone(look("working", 1))
+        first = look("done", 2)
+        self.assertEqual(look("done", 2), first)
+        self.assertNotEqual(look("done", 4), first)  # the same words in a later turn
+        with self.assertRaises(ZeroDivisionError):
+            look("working", 5, error=1)  # the new turn counts even when the terminal list fails
+        for state, started, changed in (("done", 4, {}), ("done", 6, dict(verdict="unknown")),
+                                        ("done", 6, dict(connected=False)), ("done", 6, dict(orphaned=True))):
+            with self.subTest(changed=changed), self.assertRaises(module["Retain"]):
+                look(state, started, **changed)
+        self.assertIsNotNone(look("done", 6))
 
 
 # Each fake helper is a renamed bash copy, so /proc reports its exe as node, bun or deno.
@@ -393,6 +495,12 @@ class Transport(unittest.TestCase):
         else:
             self.addCleanup(process.stdin.close)
         return process.pid
+
+    def check(self, users, own):
+        self.worker["occupants"] = lambda tree, session: users
+        cleanup = object.__new__(self.worker["Cleanup"])
+        cleanup.tree, cleanup.session = self.tree, 0
+        cleanup.check_processes(own)
 
     def child(self, pid):
         children = Path(f"/proc/{pid}/task/{pid}/children")
@@ -467,7 +575,9 @@ class Transport(unittest.TestCase):
         bun = self.child(node)
         users = {me: (os.getppid(), "0"), node: (me, "0"), bun: (node, "0")}
         self.worker["occupants"] = lambda tree, session: users
-        self.assertEqual(self.worker["own_processes"](self.tree, 0, {me}), users)
+        self.assertEqual(self.worker["strangers"](self.tree, 0, {me: users[me]}), set())
+        # The same PID with another start time is another process.
+        self.assertEqual(self.worker["strangers"](self.tree, 0, {me: (1, "1")}), {me, node, bun})
 
     def test_refusal_names_the_process_without_later_arguments(self):
         me = os.getpid()
@@ -476,9 +586,8 @@ class Transport(unittest.TestCase):
                            argv0="evil\nline" + "A" * 200)
         uri = self.spawn([self.other / "start.mjs"], cwd=self.other, argv0="db://alice:hun@ter2@host/x")
         users = {me: (os.getppid(), "0"), node: (me, "0"), stray: (me, "0"), uri: (me, "0")}
-        self.worker["occupants"] = lambda tree, session: users
         with self.assertRaises(self.worker["Retain"]) as caught:
-            self.worker["own_processes"](self.tree, 0, {me})
+            self.check(users, {me: users[me]})
         message = str(caught.exception)
         self.assertIn(f"another process uses the tree or terminal: {stray} node [evil?line", message)
         self.assertIn(str(self.other / "start.mjs"), message)
@@ -497,29 +606,22 @@ class Transport(unittest.TestCase):
         self.addCleanup(stray.wait)
         self.addCleanup(stray.kill)
         users = {me: (os.getppid(), "0"), stray.pid: (me, "0")}
-        self.worker["occupants"] = lambda tree, session: users
         with self.assertRaises(self.worker["Retain"]) as caught:
-            self.worker["own_processes"](self.tree, 0, {me})
+            self.check(users, {me: users[me]})
         self.assertIn(f"{stray.pid} node [node ", str(caught.exception))
 
-    def test_late_occupant_is_named(self):
-        cleanup = object.__new__(self.worker["Cleanup"])
-        cleanup.tree, cleanup.session = self.root, 0
+    def test_many_occupants_are_listed_and_cut(self):
+        # A PID that was ours but started at another time is another process.
         stray = self.spawn([self.other / "start.mjs"], cwd=self.other)
-        cleanup.users = {stray: (1, "0")}
         gone = range(4194305, 4194312)
-        self.worker["occupants"] = lambda tree, session: {
-            stray: (1, "1"), **{pid: (1, "0") for pid in gone}}
         with self.assertRaises(self.worker["Retain"]) as caught:
-            cleanup.check_processes()
+            self.check({stray: (1, "1"), **{pid: (1, "0") for pid in gone}}, {stray: (1, "0")})
         message = str(caught.exception)
-        self.assertTrue(message.startswith("another process uses this tree or terminal: "), message)
+        self.assertTrue(message.startswith("another process uses the tree or terminal: "), message)
         self.assertIn(f"{stray} node [node {self.other / 'start.mjs'}]", message)
         self.assertIn("4194305 (gone)", message)
         self.assertIn("+3 more", message)
-        cleanup.users = {}
-        self.worker["occupants"] = lambda tree, session: {}
-        cleanup.check_processes(empty=True)
+        self.check({}, {})
 
 
 if __name__ == "__main__":

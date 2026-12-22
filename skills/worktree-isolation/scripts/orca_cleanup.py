@@ -10,7 +10,8 @@ import subprocess
 import sys
 import time
 
-QUIET_SECONDS = 5
+WAIT_SECONDS = 180  # after the final reply; a new turn in this time starts it over
+POLL_SECONDS = 5
 
 
 def log_event(message):
@@ -19,6 +20,10 @@ def log_event(message):
 
 class Retain(Exception):
     pass
+
+
+# Orca may be restarting, Git may be slow, or a turn that just resumed runs a command here.
+RETRIED = (Retain, KeyError, OSError, subprocess.SubprocessError)
 
 
 def require(ok, reason):
@@ -145,18 +150,16 @@ def tool_transport(pid, parent, tree):
             and b"--mcp" in Path(f"/proc/{parent}/cmdline").read_bytes().split(b"\0"))
 
 
-def own_processes(tree, session, parents):
+def strangers(tree, session, own):
+    """Processes in the tree or pane other than this session and its stdio helpers."""
     users = occupants(tree, session)
-    allowed = parents & users.keys()
+    allowed = {pid for pid, row in own.items() if users.get(pid) == row}
     while True:
         helpers = {pid for pid, (parent, _) in users.items()
                    if pid not in allowed and parent in allowed and tool_transport(pid, parent, tree)}
         if not helpers:
-            break
+            return users.keys() - allowed
         allowed.update(helpers)
-    require(users.keys() == allowed,
-            occupied("another process uses the tree or terminal", users.keys() - allowed))
-    return users
 
 
 class Cleanup:
@@ -168,29 +171,24 @@ class Cleanup:
         self.tip = env["TIP"]
         self.handle = env["ORCA_TERMINAL_HANDLE"]
         self.pane = env["ORCA_PANE_KEY"]
-        self.workspace = env["ORCA_WORKTREE_ID"]
+        self.workspace_id = env["ORCA_WORKTREE_ID"]
         self.cli = env["ORCA_CLI"]
-        self.timeout = int(env.get("WORKTREE_SELF_CLEANUP_TIMEOUT_MS", "3600000"))
-        require(self.timeout > 0 and self.pane and self.workspace and
-                self.workspace.endswith("::" + str(self.tree)), "invalid Orca context")
-        self.deadline = time.monotonic() + self.timeout / 1000
+        require(self.pane and self.workspace_id.endswith("::" + str(self.tree)), "invalid Orca context")
         self.receipt = "cleanup-" + secrets.token_hex(6)
         self.identity = None
-        self.waiting = None
+        self.agent = None
+        self.worked = 0
         self.gitdir = Path(env["GITDIR"])
+        self.latest = self.gitdir / "self-cleanup-receipt"
         self.inode = self.tree.stat().st_ino
         self.session, parents = origin()
-        self.users = own_processes(self.tree, self.session, parents)
+        self.own = {pid: row for pid, row in occupants(self.tree, self.session).items() if pid in parents}
         self.removal_requested = False
 
     def orca(self, group, verb, *args):
-        left = self.deadline - time.monotonic()
-        expired = "timeout" + (f" while {self.waiting}" if self.waiting else "")
-        require(left > 0, expired)
         try:
-            data = json.loads(run(self.cli, group, verb, *args, "--json", timeout=min(left, 30)))
+            data = json.loads(run(self.cli, group, verb, *args, "--json"))
         except (subprocess.SubprocessError, OSError, ValueError):
-            require(time.monotonic() < self.deadline, expired)
             raise Retain(f"Orca {group} {verb} failed or timed out") from None
         require(data["ok"] is True, f"Orca {group} {verb} rejected")
         return data["result"]
@@ -206,79 +204,66 @@ class Cleanup:
         return [row for row in self.inventory("worktree", "ps", "worktrees", "--limit", "10000")
                 if row["path"] == str(self.tree)]
 
-    def snapshot(self, empty=False):
+    def workspace(self):
         rows = self.workspaces()
         require(len(rows) == 1, "missing or ambiguous workspace")
-        row = rows[0]
         # Orca leaves out a field it cannot establish; absence never passes a check.
-        address = row.get("address") or {}
+        address = rows[0].get("address") or {}
         selector = address.get("worktree")
-        require(row["workspaceKind"] == "git" and row["hostId"] == address.get("environment") == "local"
-                and row["isMainWorktree"] is False and row["defaultBranch"] is False
-                and row["branch"] == "refs/heads/" + self.branch and row["worktreeId"] == self.workspace
-                and isinstance(selector, str) and selector.startswith("identity:")
-                and row["childWorktreeIds"] == [], "workspace changed or has children")
-        terms = self.inventory("terminal", "list", "terminals", "--worktree", selector)
-        agents = row["agents"]
-        count = 0 if empty else 1
-        require(row["liveTerminalCount"] == count and row["unverifiableTerminalCount"] == 0
-                and isinstance(agents, list) and len(agents) == count and len(terms) == count,
-                "another session, terminal or missing occupant")
-        if empty:
-            require(selector == self.identity[0], "workspace replaced")
-            return
-        terminal, agent = terms[0], agents[0]
-        require(terminal["handle"] == self.handle and terminal["worktreeId"] == self.workspace
-                and terminal["worktreePath"] == str(self.tree) and terminal["executionHostId"] == "local"
-                and terminal["verdict"] == "live" and terminal["connected"] is True
-                and terminal["orphaned"] is False and terminal["writable"] is True
-                and terminal["tabId"] + ":" + terminal["leafId"] == self.pane == agent["paneKey"]
-                and terminal["agentIdentity"] == agent["agentType"]
-                and agent.get("hasLivePty") is True and agent.get("interrupted") is False
-                and type(agent.get("stateStartedAt")) in (int, float)
-                and type(terminal.get("lastOutputAt")) in (int, float),
-                "cannot verify originating terminal")
-        identity = (selector, terminal.get("incarnationId"), agent.get("orcaSessionId"), agent["agentType"])
-        require(all(isinstance(v, str) and v for v in identity), "incomplete session identity")
-        if self.identity is None:
-            require(agent["state"] == "working", "schedule from the active task")
-            self.identity = identity
-            self.started = agent["stateStartedAt"]
-            return None
-        require(self.identity == identity, "terminal or session replaced")
-        if agent["state"] == "working":
-            require(agent["stateStartedAt"] == self.started, "another turn started")
-            self.waiting = None
-            return None
-        require(agent["state"] == "done" and agent["stateStartedAt"] > self.started,
-                "task interrupted or waiting")
-        reply = agent.get("lastAssistantMessage")
-        if not isinstance(reply, str):
-            self.waiting = "the final reply is unknown"
-            self.seen = (agent["stateStartedAt"], terminal["lastOutputAt"], None)
-            return None
-        reply = reply.strip()
-        require(reply.count("proposed-next:") == 1 and
-                re.fullmatch(r"proposed-next: done — .+ " + self.receipt, reply.splitlines()[-1]),
-                "no matching final completion line")
-        history = self.orca("agent", "read", "orca_session_id:" + identity[2], "--limit", "1")
-        require(history["orcaSessionId"] == identity[2] and history["kind"] == "terminal",
-                "turn still active or unknown")
-        if history.get("state") is None:
-            # A missing state means unknown, never done; a Stop hook may have sent the turn back.
-            self.waiting = "the transcript state is unknown"
-            self.seen = (agent["stateStartedAt"], terminal["lastOutputAt"], reply)
-            return None
-        require(history["state"] == "done", "turn still active or unknown")
-        entries = history["entries"]
-        entry = entries[0] if len(entries) == 1 else {}
-        require(entry.get("role") == "assistant" and isinstance(entry.get("text"), str)
-                and entry["text"].strip().endswith(reply.splitlines()[-1]),
-                "latest transcript does not confirm this completion")
-        self.waiting = None
-        return agent["stateStartedAt"], terminal["lastOutputAt"], reply
+        require(address.get("environment") == "local" and isinstance(selector, str)
+                and selector.startswith("identity:") and self.identity in (None, selector),
+                "workspace replaced")
+        self.identity = selector
+        return rows[0]
 
-    def check_tree(self, empty=False):
+    def terminals(self):
+        return self.inventory("terminal", "list", "terminals", "--worktree", self.identity)
+
+    def completed(self):
+        """Return the finished turn, or None while the session still has work."""
+        row = self.workspace()
+        agents = [agent for agent in row["agents"] if agent["paneKey"] == self.pane]
+        require(len(agents) == 1, "the session is gone")
+        agent = agents[0]
+        if agent["state"] == "working":
+            self.worked = max(self.worked, agent["stateStartedAt"])
+        self.seen = row, self.terminals()
+        terms = [term for term in self.seen[1] if term["handle"] == self.handle]
+        require(len(terms) == 1, "the session is gone")
+        terminal = terms[0]
+        session = (terminal.get("incarnationId"), agent.get("orcaSessionId"), agent["agentType"])
+        require(terminal["tabId"] + ":" + terminal["leafId"] == self.pane
+                and terminal["agentIdentity"] == agent["agentType"] and terminal["verdict"] == "live"
+                and terminal["connected"] is True and terminal["orphaned"] is False
+                and all(isinstance(v, str) and v for v in session), "cannot verify the session")
+        if self.agent is None:
+            require(self.worked > 0, "schedule from the active task")
+            self.agent = session
+        require(self.agent == session, "the session was replaced")
+        if agent["state"] != "done" or agent["interrupted"] is True:
+            return None
+        require(agent["stateStartedAt"] > self.worked, "the reply is older than the last turn")
+        reply = agent["lastAssistantMessage"].strip()
+        if not (reply.count("proposed-next:") == 1 and
+                re.fullmatch(r"proposed-next: done — .+ " + self.receipt, reply.splitlines()[-1])):
+            return None
+        return agent["stateStartedAt"], reply
+
+    def check_owner(self):
+        require(self.latest.read_text() == self.receipt, "a later run of the script took over")
+
+    def check_occupants(self, count, row, terms):
+        """Only this session may be in the workspace, or nobody after its pane closed."""
+        self.check_owner()
+        require(row["workspaceKind"] == "git" and row["hostId"] == "local"
+                and row["isMainWorktree"] is False and row["defaultBranch"] is False
+                and row["branch"] == "refs/heads/" + self.branch and row["worktreeId"] == self.workspace_id
+                and row["childWorktreeIds"] == [], "workspace changed or has children")
+        require(row["liveTerminalCount"] == count and row["unverifiableTerminalCount"] == 0
+                and len(row["agents"]) == count and len(terms) == count,
+                "another session or terminal uses the workspace")
+
+    def check_tree(self, own):
         def git(*args):
             return run("git", "-C", self.tree, *args)
         require(self.tree.resolve(strict=True) == self.tree and self.tree.stat().st_ino == self.inode
@@ -292,32 +277,37 @@ class Cleanup:
         require(not run("find", ".", "-path", "./.git", "-prune", "-o", "-newer",
                         self.state / "stamp", "-print", "-quit", cwd=self.tree),
                 "file changed since scheduling")
-        self.check_processes(empty)
+        self.check_processes(own)
 
-    def check_processes(self, empty=False):
-        known = {} if empty else self.users
-        late = {pid for pid, row in occupants(self.tree, self.session).items() if known.get(pid) != row}
-        require(not late, occupied("another process uses this tree or terminal", late))
+    def check_processes(self, own):
+        late = strangers(self.tree, self.session, own)
+        require(not late, occupied("another process uses the tree or terminal", late))
+
+    def wait_until_done(self):
+        """Return once the same finished turn has stood for WAIT_SECONDS."""
+        final, since, failing = None, 0, None
+        while True:
+            try:
+                self.check_owner()
+                now = self.completed()
+                if now is None or now != final:
+                    final, since = now, time.monotonic()
+                elif time.monotonic() - since >= WAIT_SECONDS:
+                    self.check_tree(self.own)
+                    if self.completed() == final:
+                        self.check_occupants(1, *self.seen)
+                        self.check_processes(self.own)
+                        return
+                    final = None
+                failing = None
+            except RETRIED:
+                failing = time.monotonic() if failing is None else failing
+                if time.monotonic() - failing >= WAIT_SECONDS:
+                    raise
+            time.sleep(POLL_SECONDS)
 
     def finish(self):
-        poll = min(2, QUIET_SECONDS, self.timeout / 3000)
-        final = self.snapshot()
-        while final is None:
-            time.sleep(poll)
-            final = self.snapshot()
-        time.sleep(QUIET_SECONDS)
-        self.check_tree()
-        again = self.snapshot()
-        while again is None and self.waiting:
-            # Evidence became unknown again: what is still known must match, and only the
-            # confirmed snapshot itself may follow.
-            require(all(seen is None or seen == known for seen, known in zip(self.seen, final)),
-                    "new output or follow-up")
-            time.sleep(poll)
-            self.check_tree()
-            again = self.snapshot()
-        require(again == final, "new output or follow-up")
-        self.check_processes()
+        self.wait_until_done()
         closed = self.orca("terminal", "close", "--terminal", self.handle)["close"]
         require(closed["handle"] == self.handle and closed["ptyKilled"] is True, "close not confirmed")
         wait = self.orca("terminal", "wait", "--terminal", self.handle, "--for", "exit",
@@ -325,36 +315,46 @@ class Cleanup:
         require(wait["handle"] == self.handle and wait["satisfied"] is True
                 and wait["condition"] == "exit" and wait["status"] == "exited", "exit not confirmed")
         log_event(f"terminal exited for {self.tree}")
-        self.check_tree(empty=True)
-        self.snapshot(empty=True)
-        self.check_processes(empty=True)
+        deadline = time.monotonic() + WAIT_SECONDS
+        while True:
+            try:
+                self.check_occupants(0, self.workspace(), self.terminals())
+                self.check_tree({})
+                break
+            except RETRIED:
+                if time.monotonic() >= deadline:
+                    raise
+            time.sleep(POLL_SECONDS)
         self.removal_requested = True
-        result = self.orca("worktree", "rm", "--worktree", self.identity[0], "--delete-branch")
+        result = self.orca("worktree", "rm", "--worktree", self.identity, "--delete-branch")
         # A caller in the workspace receives an acknowledgement before removal.
         # Observe its outcome without submitting a second destructive request.
-        self.deadline = min(self.deadline, time.monotonic() + 30)
+        deadline = time.monotonic() + 30
         while True:
             if (not os.path.lexists(self.tree) and not self.gitdir.exists()
                     and not run("git", "for-each-ref", "--format=%(refname)", "refs/heads/" + self.branch)
                     and not self.workspaces()):
                 return
-            require(result.get("removing") is True and time.monotonic() < self.deadline,
+            require(result.get("removing") is True and time.monotonic() < deadline,
                     "check workspace and branch")
             time.sleep(0.5)
 
 
 def main():
     job = Cleanup()
-    job.snapshot()
+    job.completed()
+    job.latest.write_text(job.receipt)
     log = job.state.parent / "worktree-self-cleanup.log"
     with log.open("a") as stream:
         # The caller's PTY can hang up before the worker reaches setsid.
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
         if os.fork():
-            print(f"scheduled: {job.tree}, timeout {job.timeout}ms, log: {log}")
-            print("Only when all work is done, end the final reply with:")
+            print(f"scheduled: {job.tree}, log: {log}")
+            print("Finish the remaining work or hand it to another session. Then end the final reply with:")
             print(f"proposed-next: done — <evidence> {job.receipt}")
-            print("Orca will close this pane and remove the workspace. Unverified or busy trees stay.")
+            print(f"{WAIT_SECONDS // 60} minutes later Orca closes this pane and removes the workspace. A new "
+                  "message in that time stops it until the next reply that ends this way.")
+            print("If files or commits are added to the tree after this, run this again; they keep the tree.")
             return
         os.setsid()
         with open(os.devnull, "rb") as null:
@@ -367,7 +367,8 @@ def main():
             job.finish()
             message = f"removed {job.tree} and branch {job.branch}"
         except Exception as error:
-            outcome = "incomplete" if job.removal_requested else "kept"
+            outcome = ("incomplete" if job.removal_requested else
+                       "kept" if os.path.lexists(job.tree) else "already gone")
             reason = str(error) if isinstance(error, Retain) else unexpected(error)
             message = f"{outcome} {job.tree}: {reason}"
         shutil.rmtree(job.state)

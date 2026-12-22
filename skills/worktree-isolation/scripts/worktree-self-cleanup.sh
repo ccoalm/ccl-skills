@@ -3,8 +3,9 @@
 #
 # Usage: worktree-self-cleanup.sh [--ignored-reviewed] <worktree-path>
 #
-# Orca agents must finish in their own exclusive workspace. The worker
-# checks completion, closes that pane and asks Orca for safe removal.
+# Under Orca run it right after the merge. The worker waits for the session's
+# final reply with the printed receipt, then three more minutes in which the user
+# can still write, closes that pane and asks Orca for safe removal.
 # Without Orca refuse Codex cleanup. Other hosts retain the short delay
 # (WORKTREE_SELF_CLEANUP_DELAY, default 5 seconds).
 # The process then rechecks branch, tip, the ignored list and that
