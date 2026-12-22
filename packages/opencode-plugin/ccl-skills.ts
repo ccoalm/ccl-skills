@@ -822,6 +822,7 @@ export const CclSkills = async (context: {
       if (!explicitCallID) enqueueSyntheticCall(sessionID, tool, callID, validSkillName)
       if (validSkillName) setBoundedPendingSkill(sessionID, callID, validSkillName)
 
+      let afterNotes: string[] = []
       try {
         // Only hazard cards from an edit's owner-dispatch advisory reach the model; other edit
         // advisories stay unsurfaced as before. Cards are claimed when emitted (at most once).
@@ -864,7 +865,7 @@ export const CclSkills = async (context: {
           const dispatch = runHook(hooksRoot, "owner-dispatch-guard.sh", hookPayload, hookCwd, 10_000)
           enforce(dispatch, "ccl-skills owner-dispatch guard")
           // The question about an untested step also comes with a source write from the shell.
-          const afterNotes = additionalContext(dispatch).split("\n").filter((line) => BRIEF_CHECK_LINE.test(line))
+          afterNotes = additionalContext(dispatch).split("\n").filter((line) => BRIEF_CHECK_LINE.test(line))
           const merge = runHook(hooksRoot, "guard-merge-authorization.sh", hookPayload, hookCwd, 10_000)
           if (merge.status !== "ok" && potentialLandingCommand(args.command)) {
             throw new Error(`ccl-skills merge authorization blocked this operation.\n${merge.message ?? "OpenCode hook runtime unavailable."}`)
@@ -910,6 +911,8 @@ export const CclSkills = async (context: {
       } catch (error) {
         if (!explicitCallID) rollbackSyntheticCall(sessionID, tool, callID)
         else deletePendingSkill(sessionID, callID)
+        // A later guard refused the command: the hook will not ask the question again.
+        if (error instanceof Error && afterNotes.length) error.message += `\n\n${afterNotes.join("\n\n")}`
         throw error
       }
 

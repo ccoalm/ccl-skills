@@ -952,6 +952,11 @@ printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalC
 		assert.match(shell.output, /pipeline note/);
 		assert.doesNotMatch(shell.output, /other advisory|hazard-card/);
 
+		// The hook has already spent the question when a later guard refuses the command.
+		await assert.rejects(() => hooks["tool.execute.before"](
+			{ tool: "bash", sessionID: "s", callID: "refused" }, { args: { command: "printf x > a.go; npm test" } }),
+		(error) => /broad local test guard/.test(error.message) && /If this work starts from a brief/.test(error.message));
+
 		const patchText = "*** Begin Patch\n*** Add File: a.go\n+x\n*** Add File: denied.py\n+x\n*** End Patch";
 		await assert.rejects(() => hooks["tool.execute.before"](
 			{ tool: "apply_patch", sessionID: "s", callID: "multi" }, { args: { patchText } }),
