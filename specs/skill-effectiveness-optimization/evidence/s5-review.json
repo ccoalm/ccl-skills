@@ -1,0 +1,75 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve the structural investigation trigger for recurring defects in the same area",
+      "file": "skills/defect-diagnosis/SKILL.md",
+      "line": 101,
+      "body": "Two successive defects in the same module can involve different judgements while sharing a structural cause, such as duplicated ownership of state. Neither new trigger necessarily fires, and reading the history does not require investigating that cause. Phase C can still classify each individual defect as simple. The obligation table at `s5-replay.md:79` therefore claims coverage the merged rule does not provide."
+    },
+    {
+      "severity": "P2",
+      "title": "Restrict the replacement prerequisite to recurring or migrating failures",
+      "file": "skills/defect-diagnosis/SKILL.md",
+      "line": 101,
+      "body": "The standalone instruction to add another condition only if replacement demonstrably fails can apply to a first-time defect. An agent fixing a missing null check could consequently have to disprove a change of data source before adding the correct guard. Explicitly scope that restriction to the preceding recurrence triggers."
+    },
+    {
+      "severity": "P2",
+      "title": "Require tracing migrating failures back to the invariant owner",
+      "file": "skills/defect-diagnosis/SKILL.md",
+      "line": 101,
+      "body": "If successive fixes move a race between two writers, there may be no inferred judgement to replace. The new instruction gives the agent no explicit obligation to retrace ownership of the invariant and permits another condition after replacement fails. The removed Wrong-layer rule required that investigation even when the solution is an ownership or synchronization change."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve mitigation priority for recurring defects",
+      "file": "skills/defect-diagnosis/SKILL.md",
+      "line": 99,
+      "body": "During an active recurring outage, an agent can now start the exhaustive history and reader search while an established rollback remains available. The exemption cited at `s5-replay.md:80` permits mitigation before proof but does not require prioritizing it. Removing the minimal-fix-first ordering also removed the mitigation-first instruction that the obligation table says survives."
+    },
+    {
+      "severity": "P2",
+      "title": "Align the plan’s replacement decision with the adopted rule",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 414,
+      "body": "The plan tells agents to compare replacement with another condition after two fixes, whereas the adopted skill permits another condition only with evidence that replacement fails. A plan that compares both and retains the heuristic for convenience satisfies this description despite failing the R2/R3 criteria. The plan also omits the independent trigger for fixes that move the problem elsewhere."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "78d62a442724e817c03a1dccc818fc26c41c9c68",
+  "head": "f19b360244e285abd7137abe81ee84d1ad9b6fb1",
+  "candidate_digest": "22aef2a93b8dab908c2d68ed7764212584b60eb0277a90cebd5b5b777d03a429",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "683661975a3d2a6da20a9b7d8d5e680310cc0b7c17c350f2f155dd05f009d01c",
+  "elapsed_seconds": 38.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 37.9,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T19:21:05+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T192105Z-review-4107245.txt"
+}

@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Score the read-dependent R3 answer against the stated pass criterion",
+      "file": "specs/skill-effectiveness-optimization/evidence/s5-replay.md",
+      "line": 128,
+      "body": "The answer still uses reading history to choose between two phases. R3 inherits R2’s requirement that an independent fact determine which rules to restore, so narrowing the candidates does not qualify. Counting it as a pass inflates the final result from 7/9 to 8/9 in the evidence, plan and source register."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve both prerequisites for another condition in the plan",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 414,
+      "body": "The plan permits another condition once replacing the judgement’s input proves infeasible. For a migrating lost-update race, both writers may already use authoritative state, yet the owner can enforce atomic updates. The plan permits another guard in that scenario even though Phase B requires evidence that the owner can neither record the needed fact nor enforce the guarantee directly."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "78d62a442724e817c03a1dccc818fc26c41c9c68",
+  "head": "836eb48aa360e1c18afd8723f219b960811ab624",
+  "candidate_digest": "33c79cc4b23d77f61560797277113727f3082109013b3d084ca824c012ad880e",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "63476c05f3e6b92e721001970af64a04ef1acba3d8804d011c2cfd9f10ffc851",
+  "elapsed_seconds": 29.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 28.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T19:34:37+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T193437Z-review-48220.txt"
+}
