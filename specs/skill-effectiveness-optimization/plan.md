@@ -1,6 +1,6 @@
 # 技能效果优化方案
 
-状态：执行中。S1 随本方案交付；其余切片各自开独立工作树，按顺序做，同一时间只做一片。
+状态：执行中。S1 已合入，S2 的内容更新见 `evidence/s2-content-refresh.md`；其余切片各自开独立工作树，按顺序做，同一时间只做一片。一片合入后，做这一片的会话直接开新会话做下一片，不等人再提，直到 S5 做完。
 
 ## 目标与边界
 
@@ -47,7 +47,9 @@ Claude Code 给技能列表的预算约为上下文窗口的 1%，超出时会�
 | `llm-inference-integration/references/model-prompt-evaluation.md:17-18` | Gemini 2.5 | Gemini 模型与弃用页 |
 | `llm-inference-integration/references/llm-client-gateway.md:41` | 2026-Q2 模型基线 | 各厂商模型页 |
 
-`platform-observability/references/metrics-conventions.md:97` 的 OpenTelemetry GenAI 状态尚未核对，S2 一并处理。
+`platform-observability/references/metrics-conventions.md:97` 的 OpenTelemetry GenAI 状态也在 S2 处理。
+
+以上是动手前的清单。每行的处置、官方来源，以及全仓扫描另外找到的 9 处，见 `evidence/s2-content-refresh.md`。
 
 ## 参考的业界做法
 
@@ -180,7 +182,8 @@ Claude Code 给技能列表的预算约为上下文窗口的 1%，超出时会�
 | --- | --- | --- | --- |
 | 33 个 `skills/*/SKILL.md` 的说明 | 执行方 | updated | S1 |
 | `skill-extraction-workflow` | 流程归属 | updated | S1：总量检查、撞词检查、截断说明、台账 |
-| 含版本内容的技能引用文件 | 执行方 | pending | S2 |
+| 含版本内容的技能引用文件 | 执行方 | updated | S2：11 个技能的 21 个引用文件，入口和说明不变 |
+| `nodejs-service-dev`、`typescript-dev` | 同级 | unchanged | S2 核对过：前者已要求查发布计划，后者来源是 2026 年 11 月核对的 |
 | `eval/paired-tasks` | 验证 | pending | S4 |
 | 长入口技能 | 执行方 | pending | S5 |
 | `hooks/`、`agent-context/` | 执行方 | pending | S3 |
