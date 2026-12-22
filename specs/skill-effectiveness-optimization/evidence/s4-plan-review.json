@@ -1,0 +1,138 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Define how to produce the language-only export",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 200,
+      "body": "`export_arm()` extracts the entire Git archive of each supplied ref. Passing `957664fc` for both arms therefore installs identical full plugins, including hooks. Neither planned evaluator change filters the export, and manually pruning it after initialization conflicts with the frozen manifest. Define a reproducible filtered export or derived Git ref and verify its contents before freezing the batch."
+    },
+    {
+      "severity": "P1",
+      "title": "Resolve missing skill dependencies in the language-only arm",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 197,
+      "body": "The Go skill explicitly requires `code-review` after edits and routes payment and asynchronous finality work through `product-rd-workflow` and `testing-strategy`. All three are absent from `base`. On the payment task, the agent could spend its budget looking for unavailable skills or stop before finishing. Specify how these dependencies are handled and record failed invocations so the comparison can distinguish language guidance from a broken installation."
+    },
+    {
+      "severity": "P1",
+      "title": "Isolate hidden tests and previous grading evidence from evaluated sessions",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 223,
+      "body": "Exporting an older plugin prevents discovery through that export alone. The runner provides no filesystem isolation, runs agents with `bypassPermissions`, and retains samples with suspected outside reads. A later session can read the task files in the source checkout or previous `record.json` failure excerpts under the shared output directory and still receive a valid score. Keep grading material inaccessible during generation or exclude contaminated runs using verifiable access evidence."
+    },
+    {
+      "severity": "P1",
+      "title": "Require evidence that each hidden test actually executed",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 233,
+      "body": "A generated implementation can change test discovery or cause a test to be skipped. For example, `go test -run` with no matching tests can exit successfully. An exit-code-only grader would award credit for behavior it never exercised, even when the reference implementation and negative examples passed calibration. Verify the expected test identity, execution count and outcome using a controlled runner."
+    },
+    {
+      "severity": "P1",
+      "title": "Distinguish grading failures from incorrect implementations during oracle validation",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 224,
+      "body": "`grade()` converts grader exceptions into `fail`, and `check_oracles()` accepts any such failure for a declared negative check without checking whether the other checks passed. A malformed negative implementation that fails compilation can therefore validate every behavioral check without exercising any of them. Require successful setup and execution plus the expected behavioral failure for each mutant, and reject unrelated failures."
+    },
+    {
+      "severity": "P1",
+      "title": "Enforce the aggregate spending limit across pilots and formal batches",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 241,
+      "body": "The evaluator limits individual runs and run counts, with no cumulative dollar cutoff. Even the minimum 54 formal runs cost $162 at $3 each, before pilots and canary calibrations. A cheap initial task can therefore approve a batch that exceeds $150. Define a shared spending ledger, reserve capacity for concurrent runs and specify what happens when the minimum design no longer fits."
+    },
+    {
+      "severity": "P1",
+      "title": "Include treatment-induced timeouts and budget exhaustion in the primary outcome",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 242,
+      "body": "If the full plugin exhausts its budget on difficult tasks while `off` finishes them incorrectly, excluding those full-plugin attempts inflates its apparent correctness. The evaluator also excludes invalid runs from per-arm cost and duration medians. Count resource exhaustion as unsuccessful delivery in the primary comparison and report completion-conditioned results separately."
+    },
+    {
+      "severity": "P1",
+      "title": "Account for task difficulty in the primary statistical comparison",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 249,
+      "body": "Pooling repetitions into a single Fisher table discards the matched task design. If one arm loses more samples on difficult tasks, it can have a higher pooled pass rate even with identical within-task performance. Predefine a task-stratified comparison and equal task weighting, with an explicit policy for missing attempts."
+    },
+    {
+      "severity": "P2",
+      "title": "Calculate detection power before fixing the sample count",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 250,
+      "body": "With 24 independent attempts per arm, 12/24 versus 19/24 gives a two-sided Fisher p-value of approximately 0.069. Even assuming true success probabilities of 50% and 80%, the proposed test has only about 49% power under independent binomial sampling. Reducing repetitions further weakens detection. Specify the target power and distinguish an observed significance threshold from a reliably detectable effect."
+    },
+    {
+      "severity": "P2",
+      "title": "Implement the run-level all-tests-passed aggregation",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 247,
+      "body": "`build_report()` and `tally()` compare individual checks within each task. Two arms can each pass every check on half their runs while one passes all checks together half the time and the other never does. Neither planned extension computes the primary outcome. Define a record-level aggregation and test it with these different joint outcomes before calculating the primary comparison."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify the Orca account and transcript location before running the batch",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 243,
+      "body": "`inherited_env()` removes every `CLAUDE*` variable, and `collect_transcripts()` searches only `~/.claude/projects`. If Orca selects its account through `CLAUDE_CONFIG_DIR`, the runner can use the exhausted default account or mark every run `transcript_missing`. The plan does not establish how Orca selects its profile. Verify account selection and transcript collection together in the pilot."
+    },
+    {
+      "severity": "P2",
+      "title": "Align the quota stop condition with the intended five-hour window",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 243,
+      "body": "The runner takes the maximum utilization across all reported windows. If weekly utilization reaches 91% while five-hour utilization is 20%, restarting after the five-hour reset will trigger another stop as soon as the weekly value is observed. Specify a window-aware stop and resume policy or account for the longer interruption."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve routing validation independently of hook presence",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 234,
+      "body": "The evaluator checks for a specific routing marker in hook output. An unrelated `SessionStart` hook does not guarantee that marker, and an accidentally omitted routing hook would make the proposed detection silently accept a degraded full arm. Freeze the expected routing behavior per treatment and validate both the export and observed injection against that expectation."
+    },
+    {
+      "severity": "P2",
+      "title": "Add a targeted rule-removal comparison before using results for S5",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 252,
+      "body": "The existing S5 acceptance criterion requires evidence that removing the target rule worsens performance. Even if the full plugin loads a skill and beats both other arms, the difference could come entirely from another skill, a hook or external review. None of the three arms isolates the target rule. Define a follow-up ablation before attributing an improvement to that rule or using it to guide deletion."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "957664fc396a700cc241a01d0b083cb1ca5bd760",
+  "head": "957664fc396a700cc241a01d0b083cb1ca5bd760",
+  "candidate_digest": "c7354ed9de386e43598e2eb8b709c517aae7965d3d9919bf2085479765d46c7c",
+  "worktree_clean": false,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "e9bdd2374f1fe617ae94d14b1a73139e647b71950bfa0394d33b05cac2e40a01",
+  "elapsed_seconds": 70.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 69.8,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T12:07:49+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T120749Z-review-2042407.txt"
+}

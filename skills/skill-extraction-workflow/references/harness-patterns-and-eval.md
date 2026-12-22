@@ -131,6 +131,10 @@ Result inflation 没有 MAST 对应——它是 context / 成本问题，不是�
 
 **落地形态**：`scripts/skill-paired-eval.py` + `eval/paired-tasks/`（`make eval-paired`）。同一合成 git 世界里交错跑 off / base / candidate 三臂，按世界状态判分，实现上面的冻结任务库、同轮起跑、成本列与逐断言读数；每个检查都带能把它判红的坏轨迹（`--check-oracles`）。它的数不是什么、隔离怎么核验，以脚本头为准。
 
+- 要判断交付的代码对不对，必须用被测 agent 看不到的隐藏测试判分，不能只匹配文本：运行 `eval/code-quality-tasks/`，再用 `eval/code-quality-summary.py` 汇总全对次数、耗时和费用。
+- 结论必须写明测过哪些 agent 和模型，不能外推。`eval/code-quality-agents.py` 用同一批题运行 Codex 和 OpenCode。
+- 被测 agent 必须在 `eval/confined_claude.py` 的沙箱里运行，否则会读到其他样本的答案。
+
 ### 3.2 Golden trace（中量）
 
 为每个 stable skill 沉淀 1-2 个 **golden agent trace**：

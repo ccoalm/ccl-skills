@@ -76,6 +76,25 @@ Rules:
   must say which wrong implementations still pass. Setup files must not already
   satisfy a check that stands for new work; a check that guards something the
   setup holds (for example a reservation that must stay) may match it.
+- **Code quality tasks are graded by hidden tests.** `code-quality-tasks/*.json`
+  run on the same runner (`--tasks-dir`). `hidden_files` are written into a copy
+  of the agent's work after the run, and each `hidden_test` check names one test
+  and the output line that proves it ran. The brief states outcomes and interface
+  facts, not the mistakes to avoid: a brief that lists the pitfalls is passed by
+  every model. Every behavior a hidden test asserts must still follow from the
+  brief or an interface comment, and the test must accept any other sound design.
+  Each task needs a do-nothing
+  bad trajectory, and `after_good` trajectories that put one mistake into the
+  good solution and fail only the checks they name. `code-quality-summary.py`
+  counts a run as right only when every check passed. The skills serve many
+  agents: `code-quality-agents.py` runs the same tasks with Codex and OpenCode,
+  and a claim about the skills must name the agents and models it was measured
+  on. Tested agents run confined (`confined_claude.py`), because an unconfined
+  one was seen reading other samples and searching for the graders. Python tests run
+  with `-b`, so that what the work logs cannot hide the line that proves a test
+  passed. Read every failure before trusting it: a careful solution the test did
+  not foresee is a fault of the task. After a formal run, change
+  a task only under a new id, or its results stop being comparable.
 - **Design documents are judged against a calibrated rubric.** The
   `arch-design-*` paired tasks only check that a design document exists.
   `design-judge.py` reads the saved runs afterwards, excludes a run that changed
@@ -101,6 +120,9 @@ Validation:
 - `python3 skills/skill-extraction-workflow/scripts/test_skill_paired_eval.py`
 - `python3 -m unittest eval/test_design_judge.py`
 - `python3 eval/design-judge.py --check-fixtures`
+- `python3 -m unittest eval/test_code_quality_summary.py`
+- `python3 -m unittest eval/test_code_quality_agents.py`
+- `make test-code-quality-tasks` (needs Go and Node 22.18 or later)
 - `python3 skills/skill-extraction-workflow/scripts/skill-paired-eval.py --check-oracles`
 - `python3 eval/skill-effectiveness/run.py smoke --fixture
   eval/skill-effectiveness/fixtures/e10-smoke.json --out

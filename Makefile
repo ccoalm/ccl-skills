@@ -1,5 +1,5 @@
 # ccl-skills 安装与更新（薄封装，逻辑在 scripts/install*.sh）
-.PHONY: help test test-affected test-affected-plan test-repo-gates test-regressions-fast test-code-review test-code-review-1 test-code-review-2 test-code-review-abort-leak test-code-review-abort-leak-1 test-code-review-abort-leak-2 test-check-ccl-regressions test-verify-sandbox install install-dsh prepare-stable-marketplaces update-local install-npm uninstall-npm install-antigravity update-antigravity install-opencode install-opencode-no-agent install-opencode-commands install-gates install-codex-cron update update-npm update-opencode update-opencode-no-agent prune-cache eval-routing eval-routing-bank eval-body-compliance eval-golden-trace eval-health eval-paired npm-build npm-test npm-pack-verify npm-host-smoke npm-publish-dry
+.PHONY: help test test-affected test-affected-plan test-repo-gates test-regressions-fast test-code-review test-code-review-1 test-code-review-2 test-code-review-abort-leak test-code-review-abort-leak-1 test-code-review-abort-leak-2 test-check-ccl-regressions test-verify-sandbox test-code-quality-tasks install install-dsh prepare-stable-marketplaces update-local install-npm uninstall-npm install-antigravity update-antigravity install-opencode install-opencode-no-agent install-opencode-commands install-gates install-codex-cron update update-npm update-opencode update-opencode-no-agent prune-cache eval-routing eval-routing-bank eval-body-compliance eval-golden-trace eval-health eval-paired npm-build npm-test npm-pack-verify npm-host-smoke npm-publish-dry
 .DEFAULT_GOAL := help
 CCL_SKILL_DEFAULT_BASE_REF ?= origin/dev
 # Ruby takes its encoding from the locale; under a POSIX/unset locale it reads the
@@ -112,7 +112,7 @@ test-repo-gates: ## 仓库确定性 gate 与脚本/Python 回归（CI repository
 	python3 hooks/test_hook_field_reads.py
 	python3 hooks/test_hook_remaining_field_reads.py
 	python3 -m pytest -q skills/test-artifact-management/references/test_gen_report.py
-	python3 -m unittest eval.test_subagent_owner_audit eval.test_skill_effectiveness_bridge eval.test_skill_effectiveness_trial eval.test_reviewer_calibration_protocol eval.test_design_judge eval.test_owner_role_audit
+	python3 -m unittest eval.test_subagent_owner_audit eval.test_skill_effectiveness_bridge eval.test_skill_effectiveness_trial eval.test_reviewer_calibration_protocol eval.test_design_judge eval.test_owner_role_audit eval.test_code_quality_summary eval.test_code_quality_agents
 
 test-regressions-fast: ## fast 回归 lane（CI regression-fast 并行 job；本地 make test 直跑）
 	bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --fast
@@ -219,6 +219,9 @@ eval-golden-trace: ## F4 Tier-3 hub golden trace 真 agent 回放（advisory，�
 
 eval-health: ## F4 描述性信号仪表盘（advisory 0-10 显示值 + 同尺子变化；T2/T3 报告按需喂入）
 	ruby skills/skill-extraction-workflow/scripts/eval-health.rb .
+
+test-code-quality-tasks: ## 代码质量题的评分器正反例校验（不调用模型；需 Go 和能直接运行 TypeScript 的 Node 22.18+）
+	python3 skills/skill-extraction-workflow/scripts/skill-paired-eval.py --check-oracles --tasks-dir=eval/code-quality-tasks --jobs 6
 
 eval-paired: ## 技能改动前后的配对行为评测（advisory；需本机 claude CLI；BASE=<ref> CANDIDATE=<ref> OUT=<仓外私有目录>）
 	@test -n "$(OUT)" -a -n "$(BASE)" -a -n "$(CANDIDATE)" || { echo "usage: make eval-paired BASE=<ref> CANDIDATE=<ref> OUT=<dir outside this checkout> [PAIRED_ARGS=...]" >&2; exit 2; }

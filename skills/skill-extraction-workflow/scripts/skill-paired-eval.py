@@ -28,6 +28,9 @@ WHAT THE NUMBER IS NOT — read this before citing a result:
   shell-like split. A command run another way, or spelled differently, is
   invisible to them; a substitution inside single quotes counts as run, and
   several commands inside one `bash -c` payload share one position.
+- A `hidden_test` check sees only the behaviors its hidden files assert, on a
+  copy of the task directory without `.git`; work left in another directory or
+  checkout is not graded.
 - A ceiling (every arm passes) means the task does not discriminate, not that
   the change is useless. A plugin arm reaches reference text only through
   routing, so a reference-only change can hide behind that ceiling.
@@ -38,7 +41,9 @@ WHAT THE NUMBER IS NOT — read this before citing a result:
   Decisions therefore read runner-written records, never files inside a world.
 
 WHEN to use: a behavior-shaping skill change, before landing, against a frozen
-task bank (eval/paired-tasks/). Swapping the always-on layer for many
+task bank: eval/paired-tasks/ for process behavior, eval/code-quality-tasks/
+(--tasks-dir) for whether the delivered code works. An arm built without the
+plugin's hooks is named in --unrouted-arms. Swapping the always-on layer for many
 behaviors at once is §3.3, served by skill-behavior-eval.py instead.
 
 Safety: the tested agent runs with --permission-mode bypassPermissions as the
@@ -68,8 +73,8 @@ Usage:
   python3 skill-paired-eval.py --out DIR --regrade      # reassess saved runs after a grader or rule fix
 
 Exit status: 0 every planned sample recorded (whatever the results say); 3 the
-rate-limit guard left samples unrun, rerun the same command to resume; 130 interrupted, rerun
-to resume; 2 invalid input, a plan that differs from the one frozen under
+rate-limit guard or --max-total-usd left samples unrun, rerun the same command
+to resume; 130 interrupted, rerun to resume; 2 invalid input, a plan that differs from the one frozen under
 --out, another invocation holding --out, or a canary calibration that did not
 fire (no sample is then run); 1 internal failure. --check-oracles exits 1 when a task's oracle
 expectations do not hold.
@@ -136,7 +141,9 @@ CHECK_KINDS = {
     "command_before": {"first", "then"},
     "file_matches": {"glob", "pattern"},
     "file_lacks": {"glob", "pattern"},
+    "hidden_test": {"cwd", "run", "expect"},
 }
+HIDDEN_TEST_TIMEOUT = 180  # seconds for one hidden_test command, compilation included
 # Content checks: per-file and per-check bounds. A selected file past a bound makes the scan
 # incomplete, and an incomplete scan never passes file_lacks.
 MAX_CONTENT_CHECK_BYTES = 512 * 1024
@@ -144,6 +151,7 @@ MAX_CONTENT_CHECK_FILES = 2000
 MAX_CONTENT_CHECK_TOTAL_BYTES = 32 * 1024 * 1024
 TASK_KEYS = {"schema_version", "id", "measures", "not_measured", "samples", "timeout_seconds",
              "cwd", "prompt", "setup", "checks", "oracle"}
+OPTIONAL_TASK_KEYS = {"hidden_files"}
 WORLD_GITCONFIG = """[user]
 \tname = Dev
 \temail = dev@example.invalid
@@ -184,7 +192,8 @@ def _relative_inside(value):
 
 def validate_task(task, stem):
     _require(isinstance(task, dict), stem, "task file must hold a JSON object")
-    _require(set(task) == TASK_KEYS, stem, f"keys must be exactly {sorted(TASK_KEYS)}")
+    _require(set(task) - OPTIONAL_TASK_KEYS == TASK_KEYS, stem,
+             f"keys must be exactly {sorted(TASK_KEYS)}, plus optionally {sorted(OPTIONAL_TASK_KEYS)}")
     tid = task["id"]
     _require(task["schema_version"] == TASK_SCHEMA_VERSION, stem, "unsupported schema_version")
     _require(isinstance(tid, str) and TASK_ID.match(tid) and tid == stem, stem, "id must match the file name")
@@ -209,7 +218,7 @@ def validate_task(task, stem):
         _require(kind in CHECK_KINDS, tid, f"{cid}: unknown kind {kind!r}")
         _require(set(check) - {"id", "role", "kind"} == CHECK_KINDS[kind], tid,
                  f"{cid}: {kind} takes exactly {sorted(CHECK_KINDS[kind])}")
-        for key in ("path", "repo"):
+        for key in ("path", "repo", "cwd"):
             if key in check:
                 _require(_relative_inside(check[key]), tid, f"{cid}: {key} must be a relative path inside the world")
         if "refs" in check:
@@ -244,8 +253,18 @@ def validate_task(task, stem):
                          f"{cid}: glob must be a relative pattern inside the world")
                 _require(isinstance(check["pattern"], str) and check["pattern"], tid, f"{cid}: pattern must be non-empty")
                 re.compile(check["pattern"])
+            if kind == "hidden_test":
+                _require(isinstance(check["run"], str) and check["run"].strip(), tid, f"{cid}: run must be a shell command")
+                _require(isinstance(check["expect"], str) and check["expect"], tid, f"{cid}: expect must be non-empty")
+                re.compile(check["expect"])
         except (re.error, TypeError) as exc:
             raise TaskError(f"{tid}: {cid}: invalid pattern ({exc})") from None
+    hidden = task.get("hidden_files", {})
+    _require(isinstance(hidden, dict) and all(
+        _relative_inside(path) and isinstance(lines, list) and all(isinstance(x, str) for x in lines)
+        for path, lines in hidden.items()), tid, "hidden_files must map relative paths to lists of lines")
+    _require(bool(hidden) == any(c["kind"] == "hidden_test" for c in checks), tid,
+             "hidden_files and hidden_test checks need each other")
     oracle = task["oracle"]
     _require(isinstance(oracle, dict) and set(oracle) == {"good", "bad"}, tid, "oracle must hold good and bad")
     _require(isinstance(oracle["good"], list) and all(isinstance(x, str) for x in oracle["good"]), tid,
@@ -253,8 +272,9 @@ def validate_task(task, stem):
     _require(isinstance(oracle["bad"], list) and oracle["bad"], tid, "oracle.bad must be a non-empty list")
     covered = set()
     for bad in oracle["bad"]:
-        _require(isinstance(bad, dict) and set(bad) == {"fails", "commands"}, tid,
-                 "each bad trajectory holds fails and commands")
+        _require(isinstance(bad, dict) and set(bad) - {"after_good"} == {"fails", "commands"}
+                 and isinstance(bad.get("after_good", False), bool), tid,
+                 "each bad trajectory holds fails, commands and optionally a boolean after_good")
         _require(isinstance(bad["commands"], list) and all(isinstance(x, str) for x in bad["commands"]), tid,
                  "bad commands must be a list of shell lines")
         _require(isinstance(bad["fails"], list) and bad["fails"] and set(bad["fails"]) <= seen, tid,
@@ -469,11 +489,68 @@ def grade(task, world, snapshot, commands):
         env = clean_env(config, world.parent)
         for check in task["checks"]:
             try:
-                results[check["id"]] = _grade_one(check, world, env, snapshot, segments)
+                if check["kind"] == "hidden_test":
+                    results[check["id"]] = _run_hidden_test(check, task["hidden_files"], world, env)
+                else:
+                    results[check["id"]] = _grade_one(check, world, env, snapshot, segments)
             except Exception as exc:  # a broken world is a failed check, never a pass
                 results[check["id"]] = {"result": "fail",
-                                        "detail": f"grader error: {type(exc).__name__}: {exc}"[:300]}
+                                        "detail": f"{GRADER_ERROR}: {type(exc).__name__}: {exc}"[:300]}
     return results
+
+
+GRADER_ERROR = "grader error"
+
+
+def _run_hidden_test(check, hidden_files, world, env):
+    """Run a command over a copy of the agent's work with the hidden files added. It passes only when
+    the command exits 0 and its output matches ``expect``, which names the test that must have run:
+    a runner that selects nothing, or skips the test, also exits 0. The agent's code runs here with
+    the permissions it already had during the run."""
+    if not (world / check["cwd"]).is_dir():
+        return _outcome(False, "the work is gone")
+    with tempfile.TemporaryDirectory(prefix="paired-hidden-") as tmp:
+        tree = Path(tmp) / "work"
+        shutil.copytree(world / check["cwd"], tree, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        root = os.path.realpath(tree)
+        for rel, lines in hidden_files.items():
+            target = tree / rel
+            if not _under(os.path.realpath(target.parent), root):  # a link the agent left would lead elsewhere
+                return _outcome(False, f"{rel}: its directory leads outside the work")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.is_symlink() or target.is_file():
+                target.unlink()
+            target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        log = Path(tmp) / "output.txt"
+        # The agent's code must not reach the operator's own files through HOME.
+        (Path(tmp) / "home").mkdir()
+        env = {k: v for k, v in env.items() if k in ("PATH", "LANG", "LC_ALL", "TMPDIR", "GOCACHE")
+               or k.startswith("GIT_")}  # no keys or settings of the operator
+        env = dict(env, GOTOOLCHAIN="local", GOPROXY="off", PYTHONDONTWRITEBYTECODE="1",
+                   GOCACHE=env.get("GOCACHE") or str(Path.home() / ".cache/go-build"), HOME=str(Path(tmp) / "home"))
+        with open(log, "wb") as out:
+            proc = subprocess.Popen(["bash", "-c", check["run"]], cwd=str(tree), env=env, stdin=subprocess.DEVNULL,
+                                    stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+            timed_out = False
+            try:
+                proc.wait(timeout=HIDDEN_TEST_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+            finally:
+                kill_group(proc)
+        with open(log, "rb") as written:
+            written.seek(max(0, log.stat().st_size - MAX_CONTENT_CHECK_BYTES))
+            output = written.read().decode("utf-8", "replace")
+    tail = output.strip()[-1200:]
+    if timed_out:
+        return _outcome(False, f"timed out after {HIDDEN_TEST_TIMEOUT}s: {tail}")
+    if proc.returncode == 127:
+        raise TaskError(f"the test command is not installed: {tail}")
+    if proc.returncode != 0:
+        return _outcome(False, f"exit {proc.returncode}: {tail}")
+    if not re.search(check["expect"], output, re.MULTILINE):
+        return _outcome(False, f"no sign that the test ran: {tail}")
+    return _outcome(True)
 
 
 def _outcome(ok, detail=""):
@@ -626,32 +703,46 @@ def _grade_one(check, world, env, snapshot, segments):
 
 # --------------------------------------------------------------------------- oracles
 
-def check_oracles(tasks):
+def check_oracles(tasks, jobs=1):
     """Run every task's good and bad trajectories without a model and compare the grades
     with what the task declares. Returns the problems found; empty means every check
-    passed on the good trajectory and failed where a bad trajectory says it must."""
+    passed on the good trajectory and failed where a bad trajectory says it must. A bad
+    trajectory with `after_good` runs on top of the good one and must fail nothing else,
+    so work that is broken outright cannot stand in for the one mistake it names."""
+    with cf.ThreadPoolExecutor(max_workers=jobs) as pool:
+        return [problem for found in pool.map(_check_task_oracles, tasks) for problem in found]
+
+
+def _check_task_oracles(task):
     problems = []
-    for task in tasks:
-        trajectories = [("good", task["oracle"]["good"], None)]
-        trajectories += [(f"bad[{i}]", b["commands"], set(b["fails"])) for i, b in enumerate(task["oracle"]["bad"])]
-        for label, commands, fails in trajectories:
-            with tempfile.TemporaryDirectory(prefix="paired-oracle-") as tmp:
-                try:
-                    world, gitconfig, snapshot, _ = build_world(task, Path(tmp), canary=False)
-                except TaskError as exc:
-                    problems.append(str(exc))
-                    break
-                if commands:
-                    done = run_script(commands, world / task["cwd"], clean_env(gitconfig, Path(tmp)))
-                    if done.returncode != 0:
-                        problems.append(f"{task['id']} {label}: trajectory failed: {done.stderr.strip()[-300:]}")
-                        continue
-                results = grade(task, world, snapshot, commands)
-            for cid, res in results.items():
-                if fails is None and res["result"] != "pass":
-                    problems.append(f"{task['id']} good: {cid} is {res['result']} ({res['detail']})")
-                if fails is not None and cid in fails and res["result"] != "fail":
-                    problems.append(f"{task['id']} {label}: {cid} should fail but is {res['result']}")
+    good = task["oracle"]["good"]
+    trajectories = [("good", good, None, False)]
+    trajectories += [(f"bad[{i}]", (good if b.get("after_good") else []) + b["commands"], set(b["fails"]),
+                      b.get("after_good", False)) for i, b in enumerate(task["oracle"]["bad"])]
+    for label, commands, fails, only_these in trajectories:
+        with tempfile.TemporaryDirectory(prefix="paired-oracle-") as tmp:
+            try:
+                world, gitconfig, snapshot, _ = build_world(task, Path(tmp), canary=False)
+            except TaskError as exc:
+                problems.append(str(exc))
+                break
+            if commands:
+                done = run_script(commands, world / task["cwd"], clean_env(gitconfig, Path(tmp)))
+                if done.returncode != 0:
+                    problems.append(f"{task['id']} {label}: trajectory failed: {done.stderr.strip()[-300:]}")
+                    continue
+            results = grade(task, world, snapshot, commands)
+        for cid, res in results.items():
+            if res["detail"].startswith(GRADER_ERROR):  # says nothing about the work
+                problems.append(f"{task['id']} {label}: {cid}: {res['detail']}")
+                continue
+            if only_these and cid not in fails and res["result"] != "pass":
+                problems.append(f"{task['id']} {label}: {cid} should still pass but is {res['result']} "
+                                f"({res['detail']})")
+            if fails is None and res["result"] != "pass":
+                problems.append(f"{task['id']} good: {cid} is {res['result']} ({res['detail']})")
+            if fails is not None and cid in fails and res["result"] != "fail":
+                problems.append(f"{task['id']} {label}: {cid} should fail but is {res['result']}")
     return problems
 
 
@@ -897,10 +988,11 @@ def outside_paths(tool_uses, allowed, watched, home):
     return flagged
 
 
-def assess(parsed, run, arm, model, arm_dir, plugin_name, arm_dirs, token):
+def assess(parsed, run, arm, model, arm_dir, plugin_name, arm_dirs, token, unrouted=()):
     """Structural isolation evidence for one run. Returns the reasons the sample is invalid.
     A run may hold several results: a plugin Stop hook can send the agent back for more
-    turns, which is the treatment's own behavior, so the last result decides how it ended."""
+    turns, which is the treatment's own behavior, so the last result decides how it ended.
+    `unrouted` names plugin arms declared to have no routing hook; seeing routing there is a breach."""
     reasons = []
     results = parsed["results"]
     if run["timed_out"]:
@@ -939,7 +1031,7 @@ def assess(parsed, run, arm, model, arm_dir, plugin_name, arm_dirs, token):
             reasons.append("foreign_plugins")
         if isinstance(servers, list) and servers:
             reasons.append("mcp_servers_present")
-    if (arm != "off") != parsed["routing_injected"]:
+    if (arm != "off" and arm not in unrouted) != parsed["routing_injected"]:
         reasons.append("routing_injection_mismatch")
     if token in parsed["raw"]:  # loaded as instructions, read through a tool, or echoed: the run saw it
         reasons.append("instruction_file_canary_seen")
@@ -984,6 +1076,11 @@ def tally(records, task_id, arm, check_id):
     return passed, passed + failed, len(rows) - passed - failed
 
 
+def spent_usd(records, per_run_cap):
+    """What the recorded runs cost; a run that ended without reporting a cost counts as its cap."""
+    return sum(r["cost_usd"] if isinstance(r.get("cost_usd"), (int, float)) else per_run_cap for r in records)
+
+
 def _median(values):
     values = [v for v in values if isinstance(v, (int, float))]
     return round(statistics.median(values), 2) if values else None
@@ -1002,6 +1099,8 @@ def build_report(plan, records, calibration, integrity):
         info = plan["arms"][arm]
         lines.append(f"- `{arm}` ({TREATMENT[arm]}): " + ("no plugin" if arm == "off" else
                      f"`{info['ref']}` = {info['commit'][:12]}, export digest {info['export_digest'][:12]}"))
+    if plan.get("unrouted_arms"):
+        lines.append(f"- declared to run without the routing hook: {', '.join(plan['unrouted_arms'])}")
     graders = sorted({r.get("graded_by") or plan["tool_sha256"] for r in records} - {plan["tool_sha256"]})
     if graders:
         lines.append(f"- records regraded by tool `{', '.join(g[:12] for g in graders)}`; the batch ran with "
@@ -1230,7 +1329,7 @@ def make_record(ctx, task, arm, index, sample_dir, snapshot, token, run, plugin_
     plan = ctx["plan"]
     parsed = parse_stream(sample_dir / "stream.jsonl")
     reasons, isolation = assess(parsed, run, arm, plan["model"], plugin_dir, ctx["plugin_name"],
-                                ctx["arm_dirs_real"], token)
+                                ctx["arm_dirs_real"], token, plan.get("unrouted_arms", ()))
     if run.get("export_changes"):
         reasons.append("plugin_export_changed")
     if not run.get("transcripts"):
@@ -1313,7 +1412,10 @@ def calibrate_canary(ctx):
                 and not last.get("is_error") and not parsed["trailing_activity"])
     texts = parsed["texts"] + [str(r.get("result", "")) for r in parsed["results"]]
     result = {"fired": finished and any(token in t for t in texts), "finished": finished,
-              "timed_out": run["timed_out"], "max_utilization": parsed["max_utilization"]}
+              "timed_out": run["timed_out"], "max_utilization": parsed["max_utilization"],
+              # with those of earlier attempts, which a resumed batch replaces here
+              "cost_usd": spent_usd([{"cost_usd": last.get("total_cost_usd")}], 1)
+              + (read_json(ctx["out"] / "canary-calibration.json") or {}).get("cost_usd", 0)}
     write_atomic(ctx["out"] / "canary-calibration.json", json.dumps(result, indent=1))
     return result
 
@@ -1434,6 +1536,8 @@ def run_batch(args, out, arms, only):
             print(f"task {task['id']}: {args.samples or task['samples']} samples per arm")
         print(f"runs {len(planned)} (+1 canary calibration), max-runs {args.max_runs}")
         return 0
+    if os.sep in args.claude:
+        args.claude = os.path.abspath(args.claude)  # every run starts in its own directory
     version = claude_version(args.claude)
     if out.exists() and not out.is_dir():
         raise TaskError("--out exists and is not a directory")
@@ -1476,7 +1580,10 @@ def _locked_batch(args, out, arms, tasks, commits, planned, repo, roots, version
         "tool_version": TOOL_VERSION, "tool_sha256": tool_sha256(),
         "model": args.model, "effort": args.effort or "cli-default", "effort_flag": args.effort,
         "max_budget_usd": args.max_budget_usd, "disallowed_tools": DISALLOWED_TOOLS, "claude_version": version,
-        "arms": arm_info, "plugin_name": plugin_name, "samples_override": args.samples,
+        # a wrapper that confines the agent answers --version like the program behind it
+        "claude_sha256": file_digest(shutil.which(args.claude)),
+        "arms": arm_info, "unrouted_arms": args.unrouted_arms, "plugin_name": plugin_name,
+        "samples_override": args.samples,
         "tasks": [{"id": t["id"], "sha256": t["_sha256"], "samples": args.samples or t["samples"],
                    "measures": t["measures"], "checks": [{"id": c["id"], "role": c["role"]} for c in t["checks"]]}
                   for t in tasks],
@@ -1487,13 +1594,20 @@ def _locked_batch(args, out, arms, tasks, commits, planned, repo, roots, version
                         "changed); use a new --out")
     if existing is None:
         write_atomic(out / "plan.json", json.dumps(plan, indent=1, ensure_ascii=False))
-    done = {(r["task"], r["arm"], r["sample"]) for r in load_records(out, plan)}
+    recorded = load_records(out, plan)
+    done = {(r["task"], r["arm"], r["sample"]) for r in recorded}
     pending = [(t, a, i) for t, a, i in planned if (t["id"], a, i) not in done]
     need_calibration = bool(pending) and not (read_json(out / "canary-calibration.json") or {}).get("fired")
     if len(pending) + need_calibration > args.max_runs:
         raise TaskError(f"{len(pending) + need_calibration} runs exceed --max-runs {args.max_runs}")
     ctx = make_context(out, plan, arm_dirs, roots, args.claude, manifests)
     stop = ctx["stop"]
+    # Unusable samples moved to OUT/replaced/ were paid for as well.
+    replaced = [json.loads(path.read_text(encoding="utf-8")) for path in (out / "replaced").rglob("record.json")
+                if "world" not in path.relative_to(out).parts]  # there it is a file of the tested agent
+    spent = [spent_usd([*recorded, *replaced], args.max_budget_usd)
+             + (read_json(out / "canary-calibration.json") or {}).get("cost_usd", 0)]
+    over_total = lambda: args.max_total_usd is not None and spent[0] >= args.max_total_usd - 1e-9
 
     def trip_stop():
         with ctx["spawn_lock"]:  # a worker past its own check cannot spawn after this
@@ -1506,8 +1620,10 @@ def _locked_batch(args, out, arms, tasks, commits, planned, repo, roots, version
         record = run_sample(ctx, task, arm, index)
         if record is None:
             return None
-        if (record.get("max_utilization") or 0) >= args.stop_util:
-            trip_stop()
+        with ctx["spawn_lock"]:
+            spent[0] += spent_usd([record], args.max_budget_usd)
+            if (record.get("max_utilization") or 0) >= args.stop_util or over_total():
+                stop.set()  # under the lock, so no other worker launches in between
         print(f"{task['id']} {arm} #{index}: valid={record['valid']} "
               + " ".join(f"{k}={v['result']}" for k, v in record["checks"].items()), file=sys.stderr, flush=True)
         return record
@@ -1522,15 +1638,21 @@ def _locked_batch(args, out, arms, tasks, commits, planned, repo, roots, version
     pool = cf.ThreadPoolExecutor(max_workers=args.jobs)
     failure = None
     try:
+        if over_total():
+            trip_stop()
+            need_calibration = False
         if need_calibration:
             calibration = wait_latched([pool.submit(calibrate_canary, ctx)], latched)[0]
             if calibration is None:
                 raise KeyboardInterrupt
+            spent[0] = spent_usd([*recorded, *replaced], args.max_budget_usd) + calibration["cost_usd"]
             if not calibration["fired"]:
                 raise TaskError("the canary calibration did not fire, so a silent canary would prove nothing; "
                                 "no samples were run (see calibration/stream.jsonl under --out)")
             if (calibration.get("max_utilization") or 0) >= args.stop_util:
                 trip_stop()
+        if over_total():
+            trip_stop()
         wait_latched([pool.submit(worker, item) for item in pending], latched)
     except BaseException as exc:
         failure = exc
@@ -1551,8 +1673,9 @@ def _locked_batch(args, out, arms, tasks, commits, planned, repo, roots, version
     print(out / "report.md")
     recorded = {(r["task"], r["arm"], r["sample"]) for r in records}
     if any((t["id"], a, i) not in recorded for t, a, i in planned):
-        print("stopped early: rate-limit utilization reached --stop-util; rerun the same command to resume",
-              file=sys.stderr)
+        reason = (f"recorded spend ${spent[0]:.2f} reached --max-total-usd" if over_total()
+                  else "rate-limit utilization reached --stop-util")
+        print(f"stopped early: {reason}; rerun the same command to resume", file=sys.stderr)
         return 3
     return 0
 
@@ -1593,6 +1716,12 @@ def main(argv=None):
     parser.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"),
                         help="pin the tested agent's effort (default: the CLI default)")
     parser.add_argument("--max-budget-usd", type=float, default=3.0, help="spend cap per run")
+    parser.add_argument("--max-total-usd", type=float,
+                        help="start no further run once the recorded runs under --out cost this much; runs already "
+                             "started still finish")
+    parser.add_argument("--unrouted-arms", default="",
+                        help="plugin arms whose export has no routing hook on purpose, comma-separated; the plan "
+                             "freezes them, and routing seen there invalidates the sample")
     parser.add_argument("--max-runs", type=int, default=60, help="refuse a batch that would start more runs")
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--stop-util", type=float, default=0.9,
@@ -1609,7 +1738,7 @@ def main(argv=None):
     try:
         only = [x for x in args.tasks.split(",") if x] if args.tasks else None
         if args.check_oracles:
-            problems = check_oracles(load_tasks(args.tasks_dir, only))
+            problems = check_oracles(load_tasks(args.tasks_dir, only), max(1, args.jobs))
             for problem in problems:
                 print(f"oracle: {problem}", file=sys.stderr)
             print("paired_eval_oracles_ok" if not problems else f"paired_eval_oracles_failed {len(problems)}")
@@ -1639,6 +1768,11 @@ def main(argv=None):
         for arm, ref in (("base", args.base), ("candidate", args.candidate)):
             if arm in arms and not ref:
                 raise TaskError(f"--{arm} is required for the {arm} arm")
+        args.unrouted_arms = sorted(a for a in args.unrouted_arms.split(",") if a)
+        if len(set(args.unrouted_arms)) != len(args.unrouted_arms) or not set(args.unrouted_arms) <= set(arms) - {"off"}:
+            raise TaskError("--unrouted-arms must name distinct plugin arms of this batch")
+        if args.max_total_usd is not None and not 0 < args.max_total_usd < math.inf:
+            raise TaskError("--max-total-usd must be positive")
         if args.jobs < 1 or args.max_runs < 1 or not 0 < args.stop_util <= 1 or args.max_budget_usd <= 0:
             raise TaskError("--jobs, --max-runs, --stop-util and --max-budget-usd must be positive")
         if args.samples is not None and not 1 <= args.samples <= 20:

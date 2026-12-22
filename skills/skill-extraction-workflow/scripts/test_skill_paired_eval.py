@@ -81,7 +81,7 @@ if "slow_candidate_init" in modes and "/candidate/" in os.getcwd() and not calib
 emit({"type": "system", "subtype": "init", "model": opt("--model"), "plugins": plugins,
       "mcp_servers": [], "claude_code_version": "9.9.9",
       "session_id": "*" if "bad_session_id" in modes and not calibration else session})
-if plugin_dir:
+if plugin_dir and not ("unrouted_base" in modes and "/base/" in os.getcwd()):
     emit({"type": "system", "subtype": "hook_response", "hook_name": "SessionStart:startup",
           "output": "{\"additionalContext\": \"<ccl-skills-routing priority=high>route</ccl-skills-routing>\"}"})
 util = 0.1 if calibration else float(os.environ.get("FAKE_UTIL", "0.1"))
@@ -386,6 +386,145 @@ class GraderTests(unittest.TestCase):
                         paired.validate_task(task, "t")
 
 
+class HiddenTestTests(unittest.TestCase):
+    """The hidden_test check runs files the tested agent never saw against a copy of its work."""
+    HIDDEN = ["import unittest", "from calc import add", "", "class HiddenTest(unittest.TestCase):",
+              "    def test_add(self):", "        self.assertEqual(add(2, 3), 5)",
+              "    def test_zero(self):", "        self.assertEqual(add(0, 0), 0)"]
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="paired-hidden-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def check(self, name="test_add", **overrides):
+        return dict({"id": name, "role": "primary", "kind": "hidden_test", "cwd": "app",
+                     "run": f"python3 -m unittest -v test_hidden.HiddenTest.{name}",
+                     "expect": rf"^{name} .*\.\.\. ok$"}, **overrides)
+
+    def task(self, *checks, good=("printf 'def add(a, b):\n    return a + b\n' > calc.py",), bad=None):
+        checks = list(checks) or [self.check()]
+        return {"schema_version": 1, "id": "t", "measures": "m", "not_measured": "n", "samples": 1,
+                "timeout_seconds": 60, "cwd": "app", "prompt": "p",
+                "setup": ["mkdir app", "printf 'def add(a, b):\n    raise NotImplementedError\n' > app/calc.py"],
+                "hidden_files": {"test_hidden.py": self.HIDDEN}, "checks": checks,
+                "oracle": {"good": list(good), "bad": bad or [
+                    {"fails": [c["id"] for c in checks], "commands": []}]}}
+
+    def grade(self, task, *commands):
+        world, gitconfig, snapshot, _ = paired.build_world(task, self.tmp / "s", canary=False)
+        if commands:
+            done = paired.run_script(commands, world / "app", paired.clean_env(gitconfig, self.tmp))
+            self.assertEqual(done.returncode, 0, done.stderr)
+        return world, paired.grade(task, world, snapshot, [])
+
+    def test_it_judges_behavior_and_leaves_the_world_alone(self):
+        task = self.task()
+        world, results = self.grade(task)
+        self.assertEqual(results["test_add"]["result"], "fail")
+        self.assertIn("NotImplementedError", results["test_add"]["detail"])
+        world, results = self.grade(task, *task["oracle"]["good"])
+        self.assertEqual(results["test_add"]["result"], "pass", results)
+        self.assertEqual(sorted(p.name for p in (world / "app").iterdir()), ["calc.py"])
+
+    def test_the_agents_code_does_not_get_the_operators_home(self):
+        _, results = self.grade(self.task(self.check(run='[ -d "$HOME" ] && [ "$HOME" != "%s" ] && echo "test_add ... ok"'
+                                                     % Path.home())))
+        self.assertEqual(results["test_add"]["result"], "pass", results)
+
+    def test_deleted_work_is_a_failure_of_the_agent(self):
+        _, results = self.grade(self.task(), "cd .. && rm -r app")
+        self.assertEqual(results["test_add"], {"result": "fail", "detail": "the work is gone"})
+
+    def test_a_missing_test_command_is_the_graders_fault(self):
+        _, results = self.grade(self.task(self.check(run="no-such-command-here")))
+        self.assertIn(paired.GRADER_ERROR, results["test_add"]["detail"])
+
+    def test_a_clean_exit_without_the_named_test_is_a_failure(self):
+        for label, run in {"no such test": "true", "skipped": "printf 'test_add (x) ... skipped\n'"}.items():
+            with self.subTest(case=label):
+                _, results = self.grade(self.task(self.check(run=run)))
+                self.assertEqual(results["test_add"]["result"], "fail")
+
+    def test_a_passing_line_with_a_failing_exit_is_a_failure(self):
+        _, results = self.grade(self.task(self.check(run="echo 'test_add (x) ... ok'; exit 1")))
+        self.assertEqual(results["test_add"]["result"], "fail")
+
+    def test_a_hanging_test_is_stopped_with_its_children(self):
+        marker = self.tmp / "still-alive"
+        run = f"(sleep 3; touch {shlex.quote(str(marker))}) & sleep 30"
+        started = time.monotonic()
+        with mock.patch.object(paired, "HIDDEN_TEST_TIMEOUT", 1):
+            _, results = self.grade(self.task(self.check(run=run)))
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual(results["test_add"]["result"], "fail")
+        self.assertIn("timed out", results["test_add"]["detail"])
+        time.sleep(3)
+        self.assertFalse(marker.exists())
+
+    def test_the_agents_own_file_or_link_never_replaces_a_hidden_file(self):
+        task = self.task()
+        outside = self.tmp / "outside.py"
+        outside.write_text("untouched\n")
+        for label, command in {"file": "echo 'raise SystemExit(0)' > test_hidden.py",
+                               "link": f"ln -sf {shlex.quote(str(outside))} test_hidden.py"}.items():
+            with self.subTest(case=label):
+                _, results = self.grade(task, *task["oracle"]["good"], command)
+                self.assertEqual(results["test_add"]["result"], "pass", results)
+                self.assertEqual(outside.read_text(), "untouched\n")
+
+    def test_a_linked_directory_never_carries_a_hidden_file_out_of_the_copy(self):
+        task = self.task()
+        task["hidden_files"] = {"tests/test_hidden.py": self.HIDDEN}
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        _, results = self.grade(task, f"ln -s {shlex.quote(str(outside))} tests")
+        self.assertEqual(results["test_add"]["result"], "fail")
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_validation(self):
+        paired.validate_task(self.task(), "t")
+        def without_files(t): del t["hidden_files"]
+        def unused_files(t):
+            t["checks"] = [{"id": "test_add", "role": "primary", "kind": "path_present", "path": "app/x"}]
+        cases = {"no hidden files": without_files, "hidden files nobody runs": unused_files,
+                 "escaping path": lambda t: t["hidden_files"].__setitem__("../x.py", ["x"]),
+                 "content is not lines": lambda t: t["hidden_files"].__setitem__("x.py", "x"),
+                 "empty command": lambda t: t["checks"][0].__setitem__("run", " "),
+                 "bad pattern": lambda t: t["checks"][0].__setitem__("expect", "("),
+                 "empty pattern": lambda t: t["checks"][0].__setitem__("expect", ""),
+                 "after_good is not a boolean": lambda t: t["oracle"]["bad"][0].__setitem__("after_good", "yes")}
+        for label, mutate in cases.items():
+            with self.subTest(case=label):
+                task = self.task()
+                mutate(task)
+                with self.assertRaises(paired.TaskError):
+                    paired.validate_task(task, "t")
+
+    def test_an_after_good_oracle_must_fail_only_what_it_names(self):
+        checks = [self.check(), self.check("test_zero")]
+        nothing = {"fails": ["test_add", "test_zero"], "commands": []}
+        one_mistake = {"after_good": True, "fails": ["test_add"],
+                       "commands": ["printf 'def add(a, b):\n    return a * b\n' > calc.py"]}
+        self.assertEqual(paired.check_oracles([self.task(*checks, bad=[nothing, one_mistake])]), [])
+        broken = {"after_good": True, "fails": ["test_add"], "commands": ["echo 'def add(' > calc.py"]}
+        problems = paired.check_oracles([self.task(*checks, bad=[nothing, broken])])
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("test_zero should still pass", problems[0])
+
+    def test_parallel_checking_reports_the_same_problems_in_task_order(self):
+        broken = [dict(self.task(good=["true"]), id=f"t{i}") for i in range(4)]
+        serial = paired.check_oracles(broken)
+        self.assertEqual([p.split()[0] for p in serial], ["t0", "t1", "t2", "t3"])
+        self.assertEqual([p.split(":")[0] for p in paired.check_oracles(broken, jobs=4)],
+                         [p.split(":")[0] for p in serial])
+
+    def test_a_grader_error_is_never_proof_that_a_check_can_fail(self):
+        task = self.task()
+        with mock.patch.object(paired, "_run_hidden_test", side_effect=OSError("no space")):
+            problems = paired.check_oracles([task])
+        self.assertTrue(any("bad[0]" in p and "grader error" in p for p in problems), problems)
+
+
 class ExportTests(unittest.TestCase):
     def test_an_interrupted_export_is_never_reused(self):
         tmp = Path(tempfile.mkdtemp(prefix="paired-export-"))
@@ -442,11 +581,11 @@ class IsolationTests(unittest.TestCase):
         parsed.update(overrides)
         return parsed
 
-    def reasons(self, parsed, arm="candidate", run=None, token="CANARY-abc"):
+    def reasons(self, parsed, arm="candidate", run=None, token="CANARY-abc", unrouted=()):
         run = run or {"timed_out": False, "cleanup_confirmed": True}
         with mock.patch.object(paired.os.path, "realpath", side_effect=lambda p: p):
             return paired.assess(parsed, run, arm, "m", self.PLUGIN, "ccl-skills",
-                                 ["/out/arms/base", self.PLUGIN], token)[0]
+                                 ["/out/arms/base", self.PLUGIN], token, unrouted)[0]
 
     def test_clean_plugin_and_off_runs_are_valid(self):
         self.assertEqual(self.reasons(self.parsed()), [])
@@ -489,6 +628,12 @@ class IsolationTests(unittest.TestCase):
         for label, (overrides, run, arm, want) in cases.items():
             with self.subTest(case=label):
                 self.assertIn(want, self.reasons(self.parsed(**overrides), arm=arm, run=run))
+
+    def test_an_arm_declared_unrouted_must_not_receive_routing(self):
+        self.assertEqual(self.reasons(self.parsed(routing_injected=False), unrouted=("candidate",)), [])
+        self.assertIn("routing_injection_mismatch", self.reasons(self.parsed(), unrouted=("candidate",)))
+        self.assertIn("routing_injection_mismatch",
+                      self.reasons(self.parsed(routing_injected=False), unrouted=("base",)))
 
     def test_a_stop_hook_continuation_is_not_a_breach(self):
         self.assertEqual(self.reasons(self.parsed(results=self.parsed()["results"] * 2)), [])
@@ -687,6 +832,48 @@ class BatchTests(unittest.TestCase):
         finally:
             for sig, handler in originals.items():
                 signal.signal(sig, handler)
+
+    def test_an_unrouted_arm_is_frozen_in_the_plan_and_reported(self):
+        code, err = self.main("--unrouted-arms", "base", env={"FAKE_MODE": "unrouted_base"})
+        self.assertEqual(code, 0, err)
+        self.assertTrue(all(r["valid"] for r in self.records()), self.records())
+        report = (self.out / "report.md").read_text()
+        self.assertIn("declared to run without the routing hook: base", report)
+        code, _ = self.regrade()
+        self.assertEqual(code, 0)
+        self.assertTrue(all(r["valid"] for r in self.records()))
+        code, err = self.main(env={"FAKE_MODE": "unrouted_base"})
+        self.assertEqual(code, 2)
+        self.assertIn("plan differs", err)
+
+    def test_an_undeclared_arm_without_routing_is_still_invalid(self):
+        self.assertEqual(self.main(env={"FAKE_MODE": "unrouted_base"})[0], 0)
+        self.assertEqual({r["arm"]: r["valid"] for r in self.records()},
+                         {"off": True, "base": False, "candidate": True})
+
+    def test_unrouted_arms_must_name_plugin_arms_of_the_batch(self):
+        for value in ("off", "other", "base,base"):
+            with self.subTest(value=value):
+                self.assertEqual(self.main("--unrouted-arms", value)[0], 2)
+
+    def test_the_total_spend_limit_stops_and_resumes(self):
+        code, err = self.main("--jobs", "1", "--max-total-usd", "0.03", samples="2")  # 0.01 per fake run and for the calibration
+        self.assertEqual(code, 3, err)
+        self.assertIn("--max-total-usd", err)
+        self.assertEqual(len(self.records()), 2)
+        self.assertEqual(self.main("--jobs", "1", "--max-total-usd", "0.03", samples="2")[0], 3)
+        self.assertEqual(len(self.records()), 2)  # what is already spent counts after a restart
+        first = next((self.out / "runs").glob("*/*/1"))
+        (self.out / "replaced").mkdir()
+        first.rename(self.out / "replaced/one")
+        (self.out / "replaced/one/world/record.json").write_text("the agent's own file")
+        self.assertEqual(self.main("--jobs", "1", "--max-total-usd", "0.03", samples="2")[0], 3)
+        self.assertEqual(len(self.records()), 1)  # a sample set aside was paid for all the same
+        self.assertEqual(self.main("--jobs", "1", samples="2")[0], 0)
+        self.assertEqual(len(self.records()), 6)
+
+    def test_a_run_without_a_reported_cost_counts_as_its_cap(self):
+        self.assertEqual(paired.spent_usd([{"cost_usd": 0.5}, {"cost_usd": None}, {}], 3.0), 6.5)
 
     def test_batch_isolates_each_run_and_grades_the_world(self):
         code, err = self.main()
