@@ -1137,15 +1137,18 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 "test-repo-gates:\n\tpython3 scripts/check-release-version.py .\n",
                 encoding="utf-8",
             )
-            non_test_fb = mod.build_test_plan(["unrecognized.foo"], repo_root=repo)
+            # Its mapped suite does not exist here, which is what escalates to Make.
+            drift = "scripts/control-plane/run.sh"
+            non_test_fb = mod.build_test_plan([drift], repo_root=repo)
             self.assertTrue(non_test_fb["unsafe_blocked"])
+            self.assertTrue(any(n.startswith("unsafe-fallback-blocked") for n in non_test_fb["notes"]))
             self.assertFalse(any(c[0] == "make" for c in non_test_fb["serial_commands"]))
             (repo / "scripts/check-release-version.py").unlink()
 
             dir_script = repo / "scripts/check-release-version.py"
             dir_script.mkdir()
             (dir_script / "__main__.py").symlink_to(outside)
-            dir_fb = mod.build_test_plan(["unrecognized.foo"], repo_root=repo)
+            dir_fb = mod.build_test_plan([drift], repo_root=repo)
             self.assertTrue(dir_fb["unsafe_blocked"])
             shutil.rmtree(dir_script)
 
@@ -1155,7 +1158,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 "test-repo-gates:\n\tpython3 tools/check.py .\n",
                 encoding="utf-8",
             )
-            tools_fb = mod.build_test_plan(["unrecognized.foo"], repo_root=repo)
+            tools_fb = mod.build_test_plan([drift], repo_root=repo)
             self.assertTrue(tools_fb["unsafe_blocked"])
             shutil.rmtree(repo / "tools")
 
@@ -1163,14 +1166,14 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 "test-repo-gates:\n\tpython3 $(SCRIPTS_DIR)/check.py .\n",
                 encoding="utf-8",
             )
-            var_fb = mod.build_test_plan(["unrecognized.foo"], repo_root=repo)
+            var_fb = mod.build_test_plan([drift], repo_root=repo)
             self.assertTrue(var_fb["unsafe_blocked"])
 
             (repo / "Makefile").write_text("test-repo-gates:\n\t@:\n", encoding="utf-8")
-            clean_fb = mod.build_test_plan(["unrecognized.foo"], repo_root=repo)
+            clean_fb = mod.build_test_plan([drift], repo_root=repo)
             self.assertIn(["make", "-f", "Makefile", "test-repo-gates"], clean_fb["serial_commands"])
             (repo / "GNUmakefile").symlink_to(outside)
-            gnu_fb = mod.build_test_plan(["unrecognized.foo"], repo_root=repo)
+            gnu_fb = mod.build_test_plan([drift], repo_root=repo)
             self.assertTrue(gnu_fb["unsafe_blocked"])
             (repo / "GNUmakefile").unlink()
 
@@ -1285,7 +1288,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                     jobs=2,
                 )
             self.assertEqual(rc_lf, 126)
-            self.assertEqual(lf_out.getvalue().splitlines()[-1], "advisory: run make test before push")
+            self.assertEqual(lf_out.getvalue().splitlines()[-1], "advisory: CI runs the full suites and must pass before merge")
             launch_bg_pid, launch_bg_raw = _read_complete_pid(launch_bg_file)
             self.assertIsNotNone(
                 launch_bg_pid,
@@ -1329,6 +1332,35 @@ class SelectAffectedTestsUnit(unittest.TestCase):
         self.assertTrue(literals)
         missing = sorted(p for p in literals if not (REPO_ROOT / p).is_file())
         self.assertEqual(missing, [], msg="selector names suites that do not exist")
+
+    def test_suite_that_ci_does_not_run_is_selected(self):
+        mod = load_selector()
+        suite = "skills/multi-perspective-research/scripts/test-public-data-acquisition-recipes.sh"
+        for path in (suite, "skills/multi-perspective-research/references/public-data-acquisition.md"):
+            with self.subTest(path=path):
+                self.assertIn(suite, mod.build_test_plan([path], repo_root=REPO_ROOT)["parallel_suites"])
+        contract = "skills/multi-perspective-research/scripts/AGENTS.md"
+        self.assertNotIn(suite, mod.build_test_plan([contract], repo_root=REPO_ROOT)["parallel_suites"])
+
+    def test_path_without_a_mapped_suite_is_left_to_ci(self):
+        mod = load_selector()
+        # path -> (reported as unmapped, suite found next to it)
+        cases = {
+            "AGENTS.md": (False, None),
+            ".gitignore": (True, None),
+            ".worktree-only": (True, None),
+            "scripts/stable-update.py": (False, "scripts/test_stable_update.py"),
+        }
+        for path, (unmapped, sibling) in cases.items():
+            with self.subTest(path=path):
+                plan = mod.build_test_plan([path], repo_root=REPO_ROOT)
+                self.assertTrue(plan["preflight_commands"])
+                self.assertEqual([c for c in plan["serial_commands"] if c[0] == "make"], [])
+                named = [n for n in plan["notes"] if n.startswith("unmapped: ") and path in n]
+                self.assertEqual(len(named), int(unmapped), msg=plan["notes"])
+                if sibling:
+                    planned = [*plan["parallel_suites"], *(c[-1] for c in plan["serial_commands"])]
+                    self.assertIn(sibling, planned)
 
     def test_makefile_recipe_parser_dotted_eval_drift_and_spaced_tmpdir_fallback(self):
         mod = load_selector()
@@ -1572,7 +1604,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             with unittest.mock.patch.dict(os.environ, extra_env, clear=True), contextlib.redirect_stdout(buf_fail):
                 rc_fail = mod.execute_plan(plan, repo)
             self.assertNotEqual(rc_fail, 0, "pytest-style failing suite with print-only __main__ exited 0")
-            self.assertTrue(buf_fail.getvalue().strip().endswith("advisory: run make test before push"))
+            self.assertTrue(buf_fail.getvalue().strip().endswith("advisory: CI runs the full suites and must pass before merge"))
 
             failing_suite.write_text(
                 "from pathlib import Path\nROOT = Path(__file__).resolve().parent\ndef test_ok():\n    assert ROOT.is_dir()\n",
@@ -1862,7 +1894,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             )
             self.assertEqual(proc_json.returncode, 0, msg=proc_json.stderr)
             payload = json.loads(proc_json.stdout)
-            self.assertEqual(payload["advisory"], "advisory: run make test before push")
+            self.assertEqual(payload["advisory"], "advisory: CI runs the full suites and must pass before merge")
             self.assertIn("scripts/test_select_affected_tests.py", payload["parallel_suites"])
 
             (repo / "hooks").mkdir()
@@ -1885,7 +1917,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 mod.print_dry_run(plan, repo, "refs/remotes/origin/main", resolved_base_sha=pinned_sha, jobs=3)
             dry_text = dry_buf.getvalue()
             dry_lines = dry_text.splitlines()
-            self.assertEqual(dry_lines[-1], "# advisory: run make test before push")
+            self.assertEqual(dry_lines[-1], "# advisory: CI runs the full suites and must pass before merge")
             self.assertNotIn("\x1b", dry_text, "raw ANSI ESC leaked into dry-run output")
             self.assertFalse(any(line == "echo INJECTED.md" for line in dry_lines))
             self.assertIn("set -euo pipefail", dry_lines)
@@ -2032,7 +2064,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             self.assertNotIn("\x1b", pre_text)
             self.assertIn("note: selector-drift:", pre_text)
             self.assertIn("skipped: abort-leak", pre_text)
-            self.assertEqual(pre_text.splitlines()[-1], "advisory: run make test before push")
+            self.assertEqual(pre_text.splitlines()[-1], "advisory: CI runs the full suites and must pass before merge")
 
             serial_7 = {
                 "changed_files": ["x"],
@@ -2047,7 +2079,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             with contextlib.redirect_stdout(out_7):
                 rc_7 = mod.execute_plan(serial_7, repo)
             self.assertEqual(rc_7, 7)
-            self.assertEqual(out_7.getvalue().splitlines()[-1], "advisory: run make test before push")
+            self.assertEqual(out_7.getvalue().splitlines()[-1], "advisory: CI runs the full suites and must pass before merge")
 
             missing_bin = {
                 "changed_files": ["x"],
@@ -2063,7 +2095,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             with contextlib.redirect_stdout(out_127), contextlib.redirect_stderr(err_127):
                 rc_127 = mod.execute_plan(missing_bin, repo)
             self.assertEqual(rc_127, 127)
-            self.assertEqual(out_127.getvalue().splitlines()[-1], "advisory: run make test before push")
+            self.assertEqual(out_127.getvalue().splitlines()[-1], "advisory: CI runs the full suites and must pass before merge")
 
             sig_plan = {
                 "changed_files": ["x"],
@@ -2078,7 +2110,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             with contextlib.redirect_stdout(out_sig):
                 rc_sig = mod.execute_plan(sig_plan, repo)
             self.assertEqual(rc_sig, 128 + signal.SIGTERM)
-            self.assertEqual(out_sig.getvalue().splitlines()[-1], "advisory: run make test before push")
+            self.assertEqual(out_sig.getvalue().splitlines()[-1], "advisory: CI runs the full suites and must pass before merge")
 
             bad_suite = repo / "hooks/test_fail_seven.sh"
             bad_suite.write_bytes(b"#!/usr/bin/env bash\nprintf 'non-ascii: \xc3\xa9 \xff\\n'\nexit 7\n")
@@ -2100,7 +2132,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             )
             self.assertEqual(proc_ascii_fail.returncode, 1, msg=proc_ascii_fail.stderr.decode("utf-8", "replace"))
             self.assertNotIn(b"UnicodeEncodeError", proc_ascii_fail.stderr)
-            self.assertTrue(proc_ascii_fail.stdout.splitlines()[-1].endswith(b"advisory: run make test before push"))
+            self.assertTrue(proc_ascii_fail.stdout.splitlines()[-1].endswith(b"advisory: CI runs the full suites and must pass before merge"))
 
             skip_plan = {
                 "changed_files": ["x"],
@@ -2118,7 +2150,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             lines = out_skip.getvalue().splitlines()
             self.assertIn("skipped: npm-packages", lines)
             self.assertEqual(lines[-2], "select_affected_tests_done")
-            self.assertEqual(lines[-1], "advisory: run make test before push")
+            self.assertEqual(lines[-1], "advisory: CI runs the full suites and must pass before merge")
             self.assertNotIn("select_affected_tests_ok", out_skip.getvalue())
 
             for mode_flag in ("--dry-run", "--json"):

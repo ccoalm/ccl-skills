@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve the mandatory local Docker verification exception",
+      "file": "AGENTS.md",
+      "line": 66,
+      "body": "A change under `scripts/verify-sandbox/` makes the default selector report `verify-sandbox` as skipped. The new rule permits pushing on the assumption that CI runs skipped suites, but no workflow invokes `make test-verify-sandbox`, and the Makefile explicitly excludes it from the default lanes. This contradicts `scripts/verify-sandbox/AGENTS.md` and can leave a sandbox regression untested even with green CI. The contribution guide repeats the same assumption."
+    },
+    {
+      "severity": "P3",
+      "title": "Exclude discovered sibling suites from unmapped-path warnings",
+      "file": "scripts/select-affected-tests.py",
+      "line": 1835,
+      "body": "Changing `scripts/stable-update.py` selects `scripts/test_stable_update.py` through `sibling_suites()` and simultaneously reports that no suite is mapped to the changed file. The new regression test explicitly expects this misleading warning and would still pass if sibling selection disappeared. Check `sibling_found` before recording unmapped paths and test both genuinely unmapped files and sibling-discovered suites."
+    },
+    {
+      "severity": "P3",
+      "title": "Use the same target branch for the affected-test preview and execution",
+      "file": "docs/CONTRIBUTING.md",
+      "line": 67,
+      "body": "When `origin/dev` has a closer merge base than `origin/main`, the documented bare `make test-affected-plan` previews the diff against `origin/dev`, while the prescribed execution explicitly uses `origin/main`. A branch containing changes already present on `dev` can therefore preview fewer suites than the push command runs. Pass the same `CCL_SKILL_BASE_REF` prefix to both commands, including the preview in `AGENTS.md`."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "86fe9727fbf024d481b1945cdcb3cfc4489ab3f9",
+  "head": "854289b5a221109a3c5be21d48e1513621b41ed2",
+  "candidate_digest": "60a2a631e67181916745a701cb70c3d02b5d489b3c1f4aefb08a9e279dc015ea",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "2219a36c9a04f082442dafae2d53e8f1fe7c8c3e4762a0562b6f7c2645471e4b",
+  "elapsed_seconds": 57.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 57.4,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T08:39:25+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T083925Z-review-2193335.txt"
+}

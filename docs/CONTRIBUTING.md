@@ -58,11 +58,15 @@ environment:
 python3 -m pip install -r requirements-test.txt
 ```
 
-Run the full local lane from the root. `make test` is the entry point; it chains three lanes that CI splits across separate jobs:
+Before pushing, commit and run the checks your change affects:
 
 ```bash
-make test
+CCL_SKILL_BASE_REF=origin/main make test-affected
 ```
+
+It always runs `check-ccl-skills.sh`, the shared Git text gate, and the `AGENTS.md` coverage gate, then picks the remaining checks and suites from the changed paths. Put `test-affected-plan` in the same command to preview them. Suites it reports as skipped or does not select run in CI; run one locally when you changed that suite or the script it tests. CI cannot cover a suite it does not run: `test-affected` selects the public-data recipe suite of `multi-perspective-research` itself, but skips `scripts/verify-sandbox/` by default, so after changing that run `make test-verify-sandbox` locally (needs Docker). After a fix, rerun only what the fix affects. When CI fails, reproduce the failing suite alone. Every CI check must pass before merge.
+
+`make test` runs everything CI splits into the jobs below. Use it when CI is unavailable or a change is too broad for a narrower selection:
 
 | Lane | What it runs | CI job |
 | --- | --- | --- |
@@ -70,15 +74,13 @@ make test
 | `make test-regressions-fast` | the fast regression lane | `regression-fast` |
 | `make test-code-review` | the `code-review` regression family and the abort-leak probes | `code-review-regressions-1/2`, `code-review-abort-leak-1/2` |
 
-Several CI checks remain outside `make test`, so a green local run is not a green CI run:
+Some CI checks are outside `make test`:
 
-- `regression-heavy` runs `test_check_ccl_regressions.sh --heavy-only`; run it locally when your change touches shared skill text or validators.
-- `repository-gates` also runs `check-skill-count.py` and, on pull requests touching `skills/` or `hooks/`, `check_review_evidence_present.py`.
+- `regression-heavy` runs `test_check_ccl_regressions.sh --heavy-only`.
+- `repository-gates` also runs `check-skill-count.py` and, on pull requests touching `skills/` or `hooks/`, `check_review_evidence_present.py`. Run the second one locally after fetching the target branch.
 - `npm-packages` runs `npm ci`, `npm test`, and `npm run test:pack` in `packages/ccl-skills-npm`.
 
-For a fast signal during local iteration, `make test-affected` (`make test-affected-plan` to preview) runs an advisory path-based subset, and `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` plus `git diff --check` covers structure, routing, leakage, and whitespace — both are inner-loop aids, not substitutes for `make test`.
-
-Run the focused tests for every changed script or package. For the unified npm package:
+When you change the unified npm package, also run:
 
 ```bash
 npm --prefix packages/ccl-skills-npm ci

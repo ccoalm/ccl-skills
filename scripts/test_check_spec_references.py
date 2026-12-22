@@ -1442,7 +1442,7 @@ class WaivedPathPresenceTest(unittest.TestCase):
             for line in (repository / "requirements-test.txt").read_text().splitlines()
             if line.strip() and not line.lstrip().startswith("#")
         }
-        self.assertEqual(requirements, {"pytest", "pyyaml"})
+        self.assertEqual(requirements, {"pytest", "pyyaml", "openpyxl"})
 
         workflow = (repository / ".github/workflows/ci.yml").read_text()
         action_yaml = (

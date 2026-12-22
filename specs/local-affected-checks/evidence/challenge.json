@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve local checks for suites that CI never runs",
+      "file": "AGENTS.md",
+      "line": 66,
+      "body": "Changing an executable snippet in `skills/multi-perspective-research/references/public-data-acquisition.md` can now reach main without running `test-public-data-acquisition-recipes.sh`. The selector silently omits that suite for both the reference and the test itself, and neither CI nor the repository hygiene registration check covers its `test-` filename. The new rule explicitly permits skipping unselected suites and removes the previous focused-test requirement. Map this suite or retain a local requirement for tests outside CI."
+    },
+    {
+      "severity": "P2",
+      "title": "Detect missing registered sibling suites before treating paths as unmapped",
+      "file": "scripts/select-affected-tests.py",
+      "line": 1834,
+      "body": "If `scripts/stable-update.py` changes and its Makefile-registered sibling `scripts/test_stable_update.py` is absent from the checkout, `sibling_suites()` returns an empty list. The new branch reports the script as unmapped and schedules no fallback, despite the registered suite being missing. This also occurs when a new script and its Makefile test registration are committed but the test file is accidentally omitted. Check registered sibling candidates for drift before suppressing escalation."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "86fe9727fbf024d481b1945cdcb3cfc4489ab3f9",
+  "head": "0bf7c172f11cc81432a6568a5dba3ee2da7e056f",
+  "candidate_digest": "37778fad3524868073147631a42c80578bf9bd8165a40366fe36212ff6980f91",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "825a2e78def00e3e933afbf09404653a2b5970c446d17db4bbdbb03efeba4a00",
+  "elapsed_seconds": 78.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 78.3,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T08:41:43+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T084143Z-challenge-2219402.txt"
+}

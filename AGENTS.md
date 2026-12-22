@@ -54,16 +54,20 @@
 
 ## 验证与完成
 
-修改 `AGENTS.md`、README、docs、skills、references、脚本或插件行为，或新增/删除源码目录与源码类型后，运行本地全量 lane：
+本地只跑最重要的检查和与改动相关的检查，全量测试交给 CI。提交后、推送前跑一次：
 
 ```bash
-make test
+CCL_SKILL_BASE_REF=origin/main make test-affected
 ```
 
-它串起 `test-repo-gates`（含 `python3 scripts/check-public-sanitization.py .` 与 `python3 scripts/check-repo-hygiene.py .`）、`test-regressions-fast`、`test-code-review` 三条 lane，对应 CI 的 `repository-gates`、`regression-fast`、`code-review-regressions-1/2` 与 `code-review-abort-leak-1/2`。以下 CI 检查仍在 `make test` 之外，本地绿不等于 CI 绿：`regression-heavy`（`test_check_ccl_regressions.sh --heavy-only`），改动触及共享技能文本或校验器时本地补跑；`repository-gates` 里的 `check-skill-count.py`，以及改了 `skills/` 或 `hooks/` 的 PR 才跑的 `python3 skills/skill-extraction-workflow/scripts/check_review_evidence_present.py --repo-root . --base "$(git merge-base <target> HEAD)"`（先把结论性评审结果提交进本轮 specs 下的 `evidence/`，推送到 PR 前先 fetch 目标分支再本地跑一次；不 fetch 时，过期的目标引用会把已合入轮次的评审结果算进来，本地放行而 CI 拒绝）；以及 `npm-packages`（改 `packages/` 时跑 `npm --prefix packages/ccl-skills-npm test` 与 `npm --prefix packages/ccl-skills-npm run test:pack`）。
+目标分支不是 `main` 时换成对应的远端分支。它总会跑结构检查 `check-ccl-skills.sh`、Git 文案检查和 `AGENTS.md` 覆盖检查，再按改动路径选其余检查与测试；把命令里的 `test-affected` 换成 `test-affected-plan` 可先看会跑什么。
 
-小改动要快速信号时，`bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` 加 `git diff --check` 覆盖结构、路由、泄漏与空白，但它是前置筛查、不是那条 lane。
+- **另外要跑的：** 改了 `skills/` 或 `hooks/` 时，先把结论性评审结果提交进本轮 specs 下的 `evidence/`，`git fetch` 目标分支后跑 `python3 skills/skill-extraction-workflow/scripts/check_review_evidence_present.py --repo-root . --base "$(git merge-base <target> HEAD)"`（不 fetch 时，过期的目标引用会让本地放行而 CI 拒绝）。改了 `packages/` 时跑 `npm --prefix packages/ccl-skills-npm test` 与 `npm --prefix packages/ccl-skills-npm run test:pack`。
+- **不在本地跑的：** 输出里标为 `skipped` 的慢套件，以及没被选中的套件，由 CI 运行，不算本地漏跑，也不阻塞推送。改的正是某个慢套件或它直接测的脚本时，只单独跑那一个。没有接进 CI 的测试不能靠 CI 兜底：`test-affected` 选中的照跑；`scripts/verify-sandbox/` 的测试它默认跳过，改了它必须在本地跑 `make test-verify-sandbox`（需要 docker）。
+- **修复之后：** 只重跑这次修复影响的检查，不重跑整组。
+- **CI 没过时：** 本地只复现失败的那一个套件，修好再推。合并前 CI 必须全部通过。
+- **`make test`：** 只在用户要求、CI 不可用，或改动大到选不出更小范围时跑。
 
-同时运行所有受影响脚本或包的聚焦测试。完成报告必须绑定当前候选，列出实际运行的命令、结果、跳过项和剩余风险；超时、配额、鉴权失败、无效输出或未知终态都不得冒充通过。证据记录（各轮 `<round>/evidence/` 下的 Markdown）照实跑输出写，不照计划写：记为无法运行或不可用的步骤要在同一行或同一段写 `attempted:`、实际尝试的命令（反引号）和 `rc=<n>`；引用的标识符、仓库脚本和参数必须在仓库里存在，第三方名称标 `(external)`，复盘里引用的缺失名称标 `(absent)`，未入库的临时脚本标 `(not committed)`。`check-ccl-skills.sh` 对新增行机械检查这些规则，细则见 `skills/skill-extraction-workflow/references/validation-and-landing.md`。
+完成报告必须绑定当前候选，列出实际运行的命令、结果、跳过项和剩余风险；超时、配额、鉴权失败、无效输出或未知终态都不得冒充通过。证据记录（各轮 `<round>/evidence/` 下的 Markdown）照实跑输出写，不照计划写：记为无法运行或不可用的步骤要在同一行或同一段写 `attempted:`、实际尝试的命令（反引号）和 `rc=<n>`；引用的标识符、仓库脚本和参数必须在仓库里存在，第三方名称标 `(external)`，复盘里引用的缺失名称标 `(absent)`，未入库的临时脚本标 `(not committed)`。`check-ccl-skills.sh` 对新增行机械检查这些规则，细则见 `skills/skill-extraction-workflow/references/validation-and-landing.md`。
 
 授权按用户已明确的交付目标判断。要求完成并合并、发布或部署时，该目标必需的提交、推送、创建/更新 PR、合并、打 tag 和既定发布/部署流程默认包含在授权内，不逐项重复确认；执行前仍须完成检查、评审和目标状态核对。只授权单项、只问状态、明确停止或限制范围时遵守该边界。权限/保护设置变更、破坏性数据操作、无关发布和超出目标的外部写入不随之授权。

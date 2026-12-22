@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Declare openpyxl as a test dependency for the newly selected recipe suite",
+      "file": "scripts/select-affected-tests.py",
+      "line": 1929,
+      "body": "A contributor following the documented setup installs only pytest and PyYAML. Changing `public-data-acquisition.md` now runs the recipe suite, which unconditionally imports `openpyxl` at line 688 and fails when it is absent. The selector regression test checks plan membership only, so it passes despite the broken pre-push command."
+    },
+    {
+      "severity": "P3",
+      "title": "Limit recipe suite selection to files that affect the recipes",
+      "file": "scripts/select-affected-tests.py",
+      "line": 1928,
+      "body": "Editing only `skills/multi-perspective-research/scripts/AGENTS.md` selects the entire recipe suite because the condition matches every path containing `/scripts/`. The suite reads the reference and its own test code, so this documentation-only change triggers an unrelated local check and can also fail on the undeclared dependency."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "0bf7c172f11cc81432a6568a5dba3ee2da7e056f",
+  "head": "9b76f415a24dd83f91f9715e5757914879c1c526",
+  "candidate_digest": "de9d48666fbc32395f4c20bb6926656090a20b064eea0a907d19838ebb007cf7",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "c67f4cfd38ece89ed1bd6900b1871c4c37a3e20009095ca443e12055a9efc6df",
+  "elapsed_seconds": 35.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 34.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T08:43:36+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T084336Z-review-2249673.txt"
+}
