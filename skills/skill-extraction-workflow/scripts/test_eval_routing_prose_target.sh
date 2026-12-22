@@ -118,21 +118,26 @@ lead "$TMP/prose" two "beta → second thing, for red / blue / green。"
 run_lead "$TMP/prose"
 [ "$lead_rc" -eq 0 ] || fail "slashes after the leading list must not count as triggers (rc=$lead_rc)\n$lead_out"
 
-# (8) A backticked target outside a Skip section that is not installed blocks,
-# and a bare one is reported, wrapped or not, exactly as inside a Skip section.
-# Skill names carry a hyphen; a backticked single word there is a command.
+# (8) Outside a Skip section an arrow may introduce a command or a file, so an
+# unknown hyphenated target is reported and never blocks; a single word is ignored.
 lead "$TMP/gone" one "alpha / beta → do it。gamma → （\`gone-skill\`）。"
 run_lead "$TMP/gone"
-[ "$lead_rc" -eq 1 ] || fail "a dangling backticked pointer outside Skip must block (rc=$lead_rc)\n$lead_out"
-grep -q '"type": "dangling_redirect"' "$TMP/gone/out.json" || fail "the dangling pointer is not named\n$lead_out"
+[ "$lead_rc" -eq 0 ] || fail "an unknown pointer outside Skip is advisory only (rc=$lead_rc)\n$lead_out"
+grep -q 'redirect to gone-skill' "$TMP/gone/out.json" || fail "a wrapped, backticked unknown target outside Skip must be reported\n$lead_out"
 lead "$TMP/bare" one "alpha / beta → do it。gamma → gone-skill。"
 run_lead "$TMP/bare"
 [ "$lead_rc" -eq 0 ] || fail "a bare unknown target is advisory only (rc=$lead_rc)\n$lead_out"
-grep -q 'bare redirect to gone-skill' "$TMP/bare/out.json" || fail "a bare unknown target outside Skip must be reported\n$lead_out"
+grep -q 'redirect to gone-skill' "$TMP/bare/out.json" || fail "a bare unknown target outside Skip must be reported\n$lead_out"
 
 lead "$TMP/cmd" one "alpha / beta → \`pytest\` runs the tests."
 run_lead "$TMP/cmd"
-[ "$lead_rc" -eq 0 ] || fail "a command after an arrow is not a pointer (rc=$lead_rc)\n$lead_out"
+[ "$lead_rc" -eq 0 ] && ! grep -q 'pytest' "$TMP/cmd/out.json" || fail "a command after an arrow is not a pointer (rc=$lead_rc)\n$lead_out"
+# A file name does not stand for the installed skill it starts with.
+lead "$TMP/file" one "alpha / shared phrase → do it。more → (two-skill.md)。"
+lead "$TMP/file" two-skill "beta / shared phrase → do that。"
+run_lead "$TMP/file"
+[ "$lead_rc" -eq 1 ] || fail "a file name must not count as a pointer to a skill (rc=$lead_rc)\n$lead_out"
+grep -q 'redirect to two-skil' "$TMP/file/out.json" && fail "part of a file name must not be reported as a target\n$lead_out"
 
 # (9) The list ends at an English sentence: neither Skip prose nor the next
 # sentence is a trigger.
@@ -145,10 +150,15 @@ run_lead "$TMP/skip"
 [ "$lead_rc" -eq 0 ] || fail "prose after the first sentence must not count as triggers (rc=$lead_rc)\n$lead_out"
 
 # Slashes inside an English sentence are prose, not a list of triggers.
-lead "$TMP/prose" one "Build services using Go / Redis / Kafka for billing."
-lead "$TMP/prose" two "Monitor infrastructure using MySQL / Redis / MongoDB for operations."
-run_lead "$TMP/prose"
-[ "$lead_rc" -eq 0 ] || fail "an English sentence with slashes is not a trigger list (rc=$lead_rc)\n$lead_out"
+# Each is paired with a real list that claims the same word, so that either one
+# being read as a list is enough to collide.
+for prose in "Build services using Go / Redis / Kafka. Details → elsewhere." \
+  "Tools:MySQL / Redis / MongoDB → elsewhere."; do
+  lead "$TMP/prose" one "$prose"
+  lead "$TMP/prose" two "Cache / Redis / Queue → elsewhere."
+  run_lead "$TMP/prose"
+  [ "$lead_rc" -eq 0 ] || fail "an English sentence with slashes is not a trigger list: $prose (rc=$lead_rc)\n$lead_out"
+done
 
 # (10) An unquoted Use-when sentence does not switch the leading list off.
 lead "$TMP/mixed" one "alpha / shared phrase / beta → do work. Use when needed."

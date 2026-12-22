@@ -54,6 +54,12 @@ printf '\nFixture eligible sibling mention: platform-observability.\n' >> "$REPO
 # surviving an unrelated source-link edit on the same line.
 TABLE_REL="skills/product-rd-workflow/references/zz-fixture-definition.md"
 printf '# Definitions\n\n| Metric | Definition | Source |\n| --- | --- | --- |\n| Incident deployment ratio | Deployments needing later work | old-source |\n' > "$REPO/$TABLE_REL"
+# The routing-surface cases append text to this description line, which is only
+# valid YAML on an unquoted value; the real description may be quoted.
+perl -pi -e 's/^description: "(.*)"$/description: $1/' "$REPO/skills/product-rd-workflow/SKILL.md"
+ruby -ryaml -e 'f = File.read(ARGV[0], encoding: "UTF-8").split(/^---\n/)[1]
+  exit(YAML.safe_load(f.sub(/^(description: .+)$/, "\\1 Fixture clause."))["description"].end_with?("Fixture clause."))' \
+  "$REPO/skills/product-rd-workflow/SKILL.md" || fail "the fixture description must stay valid after a suffix"
 git -C "$REPO" add -A
 git -C "$REPO" commit -qm "seed throwaway upstream reference"
 git -C "$REPO" branch fixture-base HEAD

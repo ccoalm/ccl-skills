@@ -178,8 +178,8 @@ Claude Code 给技能列表的预算约为上下文窗口的 1%，超出时会�
 
 | 归属 | 方向 | 状态 | 说明 |
 | --- | --- | --- | --- |
-| 33 个 `skills/*/SKILL.md` 的说明 | 执行方 | pending | S1 |
-| `skill-extraction-workflow` | 流程归属 | pending | S1：总量检查、撞词检查、截断说明、台账 |
+| 33 个 `skills/*/SKILL.md` 的说明 | 执行方 | updated | S1 |
+| `skill-extraction-workflow` | 流程归属 | updated | S1：总量检查、撞词检查、截断说明、台账 |
 | 含版本内容的技能引用文件 | 执行方 | pending | S2 |
 | `eval/paired-tasks` | 验证 | pending | S4 |
 | 长入口技能 | 执行方 | pending | S5 |

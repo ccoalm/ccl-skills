@@ -7,7 +7,7 @@
 # `->`/`→` arrow also appears in prose) and flags routing-surface defects:
 #
 #   BLOCKING (objective, deterministic):
-#     - dangling redirect: a backticked `skill-ref` redirect target that is not an installed skill
+#     - dangling redirect: a backticked `skill-ref` target in a Skip section that is not an installed skill
 #     - exact trigger collision: an identical normalized trigger claimed by >=2 skills with
 #       no mutual skip/redirect disambiguation between them
 #
@@ -26,7 +26,7 @@ require "json"
 require "set"
 
 # A skill token right after an arrow, optionally inside an opening bracket or quote.
-REDIRECT_TARGET = /(?:->|→)[\s(（［【「『\[{"']*(`?)([a-z][a-z0-9-]+)\1/
+REDIRECT_TARGET = /(?:->|→)[\s(（［【「『\[{"']*(`?)([a-z][a-z0-9-]++)\1(?![.\/]\w)/
 
 root = ARGV[0]
 if root.nil? || root.empty?
@@ -98,7 +98,7 @@ skill_files.each do |path|
   # The first mark decides: an English colon or sentence end means the slashes
   # are prose, not triggers. Quoted Use-when triggers, when present, stay the
   # source above.
-  lead, mark = pre_skip.match(/\A(.*?)(->|→|：|。|[:.]\s|\z)/m).captures
+  lead, mark = pre_skip.match(/\A(.*?)(->|→|：|。|:|\.\s|\z)/m).captures
   if claims[name].empty? && lead.include?(" / ") && ["->", "→", "：", "。"].include?(mark)
     lead.split(" / ").each do |q|
       norm = q.strip.downcase
@@ -107,8 +107,8 @@ skill_files.each do |path|
   end
 
   # Pointers outside a Skip section ("X → skill-name"). An arrow there may also
-  # introduce prose or a command, so a word counts only when it is an installed
-  # skill or is hyphenated like one; the checks below then treat it as in Skip.
+  # introduce prose, a command or a file, so a word counts only when it is an
+  # installed skill or is hyphenated like one, and an unknown one never blocks.
   pre_skip.scan(REDIRECT_TARGET).each do |bt, target|
     next if target == name || !(installed.include?(target) || target.include?("-"))
     redirects[name] << { target: target, backticked: bt == "`", in_skip: false }
@@ -162,7 +162,7 @@ advisory = []
 # Dangling redirect (BLOCKING): backticked skill-ref that is not installed.
 redirects.each do |skill, list|
   list.each do |r|
-    next unless r[:backticked]
+    next unless r[:backticked] && r[:in_skip]
     target = r[:target]
     next if target == skill
     next if installed.include?(target)
@@ -227,12 +227,12 @@ end
 redirects.each do |skill, list|
   list.uniq { |r| r[:target] }.each do |r|
     target = r[:target]
-    next if r[:backticked]            # backticked unknowns are BLOCKING above
+    next if r[:backticked] && r[:in_skip] # BLOCKING above
     next unless target.include?("-")  # hyphen => looks like a skill ref, not English
     next if installed.include?(target)
     advisory << {
       type: "possible_dangling",
-      detail: "#{skill} bare redirect to #{target} (hyphenated, not installed — renamed/removed skill?)"
+      detail: "#{skill} #{r[:in_skip] ? "bare " : ""}redirect to #{target} (hyphenated, not installed — renamed/removed skill?)"
     }
   end
 end

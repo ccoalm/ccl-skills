@@ -19,14 +19,17 @@
 
 ## 移出说明的规则
 
-说明改短后，四条分工在技能文件里完全搜不到，已补进正文：
+说明改短后，五条分工在技能文件里完全搜不到，已补进正文：
 
 - `multi-perspective-research`：另装的深度调研技能只能当检索工具
 - `multi-perspective-research`：查根因转 `defect-diagnosis`，复盘转 `skill-extraction-workflow`
 - `agents-file-coverage-gate`：智能体的工具调用格式转 `llm-inference-integration`
 - `tighten-doc`：发布文档的内容转 `release-doc-writer`
+- `terminal-cli-dev`：只有内部实现、且不改变用户可见行为时，才能只交给语言技能。缺这条时 `test_uiux_delivery_contract.sh` 和 `test_obligation_ledger_repo_audit.sh` 失败，补上并更新 `specs/065-uiux-evidence-delivery/` 的对照表后通过
 
 ## 评审发现的处理
+
+四次评审的原始结果在同目录：`plan-review.json`、`review.json`、`challenge.json`、`delta.json`。
 
 方案评审的 10 条都已采纳，处理结果写在 `plan.md`。
 
@@ -51,3 +54,22 @@
 | 两处说法超出证据 | 已改正 |
 
 以上修复逐个撤掉，对应用例都会失败。中文句子里的斜杠仍可能被当成触发词；要两个技能写出同一个词才会拦，换个写法即可。
+
+增量复查只看上面这些修复，由 Codex 完成，共 3 条 P2、1 条 P3，都已采纳：
+
+| 发现 | 处理 |
+| --- | --- |
+| `code-review.md` 这类文件名被当成指向 `code-review`，放过真实撞词 | 名称后面紧跟扩展名或路径时不算去向 |
+| Skip 段以外，带连字符的命令（如 `pre-commit`）被当成不存在的技能而拦截 | Skip 段以外的未知名称只提示，不拦截 |
+| 英文冒号后没有空格时，斜杠列举仍被当成触发词 | 冒号后有没有空格都算句子 |
+| 英文句号、冒号后仍有箭头的情况没有用例 | 已补。每条英文说明都和一条真正的触发词列表配对，单独读错一条就会失败 |
+
+在副本里逐个撤掉这些修复，共 7 种改法，`test_eval_routing_prose_target.sh` 每次都失败，未改动的对照通过。第一次验证时有 4 种改法没被发现，据此补强了用例。
+
+增量复查是最后一次外部评审。之后的改动有两处：上表的修复，由这些用例证明；`terminal-cli-dev` 的规则移动，由上一节的两个套件证明。
+
+## 本地测试
+
+- `test_check_ccl_regressions.sh --heavy-only` 第一次有一个套件失败：`test_check_ccl_impact_chain_refscripts.sh`。它在 `product-rd-workflow` 的说明行末尾直接接文字，说明改成带引号后，接出来的不是合法 YAML。技能本身没有问题。现在测试先把说明还原成不带引号的写法，单独重跑通过；其余套件第一次就通过。
+- 仓库检查、快速回归和评审脚本的回归测试都已跑完，没有失败。
+- 评审中断后是否残留进程的测试没有在本地跑完：机器负载高，搭建场景超过 420 秒，随后主动停止。这次没有改评审脚本，这一项由 CI 验证。
