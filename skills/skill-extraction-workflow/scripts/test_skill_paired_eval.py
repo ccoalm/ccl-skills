@@ -431,6 +431,25 @@ class HiddenTestTests(unittest.TestCase):
                                                      % Path.home())))
         self.assertEqual(results["test_add"]["result"], "pass", results)
 
+    def test_a_wrapper_starts_the_test_and_its_own_failure_is_the_graders_fault(self):
+        wrapper = self.tmp / "wrapper"
+        wrapper.write_text(f"""#!/bin/sh
+echo "$@" > {self.tmp}/args
+[ -d "$2" ] && [ -d "$3" ] && [ "$HOME" = "{Path.home()}" ] || exit 9
+shift 4
+exec "$@"
+""")
+        wrapper.chmod(0o755)
+        task = self.task(self.check(run='[ "$HOME" != "%s" ] && [ -d "$GOCACHE" ] && [ -z "$SECRET" ] && '
+                                        'echo "test_add ... ok"' % Path.home()))
+        world, _ = self.grade(task)
+        with mock.patch.dict(os.environ, {"SECRET": "s"}):
+            result = paired.grade(task, world, {}, [], (str(wrapper),))["test_add"]
+        self.assertEqual(result["result"], "pass", result)
+        self.assertTrue((self.tmp / "args").read_text().startswith("--hidden-test "))
+        wrapper.write_text("#!/bin/sh\necho 'bwrap: cannot start'; exit 1\n")
+        self.assertIn(paired.GRADER_ERROR, paired.grade(task, world, {}, [], (str(wrapper),))["test_add"]["detail"])
+
     def test_deleted_work_is_a_failure_of_the_agent(self):
         _, results = self.grade(self.task(), "cd .. && rm -r app")
         self.assertEqual(results["test_add"], {"result": "fail", "detail": "the work is gone"})
@@ -845,6 +864,17 @@ class BatchTests(unittest.TestCase):
         code, err = self.main(env={"FAKE_MODE": "unrouted_base"})
         self.assertEqual(code, 2)
         self.assertIn("plan differs", err)
+
+    def test_a_batch_with_confined_tests_is_not_regraded_without_the_wrapper(self):
+        wrapper = self.tmp / "wrapper"
+        wrapper.write_text('#!/bin/sh\nshift 4\nexec "$@"\n')
+        wrapper.chmod(0o755)
+        code, err = self.main("--test-wrapper", str(wrapper))
+        self.assertEqual(code, 0, err)
+        code, err = self.regrade()
+        self.assertEqual(code, 2)
+        self.assertIn("--test-wrapper", err)
+        self.assertEqual(self.regrade("--test-wrapper", str(wrapper))[0], 0)
 
     def test_an_undeclared_arm_without_routing_is_still_invalid(self):
         self.assertEqual(self.main(env={"FAKE_MODE": "unrouted_base"})[0], 0)

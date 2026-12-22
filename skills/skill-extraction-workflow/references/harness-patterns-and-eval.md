@@ -133,7 +133,7 @@ Result inflation 没有 MAST 对应——它是 context / 成本问题，不是�
 
 - 要判断交付的代码对不对，必须用被测 agent 看不到的隐藏测试判分，不能只匹配文本：运行 `eval/code-quality-tasks/`，再用 `eval/code-quality-summary.py` 汇总全对次数、耗时和费用。
 - 结论必须写明测过哪些 agent 和模型，不能外推。`eval/code-quality-agents.py` 用同一批题运行 Codex 和 OpenCode。
-- 被测 agent 必须在 `eval/confined_claude.py` 的沙箱里运行，否则会读到其他样本的答案。
+- 被测 agent 必须在 `eval/confined_claude.py` 的沙箱里运行，否则会读到其他样本的答案；隐藏测试会运行它写的代码，也要进沙箱（同一程序另传给 `--test-wrapper`）。
 
 ### 3.2 Golden trace（中量）
 

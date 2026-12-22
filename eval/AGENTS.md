@@ -90,7 +90,10 @@ Rules:
   agents: `code-quality-agents.py` runs the same tasks with Codex and OpenCode,
   and a claim about the skills must name the agents and models it was measured
   on. Tested agents run confined (`confined_claude.py`), because an unconfined
-  one was seen reading other samples and searching for the graders. Python tests run
+  one was seen reading other samples and searching for the graders. The hidden
+  tests run the agent's code, so they are confined too: with
+  `skill-paired-eval.py`, pass the program as both `--claude` and
+  `--test-wrapper`. Python tests run
   with `-b`, so that what the work logs cannot hide the line that proves a test
   passed. Read every failure before trusting it: a careful solution the test did
   not foresee is a fault of the task. After a formal run, change

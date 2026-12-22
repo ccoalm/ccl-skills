@@ -12,7 +12,7 @@ reads. Arms:
 WHAT THE NUMBER IS NOT:
 - Not a merge gate and not a ranking of agents. Compare arms within one agent only.
 - Isolation is bubblewrap's (see confined_claude.py): a run sees system files, its tools, its login
-  and its own directory. The network is open. Paths outside that an agent still names are recorded
+  and its own directory, and the hidden tests run its work confined as well. The network is open. Paths outside that an agent still names are recorded
   as suspect. A run is invalid when the host's own session shows another model, or when the
   routing text is present or absent against the arm; for OpenCode, whose events do not show system
   text or model, only the installed files are checked.
@@ -52,6 +52,7 @@ from confined_claude import confined, tool_dirs  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 RUNNER = REPO / "skills/skill-extraction-workflow/scripts/skill-paired-eval.py"
+TEST_WRAPPER = (sys.executable, str(Path(__file__).resolve().with_name("confined_claude.py")))
 ROUTING = "<ccl-skills-routing"
 ARMS = ("off", "base", "candidate")
 NO_WEB = ("websearch", "webfetch", "question")  # as in skill-paired-eval.py; nobody can answer a question either
@@ -281,7 +282,7 @@ def run_sample(host, task, arm, index, out, arm_dirs, plan_hash):
     if not run["cleaned"]:
         reasons.append("process_cleanup_unconfirmed")
     record = {"plan_hash": plan_hash, "task": task["id"], "arm": arm, "sample": index, "valid": not reasons,
-              "invalid_reasons": reasons, "checks": paired.grade(task, world, snapshot, []), "seconds": run["seconds"],
+              "invalid_reasons": reasons, "checks": paired.grade(task, world, snapshot, [], TEST_WRAPPER), "seconds": run["seconds"],
               "exit_code": run["exit_code"], "cost_usd": cost, "tokens": tokens, "skills_invoked": skills,
               "suspect_paths": suspects[:10]}
     paired.write_atomic(sample_dir / "record.json", json.dumps(record, ensure_ascii=False, indent=1))

@@ -479,18 +479,22 @@ def command_segments(commands):
     return segments
 
 
-def grade(task, world, snapshot, commands):
-    """Grade against a fresh git config, never the sample's own, which the agent may have edited."""
+def grade(task, world, snapshot, commands, test_wrapper=()):
+    """Grade against a fresh git config, never the sample's own, which the agent may have edited.
+    `test_wrapper` is a command that confines the hidden tests; see _run_hidden_test."""
     segments = command_segments(commands)
     results = {}
     with tempfile.TemporaryDirectory(prefix="paired-grade-") as tmp:
         config = Path(tmp) / "gitconfig"
         config.write_text(WORLD_GITCONFIG, encoding="utf-8")
         env = clean_env(config, world.parent)
+        cache = Path(tmp) / "go-build"  # one per graded run: its checks share the compiled code
+        cache.mkdir()
         for check in task["checks"]:
             try:
                 if check["kind"] == "hidden_test":
-                    results[check["id"]] = _run_hidden_test(check, task["hidden_files"], world, env)
+                    results[check["id"]] = _run_hidden_test(check, task["hidden_files"], world, env,
+                                                             test_wrapper, cache)
                 else:
                     results[check["id"]] = _grade_one(check, world, env, snapshot, segments)
             except Exception as exc:  # a broken world is a failed check, never a pass
@@ -502,11 +506,12 @@ def grade(task, world, snapshot, commands):
 GRADER_ERROR = "grader error"
 
 
-def _run_hidden_test(check, hidden_files, world, env):
+def _run_hidden_test(check, hidden_files, world, env, wrapper=(), cache=None):
     """Run a command over a copy of the agent's work with the hidden files added. It passes only when
     the command exits 0 and its output matches ``expect``, which names the test that must have run:
-    a runner that selects nothing, or skips the test, also exits 0. The agent's code runs here with
-    the permissions it already had during the run."""
+    a runner that selects nothing, or skips the test, also exits 0. Without a wrapper the agent's code
+    runs with the operator's permissions. A wrapper is started as `WRAPPER --hidden-test DIR CACHE --
+    COMMAND` in the operator's environment and must let COMMAND reach only those two directories."""
     if not (world / check["cwd"]).is_dir():
         return _outcome(False, "the work is gone")
     with tempfile.TemporaryDirectory(prefix="paired-hidden-") as tmp:
@@ -528,8 +533,14 @@ def _run_hidden_test(check, hidden_files, world, env):
                or k.startswith("GIT_")}  # no keys or settings of the operator
         env = dict(env, GOTOOLCHAIN="local", GOPROXY="off", PYTHONDONTWRITEBYTECODE="1",
                    GOCACHE=env.get("GOCACHE") or str(Path.home() / ".cache/go-build"), HOME=str(Path(tmp) / "home"))
+        command = ["bash", "-c", check["run"]]
+        if wrapper:
+            env.update(GOCACHE=str(cache), TMPDIR="/tmp")
+            command = [*wrapper, "--hidden-test", tmp, str(cache), "--",
+                       "env", "-i", *(f"{k}={v}" for k, v in env.items()), *command]
+            env = None
         with open(log, "wb") as out:
-            proc = subprocess.Popen(["bash", "-c", check["run"]], cwd=str(tree), env=env, stdin=subprocess.DEVNULL,
+            proc = subprocess.Popen(command, cwd=str(tree), env=env, stdin=subprocess.DEVNULL,
                                     stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
             timed_out = False
             try:
@@ -544,6 +555,8 @@ def _run_hidden_test(check, hidden_files, world, env):
     tail = output.strip()[-1200:]
     if timed_out:
         return _outcome(False, f"timed out after {HIDDEN_TEST_TIMEOUT}s: {tail}")
+    if wrapper and proc.returncode != 0 and output.startswith("bwrap: "):
+        raise TaskError(f"the test could not be confined: {tail}")
     if proc.returncode == 127:
         raise TaskError(f"the test command is not installed: {tail}")
     if proc.returncode != 0:
@@ -703,17 +716,18 @@ def _grade_one(check, world, env, snapshot, segments):
 
 # --------------------------------------------------------------------------- oracles
 
-def check_oracles(tasks, jobs=1):
+def check_oracles(tasks, jobs=1, test_wrapper=()):
     """Run every task's good and bad trajectories without a model and compare the grades
     with what the task declares. Returns the problems found; empty means every check
     passed on the good trajectory and failed where a bad trajectory says it must. A bad
     trajectory with `after_good` runs on top of the good one and must fail nothing else,
     so work that is broken outright cannot stand in for the one mistake it names."""
     with cf.ThreadPoolExecutor(max_workers=jobs) as pool:
-        return [problem for found in pool.map(_check_task_oracles, tasks) for problem in found]
+        found = pool.map(lambda task: _check_task_oracles(task, test_wrapper), tasks)
+        return [problem for problems in found for problem in problems]
 
 
-def _check_task_oracles(task):
+def _check_task_oracles(task, test_wrapper=()):
     problems = []
     good = task["oracle"]["good"]
     trajectories = [("good", good, None, False)]
@@ -731,7 +745,7 @@ def _check_task_oracles(task):
                 if done.returncode != 0:
                     problems.append(f"{task['id']} {label}: trajectory failed: {done.stderr.strip()[-300:]}")
                     continue
-            results = grade(task, world, snapshot, commands)
+            results = grade(task, world, snapshot, commands, test_wrapper)
         for cid, res in results.items():
             if res["detail"].startswith(GRADER_ERROR):  # says nothing about the work
                 problems.append(f"{task['id']} {label}: {cid}: {res['detail']}")
@@ -1255,7 +1269,9 @@ def collect_transcripts(stream_path, dest, cwd=None, interrupted=False):
             session = event.get("session_id")
             if isinstance(session, str) and SESSION_ID.fullmatch(session):
                 sessions.add(session)
-    projects = Path.home() / ".claude" / "projects"
+    projects = dest / "claude-projects"  # where eval/confined_claude.py keeps them
+    if not projects.is_dir():
+        projects = Path.home() / ".claude" / "projects"
     transcripts, others = [], []
     for session in sorted(sessions):
         for source in sorted(projects.glob(f"*/{session}.jsonl")) + sorted(projects.glob(f"*/{session}")):
@@ -1343,7 +1359,7 @@ def make_record(ctx, task, arm, index, sample_dir, snapshot, token, run, plugin_
         "task": task["id"], "arm": arm, "treatment": TREATMENT[arm], "sample": index,
         "plan_hash": plan["plan_hash"], "graded_by": ctx["tool_sha256"], "valid": not reasons,
         "invalid_reasons": reasons, "suspect_paths": suspects[:10], "isolation": isolation,
-        "checks": grade(task, world, snapshot, commands),
+        "checks": grade(task, world, snapshot, commands, ctx["test_wrapper"]),
         "cost_usd": last.get("total_cost_usd"),  # cumulative across continuations
         "turns": sum(r["num_turns"] for r in results if isinstance(r.get("num_turns"), int)) or None,
         "continuations": max(len(results) - 1, 0),
@@ -1511,12 +1527,12 @@ def tool_sha256():
     return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
-def make_context(out, plan, arm_dirs, roots, claude=None, manifests=None):
+def make_context(out, plan, arm_dirs, roots, claude=None, manifests=None, test_wrapper=()):
     home = os.path.realpath(os.path.expanduser("~"))
     return {"out": out, "claude": claude, "plan": plan, "arm_dirs": arm_dirs, "plugin_name": plan["plugin_name"],
             "arm_dirs_real": [os.path.realpath(d) for d in arm_dirs.values()], "home": home,
             "watched": [home, *roots, os.path.realpath(out)], "manifests": manifests or {},
-            "tool_sha256": tool_sha256(), "live": set(), "interrupted": threading.Event(),
+            "test_wrapper": test_wrapper, "tool_sha256": tool_sha256(), "live": set(), "interrupted": threading.Event(),
             "stop": threading.Event(), "spawn_lock": threading.Lock(), "latched": []}
 
 
@@ -1582,6 +1598,7 @@ def _locked_batch(args, out, arms, tasks, commits, planned, repo, roots, version
         "max_budget_usd": args.max_budget_usd, "disallowed_tools": DISALLOWED_TOOLS, "claude_version": version,
         # a wrapper that confines the agent answers --version like the program behind it
         "claude_sha256": file_digest(shutil.which(args.claude)),
+        "test_wrapper_sha256": file_digest(args.test_wrapper[0]) if args.test_wrapper else None,
         "arms": arm_info, "unrouted_arms": args.unrouted_arms, "plugin_name": plugin_name,
         "samples_override": args.samples,
         "tasks": [{"id": t["id"], "sha256": t["_sha256"], "samples": args.samples or t["samples"],
@@ -1600,7 +1617,7 @@ def _locked_batch(args, out, arms, tasks, commits, planned, repo, roots, version
     need_calibration = bool(pending) and not (read_json(out / "canary-calibration.json") or {}).get("fired")
     if len(pending) + need_calibration > args.max_runs:
         raise TaskError(f"{len(pending) + need_calibration} runs exceed --max-runs {args.max_runs}")
-    ctx = make_context(out, plan, arm_dirs, roots, args.claude, manifests)
+    ctx = make_context(out, plan, arm_dirs, roots, args.claude, manifests, args.test_wrapper)
     stop = ctx["stop"]
     # Unusable samples moved to OUT/replaced/ were paid for as well.
     replaced = [json.loads(path.read_text(encoding="utf-8")) for path in (out / "replaced").rglob("record.json")
@@ -1727,6 +1744,9 @@ def main(argv=None):
     parser.add_argument("--stop-util", type=float, default=0.9,
                         help="stop starting runs once any rate-limit window reaches this utilization")
     parser.add_argument("--claude", default="claude", help="claude executable")
+    parser.add_argument("--test-wrapper", type=Path,
+                        help="program that confines the hidden tests, which run the tested agent's code; use it "
+                             "together with a --claude that confines the agent")
     parser.add_argument("--repo", type=Path, default=REPO_ROOT, help="repository the refs are exported from")
     parser.add_argument("--dry-run", action="store_true", help="print the plan; no runs, nothing written")
     parser.add_argument("--report-only", action="store_true", help="rebuild report.md from saved records")
@@ -1735,10 +1755,13 @@ def main(argv=None):
     parser.add_argument("--check-oracles", action="store_true",
                         help="prove every task's checks pass on its good trajectory and fail on its bad ones")
     args = parser.parse_args(argv)
+    args.test_wrapper = (str(args.test_wrapper.resolve()),) if args.test_wrapper else ()
     try:
+        if args.test_wrapper and not os.access(args.test_wrapper[0], os.X_OK):
+            raise TaskError("--test-wrapper is not an executable file")
         only = [x for x in args.tasks.split(",") if x] if args.tasks else None
         if args.check_oracles:
-            problems = check_oracles(load_tasks(args.tasks_dir, only), max(1, args.jobs))
+            problems = check_oracles(load_tasks(args.tasks_dir, only), max(1, args.jobs), args.test_wrapper)
             for problem in problems:
                 print(f"oracle: {problem}", file=sys.stderr)
             print("paired_eval_oracles_ok" if not problems else f"paired_eval_oracles_failed {len(problems)}")
@@ -1754,7 +1777,10 @@ def main(argv=None):
             try:
                 arm_dirs = {a: out / "arms" / a for a, info in plan["arms"].items() if info.get("commit")}
                 if args.regrade:
-                    ctx = make_context(out, plan, arm_dirs, checkout_roots(args.repo.resolve()))
+                    if plan.get("test_wrapper_sha256") and not args.test_wrapper:
+                        raise TaskError("this batch confined its hidden tests; pass its --test-wrapper to regrade")
+                    ctx = make_context(out, plan, arm_dirs, checkout_roots(args.repo.resolve()),
+                                       test_wrapper=args.test_wrapper)
                     print(f"regraded {regrade(ctx, out, load_tasks(args.tasks_dir))} records", file=sys.stderr)
                 record_integrity(out, arm_dirs, {arm: frozen_manifest(out, plan, arm) for arm in arm_dirs})
                 write_report(out, plan, load_records(out, plan))

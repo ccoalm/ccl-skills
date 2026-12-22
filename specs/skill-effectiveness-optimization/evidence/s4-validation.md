@@ -139,6 +139,13 @@ GIT_COMMITTER_NAME=eval GIT_COMMITTER_EMAIL=eval@example.invalid GIT_COMMITTER_D
 
 四轮都由 Codex 执行，结果是 `s4-plan-review.json`（14 条）、`s4-review.json`（43 条）、`s4-challenge.json`（13 条）和 `s4-delta.json`（26 条）。增量复查是最后一次外部评审。之后按它的发现改了六道题、沙箱、对照工具和说明，用每道题的正反例校验和单元测试确认，没有再送外部评审。正式结果用的是改好后的题目。
 
+对抗评审第 1 条（P1，隐藏测试要在沙箱里运行）当时只改了一半：测试改用空的主目录，但仍能按绝对路径读本机文件，这张表原先也没有写明。PR 上的自动评审又提了两条 P1，合并前都已修：
+
+- **隐藏测试不在沙箱里：** 测试会运行被测 agent 写的代码。现在 Codex、OpenCode 的对照工具一律把隐藏测试放进沙箱，只能写本次测试的目录和本次判分的编译缓存；Claude Code 用的配对工具新增 `--test-wrapper`，用法相同。重判一批用过它的结果时，不带这个参数会报错退出。
+- **Claude Code 的会话记录写进使用者的主目录：** 现在写到本次运行自己的目录，不再读写或删除使用者的会话记录，两次运行也不会共用一个目录。
+
+两处都先写了会失败的测试再改。八道题的正反例在沙箱里重跑一遍，全部符合预期（`--check-oracles --test-wrapper eval/confined_claude.py`，输出 `paired_eval_oracles_ok`）。上面的正式结果是修复前判的，隐藏测试当时在沙箱外运行。修好后，把 Codex、Kimi、DeepSeek 的 240 个样本在沙箱里全部重判，每一项检查都与原判分一致，结论不变。
+
 没有采纳或只写进说明的：
 
 | 轮次 | 发现 | 处理 |

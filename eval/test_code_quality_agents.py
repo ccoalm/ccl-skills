@@ -98,17 +98,43 @@ class ConfinementTests(unittest.TestCase):
             self.assertEqual((mine / "made.txt").read_text(), "new\n")
 
 
-    def test_only_this_runs_earlier_transcripts_are_removed(self):
+    def test_claude_transcripts_stay_in_the_run_and_the_operators_are_untouched(self):
         with tempfile.TemporaryDirectory() as tmp:
-            run, transcripts = Path(tmp) / "a-b/1", Path(tmp) / "projects"
-            run.mkdir(parents=True)
-            transcripts.mkdir()
-            (run / "transcript-old.jsonl").write_text("{}")
-            (transcripts / "mine.jsonl").write_text(json.dumps({"cwd": f"{run}/world"}, separators=(",", ":")))
-            other = transcripts / "other.jsonl"  # /a_b/1 has the same folder name as /a-b/1
-            other.write_text(json.dumps({"cwd": f"{tmp}/a_b/1/world"}, separators=(",", ":")))
-            CONFINE.forget_earlier_attempts(str(run), transcripts)
-            self.assertEqual(([*run.iterdir()], [*transcripts.iterdir()]), ([], [other]))
+            home, session = Path(tmp).resolve() / "home", "0" * 8 + "-0000-0000-0000-" + "0" * 12
+            run, theirs = home / "out/1", home / ".claude/projects/-other/x.jsonl"
+            earlier = [run / "claude-projects/-w/old.jsonl", run / f"transcript-{session}.jsonl",
+                       run / f"transcript-{session}/subagents/a.jsonl"]
+            kept = run / "transcript-notes.txt"
+            for path in (theirs, *earlier, kept, home / ".claude/.credentials.json", run / "world/a"):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("x")
+            claude = home / "bin/claude"
+            claude.parent.mkdir()
+            claude.write_text('#!/bin/sh\nfind "$HOME/.claude" "$GIT_CEILING_DIRECTORIES" -name "*.jsonl"\n'
+                              'mkdir "$HOME/.claude/projects/-w" && echo new > "$HOME/.claude/projects/-w/new.jsonl"\n')
+            claude.chmod(0o755)
+            env = dict(os.environ, HOME=str(home), GIT_CEILING_DIRECTORIES=str(run),
+                       PATH=f"{claude.parent}{os.pathsep}{os.environ['PATH']}")
+            env.pop("CODE_QUALITY_CLAUDE_CONFIG", None)
+            done = subprocess.run([sys.executable, CONFINE.__file__, "-p", "x"], cwd=run / "world", env=env,
+                                  capture_output=True, text=True, timeout=30)
+            self.assertEqual((done.returncode, done.stdout), (0, ""), done.stderr)
+            self.assertEqual([p for p in (home / ".claude/projects").rglob("*") if p.is_file()], [theirs])
+            self.assertEqual((run / "claude-projects/-w/new.jsonl").read_text(), "new\n")
+            self.assertEqual(([p for p in earlier if p.exists()], kept.exists()), ([], True))
+
+    def test_hidden_tests_run_where_the_agents_code_sees_only_its_own_work(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            secret, world = Path(tmp).resolve() / "secret.txt", Path(tmp).resolve() / "s/world"
+            secret.write_text("x")
+            (world / "app").mkdir(parents=True)
+            run = (f'[ ! -e {secret} ] && [ ! -e {world} ] && [ ! -e {Path(__file__).resolve()} ] && [ -f hidden.txt ] '
+                   '&& [ "$HOME" != %s ] && touch "$HOME/a" "$GOCACHE/a" && echo done' % Path.home())
+            task = {"hidden_files": {"hidden.txt": ["x"]}, "checks": [
+                {"id": "c", "kind": "hidden_test", "cwd": "app", "run": run, "expect": "^done$"}]}
+            open_, confined = (TOOL.paired.grade(task, world, {}, [], wrapper)["c"]["result"]
+                               for wrapper in ((), TOOL.TEST_WRAPPER))
+            self.assertEqual((open_, confined), ("fail", "pass"))
 
 
 class BatchTests(unittest.TestCase):
@@ -176,7 +202,7 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(records["base"]["suspect_paths"], [str(self.out / "runs/t/off/1/world")])
         self.assertEqual(records["off"]["suspect_paths"], [])  # its own world
         confined = Path(f"{self.log}.bwrap").read_text().splitlines()
-        self.assertEqual(len(confined), 3)
+        self.assertEqual(len(confined), 6)  # each agent, and the tests of its work
         for line in confined:
             self.assertNotIn(f"{self.out} ", line)
         self.assertEqual(records["base"]["tokens"], {"input": 100, "output": 7})
