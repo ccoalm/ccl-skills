@@ -1,0 +1,82 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Check all occupants on the final completion snapshot",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 285,
+      "body": "A second Orca chat can join after `check_occupants(1)` succeeds. The subsequent `completed()` sees both agents but filters out the newcomer, and the process scan cannot detect a chat without a local process. The worker closes the original pane before discovering the additional occupant. Validate completion and occupancy against the same inventory."
+    },
+    {
+      "severity": "P1",
+      "title": "Remember resumed work even when terminal verification fails",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 217,
+      "body": "A user sends a follow-up near the end of the countdown. `worktree ps` reports the newer working turn, but `terminal list` times out before `self.worked` is updated. If the next poll returns the stale completed row, the original countdown is still valid and the worker can close the active pane. Record the newer working timestamp before the second query."
+    },
+    {
+      "severity": "P2",
+      "title": "Publish a replacement receipt only after successful scheduling",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 325,
+      "body": "A second scheduling attempt overwrites the existing receipt before verifying the session. If Orca is temporarily unavailable or the second attempt comes from the wrong pane, preflight refuses it, yet the original worker subsequently gives up because its receipt was superseded. The original session can finish with its valid printed receipt and leave the tree behind permanently."
+    },
+    {
+      "severity": "P2",
+      "title": "Retry transient tree inspection failures during the final check",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 290,
+      "body": "A temporary Git failure or a `find` timeout raises `CalledProcessError` or `TimeoutExpired`, neither of which enters the retry handler. A single slow filesystem scan therefore permanently abandons cleanup even when the next scan would succeed, contrary to the three-minute retry policy."
+    },
+    {
+      "severity": "P2",
+      "title": "Retry occupancy verification after the pane exits",
+      "file": "skills/worktree-isolation/scripts/orca_cleanup.py",
+      "line": 306,
+      "body": "Orca can confirm terminal exit before its workspace inventory drops the terminated agent, or a helper can take another second to exit. Either condition immediately ends the worker after the pane has already closed. The finished tree remains indefinitely because the post-close checks run outside the retry loop."
+    },
+    {
+      "severity": "P2",
+      "title": "Recognize cleanup commands completed through Codex polling",
+      "file": "hooks/host-input.py",
+      "line": 1769,
+      "body": "When `exec_command` returns a running session ID and `write_stdin` later returns the successful scheduling output, `_turn_commands()` ignores that result because `follow_polls` defaults to false. The Stop hook consequently requests another cleanup run, invalidating the first receipt and potentially leaving the worker waiting indefinitely for a replacement receipt."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "179d4655c97f42ef81c968c618ffff435c5dcc75",
+  "head": "41faf074a4dbee5285b94c026e95a6b34b94d51f",
+  "candidate_digest": "ce4b5f1038668832a623217267b7c20c2f2a7335c671baca32c35fc9e78b8912",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "6c823d8676ea6f6a24827b09b77f657c40b110334cd2be6b925815f1460d578f",
+  "elapsed_seconds": 51.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 51.1,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-22T05:22:26+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-22T052226Z-challenge-3046637.txt"
+}

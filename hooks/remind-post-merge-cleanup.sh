@@ -166,7 +166,7 @@ fi
 # out-vote the canonical rule the agent loaded earlier.
 reminder="🧹 worktree-isolation 收尾提醒（自动）：检测到 MR/PR 合并命令。动手前先读 worktree-isolation/references/merge-and-teardown.md 的「收尾」节，按其「已集成判据」确认这次合并**已真正完成**（平台 MR/PR 已在当前 head SHA 上 merged；仅授权、仅排队 auto-merge、或合并失败都不算已集成）；临时分支确认集成后，远端按授权处理。别的会话或进程仍在用该树时，保留本地树和分支；本会话所在的树不算占用，由本会话自己清理。确认集成后执行对应清理：
   git -C <path> status --ignored -s  # 删 worktree 前必须先跑且必须 exit 0；非空先按重算代价判定，贵的产物先救回主检出
-  <skills根>/worktree-isolation/scripts/worktree-self-cleanup.sh <path>  # 本会话所在的树：作本轮最后一个命令，Orca 核实无后续工作和其他占用后关闭本窗格并清理工作区
+  <skills根>/worktree-isolation/scripts/worktree-self-cleanup.sh <path>  # 本会话所在的树：Orca 下合并后立刻运行，全部完成 3 分钟后关闭本窗格并清理工作区；其他宿主作本轮最后一个命令
   git worktree remove <path>        # 其他树：不加 --force（脏树/未合并被拒=安全网）
   git branch -d <branch>            # 不加 -D（未合并被拒=安全网）
   git push origin --delete <branch> # 远端源分支——破坏性，务必先确认已集成再删

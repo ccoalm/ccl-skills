@@ -841,7 +841,7 @@ def main() -> int:
             ).replace(
                 "  git worktree remove <path>        # 不加 --force",
                 "  <skills根>/worktree-isolation/scripts/worktree-self-cleanup.sh <path>  "
-                "# 本会话所在的树：作本轮最后一个命令，Orca 核实无后续工作和其他占用后关闭本窗格并清理工作区\\n"
+                "# 本会话所在的树：Orca 下合并后立刻运行，全部完成 3 分钟后关闭本窗格并清理工作区；其他宿主作本轮最后一个命令\\n"
                 "  git worktree remove <path>        # 其他树：不加 --force",
             ).replace(
                 "不删的例外：① 源分支本身是永久/集成分支（如 dev→main promotion，源是 dev）；"

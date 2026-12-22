@@ -74,8 +74,9 @@ Rules:
   still registered, it blocks once with the `worktree-isolation` teardown
   steps, conditional on the merge having integrated that branch. The session
   working in that tree is not an occupant: the reminder points it at
-  `worktree-isolation/scripts/worktree-self-cleanup.sh`, which reports when cleanup can run.
-  Orca uses one rule for every agent. Close only the original pane after verified completion with no follow-up or other occupants. The command
+  `worktree-isolation/scripts/worktree-self-cleanup.sh`, and stays quiet about a tree whose cleanup that script
+  already scheduled in this turn. Orca uses one rule for every agent: schedule right after the merge, close the
+  original pane three minutes after a final reply with the receipt, and let a user message stop it. The command
   match is best effort and the hook deletes nothing: it skips a merge followed
   by `||` or `&`, here-document bodies, queued merges, and a merge after any
   `cd` other than a `cd <dir> &&` right before it, which sets the directory

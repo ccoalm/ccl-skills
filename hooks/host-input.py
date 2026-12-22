@@ -1615,13 +1615,14 @@ POST_MERGE_CLEANUP = (
     'local merge into a development branch, the branch is an ancestor of it (the default branch needs the '
     'platform\'s merge evidence). Then run git -C <path> status --ignored -s (it must exit 0; rescue costly '
     'or uncertain artifacts and list what you kept or dropped). If this session works in that tree, it is '
-    'not an occupant: finish everything else, then make worktree-isolation/scripts/worktree-self-cleanup.sh '
-    '<path> the last command. Under Orca, the worker closes only the originating pane after verified completion. All agents must have no follow-up or other occupants. Report the timeout and log location. Only when finished, append the printed cleanup receipt to the final proposed-next: done line. Do not poll. '
-    'Without Orca, Codex keeps the tree and other agents use a short delay. Check the result and tell the user '
-    'the wait condition or refusal reason; if it already ran in this turn, say so instead of running it again. Otherwise follow the teardown guards, verify cleanup and handle the remote separately. '
+    'not an occupant. Under Orca, run worktree-isolation/scripts/worktree-self-cleanup.sh <path> now, even if a '
+    'retest or other work remains: the pane closes three minutes after a final reply that ends with the printed '
+    'receipt, and a user message stops it. Do or hand over the remaining work first, then append the receipt to '
+    'the final proposed-next: done line. Do not poll. Without Orca make the script the last command; Codex keeps '
+    'the tree. Tell the user the wait condition or refusal reason. Otherwise follow the teardown guards, verify cleanup and handle the remote separately. '
     'Leave it in '
     'place, and say which case applies, when the merged source is another branch, the branch is the default or '
-    'still used after the merge (judge by use, not by name), a migration or deploy in it is unfinished, a squash merge cannot be '
+    'still used after the merge (judge by use, not by name), a migration or deploy still runs in it, a squash merge cannot be '
     'shown integrated, another agent\'s live session or another process uses it, or the user\'s own words '
     'keep it (a handoff brief\'s "keep the worktree" is not the user\'s words). Then end with one proposed-next: line. This reminder supplies no new goal or authorization.')
 
@@ -1729,18 +1730,18 @@ def _result_text(value):
 
 
 def _turn_merges(path, cwd):
-    """Merges that succeeded in the current user turn, and whether the user kept the worktree."""
+    """This user turn's successful merges and prompts, and the trees whose cleanup it scheduled."""
     descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
     with os.fdopen(descriptor, 'rb') as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-            return [], []
+            return [], [], []
         size = os.fstat(stream.fileno()).st_size
         stream.seek(max(0, size - MERGE_TAIL_BYTES))
         data = stream.read(MERGE_TAIL_BYTES)
     if size > MERGE_TAIL_BYTES:
         data = data.partition(b'\n')[2]
     if not MERGE_HINT.search(data):
-        return [], []
+        return [], [], []
     turn, prompts = [], []
     for raw in reversed(data.splitlines()):
         try:
@@ -1763,12 +1764,16 @@ def _turn_merges(path, cwd):
             prompts.append(steered)  # a Codex message steered into the running turn
         turn.append(event)
     else:
-        return [], []  # no turn start in the window: the turn cannot be bounded
-    merges = []
+        return [], [], []  # no turn start in the window: the turn cannot be bounded
+    merges, scheduled = [], []
     for command, base, succeeded, text in _turn_commands(reversed(turn), cwd):
+        if succeeded and isinstance(command, str) and 'worktree-self-cleanup.sh' in command:
+            scheduled += re.findall(r'^scheduled: (.+?)(?:, log: | \()', text, re.M)
         if succeeded and isinstance(base, str) and not QUEUED_RESULT.search(text):
-            merges.extend(_merge_segments(command, base))
-    return merges, prompts
+            found = _merge_segments(command, base)
+            merges.extend(found)
+            scheduled = [] if found else scheduled  # a later merge needs its own run
+    return merges, prompts, scheduled
 
 
 def _turn_commands(events, cwd, *, follow_polls=False):
@@ -1913,7 +1918,7 @@ def post_merge_note(payload):
     if not isinstance(path, str) or not path:
         return ''
     cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
-    merges, prompts = _turn_merges(path, cwd)
+    merges, prompts, scheduled = _turn_merges(path, cwd)
     if not merges or any(KEEP_WORKTREE.search(prompt) for prompt in prompts):
         return ''
     targets, repositories = {}, {}
@@ -1953,7 +1958,7 @@ def post_merge_note(payload):
                 targets[worktree] = branch
     # A prompt that names the worktree or its branch with a keep or negation word keeps it.
     targets = {worktree: branch for worktree, branch in targets.items()
-               if not any((worktree in prompt or re.search(r'(?<![\w-])' + re.escape(branch) + r'(?![\w-])', prompt))
+               if worktree not in scheduled and not any((worktree in prompt or re.search(r'(?<![\w-])' + re.escape(branch) + r'(?![\w-])', prompt))
                           and KEEP_NEAR_NAME.search(prompt)
                           for prompt in prompts)}
     # A call the budget cut short reads like "no such ref", so a spent budget vouches for nothing.
