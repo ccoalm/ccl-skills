@@ -1,0 +1,39 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "passed",
+  "reason_code": null,
+  "findings": [],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "ad07cb47d7af567a884f17390ab0721f33104875",
+  "head": "114be7cd4c5736643e72490e5c5a2c579530d8e6",
+  "candidate_digest": "7fb14d0af38c77819b13caf85341442c08b8a68881c41829aa6482bc4fe99827",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "2529ea68f0979e82ae7ab46bcf432b9255756d6b3fa6cebb06ffffcde2a87b85",
+  "elapsed_seconds": 34.8,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "passed",
+      "returncode": 0,
+      "elapsed_seconds": 34.3,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T08:15:44+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T081544Z-review-3649544.txt"
+}
