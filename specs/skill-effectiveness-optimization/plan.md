@@ -1,6 +1,6 @@
 # 技能效果优化方案
 
-状态：执行中。S1 至 S4 已合入，S4 的小题对照提前结束，结论见“S4 结果”；S5 进行中，先查清了返工的起因，见“S5 第一步”。之后的跨会话交接见 `evidence/s6-replay.md`，评审该不该质疑做法，试过但没有采用，见“S7 结果”；任务书自己加的限制，也没找到达标的通用做法，见“S8 结果”。入口精简已做完第一个技能 `code-review`，见“S5 入口精简进度”。各切片各自开独立工作树，按顺序做，同一时间只做一片。一片合入后，做这一片的会话直接开新会话做下一片，不等人再提，直到 S5 做完。
+状态：执行中。S1 至 S4 已合入，S4 的小题对照提前结束，结论见“S4 结果”；S5 进行中，先查清了返工的起因，见“S5 第一步”。之后的跨会话交接见 `evidence/s6-replay.md`，评审该不该质疑做法，试过但没有采用，见“S7 结果”；任务书自己加的限制，也没找到达标的通用做法，见“S8 结果”。入口精简已做完 `code-review` 和 `testing-strategy`，见“S5 入口精简进度”。各切片各自开独立工作树，按顺序做，同一时间只做一片。一片合入后，做这一片的会话直接开新会话做下一片，不等人再提，直到 S5 做完。
 
 ## 目标与边界
 
@@ -59,6 +59,8 @@ Claude Code 给技能列表的预算约为上下文窗口的 1%，超出时会�
 | 正文不放会过期的信息 | [Anthropic：Skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | S2 |
 | 先在没有技能的条件下找出差距，再写刚好够用的说明 | 同上 | S4、S5 |
 | 只写模型不知道的内容，最重要的放在入口开头，细节按需读取 | 以上两份文档 | S5 |
+| 入口不超过 5,000 token；不容易意识到要查的坑留在入口，不放引用文件 | [Agent Skills：Best practices](https://agentskills.io/skill-creation/best-practices.md) | S5 |
+| 多余的要求不提高成功率，却增加两成以上成本 | [Evaluating AGENTS.md](https://arxiv.org/abs/2602.11988)（测的是仓库说明文件，不是技能，只作方向参考） | S5 |
 | 聚焦的技能优于大而全的技能；重流程会挤掉更简单的做法，需要写明适用边界和快速路径 | [SkillsBench](https://arxiv.org/abs/2602.12670)（任务和技能混杂，只作方向参考） | S4、S5 |
 
 ## 切片
@@ -475,9 +477,12 @@ Claude Code 给技能列表的预算约为上下文窗口的 1%，超出时会�
 一次一个技能，按“近 14 天加载次数 × 超出 5,000 token 的字节数”排序，重新统计后的顺序是 `code-review`、`testing-strategy`、`product-rd-workflow`、`tighten-doc`、`defect-diagnosis`、`multi-agent-delegation`。
 
 - **`code-review`（已做）：** 入口从 32,193 字节减到 11,790 字节，日常评审的命令直接写在入口里，评审闸和咨询的规则移到引用文件。两种模型回放六个情形，都没有变差；看得出变好的只有一处：DeepSeek 写日常命令时不再漏掉必填参数。其余记为“效果未验证”。
-- **下一个：** `testing-strategy`。
+- **`testing-strategy`（已做）：** 入口从 30,881 字节减到约 14,700 字节，正文不到 5,000 token。日常规则都留在入口，低频场景的细节和被缩短条目的原文移到 `entry-rule-details.md`。回放没有看出新旧差别，效果未验证。
+- **下一个：** `product-rd-workflow`。
 
-逐条规则的去向、回放和限制见 `evidence/s9-code-review-entry.md`。
+按本机真实加载的用量反推，这类文字每个 token 约合 2.9 字节，5,000 token 约等于 14,300 字节正文。之前按 17,000 字节估算偏宽，`code-review` 的 11,790 字节仍在限内。引用文件平时几乎没人读：加载 `testing-strategy` 的 834 个 Claude 会话里，830 个没有再读它的任何引用文件，所以日常要用的规则必须留在入口。
+
+逐条规则的去向、回放和限制见 `evidence/s9-code-review-entry.md` 和 `evidence/s11-testing-strategy-entry.md`。
 
 ### S5 的验证依据
 
@@ -513,8 +518,8 @@ Claude Code 给技能列表的预算约为上下文窗口的 1%，超出时会�
 | 含版本内容的技能引用文件 | 执行方 | updated | S2：11 个技能的 21 个引用文件，入口和说明不变 |
 | `nodejs-service-dev`、`typescript-dev` | 同级 | unchanged | S2 核对过：前者已要求查发布计划，后者来源是 2026 年 11 月核对的 |
 | `eval/code-quality-tasks` | 验证 | updated | S4：新增隐藏测试、沙箱和多 agent 对照，只作小任务回归用 |
-| `code-review` 的入口 | 执行方 | updated | S5：入口精简，少用的规则移到引用文件 |
-| 其余长入口技能 | 执行方 | pending | S5，下一个是 `testing-strategy` |
+| `code-review`、`testing-strategy` 的入口 | 执行方 | updated | S5：入口精简，少用的规则移到引用文件 |
+| 其余长入口技能 | 执行方 | pending | S5，下一个是 `product-rd-workflow` |
 | `hooks/`、`agent-context/` | 执行方 | updated | S3 |
 | `worktree-isolation` | 合并授权说明 | updated | S3：写明只查帮助的写法不算合并 |
 | `multi-agent-delegation` | 同级 | unchanged | S3 核对过：它的分块要求本来就限定在会丢中段的工具上 |

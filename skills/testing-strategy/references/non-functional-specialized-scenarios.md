@@ -1,6 +1,6 @@
 # Non-Functional And Specialized Testing — Scenario + Assertion Matrices
 
-Per-domain detail for the `## Non-Functional And Specialized Testing` section of `SKILL.md`. The entrypoint keeps the ownership/pointer surface; the domain index, each domain's gate intent, full scenario/assertion matrix, and routing handoffs live here.
+Per-domain detail for the specialized-test row of **Load When** in `SKILL.md`. The entrypoint keeps the ownership/pointer surface; the domain index, each domain's gate intent, full scenario/assertion matrix, and routing handoffs live here.
 
 ## Domain index
 
