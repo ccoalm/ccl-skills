@@ -1,0 +1,82 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve the closeout reread before reporting completion",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 86,
+      "body": "The merged loading rule drops the old explicit `报完成` trigger. An agent can finish a local rewrite and report “修改完成” without claiming optimization, publishing, syncing, committing or pushing, leaving no specified deadline for the mandatory closeout reread. Restore the completion trigger alongside the narrower claims."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve formal identifiers independently of how readers use them",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 66,
+      "body": "The new rule permits retaining formal names only when readers search for, select or enter them. A teammate reading an API compatibility report may need the exact field or contract name to distinguish two otherwise similar changes without performing any of those actions. Following this rule removes information that `closeout-reread.md` explicitly requires preserving."
+    },
+    {
+      "severity": "P2",
+      "title": "Remove unsupported factual additions from the sentence examples",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 68,
+      "body": "“导出未验” establishes only that export is unverified. The proposed rewrite asserts that the feature has been fixed, even if implementation is still pending. The adjacent examples likewise assume a particular fallback algorithm and that an unspecified P95 measures query latency. Following these examples can turn missing context into false claims despite question five's preservation rule."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish an unknown rollout date from an undecided rollout date",
+      "file": "skills/tighten-doc/references/writing-judgments.md",
+      "line": 91,
+      "body": "The source account gives no rollout schedule, but the rewritten report says the schedule has not been decided and line 94 explicitly requires that statement. If the rollout owner has already scheduled the remaining stores but omitted the date from the work record, the example teaches the writer to misreport an existing decision. State that the supplied material does not give the date."
+    },
+    {
+      "severity": "P2",
+      "title": "Check replay outputs against their source material for meaning changes",
+      "file": "specs/skill-effectiveness-optimization/evidence/s13-tighten-doc-purpose.md",
+      "line": 103,
+      "body": "The comparison judges see only the rewritten outputs, so a more readable answer that removes a binding qualification or invents completion can win. The fourth-round analysis already identifies two missing qualifications that the judges could not detect. Add a separate source-aware fidelity check to the replay protocol so the pending final run can detect regressions against the stated accuracy objective."
+    },
+    {
+      "severity": "P3",
+      "title": "Report the complaint sample using the actual inclusion criteria",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1212,
+      "body": "The register describes all 98 sampled messages as complaints about unreadable text, although the evidence excludes 18 as unrelated and counts the 57 prior skill loads across the unfiltered sample. Readers cannot infer how many of the 80 qualifying complaints followed a skill load. Label the denominator as unfiltered candidates or recalculate the numerator for the qualifying sample."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "92cfa8ed0535b543295876f798d39cf95c485359",
+  "head": "43a33b1a7daa805b3f6e58520a0a534800f730f9",
+  "candidate_digest": "0cd68edd46ec1d6e5c50bd716cb004826554bcd3319bb28f27c5298168b80b74",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "da673628b82a61888d758c861cde18a6cade53e593f043064a436b0c2b8454c0",
+  "elapsed_seconds": 50.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 49.6,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T12:16:01+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T121601Z-review-2653878.txt"
+}
