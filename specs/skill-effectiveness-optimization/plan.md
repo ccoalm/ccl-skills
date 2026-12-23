@@ -474,7 +474,7 @@ Claude Code 给技能列表的预算约为上下文窗口的 1%，超出时会�
 
 一次一个技能，按“近 14 天加载次数 × 超出 5,000 token 的字节数”排序，重新统计后的顺序是 `code-review`、`testing-strategy`、`product-rd-workflow`、`tighten-doc`、`defect-diagnosis`、`multi-agent-delegation`。
 
-- **`code-review`（已做）：** 入口从 32,193 字节减到 11,508 字节，日常评审的命令直接写在入口里，评审闸和咨询的规则移到引用文件。两种模型回放六个情形，都没有变差；看得出变好的只有一处：DeepSeek 写日常命令时不再漏掉必填参数。其余记为“效果未验证”。
+- **`code-review`（已做）：** 入口从 32,193 字节减到 11,790 字节，日常评审的命令直接写在入口里，评审闸和咨询的规则移到引用文件。两种模型回放六个情形，都没有变差；看得出变好的只有一处：DeepSeek 写日常命令时不再漏掉必填参数。其余记为“效果未验证”。
 - **下一个：** `testing-strategy`。
 
 逐条规则的去向、回放和限制见 `evidence/s9-code-review-entry.md`。

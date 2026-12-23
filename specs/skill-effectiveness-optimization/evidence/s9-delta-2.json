@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Validate the deletion replay with the router’s `write-finality` tag",
+      "file": "specs/skill-effectiveness-optimization/evidence/s9-code-review-entry.md",
+      "line": 78,
+      "body": "The cited entry maps deletion to `data-migration`, but `feature-risk-router/SKILL.md:31` assigns deletes and bulk operations to `write-finality`; line 44 reserves `data-migration` for migration, backfill, indexing, and data movement. In the replay’s online bulk-deletion scenario, following this supposedly corrected recipe can omit write-finality’s idempotency, authoritative-postcondition, retry, and recovery checks. The evidence and new source-register row therefore certify the wrong tag."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not claim the mandatory diff-first load was preserved or fully dispositioned",
+      "file": "specs/skill-effectiveness-optimization/evidence/s9-code-review-entry.md",
+      "line": 60,
+      "body": "Baseline `skills/code-review/SKILL.md:191` requires loading `diff-first-runner.md` before every daily review/challenge; the new entry’s line 89 requires it only for unexplained behavior. A successful daily run can therefore skip a formerly mandatory contract. This violates the stated no-rule-loss completion criterion and contradicts line 89’s claim that the mandatory-load finding in `s9-review.json` was fixed; the Orca warning addresses only one consequence."
+    },
+    {
+      "severity": "P2",
+      "title": "Account for ordinary plan and architecture-decision reviews in the lane mapping",
+      "file": "specs/skill-effectiveness-optimization/evidence/s9-code-review-entry.md",
+      "line": 51,
+      "body": "The baseline supports normal plan reviews at `SKILL.md:14` and requires challenge mode for architecture, economics, and IA at line 19. The new lane table covers code/test changes, router-defined high-risk work, chain completion, and consult only when no plan is being reviewed. A newly added, non-high-risk architecture plan fits none of those lanes, leaving no documented runner for the requested challenge. Retaining decision-prompt text in the manual reference does not restore the pre-invocation route that this row claims is covered."
+    },
+    {
+      "severity": "P3",
+      "title": "Include the dropped CLI-maintenance reference trigger in the obligation audit",
+      "file": "specs/skill-effectiveness-optimization/evidence/s9-code-review-entry.md",
+      "line": 46,
+      "body": "Baseline `SKILL.md:195` explicitly requires loading `timeout-auth-and-capabilities.md` when maintaining wrapper CLI-flag adoption; the new entry’s line 94 merely describes that file and retains only the timeout/auth-failure trigger elsewhere. A maintainer changing CLI flags can consequently follow the new entry without loading the adoption policy. The instruction inside the unread reference cannot restore that trigger, so this is another weakened loading obligation omitted from the supposedly complete mapping."
+    }
+  ],
+  "selected_client": "kimi",
+  "reviewer_family": "kimi",
+  "implementer_family": "claude",
+  "base": "4e77529c10e977e1b53be64d6a72dc9f49b768af",
+  "head": "6ea1b5a9bbad3851dc8cdee7727f4c5e77e06d34",
+  "candidate_digest": "0e4b6ab054d1840a6defa38ff253d141626b5362cd01d04336297a0a60154f35",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "30939733cd1b4873ec32718fb49a61391c89b4ad5b24204c150f8d29757e8ccb",
+  "elapsed_seconds": 1209.5,
+  "attempts": [
+    {
+      "client": "kimi",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 1209.3,
+      "model": "kimi-code/k3.1-pro"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-23T05:50:05+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T055005Z-review-848702.txt"
+}
