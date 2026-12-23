@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { acquireLock, atomicJson, canonicalAlias, copyRegularTree, verifyTree } from "./fs-safe.js";
+import { acquireLock, applyReleaseModes, atomicJson, canonicalAlias, copyRegularTree, verifyTree } from "./fs-safe.js";
 import { manifestFor, readManifest, readRelease } from "./manifest.js";
 import type { Manifest, Options, Result } from "./types.js";
 import { compare } from "./version.js";
@@ -128,10 +128,11 @@ function assertExclusiveRoot(base: string, root: string, createBase = false) {
 	}
 }
 
-function command(args: string[], context: ClaudeContext, allowFailure = false) {
+function command(args: string[], context: ClaudeContext, allowFailure = false, cwd?: string) {
 	const result = spawnSync("claude", args, {
 		encoding: "utf8",
 		env: context.env || process.env,
+		cwd,
 	});
 	if (result.error && !allowFailure) throw result.error;
 	if (result.status !== 0 && !allowFailure)
@@ -178,6 +179,7 @@ function prepare(context: ClaudeContext, old: Manifest | null) {
 		const staging = join(snapshots, `.staging-${release.snapshotHash}-${process.pid}`);
 		rmSync(staging, { recursive: true, force: true });
 		copyRegularTree(join(p.assets, "marketplace"), join(staging, "marketplace"));
+		applyReleaseModes(staging, release.files);
 		const errors = verifyTree(staging, release.files);
 		if (errors.length) {
 			rmSync(staging, { recursive: true, force: true });
@@ -196,7 +198,12 @@ function removeRegistration(context: ClaudeContext) {
 	const current = state(context);
 	if (!current.host) throw new Error(current.hostFailure.message);
 	if (current.plugin) command(["plugin", "uninstall", REF, "--scope", "user"], context);
-	if (current.marketplace) command(["plugin", "marketplace", "remove", MARKET, "--scope", "user"], context);
+	// Claude resolves project settings from the working directory. In the home
+	// directory those are the user settings themselves, and a remove limited to user
+	// scope then keeps the registration; a retry fails because nothing declares it any
+	// more. Remove it from every scope, from the managed root, which has no project
+	// settings, so the settings of the caller's project are never edited.
+	if (current.marketplace) command(["plugin", "marketplace", "remove", MARKET], context, false, paths(context).root);
 }
 
 function installRegistration(marketplace: string, context: ClaudeContext) {

@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAntigravity } from "../dist/antigravity-adapter.js";
+import { unpackedAssets, UMASKS, UNEXPLAINED_MODES } from "./helpers.mjs";
 
 const assets = join(process.cwd(), "dist/assets"), plugin = join(assets, "marketplace/plugins/ccl-skills");
 
@@ -62,7 +63,7 @@ function release(f, version) {
 	return dir;
 }
 const receiptOf = (f) => JSON.parse(readFileSync(join(f.managed, "install-receipt.json"), "utf8"));
-const backups = (f) => readdirSync(join(f.home, ".gemini")).filter((name) => name.startsWith(".ccl-skills-backup-"));
+const backups = (f) => readdirSync(join(f.home, ".gemini")).filter((name) => /^\.ccl-skills-(backup|staging)-/.test(name));
 
 test("Antigravity install, doctor, uninstall preview and uninstall round-trip", () => {
 	const f = fixture();
@@ -79,6 +80,29 @@ test("Antigravity install, doctor, uninstall preview and uninstall round-trip", 
 	assert.equal(removed.status, "uninstalled", removed.message);
 	assert.equal(existsSync(f.installed), false);
 	assert.equal(existsSync(f.managed), false);
+});
+
+for (const umask of UMASKS) test(`Antigravity installs a package npm unpacked under umask ${umask.toString(8)}`, () => {
+	const f = fixture(), unpacked = unpackedAssets(f.root, umask);
+	const installed = f.run("install", {}, {}, unpacked);
+	assert.equal(installed.status, "installed", installed.message);
+	assert.equal(f.run("doctor", {}, {}, unpacked).status, "healthy");
+	assert.equal(lstatSync(join(f.installed, "hooks.json")).mode & 0o777, 0o644);
+	assert.deepEqual(backups(f), []);
+	assert.equal(f.run("uninstall", { yes: true }, {}, unpacked).status, "uninstalled");
+});
+
+test("Antigravity refuses a package that differs from its release before calling the host", () => {
+	const cases = { changed: (dir) => appendFileSync(join(dir, "hooks.json"), "\n"), extra: (dir) => writeFileSync(join(dir, "EXTRA"), "x"),
+		...Object.fromEntries(UNEXPLAINED_MODES.map(([name, path, mode]) => [name, (dir) => chmodSync(join(dir, path), mode)])),
+		missing: (dir) => rmSync(join(dir, "hooks.json")), symlink: (dir) => symlinkSync("hooks.json", join(dir, "LINK")) };
+	for (const [name, damage] of Object.entries(cases)) {
+		const f = fixture(), unpacked = unpackedAssets(f.root, 0o077);
+		damage(join(unpacked, "marketplace/plugins/ccl-skills"));
+		assert.equal(f.run("install", {}, {}, unpacked).status, "package-drift", name);
+		assert.doesNotMatch(f.calls(), /plugin install/, name);
+		assert.deepEqual(backups(f), [], name);
+	}
 });
 
 test("Antigravity refuses to replace or remove a plugin npm did not install", () => {

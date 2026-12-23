@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { acquireLock, atomicJson, canonicalAlias, copyRegularTree, durableUnlink, verifyTree } from "./fs-safe.js";
+import { acquireLock, applyReleaseModes, atomicJson, canonicalAlias, copyRegularTree, durableUnlink, verifyTree } from "./fs-safe.js";
 import { readRelease } from "./manifest.js";
 import type { OwnedFile, Options, Result } from "./types.js";
 import { compare } from "./version.js";
@@ -12,7 +12,7 @@ import { probeHostVersion } from "./host-probe.js";
 // and replaces that whole directory on reinstall, so nothing here needs to persist
 // beyond a receipt: the version and the exact file inventory npm installed.
 // Ownership means the installed directory is byte-identical to that receipt. The
-// package's own bundled plugin is the install source; an update keeps a verified
+// package's own bundled plugin, copied aside, is the install source; an update keeps a verified
 // temporary backup of the current install for rollback. A journal records only
 // that an operation was in flight: recovery compares the installed tree with the
 // current package and the existing receipt, never with anything the journal says.
@@ -193,8 +193,25 @@ function installOrUpdate(commandName: "install" | "update", options: Options, co
 	}
 	if (commandName === "update" && !options.yes)
 		return { code: 0, status: "dry-run", message: "Antigravity update preview", plan: ["back up the current install", "agy plugin install from the package", "verify the installed copy byte-for-byte"] };
-	const sourceErrors = verifyTree(p.source, candidate.files);
-	if (sourceErrors.length) return { code: 3, status: "package-drift", message: "the packaged plugin does not match its release manifest", details: { errors: sourceErrors } };
+	// agy copies modes from its source, so it installs from a copy that has the release's modes.
+	const stagingRoot = mkdtempSync(join(p.gemini, ".ccl-skills-staging-")), staged = join(stagingRoot, NAME);
+	try {
+		const sourceErrors = stagePlugin(p.source, staged, candidate.files);
+		if (sourceErrors.length) return { code: 3, status: "package-drift", message: "the packaged plugin does not match its release manifest", details: { errors: sourceErrors } };
+		return replacePlugin(p, commandName, staged, old, candidate, context);
+	} finally {
+		rmSync(stagingRoot, { recursive: true, force: true });
+	}
+}
+
+function stagePlugin(source: string, staged: string, files: OwnedFile[]): string[] {
+	try { copyRegularTree(source, staged); }
+	catch (error) { return [error instanceof Error ? error.message : String(error)]; }
+	applyReleaseModes(staged, files);
+	return verifyTree(staged, files);
+}
+
+function replacePlugin(p: Paths, commandName: "install" | "update", source: string, old: Receipt | null, candidate: Receipt, context: AntigravityContext): Result {
 	if (context.isInterrupted?.()) return { code: 130, status: "interrupted", message: "Antigravity operation interrupted before public mutation", interrupted: true };
 	const backupRoot = old ? mkdtempSync(join(p.gemini, ".ccl-skills-backup-")) : null, backup = backupRoot ? join(backupRoot, NAME) : null;
 	try {
@@ -205,7 +222,7 @@ function installOrUpdate(commandName: "install" | "update", options: Options, co
 		mkdirSync(p.root, { recursive: true });
 		atomicJson(p.journal, { schema: 1, operation: commandName, version: candidate.version });
 		try {
-			install(p, p.source, candidate.files, context);
+			install(p, source, candidate.files, context);
 			throwIfInterrupted(context);
 			atomicJson(p.receipt, candidate);
 			unlinkIfPresent(p.journal);
