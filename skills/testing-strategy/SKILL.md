@@ -5,21 +5,19 @@ description: "怎么测 / 先写测试用例 / test cases first / 写测试 / �
 
 # Testing Strategy
 
-Owns test scope, layer choice, verification evidence and CI gates.
-
 - Code/test changes require self-checks; invoke `code-review` automatically before completion.
 
 ## Quick Path
 
 For a clear, low-risk change. Other work also follows *Workflow*.
 
-1. **Look first.** Settle the acceptance source and scope (*Workflow*) there, including any `.report-config.json` or given TCs. Use the repository's own test wrapper. Search existing tests for the same function, endpoint or scenario, and extend what you find.
+1. **Look first.** Settle the acceptance source and scope (*Workflow*). If TCs are given or the working directory has `.report-config.json`, must first read `references/structured-tc-input-translation.md`. Use the repository's own test wrapper. Search existing tests for the same function, endpoint or scenario, and extend what you find.
 2. **Write the cases before the code.** One line per case: scenario, layer, assertion, data/dependency, command, expected current result, owner.
-3. **See it fail.** Run the test, at the lowest layer that proves the risk, before the fix. It must fail for the missing behavior, not a broken import.
+3. **See it fail.** Run the test, at the lowest layer that proves the risk, before the fix. It must fail for the missing behavior, not a broken import or fixture.
 4. **Implement and rerun.** Then break the behavior the test names, see it go RED, and restore safely (*Assertions*).
 5. **Run what the change affects.** A lane the repository requires locally runs at its contract's moment once per candidate, not after each fix.
 6. **Check the test.** This closeout checklist walk is required before review: it asserts a result, not just that nothing threw; its name states the behavior and expected outcome; no branch in it decides whether or what it asserts; repeated setup sits in a named builder; same-logic inputs are parameterized.
-7. **Report** the commands, results and case map, then review.
+7. **Report** the commands, results and case map.
 
 ## Core Rules
 
@@ -60,8 +58,8 @@ For a clear, low-risk change. Other work also follows *Workflow*.
 **Evidence and completion**
 
 - Do not answer "tests are complete" from command output alone. Map each important scenario to a written case or a `blocked`, `live-only`, `product gap`, `infra-error` or `not applicable` row.
-- Judge coverage by what command runs a test, its dependencies, assertion strength and whether failure blocks delivery, not by file counts. Tests that only log, sleep, use random or live data, call live models or sit behind non-blocking CI prove nothing; tests that depend on fixed DB, cache or network state are medium evidence. Evidence about an agent's output observes the world, not its self-report.
-- Benchmarks, smoke scripts, click-throughs, scaffold or grep checks, compile-only gates and generated starter tests never replace assertion-based tests. If there is nothing else, add a small framework and focused tests now.
+- Judge coverage by what command runs a test, its dependencies, assertion strength and whether failure blocks delivery, not by file counts or names. Tests that only log, sleep, use random or live data, call live models or sit behind non-blocking CI prove nothing; tests that depend on fixed DB, cache or network state are medium evidence. Evidence about an agent's output observes the world, not its self-report.
+- Benchmarks, smoke scripts, click-throughs, scaffold or grep checks, compile-only gates and generated starter tests never replace assertion-based tests. If there is nothing else, add a small deterministic framework and focused tests now.
 - Leave the wider matrix to CI only if verified blocking jobs cover it; otherwise run the missing gate or mark the work incomplete. Reuse a green result only on the same recorded tree. "Skip CI" lowers ceremony, not rigor.
 - UI that calls APIs needs more than one layer; mocked component tests must not be treated as proof that runtime integration works. Browser smoke asserts visible outcomes; UI evidence covers design quality, not only DOM presence.
 - Discovery returning nothing does not make a browser, device or E2E layer unavailable (`references/e2e-real-flow-testing.md`). If a blocking runtime layer really is, delivery is not complete: use `pre-runtime-test-ready` only when code, lower-layer tests and builds are done and a named owner must finish the runtime gate, otherwise `blocked`. Do not describe such work as done, fixed, merge-ready, or release-ready.
@@ -91,10 +89,10 @@ Multi-layer, user-visible, contract-visible, flaky, release-blocking, bug-regres
 First settle:
 
 - **Acceptance source**, for behavior-changing product delivery. Record `acceptance-source lookup: found <artifact/section>` or `acceptance-source lookup: absent <locations checked>`. Found: keep the complete point-ID set and its decisions; TCs may refine but never silently narrow them. Then resolve the TCs, or record their absence as a coverage gap, per `references/structured-tc-input-translation.md`. Absent: functional completeness is blocked; get an acceptance inventory from `product-rd-workflow`, not cases generated from the code. An exemption claimed at entry (docs-only, refactor, mechanical) skips this; the reviewer confirms or rejects it at closeout.
-- **Scope.** Take it from the request, a task artifact, or a UI/UX Design brief with a stable slice/surface, consumers, owners and criterion IDs. A current, resolvable Design brief or accepted scope artifact is evidence, not inference; stale conversation is not. Otherwise inspect the repository contract and diff. Ask one concrete question only when two or more plausible scopes remain and choosing among them would materially change the test plan, and wait for the answer.
+- **Scope.** Take it from the request, a current task artifact, or a UI/UX Design brief with a stable slice/surface, consumers, owners and criterion IDs. A current, resolvable Design brief or accepted scope artifact is evidence, not inference; stale conversation is not. Otherwise inspect the repository contract and diff. Ask one concrete question only when two or more plausible scopes remain and choosing among them would materially change the test plan, and wait for the answer.
 
 1. **Discover the test topology**: guidance, wrappers, markers.
-2. **Name the behavior to prove** and the risk if it is wrong. Consider role, entry path, data state, permission, dependency health, device, locale, network and recovery. For API, RPC and boundary changes record the contract definition first; missing owner or boundary evidence is an `open coverage gap`.
+2. **Name the behavior to prove** and the risk if it is wrong. Consider role, entry path, data state, permission, dependency health, device, locale, network and recovery. For API, RPC and boundary changes record the contract definition first; missing owner or boundary evidence is an `open coverage gap`, not a pass.
 3. **Choose the lowest sufficient layer**: unit, component/API/contract, architecture/static, integration, then E2E only for critical journeys. For high risk, prove each triggered failure class there, then add one drill or real-flow smoke for the most expensive one.
 4. **Define the data**: small fixtures named by scenario.
 5. **Define the assertions**: the user- or caller-visible result, plus persisted state or events. In E2E, also capture console errors and failed requests.

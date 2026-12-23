@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Restore the unconditional structured-TC reference trigger",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 16,
+      "body": "A low-risk test-only change with a supplied TC file or `.report-config.json` can now skip the translation guide. The explicit instruction to use it at line 93 applies only to behavior-changing product delivery with a found acceptance source. Other work can therefore miss the required active-case lookup, deprecated-case filtering, and TC translation."
+    },
+    {
+      "severity": "P2",
+      "title": "Require a current task artifact when determining scope",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 94,
+      "body": "An agent can take scope from a superseded task artifact and omit scenarios added by a newer decision. The shortened sentence permits any task artifact, while the following sentence only explicitly rejects stale conversation. The current-authoritative-artifact requirement survives in the details reference, which ordinary non-UI work need not load."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "2d663fa702ce09d781c8ab73bb130ca5413943eb",
+  "head": "dfe341bba4d4ccbb3404db082af5f41dddaf46f3",
+  "candidate_digest": "f7e385e1d83195d1eb9dc4592e7633c0bec21e297e033bde4593de4549cbacbb",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "08a9a0d16841c7d19e932a5f33a49d391bb613b72ecdafe85b633c04caf2d149",
+  "elapsed_seconds": 89.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 88.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T07:07:17+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T070717Z-review-1827331.txt"
+}
