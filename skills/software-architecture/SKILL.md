@@ -1,6 +1,6 @@
 ---
 name: software-architecture
-description: "Design backend architecture and service boundaries. Triggers: Kafka 消费与重试, Go/Python/Node.js/TypeScript 服务重构, 后端架构怎么设计, 微服务怎么拆, 分层与模块, 数据归属, 领域模型, 多租户隔离, 分库分表, 扩容, RPC 接口定义. One file or function → its dev skill."
+description: "Design backend architecture and service boundaries. Triggers: 后端架构怎么设计, 分层与模块, Kafka 消费与重试, Go/Python/Node.js/TypeScript 服务重构, 微服务怎么拆, 数据归属, 领域模型, 多租户隔离, 分库分表, 扩容, RPC 接口定义. One file or function → its dev skill."
 ---
 
 # Software Architecture

@@ -21,7 +21,7 @@ Each batch is one pull request.
 
 After batch 4, scan the packed npm package and the marketplace copies for Chinese as well as the source tree.
 
-Batch 3 must keep every rule's meaning, testing requirements above all. Text that tests or scripts match changes together with them. The `tighten-doc` instructions wait until the open work on that skill has merged.
+Batch 3 must keep every rule's meaning, testing requirements above all. Text that tests or scripts match changes together with them. The rewrite of the `tighten-doc` instructions has merged, so that skill can be translated too. Its entry file is exactly at the 5,000-word limit, so measure it again after translation.
 
 ## Batch 1 design
 
@@ -36,7 +36,7 @@ Batch 3 must keep every rule's meaning, testing requirements above all. Text tha
 | Case | Level | Expected result |
 | --- | --- | --- |
 | List the skills with `npx skills add <repo> --list` | Real command | Every description opens in English |
-| 173 Chinese and English routing questions, old and new wording | Model evaluation | No question does worse. A question that drops is repeated at least 20 times per side |
+| 177 Chinese and English routing questions, old and new wording | Model evaluation | No question does worse. A question that drops is repeated at least 20 times per side |
 | Descriptions cut to 100 characters | Model evaluation | No worse than the old wording |
 | 34 English questions, one per skill and one that needs none | Model evaluation | Each reaches its skill |
 | 15 questions on subjects the old wording named outside its triggers | Model evaluation | Same result as the old wording |

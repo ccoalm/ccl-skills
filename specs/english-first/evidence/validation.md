@@ -32,7 +32,7 @@ A script compared every sentence of the old README with the new README and the t
 
 ## Independent review
 
-Codex reviewed the change, and every finding was checked against the source. `review.json`, `challenge.json`, `delta-review.json`, `rule-review.json`, `rule-challenge.json` and `final-review.json` hold the full results.
+Codex reviewed the change, and every finding was checked against the source. `review.json`, `challenge.json`, `delta-review.json`, `rule-review.json`, `rule-challenge.json` and `final-review.json` hold the full results. The branch was later rebased onto a newer `main`, so the commit IDs in those files are from before the rebase.
 
 | Pass | Finding | Result |
 | --- | --- | --- |
@@ -51,3 +51,5 @@ Codex reviewed the change, and every finding was checked against the source. `re
 | Last review, of the arrow rule | No test had an arrow to an unknown target | Both cases added; altering the rule in either direction makes the test fail |
 
 No pass had a finding about the Git text rule in `AGENTS.md`.
+
+Gemini, through the `agy` command line (external), then read the last fix and the merged `tighten-doc` description. This was an extra opinion, not a gate result. It had three findings and none led to a change: two need separators or trigger phrases that the description format does not allow, and one describes a test fixture that would stop with an error, not pass by mistake.

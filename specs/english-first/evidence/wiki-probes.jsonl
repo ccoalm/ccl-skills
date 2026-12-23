@@ -1,0 +1,8 @@
+{"id": "wiki-1", "utterance": "更新 wiki，把这周定下来的结论写进去", "expected_skill": "tighten-doc", "frozen_at_sha": "root"}
+{"id": "wiki-2", "utterance": "整理 wiki，有几页讲的是同一件事", "expected_skill": "tighten-doc", "frozen_at_sha": "root"}
+{"id": "wiki-3", "utterance": "wiki 首页的结论过时了，按最新结果更新一下", "expected_skill": "tighten-doc", "frozen_at_sha": "root"}
+{"id": "wiki-4", "utterance": "把评测的新数据补到共享报告里，前面的旧结论一起改掉", "expected_skill": "tighten-doc", "frozen_at_sha": "root"}
+{"id": "wiki-5", "utterance": "update the wiki page with the decisions from today's meeting notes", "expected_skill": "tighten-doc", "frozen_at_sha": "root"}
+{"id": "wiki-6", "utterance": "our wiki has three pages about the same onboarding steps, merge and tidy them", "expected_skill": "tighten-doc", "frozen_at_sha": "root"}
+{"id": "wiki-7", "utterance": "更新 wiki 上的服务架构，模块要重新拆", "expected_skill": "software-architecture", "frozen_at_sha": "root"}
+{"id": "wiki-8", "utterance": "整理 wiki 里的发版范围，先确认这次上线哪些", "expected_skill": "release-coordination", "frozen_at_sha": "root"}
