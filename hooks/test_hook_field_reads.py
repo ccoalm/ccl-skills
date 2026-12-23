@@ -375,7 +375,8 @@ def group_broad(sb, record):
 
 
 def group_edit(sb, record):
-    # Edit isolation guard, with and without the Python normalizer.
+    # Edit isolation guard, with and without the Python normalizer. The allowed
+    # target is a feature branch in a linked worktree, which the baseline allows too.
     edit_iso = {"tool_name": "Edit", "tool_input": {"file_path": "<T>/shared/a.txt"}}
 
     def patch(body):
@@ -384,13 +385,13 @@ def group_edit(sb, record):
 
     scenarios = {
         "protected": edit_iso,
-        "plain": put(edit_iso, ("tool_input", "file_path"), "<T>/plain/a.txt"),
+        "plain": put(edit_iso, ("tool_input", "file_path"), "<T>/mr-feat/a.txt"),
         "nl-name-beside-symlink": put(edit_iso, ("tool_input", "file_path"), "<T>/shared/nl\n"),
         "patch-malformed-empty": {"tool_name": "apply_patch", "tool_input": {"command": "nope"}},
-        "patch-malformed-with-target": patch("*** Add File: plain/b.txt\n+x\n*** Bogus\n"),
+        "patch-malformed-with-target": patch("*** Add File: mr-feat/b.txt\n+x\n*** Bogus\n"),
         "patch-second-target-protected": patch(
-            "*** Add File: plain/b.txt\n+x\n*** Add File: shared/b.txt\n+x\n"),
-        "patch-plain": patch("*** Add File: plain/b.txt\n+x\n"),
+            "*** Add File: mr-feat/b.txt\n+x\n*** Add File: shared/b.txt\n+x\n"),
+        "patch-plain": patch("*** Add File: mr-feat/b.txt\n+x\n"),
     }
     # Several documents: the jq-only normalizer emits one object for each.
     raw = {
@@ -533,7 +534,7 @@ def count_jq(sb, source="candidate"):
         "merge-trailing-newline": (MERGE, {"session_id": "SA", "cwd": "<T>/mr-feat",
                                            "tool_input": {"command": "ls\n"}}, ()),
         "broad": (BROAD, {"tool_name": "Bash", "tool_input": {"command": "ls"}}, ()),
-        "edit": (EDIT, {"tool_name": "Edit", "tool_input": {"file_path": "<T>/plain/a.txt"}}, ()),
+        "edit": (EDIT, {"tool_name": "Edit", "tool_input": {"file_path": "<T>/mr-feat/a.txt"}}, ()),
     }
     counts = {}
     for name, (script, payload, args) in runs.items():

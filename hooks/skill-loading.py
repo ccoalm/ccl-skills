@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 import uuid
@@ -373,13 +374,80 @@ def with_context(base, text):
     return {**base, 'hookSpecificOutput': output}
 
 
+def shared_writes(paths, cwd):
+    """Skill text is behavior on the shared surface, so markdown counts there only."""
+    return [path for path in shared_skill_paths(paths, cwd)
+            if Path(path).suffix.lower() in SOURCE_EXTENSIONS or Path(path).suffix.lower() == '.md']
+
+
+def isolated_paths(paths, cwd):
+    """The source and shared-skill files among these that the edit-isolation guard has to judge.
+    A temporary directory is scratch, except the repository the command starts in and its main checkout."""
+    root, through_git = project_root(cwd)
+    kept = [root] if root and through_git else []
+    try:
+        # A linked worktree's `.git` is a file that names <main checkout>/.git/worktrees/<name>.
+        marker = Path(root or '/', '.git').read_text(encoding='utf-8').strip()
+        admin = Path(root, marker.removeprefix('gitdir: ')).resolve()
+        if admin.parts[-3:-1] == ('.git', 'worktrees'):
+            kept.append(str(admin.parents[2]))
+    except (OSError, ValueError, TypeError):
+        pass
+    scratch, shared = temporary_directories(), shared_writes(paths, cwd)
+    return [path for path in paths if (Path(path).suffix.lower() in SOURCE_EXTENSIONS or path in shared)
+            and (any(_under(path, directory) for directory in kept)
+                 or not any(_under(path, directory) for directory in scratch))]
+
+
+def shell_writes(payload, get_normalizer):
+    """(command, session directory, files it would write, directory it starts in), or None when it writes none."""
+    args = payload.get('tool_input')
+    command = args.get('command') if isinstance(args, dict) else None
+    if not may_write_from_bash(command):
+        return None
+    cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
+    # The shell call's own directory, when the host passes one (OpenCode `workdir`).
+    workdir = next((args[key] for key in ('workdir', 'cwd', 'Cwd') if isinstance(args.get(key), str) and args[key]), None)
+    start = os.path.join(cwd, workdir) if workdir else cwd
+    return command, cwd, get_normalizer().bash_write_targets(command, start), start
+
+
+def isolation_verdict(command, written, cwd):
+    """What the edit-isolation guard says about the files a shell command would write: its denial,
+    a warning when it cannot decide, or {}. The guard owns the rule; edit tools reach it directly,
+    a shell command only through here. All files go in one patch-shaped event, so none is left out.
+    A worktree that the same command creates does not exist yet, so a file in it is judged by the
+    checkout around it."""
+    targets = [path for path in dict.fromkeys(isolated_paths(written, cwd)) if '\n' not in path]
+    if not targets:
+        return {}
+    patch = '\n'.join(['*** Begin Patch', *('*** Update File: ' + target for target in targets), '*** End Patch'])
+    event = {'hook_event_name': 'PreToolUse', 'tool_name': 'apply_patch', 'cwd': cwd, 'tool_input': {'command': patch}}
+    try:
+        run = subprocess.run(['bash', str(ROOT / 'hooks/guard-edit-isolation.sh')], input=json.dumps(event),
+                             capture_output=True, text=True, timeout=6)  # the hook itself has 10 seconds
+        verdict = json.loads(run.stdout) if run.stdout.strip() or run.returncode else {}
+        if verdict.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny':
+            if re.search(r'\bworktree\s+add\b', command):
+                verdict['hookSpecificOutput']['permissionDecisionReason'] += (
+                    ' Create the worktree in a command of its own, then write to it.')
+            return verdict
+        return {key: verdict[key] for key in ('systemMessage',) if key in verdict}
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        return {'systemMessage': 'Edit-isolation guard degraded: it could not check the files this shell command writes.'}
+
+
 def handle(payload, base):
     specific = base.get('hookSpecificOutput', {})
-    if (base.get('continue') is False or base.get('decision') == 'block'
-            or isinstance(specific, dict) and specific.get('permissionDecision') in ('deny', 'ask', 'allow')):
+    decision = specific.get('permissionDecision') if isinstance(specific, dict) else None
+    if base.get('continue') is False or base.get('decision') == 'block' or decision == 'deny':
         return base
     event = payload.get('hook_event_name')
     tool = payload.get('tool_name')
+    if decision in ('ask', 'allow'):
+        # Settled for this checkpoint, but a question must not stand in for the isolation refusal.
+        writes = shell_writes(payload, normalizer) if event == 'PreToolUse' and tool == 'Bash' else None
+        return {**base, **(isolation_verdict(writes[0], *writes[2:]) if writes else {})}
     _module = None
 
     def get_normalizer():
@@ -412,19 +480,15 @@ def handle(payload, base):
         # project, and only while the context has loaded no ccl-skills skill:
         # a false positive spends the context's single attempt, and runs that
         # skip every skill are the observed failure.
-        args = payload.get('tool_input')
-        command = args.get('command') if isinstance(args, dict) else None
-        if not may_write_from_bash(command):
+        writes = shell_writes(payload, get_normalizer)
+        if writes is None:
             return base
-        edit_cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
-        # The shell call's own directory, when the host passes one (OpenCode `workdir`).
-        workdir = next((args[key] for key in ('workdir', 'cwd', 'Cwd')
-                        if isinstance(args.get(key), str) and args[key]), None)
-        command_cwd = os.path.join(edit_cwd, workdir) if workdir else edit_cwd
-        written = get_normalizer().bash_write_targets(command, command_cwd)
-        shared = [path for path in shared_skill_paths(written, edit_cwd)
-                  if Path(path).suffix.lower() in SOURCE_EXTENSIONS or Path(path).suffix.lower() == '.md']
-        project = [] if shared else project_source_paths(written, edit_cwd)
+        command, edit_cwd, written, start = writes
+        shared = shared_writes(written, edit_cwd)
+        project = project_source_paths(written, edit_cwd)
+        base = {**base, **isolation_verdict(command, written, start)}
+        if base.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny':
+            return base
         if not shared and not project:
             return base
         lane, shell = 'implementation', True

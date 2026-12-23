@@ -653,6 +653,167 @@ class GeneralShellLaneTests(HookFixture):
     def source(self):
         return str(self.project / 'src' / 'x.tsx')
 
+    def repository(self, name='repo'):
+        """A real repository with one commit; the class fixture's `.git` is a stub git rejects."""
+        repo = self.root / name
+        env = dict(self.env, GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_SYSTEM='/dev/null')
+        def git(*args):
+            subprocess.run(['git', '-C', str(repo), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', *args],
+                           check=True, capture_output=True, env=env)
+        (repo / 'src').mkdir(parents=True)
+        (repo / 'src/x.py').write_text('a\n')
+        git('init', '-q', '-b', 'main')
+        git('add', '-A')
+        git('commit', '-qm', 'init')
+        return repo, git
+
+    def isolation(self, value):
+        reason = str(value.get('hookSpecificOutput', {}).get('permissionDecisionReason'))
+        return self.decision(value) == 'deny' and ('Edit-isolation guard' in reason or '隔离闸' in reason)
+
+    def test_shell_write_in_a_main_checkout_meets_the_isolation_guard_every_time(self):
+        repo, _ = self.repository()
+        for command in ("sed -i 's/a/b/' src/x.py", "cat > src/new.py <<'EOF'\nx\nEOF",
+                        "python3 - <<'EOF'\np = 'src/x.py'\nopen(p, 'w').write('b')\nEOF",
+                        "sed -i 's/a/b/' src/x.py",
+                        "mkdir -p src/new && printf 'x' > src/new/module.py"):
+            with self.subTest(command=command):
+                value = self.run_hook(self.bash(command, cwd=repo))
+                self.assertEqual(self.decision(value), 'deny')
+                self.assertTrue(self.isolation(value), value)
+
+    def test_no_shell_write_target_is_left_out_of_the_isolation_check(self):
+        repo, git = self.repository()
+        inside = repo / '.work/worktrees/fix'
+        git('worktree', 'add', '-q', '-b', 'fix', str(inside))
+        allowed = ' '.join('.work/worktrees/fix/src/%d.py' % n for n in range(6))
+        shared = inside / 'skills/skill-extraction-workflow'
+        shared.mkdir(parents=True)
+        (shared / 'SKILL.md').write_text('x')
+        skill = '.work/worktrees/fix/skills/skill-extraction-workflow/SKILL.md'
+        for command in ('sed -i s/a/b/ ' + allowed + ' src/x.py', 'sed -i s/a/b/ ' + skill + ' src/x.py'):
+            with self.subTest(command=command):
+                self.assertTrue(self.isolation(self.run_hook(self.bash(command, cwd=repo))))
+        self.assertFalse(self.isolation(self.run_hook(self.bash('sed -i s/a/b/ ' + allowed, cwd=repo))))
+
+    def test_shell_write_isolation_allows_worktrees_and_reads(self):
+        repo, git = self.repository()
+        linked = self.root / 'linked'
+        for command in ('cat src/x.py', "sed -n 1p src/x.py", 'echo hi > notes.txt'):
+            with self.subTest(command=command):
+                self.assertFalse(self.isolation(self.run_hook(self.bash(command, cwd=repo, session='read'))))
+        git('worktree', 'add', '-q', '-b', 'fix', str(linked))
+        self.assertFalse(self.isolation(self.run_hook(
+            self.bash("sed -i 's/a/b/' src/x.py", cwd=linked, session='linked'))))
+        # A host that passes the shell call's own directory (OpenCode `workdir`).
+        inside = repo / '.work/worktrees/two'
+        git('worktree', 'add', '-q', '-b', 'two', str(inside))
+        self.assertFalse(self.isolation(self.run_hook(
+            self.bash("sed -i 's/a/b/' src/x.py", cwd=repo, session='workdir', workdir=str(inside)))))
+
+    def test_shell_write_from_a_worktree_into_the_main_checkout_is_refused(self):
+        repo, git = self.repository()
+        linked = repo / '.work/worktrees/fix'
+        git('worktree', 'add', '-q', '-b', 'fix', str(linked))
+        for command in ("sed -i 's/a/b/' %s/src/x.py" % repo, "cd %s && sed -i 's/a/b/' src/x.py" % repo):
+            with self.subTest(command=command):
+                self.assertTrue(self.isolation(self.run_hook(self.bash(command, cwd=linked))))
+        # A scratch repository elsewhere in the temporary directory stays writable.
+        scratch = self.root / 'scratch-repository'
+        subprocess.run(['git', 'clone', '-q', str(repo), str(scratch)], check=True)
+        self.assertFalse(self.isolation(self.run_hook(
+            self.bash("sed -i 's/a/b/' %s/src/x.py" % scratch, cwd=linked, session='scratch'))))
+
+    def test_a_question_from_the_owner_policy_does_not_replace_the_isolation_refusal(self):
+        repo, _ = self.repository()
+        module = load_module('isolation_before_ask', ROOT / 'hooks/skill-loading.py')
+        for decision in ('ask', 'allow'):
+            base = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': decision}}
+            with self.subTest(decision=decision):
+                self.assertTrue(self.isolation(module.handle(self.bash('sed -i s/a/b/ src/x.py', cwd=repo), base)))
+                self.assertEqual(module.handle(self.bash('cat src/x.py', cwd=repo), base), base)
+        denied = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny'}}
+        self.assertEqual(module.handle(self.bash('sed -i s/a/b/ src/x.py', cwd=repo), denied), denied)
+
+    def test_a_command_that_creates_a_worktree_gets_no_exception(self):
+        repo, git = self.repository()
+        write = "mkdir -p src/new && printf 'x' > src/new/mod.py"
+        create = 'git worktree add -b fix .work/worktrees/fix'
+        inside = 'sed -i s/a/b/ .work/worktrees/fix/src/x.py'
+        for command in ('# git worktree add $WT\n' + write, create + ' && ' + write, create + ' && ' + inside):
+            with self.subTest(command=command):
+                value = self.run_hook(self.bash(command, cwd=repo))
+                self.assertTrue(self.isolation(value), value)
+                self.assertIn('Create the worktree in a command of its own',
+                              value['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertNotIn('of its own', str(self.run_hook(self.bash(write, cwd=repo))))
+        git('worktree', 'add', '-q', '-b', 'fix', str(repo / '.work/worktrees/fix'))
+        self.assertFalse(self.isolation(self.run_hook(self.bash(inside, cwd=repo, session='after'))))
+        # Where git ignores the place, the write cannot reach the main checkout's branch.
+        ignoring, git = self.repository('ignoring')
+        (ignoring / '.gitignore').write_text('.work/\n')
+        self.assertFalse(self.isolation(self.run_hook(self.bash(create + ' && ' + inside, cwd=ignoring, session='ignored'))))
+
+    def test_scratch_repositories_stay_writable_from_a_session_outside_any_repository(self):
+        repo, git = self.repository()
+        plain = self.root / 'no-repository'
+        plain.mkdir()
+        # A `.git` file that is not a linked worktree's says nothing about a main checkout.
+        separate = self.root / 'separate'
+        subprocess.run(['git', 'init', '-q', '--separate-git-dir', str(self.root / 'meta'), str(separate)], check=True)
+        module = load_module('isolation_scratch', ROOT / 'hooks/skill-loading.py')
+        inside = plain / 'fixture/src/x.py'
+        with patch.object(module, 'temporary_directories', return_value={str(self.root)}):
+            self.assertEqual(module.isolated_paths([str(inside)], str(plain)), [])
+            self.assertEqual(module.isolated_paths([str(repo / 'src/x.py')], str(separate)), [])
+            self.assertEqual(module.isolated_paths([str(repo / 'src/x.py')], str(repo)), [str(repo / 'src/x.py')])
+            # A scratch copy of the shared skills is scratch too, seen from another repository.
+            skill = repo / 'skills/skill-extraction-workflow/SKILL.md'
+            skill.parent.mkdir(parents=True)
+            skill.write_text('a')
+            command = 'sed -i s/a/b/ %s' % skill
+            self.assertEqual(module.isolation_verdict(command, [str(skill)], str(separate)), {})
+            self.assertTrue(self.isolation(module.isolation_verdict(command, [str(skill)], str(repo))))
+
+    def test_a_temporary_repository_is_checked_when_the_command_starts_in_it(self):
+        repo, _ = self.repository()
+        module = load_module('isolation_workdir', ROOT / 'hooks/skill-loading.py')
+        asked = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'ask'}}
+        for base in ({}, asked):
+            def refused(session, **directory):
+                return self.isolation(module.handle(
+                    self.bash('sed -i s/a/b/ %s/src/x.py' % repo, cwd=session, **directory), base))
+            with self.subTest(base=base), patch.object(module, 'temporary_directories', return_value={str(self.root)}):
+                self.assertTrue(refused(repo))
+                self.assertTrue(refused('/', workdir=str(repo)))
+                self.assertFalse(refused(repo, workdir='/'))
+
+    def test_a_guard_that_cannot_decide_is_reported_and_never_an_allow(self):
+        repo, _ = self.repository()
+        module = load_module('isolation_degraded', ROOT / 'hooks/skill-loading.py')
+        command = 'sed -i s/a/b/ src/x.py'
+        def answer(stdout, code=0):
+            return SimpleNamespace(stdout=stdout, stderr='', returncode=code)
+        cases = {'timeout': subprocess.TimeoutExpired('bash', 6), 'missing': OSError('no bash'),
+                 'crash': [answer('', 1)], 'malformed': [answer('{')], 'not an object': [answer('[]')],
+                 'degraded': [answer('{"systemMessage": "guard degraded: jq not found"}')]}
+        for name, effect in cases.items():
+            with self.subTest(name=name), patch.object(module.subprocess, 'run', side_effect=effect):
+                base = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'ask'}}
+                value = module.handle(self.bash(command, cwd=repo), base)
+                self.assertEqual(self.decision(value), 'ask')
+                self.assertIn('degraded', value.get('systemMessage', ''))
+
+    def test_shared_skill_text_meets_the_guard_while_another_policy_asks(self):
+        repo, _ = self.repository()
+        skill = repo / 'skills/skill-extraction-workflow'
+        skill.mkdir(parents=True)
+        (skill / 'SKILL.md').write_text('a')
+        module = load_module('isolation_shared_ask', ROOT / 'hooks/skill-loading.py')
+        base = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'ask'}}
+        command = 'sed -i s/a/b/ skills/skill-extraction-workflow/SKILL.md'
+        self.assertTrue(self.isolation(module.handle(self.bash(command, cwd=repo), base)))
+
     def test_parser_resolves_paths_bound_in_interpreter_code(self):
         tmp = str(self.scratch)
         cases = {

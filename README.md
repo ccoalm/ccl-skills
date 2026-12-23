@@ -67,7 +67,7 @@ Use testing-strategy to add regression coverage.
 Installing adds all 33 skills and a set of hooks for your user account, so they apply in every project. In Claude Code, the hooks:
 
 - **Add instructions** when a session starts and each time you send a message, so the agent picks a skill before it starts work.
-- **Block edits in the main checkout** when the repository has a `.worktree-only` file or another active Git worktree.
+- **Block edits in the main checkout** and in a worktree on the default branch, so every change is made on a feature branch in its own Git worktree. A few files a worktree cannot hold are exempt, such as those Git ignores.
 - **Block merges and pushes to the default branch.** The agent can merge a pull request once you have told it to in your own words. Direct pushes to the default branch stay blocked.
 - **Stop full local test runs** until the agent picks the relevant tests or states why it needs all of them.
 - **Send the agent back once** if it starts editing without loading a skill, or stops with authorized work left. You can [turn off automatic continuation](docs/session-behavior.md#turn-off-automatic-continuation).
@@ -119,7 +119,7 @@ specs/            Design notes for in-flight repository changes
 .githooks/        Opt-in local git hooks; enable with `git config core.hooksPath .githooks`
 opencode.json     OpenCode config for using the skills from inside this checkout
 AGENTS.md         Rules for coding agents working in this repository
-.worktree-only    Repository-root marker: edits here must go through a worktree
+.worktree-only    Repository-root marker: no exempt files in the main checkout
 ```
 
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) carries the full table, including what each manifest is for and which hook runs on which event.

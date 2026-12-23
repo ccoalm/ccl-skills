@@ -1,0 +1,103 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Stop `isolation_denial` from turning guard failures and degradation warnings into silent allows",
+      "file": "hooks/skill-loading.py",
+      "line": 422,
+      "body": "When `guard-edit-isolation.sh` is missing, exits non-zero with empty stdout, times out after 6 seconds, or prints malformed JSON, `isolation_denial()` catches the error (or ignores `run.returncode != 0`) and returns `None`; when `jq` or `git` is missing and `guard-edit-isolation.sh` outputs its visible degrade JSON (`{\"systemMessage\":\"⚠️ edit-isolation guard degraded...\"}`), line 428 checks only `permissionDecision == 'deny'`, drops `systemMessage`, and also returns `None`. Once a skill is loaded (or after the first checkpoint attempt, or when `base` has `allow`), a shell command writing a source file in a main checkout then silently succeeds with exit 0 and no warning even on OpenCode and Antigravity where `owner-dispatch-guard.sh` is meant to fail closed, violating the requirement that hook failures never create an allow."
+    },
+    {
+      "severity": "P1",
+      "title": "Restrict `CREATES_WORKTREE` to live `git worktree add` targets on non-default branches",
+      "file": "hooks/skill-loading.py",
+      "line": 415,
+      "body": "`CREATES_WORKTREE` searches raw `command` text without stripping comments or quotes and excuses every target whose parent directory does not yet exist without verifying that the target sits under the worktree being created. A main-checkout command such as `# worktree add\\nmkdir -p src/new && printf 'x' > src/new/mod.py`, `echo \"skip worktree add\" && mkdir -p src/new && printf 'x' > src/new/mod.py`, or `git worktree add -b fix .work/worktrees/fix && mkdir -p src/new && printf 'x' > src/new/mod.py` drops `src/new/mod.py` from `targets` and writes directly into the main checkout; likewise `git worktree add .work/worktrees/wt main && cd .work/worktrees/wt && sed -i 's/a/b/' src/x.py` edits a newly created worktree on the default branch without hitting rule (d). Because `test_only_creating_a_worktree_excuses_a_missing_directory` in `hooks/test_skill_loading.py:741` only probes `# worktree` without `add`, the suite passes with this bypass present."
+    },
+    {
+      "severity": "P1",
+      "title": "Reconcile the `.work/worktrees/.gitignore` instruction with the tightened edit guard",
+      "file": "skills/worktree-isolation/SKILL.md",
+      "line": 29,
+      "body": "When a repository with at least one commit does not ignore `.work/`, an agent in the main checkout following the new instruction (\"write `*` to `.work/worktrees/.gitignore`\") with an edit/write tool (`Write`, `write_file`, `apply_patch`) is immediately refused by `hooks/guard-edit-isolation.sh`: `.work/worktrees/.gitignore` does not exist yet so `git check-ignore` exits 1 under rule (c), and if `.worktree-only` or another live worktree exists, rules (a) and (b) refuse it unconditionally. The only way the write succeeds is via a shell redirect that slips past `skill-loading.py` because `.gitignore` is not in `SOURCE_EXTENSIONS`, which contradicts line 64's rule that unseen shell writes break the same rule."
+    },
+    {
+      "severity": "P1",
+      "title": "Exclude non-git temporary `cwd` directories and non-worktree `.git` pointers from `isolated_paths`",
+      "file": "hooks/skill-loading.py",
+      "line": 383,
+      "body": "`isolated_paths` ignores the `through_git` flag from `project_root(cwd)` (`root, _ = project_root(cwd)`) and puts `root` into `kept`. When a host passes `/tmp` or a non-git scratch directory like `/tmp/scratch` as `cwd`, `project_root` returns `(realpath(cwd), False)`, putting that temp directory in `kept` and disabling the `scratch` filter for everything beneath it, so `guard-edit-isolation.sh` falsely refuses shell writes inside disposable git fixtures created there. Similarly, if `root/.git` is a `--separate-git-dir` file pointing to a three-segment path such as `/tmp/meta/gitdir`, `.resolve().parents[2]` evaluates to `'/'` and appends `'/'` to `kept`, making `_under(path, '/')` true for all paths and causing false refusals on every scratch repository under `/tmp`."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep shared-surface `.md` targets and shell `workdir` in shell isolation checks",
+      "file": "hooks/skill-loading.py",
+      "line": 441,
+      "body": "When `base` carries `permissionDecision` `'ask'` or `'allow'`, line 441 passes only `isolated_paths(writes[2], writes[1])` to `isolation_denial` and omits `shared_skill_paths(...)` (which line 481 includes), so a Bash write to a shared-surface Markdown file such as `skills/worktree-isolation/SKILL.md` in a `ccl-skills` main checkout stays `ask`/`allow` instead of turning into an edit-isolation `deny`. In addition, `shell_writes` returns the session `cwd` (`writes[1]`) instead of the effective `command_cwd` (`os.path.join(cwd, workdir)`), so when a host runs a shell command with session `cwd` outside `/tmp` and `tool_input.workdir` pointing to a main checkout under `/tmp`, `isolated_paths` drops the target as scratch and skips the isolation guard."
+    },
+    {
+      "severity": "P2",
+      "title": "Canonicalize `$p` before `git check-ignore` and `git ls-files --unmerged` in the fallback path",
+      "file": "hooks/guard-edit-isolation.sh",
+      "line": 157,
+      "body": "When `python3` or `host-input.py` is unavailable so `legacy_paths()` supplies `$p` (or when `check_symlink_targets` falls back without `realpath`), `$p` is not canonicalized to its physical path. If a repository is addressed through a symlinked ancestor (such as `/tmp/repo` on macOS where `/tmp` links to `/private/tmp`, or a symlinked workspace parent), `git -C \"$dir\"` resolves the worktree root to the physical path while `$p` keeps the symlinked prefix, causing both `git check-ignore -q -- \"$p\"` and `git ls-files --unmerged -- \"$p\"` to fail with `is outside repository` and falsely deny edits to ignored or merge-conflicted files in a solo main checkout."
+    },
+    {
+      "severity": "P2",
+      "title": "Align Codex enforcement and adapter-suite coverage claims with what is implemented and tested",
+      "file": "docs/worktree-isolation-handbook.md",
+      "line": 19,
+      "body": "Line 19 claims the edit guard enforces isolation in every repository on Codex as well as Claude Code, OpenCode, and Antigravity, while `.codex-plugin/plugin.json:3` states that `PreToolUse` edit-isolation denials are advisory and not enforced on Codex and `hooks/hooks.json:17` matches only `Edit|Write|MultiEdit|NotebookEdit` (not `apply_patch`); this review could not confirm from the repository alone whether current Codex runtimes enforce `PreToolUse` denials on `apply_patch` or `Bash`. Likewise, `specs/worktree-rule-and-guard/evidence/replays.md:30` claims the other hosts are covered by their adapter suites, but `packages/ccl-skills-npm/test/opencode-hooks.test.mjs`, `packages/ccl-skills-npm/test/opencode-v2-plugin.test.mjs`, and `hooks/test_agy_bridge.py` only test `.worktree-only` fixtures and never exercise the newly tightened solo main checkout, default-branch worktree, or shell-write isolation paths, and Codex has no enforcement adapter suite."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert `permissionDecision == \"deny\"` inside `GeneralShellLaneTests.isolation`",
+      "file": "hooks/test_skill_loading.py",
+      "line": 670,
+      "body": "`isolation()` checks only whether `permissionDecisionReason` contains `'Edit-isolation guard'` or `'隔离闸'` without checking `permissionDecision == 'deny'`. Four of the new tests (including `test_a_question_from_the_owner_policy_does_not_replace_the_isolation_refusal`) rely solely on `self.assertTrue(self.isolation(...))`, so a regression that emitted `permissionDecision: 'ask'` or `'allow'` with the same reason text would still pass those tests."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "482441b52033751b86cf0961e865c80410535415",
+  "head": "80c9abbd55e0678901112858427b977f170ba161",
+  "candidate_digest": "bb25d024c09c2e1b8036c874b15e9c750acc4901a05ce5157cfc719cf78cda7a",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "7eed625b19c6440696c2bc06a7b01c485f5697493977e22c89c5897bf8a90ad9",
+  "elapsed_seconds": 560.2,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "reviewer_failed",
+      "returncode": 1,
+      "elapsed_seconds": 3.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    },
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 555.4,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T17:04:26+00:00",
+  "diagnostics_path": null
+}
