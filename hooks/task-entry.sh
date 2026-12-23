@@ -13,7 +13,9 @@ fi
 # fd 3 carries the hook input; stdin is the heredoc program. A closed stdin reads
 # as empty input, which keeps the entry.
 if ! { : 3<&0; } 2>/dev/null; then exec 0</dev/null; fi
-python3 - "$SCRIPT_DIR/../agent-context/session-start.md" 3<&0 <<'PY'
+# Read as a script file, so no module comes from the project directory; a failure keeps the default.
+opt_out=$(python3 "$SCRIPT_DIR/host-input.py" auto-continue </dev/null 2>/dev/null) || opt_out=""
+python3 -I - "$SCRIPT_DIR/../agent-context/session-start.md" "$opt_out" 3<&0 <<'PY'
 import json
 import os
 import sys
@@ -73,6 +75,9 @@ try:
     context = '<ccl-task-entry>\n' + (boundary.rstrip('\n') if host_turn else boundary + entry) + '\n</ccl-task-entry>'
     if len(context.encode('utf-8')) > 4096:
         raise ValueError('oversized entry')
+    # The user's opt-out follows the entry, whose rules (like SessionStart's) say to keep going.
+    if sys.argv[2]:
+        context += '\n' + sys.argv[2]
     print(json.dumps({'hookSpecificOutput': {
         'hookEventName': 'UserPromptSubmit', 'additionalContext': context}}))
 except (OSError, UnicodeError, ValueError):

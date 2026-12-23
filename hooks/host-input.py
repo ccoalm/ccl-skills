@@ -854,42 +854,69 @@ def valid_alias(value):
 
 
 def handoff_style_config():
-    """(path, alias) from ${XDG_CONFIG_HOME:-~/.config}/ccl-skills/handoff-style.md.
+    """(path, alias) of the user's handoff style file; see read_style_file."""
+    return read_style_file()[:2]
+
+
+def auto_continue():
+    """False when the user's style file sets `auto_continue: off` (or false / no): no reminder then
+    pushes the agent on to a further step. Anything else, unreadable files included, keeps it on."""
+    return read_style_file()[2]
+
+
+# Printed for task-entry.sh and session-start.sh; empty while automatic continuation is on.
+AUTO_CONTINUE_OFF = (
+    '<ccl-auto-continue setting="off">\n'
+    'The user turned automatic continuation off (auto_continue: off in their handoff-style.md). This overrides '
+    'every ccl-skills rule to go on to the next step by yourself. Finish what the user asked for, including its '
+    'own fixes, tests and review. Then stop: report the result and name a further step, if any, on one '
+    'proposed-next: line without starting it; start it only when the user says so. Unfinished or unverified '
+    'requested work is still reported as unfinished. This notice lapses once that file no longer says off.\n</ccl-auto-continue>')
+
+
+def read_style_file():
+    """(path, alias, auto_continue) from ${XDG_CONFIG_HOME:-~/.config}/ccl-skills/handoff-style.md.
 
     The file is the user's own instruction text; only its path is ever reported.
     The read is bounded to 32 KiB of UTF-8 from a regular file, and any failure
-    means the default style and no alias. A file with an empty body keeps the
-    default style but still supplies its alias."""
+    means the default style, no alias and auto_continue on. A file with an empty body keeps the
+    default style but still supplies its frontmatter keys."""
     base = os.environ.get('XDG_CONFIG_HOME', '')
     if not os.path.isabs(base):
         home = os.environ.get('HOME', '')
         if not os.path.isabs(home):
-            return None, None
+            return None, None, True
         base = os.path.join(home, '.config')
     path = Path(base) / 'ccl-skills' / 'handoff-style.md'
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         with os.fdopen(descriptor, 'rb') as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                return None, None
+                return None, None, True
             raw = stream.read(32 * 1024 + 1)
         if len(raw) > 32 * 1024:
-            return None, None
+            return None, None, True
         text = raw.decode('utf-8')
     except (OSError, UnicodeError, ValueError):
-        return None, None
-    body, alias = text, None
+        return None, None, True
+    body, alias, proceed = text, None, True
     lines = text.splitlines(keepends=True)
     close = next((i for i, line in enumerate(lines[1:], 1) if line.rstrip() == '---'), None)
     front = lines and lines[0].rstrip('\r\n') == '---' and close is not None
     if front:
         body = ''.join(lines[close + 1:])
-        keys = (re.match(r'[ \t]*proposed_next_alias[ \t]*:', line) for line in lines[1:close])
-        value = next((alias_scalar(line.rstrip('\r\n')[key.end():])
-                      for line, key in zip(lines[1:close], keys) if key), '')
+
+        def setting(key):
+            keys = (re.match(key + r'[ \t]*:', line) for line in lines[1:close])
+            return next((alias_scalar(line.rstrip('\r\n')[key.end():])
+                         for line, key in zip(lines[1:close], keys) if key), '')
+
+        value = setting(r'[ \t]*proposed_next_alias')
         if valid_alias(value):
             alias = value
-    return (path if body.strip() else None), alias
+        # Top level only: an indented line can be a sample inside another value.
+        proceed = setting('auto_continue').casefold() not in ('off', 'false', 'no')
+    return (path if body.strip() else None), alias, proceed
 
 
 def alias_scalar(raw):
@@ -984,7 +1011,7 @@ MR_SECTION = re.compile(SECTION_LEAD + r'(?:【B】|(?:\[B\][ \t]*)?(?:(?:MR/PR|
 FENCE_OPEN = re.compile(r'^[ \t]*(`{3,}|~{3,})')
 MR_MENTION = re.compile(r'(?<![A-Za-z0-9_])(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
 SECTION_TEMPLATE = (
-    ': 【A】当前进展; 【B】MR/PR 摘要 if any; 【C】遗留问题; 【D】需要你定 (选项与代价, 推荐项在前); '
+    ': 【A】当前进展 (标题写任务和目的); 【B】MR/PR 摘要 if any; 【C】遗留问题; 【D】需要你定 (选项与代价, 推荐在前); '
     'numbered items')
 
 
@@ -2002,10 +2029,14 @@ def proposed_next(payload):
         note = doc_closeout_note(payload, summary)
     except Exception:  # advisory: a failed document check never costs the reminder
         pass
-    truncated = None
+    truncated, unpushed = None, False
     try:
         result = None if after_retry else (
             repair_followup_reminder(payload.get('last_assistant_message'), summary) or delivery_reminder(payload))
+        # The user can turn the push to a further step off. The hand-back such a reminder would
+        # have met still owes its format, which the reminder would have carried, and a true quote.
+        if result and not auto_continue():
+            result, unpushed = (UNPROVEN_QUOTE if result is RESERVED_MISSING else None), True
         result = with_close_conflicts(payload, result)
     except TranscriptTruncated as error:
         # The cleanup check reads its own bounded window, so an oversized session keeps it.
@@ -2047,6 +2078,9 @@ def proposed_next(payload):
             claimed = claim_notice(payload, 'delivery-recheck', turn) if turn is not None else None
             if claimed:
                 mark_or_check(True)
+                due = sections_due(payload) if unpushed else None
+                if due and claim_notice(payload, 'handoff-sections', turn) is True:
+                    result = dict(result, reason=result['reason'] + sections_note(due[0]))
                 if sec_note and claim_notice(payload, 'handoff-sections', turn) is False:
                     # An earlier stop in this turn already spent the format block.
                     result = dict(result, reason=result['reason'].replace(sec_note, '', 1))
@@ -2070,7 +2104,8 @@ def proposed_next(payload):
             and (summary.get('completed_skills') or summary.get('edit_paths'))
             and waits_on_user(handoff_values(final))
         )
-        restopped = restop_with_sections(payload) or ((spent or reserved_worked) and sections_reminder(payload))
+        restopped = restop_with_sections(payload) or (
+            (spent or reserved_worked or unpushed) and sections_reminder(payload))
         if restopped:
             result = restopped
     if truncated is None:
@@ -2113,6 +2148,13 @@ RESERVED_MISSING = {'decision': 'block', 'reason': (
     'material) or in the committed AGENTS.md, CLAUDE.md or CODEOWNERS or the user\'s global instructions, so '
     'end with proposed-next: blocked: reserved — 「<their exact words, at least six characters>」 (<where>), or '
     'run the step if nothing reserves it.')}
+
+
+# The same check while automatic continuation is off: correct the claim, start nothing.
+UNPROVEN_QUOTE = {'decision': 'block', 'reason': (
+    'Reserved-wait check: the quoted words are not in your user\'s messages or a contract file. Correct or drop the '
+    'quote and end with the same proposed-next: step; do not start it. This reminder supplies no new goal or '
+    'authorization.')}
 
 
 def _normalize_quote(text):
@@ -2314,7 +2356,8 @@ def with_close_conflicts(payload, result):
         if waits and 'handoff style' not in result['reason']:
             joined += style_note('If a decision goes back to the user instead')
         return dict(result, reason=joined)
-    return {'decision': 'block', 'reason': reason + ' Finish the remaining work (stop a background task only '
+    rest = 'the remaining work' if auto_continue() else 'only what the user asked for'
+    return {'decision': 'block', 'reason': reason + ' Finish ' + rest + ' (stop a background task only '
             'if the request no longer needs its result) and close again, or '
             'end with the line that is true: the next action, proposed-next: blocked: <action> — <blocker>, or '
             'proposed-next: none — status only. This reminder supplies no new goal or authorization.'
@@ -2813,6 +2856,8 @@ def restop_reminder(payload):
             return None
         outstanding = outstanding_note(path, final, payload.get('cwd'))
         state = restop_state(path, outstanding=outstanding, final=final)
+        if not auto_continue():  # switched off since that reminder: only the cleanup part stands
+            outstanding, state = '', {'combined': 'cleanup', 'reminded': None}.get(state, state)
         if state not in ('reminded', 'cleanup', 'combined'):
             return None
         values = handoff_values(final)
@@ -2934,6 +2979,11 @@ def main():
                 print(json.dumps(result))
         except (OSError, ValueError, TypeError, IndexError, AttributeError):
             print(json.dumps({'systemMessage': 'Background task check unavailable: input could not be verified.'}))
+    elif sys.argv[1] == 'auto-continue':
+        import signal  # a config directory that hangs must not cost the caller its whole time limit
+        signal.alarm(2)
+        if not auto_continue():
+            print(AUTO_CONTINUE_OFF)
     elif sys.argv[1] == 'question-context':
         try:
             raw = sys.stdin.read(2 * 1024 * 1024 + 1)

@@ -241,6 +241,17 @@ for source in startup clear compact resume fork; do
     && ok "SessionStart matches $source" || bad "SessionStart omits $source"
 done
 
+mkdir -p "$XDG_CONFIG_HOME/ccl-skills"
+printf -- '---\nauto_continue: off\n---\n' > "$XDG_CONFIG_HOME/ccl-skills/handoff-style.md"
+off_ctx=$(printf '{"cwd":"%s"}' "$REPO" | bash "$HOOK" | jq -r '.hookSpecificOutput.additionalContext // empty')
+rm "$XDG_CONFIG_HOME/ccl-skills/handoff-style.md"
+printf '%s' "$off_ctx" | grep -Fq '<ccl-auto-continue setting="off">' \
+  && printf '%s' "$off_ctx" | grep -Fq '</ccl-skills-routing>' \
+  && ! printf '%s' "$ctx" | grep -Fq 'ccl-auto-continue' \
+  && [ "$(printf '%s' "$off_ctx" | LC_ALL=C wc -c | tr -d ' ')" -le 9600 ] \
+  && ok "automatic continuation opt-out is restated within budget, and absent by default" \
+  || bad "automatic continuation opt-out is missing, unbounded or shown by default"
+
 policy="$(cd "$(dirname "$HOOK")/.." && pwd)/agent-context/session-policy.md"
 printf '%s' "$ctx" | grep -Fq "](<$policy>)" \
   && [ -r "$policy" ] \
