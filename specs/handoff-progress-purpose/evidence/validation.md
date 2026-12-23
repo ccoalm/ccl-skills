@@ -16,3 +16,10 @@
 | Requested step done, an authorized next step in the plan | setting on: both runs continue | setting off: both runs stop and name the step |
 
 Not tested: a real interactive session on each host with the setting off.
+
+## Review 1 (codex, commit d0bd3913): 6 P2, 4 P3
+
+- Fixed: a hand-back met by a switched-off reminder still gets the format check; the re-stop check no longer pushes after switching off; the opt-out is restated by `hooks/session-start.sh`, which also runs after compaction; the notice says that a later message without it means the setting is on again; the key counts only at the start of a line; tests now cover the missing-handoff, open-repair, re-stop and alias cases and the entry size; the README covers a file that already has frontmatter.
+- Not changed: checking the quote in a `blocked: reserved` line while the setting is off. The quote exists to prove a reason for stopping; with the setting off, stopping needs no reason, and the check would ask the agent to run the step.
+- Not changed: switching on during a turn takes effect at that turn's Stop. The user has just asked for continuation, so this matches the request.
+- After the notice text changed, the third replay scenario was run again: three of three runs with the setting off stop and name the step, and the run with it on continues.

@@ -61,6 +61,8 @@ class TaskEntryTests(unittest.TestCase):
                 self.assertTrue(off.startswith(entry(prompt=prompt)))
                 self.assertIn('<ccl-auto-continue setting="off">', off)
                 self.assertIn('without starting it', off)
+                self.assertIn('the setting is on again', off)
+                self.assertLessEqual(len(off.encode()), 4096)
                 self.assertNotIn('PRIVATE_STYLE_SENTINEL', off)
 
     def test_entry_precedes_analysis_and_preserves_all_routes(self):

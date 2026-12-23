@@ -343,7 +343,8 @@ auto_continue: off
 The agent still finishes what you asked for, with its fixes, tests and review.
 It then stops and names the next step without starting it. The setting covers
 all your projects and applies from your next message. Set it to `on`, or
-delete the line, to go back. Text below the second `---` replaces the default
+delete the line, to go back. If the file already starts with a `---` block, add
+the `auto_continue` line inside that block instead of adding a second one. Text below the second `---` replaces the default
 hand-back format, so leave it empty to keep that format.
 
 ## Find the right skill

@@ -76,18 +76,13 @@ try:
         raise ValueError('oversized entry')
     # The user's opt-out follows the entry, whose rules (like SessionStart's) say to keep going.
     try:
-        off = subprocess.run([sys.executable, os.path.join(os.path.dirname(sys.argv[1]), '..', 'hooks', 'host-input.py'),
-                              'auto-continue'], stdin=subprocess.DEVNULL, capture_output=True, timeout=2).stdout.strip() == b'off'
-    except (OSError, subprocess.SubprocessError):
-        off = False  # an unread setting keeps the default
+        notice = subprocess.run([sys.executable, os.path.join(os.path.dirname(sys.argv[1]), '..', 'hooks', 'host-input.py'),
+                                 'auto-continue'], stdin=subprocess.DEVNULL, capture_output=True, timeout=2)
+        off = notice.stdout.decode('utf-8').strip() if notice.returncode == 0 else ''
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        off = ''  # an unread setting keeps the default
     if off:
-        context += (
-            '\n<ccl-auto-continue setting="off">\n'
-            'The user turned automatic continuation off (auto_continue: off in their handoff-style.md). This overrides '
-            'every ccl-skills rule to go on to the next step by yourself. Finish what the user asked for, including its '
-            'own fixes, tests and review. Then stop: report the result and name a further step, if any, on one '
-            'proposed-next: line without starting it; start it only when the user says so. Unfinished or unverified '
-            'requested work is still reported as unfinished.\n</ccl-auto-continue>')
+        context += '\n' + off
     print(json.dumps({'hookSpecificOutput': {
         'hookEventName': 'UserPromptSubmit', 'additionalContext': context}}))
 except (OSError, UnicodeError, ValueError):

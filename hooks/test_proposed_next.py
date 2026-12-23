@@ -247,6 +247,9 @@ class ProposedNextTests(unittest.TestCase):
         remedy = user('简短点，怎么解决？')
         final = dict(self.payload, last_assistant_message='改导入器，加一个回归用例。')
         self.events(prior + [start, remedy])
+        self.style_file('---\nauto_continue: off\n---\n')
+        self.assertEqual(self.run_shell_hook(dict(final, turn_id='repair-off')), {})
+        self.style_file('')
         fixed = dict(final, turn_id='repair-followup')
         self.assertEqual(self.run_shell_hook(fixed).get('decision'), 'block')
         self.assertEqual(self.run_shell_hook(fixed), {})
@@ -3295,6 +3298,9 @@ class ProposedNextTests(unittest.TestCase):
                                     last_assistant_message='外测包已上传，审核联系人信息还缺。'))
         self.assertIn('Delivery handoff reminder', delivered(result['reason']))
         self.assertIn('(it is not: 1 background task(s) still running (task-7))', delivered(result['reason']))
+        self.style_file('---\nauto_continue: off\n---\n')
+        self.assertEqual(self.run_hook(dict(self.payload, background_tasks=running,
+                                            last_assistant_message='外测包已上传，审核联系人信息还缺。')), {})
 
     def test_done_close_joins_other_rechecks_and_reads_the_whole_report(self):
         running = [{'id': 'task-7', 'status': 'running'}]
@@ -3400,10 +3406,13 @@ class ProposedNextTests(unittest.TestCase):
                 with self.subTest(value=value, text=text):
                     self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
         # The switch stops the push, not the format or honesty checks.
-        self.events(self.edit_events())
         lacking = self.run_hook(dict(self.payload, last_assistant_message=pushes[1]))
         self.assertIn('Handoff format check', delivered(lacking['reason']))
         self.assertNotIn('Decision recheck', delivered(lacking['reason']))
+        self.events(self.edit_events())
+        asked = self.run_hook(dict(self.payload, last_assistant_message='Should I merge PR #42?'))
+        self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', delivered(asked['reason']))
+        self.assertNotIn('Decision recheck', delivered(asked['reason']))
         close = self.run_hook(dict(self.payload, last_assistant_message='Done.\nproposed-next: done — all finished',
                                    background_tasks=[{'id': 't1', 'status': 'running'}]))
         self.assertIn('Session close recheck', delivered(close['reason']))
@@ -3412,13 +3421,17 @@ class ProposedNextTests(unittest.TestCase):
         text = 'Patched.\nproposed-next: run the remaining authorized checks'
         for content in ('---\nauto_continue: on\n---\n', '---\nauto_continue: later\n---\n',
                         '---\nauto_continue:\n---\n', 'auto_continue: off\n',
-                        '---\n---\nauto_continue: off\n'):
+                        '---\n---\nauto_continue: off\n',
+                        '---\nexample: |\n  auto_continue: off\nauto_continue: on\n---\n'):
             with self.subTest(content=content):
                 self.style_file(content)
                 self.assert_block(self.run_hook(dict(self.payload, last_assistant_message=text)))
         # It shares the frontmatter with the alias.
         self.style_file('---\nproposed_next_alias: 下一步\nauto_continue: off\n---\n')
         self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='Done.\n下一步：rerun it')), {})
+        close = self.run_hook(dict(self.payload, last_assistant_message='Done.\n下一步：done — all finished',
+                                   background_tasks=[{'id': 't1', 'status': 'running'}]))
+        self.assertIn('Session close recheck', delivered(close['reason']))
 
     def test_missing_progress_section_asks_for_task_and_purpose(self):
         result = self.run_hook(dict(
@@ -3709,6 +3722,12 @@ class ProposedNextTests(unittest.TestCase):
                   + self.RESTOP_ACTION)
         self.events([prompt] + self.codex_tool() + [self.assistant(first['last_assistant_message'])]
                     + self.codex_hook_prompt(reason) + [self.assistant(restop)])
+        # Switched off after the first reminder: the re-stop no longer pushes.
+        self.style_file('---\nauto_continue: off\n---\n')
+        for flag in (True, False):
+            self.assertEqual(self.run_hook(dict(first, turn_id='codex-off-' + str(flag), stop_hook_active=flag,
+                                                last_assistant_message=restop)), {})
+        self.style_file('')
         # Codex may report the retry either way; the turn claim is what bounds it.
         for flag in (True, False):
             with self.subTest(stop_hook_active=flag):

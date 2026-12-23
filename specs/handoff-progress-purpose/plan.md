@@ -19,7 +19,7 @@
 - Title rule in the style text, with one bad and one good example; the "short title" sentence now excludes the progress section. The Stop template names it in a few characters because the reminder has a 700-character budget. No title check in the hook: whether a title explains its purpose is a reading judgment.
 - The switch is `auto_continue: off` in the frontmatter of the existing `handoff-style.md`, beside `proposed_next_alias`. A second config file or an environment variable would need its own reader and would not reach desktop hosts reliably. Default on; anything other than `off`, `false` or `no` keeps it on.
 - Off skips the four reminders that push work on: continuation, decision recheck, missing handoff line, open repair. The format, session-close, cleanup and later-message checks stay.
-- `hooks/task-entry.sh` states the opt-out after the entry text on every prompt. All hosts run it, the setting applies from the next message, and it does not use the SessionStart size budget.
+- `hooks/task-entry.sh` states the opt-out after the entry text on every prompt, so a change applies from the next message. `hooks/session-start.sh` repeats it, because a compaction reinjects the standing rules without a new prompt.
 
 ## Target-output map
 
