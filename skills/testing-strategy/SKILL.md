@@ -79,8 +79,8 @@ For a clear, low-risk change. Other work also follows *Workflow*.
 | Risk matrices; a pipeline of several modules, services or model stages, which needs module-, chain- and product-level acceptance | `references/scenario-testing.md` |
 | Performance, load, security, accessibility, migration or other specialized tests | `references/non-functional-specialized-scenarios.md` |
 | Batch jobs, streams, scheduled jobs, backfills, replay; a team testing standard, which a multi-stack standard family must include | `references/data-and-workflow-testing.md`; `references/rd-testing-standard-template.md` |
-| Test naming, smells, builders, porting; unit and table tests; fixtures, fuzzing; wrappers, runners; fitness functions | `references/test-code-authoring-patterns.md`, `references/unit-testing.md`, `references/test-data-and-determinism.md`, `references/test-topology-and-commands.md`, `references/fitness-functions.md` |
-| The full wording of a rule shortened here; rule sources | `references/entry-rule-details.md`, `references/source-evidence-map.md` |
+| Test naming, smells, builders, porting; unit and table tests; fixtures, property tests, fuzzing; wrappers, runners; fitness functions | `references/test-code-authoring-patterns.md`, `references/unit-testing.md`, `references/test-data-and-determinism.md`, `references/test-topology-and-commands.md`, `references/fitness-functions.md` |
+| Full wording of a shortened rule; rule sources | `references/entry-rule-details.md`, `references/source-evidence-map.md` |
 
 ## Workflow
 
