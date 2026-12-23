@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
-# PreToolUse guard — enforce edit isolation by CONCURRENCY signal (Option 2).
+# PreToolUse guard — every change is made on a feature branch in its own worktree
+# (skills/worktree-isolation, 「绝不在 main 上开发」), whatever its size.
 # Host aliases retain raw tool names; normalize patch targets before policy.
 #
-# Allows edits from a linked worktree. Denies PRIMARY-checkout edits only when:
-#   (a) the repo declares itself shared via a committed `.worktree-only` marker; or
-#   (b) the repo has another LIVE (non-prunable) worktree → parallel work in
-#       progress, so editing the primary checkout risks clobbering it.
-# Background/secondary agent sessions are isolated natively by Claude Code's
-# `worktree.bgIsolation` default and are not re-handled here. Solo, clean,
-# single-worktree primary editing (normal product dev) proceeds freely.
+# Denies an edit in:
+#   (a) the primary checkout of a repo with a `.worktree-only` marker;
+#   (b) the primary checkout of a repo with another LIVE (non-prunable) worktree;
+#   (c) any other primary checkout, whichever branch is checked out;
+#   (d) a linked worktree that has the default branch checked out.
+# (a) and (b) have no exceptions. (c) lets through what a worktree cannot serve:
+# a repo without a commit, a file git ignores, a file with an unresolved merge
+# conflict in this checkout, and personal configuration kept in git (the home
+# directory itself, one of its dot-directories, or a repo directly under ~/.config).
+# Files outside any repo are never gated. Edit tools reach this hook directly; for a
+# shell command, skill-loading.py passes on the source files it can tell are written.
 # Override: a human can disable this guard via /hooks.
 
 input=$(cat)
@@ -124,7 +129,12 @@ check_one_path() {
       d=$(dirname -- "$d"); hops=$((hops+1))
     done
   fi
-  [ "$isolated" -eq 1 ] && return 0
+  if [ "$isolated" -eq 1 ]; then
+    # (d) A submodule checkout is left alone: its branch is not the superproject's.
+    [ "$absgitdir" != "$commondir" ] && on_default_branch "$dir" &&
+      deny "$dir" "Edit-isolation guard: worktree [$toplevel] has the default branch checked out. Switch it to a feature branch first: git -C <worktree> switch -c <new-branch>."
+    return 0
+  fi
 
   # (a) declared shared repo → require a dedicated worktree, any branch.
   if [ -e "$toplevel/.worktree-only" ]; then
@@ -142,7 +152,30 @@ check_one_path() {
     deny "$dir" "并发隔离闸：[$toplevel] 存在 $live 个活动 worktree（有并行开发），别直接改主检出——在对应 worktree 里改，或新建：git worktree add -b <new-branch> <path>。（确需直接改请 /hooks 关闭）"
   fi
 
-  return 0
+  # (c) every other primary checkout.
+  git -C "$dir" rev-parse --verify --quiet 'HEAD^{commit}' >/dev/null 2>&1 || return 0
+  git -C "$dir" check-ignore -q -- "$p" 2>/dev/null && return 0
+  [ -n "$(git -C "$dir" --literal-pathspecs ls-files --unmerged -- "$p" 2>/dev/null)" ] && return 0
+  personal_config "$toplevel" && return 0
+  deny "$dir" "Edit-isolation guard: [$toplevel] is the main checkout; a change of any size goes on a feature branch in its own worktree. Create one and edit there: git worktree add -b <new-branch> <path>. (To edit here anyway, the user can turn this guard off in /hooks.)"
+}
+
+# main, master, or the default branch the remote records. A detached HEAD is none of
+# them: a rebase or bisect in a worktree runs detached.
+on_default_branch() {
+  local branch default
+  branch=$(git -C "$1" symbolic-ref --quiet --short HEAD 2>/dev/null) || return 1
+  case "$branch" in main | master) return 0 ;; esac
+  default=$(git -C "$1" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)
+  [ -n "$default" ] && [ "$branch" = "${default#origin/}" ]
+}
+
+personal_config() {
+  local home rest
+  [ -n "${HOME:-}" ] && home=$(cd "$HOME" 2>/dev/null && pwd -P) || return 1
+  [ "$1" = "$home" ] && return 0
+  case "$1" in "$home"/.*) rest="${1#"$home"/}" ;; *) return 1 ;; esac
+  case "${rest#.config/}" in */*) return 1 ;; esac
 }
 
 # Resolve a symlinked target so both the symlink's own parent checkout and its

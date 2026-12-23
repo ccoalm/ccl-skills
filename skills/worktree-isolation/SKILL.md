@@ -28,7 +28,7 @@ bash skills/worktree-isolation/scripts/worktree-status.sh --slug <task-slug>
 - 结果 `SAFE` 且默认/基线分支已确证时才能编辑；`UNSAFE` 时不要编辑，先按脚本打印的 `git worktree add -b ...` 建功能 worktree，再进入新路径。若脚本提示 `default/base branch not confirmed`，先显式传 `--base <ref>` 或按下面的手工检查复核默认分支。
 - 需要机器可读 gate 时加 `--json`；需要固定基线时加 `--base <ref>`；脚本只读，不会创建、删除、checkout 或改 git 状态。
 - 这个工具借鉴 OMO worktrees 的 preflight、lane inventory 和 cleanup safety；本仓侧只采用这些能力。`.work/worktrees/<slug>` 是**新 lane 的默认/推荐路径**（每条 lane 的本地 metadata 约定放在 `.work/lanes/<slug>.json`），不是硬性安全条件：已存在的、不在 `.work/worktrees` 下的独立 worktree 只要满足硬安全条件（独立 worktree、命名功能分支、非 submodule、非 detached、干净树、基线已确证）仍算 `SAFE`，status 脚本只会对它打一条非阻断 warning 提示新 lane 用 `.work/worktrees`。不引入 `.slim/worktrees/` 目录约定，也不强制 `.slim/worktrees.json`。
-- `.work/` 是本地工作目录和本地忽略目录（应被 `.gitignore` 忽略）。当前 status 脚本只读：只打印/JSON 暴露建议路径、metadata 路径和 metadata snippet，不写入 metadata；真正建 worktree 仍由你复制脚本打印的 `git worktree add -b ...` 命令完成。
+- `.work/` 是本地工作目录和本地忽略目录（应被 `.gitignore` 忽略）。 If the repository does not ignore it, write `*` to `.work/worktrees/.gitignore`; do not write `.git/info/exclude`, which hosts that protect `.git` refuse together with the rest of the command. 当前 status 脚本只读：只打印/JSON 暴露建议路径、metadata 路径和 metadata snippet，不写入 metadata；真正建 worktree 仍由你复制脚本打印的 `git worktree add -b ...` 命令完成。
 
 脚本不可用时，按下面的手工检查兜底：
 
@@ -61,7 +61,9 @@ BRANCH=$(git symbolic-ref --quiet --short HEAD 2>/dev/null)   # 当前分支
 
 ## 被隔离闸 deny 时
 
-Claude Code 端有 PreToolUse 硬闸：直接改共享/并行主检出会被 deny，deny 文案带 `git worktree add` 命令。**照着建 worktree 再改即可**，不用找人。
+PreToolUse 硬闸会 deny 主检出里的编辑，deny 文案带建 worktree 的命令。**照着建 worktree 再改即可**，不用找人。
+
+The guard refuses edits in every main checkout, whatever its branch, and in a worktree that has the default branch checked out. It lets through only what a worktree cannot serve: a repository without a first commit, a file git ignores, a file with an unresolved merge conflict in that checkout, and personal configuration kept in git (the home directory itself, one of its dot-directories, or a repository directly under `~/.config`); with a `.worktree-only` marker or another live worktree, not even those. It also refuses a shell command when it can read from it which source file is written; other shell writes pass unseen and break the same rule. Do not reword a command to get past a refusal.
 
 ## 推送、合并与收尾：到那一步再读对应 reference
 

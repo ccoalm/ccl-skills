@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 import uuid
@@ -373,13 +374,71 @@ def with_context(base, text):
     return {**base, 'hookSpecificOutput': output}
 
 
+CREATES_WORKTREE = re.compile(r'\bworktree\s+add\b')
+
+
+def isolated_paths(paths, cwd):
+    """The source files among these that the edit-isolation guard has to judge: all but scratch.
+    A temporary directory is scratch, except where the session's project or its main checkout is."""
+    root, _ = project_root(cwd)
+    kept = [root] if root else []
+    try:
+        # A linked worktree's `.git` is a file that names <main checkout>/.git/worktrees/<name>.
+        marker = Path(root or '/', '.git').read_text(encoding='utf-8').strip()
+        kept.append(str(Path(root, marker.removeprefix('gitdir: ')).resolve().parents[2]))
+    except (OSError, ValueError, IndexError):
+        pass
+    scratch = temporary_directories()
+    return [path for path in paths if Path(path).suffix.lower() in SOURCE_EXTENSIONS
+            and (any(_under(path, directory) for directory in kept)
+                 or not any(_under(path, directory) for directory in scratch))]
+
+
+def shell_writes(payload, get_normalizer):
+    """(command, session directory, files it would write), or None when it writes none."""
+    args = payload.get('tool_input')
+    command = args.get('command') if isinstance(args, dict) else None
+    if not may_write_from_bash(command):
+        return None
+    cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
+    # The shell call's own directory, when the host passes one (OpenCode `workdir`).
+    workdir = next((args[key] for key in ('workdir', 'cwd', 'Cwd') if isinstance(args.get(key), str) and args[key]), None)
+    return command, cwd, get_normalizer().bash_write_targets(command, os.path.join(cwd, workdir) if workdir else cwd)
+
+
+def isolation_denial(targets, cwd, command):
+    """The edit-isolation guard's denial when a shell command would write one of these files in a
+    main checkout, or None. The guard owns the rule; edit tools reach it directly, a shell command
+    only through here. All files go in one patch-shaped event, so none is left out. When the command
+    also creates a worktree, a file whose directory does not exist yet is taken to be in it. A guard
+    that cannot run decides nothing."""
+    creates_worktree = CREATES_WORKTREE.search(command)
+    targets = [str(target) for target in targets if '\n' not in str(target)
+               and not (creates_worktree and not Path(target).parent.is_dir())]
+    if not targets:
+        return None
+    patch = '\n'.join(['*** Begin Patch', *('*** Update File: ' + target for target in targets), '*** End Patch'])
+    event = {'hook_event_name': 'PreToolUse', 'tool_name': 'apply_patch', 'cwd': cwd, 'tool_input': {'command': patch}}
+    try:
+        run = subprocess.run(['bash', str(ROOT / 'hooks/guard-edit-isolation.sh')], input=json.dumps(event),
+                             capture_output=True, text=True, timeout=6)  # the hook itself has 10 seconds
+        verdict = json.loads(run.stdout) if run.stdout.strip() else {}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return verdict if verdict.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny' else None
+
+
 def handle(payload, base):
     specific = base.get('hookSpecificOutput', {})
-    if (base.get('continue') is False or base.get('decision') == 'block'
-            or isinstance(specific, dict) and specific.get('permissionDecision') in ('deny', 'ask', 'allow')):
+    decision = specific.get('permissionDecision') if isinstance(specific, dict) else None
+    if base.get('continue') is False or base.get('decision') == 'block' or decision == 'deny':
         return base
     event = payload.get('hook_event_name')
     tool = payload.get('tool_name')
+    if decision in ('ask', 'allow'):
+        # Settled for this checkpoint, but a question must not stand in for the isolation refusal.
+        writes = shell_writes(payload, normalizer) if event == 'PreToolUse' and tool == 'Bash' else None
+        return {**base, **(writes and isolation_denial(isolated_paths(writes[2], writes[1]), writes[1], writes[0]) or {})}
     _module = None
 
     def get_normalizer():
@@ -412,19 +471,16 @@ def handle(payload, base):
         # project, and only while the context has loaded no ccl-skills skill:
         # a false positive spends the context's single attempt, and runs that
         # skip every skill are the observed failure.
-        args = payload.get('tool_input')
-        command = args.get('command') if isinstance(args, dict) else None
-        if not may_write_from_bash(command):
+        writes = shell_writes(payload, get_normalizer)
+        if writes is None:
             return base
-        edit_cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
-        # The shell call's own directory, when the host passes one (OpenCode `workdir`).
-        workdir = next((args[key] for key in ('workdir', 'cwd', 'Cwd')
-                        if isinstance(args.get(key), str) and args[key]), None)
-        command_cwd = os.path.join(edit_cwd, workdir) if workdir else edit_cwd
-        written = get_normalizer().bash_write_targets(command, command_cwd)
+        command, edit_cwd, written = writes
         shared = [path for path in shared_skill_paths(written, edit_cwd)
                   if Path(path).suffix.lower() in SOURCE_EXTENSIONS or Path(path).suffix.lower() == '.md']
-        project = [] if shared else project_source_paths(written, edit_cwd)
+        project = project_source_paths(written, edit_cwd)
+        denied = isolation_denial(list(dict.fromkeys(shared + isolated_paths(written, edit_cwd))), edit_cwd, command)
+        if denied:
+            return {**base, **denied}
         if not shared and not project:
             return base
         lane, shell = 'implementation', True

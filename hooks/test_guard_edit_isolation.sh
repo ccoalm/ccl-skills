@@ -104,6 +104,7 @@ assert_deny() { # assert_deny <label> <reason-substring> [branch]
   case "$want" in
     *共享仓库*) other_cat="并发隔离闸" ;;
     *并发隔离闸*) other_cat="共享仓库" ;;
+    *"is the main checkout"*) other_cat="并发隔离闸" ;;
     *) other_cat="" ;;
   esac
   if [ -n "$other_cat" ]; then
@@ -148,10 +149,60 @@ payload_for() { # payload_for <file_path> [tool] [field] — PreToolUse shapes t
 
 # --- probe fixtures ---------------------------------------------------------
 
-# P1: solo primary checkout, plain repo, no marker, no extra worktrees -> allow
+# P1: solo primary checkout, plain repo, no marker, no extra worktrees -> deny;
+# the rule has no size or solo exception, and the reason says how to go on
 d1="$ROOT/p1"; mk_repo "$d1" || { note "p1 fixture: mk_repo failed"; exit 1; }
 run "$d1" "$(payload_for "$d1/src/x.py")"
-assert_quiet "p1 solo primary checkout allows edit"
+assert_deny "p1 solo primary checkout denies edit" "is the main checkout" "main"
+printf '%s' "$OUT" | grep -qF 'git worktree add -b <new-branch> <path>' || note "p1 reason names no worktree command: $OUT"
+
+# P1b: a feature branch checked out in the primary checkout is still the primary checkout -> deny
+d1b="$ROOT/p1b"; mk_repo "$d1b" || { note "p1b fixture: mk_repo failed"; exit 1; }
+git -C "$d1b" switch -q -c feature
+run "$d1b" "$(payload_for "$d1b/src/x.py")"
+assert_deny "p1b primary checkout on a feature branch denies edit" "is the main checkout" "feature"
+
+# P1c: a repo without a commit cannot have a worktree -> allow the first files
+git init -q -b main "$ROOT/p1c"
+run "$ROOT/p1c" "$(payload_for "$ROOT/p1c/README.md")"
+assert_quiet "p1c repo without a commit allows edit"
+
+# P1d: a file git ignores never reaches a branch -> allow; its tracked sibling is still denied (p1)
+printf '*.local\n' > "$d1/.git/info/exclude"
+run "$d1" "$(payload_for "$d1/settings.local")"
+assert_quiet "p1d ignored file in the primary checkout allows edit"
+touch "$d1/tracked.local"; git -C "$d1" add -f tracked.local
+run "$d1" "$(payload_for "$d1/tracked.local")"
+assert_deny "p1e tracked file matching an ignore pattern denies edit" "is the main checkout" "main"
+git -C "$d1" rm -q -f --cached tracked.local
+
+# P1i/P1j: a merge conflict lives in the checkout where the merge runs -> its files are
+# allowed until resolved; any other file is still denied
+d1i="$ROOT/p1i"; mk_repo "$d1i" || { note "p1i fixture: mk_repo failed"; exit 1; }
+ci() { git -C "$d1i" add -A && git -C "$d1i" -c user.email=t@t -c user.name=t commit -q -m "$1"; }
+echo a > "$d1i/x.py"; echo a > "$d1i/other.py"; ci base
+git -C "$d1i" switch -q -c theirs; echo b > "$d1i/x.py"; ci theirs
+git -C "$d1i" switch -q main; echo c > "$d1i/x.py"; ci ours
+git -C "$d1i" -c user.email=t@t -c user.name=t merge -q theirs >/dev/null 2>&1 && note "p1i fixture: merge did not conflict"
+run "$d1i" "$(payload_for "$d1i/x.py")"
+assert_quiet "p1i conflicted file in the primary checkout allows edit"
+run "$d1i" "$(payload_for "$d1i/other.py")"
+assert_deny "p1j another file during the same merge denies edit" "is the main checkout" "main"
+
+# P1f/P1g: personal configuration kept in git: a dot-directory of HOME -> allow;
+# an ordinary clone somewhere below one is not configuration
+mk_repo "$ROOT/home/.config" && mk_repo "$ROOT/home/.projects/app" && mk_repo "$ROOT/home/.config/nvim" && mk_repo "$ROOT/home/code/app" || { note "p1f fixture: mk_repo failed"; exit 1; }
+run "$ROOT/home/.config" "$(payload_for "$ROOT/home/.config/tool.conf")" HOME="$ROOT/home"
+assert_quiet "p1f a dot-directory of HOME kept in git allows edit"
+run "$ROOT/home/.config/nvim" "$(payload_for "$ROOT/home/.config/nvim/init.lua")" HOME="$ROOT/home"
+assert_quiet "p1k repo directly under ~/.config allows edit"
+run "$ROOT/home/.projects/app" "$(payload_for "$ROOT/home/.projects/app/x.py")" HOME="$ROOT/home"
+assert_deny "p1l clone below a dot-directory of HOME denies edit" "is the main checkout" "main"
+run "$ROOT/home/code/app" "$(payload_for "$ROOT/home/code/app/x.py")" HOME="$ROOT/home"
+assert_deny "p1g ordinary repo under HOME denies edit" "is the main checkout" "main"
+touch "$ROOT/home/.config/.worktree-only"
+run "$ROOT/home/.config" "$(payload_for "$ROOT/home/.config/tool.conf")" HOME="$ROOT/home"
+assert_deny "p1h the marker outranks the personal-configuration exception" "共享仓库" "main"
 
 # P2: primary checkout of a .worktree-only repo -> deny (shared-repo branch)
 d2="$ROOT/p2"; mk_repo "$d2" || { note "p2 fixture: mk_repo failed"; exit 1; }; touch "$d2/.worktree-only"
@@ -169,6 +220,21 @@ assert_deny "p3 live sibling worktree denies primary edit" "并发隔离闸" "ma
 d4="$ROOT/p3-side"
 run "$d4" "$(payload_for "$d4/src/x.py")"
 assert_quiet "p4 linked worktree checkout allows edit"
+
+# P4a: the default branch checked out in a linked worktree -> deny: main, master and
+# whatever the remote records
+git -C "$d3" switch -q -c parked
+git -C "$d3" worktree add -q "$ROOT/p4a-main" main || { note "p4a fixture: worktree add failed"; exit 1; }
+run "$ROOT/p4a-main" "$(payload_for "$ROOT/p4a-main/src/x.py")"
+assert_deny "p4a linked worktree on the default branch denies edit" "default branch" "main"
+git -C "$d3" update-ref refs/remotes/origin/side HEAD
+git -C "$d3" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/side
+run "$d4" "$(payload_for "$d4/src/x.py")"
+assert_deny "p4e linked worktree on the remote's default branch denies edit" "default branch" "side"
+run "$ROOT/p4a-main" "$(payload_for "$ROOT/p4a-main/src/x.py")"
+assert_deny "p4f main stays refused when the remote's default has another name" "default branch" "main"
+git -C "$d3" symbolic-ref -d refs/remotes/origin/HEAD
+git -C "$d3" worktree remove --force "$ROOT/p4a-main"; git -C "$d3" switch -q main
 
 # P4b: linked worktree of a .worktree-only repo (marker COMMITTED, so it exists
 # in every checkout) -> allow. This pins the ORDER of the two branches: the
@@ -225,15 +291,16 @@ sub_cd=$(git -C "$d4d/superwt/sub" rev-parse --path-format=absolute --git-common
 run "$d4d/superwt/sub" "$(payload_for "$d4d/superwt/sub/src/x.py")"
 assert_quiet "p4d marked submodule inside a linked superproject worktree allows edit"
 
-# P5: prunable sibling (dir deleted) is excluded from the live count -> allow
+# P5: prunable sibling (dir deleted) is excluded from the live count -> the plain
+# main-checkout reason, not the parallel-work one
 d5="$ROOT/p5"; mk_repo "$d5" || { note "p5 fixture: mk_repo failed"; exit 1; }
 git -C "$d5" worktree add -q -b ghost "$ROOT/p5-ghost" || { note "p5 fixture: worktree add failed"; exit 1; }
 rm -rf "$ROOT/p5-ghost"
-# The contract is version-independent (quiet allow), so the probe is too. What
+# The contract is version-independent (which reason), so the probe is too. What
 # varies is HOW the ghost stays out of the live count: git may omit it from the
 # porcelain listing, or list it with a `prunable` annotation. Both satisfy the
 # contract; a git that lists it WITHOUT the annotation does not, and would make
-# the guard deny — so assert that disjunction as the fixture premise and report
+# the guard report parallel work — so assert that disjunction as the fixture premise and report
 # it as the cause instead of leaving an unexplained deny.
 # (Detect it behaviourally, not by a version floor: the 2.34 CI runner does emit
 # the porcelain `prunable` line, so a >=2.36 gate mis-describes why this passes.)
@@ -243,7 +310,7 @@ if printf '%s' "$p5_porcelain" | grep -q "p5-ghost" \
   note "p5 fixture: ghost listed WITHOUT a prunable annotation on git $git_ver — it would count as live, premise broken"
 fi
 run "$d5" "$(payload_for "$d5/src/x.py")"
-assert_quiet "p5 deleted-dir worktree excluded from the live count (omitted or prunable-annotated)"
+assert_deny "p5 deleted-dir worktree excluded from the live count (omitted or prunable-annotated)" "is the main checkout" "main"
 
 # P6: symlinked file pointing into a protected repo -> deny (target resolved)
 mkdir -p "$d2/src" && touch "$d2/src/x.py"
@@ -277,10 +344,10 @@ ln -s "$ROOT/p6-outside.txt" "$ROOT/p4b-side/out-link.txt"
 run "$ROOT/p4b-side" "$(payload_for "$ROOT/p4b-side/out-link.txt")"
 assert_quiet "p6f symlink inside linked worktree pointing outside allows edit"
 
-# P6g: precision/spare — symlink inside a solo plain primary checkout pointing outside -> quiet allow
+# P6g: symlink inside a solo plain primary checkout pointing outside -> deny, as p6b
 ln -s "$ROOT/p6-outside.txt" "$d1/out-link.txt"
 run "$d1" "$(payload_for "$d1/out-link.txt")"
-assert_quiet "p6g symlink inside solo plain primary checkout pointing outside allows edit"
+assert_deny "p6g symlink inside solo plain primary checkout pointing outside denies" "is the main checkout" "main"
 
 # P6h: resource bound — self-referential symlink loop outside any repo terminates cleanly -> quiet allow
 mkdir -p "$ROOT/p6h-outside"
@@ -377,7 +444,7 @@ printf '%s' "$OUT" | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/
   && note "p11 degrade must not carry permissionDecision deny: $OUT"
 
 # Self-pin: a deleted/commented-out probe must fail the suite, not shrink it.
-EXPECTED_PROBES=32
+EXPECTED_PROBES=46
 actual_probes=$(grep -cE '^[[:space:]]*assert_(quiet|deny|degrade) ' "$0")
 [ "$actual_probes" -eq "$EXPECTED_PROBES" ] \
   || { echo "FAIL: suite self-pin: expected $EXPECTED_PROBES probe assertions, found $actual_probes" >&2; exit 1; }
