@@ -1352,7 +1352,8 @@ class BatchTests(unittest.TestCase):
         code, err = self.main("--jobs", "3", env={
             "FAKE_UTIL": "0.95", "FAKE_STARTED_DIR": str(started), "FAKE_STARTED_COUNT": "3"})
         self.assertEqual(code, 0, err)
-        self.assertEqual(len(self.records()), 3)
+        # A sample that gave up waiting is recorded too, but as invalid and without a utilization.
+        self.assertEqual([(r["valid"], r["max_utilization"]) for r in self.records()], [(True, 0.95)] * 3)
 
     def test_a_loaded_instruction_file_invalidates_every_sample(self):
         code, err = self.main(env={"FAKE_MODE": "leak_canary"})
