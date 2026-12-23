@@ -74,7 +74,7 @@ Codex `doctor` also reads the native hook inventory. When every expected package
 
 `update` and `uninstall` are previews unless `--yes` is supplied. `update --yes` first upgrades the global npm package to `@latest`, then asks the freshly installed CLI to refresh host assets. Set `CCL_SKILLS_SKIP_SELF_UPDATE=1` for an assets-only refresh; `--allow-downgrade` always uses the currently invoked package without installing `@latest` first.
 
-If you use Claude Code, run `claude plugin marketplace remove ccl-skills-npm` before `ccl-skills uninstall --yes`. Otherwise uninstall can stop with `partial: Claude registration remains after uninstall`. Afterwards, remove the CLI package itself with `npm uninstall --global @ccoalm/ccl-skills` if it is no longer needed.
+After `ccl-skills uninstall --yes`, remove the CLI package itself with `npm uninstall --global @ccoalm/ccl-skills` if it is no longer needed.
 
 ## Optional dsh Skills
 

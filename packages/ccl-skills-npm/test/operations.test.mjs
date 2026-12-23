@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
 	existsSync,
+	lstatSync,
 	readFileSync,
 	writeFileSync,
 	mkdirSync,
@@ -11,7 +12,7 @@ import {
 	readdirSync,
 } from "node:fs";
 import { join } from "node:path";
-import { cli, fixture, release } from "./helpers.mjs";
+import { cli, fixture, release, unpackedAssets, UMASKS } from "./helpers.mjs";
 const packageVersion = JSON.parse(
 	readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ).version;
@@ -23,6 +24,15 @@ test("fresh install is publicly verified but hooks remain pending", () => {
 	assert.ok(
 		existsSync(join(f.codexHome, "ccl-skills-npm/install-manifest.json")),
 	);
+});
+for (const umask of UMASKS) test(`Codex installs a package npm unpacked under umask ${umask.toString(8)}`, () => {
+	const f = fixture();
+	f.assets = unpackedAssets(f.root, umask);
+	const result = JSON.parse(cli(f, ["install", "--json"]).stdout);
+	assert.equal(result.status, "installed-hooks-pending", result.message);
+	const root = join(f.codexHome, "ccl-skills-npm"), { active } = JSON.parse(readFileSync(join(root, "install-manifest.json"), "utf8"));
+	for (const file of active.ownedFiles) assert.equal(lstatSync(join(root, active.path, file.path)).mode & 0o777, file.mode, file.path);
+	assert.equal(JSON.parse(cli(f, ["uninstall", "--yes", "--json"]).stdout).code, 0);
 });
 test("production CLI ignores assets override environment", () => {
 	const f = fixture(),

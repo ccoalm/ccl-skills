@@ -11,6 +11,7 @@ import {
 	mkdirSync,
 	readFileSync,
 	readdirSync,
+	realpathSync,
 	rmSync,
 	symlinkSync,
 	utimesSync,
@@ -23,7 +24,7 @@ import { createHash } from "node:crypto";
 import { runClaude } from "../dist/claude-adapter.js";
 import { runOpenCode } from "../dist/opencode-adapter.js";
 import { runHostSequence } from "../dist/unified.js";
-import { fixture as codexFixture } from "./helpers.mjs";
+import { fixture as codexFixture, unpackedAssets, unpackedMode, UMASKS } from "./helpers.mjs";
 
 const assets = resolve("dist/assets");
 
@@ -54,8 +55,20 @@ if [ "$1 $2 $3" = 'plugin marketplace list' ]; then
   if [ -f "$state/market" ]; then printf '[{"name":"ccl-skills-npm","source":"directory","path":"%s","installLocation":"%s"}]\\n' "$(cat "$state/market")" "$(cat "$state/market")"; else echo '[]'; fi
   exit 0
 fi
-if [ "$1 $2 $3" = 'plugin marketplace add' ]; then printf '%s' "$4" > "$state/market"; exit 0; fi
-if [ "$1 $2 $3" = 'plugin marketplace remove' ]; then rm -f "$state/market"; exit 0; fi
+if [ "$1 $2 $3" = 'plugin marketplace add' ]; then printf '%s' "$4" > "$state/market"; : > "$state/user-declared"; exit 0; fi
+if [ "$1 $2 $3" = 'plugin marketplace remove' ]; then
+  # Claude Code 2.1.354: a scoped remove drops that scope's declaration, and the
+  # registration stays while the project of the working directory still declares
+  # it. In the home directory, project and user settings are the same file.
+  pwd -P >> "$state/remove-cwd"
+  case " $* " in
+    *' --scope user '*)
+      [ -f "$state/user-declared" ] || { echo 'not declared in user settings' >&2; exit 1; }
+      rm -f "$state/user-declared"
+      if [ "$(pwd -P)" = "$(cd "$HOME" && pwd -P)" ]; then exit 0; fi ;;
+  esac
+  rm -f "$state/market" "$state/user-declared"; exit 0
+fi
 if [ "$1 $2" = 'plugin list' ]; then
   if [ -f "$state/plugin" ]; then echo '[{"id":"ccl-skills@ccl-skills-npm","scope":"user","enabled":true}]'; else echo '[]'; fi
   exit 0
@@ -87,6 +100,66 @@ test("Claude local marketplace lifecycle is self-contained", () => {
 	result = runClaude("uninstall", { yes: true }, context);
 	assert.equal(result.status, "uninstalled", result.message);
 	assert.equal(existsSync(join(f.state, "plugin")), false);
+});
+
+// The adapter's child process inherits the working directory, so run it in one.
+function claudeFrom(cwd, f, command) {
+	const script = `import { runClaude } from ${JSON.stringify(resolve("dist/claude-adapter.js"))};
+console.log(JSON.stringify(runClaude(${JSON.stringify(command)}, { yes: true }, { home: ${JSON.stringify(f.home)}, assets: ${JSON.stringify(assets)} })));`;
+	const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], { cwd, env: f.env, encoding: "utf8" });
+	assert.equal(run.status, 0, run.stderr);
+	return JSON.parse(run.stdout);
+}
+
+test("Claude uninstall started in the home directory clears the marketplace registration", () => {
+	const f = fixture();
+	assert.equal(claudeFrom(f.home, f, "install").status, "installed");
+	const result = claudeFrom(f.home, f, "uninstall");
+	assert.equal(result.status, "uninstalled", result.message);
+	assert.equal(existsSync(join(f.state, "market")), false);
+	assert.equal(existsSync(join(f.home, ".claude/ccl-skills-npm")), false);
+});
+
+test("Claude uninstall recovers a registration that an earlier uninstall left behind", () => {
+	const f = fixture();
+	assert.equal(claudeFrom(f.root, f, "install").status, "installed");
+	// State after the partial uninstall of 0.27.0: registered, declared nowhere.
+	rmSync(join(f.state, "user-declared"));
+	rmSync(join(f.state, "plugin"));
+	const result = claudeFrom(f.root, f, "uninstall");
+	assert.equal(result.status, "uninstalled", result.message);
+	assert.equal(existsSync(join(f.state, "market")), false);
+});
+
+test("Claude marketplace removal never runs in the caller's project", () => {
+	const f = fixture(), project = join(f.root, "project");
+	mkdirSync(project);
+	assert.equal(claudeFrom(project, f, "install").status, "installed");
+	assert.equal(claudeFrom(project, f, "uninstall").status, "uninstalled");
+	const directories = readFileSync(join(f.state, "remove-cwd"), "utf8").trim().split("\n");
+	assert.deepEqual(directories, [join(realpathSync(f.home), ".claude/ccl-skills-npm")]);
+});
+
+for (const umask of UMASKS) test(`Claude installs a package npm unpacked under umask ${umask.toString(8)}`, () => {
+	const f = fixture(), context = { home: f.home, assets: unpackedAssets(f.root, umask), env: f.env };
+	const result = runClaude("install", {}, context);
+	assert.equal(result.status, "installed", result.message);
+	assert.equal(runClaude("doctor", {}, context).status, "healthy");
+	const [hash] = readdirSync(join(f.home, ".claude/ccl-skills-npm/snapshots")).filter((name) => /^[0-9a-f]{64}$/.test(name));
+	const skill = join(f.home, ".claude/ccl-skills-npm/snapshots", hash, "marketplace/plugins/ccl-skills/skills/product-rd-workflow/SKILL.md");
+	assert.equal(lstatSync(skill).mode & 0o777, 0o644);
+	// Setting modes from the release must not hide a later change to them.
+	chmodSync(skill, 0o600);
+	assert.equal(runClaude("doctor", {}, context).status, "owned-drift");
+});
+
+test("Claude refuses a package whose content differs from its release, whatever its modes", () => {
+	const f = fixture(), target = unpackedAssets(f.root, 0o077);
+	writeFileSync(join(target, "marketplace/plugins/ccl-skills/skills/product-rd-workflow/SKILL.md"), "changed");
+	const result = runClaude("install", {}, { home: f.home, assets: target, env: f.env });
+	assert.equal(result.status, "safety-refusal");
+	assert.match(result.message, /hash mismatch/);
+	assert.equal(existsSync(join(f.state, "market")), false);
 });
 
 test("Claude accepts the canonical macOS private-path alias", {
@@ -293,6 +366,63 @@ test("OpenCode installs bundled skills and preserves shared files on uninstall",
 	assert.equal(existsSync(join(runtime, "hooks/skill-loading.py")), true);
 	assert.equal(existsSync(join(data, "session-policy.md")), true);
 	assert.equal(existsSync(join(f.home, ".config/opencode/ccl-skills-npm")), false);
+});
+
+for (const umask of UMASKS) test(`OpenCode installs a package npm unpacked under umask ${umask.toString(8)}`, () => {
+	const f = fixture(), context = { home: f.home, assets: unpackedAssets(f.root, umask), env: f.env };
+	const result = runOpenCode("install", {}, context), base = join(f.home, ".config/opencode");
+	assert.equal(result.status, "installed", result.message);
+	const doctor = runOpenCode("doctor", {}, context);
+	assert.equal(doctor.status, "healthy", doctor.message);
+	const { entries } = JSON.parse(readFileSync(join(base, "ccl-skills-npm/install-manifest.json"), "utf8"));
+	assert.deepEqual([...new Set(entries.map((entry) => entry.mode))].sort(), [0o644, 0o755]);
+	for (const entry of entries) assert.equal(lstatSync(join(base, entry.destination)).mode & 0o777, entry.mode, entry.destination);
+	assert.equal(runOpenCode("uninstall", { yes: true }, context).status, "uninstalled-shared-retained");
+});
+
+// 0.27.0 recorded the modes npm had unpacked and then refused its own manifest.
+function asRecordedBy0270(f, umask) {
+	const base = join(f.home, ".config/opencode"), path = join(base, "ccl-skills-npm/install-manifest.json");
+	const manifest = JSON.parse(readFileSync(path, "utf8"));
+	for (const entry of manifest.entries) {
+		entry.mode = unpackedMode(entry.mode, umask);
+		chmodSync(join(base, entry.destination), entry.mode);
+	}
+	writeFileSync(path, JSON.stringify(manifest));
+	return { base, path, manifest };
+}
+
+for (const umask of UMASKS) test(`OpenCode recovers an install recorded with umask ${umask.toString(8)} modes`, () => {
+	const f = fixture(), context = { home: f.home, assets, env: f.env };
+	assert.equal(runOpenCode("install", {}, context).status, "installed");
+	const { base, path, manifest } = asRecordedBy0270(f, umask);
+	assert.equal(runOpenCode("doctor", {}, context).status, "healthy");
+	const skill = join(base, "skills/product-rd-workflow/SKILL.md"), recorded = lstatSync(skill).mode & 0o777;
+	chmodSync(skill, 0o755);
+	assert.equal(runOpenCode("doctor", {}, context).status, "shared-drift", "a mode the manifest did not record is still drift");
+	chmodSync(skill, recorded);
+	// An older package had another snapshot hash.
+	const old = "a".repeat(64), snapshots = join(base, "ccl-skills-npm/snapshots");
+	cpSync(join(snapshots, manifest.snapshotHash), join(snapshots, old), { recursive: true });
+	writeFileSync(path, JSON.stringify({ ...manifest, snapshotHash: old, snapshot: `snapshots/${old}/source` }));
+	const updated = runOpenCode("update", { yes: true }, context);
+	assert.equal(updated.status, "updated", updated.message);
+	assert.equal(lstatSync(skill).mode & 0o777, 0o644);
+	asRecordedBy0270(f, umask);
+	assert.equal(runOpenCode("uninstall", { yes: true }, context).status, "uninstalled-shared-retained");
+});
+
+test("OpenCode rejects a manifest mode no install could have recorded", () => {
+	for (const mode of [0o646, 0o777, 0o444, 0o4755, -1, 420.5, "644"]) {
+		const f = fixture(), context = { home: f.home, assets, env: f.env };
+		assert.equal(runOpenCode("install", {}, context).status, "installed");
+		const path = join(f.home, ".config/opencode/ccl-skills-npm/install-manifest.json"), manifest = JSON.parse(readFileSync(path, "utf8"));
+		manifest.entries[0].mode = mode;
+		writeFileSync(path, JSON.stringify(manifest));
+		const result = runOpenCode("doctor", {}, context);
+		assert.equal(result.status, "safety-refusal", String(mode));
+		assert.match(result.message, /invalid OpenCode manifest entry/);
+	}
 });
 
 test("OpenCode refuses symlinked shared parents before writing outside its base", () => {
@@ -601,7 +731,11 @@ function stallClaudeVersion(f, afterRemoval = false) {
 	const cli = join(f.root, "bin", "claude");
 	let script = readFileSync(cli, "utf8");
 	script = script.replace('if [ "$1" = --version ];', `if [ "$1" = --version ] && [ -f "$state/stall-version" ]; then exec ${quote(process.execPath)} ${quote(slow)}; fi\nif [ "$1" = --version ];`);
-	if (afterRemoval) script = script.replace('rm -f "$state/market"; exit 0;', 'rm -f "$state/market"; touch "$state/stall-version"; exit 0;');
+	if (afterRemoval) {
+		const removed = 'rm -f "$state/market" "$state/user-declared"; exit 0';
+		assert.ok(script.includes(removed), "the fake no longer has the line this stall hooks into");
+		script = script.replace(removed, 'rm -f "$state/market" "$state/user-declared"; touch "$state/stall-version"; exit 0');
+	}
 	else writeFileSync(trigger, "stall");
 	writeFileSync(cli, script, { mode: 0o755 });
 }

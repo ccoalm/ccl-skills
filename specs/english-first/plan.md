@@ -51,7 +51,9 @@ Batch 3 must keep every rule's meaning, testing requirements above all. Text tha
 - **Domain model and observability.** Not affected: no stored state, request path or background work changes.
 - **Security and privacy.** No permission changes. The README now says that reviews send the change to another model's provider.
 
-## Known problems, not fixed here
+## Known problems found in batch 1
 
-- In version 0.27.0, `ccl-skills uninstall --yes` leaves the Claude Code marketplace registered and reports `partial`. The README and the npm page give the command to run first.
-- `ccl-skills install` stops with a mode mismatch when the user's umask is `0077`.
+Both are fixed in the source and reach users with the first release after 0.27.0. [install-fixes.md](evidence/install-fixes.md) has the causes and the checks.
+
+- `ccl-skills uninstall --yes`, run from the home directory, left the Claude Code marketplace registered and reported `partial`. The README and the installation page keep the workaround for 0.27.0 and earlier. The npm page ships with the fixed version, so it no longer has it.
+- `ccl-skills install` failed when npm had unpacked the package under a umask other than `022`. The installation page has the workaround for 0.27.0 and earlier.

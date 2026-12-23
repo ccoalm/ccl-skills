@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+	chmodSync,
 	closeSync,
 	copyFileSync,
 	existsSync,
@@ -186,6 +187,17 @@ export function copyRegularTree(src: string, dst: string): OwnedFile[] {
 	mkdirSync(dst, { recursive: true });
 	walk(src, dst, src);
 	return files.sort((a, b) => a.path.localeCompare(b.path));
+}
+/**
+ * Give a private copy of the package the modes its release records. npm applies
+ * the umask while unpacking, so the modes on disk describe the machine and not
+ * the release. Verify the copy afterwards; this neither reads nor vouches for content.
+ */
+export function applyReleaseModes(root: string, files: OwnedFile[]): void {
+	for (const f of files) {
+		const p = contained(root, f.path);
+		if (existsSync(p) && lstatSync(p).isFile()) chmodSync(p, f.mode);
+	}
 }
 export function verifyFiles(root: string, files: OwnedFile[]): string[] {
 	const errors: string[] = [];

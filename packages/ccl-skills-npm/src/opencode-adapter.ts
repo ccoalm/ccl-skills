@@ -97,6 +97,16 @@ function isSkillScriptRepoTest(rel: string) {
 	return /^[^/]+\/scripts\/(?:test_[^/]+|[^/]+\.test\.sh)$/.test(rel.replaceAll("\\", "/"));
 }
 
+// npm and git apply the umask when they write the source, so only the executable
+// bit carries over from the release.
+const releaseMode = (mode: number) => mode & 0o100 ? 0o755 : 0o644;
+
+// Up to 0.27.0 the manifest recorded the source's own modes. Accept what a umask
+// can produce, so those installs can still be checked, updated and removed.
+function recordableMode(mode: unknown) {
+	return typeof mode === "number" && Number.isInteger(mode) && (mode & 0o600) === 0o600 && (mode & ~0o775) === 0;
+}
+
 function walk(root: string, prefix: string, destinationPrefix: string, include?: (rel: string) => boolean): Entry[] {
 	const output: Entry[] = [];
 	function visit(directory: string) {
@@ -108,7 +118,7 @@ function walk(root: string, prefix: string, destinationPrefix: string, include?:
 			else {
 				const rel = relative(root, path);
 				if (include && !include(rel)) continue;
-				output.push({ source: join(prefix, rel), destination: join(destinationPrefix, rel), sha256: sha256(path), mode: stat.mode & 0o777 });
+				output.push({ source: join(prefix, rel), destination: join(destinationPrefix, rel), sha256: sha256(path), mode: releaseMode(stat.mode) });
 			}
 		}
 	}
@@ -153,14 +163,14 @@ function source(context: OpenCodeContext) {
 	const skillNames = readdirSync(skills, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync(join(skills, entry.name, "SKILL.md"))).map((entry) => entry.name).sort();
 	if (!skillNames.length) throw new Error("invalid CCL_SKILLS_REPO: no skills found");
 	let entries = walk(skills, "skills", "skills", (rel) => !isSkillScriptRepoTest(rel));
-	entries.push({ source: "packages/opencode-plugin/ccl-skills.ts", destination: "plugins/ccl-skills.ts", sha256: sha256(plugin), mode: regular(plugin).mode & 0o777 });
-	entries.push({ source: "agent-context/session-start.md", destination: "ccl-skills/bootstrap.md", sha256: sha256(bootstrap), mode: regular(bootstrap).mode & 0o777 });
+	entries.push({ source: "packages/opencode-plugin/ccl-skills.ts", destination: "plugins/ccl-skills.ts", sha256: sha256(plugin), mode: releaseMode(regular(plugin).mode) });
+	entries.push({ source: "agent-context/session-start.md", destination: "ccl-skills/bootstrap.md", sha256: sha256(bootstrap), mode: releaseMode(regular(bootstrap).mode) });
 	const policy = join(agentContext, "session-policy.md");
 	regular(policy);
 	// The Stop reminders name this file; an older override whose hook still inlines the rules does not.
 	const stopRules = !override || readFileSync(join(hooks, "host-input.py"), "utf8").includes("stop-recheck.md");
 	if (stopRules) regular(join(agentContext, "stop-recheck.md"));
-	entries.push({ source: "agent-context/session-policy.md", destination: "ccl-skills/session-policy.md", sha256: sha256(policy), mode: regular(policy).mode & 0o777 });
+	entries.push({ source: "agent-context/session-policy.md", destination: "ccl-skills/session-policy.md", sha256: sha256(policy), mode: releaseMode(regular(policy).mode) });
 	entries.push(...walk(commands, "packages/opencode-plugin/commands", "commands").filter((entry) => /^commands\/ccl-[^/]+\.md$/.test(entry.destination)));
 	entries.push(...walk(hooks, "hooks", "ccl-skills/runtime/hooks", (path) =>
 		path === "hooks.json" || path === "hazard_cards.py" || runtimeHelpers.includes(path) || /^(?!test_)[^/]+\.sh$/.test(path)));
@@ -196,7 +206,7 @@ function readManifest(path: string, root: string): OpenManifest | null {
 	const seen = new Set<string>(), entries = raw.entries.map((item) => {
 		if (!item || typeof item !== "object") throw new Error("invalid OpenCode manifest entry");
 		const entry = item as Entry, sourcePath = safeRel(entry.source, "OpenCode source"), destination = safeRel(entry.destination, "OpenCode destination");
-		if (!allowedDestination(destination) || seen.has(destination) || typeof entry.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(entry.sha256) || ![0o644, 0o755].includes(entry.mode))
+		if (!allowedDestination(destination) || seen.has(destination) || typeof entry.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(entry.sha256) || !recordableMode(entry.mode))
 			throw new Error("invalid OpenCode manifest entry");
 		seen.add(destination);
 		const file = join(root, snapshot, sourcePath); regular(file);

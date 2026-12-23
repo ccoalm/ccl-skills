@@ -1,0 +1,58 @@
+# Fixes for the two install problems
+
+Every run below used a temporary home folder, `DISABLE_TELEMETRY=1`, Linux, Claude Code 2.1.354 and the installed Codex, OpenCode and Antigravity command lines. "0.27.0" is the published package. "Fixed" is this branch, packed with `npm pack` and installed from that file.
+
+## Causes
+
+**Uninstall.** The installer limited the Claude Code marketplace removal to user scope. Claude Code then keeps the registration while the project in the working directory still declares the marketplace. In the home directory, the project settings and the user settings are the same file.
+
+| Working directory of the removal | Registration afterwards |
+| --- | --- |
+| Home directory | Kept |
+| A project that also declares the marketplace | Kept |
+| A folder inside home, with and without a Git repository in home | Removed |
+| A folder outside home | Removed |
+
+The user settings no longer declare the marketplace after such a run, so repeating the uninstall failed as well: `Marketplace 'ccl-skills-npm' is not declared in user settings`.
+
+**Install.** The first suspicion was that our own copy step applies the umask. It does not: a package unpacked under `022` installs under `0077`. npm applies the umask when it unpacks the package, and the installer compared those modes with the release. OpenCode recorded them instead, reported `installed`, and then refused its own record in `doctor`, `update` and `uninstall`.
+
+| Umask during `npm install` | Modes in the package folder | 0.27.0 |
+| --- | --- | --- |
+| `022` | 644, 755 | Installs |
+| `002` | 664, 775 | Claude Code, Codex and Antigravity refuse; OpenCode gets stuck |
+| `027` | 640, 750 | Same |
+| `077` | 600, 700 | Same |
+
+## Changes
+
+- The marketplace removal covers every scope and runs in the installer's own folder. It clears a registration that an earlier uninstall left behind, and it does not edit the settings of the project the user is in.
+- Claude Code, Codex and Antigravity install from a copy whose modes are set from the release. The check of names, content and modes runs on that copy and is unchanged.
+- OpenCode records 644 or 755, depending on the executable bit. It also accepts records with the modes a umask can produce, so installs made by 0.27.0 can be updated and removed. A file whose mode differs from the record still counts as changed.
+
+## Tests that failed first
+
+Run on the old source with the new tests: 18 new cases failed, with the messages users see. All pass on the fixed source.
+
+| Test file | Failed before | Cases |
+| --- | --- | --- |
+| `host-adapters.test.mjs` | 12 | Uninstall from home; leftover registration; removal outside the caller's project; Claude Code and OpenCode under three umasks; OpenCode records from three umasks |
+| `antigravity.test.mjs` | 3 | Three umasks |
+| `operations.test.mjs` | 3 | Codex under three umasks |
+
+Three more cases passed before and after. They guard what must stay strict: changed content is refused for Claude Code; changed, extra, missing and linked files are refused for Antigravity; OpenCode refuses a recorded mode that no umask can produce.
+
+## Real runs
+
+| Run | 0.27.0 | Fixed |
+| --- | --- | --- |
+| Install, doctor, uninstall from home, umask `022` | Uninstall: `partial`, marketplace left | All four tools removed, no marketplace left |
+| The same from home, umask `077` | Install refused, OpenCode stuck | All four tools installed and removed |
+| The same from another folder, umask `002` and `027` | Install refused, OpenCode stuck | All four tools installed and removed |
+| Uninstall after 0.27.0 left the marketplace behind | `safety-refusal` | `uninstalled` |
+| Update, then uninstall, after 0.27.0 left OpenCode stuck | `safety-refusal` | `updated`, `healthy`, removed |
+| Update from 0.26.0 in home, new package unpacked under `077` | Not run | All four tools updated, then removed |
+
+`install` and `doctor` still exit with 3 in these runs because Codex waits for the user to approve its hooks. No session was started in any tool, and macOS was not tested.
+
+The workarounds in the docs were run on 0.27.0. Removing the marketplace by hand works before the uninstall and after its error. Setting the umask works only before the first install: once that has failed, OpenCode stays stuck until the update.
