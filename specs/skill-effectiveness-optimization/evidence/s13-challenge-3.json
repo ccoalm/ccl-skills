@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Exempt narrowly scoped edits from the full-document inventory",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 83,
+      "body": "A user asks to correct one typo in a 200-page wiki. The new rule requires listing every metric, step, exception and link before touching that typo, then checking them all again. The typo-only restriction limits what may change but never exempts the inventory, making a local correction depend on processing the entire wiki."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile the inventory after the final editing pass",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 97,
+      "body": "Step 3 checks every item before step 4 performs another editing pass. For example, the reader-focused pass can remove a detailed metric it considers redundant after that metric already passed reconciliation. The subsequent closeout requires preserving decisions but does not explicitly repeat the new removal-reporting check for ordinary items, so the user can still receive a shortened plan with an unreported omission."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "a0d5de1e077da4337375197243fe2353efc495b7",
+  "head": "ae2c45bfbca24d07b435121df3da90423ccb0198",
+  "candidate_digest": "9c9094f402313c77cf8da245ef73a380a8b32a39005be503d4e4d8b7476db390",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "7f64ff634f293b818c69aa3d734168c60e316d809c9882e3b6abfaf2720a0e46",
+  "elapsed_seconds": 25.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 24.9,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T13:45:51+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T134551Z-challenge-3806608.txt"
+}

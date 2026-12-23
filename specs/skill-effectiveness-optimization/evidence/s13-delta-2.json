@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "明确入口中仅供查找的临时编号也要保留",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 68,
+      "body": "读者只需凭临时工单号查询处理进度时，入口把“编号”列为应删除的内容，例外只写“他要用的”，容易被理解为仅保留执行操作所需的编号。按此改写可能只留下工单用途，读者无法定位工单。手册明确提到查找和临时编号，台账也写明使用或查找任一条件即可，入口应同步写明这两个条件。"
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "680d77041d734eaece93d582fb6f4fb991675cec",
+  "head": "f62a23461e4e26ee173fa6d0c2968eefc1702028",
+  "candidate_digest": "1eb155df8813a44d8c52ca7314724cc674571df9bc666c24737734a8fc3de46e",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "5c515af5eb7cf79870962ce7c329ea25e177bf6d939040f7c05bfd380079d54d",
+  "elapsed_seconds": 17.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 16.5,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T13:27:03+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T132703Z-review-3545837.txt"
+}
