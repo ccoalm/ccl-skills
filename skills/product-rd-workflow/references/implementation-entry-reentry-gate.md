@@ -111,6 +111,8 @@ A hands-on implementation slice reported done or merged with no visible in-sessi
 
 A slice whose boundary record carries a valid `owner-load: not-required` exception is exempt from this post-hoc load, but closeout must still surface that recorded reason. A bare `missed: none` without touched-surface comparison is not a valid audit.
 
+- At closeout of a gated multi-owner delivery, you must also run the closeout-acquire check in `references/stage-plan-and-design.md` (Owner-dispatch mechanical firing): it applies to a repository that has not opted in, too.
+
 The same completion-time audit applies to every owner whose boundary field was triggered, not only the implementation-mechanics owner. It governs slices whose boundary record is written under this rule — it does not reopen work already closed out under the narrower earlier bar. A slice completed before this extension is not retroactively process-incomplete; apply the wider audit from its next boundary record onward. A visible-UI slice reported done with no in-session `product-ui-ux-design` load owes a post-hoc design-gate audit; a slice that recorded a delegating `multi-agent-delegation` decision with no in-session load of that owner owes the same audit against its dispatch-blocking rules, and so does a triggered `feature-risk-router` inventory. Each stays process-incomplete until recorded. Test-case-first is excluded here for the same reason it is excluded from the table above.
 
 The git landing state, such as merged or MR-ready, is a separate fact that is not relabelled. A late token load does not clear the audit.

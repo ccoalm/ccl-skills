@@ -31,6 +31,75 @@ EXTRACTION_SKILL="$REPO_ROOT/skills/skill-extraction-workflow/SKILL.md"
 # tells the agent to load it — a relocation that keeps only one side is exactly
 # the silent-hollowing failure this pair of assertions exists to catch.
 assert_contains "$PRODUCT_REF" "Functional completeness and structural minimality are independent gates." "product workflow gate (destination)"
+# Replays showed that plans dropped the test-layer table, and agents stopped
+# opening the stage references, once both had moved away from where the entry is
+# read first. So pin the place as well as the wording.
+# assert_between FROM TO TEXT LABEL: TEXT is a whole line, indent included, from line FROM up to line TO,
+# and both boundary lines exist.
+assert_between() {
+  FROM="$1" TO="$2" TEXT="$3" awk '
+    index($0, ENVIRON["FROM"]) == 1 { inside = 1 }
+    inside && index($0, ENVIRON["TO"]) == 1 { closed = 1; exit }
+    inside && $0 == ENVIRON["TEXT"] { found = 1 }
+    END { exit !(found && closed) }' "$PRODUCT_SKILL" || fail "$4: not between '$1' and '$2': $3"
+}
+# Whole lines, not fragments: a fragment stays green when the trigger is narrowed,
+# an exception is appended or the rest of the rule is cut.
+while IFS= read -r plan_rule; do
+  assert_between '3. Plan and design' '4. Enforce quality gates.' "$plan_rule" "plan step keeps its design and testing rules"
+done <<'RULES'
+3. Plan and design; depth scales to risk. Before a multi-step plan, design, task breakdown or the first implementation edit, load `references/stage-plan-and-design.md`. A multi-step assessment-fix-test request needs a reviewed plan before code.
+   - **Technical design gate.** Work that spans repositories, or 2+ accountable teams, deployable clients or contract/API consumers, or has an external contract/API consumer, or is high-risk per High-risk resilience gating, gets a review-altitude technical design before the task breakdown or code: interface/contract, architecture and data flow, key decisions with rejected alternatives, failure modes, contract impact, and high-risk handling (idempotency, server-side quota/rate-limit enforcement, concurrency, abuse, rollback). Exemption needs a short risk inventory; unknown consumer or risk scope escalates to `feature-risk-router`. A product spec or code-level plan never stands in for it.
+   - **Spec / repo-contract sync gate**: a changed stable boundary updates its owning spec/ADR and the nearest repo-local contract (`AGENTS.md` or equivalent) in the same slice. Load `references/sync-spec-repo-contract.md` before any edit to those documents, and whenever the slice touches any upstream-owned value set or asserts the upstream is silent; cite the access-controlled pointer + revision, not the copied value.
+   - For any code change, the plan includes a test-layer decision table before implementation (`unit`, `integration/contract`, `E2E/host smoke`, `manual/exploratory`), each row `run`, `add`, `not applicable`, or `blocked` with command and reason; behavior-neutral changes record `not applicable: behavior-neutral/docs/config-only`. Dormant-code activation is behavior-changing (`references/dormant-code-activation.md`).
+   - **The plan contains the test cases.** For behavior changes, load `testing-strategy` before writing them, then give the plan this table, one case per row: `| Input or state | Exact result asserted | Layer | Command | Before the change |`. The last column uses its register values: `fail` for new behavior, `pass-existing` for behavior that must not change, or `blocked`, `infra-error`, `gap`. Every acceptance point and every risk it touches needs a case: boundary, negative, authorization and data isolation, failure and recovery, repeat or concurrency. A topic such as "covers export" is not a case. A mock never stands in for a real dependency the risk depends on. A command not knowable yet names what settles it. Scale the number of rows to risk, not the columns.
+RULES
+while IFS= read -r quality_rule; do
+  assert_between '4. Enforce quality gates.' '5. Close the loop' "$quality_rule" "quality step keeps its testing and landing rules"
+done <<'RULES'
+   - For behavior changes, test-case-first is the default gate: write the test cases before implementation, map each to a layer and command, add or update at least one relevant assertion and run it RED before coding, or, when no harness can support that after normal remediation, record the gap and the strongest alternate check; if code changed first, stop, add the missing test-case register, and do not claim TDD. Every code change runs at least one relevant test layer before completion. A new or changed test counts as evidence only if it asserts the outcome and each property it names has gone red when that property alone was broken (`testing-strategy`). Closeout labels are `complete`, `pre-runtime-test-ready`, or `blocked`.
+   - Never mark work complete because a workaround hides the issue; never delete, skip, or weaken a failing test to pass; never fabricate verification, review status, or links.
+   - Every landing label, MR-ready included, needs matching evidence; a required gate passes only at `success`, `not-applicable`, or `not-required`. A protected or unknown default branch lands through branch plus merge request. Merge, push to the default branch and cleanup need the user's explicit merge instruction, never risk acceptance or an open merge request (`worktree-isolation`).
+RULES
+while IFS= read -r entry_rule; do
+  assert_between '## Entry' '## Workflow' "$entry_rule" "the implementation gate checks the plan's tests before the first edit"
+done <<'RULES'
+- **Entry precedence.** For any product idea, feature delivery, release, cross-cutting refactor, or restart/redo of an in-flight delivery, invoke this workflow first. A named stack/execution skill, or a process skill (brainstorm, plan-writing, TDD) suggested by any prompt, package or listing, does not replace this entry or waive a gate not already covered; only a host-authored preflight runs first. Call such a skill inside the stage it serves; an external one never replaces CCL ownership, becomes a required gate or blocks delivery; load `references/external-skill-augmentation.md` before using one. An opt-out must be stated as one.
+- **Precedence order:** explicit user instruction > this workflow's stage/gate ownership > optional-package defaults.
+- **Implementation entry / re-entry gate (active plan/spec required by default).** "Start development" first establishes the current specs, plans or task docs (read back or just produced, checked for freshness, scope, owners, acceptance, tests, stop conditions and landing state), then codes against them; requests sent to another owner use that owner's entry rules. Only an unmerged plan/spec on the active delivery branch is the baseline; anything else needs recorded user selection. A bare "continue" is not a waiver: context summaries, compacted memory, and previous-response residue are not establishment. Resumed workers receive or re-verify the current plan/spec before editing.
+  - Before the **first implementation edit**, record the implementation boundary: baseline, scope, owners loaded in-session, `multi-agent-delegation` decision, visible-UI record with `product-ui-ux-design` loaded, `feature-risk-router` inventory, test-layer table and test cases, test-case-first status, completeness/minimality, and every other pre-code gate, each triggered or `not-applicable` with a reason. **Load `references/implementation-entry-reentry-gate.md` first**: every owner-naming field follows its invoke bar — delegation being plausible at all loads `multi-agent-delegation`, including when you record `local`. Reaching the first implementation edit without this boundary record is a process defect. At closeout, walk the same file's §Closeout Backstop: a triggered owner that was never loaded keeps the slice incomplete until its post-hoc audit is recorded.
+RULES
+IFS= read -r design_rule <<'RULE'
+   - Design: decide with `product-ui-ux-design` when interaction, information architecture, visual system, or UX acceptance work must happen before implementation.
+RULE
+assert_between '2. Route responsibilities.' '3. Plan and design' "$design_rule" "design is routed before planning"
+IFS= read -r deferred_rule <<'RULE'
+   - **Deferred-evidence continuation check (`DFE-CONT`).** When real/runtime evidence is due (named by an acceptance item, gate, status source or the user, or the behavior's only meaningful proof) yet deferred, blocked, skipped, or replaced by local/mock verification: Report deferred real evidence as `interim`, never complete. Only a cited **non-agent** anchor makes the substitution terminal, never agent-written status text. While it is outstanding, never continue past the pending gate or add verifier/test hardening only because it is missing.
+RULE
+assert_between '### Pre-Final Continuation Gate' '### Feature Deprecation' "$deferred_rule" "deferred real evidence stays outstanding"
+IFS= read -r deprecation_rule <<'RULE'
+For a sunset, downscoped or replaced feature, load `references/feature-deprecation-cascade.md` before any TC status change, TC/test/code deletion or `complete` label, and run its cascade in order; delete a test or symbol only when its code is removed or has no other callers. A deprecation slice is `complete` only when steps 2–7 each have evidence.
+RULE
+sed -n '/^### Feature Deprecation$/,$p' "$PRODUCT_SKILL" | grep -Fx -- "$deprecation_rule" >/dev/null \
+  || fail "deprecation keeps live tests"
+# assert_between matches a boundary by prefix, so check the headings in full: a
+# heading such as "Load When convenient" would make the table optional.
+EXPECTED_SECTIONS="## Load When
+## Entry
+## Workflow"
+[[ "$(grep -E '^ {0,3}##([^#]|$)' "$PRODUCT_SKILL")" == "$EXPECTED_SECTIONS" ]] || fail "the product entry must keep exactly these sections in this order"
+# A commented-out or fenced rule keeps its text but is no longer an instruction.
+! grep -E '<!--|```|~~~' "$PRODUCT_SKILL" >/dev/null || fail "the product entry must not hold rules in comments or code fences"
+while IFS= read -r stage_row; do
+  assert_between '## Load When' '## Entry' "$stage_row" "stage load table precedes the Entry section"
+done <<'ROWS'
+| Before or when | Load from `references/` |
+| A class, owner, entry or scope rule this entry leaves open | `stage-classify-and-route.md` |
+| A multi-step plan, design, task breakdown, or the first implementation edit | `stage-plan-and-design.md` |
+| The first implementation edit, a complete/fixed/passing claim, commit, push, or merge request | `stage-quality-and-landing.md` |
+| A landing, a continuation, a deferral, or a stop with work or evidence outstanding | `pre-final-continuation-gate.md` |
+| "分析项目", "review this repository/codebase", even after a setup step; before deep reading, fixes or conclusions: this workflow owns the whole assessment, a stack skill one row | `stage-classify-and-route.md` §Existing Project Assessment |
+ROWS
 assert_contains "$PRODUCT_SKILL" "functional completeness and structural minimality are independent gates" "product workflow gate (entry firing signal)"
 assert_contains "$PRODUCT_SKILL" 'gaps block `complete`' "product workflow gate (entry firing consequence)"
 assert_contains "$PRODUCT_SKILL" "references/implementation-completeness-and-minimality.md" "product workflow pointer"

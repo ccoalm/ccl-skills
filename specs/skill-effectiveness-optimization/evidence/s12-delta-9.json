@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve the discovery and role-mapping requirements for external skills",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 27,
+      "body": "An agent can invoke an external planning skill without checking the current session’s available skills or assigning it a narrow role. The entry restores CCL ownership but omits both prerequisites from `stage-classify-and-route.md` §External Skill Augmentation, and the load table does not require that reference when an external skill is selected."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish required RED cases from unchanged regression cases",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 63,
+      "body": "A plan containing a new export case and an existing authorization regression must record `pass-existing` for the latter, yet the quality instruction says to run the test case RED before coding. The planning table now makes that conflict actionable. Specify at least one relevant failing assertion, as required by `stage-quality-and-landing.md:29`, so an existing passing regression does not block implementation."
+    },
+    {
+      "severity": "P2",
+      "title": "Pin the restored assessment-conclusion trigger",
+      "file": "skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh",
+      "line": 87,
+      "body": "Removing “or conclusions” from the assessment row leaves every new load-table assertion green. An agent asked to conclude an assessment from already collected evidence could then skip the assessment reference because it performs neither deep reading nor fixes."
+    },
+    {
+      "severity": "P2",
+      "title": "Pin both destinations of the repository-contract synchronization gate",
+      "file": "skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh",
+      "line": 48,
+      "body": "Changing the restored conjunction between the owning spec/ADR and the nearest repository contract back to an alternative leaves the planning assertions green. The existing pointer checks also survive. A stable API change could consequently update only its spec and leave repository-local instructions stale."
+    },
+    {
+      "severity": "P2",
+      "title": "Pin external-skill ownership in the entry precedence rule",
+      "file": "skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh",
+      "line": 60,
+      "body": "Deleting “never replaces CCL ownership” from the entry precedence bullet leaves the new entry checks green because they cover only implementation entry and its boundary record. This permits the precise ownership regression the change claims to restore when an external process skill is suggested."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject section headings that make mandatory loading optional",
+      "file": "skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh",
+      "line": 41,
+      "body": "Renaming `## Load When` to `## Load When convenient (optional)` preserves the prefix accepted by `assert_between` and every checked table row. The suite therefore accepts a rendered instruction that makes all four mandatory stage loads discretionary. Match the complete heading where it carries the obligation."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the replay revision history to include the later restoration changes",
+      "file": "specs/skill-effectiveness-optimization/evidence/s12-product-rd-entry.md",
+      "line": 156,
+      "body": "The limitation identifies only the test-evidence sentence and four self-review restorations as subsequent changes. The review history at line 176 records another six fixes, and the diff includes further changes to contract synchronization, resumed workers, external ownership and assessment conclusions. Readers cannot determine which of those duties the reported replay actually exercised."
+    },
+    {
+      "severity": "P3",
+      "title": "Qualify the model-specific claim about added case metadata",
+      "file": "specs/skill-effectiveness-optimization/evidence/s12-product-rd-entry.md",
+      "line": 153,
+      "body": "The table reports that two old plans already labeled every case with its layer and one already supplied every before-change result. Given the preceding claim that both old DeepSeek plans contained only topics, those successes belong to Codex or Kimi. The aggregate counts cannot support the blanket description that the final version added both fields to every case for those models."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "901b48b7e6bd9f4966129cd2deb4402eb6499d37",
+  "head": "f7f219e2b29b63dade166a15b1114b9373695304",
+  "candidate_digest": "5e436412676d34dbcb45f81c4509ad056697a90cec97d2e64ab04a5a1dd51e5c",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "1a59a5788f3785bdc35cf8dedacea3deba22ceb7ffc15433fa3e8d84e35fa4ab",
+  "elapsed_seconds": 56.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 55.5,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T09:30:55+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T093055Z-review-2067608.txt"
+}

@@ -98,8 +98,10 @@ pass "checker entrypoint runs the firing-path gate on a clean tree"
 
 # ── RED: break a historical anchor; the CHECKER (not just the gate) must fail ─
 # Reproduces the observed shape: an anchored rule reworded after its row landed.
-anchor_line="$(grep -m1 -o 'firing-path: file:[^|;]*#[^|;]*' "$REGISTER")"
-[ -n "$anchor_line" ] || fail "no file: anchor found in the cloned register"
+# Take the row this suite seeded, never the register's first row: a real row can
+# be exempted once its anchor moves, and then there is nothing left to mutate.
+anchor_line="$(grep -oF "firing-path: file:$FIXTURE_NOTE_REL#$FIXTURE_ANCHOR" "$REGISTER")"
+[ -n "$anchor_line" ] || fail "seeded file: anchor missing from the cloned register"
 target_rel="${anchor_line#firing-path: file:}"; target_rel="${target_rel%%#*}"
 anchor_text="${anchor_line#*#}"
 target="$REPO/$target_rel"
