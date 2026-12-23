@@ -1,0 +1,75 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve acceptance decisions as well as point IDs",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 93,
+      "body": "An agent can retain every acceptance ID while replacing a required rejection scenario with a narrower happy-path TC under the same ID. The old entry explicitly prohibited silently narrowing source decisions. That restriction now lives in the details reference, which ordinary non-UI product delivery is never required to load."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore the mandatory no-TC fallback and coverage-gap recording",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 16,
+      "body": "When a product change has an acceptance document but neither supplied TCs nor `.report-config.json`, the new loading condition skips the translation reference entirely. An agent can report complete acceptance coverage without recording the missing TC inventory, whereas the old workflow always resolved the no-TC fallback and required that gap to be recorded."
+    },
+    {
+      "severity": "P2",
+      "title": "Require precision near-miss cases for closed safety contracts",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 51,
+      "body": "An agent testing an allowlist can assert equality for a single observed input and finish without exercising adjacent valid inputs or reporting which oracle dimensions were crossed. The old entry explicitly required both duties. The shortened entry cites the oracle reference but omits those requirements and provides no mandatory loading trigger for it."
+    },
+    {
+      "severity": "P2",
+      "title": "Include confirmed bad cases in the frozen regression set",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 41,
+      "body": "A confirmed bad model response discovered during evaluation can be excluded from release regression because it has neither been fixed nor recorded as an incident. The old rule explicitly included confirmed bad cases, while the new entry only requires fixed bugs and incidents. The broader requirement survives only in the optional details reference."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind the redesign obligation to a carrier that preserves scenario selection",
+      "file": "specs/065-uiux-evidence-delivery/obligation-mapping.jsonl",
+      "line": 1200,
+      "body": "The rewritten mapping marks the redesign obligation as strengthened by a generic RED-before-implementation sentence. A redesign can satisfy that sentence with one failing test while ignoring the authoritative page-slice trigger list and recorded state matrix. The mapping therefore certifies preservation even if the redesign-specific scenario-selection requirement disappears entirely."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "a698dcae4769dd725addd54b91be69abdf68b52f",
+  "head": "2d663fa702ce09d781c8ab73bb130ca5413943eb",
+  "candidate_digest": "363de4ace950396e28e0c39892df659ca3ad4303a16a4082eccbfc8ecb39639b",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "ad248f022d3b2e62e1e7eb6c7705590add82244115328738bd8cb145ce2a2d13",
+  "elapsed_seconds": 51.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 50.6,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T07:04:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T070427Z-challenge-1799168.txt"
+}

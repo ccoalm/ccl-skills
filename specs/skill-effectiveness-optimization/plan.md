@@ -477,7 +477,7 @@ Claude Code 给技能列表的预算约为上下文窗口的 1%，超出时会�
 一次一个技能，按“近 14 天加载次数 × 超出 5,000 token 的字节数”排序，重新统计后的顺序是 `code-review`、`testing-strategy`、`product-rd-workflow`、`tighten-doc`、`defect-diagnosis`、`multi-agent-delegation`。
 
 - **`code-review`（已做）：** 入口从 32,193 字节减到 11,790 字节，日常评审的命令直接写在入口里，评审闸和咨询的规则移到引用文件。两种模型回放六个情形，都没有变差；看得出变好的只有一处：DeepSeek 写日常命令时不再漏掉必填参数。其余记为“效果未验证”。
-- **`testing-strategy`（已做）：** 入口从 30,881 字节减到约 14,700 字节，正文约 4,970 token。日常规则都留在入口，低频场景的细节和被缩短条目的原文移到 `entry-rule-details.md`。回放没有看出新旧差别，效果未验证。
+- **`testing-strategy`（已做）：** 入口从 30,881 字节减到约 14,700 字节，正文约 4,980 token。日常规则都留在入口，低频场景的细节和被缩短条目的原文移到 `entry-rule-details.md`。回放没有看出新旧差别，效果未验证。
 - **下一个：** `product-rd-workflow`。
 
 按本机真实加载的用量反推，这类文字每个 token 约合 2.9 字节，5,000 token 约等于 14,300 字节正文。之前按 17,000 字节估算偏宽，`code-review` 的 11,790 字节仍在限内。引用文件平时几乎没人读：加载 `testing-strategy` 的 834 个 Claude 会话里，830 个没有再读它的任何引用文件，所以日常要用的规则必须留在入口。
