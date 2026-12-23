@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { chmodSync, cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { spawnSync } from "node:child_process"
@@ -25,3 +25,26 @@ exit 2
 `,{mode:0o755});const env={...process.env,HOME:home,CODEX_HOME:codexHome,PATH:`${bin}:${process.env.PATH}`,FAKE_STATE:state,FAKE_LOG:log,FAKE_FAILURES:options.failures||"",FAKE_COMMAND_FAILURES:options.commandFailures||"",CCL_SKILLS_SKIP_SELF_UPDATE:"1"};delete env.NODE_TEST_CONTEXT;return{root,home,codexHome,state,log,env}}
 export function cli(f,args){const selected=args.includes("--host")?args:[...args,"--host","codex"];return spawnSync(process.execPath,[f.assets?"test/run-with-assets.mjs":"dist/cli.js",...(f.assets?[f.assets]:[]),...selected],{cwd:process.cwd(),encoding:"utf8",env:f.env})}
 export function release(f,version){const assets=join(f.root,`assets-${version}`);cpSync(join(process.cwd(),"dist/assets"),assets,{recursive:true});const r=JSON.parse(readFileSync(join(assets,"release.json"),"utf8"));r.version=version;r.snapshotHash=createHash("sha256").update(JSON.stringify({version,files:r.files})).digest("hex");writeFileSync(join(assets,"release.json"),JSON.stringify(r));f.assets=assets;return assets}
+
+// npm widens every packed mode to read-write and then applies the umask, so the
+// modes of an installed package depend on the machine, not on the release.
+export const UMASKS = [0o002, 0o027, 0o077]
+export const unpackedMode = (mode, umask) => (mode | 0o666) & ~umask
+export function unpackedAssets(root, umask) {
+	const target = join(root, `assets-umask-${umask.toString(8)}`)
+	cpSync(join(process.cwd(), "dist/assets"), target, { recursive: true })
+	const { files } = JSON.parse(readFileSync(join(target, "release.json"), "utf8"))
+	const modes = new Map(files.map((file) => [file.path, file.mode]))
+	for (const entry of readdirSync(target, { recursive: true, withFileTypes: true })) {
+		if (!entry.isFile()) continue
+		const path = join(entry.parentPath ?? entry.path, entry.name)
+		chmodSync(path, unpackedMode(modes.get(path.slice(target.length + 1)) ?? 0o644, umask))
+	}
+	return target
+}
+// Changes to a packaged file that no umask explains, so an install must refuse them.
+export const UNEXPLAINED_MODES = [
+	["a hook that lost its executable bit", "hooks/guard-merge-authorization.sh", 0o644],
+	["a document made executable", "skills/product-rd-workflow/SKILL.md", 0o755],
+	["a world-writable file", "skills/product-rd-workflow/SKILL.md", 0o666],
+]

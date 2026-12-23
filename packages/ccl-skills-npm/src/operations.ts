@@ -16,6 +16,7 @@ import {
 	atomicJson,
 	canonicalAlias,
 	contained,
+	applyReleaseModes,
 	copyRegularTree,
 	durableRename,
 	durableUnlink,
@@ -755,6 +756,7 @@ function installOrUpdate(
 				join(p.assets, "marketplace"),
 				join(staging, "marketplace"),
 			);
+			applyReleaseModes(staging, release.files);
 			const drift = verifyTree(staging, release.files);
 			if (drift.length) {
 				rmSync(staging, { recursive: true, force: true });

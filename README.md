@@ -83,10 +83,11 @@ Some guides, skill instructions and hook messages are still in Chinese. The agen
 ### Uninstall
 
 ```bash
-claude plugin marketplace remove ccl-skills-npm   # only if you use Claude Code
 ccl-skills uninstall --yes
 npm uninstall --global @ccoalm/ccl-skills
 ```
+
+If you use Claude Code and have version 0.27.0 or earlier (`ccl-skills --version`), run `claude plugin marketplace remove ccl-skills-npm` first.
 
 OpenCode files and Claude Code's plugin cache stay on disk. [Remove](docs/installation.md#remove) lists them and covers other install methods.
 
