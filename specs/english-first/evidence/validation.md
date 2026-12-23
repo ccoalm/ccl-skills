@@ -28,4 +28,19 @@ Run in temporary home folders with `DISABLE_TELEMETRY=1`, Claude Code 2.1.354 an
 
 ## Moved text
 
-A script compared every sentence of the old README with the new README and the three new pages. Apart from the rewritten opening, the pointer to the skill catalog, the short "Use a skill" section and one adjusted cross-reference, all sentences are present.
+A script compared every sentence of the old README with the new README and the three new pages. Apart from the rewritten opening, the pointer to the skill catalog, the short "Use a skill" section and one adjusted cross-reference, all sentences were present. The review then corrected two of them: what the OpenCode `--project` option does, and the plugin ID after an npm install.
+
+## Independent review
+
+Codex reviewed the change, and every finding was checked against the source. `review.json` and `challenge.json` hold the full results.
+
+| Pass | Finding | Result |
+| --- | --- | --- |
+| Review | A Chinese full stop let a Chinese redirect pass as a trigger | Fixed; the new test case failed first |
+| Review | The README did not say that edit and merge blocking needs `jq` | Fixed |
+| Review | The README said a full test run is stopped once | Fixed |
+| Review | A link in the architecture page pointed at a removed README section | Fixed |
+| Challenge | Quoted text after "use when" hid the whole trigger list from the collision check | Fixed; the new test case failed first |
+| Challenge | An ASCII arrow in the list passed the language check | Fixed; the new test case failed first |
+| Challenge | `scripts/install-opencode.sh --project` installs into the checkout, not into the reader's project. The old README had the same error | Fixed |
+| Challenge | The plugin ID differs between npm and Git installs | Fixed |

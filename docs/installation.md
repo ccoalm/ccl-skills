@@ -10,7 +10,7 @@ Use `npx` to run the package without installing it globally. If the registry sti
 | --- | --- |
 | Claude Code | `npx @ccoalm/ccl-skills@latest install --host claude` or `make install` |
 | Codex | `npx @ccoalm/ccl-skills@latest install --host codex` or `make install` |
-| OpenCode | `npx @ccoalm/ccl-skills@latest install --host opencode` or `make install`; [`scripts/install-opencode.sh --project`](../scripts/install-opencode.sh) pins a single project |
+| OpenCode | `npx @ccoalm/ccl-skills@latest install --host opencode` or `make install`; [`scripts/install-opencode.sh --project`](../scripts/install-opencode.sh) installs only inside the checkout |
 | dsh (optional Skills) | `npx @ccoalm/ccl-skills@latest install --host dsh` or `make install-dsh` |
 | Antigravity (`agy` CLI, IDE, app) | `npx @ccoalm/ccl-skills@latest install --host antigravity` or `make install-antigravity` |
 
@@ -42,14 +42,14 @@ Both paths detect Claude Code, Codex, OpenCode and Antigravity (`agy`). To opt i
 Confirm the install landed:
 
 ```bash
-claude plugin list            # expect ccl-skills@ccl-skills
+claude plugin list            # expect ccl-skills@ccl-skills, or ccl-skills@ccl-skills-npm for an npm install
 codex plugin list             # expect ccl-skills
 ls ~/.config/opencode/skills  # expect the skill directories
 test -f ~/.config/opencode/ccl-skills/runtime/hooks/hooks.json
 agy plugin list               # expect ccl-skills with source antigravity
 ```
 
-To pin one OpenCode project to this checkout instead of the global install:
+To install for OpenCode only inside this checkout, in its own `.opencode/`, instead of globally:
 
 ```bash
 bash scripts/install-opencode.sh --project

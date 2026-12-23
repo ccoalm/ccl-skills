@@ -218,8 +218,10 @@ run_lead "$TMP/mixed"
 # (11) A description that opens with an English purpose lists its triggers after
 # the "Triggers:" label. Without reading that label, two owners of one phrase
 # pass unnoticed. A dot inside a name (Node.js) does not end the list, and the
-# phrase counts as the first, a middle or the last item.
-for list in "shared phrase, alpha." "alpha, Shared Phrase, Node.js." "Node.js, alpha, shared phrase." "Node.js, shared phrase. Gamma → elsewhere."; do
+# phrase counts as the first, a middle or the last item. Quoted text after "when
+# to use" wording must not make the list disappear.
+for list in "shared phrase, alpha." "alpha, Shared Phrase, Node.js." "Node.js, alpha, shared phrase." "Node.js, shared phrase. Gamma → elsewhere." \
+  "shared phrase, use when \\\"ready\\\"."; do
   lead "$TMP/label" one "Do the first thing. Triggers: $list"
   lead "$TMP/label" two "Do the second thing. Triggers: beta, shared phrase, 中文触发词."
   run_lead "$TMP/label"

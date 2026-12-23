@@ -28,7 +28,7 @@ Batch 3 must keep every rule's meaning, testing requirements above all. Text tha
 - **Descriptions.** Format: `<English purpose>. Triggers: <phrases in either language>. <redirect in English>.` The purpose comes first because directories show the first words. It stays short so the strongest triggers still fall within the first 100 characters, which is what remains when a host cuts a long list. The total stays under the existing 5,500-character limit.
 - **Collision check.** `eval-routing.rb` learned the `Triggers:` label. Without that it finds no triggers in the new format and passes without checking anything.
 - **Language check.** The skill metadata check rejects Chinese outside the trigger list. It covers descriptions only. A repository-wide check would fail on everything that batches 2 to 4 still have to translate, so it waits for them.
-- **README.** The first screen says what the user gets and shows real answers. Installation detail, session behavior and long checklists moved to three pages under `docs/`, with their text unchanged apart from headings and links.
+- **README.** The first screen says what the user gets and shows real answers. Installation detail, session behavior and long checklists moved to three pages under `docs/`, with their text unchanged apart from headings, links and two corrections: what the OpenCode `--project` option does, and the plugin ID to expect after an npm install.
 - **Install mechanism.** Unchanged. The README says what the full install adds, what it costs and how to remove it.
 
 ## Acceptance
