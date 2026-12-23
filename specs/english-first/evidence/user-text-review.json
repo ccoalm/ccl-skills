@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "passed",
+  "reason_code": null,
+  "findings": [],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "636e3c02f5c21a8caa2520b248db471956f32b17",
+  "head": "111c2ac5df136fd56fbcbd0961eb2f7335f88f5a",
+  "candidate_digest": "ffdcf4e983bb5175c109d8b04de87bb9c9f39c17e3f71bbbbfe2e0562d9ece8c",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "299e71f179f9e5d3978659e81995d819b31a3432d43e8c5abc61aedf269821b2",
+  "elapsed_seconds": 652.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "reviewer_failed",
+      "returncode": 1,
+      "elapsed_seconds": 4.1,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    },
+    {
+      "client": "gemini",
+      "status": "passed",
+      "returncode": 0,
+      "elapsed_seconds": 647.5,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-23T20:10:00+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T201000Z-review-1385805.txt"
+}

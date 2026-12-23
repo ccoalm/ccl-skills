@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Restore the \"information needed to decide\" meaning in style_note",
+      "file": "hooks/host-input.py",
+      "line": 996,
+      "body": "Old: `\" unless it is already in this context, and put everything the user needs to decide in this one message.\"` New: `\" unless already in context, and put all the user must decide in one message.\"` Replacing \"everything the user needs to decide\" (all background, options, and costs the user needs in order to reach a decision, matching `agent-context/session-policy.md`) with \"all the user must decide\" (all questions the user must make a decision on) changes the instruction. On a `Decision recheck` stop, an agent acting from this reminder without rereading `session-policy.md` can batch bare decision questions into one message while omitting the context the user needs to decide without scrolling back."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the \"title states task and purpose\" requirement in SECTION_TEMPLATE",
+      "file": "hooks/host-input.py",
+      "line": 1013,
+      "body": "Old: `\": 【A】当前进展 (标题写任务和目的); 【B】MR/PR 摘要 if any; 【C】遗留问题; 【D】需要你定 (选项与代价, 推荐在前); numbered items\"` New: `\": 【A】Progress (task, purpose); 【B】MR/PR summary if any; 【C】Open issues; 【D】Your decision (options, costs, best first); numbered\"` Dropping `标题` (\"title\") from `(标题写任务和目的)` removes the rule that each numbered progress item's title line itself must state the task and purpose. Because `sections_reminder()` (`Handoff format check:`) emits only `sections_note()` without `style_note()`, an agent rewriting a hand-back from this template alone can write generic item titles (such as \"1. Five changes done\") with task and purpose buried in sub-bullets, violating the handoff-style contract."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "636e3c02f5c21a8caa2520b248db471956f32b17",
+  "head": "111c2ac5df136fd56fbcbd0961eb2f7335f88f5a",
+  "candidate_digest": "ffdcf4e983bb5175c109d8b04de87bb9c9f39c17e3f71bbbbfe2e0562d9ece8c",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "2dcdd50deb00d7b247906a571e586eee9b7034f8ab31efff8834e820f15da5ae",
+  "elapsed_seconds": 533.7,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 533.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-23T20:19:08+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T201908Z-challenge-2050301.txt"
+}

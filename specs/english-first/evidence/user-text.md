@@ -31,3 +31,18 @@ To see whether the tests notice a changed message, one phrase was altered in eac
 - A Claude Code session with this version of the plugin tried to write a file in the main checkout of a repository with a `.worktree-only` marker. The write was refused and the agent received the English message, with the command to create a worktree.
 - The installers and `make help` ran in a temporary home folder. Their output is in English.
 - No session was started in Codex, OpenCode or Antigravity. The npm tests cover the hook output that OpenCode receives.
+
+## Independent review
+
+Gemini reviewed the change; the Codex attempt stopped with an error after 4 seconds. `user-text-review.json`, `user-text-challenge.json` and `user-text-delta-review.json` hold the full results.
+
+| Pass | Commit | Finding | Result |
+| --- | --- | --- | --- |
+| Review | `111c2ac5` | None | Passed |
+| Challenge | `111c2ac5` | The short hand-back reminder asked for "all the user must decide" where the old text asked for everything the user needs in order to decide | Fixed; `test_proposed_next.py` now checks for it |
+| Challenge | `111c2ac5` | The section template no longer said that a progress item's title states the task and purpose | Fixed; the same test checks for it |
+| Last review, of the fixes | `9ba09265` | None | Passed |
+
+Both losses came from fitting the English text into the 700-character limit of the reminder. After the fix, every changed hook message was compared with its Chinese version once more, sentence by sentence. No other condition was missing.
+
+After the fix, `test_proposed_next.py`, `test_hook_remaining_field_reads.py` and `opencode-hooks.test.mjs` ended with rc 0. The affected-test run, `make test-affected`, ended with rc 0 on `111c2ac5`.
