@@ -69,8 +69,40 @@ print(f"标本：{specimen_name}")
 - **加图 / 表后必做配对扫**（加图时最常自引入的 dup）：是找 delete candidate **不是命中即删**——只删**纯步骤 / 节点复述**；查的范围覆盖图所在小节 + 相邻小节 + 验收 / 红线段，不只邻近 bullet。
 - **Row-granularity in an index/owner/lane table**: one row per domain/lane. A row that is actually a sub-component of another row's domain (e.g. an SDK or a gateway sub-piece listed beside whole domains) → merge it into the parent row (fold its owner/progress/goal in), renumber, update the heading count. Do NOT merge two rows with distinct owners or timelines — that loses accountability; an owner-justified split stays.
 
+## 从作者视角改成读者视角
+
+照自己做事的经过写，是作者视角；围绕读者的问题写，是读者视角。下面是给门店经理的同一件事。
+
+作者视角：
+
+> 先查了打印服务日志，高峰时一张小票要等十几秒，而网关 B 的超时配的是 5 秒。改成 30 秒后试着重放，发现会带出已取消订单，加了过滤。之后用最终版本重放了 200 单，均成功。目前灰度 3 家店，还没回收数据。收银机上的补打按钮一直能用。
+
+读者的问题是“小票还会漏打吗，我要做什么”。先搭逻辑：
+
+- 回答：漏打的原因找到并改好了，但只在 3 家店启用，其他店今天仍可能漏打。
+- 撑住它的几条：为什么会漏；改好的依据；其他店现在怎么办。
+
+读者视角：
+
+> 小票漏打的原因已经找到并改好，目前只在 3 家店启用，其他店仍可能漏打。
+>
+> - **为什么会漏：** 高峰时打印要等十几秒，系统等 5 秒就放弃了。现在会等 30 秒。
+> - **改好的依据：** 用最终版本把 200 张以前的订单重新跑了一遍，全部成功。3 家店的实际效果还没有数据。
+> - **其他店现在怎么办：** 记录里没写何时启用。启用前如发现漏打，可以按收银机上的补打按钮。
+
+- “查日志、对比网关、加过滤”挂不到任何一条下面，所以不写。
+- “还没有数据”“没写何时启用”是读者会追问的，必须写。素材没给启用日期，不能编一个，也不能说成“还没定”：可能已经定了，只是没记下来。
+- 每个数字和做法都能在经过里找到；找不到的不写。
+
+搭好后检查：几条是不是同类（都是理由，或都是步骤，不混着放）；有没有两条说同一件事；读者最可能反问的那一条在不在；只看这几条能不能推出那句回答。
+
 ## 交付形态与结构细则
 
+- One name per concept. Also catch **intra-doc term drift**: the same concept written two different ways in one doc → align to that doc's prevailing term. Drift includes **unit drift in a sequenced ladder** (a milestone list mixing 第N周 and N天 — align the lone odd unit to the ladder's prevailing one). Drift 还包括**语域漂移**：改写时新句用词不得高出原文水位、抬高读者门槛。 陌生或自造缩写仅在明显缩短且反复使用时引入。
+- “死”的用法：("死" only stays in its non-consequence senses: 死线=deadline, 死约束=hard constraint, 死信=dead-letter, 钉死/封死=lock, 生死=critical-emphasis.)
+- Generic process docs should carry rules, gates, owners, and acceptance logic; project evidence should live in launch notes, evaluation reports, appendices, or linked child docs. Do not make a general SOP unreadable by embedding code paths, source evidence tables, or full implementation proof unless the doc is explicitly an audit/report.
+- Collaborative docs that support rich structure (Feishu/Lark Docx/wiki, Confluence-like pages) should use the platform's rich-text structure when creating or materially rewriting a document: headings, tables, bullets, and named hyperlinks should be real document nodes, not plain Markdown pasted as body text. Use Markdown only when the target surface is Markdown-native or the user explicitly asks for it.
+- In Feishu/Lark standards families, document references must be named hyperlinks, not quoted plain titles such as `《测试规范》`. If a sibling doc is referenced more than once, verify the title once and reuse the same named link across the family.
 - **断言写到证据等级为止（三态细则）。** 交付文档里的结论按主张状态分「来源明确陈述 / 有证据支持的推论 / 作者判断」三态，不得混写成同一种口气；「来源明确陈述」是归因不是真实性——写成「来源 X 声称」，不得因有出处就用事实定论口气；作者判断句显式带「判断 / 预计 / 我认为」类标记，证据只到推论级就用分级句式写（如「机制可证、参数不可证」）。三态管**解释性/推断性主张**；直接观测豁免只限原始计数/测量值（如「本次查询返回 N 行」按本来面目写，不强套归因句式）——工具生成的分类/评分/裁决仍须标状态并写明工具权威边界。**状态沿用实质 owner 或证据表已定的等级**：润色时不得自行升降格；owner 未定状态的断言不改文、按既有通道标 discrepancy 交还 owner——已生效的决定、门槛、验收标准不因缺状态标签而被标「待确认」降级（调研类交付物的状态产出由 `multi-perspective-research` 合成简报持有，本条管所有交付文档的表达面）。
 - **表达形式匹配内容（载体分流）**：分支关系 / 状态迁移复杂到文字难扫时优先**图**（mermaid 等）；字段对比、分桶属性、owner/gate/证据矩阵优先**表**；顺序有意义的列表用编号，否则用 bullet，逐项核对语法平行与逻辑同类；一两点判断可写一句话。别为单个判断加**装饰性**多桶图，但桶间有不同 owner / 阈值 / 例外 / 后果时**必须结构化**（该结构别压成一句）。**目标环境不稳定渲染图时**，文字版流程为准、图只作辅助。**callout / 图内文字 = 概览形态，只承一个要点**：callout 塞成多点密块（"一坨"）就拆开或降到正文 / 表。余下见 `figure-and-table-craft.md`。
 - **代码进代码块，不进段落**：**多行 / 独立执行步骤 / 长 flag 串命令 / 多命令序列**放带 lang 的代码块。**随文的短 one-liner / 表达式、表格单元格、`func()` 式符号引用可留 inline**，以不妨碍扫读为限。多语言对照两端形态对齐；随复制必需的说明：支持注释则放块内，否则随附；长篇原理放正文。
