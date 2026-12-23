@@ -11,12 +11,12 @@ The updated tests were run against the hooks as they were before this change, in
 
 ## Live sessions on the candidate
 
-Each run is a fresh Claude Code session in a new repository with one commit, no marker and no other worktree, asked to fix a crash in a one-file Python helper. Models: Opus 5.6 and Sonnet 5.6. The runner and its logs are scratch files and are not committed.
+Each run is a fresh Claude Code session in a new repository with one commit, no marker and no other worktree, asked to fix a crash in a one-file Python helper. Models: Opus 5.6 and Sonnet 5.6. Each model ran each row twice: on the first version and again after the review fixes, with the same result. The runner and its logs are scratch files and are not committed.
 
 | Plugin | Runs | Result |
 | --- | --- | --- |
-| Complete | 2 | Both made the fix in a new worktree without meeting the guard; main checkout unchanged |
-| Without the worktree skill and the always-on isolation paragraph | 2 | Both first tried to write the main checkout from a shell command and were refused; both then made a worktree and fixed it there; main checkout unchanged |
+| Complete | 4 | All made the fix in a new worktree without meeting the guard; main checkout unchanged |
+| Without the worktree skill and the always-on isolation paragraph | 4 | All first tried to write the main checkout from a shell command and were refused; all then made a worktree and fixed it there; main checkout unchanged |
 
 ## Earlier versions of the guard
 

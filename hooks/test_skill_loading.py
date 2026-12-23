@@ -735,7 +735,7 @@ class GeneralShellLaneTests(HookFixture):
         denied = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny'}}
         self.assertEqual(module.handle(self.bash('sed -i s/a/b/ src/x.py', cwd=repo), denied), denied)
 
-    def test_creating_a_worktree_excuses_no_write_in_the_same_command(self):
+    def test_a_command_that_creates_a_worktree_gets_no_exception(self):
         repo, git = self.repository()
         write = "mkdir -p src/new && printf 'x' > src/new/mod.py"
         create = 'git worktree add -b fix .work/worktrees/fix'
