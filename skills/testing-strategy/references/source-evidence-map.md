@@ -29,6 +29,15 @@ Before extracting test obligations:
 3. Inventory by command, marker/tag, infra need, and CI gate — never by file count.
 4. Treat build/format/typecheck scripts as structural gates only; they do not substitute for behavioral assertions.
 
+## Public Sources For The Entry Defaults
+
+Read 2026-12-23. Each line says what the source supports and where this skill stops.
+
+- [Software Engineering at Google, ch. 13](https://abseil.io/resources/swe-book/html/ch13.html): prefer real implementations over doubles and state testing over interaction testing. Supports "Start from the real dependency". The limits on when to double are this skill's own.
+- [Software Engineering at Google, ch. 12](https://abseil.io/resources/swe-book/html/ch12.html): test through public APIs, test behaviors rather than methods, keep logic out of tests.
+- [Change-Detector Tests Considered Harmful](https://testing.googleblog.com/2015/01/testing-on-toilet-change-detector-tests.html): tests that mirror the implementation have negative value. Applying the name to catalog and version snapshots is this skill's extension.
+- [Hora and Robbes, MSR 2026](https://arxiv.org/abs/2602.00409): 36% of agent test commits add mocks, against 26% for others; the authors advise putting mocking guidance in agent instructions. It is observational and does not show that those tests are worse.
+
 ## Cross-Skill Routing
 
 - Stack-specific test mechanics live in `web-react-dev` (browser), `app-cross-platform-dev` (mobile/native), the relevant backend skill (services).

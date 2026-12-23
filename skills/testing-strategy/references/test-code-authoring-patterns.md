@@ -404,10 +404,10 @@ func TestExportTokenTTL(t *testing.T) {
 | 模式 | 已在何处 |
 |---|---|
 | TDD red-green-refactor 周期 | `superpowers/test-driven-development` skill |
-| Mock 分类（dummy/stub/spy/mock/fake） | `testing-strategy` SKILL.md 主体（test double 段）|
+| Mock 分类（dummy/stub/spy/mock/fake） | `entry-rule-details.md`「Reuse, Change-Detector Tests And Doubles」|
 | Property-based testing | `test-artifact-management/references/source-to-case-workflows.md` §C.2 |
 | Mutation testing | `test-artifact-management/references/source-to-case-workflows.md` §C.1 |
-| 测试层选择（unit/integration/E2E） | `testing-strategy` SKILL.md 主体 |
+| 测试层选择（unit/integration/E2E） | `testing-strategy` SKILL.md「Workflow」第 3 步；逐层清单见 `entry-rule-details.md` |
 | Outside-in vs Inside-out TDD（设计哲学） | 选 GOOS Freeman & Pryce 2009 自行学；本 ref 不替代书 |
 | Snapshot testing | 工具特定（Jest `toMatchSnapshot()` / `vitest-image-snapshot`），归各 stack-dev skill 实现段 |
 | Golden file / Approval tests | 已在各 stack-dev skill release-ops / feature-playbook ref 里覆盖（生成产物快照、API 响应快照、报告快照）|
