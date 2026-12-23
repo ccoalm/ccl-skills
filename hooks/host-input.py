@@ -992,8 +992,8 @@ def style_note(lead='If the hand-back stands'):
     span = None if path else policy_style_lines(policy)
     where = str(path) if path else (
         str(policy) + (' lines %d-%d' % span if span else '') + ' ("' + STYLE_BULLET + '")')
-    return (' ' + lead + ', write it in the handoff style, in your reply language: read ' + where +
-            ' unless already in context, and put all the user must decide in one message.')
+    return (' ' + lead + ', use the handoff style, in your reply language: read ' + where +
+            ' if not in context, and put everything needed to decide in one message.')
 
 
 # The default handoff style names its sections; a hand-back that skips them leaves the user
@@ -1010,7 +1010,7 @@ MR_SECTION = re.compile(SECTION_LEAD + r'(?:【B】|(?:\[B\][ \t]*)?(?:(?:MR/PR|
 FENCE_OPEN = re.compile(r'^[ \t]*(`{3,}|~{3,})')
 MR_MENTION = re.compile(r'(?<![A-Za-z0-9_])(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
 SECTION_TEMPLATE = (
-    ': 【A】Progress (task, purpose); 【B】MR/PR summary if any; 【C】Open issues; '
+    ': 【A】Progress (title: task, purpose); 【B】MR/PR summary if any; 【C】Open issues; '
     '【D】Your decision (options, costs, best first); numbered')
 
 

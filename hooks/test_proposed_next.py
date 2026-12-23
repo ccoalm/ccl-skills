@@ -1322,6 +1322,8 @@ class ProposedNextTests(unittest.TestCase):
             'proposed-next: blocked: pick the name — the user decides')))['reason']
         self.assertIn('This hand-back lacks 【A】 and 【B】.', worst)
         self.assertIn('It uses tables and bold headings', worst)
+        self.assertIn('put everything needed to decide in one message', worst)
+        self.assertIn('【A】Progress (title: task, purpose)', worst)
         self.assertRegex(worst, r'session-policy\.md lines \d+-\d+')
         for path in re.findall(r'/\S+', worst):
             worst = worst.replace(path, '')
@@ -3514,7 +3516,7 @@ class ProposedNextTests(unittest.TestCase):
     def test_missing_progress_section_asks_for_task_and_purpose(self):
         result = self.run_hook(dict(
             self.payload, last_assistant_message='Patched.\nproposed-next: blocked: need an explicit decision'))
-        self.assertIn('【A】Progress (task, purpose)', delivered(result['reason']))
+        self.assertIn('【A】Progress (title: task, purpose)', delivered(result['reason']))
 
     def test_configured_alias_counts_as_the_label(self):
         self.style_file('---\nproposed_next_alias: 下一步\n---\nUse the team format.\n')
