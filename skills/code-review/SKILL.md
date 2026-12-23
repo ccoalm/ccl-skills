@@ -13,7 +13,7 @@ After changing code or executable tests, invoke this skill automatically before 
 | --- | --- |
 | Daily development: any code or executable-test change without a high-risk shape | `scripts/review_diff.py`, review then challenge (next section) |
 | The skill-extraction lane, its high-risk changes included | `skill-extraction-workflow/scripts/extraction_review_gate.sh`, which runs `review_diff.py` on the local host with the client order from `CODE_REVIEW_CLIENT_ORDER` |
-| Other high-risk work: a `feature-risk-router` tag, or one of its [objective high-risk change shapes](../feature-risk-router/SKILL.md) such as auth, billing, deletion or migration, tagged or not | `scripts/review_gate.sh`, with `--risk-tag` set to a name from `feature-risk-router` (deletion or migration is `data-migration`); an unknown tag is accepted without raising the review depth. First load `references/packet-gate-and-consult.md` and `references/staged-review-contract.md`; the two-pass budget below does not apply, the continuation checkpoint in `references/development-completion.md` does |
+| Other high-risk work: a `feature-risk-router` tag, or one of its [objective high-risk change shapes](../feature-risk-router/SKILL.md) such as auth, billing, deletion or migration, tagged or not | `scripts/review_gate.sh --stage release`, with `--risk-tag` set to a name from `feature-risk-router` (deletion or migration is `data-migration`). The stage is what guarantees release depth and a challenge: `release-ops`, `api-contract`, `ai-output` and unknown tags are accepted without raising either. First load `references/packet-gate-and-consult.md` and `references/staged-review-contract.md`; the two-pass budget below does not apply, the continuation checkpoint in `references/development-completion.md` does |
 | Close a tracked `review_gate.sh` chain after a pass or source-refuted findings | `scripts/review_gate.sh --mode complete`, under the same two references; it calls no reviewer and grants no merge authority |
 | One bounded question for Claude, with no diff or plan to review | `scripts/claude_consult.py`. First load `references/packet-gate-and-consult.md`; the answer is advisory, always exits `2`, and never satisfies a review, challenge or landing gate |
 
@@ -24,7 +24,7 @@ After changing code or executable tests, invoke this skill automatically before 
 Before the first pass, finish your own deep self-review (every changed branch and failure path, privacy, authority, data loss), get the affected tests green, and commit the candidate so a later pass can name it.
 
 ```bash
-R="$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py"   # this skill's own directory, not the repository under review
+R="${CODE_REVIEW_SKILL_DIR:?set it to the directory of this SKILL.md}/scripts/review_diff.py"   # not the repository under review
 # 1. review
 python3 "$R" --cwd "$PWD" --mode review --implementer-family claude --base origin/main \
   --intent "<requester's own words, then what the change does>"
