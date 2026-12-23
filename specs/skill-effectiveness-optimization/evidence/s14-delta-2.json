@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Restore `defect-diagnosis` in `SKILL.md` Prevention Routing",
+      "file": "skills/defect-diagnosis/SKILL.md",
+      "line": 186,
+      "body": "Deleting `- Hands-on diagnosis method issue -> defect-diagnosis.` drops an existing prevention-routing trigger/owner from the old entry (`origin/main:skills/defect-diagnosis/SKILL.md`): in `## Prevention Routing`, each target is the skill that owns the durable prevention rule to update after Phase C, not a recursive invoke for the current bug. When a defect exposes a recurring hands-on debugging failure (such as closing an intermittent bug after a green rerun), an agent that reads only `SKILL.md` (~95% of sessions per `specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md:19`) finds no diagnosis-method owner and misroutes or drops the rule update; the deletion also makes `skills/defect-diagnosis/references/prevention-routing.md:18` (\"The entry lists the same owners in short form.\", while line 31 still lists `defect-diagnosis`) and `specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md:76` (\"Same owners, shorter descriptions\") false."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile DeepSeek `first draft` `Right cause` (7/8) with `Cause proven by a test` (8/8)",
+      "file": "specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md",
+      "line": 114,
+      "body": "The replay table records `Fixed: 6/8`, `Right cause: 7/8`, and `Cause proven by a test: 8/8` for DeepSeek on `first draft`, asserting that all 8 runs proved the cause by a test even though 1 of those 8 runs failed `Right cause`. Under `skills/defect-diagnosis/SKILL.md:15-17`, proving a cause requires switching the failure on and off and accounting for the whole failure, so a reader auditing this record sees an internal contradiction between the table's two columns with no explanation of how a wrong-cause run can pass proof. Because the replay and grading scripts are `(not committed)`, it cannot be confirmed from the repository whether the grader scored test-based proof independently of getting the right cause or whether one of the two cells was misrecorded."
+    },
+    {
+      "severity": "P2",
+      "title": "Record the actual disposition of `s14-review.json`'s dropped Prevention Routing triggers instead of claiming \"All fixed\"",
+      "file": "specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md",
+      "line": 150,
+      "body": "The Reviews table records `All fixed.` for `s14-review.json`, whose P2 finding at `specs/skill-effectiveness-optimization/evidence/s14-review.json:51-57` specifically flagged triggers dropped from `skills/defect-diagnosis/SKILL.md`: `runtime` on `nodejs-service-dev`, `replay, shadow` on `llm-inference-integration`, `developer tools, release, real-device preview` on `miniapp-product-dev`, and `navigation, state, platform bridge, crash, accessibility, or performance` on `app-cross-platform-dev`. In `skills/defect-diagnosis/SKILL.md:177-181`, none of those four trigger sets were restored to the entry (they exist only in `skills/defect-diagnosis/references/prevention-routing.md:22-26`, which line 19 notes ~95% of sessions never open), so claiming `All fixed.` misrepresents a move-to-reference / partial restoration as full restoration in the entry."
+    },
+    {
+      "severity": "P3",
+      "title": "Include `prevention-routing.md` and updated spec records in the charter `Scope` row",
+      "file": "specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md",
+      "line": 39,
+      "body": "The Charter `Scope` row lists only `The entry, diagnosis-playbook.md, the handbook, this plan. No routing or script change`, omitting `skills/defect-diagnosis/references/prevention-routing.md` even though the Owner table directly below (`s14-defect-diagnosis-purpose.md:48`) and the Rule mapping (`s14-defect-diagnosis-purpose.md:71,76`) document substantive rule relocations into `prevention-routing.md`, and the change also updates `specs/065-uiux-evidence-delivery/obligation-preservation.md` and `specs/drop-branch-name-keep/evidence/validation.md`. A reviewer or maintainer auditing scope against the charter sees changed files outside the declared scope."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "f1164fb94410b7065397b654ccdd69034b29cb28",
+  "head": "5490ea42b3ab0cd133345d6d3354b35163c69324",
+  "candidate_digest": "98c619cf6956a12f35a62ee2a4b792624e8d682beef411f4c4fbd112119a7201",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "9cf653469df9c4f59f84874e79f20faf64bb0c754f88d57c4f34ecf421f3b1d3",
+  "elapsed_seconds": 413.4,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 413.3,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-23T19:43:52+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T194352Z-review-485510.txt"
+}
