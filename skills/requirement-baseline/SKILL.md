@@ -1,6 +1,6 @@
 ---
 name: requirement-baseline
-description: "现状盘点 / 当前能力梳理 / 现在到底怎么工作的 / 按当前代码说明某状态怎么产生和消费 / 现有流程、页面、接口、数据、运营规则 / as-is audit → 产出现状清单：事实、来源、缺口和冲突。不定意图，也不定改动范围。"
+description: "Document how something works today: facts, sources, gaps. Triggers: as-is audit, 现状盘点, 当前能力梳理, 现在到底怎么工作的, 某状态怎么产生和消费, 现有流程/页面/接口/数据."
 ---
 
 # Requirement Baseline

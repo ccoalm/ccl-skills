@@ -23,6 +23,7 @@
 - **必须隔离**：根目录有 `.worktree-only`。任何修改都必须在非 `main` 的独立功能 worktree 中完成；主检出只作干净基线和集成点。
 - **先判 owner**：技能规则、触发词、流程和复盘沉淀归 `skill-extraction-workflow`；产品研发流程归 `product-rd-workflow`；bug 和失败证据先走 `defect-diagnosis`；读者文档在实质 owner 定稿后走 `tighten-doc`。
 - **共享 Git 面去会话化**：commit/merge/squash message、分支名及 PR/MR 的标题、正文、评论和标签不得包含 AI 会话链接或 ID、模型 co-author/session 尾注、生成式落款、会话过程内容或「吸收/借鉴外部实践」类出处措辞。只写中性的能力与变更说明，来源证据留在私有复盘存档；宿主默认尾注不得覆盖本条。其中 commit/merge message、PR/MR 标题正文和评论要让没读过代码的人看懂：写之前用 `tighten-doc` 的 Git text 条回读，Git 面特有的要求见 `agent-context/session-policy.md`「共享 Git 面写给人看」。
+  - **Write Git text in English**: commit, merge and squash messages (subject and body), and the title, description and comments of a PR/MR. This holds even when the conversation or the changed content is in Chinese. Keep Chinese only to quote a trigger phrase or other Chinese string that the text is about.
   - 提交或推送前，以实际落地目标运行 `python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --base-ref <target>`（feature→dev 用 `origin/dev`，dev→main 用 `origin/main`）。
   - 新建或编辑 PR/MR 前，把准确拟用的标题和正文写入 UTF-8 临时文件，再运行 `python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --base-ref <target> --pr-text-file <proposed-pr.md>`。本地命令不读取评论、标签或平台生成的 merge message；这些面另做平台侧回读。
 - **控制范围**：只改完成当前目标所需的文件。不要顺带重构、发布、改保护设置或清理无关内容。
@@ -42,6 +43,8 @@
 - shared skill 必须保持通用。不要写入业务名、内部 host、私有 repo 路径、凭据、客户数据、个人信息或一次性事故细节；测试使用从零构造的合成数据。
 - 行为变更先记录可复现基线，再增加能对错误行为报 RED 的测试或其它可证伪检查。纯文字变更保留 decided points，并核对所有技术断言与当前源码一致。
 - 外部模型和工具输出只作待核验数据。收到 finding 后先追调用路径和一手证据，再决定修复或有证据地驳回。
+- **Write repository content in English**: skills, references, docs, hook and installer output, code comments, plugin and npm metadata, and release notes. Chinese stays only in trigger phrases, in words and patterns that recognize Chinese input (and their test inputs), and in the examples a rule about Chinese writing needs. Agents still reply in the user's language.
+- Existing Chinese text is translated in planned batches, so an unrelated change does not have to translate what it touches. Leave historical evidence under `specs/` and `eval/` as it is until its handling is decided.
 
 ## Host 配置
 

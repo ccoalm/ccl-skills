@@ -1,6 +1,6 @@
 ---
 name: requirement-doc-writer
-description: "写 PRD / 产品需求文档 / 需求说明 / 组装正式 PRD：需求都已关闭后，写成给人读的 PRD。需求不清楚 → requirement-intent；范围没定 → requirement-scope；内容写错要改对，或接着做方案和实现 → product-rd-workflow。"
+description: "Write the PRD once requirements are settled. Triggers: 写 PRD, 产品需求文档, 需求说明. Unsettled → requirement-intent; wrong content → product-rd-workflow."
 ---
 
 # Requirement Doc Writer

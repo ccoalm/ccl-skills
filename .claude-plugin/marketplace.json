@@ -11,7 +11,7 @@
         "url": "https://github.com/ccoalm/ccl-skills.git",
         "ref": "stable"
       },
-      "description": "CCL 研发技能全库 + 团队护栏（编辑隔离 hook + 路由 bootstrap + worktree-isolation 技能）"
+      "description": "Skills for planning, building, testing, reviewing and releasing software, plus hooks that route tasks to a skill, keep edits in a Git worktree and hold merges until you approve them."
     }
   ]
 }

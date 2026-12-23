@@ -1,6 +1,6 @@
 ---
 name: test-artifact-management
-description: "写测试用例文档 / 结构化测试用例 / TC / 根据需求或代码生成用例 / 测试用例多维表格（飞书 Bitable）初始化、导入、同步、废弃。test-case documents, source-to-TC. 可执行的测试代码和覆盖率 → testing-strategy。"
+description: "Write and manage test-case documents. Triggers: TC, 写测试用例文档, 结构化测试用例, 根据需求或代码生成用例, 测试用例多维表格, 飞书 Bitable. Executable tests → testing-strategy."
 ---
 
 # Test Artifact Management

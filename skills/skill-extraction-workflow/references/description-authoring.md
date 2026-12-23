@@ -14,11 +14,18 @@ When this reference does NOT apply:
 
 ## The 4-section structure
 
-Four jobs a description may need to do. Write them as one short line, trigger phrases first, and leave out the ones this skill does not need:
+Four jobs a description may need to do. Write them as one short line in this order, and leave out the ones this skill does not need:
 
 ```yaml
-description: "<phrase users say> / <phrase> / <English phrase> → <what this skill produces>。<colliding request> → <other-skill>。"
+description: "<What this skill does, in plain English>. Triggers: <phrase users say>, <phrase>, <phrase>. <Colliding request> → <other-skill>."
 ```
+
+- **Open in English.** Skill directories and `npx skills add <repo> --list` show the first words to people who do not know the skill. Keep the opening under about 65 characters, so that the strongest trigger phrases still fall within the first 100.
+- **List trigger phrases after `Triggers:`**, in the language users type them, separated by a comma and a space. End the list with a period. Put the phrases that no other word in the description covers first.
+- **Write everything outside `Triggers:` in English**, including redirects. `check-ccl-skills.sh` rejects Chinese there.
+- **Carry over what the old explanation covered.** Subjects named only in the explanatory part also route requests. Before rewriting, list them, keep a trigger for each one the new text no longer covers, and compare old and new wording on a question for each. In one rewrite, dropping a two-word subject this way sent 11 of 40 matching requests to no skill.
+
+`eval-routing.rb` reads the phrases after `Triggers:` to find collisions between skills, so keep that label and separator.
 
 The sections below say what each job is for. They are not headings or sentence openers to copy into the description.
 
@@ -38,7 +45,7 @@ Bad: `Use when turning a product idea, feature request, bug, refactor, or releas
 
 - Quoted, comma-separated. Real utterances people say. Not abstract capability descriptions.
 - Include both Chinese AND English variants if either language could realistically appear. Do not assume English-only or Chinese-only.
-- Order: CN phrases first (or whichever language is more common for the team), then EN. Mixing is acceptable; consistency within a skill matters less than coverage.
+- Order: strongest phrases first, in either language. A host may cut a long listing, and only the start survives.
 - Each phrase should pass the 80% precision threshold (see below). Phrases that don't, must either be dropped or anchored with disambiguating context.
 
 ### Section 3 — Proactively invoke when
@@ -144,7 +151,7 @@ Before committing a description rewrite:
 - [ ] YAML parses with `YAML.safe_load(frontmatter_raw, aliases: false)`. Validators must rescue `Psych::Exception` (covers `SyntaxError` AND `BadAlias`), not only `Psych::SyntaxError`.
 - [ ] `desc.length <= 800` chars after YAML parse, and the total over all skills stays within 5,500.
 - [ ] The description is on one line: one host adapter reads only the line that starts with `description:`.
-- [ ] Trigger phrases lead, then the deliverable, then redirects for real collisions. The four-section form (capability / Use-when / Proactively-invoke / Skip-when) is a checklist of what to consider, not text to spell out.
+- [ ] An English statement of what the skill does leads, then `Triggers:`, then redirects for real collisions. No Chinese outside `Triggers:`. The four-section form (capability / Use-when / Proactively-invoke / Skip-when) is a checklist of what to consider, not text to spell out.
 - [ ] Every quoted Use-when phrase passes the 80% precision threshold or is anchored.
 - [ ] Proactively-invoke clause has a "do not invoke when ..." negative or a "Skip when ..." reverse-trigger covering the most likely over-fire.
 - [ ] Skip-when names concrete `→ skill-name` targets, not abstract criteria.

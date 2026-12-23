@@ -1,0 +1,15 @@
+{"id": "dw-coord-1", "utterance": "前端、后端、测试三个组一起做，帮我统筹一下进度", "expected_skill": "product-rd-workflow", "frozen_at_sha": "root"}
+{"id": "dw-coord-2", "utterance": "这个需求要改 App、服务端和后台，帮我协调各端怎么配合", "expected_skill": "product-rd-workflow", "frozen_at_sha": "root"}
+{"id": "dw-restart", "utterance": "这个功能做得不对，完全重新开始吧", "expected_skill": "product-rd-workflow", "frozen_at_sha": "root"}
+{"id": "dw-secret", "utterance": "部署用的密钥怎么审批和轮换，配置怎么跟着环境走", "expected_skill": "platform-release-engineering", "frozen_at_sha": "root"}
+{"id": "dw-py-migration", "utterance": "给 Python 服务的订单表加一个字段，写好迁移", "expected_skill": "python-service-dev", "frozen_at_sha": "root"}
+{"id": "dw-py-queue", "utterance": "用 Python 写一个从 Redis 队列里取任务的消费者", "expected_skill": "python-service-dev", "frozen_at_sha": "root"}
+{"id": "dw-go-mq", "utterance": "在 Go 服务里加一个 MQ 消费者，收到消息后更新库存", "expected_skill": "go-microservice-dev", "frozen_at_sha": "root"}
+{"id": "dw-extract", "utterance": "把刚才这套排查方法 extract 成一个 skill", "expected_skill": "skill-extraction-workflow", "frozen_at_sha": "root"}
+{"id": "dw-oc-command", "utterance": "ccl-skills 仓库里 OpenCode 的项目命令怎么改", "expected_skill": "skill-extraction-workflow", "frozen_at_sha": "root"}
+{"id": "dw-alipay", "utterance": "支付宝小程序的订单页加一个分享按钮", "expected_skill": "miniapp-product-dev", "frozen_at_sha": "root"}
+{"id": "dw-app-permission", "utterance": "App 第一次打开相机时要申请权限，被拒绝后给个提示", "expected_skill": "app-cross-platform-dev", "frozen_at_sha": "root"}
+{"id": "dw-users", "utterance": "这个功能的目标用户是谁、在什么场景下用，帮我理清楚", "expected_skill": "requirement-intent", "frozen_at_sha": "root"}
+{"id": "dw-a11y", "utterance": "给这个 React 表格组件加上键盘操作和读屏支持", "expected_skill": "web-react-dev", "frozen_at_sha": "root"}
+{"id": "dw-fact", "utterance": "HTTP 429 是什么意思", "expected_skill": "none", "frozen_at_sha": "root"}
+{"id": "dw-finish-code", "utterance": "代码改完了，准备交付", "expected_skill": "code-review", "frozen_at_sha": "root"}

@@ -1,9 +1,11 @@
 ---
 name: worktree-isolation
-description: "改代码前先建独立 git worktree 和功能分支，绝不在 main 上开发，一行改动也一样；并行做两个版本、改共享仓库、被隔离闸拒绝、合并后清理 worktree 和分支时也用。create or clean up a git worktree. 推倒重来先回 product-rd-workflow。"
+description: "Give every change its own git worktree, never edit main. Triggers: git worktree, 改代码前先建 worktree, 并行做两个版本, 改共享仓库, 被隔离闸拒绝, 合并后清理 worktree 和分支."
 ---
 
 # Worktree Isolation（编辑隔离）
+
+A request to start over (推倒重来, redo from scratch) goes to `product-rd-workflow` first; it comes back here for the worktree.
 
 ## 核心心法
 

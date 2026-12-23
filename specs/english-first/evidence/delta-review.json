@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Allow literal arrows in legitimate trigger phrases",
+      "file": "skills/skill-extraction-workflow/scripts/lib/skill-metadata.sh",
+      "line": 185,
+      "body": "The new punctuation check rejects any `->` or `→`, even when it is part of a legitimate programming question. For example, `Explain C++ operators. Triggers: operator->, member access.` now fails `description_not_english` despite containing neither Chinese prose nor a redirect."
+    },
+    {
+      "severity": "P3",
+      "title": "Test Chinese sentence terminators independently of arrows",
+      "file": "skills/skill-extraction-workflow/scripts/test_check_ccl_skill_catalog.sh",
+      "line": 571,
+      "body": "The only new fixture containing `。` also contains `→`. Removing `。` from the rejection regex would leave every test passing while allowing `Review code. Triggers: review, 代码审查。需求分析请使用 requirement-intent.` through the language check. Add a fixture without an arrow to exercise the sentence-boundary fix independently."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "9b7df964fd87ac88d38f13cf7d2e4bb84de22e0f",
+  "head": "2a691f874408af80347a833ed9c3f1f43c5d29d7",
+  "candidate_digest": "b0a1a91e840474f0923e6e8194c7e74893ce8fb51eb0643c3b0ba80265a33724",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "2f516823b972150542e302bc41acaf40cd382e52c83c652b52e5790ff2e5d069",
+  "elapsed_seconds": 28.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 27.8,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T15:12:20+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T151220Z-review-1699495.txt"
+}

@@ -1,6 +1,6 @@
 ---
 name: multi-agent-delegation
-description: "并行 agent / 子 agent / 分发任务 / 委托出去跑 / delegate / fan out → 把已明确的计划拆成独立切片交给多个 AI agent，隔离上下文、分阶段评审并核验产出。单条线性的本地修改不用。"
+description: "Split a settled plan across AI agents and check the results. Triggers: delegate, fan out, 并行 agent, 子 agent, 分发任务, 委托出去跑. Not for one linear local edit."
 ---
 
 # Multi-Agent Delegation

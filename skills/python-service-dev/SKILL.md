@@ -1,6 +1,6 @@
 ---
 name: python-service-dev
-description: "用 Python 写或改接口与服务：FastAPI / Django model / Celery 任务 / 迁移 / Redis / 队列 / pytest 命令；用 Python 写个命令行工具；重构 Python 服务里的某文件/某类(局部)或单个函数。implement Python code. 整体分层或重构 → software-architecture；查根因 → defect-diagnosis。"
+description: "Write or refactor Python services, APIs and CLIs. Triggers: FastAPI, Django, Celery, 迁移, 队列, pytest 命令, 用 Python 写接口, 用 Python 写个命令行工具, 重构某个 Python 文件/类/函数. Service design or refactor → software-architecture."
 ---
 
 # Python Service Dev

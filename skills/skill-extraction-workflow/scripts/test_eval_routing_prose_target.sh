@@ -215,4 +215,24 @@ lead "$TMP/mixed" two "gamma / shared phrase / delta → other work."
 run_lead "$TMP/mixed"
 [ "$lead_rc" -eq 1 ] || fail "a Use-when sentence without quoted triggers must not hide the list (rc=$lead_rc)\n$lead_out"
 
+# (11) A description that opens with an English purpose lists its triggers after
+# the "Triggers:" label. Without reading that label, two owners of one phrase
+# pass unnoticed. A dot inside a name (Node.js) does not end the list, and the
+# phrase counts as the first, a middle or the last item. Quoted text after "when
+# to use" wording must not make the list disappear.
+for list in "shared phrase, alpha." "alpha, Shared Phrase, Node.js." "Node.js, alpha, shared phrase." "Node.js, shared phrase. Gamma → elsewhere." \
+  "shared phrase, use when \\\"ready\\\"."; do
+  lead "$TMP/label" one "Do the first thing. Triggers: $list"
+  lead "$TMP/label" two "Do the second thing. Triggers: beta, shared phrase, 中文触发词."
+  run_lead "$TMP/label"
+  [ "$lead_rc" -eq 1 ] && grep -qi '"trigger": "shared phrase"' "$TMP/label/out.json" ||
+    fail "a phrase listed after Triggers: by two skills must block: $list (rc=$lead_rc)\n$lead_out"
+done
+lead "$TMP/label" one "Do the first thing. Triggers: alpha, shared phrase. Gamma → two."
+run_lead "$TMP/label"
+[ "$lead_rc" -eq 0 ] || fail "a pointer after the labelled list must disambiguate (rc=$lead_rc)\n$lead_out"
+lead "$TMP/label" one "Do shared phrase, beta, and more. Triggers: alpha. Covers shared phrase, beta."
+run_lead "$TMP/label"
+[ "$lead_rc" -eq 0 ] || fail "prose around the labelled list must not count as triggers (rc=$lead_rc)\n$lead_out"
+
 echo "test_eval_routing_prose_target: ok"

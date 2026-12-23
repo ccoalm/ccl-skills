@@ -1,0 +1,57 @@
+# English-first repository
+
+## Goal
+
+Someone who reads English and has never seen this repository can tell from its first screen, a skill directory or a package page what CCL Skills does for them, and can try it cheaply. Chinese requests keep reaching the same skills.
+
+## Rule
+
+Repository content is in English. The exceptions are trigger phrases, words and patterns that recognize Chinese input (with their test inputs), and the examples a rule about Chinese writing needs. Agents still reply in the user's language. Commit messages and PR/MR titles, descriptions and comments are in English too. `AGENTS.md` holds both rules.
+
+## Batches
+
+Each batch is one pull request.
+
+| Batch | Content | Status |
+| --- | --- | --- |
+| 1 | README, 33 skill descriptions, 4 plugin manifest descriptions, npm page opening, the language rule | This change |
+| 2 | Text users see directly: hook messages, installer and `make` output, `opencode.json` commands, `docs/` | Not started |
+| 3 | `agent-context/`, skill instructions and references, one slice per group of skills | Not started |
+| 4 | `specs/` and `eval/`: translate what is still in use. Historical evidence stays until the maintainer picks an option | Not started |
+
+After batch 4, scan the packed npm package and the marketplace copies for Chinese as well as the source tree.
+
+Batch 3 must keep every rule's meaning, testing requirements above all. Text that tests or scripts match changes together with them. The rewrite of the `tighten-doc` instructions has merged, so that skill can be translated too. Its entry file is exactly at the 5,000-word limit, so measure it again after translation.
+
+## Batch 1 design
+
+- **Descriptions.** Format: `<English purpose>. Triggers: <phrases in either language>. <redirect in English>.` The purpose comes first because directories show the first words. It stays short so the strongest triggers still fall within the first 100 characters, which is what remains when a host cuts a long list. The total stays under the existing 5,500-character limit.
+- **Collision check.** `eval-routing.rb` learned the `Triggers:` label. Without that it finds no triggers in the new format and passes without checking anything.
+- **Language check.** The skill metadata check rejects Chinese outside the trigger list. It covers descriptions only. A repository-wide check would fail on everything that batches 2 to 4 still have to translate, so it waits for them.
+- **README.** The first screen says what the user gets and shows real answers. Installation detail, session behavior and long checklists moved to three pages under `docs/`, with their text unchanged apart from headings, links and two corrections: what the OpenCode `--project` option does, and the plugin ID to expect after an npm install.
+- **Install mechanism.** Unchanged. The README says what the full install adds, what it costs and how to remove it.
+
+## Acceptance
+
+| Case | Level | Expected result |
+| --- | --- | --- |
+| List the skills with `npx skills add <repo> --list` | Real command | Every description opens in English |
+| 177 Chinese and English routing questions, old and new wording | Model evaluation | No question does worse. A question that drops is repeated at least 20 times per side |
+| Descriptions cut to 100 characters | Model evaluation | No worse than the old wording |
+| 34 English questions, one per skill and one that needs none | Model evaluation | Each reaches its skill |
+| 15 questions on subjects the old wording named outside its triggers | Model evaluation | Same result as the old wording |
+| A description with Chinese in the purpose, in a redirect, or without a trigger list | Checker test | Rejected; Chinese inside the list is accepted |
+| First, middle and last phrase after `Triggers:` | Checker test | Each takes part in the collision check |
+| Add and remove one skill; install and remove everything | Real commands in a temporary home folder | The commands in the README work, and the README names what stays on disk |
+
+## Quality checks
+
+- **User experience.** The affected paths are reading, trying, installing and removing. Each command in the README was run. Codex, OpenCode and Antigravity installs were checked through their plugin lists and files, without starting a session in them.
+- **Performance.** The descriptions load in every session. Their total stays within the existing limit.
+- **Domain model and observability.** Not affected: no stored state, request path or background work changes.
+- **Security and privacy.** No permission changes. The README now says that reviews send the change to another model's provider.
+
+## Known problems, not fixed here
+
+- In version 0.27.0, `ccl-skills uninstall --yes` leaves the Claude Code marketplace registered and reports `partial`. The README and the npm page give the command to run first.
+- `ccl-skills install` stops with a mode mismatch when the user's umask is `0077`.

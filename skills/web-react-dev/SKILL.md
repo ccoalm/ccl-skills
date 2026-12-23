@@ -1,6 +1,6 @@
 ---
 name: web-react-dev
-description: "用 React 写前端：页面、组件、表单、路由、状态、数据请求、Tailwind、Next.js / Vite 配置、可访问性、性能与浏览器验证，含局部重构。build, fix, or refactor a React component/page. 视觉与交互决策 → product-ui-ux-design。"
+description: "Build, fix or refactor React pages and components. Triggers: Next.js, Vite, Tailwind, 用 React 写前端, 表单, 前端路由, 前端状态, 数据请求, 浏览器验证. Visual design → product-ui-ux-design."
 ---
 
 # Web React Dev

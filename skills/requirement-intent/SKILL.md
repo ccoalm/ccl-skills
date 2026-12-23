@@ -1,6 +1,6 @@
 ---
 name: requirement-intent
-description: "需求到底要什么 / 需求澄清 / 需求不清楚 / 需求对齐会后整理 / 用户故事 / 验收标准 / 目标用户与场景 / 拷问问题池 / clarify requirement → 产出产品意图、成功标准和待确认项。盘点现状 → requirement-baseline；划改动范围 → requirement-scope。"
+description: "Clarify what a feature is for: goal, users, acceptance. Triggers: 需求到底要什么, 需求澄清, 需求不清楚, 需求对齐会后整理, 用户故事, 验收标准, 拷问问题池."
 ---
 
 # Requirement Intent

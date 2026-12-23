@@ -1,6 +1,6 @@
 ---
 name: go-microservice-dev
-description: "用 Go 写或改服务与接口：Kitex / Hertz / protobuf / Wire / GORM / Redis / MQ / errgroup 并发、代码生成、单测；用 Go 写个命令行工具；拆大文件等局部重构。implement or refactor Go code. 服务怎么拆 → software-architecture；查根因 → defect-diagnosis。"
+description: "Write or refactor Go services, APIs and CLIs. Triggers: Kitex, Hertz, protobuf, Wire, GORM, MQ, errgroup, 用 Go 写接口, 用 Go 写个命令行工具, 拆 Go 大文件. Service design or refactor → software-architecture."
 ---
 
 # Go Microservice Dev

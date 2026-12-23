@@ -65,7 +65,7 @@ end
 installed = skill_files.map { |p| File.basename(File.dirname(p)) }.to_set
 
 # --- parse each skill's routing surface -------------------------------------
-# claims[skill]   => [{trigger:, norm:, kind: use|proactive|lead}]
+# claims[skill]   => [{trigger:, norm:, kind: use|proactive|labelled|lead}]
 # redirects[skill]=> [{target:, backticked:, in_skip:}]
 claims = Hash.new { |h, k| h[k] = [] }
 redirects = Hash.new { |h, k| h[k] = [] }
@@ -99,7 +99,16 @@ skill_files.each do |path|
   use_seg = pre_skip[/use\s+when(.*?)(?=proactively\s+invoke|\z)/im, 1].to_s
   proactive_seg = pre_skip[/proactively\s+invoke(.*)\z/im, 1].to_s
 
-  [[use_seg, "use"], [proactive_seg, "proactive"]].each do |seg, kind|
+  # Labelled list: "What it does. Triggers: phrase, phrase. Pointers." The list
+  # ends at a sentence end, so a dot inside a name (Node.js) stays in it. When
+  # the label is there, it is the only source of triggers.
+  labelled = pre_skip[/(?:\A|\s)Triggers:\s*(.*?)(?:\.(?=\s|\z)|\z)/m, 1]
+  labelled.to_s.split(", ").each do |q|
+    norm = q.strip.downcase
+    claims[name] << { trigger: q.strip, norm: norm, kind: "labelled" } unless norm.empty?
+  end
+
+  (labelled ? [] : [[use_seg, "use"], [proactive_seg, "proactive"]]).each do |seg, kind|
     seg.scan(/"([^"]+)"/).flatten.each do |q|
       norm = q.strip.downcase
       next if norm.empty?

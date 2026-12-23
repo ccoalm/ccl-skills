@@ -4,13 +4,19 @@
 [![downloads](https://img.shields.io/npm/dt/@ccoalm/ccl-skills)](https://www.npmjs.com/package/@ccoalm/ccl-skills)
 [![license](https://img.shields.io/npm/l/@ccoalm/ccl-skills)](https://github.com/ccoalm/ccl-skills/blob/main/LICENSE)
 
-**Reusable workflows that help coding agents plan, build, test, review, and release software.**
+**A working method for coding agents: find the cause before patching a bug, question a plan before building it, test and review before calling it done.**
 
-Not a prompt pack — a routed delivery system. 33 skills cover the whole lifecycle, and a routing layer reads what you asked for and hands it to the skill that owns that deliverable, so you never look one up.
+The package installs 33 skills, each a folder of instructions the agent loads when a task calls for it, and hooks that enforce the method. It works with Claude Code, Codex, OpenCode and Google Antigravity.
 
-Ask it to fix a bug and `defect-diagnosis` takes over: reproduce from first-hand failure evidence, isolate the cause, verify the fix, leave a regression test behind. Ask for a feature and `product-rd-workflow` routes it through requirement shaping, risk gates, implementation, and release. Ask it to touch code at all and `worktree-isolation` puts the work on its own branch first. Every skill also states when *not* to use it and which one to use instead — that is what keeps the routing sharp.
+You describe the task as you normally would, and the agent picks the skill:
 
-Each skill is a method, not a suggestion, and it ships with the gate that protects it. The methods are what worked, written down. The gates are what went wrong, turned into a stop: no patch before a reproduction, no edit on `main`, no *done* without evidence. A routing eval bank and CI gates check that both still fire.
+- Ask it to fix a bug and `defect-diagnosis` has it reproduce the failure, isolate the cause, verify the fix and leave a regression test.
+- Ask for a feature and `product-rd-workflow` takes it through requirements, risk checks, implementation and release.
+- Ask it to change code and `worktree-isolation` first puts the work on its own branch.
+
+The [skill catalog](https://github.com/ccoalm/ccl-skills/blob/main/docs/SKILLS.md) says when to use each skill, and when to use another one.
+
+See [real answers with and without a skill](https://github.com/ccoalm/ccl-skills#see-the-difference), [try one skill without installing the package](https://github.com/ccoalm/ccl-skills#try-one-skill), or read [what the full install changes](https://github.com/ccoalm/ccl-skills#what-the-full-install-changes) before you start.
 
 ## Install
 
@@ -68,7 +74,7 @@ Codex `doctor` also reads the native hook inventory. When every expected package
 
 `update` and `uninstall` are previews unless `--yes` is supplied. `update --yes` first upgrades the global npm package to `@latest`, then asks the freshly installed CLI to refresh host assets. Set `CCL_SKILLS_SKIP_SELF_UPDATE=1` for an assets-only refresh; `--allow-downgrade` always uses the currently invoked package without installing `@latest` first.
 
-After `ccl-skills uninstall --yes`, remove the CLI package itself with `npm uninstall --global @ccoalm/ccl-skills` if it is no longer needed.
+If you use Claude Code, run `claude plugin marketplace remove ccl-skills-npm` before `ccl-skills uninstall --yes`. Otherwise uninstall can stop with `partial: Claude registration remains after uninstall`. Afterwards, remove the CLI package itself with `npm uninstall --global @ccoalm/ccl-skills` if it is no longer needed.
 
 ## Optional dsh Skills
 

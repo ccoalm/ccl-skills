@@ -1,6 +1,6 @@
 ---
 name: terminal-cli-dev
-description: 'CLI / 终端 / TUI 界面怎么做：子命令、flag、help 文案、输出、退出码、确认、进度、快捷键、滚动、命令面板。Owns the command/subcommand/flag/help contract (owned here even when nothing is rendered). Skip 内部实现："用 Python 写个命令行工具" → python-service-dev, Go CLI → go-microservice-dev, Node.js CLI → nodejs-service-dev。'
+description: "Design terminal UIs and CLI commands, flags and help. Triggers: TUI, 终端界面怎么做, 子命令, flag, help 文案, 退出码, 进度, 快捷键, 命令面板. Coding the tool → its language's dev skill."
 ---
 
 # Terminal CLI Dev

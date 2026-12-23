@@ -1,6 +1,6 @@
 ---
 name: platform-service-connectivity
-description: "服务间调用：超时 / 重试 / 熔断 / mTLS / service mesh / 服务发现 / 泳道路由 → 设计或排查请求如何跨环境、网格、HTTP/RPC、队列安全到达另一个服务。timeout, retry, circuit breaker."
+description: "Make calls between services reliable. Triggers: timeout, retry, circuit breaker, mTLS, service mesh, 服务间调用, 超时, 重试, 熔断, 服务发现, 泳道路由."
 ---
 
 # Platform Service Connectivity

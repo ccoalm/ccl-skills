@@ -1,6 +1,6 @@
 ---
 name: app-cross-platform-dev
-description: "移动端 App 开发：Flutter / React Native（RN）/ 原生 iOS / Android 页面、组件、导航、状态、离线、权限、打包上架与真机验证，含局部重构。build, fix, or refactor a mobile app screen/widget. 小程序 → miniapp-product-dev。"
+description: "Build, fix or refactor mobile app screens and ship to the stores. Triggers: Flutter, React Native, RN, iOS, Android, 移动端 App 开发, 离线, 打包上架, 真机验证."
 ---
 
 # App Cross-Platform Dev

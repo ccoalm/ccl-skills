@@ -1,6 +1,6 @@
 ---
 name: typescript-dev
-description: "TypeScript 类型怎么写 / tsconfig 怎么配 / moduleResolution 选哪个 / 开 strict 迁移 / 类型声明与 ESM、CJS 发布 / 项目引用 tsc -b / 外部数据安全定型：任何运行时的 TS 语言与编译器层。types, narrowing, declaration files. 写接口或页面 → 对应的端技能。"
+description: "Get TypeScript types, tsconfig and declaration files right. Triggers: narrowing, 类型怎么写, tsconfig 怎么配, moduleResolution 选哪个, 开 strict 迁移, ESM/CJS 发布, 项目引用 tsc -b, 外部数据安全定型."
 ---
 
 # TypeScript Development

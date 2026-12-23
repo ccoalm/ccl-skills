@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: "改完代码或可执行测试后、交付前自动使用，无需用户开口：找独立模型评审 diff（Claude / Codex / Kimi / OpenCode）。code review, second opinion, challenge, 第二意见, 找茬, 唱反调；也可单独问 Claude 一个问题。改动值不值得做 → product-rd-workflow。"
+description: "Have another AI model review your diff after code or test changes. Triggers: second opinion, challenge, 第二意见, 找茬, 唱反调, 单独问 Claude. Worth doing → product-rd-workflow."
 ---
 
 # Code Review
