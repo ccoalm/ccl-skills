@@ -26,6 +26,9 @@ Use this when choosing how to isolate a defect.
 - Hypothesis log (hypothesis | prediction | falsifier | probe cost/risk | result):
 - Active-test changes made and reverted:
 - Proven cause:
+- Condition switched on and off (what was forced, failure seen; what was removed, failure gone):
+- Whole failure accounted for (each symptom and its size; for a slowdown, the parts together explain the gap):
+- Other effects of the same mechanism (what is already affected and must be checked or repaired):
 - Complexity verdict (simple | complex; `simple` must name the complexity triggers checked and found absent; `complex` must name which trigger fired + contributing factors by playbook lens):
 - Fix:
 - Verification:
@@ -57,17 +60,44 @@ Locating the defect is usually the most expensive phase — harder than reproduc
 
 | Failure shape | Move | Recipe |
 |---|---|---|
-| Regression with a known-good and a known-bad commit | commit bisection | `git bisect` per SKILL.md Phase A.2; narrow with every known-good commit, and with `-- <paths>` only when evidence confines the cause to those paths — if the restricted search finds no commit that reproduces the cause, rerun over the full range; `--first-parent` for merge-introduced regressions; `git bisect log` / `replay` to hand off a half-finished search; alternate terms (`--term-old fast --term-new slow`) when the "bad" state is a slowdown or a fix rather than a bug |
+| Regression with a known-good and a known-bad commit | commit bisection | `git bisect start && git bisect bad <bad-sha> && git bisect good <good-sha> && git bisect run <script>`, with the exit codes in SKILL.md Phase A.2; stack-specific script idioms (`pytest -x`, `go test -run`, `npm test --bail`) belong to the stack dev skills; narrow with every known-good commit, and with `-- <paths>` only when evidence confines the cause to those paths — if the restricted search finds no commit that reproduces the cause, rerun over the full range; `--first-parent` for merge-introduced regressions; `git bisect log` / `replay` to hand off a half-finished search; alternate terms (`--term-old fast --term-new slow`) when the "bad" state is a slowdown or a fix rather than a bug |
 | Failing input / config / dataset, no commit axis | input reduction (delta debugging) | halve the failing input; if neither half fails, keep cutting smaller chunks (quarters, eighths) until every remaining piece is needed; the minimal failing input is both the reproduction and a localization clue |
 | Passes alone, fails in the suite — only when the failure reproduces on every run under a fixed serial order (parallel or intermittent: keep the failing schedule, validate each kept or dropped subset over repeated runs per the flaky rule, or route to concurrency diagnosis) | suite bisection (order-preserving delta debugging) | halve the set of tests that run before the failing one (original order kept) and keep a failing half; when neither half fails on its own, remove one chunk at a time and keep the reduced set whenever the failure persists without that chunk, then halve the chunk size and repeat until every remaining chunk is needed — a minimal ordered polluting subsequence (e.g. A and D out of A–D) — or the shared fixture/state it leaves behind is found; fix the isolation, not the victim test |
 | Multi-component chain | boundary walk | only when the chain can be re-run safely and every boundary is reachable: in ONE run log allowlisted, redacted metadata at each boundary (ids, sizes, status codes, field presence, config keys received — never raw bodies, headers, secrets, PII, or env/config values); the first boundary whose output is wrong owns the search; otherwise use the telemetry walk, partial boundary evidence, or layer narrowing and record the visibility gap |
 | A passing analog exists (sibling test, other endpoint, last-good build) | difference diff | enumerate every difference between working and broken; include executed-path differences — coverage, trace spans, or request attributes that only the failing population carries — not only inputs and config |
+| Build or release-tool failure | smallest owning tool | shrink the failing command step by step: from app build to native build settings, compiler, asset/storyboard compiler, package resolver, code generator, or emulator/simulator runtime discovery |
 | Wrong value observed downstream | upstream trace | follow the value backward to the first point where a correct input produced a wrong output; that transition is the defect and the observation point is only where it surfaced — fix there when it is owned and changeable, otherwise record the upstream cause and enforce the contract at the nearest owned boundary |
 | Production symptom that cannot be re-triggered | telemetry walk | alert → exemplar trace → span tree → logs by trace-id (SKILL.md Phase A.4); group the failing population by attribute and compare it against the baseline to find what is different about failing requests |
 
 ## Red CI Cause Classes
 
-- A red CI pipeline/job is not by itself a code/dependency defect; read the failing job's own trace (not the red/green summary) and classify the cause before touching code. Refining the test-evidence classes in the entrypoint's Phase A Isolate step into why-CI-is-red-but-code-may-be-fine: (a) **trigger-variant artifact** — when the same job runs under more than one trigger-scoped config (branch/push vs merge-request vs manual/scheduled), the trigger can resolve different default variables or a different checked-out ref, so a red on a non-gating trigger may be benign — but conclude that ONLY after confirming the *same failing check* ran and is green on the gating path (a gating pipeline that is overall green yet never runs the failing check does not clear it; if that check's coverage is unique to the non-gating trigger — e.g. a scheduled/manual-only suite — treat it as genuine (d), not a variant artifact); (b) **retriable infra flake** — e.g. a shared-runner lock collision: confirm per the entrypoint's flaky-test rule (rerun N times and record the ratio) (rerun N times + record the ratio; a 100%-reproducible red is deterministic, not a flake), and still read the red run's trace for the collision signature, since one green rerun cannot separate an infra flake from a genuine intermittent code bug; (c) **deterministic non-code infra fault** — toolchain/runner-image drift, stale cache/vendored artifact, credential/quota expiry: reproduces identically (NOT a flake) AND must be shown **code-independent** before disowning — confirm the same failure reproduces on a known-good baseline (parent/last-good commit, or a build without the change) under the same runner/toolchain; if the red appears only *with* the change it is (d) however much it resembles drift → route to platform/infra only after that baseline check, then do not attribute to code; (d) **genuine code/dependency failure**. (Single-variant repos skip the (a) check; the trace-first and cause-classification still apply.)
+- A red CI pipeline/job is not by itself a code/dependency defect; read the failing job's own trace (not the red/green summary) and classify the cause before touching code. Refining the test-evidence classes in the entrypoint's Phase A Isolate step into why-CI-is-red-but-code-may-be-fine: (a) **trigger-variant artifact** — when the same job runs under more than one trigger-scoped config (branch/push vs merge-request vs manual/scheduled), the trigger can resolve different default variables or a different checked-out ref, so a red on a non-gating trigger may be benign — but conclude that ONLY after confirming the *same failing check* ran and is green on the gating path (a gating pipeline that is overall green yet never runs the failing check does not clear it; if that check's coverage is unique to the non-gating trigger — e.g. a scheduled/manual-only suite — treat it as genuine (d), not a variant artifact); (b) **retriable infra flake** — e.g. a shared-runner lock collision: confirm per the entrypoint's flaky-test rule (rerun N times and record the ratio; a 100%-reproducible red is deterministic, not a flake), and still read the red run's trace for the collision signature, since green reruns cannot separate an infra flake from a genuine intermittent code bug; without that signature it is not an infra flake but an open intermittent failure: force it (next section) or treat it as (d); (c) **deterministic non-code infra fault** — toolchain/runner-image drift, stale cache/vendored artifact, credential/quota expiry: reproduces identically (NOT a flake) AND must be shown **code-independent** before disowning — confirm the same failure reproduces on a known-good baseline (parent/last-good commit, or a build without the change) under the same runner/toolchain; if the red appears only *with* the change it is (d) however much it resembles drift → route to platform/infra only after that baseline check, then do not attribute to code; (d) **genuine code/dependency failure**. (Single-variant repos skip the (a) check; the trace-first and cause-classification still apply.)
+
+## Forcing An Intermittent Failure
+
+Start from what the failing run shows and what the code assumes. Work on a disposable copy with synthetic data, never against a live system. Force one assumption at a time, and look for the *same* error, not just any error. Then remove only that change and see the failure go.
+
+| The code or test assumes | Force it by |
+|---|---|
+| One worker, thread or request reaches a point before another | a delay inside each of them in turn, at the gap between the check and the use |
+| All parallel jobs have started, or none has finished yet | one job made much slower, then one much faster, than the rest |
+| A file, row or message is complete once it exists | a pause between creating it and writing it |
+| A name, id or timestamp is unique | many calls at the same moment; also compare the *contents* of the results, since a collision can overwrite data without an error |
+| A wait or timeout is long enough | the awaited step slowed past it, or the process limited to little CPU; a longer timeout only makes this rarer |
+| Tests or steps run in this order | the failing run's order, a shuffled order with a recorded seed, or suite bisection above |
+| The machine is like this one | the failing run's CPU type, core count, memory limit, locale, time zone and tool versions |
+| The other side reads all its input, or answers | a large input, an early exit, a dropped or slow reply |
+
+If none of them reproduces it, add logging for the assumption that is hardest to force, redacted as in Phase A.2 and only where you may edit, and keep the defect open. Waiting for the next occurrence needs the severity gate in Convergence Control.
+
+## Slower Or Costlier Than Before
+
+1. Run the last good and the first bad version on the same input and machine, several times each. If the good version no longer runs, use its recorded numbers and say so.
+2. Split both totals by stage or call count. Counts are steadier than times: calls per item, rows read, retries, model turns, cache hits.
+3. Take the stage with the largest difference, not the largest total, and ask what makes it do more work or wait longer. Read every change between the two versions that touches it, including one described as an optimization.
+4. Undo one change at a time and measure. Write down how much of the gap each explains.
+5. Parts do not always add up. When two stages run in parallel, undoing either one alone may show no gain; when two causes interact, undoing one may recover most of the gap and hide the other. Undo them together as well, and compare counts per stage, not only total time.
+6. Stop when the parts explain the gap. After the fix the number must be back near the last good one; if it is only better than the bad one, a cause is left.
 
 ## Probe Ordering And The Hypothesis Log
 
@@ -91,6 +121,12 @@ Verified against the primary page when this playbook was written; for audit, not
 - *What we can learn from how programmers debug their code* (2021, arXiv 2103.12447): locating a bug is harder than reproducing or fixing it; memory and concurrency bugs consume disproportionate time.
 - Agentless (Xia et al., 2024, arXiv 2407.01489): localization → repair → validation with reproduction and regression tests as a strong, simple baseline.
 - Microsoft Research, *debug-gym* (2025): coding agents typically rewrite code conditioned on the error message; access to interactive debugging tools (breakpoints, value printing) improves repair, and current agents still under-use them.
+- *Where Is the Bug and How Is It Fixed?* (Böhme et al., ESEC/FSE 2017): 97% of professional developers' patches passed the failing test, 63% were correct; regressions and incomplete fixes outnumbered symptom fixes.
+- *An Empirical Analysis of Flaky Tests* (Luo et al., FSE 2014): async waits, concurrency and test order are the top causes, and 24% of the fixes changed the code under test, nearly all of those fixing a real product bug.
+- *The Importance of Discerning Flaky from Fault-triggering Test Failures* (Haben et al., 2023, arXiv 2302.10594): in Chromium CI, dismissing failures predicted as flaky missed about three quarters of regression faults.
+- *Simple Testing Can Prevent Most Critical Failures* (Yuan et al., OSDI 2014): 77% of the sampled production failures could be reproduced by a unit test, and 92% of the catastrophic ones came from mishandled errors the software had already signalled.
+- Blameless postmortem: Google SRE Book, `sre.google/sre-book/postmortem-culture/`. Swiss Cheese model: James Reason, accident-causation research.
+- *Beyond Fault Localization* (Lu et al., 2026, arXiv 2608.21310): in agents' wrong diagnoses, over half claimed a causal link they never tested, and 30-44% read missing data as healthy.
 
 ## When Stack-Specific Skills Take Over
 
