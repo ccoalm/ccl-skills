@@ -1,6 +1,6 @@
 ---
 name: llm-inference-integration
-description: "接 LLM / 大模型怎么调 / 提示词 / RAG / 智能体 agent / 工具调用 schema / 流式输出 / 模型路由 / 模型评测与回放 / token 成本 / 批量推理：设计、实现、评审和运维产品里的 LLM 功能。build or debug LLM, agent, RAG features."
+description: "Build and debug LLM features: prompts, RAG, agents, evals, cost. Triggers: 接 LLM, 大模型怎么调, 提示词, 智能体, 工具调用 schema, 流式输出, 模型路由, 模型评测与回放, token 成本, 批量推理."
 ---
 
 # LLM Inference Integration

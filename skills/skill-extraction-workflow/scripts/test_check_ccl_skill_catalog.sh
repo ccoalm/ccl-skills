@@ -28,6 +28,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
 #   c11 a leaf routed in the always-on layer         => skill_bootstrap_leaf_in_region
 #   c12 unset base override covers upstream/fallback x empty/changed diff
 #   c13 candidate-only skills and task banks are snapshotted, not read from HEAD
+#   c14 Chinese outside the trigger list of a description => description_not_english
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 REPO_ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
@@ -545,6 +546,33 @@ grep -Fq 'route-catalog-candidate-snapshot' "$CASE_DIR/eval/routing-tasks.jsonl"
 }
 grep -Fq 'F-catalog-candidate-snapshot' "$CASE_DIR/eval/behavior-fixtures.jsonl" || {
   echo 'FAIL[c13]: candidate behavior bank was not snapshotted' >&2
+  exit 1
+}
+
+# c14 — a description must read as English outside its trigger list, so that
+# someone browsing a skill directory can tell what the skill does. Three ways to
+# break it: a Chinese opening, a Chinese redirect after the list, and no list at
+# all. Chinese triggers stay legal; the pristine case (c6) covers that.
+new_case
+set_description() {
+  python3 - "$CASE_DIR/skills/$1/SKILL.md" "$2" <<'PY'
+import re, sys
+path, value = sys.argv[1:]
+text = open(path, encoding="utf-8").read()
+text, count = re.subn(r"^description: .*$", lambda _: f'description: "{value}"', text, count=1, flags=re.M)
+assert count == 1, "c14 fixture has no description line"
+open(path, "w", encoding="utf-8").write(text)
+PY
+}
+set_description grill-me '压力测试方案。 Triggers: grill me, 一次问一个.'
+set_description tighten-doc 'Polish a finished doc. Triggers: 润色文档, polish. 内容要改 → its owner skill.'
+set_description typescript-dev 'TypeScript types / 类型怎么写 / tsconfig 怎么配'
+run_case
+for skill in grill-me tighten-doc typescript-dev; do
+  expect_block c14 "$skill: description_not_english"
+done
+[ "$(grep -c 'description_not_english' <<<"$CASE_OUTPUT")" -eq 3 ] || {
+  echo 'FAIL[c14]: a description with Chinese only in its trigger list was rejected' >&2
   exit 1
 }
 

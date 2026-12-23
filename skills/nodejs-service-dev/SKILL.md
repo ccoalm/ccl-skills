@@ -1,6 +1,6 @@
 ---
 name: nodejs-service-dev
-description: "用 Node.js 写或改后端：Fastify / Express / NestJS 接口、worker、stream、取消与优雅退出、event loop、node:test；用 Node.js 写个命令行工具；局部重构。implement Node.js services. Route architecture and service-boundary decisions to software-architecture；查根因 → defect-diagnosis。"
+description: "Write or refactor Node.js backends, workers and CLIs. Triggers: Fastify, Express, NestJS, event loop, node:test, 用 Node.js 写接口, 用 Node.js 写个命令行工具, 优雅退出. Service design or refactor → software-architecture."
 ---
 
 # Node.js Service Development

@@ -1,6 +1,6 @@
 ---
 name: skill-extraction-workflow
-description: "复盘 / 沉淀 / 总结经验 / 补进技能 / 技能缺陷 / 流程改进 / 审计技能仓库 / 查全局旧技能是否遮蔽本仓 / ccl-skills 仓的 OpenCode 配置与项目命令 / 对标外部技能包 / would other teammates hit this / will we forget next time / teamwide recurrence / post-mortem / extract skill → 把可复用经验变成长期有效的共享技能。"
+description: "Turn lessons from past work into reusable agent skills. Triggers: 复盘, 沉淀, 审计技能仓库, ccl-skills 仓的 OpenCode 配置与命令, 旧技能是否遮蔽本仓, 总结经验, 补进技能, 技能缺陷, 流程改进, 对标外部技能包, post-mortem, extract skill, would other teammates hit this, will we forget next time, teamwide recurrence."
 ---
 
 # Skill Extraction Workflow

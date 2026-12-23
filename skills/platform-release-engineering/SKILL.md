@@ -1,6 +1,6 @@
 ---
 name: platform-release-engineering
-description: "灰度 / canary / 回滚 rollback / rollout / 环境泳道 / promotion gate / 发布值班 SOP → 设计或评审改动如何安全上线和退回，含审批、密钥、配置和部署控制面。上线范围确认 / 合并 main / 打 tag → release-coordination。"
+description: "Plan safe rollouts and rollbacks. Triggers: 灰度, 回滚, 发布值班 SOP, 环境泳道, canary, rollback, promotion gate, 密钥与部署配置. Release scope, merge or tag → release-coordination."
 ---
 
 # Platform Release Engineering

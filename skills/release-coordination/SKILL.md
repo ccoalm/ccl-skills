@@ -1,6 +1,6 @@
 ---
 name: release-coordination
-description: "发版 / 生产发布 / prod release / 确认上线范围 / 合并 main / 打 tag / 生产构建 / 发布后 reset / 按已确认范围提示要回归哪些面 → 执行并协调一次发布。灰度与回滚策略 → platform-release-engineering；写上线文档 → release-doc-writer。"
+description: "Run a production release: scope, merge, tag, build. Triggers: 发版, 生产发布, 确认上线范围, 提示要回归哪些面, 合并 main, 打 tag, 发布后 reset, prod release. Rollback plan → platform-release-engineering; docs → release-doc-writer."
 ---
 
 # Release Coordination（生产发版协调）

@@ -1,6 +1,6 @@
 ---
 name: agents-file-coverage-gate
-description: "查/补 AGENTS.md 覆盖：扫出仓库根和每个源码目录缺哪些 AGENTS.md，一键补 stub，接 pre-commit / CI 卡关。check AGENTS.md coverage, scaffold missing AGENTS.md。只写某一份 AGENTS.md 的内容 → 直接编辑。"
+description: "Find source directories missing an AGENTS.md and scaffold them. Triggers: AGENTS.md coverage, 查/补 AGENTS.md, 一键补 stub, CI 卡关. Writing one AGENTS.md → just edit it."
 ---
 
 # AGENTS.md File Coverage Gate

@@ -1,6 +1,6 @@
 ---
 name: requirement-scope
-description: "改动范围 / 影响范围 / MVP 边界 / 版本切片 / 哪些先不做 / in/out / 非目标 / 依赖 / 兼容与回滚边界 / appetite / timebox → 方向已定后，划清本轮改什么、不改什么和验收范围。方向没定 → requirement-intent；风险定级 → feature-risk-router。"
+description: "Decide what this version changes and what it leaves out. Triggers: appetite, timebox, 改动范围, 影响范围, MVP 边界, 版本切片, 哪些先不做, 非目标, 兼容与回滚边界. Goal still open → requirement-intent."
 ---
 
 # Requirement Scope

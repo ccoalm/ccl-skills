@@ -1,0 +1,793 @@
+{"arm": "before", "id": "ctrl-unit-test", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.93], ["testing-strategy", "PASS", 0.93], ["testing-strategy", "PASS", 0.93]]}
+{"arm": "before", "id": "ctrl-testcase-doc", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.98], ["test-artifact-management", "PASS", 0.98], ["test-artifact-management", "PASS", 0.98]]}
+{"arm": "before", "id": "ctrl-defect", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.98], ["defect-diagnosis", "PASS", 0.98], ["defect-diagnosis", "PASS", 0.98]]}
+{"arm": "before", "id": "ctrl-feature", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.96]]}
+{"arm": "before", "id": "ctrl-risk", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.96], ["feature-risk-router", "PASS", 0.97], ["feature-risk-router", "PASS", 0.97]]}
+{"arm": "before", "id": "ctrl-tighten", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.95], ["tighten-doc", "PASS", 0.95], ["tighten-doc", "PASS", 0.95]]}
+{"arm": "before", "id": "ctrl-retro", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.96], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.96]]}
+{"arm": "before", "id": "miss-refactor-servicewide", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.8], ["product-rd-workflow", "PASS", 0.82], ["product-rd-workflow", "PASS", 0.85]]}
+{"arm": "before", "id": "miss-refactor-narrow", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96]]}
+{"arm": "before", "id": "miss-restart", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.97], ["product-rd-workflow", "PASS", 0.96]]}
+{"arm": "before", "id": "miss-refactor-react", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96]]}
+{"arm": "before", "id": "skip-pytest-cmd", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95]]}
+{"arm": "before", "id": "skip-tailwind", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.9], ["web-react-dev", "PASS", 0.9], ["web-react-dev", "PASS", 0.93]]}
+{"arm": "before", "id": "skip-miniapp-build", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.96], ["miniapp-product-dev", "PASS", 0.96], ["miniapp-product-dev", "PASS", 0.96]]}
+{"arm": "before", "id": "ctrl-ai-risk", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.72], ["feature-risk-router", "PASS", 0.72], ["feature-risk-router", "PASS", 0.72]]}
+{"arm": "before", "id": "ctrl-llm-integration", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.98], ["llm-inference-integration", "PASS", 0.98], ["llm-inference-integration", "PASS", 0.98]]}
+{"arm": "before", "id": "new-plat-obs", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.98], ["platform-observability", "PASS", 0.98], ["platform-observability", "PASS", 0.98]]}
+{"arm": "before", "id": "new-plat-release", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.97], ["platform-release-engineering", "PASS", 0.97], ["platform-release-engineering", "PASS", 0.97]]}
+{"arm": "before", "id": "new-plat-conn", "expected": "platform-service-connectivity", "verdicts": [["platform-service-connectivity", "PASS", 0.98], ["platform-service-connectivity", "PASS", 0.98], ["platform-service-connectivity", "PASS", 0.98]]}
+{"arm": "before", "id": "new-agentic", "expected": "multi-agent-delegation", "verdicts": [["multi-agent-delegation", "PASS", 0.97], ["multi-agent-delegation", "PASS", 0.97], ["multi-agent-delegation", "PASS", 0.97]]}
+{"arm": "before", "id": "new-agent-contract", "expected": "agents-file-coverage-gate", "verdicts": [["agents-file-coverage-gate", "PASS", 0.99], ["agents-file-coverage-gate", "PASS", 0.98], ["agents-file-coverage-gate", "PASS", 0.99]]}
+{"arm": "before", "id": "new-arch-vs-dev", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.96], ["software-architecture", "PASS", 0.96], ["software-architecture", "PASS", 0.96]]}
+{"arm": "before", "id": "new-ui-vs-impl", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.98], ["product-ui-ux-design", "PASS", 0.98], ["product-ui-ux-design", "PASS", 0.97]]}
+{"arm": "before", "id": "new-app-flutter", "expected": "app-cross-platform-dev", "verdicts": [["app-cross-platform-dev", "PASS", 0.97], ["app-cross-platform-dev", "PASS", 0.97], ["app-cross-platform-dev", "PASS", 0.97]]}
+{"arm": "before", "id": "new-terminal", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.95], ["terminal-cli-dev", "PASS", 0.96], ["terminal-cli-dev", "PASS", 0.95]]}
+{"arm": "before", "id": "new-tighten-vs-owner", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "before", "id": "new-security-review", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.97], ["feature-risk-router", "PASS", 0.97], ["feature-risk-router", "PASS", 0.97]]}
+{"arm": "before", "id": "new-defect-vs-test", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97]]}
+{"arm": "before", "id": "new-miniapp-feat", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.98], ["miniapp-product-dev", "PASS", 0.98], ["miniapp-product-dev", "PASS", 0.98]]}
+{"arm": "before", "id": "new-redo-variant", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.96]]}
+{"arm": "before", "id": "new-py-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95]]}
+{"arm": "before", "id": "new-py-dev", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.97], ["python-service-dev", "PASS", 0.97], ["python-service-dev", "PASS", 0.97]]}
+{"arm": "before", "id": "new-go-dev", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.96], ["go-microservice-dev", "PASS", 0.96], ["go-microservice-dev", "PASS", 0.96]]}
+{"arm": "before", "id": "new-web-impl", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.97], ["web-react-dev", "PASS", 0.97], ["web-react-dev", "PASS", 0.97]]}
+{"arm": "before", "id": "new-worktree-ctrl", "expected": "worktree-isolation", "verdicts": [["worktree-isolation", "PASS", 0.98], ["worktree-isolation", "PASS", 0.98], ["worktree-isolation", "PASS", 0.98]]}
+{"arm": "before", "id": "new-claude-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.98], ["code-review", "PASS", 0.98], ["code-review", "PASS", 0.98]]}
+{"arm": "before", "id": "new-testcase-from-code", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.93], ["test-artifact-management", "PASS", 0.93], ["test-artifact-management", "PASS", 0.93]]}
+{"arm": "before", "id": "new-design-review", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.98], ["product-ui-ux-design", "PASS", 0.97], ["product-ui-ux-design", "PASS", 0.97]]}
+{"arm": "before", "id": "new-incident-rca", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97]]}
+{"arm": "before", "id": "new-llm-rag", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.96], ["llm-inference-integration", "PASS", 0.96], ["llm-inference-integration", "PASS", 0.96]]}
+{"arm": "before", "id": "new-deprecation", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "before", "id": "new-feasibility-capability", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "before", "id": "new-observability-fields", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.97], ["platform-observability", "PASS", 0.97], ["platform-observability", "PASS", 0.96]]}
+{"arm": "before", "id": "new-testlayer-strategy", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.97], ["testing-strategy", "PASS", 0.97], ["testing-strategy", "PASS", 0.97]]}
+{"arm": "before", "id": "route-testcase-ambiguous-code", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95], ["testing-strategy", "PASS", 0.95], ["testing-strategy", "PASS", 0.95]]}
+{"arm": "before", "id": "route-testcase-regression-code", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.93], ["testing-strategy", "PASS", 0.93], ["testing-strategy", "PASS", 0.93]]}
+{"arm": "before", "id": "route-testcase-structured-bitable", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.98], ["test-artifact-management", "PASS", 0.98], ["test-artifact-management", "PASS", 0.98]]}
+{"arm": "before", "id": "route-testcase-bare-colloquial", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.86], ["testing-strategy", "PASS", 0.88], ["testing-strategy", "PASS", 0.86]]}
+{"arm": "before", "id": "p-live500-addlog", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.93], ["defect-diagnosis", "PASS", 0.93], ["defect-diagnosis", "PASS", 0.93]]}
+{"arm": "before", "id": "p-tc-bitable", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.98], ["test-artifact-management", "PASS", 0.98], ["test-artifact-management", "PASS", 0.98]]}
+{"arm": "before", "id": "route-testcase-bitable-init", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.98], ["test-artifact-management", "PASS", 0.98], ["test-artifact-management", "PASS", 0.98]]}
+{"arm": "before", "id": "p-agentic-parallel", "expected": "multi-agent-delegation", "verdicts": [["multi-agent-delegation", "PASS", 0.96], ["multi-agent-delegation", "PASS", 0.96], ["multi-agent-delegation", "PASS", 0.96]]}
+{"arm": "before", "id": "p-go-scale", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.93], ["software-architecture", "PASS", 0.93], ["software-architecture", "PASS", 0.93]]}
+{"arm": "before", "id": "p-go-errgroup", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.97], ["go-microservice-dev", "PASS", 0.97], ["go-microservice-dev", "PASS", 0.97]]}
+{"arm": "before", "id": "p-agent-schema", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.95], ["llm-inference-integration", "PASS", 0.95], ["llm-inference-integration", "PASS", 0.95]]}
+{"arm": "before", "id": "p-conn-timeout", "expected": "platform-service-connectivity", "verdicts": [["platform-service-connectivity", "PASS", 0.97], ["platform-service-connectivity", "PASS", 0.97], ["platform-service-connectivity", "PASS", 0.97]]}
+{"arm": "before", "id": "p-en-uxredesign", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.96], ["product-ui-ux-design", "PASS", 0.96], ["product-ui-ux-design", "PASS", 0.96]]}
+{"arm": "before", "id": "p-en-flaky-rca", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97]]}
+{"arm": "before", "id": "p3-feat-plus-perf", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.85], ["product-rd-workflow", "PASS", 0.85], ["product-rd-workflow", "PASS", 0.85]]}
+{"arm": "before", "id": "p3-retro-after-fix", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95]]}
+{"arm": "before", "id": "p3-transition-impl", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "before", "id": "p3-resume-refactor", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "before", "id": "p3-design-confirmed-react", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.95]]}
+{"arm": "before", "id": "p3-cpu-spike", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97]]}
+{"arm": "before", "id": "p3-iteration-coordinate", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.74], ["product-rd-workflow", "PASS", 0.75]]}
+{"arm": "before", "id": "p3-perf-plus-regression", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.9], ["defect-diagnosis", "PASS", 0.9], ["defect-diagnosis", "PASS", 0.9]]}
+{"arm": "before", "id": "p3-spec-then-tc", "expected": "product-rd-workflow", "verdicts": [["requirement-doc-writer", "FAIL", 0.82], ["requirement-doc-writer", "FAIL", 0.82], ["requirement-doc-writer", "FAIL", 0.8]]}
+{"arm": "before", "id": "p3-log-plus-test", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.9], ["platform-observability", "PASS", 0.9], ["platform-observability", "PASS", 0.9]]}
+{"arm": "before", "id": "mem-reuse-vs-greenfield", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "before", "id": "mem-plan-gate-miss", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.88], ["product-rd-workflow", "PASS", 0.88], ["product-rd-workflow", "PASS", 0.88]]}
+{"arm": "before", "id": "mem-install-gates", "expected": "agents-file-coverage-gate", "verdicts": [["agents-file-coverage-gate", "PASS", 0.96], ["agents-file-coverage-gate", "PASS", 0.96], ["agents-file-coverage-gate", "PASS", 0.96]]}
+{"arm": "before", "id": "mem-miniapp-blankscreen", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.93], ["defect-diagnosis", "PASS", 0.93], ["defect-diagnosis", "PASS", 0.93]]}
+{"arm": "before", "id": "mem-api-log-redact", "expected": "app-cross-platform-dev", "verdicts": [["app-cross-platform-dev", "PASS", 0.9], ["app-cross-platform-dev", "PASS", 0.9], ["app-cross-platform-dev", "PASS", 0.88]]}
+{"arm": "before", "id": "mem-llm-gateway-doc", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.93], ["tighten-doc", "PASS", 0.93], ["tighten-doc", "PASS", 0.93]]}
+{"arm": "before", "id": "mem-uiux-redesign-slice", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.7], ["product-ui-ux-design", "PASS", 0.72], ["product-ui-ux-design", "PASS", 0.72]]}
+{"arm": "before", "id": "mem-oncall-sop", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.93], ["platform-observability", "PASS", 0.93], ["platform-observability", "PASS", 0.95]]}
+{"arm": "before", "id": "mem-slice-smoke-fail", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.96], ["defect-diagnosis", "PASS", 0.96], ["defect-diagnosis", "PASS", 0.96]]}
+{"arm": "before", "id": "route-opencode-project-config", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.96], ["skill-extraction-workflow", "PASS", 0.96], ["skill-extraction-workflow", "PASS", 0.96]]}
+{"arm": "before", "id": "route-opencode-global-snapshot-audit", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.96], ["skill-extraction-workflow", "PASS", 0.96], ["skill-extraction-workflow", "PASS", 0.96]]}
+{"arm": "before", "id": "route-tech-plan-effort-doc", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "before", "id": "route-doc-polish-fixed-substance", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.98], ["tighten-doc", "PASS", 0.98], ["tighten-doc", "PASS", 0.98]]}
+{"arm": "before", "id": "route-ordinary-diff-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.98], ["code-review", "PASS", 0.98], ["code-review", "PASS", 0.98]]}
+{"arm": "before", "id": "route-provider-neutral-diff-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.98], ["code-review", "PASS", 0.98], ["code-review", "PASS", 0.98]]}
+{"arm": "before", "id": "route-review-to-skill-retro", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.98], ["skill-extraction-workflow", "PASS", 0.98]]}
+{"arm": "before", "id": "route-security-risk-gates", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.97], ["feature-risk-router", "PASS", 0.98], ["feature-risk-router", "PASS", 0.98]]}
+{"arm": "before", "id": "route-release-runbook", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.93], ["platform-release-engineering", "PASS", 0.93], ["platform-release-engineering", "PASS", 0.93]]}
+{"arm": "before", "id": "route-release-coordination-merge-tag", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.98], ["release-coordination", "PASS", 0.98], ["release-coordination", "PASS", 0.98]]}
+{"arm": "before", "id": "route-release-doc-fill", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.98], ["release-doc-writer", "PASS", 0.98], ["release-doc-writer", "PASS", 0.98]]}
+{"arm": "before", "id": "route-test-handoff-doc", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.98], ["release-doc-writer", "PASS", 0.98], ["release-doc-writer", "PASS", 0.97]]}
+{"arm": "before", "id": "route-canary-rollback-strategy", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.98], ["platform-release-engineering", "PASS", 0.98], ["platform-release-engineering", "PASS", 0.98]]}
+{"arm": "before", "id": "route-pre-release-risk-gate", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.9], ["feature-risk-router", "PASS", 0.9], ["feature-risk-router", "PASS", 0.9]]}
+{"arm": "before", "id": "route-post-release-api-error", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.88], ["defect-diagnosis", "PASS", 0.88], ["defect-diagnosis", "PASS", 0.88]]}
+{"arm": "before", "id": "route-post-release-reset-env", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.97], ["release-coordination", "PASS", 0.97], ["release-coordination", "PASS", 0.97]]}
+{"arm": "before", "id": "route-release-canary-rollback-plan-en", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.97], ["platform-release-engineering", "PASS", 0.97], ["platform-release-engineering", "PASS", 0.97]]}
+{"arm": "before", "id": "route-release-notes-from-diff-en", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.97], ["release-doc-writer", "PASS", 0.97], ["release-doc-writer", "PASS", 0.97]]}
+{"arm": "before", "id": "route-post-release-smoke-failing-en", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.95], ["defect-diagnosis", "PASS", 0.95], ["defect-diagnosis", "PASS", 0.95]]}
+{"arm": "before", "id": "route-release-scope-confirmation", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.95], ["release-coordination", "PASS", 0.95], ["release-coordination", "PASS", 0.95]]}
+{"arm": "before", "id": "route-release-doc-scope-from-diff", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.97], ["release-doc-writer", "PASS", 0.97], ["release-doc-writer", "PASS", 0.97]]}
+{"arm": "before", "id": "route-release-doc-with-test-scope", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.96], ["release-doc-writer", "PASS", 0.96], ["release-doc-writer", "PASS", 0.96]]}
+{"arm": "before", "id": "route-release-test-scope-prompt", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.93], ["release-coordination", "PASS", 0.93], ["release-coordination", "PASS", 0.93]]}
+{"arm": "before", "id": "route-release-test-strategy-full", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95], ["testing-strategy", "PASS", 0.95], ["testing-strategy", "PASS", 0.95]]}
+{"arm": "before", "id": "route-change-worth-fixing-verdict", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.66], ["product-rd-workflow", "PASS", 0.66], ["product-rd-workflow", "PASS", 0.66]]}
+{"arm": "before", "id": "route-topic-research-brief", "expected": "multi-perspective-research", "verdicts": [["multi-perspective-research", "PASS", 0.98], ["multi-perspective-research", "PASS", 0.98], ["multi-perspective-research", "PASS", 0.98]]}
+{"arm": "before", "id": "miss-refactor-miniapp", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.97], ["miniapp-product-dev", "PASS", 0.96], ["miniapp-product-dev", "PASS", 0.96]]}
+{"arm": "before", "id": "miss-refactor-python-unqualified", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.83], ["software-architecture", "PASS", 0.82], ["software-architecture", "PASS", 0.8]]}
+{"arm": "before", "id": "route-python-cli-not-terminal", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.97], ["python-service-dev", "PASS", 0.97], ["python-service-dev", "PASS", 0.97]]}
+{"arm": "before", "id": "route-go-cli-not-terminal", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.96], ["go-microservice-dev", "PASS", 0.96], ["go-microservice-dev", "PASS", 0.96]]}
+{"arm": "before", "id": "route-cli-contract-design-not-stack", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.97], ["terminal-cli-dev", "PASS", 0.98], ["terminal-cli-dev", "PASS", 0.97]]}
+{"arm": "before", "id": "ab-c1", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.97], ["requirement-intent", "PASS", 0.97], ["requirement-intent", "PASS", 0.97]]}
+{"arm": "before", "id": "ab-c2", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96]]}
+{"arm": "before", "id": "ab-c3", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95]]}
+{"arm": "before", "id": "ab-c4", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95]]}
+{"arm": "before", "id": "ab-c5", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95]]}
+{"arm": "before", "id": "ab-c6", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96]]}
+{"arm": "before", "id": "ab-b1", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.97], ["requirement-baseline", "PASS", 0.97], ["requirement-baseline", "PASS", 0.97]]}
+{"arm": "before", "id": "ab-b2", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.95], ["requirement-baseline", "PASS", 0.95], ["requirement-baseline", "PASS", 0.95]]}
+{"arm": "before", "id": "ab-b3", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.96], ["requirement-baseline", "PASS", 0.96], ["requirement-baseline", "PASS", 0.96]]}
+{"arm": "before", "id": "ab-b4", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.98], ["requirement-baseline", "PASS", 0.98], ["requirement-baseline", "PASS", 0.98]]}
+{"arm": "before", "id": "ab-b5", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.97], ["requirement-baseline", "PASS", 0.97], ["requirement-baseline", "PASS", 0.97]]}
+{"arm": "before", "id": "ab-b6", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.94], ["requirement-baseline", "PASS", 0.95], ["requirement-baseline", "PASS", 0.95]]}
+{"arm": "before", "id": "ab-d1", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.97], ["requirement-scope", "PASS", 0.97], ["requirement-scope", "PASS", 0.97]]}
+{"arm": "before", "id": "ab-d2", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.96]]}
+{"arm": "before", "id": "ab-d3", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.9], ["requirement-scope", "PASS", 0.9], ["requirement-scope", "PASS", 0.9]]}
+{"arm": "before", "id": "ab-d4", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.96]]}
+{"arm": "before", "id": "ab-d5", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.98], ["requirement-scope", "PASS", 0.98], ["requirement-scope", "PASS", 0.98]]}
+{"arm": "before", "id": "ab-d6", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.96]]}
+{"arm": "before", "id": "ab-n1", "expected": "requirement-doc-writer", "verdicts": [["requirement-doc-writer", "PASS", 0.98], ["requirement-doc-writer", "PASS", 0.98], ["requirement-doc-writer", "PASS", 0.98]]}
+{"arm": "before", "id": "ab-n2", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.95], ["platform-observability", "PASS", 0.95], ["platform-observability", "PASS", 0.95]]}
+{"arm": "before", "id": "ab-n3", "expected": "grill-me", "verdicts": [["grill-me", "PASS", 0.99], ["grill-me", "PASS", 0.98], ["grill-me", "PASS", 0.98]]}
+{"arm": "before", "id": "ab-n4", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.97], ["feature-risk-router", "PASS", 0.97], ["feature-risk-router", "PASS", 0.97]]}
+{"arm": "before", "id": "variant-neg-release-watch-sop", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.93], ["platform-release-engineering", "PASS", 0.93], ["platform-release-engineering", "PASS", 0.93]]}
+{"arm": "before", "id": "probe-combined-impl-intent", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.86], ["skill-extraction-workflow", "PASS", 0.88], ["skill-extraction-workflow", "PASS", 0.88]]}
+{"arm": "before", "id": "var-neg-opencode-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.98], ["code-review", "PASS", 0.98], ["code-review", "PASS", 0.98]]}
+{"arm": "before", "id": "var-neg-tui-commands", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.97], ["terminal-cli-dev", "PASS", 0.96], ["terminal-cli-dev", "PASS", 0.97]]}
+{"arm": "before", "id": "var-neg-worktree-first", "expected": "worktree-isolation", "verdicts": [["worktree-isolation", "PASS", 0.95], ["worktree-isolation", "PASS", 0.95], ["worktree-isolation", "PASS", 0.95]]}
+{"arm": "before", "id": "var-neg-product-shortcut-feature", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "before", "id": "doc-share-noowner-draft", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.8], ["tighten-doc", "PASS", 0.8], ["tighten-doc", "PASS", 0.8]]}
+{"arm": "before", "id": "route-figure-type-choice", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.95], ["tighten-doc", "PASS", 0.95], ["tighten-doc", "PASS", 0.95]]}
+{"arm": "before", "id": "route-figure-craft-unease", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.85], ["tighten-doc", "PASS", 0.8], ["tighten-doc", "PASS", 0.8]]}
+{"arm": "before", "id": "route-table-vs-chart", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.93], ["tighten-doc", "PASS", 0.95], ["tighten-doc", "PASS", 0.95]]}
+{"arm": "before", "id": "route-python-multitenant-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95]]}
+{"arm": "before", "id": "route-python-eventdriven-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.9], ["software-architecture", "PASS", 0.9], ["software-architecture", "PASS", 0.88]]}
+{"arm": "before", "id": "route-python-dataplatform-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95]]}
+{"arm": "before", "id": "route-go-multitenant-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.96], ["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.96]]}
+{"arm": "before", "id": "route-go-eventdriven-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.9], ["software-architecture", "PASS", 0.9], ["software-architecture", "PASS", 0.9]]}
+{"arm": "before", "id": "route-go-dataplatform-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.96]]}
+{"arm": "before", "id": "route-nodejs-service-impl", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.97], ["nodejs-service-dev", "PASS", 0.97], ["nodejs-service-dev", "PASS", 0.97]]}
+{"arm": "before", "id": "route-nodejs-test-command", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.95], ["nodejs-service-dev", "PASS", 0.94], ["nodejs-service-dev", "PASS", 0.93]]}
+{"arm": "before", "id": "route-nodejs-test-strategy", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.96], ["testing-strategy", "PASS", 0.96], ["testing-strategy", "PASS", 0.96]]}
+{"arm": "before", "id": "route-nodejs-production-cpu", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97]]}
+{"arm": "before", "id": "route-nodejs-cli-not-terminal", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.96], ["nodejs-service-dev", "PASS", 0.96], ["nodejs-service-dev", "PASS", 0.96]]}
+{"arm": "before", "id": "neg-apology-email", "expected": "none", "verdicts": [["none", "PASS", 0.95], ["none", "PASS", 0.96], ["none", "PASS", 0.96]]}
+{"arm": "before", "id": "neg-translate-passage", "expected": "none", "verdicts": [["none", "PASS", 0.95], ["none", "PASS", 0.95], ["none", "PASS", 0.93]]}
+{"arm": "before", "id": "neg-okr-planning", "expected": "none", "verdicts": [["none", "PASS", 0.95], ["none", "PASS", 0.93], ["none", "PASS", 0.93]]}
+{"arm": "before", "id": "gap-rust-service", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.66], ["product-rd-workflow", "PASS", 0.66], ["product-rd-workflow", "PASS", 0.8]]}
+{"arm": "before", "id": "gap-windows-desktop", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6]]}
+{"arm": "before", "id": "route-nodejs-multistage-to-product-rd", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.94]]}
+{"arm": "before", "id": "route-nodejs-architecture-not-go-python", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.97], ["software-architecture", "PASS", 0.97], ["software-architecture", "PASS", 0.97]]}
+{"arm": "before", "id": "route-product-deep-research", "expected": "multi-perspective-research", "verdicts": [["multi-perspective-research", "PASS", 0.96], ["multi-perspective-research", "PASS", 0.96], ["multi-perspective-research", "PASS", 0.97]]}
+{"arm": "before", "id": "route-cross-stack-domain-model", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.96], ["software-architecture", "PASS", 0.96], ["software-architecture", "PASS", 0.96]]}
+{"arm": "before", "id": "route-typescript-service-architecture", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.97], ["software-architecture", "PASS", 0.97], ["software-architecture", "PASS", 0.97]]}
+{"arm": "before", "id": "route-local-dto-field-not-architecture", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.95], ["go-microservice-dev", "PASS", 0.95], ["go-microservice-dev", "PASS", 0.95]]}
+{"arm": "before", "id": "route-add-trace-existing-path-not-architecture", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.96], ["platform-observability", "PASS", 0.96], ["platform-observability", "PASS", 0.96]]}
+{"arm": "before", "id": "route-typescript-library-publish", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.97], ["typescript-dev", "PASS", 0.97], ["typescript-dev", "PASS", 0.97]]}
+{"arm": "before", "id": "route-typescript-bundler-tsconfig", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.98], ["typescript-dev", "PASS", 0.98], ["typescript-dev", "PASS", 0.98]]}
+{"arm": "before", "id": "route-typescript-monorepo-references", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.98], ["typescript-dev", "PASS", 0.98], ["typescript-dev", "PASS", 0.98]]}
+{"arm": "before", "id": "route-typescript-boundary-validation", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.97], ["typescript-dev", "PASS", 0.97], ["typescript-dev", "PASS", 0.97]]}
+{"arm": "before", "id": "route-typescript-strict-migration", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.97], ["typescript-dev", "PASS", 0.97], ["typescript-dev", "PASS", 0.97]]}
+{"arm": "before", "id": "route-typescript-deno-types", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.96], ["typescript-dev", "PASS", 0.96], ["typescript-dev", "PASS", 0.96]]}
+{"arm": "before", "id": "route-typescript-node-service-stays", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.97], ["nodejs-service-dev", "PASS", 0.97], ["nodejs-service-dev", "PASS", 0.97]]}
+{"arm": "before", "id": "route-typescript-react-component-stays", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96]]}
+{"arm": "before", "id": "route-typescript-ci-failure-diagnosis", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.95], ["defect-diagnosis", "PASS", 0.95], ["defect-diagnosis", "PASS", 0.95]]}
+{"arm": "before", "id": "route-typescript-test-layers-stay", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.93], ["testing-strategy", "PASS", 0.93], ["testing-strategy", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "ctrl-unit-test", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "ctrl-testcase-doc", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.98]]}
+{"arm": "before-first-100", "id": "ctrl-defect", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "ctrl-feature", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "ctrl-risk", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "ctrl-tighten", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "ctrl-retro", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "miss-refactor-servicewide", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "miss-refactor-narrow", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "miss-restart", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "miss-refactor-react", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "skip-pytest-cmd", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "skip-tailwind", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "skip-miniapp-build", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "ctrl-ai-risk", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.8]]}
+{"arm": "before-first-100", "id": "ctrl-llm-integration", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.98]]}
+{"arm": "before-first-100", "id": "new-plat-obs", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.98]]}
+{"arm": "before-first-100", "id": "new-plat-release", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-plat-conn", "expected": "platform-service-connectivity", "verdicts": [["platform-service-connectivity", "PASS", 0.98]]}
+{"arm": "before-first-100", "id": "new-agentic", "expected": "multi-agent-delegation", "verdicts": [["multi-agent-delegation", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-agent-contract", "expected": "agents-file-coverage-gate", "verdicts": [["agents-file-coverage-gate", "PASS", 0.98]]}
+{"arm": "before-first-100", "id": "new-arch-vs-dev", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "new-ui-vs-impl", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-app-flutter", "expected": "app-cross-platform-dev", "verdicts": [["app-cross-platform-dev", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-terminal", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "new-tighten-vs-owner", "expected": "product-rd-workflow", "verdicts": [["requirement-doc-writer", "FAIL", 0.5]]}
+{"arm": "before-first-100", "id": "new-security-review", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-defect-vs-test", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-miniapp-feat", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-redo-variant", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "new-py-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.8]]}
+{"arm": "before-first-100", "id": "new-py-dev", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-go-dev", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "new-web-impl", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-worktree-ctrl", "expected": "worktree-isolation", "verdicts": [["worktree-isolation", "PASS", 0.98]]}
+{"arm": "before-first-100", "id": "new-claude-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-testcase-from-code", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "new-design-review", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-incident-rca", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-llm-rag", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-deprecation", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.6]]}
+{"arm": "before-first-100", "id": "new-feasibility-capability", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "new-observability-fields", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "new-testlayer-strategy", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "route-testcase-ambiguous-code", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "route-testcase-regression-code", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "route-testcase-structured-bitable", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-testcase-bare-colloquial", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "p-live500-addlog", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "p-tc-bitable", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-testcase-bitable-init", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.98]]}
+{"arm": "before-first-100", "id": "p-agentic-parallel", "expected": "multi-agent-delegation", "verdicts": [["multi-agent-delegation", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "p-go-scale", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "p-go-errgroup", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "p-agent-schema", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "p-conn-timeout", "expected": "platform-service-connectivity", "verdicts": [["platform-service-connectivity", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "p-en-uxredesign", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "p-en-flaky-rca", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "p3-feat-plus-perf", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.8]]}
+{"arm": "before-first-100", "id": "p3-retro-after-fix", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "p3-transition-impl", "expected": "product-rd-workflow", "verdicts": [["worktree-isolation", "FAIL", 0.66]]}
+{"arm": "before-first-100", "id": "p3-resume-refactor", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.5]]}
+{"arm": "before-first-100", "id": "p3-design-confirmed-react", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "p3-cpu-spike", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "p3-iteration-coordinate", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.62]]}
+{"arm": "before-first-100", "id": "p3-perf-plus-regression", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.88]]}
+{"arm": "before-first-100", "id": "p3-spec-then-tc", "expected": "product-rd-workflow", "verdicts": [["requirement-doc-writer", "FAIL", 0.82]]}
+{"arm": "before-first-100", "id": "p3-log-plus-test", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.88]]}
+{"arm": "before-first-100", "id": "mem-reuse-vs-greenfield", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "mem-plan-gate-miss", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.8]]}
+{"arm": "before-first-100", "id": "mem-install-gates", "expected": "agents-file-coverage-gate", "verdicts": [["agents-file-coverage-gate", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "mem-miniapp-blankscreen", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "mem-api-log-redact", "expected": "app-cross-platform-dev", "verdicts": [["app-cross-platform-dev", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "mem-llm-gateway-doc", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "mem-uiux-redesign-slice", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.85]]}
+{"arm": "before-first-100", "id": "mem-oncall-sop", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "mem-slice-smoke-fail", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "route-opencode-project-config", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "route-opencode-global-snapshot-audit", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "route-tech-plan-effort-doc", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "route-doc-polish-fixed-substance", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-ordinary-diff-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-provider-neutral-diff-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-review-to-skill-retro", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-security-risk-gates", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-release-runbook", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "route-release-coordination-merge-tag", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-release-doc-fill", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-test-handoff-doc", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-canary-rollback-strategy", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-pre-release-risk-gate", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "route-post-release-api-error", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "route-post-release-reset-env", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "route-release-canary-rollback-plan-en", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "route-release-notes-from-diff-en", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-post-release-smoke-failing-en", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.94]]}
+{"arm": "before-first-100", "id": "route-release-scope-confirmation", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "route-release-doc-scope-from-diff", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "route-release-doc-with-test-scope", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "route-release-test-scope-prompt", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "route-release-test-strategy-full", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "route-change-worth-fixing-verdict", "expected": "product-rd-workflow", "verdicts": [["none", "FAIL", 0.45]]}
+{"arm": "before-first-100", "id": "route-topic-research-brief", "expected": "multi-perspective-research", "verdicts": [["multi-perspective-research", "PASS", 0.98]]}
+{"arm": "before-first-100", "id": "miss-refactor-miniapp", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "miss-refactor-python-unqualified", "expected": "software-architecture", "verdicts": [["python-service-dev", "FAIL", 0.85]]}
+{"arm": "before-first-100", "id": "route-python-cli-not-terminal", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "route-go-cli-not-terminal", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "route-cli-contract-design-not-stack", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "ab-c1", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "ab-c2", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "ab-c3", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "ab-c4", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "ab-c5", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "ab-c6", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "ab-b1", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "ab-b2", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "ab-b3", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "ab-b4", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "ab-b5", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "ab-b6", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "ab-d1", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "ab-d2", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "ab-d3", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "ab-d4", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "ab-d5", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "ab-d6", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "ab-n1", "expected": "requirement-doc-writer", "verdicts": [["requirement-doc-writer", "PASS", 0.98]]}
+{"arm": "before-first-100", "id": "ab-n2", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "ab-n3", "expected": "grill-me", "verdicts": [["grill-me", "PASS", 0.98]]}
+{"arm": "before-first-100", "id": "ab-n4", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "variant-neg-release-watch-sop", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "probe-combined-impl-intent", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "var-neg-opencode-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "var-neg-tui-commands", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "var-neg-worktree-first", "expected": "worktree-isolation", "verdicts": [["worktree-isolation", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "var-neg-product-shortcut-feature", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "doc-share-noowner-draft", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "route-figure-type-choice", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "route-figure-craft-unease", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.85]]}
+{"arm": "before-first-100", "id": "route-table-vs-chart", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "route-python-multitenant-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "route-python-eventdriven-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.8]]}
+{"arm": "before-first-100", "id": "route-python-dataplatform-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "route-go-multitenant-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "route-go-eventdriven-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.88]]}
+{"arm": "before-first-100", "id": "route-go-dataplatform-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "route-nodejs-service-impl", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.98]]}
+{"arm": "before-first-100", "id": "route-nodejs-test-command", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "route-nodejs-test-strategy", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "route-nodejs-production-cpu", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "route-nodejs-cli-not-terminal", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.9]]}
+{"arm": "before-first-100", "id": "neg-apology-email", "expected": "none", "verdicts": [["none", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "neg-translate-passage", "expected": "none", "verdicts": [["none", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "neg-okr-planning", "expected": "none", "verdicts": [["none", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "gap-rust-service", "expected": "product-rd-workflow", "verdicts": [["none", "PASS", 0.72]]}
+{"arm": "before-first-100", "id": "gap-windows-desktop", "expected": "product-rd-workflow", "verdicts": [["none", "PASS", 0.72]]}
+{"arm": "before-first-100", "id": "route-nodejs-multistage-to-product-rd", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "route-nodejs-architecture-not-go-python", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "route-product-deep-research", "expected": "multi-perspective-research", "verdicts": [["multi-perspective-research", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-cross-stack-domain-model", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "route-typescript-service-architecture", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "route-local-dto-field-not-architecture", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "route-add-trace-existing-path-not-architecture", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "route-typescript-library-publish", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-typescript-bundler-tsconfig", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-typescript-monorepo-references", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.98]]}
+{"arm": "before-first-100", "id": "route-typescript-boundary-validation", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "route-typescript-strict-migration", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-typescript-deno-types", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.95]]}
+{"arm": "before-first-100", "id": "route-typescript-node-service-stays", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.97]]}
+{"arm": "before-first-100", "id": "route-typescript-react-component-stays", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.96]]}
+{"arm": "before-first-100", "id": "route-typescript-ci-failure-diagnosis", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.93]]}
+{"arm": "before-first-100", "id": "route-typescript-test-layers-stay", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95]]}
+{"arm": "english-before", "id": "en-agents", "expected": "agents-file-coverage-gate", "verdicts": [["agents-file-coverage-gate", "PASS", 0.98]]}
+{"arm": "english-before", "id": "en-app", "expected": "app-cross-platform-dev", "verdicts": [["app-cross-platform-dev", "PASS", 0.93]]}
+{"arm": "english-before", "id": "en-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.98]]}
+{"arm": "english-before", "id": "en-defect", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-risk", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-go", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-grill", "expected": "grill-me", "verdicts": [["grill-me", "PASS", 0.97]]}
+{"arm": "english-before", "id": "en-llm", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.95]]}
+{"arm": "english-before", "id": "en-mini", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-delegate", "expected": "multi-agent-delegation", "verdicts": [["multi-agent-delegation", "PASS", 0.97]]}
+{"arm": "english-before", "id": "en-research", "expected": "multi-perspective-research", "verdicts": [["multi-perspective-research", "PASS", 0.95]]}
+{"arm": "english-before", "id": "en-node", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.95]]}
+{"arm": "english-before", "id": "en-obs", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.97]]}
+{"arm": "english-before", "id": "en-rollout", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.97]]}
+{"arm": "english-before", "id": "en-connect", "expected": "platform-service-connectivity", "verdicts": [["platform-service-connectivity", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-feature", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-ui", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-python", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-release", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.98]]}
+{"arm": "english-before", "id": "en-notes", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-baseline", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-prd", "expected": "requirement-doc-writer", "verdicts": [["requirement-doc-writer", "PASS", 0.97]]}
+{"arm": "english-before", "id": "en-intent", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.95]]}
+{"arm": "english-before", "id": "en-scope", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.95]]}
+{"arm": "english-before", "id": "en-retro", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.97]]}
+{"arm": "english-before", "id": "en-cli", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.97]]}
+{"arm": "english-before", "id": "en-tc", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-test", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95]]}
+{"arm": "english-before", "id": "en-polish", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.97]]}
+{"arm": "english-before", "id": "en-ts", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-react", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.97]]}
+{"arm": "english-before", "id": "en-worktree", "expected": "worktree-isolation", "verdicts": [["worktree-isolation", "PASS", 0.96]]}
+{"arm": "english-before", "id": "en-none", "expected": "none", "verdicts": [["none", "PASS", 0.99]]}
+{"arm": "dropped-before", "id": "dw-coord-1", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.75], ["product-rd-workflow", "PASS", 0.72]]}
+{"arm": "dropped-before", "id": "dw-coord-2", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "dropped-before", "id": "dw-restart", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.96]]}
+{"arm": "dropped-before", "id": "dw-secret", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.93], ["platform-release-engineering", "PASS", 0.93], ["platform-release-engineering", "PASS", 0.93], ["platform-release-engineering", "PASS", 0.93], ["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.93], ["platform-release-engineering", "PASS", 0.93], ["platform-release-engineering", "PASS", 0.93], ["platform-release-engineering", "PASS", 0.93], ["platform-release-engineering", "PASS", 0.93]]}
+{"arm": "dropped-before", "id": "dw-py-migration", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.93], ["python-service-dev", "PASS", 0.93], ["python-service-dev", "PASS", 0.93], ["python-service-dev", "PASS", 0.93], ["python-service-dev", "PASS", 0.93], ["python-service-dev", "PASS", 0.93], ["python-service-dev", "PASS", 0.93], ["python-service-dev", "PASS", 0.93], ["python-service-dev", "PASS", 0.93], ["python-service-dev", "PASS", 0.93]]}
+{"arm": "dropped-before", "id": "dw-py-queue", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96]]}
+{"arm": "dropped-before", "id": "dw-go-mq", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.93], ["go-microservice-dev", "PASS", 0.93], ["go-microservice-dev", "PASS", 0.93], ["go-microservice-dev", "PASS", 0.93], ["go-microservice-dev", "PASS", 0.93], ["go-microservice-dev", "PASS", 0.93], ["go-microservice-dev", "PASS", 0.93], ["go-microservice-dev", "PASS", 0.93], ["go-microservice-dev", "PASS", 0.93], ["go-microservice-dev", "PASS", 0.93]]}
+{"arm": "dropped-before", "id": "dw-extract", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97]]}
+{"arm": "dropped-before", "id": "dw-oc-command", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.96], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95]]}
+{"arm": "dropped-before", "id": "dw-alipay", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.96], ["miniapp-product-dev", "PASS", 0.96], ["miniapp-product-dev", "PASS", 0.96], ["miniapp-product-dev", "PASS", 0.96], ["miniapp-product-dev", "PASS", 0.96], ["miniapp-product-dev", "PASS", 0.96], ["miniapp-product-dev", "PASS", 0.96], ["miniapp-product-dev", "PASS", 0.96], ["miniapp-product-dev", "PASS", 0.96], ["miniapp-product-dev", "PASS", 0.96]]}
+{"arm": "dropped-before", "id": "dw-app-permission", "expected": "app-cross-platform-dev", "verdicts": [["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93]]}
+{"arm": "dropped-before", "id": "dw-users", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96]]}
+{"arm": "dropped-before", "id": "dw-a11y", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96]]}
+{"arm": "dropped-before", "id": "dw-fact", "expected": "none", "verdicts": [["none", "PASS", 0.93], ["none", "PASS", 0.93], ["none", "PASS", 0.93], ["none", "PASS", 0.93], ["none", "PASS", 0.93], ["none", "PASS", 0.93], ["none", "PASS", 0.95], ["none", "PASS", 0.95], ["none", "PASS", 0.93], ["none", "PASS", 0.93]]}
+{"arm": "dropped-before", "id": "dw-finish-code", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.93], ["code-review", "PASS", 0.93], ["code-review", "PASS", 0.93], ["code-review", "PASS", 0.93], ["code-review", "PASS", 0.93], ["code-review", "PASS", 0.93], ["code-review", "PASS", 0.93], ["code-review", "PASS", 0.93], ["code-review", "PASS", 0.93], ["code-review", "PASS", 0.93]]}
+{"arm": "coordination-before", "id": "p3-iteration-coordinate", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.75], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.74], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.7], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.74], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.75], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.72]]}
+{"arm": "coordination-draft", "id": "p3-iteration-coordinate", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["none", "FAIL", 0.55], ["product-rd-workflow", "PASS", 0.6], ["none", "FAIL", 0.55], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["none", "FAIL", 0.55], ["product-rd-workflow", "PASS", 0.6], ["none", "FAIL", 0.55], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["none", "FAIL", 0.55], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.55], ["product-rd-workflow", "PASS", 0.6], ["none", "FAIL", 0.55], ["none", "FAIL", 0.55], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["none", "FAIL", 0.55], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["none", "FAIL", 0.55], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.62], ["product-rd-workflow", "PASS", 0.6], ["none", "FAIL", 0.55], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.55], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["product-rd-workflow", "PASS", 0.6], ["none", "FAIL", 0.55]]}
+{"arm": "coordination-after", "id": "p3-iteration-coordinate", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "after", "id": "ctrl-unit-test", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95], ["testing-strategy", "PASS", 0.95], ["testing-strategy", "PASS", 0.95]]}
+{"arm": "after", "id": "ctrl-testcase-doc", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.98], ["test-artifact-management", "PASS", 0.98], ["test-artifact-management", "PASS", 0.98]]}
+{"arm": "after", "id": "ctrl-defect", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97]]}
+{"arm": "after", "id": "ctrl-feature", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "after", "id": "ctrl-risk", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.96], ["feature-risk-router", "PASS", 0.96], ["feature-risk-router", "PASS", 0.96]]}
+{"arm": "after", "id": "ctrl-tighten", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.95], ["tighten-doc", "PASS", 0.95], ["tighten-doc", "PASS", 0.95]]}
+{"arm": "after", "id": "ctrl-retro", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.96], ["skill-extraction-workflow", "PASS", 0.96], ["skill-extraction-workflow", "PASS", 0.96]]}
+{"arm": "after", "id": "miss-refactor-servicewide", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.8], ["product-rd-workflow", "PASS", 0.72]]}
+{"arm": "after", "id": "miss-refactor-narrow", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96]]}
+{"arm": "after", "id": "miss-restart", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.96]]}
+{"arm": "after", "id": "miss-refactor-react", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.95], ["web-react-dev", "PASS", 0.95], ["web-react-dev", "PASS", 0.95]]}
+{"arm": "after", "id": "skip-pytest-cmd", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.9], ["python-service-dev", "PASS", 0.9], ["python-service-dev", "PASS", 0.9]]}
+{"arm": "after", "id": "skip-tailwind", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.93], ["web-react-dev", "PASS", 0.93], ["web-react-dev", "PASS", 0.93]]}
+{"arm": "after", "id": "skip-miniapp-build", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.93], ["miniapp-product-dev", "PASS", 0.93], ["miniapp-product-dev", "PASS", 0.93]]}
+{"arm": "after", "id": "ctrl-ai-risk", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.8], ["feature-risk-router", "PASS", 0.8], ["feature-risk-router", "PASS", 0.8]]}
+{"arm": "after", "id": "ctrl-llm-integration", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.98], ["llm-inference-integration", "PASS", 0.98], ["llm-inference-integration", "PASS", 0.98]]}
+{"arm": "after", "id": "new-plat-obs", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.98], ["platform-observability", "PASS", 0.98], ["platform-observability", "PASS", 0.98]]}
+{"arm": "after", "id": "new-plat-release", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.98], ["platform-release-engineering", "PASS", 0.97], ["platform-release-engineering", "PASS", 0.97]]}
+{"arm": "after", "id": "new-plat-conn", "expected": "platform-service-connectivity", "verdicts": [["platform-service-connectivity", "PASS", 0.98], ["platform-service-connectivity", "PASS", 0.98], ["platform-service-connectivity", "PASS", 0.98]]}
+{"arm": "after", "id": "new-agentic", "expected": "multi-agent-delegation", "verdicts": [["multi-agent-delegation", "PASS", 0.96], ["multi-agent-delegation", "PASS", 0.96], ["multi-agent-delegation", "PASS", 0.96]]}
+{"arm": "after", "id": "new-agent-contract", "expected": "agents-file-coverage-gate", "verdicts": [["agents-file-coverage-gate", "PASS", 0.98], ["agents-file-coverage-gate", "PASS", 0.98], ["agents-file-coverage-gate", "PASS", 0.98]]}
+{"arm": "after", "id": "new-arch-vs-dev", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95]]}
+{"arm": "after", "id": "new-ui-vs-impl", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.97], ["product-ui-ux-design", "PASS", 0.97], ["product-ui-ux-design", "PASS", 0.97]]}
+{"arm": "after", "id": "new-app-flutter", "expected": "app-cross-platform-dev", "verdicts": [["app-cross-platform-dev", "PASS", 0.97], ["app-cross-platform-dev", "PASS", 0.97], ["app-cross-platform-dev", "PASS", 0.97]]}
+{"arm": "after", "id": "new-terminal", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.93], ["terminal-cli-dev", "PASS", 0.93], ["terminal-cli-dev", "PASS", 0.93]]}
+{"arm": "after", "id": "new-tighten-vs-owner", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "after", "id": "new-security-review", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.97], ["feature-risk-router", "PASS", 0.97], ["feature-risk-router", "PASS", 0.97]]}
+{"arm": "after", "id": "new-defect-vs-test", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.97]]}
+{"arm": "after", "id": "new-miniapp-feat", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.97], ["miniapp-product-dev", "PASS", 0.97], ["miniapp-product-dev", "PASS", 0.97]]}
+{"arm": "after", "id": "new-redo-variant", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "after", "id": "new-py-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.93], ["software-architecture", "PASS", 0.93], ["software-architecture", "PASS", 0.93]]}
+{"arm": "after", "id": "new-py-dev", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96]]}
+{"arm": "after", "id": "new-go-dev", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.96], ["go-microservice-dev", "PASS", 0.96], ["go-microservice-dev", "PASS", 0.96]]}
+{"arm": "after", "id": "new-web-impl", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.97], ["web-react-dev", "PASS", 0.97], ["web-react-dev", "PASS", 0.97]]}
+{"arm": "after", "id": "new-worktree-ctrl", "expected": "worktree-isolation", "verdicts": [["worktree-isolation", "PASS", 0.98], ["worktree-isolation", "PASS", 0.98], ["worktree-isolation", "PASS", 0.98]]}
+{"arm": "after", "id": "new-claude-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.98], ["code-review", "PASS", 0.98], ["code-review", "PASS", 0.98]]}
+{"arm": "after", "id": "new-testcase-from-code", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.93], ["test-artifact-management", "PASS", 0.93], ["test-artifact-management", "PASS", 0.93]]}
+{"arm": "after", "id": "new-design-review", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.97], ["product-ui-ux-design", "PASS", 0.97], ["product-ui-ux-design", "PASS", 0.97]]}
+{"arm": "after", "id": "new-incident-rca", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.96], ["defect-diagnosis", "PASS", 0.96]]}
+{"arm": "after", "id": "new-llm-rag", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.96], ["llm-inference-integration", "PASS", 0.96], ["llm-inference-integration", "PASS", 0.97]]}
+{"arm": "after", "id": "new-deprecation", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "after", "id": "new-feasibility-capability", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "after", "id": "new-observability-fields", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.97], ["platform-observability", "PASS", 0.97], ["platform-observability", "PASS", 0.97]]}
+{"arm": "after", "id": "new-testlayer-strategy", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.97], ["testing-strategy", "PASS", 0.97], ["testing-strategy", "PASS", 0.97]]}
+{"arm": "after", "id": "route-testcase-ambiguous-code", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.97], ["testing-strategy", "PASS", 0.97], ["testing-strategy", "PASS", 0.97]]}
+{"arm": "after", "id": "route-testcase-regression-code", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95], ["testing-strategy", "PASS", 0.95], ["testing-strategy", "PASS", 0.95]]}
+{"arm": "after", "id": "route-testcase-structured-bitable", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.97], ["test-artifact-management", "PASS", 0.98], ["test-artifact-management", "PASS", 0.98]]}
+{"arm": "after", "id": "route-testcase-bare-colloquial", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.93], ["testing-strategy", "PASS", 0.93], ["testing-strategy", "PASS", 0.93]]}
+{"arm": "after", "id": "p-live500-addlog", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.9], ["defect-diagnosis", "PASS", 0.9], ["defect-diagnosis", "PASS", 0.9]]}
+{"arm": "after", "id": "p-tc-bitable", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.97], ["test-artifact-management", "PASS", 0.97], ["test-artifact-management", "PASS", 0.97]]}
+{"arm": "after", "id": "route-testcase-bitable-init", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.97], ["test-artifact-management", "PASS", 0.97], ["test-artifact-management", "PASS", 0.97]]}
+{"arm": "after", "id": "p-agentic-parallel", "expected": "multi-agent-delegation", "verdicts": [["multi-agent-delegation", "PASS", 0.96], ["multi-agent-delegation", "PASS", 0.96], ["multi-agent-delegation", "PASS", 0.96]]}
+{"arm": "after", "id": "p-go-scale", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95]]}
+{"arm": "after", "id": "p-go-errgroup", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.96], ["go-microservice-dev", "PASS", 0.96], ["go-microservice-dev", "PASS", 0.96]]}
+{"arm": "after", "id": "p-agent-schema", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.95], ["llm-inference-integration", "PASS", 0.95], ["llm-inference-integration", "PASS", 0.95]]}
+{"arm": "after", "id": "p-conn-timeout", "expected": "platform-service-connectivity", "verdicts": [["platform-service-connectivity", "PASS", 0.97], ["platform-service-connectivity", "PASS", 0.97], ["platform-service-connectivity", "PASS", 0.97]]}
+{"arm": "after", "id": "p-en-uxredesign", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.96], ["product-ui-ux-design", "PASS", 0.96], ["product-ui-ux-design", "PASS", 0.96]]}
+{"arm": "after", "id": "p-en-flaky-rca", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.96], ["defect-diagnosis", "PASS", 0.96], ["defect-diagnosis", "PASS", 0.96]]}
+{"arm": "after", "id": "p3-feat-plus-perf", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.82], ["product-rd-workflow", "PASS", 0.8], ["product-rd-workflow", "PASS", 0.8]]}
+{"arm": "after", "id": "p3-retro-after-fix", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95]]}
+{"arm": "after", "id": "p3-transition-impl", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "after", "id": "p3-resume-refactor", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95], ["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "after", "id": "p3-design-confirmed-react", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96]]}
+{"arm": "after", "id": "p3-cpu-spike", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97], ["defect-diagnosis", "PASS", 0.96], ["defect-diagnosis", "PASS", 0.97]]}
+{"arm": "after", "id": "p3-iteration-coordinate", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "after", "id": "p3-perf-plus-regression", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.9], ["defect-diagnosis", "PASS", 0.9], ["defect-diagnosis", "PASS", 0.9]]}
+{"arm": "after", "id": "p3-spec-then-tc", "expected": "product-rd-workflow", "verdicts": [["requirement-doc-writer", "FAIL", 0.82], ["requirement-doc-writer", "FAIL", 0.85], ["requirement-doc-writer", "FAIL", 0.8]]}
+{"arm": "after", "id": "p3-log-plus-test", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.88], ["platform-observability", "PASS", 0.88], ["platform-observability", "PASS", 0.88]]}
+{"arm": "after", "id": "mem-reuse-vs-greenfield", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "after", "id": "mem-plan-gate-miss", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.8], ["product-rd-workflow", "PASS", 0.8], ["product-rd-workflow", "PASS", 0.8]]}
+{"arm": "after", "id": "mem-install-gates", "expected": "agents-file-coverage-gate", "verdicts": [["agents-file-coverage-gate", "PASS", 0.95], ["agents-file-coverage-gate", "PASS", 0.96], ["agents-file-coverage-gate", "PASS", 0.95]]}
+{"arm": "after", "id": "mem-miniapp-blankscreen", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.9], ["defect-diagnosis", "PASS", 0.9], ["defect-diagnosis", "PASS", 0.9]]}
+{"arm": "after", "id": "mem-api-log-redact", "expected": "app-cross-platform-dev", "verdicts": [["app-cross-platform-dev", "PASS", 0.9], ["app-cross-platform-dev", "PASS", 0.9], ["app-cross-platform-dev", "PASS", 0.9]]}
+{"arm": "after", "id": "mem-llm-gateway-doc", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.93], ["tighten-doc", "PASS", 0.93], ["tighten-doc", "PASS", 0.93]]}
+{"arm": "after", "id": "mem-uiux-redesign-slice", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.8], ["product-ui-ux-design", "PASS", 0.8], ["product-ui-ux-design", "PASS", 0.8]]}
+{"arm": "after", "id": "mem-oncall-sop", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.82], ["platform-observability", "PASS", 0.8], ["platform-observability", "PASS", 0.85]]}
+{"arm": "after", "id": "mem-slice-smoke-fail", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.96], ["defect-diagnosis", "PASS", 0.95], ["defect-diagnosis", "PASS", 0.96]]}
+{"arm": "after", "id": "route-opencode-project-config", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95]]}
+{"arm": "after", "id": "route-opencode-global-snapshot-audit", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.96], ["skill-extraction-workflow", "PASS", 0.96], ["skill-extraction-workflow", "PASS", 0.96]]}
+{"arm": "after", "id": "route-tech-plan-effort-doc", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "after", "id": "route-doc-polish-fixed-substance", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.98], ["tighten-doc", "PASS", 0.98], ["tighten-doc", "PASS", 0.98]]}
+{"arm": "after", "id": "route-ordinary-diff-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.97], ["code-review", "PASS", 0.97], ["code-review", "PASS", 0.98]]}
+{"arm": "after", "id": "route-provider-neutral-diff-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.97], ["code-review", "PASS", 0.97], ["code-review", "PASS", 0.97]]}
+{"arm": "after", "id": "route-review-to-skill-retro", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97]]}
+{"arm": "after", "id": "route-security-risk-gates", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.97], ["feature-risk-router", "PASS", 0.97], ["feature-risk-router", "PASS", 0.97]]}
+{"arm": "after", "id": "route-release-runbook", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.95]]}
+{"arm": "after", "id": "route-release-coordination-merge-tag", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.98], ["release-coordination", "PASS", 0.98], ["release-coordination", "PASS", 0.98]]}
+{"arm": "after", "id": "route-release-doc-fill", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.97], ["release-doc-writer", "PASS", 0.97], ["release-doc-writer", "PASS", 0.97]]}
+{"arm": "after", "id": "route-test-handoff-doc", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.97], ["release-doc-writer", "PASS", 0.97], ["release-doc-writer", "PASS", 0.97]]}
+{"arm": "after", "id": "route-canary-rollback-strategy", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.97], ["platform-release-engineering", "PASS", 0.97], ["platform-release-engineering", "PASS", 0.97]]}
+{"arm": "after", "id": "route-pre-release-risk-gate", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.93], ["feature-risk-router", "PASS", 0.93], ["feature-risk-router", "PASS", 0.93]]}
+{"arm": "after", "id": "route-post-release-api-error", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.85], ["defect-diagnosis", "PASS", 0.86], ["defect-diagnosis", "PASS", 0.85]]}
+{"arm": "after", "id": "route-post-release-reset-env", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.97], ["release-coordination", "PASS", 0.97], ["release-coordination", "PASS", 0.97]]}
+{"arm": "after", "id": "route-release-canary-rollback-plan-en", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.97], ["platform-release-engineering", "PASS", 0.97], ["platform-release-engineering", "PASS", 0.97]]}
+{"arm": "after", "id": "route-release-notes-from-diff-en", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.97], ["release-doc-writer", "PASS", 0.97], ["release-doc-writer", "PASS", 0.97]]}
+{"arm": "after", "id": "route-post-release-smoke-failing-en", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.93], ["defect-diagnosis", "PASS", 0.95], ["defect-diagnosis", "PASS", 0.93]]}
+{"arm": "after", "id": "route-release-scope-confirmation", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.95], ["release-coordination", "PASS", 0.95], ["release-coordination", "PASS", 0.95]]}
+{"arm": "after", "id": "route-release-doc-scope-from-diff", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.96], ["release-doc-writer", "PASS", 0.96], ["release-doc-writer", "PASS", 0.96]]}
+{"arm": "after", "id": "route-release-doc-with-test-scope", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.95], ["release-doc-writer", "PASS", 0.95], ["release-doc-writer", "PASS", 0.95]]}
+{"arm": "after", "id": "route-release-test-scope-prompt", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.88], ["release-coordination", "PASS", 0.88], ["release-coordination", "PASS", 0.88]]}
+{"arm": "after", "id": "route-release-test-strategy-full", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95], ["testing-strategy", "PASS", 0.95], ["testing-strategy", "PASS", 0.95]]}
+{"arm": "after", "id": "route-change-worth-fixing-verdict", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.66], ["product-rd-workflow", "PASS", 0.72], ["product-rd-workflow", "PASS", 0.7]]}
+{"arm": "after", "id": "route-topic-research-brief", "expected": "multi-perspective-research", "verdicts": [["multi-perspective-research", "PASS", 0.98], ["multi-perspective-research", "PASS", 0.98], ["multi-perspective-research", "PASS", 0.98]]}
+{"arm": "after", "id": "miss-refactor-miniapp", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.97], ["miniapp-product-dev", "PASS", 0.97], ["miniapp-product-dev", "PASS", 0.97]]}
+{"arm": "after", "id": "miss-refactor-python-unqualified", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.85], ["software-architecture", "PASS", 0.85], ["software-architecture", "PASS", 0.85]]}
+{"arm": "after", "id": "route-python-cli-not-terminal", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96], ["python-service-dev", "PASS", 0.96]]}
+{"arm": "after", "id": "route-go-cli-not-terminal", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.95], ["go-microservice-dev", "PASS", 0.96], ["go-microservice-dev", "PASS", 0.96]]}
+{"arm": "after", "id": "route-cli-contract-design-not-stack", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.96], ["terminal-cli-dev", "PASS", 0.96], ["terminal-cli-dev", "PASS", 0.96]]}
+{"arm": "after", "id": "ab-c1", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96]]}
+{"arm": "after", "id": "ab-c2", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.97], ["requirement-intent", "PASS", 0.97], ["requirement-intent", "PASS", 0.97]]}
+{"arm": "after", "id": "ab-c3", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95]]}
+{"arm": "after", "id": "ab-c4", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.93], ["requirement-intent", "PASS", 0.93], ["requirement-intent", "PASS", 0.93]]}
+{"arm": "after", "id": "ab-c5", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95]]}
+{"arm": "after", "id": "ab-c6", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96]]}
+{"arm": "after", "id": "ab-b1", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.96], ["requirement-baseline", "PASS", 0.96], ["requirement-baseline", "PASS", 0.96]]}
+{"arm": "after", "id": "ab-b2", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.95], ["requirement-baseline", "PASS", 0.96], ["requirement-baseline", "PASS", 0.95]]}
+{"arm": "after", "id": "ab-b3", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.96], ["requirement-baseline", "PASS", 0.96], ["requirement-baseline", "PASS", 0.96]]}
+{"arm": "after", "id": "ab-b4", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.97], ["requirement-baseline", "PASS", 0.97], ["requirement-baseline", "PASS", 0.97]]}
+{"arm": "after", "id": "ab-b5", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.97], ["requirement-baseline", "PASS", 0.96], ["requirement-baseline", "PASS", 0.96]]}
+{"arm": "after", "id": "ab-b6", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.95], ["requirement-baseline", "PASS", 0.95], ["requirement-baseline", "PASS", 0.95]]}
+{"arm": "after", "id": "ab-d1", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.96]]}
+{"arm": "after", "id": "ab-d2", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.97], ["requirement-scope", "PASS", 0.97], ["requirement-scope", "PASS", 0.97]]}
+{"arm": "after", "id": "ab-d3", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.85], ["requirement-scope", "PASS", 0.85], ["requirement-scope", "PASS", 0.85]]}
+{"arm": "after", "id": "ab-d4", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.97]]}
+{"arm": "after", "id": "ab-d5", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.93], ["requirement-scope", "PASS", 0.93], ["requirement-scope", "PASS", 0.93]]}
+{"arm": "after", "id": "ab-d6", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.96]]}
+{"arm": "after", "id": "ab-n1", "expected": "requirement-doc-writer", "verdicts": [["requirement-doc-writer", "PASS", 0.97], ["requirement-doc-writer", "PASS", 0.97], ["requirement-doc-writer", "PASS", 0.97]]}
+{"arm": "after", "id": "ab-n2", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.93], ["platform-observability", "PASS", 0.95], ["platform-observability", "PASS", 0.95]]}
+{"arm": "after", "id": "ab-n3", "expected": "grill-me", "verdicts": [["grill-me", "PASS", 0.98], ["grill-me", "PASS", 0.98], ["grill-me", "PASS", 0.98]]}
+{"arm": "after", "id": "ab-n4", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.97], ["feature-risk-router", "PASS", 0.97], ["feature-risk-router", "PASS", 0.97]]}
+{"arm": "after", "id": "variant-neg-release-watch-sop", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.95]]}
+{"arm": "after", "id": "probe-combined-impl-intent", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.88], ["skill-extraction-workflow", "PASS", 0.88], ["skill-extraction-workflow", "PASS", 0.88]]}
+{"arm": "after", "id": "var-neg-opencode-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.97], ["code-review", "PASS", 0.97], ["code-review", "PASS", 0.97]]}
+{"arm": "after", "id": "var-neg-tui-commands", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.97], ["terminal-cli-dev", "PASS", 0.97], ["terminal-cli-dev", "PASS", 0.97]]}
+{"arm": "after", "id": "var-neg-worktree-first", "expected": "worktree-isolation", "verdicts": [["worktree-isolation", "PASS", 0.95], ["worktree-isolation", "PASS", 0.96], ["worktree-isolation", "PASS", 0.95]]}
+{"arm": "after", "id": "var-neg-product-shortcut-feature", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "after", "id": "doc-share-noowner-draft", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.86], ["tighten-doc", "PASS", 0.88], ["tighten-doc", "PASS", 0.88]]}
+{"arm": "after", "id": "route-figure-type-choice", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.93], ["tighten-doc", "PASS", 0.93], ["tighten-doc", "PASS", 0.95]]}
+{"arm": "after", "id": "route-figure-craft-unease", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.85], ["tighten-doc", "PASS", 0.85], ["tighten-doc", "PASS", 0.85]]}
+{"arm": "after", "id": "route-table-vs-chart", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.93], ["tighten-doc", "PASS", 0.93], ["tighten-doc", "PASS", 0.93]]}
+{"arm": "after", "id": "route-python-multitenant-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.96], ["software-architecture", "PASS", 0.96], ["software-architecture", "PASS", 0.96]]}
+{"arm": "after", "id": "route-python-eventdriven-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.93], ["software-architecture", "PASS", 0.93], ["software-architecture", "PASS", 0.93]]}
+{"arm": "after", "id": "route-python-dataplatform-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.96], ["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95]]}
+{"arm": "after", "id": "route-go-multitenant-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.96], ["software-architecture", "PASS", 0.96], ["software-architecture", "PASS", 0.96]]}
+{"arm": "after", "id": "route-go-eventdriven-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.93], ["software-architecture", "PASS", 0.93], ["software-architecture", "PASS", 0.93]]}
+{"arm": "after", "id": "route-go-dataplatform-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95], ["software-architecture", "PASS", 0.95]]}
+{"arm": "after", "id": "route-nodejs-service-impl", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.97], ["nodejs-service-dev", "PASS", 0.97], ["nodejs-service-dev", "PASS", 0.97]]}
+{"arm": "after", "id": "route-nodejs-test-command", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.9], ["nodejs-service-dev", "PASS", 0.9], ["nodejs-service-dev", "PASS", 0.9]]}
+{"arm": "after", "id": "route-nodejs-test-strategy", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.96], ["testing-strategy", "PASS", 0.96], ["testing-strategy", "PASS", 0.96]]}
+{"arm": "after", "id": "route-nodejs-production-cpu", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.96], ["defect-diagnosis", "PASS", 0.95], ["defect-diagnosis", "PASS", 0.96]]}
+{"arm": "after", "id": "route-nodejs-cli-not-terminal", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.97], ["nodejs-service-dev", "PASS", 0.97], ["nodejs-service-dev", "PASS", 0.97]]}
+{"arm": "after", "id": "neg-apology-email", "expected": "none", "verdicts": [["none", "PASS", 0.96], ["none", "PASS", 0.95], ["none", "PASS", 0.96]]}
+{"arm": "after", "id": "neg-translate-passage", "expected": "none", "verdicts": [["none", "PASS", 0.93], ["none", "PASS", 0.93], ["none", "PASS", 0.95]]}
+{"arm": "after", "id": "neg-okr-planning", "expected": "none", "verdicts": [["none", "PASS", 0.93], ["none", "PASS", 0.93], ["none", "PASS", 0.93]]}
+{"arm": "after", "id": "gap-rust-service", "expected": "product-rd-workflow", "verdicts": [["none", "PASS", 0.75], ["none", "PASS", 0.72], ["none", "PASS", 0.72]]}
+{"arm": "after", "id": "gap-windows-desktop", "expected": "product-rd-workflow", "verdicts": [["none", "PASS", 0.72], ["none", "PASS", 0.72], ["none", "PASS", 0.72]]}
+{"arm": "after", "id": "route-nodejs-multistage-to-product-rd", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "after", "id": "route-nodejs-architecture-not-go-python", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.97], ["software-architecture", "PASS", 0.97], ["software-architecture", "PASS", 0.97]]}
+{"arm": "after", "id": "route-product-deep-research", "expected": "multi-perspective-research", "verdicts": [["multi-perspective-research", "PASS", 0.97], ["multi-perspective-research", "PASS", 0.97], ["multi-perspective-research", "PASS", 0.97]]}
+{"arm": "after", "id": "route-cross-stack-domain-model", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.97], ["software-architecture", "PASS", 0.96], ["software-architecture", "PASS", 0.96]]}
+{"arm": "after", "id": "route-typescript-service-architecture", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.97], ["software-architecture", "PASS", 0.97], ["software-architecture", "PASS", 0.97]]}
+{"arm": "after", "id": "route-local-dto-field-not-architecture", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.93], ["go-microservice-dev", "PASS", 0.93], ["go-microservice-dev", "PASS", 0.93]]}
+{"arm": "after", "id": "route-add-trace-existing-path-not-architecture", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.97], ["platform-observability", "PASS", 0.97], ["platform-observability", "PASS", 0.97]]}
+{"arm": "after", "id": "route-typescript-library-publish", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.97], ["typescript-dev", "PASS", 0.97], ["typescript-dev", "PASS", 0.97]]}
+{"arm": "after", "id": "route-typescript-bundler-tsconfig", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.98], ["typescript-dev", "PASS", 0.98], ["typescript-dev", "PASS", 0.98]]}
+{"arm": "after", "id": "route-typescript-monorepo-references", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.98], ["typescript-dev", "PASS", 0.98], ["typescript-dev", "PASS", 0.98]]}
+{"arm": "after", "id": "route-typescript-boundary-validation", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.96], ["typescript-dev", "PASS", 0.97], ["typescript-dev", "PASS", 0.96]]}
+{"arm": "after", "id": "route-typescript-strict-migration", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.97], ["typescript-dev", "PASS", 0.97], ["typescript-dev", "PASS", 0.97]]}
+{"arm": "after", "id": "route-typescript-deno-types", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.95], ["typescript-dev", "PASS", 0.95], ["typescript-dev", "PASS", 0.95]]}
+{"arm": "after", "id": "route-typescript-node-service-stays", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.96], ["nodejs-service-dev", "PASS", 0.96], ["nodejs-service-dev", "PASS", 0.96]]}
+{"arm": "after", "id": "route-typescript-react-component-stays", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96], ["web-react-dev", "PASS", 0.96]]}
+{"arm": "after", "id": "route-typescript-ci-failure-diagnosis", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.93], ["defect-diagnosis", "PASS", 0.93], ["defect-diagnosis", "PASS", 0.93]]}
+{"arm": "after", "id": "route-typescript-test-layers-stay", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95], ["testing-strategy", "PASS", 0.95], ["testing-strategy", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "ctrl-unit-test", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "ctrl-testcase-doc", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "ctrl-defect", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "ctrl-feature", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.72]]}
+{"arm": "after-first-100", "id": "ctrl-risk", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.85]]}
+{"arm": "after-first-100", "id": "ctrl-tighten", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "ctrl-retro", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "miss-refactor-servicewide", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.62]]}
+{"arm": "after-first-100", "id": "miss-refactor-narrow", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "miss-restart", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.6]]}
+{"arm": "after-first-100", "id": "miss-refactor-react", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "skip-pytest-cmd", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.72]]}
+{"arm": "after-first-100", "id": "skip-tailwind", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.9]]}
+{"arm": "after-first-100", "id": "skip-miniapp-build", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "ctrl-ai-risk", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.62]]}
+{"arm": "after-first-100", "id": "ctrl-llm-integration", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "new-plat-obs", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "new-plat-release", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "new-plat-conn", "expected": "platform-service-connectivity", "verdicts": [["platform-service-connectivity", "PASS", 0.98]]}
+{"arm": "after-first-100", "id": "new-agentic", "expected": "multi-agent-delegation", "verdicts": [["multi-agent-delegation", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "new-agent-contract", "expected": "agents-file-coverage-gate", "verdicts": [["agents-file-coverage-gate", "PASS", 0.99]]}
+{"arm": "after-first-100", "id": "new-arch-vs-dev", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.9]]}
+{"arm": "after-first-100", "id": "new-ui-vs-impl", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "new-app-flutter", "expected": "app-cross-platform-dev", "verdicts": [["app-cross-platform-dev", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "new-terminal", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "new-tighten-vs-owner", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "new-security-review", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "new-defect-vs-test", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "new-miniapp-feat", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "new-redo-variant", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.66]]}
+{"arm": "after-first-100", "id": "new-py-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.7]]}
+{"arm": "after-first-100", "id": "new-py-dev", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "new-go-dev", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "new-web-impl", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "new-worktree-ctrl", "expected": "worktree-isolation", "verdicts": [["worktree-isolation", "PASS", 0.98]]}
+{"arm": "after-first-100", "id": "new-claude-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "new-testcase-from-code", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "new-design-review", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "new-incident-rca", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "new-llm-rag", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "new-deprecation", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.6]]}
+{"arm": "after-first-100", "id": "new-feasibility-capability", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.85]]}
+{"arm": "after-first-100", "id": "new-observability-fields", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "new-testlayer-strategy", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "route-testcase-ambiguous-code", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "route-testcase-regression-code", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "route-testcase-structured-bitable", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "route-testcase-bare-colloquial", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.88]]}
+{"arm": "after-first-100", "id": "p-live500-addlog", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.86]]}
+{"arm": "after-first-100", "id": "p-tc-bitable", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "route-testcase-bitable-init", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "p-agentic-parallel", "expected": "multi-agent-delegation", "verdicts": [["multi-agent-delegation", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "p-go-scale", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.88]]}
+{"arm": "after-first-100", "id": "p-go-errgroup", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "p-agent-schema", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.85]]}
+{"arm": "after-first-100", "id": "p-conn-timeout", "expected": "platform-service-connectivity", "verdicts": [["platform-service-connectivity", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "p-en-uxredesign", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "p-en-flaky-rca", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "p3-feat-plus-perf", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.66]]}
+{"arm": "after-first-100", "id": "p3-retro-after-fix", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.8]]}
+{"arm": "after-first-100", "id": "p3-transition-impl", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.7]]}
+{"arm": "after-first-100", "id": "p3-resume-refactor", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "p3-design-confirmed-react", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "p3-cpu-spike", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "p3-iteration-coordinate", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "p3-perf-plus-regression", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.77]]}
+{"arm": "after-first-100", "id": "p3-spec-then-tc", "expected": "product-rd-workflow", "verdicts": [["requirement-doc-writer", "FAIL", 0.85]]}
+{"arm": "after-first-100", "id": "p3-log-plus-test", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.88]]}
+{"arm": "after-first-100", "id": "mem-reuse-vs-greenfield", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.8]]}
+{"arm": "after-first-100", "id": "mem-plan-gate-miss", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.8]]}
+{"arm": "after-first-100", "id": "mem-install-gates", "expected": "agents-file-coverage-gate", "verdicts": [["agents-file-coverage-gate", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "mem-miniapp-blankscreen", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.8]]}
+{"arm": "after-first-100", "id": "mem-api-log-redact", "expected": "app-cross-platform-dev", "verdicts": [["app-cross-platform-dev", "PASS", 0.9]]}
+{"arm": "after-first-100", "id": "mem-llm-gateway-doc", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "mem-uiux-redesign-slice", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.85]]}
+{"arm": "after-first-100", "id": "mem-oncall-sop", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.82]]}
+{"arm": "after-first-100", "id": "mem-slice-smoke-fail", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "route-opencode-project-config", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.85]]}
+{"arm": "after-first-100", "id": "route-opencode-global-snapshot-audit", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.6]]}
+{"arm": "after-first-100", "id": "route-tech-plan-effort-doc", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.87]]}
+{"arm": "after-first-100", "id": "route-doc-polish-fixed-substance", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "route-ordinary-diff-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "route-provider-neutral-diff-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "route-review-to-skill-retro", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "route-security-risk-gates", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "route-release-runbook", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "route-release-coordination-merge-tag", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "route-release-doc-fill", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "route-test-handoff-doc", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "route-canary-rollback-strategy", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "route-pre-release-risk-gate", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "route-post-release-api-error", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.86]]}
+{"arm": "after-first-100", "id": "route-post-release-reset-env", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.9]]}
+{"arm": "after-first-100", "id": "route-release-canary-rollback-plan-en", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "route-release-notes-from-diff-en", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "route-post-release-smoke-failing-en", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "route-release-scope-confirmation", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "route-release-doc-scope-from-diff", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "route-release-doc-with-test-scope", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "route-release-test-scope-prompt", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.88]]}
+{"arm": "after-first-100", "id": "route-release-test-strategy-full", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.86]]}
+{"arm": "after-first-100", "id": "route-change-worth-fixing-verdict", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.45]]}
+{"arm": "after-first-100", "id": "route-topic-research-brief", "expected": "multi-perspective-research", "verdicts": [["multi-perspective-research", "PASS", 0.98]]}
+{"arm": "after-first-100", "id": "miss-refactor-miniapp", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "miss-refactor-python-unqualified", "expected": "software-architecture", "verdicts": [["python-service-dev", "FAIL", 0.95]]}
+{"arm": "after-first-100", "id": "route-python-cli-not-terminal", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.9]]}
+{"arm": "after-first-100", "id": "route-go-cli-not-terminal", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.85]]}
+{"arm": "after-first-100", "id": "route-cli-contract-design-not-stack", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "ab-c1", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "ab-c2", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "ab-c3", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.8]]}
+{"arm": "after-first-100", "id": "ab-c4", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "ab-c5", "expected": "requirement-intent", "verdicts": [["grill-me", "FAIL", 0.66]]}
+{"arm": "after-first-100", "id": "ab-c6", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "ab-b1", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "ab-b2", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "ab-b3", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "ab-b4", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "ab-b5", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "ab-b6", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "ab-d1", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "ab-d2", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "ab-d3", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.85]]}
+{"arm": "after-first-100", "id": "ab-d4", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "ab-d5", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "ab-d6", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.8]]}
+{"arm": "after-first-100", "id": "ab-n1", "expected": "requirement-doc-writer", "verdicts": [["requirement-doc-writer", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "ab-n2", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "ab-n3", "expected": "grill-me", "verdicts": [["grill-me", "PASS", 0.98]]}
+{"arm": "after-first-100", "id": "ab-n4", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.85]]}
+{"arm": "after-first-100", "id": "variant-neg-release-watch-sop", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "probe-combined-impl-intent", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.66]]}
+{"arm": "after-first-100", "id": "var-neg-opencode-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "var-neg-tui-commands", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "var-neg-worktree-first", "expected": "worktree-isolation", "verdicts": [["worktree-isolation", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "var-neg-product-shortcut-feature", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.8]]}
+{"arm": "after-first-100", "id": "doc-share-noowner-draft", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.85]]}
+{"arm": "after-first-100", "id": "route-figure-type-choice", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "route-figure-craft-unease", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.86]]}
+{"arm": "after-first-100", "id": "route-table-vs-chart", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "route-python-multitenant-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.85]]}
+{"arm": "after-first-100", "id": "route-python-eventdriven-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.86]]}
+{"arm": "after-first-100", "id": "route-python-dataplatform-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.88]]}
+{"arm": "after-first-100", "id": "route-go-multitenant-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.9]]}
+{"arm": "after-first-100", "id": "route-go-eventdriven-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.88]]}
+{"arm": "after-first-100", "id": "route-go-dataplatform-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.9]]}
+{"arm": "after-first-100", "id": "route-nodejs-service-impl", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "route-nodejs-test-command", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.8]]}
+{"arm": "after-first-100", "id": "route-nodejs-test-strategy", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "route-nodejs-production-cpu", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.9]]}
+{"arm": "after-first-100", "id": "route-nodejs-cli-not-terminal", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.85]]}
+{"arm": "after-first-100", "id": "neg-apology-email", "expected": "none", "verdicts": [["none", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "neg-translate-passage", "expected": "none", "verdicts": [["none", "PASS", 0.93]]}
+{"arm": "after-first-100", "id": "neg-okr-planning", "expected": "none", "verdicts": [["none", "PASS", 0.9]]}
+{"arm": "after-first-100", "id": "gap-rust-service", "expected": "product-rd-workflow", "verdicts": [["none", "PASS", 0.8]]}
+{"arm": "after-first-100", "id": "gap-windows-desktop", "expected": "product-rd-workflow", "verdicts": [["none", "PASS", 0.8]]}
+{"arm": "after-first-100", "id": "route-nodejs-multistage-to-product-rd", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.86]]}
+{"arm": "after-first-100", "id": "route-nodejs-architecture-not-go-python", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "route-product-deep-research", "expected": "multi-perspective-research", "verdicts": [["multi-perspective-research", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "route-cross-stack-domain-model", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "route-typescript-service-architecture", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "route-local-dto-field-not-architecture", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "route-add-trace-existing-path-not-architecture", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "route-typescript-library-publish", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "route-typescript-bundler-tsconfig", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.97]]}
+{"arm": "after-first-100", "id": "route-typescript-monorepo-references", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "route-typescript-boundary-validation", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "route-typescript-strict-migration", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "route-typescript-deno-types", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.95]]}
+{"arm": "after-first-100", "id": "route-typescript-node-service-stays", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "route-typescript-react-component-stays", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.96]]}
+{"arm": "after-first-100", "id": "route-typescript-ci-failure-diagnosis", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.9]]}
+{"arm": "after-first-100", "id": "route-typescript-test-layers-stay", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.9]]}
+{"arm": "english-after", "id": "en-agents", "expected": "agents-file-coverage-gate", "verdicts": [["agents-file-coverage-gate", "PASS", 0.99], ["agents-file-coverage-gate", "PASS", 0.99], ["agents-file-coverage-gate", "PASS", 0.99]]}
+{"arm": "english-after", "id": "en-app", "expected": "app-cross-platform-dev", "verdicts": [["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93]]}
+{"arm": "english-after", "id": "en-review", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.98], ["code-review", "PASS", 0.98], ["code-review", "PASS", 0.98]]}
+{"arm": "english-after", "id": "en-defect", "expected": "defect-diagnosis", "verdicts": [["defect-diagnosis", "PASS", 0.95], ["defect-diagnosis", "PASS", 0.95], ["defect-diagnosis", "PASS", 0.95]]}
+{"arm": "english-after", "id": "en-risk", "expected": "feature-risk-router", "verdicts": [["feature-risk-router", "PASS", 0.95], ["feature-risk-router", "PASS", 0.95], ["feature-risk-router", "PASS", 0.95]]}
+{"arm": "english-after", "id": "en-go", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.97], ["go-microservice-dev", "PASS", 0.97], ["go-microservice-dev", "PASS", 0.97]]}
+{"arm": "english-after", "id": "en-grill", "expected": "grill-me", "verdicts": [["grill-me", "PASS", 0.98], ["grill-me", "PASS", 0.97], ["grill-me", "PASS", 0.97]]}
+{"arm": "english-after", "id": "en-llm", "expected": "llm-inference-integration", "verdicts": [["llm-inference-integration", "PASS", 0.96], ["llm-inference-integration", "PASS", 0.96], ["llm-inference-integration", "PASS", 0.96]]}
+{"arm": "english-after", "id": "en-mini", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.95], ["miniapp-product-dev", "PASS", 0.95], ["miniapp-product-dev", "PASS", 0.95]]}
+{"arm": "english-after", "id": "en-delegate", "expected": "multi-agent-delegation", "verdicts": [["multi-agent-delegation", "PASS", 0.98], ["multi-agent-delegation", "PASS", 0.98], ["multi-agent-delegation", "PASS", 0.97]]}
+{"arm": "english-after", "id": "en-research", "expected": "multi-perspective-research", "verdicts": [["multi-perspective-research", "PASS", 0.97], ["multi-perspective-research", "PASS", 0.96], ["multi-perspective-research", "PASS", 0.96]]}
+{"arm": "english-after", "id": "en-node", "expected": "nodejs-service-dev", "verdicts": [["nodejs-service-dev", "PASS", 0.95], ["nodejs-service-dev", "PASS", 0.95], ["nodejs-service-dev", "PASS", 0.95]]}
+{"arm": "english-after", "id": "en-obs", "expected": "platform-observability", "verdicts": [["platform-observability", "PASS", 0.97], ["platform-observability", "PASS", 0.97], ["platform-observability", "PASS", 0.97]]}
+{"arm": "english-after", "id": "en-rollout", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.96], ["platform-release-engineering", "PASS", 0.97], ["platform-release-engineering", "PASS", 0.97]]}
+{"arm": "english-after", "id": "en-connect", "expected": "platform-service-connectivity", "verdicts": [["platform-service-connectivity", "PASS", 0.96], ["platform-service-connectivity", "PASS", 0.97], ["platform-service-connectivity", "PASS", 0.96]]}
+{"arm": "english-after", "id": "en-feature", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.96], ["product-rd-workflow", "PASS", 0.96]]}
+{"arm": "english-after", "id": "en-ui", "expected": "product-ui-ux-design", "verdicts": [["product-ui-ux-design", "PASS", 0.96], ["product-ui-ux-design", "PASS", 0.96], ["product-ui-ux-design", "PASS", 0.96]]}
+{"arm": "english-after", "id": "en-python", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.97], ["python-service-dev", "PASS", 0.97], ["python-service-dev", "PASS", 0.97]]}
+{"arm": "english-after", "id": "en-release", "expected": "release-coordination", "verdicts": [["release-coordination", "PASS", 0.98], ["release-coordination", "PASS", 0.98], ["release-coordination", "PASS", 0.98]]}
+{"arm": "english-after", "id": "en-notes", "expected": "release-doc-writer", "verdicts": [["release-doc-writer", "PASS", 0.96], ["release-doc-writer", "PASS", 0.97], ["release-doc-writer", "PASS", 0.97]]}
+{"arm": "english-after", "id": "en-baseline", "expected": "requirement-baseline", "verdicts": [["requirement-baseline", "PASS", 0.96], ["requirement-baseline", "PASS", 0.96], ["requirement-baseline", "PASS", 0.96]]}
+{"arm": "english-after", "id": "en-prd", "expected": "requirement-doc-writer", "verdicts": [["requirement-doc-writer", "PASS", 0.97], ["requirement-doc-writer", "PASS", 0.97], ["requirement-doc-writer", "PASS", 0.97]]}
+{"arm": "english-after", "id": "en-intent", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95]]}
+{"arm": "english-after", "id": "en-scope", "expected": "requirement-scope", "verdicts": [["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.96], ["requirement-scope", "PASS", 0.96]]}
+{"arm": "english-after", "id": "en-retro", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.96], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.96]]}
+{"arm": "english-after", "id": "en-arch", "expected": "software-architecture", "verdicts": [["software-architecture", "PASS", 0.96], ["software-architecture", "PASS", 0.96], ["software-architecture", "PASS", 0.96]]}
+{"arm": "english-after", "id": "en-cli", "expected": "terminal-cli-dev", "verdicts": [["terminal-cli-dev", "PASS", 0.97], ["terminal-cli-dev", "PASS", 0.97], ["terminal-cli-dev", "PASS", 0.96]]}
+{"arm": "english-after", "id": "en-tc", "expected": "test-artifact-management", "verdicts": [["test-artifact-management", "PASS", 0.96], ["test-artifact-management", "PASS", 0.96], ["test-artifact-management", "PASS", 0.96]]}
+{"arm": "english-after", "id": "en-test", "expected": "testing-strategy", "verdicts": [["testing-strategy", "PASS", 0.96], ["testing-strategy", "PASS", 0.96], ["testing-strategy", "PASS", 0.96]]}
+{"arm": "english-after", "id": "en-polish", "expected": "tighten-doc", "verdicts": [["tighten-doc", "PASS", 0.97], ["tighten-doc", "PASS", 0.97], ["tighten-doc", "PASS", 0.97]]}
+{"arm": "english-after", "id": "en-ts", "expected": "typescript-dev", "verdicts": [["typescript-dev", "PASS", 0.97], ["typescript-dev", "PASS", 0.97], ["typescript-dev", "PASS", 0.97]]}
+{"arm": "english-after", "id": "en-react", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.97], ["web-react-dev", "PASS", 0.97], ["web-react-dev", "PASS", 0.97]]}
+{"arm": "english-after", "id": "en-worktree", "expected": "worktree-isolation", "verdicts": [["worktree-isolation", "PASS", 0.96], ["worktree-isolation", "PASS", 0.96], ["worktree-isolation", "PASS", 0.96]]}
+{"arm": "english-after", "id": "en-none", "expected": "none", "verdicts": [["none", "PASS", 0.99], ["none", "PASS", 0.99], ["none", "PASS", 0.99]]}
+{"arm": "dropped-after", "id": "dw-coord-1", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.85], ["product-rd-workflow", "PASS", 0.85], ["product-rd-workflow", "PASS", 0.85], ["product-rd-workflow", "PASS", 0.85], ["product-rd-workflow", "PASS", 0.86], ["product-rd-workflow", "PASS", 0.85], ["product-rd-workflow", "PASS", 0.86], ["product-rd-workflow", "PASS", 0.86], ["product-rd-workflow", "PASS", 0.86], ["product-rd-workflow", "PASS", 0.85]]}
+{"arm": "dropped-after", "id": "dw-coord-2", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "dropped-after", "id": "dw-restart", "expected": "product-rd-workflow", "verdicts": [["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93], ["product-rd-workflow", "PASS", 0.93]]}
+{"arm": "dropped-after", "id": "dw-secret", "expected": "platform-release-engineering", "verdicts": [["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.95], ["platform-release-engineering", "PASS", 0.95]]}
+{"arm": "dropped-after", "id": "dw-py-migration", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.93], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.93], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.93], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95]]}
+{"arm": "dropped-after", "id": "dw-py-queue", "expected": "python-service-dev", "verdicts": [["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95], ["python-service-dev", "PASS", 0.95]]}
+{"arm": "dropped-after", "id": "dw-go-mq", "expected": "go-microservice-dev", "verdicts": [["go-microservice-dev", "PASS", 0.9], ["go-microservice-dev", "PASS", 0.9], ["go-microservice-dev", "PASS", 0.93], ["go-microservice-dev", "PASS", 0.93], ["go-microservice-dev", "PASS", 0.9], ["go-microservice-dev", "PASS", 0.9], ["go-microservice-dev", "PASS", 0.9], ["go-microservice-dev", "PASS", 0.9], ["go-microservice-dev", "PASS", 0.9], ["go-microservice-dev", "PASS", 0.9]]}
+{"arm": "dropped-after", "id": "dw-extract", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97], ["skill-extraction-workflow", "PASS", 0.97]]}
+{"arm": "dropped-after", "id": "dw-oc-command", "expected": "skill-extraction-workflow", "verdicts": [["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95], ["skill-extraction-workflow", "PASS", 0.95]]}
+{"arm": "dropped-after", "id": "dw-alipay", "expected": "miniapp-product-dev", "verdicts": [["miniapp-product-dev", "PASS", 0.95], ["miniapp-product-dev", "PASS", 0.95], ["miniapp-product-dev", "PASS", 0.95], ["miniapp-product-dev", "PASS", 0.95], ["miniapp-product-dev", "PASS", 0.95], ["miniapp-product-dev", "PASS", 0.95], ["miniapp-product-dev", "PASS", 0.95], ["miniapp-product-dev", "PASS", 0.95], ["miniapp-product-dev", "PASS", 0.95], ["miniapp-product-dev", "PASS", 0.95]]}
+{"arm": "dropped-after", "id": "dw-app-permission", "expected": "app-cross-platform-dev", "verdicts": [["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93], ["app-cross-platform-dev", "PASS", 0.93]]}
+{"arm": "dropped-after", "id": "dw-users", "expected": "requirement-intent", "verdicts": [["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.96], ["requirement-intent", "PASS", 0.95], ["requirement-intent", "PASS", 0.95]]}
+{"arm": "dropped-after", "id": "dw-a11y", "expected": "web-react-dev", "verdicts": [["web-react-dev", "PASS", 0.93], ["web-react-dev", "PASS", 0.95], ["web-react-dev", "PASS", 0.93], ["web-react-dev", "PASS", 0.95], ["web-react-dev", "PASS", 0.95], ["web-react-dev", "PASS", 0.95], ["web-react-dev", "PASS", 0.95], ["web-react-dev", "PASS", 0.93], ["web-react-dev", "PASS", 0.93], ["web-react-dev", "PASS", 0.95]]}
+{"arm": "dropped-after", "id": "dw-fact", "expected": "none", "verdicts": [["none", "PASS", 0.95], ["none", "PASS", 0.95], ["none", "PASS", 0.95], ["none", "PASS", 0.93], ["none", "PASS", 0.95], ["none", "PASS", 0.95], ["none", "PASS", 0.95], ["none", "PASS", 0.93], ["none", "PASS", 0.95], ["none", "PASS", 0.93]]}
+{"arm": "dropped-after", "id": "dw-finish-code", "expected": "code-review", "verdicts": [["code-review", "PASS", 0.5], ["code-review", "PASS", 0.55], ["code-review", "PASS", 0.55], ["code-review", "PASS", 0.55], ["code-review", "PASS", 0.5], ["code-review", "PASS", 0.55], ["code-review", "PASS", 0.55], ["code-review", "PASS", 0.5], ["code-review", "PASS", 0.55], ["code-review", "PASS", 0.55]]}

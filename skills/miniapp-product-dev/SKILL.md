@@ -1,6 +1,6 @@
 ---
 name: miniapp-product-dev
-description: "小程序开发：微信 / 支付宝 / 抖音小程序、Taro 的页面、登录授权、分享、接口、编译构建、真机调试和上线审核；重构这个小程序页面/组件(局部)。build, debug, or refactor a mini-program page/component."
+description: "Build, debug and ship WeChat, Alipay and Douyin mini-programs. Triggers: Taro, 小程序开发, 微信小程序, 登录授权, 真机调试, 小程序审核, 重构这个小程序页面/组件."
 ---
 
 # Miniapp Product Dev

@@ -1,6 +1,6 @@
 ---
 name: tighten-doc
-description: "润色文档 / 精简文档 / 更新 wiki / 整理 wiki / AI 味太重 / 废话太多 / 文档定稿 / 写份给同事的分享 / polish / make shorter；该画时序图还是状态机 / 要不要配图 / 图不对劲 → 内容已定后改措辞、结构和图表，不改事实与决策。内容本身要改 → 对应技能。"
+description: "Polish a finished doc or diagram without changing facts. Triggers: 写份给同事的分享, 更新 wiki, 整理 wiki, 要不要配图, 该画时序图还是状态机, 图不对劲, 润色文档, 精简文档, 文档定稿, AI 味太重, 废话太多, polish, make shorter. Wrong content → its owner skill."
 ---
 
 # tighten-doc — 文档写作与优化

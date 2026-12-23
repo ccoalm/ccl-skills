@@ -156,7 +156,7 @@ check_line_all() { # <file> <selector> <label> <req...> — EVERY <req> must sit
 # Self-pin: an emptied or truncated suite must fail, not pass. Update EXPECTED
 # when adding/removing checks deliberately (same diff). Runs FIRST: a truncated
 # tail removes real checks and the count goes red.
-EXPECTED_CHECKS=36
+EXPECTED_CHECKS=37
 actual_checks=$(grep -cE '^check([_a-z]+)? ' "$0")
 if [ "$actual_checks" -ne "$EXPECTED_CHECKS" ]; then
   echo "FAIL: suite self-pin: expected $EXPECTED_CHECKS checks, found $actual_checks" >&2
@@ -177,15 +177,18 @@ check "$ROOT/skills/skill-extraction-workflow/SKILL.md" "within the 800-char cap
 # Routing-surface landings from the same round (description edits): pin the key
 # trigger/skip tokens so a revert of any of them turns the lane red. Behavior
 # oracle for these is the eval bank replay; these anchors are the cheap always-on guard.
-check_frontmatter_present "$ROOT/skills/python-service-dev/SKILL.md" "重构 Python 服务里的某文件/某类(局部)" "python-service-dev localized-refactor trigger"
+check_frontmatter_present "$ROOT/skills/python-service-dev/SKILL.md" "重构某个 Python 文件/类/函数" "python-service-dev localized-refactor trigger"
 check_frontmatter_present "$ROOT/skills/python-service-dev/SKILL.md" "用 Python 写个命令行工具" "python-service-dev CLI trigger"
 # description-scoped: the bare trigger must be gone from the frontmatter
 # description line (body may legitimately discuss the boundary).
 check_frontmatter_absent "$ROOT/skills/python-service-dev/SKILL.md" "Python 服务重构" "python-service-dev unqualified refactor trigger"
-check_frontmatter_present "$ROOT/skills/software-architecture/SKILL.md" "Python 服务重构" "software-architecture unqualified Python refactor trigger"
-check_frontmatter_present "$ROOT/skills/software-architecture/SKILL.md" "Go 服务重构" "software-architecture unqualified Go refactor trigger"
-check_frontmatter_present "$ROOT/skills/miniapp-product-dev/SKILL.md" "重构这个小程序页面/组件(局部)" "miniapp localized-refactor trigger"
-check_frontmatter_present "$ROOT/skills/terminal-cli-dev/SKILL.md" "用 Python 写个命令行工具\" → python-service-dev" "terminal-cli-dev language-stack CLI skip"
+# One phrase carries the service-refactor trigger for every stack; the whole phrase is
+# pinned, so dropping one language from it reds.
+check_frontmatter_present "$ROOT/skills/software-architecture/SKILL.md" "Go/Python/Node.js/TypeScript 服务重构" "software-architecture unqualified service-refactor trigger for every stack"
+check_frontmatter_present "$ROOT/skills/miniapp-product-dev/SKILL.md" "重构这个小程序页面/组件" "miniapp localized-refactor trigger"
+check_frontmatter_present "$ROOT/skills/terminal-cli-dev/SKILL.md" "Coding the tool → its language's dev skill" "terminal-cli-dev language-stack CLI skip"
+# The description names the rule; the body names each language and its owner.
+check "$ROOT/skills/terminal-cli-dev/SKILL.md" "用 Python 写个命令行工具\" → python-service-dev" "terminal-cli-dev Python skip leg"
 # Both legs of that skip clause must be reciprocated by the named stack owner,
 # or the pointer sends the request to a skill that never advertises the work.
 check_frontmatter_present "$ROOT/skills/go-microservice-dev/SKILL.md" "用 Go 写个命令行工具" "go-microservice-dev CLI trigger (reciprocal of terminal-cli-dev skip)"
@@ -216,26 +219,27 @@ check_line_all "$ROOT/skills/product-rd-workflow/references/delivery-lifecycle.m
 # trigger that makes a Node/TypeScript architecture request reach it at all.
 check "$ROOT/skills/software-architecture/SKILL.md" "### Node.js / TypeScript" "software-architecture carries a Node.js/TypeScript stack part"
 check "$ROOT/skills/software-architecture/SKILL.md" "The Go and Python defaults above do not transfer" "software-architecture forbids borrowing sibling stack defaults for Node"
-check_frontmatter_present "$ROOT/skills/software-architecture/SKILL.md" "Node.js·TypeScript 服务架构与服务边界" "software-architecture Node/TypeScript architecture trigger"
-check_frontmatter_present "$ROOT/skills/nodejs-service-dev/SKILL.md" "architecture and service-boundary decisions to software-architecture" "nodejs-service-dev routes architecture to software-architecture"
+check_frontmatter_present "$ROOT/skills/software-architecture/SKILL.md" "Design backend architecture and service boundaries" "software-architecture claims architecture and service boundaries"
+check_frontmatter_present "$ROOT/skills/nodejs-service-dev/SKILL.md" "Service design or refactor → software-architecture" "nodejs-service-dev routes architecture to software-architecture"
 check "$ROOT/skills/defect-diagnosis/SKILL.md" "A Node.js architecture or service-boundary issue -> \`software-architecture\`" "defect-diagnosis routes Node architecture defects to software-architecture"
 check "$ROOT/skills/llm-inference-integration/SKILL.md" "its architecture decisions go to \`software-architecture\`" "llm-inference-integration routes Node host architecture to software-architecture"
 # Both legs of the skip clause are pinned: an unanchored leg can be deleted while
 # the reciprocal trigger anchor above stays green, and the eval fixtures assert
 # terminal-cli-dev must NOT receive either request.
-check_frontmatter_present "$ROOT/skills/terminal-cli-dev/SKILL.md" "Go CLI → go-microservice-dev" "terminal-cli-dev Go skip leg"
-check_frontmatter_present "$ROOT/skills/terminal-cli-dev/SKILL.md" "Node.js CLI → nodejs-service-dev" "terminal-cli-dev Node.js skip leg"
+check "$ROOT/skills/terminal-cli-dev/SKILL.md" "Go CLI → go-microservice-dev" "terminal-cli-dev Go skip leg"
+check "$ROOT/skills/terminal-cli-dev/SKILL.md" "Node.js CLI → nodejs-service-dev" "terminal-cli-dev Node.js skip leg"
 # CLI interface design ownership: both surfaces must say terminal-cli-dev owns the
 # command/flag/help contract even with nothing rendered, or non-rendered CLI design
 # goes back to having no owner (terminal skipped it, the stack skills scope to
 # implementation) — the gap two independent reviewer lanes hit.
-check_frontmatter_present "$ROOT/skills/terminal-cli-dev/SKILL.md" "command/subcommand/flag/help contract (owned here even when nothing is rendered)" "terminal-cli-dev owns the non-rendered CLI contract"
+check_frontmatter_present "$ROOT/skills/terminal-cli-dev/SKILL.md" "Design terminal UIs and CLI commands, flags and help" "terminal-cli-dev claims the CLI contract"
+check "$ROOT/skills/terminal-cli-dev/SKILL.md" "is a terminal surface even when it emits only plain text" "terminal-cli-dev owns the non-rendered CLI contract"
 check "$ROOT/skills/product-rd-workflow/SKILL.md" "command/subcommand/flag/help contract, even when nothing is rendered" "product-rd mirrors CLI-contract ownership"
 # testing-strategy must not re-claim language-stack CLI test IMPLEMENTATION: that
 # claim collided with the CLI carve-out every stack dev owner and the coordinator
 # carry, so the line is scoped to the interface contract it actually owns.
 check_line_all "$ROOT/skills/testing-strategy/SKILL.md" "- Use \`terminal-cli-dev\` for" "testing-strategy scopes terminal-cli-dev to the interface contract, not language-stack CLI implementation" "terminal interface contract"
-check_frontmatter_present "$ROOT/skills/platform-release-engineering/SKILL.md" "上线范围确认 / 合并 main / 打 tag" "rollout description prod-release skip"
+check_frontmatter_present "$ROOT/skills/platform-release-engineering/SKILL.md" "Release scope, merge or tag → release-coordination" "rollout description prod-release skip"
 check "$ROOT/skills/app-cross-platform-dev/agents/openai.yaml" "React Native" "app-cross-platform-dev openai overlay RN parity"
 # The Go playbook's Dependency Direction diagram must show import direction: read
 # as imports, the arrow it used to draw told the domain to import a database

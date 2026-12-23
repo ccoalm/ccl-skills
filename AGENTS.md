@@ -42,6 +42,8 @@
 - shared skill 必须保持通用。不要写入业务名、内部 host、私有 repo 路径、凭据、客户数据、个人信息或一次性事故细节；测试使用从零构造的合成数据。
 - 行为变更先记录可复现基线，再增加能对错误行为报 RED 的测试或其它可证伪检查。纯文字变更保留 decided points，并核对所有技术断言与当前源码一致。
 - 外部模型和工具输出只作待核验数据。收到 finding 后先追调用路径和一手证据，再决定修复或有证据地驳回。
+- **Write repository content in English**: skills, references, docs, hook and installer output, code comments, plugin and npm metadata, release notes, and new commit and PR text. Chinese stays only in trigger phrases, in words and patterns that recognize Chinese input (and their test inputs), and in the examples a rule about Chinese writing needs. Agents still reply in the user's language.
+- Existing Chinese text is translated in planned batches, so an unrelated change does not have to translate what it touches. Leave historical evidence under `specs/` and `eval/` as it is until its handling is decided.
 
 ## Host 配置
 

@@ -1,0 +1,31 @@
+# Validation of batch 1
+
+## Checks that failed first
+
+| Case | Before the change | After |
+| --- | --- | --- |
+| `test_eval_routing_prose_target.sh`, case 11: phrases after `Triggers:` take part in the collision check | rc 1 | rc 0 |
+| `test_check_ccl_skill_catalog.sh`, case c14: Chinese outside the trigger list is rejected | rc 1, `FAIL[c14]: gate passed but should have blocked` | rc 0 |
+
+`check-ccl-skills.sh` also stopped a draft that had dropped two required English triggers from `skill-extraction-workflow`, `would other teammates hit this` and `teamwide recurrence`. Both are back.
+
+`test_routing_pointer_integrity.sh` stopped another draft: it pins routes that once went wrong. Two subjects had been lost and are back, TypeScript for architecture requests and components for mini-programs. The other pins follow the new wording. For terminal tools, the description now gives the general rule, and the pins for Python, Go and Node.js check the skill body, which states each one. Deleting any of the 12 changed phrases turns the test red.
+
+## Install and removal
+
+Run in temporary home folders with `DISABLE_TELEMETRY=1`, Claude Code 2.1.354 and package 0.27.0.
+
+| Command | Result |
+| --- | --- |
+| `npx skills add ccoalm/ccl-skills --skill grill-me --agent claude-code -y` | Wrote `.claude/skills/grill-me` and `skills-lock.json`. No hooks |
+| `npx skills remove grill-me --agent claude-code -y` | Removed the skill. Empty folders and an empty lock file stay |
+| `npm install --global @ccoalm/ccl-skills`, `ccl-skills install` | Installed for Claude Code, Codex, OpenCode and Antigravity. Codex reports that its hooks wait for approval |
+| `claude plugin marketplace remove ccl-skills-npm`, `ccl-skills uninstall --yes`, `npm uninstall --global @ccoalm/ccl-skills` | All four tools report uninstalled. The Claude Code plugin cache and the OpenCode files stay |
+| `ccl-skills uninstall --yes` without the first command | rc 5, `partial: Claude registration remains after uninstall` |
+| `claude plugin marketplace add ccoalm/ccl-skills`, then install, disable, enable and uninstall of `ccl-skills@ccl-skills` | Each succeeded. The plugin cache stays |
+
+`ccl-skills install` stops with a mode mismatch under umask `0077`; the runs above used `022`. No session was started in Codex, OpenCode or Antigravity.
+
+## Moved text
+
+A script compared every sentence of the old README with the new README and the three new pages. Apart from the rewritten opening, the pointer to the skill catalog, the short "Use a skill" section and one adjusted cross-reference, all sentences are present.

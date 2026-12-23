@@ -1,6 +1,6 @@
 ---
 name: grill-me
-description: "grill-me / 一问一答拷问方案 / 一次问一个 / 压力测试方案 / stress-test a plan：动手前逐个追问，挑战方案、接口、数据模型或功能方向。只要问题池或整理讨论结论 → requirement-intent。"
+description: "Stress-test a plan before you build it, one question at a time. Triggers: grill me, 一问一答拷问方案, 一次问一个, 压力测试方案. A question list or meeting summary → requirement-intent."
 ---
 
 # grill-me — 轻量方案拷问

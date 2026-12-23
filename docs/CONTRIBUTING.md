@@ -28,6 +28,10 @@ git status --short
 
 Read the owning `SKILL.md` and only the references required for the change.
 
+## Write in English
+
+Follow the English rule and its exceptions in [AGENTS.md](../AGENTS.md) (`修改规则`).
+
 ## Keep shared skills portable
 
 - Do not add credentials, private hostnames, local absolute paths, customer data, or organization-specific examples.

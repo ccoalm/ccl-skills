@@ -1,6 +1,6 @@
 ---
 name: testing-strategy
-description: "怎么测 / 先写测试用例 / test cases first / 写测试 / 补测试用例 / 单元测试 / 集成、契约测试 / E2E / 回归 / mock / 覆盖率 / 测试矩阵 / CI gate → 选测试层级和场景，写可执行测试并给出验证证据。用例文档或 Bitable → test-artifact-management；pytest、go test 命令怎么写 → 对应语言的 dev 技能。"
+description: "Decide what to test at which level, then write the tests. Triggers: 补测试用例, 写测试, 怎么测, 先写测试用例, 单元测试, 集成测试, 契约测试, 回归, 覆盖率, 测试矩阵, test cases first, E2E, mock, CI gate. Case documents → test-artifact-management."
 ---
 
 # Testing Strategy

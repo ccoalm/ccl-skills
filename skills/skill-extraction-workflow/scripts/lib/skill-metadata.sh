@@ -175,6 +175,11 @@ skill_files.each do |path|
   bad << "#{dir}: description_too_long_for_opencode #{desc.length}/800" if desc.length > 800
   bad << "#{dir}: description_multiline_for_opencode" if frontmatter_raw.match?(/^description:\s*[>|]/)
   warns << "#{dir}: description_long_for_opencode #{desc.length}/800" if desc.length > 600 && desc.length <= 800
+  # Skill directories show the description to people who do not know the skill, so
+  # Chinese belongs only in the trigger list. eval-routing.rb reads the same
+  # "Triggers:" label; format: references/description-authoring.md.
+  prose = desc.sub(/(?:\A|\s)Triggers:\s*.*?(?:\.(?=\s|\z)|\z)/m, " ")
+  bad << "#{dir}: description_not_english (Chinese outside the Triggers: list)" if prose.match?(/\p{Han}/)
 
   long_lines = body.lines.each_with_index.map do |line, idx|
     line_length = line.chomp.length

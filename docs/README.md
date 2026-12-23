@@ -7,6 +7,10 @@ Start with the guide that matches the work you are doing. Agent-executable rules
 - [Skill catalog](SKILLS.md)
 - [Architecture](ARCHITECTURE.md)
 - [Contributing](CONTRIBUTING.md)
+- [Install, update and remove](installation.md)
+- [What the full install does in a session](session-behavior.md)
+- [Continue a long checklist](long-sessions.md)
+- [Answers with and without the skills](demo.md)
 - [Skill theory foundations](skills-theory-foundations.md)
 - [Skill extraction](skill-extraction-handbook.md)
 

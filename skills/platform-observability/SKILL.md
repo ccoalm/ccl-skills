@@ -1,6 +1,6 @@
 ---
 name: platform-observability
-description: "可观测性：结构化日志 / 指标 metrics / 链路追踪 trace 透传 / 看板 / 告警 / SLO / oncall 值班 SOP；也查线上开关或配置是否已启用。add or design logs, metrics, tracing, alerts. 发布值班与回滚 → platform-release-engineering。"
+description: "Add logs, metrics, tracing, dashboards and alerts. Triggers: oncall 值班, 告警, 线上开关或配置是否已启用, 可观测性, 结构化日志, 指标, 链路追踪, trace 透传, 看板, SLO. Rollback → platform-release-engineering."
 ---
 
 # Platform Observability

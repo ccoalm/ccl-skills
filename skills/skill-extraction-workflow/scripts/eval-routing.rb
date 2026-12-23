@@ -65,7 +65,7 @@ end
 installed = skill_files.map { |p| File.basename(File.dirname(p)) }.to_set
 
 # --- parse each skill's routing surface -------------------------------------
-# claims[skill]   => [{trigger:, norm:, kind: use|proactive|lead}]
+# claims[skill]   => [{trigger:, norm:, kind: use|proactive|labelled|lead}]
 # redirects[skill]=> [{target:, backticked:, in_skip:}]
 claims = Hash.new { |h, k| h[k] = [] }
 redirects = Hash.new { |h, k| h[k] = [] }
@@ -104,6 +104,16 @@ skill_files.each do |path|
       norm = q.strip.downcase
       next if norm.empty?
       claims[name] << { trigger: q.strip, norm: norm, kind: kind }
+    end
+  end
+
+  # Labelled list: "What it does. Triggers: phrase, phrase. Pointers." The list
+  # ends at a sentence end, so a dot inside a name (Node.js) stays in it.
+  labelled = pre_skip[/(?:\A|\s)Triggers:\s*(.*?)(?:\.(?=\s|\z)|\z)/m, 1]
+  if claims[name].empty? && labelled
+    labelled.split(", ").each do |q|
+      norm = q.strip.downcase
+      claims[name] << { trigger: q.strip, norm: norm, kind: "labelled" } unless norm.empty?
     end
   end
 

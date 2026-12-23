@@ -1,6 +1,6 @@
 ---
 name: product-rd-workflow
-description: "加新功能 / 新需求怎么做 / 技术方案 / 选型 / 可行性与工作量评估 / 项目分析 / 多阶段重构 / 推倒重来 / 重新开发 / 完全重新开始 / 清除代码重来 / redo from scratch / 继续之前的重构或开发 / 方案通过开始实现 / 功能下线 / spec·PRD 内容写错要改对 → 端到端研发流程入口：分类、方案、实现 gate、跨端统筹，以及没有对应语言技能时的服务边界。end-to-end product R&D router."
+description: "Plan and deliver a feature end to end. Triggers: 技术方案, 选型, 跨端统筹排期, 继续之前的重构或开发, spec/PRD 内容写错要改对, 值不值得做, 可行性与工作量评估, 加新功能, 新需求怎么做, 项目分析, 多阶段重构, 推倒重来, 重新开发, 清除代码重来, redo from scratch, 方案通过开始实现, 功能下线."
 ---
 
 # Product R&D Workflow
