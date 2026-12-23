@@ -32,3 +32,7 @@ Not tested: a real interactive session on each host with the setting off.
 - P3 not changed: the 4096-byte guard covers the entry text, and the test bounds the shipped entry plus the notice at 4096. Dropping the whole entry because the notice pushed it over would be worse.
 
 Cost: `hooks/task-entry.sh` takes about 0.1 s longer per prompt (five runs: 0.60 s against 0.12 s in total).
+
+## Delta pass 1 (codex, 4d63aaa2 to e183bd1d)
+
+Passed, no findings.
