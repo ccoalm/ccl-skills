@@ -15,6 +15,18 @@ Internal provenance only. Use this when auditing or re-extracting the top-level 
 | Testing topology | Go/Python/Web/App tests, markers, Playwright/Vitest, integration scripts, structure checks, CI-like commands | Product workflow must use testing strategy for layer selection and require evidence matched to risk | Keep |
 | Skill extraction corrections | Repeated user corrections about shallow extraction, source-depth overstatement, and missing RCA | Product workflow should route durable learning through `skill-extraction-workflow` and not bury extraction method in product docs | Keep |
 
+## Public Practice Sources
+
+Read 2026-12-23. They shaped the length and layering of the entry, not a new gate.
+
+| Source | What it supports | Use here |
+| --- | --- | --- |
+| [Agent Skills: Best practices](https://agentskills.io/skill-creation/best-practices.md) | Entry under 500 lines and 5,000 tokens; gotchas an agent would not think to look up stay in the entry | Entry length; stop rules stay inline |
+| [Design Docs at Google](https://www.industrialempathy.com/posts/design-docs-at-google/) | A design doc pays off when the solution is ambiguous; its core is trade-offs and rejected alternatives, not an implementation manual | Technical design gate asks for rejected alternatives and has an exemption path |
+| [Understanding Spec-Driven Development](https://martinfowler.com/articles/exploring-gen-ai/sdd-3-tools.html) | One fixed workflow is too heavy for small work, and agents still skip instructions in long documents (one practitioner's trial) | Narrow work goes straight to its owner; plan depth scales to risk |
+| [DORA: Streamlining change approval](https://dora.dev/capabilities/streamlining-change-approval/) | Heavyweight external approval slows delivery with no evidence of fewer failures; peer review plus automation works better | Independent review during development; human sign-off only for high-risk changes before merge or launch |
+| [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) | Agents need ground truth from the environment at each step, and explicit stopping conditions | Fresh evidence before a completion claim; the continuation gate's stop conditions |
+
 ## Keep / Merge / Discard
 
 - Keep: product R&D is the top-level router and gate owner, not the owner of stack-specific implementation details.

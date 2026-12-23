@@ -192,18 +192,18 @@ check_frontmatter_present "$ROOT/skills/go-microservice-dev/SKILL.md" "用 Go �
 check_frontmatter_present "$ROOT/skills/nodejs-service-dev/SKILL.md" "用 Node.js 写个命令行工具" "nodejs-service-dev CLI trigger (reciprocal of terminal-cli-dev skip)"
 # The coordinator surface must carry the same carve-out, or product-rd keeps
 # advertising terminal-cli-dev for language-stack CLI implementation.
-check "$ROOT/skills/product-rd-workflow/SKILL.md" "must go to that language's dev skill when one owns it" "product-rd coordinator CLI carve-out (owner branch)"
+check "$ROOT/skills/product-rd-workflow/SKILL.md" "must go to the service skill for its language (Go, Python, Node.js)" "product-rd coordinator CLI carve-out (owner branch)"
 # Both branches are pinned separately: anchoring only the owner branch lets the
 # no-owner fallback be deleted while the suite stays green, which is exactly the
 # routing hole (a CLI in a language with no dev owner) this rule closes.
-check "$ROOT/skills/product-rd-workflow/SKILL.md" "no such dev owner stays with \`terminal-cli-dev\` as the default CLI owner" "product-rd coordinator CLI carve-out (no-owner fallback branch, incl. destination)"
+check "$ROOT/skills/product-rd-workflow/SKILL.md" "to \`terminal-cli-dev\` when there is none" "product-rd coordinator CLI carve-out (no-owner fallback branch, incl. destination)"
 # A routing-bank case cannot guard this: a multi-stage Node request selects
 # product-rd-workflow from its own wording and stays green even when the
-# coordinator omits the Node owner from its dispatch map. Pin the map itself —
-# both the stack enumeration and the CLI carve-out list — or the omission that
-# sent Node deliveries to a coordinator with no owner to dispatch to recurs
-# invisibly, with the no-owner fallback above silently reclaiming Node CLIs.
-check_line_all "$ROOT/skills/product-rd-workflow/SKILL.md" "- Development routing:" "product-rd Development-routing line carries the Node owner in BOTH the stack enumeration and the CLI carve-out" "\`nodejs-service-dev\` for Node.js services" "\`python-service-dev\`, \`nodejs-service-dev\`)"
+# coordinator omits the Node owner from its dispatch map. The entry carries one
+# stack list and the CLI clause names the languages whose service skill takes CLI
+# work, so pin both on one line: dropping Node from either one reds. TypeScript
+# stays out of the CLI clause, because typescript-dev owns only the language layer.
+check_line_all "$ROOT/skills/product-rd-workflow/SKILL.md" "- Development routing:" "product-rd Development-routing line carries the Node owner in the stack list and Node.js in the CLI clause" "\`go-microservice-dev\`, \`python-service-dev\`, \`nodejs-service-dev\`, plus" "service skill for its language (Go, Python, Node.js)"
 # Node.js/TypeScript architecture is owned by software-architecture, read with its
 # Node.js/TypeScript part. The design gate must say so on the Node line itself and
 # keep both downstream owners there: naming only the architecture owner drops the
@@ -230,7 +230,7 @@ check_frontmatter_present "$ROOT/skills/terminal-cli-dev/SKILL.md" "Node.js CLI 
 # goes back to having no owner (terminal skipped it, the stack skills scope to
 # implementation) — the gap two independent reviewer lanes hit.
 check_frontmatter_present "$ROOT/skills/terminal-cli-dev/SKILL.md" "command/subcommand/flag/help contract (owned here even when nothing is rendered)" "terminal-cli-dev owns the non-rendered CLI contract"
-check "$ROOT/skills/product-rd-workflow/SKILL.md" "command/subcommand/flag/help contract, which it owns even when nothing is rendered" "product-rd mirrors CLI-contract ownership"
+check "$ROOT/skills/product-rd-workflow/SKILL.md" "command/subcommand/flag/help contract, even when nothing is rendered" "product-rd mirrors CLI-contract ownership"
 # testing-strategy must not re-claim language-stack CLI test IMPLEMENTATION: that
 # claim collided with the CLI carve-out every stack dev owner and the coordinator
 # carry, so the line is scoped to the interface contract it actually owns.

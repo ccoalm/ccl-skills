@@ -1,9 +1,9 @@
 # Design Review Gate Mechanics
 
 Full mechanics for the technical design gate's recorded-review discipline in
-`SKILL.md` Workflow step 3 ("The technical design gate's review is recorded,
+`stage-plan-and-design.md` ("The technical design gate's review is recorded,
 not implied"). The sub-rules below form ONE gate, walked individually at
-their firing points. The entrypoint keeps the firing-point registry; this
+their firing points. That file keeps the firing-point registry; this
 file is the authoritative full text. Load it whenever the technical design
 gate is triggered — before invoking the independent review, before merging
 a triggered diff, and whenever the candidate diff changes after a review.

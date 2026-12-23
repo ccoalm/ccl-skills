@@ -1,0 +1,229 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Restore the stage-entry checklist at every stage transition",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 20,
+      "body": "The checklist moved to `stage-plan-and-design.md`, which the entry first requires at step 3. A requirement-only delivery can cross from classification into shaping and issue a readiness verdict without checking the required entry states. Loading the checklist during planning cannot enforce earlier transitions."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore the acceptance-coverage matrix requirement during shaping",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 25,
+      "body": "Giving each behavior an observable check no longer requires recording the per-point acceptance-coverage matrix. A shaping-only request can finish with scattered acceptance statements and no coverage record. The evidence file points to `delivery-lifecycle.md`, but the entry does not load its Product Shaping Checklist here."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore delegation routing when independent work emerges",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 28,
+      "body": "When two independent slices emerge during assessment or planning, the entry no longer requires surfacing `multi-agent-delegation` to decide serial versus parallel execution. The implementation-boundary check comes too late for that decision and also misses delegated research that never reaches implementation."
+    },
+    {
+      "severity": "P1",
+      "title": "Require resumed workers to re-establish the current plan before editing",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 16,
+      "body": "A delegated worker can resume after the parent changes the accepted plan and edit against its old instructions. The new boundary check concerns the first implementation edit and does not require re-verification on worker resume. The surviving rule in `stage-classify-and-route.md` has no resume trigger in the entry."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore the post-hoc owner audit at closeout",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 16,
+      "body": "A session picking up an already-merged slice that skipped a triggered owner can report it complete without recording that owner's audit. The only explicit load of `implementation-entry-reentry-gate.md` is before recording the implementation boundary, which this closeout-only session never reaches."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore the confidentiality check for derived text before transmission",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 78,
+      "body": "The load table lists only spec, plan, status and retrospective text. A worker prompt, MR description or release note derived from a requirement or task card can cross the trusted boundary without triggering the reference. The original scope covered artifact egress before the write or send call, including these derived forms."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore deployable-state changes as a delivery-ledger trigger",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 79,
+      "body": "A single-repository deployment that changes a running service without changing a branch, MR, pipeline or release can now skip `status-tracker-sync.md`. Its ledger section still relies on the removed entry-precedence rule. The entry also loses the deadline to reconcile every unit before a done or merge claim or the next slice."
+    },
+    {
+      "severity": "P1",
+      "title": "Require the full continuation gate whenever it fires",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 56,
+      "body": "“Full text” names the file without requiring it to be loaded, despite line 8 distinguishing naming from loading. The old steps explicitly required applying the reference for continuation and loading it for stop conditions. A reviewer-budget flag can now lead to renewed permission requests without the required method checkpoint and cumulative history, since neither requirement appears in the short steps."
+    },
+    {
+      "severity": "P1",
+      "title": "Require an outcome for explicit continuation requests without a preceding proposal",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 65,
+      "body": "If the previous assistant message contained only status and the user explicitly requests continuation, line 56 runs the gate but short step 6 requires an outcome only after a prior next action. The agent can execute or stop without the visible `continuing:` or `blocked:` line that canonical step 6 requires for every explicit continuation request."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve the prohibition on continuing past outstanding real evidence",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 60,
+      "body": "After a mock-only verification, an agent can label runtime evidence `interim` and proceed to a dependent slice or add verifier hardening solely because real evidence is unavailable. The short rule requires loading the reference only when treating deferral as terminal. Both prohibitions also apply while the deferral remains outstanding."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore landing proof before reading any document",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 58,
+      "body": "An agent can now read a plan or acceptance document before fetching the remote target and proving a claimed landing, because the short step restricts only status documents. The verbatim step in the reference still requires proof before reading any document, leaving the two instructions inconsistent."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore the owner-dispatch acquisition check at closeout",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 36,
+      "body": "A closeout-only session on a gated multi-owner delivery can skip `owner-dispatch.sh status` and leave the repository without either an installed gate or an exemption. The reference containing the check is required during planning and before the first edit, with no closeout load. A repository that has not opted in has no hook to catch this omission."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct the source-register claim about owner-dispatch enforcement",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1195,
+      "body": "The new row limits the closeout check to repositories that already opted in and credits hooks with enforcement. `stage-plan-and-design.md:17` requires gated deliveries to acquire the gate or record an exemption when opt-in is absent. A maintainer following the register would exclude precisely the repositories where acquisition is needed, and hookless hosts cannot supply the claimed enforcement."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore concurrent-session isolation before any edit",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 34,
+      "body": "Two sessions making single-step documentation or configuration edits in the same repository can edit the shared checkout without loading `stage-plan-and-design.md`. The original isolation rule fired before editing whenever sessions could overlap, including work that never produces a multi-step plan, design, task breakdown or implementation edit."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore the optional requirement-record trigger immediately after shaping",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 29,
+      "body": "A request to shape a requirement and write its Feishu record can end before step 3's load conditions arise. The entry no longer directs that request to the reference limiting creation to the requested resource and requiring write confirmation. The replacement register row at `source-register.md:1194` preserves a text match without preserving that execution path."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore the external-skill augmentation rules at entry",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 12,
+      "body": "An optional TDD or brainstorming package can now be treated as a mandatory dependency that blocks delivery when unavailable. The entry preserves precedence but drops the prohibition on making external skills required gates and the instruction to call them inside their owning stage. It never names `external-skill-augmentation.md`, despite the evidence claiming the remaining rules live there."
+    },
+    {
+      "severity": "P2",
+      "title": "Return process-skill handoffs to the delivery workflow",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 13,
+      "body": "When a user names brainstorming as the primary action and that skill hands off to development, the direct-routing exception no longer instructs the agent to return to this workflow. It can continue directly into implementation without applying the delivery gates that the original exception explicitly reinstated."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore the quality-baseline trigger before refactoring",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 76,
+      "body": "A request to establish an ongoing engineering-quality baseline on an existing project need not describe itself as a quality program. The load table omits that separate trigger and the pre-refactor deadline, allowing cleanup to begin without the Phase 0/1/2 exits required by `quality-remediation-program.md` through `stage-classify-and-route.md:62`."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore upstream guidance propagation and shared-artifact generalization triggers",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 76,
+      "body": "When architecture or testing guidance changes, the entry no longer directs the agent to identify downstream execution owners before the next slice. Similarly, mining a project for reusable workflow guidance no longer triggers Generalization Discipline. The catch-all for rules “left open here” gives a reader unaware of these omitted obligations no reason to load them."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore update notices as a product-surface trigger",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 76,
+      "body": "A request for an in-app update notice can now be handled as ordinary copy because the table lists tips, nudges and release notes but omits update notices. `stage-classify-and-route.md:35` still requires audience, suppression, freshness and repeat-policy decisions for this distinct surface."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve Flutter desktop routing to the application owner",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 32,
+      "body": "Replacing explicit Flutter/Android/iOS routing with “mobile apps” leaves a Flutter desktop application without its previously named `app-cross-platform-dev` owner. A desktop-only implementation can bypass the application skill even though the evidence claims all stack triggers remain unchanged."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore contract synchronization for edits to the owning document itself",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 38,
+      "body": "A documentation-only correction to an owning ADR or nearest repo-local contract that changes no stable boundary and touches no upstream value set no longer triggers `sync-spec-repo-contract.md`. The previous entry explicitly required loading it before such updates, independently of the stable-boundary condition."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore the quality reference trigger for fixed and passing claims",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 41,
+      "body": "A verification-only reply reporting that a regression passes can avoid `stage-quality-and-landing.md` because it makes no completion claim, edit, commit, push or MR. The original firing table and the reference's own introduction explicitly include fixed and passing claims. Loading only the Completion Evidence Gate at line 46 does not restore the full quality-stage rules."
+    },
+    {
+      "severity": "P2",
+      "title": "Require tighten-doc evidence before sharing a deliverable",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 49,
+      "body": "A report shared directly in chat or published to a wiki can now receive a `tighten-doc` pass without the required one-line evidence note. Sharing alone does not trigger the quality reference at line 41, so the evidence requirement and detailed waiver conditions can be missed entirely."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore product ownership of visible high-risk degradation",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 26,
+      "body": "For a quota service introducing fallback or retry behavior, the entry now requires a resilience gate but no longer says product must define the visible degradation or refusal before engineering ships it. The explicit load wording addresses failures, leaving a new feature without that ownership checkpoint if the parenthetical reference is only named."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct the evidence mapping for rules with different firing times",
+      "file": "specs/skill-effectiveness-optimization/evidence/s12-product-rd-entry.md",
+      "line": 68,
+      "body": "The mapping groups concurrent isolation, optional requirement records and repository opt-in checks under planning or the first code edit and calls the text original. Those obligations fire before any concurrent edit, after shaping and at gated closeout respectively. A replay restricted to the documented firing points would miss all three regressions."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct the evidence claim that owner triggers remain unchanged",
+      "file": "specs/skill-effectiveness-optimization/evidence/s12-product-rd-entry.md",
+      "line": 41,
+      "body": "The unchanged-owner row says the entry still delegates to the listed skills by name with identical triggers. The new entry never names `testing-strategy`, drops the independent-slice trigger for `multi-agent-delegation`, and mentions `worktree-isolation` only for landing authorization. An audit relying on this row would incorrectly accept the routing changes."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "ad07cb47d7af567a884f17390ab0721f33104875",
+  "head": "0d0fba2f5112ce11f1ccbf932c487b91f7a497a7",
+  "candidate_digest": "46adc06fb4cf32b931d246b872099e19322d2a3ee6ef46064052d517633266d8",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "6f66f46d3de68b940023dff8dd3b73b4d38eb6dd393e6e7e03881ee6f3640d9e",
+  "elapsed_seconds": 91.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 90.9,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T07:57:11+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T075711Z-review-2766504.txt"
+}

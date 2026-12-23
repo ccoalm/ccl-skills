@@ -153,7 +153,19 @@ EXEMPT = {
   "command:skills/code-review/scripts/test_cli_review_wrappers.sh" =>
     "slice 8c of the review-runner convergence program deleted the Kimi packet wrapper and the parser, packet MCP server, timeout helpers and suites only it used: the packet controller drives Kimi through its adapter over ACP with the whole prompt in one message, and the superseding register row fires through test_kimi_packet.py, which holds the isolation, delivery, completion, family and failure-class rules these rows recorded",
   "file:hooks/host-input.py#their own instruction makes its intent and target" =>
-    "the stop-reminder-brief round moved the blocker rules out of the Stop reason into agent-context/stop-recheck.md unchanged; the superseding register row anchors the same sentence there"
+    "the stop-reminder-brief round moved the blocker rules out of the Stop reason into agent-context/stop-recheck.md unchanged; the superseding register row anchors the same sentence there",
+  "file:skills/product-rd-workflow/SKILL.md#Create or reuse only the requested resource" =>
+    "the entry-slimming round moved this rule to references/stage-plan-and-design.md unchanged; the superseding register row anchors the line that now leads there",
+  "file:skills/product-rd-workflow/SKILL.md#must read `opted-in: yes`" =>
+    "the entry-slimming round moved this rule to references/stage-plan-and-design.md unchanged; the superseding register row anchors the line that now leads there",
+  "file:skills/product-rd-workflow/SKILL.md#merely because it is a command" =>
+    "the entry-slimming round moved this rule to references/stage-classify-and-route.md unchanged; the superseding register row anchors the line that now leads there",
+  "file:skills/product-rd-workflow/SKILL.md#you must use the R&D standards checklist in Workflow" =>
+    "the entry-slimming round moved this rule to references/stage-classify-and-route.md unchanged; the superseding register row anchors the line that now leads there",
+  "file:skills/product-rd-workflow/SKILL.md#explicit stop/pause needs no reconfirmation. A `continuing:` outcome" =>
+    "the entry-slimming round moved this rule to references/pre-final-continuation-gate.md unchanged; the superseding register row anchors the same text there",
+  "file:skills/product-rd-workflow/SKILL.md#form and classifies the turn `interim`" =>
+    "the entry-slimming round moved this rule to references/pre-final-continuation-gate.md unchanged; the superseding register row anchors the same text there"
 }.freeze
 
 # Recorded relocations. A file that MOVED keeps its rule text, but the append-only
@@ -728,7 +740,19 @@ EXEMPT_ROW_DIGESTS = {
     "bced6c784da7022aae115470be6213f25ee48dc0177a57eb17f9de28178d7b14",
     "f0dc5e00f8f362f96e4c5de04b2137446fed9788aca13f337934aaec1bbeefcf",
     "58aca01ae50d8956cb6858fe56baeeb338048d7e3eb4f5b7821e4671a48a32f0"
-  ]
+  ],
+  "file:skills/product-rd-workflow/SKILL.md#Create or reuse only the requested resource" =>
+    "f0be01b2092e1afc3062d1f1b4e6765e903ee89c1abb9e4388fe6d5d95024c17",
+  "file:skills/product-rd-workflow/SKILL.md#must read `opted-in: yes`" =>
+    "2c406c3d6ac1191ac13b613e35be919b9d7009f809fddd2a3d4a1d3197edcf17",
+  "file:skills/product-rd-workflow/SKILL.md#merely because it is a command" =>
+    "816c0978533886d6df16559f1074605a150be188011a5ad7e85a80ef63c03fee",
+  "file:skills/product-rd-workflow/SKILL.md#you must use the R&D standards checklist in Workflow" =>
+    "a9297cb087915b586ae50965cc5b1e1a98a0d56b68cba601fe419806c7e4cca3",
+  "file:skills/product-rd-workflow/SKILL.md#explicit stop/pause needs no reconfirmation. A `continuing:` outcome" =>
+    "72e65c368c03afde35de946d74e738f0f0eec38e7fbb567f86a2fb92818c1265",
+  "file:skills/product-rd-workflow/SKILL.md#form and classifies the turn `interim`" =>
+    "d83ac81bac6c6d6f706868ccafce65bc604d0ba7fb3b585b3eb957a53393329e"
 }.freeze
 # TRUST BOUNDARY. The count answers "one row"; it cannot answer "WHICH row", so
 # it is paired with the digest of the citing row in EXEMPT_ROW_DIGESTS above.
