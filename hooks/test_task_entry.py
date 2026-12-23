@@ -43,6 +43,9 @@ class TaskEntryTests(unittest.TestCase):
         def entry(config=None, prompt='Add a feature'):
             with tempfile.TemporaryDirectory(prefix='ccl-auto-continue-') as directory:
                 home = Path(directory)
+                # A project file named like a standard module must not reach the hook.
+                for module in ('selectors', 'signal', 'subprocess', 'json'):
+                    (home / (module + '.py')).write_text('raise SystemExit(9)')
                 if config is not None:
                     (home / 'ccl-skills').mkdir()
                     (home / 'ccl-skills/handoff-style.md').write_text(config)
@@ -61,7 +64,6 @@ class TaskEntryTests(unittest.TestCase):
                 self.assertTrue(off.startswith(entry(prompt=prompt)))
                 self.assertIn('<ccl-auto-continue setting="off">', off)
                 self.assertIn('without starting it', off)
-                self.assertIn('the setting is on again', off)
                 self.assertLessEqual(len(off.encode()), 4096)
                 self.assertNotIn('PRIVATE_STYLE_SENTINEL', off)
 

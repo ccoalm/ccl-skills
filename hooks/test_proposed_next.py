@@ -3409,13 +3409,24 @@ class ProposedNextTests(unittest.TestCase):
         lacking = self.run_hook(dict(self.payload, last_assistant_message=pushes[1]))
         self.assertIn('Handoff format check', delivered(lacking['reason']))
         self.assertNotIn('Decision recheck', delivered(lacking['reason']))
-        self.events(self.edit_events())
+        # A quote the user never wrote is corrected without a push to run the step.
+        quoted = self.run_hook(dict(self.payload, last_assistant_message=(
+            '【A】当前进展\n1. x\n\nproposed-next: blocked: reserved — 「等我批准之后再部署」 (user message)')))
+        self.assertIn('do not start it', delivered(quoted['reason']))
+        self.assertNotIn('run the step', delivered(quoted['reason']))
+        # The format check joins another check that blocks the same stop.
+        with patch.object(_get_inproc_host_input(), 'doc_closeout_note', return_value='DOC NOTE.'):
+            self.events(self.edit_events())
+            both = delivered(self.run_hook(dict(self.payload, last_assistant_message='Should I merge PR #42?'))['reason'])
+        self.assertIn('DOC NOTE.', both)
+        self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', both)
         asked = self.run_hook(dict(self.payload, last_assistant_message='Should I merge PR #42?'))
         self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', delivered(asked['reason']))
         self.assertNotIn('Decision recheck', delivered(asked['reason']))
         close = self.run_hook(dict(self.payload, last_assistant_message='Done.\nproposed-next: done — all finished',
                                    background_tasks=[{'id': 't1', 'status': 'running'}]))
         self.assertIn('Session close recheck', delivered(close['reason']))
+        self.assertIn('Finish only what the user asked for', delivered(close['reason']))
 
     def test_auto_continue_stays_on_unless_clearly_off(self):
         text = 'Patched.\nproposed-next: run the remaining authorized checks'

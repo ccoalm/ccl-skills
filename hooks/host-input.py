@@ -871,8 +871,7 @@ AUTO_CONTINUE_OFF = (
     'every ccl-skills rule to go on to the next step by yourself. Finish what the user asked for, including its '
     'own fixes, tests and review. Then stop: report the result and name a further step, if any, on one '
     'proposed-next: line without starting it; start it only when the user says so. Unfinished or unverified '
-    'requested work is still reported as unfinished. A later user message that arrives without this notice '
-    'means the setting is on again.\n</ccl-auto-continue>')
+    'requested work is still reported as unfinished. This notice lapses once that file no longer says off.\n</ccl-auto-continue>')
 
 
 def read_style_file():
@@ -2032,17 +2031,12 @@ def proposed_next(payload):
         pass
     truncated, unpushed = None, False
     try:
-        try:
-            result = None if after_retry else (
-                repair_followup_reminder(payload.get('last_assistant_message'), summary) or delivery_reminder(payload))
-        except TranscriptTruncated:
-            if auto_continue():
-                raise
-            result = None
+        result = None if after_retry else (
+            repair_followup_reminder(payload.get('last_assistant_message'), summary) or delivery_reminder(payload))
         # The user can turn the push to a further step off. The hand-back such a reminder would
-        # have met still owes its format, which the reminder would have carried.
+        # have met still owes its format, which the reminder would have carried, and a true quote.
         if result and not auto_continue():
-            result, unpushed = None, True
+            result, unpushed = (UNPROVEN_QUOTE if result is RESERVED_MISSING else None), True
         result = with_close_conflicts(payload, result)
     except TranscriptTruncated as error:
         # The cleanup check reads its own bounded window, so an oversized session keeps it.
@@ -2084,6 +2078,9 @@ def proposed_next(payload):
             claimed = claim_notice(payload, 'delivery-recheck', turn) if turn is not None else None
             if claimed:
                 mark_or_check(True)
+                due = sections_due(payload) if unpushed else None
+                if due and claim_notice(payload, 'handoff-sections', turn) is True:
+                    result = dict(result, reason=result['reason'] + sections_note(due[0]))
                 if sec_note and claim_notice(payload, 'handoff-sections', turn) is False:
                     # An earlier stop in this turn already spent the format block.
                     result = dict(result, reason=result['reason'].replace(sec_note, '', 1))
@@ -2151,6 +2148,13 @@ RESERVED_MISSING = {'decision': 'block', 'reason': (
     'material) or in the committed AGENTS.md, CLAUDE.md or CODEOWNERS or the user\'s global instructions, so '
     'end with proposed-next: blocked: reserved — 「<their exact words, at least six characters>」 (<where>), or '
     'run the step if nothing reserves it.')}
+
+
+# The same check while automatic continuation is off: correct the claim, start nothing.
+UNPROVEN_QUOTE = {'decision': 'block', 'reason': (
+    'Reserved-wait check: the quoted words are not in your user\'s messages or a contract file. Correct or drop the '
+    'quote and end with the same proposed-next: step; do not start it. This reminder supplies no new goal or '
+    'authorization.')}
 
 
 def _normalize_quote(text):
@@ -2352,7 +2356,8 @@ def with_close_conflicts(payload, result):
         if waits and 'handoff style' not in result['reason']:
             joined += style_note('If a decision goes back to the user instead')
         return dict(result, reason=joined)
-    return {'decision': 'block', 'reason': reason + ' Finish the remaining work (stop a background task only '
+    rest = 'the remaining work' if auto_continue() else 'only what the user asked for'
+    return {'decision': 'block', 'reason': reason + ' Finish ' + rest + ' (stop a background task only '
             'if the request no longer needs its result) and close again, or '
             'end with the line that is true: the next action, proposed-next: blocked: <action> — <blocker>, or '
             'proposed-next: none — status only. This reminder supplies no new goal or authorization.'
@@ -2975,6 +2980,8 @@ def main():
         except (OSError, ValueError, TypeError, IndexError, AttributeError):
             print(json.dumps({'systemMessage': 'Background task check unavailable: input could not be verified.'}))
     elif sys.argv[1] == 'auto-continue':
+        import signal  # a config directory that hangs must not cost the caller its whole time limit
+        signal.alarm(2)
         if not auto_continue():
             print(AUTO_CONTINUE_OFF)
     elif sys.argv[1] == 'question-context':

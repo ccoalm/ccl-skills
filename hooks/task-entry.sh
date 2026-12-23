@@ -13,10 +13,11 @@ fi
 # fd 3 carries the hook input; stdin is the heredoc program. A closed stdin reads
 # as empty input, which keeps the entry.
 if ! { : 3<&0; } 2>/dev/null; then exec 0</dev/null; fi
-python3 - "$SCRIPT_DIR/../agent-context/session-start.md" 3<&0 <<'PY'
+# Read as a script file, so no module comes from the project directory; a failure keeps the default.
+opt_out=$(python3 "$SCRIPT_DIR/host-input.py" auto-continue </dev/null 2>/dev/null) || opt_out=""
+python3 -I - "$SCRIPT_DIR/../agent-context/session-start.md" "$opt_out" 3<&0 <<'PY'
 import json
 import os
-import subprocess
 import sys
 
 host_turn = claude_code = False
@@ -75,14 +76,8 @@ try:
     if len(context.encode('utf-8')) > 4096:
         raise ValueError('oversized entry')
     # The user's opt-out follows the entry, whose rules (like SessionStart's) say to keep going.
-    try:
-        notice = subprocess.run([sys.executable, os.path.join(os.path.dirname(sys.argv[1]), '..', 'hooks', 'host-input.py'),
-                                 'auto-continue'], stdin=subprocess.DEVNULL, capture_output=True, timeout=2)
-        off = notice.stdout.decode('utf-8').strip() if notice.returncode == 0 else ''
-    except (OSError, UnicodeError, subprocess.SubprocessError):
-        off = ''  # an unread setting keeps the default
-    if off:
-        context += '\n' + off
+    if sys.argv[2]:
+        context += '\n' + sys.argv[2]
     print(json.dumps({'hookSpecificOutput': {
         'hookEventName': 'UserPromptSubmit', 'additionalContext': context}}))
 except (OSError, UnicodeError, ValueError):
