@@ -389,6 +389,26 @@ for (const umask of UMASKS) test(`OpenCode installs a package npm unpacked under
 	assert.equal(runOpenCode("uninstall", { yes: true }, context).status, "uninstalled-shared-retained");
 });
 
+for (const [name, path, mode] of UNEXPLAINED_MODES) test(`OpenCode refuses a package with ${name}`, () => {
+	const f = fixture(), target = unpackedAssets(f.root, 0o022);
+	chmodSync(join(target, "marketplace/plugins/ccl-skills", path), mode);
+	const result = runOpenCode("install", {}, { home: f.home, assets: target, env: f.env });
+	assert.equal(result.status, "safety-refusal", result.message);
+	assert.match(result.message, /unsafe source mode/);
+	assert.equal(existsSync(join(f.home, ".config/opencode/skills")), false);
+});
+
+test("OpenCode installs an override checked out under another umask and refuses a world-writable one", () => {
+	const f = fixture(), target = unpackedAssets(f.root, 0o002), checkout = join(target, "marketplace/plugins/ccl-skills");
+	const context = { home: f.home, assets, env: { ...f.env, CCL_SKILLS_REPO: checkout } };
+	const skill = join(checkout, "skills/product-rd-workflow/SKILL.md");
+	chmodSync(skill, 0o666);
+	assert.equal(runOpenCode("install", {}, context).status, "invalid-source-override");
+	chmodSync(skill, 0o664);
+	assert.equal(runOpenCode("install", {}, context).status, "installed");
+	assert.equal(runOpenCode("doctor", {}, context).status, "healthy");
+});
+
 // 0.27.0 recorded the modes npm had unpacked and then refused its own manifest.
 function asRecordedBy0270(f, umask) {
 	const base = join(f.home, ".config/opencode"), path = join(base, "ccl-skills-npm/install-manifest.json");

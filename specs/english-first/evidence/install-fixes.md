@@ -28,7 +28,7 @@ The user settings no longer declare the marketplace after such a run, so repeati
 
 - The marketplace removal covers every scope and runs in the installer's own folder. It clears a registration that an earlier uninstall left behind, and it does not edit the settings of the project the user is in.
 - Claude Code, Codex and Antigravity install from a copy. A mode that a umask explains is set to the release's mode there; any other mode is left alone. The check of names, content and modes then runs on that copy and is unchanged, so it still refuses a hook that lost its executable bit, a document made executable and a world-writable file. That last case includes a package unpacked under umask `000`.
-- OpenCode records 644 or 755, depending on the executable bit. It also accepts records with the modes a umask can produce, so installs made by 0.27.0 can be updated and removed. A file whose mode differs from the record still counts as changed.
+- OpenCode records the release's mode and refuses a source file whose mode no umask explains. For a checkout given by the user there is no release to compare with, so the executable bit decides between 644 and 755. It also accepts records with the modes a umask can produce, so installs made by 0.27.0 can be updated and removed. A file whose mode differs from the record still counts as changed.
 
 ## Tests that failed first
 
@@ -59,10 +59,11 @@ The workarounds in the docs were run on 0.27.0. With OpenCode stuck, `ccl-skills
 
 ## Independent review
 
-Codex had no quota left, so the review runner used Gemini. [install-fixes-review.json](install-fixes-review.json) holds the full result.
+The review runner tried Codex first, which exited after two seconds without an answer, and then used Gemini. [install-fixes-review.json](install-fixes-review.json) and [install-fixes-challenge.json](install-fixes-challenge.json) hold the full results.
 
-| Finding | Result |
-| --- | --- |
-| The OpenCode record check accepted numbers beyond 32 bits, and modes where only the group can execute | Fixed; the new values failed first |
-| Setting every mode from the release hid changes that no umask explains | Fixed; seven new cases for Claude Code, Codex and Antigravity failed first |
-| The docs told users with a stuck OpenCode install to update, but 0.27.0 cannot update itself in that state | Confirmed on 0.27.0; the docs give the order that works |
+| Pass | Finding | Result |
+| --- | --- | --- |
+| Review | The OpenCode record check accepted numbers beyond 32 bits, and modes where only the group can execute | Fixed; the new values failed first |
+| Review | Setting every mode from the release hid changes that no umask explains | Fixed; seven new cases for Claude Code, Codex and Antigravity failed first |
+| Review | The docs told users with a stuck OpenCode install to update, but 0.27.0 cannot update itself in that state | Confirmed on 0.27.0; the docs give the order that works |
+| Challenge | OpenCode still corrected modes that no umask explains, while the other three refused them | Fixed; four new cases failed first |

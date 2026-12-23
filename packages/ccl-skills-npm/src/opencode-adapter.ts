@@ -97,9 +97,13 @@ function isSkillScriptRepoTest(rel: string) {
 	return /^[^/]+\/scripts\/(?:test_[^/]+|[^/]+\.test\.sh)$/.test(rel.replaceAll("\\", "/"));
 }
 
-// npm and git apply the umask when they write the source, so only the executable
-// bit carries over from the release.
-const releaseMode = (mode: number) => mode & 0o100 ? 0o755 : 0o644;
+// npm and git apply the umask when they write the source. Undo that, and refuse a
+// mode that no umask explains. A checkout has no release to compare with, so its
+// executable bit decides.
+function releaseMode(entry: Entry, released = entry.mode & 0o100 ? 0o755 : 0o644) {
+	if (!umaskVariant(entry.mode, released)) throw new Error(`unsafe source mode: ${entry.source}`);
+	return released;
+}
 
 // Up to 0.27.0 the manifest recorded the source's own modes. Accept what a umask
 // can produce, so those installs can still be checked, updated and removed.
@@ -118,7 +122,7 @@ function walk(root: string, prefix: string, destinationPrefix: string, include?:
 			else {
 				const rel = relative(root, path);
 				if (include && !include(rel)) continue;
-				output.push({ source: join(prefix, rel), destination: join(destinationPrefix, rel), sha256: sha256(path), mode: releaseMode(stat.mode) });
+				output.push({ source: join(prefix, rel), destination: join(destinationPrefix, rel), sha256: sha256(path), mode: stat.mode & 0o7777 });
 			}
 		}
 	}
@@ -163,14 +167,14 @@ function source(context: OpenCodeContext) {
 	const skillNames = readdirSync(skills, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync(join(skills, entry.name, "SKILL.md"))).map((entry) => entry.name).sort();
 	if (!skillNames.length) throw new Error("invalid CCL_SKILLS_REPO: no skills found");
 	let entries = walk(skills, "skills", "skills", (rel) => !isSkillScriptRepoTest(rel));
-	entries.push({ source: "packages/opencode-plugin/ccl-skills.ts", destination: "plugins/ccl-skills.ts", sha256: sha256(plugin), mode: releaseMode(regular(plugin).mode) });
-	entries.push({ source: "agent-context/session-start.md", destination: "ccl-skills/bootstrap.md", sha256: sha256(bootstrap), mode: releaseMode(regular(bootstrap).mode) });
+	entries.push({ source: "packages/opencode-plugin/ccl-skills.ts", destination: "plugins/ccl-skills.ts", sha256: sha256(plugin), mode: regular(plugin).mode & 0o7777 });
+	entries.push({ source: "agent-context/session-start.md", destination: "ccl-skills/bootstrap.md", sha256: sha256(bootstrap), mode: regular(bootstrap).mode & 0o7777 });
 	const policy = join(agentContext, "session-policy.md");
 	regular(policy);
 	// The Stop reminders name this file; an older override whose hook still inlines the rules does not.
 	const stopRules = !override || readFileSync(join(hooks, "host-input.py"), "utf8").includes("stop-recheck.md");
 	if (stopRules) regular(join(agentContext, "stop-recheck.md"));
-	entries.push({ source: "agent-context/session-policy.md", destination: "ccl-skills/session-policy.md", sha256: sha256(policy), mode: releaseMode(regular(policy).mode) });
+	entries.push({ source: "agent-context/session-policy.md", destination: "ccl-skills/session-policy.md", sha256: sha256(policy), mode: regular(policy).mode & 0o7777 });
 	entries.push(...walk(commands, "packages/opencode-plugin/commands", "commands").filter((entry) => /^commands\/ccl-[^/]+\.md$/.test(entry.destination)));
 	entries.push(...walk(hooks, "hooks", "ccl-skills/runtime/hooks", (path) =>
 		path === "hooks.json" || path === "hazard_cards.py" || runtimeHelpers.includes(path) || /^(?!test_)[^/]+\.sh$/.test(path)));
@@ -178,9 +182,11 @@ function source(context: OpenCodeContext) {
 	entries.push(...walk(agentContext, "agent-context", "ccl-skills/runtime/agent-context").filter((entry) => /^agent-context\/(session-start|session-policy|stop-recheck|subagent-start)\.md$/.test(entry.source)));
 	// The walk skips what vanished after the check above; the inventory must still carry the rules.
 	if (stopRules && !entries.some((entry) => entry.source === "agent-context/stop-recheck.md")) throw new Error("invalid CCL_SKILLS_REPO: agent-context/stop-recheck.md is missing");
+	const release = readRelease(join(p.assets, "release.json"));
+	const releasedModes = new Map(override ? [] : release.files.map((file) => [file.path, file.mode]));
+	entries = entries.map((entry) => ({ ...entry, mode: releaseMode(entry, releasedModes.get(`marketplace/plugins/ccl-skills/${entry.source}`)) }));
 	entries = entries.sort((a, b) => a.destination.localeCompare(b.destination));
 	const snapshotHash = createHash("sha256").update(JSON.stringify(entries.map(({ source: s, sha256: hash, mode }) => ({ source: s, sha256: hash, mode })))).digest("hex");
-	const release = readRelease(join(p.assets, "release.json"));
 	let sourceCommit = release.sourceCommit;
 	if (override) {
 		const git = spawnSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", env: context.env || process.env });
