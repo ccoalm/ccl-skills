@@ -1577,6 +1577,7 @@ class ProposedNextTests(unittest.TestCase):
             'codex steering message after the merge': self.codex_merge(
                 'glab mr merge 7 --repo https://example.invalid/team/project --sha abc', lane) + [
                 {'type': 'event_msg', 'payload': {'type': 'user_message', 'message': 'also check the docs'}}],
+            'a host named help': self.claude_merge('glab --hostname help mr merge 7', lane),
             'immediate merge despite an auto flag set false': self.claude_merge('gh pr merge 7 --auto=false', lane),
         }
         for label, events in cases.items():
@@ -1740,6 +1741,8 @@ class ProposedNextTests(unittest.TestCase):
             'auto-merge queued (=true)': self.claude_merge('glab mr merge 7 --auto-merge=true', lane),
             'glab when pipeline succeeds': self.codex_merge('glab mr merge 7 --when-pipeline-succeeds', lane),
             'help only': self.claude_merge('gh pr merge --help', lane),
+            'help subcommand': self.claude_merge('gh help pr merge', lane),
+            'glab help subcommand': self.claude_merge('glab help mr merge | head', lane),
             'mention in a quoted message': self.claude_merge('git commit --allow-empty -m "after gh pr merge"', lane),
             'user keeps it': self.claude_merge('gh pr merge 7', lane, prompt='merge，worktree 先保留'),
             'user keeps it (English)': self.codex_merge('glab mr merge 7', lane, prompt="merge it but keep the worktree"),

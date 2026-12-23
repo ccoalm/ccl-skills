@@ -16,6 +16,10 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." 2>/dev/null && pwd)"
 ROUTING="${PLUGIN_ROOT}/agent-context/subagent-start.md"
 
+# Read the event and drop it: exiting unread fails the host's write of a long task prompt with
+# EPIPE, and OpenCode then refuses the dispatch.
+cat >/dev/null
+
 emit_empty() { printf '{}\n'; exit 0; }
 
 command -v jq >/dev/null 2>&1 || emit_empty

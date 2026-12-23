@@ -186,5 +186,48 @@ run_case "a diff-first result without a host does not count" 1 review_evidence_m
 run_case "an Orca-hosted result without a runner does not count" 1 review_evidence_missing \
   hosted ',"host":"orca"'
 
-[ "$pass" = 22 ] || fail "expected 22 assertions, saw $pass"
+# CI passes the target's tip as the base. When the branch lags behind it, changes that landed on the
+# target meanwhile are not this pull request's, and evidence there does not cover its own changes.
+behind() { # behind <label> <expected rc> <expected token> <branch setup>
+  git -C "$REPO" checkout -q --detach "$BASE"
+  git -C "$REPO" clean -qfdx
+  hook_change; both_passes
+  git -C "$REPO" add -A; git -C "$REPO" commit -qm landed
+  tip="$(git -C "$REPO" rev-parse HEAD)"
+  git -C "$REPO" checkout -q --detach "$BASE"
+  "$4"
+  git -C "$REPO" add -A; git -C "$REPO" commit -qm branch
+  set +e; out="$(python3 "$GATE" --repo-root "$REPO" --base "$tip" 2>&1)"; rc=$?; set -e
+  [ "$rc" = "$2" ] || fail "$1: expected rc=$2 got rc=$rc: $out"
+  case "$out" in *"$3"*) : ;; *) fail "$1: expected '$3': $out" ;; esac
+  ok "$1"
+}
+behind "a lagging docs branch is not charged for the target's hook change" 0 review_evidence_not_required docs_only
+behind "a lagging branch still owes evidence for its own skill change" 1 "changes 1 path(s)" skill_change
+
+# After the branch and the target merged each other there are two merge bases, and git diffs from the
+# newer one. Here that is the branch's own commit, so the target's evidence shows up as changed too;
+# it is identical on the target and must not count for the branch's own hook change.
+git -C "$REPO" checkout -q --detach "$BASE"
+git -C "$REPO" clean -qfdx
+both_passes; git -C "$REPO" add -A; git -C "$REPO" commit -qm landed
+landed="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" checkout -q --detach "$BASE"
+docs_only; git -C "$REPO" add -A
+GIT_COMMITTER_DATE="2037-01-01T00:00:00Z" git -C "$REPO" commit -qm branch
+own="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" merge -q --no-edit "$landed"
+hook_change; git -C "$REPO" add -A; git -C "$REPO" commit -qm "own hook change"
+head="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" checkout -q --detach "$landed"
+git -C "$REPO" merge -q --no-edit "$own"
+tip="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" checkout -q --detach "$head"
+[ "$(git -C "$REPO" merge-base --all "$tip" HEAD | wc -l)" -eq 2 ] || fail "fixture: expected two merge bases"
+[ "$(git -C "$REPO" merge-base "$tip" HEAD)" = "$own" ] || fail "fixture: git did not pick the branch's commit"
+set +e; out="$(python3 "$GATE" --repo-root "$REPO" --base "$tip" 2>&1)"; rc=$?; set -e
+[ "$rc" = 1 ] || fail "two merge bases: expected rc=1 got rc=$rc: $out"
+ok "the target's evidence does not cover the branch's own change when there are two merge bases"
+
+[ "$pass" = 25 ] || fail "expected 25 assertions, saw $pass"
 echo "test_check_review_evidence_present_ok ($pass assertions)"
