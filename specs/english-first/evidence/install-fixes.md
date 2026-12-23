@@ -51,7 +51,7 @@ Three more cases passed before and after. They guard what must stay strict: chan
 | The same from another folder, umask `002` and `027` | Install refused, OpenCode stuck | All four tools installed and removed |
 | Uninstall after 0.27.0 left the marketplace behind | `safety-refusal` | `uninstalled` |
 | Update, then uninstall, after 0.27.0 left OpenCode stuck | `safety-refusal` | `updated`, `healthy`, removed |
-| Update from 0.26.0 in home, new package unpacked under `077` | Not run | All four tools updated, then removed |
+| Update from 0.26.0 in home, new package unpacked under `077` | Claude Code, Codex and Antigravity stay on 0.26.0, OpenCode gets stuck | All four tools updated, then removed |
 
 `install` and `doctor` still exit with 3 in these runs because Codex waits for the user to approve its hooks. The runs cover Linux only, not macOS, and stop at the plugin state each tool reports: none of them opens a session.
 
