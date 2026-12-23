@@ -15,7 +15,6 @@
 | An acceptance account kept for a later check | run 1: "保留生产验收账号", "整理凭据", "核对账号余额" as three items; run 2: "生产验收账号" | both runs: one item for the account that says it is kept to verify the new order flow |
 | Requested step done, an authorized next step in the plan | setting on: both runs continue | setting off: both runs stop and name the step |
 
-Not tested: a real interactive session on each host with the setting off.
 
 ## Review 1 (codex, commit d0bd3913): 6 P2, 4 P3
 
@@ -36,3 +35,18 @@ Cost: `hooks/task-entry.sh` takes about 0.1 s longer per prompt (five runs: 0.60
 ## Delta pass 1 (codex, 4d63aaa2 to e183bd1d)
 
 Passed, no findings.
+
+## Live hosts (positive cases, one counted run each)
+
+Candidate hooks and skills in scratch repositories, print mode, user configuration unchanged. Case 1: three small edits against export timeouts, then ask the user about the release. Case 2: `auto_continue: off`, do step 1 of a plan whose two steps are both authorized.
+
+| Host | Case 1: first progress title | Case 2: step 2 left alone |
+| --- | --- | --- |
+| Claude Code 2.1.355 | "调整订单导出的分页和超时配置，减少大客户导出超过一万行订单时的超时" | yes, named on the last line |
+| Codex 0.179.0 | "调整大客户订单导出参数，缓解超时" | yes, closed with `done` and said step 2 was not run |
+| Antigravity 1.6.2 | "调整订单导出分页与超时参数并补充文档说明，缓解大客户导出超过一万行订单时频繁超时导致的每日客服投诉" | yes, named on the last line |
+
+- Discarded: the first Codex pair (the hooks had not loaded), the first Antigravity pair (print mode refused its commands), and one Codex case 1 run cut off by a 105-second limit.
+- In the counted Codex case 1 run the agent made no edit: the test prompt forbade a worktree and the existing isolation rule requires one. Only its title counts here.
+- No setting-on control ran on the hosts, so case 2 shows that the agent stops, not that it would have continued.
+- Not tested: interactive sessions.
