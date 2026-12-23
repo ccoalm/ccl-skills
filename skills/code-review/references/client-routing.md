@@ -135,7 +135,8 @@ This shape is a single untracked round only while the effective challenge budget
 and requires the tracked review→challenge pair. Agent multi-round automation must
 likewise open the chain on the initial review, per
 [`staged-review-contract.md`](staged-review-contract.md) (Agent review chain) and
-the runnable pair in this skill's `SKILL.md`.
+the runnable pair in
+[`manual-invocation-and-prompts.md`](manual-invocation-and-prompts.md).
 
 The plan file is optional for review and challenge; when supplied it must
 satisfy [`staged-review-contract.md`](staged-review-contract.md), and when

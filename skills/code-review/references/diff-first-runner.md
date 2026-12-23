@@ -133,7 +133,7 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   selection (OpenCode's version probe, up to 10 s, and dsh's two config
   dumps, up to 30 s each), setup and
   teardown around an attempt and the receipt lock wait (up to 30 s) are not
-  cut, so set the host's own command timeout at least 60 s above
+  cut, so set the host's own command timeout at least 120 s above
   `--total-timeout`.
 - An empty candidate (an empty diff against the base and no untracked file)
   is refused before any reviewer runs (`empty_candidate`), and so is a
