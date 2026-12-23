@@ -23,7 +23,11 @@ The guard lets through what a worktree cannot serve: a repository without a comm
 
 The guard remains the only place that decides. The shell check adds no rule of its own; it only finds the files. A refusal from it is final even when another policy would only ask a question.
 
-A command that creates a worktree and writes into it in one go is refused, with a note to split it. An exception for this case was tried and dropped: it could be used by accident to write a new directory in the main checkout, and of about 557,000 recorded shell commands at most 176 had this form.
+A command that creates a worktree inside the main checkout and writes into it in one go is refused, with a note to split it, unless git ignores the place. An exception for this case was tried and dropped: it could be used by accident to write a new directory in the main checkout, and of about 557,000 recorded shell commands at most 176 had this form.
+
+Files in a temporary directory count as scratch unless the command starts in a repository there. There, a repository with a separate git directory is not recognised as the main checkout of its worktrees.
+
+A command that creates a worktree on the default branch in an ignored place and edits it at once is not refused; the next write there is.
 
 Not covered: a shell write that the existing path parser does not recognise. Examples are a path passed through a function, a script stored elsewhere, `git apply`, `patch`, `git -C <path> mv`, and a command nested in `bash -lc`. The text says that such a write breaks the same rule.
 
@@ -37,7 +41,7 @@ Not covered: a shell write that the existing path parser does not recognise. Exa
 | The last of these with a `.worktree-only` marker | refused |
 | Shell command writing a source file in a main checkout | refused each time |
 | Shell write inside a worktree | not refused by the guard |
-| Shell command that creates a worktree and writes into it | refused, with a note to split it |
+| Shell command that creates a worktree in the main checkout and writes into it | refused, with a note to split it; let through where git ignores the place |
 | Ignored or conflicted file in a worktree on the default branch | allowed |
 | Shell command writing many files, a new directory, or a skill and a source file together | refused if any of them is in a main checkout |
 | Shell write from a worktree into the main checkout; the same while another policy asks a question | refused |

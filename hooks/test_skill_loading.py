@@ -749,6 +749,10 @@ class GeneralShellLaneTests(HookFixture):
         self.assertNotIn('of its own', str(self.run_hook(self.bash(write, cwd=repo))))
         git('worktree', 'add', '-q', '-b', 'fix', str(repo / '.work/worktrees/fix'))
         self.assertFalse(self.isolation(self.run_hook(self.bash(inside, cwd=repo, session='after'))))
+        # Where git ignores the place, the write cannot reach the main checkout's branch.
+        ignoring, git = self.repository('ignoring')
+        (ignoring / '.gitignore').write_text('.work/\n')
+        self.assertFalse(self.isolation(self.run_hook(self.bash(create + ' && ' + inside, cwd=ignoring, session='ignored'))))
 
     def test_scratch_repositories_stay_writable_from_a_session_outside_any_repository(self):
         repo, git = self.repository()

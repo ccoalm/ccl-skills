@@ -132,10 +132,12 @@ check_one_path() {
     done
   fi
   if [ "$isolated" -eq 1 ]; then
+    if ! on_default_branch "$dir"; then
+      isolated_dir="$dir"
     # (d) A submodule checkout is left alone: its branch is not the superproject's.
-    [ "$absgitdir" != "$commondir" ] && on_default_branch "$dir" && ! outside_branches "$dir" "$p" &&
+    elif [ "$absgitdir" != "$commondir" ] && ! outside_branches "$dir" "$p"; then
       deny "$dir" "Edit-isolation guard: worktree [$toplevel] has the default branch checked out. Switch it to a feature branch first: git -C <worktree> switch -c <new-branch>."
-    on_default_branch "$dir" || isolated_dir="$dir"
+    fi
     return 0
   fi
 

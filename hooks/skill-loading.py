@@ -382,7 +382,7 @@ def shared_writes(paths, cwd):
 
 def isolated_paths(paths, cwd):
     """The source and shared-skill files among these that the edit-isolation guard has to judge.
-    A temporary directory is scratch, except where the session's repository or its main checkout is."""
+    A temporary directory is scratch, except the repository the command starts in and its main checkout."""
     root, through_git = project_root(cwd)
     kept = [root] if root and through_git else []
     try:
@@ -415,7 +415,8 @@ def isolation_verdict(command, cwd, written):
     """What the edit-isolation guard says about the files a shell command would write: its denial,
     a warning when it cannot decide, or {}. The guard owns the rule; edit tools reach it directly,
     a shell command only through here. All files go in one patch-shaped event, so none is left out.
-    A worktree that the same command creates does not exist yet, so a file in it is refused too."""
+    A worktree that the same command creates does not exist yet, so a file in it is judged by the
+    checkout around it: refused in a main checkout, unless git ignores the place."""
     targets = [path for path in dict.fromkeys(isolated_paths(written, cwd)) if '\n' not in path]
     if not targets:
         return {}
