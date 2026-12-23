@@ -443,8 +443,17 @@ assert_degrade "p11 git missing degrades visibly" "git" "jq"
 printf '%s' "$OUT" | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null 2>&1 \
   && note "p11 degrade must not carry permissionDecision deny: $OUT"
 
+# P12: without the Python normalizer, a path through a symlinked parent still finds
+# the ignored file; its tracked sibling is still denied
+shim3="$ROOT/p12-shim"; cp -R "$shim" "$shim3"; ln -s "$(command -v jq)" "$shim3/jq"
+mkdir "$ROOT/p12"; ln -s "$ROOT" "$ROOT/p12/alias"
+run "$ROOT/p12" "$(payload_for "$ROOT/p12/alias/p1/settings.local")" PATH="$shim3"
+assert_quiet "p12 ignored file through a symlinked parent allows edit without python"
+run "$ROOT/p12" "$(payload_for "$ROOT/p12/alias/p1/src/x.py")" PATH="$shim3"
+assert_deny "p12b source file through a symlinked parent denies edit without python" "is the main checkout" "main"
+
 # Self-pin: a deleted/commented-out probe must fail the suite, not shrink it.
-EXPECTED_PROBES=46
+EXPECTED_PROBES=48
 actual_probes=$(grep -cE '^[[:space:]]*assert_(quiet|deny|degrade) ' "$0")
 [ "$actual_probes" -eq "$EXPECTED_PROBES" ] \
   || { echo "FAIL: suite self-pin: expected $EXPECTED_PROBES probe assertions, found $actual_probes" >&2; exit 1; }

@@ -16,7 +16,7 @@
 
 主检出（main 那个工作树）是**干净的基线 / 集成点，不是开发现场**。每个迭代在自己的 worktree 里做，并行的两个迭代 = 两个 worktree，互不碰主检出 → 天生不会互相覆盖（clobber）。worktree 很便宜，没有例外。
 
-The edit guard enforces this in every repository, with or without a `.worktree-only` marker, on Claude Code, Codex, OpenCode and Antigravity. What it lets through, and why, is in the skill's section on refusals.
+The edit guard refuses such edits in every repository, with or without a `.worktree-only` marker, on hosts where a hook's refusal stops the edit. What it lets through, and why, is in the skill's section on refusals.
 
 `git checkout` 切分支会**移动同一个共享工作树**——所以"在 main 上 checkout 出一个分支接着改"不算隔离，并发时会把别人的改动连根带走。真正的隔离是独立 worktree。
 

@@ -28,7 +28,7 @@ bash skills/worktree-isolation/scripts/worktree-status.sh --slug <task-slug>
 - 结果 `SAFE` 且默认/基线分支已确证时才能编辑；`UNSAFE` 时不要编辑，先按脚本打印的 `git worktree add -b ...` 建功能 worktree，再进入新路径。若脚本提示 `default/base branch not confirmed`，先显式传 `--base <ref>` 或按下面的手工检查复核默认分支。
 - 需要机器可读 gate 时加 `--json`；需要固定基线时加 `--base <ref>`；脚本只读，不会创建、删除、checkout 或改 git 状态。
 - 这个工具借鉴 OMO worktrees 的 preflight、lane inventory 和 cleanup safety；本仓侧只采用这些能力。`.work/worktrees/<slug>` 是**新 lane 的默认/推荐路径**（每条 lane 的本地 metadata 约定放在 `.work/lanes/<slug>.json`），不是硬性安全条件：已存在的、不在 `.work/worktrees` 下的独立 worktree 只要满足硬安全条件（独立 worktree、命名功能分支、非 submodule、非 detached、干净树、基线已确证）仍算 `SAFE`，status 脚本只会对它打一条非阻断 warning 提示新 lane 用 `.work/worktrees`。不引入 `.slim/worktrees/` 目录约定，也不强制 `.slim/worktrees.json`。
-- `.work/` 是本地工作目录和本地忽略目录（应被 `.gitignore` 忽略）。 If the repository does not ignore it, write `*` to `.work/worktrees/.gitignore`; do not write `.git/info/exclude`, which hosts that protect `.git` refuse together with the rest of the command. 当前 status 脚本只读：只打印/JSON 暴露建议路径、metadata 路径和 metadata snippet，不写入 metadata；真正建 worktree 仍由你复制脚本打印的 `git worktree add -b ...` 命令完成。
+- `.work/` 是本地工作目录和本地忽略目录（应被 `.gitignore` 忽略）。 If the repository does not ignore it, put the worktree beside the repository (`../<repo>-<slug>`), or leave `.work/` untracked when the host allows writes only inside the repository. Do not write `.git/info/exclude`: hosts that protect `.git` refuse it together with the rest of the command. 当前 status 脚本只读：只打印/JSON 暴露建议路径、metadata 路径和 metadata snippet，不写入 metadata；真正建 worktree 仍由你复制脚本打印的 `git worktree add -b ...` 命令完成。
 
 脚本不可用时，按下面的手工检查兜底：
 

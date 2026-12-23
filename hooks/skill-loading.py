@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -374,19 +375,43 @@ def with_context(base, text):
     return {**base, 'hookSpecificOutput': output}
 
 
-CREATES_WORKTREE = re.compile(r'\bworktree\s+add\b')
+def created_worktrees(command):
+    """Where a command's `git worktree add` puts the new worktree: the end of each path, without
+    leading `../` or variables; '' when nothing but a variable names it."""
+    ends = []
+    for arguments in re.findall(r'\bworktree\s+add\b([^;&|\n]*)', command):
+        try:
+            words = iter(shlex.split(arguments, comments=True))
+        except ValueError:
+            continue
+        for word in words:
+            if word in ('-b', '-B', '--reason'):
+                next(words, None)
+            elif not word.startswith('-'):
+                word = re.sub(r'.*(?:\$\{[^}]*\}|\$\([^)]*\)|\$\w+)', '', word)
+                ends.append('/'.join(part for part in word.split('/') if part not in ('', '.', '..')))
+                break
+    return ends
+
+
+def shared_writes(paths, cwd):
+    """Skill text is behavior on the shared surface, so markdown counts there only."""
+    return [path for path in shared_skill_paths(paths, cwd)
+            if Path(path).suffix.lower() in SOURCE_EXTENSIONS or Path(path).suffix.lower() == '.md']
 
 
 def isolated_paths(paths, cwd):
     """The source files among these that the edit-isolation guard has to judge: all but scratch.
-    A temporary directory is scratch, except where the session's project or its main checkout is."""
-    root, _ = project_root(cwd)
-    kept = [root] if root else []
+    A temporary directory is scratch, except where the session's repository or its main checkout is."""
+    root, through_git = project_root(cwd)
+    kept = [root] if root and through_git else []
     try:
         # A linked worktree's `.git` is a file that names <main checkout>/.git/worktrees/<name>.
         marker = Path(root or '/', '.git').read_text(encoding='utf-8').strip()
-        kept.append(str(Path(root, marker.removeprefix('gitdir: ')).resolve().parents[2]))
-    except (OSError, ValueError, IndexError):
+        admin = Path(root, marker.removeprefix('gitdir: ')).resolve()
+        if admin.parts[-3:-1] == ('.git', 'worktrees'):
+            kept.append(str(admin.parents[2]))
+    except (OSError, ValueError, TypeError):
         pass
     scratch = temporary_directories()
     return [path for path in paths if Path(path).suffix.lower() in SOURCE_EXTENSIONS
@@ -406,26 +431,28 @@ def shell_writes(payload, get_normalizer):
     return command, cwd, get_normalizer().bash_write_targets(command, os.path.join(cwd, workdir) if workdir else cwd)
 
 
-def isolation_denial(targets, cwd, command):
-    """The edit-isolation guard's denial when a shell command would write one of these files in a
-    main checkout, or None. The guard owns the rule; edit tools reach it directly, a shell command
-    only through here. All files go in one patch-shaped event, so none is left out. When the command
-    also creates a worktree, a file whose directory does not exist yet is taken to be in it. A guard
-    that cannot run decides nothing."""
-    creates_worktree = CREATES_WORKTREE.search(command)
-    targets = [str(target) for target in targets if '\n' not in str(target)
-               and not (creates_worktree and not Path(target).parent.is_dir())]
+def isolation_verdict(command, cwd, written):
+    """What the edit-isolation guard says about the files a shell command would write: its denial,
+    a warning when it cannot decide, or {}. The guard owns the rule; edit tools reach it directly,
+    a shell command only through here. All files go in one patch-shaped event, so none is left out.
+    A file in the worktree that the same command creates is not there yet and is left out."""
+    created = created_worktrees(command)
+    targets = [path for path in dict.fromkeys(shared_writes(written, cwd) + isolated_paths(written, cwd))
+               if '\n' not in path and (Path(path).parent.is_dir()
+                                        or not any(not end or '/' + end + '/' in path for end in created))]
     if not targets:
-        return None
+        return {}
     patch = '\n'.join(['*** Begin Patch', *('*** Update File: ' + target for target in targets), '*** End Patch'])
     event = {'hook_event_name': 'PreToolUse', 'tool_name': 'apply_patch', 'cwd': cwd, 'tool_input': {'command': patch}}
     try:
         run = subprocess.run(['bash', str(ROOT / 'hooks/guard-edit-isolation.sh')], input=json.dumps(event),
                              capture_output=True, text=True, timeout=6)  # the hook itself has 10 seconds
-        verdict = json.loads(run.stdout) if run.stdout.strip() else {}
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
-    return verdict if verdict.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny' else None
+        verdict = json.loads(run.stdout) if run.stdout.strip() or run.returncode else {}
+        if verdict.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny':
+            return verdict
+        return {key: verdict[key] for key in ('systemMessage',) if key in verdict}
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        return {'systemMessage': 'Edit-isolation guard degraded: it could not check the files this shell command writes.'}
 
 
 def handle(payload, base):
@@ -438,7 +465,7 @@ def handle(payload, base):
     if decision in ('ask', 'allow'):
         # Settled for this checkpoint, but a question must not stand in for the isolation refusal.
         writes = shell_writes(payload, normalizer) if event == 'PreToolUse' and tool == 'Bash' else None
-        return {**base, **(writes and isolation_denial(isolated_paths(writes[2], writes[1]), writes[1], writes[0]) or {})}
+        return {**base, **(isolation_verdict(*writes) if writes else {})}
     _module = None
 
     def get_normalizer():
@@ -475,12 +502,11 @@ def handle(payload, base):
         if writes is None:
             return base
         command, edit_cwd, written = writes
-        shared = [path for path in shared_skill_paths(written, edit_cwd)
-                  if Path(path).suffix.lower() in SOURCE_EXTENSIONS or Path(path).suffix.lower() == '.md']
+        shared = shared_writes(written, edit_cwd)
         project = project_source_paths(written, edit_cwd)
-        denied = isolation_denial(list(dict.fromkeys(shared + isolated_paths(written, edit_cwd))), edit_cwd, command)
-        if denied:
-            return {**base, **denied}
+        base = {**base, **isolation_verdict(command, edit_cwd, written)}
+        if base.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny':
+            return base
         if not shared and not project:
             return base
         lane, shell = 'implementation', True

@@ -6,8 +6,8 @@ The updated tests were run against the hooks as they were before this change, in
 
 | Suite | Earlier hooks | Candidate |
 | --- | --- | --- |
-| `hooks/test_guard_edit_isolation.sh` | 35 checks pass, 12 fail | 46 pass |
-| Shell-write isolation tests in `hooks/test_skill_loading.py` | five tests fail | all pass; full file 93 tests |
+| `hooks/test_guard_edit_isolation.sh` | 36 checks pass, 13 fail | 48 pass |
+| Shell-write isolation tests in `hooks/test_skill_loading.py` | six tests fail; two more cannot run, because they call functions the earlier hooks lack | all pass; full file 96 tests |
 
 ## Live sessions on the candidate
 
@@ -27,4 +27,4 @@ Two earlier states were run without the texts, on tasks of the same kind.
 
 ## Limits
 
-The guard does not replace the written rule: it misses shell writes whose path it cannot read. The runs are few and the repositories small, so they show that the refusal works and that agents can go on from it, not how often. The live runs used Claude Code; the other hosts are covered by their adapter suites.
+The guard does not replace the written rule: it misses shell writes whose path it cannot read. The runs are few and the repositories small, so they show that the refusal works and that agents can go on from it, not how often. The live runs used Claude Code. The adapter suites of OpenCode and Antigravity test how a refusal is delivered, with a `.worktree-only` repository, not the new cases. Whether Codex stops an edit on a refusal was not tested.

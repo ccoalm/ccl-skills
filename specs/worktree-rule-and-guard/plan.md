@@ -16,7 +16,7 @@ A shorter path for small changes was built on this branch and withdrawn. The siz
 | --- | --- |
 | `hooks/guard-edit-isolation.sh` | Refuses edits in every main checkout, whichever branch it is on, and in a worktree that has the default branch checked out |
 | `hooks/skill-loading.py` | Hands the source files that a shell command writes to the same guard and returns its refusal |
-| `skills/worktree-isolation/SKILL.md` | Lists what the guard refuses and lets through; says how to hide `.work/worktrees/` without writing into `.git/`, which some hosts refuse |
+| `skills/worktree-isolation/SKILL.md` | Lists what the guard refuses and lets through; says where to put the worktree when the repository does not ignore `.work/`, without writing into `.git/`, which some hosts refuse |
 | Handbook, OpenCode check command, `hooks/AGENTS.md` | Same scope as the guard |
 
 The guard lets through what a worktree cannot serve: a repository without a commit, a file git ignores, a file with an unresolved merge conflict in that checkout, and personal configuration kept in git. A `.worktree-only` marker or another live worktree has no such exceptions, as before.
@@ -37,6 +37,9 @@ Not covered: a shell write whose path cannot be read from the command, such as a
 | Shell command that creates a worktree and edits in it; shell write inside a worktree | not refused by the guard |
 | Shell command writing many files, a new directory, or a skill and a source file together | refused if any of them is in a main checkout |
 | Shell write from a worktree into the main checkout; the same while another policy asks a question | refused |
+| Shell command that creates a worktree and also writes a new directory in the main checkout | refused |
+| The guard crashes, times out or lacks a tool while checking a shell command | a warning, and no allow |
+| Shell write to a scratch repository in a temporary directory, from a session outside any repository | not refused |
 | Shell command that writes nothing | the path parser is not loaded |
 
 ## Quality checks
