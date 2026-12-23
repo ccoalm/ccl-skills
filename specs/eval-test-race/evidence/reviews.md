@@ -4,11 +4,11 @@
 
 The fake client now waits until all three samples have started. The runner is unchanged.
 
-| Case, run on a temporary copy | Old test | New test |
-| --- | --- | --- |
-| One launch delayed by 4 seconds | fails with `3 != 0`, as in CI | passes |
-| The runner reports an early stop although every sample ran | not run | fails |
-| Only two samples run at once | not run | fails |
+Results on temporary copies:
+
+- One launch delayed by 4 seconds: the old test fails with `3 != 0`, as in CI, and the new test passes.
+- The runner changed to report an early stop although every sample ran: the new test fails.
+- Only two samples run at once: the new test fails.
 
 ## Reviews
 
