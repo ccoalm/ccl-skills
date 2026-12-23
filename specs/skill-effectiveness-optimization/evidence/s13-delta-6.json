@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Recheck additions made during the final reader pass",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 98,
+      "body": "Step 4 tells the editor to set aside the source, fix reader confusion, and repeat question 5 only after deletions. If the editor adds a plausible but unsupported explanation of an abbreviation during that pass, it bypasses the new comparison. Repeat the comparison after additions and substantive rewrites too."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the omission check for facts supplied only in notes",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 98,
+      "body": "Step 1 builds KEEP from both the original and supporting material, but the revised forward check covers only the original. When drafting from short notes with no existing document, an omitted owner or deadline can pass both directions of the comparison. Check every KEEP item as well as the original text."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep title and comment checks scoped to collaborative documents",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 108,
+      "body": "Removing the collaborative-document qualifier makes this hard rule apply before editing even a local Markdown draft with no comment service. An editor following it literally cannot complete the required comment count and may block an otherwise routine local edit."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "89b5498767624f5b18bee44120a40be57fc45924",
+  "head": "a80e88997b8524e67d8eeefa557429370373fdf7",
+  "candidate_digest": "ce93f574f5bf7abcfc57442668708992348e3e6f51990e4eaf060536b2c620ff",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "7d9e01ab2fe156878ca6191f634869a295ab67ad17265753b09d4bf4c4762fd7",
+  "elapsed_seconds": 18.3,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 17.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T14:40:37+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T144037Z-review-657628.txt"
+}

@@ -25,6 +25,8 @@
 | [Fu 等 2025：AbsenceBench（预印本）](https://arxiv.org/abs/2506.11440) | 原文和删过的文本都给模型看，让它指出少了什么，当时最好的模型 F1 也只有 69.6% | 只核到摘要；材料是数字序列、诗和代码改动，不是 wiki | 第 5 问：先列清单，再逐条去成文里找，不靠通读发现缺漏 |
 | [Nielsen Norman Group：内容盘点与审查](https://www.nngroup.com/articles/content-audits/) | 大改已有内容之前，先盘点有什么，再逐项决定去留 | 实践经验，不是实验；讲的是整个网站，这里用到单篇 | 第 5 问：先列清单 |
 | Carroll 等：The Minimal Manual | 手册写得短，并教人认出和纠正错误，学得更快，两个实验都是这样 | 页面打不开，按检索到的摘要转述；教的是当年的文字处理软件 | 第 3 问：怎样算成了，不成怎么办 |
+| [《Software Engineering at Google》第 10 章“Documentation”](https://abseil.io/resources/swe-book/html/ch10.html) | 几份文档说法冲突时，要定一份为准，其他并进去或标成停用；没有负责人的文档会过时；它自己的内部 wiki 就是因为没人负责、几页互相打架、内容过时才改掉的 | 一家公司的经验，不是实验；读的是原文 | `wiki-upkeep.md`：整理多页 |
+| [GitLab 手册：Handbook usage](https://handbook.gitlab.com/handbook/about/handbook-usage/) | 同一内容放多处，更新时每处都要改，还得记住旧内容在哪；要用链接代替复制 | 一家公司的经验，不是实验；读的是原文 | `wiki-upkeep.md`：更新和整理 |
 | [Diátaxis：How-to guides](https://diataxis.fr/how-to-guides/) | 操作说明从使用者要办成的事写起，不从工具有哪些功能写起 | 实践经验，不是实验 | 第 3 问：从头走一遍 |
 | [ISO 24495-1:2023](https://www.iso.org/standard/78907.html) | 读者能找到、看懂、用上信息，才算写得明白 | 只核到公开简介 | 入口开头的目的 |
 | [Google：Writing good CL descriptions](https://google.github.io/eng-practices/review/developer/cl-descriptions.html) | 提交说明要写改了什么和为什么，首行能单独看懂 | 实践经验，不是实验 | Git 文案条 |

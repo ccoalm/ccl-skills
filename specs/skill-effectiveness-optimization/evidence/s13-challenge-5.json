@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require explicit authorization before reversing reader instructions",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 11,
+      "body": "If the old page says “do not enable until approval” and the update says “the fix shipped, approval is still pending,” requiring an explanation of why enabling is now allowed presupposes a go-ahead the source never gave. Require the current instruction, effective date and rationale only where supported, and preserve unresolved restrictions."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish missing retest information from a confirmed absence of retesting",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 12,
+      "body": "If the last recorded measurement was Monday and Friday’s update only announces a deployment, stating that no further measurement occurred invents a fact. Retain Monday’s dated value and distinguish an unknown retest status from an explicitly confirmed lack of retesting."
+    },
+    {
+      "severity": "P2",
+      "title": "Limit completed-work details to supported, reader-relevant facts",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 13,
+      "body": "If a weekly operations page closes twenty routine checks and reports a migration halfway through on schedule, this rule requires keeping every check in the body with launch details and identifying a blocker for the migration. The checks have no launch dates and the migration has no blocker. Make those fields conditional on applicability and evidence, and allow routine completions with no lasting reader impact to be consolidated or omitted with an explanation."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "1e294fcf4b25138f9d9a87708dabd6d3d1a99947",
+  "head": "0e547680e5499b673fd2dd3107b02f6349bef55c",
+  "candidate_digest": "c19c15fd7a4f1965de920334620835de83780d0647f81dd3b04f6eef797a1db6",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "caa1c72cbbb032b41d35d8d3f45e5aaeb7480f58ff0ebc6d27e9abd2753cc452",
+  "elapsed_seconds": 19.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 18.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T14:18:36+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T141836Z-challenge-172131.txt"
+}

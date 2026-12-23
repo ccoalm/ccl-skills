@@ -1,6 +1,6 @@
 ---
 name: tighten-doc
-description: "润色文档 / 精简文档 / AI 味太重 / 废话太多 / 文档定稿 / 写份给同事的分享 / polish / make shorter；该画时序图还是状态机 / 要不要配图 / 图不对劲 → 内容已定后改措辞、结构和图表，不改事实与决策。内容本身要改 → 对应技能。"
+description: "润色文档 / 精简文档 / 更新 wiki / 整理 wiki / AI 味太重 / 废话太多 / 文档定稿 / 写份给同事的分享 / polish / make shorter；该画时序图还是状态机 / 要不要配图 / 图不对劲 → 内容已定后改措辞、结构和图表，不改事实与决策。内容本身要改 → 对应技能。"
 ---
 
 # tighten-doc — 文档写作与优化
@@ -44,11 +44,11 @@ description: "润色文档 / 精简文档 / AI 味太重 / 废话太多 / 文档
 
 没用的删掉，看不懂的短句写长。他本来就懂或用不上的不解释，同一件事只说一次。
 
-**KEEP（实质，删了就丢掉决定）：** owner · 目标 · 硬规则 · 完成标准/DoD · 最小交付 · 里程碑 · 数值阈值 · the real build-vs-buy decision · severity/consequence rationale ("=资损法律风险 / =假安全 / =刑责风险 / 损失大" — that IS the judgment, keep it). **Word it as severity, never as "死".** "死" (资损法律死/刑责死/信任死/组织死) is rejected — reword to 风险高 / 损失大 / 刑责风险 / 信任崩 / 组织级风险.
+**KEEP（实质，删了就丢掉决定）：** owner · 目标 · 硬规则 · 完成标准/DoD · 最小交付 · 里程碑 · 数值阈值 · the real build-vs-buy decision · severity/consequence rationale ("=资损法律风险 / =假安全 / =刑责风险 / 损失大"). **Word it as severity, never as "死".** "死" (资损法律死/刑责死/信任死/组织死) is rejected — reword to 风险高 / 损失大 / 刑责风险 / 信任崩 / 组织级风险.
 
 **DELETE（废话）：**
 
-1. 元语自证 / doc-about-itself: "这是X不是Y文档", "本文档/本卡…", "读者是…", "别写空话". **最高频的 agent 自插入形态**：给自己新写的段落加的向导式 opener/closer —— "本节只做X", "本页/这里不维护Y", "这张表只是…", "执行时不要只按本页…", 以及自述用途的引用开场（"用于配套《X》…放引用链接"）。读着像帮读者，其实是 元语自证 + 废话；删掉让内容自己站住。发布任何**你自己写的**段落前，先扫它的开场/收尾句是否是这一类。（承载真实决策/边界/受众约束/例外/后果的开场不算，删的是只描述"本节存在/本节是什么"的句子。）
+1. 元语自证 / doc-about-itself: "这是X不是Y文档", "本文档/本卡…", "读者是…", "别写空话". **最高频的 agent 自插入形态**：给自己新写的段落加的向导式 opener/closer —— "本节只做X", "本页/这里不维护Y", "这张表只是…", "执行时不要只按本页…", 以及自述用途的引用开场（"用于配套《X》…放引用链接"）。都删。发布任何**你自己写的**段落前，先扫它的开场/收尾句是否是这一类。（承载真实决策/边界/受众约束/例外/后果的开场不算，删的是只描述"本节存在/本节是什么"的句子。）
 2. 翻旧账 / blame: "没人跟全空", "证据：…当初也写过".
 3. 修辞尾巴 / 口号 used as a closer: "…= 没解决", "做得再全也…", "上线≠X" as a rallying shout.
 4. 无动作语气词: "周会点名" (doesn't say who / when / what) — replace with the real mechanism.
@@ -58,7 +58,7 @@ description: "润色文档 / 精简文档 / AI 味太重 / 废话太多 / 文档
 8. 自造版本号或前缀: never invent "v7 战略文档" — verify the real title first; a `_v1` filename ≠ the doc title.
 9. 编辑性括号副标题: "（按对的赌注不折中）", "（诚实校准）", "（怎么算通过）", "（含…前置底座）".
 10. 画蛇添足的解释尾: "中途不换手", "（DoD）" tacked onto an already-clear line.
-11. 假目标: a 目标/DoD cell that is a bare verb with no object or threshold ("V1 修完 + V2 决议", "止血/打通/完善", "韧性补齐"). Not filler-to-delete but filler-to-fix → rewrite as a falsifiable DoD traced to the owning card (never invent a threshold); if the real DoD lives in that card, replace with the pointer "见〔X 域卡〕". If the cell references an undefined term (e.g. "V2"), trace it to its definition point and either inline-gloss it once so the cell is self-explanatory, or point to the card — a reader having to ask "X 是啥" means the cell failed.
+11. 假目标: a 目标/DoD cell that is a bare verb with no object or threshold ("V1 修完 + V2 决议", "止血/打通/完善", "韧性补齐"). Not filler-to-delete but filler-to-fix → rewrite as a falsifiable DoD traced to the owning card (never invent a threshold); if the real DoD lives in that card, replace with the pointer "见〔X 域卡〕". If the cell references an undefined term (e.g. "V2"), trace it to its definition point and either inline-gloss it once so the cell is self-explanatory, or point to the card.
 12. 会话视角泄漏：句子立足于写作会话而非文档；**必须先读 `references/session-vantage-leakage.md`，逐项走完 8 类：死会话 / PR-stack / 变更史与无锚点 / 评审编排 / 辩护 / 推导账 / hedge / 工作语言**；HEAD-reader 可解？存事实、删过程；勿删稳定版本、issue、抑制理由、反事实钉、实测。
 - If one sentence says it, don't pile modifiers.
 - Process self-justification stays in chat, never in the file.
@@ -80,7 +80,8 @@ description: "润色文档 / 精简文档 / AI 味太重 / 废话太多 / 文档
 
 ### 5. 意思变了没有，东西丢了没有？
 
-- **改写旧文档、wiki 或压缩文字，必须先列清单**（只列要改的部分，只改错字不列）：动笔前把原文每一项（指标、步骤、规则、例外、链接、目标）列下，写完逐条去成文里找。KEEP 各项都要在；其余不要的，告诉用户删了什么、为什么。
+- **改写旧文档、wiki 或压缩文字，必须先列清单**（只列要改的部分，只改错字不列）：动笔前把原文每一项（指标、步骤、规则、例外、链接、目标）列下，写完逐条去成文里找。KEEP 各项都要在；其余不要，告诉用户删了什么、为什么。
+- **更新 wiki：** 每条新消息，必须把页里受影响的地方都改到：开头结论、数字、风险、待办、问答；没有新数的留旧数、注明日期；要读者做的事变了，写明现在怎么做。**整理多页，** 先定每件事以哪页为准，其他页链过去。先读 `references/wiki-upkeep.md`。
 
 拿成文和原文逐项对：数字和单位；条件、例外、适用范围；“大约、预计、可能、原则上”这类程度词；计划、正在做、已完成；测过还是没测；已定还是没定。原文没有的结论、承诺、日期和原因不加；换白话、加解释时也不编，素材没说清的叫法照用原词。用户只要求改错别字、病句或格式时，只改那几处，其他句子一字不动。
 
@@ -92,7 +93,7 @@ description: "润色文档 / 精简文档 / AI 味太重 / 废话太多 / 文档
 - **每次调用都必须先读两份细则，不按场景挑**：动笔前读 `references/writing-judgments.md`（DELETE / FORM / 句子层 / 中文自然表达的细则与词表）；报完成、宣布「已优化 / 脏扫 0」、发布、同步、commit、push，或对已定稿交付物做后续修订、重生成同步、读者版/工作版拆分前，读 `references/closeout-reread.md`（7 项 closeout checklist 与全量清扫）。
 
 0. 读者批注：判根因类、全文修同类（`references/annotation-driven-revision.md`）。
-1. 写下第 1 问的回答；从原文和素材列出 KEEP 各项；改旧文档再按第 5 问列全。
+1. 写下第 1 问的回答；从原文和素材列出 KEEP 各项；改旧文档按第 5 问列全。
 2. 先按第 2 问搭逻辑，再按第 3、4 问写，keep everything in KEEP.
 3. 按第 5 问逐项对照：每项都在，或已说明。
 4. 忘掉素材和会话，当自己是第 1 问写下的那位读者，只看成文读一遍：在哪个词、哪句话会停下来问或误解？逐处改掉，删过的再核第 5 问；只改错字时不动别处。Dirty-scan = 0 (no internal codes / agent names / meta / Day-Week tokens, no bare-URL refs, no AI腔/广告腔/假深度, no `｜`). A keyword grep is a **fixed-token prefilter, not sufficient** — 元语自证 / 修辞尾 / 废话-prefix / 跨节重复 aren't fixed tokens, so dirty-scan-0 needs the grep **plus** a human read against the DELETE/FORM rubric.
@@ -108,9 +109,9 @@ Never destroy collaborative comments. Before editing a collaborative doc, fetch 
 
 - 0 team comments on a doc you own: full overwrite can be safe after title/body checks.
 - >0 team comments: do not overwrite the whole doc. Use a platform-safe targeted edit, or return a read-only audit for the user to apply.
-- **A restructure that deletes, renames, merges, or reorders a section must re-resolve every internal reference that points into the changed area.** An `[title](#anchor)`, “见〔X 域卡〕” or numbered cross-reference **dangles** even when its own text is untouched. After a structural edit, list the document's internal cross-references/anchors and confirm each still resolves to a present target; repoint or remove otherwise.
+- **A restructure that deletes, renames, merges, or reorders a section must re-resolve every internal reference that points into the changed area.** After a structural edit, list the document's internal cross-references/anchors and confirm each still resolves to a present target; repoint or remove otherwise.
 
-  - **Inbound references must be re-resolved too — that half is what link checkers miss.** So on any heading you delete or rename, run `git grep -F --untracked -- "$old_heading"` repo-wide, then repeat for its **anchor slug** (`install-and-update`) — an anchored link carries the slug, not the heading text. Read the exit code: `0` = repoint the hits, `1` = clean, `≥2` = the scan failed and proves nothing. Neither pass sees a paraphrase — that needs a read.
+  - **Inbound references must be re-resolved too.** So on any heading you delete or rename, run `git grep -F --untracked -- "$old_heading"` repo-wide, then repeat for its **anchor slug** (`install-and-update`). Read the exit code: `0` = repoint the hits, `1` = clean, `≥2` = the scan failed and proves nothing. Neither pass sees a paraphrase — that needs a read.
 - If changing a quoted/commented string, preserve anchors deliberately or delete/re-add only your own comment at the new text.
 - After any comment-affecting edit, re-list comments and verify anchors/count; do not infer safety from substring search alone.
 - For Feishu/Lark commands, range updates, overwrites and cross-doc renames, load `references/comment-safe-feishu.md` before editing.
@@ -138,8 +139,8 @@ After multi-round edits that added, restructured, or changed reader-facing prose
 ## 执行卡与交付面
 
 - 生成、修改或审阅执行卡／域卡前，必须先读[执行卡精简范式](references/execution-card-patterns.md)，按其中的骨架与前提被拒重推流程执行。
-- **Applicability guard — this 范式 is ONLY for 执行/域卡.** Do NOT apply it to a **spec**, **ops runbook/playbook**, **strategy doc**, or **index doc**. For those, stop and ask scope instead of auto-processing.
-- **交付面：改完 ≠ 交出去（投放 / 退役 / 导出保真）。** 远端副本、附件、导出件和历史上的同名产物都是要交付的面。逐面判定，未判定不得报「已更新 / 已同步」：**①投放与定位都要回读远端、不认本地动作**——核到本轮的可识别标志才算已投放，放进多级容器的另核落点；发布面有机器校验器就在回读后跑，失败即返工，人读照跑。**推不上去是 blocked 不是「不投放」**，有 blocked 面或待安全处置面即不得报已同步。**②当前版给稳定入口，旧版退役只用可逆做法，本条不授权删除**；**被要求删除**的面单标 `待安全处置` 转出给安全 / 法务 / 内容 owner，与 blocked 分开列。**③交互源导成静态图前全部展开再导**，导出后对照交互源清点承载性实体。细则见 `references/delivery-face-closeout.md`。
+- **Applicability guard — this 范式 is ONLY for 执行/域卡.** Do NOT apply it to a **spec**, **ops runbook/playbook**, **strategy doc**, or **index doc**. For those, stop and ask scope.
+- **交付面：改完 ≠ 交出去（投放 / 退役 / 导出保真）。** 远端副本、附件、导出件和历史上的同名产物都是要交付的面。逐面判定，未判定不得报「已更新 / 已同步」：**①投放与定位都要回读远端、不认本地动作**——核到本轮的可识别标志才算已投放，放进多级容器的另核落点；有机器校验器的，回读后跑，失败即返工，人读照跑。**推不上去是 blocked 不是「不投放」**，有 blocked 面或待安全处置面即不得报已同步。**②当前版给稳定入口，旧版退役只用可逆做法，本条不授权删除**；**被要求删除**的面单标 `待安全处置` 转出给安全 / 法务 / 内容 owner，与 blocked 分开列。**③交互源导成静态图前全部展开再导**，导出后对照交互源清点承载性实体。细则见 `references/delivery-face-closeout.md`。
 
 ## CROSS-MODEL / CODEX CO-REVIEW CAVEAT
 
