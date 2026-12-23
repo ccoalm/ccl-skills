@@ -632,6 +632,7 @@ class GeneralShellLaneTests(HookFixture):
         super().setUp()
         self.project = self.root / 'proj'
         (self.project / '.git').mkdir(parents=True)
+        (self.project / '.git/HEAD').write_text('ref: refs/heads/main\n')
         (self.project / 'src').mkdir()
         (self.project / 'src' / 'x.tsx').write_text('a\n')
         self.scratch = self.root / 'scratch'
@@ -784,6 +785,12 @@ class GeneralShellLaneTests(HookFixture):
         self.assertEqual(self.run_hook(self.bash('cp ' + self.source() + ' ./x.tsx', cwd=self.scratch,
                                                  session='agy')), {})
         self.assertEqual(self.attempts(), 1)
+
+    def test_an_empty_git_directory_is_not_a_project(self):
+        # Observed: a sandbox left an empty /tmp/.git, and every scratch edit read as a repository edit.
+        (self.scratch / '.git').mkdir(parents=True)
+        self.assertEqual(self.run_hook(self.bash('cp ' + self.source() + ' ./x.tsx', cwd=self.scratch)), {})
+        self.assertEqual(self.attempts(), 0)
 
     def test_filesystem_root_without_git_is_not_a_project(self):
         self.assertEqual(self.run_hook(self.bash('touch /ccl-nonexistent-x.ts', cwd='/')), {})
@@ -1157,6 +1164,7 @@ class LoadedLanguageOwnerTests(HookFixture):
         def shell(command):
             return self.run_hook(self.payload('Bash', tool_input={'command': command}))
         (self.root / '.git').mkdir()
+        (self.root / '.git/HEAD').write_text('ref: refs/heads/main\n')
         self.with_loaded('ccl-skills:python-service-dev')
         self.assertEqual(shell('cat a.py'), {})
         first = shell('printf x > a.py')

@@ -89,6 +89,18 @@ def _under(path, directory):
     return path == directory or path.startswith(directory.rstrip('/') + '/')
 
 
+def holds_repository(directory):
+    """Whether `.git` here marks a checkout. An empty directory does not, as git itself judges;
+    sandboxes leave them behind as mount points, even in the shared temporary directory."""
+    mark = os.path.join(directory, '.git')
+    if not os.path.lexists(mark):
+        return False
+    try:
+        return bool(os.listdir(mark))
+    except OSError:  # a worktree file, or a directory this user cannot read
+        return True
+
+
 def project_root(cwd):
     """(root, found through .git) for the session directory, or None for no project.
 
@@ -98,7 +110,7 @@ def project_root(cwd):
     start = os.path.realpath(cwd)
     current = start
     while True:
-        if os.path.lexists(os.path.join(current, '.git')):
+        if holds_repository(current):
             return (None if current == '/' else current), True
         parent = os.path.dirname(current)
         if parent == current:
@@ -166,7 +178,7 @@ def manifest_scope(path, cwd):
         return os.path.join(directory, os.path.basename(target)), project_root(directory)[0]
     directory = os.path.dirname(target)
     while directory != root and _under(directory, root):
-        if os.path.lexists(os.path.join(directory, '.git')):
+        if holds_repository(directory):
             return target, directory
         directory = os.path.dirname(directory)
     return target, root

@@ -7,6 +7,7 @@ The Stop hook's continuation reminder and decision recheck show only their first
 - For unrun, failed or inconclusive checks, continue available diagnosis, research, safe repair and retesting; a report alone does not complete implementation.
 - Relabelling the stop proposed-next: none — status only does not discharge this action: status-only is a request the user makes, not a label for ending the turn.
 - Ending again on the same proposed-next: line without having carried that action out does not answer this reminder unless that action is outside the request: run the action, write proposed-next: blocked: <action> — <the missing item> in one of the proof forms in §Blockers, or keep it and say in one line why the request does not cover it, quoting the user's words when they set the limit.
+- Interactive sessions only: if the next step only waits on a background task you started that is still running, name its id in the one proposed-next: line (not a blocked: one), name no other next step or question, and stop: the check lets that stop pass, and you are resumed when the task ends. Do the other runnable work first; a server left running is not a wait. A headless run (`claude -p`, an SDK) ends its background tasks when it stops, so wait for the result there.
 - If a user decision or missing authority/resource prevents action, report the concrete blocker; do not invent work or bypass a failed gate.
 
 ## Decision

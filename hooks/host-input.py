@@ -1178,7 +1178,8 @@ def sections_due(payload):
     if not isinstance(final, str) or not final.strip() or machine_artifact(final):
         return None
     values = handoff_values(final)
-    if handoff(final, actionable_only=True) or any(declares_close(value) for value in values):
+    if (handoff(final, actionable_only=True) or any(declares_close(value) for value in values)
+            or awaits_named_task(payload, final, values)):
         return None
     # A proven reserved wait still hands the decision to the user, so it owes the sections too.
     if format_gaps(final, values) == ([], []):
@@ -1278,6 +1279,33 @@ def running_note(payload):
         return ''
     shown = ', '.join(ids[:5]) if ids else 'ids not shown'
     return f'{count} background task(s) still running ({shown}{", …" if len(ids) > 5 else ""})'
+
+
+# Observed: while a session waited for a review or CI it had started, it was pushed to continue or
+# recheck eleven times in one evening, and each push cost another report of the same state.
+WAIT_NOTE = (' If that step only waits on a running background task ({ids}), do not report again: name its id in the '
+             'proposed-next: line, name no other next step or question, and stop; you are resumed when it ends.')
+
+
+def resumable_ids(payload):
+    """Running background tasks whose end resumes this session; a headless host stops them instead."""
+    if NON_INTERACTIVE_ENTRYPOINT.fullmatch(os.environ.get('CLAUDE_CODE_ENTRYPOINT', '')):
+        return []
+    return running_tasks(payload)[1]
+
+
+def awaits_named_task(payload, final, values):
+    """The one handoff line names a background task the host reports as running, and the message asks
+    the user nothing. The stop is then a pause, not an end: the checks apply again once the task
+    finishes. An unnamed task, such as a server left running, excuses nothing."""
+    if len(values) != 1 or declares_close(values[0]) or re.match('blocked:', values[0], re.I):
+        return False  # a claimed blocker still owes its proof
+    if not any(re.search(r'(?<![\w.:-])' + re.escape(task) + r'(?![\w-]|[.:]\w)', values[0], re.A)
+               for task in resumable_ids(payload)):
+        return False
+    own = '\n'.join(_prose.QUOTED.sub('。', line) for line in final.split('\n'))
+    return not (re.search('[?？]', own + values[0]) or asks_permission(own) or hands_back(own)
+                or hands_back(values[0]) or names_step(final))
 
 
 def session_close_recheck(payload, final, values):
@@ -1758,6 +1786,11 @@ def _result_text(value):
     return ''
 
 
+def _mentions_merge(command, base):
+    """Wider than _merge_segments, which skips a merge whose own success the shell hides (`|| true`)."""
+    return bool(re.search(r'\bmerge\b|\bmr\s+accept\b', command) or _merge_segments(command, base))
+
+
 def _turn_merges(path, cwd):
     """This user turn's successful merges and prompts, and the trees whose cleanup it scheduled."""
     descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
@@ -1796,12 +1829,13 @@ def _turn_merges(path, cwd):
         return [], [], []  # no turn start in the window: the turn cannot be bounded
     merges, scheduled = [], []
     for command, base, succeeded, text in _turn_commands(reversed(turn), cwd):
-        if succeeded and isinstance(command, str) and 'worktree-self-cleanup.sh' in command:
-            scheduled += re.findall(r'^scheduled: (.+?)(?:, log: | \()', text, re.M)
         if succeeded and isinstance(base, str) and not QUEUED_RESULT.search(text):
             found = _merge_segments(command, base)
             merges.extend(found)
             scheduled = [] if found else scheduled  # a later merge needs its own run
+        if succeeded and isinstance(command, str) and 'worktree-self-cleanup.sh' in command \
+                and not _mentions_merge(command.partition('worktree-self-cleanup.sh')[2], base or cwd):
+            scheduled += re.findall(r'^scheduled: (.+?)(?:, log: | \()', text, re.M)
     return merges, prompts, scheduled
 
 
@@ -2039,6 +2073,9 @@ def proposed_next(payload):
         # have met still owes its format, which the reminder would have carried, and a true quote.
         if result and not auto_continue():
             result, unpushed = (UNPROVEN_QUOTE if result is RESERVED_MISSING else None), True
+        elif result and resumable_ids(payload) and len(handoff_values(payload['last_assistant_message'])) == 1:
+            result = dict(result, reason=result['reason'] + WAIT_NOTE.format(
+                ids=', '.join(resumable_ids(payload)[:5])))
         result = with_close_conflicts(payload, result)
     except TranscriptTruncated as error:
         # The cleanup check reads its own bounded window, so an oversized session keeps it.
@@ -2498,6 +2535,8 @@ def delivery_reminder(payload):
     if not isinstance(final, str) or not final.strip() or machine_artifact(final):
         return None
     values = handoff_values(final)
+    if awaits_named_task(payload, final, values):
+        return None
     actionable = handoff(final, actionable_only=True)
     path = payload.get('transcript_path')
     if not actionable:
