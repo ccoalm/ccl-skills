@@ -118,7 +118,7 @@ specs/            Design notes for in-flight repository changes
 .githooks/        Opt-in local git hooks; enable with `git config core.hooksPath .githooks`
 opencode.json     OpenCode config for using the skills from inside this checkout
 AGENTS.md         Rules for coding agents working in this repository
-.worktree-only    Repository-root marker: no exemptions from the worktree rule
+.worktree-only    Repository-root marker: no exempt files in the main checkout
 ```
 
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) carries the full table, including what each manifest is for and which hook runs on which event.

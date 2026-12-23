@@ -61,7 +61,7 @@ BRANCH=$(git symbolic-ref --quiet --short HEAD 2>/dev/null)   # 当前分支
 
 ## 被隔离闸 deny 时
 
-A PreToolUse guard refuses the edit and names the command that creates a worktree. **Create the worktree and make the change there**; nobody has to be asked.
+A PreToolUse guard refuses the edit and names the command to go on: create a worktree, or switch the worktree you are in to a feature branch. **Run it and make the change there**; nobody has to be asked.
 
 The guard refuses edits in every main checkout, whatever its branch, and in a worktree that has the default branch checked out. It lets through only what a worktree cannot serve: a repository without a first commit, a file git ignores, a file with an unresolved merge conflict in that checkout, and personal configuration kept in git (the home directory itself, one of its dot-directories, or a repository directly under `~/.config`); in a main checkout with a `.worktree-only` marker or another live worktree, not even those; in a worktree on the default branch, only the ignored and the conflicted file. Create a worktree in a command of its own before writing to it. It also refuses a shell command when it can read from it which source file is written; other shell writes pass unseen and break the same rule. Do not reword a command to get past a refusal.
 
