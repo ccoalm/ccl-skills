@@ -326,6 +326,26 @@ Keep status output private. The runner keeps private thread histories and
 displaced originals under `~/.ccl-long-session` until you remove them.
 If a save races publication, check the recovery copy before editing further.
 
+## Turn off automatic continuation
+
+By default an agent that names an authorized next step is asked to carry it
+out instead of stopping. If you prefer to decide each step yourself, tell the
+agent `关闭自动推进下一步` (turn off automatic continuation), or put this at the
+top of `~/.config/ccl-skills/handoff-style.md` (under `$XDG_CONFIG_HOME` when
+it is set):
+
+```
+---
+auto_continue: off
+---
+```
+
+The agent still finishes what you asked for, with its fixes, tests and review.
+It then stops and names the next step without starting it. The setting covers
+all your projects and applies from your next message. Set it to `on`, or
+delete the line, to go back. Text below the second `---` replaces the default
+hand-back format, so leave it empty to keep that format.
+
 ## Find the right skill
 
 [**docs/SKILLS.md**](docs/SKILLS.md) is the single authoritative catalog. It lists every skill in `skills/`, grouped by delivery stage, and gives each one two lines: when to use it, and when to use something else instead. Start there — this README deliberately keeps no second list of its own.

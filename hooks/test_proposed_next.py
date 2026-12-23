@@ -3386,6 +3386,45 @@ class ProposedNextTests(unittest.TestCase):
         self.run_hook(dict(self.payload, last_assistant_message='Done.\nproposed-next: done — all tasks finished'))
         self.assertLess(time.monotonic() - started, 2)
 
+    def test_auto_continue_off_lets_a_named_next_step_end_the_turn(self):
+        pushes = ('Patched.\nproposed-next: run the remaining authorized checks',
+                  'Patched.\nproposed-next: blocked: pick the name — the user decides',
+                  '【A】当前进展\n1. x\n\nproposed-next: blocked: pick the name — the user decides',
+                  'Patched. Next I will run the remaining checks.')
+        for text in pushes[:1] + pushes[2:]:
+            with self.subTest(default=text):
+                self.assert_block(self.run_hook(dict(self.payload, last_assistant_message=text)))
+        for value in ('off', 'Off', '"off"', 'false', 'no', 'off # stop after each task'):
+            self.style_file('---\nauto_continue: ' + value + '\n---\n')
+            for text in pushes[:1] + pushes[2:]:
+                with self.subTest(value=value, text=text):
+                    self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=text)), {})
+        # The switch stops the push, not the format or honesty checks.
+        self.events(self.edit_events())
+        lacking = self.run_hook(dict(self.payload, last_assistant_message=pushes[1]))
+        self.assertIn('Handoff format check', delivered(lacking['reason']))
+        self.assertNotIn('Decision recheck', delivered(lacking['reason']))
+        close = self.run_hook(dict(self.payload, last_assistant_message='Done.\nproposed-next: done — all finished',
+                                   background_tasks=[{'id': 't1', 'status': 'running'}]))
+        self.assertIn('Session close recheck', delivered(close['reason']))
+
+    def test_auto_continue_stays_on_unless_clearly_off(self):
+        text = 'Patched.\nproposed-next: run the remaining authorized checks'
+        for content in ('---\nauto_continue: on\n---\n', '---\nauto_continue: later\n---\n',
+                        '---\nauto_continue:\n---\n', 'auto_continue: off\n',
+                        '---\n---\nauto_continue: off\n'):
+            with self.subTest(content=content):
+                self.style_file(content)
+                self.assert_block(self.run_hook(dict(self.payload, last_assistant_message=text)))
+        # It shares the frontmatter with the alias.
+        self.style_file('---\nproposed_next_alias: 下一步\nauto_continue: off\n---\n')
+        self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message='Done.\n下一步：rerun it')), {})
+
+    def test_missing_progress_section_asks_for_task_and_purpose(self):
+        result = self.run_hook(dict(
+            self.payload, last_assistant_message='Patched.\nproposed-next: blocked: need an explicit decision'))
+        self.assertIn('【A】当前进展 (标题写任务和目的)', delivered(result['reason']))
+
     def test_configured_alias_counts_as_the_label(self):
         self.style_file('---\nproposed_next_alias: 下一步\n---\nUse the team format.\n')
         for text in ('Done.\n下一步：rerun the smoke test', 'Done.\n下一步: rerun the smoke test',

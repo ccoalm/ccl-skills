@@ -854,42 +854,58 @@ def valid_alias(value):
 
 
 def handoff_style_config():
-    """(path, alias) from ${XDG_CONFIG_HOME:-~/.config}/ccl-skills/handoff-style.md.
+    """(path, alias) of the user's handoff style file; see read_style_file."""
+    return read_style_file()[:2]
+
+
+def auto_continue():
+    """False when the user's style file sets `auto_continue: off` (or false / no): no reminder then
+    pushes the agent on to a further step. Anything else, unreadable files included, keeps it on."""
+    return read_style_file()[2]
+
+
+def read_style_file():
+    """(path, alias, auto_continue) from ${XDG_CONFIG_HOME:-~/.config}/ccl-skills/handoff-style.md.
 
     The file is the user's own instruction text; only its path is ever reported.
     The read is bounded to 32 KiB of UTF-8 from a regular file, and any failure
-    means the default style and no alias. A file with an empty body keeps the
-    default style but still supplies its alias."""
+    means the default style, no alias and auto_continue on. A file with an empty body keeps the
+    default style but still supplies its frontmatter keys."""
     base = os.environ.get('XDG_CONFIG_HOME', '')
     if not os.path.isabs(base):
         home = os.environ.get('HOME', '')
         if not os.path.isabs(home):
-            return None, None
+            return None, None, True
         base = os.path.join(home, '.config')
     path = Path(base) / 'ccl-skills' / 'handoff-style.md'
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         with os.fdopen(descriptor, 'rb') as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                return None, None
+                return None, None, True
             raw = stream.read(32 * 1024 + 1)
         if len(raw) > 32 * 1024:
-            return None, None
+            return None, None, True
         text = raw.decode('utf-8')
     except (OSError, UnicodeError, ValueError):
-        return None, None
-    body, alias = text, None
+        return None, None, True
+    body, alias, proceed = text, None, True
     lines = text.splitlines(keepends=True)
     close = next((i for i, line in enumerate(lines[1:], 1) if line.rstrip() == '---'), None)
     front = lines and lines[0].rstrip('\r\n') == '---' and close is not None
     if front:
         body = ''.join(lines[close + 1:])
-        keys = (re.match(r'[ \t]*proposed_next_alias[ \t]*:', line) for line in lines[1:close])
-        value = next((alias_scalar(line.rstrip('\r\n')[key.end():])
-                      for line, key in zip(lines[1:close], keys) if key), '')
+
+        def setting(name):
+            keys = (re.match(r'[ \t]*' + name + r'[ \t]*:', line) for line in lines[1:close])
+            return next((alias_scalar(line.rstrip('\r\n')[key.end():])
+                         for line, key in zip(lines[1:close], keys) if key), '')
+
+        value = setting('proposed_next_alias')
         if valid_alias(value):
             alias = value
-    return (path if body.strip() else None), alias
+        proceed = setting('auto_continue').casefold() not in ('off', 'false', 'no')
+    return (path if body.strip() else None), alias, proceed
 
 
 def alias_scalar(raw):
@@ -984,7 +1000,7 @@ MR_SECTION = re.compile(SECTION_LEAD + r'(?:【B】|(?:\[B\][ \t]*)?(?:(?:MR/PR|
 FENCE_OPEN = re.compile(r'^[ \t]*(`{3,}|~{3,})')
 MR_MENTION = re.compile(r'(?<![A-Za-z0-9_])(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
 SECTION_TEMPLATE = (
-    ': 【A】当前进展; 【B】MR/PR 摘要 if any; 【C】遗留问题; 【D】需要你定 (选项与代价, 推荐项在前); '
+    ': 【A】当前进展 (标题写任务和目的); 【B】MR/PR 摘要 if any; 【C】遗留问题; 【D】需要你定 (选项与代价, 推荐在前); '
     'numbered items')
 
 
@@ -2004,7 +2020,8 @@ def proposed_next(payload):
         pass
     truncated = None
     try:
-        result = None if after_retry else (
+        # The user can turn the push to a further step off; the checks on what the message says stay.
+        result = None if after_retry or not auto_continue() else (
             repair_followup_reminder(payload.get('last_assistant_message'), summary) or delivery_reminder(payload))
         result = with_close_conflicts(payload, result)
     except TranscriptTruncated as error:
@@ -2934,6 +2951,8 @@ def main():
                 print(json.dumps(result))
         except (OSError, ValueError, TypeError, IndexError, AttributeError):
             print(json.dumps({'systemMessage': 'Background task check unavailable: input could not be verified.'}))
+    elif sys.argv[1] == 'auto-continue':
+        print('on' if auto_continue() else 'off')
     elif sys.argv[1] == 'question-context':
         try:
             raw = sys.stdin.read(2 * 1024 * 1024 + 1)

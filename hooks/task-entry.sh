@@ -16,6 +16,7 @@ if ! { : 3<&0; } 2>/dev/null; then exec 0</dev/null; fi
 python3 - "$SCRIPT_DIR/../agent-context/session-start.md" 3<&0 <<'PY'
 import json
 import os
+import subprocess
 import sys
 
 host_turn = claude_code = False
@@ -73,6 +74,20 @@ try:
     context = '<ccl-task-entry>\n' + (boundary.rstrip('\n') if host_turn else boundary + entry) + '\n</ccl-task-entry>'
     if len(context.encode('utf-8')) > 4096:
         raise ValueError('oversized entry')
+    # The user's opt-out follows the entry, whose rules (like SessionStart's) say to keep going.
+    try:
+        off = subprocess.run([sys.executable, os.path.join(os.path.dirname(sys.argv[1]), '..', 'hooks', 'host-input.py'),
+                              'auto-continue'], stdin=subprocess.DEVNULL, capture_output=True, timeout=2).stdout.strip() == b'off'
+    except (OSError, subprocess.SubprocessError):
+        off = False  # an unread setting keeps the default
+    if off:
+        context += (
+            '\n<ccl-auto-continue setting="off">\n'
+            'The user turned automatic continuation off (auto_continue: off in their handoff-style.md). This overrides '
+            'every ccl-skills rule to go on to the next step by yourself. Finish what the user asked for, including its '
+            'own fixes, tests and review. Then stop: report the result and name a further step, if any, on one '
+            'proposed-next: line without starting it; start it only when the user says so. Unfinished or unverified '
+            'requested work is still reported as unfinished.\n</ccl-auto-continue>')
     print(json.dumps({'hookSpecificOutput': {
         'hookEventName': 'UserPromptSubmit', 'additionalContext': context}}))
 except (OSError, UnicodeError, ValueError):
