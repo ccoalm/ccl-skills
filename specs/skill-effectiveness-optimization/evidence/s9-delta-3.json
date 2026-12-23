@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Validate the deletion replay with the router’s `write-finality` tag",
+      "file": "specs/skill-effectiveness-optimization/evidence/s9-code-review-entry.md",
+      "line": 80,
+      "body": "The three retests used `data-migration`, and line 83 explicitly says the corrected deletion-tag wording was not replayed. Moreover, the replay criterion on line 74 accepts any valid risk tag, so a bulk-deletion response that again chooses `data-migration` would still pass while omitting `write-finality`’s idempotency, authoritative-postcondition, retry, and recovery checks. The corrected entry therefore still lacks the requested regression evidence."
+    }
+  ],
+  "selected_client": "kimi",
+  "reviewer_family": "kimi",
+  "implementer_family": "claude",
+  "base": "6ea1b5a9bbad3851dc8cdee7727f4c5e77e06d34",
+  "head": "5dad4a9536468bf1597aaa48ea4a640d1088b079",
+  "candidate_digest": "9917677ebb7f5129b5779c336e27c220fb705f62778816c481f15ab4f7358c2f",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "43acf22fb5046e3becdb12b16dc6e9674cf63d1618a9e06755c259d8436fd6cd",
+  "elapsed_seconds": 416.4,
+  "attempts": [
+    {
+      "client": "kimi",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 416.2,
+      "model": "kimi-code/k3.1-pro"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-23T05:58:19+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T055819Z-review-948268.txt"
+}
