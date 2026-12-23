@@ -66,6 +66,18 @@ def git_environment() -> dict[str, str]:
 
 
 def changed_paths(root: Path, base: str) -> list[str]:
+    """Paths this branch changed since it forked and that still differ from the target.
+
+    CI passes the target's tip. What landed there after the fork is not this pull request's
+    change, so the merge base decides. With several merge bases git picks one, which can list
+    paths taken over from the target; those equal the target's tip and are dropped.
+    """
+    since_fork = diff_paths(root, f"{base}...HEAD")
+    against_target = set(diff_paths(root, f"{base}..HEAD"))
+    return [path for path in since_fork if path in against_target]
+
+
+def diff_paths(root: Path, revisions: str) -> list[str]:
     try:
         result = subprocess.run(
             # No --diff-filter: every change class counts, including a type change
@@ -84,8 +96,7 @@ def changed_paths(root: Path, base: str) -> list[str]:
                 "--name-only",
                 "--no-renames",
                 "--end-of-options",
-                base,
-                "HEAD",
+                revisions,
             ],
             capture_output=True,
             text=True,

@@ -915,6 +915,13 @@ test("OpenCode pairs omitted and empty callID across before/after, rolls back fa
 	}
 });
 
+test("the subagent context hook reads its whole input, so a long task prompt is not refused", () => {
+	const input = JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Task", tool_input: { prompt: "x".repeat(300 * 1024) } });
+	const result = spawnSync("bash", [join(assets, "hooks/subagent-start.sh")], { input, encoding: "utf8" });
+	assert.equal(result.error, undefined);
+	assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext, /\S/);
+});
+
 test("OpenCode delivers the stage note, and keeps cards when a later file of the patch is denied", async () => {
 	const root = mkdtempSync(join(tmpdir(), "ccl-opencode-note-"));
 	const home = join(root, "home"), project = join(root, "project");
@@ -928,7 +935,10 @@ case "$(cat)" in
 *) printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"ccl-skills:product-rd-workflow is loaded in this context: read its references.\\nIf this work starts from a brief, task file or earlier plan, answer this.\\n[ccl-hazard-card:concurrency] card\\nother advisory"}}' ;;
 esac
 `);
+	// Read the input first, as the real hook does: a script that exits unread can fail the
+	// plugin's write with EPIPE, and the plugin then drops its note.
 	writeFileSync(join(runtime, "hooks/remind-test-pipeline.sh"), `#!/bin/sh
+cat >/dev/null
 printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"pipeline note"}}'
 `);
 	const { hooks } = await loadPlugin(home, project);

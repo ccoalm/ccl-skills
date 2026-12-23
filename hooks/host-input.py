@@ -1716,6 +1716,8 @@ def _merge_invocation(words, cwd):
         noun, verbs = ('pr', ('merge',)) if tool == 'gh' else ('mr', ('merge', 'accept'))
         for index in range(1, len(words) - 1):
             if words[index] == noun and words[index + 1] in verbs:
+                if words[1] == 'help':  # `gh help pr merge` only prints the help text
+                    return None
                 options = {word[:-len('=true')] if word.endswith('=true') else word
                            for word in words[index + 2:]}
                 if options & PLATFORM_QUEUED:

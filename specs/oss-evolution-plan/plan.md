@@ -104,7 +104,7 @@ OE-1.3 改变合并授权语义，OE-3.4 改变评审证据与候选的绑定，
 
 ## 七、批次与验证
 
-每批都须满足根 `AGENTS.md`「验证与完成」的本地要求：`make test`；改共享技能文本或校验器时加跑 `test_check_ccl_regressions.sh --heavy-only`；改 `packages/` 时跑 `npm --prefix packages/ccl-skills-npm test` 与 `run test:pack`；改 `skills/` 或 `hooks/` 时把评审结果提交进本轮 `evidence/`，推送前先 `git fetch origin <target>`，再以 `--base "$(git merge-base origin/<target> HEAD)"` 跑 `check_review_evidence_present.py`。D3 若被采纳，只在它批准的纯 Markdown 范围内例外。下表只列各批额外的完成判据。
+每批都须满足根 `AGENTS.md`「验证与完成」的本地要求：`make test`；改共享技能文本或校验器时加跑 `test_check_ccl_regressions.sh --heavy-only`；改 `packages/` 时跑 `npm --prefix packages/ccl-skills-npm test` 与 `run test:pack`；改 `skills/` 或 `hooks/` 时把评审结果提交进本轮 `evidence/`，推送前先 `git fetch origin <target>`，再以 `--base origin/<target>` 跑 `check_review_evidence_present.py`。D3 若被采纳，只在它批准的纯 Markdown 范围内例外。下表只列各批额外的完成判据。
 
 | 批次 | 内容 | 额外完成判据 |
 | --- | --- | --- |
