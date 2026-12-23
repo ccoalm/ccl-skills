@@ -59,7 +59,7 @@ The workarounds in the docs were run on 0.27.0. With OpenCode stuck, `ccl-skills
 
 ## Independent review
 
-The review runner tried Codex first, which exited after two seconds without an answer, and then used Gemini. [install-fixes-review.json](install-fixes-review.json) and [install-fixes-challenge.json](install-fixes-challenge.json) hold the full results.
+The review runner tried Codex first, which exited after two seconds without an answer, and then used Gemini. [install-fixes-review.json](install-fixes-review.json), [install-fixes-challenge.json](install-fixes-challenge.json) and [install-fixes-delta-review.json](install-fixes-delta-review.json) hold the full results.
 
 | Pass | Finding | Result |
 | --- | --- | --- |
@@ -67,3 +67,4 @@ The review runner tried Codex first, which exited after two seconds without an a
 | Review | Setting every mode from the release hid changes that no umask explains | Fixed; seven new cases for Claude Code, Codex and Antigravity failed first |
 | Review | The docs told users with a stuck OpenCode install to update, but 0.27.0 cannot update itself in that state | Confirmed on 0.27.0; the docs give the order that works |
 | Challenge | OpenCode still corrected modes that no umask explains, while the other three refused them | Fixed; four new cases failed first |
+| Review of the last fix | OpenCode installs a file that the package contains but the release does not list | Not changed here. The published 0.27.0 does the same: a file added to its package folder was installed. OpenCode has never compared the package with the release list, so closing this is a separate change |
