@@ -33,4 +33,4 @@ git symbolic-ref --quiet --short HEAD || true
 test -f .worktree-only && printf '.worktree-only present\n' || printf '.worktree-only absent\n'
 ```
 
-If `.worktree-only` is present and the current checkout is `main` or `master` with `git-dir == git-common-dir`, stop and create a feature worktree before editing. Manual fallback creation should anchor on the primary checkout root, derived from the parent of `git rev-parse --git-common-dir`, e.g. `git worktree add -b <branch> <primary-root>/.work/worktrees/<slug> <base>`.
+If `git-dir == git-common-dir` (the main checkout, whichever branch it is on), or the default branch is checked out, stop and create a feature worktree before editing. Manual fallback creation should anchor on the primary checkout root, derived from the parent of `git rev-parse --git-common-dir`, e.g. `git worktree add -b <branch> <primary-root>/.work/worktrees/<slug> <base>`.

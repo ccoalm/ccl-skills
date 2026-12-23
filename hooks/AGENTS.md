@@ -38,6 +38,14 @@ Rules:
   and class; a card the host then drops is not shown again in that epoch.
   OpenCode appends the card lines of an edit's owner-dispatch result to that
   edit's tool output.
+- `skill-loading.py` also hands the source files a `Bash` command would write to
+  `guard-edit-isolation.sh`, before any checkpoint, and returns its denial. Files in a
+  temporary directory are left out unless the command starts in a repository there. That covers
+  only writes `bash_write_targets` can resolve (not a path passed through a function or
+  a script run from elsewhere). A worktree that the same command creates does not exist
+  yet, so a file in it is judged by the checkout around it, and a refusal adds a note to
+  split the command. When the guard cannot decide, the result carries a
+  `systemMessage` and adds no allow; OpenCode does not show that message.
 - `host-input.py` loads its adjacent `host_input_paths.py`,
   `host_input_prose.py`, and `host_input_records.py` by file path. Install the
   four files together. Missing or unusable siblings are runtime failures,

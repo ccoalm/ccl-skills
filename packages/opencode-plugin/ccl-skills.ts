@@ -388,6 +388,8 @@ function liveWorktreeCount(cwd: string) {
 //   (a) the repo declares itself shared via a committed `.worktree-only`
 //       marker — regardless of branch; or
 //   (b) another LIVE worktree exists (parallel work in progress).
+// The remaining cases (any other primary checkout, a worktree on the default
+// branch) are decided once, by that script, which runs right after this check.
 function blockReason(filePath: string) {
   try {
     // Resolve a symlinked target (and symlinked ancestors, e.g. /tmp on
