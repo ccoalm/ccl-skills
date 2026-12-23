@@ -486,7 +486,7 @@ def schedule(home):
         status = subprocess.run(["crontab", "-"], input=updated, text=True, timeout=10).returncode
         if status:
             return status
-    print("已装每日 9:00 cron；请保留当前检出路径。")
+    print("Installed the daily 9:00 cron job. Keep this checkout at its current path.")
     return 0
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PostToolUse reminder — post-merge worktree/branch cleanup (Bash tool only).
 #
-# WHY: worktree-isolation 收尾 requires cleaning the source worktree + local
+# WHY: worktree-isolation teardown requires cleaning the source worktree + local
 # branch + remote branch immediately after an AUTHORIZED merge. That rule was
 # prose-only and recurrently skipped — stale worktrees/branches pile up locally
 # and someone has to sweep them later. The content already exists in the skill;
@@ -21,12 +21,12 @@
 # ACCEPTED best-effort residuals (risk-owner accepted; do NOT chase these with
 # more string heuristics — inferring "a real, completed merge" from an open-ended
 # command + freeform tool output is structurally non-convergent). The reminder's
-# own TEXT is the real safety net: it leads with "confirm 已集成判据 first; a
+# own TEXT is the real safety net: it leads with "confirm that the merge has really completed; a
 # merge that was only authorized/queued/failed does NOT count", so a stray fire
 # is a no-op for a correctly-behaving agent, not a destructive action.
 #   - MISS: raw REST / GraphQL / curl merges are not detected (only the CLI
 #     subcommands are). The CLI is the near-universal agent merge path.
-#   - MISS: squash-merge cleanup is surfaced by the reminder text's 已集成判据,
+#   - MISS: squash-merge cleanup is surfaced by the reminder text's integration check,
 #     not auto-detected (consistent with the skill's squash-conservative stance).
 #   - FALSE FIRE (rare): a non-merge command that literally spells an unquoted
 #     `glab mr merge` / `gh pr merge` (e.g. `echo glab mr merge`, `true # gh pr
@@ -114,7 +114,7 @@ printf '%s' "$masked" | grep -Eq -- '(^|[[:space:]])(-h|--help)([[:space:]]|$)' 
 # destructive `git push origin --delete` (NOT refused for an un-integrated
 # branch), so a premature fire (scheduled auto-merge, or a failed merge) must not
 # nudge cleanup of un-merged work. Best-effort defense-in-depth; the reminder
-# TEXT is the primary safety (it leads with "confirm 已集成判据 first; a merge
+# TEXT is the primary safety (it leads with "confirm that the merge has really completed; a merge
 # that was only authorized/queued/failed does NOT count").
 
 # (1) Structured failure signal from the tool result, when the host provides one
@@ -164,17 +164,17 @@ fi
 # The text points at the canonical teardown section and carries the guards that
 # must not be lost at this moment; a digest that drops any of them would
 # out-vote the canonical rule the agent loaded earlier.
-reminder="🧹 worktree-isolation 收尾提醒（自动）：检测到 MR/PR 合并命令。动手前先读 worktree-isolation/references/merge-and-teardown.md 的「收尾」节，按其「已集成判据」确认这次合并**已真正完成**（平台 MR/PR 已在当前 head SHA 上 merged；仅授权、仅排队 auto-merge、或合并失败都不算已集成）；临时分支确认集成后，远端按授权处理。别的会话或进程仍在用该树时，保留本地树和分支；本会话所在的树不算占用，由本会话自己清理。确认集成后执行对应清理：
-  git -C <path> status --ignored -s  # 删 worktree 前必须先跑且必须 exit 0；非空先按重算代价判定，贵的产物先救回主检出
-  <skills根>/worktree-isolation/scripts/worktree-self-cleanup.sh <path>  # 本会话所在的树：Orca 下合并后立刻运行，全部完成 3 分钟后关闭本窗格并清理工作区；其他宿主作本轮最后一个命令
-  git worktree remove <path>        # 其他树：不加 --force（脏树/未合并被拒=安全网）
-  git branch -d <branch>            # 不加 -D（未合并被拒=安全网）
-  git push origin --delete <branch> # 远端源分支——破坏性，务必先确认已集成再删
-  git worktree prune && git worktree list && git branch   # 验证三侧都没了
-合并后还要继续使用的源分支不删（如把 dev 合进 main 时的 dev），按用途判断，不看分支名。squash 合并测不到祖先则保守保留、先确认已集成；worktree 里仍有未完成的外部副作用任务（迁移/部署等）时，等它完成再清。"
+reminder="🧹 You ran a merge command, so the pull request's worktree and branch may need cleaning up. First confirm that the merge **has really completed**, using the criteria in the teardown section of worktree-isolation/references/merge-and-teardown.md: the platform shows the pull request merged at the current head SHA. A merge that was only authorized, only queued for auto-merge, or that failed does not count. Once it is confirmed, handle the remote copy of a temporary branch as authorized. If another session or process still uses the worktree, keep the local worktree and branch. The worktree this session works in does not count as in use; clean it up yourself. Then run the cleanup that applies:
+  git -C <path> status --ignored -s  # run this before removing a worktree; it must exit 0. If it lists files, judge them by the cost of recreating them and move costly ones to the main checkout first
+  <skills root>/worktree-isolation/scripts/worktree-self-cleanup.sh <path>  # the worktree this session works in: under Orca, run it right after the merge, and it closes this pane and removes the workspace 3 minutes after everything is done; on other hosts, make it the last command of this turn
+  git worktree remove <path>        # other worktrees: without --force (a refusal for a dirty or unmerged worktree is the safety net)
+  git branch -d <branch>            # not -D (a refusal for an unmerged branch is the safety net)
+  git push origin --delete <branch> # the remote source branch: this cannot be undone, so confirm the merge first
+  git worktree prune && git worktree list && git branch   # verify that all three are gone
+Do not delete a source branch that stays in use after the merge (such as dev when dev is merged into main); judge by use, not by name. A squash merge leaves no ancestor to test, so keep the branch until the merge is confirmed. If a task that affects other systems (a migration, a deploy) is still running in the worktree, wait for it to finish before cleaning up."
 if [ -n "$wt" ]; then
   reminder="${reminder}
-当前 worktrees（挑出刚合并的那个源 worktree 清理）：
+Current worktrees (pick the source worktree that was just merged):
 ${wt}"
 fi
 
@@ -182,5 +182,5 @@ fi
 # model's context (so the agent acts on it); systemMessage surfaces a short note
 # to the user. Mirrors the plugin's existing hookSpecificOutput usage.
 jq -nc --arg r "$reminder" \
-  '{hookSpecificOutput:{hookEventName:"PostToolUse",additionalContext:$r},systemMessage:"🧹 合并后清理提醒已注入（worktree-isolation 收尾）。"}'
+  '{hookSpecificOutput:{hookEventName:"PostToolUse",additionalContext:$r},systemMessage:"🧹 Added a reminder to clean up after the merge."}'
 exit 0

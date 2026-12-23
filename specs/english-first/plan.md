@@ -14,10 +14,10 @@ Each batch is one pull request.
 
 | Batch | Content | Status |
 | --- | --- | --- |
-| 1 | README, 33 skill descriptions, 4 plugin manifest descriptions, npm page opening, the language rule | This change |
-| 2 | Text users see directly: hook messages, installer and `make` output, `opencode.json` commands, `docs/` | Not started |
-| 3 | `agent-context/`, skill instructions and references, one slice per group of skills | Not started |
-| 4 | `specs/` and `eval/`: translate what is still in use. Historical evidence stays until the maintainer picks an option | Not started |
+| 1 | README, 33 skill descriptions, 4 plugin manifest descriptions, npm page opening, the language rule | Done |
+| 2 | Text users see directly: hook messages, installer and `make` output, `opencode.json` commands, `docs/` | This change |
+| 3 | `AGENTS.md` at the root, `agent-context/`, `docs/defect-diagnosis-handbook.md`, skill instructions and references, one slice per group of skills | Not started |
+| 4 | `specs/`, `eval/` and two closed records in `docs/`: translate what is still in use. Historical evidence stays until the maintainer picks an option | Not started |
 
 After batch 4, scan the packed npm package and the marketplace copies for Chinese as well as the source tree.
 
@@ -31,7 +31,18 @@ Batch 3 must keep every rule's meaning, testing requirements above all. Text tha
 - **README.** The first screen says what the user gets and shows real answers. Installation detail, session behavior and long checklists moved to three pages under `docs/`, with their text unchanged apart from headings, links and two corrections: what the OpenCode `--project` option does, and the plugin ID to expect after an npm install.
 - **Install mechanism.** Unchanged. The README says what the full install adds, what it costs and how to remove it.
 
+## Batch 2 design
+
+- **Rewrite for meaning.** Each message says what happened, then what to do, then the details. Every condition and exception that changes what the agent does next stays.
+- **Behavior stays the same.** Only text changes: no guard, reminder or installer decides differently. The patterns that recognize Chinese requests and hand-backs are unchanged, so Chinese users keep the same behavior.
+- **Tests change with the text.** A test that looked for a Chinese sentence now looks for the English one. Two hook suites compare each hook with its version before a past change. They now map the old sentence to the new one and still compare everything else exactly.
+- **OpenCode commands.** Each command prompt ends with "Reply in the user's language", because an English prompt could otherwise pull the answer into English.
+- **Exceptions in `docs/`.** Chinese stays where a script writes or matches it: field names and status values of the test-case table, the `[回归]` mark, the source grades of figure rules, trigger phrases, and links to headings that batch 3 translates.
+- **Left for later.** `docs/defect-diagnosis-handbook.md` waits for the open rewrite of that skill and goes with batch 3. `docs/skill-taxonomy-optimization-plan.md` and `docs/reviewer-lane-bootstrap-hijack.md` are closed records and go with batch 4.
+
 ## Acceptance
+
+Batch 1:
 
 | Case | Level | Expected result |
 | --- | --- | --- |
@@ -43,6 +54,17 @@ Batch 3 must keep every rule's meaning, testing requirements above all. Text tha
 | A description with Chinese in the purpose, in a redirect, or without a trigger list | Checker test | Rejected; Chinese inside the list is accepted |
 | First, middle and last phrase after `Triggers:` | Checker test | Each takes part in the collision check |
 | Add and remove one skill; install and remove everything | Real commands in a temporary home folder | The commands in the README work, and the README names what stays on disk |
+
+Batch 2:
+
+| Case | Level | Expected result |
+| --- | --- | --- |
+| Chinese left in the files of this batch | Scan | Only the exceptions above |
+| Code lines that contain Chinese, before and after | Comparison | Unchanged in the hooks |
+| Every hook suite | Existing tests | Pass with the English text |
+| Headings, links, tables, code blocks and inline code of each translated page | Comparison | Same as the Chinese page, apart from corrected links between pages |
+| An edit in the main checkout of a protected repository | Real Claude Code session | The refusal appears in English and says what to do |
+| Install, status, update and `make help` | Real commands in a temporary home folder | Output in English, same exit codes |
 
 ## Quality checks
 

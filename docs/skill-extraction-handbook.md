@@ -1,108 +1,108 @@
-# 复盘与沉淀 / 迭代技能手册
+# Retrospectives, lasting lessons and improving skills
 
-提炼不是把每次经验都写成一条新规则，而是让已经发生的真实结果持续改善下一次同类任务。失败能暴露缺口；稳定、可复现的成功同样能揭示值得保留和复用的机制。写进文件只是记录，接上实际触发点并经后续任务复验，才算落地。
+Extraction does not mean writing a new rule for every experience. It means letting real results keep improving the next task of the same kind. Failures expose gaps; stable, repeatable successes also reveal mechanisms worth keeping and reusing. Writing something in a file only records it. It has landed when it is connected to a real trigger and later tasks have confirmed it.
 
-## 复盘同时从失败和稳定成功中学习
+## A retrospective learns from failures and from stable successes
 
-| 观察到的结果 | 要回答的问题 | 可能的沉淀 |
+| What you observed | The question to answer | What may come out of it |
 |---|---|---|
-| 失败、返工或用户纠正 | 哪个判断、约束或验证没有起作用？为什么当时仍显得合理？ | 补足触发条件、验证点或执行约束 |
-| 连续多次做得好 | 成功依赖了什么可复用机制，而不是偶然运气？ | 保留有效做法，提升为默认步骤、模板或检查项 |
-| 结果不稳定 | 哪些条件变化会让同一做法失效？ | 补清适用边界，或继续观察而不急着改 |
+| Failure, rework or a correction from the user | Which judgment, constraint or check did not work? Why did it still seem reasonable at the time? | A missing trigger condition, check or constraint on execution |
+| Done well several times in a row | Which reusable mechanism did the success depend on, and not luck? | Keep what works, and make it a default step, a template or a checklist item |
+| Unstable results | Which conditions make the same practice fail? | Clearer limits of use, or more observation instead of a hasty change |
 
-关键不是给结果贴“成功”或“失败”的标签，而是找到对下一次任务仍有解释力、可执行、可验证的机制。
+The point is not to label a result "success" or "failure". It is to find a mechanism that still explains the next task, can be acted on, and can be verified.
 
-## 提炼是持续迭代，不是从零到一
+## Extraction is continuous improvement, not a start from zero
 
 ```mermaid
 flowchart TD
-  A["真实任务结果"] --> B["冻结提炼对象<br/>边界 · 证据 · 完成标准"]
-  B --> C{"失败、稳定成功，还是不稳定？"}
-  C --> D["核对事实与当前版本<br/>解释形成结果的机制"]
-  D --> E{"是否可复用、可验证？"}
-  E -->|"证据不足"| N["保留样本，继续观察"]
-  E -->|"可以"| F["绑定 owner · 承载位置 · 触发点"]
-  F --> G["保持 · 合并 · 删除 · 移位 · 必要时新增"]
-  G --> S["实现者自审到收敛"]
-  S --> H["当轮行为证据与独立核验"]
-  H --> I["后续同类任务结果"]
+  A["Result of a real task"] --> B["Freeze what you are extracting<br/>boundary · evidence · completion criteria"]
+  B --> C{"Failure, stable success, or unstable?"}
+  C --> D["Check the facts and the current version<br/>explain the mechanism behind the result"]
+  D --> E{"Reusable and verifiable?"}
+  E -->|"not enough evidence"| N["Keep the sample, keep observing"]
+  E -->|"yes"| F["Bind an owner · a place · a trigger"]
+  F --> G["Keep · merge · delete · move · add if needed"]
+  G --> S["The implementer self-reviews until it converges"]
+  S --> H["Behavioral evidence and independent checks in this round"]
+  H --> I["Results of later tasks of the same kind"]
   I --> A
 ```
 
-一个成熟技能的大多数迭代并不是“新增一条规则”。保持有效内容、合并重复、删除无效内容、把内容移到更会被用到的位置，和新增同样重要。
+Most iterations of a mature skill do not "add a rule". Keeping what works, merging duplicates, deleting what does nothing and moving content to where it will be used matter just as much as adding.
 
-## 先还原结果，再决定是否改技能
+## Restore the result first, then decide whether to change the skill
 
-1. **冻结提炼对象。** 开始前写清目的、范围、证据来源和完成标准，避免读到什么就临时改变问题。
-2. **界定结果。** 写清任务目标、实际结果、关键证据和未验证部分；先读任务产物，不用印象代替事实。
-3. **核对当前版本。** 确认问题或成功来自现在正在使用的技能，而不是旧分支、旧安装或已经变化的实现。
-4. **解释机制。** 同时看当场决策、输入信息、既有规则、工具反馈和环境约束；不要把“没注意”“下次小心”当作原因。
-5. **判断复用性。** 只有换一个人、项目或相邻任务仍可能受益，才值得进入共享技能；一次性业务事实留在原项目。
+1. **Freeze what you are extracting.** Before you start, write down the purpose, scope, sources of evidence and completion criteria, so that the question does not change with whatever you happen to read.
+2. **Define the result.** Write down the goal of the task, the actual result, the key evidence and what was not verified. Read what the task produced first; do not replace facts with impressions.
+3. **Check the current version.** Confirm that the problem or success comes from the skill in use now, not from an old branch, an old install or an implementation that has since changed.
+4. **Explain the mechanism.** Look at the decisions made on the spot, the information available, the existing rules, the feedback from tools and the limits of the environment together. "Did not notice" and "be careful next time" are not causes.
+5. **Judge whether it can be reused.** It belongs in a shared skill only if another person, project or neighboring task could benefit. One-off business facts stay in the original project.
 
-## 先找承载位置，再选择保持、合并、删除、移位或新增
+## Find the place first, then choose to keep, merge, delete, move or add
 
-先问“下一次做这个决定时，Agent 实际会读到什么、走到哪里”，再决定改哪里。内容存在但没有触发，通常是触发、位置或验证机制的问题，不等于还要再追加一段同义文字。
+First ask "the next time this decision comes up, what will the agent really read, and where will it be?" Then decide what to change. Content that exists but did not trigger usually has a problem with its trigger, its place or its verification. That does not mean it needs another paragraph saying the same thing.
 
-| 选择 | 适用情况 |
+| Choice | When it fits |
 |---|---|
-| 保持 | 现有机制已清楚、会触发，并被结果证明有效 |
-| 合并 | 多处在表达同一义务，已经形成重复或理解成本 |
-| 删除 | 内容无独立作用、已被更强机制覆盖，或会误导行为 |
-| 移位 | 内容本身正确，但不在真正做决定的位置 |
-| 新增 | 存在明确、可复用且目前无人承载的缺口 |
+| Keep | The mechanism is clear, it triggers, and results show that it works |
+| Merge | Several places state the same obligation, which has become repetition or makes it harder to understand |
+| Delete | The content does nothing of its own, a stronger mechanism covers it, or it misleads behavior |
+| Move | The content is right, but it is not where the decision is really made |
+| Add | There is a clear, reusable gap that nothing covers today |
 
-承载位置不只是一份 `SKILL.md`。规则可能更适合放在触发描述、核心流程、参考材料、模板、检查脚本、仓库契约或项目代码里。选择能在正确时机实际起作用的最小位置。
+The place is not only a `SKILL.md`. A rule may fit better in a trigger description, the core flow, a reference, a template, a check script, a repository contract or the project's code. Choose the smallest place where it really takes effect at the right moment.
 
-一次真正的落地还要同时说明三件事：谁负责这类判断，机制写进哪个可执行位置，以及下一次在哪个决策点会实际取到它。只有文件位置、没有触发点的内容只是被记录，不能算已经学会。
+For something to really land, you must also be able to say three things: who is responsible for this kind of judgment, in which executable place the mechanism is written, and at which decision point it will really be picked up next time. Content that has a place in a file but no trigger is only recorded; it has not been learned.
 
-## 优化技能要分别看冲突、体量和位置
+## When you improve a skill, look at conflict, size and place separately
 
-- **冲突：** 先找同一权限层级下互相竞争的指令，并明确优先关系；位置不能越过更高层级的安全和授权约束。
-- **体量：** 每段文字都占用注意力预算。保留最少但足够的高信号内容，避免既空泛又堆叠。
-- **位置：** 关键义务要放在真正的触发点、决策点或收尾点；仅仅“某处写过”不等于执行时会用到。
+- **Conflict:** first find instructions at the same level of authority that compete, and make their priority explicit. Place cannot override safety and authorization constraints from a higher level.
+- **Size:** every paragraph uses part of the attention budget. Keep the least content that is enough and carries a strong signal; avoid both vagueness and piling up.
+- **Place:** put a key obligation at the real trigger, decision point or closing point. "It is written somewhere" does not mean it will be used when the work is done.
 
-因此，合并进主规则通常比在末尾追加同义条款更稳，但“追加永远无效”也不成立。先判断问题究竟来自冲突、体量还是位置，再选择手段。
+So merging into the main rule is usually safer than adding a clause with the same meaning at the end, though "adding never works" is not true either. First judge whether the problem comes from conflict, size or place, then choose the means.
 
-这里的“注意力预算”是**描述性的设计约束，不是漏规则的豁免**：约束越多，共同满足越难，但不能因此拒绝必要义务，也不能把违反其中一条解释成合理。必须共同成立的要求，不应只并排写成多段 prose；优先合进唯一的 canonical 规则，并在真正的触发点组织成可逐项走查的有限集合。合并或删除时仍要做零损失映射，逐条说明旧义务由哪段幸存机制继续承载。
+The "attention budget" here is **a descriptive design constraint, not an excuse for missing a rule**. The more constraints there are, the harder it is to satisfy them all; but that is no reason to refuse a necessary obligation or to explain away breaking one of them. Requirements that must hold together should not just be written side by side as several paragraphs of prose. Prefer to merge them into the one canonical rule, and organize them at the real trigger as a short set that can be walked item by item. Merging and deleting still need a zero-loss mapping: for each old obligation, say which surviving mechanism carries it.
 
-## 验证的是行为义务，不是关键词
+## Verify the behavior a rule requires, not its keywords
 
-改前先写清评价标准和必须满足的行为义务，再比较改前、改后或不同方案。评价者应不知道答案来自哪个版本，并允许同义表达，避免用新文本里的词反过来定义“通过”。
+Before the change, write down the evaluation criteria and the obligations that must be met; then compare before and after, or different solutions. The evaluator should not know which version an answer came from, and should accept other wording with the same meaning, so that words from the new text do not define what "passes".
 
-- 先冻结评价标准和判定顺序，再看候选结果。
-- 用完整技能或真实加载范围测试；只截一小段时要明确局限。
-- 多次运行并报告波动范围；小样本没有差异，不足以证明等价。
-- 要证明删除无害，必须有正向对照：同一套评价应能识别出删除一个确实承载义务的内容会导致能力下降。
-- 静态检查只证明结构、链接或格式等属性；最终仍要回到真实任务的质量、效率、自主性和人工介入是否改善。
-- 依赖外部工具、标准或供应商行为的规则，要写清何时重新核对；外部条件变化后，旧证据不能继续冒充当前事实。
+- Freeze the criteria and the order of judgment before you look at the candidate results.
+- Test with the complete skill, or with what is really loaded; if you use only an excerpt, state the limits.
+- Run several times and report the range of variation; no difference in a small sample does not prove that two versions are equal.
+- To prove that a deletion is harmless, you need a positive control: the same evaluation must be able to detect the loss of ability when you delete something that really carries an obligation.
+- Static checks prove only properties such as structure, links or format. In the end, go back to whether the quality, efficiency, autonomy and human involvement of real tasks improved.
+- A rule that depends on an external tool, a standard or a vendor's behavior states when to check it again; once those conditions change, old evidence can no longer pass for current fact.
 
-### 最小度量记录：先固定比较单位，再解释变化
+### A minimal record for measuring: fix the unit of comparison first, then explain the change
 
-| 记录项 | 至少说明什么 |
+| Record | What it must state |
 |---|---|
-| 比较单位 | 同一任务类型、验收义务和风险等级；不同分布的任务不混作一组 |
-| 基线与候选 | 技能版本、模型、宿主、工具配置、重复运行次数和时间窗口 |
-| 真实结果 | 质量、完整性、可维护性；耗时、轮次、重试和工具调用；独立完成率与人工介入 |
-| 归因与干扰 | 模型、环境、数据和需求是否同时变化；技能效应与其它变化分开解释 |
-| 决策 | 保持、修订、撤回或继续观察，并附证据位置和下次复查条件 |
+| Unit of comparison | The same task type, acceptance obligations and risk level; do not mix tasks from different distributions in one group |
+| Baseline and candidate | Skill version, model, host, tool configuration, number of repeated runs and time window |
+| Real results | Quality, completeness, maintainability; time, turns, retries and tool calls; how often tasks finish without help, and how often people step in |
+| Attribution and interference | Whether the model, environment, data and requirement changed at the same time; explain the effect of the skill separately from other changes |
+| Decision | Keep, revise, withdraw or keep observing, with where the evidence is and when to check again |
 
-一次成功或失败只是样本，不是趋势。没有跨任务通用的单一总分：先守住质量底线，再在质量可接受的候选之间比较效率、自主性和人工介入。
+One success or failure is a sample, not a trend. No single total score works across tasks: hold the quality floor first, then compare efficiency, autonomy and human involvement among candidates whose quality is acceptable.
 
-## 一次完整提炼应留下可复查的结论
+## A complete extraction leaves conclusions others can check
 
-- 提炼对象、边界、证据来源和完成标准。
-- 哪些结果被纳入：失败、稳定成功或两者都有。
-- 哪些机制被保持，哪些被合并、删除、移位或新增，以及各自依据。
-- 每项机制的 owner、承载位置和实际触发点。
-- 评价标准、对照、运行次数、结果分布和仍未验证的风险。
-- 共享技能行为变更先由实现者按 owner、影响链和风险轴自审到收敛，再经过独立事实核验、对抗检查和敏感信息检查；自审不能替代或软化独立门禁。
+- What was extracted, its boundary, the sources of evidence and the completion criteria.
+- Which results were included: failures, stable successes, or both.
+- Which mechanisms were kept, and which were merged, deleted, moved or added, each with its reason.
+- For each mechanism, the owner, the place and the real trigger.
+- The evaluation criteria, controls, number of runs, distribution of results and risks still not verified.
+- For a change in the behavior of a shared skill, the implementer first self-reviews along the owner, impact chain and risk axes until it converges; then come an independent fact check, an adversarial check and a check for sensitive information. Self-review cannot replace or soften the independent gates.
 
-当轮检查通过，只能说明候选机制已经落地并获得局部证据；只有后续同类任务更可靠、更省力，或需要的人工作业更少，才能声称能力得到改善。
+Passing the checks of this round shows only that a candidate mechanism has landed and has local evidence. You can claim an improvement in ability only when later tasks of the same kind are more reliable, take less effort, or need less work from people.
 
-## 进一步阅读
+## Further reading
 
-- [技能体系的理论基底](skills-theory-foundations.md)
-- [技能架构总览](ARCHITECTURE.md)
-- [贡献与验证要求](CONTRIBUTING.md)
-- [`skill-extraction-workflow` 执行规则](../skills/skill-extraction-workflow/SKILL.md)
-- [行为证据与评价设计](../skills/skill-extraction-workflow/references/external-practice-controls.md#designing-a-behavioral-evidence-measurement)
+- [The theory behind the skills](skills-theory-foundations.md)
+- [Architecture overview](ARCHITECTURE.md)
+- [Contributing and verification](CONTRIBUTING.md)
+- [`skill-extraction-workflow` rules](../skills/skill-extraction-workflow/SKILL.md)
+- [Behavioral evidence and evaluation design](../skills/skill-extraction-workflow/references/external-practice-controls.md#designing-a-behavioral-evidence-measurement)

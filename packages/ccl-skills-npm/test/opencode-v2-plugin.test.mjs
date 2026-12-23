@@ -358,13 +358,13 @@ test("V7 merge grants quote a top-level prompt or a popup answer", async () => {
 		});
 
 		await admit("child", "合并 9");
-		await assert.rejects(() => grant("child", "合并 9"), /未登记/);
+		await assert.rejects(() => grant("child", "合并 9"), /Not registered/);
 		await admit("auto", "合并 9", { automation: { id: "a1" } });
-		await assert.rejects(() => grant("auto", "合并 9"), /未登记/);
+		await assert.rejects(() => grant("auto", "合并 9"), /Not registered/);
 
 		await admit("top", "合并 9");
 		await assert.rejects(() => merge("top"), /merge authorization/i);
-		await assert.rejects(() => grant("top", "合并 9"), /已登记合并授权/);
+		await assert.rejects(() => grant("top", "合并 9"), /Merge authorization registered/);
 		await merge("top");
 		await admit("top", "继续检查");
 		await admit("top", "状态更新", { automation: { id: "a1" } });
@@ -381,10 +381,10 @@ test("V7 merge grants quote a top-level prompt or a popup answer", async () => {
 			result: { output: { answers }, content: [{ type: "text", text: "User has answered your questions" }] },
 		});
 		await answered([[], []]);
-		await assert.rejects(() => grant("popup", "现在合并"), /未登记/);
+		await assert.rejects(() => grant("popup", "现在合并"), /Not registered/);
 		await answered([["现在合并"], ["群里", "私聊"]]);
-		await assert.rejects(() => grant("popup", "先不合并"), /未登记/);
-		await assert.rejects(() => grant("popup", "现在合并"), /已登记合并授权/);
+		await assert.rejects(() => grant("popup", "先不合并"), /Not registered/);
+		await assert.rejects(() => grant("popup", "现在合并"), /Merge authorization registered/);
 		await merge("popup");
 	} finally {
 		await teardown();
@@ -421,7 +421,7 @@ test("F scheduled automations cannot land changes or skip the delegation checkpo
 		const merge = "gh pr merge 9 --repo github.com/example/project --merge";
 		await assert.rejects(() => before(toolCall("shell", "s1", "r0", {
 			command: "ccl-merge-grant add --project github.com/example/project --mr 9 --quote '合并 9'",
-		})), /已登记合并授权/);
+		})), /Merge authorization registered/);
 		const scheduled = (id, tool, input) => before({ ...toolCall(tool, "s1", id, input), messageID: "msg_aut_x1_3" });
 		await assert.rejects(() => scheduled("r1", "shell", { command: merge }), /automation/i);
 		await assert.rejects(() => scheduled("r1b", "shell", { command: "ccl-merge-grant add --project github.com/example/project --all --quote '合并 9'" }), /automation/i);
@@ -533,7 +533,7 @@ test("V9 the post-merge reminder waits until a shell command is final", async ()
 		const command = { command: "gh pr merge 5 --repo github.com/example/project --merge" };
 		await assert.rejects(() => before(toolCall("shell", "s1", "grant", {
 			command: "ccl-merge-grant add --project github.com/example/project --mr 5 --quote '合并 5'",
-		})), /已登记合并授权/);
+		})), /Merge authorization registered/);
 		const running = toolCall("shell", "s1", "bg", command);
 		await before(running);
 		const pending = completed(running, { output: { exitCode: null, output: "", shellID: "sh_1" }, content: [{ type: "text", text: "Command moved to the background." }] });

@@ -594,7 +594,7 @@ printf '%s\n' "$masked" | tr ';|&(){}' '\n' | while IFS= read -r seg; do
       # would over-deny a legitimate single merge. Auto-merge/queued
       # spellings become DENY_AUTO — NEVER released by the valve: even an
       # authorized landing must merge immediately, not schedule (worktree-
-      # isolation 合并执行协议).
+      # isolation merge protocol).
       # hit: this segment executes a platform merge. auto: it schedules/
       # queues or bypasses checks (never released). spell: SPELLOK when the
       # spelling is guaranteed-immediate (glab explicit --auto-merge=false;

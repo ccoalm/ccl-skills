@@ -49,7 +49,7 @@ if File.file?(catalog)
   # keeping it alongside the contract would just preserve the hole it created.
   if rows.empty?
     catalog_bad << "skill_catalog_missing_markers: #{catalog} carries no `name` `entry|leaf` rows"
-    catalog_bad << "  the catalog format is the contract: each skill needs one row plus a 不用 line beneath it"
+    catalog_bad << "  the catalog format is the contract: each skill needs one row plus a Not for: line beneath it"
   end
 
   # Initialize on every path. The routing block below lives in the else-branch, so
@@ -77,13 +77,13 @@ if File.file?(catalog)
     # Two lines per skill: when to use it, and when to use something else. The
     # second one is the part that only ever existed inside a description Skip
     # clause, invisible to a human reading the catalog.
-    # Anchor on the dash-introduced clause: a bare include?("用：") is satisfied by
-    # 不用：, so a row whose only clause is a redirect would pass the two-line
-    # contract while never saying when to USE the skill.
-    unless row[:use].match?(/—\s*用：/)
+    # Anchor on the dash-introduced clause, so a row whose only clause is a
+    # redirect cannot pass the two-line contract while never saying when to USE
+    # the skill.
+    unless row[:use].match?(/—\s*Use for:/)
       catalog_bad << "skill_catalog_missing_use_line: #{row[:name]}"
     end
-    unless row[:skip].match?(/\A\s+- 不用：/)
+    unless row[:skip].match?(/\A\s+- Not for:/)
       catalog_bad << "skill_catalog_missing_skip_line: #{row[:name]}"
       next
     end

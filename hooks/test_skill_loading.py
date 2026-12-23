@@ -669,7 +669,7 @@ class GeneralShellLaneTests(HookFixture):
 
     def isolation(self, value):
         reason = str(value.get('hookSpecificOutput', {}).get('permissionDecisionReason'))
-        return self.decision(value) == 'deny' and ('Edit-isolation guard' in reason or '隔离闸' in reason)
+        return self.decision(value) == 'deny' and 'Edit-isolation guard' in reason
 
     def test_shell_write_in_a_main_checkout_meets_the_isolation_guard_every_time(self):
         repo, _ = self.repository()

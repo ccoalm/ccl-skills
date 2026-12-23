@@ -44,9 +44,9 @@ masked=$(printf '%s' "$cmd" | perl -0777 -pe 's/"(?:[^"\\]|\\.)*"/QUOTED/gs; s/'
 printf '%s' "$masked" \
   | grep -Eq '(^|[;&|({[:space:]/])(nohup|setsid|disown)([;&|)}<>[:space:]]|$)' || exit 0
 
-advisory="⏳ 后台任务跟踪提醒：\`nohup\` / \`setsid\` / \`disown\` 起的进程宿主不跟踪——任务列表里看不到，跑完也不会通知你。
-如果它跑完后要驱动下一步：必须在同一次调用里挂上受跟踪的等待器（Bash \`run_in_background\` 跑一个 until 循环，只盯本会话自己写的日志结束标记；或用 Monitor），没挂等待器不许结束回合。不要按进程名（pgrep）等待，会匹配到别的会话的同名进程。
-只是起一个不需要回收结果的服务，可忽略本提示。"
+advisory="⏳ You will not be told when this process finishes. The host does not track anything started with \`nohup\`, \`setsid\` or \`disown\`, and it is not in the task list.
+If its result drives your next step, attach a tracked waiter in the same call: a Bash \`run_in_background\` until-loop that watches only the end marker this session writes to its own log, or Monitor. Do not end the turn without a waiter. Do not wait by process name (pgrep), because that also matches other sessions' processes.
+If you only started a service and do not need its result, ignore this."
 
 jq -nc --arg r "$advisory" \
   '{hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:$r}}'

@@ -1,52 +1,52 @@
-# 隔离开发与协作纪律手册
+# Isolated development and working alongside others
 
-> **何时找它**：开始任何迭代/功能/哪怕一行修改之前。核心一句话：**绝不在 main（主检出 / main 分支）上开发**，先建分支 + worktree 再改；活一旦集成回目标分支就立刻清理。
+> **When to come here**: before you start any iteration or feature, or change even one line. The core in one sentence: **never develop on main (the main checkout or the main branch)**. Create a branch and a worktree first, then edit; as soon as the work is integrated into its target branch, clean up.
 >
-> 权威规则在 [`worktree-isolation` 技能](../skills/worktree-isolation/SKILL.md)；仓库级路由和跨项目安装边界见 [架构总览](ARCHITECTURE.md)。
+> The authoritative rules are in the [`worktree-isolation` skill](../skills/worktree-isolation/SKILL.md). For repository-level routing and where installs apply across projects, see the [architecture overview](ARCHITECTURE.md).
 
-## 什么时候用
+## When to use it
 
-- 开始做任何迭代 / 功能 / 修改（单人单线也要，不是只有并发才用）。
-- 并行做两个版本 / 两个迭代。
-- 改 ccl-skills 这类共享仓库。
-- 被编辑隔离硬闸 deny 时。
-- worktree 干完要清理时。
+- Starting any iteration, feature or change (also when you work alone on one thing, not only in parallel).
+- Working on two versions or two iterations at once.
+- Changing a shared repository such as ccl-skills.
+- The edit-isolation guard denied an edit.
+- Cleaning up a worktree when the work is done.
 
-## 为什么（心法）
+## Why
 
-主检出（main 那个工作树）是**干净的基线 / 集成点，不是开发现场**。每个迭代在自己的 worktree 里做，并行的两个迭代 = 两个 worktree，互不碰主检出 → 天生不会互相覆盖（clobber）。worktree 很便宜，没有例外。
+The main checkout (the working tree on main) is **a clean baseline and integration point, not a place to develop**. Each iteration happens in its own worktree, and two iterations in parallel mean two worktrees. Neither touches the main checkout, so they cannot overwrite (clobber) each other. Worktrees are cheap, so there is no exception.
 
 The edit guard refuses such edits in every repository, with or without a `.worktree-only` marker, on hosts where a hook's refusal stops the edit. What it lets through, and why, is in the skill's section on refusals.
 
-`git checkout` 切分支会**移动同一个共享工作树**——所以"在 main 上 checkout 出一个分支接着改"不算隔离，并发时会把别人的改动连根带走。真正的隔离是独立 worktree。
+`git checkout` to another branch **moves the one shared working tree**. Checking out a branch on main and carrying on is therefore not isolation: with parallel work it takes other people's changes along with it. Real isolation is a separate worktree.
 
-**别靠"我现在 cd 在哪"。** 多 worktree 下 shell 的当前目录可能在**两次命令之间**被静默重置回主检出，删过的 worktree 路径也会失效。所以：
+**Do not rely on "where I last ran cd".** With several worktrees, the shell's current directory can be silently reset to the main checkout **between two commands**, and the path of a removed worktree stops working. So:
 
-- **git 变更一律 `git -C "<worktree 绝对路径>" …`**（`add` / `commit` / `merge` / `branch` 都是），不靠当前目录。
-- **写文件用绝对路径**。
-- 确实需要工作目录的命令（在 worktree 里跑测试、构建、dev server）用**单条** `cd <绝对路径> && <命令>`，在调用当刻设好，别假设它活到下一条命令。
+- **Every git change uses `git -C "<absolute worktree path>" …`** (`add` / `commit` / `merge` / `branch` alike), and does not rely on the current directory.
+- **Write files by absolute path**.
+- A command that really needs a working directory (running tests in the worktree, a build, a dev server) uses **one** `cd <absolute path> && <command>`, set at the moment of the call. Do not assume that it survives to the next command.
 
-裸 `git commit` 落错地方最典型的后果：提交悄悄落进主检出、进了**错的分支**，一直到合并时才暴露。
+The typical damage from a bare `git commit` in the wrong place: the commit silently lands in the main checkout, on the **wrong branch**, and nobody notices until the merge.
 
-**跨检出的同路径文件是不同文件**：刚进一个新 worktree，哪怕你"记得"这个文件长什么样，也要先读这个 worktree 里的实际文件再改——凭另一份检出的记忆直接编辑会按旧内容改错。
+**The same path in two checkouts is two different files**: in a new worktree, even if you "remember" what a file looks like, read the actual file in this worktree before you change it. Editing from the memory of another checkout changes old content.
 
-## 跨项目：工作目录怎么选
+## Across projects: which directory to work in
 
-技能是全局插件，你在**任何产品仓**里用它。隔离作用在**你当前在改的那个仓**，不是 ccl-skills 仓。
+The skills are global plugins, and you use them in **any product repository**. Isolation applies to **the repository you are changing now**, not to the ccl-skills repository.
 
-| 你在做 | 在哪个仓建 worktree |
+| What you are doing | Where to create the worktree |
 |---|---|
-| 产品仓 X 的需求/bug | X 仓主检出根：`git worktree add -b <iter> <primary-root>/.work/worktrees/<iter> <base>` |
+| A requirement or bug in product repository X | The root of X's main checkout: `git worktree add -b <iter> <primary-root>/.work/worktrees/<iter> <base>` |
 | Changing the ccl-skills skills themselves | The ccl-skills repository. It has a `.worktree-only` marker, so the guard makes no exception in its main checkout |
 
-原则：
+Principles:
 
-- **每项目一 checkout，每迭代一 worktree**；新 worktree 的**默认/推荐路径**是该项目主检出根的 `.work/worktrees/<iter>`，本地 lane metadata 约定放在 `.work/lanes/<iter>.json`。这是约定不是硬安全条件：已存在的、不在 `.work/worktrees` 下的独立功能 worktree 只要满足硬安全条件仍是 `SAFE`，status 脚本只对它打非阻断 warning，提示新 lane 走 `.work/worktrees`。
-- 不在 A 项目目录里改 B 项目。跨项目任务显式说清在哪个仓。
-- 多项目 / 多迭代并行 = 多 worktree。
-- 长 / 跨会话 / 跨项目的工作锚到持久件（spec/plan），别只靠对话。
+- **One checkout per project, one worktree per iteration**. The **default, recommended path** of a new worktree is `.work/worktrees/<iter>` under the root of that project's main checkout, and local lane metadata goes in `.work/lanes/<iter>.json` by convention. This is a convention, not a hard safety condition: an existing separate feature worktree outside `.work/worktrees` is still `SAFE` if it meets the hard safety conditions. The status script only prints a non-blocking warning for it and suggests `.work/worktrees` for new lanes.
+- Do not change project B from project A's directory. For a task across projects, say explicitly which repository each part is in.
+- Several projects or iterations in parallel = several worktrees.
+- Anchor long, cross-session or cross-project work to a durable file (a spec or plan), not only to the conversation.
 
-## Step 0 · 开工先自检（每次实现任务第一步，自己做）
+## Step 0 · Check before you start (the first step of every implementation task; do it yourself)
 
 ```bash
 GIT_DIR=$(cd "$(git rev-parse --git-dir)" && pwd -P)
@@ -54,89 +54,89 @@ GIT_COMMON=$(cd "$(git rev-parse --git-common-dir)" && pwd -P)
 BRANCH=$(git symbolic-ref --quiet --short HEAD)
 ```
 
-- `GIT_DIR != GIT_COMMON` **且 `BRANCH` 是命名功能分支**（非 main/默认分支、非 detached）→ 已隔离，直接干。
-- 否则（在主检出，或虽在 worktree 但还停在 main）→ 先建分支 + worktree：
+- `GIT_DIR != GIT_COMMON` **and `BRANCH` is a named feature branch** (not main or the default branch, not detached) → already isolated, start working.
+- Otherwise (you are in the main checkout, or in a worktree that is still on main) → create a branch and a worktree first:
   ```bash
   PRIMARY_ROOT=$(cd "$(dirname "$(git rev-parse --git-common-dir)")" && pwd -P)
   git worktree add -b <iter-or-feature> "$PRIMARY_ROOT/.work/worktrees/<iter>" <base>
   cd "$PRIMARY_ROOT/.work/worktrees/<iter>"
   ```
 
-## 流程速查
+## The flow at a glance
 
-| 阶段 | 做什么 | 硬线 |
+| Stage | What to do | Hard line |
 |---|---|---|
-| 开工 | Step 0 自检 → 没隔离就建 worktree+分支 | 不在 main/主检出上开发 |
-| 开发 | 在 worktree 里改、提交 | — |
-| 合并前 | 落后目标分支就先更新（防 stale 回退）| 见下节 |
-| 集成 | 走 MR，不直推 main | 默认分支受保护时走 MR |
-| 收尾 | 立刻清理 worktree + 本地分支 + 远端分支 | 确认已集成才删 |
+| Start | Step 0 check → create a worktree and branch if not isolated | No development on main or in the main checkout |
+| Develop | Edit and commit in the worktree | — |
+| Before the merge | If you are behind the target branch, update first (prevents stale reverts) | See the next section |
+| Integrate | Go through an MR; do not push straight to main | When the default branch is protected, use an MR |
+| Clean up | Remove the worktree, the local branch and the remote branch at once | Delete only after you confirm the integration |
 
-表是阶段清单，下图把贯穿的**三道判定门**串起来（隔离 / 合并前更新 / 清理前已集成）：
+The table lists the stages. The chart below joins the **three decision gates** that run through them (isolated / updated before the merge / integrated before cleanup):
 
 ```mermaid
 flowchart TD
-  T["要动手：任何迭代 / 功能 / 哪怕一行"] --> Q0{"Step 0：GIT_DIR ≠ GIT_COMMON 且在命名功能分支?"}
-  Q0 -->|"否（主检出 / 还在 main / detached）"| NEW["git worktree add -b iter <primary-root>/.work/worktrees/iter，进去"]
-  Q0 -->|"是，已隔离"| DEV["在 worktree 里改 + 提交"]
+  T["About to start: any iteration / feature / even one line"] --> Q0{"Step 0: GIT_DIR ≠ GIT_COMMON and on a named feature branch?"}
+  Q0 -->|"no (main checkout / still on main / detached)"| NEW["git worktree add -b iter <primary-root>/.work/worktrees/iter, then go there"]
+  Q0 -->|"yes, isolated"| DEV["Edit + commit in the worktree"]
   NEW --> DEV
-  DEV --> M{"合并前：落后目标分支?"}
-  M -->|"是"| UPD["先更新（私有分支 rebase / 已推送的 merge 或 update branch）→ 看碰撞集全内容 diff 防 stale 回退"]
-  M -->|"否"| MR["走 MR 集成，不直推 main"]
+  DEV --> M{"Before the merge: behind the target branch?"}
+  M -->|"yes"| UPD["Update first (rebase a private branch / merge or update branch for a pushed one) → read the full diff of the colliding files to prevent stale reverts"]
+  M -->|"no"| MR["Integrate through an MR; no direct push to main"]
   UPD --> MR
-  MR --> INT{"已集成? 开发分支: MR merged 或 tip 是目标祖先（squash 测不到→保守保留）；main/默认分支只认平台 merge"}
-  INT -->|"是"| CLEAN["立刻清理：worktree remove + branch -d + 删远端分支"]
-  INT -->|"否"| WAIT["未确认，先留着"]
+  MR --> INT{"Integrated? Development branches: the MR is merged, or the tip is an ancestor of the target (a squash cannot be tested → keep to be safe); main/default branch: only a platform merge counts"}
+  INT -->|"yes"| CLEAN["Clean up at once: worktree remove + branch -d + delete the remote branch"]
+  INT -->|"no"| WAIT["Not confirmed, keep it for now"]
 ```
 
-## 合并前：落后就先更新（防 stale 静默回退）
+## Before the merge: if you are behind, update first (prevents silent stale reverts)
 
-长活分支从旧基线分出去后，目标分支往往又前进了——所以**落后就先更新到目标分支再合并**。
+After a long-lived branch leaves an old baseline, the target branch usually moves on. So **if you are behind, update to the target branch first, then merge**.
 
-为什么不能直接合：当分支**整文件重写 / 重新生成 / 格式化**了一个旧快照（formatter、重生成 codegen、改 lockfile、大范围 find/replace），合并会用分支的旧内容**把目标刚修复的那块悄悄盖掉**。**squash 最危险**——压成一个 commit，事后翻历史看不出。
+Why not merge directly: when a branch has **rewritten, regenerated or reformatted whole files** from an old snapshot (a formatter, regenerated code, a changed lockfile, a broad find/replace), the merge uses the branch's old content and **silently overwrites the part the target has just fixed**. **A squash is the most dangerous**: it becomes one commit, and the history shows nothing afterwards.
 
-> 精确边界：不是"落后就必回退"，也不是"两侧都改过就回退"——坑**只在分支用旧版本盖回目标已修复的同一块**时。别两头过读。
+> The exact limit: being behind does not always cause a revert, and neither do changes on both sides. The trap springs **only when the branch puts an old version back over the same part that the target has already fixed**. Do not read too much into either side.
 
-合并前序：`git fetch` → 钉住目标 SHA → 判断是否落后 → 私有分支可 rebase / 已推送挂 MR 的分支用 merge 或平台 "update branch"（别无脑 rebase+force-push）→ 合并后**看碰撞集的全内容 diff**（`--stat` 看不出文件内回退）。完整命令见 worktree-isolation 的 [推送 / 建 MR / 合并前的落地检查](../skills/worktree-isolation/references/pre-merge-landing-checks.md)"合并回目标分支前"段。
+Order before the merge: `git fetch` → pin the target SHA → check whether you are behind → a private branch can rebase; a pushed branch with an MR uses merge or the platform's "update branch" (do not rebase and force-push by reflex) → after the merge, **read the full diff of the colliding files** (`--stat` does not show a revert inside a file). The complete commands are in the section on updating before merging into the target branch, in worktree-isolation's [landing checks before a push, an MR or a merge](../skills/worktree-isolation/references/pre-merge-landing-checks.md).
 
-## 收尾：一集成就清理（本地 + 远端）
+## Cleanup: as soon as it is integrated (local + remote)
 
-**"已集成"判据**（**开发分支之间**，任一即真）：MR 已 merge；或分支 tip 是目标分支祖先（`git merge-base --is-ancestor <branch> <target>` 退出 0）。squash 合并测不到祖先 → 当"未确认"保守保留。`main`/默认分支更严：只认平台 MR/PR 已在当前 head SHA 上完成 merge（见 [合并执行与收尾清理](../skills/worktree-isolation/references/merge-and-teardown.md)「"已集成"判据」）。
+**What counts as "integrated"** (**between development branches**, either one is enough): the MR is merged; or the branch tip is an ancestor of the target branch (`git merge-base --is-ancestor <branch> <target>` exits 0). A squash merge leaves no ancestor to test → treat it as "not confirmed" and keep it to be safe. `main` or the default branch is stricter: only a platform MR/PR merge completed at the current head SHA counts (see the integration criteria in [merging and teardown](../skills/worktree-isolation/references/merge-and-teardown.md)).
 
-**删目录之前先扫一眼被 ignore 的产物**——`git worktree remove` 不带 `--force` 会拒绝脏树和未跟踪文件，但 **gitignored 文件不算"脏"，会跟着目录一起被删且 git 不拦你**，删完找不回来：
+**Look at the ignored outputs before you delete the directory.** `git worktree remove` without `--force` refuses a dirty tree and untracked files, but **gitignored files do not count as "dirty": they are deleted with the directory, git does not stop you**, and they cannot be recovered:
 
 ```bash
-git -C <worktree路径> status --ignored -s   # 必须 exit 0；命令失败按"没扫"处理，别当空输出继续删
+git -C <worktree path> status --ignored -s   # must exit 0; if the command fails, treat it as "not scanned" and do not go on as if the output were empty
 ```
 
-判据是**重算代价**，不是"是不是被 ignore"：
+What decides is **the cost of recreating a file**, not whether it is ignored:
 
-- **重算便宜的直接丢**，不必请示：`.venv`、`node_modules`、构建/测试产物、缓存、日志。
-- **重算贵的先 rsync 回主检出**：跑很久才拿到的中间数据、采集结果、训练产物。
-- 拿不准就按贵的那类处理。
+- **Cheap to recreate: drop it**, without asking: `.venv`, `node_modules`, build and test outputs, caches, logs.
+- **Costly to recreate: rsync it to the main checkout first**: intermediate data that took a long run to get, collected results, training outputs.
+- If you are not sure, treat it as costly.
 
 ```bash
-# 在主检出里跑，不在要删的 worktree 内
-git worktree remove <path>      # 不带 --force：脏树/锁会拒绝→先查原因
-git branch -d <branch>          # -d 不是 -D：未合并会拒绝=安全网
+# Run in the main checkout, not inside the worktree you are removing
+git worktree remove <path>      # without --force: a dirty or locked tree is refused → find out why first
+git branch -d <branch>          # -d, not -D: refusing an unmerged branch is the safety net
 git worktree prune
-git worktree list && git branch # 验证都没了
+git worktree list && git branch # check that both are gone
 ```
 
-**要不要删，看分支合并后还用不用，不看名字。**
+**Whether to delete a branch depends on whether it is still used after the merge, not on its name.**
 
-- 远端只清理本次交付创建、合并后无人再用的临时源分支。已发布完的 `release/*` 也按这个条件判断。
-- 还要继续使用的分支留着，建 MR 时也别给它设 remove-source-branch：例如把 `dev` 合进 `main` 时的 `dev`，或还要打 tag、出补丁的发布分支。
-- 拿不准就先留着，并说明原因。
+- On the remote, clean up only temporary source branches that this delivery created and nobody uses after the merge. The same condition applies to a `release/*` branch that has been released.
+- Keep a branch that stays in use, and do not set remove-source-branch for it when you create the MR: for example `dev` when `dev` is merged into `main`, or a release branch that still needs a tag or a patch.
+- If you are not sure, keep it and say why.
 
-远端分支：MR 路径在**用户已明确下达合并指令**（按「合并执行协议」——见 [合并执行与收尾清理](../skills/worktree-isolation/references/merge-and-teardown.md)）后，随合并用平台 remove-source-branch 顺手删（执行建议的守卫命令形态见该协议第 3 条，`--remove-source-branch` 随之附带；本页不给可复制的裸 merge 命令）；清理压力不是合并授权，合并后还要继续使用的分支绝不设 remove-source-branch。本地 merge 路径推过远端的用 `git push origin --delete <branch>`。
+The remote branch: on the MR path, once **the user has explicitly ordered the merge** (under the merge protocol in [merging and teardown](../skills/worktree-isolation/references/merge-and-teardown.md)), the platform's remove-source-branch deletes it along with the merge. Item 3 of that protocol has the recommended guarded command, which `--remove-source-branch` goes with; this page gives no bare merge command to copy. Wanting to clean up is not an authorization to merge, and a branch that stays in use never gets remove-source-branch. On the local merge path, a branch that was pushed uses `git push origin --delete <branch>`.
 
-**安全红线**：只在确认已集成后删；用 `remove`（不 `--force`）+ `branch -d`（不 `-D`），被拒绝正是防误删未交付工作；绝不盲删主检出/默认分支。批量清积压用 `skills/worktree-isolation/scripts/worktree-sweep.sh`（默认 dry-run，`--apply` 才动手）。
+**Safety limits**: delete only after you confirm the integration. Use `remove` (without `--force`) and `branch -d` (not `-D`); a refusal is exactly what protects undelivered work. Never delete the main checkout or the default branch blindly. To clear a backlog in bulk, use `skills/worktree-isolation/scripts/worktree-sweep.sh` (a dry run by default; it acts only with `--apply`).
 
-## 延伸阅读
+## Further reading
 
-- [worktree-isolation 技能](../skills/worktree-isolation/SKILL.md)（开工自检与各时点入口）
-- [推送 / 建 MR / 合并前的落地检查](../skills/worktree-isolation/references/pre-merge-landing-checks.md)（含合并前更新的完整命令序）
-- [合并执行与收尾清理](../skills/worktree-isolation/references/merge-and-teardown.md)（合并执行协议、已集成判据、清理序列）
-- [架构总览](ARCHITECTURE.md)
-- 交互式 merge 菜单：若装了 `superpowers:finishing-a-development-branch`，可交给它处理；它删 worktree 前不扫 gitignored 产物，删前仍按上文先扫
+- [worktree-isolation skill](../skills/worktree-isolation/SKILL.md) (the check before you start, and the entry for each moment)
+- [Landing checks before a push, an MR or a merge](../skills/worktree-isolation/references/pre-merge-landing-checks.md) (with the full command order for updating before a merge)
+- [Merging and teardown](../skills/worktree-isolation/references/merge-and-teardown.md) (merge protocol, integration criteria, cleanup order)
+- [Architecture overview](ARCHITECTURE.md)
+- An interactive merge menu: if `superpowers:finishing-a-development-branch` is installed, it can handle this. It does not scan gitignored outputs before it deletes a worktree, so scan first as described above

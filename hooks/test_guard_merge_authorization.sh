@@ -541,11 +541,11 @@ for beside_help in 'glab mr merge 123 --auto-merge=false --yes && glab mr merge 
   probe deny "$FEAT_CWD" "$beside_help"
 done
 # A value-taking flag swallows a following --help: the command still merges.
-text_has '目标没有核实' 'glab mr merge 123 -m --help --auto-merge=false --yes'
+text_has 'could not verify what this command would merge' 'glab mr merge 123 -m --help --auto-merge=false --yes'
 probe allow "$FEAT_CWD" 'glab help mr merge'
 probe allow "$FEAT_CWD" 'gh help pr merge'
-text_has '多个平台合并' 'gh pr merge 1 --squash && gh pr merge 2 --squash'
-text_has 'API 合并一律不放行' 'curl -X PUT --next https://api.github.com/repos/o/r/pulls/1/merge https://api.github.com/repos/o/r/pulls/2/merge'
+text_has 'this command merges more than once' 'gh pr merge 1 --squash && gh pr merge 2 --squash'
+text_has 'API merges are never allowed' 'curl -X PUT --next https://api.github.com/repos/o/r/pulls/1/merge https://api.github.com/repos/o/r/pulls/2/merge'
 
 # A grant program that fails to answer is a deny, never a release.
 printf 'raise SystemExit(1)\n' >"$runtime/merge-guard-grant.py"
@@ -553,7 +553,7 @@ cp "$(dirname "$GUARD")/merge-guard-scan.sh" "$runtime/merge-guard-scan.sh"
 for broken in 'gh pr merge 7 --repo github.com/o/r --squash' 'ccl-merge-grant list'; do
   out=$(jq -nc --arg c "$broken" --arg w "$FEAT_CWD" '{tool_input:{command:$c},cwd:$w,session_id:"broken"}' \
     | TMPDIR="$tmp" bash "$runtime/$entry")
-  if printf '%s' "$out" | jq -e '.hookSpecificOutput | .permissionDecision == "deny" and (.permissionDecisionReason | contains("核对失败"))' >/dev/null; then
+  if printf '%s' "$out" | jq -e '.hookSpecificOutput | .permissionDecision == "deny" and (.permissionDecisionReason | contains("could not be checked"))' >/dev/null; then
     pass=$((pass+1))
   else
     fail=$((fail+1)); echo "FAIL  broken grant program must deny: $broken -> $out" >&2
@@ -626,11 +626,11 @@ reason_has() { # reason_has <want-substring|!want> <cwd> <cmd>
   esac
 }
 # The unexpandable-target deny explains itself and offers the literal-path escape…
-reason_has '展开不了'  "$MAIN_CWD" 'git -C "$WT" merge origin/main --no-edit'
-reason_has '字面绝对路径' "$MAIN_CWD" 'git -C "$WT" merge origin/main --no-edit'
+reason_has 'is a shell variable'  "$MAIN_CWD" 'git -C "$WT" merge origin/main --no-edit'
+reason_has 'literal absolute path' "$MAIN_CWD" 'git -C "$WT" merge origin/main --no-edit'
 # …while a REAL default-branch advance keeps the original, more severe reason.
-reason_has '!展开不了' "$MAIN_CWD" 'git merge origin/main'
-reason_has '直接推进'  "$MAIN_CWD" 'git merge origin/main'
+reason_has '!is a shell variable' "$MAIN_CWD" 'git merge origin/main'
+reason_has 'would update main'  "$MAIN_CWD" 'git merge origin/main'
 
 # Lazy git-context loading: ordinary non-landing commands (including git status,
 # git diff, git checkout -b, pytest, ls, gh pr view) must spawn ZERO git child

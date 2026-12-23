@@ -1,4 +1,4 @@
-# ccl-skills 安装与更新（薄封装，逻辑在 scripts/install*.sh）
+# Install and update ccl-skills (a thin wrapper; the logic is in scripts/install*.sh)
 .PHONY: help test test-affected test-affected-plan test-repo-gates test-regressions-fast test-code-review test-code-review-1 test-code-review-2 test-code-review-abort-leak test-code-review-abort-leak-1 test-code-review-abort-leak-2 test-check-ccl-regressions test-verify-sandbox test-code-quality-tasks install install-dsh prepare-stable-marketplaces update-local install-npm uninstall-npm install-antigravity update-antigravity install-opencode install-opencode-no-agent install-opencode-commands install-gates install-codex-cron update update-npm update-opencode update-opencode-no-agent prune-cache eval-routing eval-routing-bank eval-body-compliance eval-golden-trace eval-health eval-paired npm-build npm-test npm-pack-verify npm-host-smoke npm-publish-dry
 .DEFAULT_GOAL := help
 CCL_SKILL_DEFAULT_BASE_REF ?= origin/dev
@@ -10,15 +10,15 @@ CCL_SKILL_DEFAULT_BASE_REF ?= origin/dev
 export RUBYOPT
 eval-routing eval-routing-bank eval-body-compliance eval-golden-trace eval-health: override RUBYOPT := $(if $(filter -Ku,$(RUBYOPT)),$(RUBYOPT),-Ku $(RUBYOPT))
 
-help: ## 显示可用目标
+help: ## Show the available targets
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-20s %s\n", $$1, $$2}'
 
-# `test` 是纯 prerequisites 聚合、无自有 recipe：往本地全量测试加套件必须落进某个
-# 子目标，而每个叶子子目标都被 CI 消费（repository-gates / code-review-regressions-1/-2
-# / code-review-abort-leak-1/-2 直跑，fast lane 由 regression-fast job 直跑），杜绝"进了 make test 却不进
-# 任何 CI job"的 false-green（specs/035-ci-critical-path-split/plan.md、
-# specs/036-ci-parallel-shards/plan.md）。
-test: test-repo-gates test-regressions-fast test-code-review ## 运行本仓确定性 gate、脚本测试和 Python 回归
+# `test` only lists prerequisites and has no recipe of its own: a suite added to the full local test must go
+# into one of the sub-targets, and CI runs every leaf sub-target (repository-gates, code-review-regressions-1/-2
+# and code-review-abort-leak-1/-2 directly; the fast lane in the regression-fast job). That rules out a false
+# green where a suite is in `make test` but in no CI job (specs/035-ci-critical-path-split/plan.md,
+# specs/036-ci-parallel-shards/plan.md).
+test: test-repo-gates test-regressions-fast test-code-review ## Run this repository's deterministic gates, script tests and Python regressions
 
 ifneq ($(filter test-affected test-affected-plan,$(MAKECMDGOALS)),)
 _AFFECTED_CLI_VARS := $(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $(v))),$(v)))
@@ -37,13 +37,13 @@ export FULL
 endif
 endif
 
-test-affected: ## 按改动路径快速运行相关检查与并行套件（推送前跑这个；全量由 CI 跑；FULL=1 含慢速套件）
+test-affected: ## Run the checks and suites the changed paths affect, in parallel (run this before a push; CI runs the full set; FULL=1 adds the slow suites)
 	python3 scripts/select-affected-tests.py --repo . --run
 
-test-affected-plan: ## 预览按改动路径选中的辅助测试命令（只读干跑）
+test-affected-plan: ## Preview the test commands selected for the changed paths (read-only dry run)
 	python3 scripts/select-affected-tests.py --repo . --dry-run
 
-test-repo-gates: ## 仓库确定性 gate 与脚本/Python 回归（CI repository-gates job；不含 code-review 族与 fast 回归 lane）
+test-repo-gates: ## Repository gates and script/Python regressions (CI job repository-gates; without the code-review family and the fast regression lane)
 	bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .
 	CCL_SKILL_EVIDENCE_CARD_STRICT_SELFTEST=1 bash skills/skill-extraction-workflow/scripts/check-evidence-card-leak.sh --self-test
 	bash skills/skill-extraction-workflow/scripts/generic-r0-leak-scan.sh --self-test
@@ -114,23 +114,24 @@ test-repo-gates: ## 仓库确定性 gate 与脚本/Python 回归（CI repository
 	python3 -m pytest -q skills/test-artifact-management/references/test_gen_report.py
 	python3 -m unittest eval.test_subagent_owner_audit eval.test_skill_effectiveness_bridge eval.test_skill_effectiveness_trial eval.test_reviewer_calibration_protocol eval.test_design_judge eval.test_owner_role_audit eval.test_code_quality_summary eval.test_code_quality_agents
 
-test-regressions-fast: ## fast 回归 lane（CI regression-fast 并行 job；本地 make test 直跑）
+test-regressions-fast: ## Fast regression lane (parallel CI job regression-fast; `make test` runs it directly)
 	bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --fast
 
-# 两个分片按 CI 实测耗时均分（run 32593624728 量级：分片 1 ≈ init_policy_matrix
-# 251s + opencode_packet（替代 opencode_review_retry 86s）+ 小件；分片 2 ≈ review_gate 165s +
-# cli_review_wrappers 141s + claude_packet（替代 claude_review_probe 35s）+ 小件；各 ≈ 350s）。
-# 新增套件时按该基准挑分片，别都堆一边。
-# review_gate_abort_leak 独占一个 job，不进任何并行分片：它两条腿各要跑一整轮
-# test_review_gate.sh 并等到某个 hang 用例在飞，与别的套件抢同一台 runner 时
-# 那一轮会拖到远超预算——实测放进分片 1 后烧掉 408s 仍未到达目标用例而红。
-# CI 实测：两条腿合跑 213s/214s，是最长分支（次长 code-review-regressions-2 188s/190s）。
-# 上界 45s→25s 只动了 1s——成本大头是每条腿各一整轮 test_review_gate.sh，不是那段等待。
-# 故 CI 把两条腿拆成两个并行 job：终态实测 177s / 114s，最长分支 188s，关键路径零增长。
-# 本地 make test 仍全跑。
-test-code-review: test-code-review-1 test-code-review-2 test-code-review-abort-leak ## code-review 技能回归族（CI 两个并行分片 job + abort-leak job）
+# The two shards split the time measured in CI evenly (on the scale of run 32593624728: shard 1 is about
+# init_policy_matrix 251s + opencode_packet (which replaced opencode_review_retry, 86s) + small suites; shard 2 is
+# about review_gate 165s + cli_review_wrappers 141s + claude_packet (which replaced claude_review_probe, 35s) +
+# small suites; about 350s each). Use these figures to pick a shard for a new suite; do not pile them on one side.
+# review_gate_abort_leak has a job of its own and joins no parallel shard: each of its two legs runs a whole round
+# of test_review_gate.sh and waits until a hanging case is in flight. When it shares a runner with other suites,
+# that round runs far past its budget: in shard 1 it used 408s without reaching the target case, and failed.
+# Measured in CI: both legs together took 213s/214s, the longest branch (next was code-review-regressions-2 at
+# 188s/190s). Lowering the upper bound from 45s to 25s saved only 1s, because most of the cost is the whole
+# test_review_gate.sh round in each leg, not that wait. So CI runs the legs as two parallel jobs: the final
+# measurement was 177s / 114s with the longest branch at 188s, so the critical path did not grow.
+# `make test` still runs everything locally.
+test-code-review: test-code-review-1 test-code-review-2 test-code-review-abort-leak ## code-review skill regressions (CI: two parallel shard jobs + the abort-leak jobs)
 
-test-code-review-1: ## code-review 分片 1（CI code-review-regressions-1 job）
+test-code-review-1: ## code-review shard 1 (CI job code-review-regressions-1)
 	bash scripts/run-parallel-suites.sh --label code_review_shard_1 \
 	  skills/code-review/scripts/test_concern_excerpt.sh \
 	  skills/code-review/scripts/test_parse_probe_result.sh \
@@ -146,7 +147,7 @@ test-code-review-1: ## code-review 分片 1（CI code-review-regressions-1 job�
 	  skills/code-review/scripts/test_review_receipt.py \
 	  skills/code-review/scripts/test_codex_packet.py
 
-test-code-review-2: ## code-review 分片 2（CI code-review-regressions-2 job）
+test-code-review-2: ## code-review shard 2 (CI job code-review-regressions-2)
 	bash scripts/run-parallel-suites.sh --label code_review_shard_2 \
 	  skills/code-review/scripts/test_claude_packet.py \
 	  skills/code-review/scripts/test_review_gate.sh \
@@ -159,75 +160,76 @@ test-code-review-2: ## code-review 分片 2（CI code-review-regressions-2 job�
 	  skills/code-review/scripts/test_acp_packet.py \
 	  skills/code-review/scripts/test_code_review_identity.sh
 
-# 覆盖结构：回收器是**一份共享代码**，leg 1 证一次即够；上界是**每个 stub 各一份**
-# （假 Claude CLI，与 fallback 用的假 Kimi CLI），故 leg 2 要对两个 fixture 各跑一次
-# ——实测（当时 fallback 还是 candidate stub）：只把 fallback 的上界改回无界，leg2/fallback 红而 leg2/claude 仍绿。
-test-code-review-abort-leak: test-code-review-abort-leak-1 test-code-review-abort-leak-2 ## 中断后不留 reviewer wrapper 的探针（本地全跑；CI 两个并行 job）
+# What the legs cover: the reaper is **one piece of shared code**, so proving it once in leg 1 is enough. The upper
+# bound exists **once per stub** (the fake Claude CLI, and the fake Kimi CLI the fallback uses), so leg 2 runs once
+# for each fixture. Measured when the fallback was still the candidate stub: removing only the fallback's upper
+# bound turned leg2/fallback red while leg2/claude stayed green.
+test-code-review-abort-leak: test-code-review-abort-leak-1 test-code-review-abort-leak-2 ## Probe that an interrupted review leaves no reviewer wrapper behind (all of it locally; two parallel CI jobs)
 
-test-code-review-abort-leak-1: ## 探针 leg 1（假 Claude CLI）+ leg 2（fallback stub）（CI code-review-abort-leak-1 job）
+test-code-review-abort-leak-1: ## Probe leg 1 (fake Claude CLI) + leg 2 (fallback stub) (CI job code-review-abort-leak-1)
 	ABORT_LEAK_PROBE_LEG=1 ABORT_LEAK_PROBE_CLIENT=claude bash skills/code-review/scripts/test_review_gate_abort_leak.sh
 	ABORT_LEAK_PROBE_LEG=2 ABORT_LEAK_PROBE_CLIENT=fallback bash skills/code-review/scripts/test_review_gate_abort_leak.sh
 
-test-code-review-abort-leak-2: ## 探针 leg 2（假 Claude CLI）：不可 trap 的中断由 fixture 自身上界兜住（CI code-review-abort-leak-2 job）
+test-code-review-abort-leak-2: ## Probe leg 2 (fake Claude CLI): the fixture's own upper bound covers an interrupt that cannot be trapped (CI job code-review-abort-leak-2)
 	ABORT_LEAK_PROBE_LEG=2 ABORT_LEAK_PROBE_CLIENT=claude bash skills/code-review/scripts/test_review_gate_abort_leak.sh
 
-test-check-ccl-regressions: ## 运行 check-ccl-skills shell wrapper 全量回归（CI changes-gated 同入口）
+test-check-ccl-regressions: ## Run the full check-ccl-skills shell wrapper regressions (same entry point as the CI job changes-gated)
 	bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --full
 
-test-verify-sandbox: ## verify-sandbox 行为套件（需本机 docker，故不进默认 test；改 scripts/verify-sandbox 必跑）
+test-verify-sandbox: ## verify-sandbox behavior suite (needs local docker, so it is not in the default test; required after a change to scripts/verify-sandbox)
 	bash scripts/verify-sandbox/test.sh
 
-install: ## 安装检测到的 Claude Code、Codex、OpenCode 和 Antigravity 集成
+install: ## Install for every detected host: Claude Code, Codex, OpenCode and Antigravity
 	bash scripts/install.sh
 
-install-antigravity: ## 从当前 checkout 安装/刷新 Antigravity 原生插件（只替换本脚本装过的 ccl-skills 插件）
+install-antigravity: ## Install or refresh the native Antigravity plugin from this checkout (replaces only a ccl-skills plugin this script installed)
 	bash scripts/install-antigravity.sh
 
-update-antigravity: ## 按 Git 更新渠道刷新 Antigravity，不切换或拉取用户分支
+update-antigravity: ## Refresh Antigravity from the Git update channel, without switching or pulling your branch
 	python3 -I scripts/stable-update.py $@
 
-install-dsh: ## 从当前检出安装 dsh Skills（可选）
+install-dsh: ## Install the dsh skills from this checkout (optional)
 	bash scripts/install-dsh.sh install
 
-prepare-stable-marketplaces: ## 维护者核对远端 stable 和正式 tag 后，在本地切换两个插件源
+prepare-stable-marketplaces: ## For maintainers: check the remote stable branch and the release tag, then switch both plugin sources locally
 	python3 -I scripts/stable-update.py prepare
 
-install-opencode: ## 安装/刷新 OpenCode 原生全局 skills、兼容 skills、plugin 和 commands
+install-opencode: ## Install or refresh the native global OpenCode skills, compatibility skills, plugin and commands
 	bash scripts/install-opencode.sh
 
-install-opencode-no-agent: ## 同 install-opencode，但跳过 ~/.agents/skills 兼容同步（技能只进 ~/.config/opencode/skills）
+install-opencode-no-agent: ## Same as install-opencode, but skips the ~/.agents/skills compatibility sync (skills go only to ~/.config/opencode/skills)
 	bash scripts/install-opencode.sh --no-agent
 
-install-opencode-commands: ## 给目标项目安装 OpenCode command（用 TARGET=/path/to/project）
+install-opencode-commands: ## Install the OpenCode commands into a target project (TARGET=/path/to/project)
 	bash scripts/install-opencode-commands.sh "$${TARGET:-.}"
 
-install-gates: ## 给产品仓安装 gate backstop（默认 warn-only；各 gate 按确定性与仓库就绪度单独决定是否阻断，见 README）
-	@[ -n "$(TARGET)" ] || { echo "用法: make install-gates TARGET=/path/to/repo"; exit 2; }
+install-gates: ## Install the gates into a product repository (warn-only by default; whether a gate blocks is decided per gate, by how deterministic it is and how ready the repository is; see docs/installation.md)
+	@[ -n "$(TARGET)" ] || { echo "Usage: make install-gates TARGET=/path/to/repo"; exit 2; }
 	bash scripts/install-gates.sh "$(TARGET)"
 
-eval-routing: ## F4 Tier-1 静态路由分析器（触发词碰撞 / 悬空重定向；客观失败非 0 退出）
+eval-routing: ## F4 Tier-1 static routing analyzer (trigger collisions, dangling redirects; exits non-zero on an objective failure)
 	ruby skills/skill-extraction-workflow/scripts/eval-routing.rb .
 
-eval-routing-bank: ## F4 Tier-2 路由 task-bank 廉价 grader（advisory dashboard；需本机 claude CLI）
+eval-routing-bank: ## F4 Tier-2 low-cost grader for the routing task bank (advisory dashboard; needs the local claude CLI)
 	ruby skills/skill-extraction-workflow/scripts/eval-routing-bank.rb .
 
-eval-body-compliance: ## 技能正文硬规则是否真被执行（advisory；需本机 claude CLI）
+eval-body-compliance: ## Check whether agents really follow the hard rules in skill bodies (advisory; needs the local claude CLI)
 	ruby eval/body-compliance-eval.rb . --json /tmp/body-compliance.json
 
-eval-golden-trace: ## F4 Tier-3 hub golden trace 真 agent 回放（advisory，人工判定；需本机 claude CLI）
+eval-golden-trace: ## F4 Tier-3 hub golden trace replayed with a real agent (advisory, judged by a person; needs the local claude CLI)
 	ruby skills/skill-extraction-workflow/scripts/eval-golden-trace.rb .
 
-eval-health: ## F4 描述性信号仪表盘（advisory 0-10 显示值 + 同尺子变化；T2/T3 报告按需喂入）
+eval-health: ## F4 dashboard of descriptive signals (advisory 0-10 display values and changes on the same scale; feed in T2/T3 reports as needed)
 	ruby skills/skill-extraction-workflow/scripts/eval-health.rb .
 
-test-code-quality-tasks: ## 代码质量题的评分器正反例校验（不调用模型；需 Go 和能直接运行 TypeScript 的 Node 22.18+）
+test-code-quality-tasks: ## Check the code-quality task graders against good and bad examples (no model calls; needs Go and Node 22.18+, which runs TypeScript directly)
 	python3 skills/skill-extraction-workflow/scripts/skill-paired-eval.py --check-oracles --tasks-dir=eval/code-quality-tasks --jobs 6
 
-eval-paired: ## 技能改动前后的配对行为评测（advisory；需本机 claude CLI；BASE=<ref> CANDIDATE=<ref> OUT=<仓外私有目录>）
+eval-paired: ## Paired behavior evaluation before and after a skill change (advisory; needs the local claude CLI; BASE=<ref> CANDIDATE=<ref> OUT=<private directory outside the repository>)
 	@test -n "$(OUT)" -a -n "$(BASE)" -a -n "$(CANDIDATE)" || { echo "usage: make eval-paired BASE=<ref> CANDIDATE=<ref> OUT=<dir outside this checkout> [PAIRED_ARGS=...]" >&2; exit 2; }
 	python3 skills/skill-extraction-workflow/scripts/skill-paired-eval.py --out "$(OUT)" --base "$(BASE)" --candidate "$(CANDIDATE)" $(PAIRED_ARGS)
 
-install-codex-cron: ## 同 install，并给 Codex 装每日 cron 伪自动更新（改 crontab）
+install-codex-cron: ## Same as install, plus a daily cron job that stands in for Codex auto-update (changes your crontab)
 	bash scripts/install.sh --codex-cron
 
 # Only a command-line override selects a branch. Keep it out of recipe text.
@@ -239,56 +241,56 @@ override CCL_UPDATE_BRANCH := $(value BRANCH)
 export CCL_UPDATE_BRANCH
 endif
 
-update: ## 刷新 Git 集成及已启用的 dsh，可用 BRANCH=main 测试官方分支
+update: ## Refresh the Git-based installs, and dsh if enabled; BRANCH=main tests an official branch
 	python3 -I scripts/stable-update.py $@
 
-update-local: ## 开发模式，从当前检出刷新本地资产，插件仍通过各自的 Marketplace 刷新
+update-local: ## Development mode: refresh local assets from this checkout; plugins still refresh through their own marketplace
 	python3 -I scripts/stable-update.py $@
 
-update-opencode: ## 按 Git 更新渠道刷新 OpenCode，同时同步 ~/.agents/skills
+update-opencode: ## Refresh OpenCode from the Git update channel and also sync ~/.agents/skills
 	python3 -I scripts/stable-update.py $@
 
-update-opencode-no-agent: ## 同 update-opencode，但跳过 ~/.agents/skills 兼容同步
+update-opencode-no-agent: ## Same as update-opencode, but skips the ~/.agents/skills compatibility sync
 	python3 -I scripts/stable-update.py $@
 
-prune-cache: ## 删除 Claude 端 ccl-skills 旧版本插件缓存（保留当前安装版本）
-	# `claude plugin prune` 只清自动装的依赖，不清旧版本目录；Claude 每次更新会留一个旧版本目录。
-	# Codex 端缓存原地替换（恒为 local），不累积，无需处理。安全起见：拿不到当前版本就不删。
+prune-cache: ## Delete cached old ccl-skills plugin versions for Claude (keeps the installed version)
+	# `claude plugin prune` removes only automatically installed dependencies, not old version directories; each Claude update leaves one behind.
+	# The Codex cache is replaced in place (always `local`), so nothing piles up there. To be safe, delete nothing when the current version is unknown.
 	@base="$$HOME/.claude/plugins/cache/ccl-skills/ccl-skills"; \
-	[ -d "$$base" ] || { echo "无缓存目录，跳过"; exit 0; }; \
+	[ -d "$$base" ] || { echo "No cache directory, skipped"; exit 0; }; \
 	active=$$(jq -r '.plugins["ccl-skills@ccl-skills"][0].version // empty' "$$HOME/.claude/plugins/installed_plugins.json" 2>/dev/null); \
-	[ -n "$$active" ] || { echo "⚠ 无法确定当前版本（缺 jq 或无安装记录），为安全不删，请手动清理 $$base"; exit 0; }; \
-	[ -d "$$base/$$active" ] || { echo "⚠ 当前版本 $$active 的缓存目录不存在，安装记录可能不一致，为安全不删"; exit 0; }; \
-	removed=0; for d in "$$base"/*/; do v=$$(basename "$$d"); [ "$$v" = "$$active" ] && continue; echo "删除旧版本缓存 $$v"; rm -rf "$$d"; removed=1; done; \
-	[ "$$removed" = 0 ] && echo "无旧版本缓存可清（当前 $${active}）" || echo "完成，保留当前版本 $$active"
+	[ -n "$$active" ] || { echo "⚠ Cannot tell which version is current (jq or the install record is missing), so nothing was deleted. Clean up $$base by hand"; exit 0; }; \
+	[ -d "$$base/$$active" ] || { echo "⚠ The cache directory of the current version $$active does not exist, so the install record may be wrong and nothing was deleted"; exit 0; }; \
+	removed=0; for d in "$$base"/*/; do v=$$(basename "$$d"); [ "$$v" = "$$active" ] && continue; echo "Deleting cached old version $$v"; rm -rf "$$d"; removed=1; done; \
+	[ "$$removed" = 0 ] && echo "No cached old version to delete (current: $${active})" || echo "Done; kept the current version $$active"
 
-# --- 统一 npm 分发（Claude Code + Codex + OpenCode + Antigravity）---
+# --- Single npm package (Claude Code + Codex + OpenCode + Antigravity) ---
 NPM_PKG_DIR := packages/ccl-skills-npm
 
-install-npm: ## 从 @ccoalm/ccl-skills 安装所有检测到的宿主
-	@out=$$(npm view @ccoalm/ccl-skills version 2>&1) || { case "$$out" in *E404*) echo "@ccoalm/ccl-skills 尚未完成首次发布；当前请使用 make install" >&2 ;; *) echo "npm registry 查询失败；请检查网络、registry 和登录状态" >&2 ;; esac; exit 4; }
+install-npm: ## Install every detected host from @ccoalm/ccl-skills
+	@out=$$(npm view @ccoalm/ccl-skills version 2>&1) || { case "$$out" in *E404*) echo "@ccoalm/ccl-skills has not had its first release yet; use make install for now" >&2 ;; *) echo "The npm registry query failed; check the network, the registry and your login" >&2 ;; esac; exit 4; }
 	npm install --global @ccoalm/ccl-skills
 	ccl-skills install
 
-update-npm: ## 升级 npm 包并刷新所有检测到的宿主
-	@out=$$(npm view @ccoalm/ccl-skills version 2>&1) || { case "$$out" in *E404*) echo "@ccoalm/ccl-skills 尚未完成首次发布；当前请使用 make update" >&2 ;; *) echo "npm registry 查询失败；请检查网络、registry 和登录状态" >&2 ;; esac; exit 4; }
+update-npm: ## Upgrade the npm package and refresh every detected host
+	@out=$$(npm view @ccoalm/ccl-skills version 2>&1) || { case "$$out" in *E404*) echo "@ccoalm/ccl-skills has not had its first release yet; use make update for now" >&2 ;; *) echo "The npm registry query failed; check the network, the registry and your login" >&2 ;; esac; exit 4; }
 	ccl-skills update --yes
 
-uninstall-npm: ## 卸载 npm 管理的注册；OpenCode 共享文件保留并报告
+uninstall-npm: ## Remove the registrations npm manages; shared OpenCode files are kept and reported
 	ccl-skills uninstall --yes
 	npm uninstall --global @ccoalm/ccl-skills
 
-npm-build: ## npm ci + 构建统一 npm 包
+npm-build: ## npm ci, then build the npm package
 	cd $(NPM_PKG_DIR) && npm ci && npm run build
 
-npm-test: ## 运行宿主适配、事务和安全回归
+npm-test: ## Run the host adapter, transaction and security regressions
 	cd $(NPM_PKG_DIR) && npm ci && npm test
 
-npm-pack-verify: ## 构建并验证统一包的精确 tarball closure
+npm-pack-verify: ## Build the package and verify the exact contents of its tarball
 	cd $(NPM_PKG_DIR) && npm run test:pack
 
-npm-host-smoke: ## 用临时 HOME 和真实宿主 CLI 跑 lifecycle smoke
+npm-host-smoke: ## Run the lifecycle smoke test with a temporary HOME and the real host CLIs
 	cd $(NPM_PKG_DIR) && npm run smoke:host
 
-npm-publish-dry: ## 构建和验证 npm 包、插件 ZIP，不发布（发布只走受保护的 tag workflow）
+npm-publish-dry: ## Build and verify the npm package and the plugin ZIP without publishing (publishing goes only through the protected tag workflow)
 	cd $(NPM_PKG_DIR) && npm ci && npm test && npm run test:pack && node scripts/build-plugin-assets.mjs && npm pack --dry-run

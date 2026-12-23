@@ -59,16 +59,16 @@ class Session(unittest.TestCase):
         return text
 
     def assertGranted(self, *args, **kwargs):
-        self.assertTrue(self.add(*args, **kwargs).startswith('已登记'))
+        self.assertTrue(self.add(*args, **kwargs).startswith('Merge authorization registered'))
 
     def assertNotGranted(self, *args, **kwargs):
-        self.assertTrue(self.add(*args, **kwargs).startswith('未登记'))
+        self.assertTrue(self.add(*args, **kwargs).startswith('Not registered'))
 
     def assertMerges(self, command=MERGE):
         decision, text = self.run_command(command)
         self.assertEqual(decision, 'allow', text)
 
-    def assertBlocked(self, command=MERGE, saying='本会话没有覆盖'):
+    def assertBlocked(self, command=MERGE, saying='No merge authorization in this session covers'):
         decision, text = self.run_command(command)
         self.assertEqual(decision, 'deny', text)
         self.assertIn(saying, text)
@@ -308,7 +308,7 @@ class Revocation(Session):
         self.grant()
         self.assertGranted('合并', project='github.com/acme/other')
         decision, text = self.run_command(f'ccl-merge-grant revoke --project {REPO}')
-        self.assertEqual((decision, text.startswith('已撤销')), ('deny', True))
+        self.assertEqual((decision, text.startswith('Merge authorization revoked')), ('deny', True))
         self.assertBlocked()
         self.assertMerges(MERGE.replace('acme/app', 'acme/other'))
         self.run_command('ccl-merge-grant revoke')
@@ -331,7 +331,7 @@ class Revocation(Session):
         self.addCleanup(self.dir.chmod, 0o700)
         if os.access(self.timeline, os.W_OK):
             self.skipTest('running as root')
-        self.assertIn('未能撤销', self.say('停').get('systemMessage', ''))
+        self.assertIn('could not be revoked', self.say('停').get('systemMessage', ''))
 
 
 class Branches(Session):
@@ -377,7 +377,7 @@ class Branches(Session):
         for body in ('exit 1', 'echo nonsense', "echo '{}'", 'sleep 30', unknown):
             self.platform('gh', body)
             started = time.monotonic()
-            self.assertBlocked(saying='没能从平台查到')
+            self.assertBlocked(saying='the platform did not return the branches')
             self.assertLess(time.monotonic() - started, 8)
 
     def test_revocation_during_the_lookup_wins(self):
@@ -449,19 +449,19 @@ class Commands(Session):
                 f"ccl-merge-grant list\nls"):
             with self.subTest(command=command):
                 decision, text = self.run_command(command)
-                self.assertEqual((decision, text[:3]), ('deny', '未登记'))
+                self.assertEqual((decision, text.split(':')[0]), ('deny', 'Not registered'))
 
     def test_list_shows_the_scopes(self):
         text = self.run_command('ccl-merge-grant list')[1]
         self.assertIn(REPO, text)
-        self.assertIn('全部 PR/MR', text)
+        self.assertIn('every PR/MR', text)
         self.assertEqual(text.count(GLAB_REPO), 1)
 
     def test_hosts_without_allow_keep_their_own_approval(self):
         for extra in ({'CODEX_THREAD_ID': 'x'}, {'CLAUDECODE': ''}):
             decision, text = self.run_command(MERGE, env=dict(self.env, **extra))
             self.assertEqual(decision, '')
-            self.assertIn('放行', text)
+            self.assertIn('is covered by an authorization', text)
 
 
 class Timeline(Session):
@@ -515,8 +515,8 @@ class Timeline(Session):
         self.assertBlocked()
         self.dir.chmod(0o500)  # can append to the existing file but cannot unlink it
         try:
-            self.assertIn('过期', self.say('进度如何').get('systemMessage', ''))
-            self.assertNotIn('未能撤销', self.say('停').get('systemMessage', ''))
+            self.assertIn('has expired', self.say('进度如何').get('systemMessage', ''))
+            self.assertNotIn('could not be revoked', self.say('停').get('systemMessage', ''))
             self.assertBlocked()
         finally:
             self.dir.chmod(0o700)

@@ -393,32 +393,37 @@ class ProposedNextTests(unittest.TestCase):
     def test_decision_recheck_names_missing_handoff_sections(self):
         lacks = 'This hand-back lacks'
         cases = (
-            ('proposed-next: blocked: need an explicit decision', ['【A】当前进展'], ['【B】']),
+            ('proposed-next: blocked: need an explicit decision', ['【A】'], ['【B】']),
             ('【A】当前进展\n1. 修复\n\nproposed-next: blocked: need an explicit decision', None, None),
             ('[A] Progress\n1. Fix\n\nPR #12 is open.\nproposed-next: blocked: need an explicit decision',
-             ['【B】MR/PR 摘要'], ['【A】当前进展']),
+             ['【B】'], ['【A】']),
             ('【A】当前进展\n【B】MR/PR 摘要\nMR !34 待合并\nproposed-next: blocked: need a merge decision',
              None, None),
+            # The headings the reminder asks for, in English and with a title in the user's language.
+            ('【A】 Progress\n1. Fix\n\n【B】 MR/PR summary\nPR #12 is open.\n'
+             'proposed-next: blocked: need an explicit decision', None, None),
+            ('【A】 进度\n1. 修复\n\n【B】 合并请求\nPR #12 待合并\n'
+             'proposed-next: blocked: need an explicit decision', None, None),
             ('`【A】当前进展` is the template.\nproposed-next: blocked: need an explicit decision',
-             ['【A】当前进展'], []),
+             ['【A】'], []),
             ('Opened `PR #12`.\nproposed-next: blocked: need an explicit decision',
-             ['【A】当前进展', '【B】MR/PR 摘要'], []),
+             ['【A】', '【B】'], []),
             # Only heading lines count as sections.
             ('Two choices: [A] merge now, or [B] wait. PR #12 is open.\n'
-             'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
+             'proposed-next: blocked: need an explicit decision', ['【A】', '【B】'], []),
             ('## Progress\n1. Fix\n\n## Pull request summary\nPR #12 is open.\n'
              'proposed-next: blocked: need an explicit decision', None, None),
             # A bare option label is not a section, and a fenced template is not the message's.
             ('[A] Merge now\n[B] Wait\nPR #12 is open.\nproposed-next: blocked: need an explicit decision',
-             ['【A】当前进展', '【B】MR/PR 摘要'], []),
+             ['【A】', '【B】'], []),
             ('Template:\n```\n【A】当前进展\n【B】MR/PR 摘要\n```\nPR #12 is open.\n'
-             'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
+             'proposed-next: blocked: need an explicit decision', ['【A】', '【B】'], []),
             ('Example:\n````markdown\n```\n【A】当前进展\n【B】MR/PR 摘要\n```\n````\n合并PR#12 待确认。\n'
-             'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
+             'proposed-next: blocked: need an explicit decision', ['【A】', '【B】'], []),
             ('Sample:\n```\nlog mentions PR #99\n````\n【A】当前进展\n1. Parser\n\n'
              'proposed-next: blocked: need an explicit decision', None, None),
             ('Sample:\r\n```\r\n【A】当前进展\r\n```\r\n``【A】当前进展``\r\n``【B】MR/PR 摘要``\r\nPR #12 is open.\r\n'
-             'proposed-next: blocked: need an explicit decision', ['【A】当前进展', '【B】MR/PR 摘要'], []),
+             'proposed-next: blocked: need an explicit decision', ['【A】', '【B】'], []),
             ('Sample:\r\n```\r\nlog\r\n```\r\n【A】当前进展\r\n1. Fix\r\n\r\n【B】MR/PR 摘要\r\n1. PR #12\r\n\r\n'
              'proposed-next: blocked: need an explicit decision', None, None),
             # An unpaired backtick does not swallow the headings after it.
@@ -434,7 +439,7 @@ class ProposedNextTests(unittest.TestCase):
                     self.assertNotIn(lacks, reason)
                     continue
                 self.assertIn(lacks, reason)
-                self.assertIn('【D】需要你定', reason)
+                self.assertIn('【D】Your decision', reason)
                 for name in present:
                     self.assertIn(name, reason.split(lacks, 1)[1].split('.', 1)[0])
                 for name in absent:
@@ -484,7 +489,7 @@ class ProposedNextTests(unittest.TestCase):
                 named = reason.split(uses, 1)[1].split('.', 1)[0]
                 for fault in faults:
                     self.assertIn(fault, named)
-                self.assertIn('keep them only if the user asked', reason)
+                self.assertIn('keep only if the user asked', reason)
         # Format faults alone hold only a stop whose proposed-next: line hands a wait back: a
         # request quoted in a table cell does not make a status report owe the format, even after
         # delivery work, while the same report ending on a blocked wait does.
@@ -543,7 +548,7 @@ class ProposedNextTests(unittest.TestCase):
                                     'proposed-next: blocked: need an explicit decision', language=False)
         self.assertIn('It uses tables and bold headings', note)
         self.assertNotIn('【C】', note)
-        self.assertTrue(note.endswith('keep them only if the user asked.'), note)
+        self.assertTrue(note.endswith('keep only if the user asked.'), note)
 
     def test_complete_hand_back_may_be_confirmed_instead_of_repeated(self):
         # A hand-back that already has its sections and draws the decision recheck may stand with
@@ -743,7 +748,7 @@ class ProposedNextTests(unittest.TestCase):
                 result = self.run_hook(dict(payload, last_assistant_message=hand_back), fresh_turn=False)
                 self.assert_block(result)
                 self.assertTrue(delivered(result['reason']).startswith('Handoff format check:'))
-                self.assertIn('【A】当前进展', delivered(result['reason']))
+                self.assertIn('【A】Progress', delivered(result['reason']))
                 self.assertEqual(self.run_hook(dict(payload, last_assistant_message=hand_back),
                                                fresh_turn=False), {})
         complete = '【A】当前进展\n1. Checks\n\n' + hand_back
@@ -1315,7 +1320,7 @@ class ProposedNextTests(unittest.TestCase):
         worst = self.run_hook(dict(self.payload, last_assistant_message=(
             '**Status**\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nPR #42 is open.\n'
             'proposed-next: blocked: pick the name — the user decides')))['reason']
-        self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', worst)
+        self.assertIn('This hand-back lacks 【A】 and 【B】.', worst)
         self.assertIn('It uses tables and bold headings', worst)
         self.assertRegex(worst, r'session-policy\.md lines \d+-\d+')
         for path in re.findall(r'/\S+', worst):
@@ -2465,7 +2470,8 @@ class ProposedNextTests(unittest.TestCase):
             self.assertIn(phrase, own)
         recheck = (ROOT / 'agent-context/stop-recheck.md').read_text()
         self.assertNotIn('Manual transfer', recheck.split('## Blockers')[1].split('\n## ')[0])
-        self.assertIn('# 本会话所在的树：Orca 下合并后立刻运行，全部完成 3 分钟后关闭本窗格并清理工作区；其他宿主作本轮最后一个命令',
+        self.assertIn('# the worktree this session works in: under Orca, run it right after the merge, and it closes this pane '
+                      'and removes the workspace 3 minutes after everything is done; on other hosts, make it the last command',
                       (ROOT / 'hooks/remind-post-merge-cleanup.sh').read_text())
         policy = (ROOT / 'agent-context/session-policy.md').read_text()
         self.assertIn('本会话所在的树不算占用', policy)
@@ -2749,7 +2755,7 @@ class ProposedNextTests(unittest.TestCase):
                     + [self.usage_event(450000)])
         result = self.status_stop()
         self.assertIn('1 message(s)', delivered(result.get('reason', '')))
-        self.assertIn('45 万', result.get('systemMessage', ''))
+        self.assertIn('450k tokens', result.get('systemMessage', ''))
 
     def test_recheck_tells_the_agent_to_report_an_unclear_reading_not_assume_a_request(self):
         # A reference named as material must not turn into an invented deliverable.
@@ -2883,13 +2889,13 @@ class ProposedNextTests(unittest.TestCase):
         self.events([self.usage_event(120000), self.usage_event(321000)])
         first = self.run_with_state()
         self.assertEqual(set(first), {'systemMessage'})  # shown to the user, never a block or model context
-        self.assertIn('32 万', first['systemMessage'])
+        self.assertIn('320k tokens', first['systemMessage'])
         self.assertIn('/autocompact', first['systemMessage'])
         self.assertIn('/clear', first['systemMessage'])
         self.assertEqual(self.run_with_state(), {})  # same band: no repeat
         self.events([self.usage_event(321000), self.usage_event(612000)])
         second = self.run_with_state()
-        self.assertIn('61 万', second.get('systemMessage', ''))
+        self.assertIn('610k tokens', second.get('systemMessage', ''))
         self.assertEqual(self.run_with_state(), {})
 
     def test_large_context_notice_stays_quiet_without_its_state_helper(self):
@@ -2907,8 +2913,8 @@ class ProposedNextTests(unittest.TestCase):
         value = self.run_with_state(payload)
         self.assertEqual(value.get('decision'), 'block')
         self.assertIn('proposed-next:', delivered(value['reason']))
-        self.assertIn('45 万', value.get('systemMessage', ''))
-        self.assertNotIn('万 token', delivered(value['reason']))  # the model-facing reason stays unchanged
+        self.assertIn('450k tokens', value.get('systemMessage', ''))
+        self.assertNotIn('k tokens of context', delivered(value['reason']))  # the model-facing reason stays unchanged
 
     def test_large_context_notice_reads_only_the_latest_real_claude_usage(self):
         # A trailing zero-usage (synthetic) entry is skipped; Codex shapes and huge
@@ -2918,7 +2924,7 @@ class ProposedNextTests(unittest.TestCase):
         synthetic['message']['usage'] = {'input_tokens': 0, 'cache_read_input_tokens': 0,
                                          'cache_creation_input_tokens': 0, 'output_tokens': 0}
         self.events([self.usage_event(330000), synthetic])
-        self.assertIn('33 万', self.run_with_state().get('systemMessage', ''))
+        self.assertIn('330k tokens', self.run_with_state().get('systemMessage', ''))
         self.setUp()
         self.events([{'type': 'event_msg', 'payload': {'type': 'token_count', 'info': {
             'last_token_usage': {'input_tokens': 900000}}}}])
@@ -2928,7 +2934,7 @@ class ProposedNextTests(unittest.TestCase):
         self.assertEqual(self.run_with_state(), {})
         self.setUp()
         self.events([{'type': 'ignored'}] * 20000 + [self.usage_event(700000)])
-        self.assertIn('70 万', self.run_with_state().get('systemMessage', ''))
+        self.assertIn('700k tokens', self.run_with_state().get('systemMessage', ''))
 
     def test_scan_is_bounded_and_only_owned_advisory_markers_are_written(self):
         self.events([{'type': 'ignored'}] * 20000 + self.claude_load())
@@ -3480,9 +3486,9 @@ class ProposedNextTests(unittest.TestCase):
             self.events(self.edit_events())
             both = delivered(self.run_hook(dict(self.payload, last_assistant_message='Should I merge PR #42?'))['reason'])
         self.assertIn('DOC NOTE.', both)
-        self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', both)
+        self.assertIn('This hand-back lacks 【A】 and 【B】.', both)
         asked = self.run_hook(dict(self.payload, last_assistant_message='Should I merge PR #42?'))
-        self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', delivered(asked['reason']))
+        self.assertIn('This hand-back lacks 【A】 and 【B】.', delivered(asked['reason']))
         self.assertNotIn('Decision recheck', delivered(asked['reason']))
         close = self.run_hook(dict(self.payload, last_assistant_message='Done.\nproposed-next: done — all finished',
                                    background_tasks=[{'id': 't1', 'status': 'running'}]))
@@ -3508,7 +3514,7 @@ class ProposedNextTests(unittest.TestCase):
     def test_missing_progress_section_asks_for_task_and_purpose(self):
         result = self.run_hook(dict(
             self.payload, last_assistant_message='Patched.\nproposed-next: blocked: need an explicit decision'))
-        self.assertIn('【A】当前进展 (标题写任务和目的)', delivered(result['reason']))
+        self.assertIn('【A】Progress (task, purpose)', delivered(result['reason']))
 
     def test_configured_alias_counts_as_the_label(self):
         self.style_file('---\nproposed_next_alias: 下一步\n---\nUse the team format.\n')
@@ -3828,8 +3834,8 @@ class ProposedNextTests(unittest.TestCase):
         result = self.run_hook(retry, fresh_turn=False)
         self.assert_restop_reminder(result)
         shown = delivered(result['reason'])
-        self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', shown)
-        self.assertIn('【D】需要你定', shown)
+        self.assertIn('This hand-back lacks 【A】 and 【B】.', shown)
+        self.assertIn('【D】Your decision', shown)
         # The re-stop check is the turn's last block: no format check follows it.
         self.assertEqual(self.run_hook(retry, fresh_turn=False), {})
         self.events(before + self.codex_hook_prompt(reason) + [self.assistant(hand_back)]
@@ -3871,7 +3877,7 @@ class ProposedNextTests(unittest.TestCase):
                     self.assertTrue(delivered(retry.get('reason', '')).startswith(expected), retry)
                     # The offer spent the format check, so the short reply is not asked for sections.
                     self.assertNotIn('This hand-back lacks', delivered(retry['reason']))
-                    self.assertNotIn('【A】当前进展', delivered(retry['reason']))
+                    self.assertNotIn('【A】Progress', delivered(retry['reason']))
 
     def test_open_repair_withholds_the_short_confirmation(self):
         # A turn that asked for a repair and ran a command but changed no file may still owe that
@@ -3895,7 +3901,7 @@ class ProposedNextTests(unittest.TestCase):
                 short = 'proposed-next: blocked: waiting for your approval'
                 retry = self.run_hook(dict(turn, stop_hook_active=True, last_assistant_message=short),
                                       fresh_turn=False)
-                self.assertIn('【A】当前进展', delivered(retry.get('reason', '')), retry)
+                self.assertIn('【A】Progress', delivered(retry.get('reason', '')), retry)
 
     def test_outstanding_work_withholds_the_short_confirmation(self):
         # A recheck joined by an outstanding-test or unproven-access note may not stand as it is, so
@@ -3958,7 +3964,7 @@ class ProposedNextTests(unittest.TestCase):
         first_res = self.run_hook(ordinary, fresh_turn=False)
         self.assert_block(first_res)
         self.assertTrue(delivered(first_res['reason']).startswith('Handoff format check:'))
-        self.assertIn('This hand-back lacks 【A】当前进展 and 【B】MR/PR 摘要', delivered(first_res['reason']))
+        self.assertIn('This hand-back lacks 【A】 and 【B】.', delivered(first_res['reason']))
         self.assertEqual(self.run_hook(ordinary, fresh_turn=False), {})
         # If the host reports the next stop in the same turn with stop_hook_active=False and the
         # assistant rewrites to an ordinary blocked: hand-back, the spent format claim is not repeated.

@@ -414,7 +414,7 @@ class EventShapeTests(BridgeCase):
         self.assertEqual(run(self.MERGE)['decision'], 'deny')
         registered = run(self.GRANT + "'123 可以合并了'")
         self.assertEqual(registered['decision'], 'deny', 'the guard does the work; nothing runs')
-        self.assertIn('已登记合并授权', registered['reason'])
+        self.assertIn('Merge authorization registered', registered['reason'])
         self.assertEqual(run(self.MERGE)['decision'], 'allow')
         say('CI 怎么样了', 5)
         self.assertEqual(run(self.MERGE)['decision'], 'allow', 'ordinary talk keeps the grant')
@@ -429,12 +429,12 @@ class EventShapeTests(BridgeCase):
         for number, shape in enumerate((questions, json.dumps(questions, ensure_ascii=False))):
             say, answer, run = self.merge_session(f'merge-popup-{number}', linked)
             say('继续', 1)
-            self.assertIn('未登记', run(self.GRANT + "'现在合并'")['reason'])
+            self.assertIn('Not registered', run(self.GRANT + "'现在合并'")['reason'])
             self.assertEqual(answer(shape, 'Duration: 33s\nA1: 现在合并\nA2: 群里, 私聊'), {})
-            self.assertIn('未登记', run(self.GRANT + "'先不合并'")['reason'], 'an option nobody chose is not an answer')
-            self.assertIn('未登记', run(self.GRANT + "'33s'")['reason'])
-            self.assertIn('已登记合并授权', run(self.GRANT + "'私聊'")['reason'], 'each choice of a multi-select counts')
-            self.assertIn('已登记合并授权', run(self.GRANT + "'现在合并'")['reason'])
+            self.assertIn('Not registered', run(self.GRANT + "'先不合并'")['reason'], 'an option nobody chose is not an answer')
+            self.assertIn('Not registered', run(self.GRANT + "'33s'")['reason'])
+            self.assertIn('Merge authorization registered', run(self.GRANT + "'私聊'")['reason'], 'each choice of a multi-select counts')
+            self.assertIn('Merge authorization registered', run(self.GRANT + "'现在合并'")['reason'])
             self.assertEqual(run(self.MERGE)['decision'], 'allow')
             same = [{'question': '继续？', 'options': ['好']}] * 2
             self.assertEqual(answer(same, 'A1: 停\nA2: 好'), {})
@@ -449,14 +449,14 @@ class EventShapeTests(BridgeCase):
             self.assertEqual(answer(shape, result), {})
         self.assertEqual(answer(questions, 'A1: 现在合并', error='cancelled'), {})
         self.assertEqual(answer(questions, 'A1: 现在合并\nA2: 但先等 CI'), {}, 'one question cannot have two answers')
-        self.assertIn('未登记', run(self.GRANT + "'现在合并'")['reason'])
+        self.assertIn('Not registered', run(self.GRANT + "'现在合并'")['reason'])
 
     def test_a_subagents_prompt_is_not_the_users_words(self):
         _, linked = self.protected_repo()
         say, answer, run = self.merge_session('merge-child', linked)
         say('现在合并', 1, rootConversationId='merge-parent')
         answer([{'question': '合并？', 'options': ['现在合并']}], 'A1: 现在合并', rootConversationId='merge-parent')
-        self.assertIn('未登记', run(self.GRANT + "'现在合并'")['reason'])
+        self.assertIn('Not registered', run(self.GRANT + "'现在合并'")['reason'])
 
     def test_a_multi_step_turn_records_the_prompt_once(self):
         _, linked = self.protected_repo()

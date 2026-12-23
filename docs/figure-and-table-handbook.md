@@ -1,30 +1,30 @@
-# 图与表手册
+# Figures and tables
 
-> **何时找它**：文档里要画图、要放表，或者图画完总觉得不对但说不上哪不对。
-> 判据本体在 [`tighten-doc/references/figure-and-table-craft.md`](../skills/tighten-doc/references/figure-and-table-craft.md)，
-> 本文是人读入口；文字层归 [写文档与润色手册](doc-writing-handbook.md)，族与候选图归
-> [`deliverable-doc-genre-skeletons.md`](../skills/tighten-doc/references/deliverable-doc-genre-skeletons.md)。
+> **When to come here**: a document needs a figure or a table, or a figure is drawn but looks wrong and you cannot say why.
+> The criteria themselves are in [`tighten-doc/references/figure-and-table-craft.md`](../skills/tighten-doc/references/figure-and-table-craft.md);
+> this page is the entry for people. The text belongs to [writing and polishing documents](doc-writing-handbook.md), and document families with their candidate figures to
+> [`deliverable-doc-genre-skeletons.md`](../skills/tighten-doc/references/deliverable-doc-genre-skeletons.md).
 >
-> 一句话：**版式先冻结、图种由主张定、能机械判的交给脚本、剩下的靠一个测试——脱离正文看得懂吗。**
+> In one sentence: **freeze the layout first, let the claim decide the chart type, leave to a script what a machine can judge, and settle the rest with one test: can people understand it without the text?**
 
-## 起草期的顺序
+## The order while drafting
 
-顺序不能倒。**在版式未冻结时画的图，会被下一次内容变动整个推翻**——账上记成"调图"，实际是重画。
+The order cannot be reversed. **A figure drawn before the layout is frozen is thrown away by the next change of content**: it is booked as "adjusting the figure", but it is really drawing it again.
 
 ```mermaid
 flowchart TD
-  S["要在文档里放图 / 表"] --> C{"版式契约冻结了吗?"}
-  C -->|"否"| F["先冻结: 画布比例 · 字号阶梯 · 色 token 及其对比度 · 单格文本上限 · 分组单元"]
+  S["The document needs a figure / table"] --> C{"Is the layout contract frozen?"}
+  C -->|"no"| F["Freeze first: canvas ratio · font size scale · color tokens and their contrast · text limit per cell · grouping unit"]
   F --> Q
-  C -->|"是"| Q{"这条主张是什么形态?"}
-  Q -->|"有显式事件触发 · 关心生命周期与非法迁移"| SM["状态机图"]
-  Q -->|"跨参与者消息往返 · 顺序本身就是主张"| SEQ["时序图"]
-  Q -->|"无事件触发 · 随动作完成流转"| FLOW["流程图 / 活动图"]
-  Q -->|"谁包含谁 · 谁依赖谁"| ARCH["架构图（先定抽象层）"]
-  Q -->|"字段对比 · 分桶属性 · 逐条查证"| TAB["表"]
-  Q -->|"数据的差距 · 走势 · 关系"| DATA["数据图（柱状 / 折线 / 散点）"]
-  Q -->|"以上都不是"| NONE["不画。装饰性的图是负担"]
-  SM --> V["跑检查器 → 过独立性测试 → 目标端回读"]
+  C -->|"yes"| Q{"What shape does this claim have?"}
+  Q -->|"triggered by explicit events · about a lifecycle and illegal transitions"| SM["State diagram"]
+  Q -->|"messages between participants · the order itself is the claim"| SEQ["Sequence diagram"]
+  Q -->|"no event trigger · moves on as each action completes"| FLOW["Flowchart / activity diagram"]
+  Q -->|"what contains what · what depends on what"| ARCH["Architecture diagram (decide the level of abstraction first)"]
+  Q -->|"comparing fields · attributes by bucket · looking up entries"| TAB["Table"]
+  Q -->|"differences · trends · relations in data"| DATA["Data chart (bar / line / scatter)"]
+  Q -->|"none of these"| NONE["Do not draw. A decorative figure is a burden"]
+  SM --> V["Run the checkers → pass the independence test → read back on the target"]
   SEQ --> V
   FLOW --> V
   ARCH --> V
@@ -32,79 +32,79 @@ flowchart TD
   DATA --> V
 ```
 
-*图 1：起草期判定顺序。版式契约是前置条件而非收尾工作；图种由**要承载的主张的形态**推出，不由文档类型或习惯决定。*
+*Figure 1: the order of decisions while drafting. The layout contract is a precondition, not finishing work. The chart type follows from **the shape of the claim it carries**, not from the document type or habit.*
 
-## 数据图和正文重点
+## Data charts and emphasis in the text
 
-- **先写出数据要说的那句话，再选形式**：一两个数写成句子，要查准的用表，比大小用柱状图，看走势用折线图。写不出这句话，就不画图。
-- **图题写结论**，柱状图的数值轴从 0 开始，名称直接标在线或柱旁，只突出要说的那一处。
-- **正文字体、字号、行距用平台默认样式**；加粗只给结论、要做的事和不能违反的限制；颜色不能是唯一的信号。
+- **First write the sentence the data should say, then choose the form**: put one or two numbers in a sentence, use a table to look up exact values, a bar chart to compare sizes, and a line chart to show a trend. If you cannot write that sentence, do not draw a chart.
+- **The chart title states the conclusion**. The value axis of a bar chart starts at 0, names stand directly on the line or beside the bar, and only the one thing you want to say is highlighted.
+- **Font, size and line spacing of the text use the platform's default styles**. Use bold only for conclusions, things to do and limits that must not be broken. Color cannot be the only signal.
 
-完整规则见 `figure-and-table-craft.md` 的 §2b 和 §2c。
+The full rules are in §2b and §2c of `figure-and-table-craft.md`.
 
-## 三条最常被问倒的规则
+## The three rules people are asked about most
 
-| 规则 | 依据档 | 说明 |
+| Rule | Source grade | Explanation |
 |---|---|---|
-| 图种由主张形态定，判别式是**有没有显式事件触发** | `[外]` | UML 2.5 图种语义。没有时间顺序不画时序图，没有非法迁移不画状态机 |
-| 画了就必须有**标题与图例**、**每条线单向且标签具体** | `[外]` | C4 记法。禁 `Uses`/`调用`/`依赖` 这类单词标签 |
-| 正文对底 **≥4.5:1**，大字（≥18pt 或 ≥14pt 粗）**≥3:1** | `[外]` | WCAG 2.2 SC 1.4.3。图里的说明小字最容易违反 |
+| The shape of the claim decides the chart type; the dividing question is **whether explicit events trigger it** | `[外]` | The semantics of UML 2.5 diagram types. Without an order in time, no sequence diagram; without illegal transitions, no state diagram |
+| A figure must have a **title and a legend**, and **every line has one direction and a specific label** | `[外]` | C4 notation. One-word labels such as `Uses`, `calls` or `depends on` are not allowed, nor are `调用` and `依赖` in a Chinese figure |
+| Text on its background **≥4.5:1**, large text (≥18pt, or ≥14pt bold) **≥3:1** | `[外]` | WCAG 2.2 SC 1.4.3. Small explanatory text inside figures breaks it most often |
 
-## 依据分三档，混档就会被问倒
+## Three grades of source; mix them and you will be caught out
 
-落任何一条图/表规则前先归档。**档位决定它能不能挡住"你这数字哪来的"**。
+Grade every figure or table rule before you write it down. **The grade decides whether it stands up to "where does this number come from?"** The skill and its checkers write the grades as the Chinese tags below.
 
-| 档 | 含义 | 能做什么 | 不能做什么 |
+| Grade | Meaning | What it allows | What it does not allow |
 |---|---|---|---|
-| `[外]` | 有权威一手源 | 声称行业基线，引用时点名来源 | — |
-| `[工]` | 工程约定 + 观测到的失败类 | 防返工、写进团队契约 | **不得声称是业界最佳实践** |
-| `[禁]` | 查证后确认无可靠来源 | 挡住别人重新立它 | 不得以任何形式重新引入 |
+| `[外]` (external) | There is an authoritative first-hand source | Calling it an industry baseline; name the source when you cite it | — |
+| `[工]` (engineering) | An engineering convention + an observed class of failure | Preventing rework, writing it into the team contract | **You must not call it an industry best practice** |
+| `[禁]` (banned) | Checked, and confirmed to have no reliable source | Stopping others from setting it up again | Bringing it back in any form |
 
-`[禁]` 档已核实的几条，**勿再立**：加粗/高亮密度；每 N 字一图的图表密度；"一行不超过 40 汉字"引 WCAG（该条原文要求是"提供**机制**让用户改"，且 CJK 40 是从拉丁文 80 折半推导）；"句子不超过 25 词"；"留白提升理解约 20%"。
+Rules confirmed as `[禁]`; **do not set them up again**: a density for bold or highlights; a chart density of one figure per N words; "no more than 40 Chinese characters per line" citing WCAG (the original criterion asks for "a **mechanism** so that users can change it", and the CJK figure of 40 is derived by halving the Latin figure of 80); "no more than 25 words per sentence"; "white space improves comprehension by about 20%".
 
-**同体裁实测分布 ≠ 规范阈值**：可以说"本稿在同体裁公开样本分布的哪个位置"，不能由此推出"写得好"。
+**A measured distribution within a genre ≠ a normative threshold**: you can say "where this draft sits in the distribution of public samples of the same genre", but you cannot conclude from it that the draft is well written.
 
-## 两个检查器各管什么
+## What each of the two checkers covers
 
 ```
-python3 skills/tighten-doc/scripts/figure-lint.py <svg 目录或文件>
-python3 skills/tighten-doc/scripts/doc-lint.py   <文档.md>
+python3 skills/tighten-doc/scripts/figure-lint.py <svg directory or file>
+python3 skills/tighten-doc/scripts/doc-lint.py   <document.md>
 ```
 
 | | `figure-lint.py` | `doc-lint.py` |
 |---|---|---|
-| 对象 | SVG | Markdown 的表格与结构 |
-| 阻断项 | 缺标题、文本溢出、卡片未分组、契约偏离、几何非法 | 假表头、图文引用悬空、读取失败 |
-| 非阻断项 | 缺图例、连线无标签、底色不可解析 | 数值列无单位、该出图却压成表、载体偏表 |
-| 不管 | 图种选得对不对、图注写的是不是主张、独立性验收 | 文字质量（归 `tighten-doc`） |
+| Input | SVG | Tables and structure of Markdown |
+| Blocking | Missing title, text overflow, ungrouped cards, deviation from the contract, invalid geometry | Fake table headers, text that refers to a missing figure, read failures |
+| Not blocking | Missing legend, unlabeled connectors, a background that cannot be resolved | Number columns without a unit, something that should be a figure pressed into a table, too much carried by tables |
+| Not covered | Whether the chart type is right, whether the caption states a claim, the independence test | Quality of the text (belongs to `tighten-doc`) |
 
-**缺图例与连线无标签为什么不阻断**：C4 的规则本身是 `[外]`，但用**邻近距离与色块计数**去认它是 `[工]` 代理，实测两个方向都会错——两条目的合法图例会被拒，注释里出现 `legend` 字样又会放行。代理不该挡别人提交。要恢复阻断需**结构化关联**（契约声明的组 / `aria-labelledby` / `textPath`），不是把阈值调准。
+**Why a missing legend and unlabeled connectors do not block**: the C4 rule itself is `[外]`, but recognizing them by **closeness and by counting color blocks** is a `[工]` proxy, and in tests it was wrong in both directions: a valid legend with two entries is rejected, while the word `legend` in a comment lets a figure through. A proxy should not block someone's commit. To make them blocking again you need a **structural link** (a group declared in the contract / `aria-labelledby` / `textPath`), not a better-tuned threshold.
 
-## 唯一的图级验收测试
+## The only acceptance test for a figure
 
-> **这张图能不能脱离正文被独立看懂？**
+> **Can people understand this figure on its own, without the text?**
 
-可判定：把图单独发给没读过正文的人，他能否说出**图在主张什么**。不能，就是图没画完。
+You can decide it: send the figure alone to someone who has not read the text. Can they say **what the figure claims**? If not, the figure is not finished.
 
-图注承担这个测试的一半——**图注写图在主张什么，不写图里画了什么**。"图 1：系统架构"是废话；"图 1：入口层与 API 路径分离，AI 能力跨云调用不与主云绑定"才是主张。
+The caption carries half of this test: **the caption says what the figure claims, not what is drawn in it**. "Figure 1: system architecture" says nothing. "Figure 1: the entry layer is separate from the API path, and AI capabilities are called across clouds without tying them to the main cloud" is a claim.
 
-## 检查器不可信的三种情况
+## Three cases where you cannot trust the checkers
 
-1. **本地绿不等于目标端绿。** 推送到会重排 z 序的目标端时，未分组的「形状 + 文字」可能被矩形盖住字，而本地渲染全绿——**验收以目标端回读为准**。
-2. **报出的数是下界不是全量。** 连线标签检测靠邻近，中点附近的分区标题会掩盖未标注的连线。
-3. **底色解析不了时它会说出来**（`CONTRAST-UNSUPPORTED`），此时依赖几何的判据全部跳过——**不要把"没报错"读成"没问题"**。
+1. **Green locally is not green on the target.** When you push to a target that reorders the z-order, a rectangle can cover the text of an ungrouped "shape + text", while the local rendering is all green. **Accept by reading back on the target.**
+2. **The number reported is a lower bound, not the total.** Labels of connectors are detected by closeness, so a section title near the midpoint hides an unlabeled connector.
+3. **When a background cannot be resolved, it says so** (`CONTRAST-UNSUPPORTED`), and every criterion that depends on geometry is then skipped. **Do not read "no error" as "no problem".**
 
-## 走查示例：给一份方案配图
+## Worked example: adding figures to a solution
 
-1. **冻结版式**：写 `figure-contract.json`（画布比例、字号阶梯、色 token 及各自对比度、单格文本上限、分组单元）。契约缺失本身是缺陷——一致性不可判定。
-2. **按主张选图种**：有部署差异才画部署图，有跨组件时序才画时序图，**没有就不画**。
-3. **画，并写主张式图注**。
-4. **跑检查器**，ERROR 必修，WARN 人工判。
-5. **过独立性测试**：单独看这张图，说得出它在主张什么吗。
-6. **目标端回读**：推到飞书/wiki 后回读确认，不认本地渲染。
+1. **Freeze the layout**: write `figure-contract.json` (canvas ratio, font size scale, color tokens and the contrast of each, text limit per cell, grouping unit). A missing contract is a defect in itself: consistency cannot be decided.
+2. **Choose the chart type by the claim**: a deployment diagram only when deployments differ, a sequence diagram only when components interact in an order; **if there is no such claim, do not draw**.
+3. **Draw it, and write a caption that states the claim**.
+4. **Run the checkers**: fix every ERROR, judge each WARN yourself.
+5. **Pass the independence test**: looking at this figure alone, can you say what it claims?
+6. **Read back on the target**: after pushing to Feishu or a wiki, read it back to confirm; the local rendering does not count.
 
-## 延伸阅读
+## Further reading
 
-- [判据本体 `figure-and-table-craft.md`](../skills/tighten-doc/references/figure-and-table-craft.md)（含检查器自身的规则与已删除谓词的记录）
-- [写文档与润色手册](doc-writing-handbook.md)（文字层）
-- [`deliverable-doc-genre-skeletons.md`](../skills/tighten-doc/references/deliverable-doc-genre-skeletons.md)（哪个族画哪几张图）
+- [The criteria themselves: `figure-and-table-craft.md`](../skills/tighten-doc/references/figure-and-table-craft.md) (with the rules of the checkers and a record of removed predicates)
+- [Writing and polishing documents](doc-writing-handbook.md) (the text)
+- [`deliverable-doc-genre-skeletons.md`](../skills/tighten-doc/references/deliverable-doc-genre-skeletons.md) (which document family draws which figures)

@@ -236,8 +236,8 @@ Rules:
   because the standing rules also say to continue; the key counts only at the
   start of a line,
   and a non-empty style body turns off the default-style handoff section check
-  (`Handoff format check:`, which otherwise names missing `【A】当前进展` /
-  `【B】MR/PR 摘要` sections, and Markdown tables and bold headings when the stop's
+  (`Handoff format check:`, which otherwise names missing `【A】` (progress) /
+  `【B】` (MR/PR summary) sections, and Markdown tables and bold headings when the stop's
   own `proposed-next:` line hands a wait back, once per user turn on decision rechecks, retries,
   and proven reserved waits after a completed skill load or edit) and the popup
   question context check

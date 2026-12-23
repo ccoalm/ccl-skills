@@ -267,7 +267,7 @@ pcheck() { # pcheck <note|none> <command> [event] [interrupted]
   elif [ -z "$out" ]; then got=none
   elif printf '%s' "$out" | jq -e --arg e "$ev" '.hookSpecificOutput.hookEventName == $e
       and (.hookSpecificOutput | has("permissionDecision") | not)
-      and (.hookSpecificOutput.additionalContext | test("只重跑那个用例") and test("要落地的候选"))' >/dev/null; then got=note
+      and (.hookSpecificOutput.additionalContext | test("rerun only that case") and test("on the version you will merge"))' >/dev/null; then got=note
   else got=malformed; fi
   if [ "$got" = "$want" ]; then pass=$((pass+1)); else
     fail=$((fail+1)); printf 'FAIL  [after-run: want %s, got %s]  %s\n' "$want" "$got" "$cmd" >&2

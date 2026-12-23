@@ -1,104 +1,104 @@
-# 平台基建手册（连通 · 可观测 · 发布回滚）
+# Platform infrastructure (connectivity · observability · release and rollback)
 
-> **何时找它**：服务怎么互相调、怎么观测、怎么安全发布上线和回滚，以及发布前要不要灰度/走哪些 gate。三个平台技能 + 风险定级横切门。
+> **When to come here**: how services call each other, how to observe them, how to release and roll back safely, and whether a release needs a gradual rollout and which gates it passes. Three platform skills, plus the risk gate that cuts across them.
 >
-> 一句话边界：**服务内部架构（HTTP/RPC/DB/队列）归后端架构技能；服务间运行时（连通/观测/发布）归平台技能。**
+> The boundary in one sentence: **architecture inside a service (HTTP/RPC/DB/queues) belongs to the backend architecture skill; the runtime between services (connectivity / observability / release) belongs to the platform skills.**
 
-## 三个技能各 owns 什么
+## What each of the three skills owns
 
-| 技能 | owns 的问题 |
+| Skill | The question it owns |
 |---|---|
-| [`platform-service-connectivity`](../skills/platform-service-connectivity/SKILL.md) | 一个请求怎么跨服务、跨环境安全到达另一个服务：mesh、服务发现、mTLS、重试/超时/熔断、请求预算、多环境流量整形（lane/canary/shadow）、传播 correlation 的客户端/服务端中间件 |
-| [`platform-observability`](../skills/platform-observability/SKILL.md) | 改动在生产可见吗：日志、指标、分布式 trace、log/trace 关联、dashboard、告警、on-call、SLI/SLO、错误预算；哪些字段必须透传、哪些中间件必须自动接 |
-| [`platform-release-engineering`](../skills/platform-release-engineering/SKILL.md) | 改动能不能从 build 安全走到流量、出问题能不能退回来：环境/lane 矩阵、灰度、蓝绿、镜像/影子、晋级 gate、回滚 playbook、密钥分发、动态 config vs 静态 config、镜像构建、多集群/多区域 |
+| [`platform-service-connectivity`](../skills/platform-service-connectivity/SKILL.md) | How does a request reach another service safely, across services and environments: mesh, service discovery, mTLS, retries/timeouts/circuit breaking, request budgets, traffic shaping across environments (lane/canary/shadow), client and server middleware that propagates correlation |
+| [`platform-observability`](../skills/platform-observability/SKILL.md) | Is the change visible in production: logs, metrics, distributed traces, linking logs and traces, dashboards, alerts, on-call, SLI/SLO, error budgets; which fields must be passed through and which middleware must be connected automatically |
+| [`platform-release-engineering`](../skills/platform-release-engineering/SKILL.md) | Can the change go safely from build to traffic, and come back when something goes wrong: environment/lane matrix, gradual rollout, blue-green, mirror/shadow, promotion gates, rollback playbook, secret distribution, dynamic and static config, image builds, several clusters or regions |
 
-横切门 [`feature-risk-router`](../skills/feature-risk-router/SKILL.md)：发布前判断风险标签、要不要灰度、必跑哪些 gate。它不执行 gate，只点名。
+The gate that cuts across: [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) decides the risk tags before a release, whether it needs a gradual rollout, and which gates must run. It names the gates; it does not run them.
 
-**发布的"机制"和"这一次发版"是两个 owner**：
+**The "mechanism" of releasing and "this one release" have two owners**:
 
-- 怎么灰度、怎么回滚、晋级 gate 怎么设计 → `platform-release-engineering`
-- 真要发这一版（上线范围、合并 main、打 tag、生产构建、pipeline 证据、交接 watcher、发布后 reset）→ [`release-coordination`](../skills/release-coordination/SKILL.md)
-- 上线文档 / 发布说明正文 → [`release-doc-writer`](../skills/release-doc-writer/SKILL.md)
+- How to roll out gradually, how to roll back, how to design promotion gates → `platform-release-engineering`
+- Really shipping this version (release scope, merge to main, tag, production build, pipeline evidence, handoff to the watcher, reset afterwards) → [`release-coordination`](../skills/release-coordination/SKILL.md)
+- The text of the launch document or release notes → [`release-doc-writer`](../skills/release-doc-writer/SKILL.md)
 
-## 边界：什么归平台、什么归服务架构
+## The boundary: what belongs to the platform, what to service architecture
 
-最常混的是"服务内 vs 服务间"——按下图认 owner：
-
-```mermaid
-flowchart TD
-  Q["一个问题"] --> D{"服务内部 还是 服务间运行时?"}
-  D -->|"服务内：分层 / DB 表 / 队列怎么用"| ARCH["software-architecture"]
-  D -->|"服务间"| W{"哪一面?"}
-  W -->|"怎么安全到达另一个服务：发现 / mTLS / 超时重试熔断 / 请求预算"| CONN["platform-service-connectivity"]
-  W -->|"改动在生产可见吗：日志 / 指标 / trace / 告警 / SLO"| OBS["platform-observability"]
-  W -->|"能否安全上量、出事能退：灰度 / 晋级 gate / 回滚 / config"| REL["platform-release-engineering"]
-```
-
-跨语言契约：路由到拥有被改边界那一侧的架构技能。
-
-## 流程速查（发布一个改动）
-
-| 阶段 | 做什么 | owner |
-|---|---|---|
-| 定级 | 风险标签 + 必跑 gate + 要不要灰度 | feature-risk-router |
-| 连通 | 新服务/新调用：发现、mTLS、超时重试熔断、请求预算 | service-connectivity |
-| 可观测 | 上线前确认日志/指标/trace 齐、关键字段透传、告警和 SLO 就位 | observability |
-| 发布 | 环境/lane、灰度比例、晋级 gate、回滚预案、config 分发 | release-engineering |
-| 回滚 | 触发阈值即暂停/回滚，按 playbook | release-engineering |
-| 发版 | 上线范围确认、合并 main、打 tag、生产构建、pipeline 证据、发布后 reset | release-coordination |
-| 上线文档 | 发布范围、变更清单、验证证据落成文档 | release-doc-writer |
-
-表是线性顺序，下图把两道**阻断门**画出来（observability 不就位不放行、回滚预案先于灰度）：
+"Inside a service" and "between services" are mixed up most often. Find the owner with this chart:
 
 ```mermaid
 flowchart TD
-  C["一个改动要上线"] --> G0["定级 feature-risk-router：风险标签 + 必跑 gate + 要不要灰度"]
-  G0 --> CONN["连通：新调用配 发现 / mTLS / 超时重试熔断 / 请求预算"]
-  CONN --> OBS{"可观测就位? 日志 / 指标 / trace / 关键字段透传 / 告警+SLO"}
-  OBS -->|"否"| STOP1["不放行：看不到 = 不上"]
-  OBS -->|"是"| RB{"回滚预案就位?"}
-  RB -->|"否"| STOP2["不灰度：没退路不放量"]
-  RB -->|"是"| REL["发布：环境 / lane → 灰度比例 → 晋级 gate（看 SLI，不是等时间）→ config 分发"]
-  REL --> MON{"触发回滚阈值?"}
-  MON -->|"是"| ROLL["暂停 / 回滚，按 playbook"]
-  MON -->|"否"| DONE["晋级到全量"]
+  Q["A question"] --> D{"Inside a service, or the runtime between services?"}
+  D -->|"inside: layers / DB tables / how to use queues"| ARCH["software-architecture"]
+  D -->|"between services"| W{"Which side?"}
+  W -->|"how to reach another service safely: discovery / mTLS / timeout, retry, circuit breaking / request budget"| CONN["platform-service-connectivity"]
+  W -->|"is the change visible in production: logs / metrics / traces / alerts / SLO"| OBS["platform-observability"]
+  W -->|"can traffic grow safely and come back: gradual rollout / promotion gates / rollback / config"| REL["platform-release-engineering"]
 ```
 
-## 平台默认值：这些已经是这样，不用你自己搭
+Contracts across languages: route to the architecture skill on the side whose boundary changes.
 
-最常见的误会有两种：把平台已经给的东西又在服务里实现一遍；或者反过来，以为某样东西"应该有"，其实它要显式声明才有。
+## The flow at a glance (releasing a change)
 
-| 这件事 | 默认是什么 | 你要做的 |
+| Stage | What to do | Owner |
 |---|---|---|
-| 服务进不进网格 | **默认进**（opt-out 不是 opt-in），pod 自动带 sidecar | 要退出得显式注明并说明理由，不是不管就不进 |
-| 服务间加密 | **mTLS 由网格强制**，应用关不掉 | 服务间不许用明文 HTTP/gRPC。本地开发可以不走网格，但构建/预发路径一律带网格测 |
-| 服务发现怎么找 | **没有默认**——平台显式选定一种并写下来（注册中心 / k8s 原生 / 混合） | 按选定的那种接，别自己另起一套 |
-| 日志 / 指标 / trace | **框架默认接好**，新服务写**零行**观测样板代码 | 发现缺了，去补框架，不是在自己服务里补一份 |
-| 敏感信息 | 日志**在发射那一刻**脱敏，不是落库后再洗 | 日志是持久的，密钥一旦发出去就永久泄漏。token 类请求头默认屏蔽 |
-| 密钥从哪来 | 部署时或运行时从密钥库取 | **绝不提交进源码仓** |
-| 构建产物 | 同样的 `源码@commit + 版本号` → 同样的镜像 | 生产**不用浮动 tag**（`latest`、分支名），用不可变版本号或 digest |
-| 日常部署 | 走声明式路径（控制面 API 或 GitOps） | `bash deploy.sh` 只允许用于一次性集群 bootstrap；日常发布还靠脚本的服务是审计和回滚隐患，要标记迁移 |
-| 回滚 | 和正向发布**同一个控制面**、一条命令、几分钟内回到稳态 | 目标是上一个已知良好版本（镜像 digest + 配置快照）。需要另一套回滚工具 = 模型本身有问题 |
-| 高影响改动 | 审批记录是**发布路径的一部分**，不是发布前的一个步骤 | 生产部署、schema 迁移、网格策略、IAM 变更，部署接口要求先有审批记录（含评审人、风险等级、回滚方案、看过的观测证据）|
+| Risk level | Risk tags + required gates + gradual rollout or not | feature-risk-router |
+| Connectivity | A new service or call: discovery, mTLS, timeout/retry/circuit breaking, request budget | service-connectivity |
+| Observability | Before launch, confirm that logs/metrics/traces are complete, key fields are passed through, and alerts and SLOs are in place | observability |
+| Rollout | Environment/lane, rollout share, promotion gates, rollback plan, config distribution | release-engineering |
+| Rollback | Pause or roll back as soon as a threshold is hit, following the playbook | release-engineering |
+| Shipping | Confirm the release scope, merge to main, tag, production build, pipeline evidence, reset afterwards | release-coordination |
+| Launch document | Release scope, list of changes and verification evidence, written down | release-doc-writer |
 
-> `lane` 不只是"环境的别名"：它是**多环境路由的规范原语**，也是**发布的单位**。真实平台上并存的 lane 远不止 prod / staging / dev——每人一条的开发 lane、每次测试跑一条的 lane、金丝雀切片、影子流量都是 lane，各自带 owner 和过期时间。
+The table is a linear order. The chart below shows the two **blocking gates** (no observability, no release; the rollback plan comes before the gradual rollout):
 
-上面是三个技能各自 non-negotiable 规则里最常被新人漏掉的部分，不是全集；完整规则集在各技能 SKILL.md 的 Non-Negotiable Rules 节。
+```mermaid
+flowchart TD
+  C["A change is about to launch"] --> G0["Risk level with feature-risk-router: risk tags + required gates + gradual rollout or not"]
+  G0 --> CONN["Connectivity: a new call gets discovery / mTLS / timeout, retry, circuit breaking / request budget"]
+  CONN --> OBS{"Observability in place? Logs / metrics / traces / key fields passed through / alerts + SLO"}
+  OBS -->|"no"| STOP1["Not released: if you cannot see it, it does not go out"]
+  OBS -->|"yes"| RB{"Rollback plan in place?"}
+  RB -->|"no"| STOP2["No gradual rollout: without a way back, traffic does not grow"]
+  RB -->|"yes"| REL["Release: environment / lane → rollout share → promotion gate (looks at SLIs, not at time) → config distribution"]
+  REL --> MON{"Rollback threshold hit?"}
+  MON -->|"yes"| ROLL["Pause / roll back, following the playbook"]
+  MON -->|"no"| DONE["Promote to full traffic"]
+```
 
-## 关键纪律
+## Platform defaults: this is how it already works, so you do not build it yourself
 
-- **改动可见性是发布前提**：observability 缺失（看不到这个改动在生产的表现）不应放行。
-- **回滚预案先于灰度**：没有回滚路径不灰度。
-- **动态 config vs 静态 config 要分清**：行为改变的默认值/迁移走 release-engineering。
-- **超时预算沿调用链递减**：上游超时 = 调用方 deadline − 安全余量，越往下游越短，防级联雪崩。
-- **lane 要穿透每一跳**（含队列边界）：别硬编码集群 URL 绕过 lane 路由，否则多环境流量会串。
-- **晋级看 SLI，不是等时间**：把 SLI 查询接进晋级 gate，不达标就拒绝晋级——"等 30 分钟再放量"是猜。
-- **边缘不信外部路由/关联头**：lane / log-id 由网关按**认证身份**派生 + 校验，不信外部传入（否则外部能伪造 lane 头钻进灰度子集）；log-id 在边缘生成、全程透传不变。
-- **重试要幂等**：跨服务调用/写操作的重试会放大重复副作用，写操作必须幂等。
-- **高风险改动**（钱/权限/数据隔离/写终态）：feature-risk-router 标记后，按 `product-rd-workflow` 高风险韧性门走场景矩阵和演练。
+There are two common misunderstandings: building again inside a service what the platform already provides, or the reverse, assuming that something "should be there" when it has to be declared.
 
-## 延伸阅读
+| What | The default | What you do |
+|---|---|---|
+| Is a service in the mesh? | **Yes, by default** (opt-out, not opt-in); pods get the sidecar automatically | To leave it, state it explicitly with a reason; doing nothing does not keep you out |
+| Encryption between services | **The mesh enforces mTLS**; an application cannot turn it off | No plaintext HTTP/gRPC between services. Local development may skip the mesh, but build and staging paths always test with it |
+| How service discovery works | **There is no default**: the platform explicitly chooses one and writes it down (registry / native k8s / a mix) | Use the one that was chosen; do not start your own |
+| Logs / metrics / traces | **The framework connects them by default**; a new service writes **zero** lines of observability boilerplate | If something is missing, add it to the framework, not to your own service |
+| Sensitive information | Logs are masked **at the moment they are emitted**, not cleaned after storage | Logs are durable; a secret that has been emitted is leaked forever. Token-like request headers are masked by default |
+| Where secrets come from | From the secret store, at deploy time or run time | **Never commit them to the source repository** |
+| Build outputs | The same `source@commit + version` → the same image | Production **uses no floating tag** (`latest`, a branch name); use an immutable version or digest |
+| Everyday deployment | The declarative path (control plane API or GitOps) | `bash deploy.sh` is allowed only for the one-time bootstrap of a cluster. A service whose everyday release still relies on a script is an audit and rollback risk; mark it for migration |
+| Rollback | **The same control plane** as a forward release: one command, back to a steady state in minutes | The target is the last known good version (image digest + config snapshot). If you need a separate rollback tool, the model itself has a problem |
+| High-impact changes | The approval record is **part of the release path**, not a step before it | For production deployments, schema migrations, mesh policy and IAM changes, the deployment interface requires an approval record first (with reviewers, risk level, rollback plan and the observability evidence that was checked) |
 
-- 三个技能 SKILL.md（见上链接）+ [`feature-risk-router`](../skills/feature-risk-router/SKILL.md)
-- [后端服务开发手册](backend-dev-handbook.md)（服务内部架构）
-- [做需求/加功能/重构手册](feature-delivery-handbook.md)
+> A `lane` is not just "another name for an environment". It is **the standard primitive for routing across environments**, and **the unit of release**. A real platform runs far more lanes than prod / staging / dev: a development lane per person, a lane per test run, canary slices and shadow traffic are all lanes, each with an owner and an expiry time.
+
+The table shows the parts of the three skills' non-negotiable rules that newcomers miss most, not all of them. The full set is in the Non-Negotiable Rules section of each SKILL.md.
+
+## Key discipline
+
+- **A change must be visible before it is released**: without observability (you cannot see how the change behaves in production), do not let it through.
+- **The rollback plan comes before the gradual rollout**: without a way back, no gradual rollout.
+- **Keep dynamic and static config apart**: a default that changes behavior, or a migration, goes through release-engineering.
+- **Timeout budgets shrink along the call chain**: upstream timeout = the caller's deadline − a safety margin, shorter the further downstream, to prevent an avalanche.
+- **The lane goes through every hop** (including queue boundaries): do not hard-code a cluster URL to get around lane routing, or traffic from different environments mixes.
+- **Promotion looks at SLIs, not at time**: connect the SLI query to the promotion gate and refuse promotion when it is not met; "wait 30 minutes, then add traffic" is a guess.
+- **The edge does not trust external routing or correlation headers**: the gateway derives and checks lane and log-id from the **authenticated identity** and does not trust values from outside (otherwise anyone can forge a lane header and slip into the gradual rollout). The log-id is created at the edge and passed through unchanged.
+- **Retries need idempotence**: a retried cross-service call or write multiplies repeated side effects, so writes must be idempotent.
+- **High-risk changes** (money / permissions / data isolation / writes to a final state): once feature-risk-router has tagged them, follow the high-risk resilience gate of `product-rd-workflow` through the scenario matrix and the drill.
+
+## Further reading
+
+- The SKILL.md of the three skills (links above) + [`feature-risk-router`](../skills/feature-risk-router/SKILL.md)
+- [Backend service development](backend-dev-handbook.md) (architecture inside a service)
+- [Building a requirement, adding a feature, refactoring](feature-delivery-handbook.md)
