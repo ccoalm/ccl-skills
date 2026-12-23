@@ -13,11 +13,11 @@ After changing code or executable tests, invoke this skill automatically before 
 | --- | --- |
 | Daily development: any code or executable-test change without a high-risk shape | `scripts/review_diff.py`, review then challenge (next section) |
 | The skill-extraction lane, its high-risk changes included | `skill-extraction-workflow/scripts/extraction_review_gate.sh`, which runs `review_diff.py` on the local host with the client order from `CODE_REVIEW_CLIENT_ORDER` |
-| Other high-risk work: a `feature-risk-router` tag, or one of its [objective high-risk change shapes](../feature-risk-router/SKILL.md) such as auth, billing, deletion or migration, tagged or not | `scripts/review_gate.sh`. First load `references/packet-gate-and-consult.md` and `references/staged-review-contract.md`; the two-pass budget below does not apply, the continuation checkpoint in `references/development-completion.md` does |
-| Close a tracked `review_gate.sh` chain after a pass or source-refuted findings | `review_gate.sh --mode complete`, under the same two references; it calls no reviewer and grants no merge authority |
+| Other high-risk work: a `feature-risk-router` tag, or one of its [objective high-risk change shapes](../feature-risk-router/SKILL.md) such as auth, billing, deletion or migration, tagged or not | `scripts/review_gate.sh`, with `--risk-tag` set to a name from `feature-risk-router` (deletion or migration is `data-migration`); an unknown tag is accepted without raising the review depth. First load `references/packet-gate-and-consult.md` and `references/staged-review-contract.md`; the two-pass budget below does not apply, the continuation checkpoint in `references/development-completion.md` does |
+| Close a tracked `review_gate.sh` chain after a pass or source-refuted findings | `scripts/review_gate.sh --mode complete`, under the same two references; it calls no reviewer and grants no merge authority |
 | One bounded question for Claude, with no diff or plan to review | `scripts/claude_consult.py`. First load `references/packet-gate-and-consult.md`; the answer is advisory, always exits `2`, and never satisfies a review, challenge or landing gate |
 
-"Challenge", "poke holes", "try to break it" and "adversarial" mean challenge mode: try to break the change by finding production failure paths. A one-line fix uses the daily lane as it is, with no plan file, chain or extra ceremony. Read-only, status and design-only work owes no implementation review. An explicit user instruction to skip review is recorded as `skipped`, never `passed`.
+"Challenge", "poke holes", "try to break it" and "adversarial" mean challenge mode: try to break the change by finding production failure paths. Size never picks the lane: a one-line fix with a high-risk shape still goes to `scripts/review_gate.sh`; any other one-line fix uses the daily lane as it is, with no plan file, chain or extra ceremony. Read-only, status and design-only work owes no implementation review. An explicit user instruction to skip review is recorded as `skipped`, never `passed`.
 
 ## Daily Review
 
@@ -37,9 +37,9 @@ python3 "$R" --cwd "$PWD" --mode review --implementer-family claude --base <chal
 ```
 
 - `--implementer-family` is the family that wrote the change (`claude`, `codex`, `gemini`, `kimi`, `deepseek`, ...), and `--base` is the branch the change will land on. The runner picks the reviewer and replaces an unavailable one, so do not choose one yourself.
-- The user's [config](references/review-agents.md) sets host, order, models and own agents. `--host orca` shows the reviewer in Orca. Pass `--allow NAME` only after the user agreed to it for this review.
+- The user's [config](references/review-agents.md) sets host, order, models and own agents. `--host orca` shows the reviewer in Orca, but the CI evidence check and the pull-request reminder count only a `--host local` result. Pass `--allow NAME` only after the user agreed to it for this review.
 - If the change deliberately departs from a rule in the repository's own contract files, name the rule and the reason in `--intent`.
-- A run may take up to 40 minutes (`--total-timeout`, 2400 seconds). Run it in the background, or set the host's command limit at least 60 seconds above that.
+- Reviewer attempts may take up to 40 minutes (`--total-timeout`, 2400 seconds); selection, teardown and the receipt come on top. Run it in the background, or set the host's command limit at least 120 seconds above that.
 - Result files go under the git directory. Keep an `--out` file outside the worktree until the last pass, or the next reviewer reads it as part of the change.
 
 | Exit | Status | Next |
