@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Align the refusal guidance with default-branch worktree denials",
+      "file": "skills/worktree-isolation/SKILL.md",
+      "line": 64,
+      "body": "Removing the main-checkout qualifier from line 64 makes it cover all refusals described in line 66, including edits in a linked worktree checked out on the default branch. When `hooks/guard-edit-isolation.sh:136` denies an edit in a worktree on `main`, `master`, or `origin/HEAD`, it does not name a worktree-creation command; it tells the agent to switch that worktree to a feature branch (`git -C <worktree> switch -c <new-branch>`), contradicting line 64's claim that the guard \"names the command that creates a worktree\" and its instruction to \"Create the worktree and make the change there.\""
+    },
+    {
+      "severity": "P2",
+      "title": "Scope the `.worktree-only` no-exemptions claim to the main checkout",
+      "file": "README.md",
+      "line": 121,
+      "body": "`README.md:70` defines the worktree rule as blocking edits in both the main checkout and any worktree on the default branch with exemptions such as Git-ignored files, and `README.md:121` describes `.worktree-only` as \"no exemptions from the worktree rule.\" In `hooks/guard-edit-isolation.sh:131-145`, however, the linked-worktree branch (`isolated=1`) runs and returns before checking `.worktree-only`, so editing a Git-ignored or conflicted file in a linked worktree on the default branch of a `.worktree-only` repository still succeeds—matching `skills/worktree-isolation/SKILL.md:66` and `docs/worktree-isolation-handbook.md:40` (\"in its main checkout\") but contradicting `README.md:121`."
+    },
+    {
+      "severity": "P2",
+      "title": "Cover the default `handle` branch in the `workdir` temporary-repo test",
+      "file": "hooks/test_skill_loading.py",
+      "line": 778,
+      "body": "`test_a_temporary_repository_is_checked_when_the_command_starts_in_it` calls `module.handle` only with `base` set to `permissionDecision: 'ask'`, which returns early at `hooks/skill-loading.py:450` and never reaches the normal `base = {}` Bash branch at `hooks/skill-loading.py:489`. If line 489 regressed to `isolation_verdict(command, written, edit_cwd)` instead of passing `start`, a regular Bash call with `cwd='/'` and `tool_input.workdir=str(repo)` would bypass the edit-isolation guard on a temporary-directory repository (and `cwd=str(repo)` with `workdir='/'` would falsely block it), yet this test and the rest of `hooks/test_skill_loading.py` would still pass."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "0d6060f788f65894c682bdf7660fd725c3469270",
+  "head": "4f9901e245ce7e80148a6985ff00ca1eda6d3793",
+  "candidate_digest": "edaadc71b0b1e537c8e5660c6a11bf5ebf3b1c6074de0fc0b74097fe6e0e5052",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "14549ec65e6732fa1da5d5bbb2ced8cb78163637eebbd61c834f6609be0fb806",
+  "elapsed_seconds": 320.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "reviewer_failed",
+      "returncode": 1,
+      "elapsed_seconds": 1.6,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    },
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 318.6,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T18:02:00+00:00",
+  "diagnostics_path": null
+}

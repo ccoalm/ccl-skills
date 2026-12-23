@@ -7,7 +7,7 @@ The updated tests were run against the hooks as they were before this change, in
 | Suite | Earlier hooks | Candidate |
 | --- | --- | --- |
 | `hooks/test_guard_edit_isolation.sh` | 38 checks pass, 13 fail | 50 pass |
-| Shell-write isolation tests in `hooks/test_skill_loading.py` | six tests fail; two more stop at functions the earlier hooks lack | all pass; full file 96 tests |
+| Shell-write isolation tests in `hooks/test_skill_loading.py` | six tests fail; two more stop at functions the earlier hooks lack | all pass; full file 97 tests |
 
 ## Live sessions on the candidate
 
