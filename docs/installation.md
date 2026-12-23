@@ -27,7 +27,7 @@ The npm tarball includes the skills, agent context, plugin manifests, and runtim
 
 Check the result with `ccl-skills doctor`.
 
-With version 0.27.0 and earlier, run `umask 022` in the same terminal before these two commands if `umask` prints anything else. Under another value, `install` reports `safety-refusal` or `package-drift` for most tools, and OpenCode then stays at `safety-refusal` until you update to a later version.
+With version 0.27.0 and earlier, run `umask 022` in the same terminal before these two commands if `umask` prints anything else. Under another value, `install` reports `safety-refusal` or `package-drift` for most tools, and OpenCode then stays at `safety-refusal`. `ccl-skills update --yes` cannot repair that, because it checks the install before it downloads anything. Once a later version is out, run `npm install --global @ccoalm/ccl-skills@latest` first and `ccl-skills update --yes` after it.
 
 ## Install from Git
 

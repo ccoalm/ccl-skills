@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { atomicJson, sha256 } from "./fs-safe.js";
+import { atomicJson, sha256, umaskVariant } from "./fs-safe.js";
 import { readRelease } from "./manifest.js";
 import type { Options, Result } from "./types.js";
 import { compare } from "./version.js";
@@ -104,7 +104,7 @@ const releaseMode = (mode: number) => mode & 0o100 ? 0o755 : 0o644;
 // Up to 0.27.0 the manifest recorded the source's own modes. Accept what a umask
 // can produce, so those installs can still be checked, updated and removed.
 function recordableMode(mode: unknown) {
-	return typeof mode === "number" && Number.isInteger(mode) && (mode & 0o600) === 0o600 && (mode & ~0o775) === 0;
+	return typeof mode === "number" && [0o644, 0o755].some((released) => umaskVariant(mode, released));
 }
 
 function walk(root: string, prefix: string, destinationPrefix: string, include?: (rel: string) => boolean): Entry[] {

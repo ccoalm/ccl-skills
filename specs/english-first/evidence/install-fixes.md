@@ -27,12 +27,12 @@ The user settings no longer declare the marketplace after such a run, so repeati
 ## Changes
 
 - The marketplace removal covers every scope and runs in the installer's own folder. It clears a registration that an earlier uninstall left behind, and it does not edit the settings of the project the user is in.
-- Claude Code, Codex and Antigravity install from a copy whose modes are set from the release. The check of names, content and modes runs on that copy and is unchanged.
+- Claude Code, Codex and Antigravity install from a copy. A mode that a umask explains is set to the release's mode there; any other mode is left alone. The check of names, content and modes then runs on that copy and is unchanged, so it still refuses a hook that lost its executable bit, a document made executable and a world-writable file. That last case includes a package unpacked under umask `000`.
 - OpenCode records 644 or 755, depending on the executable bit. It also accepts records with the modes a umask can produce, so installs made by 0.27.0 can be updated and removed. A file whose mode differs from the record still counts as changed.
 
 ## Tests that failed first
 
-Run on the old source with the new tests: 18 new cases failed, with the messages users see. All pass on the fixed source.
+Run on the old source with the new tests: 18 new cases failed, with the messages users see. All pass on the fixed source. The review below added cases that failed on the first version of the fix.
 
 | Test file | Failed before | Cases |
 | --- | --- | --- |
@@ -55,4 +55,14 @@ Three more cases passed before and after. They guard what must stay strict: chan
 
 `install` and `doctor` still exit with 3 in these runs because Codex waits for the user to approve its hooks. The runs cover Linux only, not macOS, and stop at the plugin state each tool reports: none of them opens a session.
 
-The workarounds in the docs were run on 0.27.0. Removing the marketplace by hand works before the uninstall and after its error. Setting the umask works only before the first install: once that has failed, OpenCode stays stuck until the update.
+The workarounds in the docs were run on 0.27.0. With OpenCode stuck, `ccl-skills update --yes` stops with `safety-refusal`, so the new package has to be installed with npm first. Removing the marketplace by hand works before the uninstall and after its error. Setting the umask works only before the first install: once that has failed, OpenCode stays stuck until the update.
+
+## Independent review
+
+Codex had no quota left, so the review runner used Gemini. [install-fixes-review.json](install-fixes-review.json) holds the full result.
+
+| Finding | Result |
+| --- | --- |
+| The OpenCode record check accepted numbers beyond 32 bits, and modes where only the group can execute | Fixed; the new values failed first |
+| Setting every mode from the release hid changes that no umask explains | Fixed; seven new cases for Claude Code, Codex and Antigravity failed first |
+| The docs told users with a stuck OpenCode install to update, but 0.27.0 cannot update itself in that state | Confirmed on 0.27.0; the docs give the order that works |

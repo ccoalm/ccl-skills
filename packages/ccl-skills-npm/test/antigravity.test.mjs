@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAntigravity } from "../dist/antigravity-adapter.js";
-import { unpackedAssets, UMASKS } from "./helpers.mjs";
+import { unpackedAssets, UMASKS, UNEXPLAINED_MODES } from "./helpers.mjs";
 
 const assets = join(process.cwd(), "dist/assets"), plugin = join(assets, "marketplace/plugins/ccl-skills");
 
@@ -94,6 +94,7 @@ for (const umask of UMASKS) test(`Antigravity installs a package npm unpacked un
 
 test("Antigravity refuses a package that differs from its release before calling the host", () => {
 	const cases = { changed: (dir) => appendFileSync(join(dir, "hooks.json"), "\n"), extra: (dir) => writeFileSync(join(dir, "EXTRA"), "x"),
+		...Object.fromEntries(UNEXPLAINED_MODES.map(([name, path, mode]) => [name, (dir) => chmodSync(join(dir, path), mode)])),
 		missing: (dir) => rmSync(join(dir, "hooks.json")), symlink: (dir) => symlinkSync("hooks.json", join(dir, "LINK")) };
 	for (const [name, damage] of Object.entries(cases)) {
 		const f = fixture(), unpacked = unpackedAssets(f.root, 0o077);

@@ -42,3 +42,9 @@ export function unpackedAssets(root, umask) {
 	}
 	return target
 }
+// Changes to a packaged file that no umask explains, so an install must refuse them.
+export const UNEXPLAINED_MODES = [
+	["a hook that lost its executable bit", "hooks/guard-merge-authorization.sh", 0o644],
+	["a document made executable", "skills/product-rd-workflow/SKILL.md", 0o755],
+	["a world-writable file", "skills/product-rd-workflow/SKILL.md", 0o666],
+]

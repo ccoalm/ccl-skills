@@ -189,14 +189,25 @@ export function copyRegularTree(src: string, dst: string): OwnedFile[] {
 	return files.sort((a, b) => a.path.localeCompare(b.path));
 }
 /**
- * Give a private copy of the package the modes its release records. npm applies
- * the umask while unpacking, so the modes on disk describe the machine and not
- * the release. Verify the copy afterwards; this neither reads nor vouches for content.
+ * True when npm, unpacking a file released with `released`, can leave it with
+ * `mode`: npm adds read-write for all and then applies the umask. The owner's bits
+ * must match and nothing may become executable. World-writable is never accepted.
+ */
+export function umaskVariant(mode: number, released: number): boolean {
+	return Number.isInteger(mode) && mode >= 0 && mode <= 0o777
+		&& (mode & 0o700) === (released & 0o700) && (mode & ~(released | 0o060)) === 0;
+}
+/**
+ * Give a private copy of the package the modes its release records, where the umask
+ * explains the difference. Any other mode stays as it is, for the verification that
+ * must follow to report.
  */
 export function applyReleaseModes(root: string, files: OwnedFile[]): void {
 	for (const f of files) {
 		const p = contained(root, f.path);
-		if (existsSync(p) && lstatSync(p).isFile()) chmodSync(p, f.mode);
+		if (!existsSync(p)) continue;
+		const st = lstatSync(p);
+		if (st.isFile() && umaskVariant(st.mode & 0o7777, f.mode)) chmodSync(p, f.mode);
 	}
 }
 export function verifyFiles(root: string, files: OwnedFile[]): string[] {

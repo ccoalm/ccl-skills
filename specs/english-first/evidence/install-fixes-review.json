@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Bound recordableMode to valid permission bits",
+      "file": "packages/ccl-skills-npm/src/opencode-adapter.ts",
+      "line": 106,
+      "body": "JavaScript bitwise operators truncate numbers with `ToInt32`, so `recordableMode` returns `true` for any integer of the form `k * 2**32 + m` (for example `4294967716` or `-4294966876`), as well as modes within `0..0o775` that grant group/other execute without owner execute (such as `0o655` or `0o675`). If an OpenCode `install-manifest.json` contains `mode: 4294967716` or `-4294966876`, `readManifest` accepts it instead of returning `safety-refusal` (`invalid OpenCode manifest entry`), causing `doctor` to misclassify it as `shared-drift` and `uninstall --yes` (which skips `preflight`) to delete `~/.config/opencode/ccl-skills-npm`."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject non-umask source modes before applying release modes",
+      "file": "packages/ccl-skills-npm/src/fs-safe.ts",
+      "line": 196,
+      "body": "`applyReleaseModes` unconditionally runs `chmodSync(p, f.mode)` on every regular file in staging right before `verifyTree` runs in Claude Code (`claude-adapter.ts:182`), Codex (`operations.ts:759`), and Antigravity (`antigravity-adapter.ts:210`), which makes `verifyTree`'s mode check tautological during install and update staging. If a file in `dist/assets` has a mode no safe umask can produce—such as a hook script missing owner execute (`0o644` instead of `0o755`), a non-executable asset made executable (`0o755` instead of `0o644`), or a world-writable/setuid file (`0o666`, `0o777`, `0o4755`)—staging silently rewrites its mode to `f.mode` and the install succeeds instead of failing with `mode mismatch`, loosening the integrity check beyond umask normalization."
+    },
+    {
+      "severity": "P2",
+      "title": "Document direct npm upgrade for stuck 0.27.0 OpenCode installs",
+      "file": "docs/installation.md",
+      "line": 30,
+      "body": "The new note tells 0.27.0 users whose OpenCode install is stuck at `safety-refusal` that it stays there \"until you update to a later version\", while the page's Update section only instructs npm users to run `ccl-skills update --yes`. In `packages/ccl-skills-npm/src/cli.ts:263-265`, `ccl-skills update --yes` runs a dry-run `update` preflight with the currently installed CLI and skips `selfUpdate` (`npm install --global @ccoalm/ccl-skills@latest`) whenever `preflight.code !== 0`, so a stuck 0.27.0 install fails preflight in OpenCode's `readManifest` with `safety-refusal` and can never self-update without first running `npm install --global @ccoalm/ccl-skills@latest` (or `npx @ccoalm/ccl-skills@latest update --yes`); I could not inspect the tagged `0.27.0` commit directly because shell access is disabled, so this assumes `cli.ts:263-265` (whose `package.json` version is `0.27.0` and which this diff does not modify) matches published `0.27.0`."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "b507660e5d80f5e7099574becf4b095290165210",
+  "head": "345d152bdb759ff7472979b640eb90fdadead0f2",
+  "candidate_digest": "841b3aa1947278cfd565c9037dac3fb1a3801ef63fb15663a76007b9ce56c5cf",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "83cc3a3d2e3266537283664e07fb21a2ca83d1065cf7f26799af6dca40da9549",
+  "elapsed_seconds": 365.7,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "reviewer_failed",
+      "returncode": 1,
+      "elapsed_seconds": 2.2,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    },
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 362.1,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T17:57:36+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T175736Z-review-3265233.txt"
+}

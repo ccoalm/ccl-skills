@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	lstatSync,
 	readFileSync,
@@ -12,7 +13,7 @@ import {
 	readdirSync,
 } from "node:fs";
 import { join } from "node:path";
-import { cli, fixture, release, unpackedAssets, UMASKS } from "./helpers.mjs";
+import { cli, fixture, release, unpackedAssets, UMASKS, UNEXPLAINED_MODES } from "./helpers.mjs";
 const packageVersion = JSON.parse(
 	readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ).version;
@@ -33,6 +34,14 @@ for (const umask of UMASKS) test(`Codex installs a package npm unpacked under um
 	const root = join(f.codexHome, "ccl-skills-npm"), { active } = JSON.parse(readFileSync(join(root, "install-manifest.json"), "utf8"));
 	for (const file of active.ownedFiles) assert.equal(lstatSync(join(root, active.path, file.path)).mode & 0o777, file.mode, file.path);
 	assert.equal(JSON.parse(cli(f, ["uninstall", "--yes", "--json"]).stdout).code, 0);
+});
+for (const [name, path, mode] of UNEXPLAINED_MODES) test(`Codex refuses a package with ${name}`, () => {
+	const f = fixture();
+	f.assets = unpackedAssets(f.root, 0o022);
+	chmodSync(join(f.assets, "marketplace/plugins/ccl-skills", path), mode);
+	const result = JSON.parse(cli(f, ["install", "--json"]).stdout);
+	assert.equal(result.status, "safety-refusal", result.message);
+	assert.match(JSON.stringify(result.details), /mode mismatch/);
 });
 test("production CLI ignores assets override environment", () => {
 	const f = fixture(),

@@ -24,7 +24,7 @@ import { createHash } from "node:crypto";
 import { runClaude } from "../dist/claude-adapter.js";
 import { runOpenCode } from "../dist/opencode-adapter.js";
 import { runHostSequence } from "../dist/unified.js";
-import { fixture as codexFixture, unpackedAssets, unpackedMode, UMASKS } from "./helpers.mjs";
+import { fixture as codexFixture, unpackedAssets, unpackedMode, UMASKS, UNEXPLAINED_MODES } from "./helpers.mjs";
 
 const assets = resolve("dist/assets");
 
@@ -159,6 +159,15 @@ test("Claude refuses a package whose content differs from its release, whatever 
 	const result = runClaude("install", {}, { home: f.home, assets: target, env: f.env });
 	assert.equal(result.status, "safety-refusal");
 	assert.match(result.message, /hash mismatch/);
+	assert.equal(existsSync(join(f.state, "market")), false);
+});
+
+for (const [name, path, mode] of UNEXPLAINED_MODES) test(`Claude refuses a package with ${name}`, () => {
+	const f = fixture(), target = unpackedAssets(f.root, 0o022);
+	chmodSync(join(target, "marketplace/plugins/ccl-skills", path), mode);
+	const result = runClaude("install", {}, { home: f.home, assets: target, env: f.env });
+	assert.equal(result.status, "safety-refusal", result.message);
+	assert.match(result.message, /mode mismatch/);
 	assert.equal(existsSync(join(f.state, "market")), false);
 });
 
@@ -413,7 +422,7 @@ for (const umask of UMASKS) test(`OpenCode recovers an install recorded with uma
 });
 
 test("OpenCode rejects a manifest mode no install could have recorded", () => {
-	for (const mode of [0o646, 0o777, 0o444, 0o4755, -1, 420.5, "644"]) {
+	for (const mode of [0o646, 0o777, 0o444, 0o655, 0o4755, -1, 420.5, 2 ** 32 + 0o644, "644"]) {
 		const f = fixture(), context = { home: f.home, assets, env: f.env };
 		assert.equal(runOpenCode("install", {}, context).status, "installed");
 		const path = join(f.home, ".config/opencode/ccl-skills-npm/install-manifest.json"), manifest = JSON.parse(readFileSync(path, "utf8"));
