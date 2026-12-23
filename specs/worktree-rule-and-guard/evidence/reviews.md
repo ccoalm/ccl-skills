@@ -10,6 +10,8 @@ All passes were answered by Gemini. Codex was tried first and exited within seco
 | Delta 2 | `4f9901e2`, changes since `0d6060f7`, which is `fb7ae173` after the rebase | `delta-2.json` | 3 P2 |
 | Delta 3 | `8c7458e8`, changes since `4f9901e2` | `delta-3.json` | none |
 
+The result files are as the reviewer returned them, except that the local diagnostics path is removed and one citation in `delta-1.json` is split so that the reference check can resolve it.
+
 An earlier challenge of `3112ad92` gave no verdict, because the working tree changed while it ran. Its notes were read as leads and led to the fixes in `285d3472`.
 
 Gate-fireability applicability: yes. The challenge focus asked for commands that reach a main checkout without a refusal.
