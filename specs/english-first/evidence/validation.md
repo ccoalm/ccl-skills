@@ -32,7 +32,7 @@ A script compared every sentence of the old README with the new README and the t
 
 ## Independent review
 
-Codex reviewed the change, and every finding was checked against the source. `review.json`, `challenge.json`, `delta-review.json`, `rule-review.json` and `rule-challenge.json` hold the full results.
+Codex reviewed the change, and every finding was checked against the source. `review.json`, `challenge.json`, `delta-review.json`, `rule-review.json`, `rule-challenge.json` and `final-review.json` hold the full results.
 
 | Pass | Finding | Result |
 | --- | --- | --- |
@@ -47,5 +47,7 @@ Codex reviewed the change, and every finding was checked against the source. `re
 | Second review, of the fixes | The arrow rule rejected a C++ arrow operator as a trigger phrase | Fixed; the new test case failed first |
 | Second review, of the fixes | No test covered a Chinese full stop without an arrow | Test added; it fails when the full-stop rule is removed |
 | Review and challenge of the Git text rule and the arrow fix | Guessing from the characters around the arrow missed compact redirects and rejected an operator followed by a space | Replaced: `→` is always a redirect, and an ASCII arrow is one only before a skill name. The new test cases failed first |
+| Last review, of the arrow rule | A skill name after an underscore was read as a redirect | Fixed; the new test case failed first |
+| Last review, of the arrow rule | No test had an arrow to an unknown target | Both cases added; altering the rule in either direction makes the test fail |
 
 No pass had a finding about the Git text rule in `AGENTS.md`.

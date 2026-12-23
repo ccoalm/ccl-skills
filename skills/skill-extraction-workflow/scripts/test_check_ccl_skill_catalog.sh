@@ -574,13 +574,14 @@ set_description defect-diagnosis 'Find a bug. Triggers: 报错, 需求分析 -> 
 set_description testing-strategy 'Plan tests. Triggers: 怎么测, 写测试。用例文档请用 test-artifact-management.'
 set_description requirement-scope 'Set the scope. Triggers: 改动范围, 需求分析（PRD）→requirement-intent.'
 set_description requirement-baseline 'Describe what exists. Triggers: 现状盘点, design->product-ui-ux-design.'
-# An arrow inside a code operator is an ordinary trigger, not a redirect.
-set_description go-microservice-dev 'Write Go code. Triggers: operator->, how does operator-> work, p->next, 写 Go 接口.'
+set_description requirement-doc-writer 'Write a PRD. Triggers: PRD, 需求说明→unknown-target.'
+# An ASCII arrow that is not followed by a skill name is an ordinary trigger.
+set_description go-microservice-dev 'Write Go code. Triggers: operator->, how does operator-> work, p->next, p->_code-review, design->unknown-target, 写 Go 接口.'
 run_case
-for skill in grill-me tighten-doc typescript-dev code-review web-react-dev defect-diagnosis testing-strategy requirement-scope requirement-baseline; do
+for skill in grill-me tighten-doc typescript-dev code-review web-react-dev defect-diagnosis testing-strategy requirement-scope requirement-baseline requirement-doc-writer; do
   expect_block c14 "$skill: description_not_english"
 done
-[ "$(grep -c 'description_not_english' <<<"$CASE_OUTPUT")" -eq 9 ] || {
+[ "$(grep -c 'description_not_english' <<<"$CASE_OUTPUT")" -eq 10 ] || {
   echo 'FAIL[c14]: a valid description was rejected' >&2
   exit 1
 }

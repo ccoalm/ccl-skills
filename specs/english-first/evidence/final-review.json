@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve identifier boundaries before installed skill names",
+      "file": "skills/skill-extraction-workflow/scripts/lib/skill-metadata.sh",
+      "line": 187,
+      "body": "`Triggers: p->_code-review, member access.` is rejected because `[^\\p{Alnum},]*` consumes the underscore and exposes `code-review` as an installed skill. In C++, this can be member access to `_code` followed by subtraction of `review`. The previous check accepted this expression."
+    },
+    {
+      "severity": "P3",
+      "title": "Test Unicode arrows without an installed skill target",
+      "file": "skills/skill-extraction-workflow/scripts/test_check_ccl_skill_catalog.sh",
+      "line": 575,
+      "body": "Every Unicode arrow inside a trigger list points to an installed skill. A regression that applies the ASCII target requirement to both arrows would pass all these cases. Add a rejection case such as `Triggers: design→unknown-target.` to enforce the unconditional Unicode rule."
+    },
+    {
+      "severity": "P3",
+      "title": "Test ASCII arrows against uninstalled skill-like names",
+      "file": "skills/skill-extraction-workflow/scripts/test_check_ccl_skill_catalog.sh",
+      "line": 578,
+      "body": "The accepted ASCII examples only use ordinary words or punctuation after the arrow. Replacing the installed-skill lookup with a pattern matching any hyphenated name would still pass the suite while incorrectly rejecting `Triggers: design->unknown-target.`"
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "c0944b15c4c1682d4abf311d7f38970caa88893c",
+  "head": "69a22215cd98ab947ccea5dde9c24393ae3f2712",
+  "candidate_digest": "34284f53155a19250185e0c7cc8e526c249bf37ba7b3f86951f1c2840010e4e4",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "583f4eeae151a9a01278f62ea16dde34f165e2d2d4e7d255b6c23aee7e2ee98b",
+  "elapsed_seconds": 18.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 18.3,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T15:43:06+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T154306Z-review-3112026.txt"
+}

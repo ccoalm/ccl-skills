@@ -55,8 +55,9 @@ printf '\nFixture eligible sibling mention: platform-observability.\n' >> "$REPO
 TABLE_REL="skills/product-rd-workflow/references/zz-fixture-definition.md"
 printf '# Definitions\n\n| Metric | Definition | Source |\n| --- | --- | --- |\n| Incident deployment ratio | Deployments needing later work | old-source |\n' > "$REPO/$TABLE_REL"
 # The routing-surface cases append text to this description line, which is only
-# valid YAML on an unquoted value; the real description may be quoted.
-perl -pi -e 's/^description: "(.*)"$/description: $1/' "$REPO/skills/product-rd-workflow/SKILL.md"
+# valid YAML on an unquoted value; the real description may be quoted. Unquoted
+# YAML cannot hold ": ", so the fixture also drops the space after "Triggers:".
+perl -pi -e 'if (s/^description: "(.*)"$/description: $1/) { s/(?<= Triggers:) // }' "$REPO/skills/product-rd-workflow/SKILL.md"
 ruby -ryaml -e 'f = File.read(ARGV[0], encoding: "UTF-8").split(/^---\n/)[1]
   exit(YAML.safe_load(f.sub(/^(description: .+)$/, "\\1 Fixture clause."))["description"].end_with?("Fixture clause."))' \
   "$REPO/skills/product-rd-workflow/SKILL.md" || fail "the fixture description must stay valid after a suffix"

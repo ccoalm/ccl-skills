@@ -184,7 +184,7 @@ skill_files.each do |path|
   trigger_list = /(?:\A|\s)Triggers:\s*(.*?)(?:\.(?=\s|\z)|\z)/m
   triggers = desc[trigger_list, 1].to_s
   prose = desc.sub(trigger_list, " ")
-  if prose.match?(/\p{Han}/) || triggers.match?(/[。；→]|->[^\p{Alnum},]*(?:#{Regexp.union(skills)})(?![\w-])/)
+  if prose.match?(/\p{Han}/) || triggers.match?(/[。；→]|->[^\p{Alnum}_,]*(?:#{Regexp.union(skills)})(?![\w-])/)
     bad << "#{dir}: description_not_english (write everything outside the Triggers: list in English, and end the list with a period)"
   end
 
