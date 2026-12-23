@@ -15,12 +15,15 @@ Full wording of rules that `SKILL.md` states briefly. Load it when a line there 
   - **When the artifact under test is DESTRUCTIVE or irreversible** (a script/recipe that deletes/overwrites/prunes worktrees, branches, files, records; bulk or `--force`-class mutation), a one-off walk is not enough to discharge this rule: **encode the walk as a probe inside the suite** — a bare non-zero exit does not qualify; right-reason/differential attribution and the probe's anchor/recursion guards live in `run-killing-mutation-walk.md`.
   - **The walk proves only the pins that exist — coverage runs in the reverse direction, artifact → pin: an unpinned obligation produces no signal in any walk and is silently deletable.** Every obligation sentence of the pinned artifact must name the pin that reds on its deletion; enumeration method and structural probes live in `run-killing-mutation-walk.md`.
   - A property whose killing mutation you cannot name is not asserted — add the assertion, or rename the test to what it checks.
-  - Two shapes reading the test cannot catch: a test asserting only that a constant equals its own literal under a behavioral name (a change-detector per the rule above), and — the narrow case — a reverse **expectation** computed from the same source as the forward one, so both drift together and the assertion cannot disagree with itself; the round-trip nuance lives in `run-killing-mutation-walk.md`.
+  - Two shapes reading the test cannot catch: a test asserting only that a constant equals its own literal under a behavioral name (a change-detector per the rule in the next section), and — the narrow case — a reverse **expectation** computed from the same source as the forward one, so both drift together and the assertion cannot disagree with itself; the round-trip nuance lives in `run-killing-mutation-walk.md`.
 - Assert a security/safety **boundary positively when the contract is closed (only-X-is-allowed)**: prove the observed surface matches the allowed contract, not merely that known-bad values are absent; report oracle dimensions crossed and keep precision near-miss rows per `design-closed-contract-oracles.md`.
 - When the same contract has two implementations or paths (migration, port, rewrite, dual-path rollout), prefer differential/equivalence tests over per-path golden snapshots; any exemption or known-difference list must carry an asserted size cap (`integration-contract-testing.md`).
+- For nondeterministic output, assert structure, invariants, bounds, and required content rather than exact text.
+- Never delete, skip, or weaken a failing test just to pass — route failures through `defect-diagnosis`; removing a redundant/obsolete/duplicate test is valid maintenance, weakening or skipping a failing one is not.
 
 ## Reuse, Change-Detector Tests And Doubles
 
+- Every test should pay for itself: prioritize by business risk, defect history, change frequency, and manual-verification cost.
 - Do not write change-detector tests — assertions that snapshot data *expected to change* (vendor/catalog entries, config-version literals, enumeration counts, hardcoded registry lists) instead of behavior; they add no coverage and break CI on routine data updates (`test-code-authoring-patterns.md` §3 & §11).
 - **Reuse before generating.** Before writing any test, grep existing test files for coverage of the same function, endpoint, class, or scenario; on behavior-correcting fixes, sweep and rewrite pinned old-behavior assertions across every layer (`test-code-authoring-patterns.md` §10–§11).
 - Use the right test double: stub to supply inputs, fake to emulate dependency behavior, and spy/mock to verify interaction only when the interaction is the contract; double the expensive/nondeterministic/unsafe/privileged/unavailable boundary and keep the rest real on isolated test-owned resources (`test-code-authoring-patterns.md` §5; external-provider recovery paths: `ci-fixtures-and-flake-control.md`, Fault-Injection Layers).
@@ -68,7 +71,7 @@ If neither the request nor a current authoritative artifact bounds the work, ins
 > 2. 文件 — 指定文件（请提供路径）
 > 3. 函数 / 接口 — 指定函数或 API endpoint（请提供名称）
 
-Do not infer scope from stale conversation or an unverified guess. A current, resolvable Design brief or accepted scope artifact is evidence, not inference. If the inspection leaves one material scope, proceed and record its source; if ambiguity remains, wait for the user's answer before layer assignment. After confirming scope, apply global/file/function narrowing per `structured-tc-input-translation.md`, then proceed to **When Input Is a Structured TC List** (if TCs available) or **Workflow Step 1** (if no TCs).
+Do not infer scope from stale conversation or an unverified guess. A current, resolvable Design brief or accepted scope artifact is evidence, not inference. If the inspection leaves one material scope, proceed and record its source; if ambiguity remains, wait for the user's answer before layer assignment. After confirming scope, apply global/file/function narrowing per `structured-tc-input-translation.md`, then translate the TCs as that file says (if TCs available) and continue with **Workflow Step 1** of `SKILL.md`.
 
 ## Workflow Steps 2 To 6
 
@@ -114,6 +117,7 @@ Do not infer scope from stale conversation or an unverified guess. A current, re
 
 - Use `python-service-dev` for pytest, async, fixture, fake-client, ruff, mypy/pyright, packaging, or migration-test details.
 - Node runner, mock/fixture, fake-timer, stream/cancellation assertion, child-process lifecycle, and packaged-artifact verification must use `nodejs-service-dev`.
+- Use `llm-inference-integration` for LLM/agent/RAG evals, replay sets, prompt/model regression checks, shadow runs, and inference-specific observability.
 - Use `app-cross-platform-dev` for Flutter unit/widget/integration, Android unit/Compose/instrumented, and iOS unit/UI tests, device smoke, and app release verification.
 - Use `miniapp-product-dev` for WeChat/Alipay/Douyin/Baidu mini-program build, developer-tool preview, real-device smoke, host capability verification, review submission, and release checks.
 - Use `web-react-dev` for React unit/component/API-client/browser/E2E tests, accessibility checks, and build/deploy smoke.

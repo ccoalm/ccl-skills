@@ -1,0 +1,110 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require acceptance and scope resolution before the Quick Path",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 14,
+      "body": "A clearly scoped user-visible fix can follow only the Quick Path, write a regression test and ship without recording the acceptance-source lookup or blocking functional completeness when the source is absent. The previous entry required these decisions before any test design or implementation. The new Workflow contains them but is only explicitly required for wider or riskier work."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore mandatory TC source discovery before designing tests",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 83,
+      "body": "When a repository contains `.report-config.json` and the user simply requests regression tests, the new entry never instructs the agent to look for that file. The conditional reference can therefore remain unread, bypassing automatic Bitable retrieval, status filtering, scope narrowing and the no-TC fallback. The old entry explicitly required source resolution before proceeding."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve explicit planning requirements for single-scenario high-risk fixes",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 90,
+      "body": "A single-scenario authentication regression can now use a Quick Path register row as its entire plan. That row has no task split or stop conditions and need not describe the risk matrix. Previously bug-regression, user-visible and high-risk work explicitly required all those elements before edits, regardless of scenario count."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore the deleted structured-TC workflow destination",
+      "file": "skills/testing-strategy/references/entry-rule-details.md",
+      "line": 71,
+      "body": "After confirming scope with available TCs, the relocated rule directs the reader to “When Input Is a Structured TC List,” a section removed from the entry and absent from the new reference. Following that instruction no longer reaches the required translation and pre-check procedure. Point directly to `structured-tc-input-translation.md` and its subsequent Workflow Step 1 handoff."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the complete closeout checklist mandatory",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 21,
+      "body": "A test that always executes an assertion but chooses its expected value through conditional logic passes the abbreviated checklist. The original mandatory checklist also rejects branches that change the assertion, and requires the test name to state the expected outcome. The new Quick Path omits both checks and does not direct ordinary closeout to the full checklist."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore data-workflow routing for streaming and scheduled jobs",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 84,
+      "body": "A scheduled ETL job or streaming consumer now triggers the client-runtime reference on line 79 but no longer triggers `data-and-workflow-testing.md`. The previous reference list explicitly included streams and scheduled jobs in that domain. An agent following the new table can miss the data-processing checks while covering only runtime finality."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve mandatory Node testing and inference-specific routing",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 106,
+      "body": "A Node fake-timer or stream-cancellation test can follow the entry without encountering the mandatory `nodejs-service-dev` instruction, which now appears only in the optional full-wording reference. Similarly, a prompt regression or inference-observability task is no longer explicitly routed to `llm-inference-integration` in either routing section. These were explicit handoffs in the original entry."
+    },
+    {
+      "severity": "P2",
+      "title": "Retain the runtime-failure trigger for integration tests",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 56,
+      "body": "A mock that conceals runtime initialization or lifecycle failure can satisfy every listed integration-test trigger in the abbreviated rule without prompting an integration test. The original rule explicitly included runtime failures. Although the relocated wording preserves that requirement, the load table does not require reading it when choosing doubles."
+    },
+    {
+      "severity": "P3",
+      "title": "Restore manual-verification cost as a test prioritization criterion",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 36,
+      "body": "When choosing between equally risky, equally stable scenarios with similar defect histories, an expensive manual verification no longer receives priority over a cheap one. The previous entry explicitly included manual-verification cost, and the relocated details omit it too."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the change-detector rule’s relative reference",
+      "file": "skills/testing-strategy/references/entry-rule-details.md",
+      "line": 18,
+      "body": "The relocated assertion guidance refers to the change-detector rule “above,” but its definition now follows in the next section at line 24. A reader looking backward for the rule will not find the intended definition or its exceptions."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "a698dcae4769dd725addd54b91be69abdf68b52f",
+  "head": "a29ace917b180935457bd05fdef5186193f3504b",
+  "candidate_digest": "a4539177f9f479630801e256ba7cd8b72c329d2b63671aafe5868b3a37880e6d",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "53ae96a051684b4288c43ac942ceb639070cb1d720410ffda3a1ba348dbd4584",
+  "elapsed_seconds": 59.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 59.0,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T07:01:34+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T070134Z-review-1763799.txt"
+}

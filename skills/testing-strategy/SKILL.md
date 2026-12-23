@@ -11,38 +11,38 @@ Owns test scope, layer choice, verification evidence and CI gates for every stac
 
 ## Quick Path
 
-For a clearly scoped fix or change. Wider or riskier work also follows *Workflow*.
+For a clear, low-risk change. Other work also follows *Workflow*.
 
-1. **Look first.** Use the repository's own test wrapper. Search existing tests for the same function, endpoint or scenario, and extend what you find.
+1. **Look first.** Settle the acceptance source and scope (*Workflow*); if `.report-config.json` exists or TCs are given, read `references/structured-tc-input-translation.md`. Use the repository's own test wrapper. Search existing tests for the same function, endpoint or scenario, and extend what you find.
 2. **Write the cases before the code.** One line per case: scenario, layer, assertion, data/dependency, command, expected current result, owner.
 3. **See it fail.** Add the test at the lowest layer that can prove the risk and run it before the fix. It must fail for the missing behavior, not a broken import or fixture.
 4. **Implement and rerun.** Then break the behavior the test names, see it go RED, and restore safely (see *Assertions*).
 5. **Run what the change affects.** A lane the repository requires locally runs at its contract's moment once per candidate, not after each fix.
-6. **Check the test.** This closeout checklist walk is required before review: it asserts a result, not just that nothing threw; its name states the behavior; no branch in it decides whether an assertion runs; repeated setup sits in a named builder; same-logic inputs are parameterized.
-7. **Report** the commands and results, map every case to a passing test or an explicit row saying why not, and invoke `code-review`.
+6. **Check the test.** This closeout checklist walk is required before review: it asserts a result, not just that nothing threw; its name states the behavior and expected outcome; no branch in it decides whether or what it asserts; repeated setup sits in a named builder; same-logic inputs are parameterized.
+7. **Report** the commands, results and case map, then invoke `code-review`.
 
 ## Core Rules
 
 **Cases first**
 
-- **Test cases come before implementation and broad execution for behavior-changing work.** Write a compact test-case register first (step 2 above); expected current result is `fail`, `pass-existing`, `blocked`, `infra-error` or `gap`.
+- **Test cases come before implementation and broad execution for behavior-changing work.** Write a compact test-case register first; expected current result is `fail`, `pass-existing`, `blocked`, `infra-error` or `gap`.
 - **RED-before-implementation rule.** For bug fixes and user-visible, contract-visible or test-harness behavior, add or update at least one relevant case and run RED before implementation. Only if no harness can support it after normal remediation, record the gap and the strongest alternate check. A bug fixed from its description, without its repro command and actual failing output, is unverified.
-- Never delete, skip or weaken a failing test just to pass; route the failure through `defect-diagnosis`. Removing a redundant or obsolete test is maintenance.
+- Never delete, skip or weaken a failing test just to pass; route the failure through `defect-diagnosis`.
 - When a fix corrects behavior, find the assertions that pin the old behavior in every layer and rewrite them in the same change.
 - Derive primary coverage from the active requirement or acceptance source, with stable IDs. Code analysis may add risk scenarios; it must not define product-delivery completeness.
 
 **What to test**
 
-- Test behavior through the interface its callers use, not implementation trivia. Prioritize by risk, defect history and change frequency.
+- Test behavior through the interface its callers use, not implementation trivia. Prioritize by risk, defect history, change frequency and manual-verification cost.
 - Do not write change-detector tests: assertions that snapshot data expected to change (catalog entries, version literals, counts).
 - High-risk workflows and authentication or account surfaces need more than the happy path: build a compact risk matrix and cover the failure classes it triggers (`references/scenario-testing.md`).
 - Plan scenarios from the user or caller journey, not as E2E by default. Each critical one gets an automated assertion at the lowest layer that proves it, plus real-flow smoke only when cross-boundary behavior matters. A built or installed deliverable needs one smoke through its published entry path.
-- Exercise the production default: a test that pins an input the default leaves unset can pass while the real path is broken. If a helper keeps state, caches or shared resources, add a repeat-call check.
+- Exercise the production default; pinning an input it leaves unset can hide a broken real path. If a helper keeps state, caches or shared resources, add a repeat-call check.
 - Every fixed bug or incident joins a frozen regression set run on every release. An uncovered line is first a candidate for deletion, then for a test.
 
 **Assertions**
 
-- A passing test must assert the outcome; a click, a call or status 200 is not enough. For nondeterministic output, assert structure, invariants, bounds and required content, not exact text.
+- A passing test must assert the outcome; a click, a call or status 200 is not enough. For nondeterministic output, assert structure, invariants and bounds, not exact text.
 - **Every property a test names is a claim and owes a killing mutation**, whether in a function name, docstring, comment, title, parameter id or table label. For each one in a changed or renamed test: break it in the implementation → the test must go RED → restore and re-run. If you cannot name the mutation, add the assertion or rename the test.
   - Mutate in a disposable checkout or behind a guarded restore whose backup stays out of version control, not by hand-editing a dirty worktree, and only against isolated dependencies. Confirm the restore before trusting any later run.
   - A test that compares a constant with its own literal, or takes the expected value from the same source as the actual one, cannot catch a defect; replace it.
@@ -53,14 +53,14 @@ For a clearly scoped fix or change. Wider or riskier work also follows *Workflow
 
 **Doubles and data**
 
-- **Start from the real dependency, on isolated test-owned resources.** Double only what is expensive, nondeterministic, unsafe, privileged or unavailable. Prefer a fake and check resulting state; verify calls only when the call is the contract. Use an integration test where a double would hide a contract, transaction, serialization, permission or data-shape failure.
+- **Start from the real dependency, on isolated test-owned resources.** Double only what is expensive, nondeterministic, unsafe, privileged or unavailable. Prefer a fake and check resulting state; verify calls only when the call is the contract. Use an integration test where a double would hide a contract, transaction, serialization, permission, data-shape or runtime failure.
 - Default tests are fast, deterministic and offline: no real credentials, live services or long sleeps. Tests that reach live infrastructure, models or external APIs are marked integration, E2E or drill, and do not replace lower-layer assertions.
 - Before a test or check writes, seeds or changes tracked files, read `references/test-data-and-determinism.md` (Test-owned files).
 
 **Evidence and completion**
 
 - Do not answer "tests are complete" from command output alone. Map each important scenario to a written case or a `blocked`, `live-only`, `product gap`, `infra-error` or `not applicable` row.
-- Judge coverage by the command that runs a test, its marker, dependencies, assertion strength and whether failure blocks delivery, not by file counts or names. Tests that only log, sleep, use random or live data, call live models or sit behind non-blocking CI prove nothing; tests that depend on fixed DB, cache or network state are medium evidence. Evidence about an agent's own output observes the world, not its self-report.
+- Judge coverage by what command runs a test, its dependencies, assertion strength and whether failure blocks delivery, not by file counts. Tests that only log, sleep, use random or live data, call live models or sit behind non-blocking CI prove nothing; tests that depend on fixed DB, cache or network state are medium evidence. Evidence about an agent's own output observes the world, not its self-report.
 - Benchmarks, smoke scripts, click-throughs, scaffold or grep checks, compile-only gates and generated starter tests never replace assertion-based tests. If there is nothing else, add a small deterministic framework and focused tests now.
 - Leave the wider matrix to CI only if verified blocking jobs cover it; otherwise run the missing gate or mark the work incomplete. Reuse a green result only on the same recorded tree. "Skip CI" lowers ceremony, not rigor.
 - UI that calls APIs needs more than one layer; mocked component tests must not be treated as proof that runtime integration works. Browser smoke asserts visible outcomes; UI evidence covers design quality, not only DOM presence.
@@ -80,14 +80,13 @@ For a clearly scoped fix or change. Wider or riskier work also follows *Workflow
 | Browser or real-flow E2E. Before a scripted live runtime turn, invoke the repository's input preflight | `references/e2e-real-flow-testing.md` |
 | Risk matrices; a pipeline of several modules, services or model stages, which needs module-, chain- and product-level acceptance | `references/scenario-testing.md` |
 | Performance, load, security, accessibility, migration or other specialized tests | `references/non-functional-specialized-scenarios.md` |
-| Structured TCs, a Bitable TC list or `.report-config.json` | `references/structured-tc-input-translation.md` |
-| Batch jobs, backfills, replay; a team testing standard, which a multi-stack standard family must include | `references/data-and-workflow-testing.md`; `references/rd-testing-standard-template.md` |
+| Batch jobs, streams, scheduled jobs, backfills, replay; a team testing standard, which a multi-stack standard family must include | `references/data-and-workflow-testing.md`; `references/rd-testing-standard-template.md` |
 | Test naming, smells, builders, porting; unit and table tests; fixtures, fuzzing; wrappers, runners; fitness functions | `references/test-code-authoring-patterns.md`, `references/unit-testing.md`, `references/test-data-and-determinism.md`, `references/test-topology-and-commands.md`, `references/fitness-functions.md` |
-| The full wording of a rule or step shortened here; where rules came from | `references/entry-rule-details.md`, `references/source-evidence-map.md` |
+| The full wording of a rule shortened here; rule sources | `references/entry-rule-details.md`, `references/source-evidence-map.md` |
 
 ## Workflow
 
-Scale the plan to risk. Multi-layer, user-visible, contract-visible, flaky, release-blocking, bug-regression, branch/MR, unclear or high-risk work writes down, before edits: the scenario/risk matrix, the test-case register, task split, expected failing test or evidence gap, verification commands and stop conditions. For a single-scenario fix, its Quick Path line is that plan.
+Scale the plan to risk. Multi-layer, user-visible, contract-visible, flaky, release-blocking, bug-regression, branch/MR, unclear or high-risk work writes down, before edits: the scenario/risk matrix, the test-case register, task split, expected failing test or evidence gap, verification commands and stop conditions. A simple low-risk single-test addition can use a short inline plan.
 
 First settle two things:
 
@@ -103,7 +102,7 @@ First settle two things:
 
 ## Skill Routing
 
-- The stack's `*-dev` skill owns test mechanics. Node runner, child-process and packaged-artifact verification must use `nodejs-service-dev`; type checks and type tests must use `typescript-dev`; LLM, agent and RAG evals use `llm-inference-integration`.
+- The stack's `*-dev` skill owns test mechanics. Node runner, mock, fake-timer, stream, child-process and packaged-artifact verification must use `nodejs-service-dev`; type checks and type tests must use `typescript-dev`; LLM, agent and RAG evals, prompt or model regression checks and inference observability use `llm-inference-integration`.
 - Use `terminal-cli-dev` for terminal interface contract, PTY/ANSI/keyboard rendering, and full-screen TUI testing.
 - First `defect-diagnosis` when a test fails, flakes or reproduces a bug; first `product-rd-workflow` when testing is part of an end-to-end delivery plan.
 - `product-ui-ux-design` owns design acceptance criteria and the design verdict. Testing confirms every affected client wrote its canonical pre-edit `client_entry` and complete client-record member; anything missing, stale or changed after the run fails closed.
