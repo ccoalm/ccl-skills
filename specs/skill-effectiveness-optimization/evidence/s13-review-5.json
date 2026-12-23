@@ -1,0 +1,75 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require explicit authorization before reversing reader restrictions",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 11,
+      "body": "If the old page says to wait for approval and the update says only that a fix shipped, asking why readers can now proceed presupposes permission the source never granted. Even an explicit change from manual retry to suspension supplies no reason why proceeding is allowed. Require evidence for the new action, effective date and rationale independently."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish missing retest information from a confirmed absence of retesting",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 12,
+      "body": "If the latest report omits a previously measured metric, the new instruction to state that it has not been measured since turns silence into a factual claim. A later measurement may exist without having been reported. Preserve the dated last known result and mark subsequent testing as unknown unless the source confirms it did not happen."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude invalidated measurements from mandatory retention",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 12,
+      "body": "If an update retracts a latency figure because the instrument was misconfigured and no replacement measurement exists, the new unconditional retention rule, repeated in the entry bullet and handbook, keeps a known-invalid figure in the results table. Dating it does not resolve the conflict with rule 3, which requires removing or correcting disproved claims."
+    },
+    {
+      "severity": "P2",
+      "title": "Limit completed-work details to supported facts relevant to the current page",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 13,
+      "body": "A completed investigation with no deployment or a phased rollout progressing on schedule has no launch date or blocker to report. Requiring every listed field invites invented facts or irrelevant placeholders. Requiring every completed task to remain in the body also accumulates obsolete implementation history across releases, conflicting with the entry skill’s instruction to remove material readers no longer need."
+    },
+    {
+      "severity": "P2",
+      "title": "Check each incoming fact independently and preserve mandatory items",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 17,
+      "body": "A single message can report a launch, a limited rollout scope and an unresolved exception. Checking off the message after recording only the launch can still lose the other facts, especially after deduplication. The blanket option to explain omissions also permits dropping mandatory KEEP items that the entry skill requires in the finished page. Split messages into individual facts and restrict explained omissions to dispensable or superseded content."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "1e294fcf4b25138f9d9a87708dabd6d3d1a99947",
+  "head": "0e547680e5499b673fd2dd3107b02f6349bef55c",
+  "candidate_digest": "c19c15fd7a4f1965de920334620835de83780d0647f81dd3b04f6eef797a1db6",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "caa1c72cbbb032b41d35d8d3f45e5aaeb7480f58ff0ebc6d27e9abd2753cc452",
+  "elapsed_seconds": 28.0,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 27.5,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T14:18:45+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T141845Z-review-172128.txt"
+}

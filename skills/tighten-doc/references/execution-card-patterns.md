@@ -11,3 +11,7 @@ For a 域卡/执行卡 (a card that sets WHAT a domain must achieve + who owns i
   - Why: the whole lower structure (红线/里程碑/验收/owner 拆分) is coherent only relative to that dead premise, so per-line edits produce compliant-but-weak output.
   - Required flow: STOP line edits → confirm the corrected core with the user (one short question, don't guess again — this failure class recurs precisely from re-guessing) → re-derive 负责人/红线/里程碑/验收/依赖兜底 from the corrected core as a **draft for review** (not a blind blast-write) → publish on approval.
   - Repeat signal: repeated user "这是什么/什么玩意儿" on the same card = the premise is wrong; escalate to re-derive, do not keep tightening.
+
+## 为什么只用于执行卡和域卡
+
+其他文档套用这个范式会被毁掉：spec 的细节就是交付物；ops runbook / playbook 的价值在步骤；strategy doc 讲 WHAT / WHY / WHEN，目的不同；index doc 用的是「每个词只定义一次、跨节去重」，不是砍掉细节。

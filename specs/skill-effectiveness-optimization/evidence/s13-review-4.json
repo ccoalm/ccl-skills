@@ -1,0 +1,110 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve delivery authorization when updating wiki copies",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 19,
+      "body": "A user supplies internal results for a team wiki that also has a public web edition. The instruction to update every copy can publish those results outside their intended audience. Require authorization for each destination, honor authorized exclusions, and regenerate reader editions from their authoritative working copy."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep retired pages intact when redirecting readers",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 27,
+      "body": "Replacing an old page with a one-line redirect removes its historical body and can orphan collaborative comments even though the page itself survives. This conflicts with the reversible retirement rules in `delivery-face-closeout.md`. Preserve the old body and anchors when marking it obsolete, or use the approved versioned replacement procedure."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the comment-safe and immutable-document exceptions to in-place editing",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 10,
+      "body": "A finalized wiki report can have comments anchored to the very paragraph that needs correction, or be a signed document whose original must survive. The new rule exempts only historical pages and directs an in-place rewrite otherwise. Carry over the versioned replacement and explicit erratum alternatives from `closeout-reread.md:69`, including the precedence of comment safety."
+    },
+    {
+      "severity": "P2",
+      "title": "Require evidence before changing conclusions or ranking remaining risks",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 15,
+      "body": "Meeting notes might confirm that one defect was fixed without measuring its effect or ranking the remaining problems. Requiring a changed conclusion and a new leading problem invites the wording skill to supply an unsupported substantive judgment. Update only conclusions established by the supplied evidence and refer unresolved judgments to the content owner."
+    },
+    {
+      "severity": "P2",
+      "title": "Check effective dates and applicability before superseding conflicting rules",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 25,
+      "body": "When one page states today's threshold and another announces a replacement effective next month, choosing the newer dated rule removes a still-binding threshold. This also contradicts the single-page instruction to retain both versions. Check scope and whether the replacement is already effective before consolidating."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify that every affected audience can read the canonical page",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 24,
+      "body": "A contractor guide and an employee-only handbook can share a mandatory procedure. Replacing the contractor copy with a link to the handbook leaves contractors unable to read it. Verify destination access for each audience before removing shared content, and retain an authorized derived copy when access boundaries differ."
+    },
+    {
+      "severity": "P2",
+      "title": "Use wiki-native backlink checks for page merges",
+      "file": "skills/tighten-doc/references/wiki-upkeep.md",
+      "line": 28,
+      "body": "The referenced closeout section describes repository searches with `git grep`. Those searches cannot discover links from remote wiki pages to a section being merged away. A clean repository scan can therefore leave live inbound links broken. Require platform backlink and anchor checks, and report incomplete coverage when those checks are unavailable."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore the mandatory publication validator check in the entry",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 143,
+      "body": "The removed clause required running available validators against the remotely reread artifact, correcting failures, and retaining the human review. The detailed reference still contains that obligation, but the entry and mandatory closeout checklist no longer explicitly require that check or loading that reference. A publication with the expected revision marker and invalid structure can consequently be reported as delivered."
+    },
+    {
+      "severity": "P2",
+      "title": "Exercise the new routing triggers in the negative fixture",
+      "file": "eval/routing-tasks.jsonl",
+      "line": 176,
+      "body": "The negative example contains neither newly added trigger phrase. A router that always selects `tighten-doc` for “更新 wiki” or “整理 wiki” could pass all three new examples while misrouting “更新 wiki，重新定需求流程和验收标准”. Include a substantive-change example using an actual new trigger."
+    },
+    {
+      "severity": "P3",
+      "title": "Separate observed skill non-loading from its presumed cause",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1217,
+      "body": "The evidence reports 16 wiki-writing requests without a skill load, including status inquiries. It does not establish that the description caused those misses, that all 16 required wording work, or that the new triggers correct them. Record the routing explanation as a hypothesis unless a controlled replay or equivalent evidence establishes causation."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "ca6d56bf894132c4e05808d0927523bfc244b314",
+  "head": "40e288192a40fa26eba77325c3fc1ea2cd0e8890",
+  "candidate_digest": "3e5ee19aabb89104556c373f3ca65b86d0c7a10b3242105a1db9b12cea7fe07a",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "6440d5b50d05e8f6474d46fd5f3f9f6de06f94117ef331a6fdf98fdecfb44c63",
+  "elapsed_seconds": 47.5,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 46.9,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T13:54:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T135427Z-review-3957722.txt"
+}
