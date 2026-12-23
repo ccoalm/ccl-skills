@@ -772,8 +772,20 @@ class GeneralShellLaneTests(HookFixture):
             skill.parent.mkdir(parents=True)
             skill.write_text('a')
             command = 'sed -i s/a/b/ %s' % skill
-            self.assertEqual(module.isolation_verdict(command, str(separate), [str(skill)]), {})
-            self.assertTrue(self.isolation(module.isolation_verdict(command, str(repo), [str(skill)])))
+            self.assertEqual(module.isolation_verdict(command, [str(skill)], str(separate)), {})
+            self.assertTrue(self.isolation(module.isolation_verdict(command, [str(skill)], str(repo))))
+
+    def test_a_temporary_repository_is_checked_when_the_command_starts_in_it(self):
+        repo, _ = self.repository()
+        module = load_module('isolation_workdir', ROOT / 'hooks/skill-loading.py')
+        base = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'ask'}}
+        def refused(session, **directory):
+            return self.isolation(module.handle(
+                self.bash('sed -i s/a/b/ %s/src/x.py' % repo, cwd=session, **directory), base))
+        with patch.object(module, 'temporary_directories', return_value={str(self.root)}):
+            self.assertTrue(refused(repo))
+            self.assertTrue(refused('/', workdir=str(repo)))
+            self.assertFalse(refused(repo, workdir='/'))
 
     def test_a_guard_that_cannot_decide_is_reported_and_never_an_allow(self):
         repo, _ = self.repository()

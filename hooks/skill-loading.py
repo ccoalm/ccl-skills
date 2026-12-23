@@ -400,7 +400,7 @@ def isolated_paths(paths, cwd):
 
 
 def shell_writes(payload, get_normalizer):
-    """(command, session directory, files it would write), or None when it writes none."""
+    """(command, session directory, files it would write, directory it starts in), or None when it writes none."""
     args = payload.get('tool_input')
     command = args.get('command') if isinstance(args, dict) else None
     if not may_write_from_bash(command):
@@ -408,15 +408,16 @@ def shell_writes(payload, get_normalizer):
     cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
     # The shell call's own directory, when the host passes one (OpenCode `workdir`).
     workdir = next((args[key] for key in ('workdir', 'cwd', 'Cwd') if isinstance(args.get(key), str) and args[key]), None)
-    return command, cwd, get_normalizer().bash_write_targets(command, os.path.join(cwd, workdir) if workdir else cwd)
+    start = os.path.join(cwd, workdir) if workdir else cwd
+    return command, cwd, get_normalizer().bash_write_targets(command, start), start
 
 
-def isolation_verdict(command, cwd, written):
+def isolation_verdict(command, written, cwd):
     """What the edit-isolation guard says about the files a shell command would write: its denial,
     a warning when it cannot decide, or {}. The guard owns the rule; edit tools reach it directly,
     a shell command only through here. All files go in one patch-shaped event, so none is left out.
     A worktree that the same command creates does not exist yet, so a file in it is judged by the
-    checkout around it: refused in a main checkout, unless git ignores the place."""
+    checkout around it."""
     targets = [path for path in dict.fromkeys(isolated_paths(written, cwd)) if '\n' not in path]
     if not targets:
         return {}
@@ -446,7 +447,7 @@ def handle(payload, base):
     if decision in ('ask', 'allow'):
         # Settled for this checkpoint, but a question must not stand in for the isolation refusal.
         writes = shell_writes(payload, normalizer) if event == 'PreToolUse' and tool == 'Bash' else None
-        return {**base, **(isolation_verdict(*writes) if writes else {})}
+        return {**base, **(isolation_verdict(writes[0], *writes[2:]) if writes else {})}
     _module = None
 
     def get_normalizer():
@@ -482,10 +483,10 @@ def handle(payload, base):
         writes = shell_writes(payload, get_normalizer)
         if writes is None:
             return base
-        command, edit_cwd, written = writes
+        command, edit_cwd, written, start = writes
         shared = shared_writes(written, edit_cwd)
         project = project_source_paths(written, edit_cwd)
-        base = {**base, **isolation_verdict(command, edit_cwd, written)}
+        base = {**base, **isolation_verdict(command, written, start)}
         if base.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny':
             return base
         if not shared and not project:

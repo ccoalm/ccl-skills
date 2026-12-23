@@ -37,7 +37,7 @@ The edit guard refuses such edits in every repository, with or without a `.workt
 | 你在做 | 在哪个仓建 worktree |
 |---|---|
 | 产品仓 X 的需求/bug | X 仓主检出根：`git worktree add -b <iter> <primary-root>/.work/worktrees/<iter> <base>` |
-| 改 ccl-skills 技能本身 | ccl-skills 仓（有 `.worktree-only` 标记，闸在这里没有任何例外） |
+| Changing the ccl-skills skills themselves | The ccl-skills repository. It has a `.worktree-only` marker, so the guard makes no exception in its main checkout |
 
 原则：
 
