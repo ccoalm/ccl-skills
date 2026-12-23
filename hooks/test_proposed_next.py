@@ -2416,6 +2416,10 @@ class ProposedNextTests(unittest.TestCase):
         self.assertTrue(reminded(ran, f'scheduled: {lane}-other, log: /x'))
         self.assertTrue(reminded(f'{ran} && gh pr merge 8', f'scheduled: {lane}, log: /x'))
         self.assertTrue(reminded('cat notes', f'scheduled: {lane}, log: /x'))
+        # Observed: the main checkout was brought up to date in the command that scheduled the cleanup.
+        self.assertFalse(reminded(f'git -C {main} merge --ff-only origin/main; {ran}', f'scheduled: {lane}, log: /x'))
+        for later in (f'gh pr merge 8; {ran}-other', 'gh pr merge 8 || true', 'glab mr accept 8', 'git m\\erge topic'):
+            self.assertTrue(reminded(f'gh pr merge 7; {ran}; {later}', f'scheduled: {lane}, log: /x'), later)
 
     def test_post_merge_reminder_names_self_cleanup_for_every_command_directory(self):
         main, lane, git = self.merge_repo()
@@ -3254,6 +3258,60 @@ class ProposedNextTests(unittest.TestCase):
         self.assertEqual(self.run_hook(dict(
             self.payload, background_tasks=finished,
             last_assistant_message='Finished.\nproposed-next: done — all tasks finished')), {})
+
+    def test_a_stop_that_names_its_running_background_task_is_not_pushed(self):
+        # Observed: eleven pushes in one evening while the session only waited for a review or CI it
+        # had started; every one cost another report of the same state.
+        running = [{'id': 'b9ya81a91', 'status': 'running'}, {'id': 'server-1', 'status': 'running'}]
+        line = 'CI 还在跑。\nproposed-next: '
+
+        def stop(value, **more):
+            return self.run_hook(dict(self.payload, background_tasks=running,
+                                      last_assistant_message=line + value, **more))
+        for value in ('盯 PR 的 CI，失败就修；合并由你决定（等后台任务 `b9ya81a91`）',
+                      'fix what the review finds (waiting on b9ya81a91)',
+                      '确认 CI 全绿（等后台任务 `b9ya81a91`）'):
+            for active in (False, True):
+                with self.subTest(value=value, active=active):
+                    self.assertEqual(stop(value, stop_hook_active=active), {})
+        for label, value in {
+                'no task named': 'fix what the review finds',
+                'unknown task': 'fix what the review finds (waiting on b9ya81a92)',
+                'part of another word': 'fix what xb9ya81a91x finds',
+                'close': 'done — b9ya81a91 passed',
+                'longer task id': 'handle the result of b9ya81a91:2',
+                'claimed blocker': 'blocked: merge — waiting for your approval while b9ya81a91 runs',
+                'question in the line': 'Should I merge? (waiting on b9ya81a91)',
+                'quoted question in the line': '"Should I merge?" (waiting on b9ya81a91)',
+                'request in the line': '等 b9ya81a91 跑完，等你确认后合并',
+                'unproven reservation': 'blocked: reserved — 「Do not merge until I approve it」, meanwhile b9ya81a91',
+        }.items():
+            with self.subTest(label):
+                self.assert_block(stop(value))
+        with self.subTest('finished task'):
+            self.assert_block(self.run_hook(dict(
+                self.payload, background_tasks=[{'id': 'b9ya81a91', 'status': 'completed'}],
+                last_assistant_message=line + 'fix what it finds (waiting on b9ya81a91)')))
+        for label, prose in {
+                'asks the user as well': 'Should I merge it?',
+                'request without a question mark': '要不要我合并',
+                'question before a status line': '要不要顺便改文档？\n\nCI 还在跑。',
+                'names other runnable work': "Next, I'll update the docs while CI runs."}.items():
+            with self.subTest(label):
+                self.assert_block(self.run_hook(dict(
+                    self.payload, background_tasks=running,
+                    last_assistant_message=prose + '\nproposed-next: fix it (waiting on b9ya81a91)')))
+        with self.subTest('nothing re-invokes a headless session'), \
+                patch.dict(self.env, {'CLAUDE_CODE_ENTRYPOINT': 'sdk-cli'}):
+            self.assert_block(stop('fix what it finds (waiting on b9ya81a91)'))
+
+    def test_a_push_with_a_running_task_says_how_to_wait(self):
+        running = [{'id': 'b9ya81a91', 'status': 'running'}]
+        text = 'Reviewing.\nproposed-next: fix what the review finds'
+        reason = self.run_hook(dict(self.payload, background_tasks=running, last_assistant_message=text))['reason']
+        self.assertIn('name its id in the proposed-next: line', reason)
+        self.assertIn('b9ya81a91', reason)
+        self.assertNotIn('name its id', self.run_hook(dict(self.payload, last_assistant_message=text))['reason'])
 
     def test_done_close_conflicts_are_rechecked_once(self):
         running = [{'id': 'task-7', 'status': 'running', 'description': 'nightly browser suite'}]
