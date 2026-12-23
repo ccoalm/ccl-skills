@@ -13,6 +13,8 @@ description: "润色文档 / 精简文档 / AI 味太重 / 废话太多 / 文档
 
 **动笔前先写下这句话（留在工作记录，不进成文）：给谁看；他已经知道什么；看完要决定或做什么；所以他最想问的是哪个问题。** 请求没说就从发送对象推断；推不出，按“没参与、没看过代码的同事”写，不停下来问。
 
+**进展回复和请他决定的消息：** 他同时忙几件事，不记得上一条，不认识这次才出现的编号、分支、账号。只看这一条就要能懂、能决定，还没定的选项重新写清。
+
 **先判文档类型，再定形态**：读者是在**用一件已存在的东西**（tutorial / how-to / reference / explanation 四模式），还是要**据此决定或执行一件尚未做完的事**（方案·架构 / 调研 / 现状梳理 / 评审 / 计划）。每类的判据、必答节、正文与证据分册、图形态，以及「只标记拆分候选、不自行拆分」的边界，见 `references/deliverable-doc-genre-skeletons.md`。
 
 ### 2. 逻辑立得住吗？（先搭好再写句子）
@@ -24,11 +26,11 @@ description: "润色文档 / 精简文档 / AI 味太重 / 废话太多 / 文档
 3. **每条下面放依据**：事实、数字、条件、例子。
 4. **倒过来查**：只看这几条，推得出那句回答吗？没依据的去查，查不到就写明；挂不到任何一条下面的，新稿不写，改旧稿时把 KEEP 的内容另找位置放。
 
-只读标题和每段第一句，就应读懂大意。短文也这样想，只是不分层写。教程按步骤排；参考资料按查找项列全；坏消息可以先讲原因。例子见 `references/writing-judgments.md`（`## 从作者视角改成读者视角`）。
+只读标题和每段第一句，就应读懂大意。短文同理，不必分层。教程按步骤排；参考资料按查找项列全；坏消息可以先讲原因。例子见 `references/writing-judgments.md`（`## 从作者视角改成读者视角`）。
 
 - 结论前置（BLUF / 倒金字塔）：供扫读的 bullet、段落默认以**结论 / 动作 / 主题信息**开头，例子和非结论性背景后置；首句须准确预告本段内容，叙事或推导可按阅读目的组织。**改变结论、适用范围、红线 / NO-GO / 阈值 / 例外 / 责任边界的条件必须与结论同句同屏**，不得后置或塞括号弱化。只重排 bullet/段落内部，不得删除或降级 KEEP 项，执行卡仍按固定骨架排序。
 - how-to / reference 默认写成一页纸；标题少而短，不堆括号，不留模板空架子。
-- Short sentences, one point per line, enumerations as tables.
+- 短句，一条说一件事，枚举用表格；已做完、没解决、等他定的分开写，有期限或会出事的放最前。
 - No inline `｜` / pipe-delimited lists (RACI / 分工) — break into bullets or a table.
 - **表达形式匹配内容**：一两个数写句子；查数、查规则、比选项用表，限定词照留；差距、走势用图，图题写结论；**图种由主张形态定**（有事件触发→状态机 / 消息序→时序 / 随完成流转→流程）；**画了必须有标题与图例、连线单向且标签具体**；图的画法、加粗和颜色见 `references/figure-and-table-craft.md`。
 - Named hyperlinks, never bare URLs: `[真实文档名](url)`. Verify the real title before naming a reference; don't fabricate version prefixes.
@@ -63,7 +65,7 @@ description: "润色文档 / 精简文档 / AI 味太重 / 废话太多 / 文档
 
 | 读者卡在哪 | 怎么改 | 例子（事实取自素材） |
 | --- | --- | --- |
-| 内部叫法、做事时起的名字、缩写 | 换成说明它做什么的白话，不再带原词；正式名称（字段、协议、按钮）保留，第一次出现时解释 | “冷启走兜底桶”（素材：无个人记录者看热门）→“没有记录的人会看到热门内容” |
+| 内部叫法、临时名字、缩写、编号 | 换成说明它做什么的白话，不再带原词；他要用、要查的名称和编号（字段、协议、服务、单号）保留，第一次出现时说明它是什么、干什么用 | “冷启走兜底桶”（素材：无个人记录者看热门）→“没有记录的人会看到热门内容” |
 | 省掉了主语、动词、对象或原因，只剩一串名词 | 补全谁对什么做了什么 | “撤回不再带走草稿”→“撤回文章时，作者没发布的修改会保留，以前会被删掉” |
 | 只报动作或状态 | 写明结果，以及能不能用 | “导出测试没跑”→“导出还没测，不能确定可用” |
 | 只有数字或指标名 | 写明量的是什么、和什么比 | “查询 P95 4s→1s”→“95% 的查询在 1 秒内返回，以前是 4 秒内” |
@@ -92,7 +94,7 @@ description: "润色文档 / 精简文档 / AI 味太重 / 废话太多 / 文档
 4. 忘掉素材和会话，当自己是第 1 问写下的那位读者，只看成文读一遍：在哪个词、哪句话会停下来问或误解？逐处改掉；只改错字时不动别处。Dirty-scan = 0 (no internal codes / agent names / meta / Day-Week tokens, no bare-URL refs, no AI腔/广告腔/假深度, no `｜`). A keyword grep is a **fixed-token prefilter, not sufficient** — 元语自证 / 修辞尾 / 废话-prefix / 跨节重复 aren't fixed tokens, so dirty-scan-0 needs the grep **plus** a human read against the DELETE/FORM rubric; never claim "脏扫 0" from grep alone.
 5. Push back, respecting the COMMENT-SAFE rule.
 
-- **Global boilerplate-strip + retitle = per-card guarded, never a blanket `replace` fallback.** When deleting a globally-duplicated line and retitling its section across N docs: (1) check the line isn't that doc's *substance* — boilerplate in most docs may be the entire point of one; (2) compute what remains in each doc and title the section for **all** remaining sub-blocks, not just the first; (3) exclude any doc the user flagged as do-not-touch.
+- **Global boilerplate-strip + retitle = per-card guarded, never a blanket `replace` fallback.** When deleting a globally-duplicated line and retitling its section across N docs: (1) check the line isn't that doc's *substance*; (2) compute what remains in each doc and title the section for **all** remaining sub-blocks, not just the first; (3) exclude any doc the user flagged as do-not-touch.
 
 When the user probes sentence-by-sentence ("这是废话么 / 什么意思 / 能精简么"), answer per this rubric, give the tightened version, and apply it — don't ask permission unless the comment-safe red line is triggered.
 
@@ -102,9 +104,9 @@ Never destroy collaborative comments. Before editing a collaborative doc, fetch 
 
 - 0 team comments on a doc you own: full overwrite can be safe after title/body checks.
 - >0 team comments: do not overwrite the whole doc. Use a platform-safe targeted edit, or return a read-only audit for the user to apply.
-- **A restructure that deletes, renames, merges, or reorders a section must re-resolve every internal reference that points into the changed area.** A removed or renamed target leaves an `[title](#anchor)`, a "见〔X 域卡〕", a "see the Y section", or a numbered cross-reference **dangling** even when its own text is untouched, and a moved KEEP/decided-point a pointer no longer reaches is a silent drop. After a structural edit, list the document's internal cross-references/anchors and confirm each still resolves to a present target; repoint or remove otherwise.
+- **A restructure that deletes, renames, merges, or reorders a section must re-resolve every internal reference that points into the changed area.** An `[title](#anchor)`, “见〔X 域卡〕” or numbered cross-reference **dangles** even when its own text is untouched. After a structural edit, list the document's internal cross-references/anchors and confirm each still resolves to a present target; repoint or remove otherwise.
 
-  - **Inbound references must be re-resolved too — that half is what link checkers miss.** Other artifacts name the section too, including non-Markdown files a doc linter never opens (scripts, CI configs, Makefile help, code comments), and link checkers miss prose pointers and `#fragment`s. So on any heading you delete or rename, run `git grep -F --untracked -- "$old_heading"` repo-wide, then repeat for its **anchor slug** (`install-and-update`) — an anchored link carries the slug, not the heading text. `-F --` keeps a `-`-leading heading from parsing as an option; `--untracked` keeps a new unstaged file from reading as clean. Read the exit code: `0` = repoint the hits, `1` = clean, `≥2` = the scan failed and proves nothing. Neither pass sees a paraphrase — that needs a read.
+  - **Inbound references must be re-resolved too — that half is what link checkers miss.** Scripts, CI configs, Makefile help and code comments name sections too. So on any heading you delete or rename, run `git grep -F --untracked -- "$old_heading"` repo-wide, then repeat for its **anchor slug** (`install-and-update`) — an anchored link carries the slug, not the heading text. Read the exit code: `0` = repoint the hits, `1` = clean, `≥2` = the scan failed and proves nothing. Neither pass sees a paraphrase — that needs a read.
 - If changing a quoted/commented string, preserve anchors deliberately or delete/re-add only your own comment at the new text.
 - After any comment-affecting edit, re-list comments and verify anchors/count; do not infer safety from substring search alone.
 - For Feishu/Lark commands, range updates, overwrites and cross-doc renames, load `references/comment-safe-feishu.md` before editing.
@@ -132,7 +134,7 @@ After multi-round edits that added, restructured, or changed reader-facing prose
 ## 执行卡与交付面
 
 - 生成、修改或审阅执行卡／域卡前，必须先读[执行卡精简范式](references/execution-card-patterns.md)，按其中的骨架与前提被拒重推流程执行。
-- **Applicability guard — this 范式 is ONLY for 执行/域卡.** Do NOT apply it to: a **spec** (the detail IS the deliverable), an **ops runbook/playbook** (steps are the value), a **strategy doc** (WHAT/WHY/WHEN, different purpose), or an **index doc** (rule there is define-once + cross-section dedup, not altitude-strip). For those, stop and ask scope instead of auto-processing.
+- **Applicability guard — this 范式 is ONLY for 执行/域卡.** Do NOT apply it to a **spec**, **ops runbook/playbook**, **strategy doc**, or **index doc**. For those, stop and ask scope instead of auto-processing.
 - **交付面：改完 ≠ 交出去（投放 / 退役 / 导出保真）。** 远端副本、附件、导出件和历史上的同名产物都是要交付的面。逐面判定，未判定不得报「已更新 / 已同步」：**①投放与定位都要回读远端、不认本地动作**——核到本轮的可识别标志才算已投放，放进多级容器的另核落点；发布面有机器校验器就在回读后跑，失败即返工，人读照跑。**推不上去是 blocked 不是「不投放」**，有 blocked 面或待安全处置面即不得报已同步。**②当前版给稳定入口，旧版退役只用可逆做法，本条不授权删除**；**被要求删除**的面单标 `待安全处置` 转出给安全 / 法务 / 内容 owner，与投放类 blocked 分开列，其结案前不得报已同步。**③交互源导成静态图前全部展开再导**，导出后对照交互源清点承载性实体。四态定义、定位判据、绕过路径和转出规则见 `references/delivery-face-closeout.md`。
 
 ## CROSS-MODEL / CODEX CO-REVIEW CAVEAT
