@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import stat
 import subprocess
 import sys
@@ -375,25 +374,6 @@ def with_context(base, text):
     return {**base, 'hookSpecificOutput': output}
 
 
-def created_worktrees(command):
-    """Where a command's `git worktree add` puts the new worktree: the end of each path, without
-    leading `../` or variables; '' when nothing but a variable names it."""
-    ends = []
-    for arguments in re.findall(r'\bworktree\s+add\b([^;&|\n]*)', command):
-        try:
-            words = iter(shlex.split(arguments, comments=True))
-        except ValueError:
-            continue
-        for word in words:
-            if word in ('-b', '-B', '--reason'):
-                next(words, None)
-            elif not word.startswith('-'):
-                word = re.sub(r'.*(?:\$\{[^}]*\}|\$\([^)]*\)|\$\w+)', '', word)
-                ends.append('/'.join(part for part in word.split('/') if part not in ('', '.', '..')))
-                break
-    return ends
-
-
 def shared_writes(paths, cwd):
     """Skill text is behavior on the shared surface, so markdown counts there only."""
     return [path for path in shared_skill_paths(paths, cwd)
@@ -401,7 +381,7 @@ def shared_writes(paths, cwd):
 
 
 def isolated_paths(paths, cwd):
-    """The source files among these that the edit-isolation guard has to judge: all but scratch.
+    """The source and shared-skill files among these that the edit-isolation guard has to judge.
     A temporary directory is scratch, except where the session's repository or its main checkout is."""
     root, through_git = project_root(cwd)
     kept = [root] if root and through_git else []
@@ -413,8 +393,8 @@ def isolated_paths(paths, cwd):
             kept.append(str(admin.parents[2]))
     except (OSError, ValueError, TypeError):
         pass
-    scratch = temporary_directories()
-    return [path for path in paths if Path(path).suffix.lower() in SOURCE_EXTENSIONS
+    scratch, shared = temporary_directories(), shared_writes(paths, cwd)
+    return [path for path in paths if (Path(path).suffix.lower() in SOURCE_EXTENSIONS or path in shared)
             and (any(_under(path, directory) for directory in kept)
                  or not any(_under(path, directory) for directory in scratch))]
 
@@ -435,11 +415,8 @@ def isolation_verdict(command, cwd, written):
     """What the edit-isolation guard says about the files a shell command would write: its denial,
     a warning when it cannot decide, or {}. The guard owns the rule; edit tools reach it directly,
     a shell command only through here. All files go in one patch-shaped event, so none is left out.
-    A file in the worktree that the same command creates is not there yet and is left out."""
-    created = created_worktrees(command)
-    targets = [path for path in dict.fromkeys(shared_writes(written, cwd) + isolated_paths(written, cwd))
-               if '\n' not in path and (Path(path).parent.is_dir()
-                                        or not any(not end or '/' + end + '/' in path for end in created))]
+    A worktree that the same command creates does not exist yet, so a file in it is refused too."""
+    targets = [path for path in dict.fromkeys(isolated_paths(written, cwd)) if '\n' not in path]
     if not targets:
         return {}
     patch = '\n'.join(['*** Begin Patch', *('*** Update File: ' + target for target in targets), '*** End Patch'])
@@ -449,6 +426,9 @@ def isolation_verdict(command, cwd, written):
                              capture_output=True, text=True, timeout=6)  # the hook itself has 10 seconds
         verdict = json.loads(run.stdout) if run.stdout.strip() or run.returncode else {}
         if verdict.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny':
+            if re.search(r'\bworktree\s+add\b', command):
+                verdict['hookSpecificOutput']['permissionDecisionReason'] += (
+                    ' Create the worktree in a command of its own, then write to it.')
             return verdict
         return {key: verdict[key] for key in ('systemMessage',) if key in verdict}
     except (OSError, ValueError, AttributeError, subprocess.SubprocessError):

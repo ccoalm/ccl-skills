@@ -40,10 +40,11 @@ Rules:
   edit's tool output.
 - `skill-loading.py` also hands the source files a `Bash` command would write to
   `guard-edit-isolation.sh`, before any checkpoint, and returns its denial. Files in a
-  temporary directory are left out unless the session's project is there. That covers only writes `bash_write_targets` can resolve (not a path
-  passed through a function or a script run from elsewhere). When the command creates a
-  worktree, a target inside it is left out, because it does not exist yet. When the
-  guard cannot decide, the result carries a `systemMessage`, never an allow.
+  temporary directory are left out unless the session's project is there. That covers
+  only writes `bash_write_targets` can resolve (not a path passed through a function or
+  a script run from elsewhere). A command that creates a worktree and writes into it is
+  refused, with a note to split it. When the guard cannot decide, the result carries a
+  `systemMessage` and adds no allow; OpenCode does not show that message.
 - `host-input.py` loads its adjacent `host_input_paths.py`,
   `host_input_prose.py`, and `host_input_records.py` by file path. Install the
   four files together. Missing or unusable siblings are runtime failures,

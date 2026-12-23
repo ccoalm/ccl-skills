@@ -6,8 +6,8 @@ The updated tests were run against the hooks as they were before this change, in
 
 | Suite | Earlier hooks | Candidate |
 | --- | --- | --- |
-| `hooks/test_guard_edit_isolation.sh` | 36 checks pass, 13 fail | 48 pass |
-| Shell-write isolation tests in `hooks/test_skill_loading.py` | six tests fail; two more cannot run, because they call functions the earlier hooks lack | all pass; full file 96 tests |
+| `hooks/test_guard_edit_isolation.sh` | 38 checks pass, 13 fail | 50 pass |
+| Shell-write isolation tests in `hooks/test_skill_loading.py` | six tests fail; two more stop at functions the earlier hooks lack | all pass; full file 96 tests |
 
 ## Live sessions on the candidate
 
@@ -24,6 +24,10 @@ Two earlier states were run without the texts, on tasks of the same kind.
 
 - Edit tools guarded, shell commands not: 3 runs, one refused and moved to a worktree, two wrote the main checkout from a shell command. This is why shell writes now reach the guard.
 - Shell writes guarded as well: 4 runs, two refused and moved to a worktree, two still wrote the main checkout, one through a helper function that takes the file name and one through a script saved elsewhere first. The guard cannot see these two forms, then or now.
+
+## Recent real commands
+
+400 shell commands that write source files, drawn at random from recent sessions on one machine, were passed to the new check without running them. It refused 69. Apart from two, all were direct writes to a main checkout, most of them in small practice repositories. The two were writes to a scratch copy of this repository's skills in a temporary directory; they are no longer refused.
 
 ## Limits
 

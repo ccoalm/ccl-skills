@@ -227,6 +227,19 @@ git -C "$d3" switch -q -c parked
 git -C "$d3" worktree add -q "$ROOT/p4a-main" main || { note "p4a fixture: worktree add failed"; exit 1; }
 run "$ROOT/p4a-main" "$(payload_for "$ROOT/p4a-main/src/x.py")"
 assert_deny "p4a linked worktree on the default branch denies edit" "default branch" "main"
+# ... except a file git ignores and a file in conflict, which no other branch can hold
+printf '*.local\n' > "$d3/.git/info/exclude"
+run "$ROOT/p4a-main" "$(payload_for "$ROOT/p4a-main/settings.local")"
+assert_quiet "p4g ignored file in a worktree on the default branch allows edit"
+rm "$d3/.git/info/exclude"
+c4() { git -C "$ROOT/p4a-main" -c user.email=t@t -c user.name=t "$@" >/dev/null 2>&1; }
+echo a > "$ROOT/p4a-main/c.py"; c4 add c.py; c4 commit -m base; c4 branch other
+echo b > "$ROOT/p4a-main/c.py"; c4 commit -am ours
+c4 switch other; echo d > "$ROOT/p4a-main/c.py"; c4 commit -am theirs; c4 switch main
+c4 merge other && note "p4h fixture: merge did not conflict"
+run "$ROOT/p4a-main" "$(payload_for "$ROOT/p4a-main/c.py")"
+assert_quiet "p4h conflicted file in a worktree on the default branch allows edit"
+c4 merge --abort
 git -C "$d3" update-ref refs/remotes/origin/side HEAD
 git -C "$d3" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/side
 run "$d4" "$(payload_for "$d4/src/x.py")"
@@ -453,7 +466,7 @@ run "$ROOT/p12" "$(payload_for "$ROOT/p12/alias/p1/src/x.py")" PATH="$shim3"
 assert_deny "p12b source file through a symlinked parent denies edit without python" "is the main checkout" "main"
 
 # Self-pin: a deleted/commented-out probe must fail the suite, not shrink it.
-EXPECTED_PROBES=48
+EXPECTED_PROBES=50
 actual_probes=$(grep -cE '^[[:space:]]*assert_(quiet|deny|degrade) ' "$0")
 [ "$actual_probes" -eq "$EXPECTED_PROBES" ] \
   || { echo "FAIL: suite self-pin: expected $EXPECTED_PROBES probe assertions, found $actual_probes" >&2; exit 1; }

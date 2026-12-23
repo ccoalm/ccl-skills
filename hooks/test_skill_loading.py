@@ -696,12 +696,9 @@ class GeneralShellLaneTests(HookFixture):
                 self.assertTrue(self.isolation(self.run_hook(self.bash(command, cwd=repo))))
         self.assertFalse(self.isolation(self.run_hook(self.bash('sed -i s/a/b/ ' + allowed, cwd=repo))))
 
-    def test_shell_write_isolation_allows_worktrees_reads_and_unborn_directories(self):
+    def test_shell_write_isolation_allows_worktrees_and_reads(self):
         repo, git = self.repository()
         linked = self.root / 'linked'
-        # One worktree is created by the denied-looking command itself; none exists yet.
-        create = 'git worktree add -b fix .work/worktrees/fix && cd .work/worktrees/fix && sed -i s/a/b/ src/x.py'
-        self.assertFalse(self.isolation(self.run_hook(self.bash(create, cwd=repo, session='create'))))
         for command in ('cat src/x.py', "sed -n 1p src/x.py", 'echo hi > notes.txt'):
             with self.subTest(command=command):
                 self.assertFalse(self.isolation(self.run_hook(self.bash(command, cwd=repo, session='read'))))
@@ -738,22 +735,20 @@ class GeneralShellLaneTests(HookFixture):
         denied = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny'}}
         self.assertEqual(module.handle(self.bash('sed -i s/a/b/ src/x.py', cwd=repo), denied), denied)
 
-    def test_missing_directory_is_let_through_only_inside_the_worktree_being_created(self):
-        repo, _ = self.repository()
+    def test_creating_a_worktree_excuses_no_write_in_the_same_command(self):
+        repo, git = self.repository()
         write = "mkdir -p src/new && printf 'x' > src/new/mod.py"
-        for command in ('mkdir -p src/worktree && touch src/worktree/helper.py', '# worktree\n' + write,
-                        '# git worktree add\n' + write, 'echo "skip git worktree add" && ' + write,
-                        'git worktree add -b fix .work/worktrees/fix && ' + write,
-                        'git worktree add -b new .work/worktrees/fix && ' + write):
+        create = 'git worktree add -b fix .work/worktrees/fix'
+        inside = 'sed -i s/a/b/ .work/worktrees/fix/src/x.py'
+        for command in ('# git worktree add $WT\n' + write, create + ' && ' + write, create + ' && ' + inside):
             with self.subTest(command=command):
-                self.assertTrue(self.isolation(self.run_hook(self.bash(command, cwd=repo))))
-        for number, command in enumerate((
-                'git worktree add -b fix .work/worktrees/fix && sed -i s/a/b/ .work/worktrees/fix/src/x.py',
-                'git worktree add ./.work/worktrees/fix -b fix && cd .work/worktrees/fix && sed -i s/a/b/ src/x.py',
-                'git -C %s worktree add -b fix "%s/wt" && sed -i s/a/b/ "%s/wt/src/x.py"' % (repo, repo, repo),
-                'R=%s; git worktree add -b fix "$R/.work/worktrees/fix" main && sed -i s/a/b/ "$R/.work/worktrees/fix/src/x.py"' % repo)):
-            with self.subTest(command=command):
-                self.assertFalse(self.isolation(self.run_hook(self.bash(command, cwd=repo, session='create%d' % number))))
+                value = self.run_hook(self.bash(command, cwd=repo))
+                self.assertTrue(self.isolation(value), value)
+                self.assertIn('Create the worktree in a command of its own',
+                              value['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertNotIn('of its own', str(self.run_hook(self.bash(write, cwd=repo))))
+        git('worktree', 'add', '-q', '-b', 'fix', str(repo / '.work/worktrees/fix'))
+        self.assertFalse(self.isolation(self.run_hook(self.bash(inside, cwd=repo, session='after'))))
 
     def test_scratch_repositories_stay_writable_from_a_session_outside_any_repository(self):
         repo, git = self.repository()
@@ -768,6 +763,13 @@ class GeneralShellLaneTests(HookFixture):
             self.assertEqual(module.isolated_paths([str(inside)], str(plain)), [])
             self.assertEqual(module.isolated_paths([str(repo / 'src/x.py')], str(separate)), [])
             self.assertEqual(module.isolated_paths([str(repo / 'src/x.py')], str(repo)), [str(repo / 'src/x.py')])
+            # A scratch copy of the shared skills is scratch too, seen from another repository.
+            skill = repo / 'skills/skill-extraction-workflow/SKILL.md'
+            skill.parent.mkdir(parents=True)
+            skill.write_text('a')
+            command = 'sed -i s/a/b/ %s' % skill
+            self.assertEqual(module.isolation_verdict(command, str(separate), [str(skill)]), {})
+            self.assertTrue(self.isolation(module.isolation_verdict(command, str(repo), [str(skill)])))
 
     def test_a_guard_that_cannot_decide_is_reported_and_never_an_allow(self):
         repo, _ = self.repository()

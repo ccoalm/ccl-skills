@@ -8,7 +8,7 @@
 #   (b) the primary checkout of a repo with another LIVE (non-prunable) worktree;
 #   (c) any other primary checkout, whichever branch is checked out;
 #   (d) a linked worktree that has the default branch checked out.
-# (a) and (b) have no exceptions. (c) lets through what a worktree cannot serve:
+# (a) and (b) have no exceptions. (d) lets through ignored and conflicted files. (c) lets through what a worktree cannot serve:
 # a repo without a commit, a file git ignores, a file with an unresolved merge
 # conflict in this checkout, and personal configuration kept in git (the home
 # directory itself, one of its dot-directories, or a repo directly under ~/.config).
@@ -95,6 +95,8 @@ check_one_path() {
     dir=$(dirname -- "$dir")
   done
   [ -d "$dir" ] || return 0
+  # One command may write many files beside each other; a feature worktree is checked once.
+  [ "$dir" = "${isolated_dir:-}" ] && return 0
 
   toplevel=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || return 0
   [ -z "$toplevel" ] && return 0
@@ -131,8 +133,9 @@ check_one_path() {
   fi
   if [ "$isolated" -eq 1 ]; then
     # (d) A submodule checkout is left alone: its branch is not the superproject's.
-    [ "$absgitdir" != "$commondir" ] && on_default_branch "$dir" &&
+    [ "$absgitdir" != "$commondir" ] && on_default_branch "$dir" && ! outside_branches "$dir" "$p" &&
       deny "$dir" "Edit-isolation guard: worktree [$toplevel] has the default branch checked out. Switch it to a feature branch first: git -C <worktree> switch -c <new-branch>."
+    on_default_branch "$dir" || isolated_dir="$dir"
     return 0
   fi
 
@@ -154,10 +157,16 @@ check_one_path() {
 
   # (c) every other primary checkout.
   git -C "$dir" rev-parse --verify --quiet 'HEAD^{commit}' >/dev/null 2>&1 || return 0
-  git -C "$dir" check-ignore -q -- "$p" 2>/dev/null && return 0
-  [ -n "$(git -C "$dir" --literal-pathspecs ls-files --unmerged -- "$p" 2>/dev/null)" ] && return 0
+  outside_branches "$dir" "$p" && return 0
   personal_config "$toplevel" && return 0
   deny "$dir" "Edit-isolation guard: [$toplevel] is the main checkout; a change of any size goes on a feature branch in its own worktree. Create one and edit there: git worktree add -b <new-branch> <path>. (To edit here anyway, the user can turn this guard off in /hooks.)"
+}
+
+# A file git ignores, or one with an unresolved conflict in this checkout: no other
+# branch or worktree can hold it.
+outside_branches() {
+  git -C "$1" check-ignore -q -- "$2" 2>/dev/null ||
+    [ -n "$(git -C "$1" --literal-pathspecs ls-files --unmerged -- "$2" 2>/dev/null)" ]
 }
 
 # main, master, or the default branch the remote records. A detached HEAD is none of

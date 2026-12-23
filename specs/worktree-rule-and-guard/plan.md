@@ -19,11 +19,13 @@ A shorter path for small changes was built on this branch and withdrawn. The siz
 | `skills/worktree-isolation/SKILL.md` | Lists what the guard refuses and lets through; says where to put the worktree when the repository does not ignore `.work/`, without writing into `.git/`, which some hosts refuse |
 | Handbook, OpenCode check command, `hooks/AGENTS.md` | Same scope as the guard |
 
-The guard lets through what a worktree cannot serve: a repository without a commit, a file git ignores, a file with an unresolved merge conflict in that checkout, and personal configuration kept in git. A `.worktree-only` marker or another live worktree has no such exceptions, as before.
+The guard lets through what a worktree cannot serve: a repository without a commit, a file git ignores, a file with an unresolved merge conflict in that checkout, and personal configuration kept in git. A main checkout with a `.worktree-only` marker or another live worktree has no such exceptions, as before. A worktree on the default branch lets through the ignored and the conflicted file, so a merge there can be finished.
 
 The guard remains the only place that decides. The shell check adds no rule of its own; it only finds the files. A refusal from it is final even when another policy would only ask a question.
 
-Not covered: a shell write whose path cannot be read from the command, such as a path passed through a function or written by a script stored elsewhere. The text says that such a write breaks the same rule.
+A command that creates a worktree and writes into it in one go is refused, with a note to split it. An exception for this case was tried and dropped: it could be used by accident to write a new directory in the main checkout, and of about 557,000 recorded shell commands at most 176 had this form.
+
+Not covered: a shell write that the existing path parser does not recognise. Examples are a path passed through a function, a script stored elsewhere, `git apply`, `patch`, `git -C <path> mv`, and a command nested in `bash -lc`. The text says that such a write breaks the same rule.
 
 ## Test cases, written as expected results
 
@@ -34,11 +36,13 @@ Not covered: a shell write whose path cannot be read from the command, such as a
 | No commit yet, ignored file, conflicted file, a dot-directory of the home directory kept in git | allowed |
 | The last of these with a `.worktree-only` marker | refused |
 | Shell command writing a source file in a main checkout | refused each time |
-| Shell command that creates a worktree and edits in it; shell write inside a worktree | not refused by the guard |
+| Shell write inside a worktree | not refused by the guard |
+| Shell command that creates a worktree and writes into it | refused, with a note to split it |
+| Ignored or conflicted file in a worktree on the default branch | allowed |
 | Shell command writing many files, a new directory, or a skill and a source file together | refused if any of them is in a main checkout |
 | Shell write from a worktree into the main checkout; the same while another policy asks a question | refused |
 | Shell command that creates a worktree and also writes a new directory in the main checkout | refused |
-| The guard crashes, times out or lacks a tool while checking a shell command | a warning, and no allow |
+| The guard crashes, times out or lacks a tool while checking a shell command | a warning, and no added allow |
 | Shell write to a scratch repository in a temporary directory, from a session outside any repository | not refused |
 | Shell command that writes nothing | the path parser is not loaded |
 
