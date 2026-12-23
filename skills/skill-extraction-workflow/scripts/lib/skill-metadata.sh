@@ -177,12 +177,14 @@ skill_files.each do |path|
   warns << "#{dir}: description_long_for_opencode #{desc.length}/800" if desc.length > 600 && desc.length <= 800
   # Skill directories show the description to people who do not know the skill, so
   # Chinese belongs only in the trigger list. eval-routing.rb reads the same
-  # "Triggers:" label; format: references/description-authoring.md. A sentence end
-  # or an arrow inside the list means a redirect is hiding there.
+  # "Triggers:" label; format: references/description-authoring.md. A Chinese
+  # sentence end or a redirect inside the list means other text is hiding there.
+  # "→" is always a redirect; "->" is one only before a skill name, because it is
+  # also a code operator.
   trigger_list = /(?:\A|\s)Triggers:\s*(.*?)(?:\.(?=\s|\z)|\z)/m
   triggers = desc[trigger_list, 1].to_s
   prose = desc.sub(trigger_list, " ")
-  if prose.match?(/\p{Han}/) || triggers.match?(/[。；→]|->/)
+  if prose.match?(/\p{Han}/) || triggers.match?(/[。；→]|->[^\p{Alnum},]*(?:#{Regexp.union(skills)})(?![\w-])/)
     bad << "#{dir}: description_not_english (write everything outside the Triggers: list in English, and end the list with a period)"
   end
 

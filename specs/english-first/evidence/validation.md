@@ -32,7 +32,7 @@ A script compared every sentence of the old README with the new README and the t
 
 ## Independent review
 
-Codex reviewed the change, and every finding was checked against the source. `review.json` and `challenge.json` hold the full results.
+Codex reviewed the change, and every finding was checked against the source. `review.json`, `challenge.json`, `delta-review.json`, `rule-review.json` and `rule-challenge.json` hold the full results.
 
 | Pass | Finding | Result |
 | --- | --- | --- |
@@ -44,3 +44,8 @@ Codex reviewed the change, and every finding was checked against the source. `re
 | Challenge | An ASCII arrow in the list passed the language check | Fixed; the new test case failed first |
 | Challenge | `scripts/install-opencode.sh --project` installs into the checkout, not into the reader's project. The old README had the same error | Fixed |
 | Challenge | The plugin ID differs between npm and Git installs | Fixed |
+| Second review, of the fixes | The arrow rule rejected a C++ arrow operator as a trigger phrase | Fixed; the new test case failed first |
+| Second review, of the fixes | No test covered a Chinese full stop without an arrow | Test added; it fails when the full-stop rule is removed |
+| Review and challenge of the Git text rule and the arrow fix | Guessing from the characters around the arrow missed compact redirects and rejected an operator followed by a space | Replaced: `→` is always a redirect, and an ASCII arrow is one only before a skill name. The new test cases failed first |
+
+No pass had a finding about the Git text rule in `AGENTS.md`.

@@ -571,12 +571,17 @@ set_description typescript-dev 'TypeScript types / 类型怎么写 / tsconfig �
 set_description code-review 'Review code. Triggers: review, 代码审查。需求分析 → requirement-intent.'
 set_description web-react-dev 'Build React pages. Triggers: 表单, 视觉设计 → product-ui-ux-design'
 set_description defect-diagnosis 'Find a bug. Triggers: 报错, 需求分析 -> requirement-intent.'
+set_description testing-strategy 'Plan tests. Triggers: 怎么测, 写测试。用例文档请用 test-artifact-management.'
+set_description requirement-scope 'Set the scope. Triggers: 改动范围, 需求分析（PRD）→requirement-intent.'
+set_description requirement-baseline 'Describe what exists. Triggers: 现状盘点, design->product-ui-ux-design.'
+# An arrow inside a code operator is an ordinary trigger, not a redirect.
+set_description go-microservice-dev 'Write Go code. Triggers: operator->, how does operator-> work, p->next, 写 Go 接口.'
 run_case
-for skill in grill-me tighten-doc typescript-dev code-review web-react-dev defect-diagnosis; do
+for skill in grill-me tighten-doc typescript-dev code-review web-react-dev defect-diagnosis testing-strategy requirement-scope requirement-baseline; do
   expect_block c14 "$skill: description_not_english"
 done
-[ "$(grep -c 'description_not_english' <<<"$CASE_OUTPUT")" -eq 6 ] || {
-  echo 'FAIL[c14]: a description with Chinese only in its trigger list was rejected' >&2
+[ "$(grep -c 'description_not_english' <<<"$CASE_OUTPUT")" -eq 9 ] || {
+  echo 'FAIL[c14]: a valid description was rejected' >&2
   exit 1
 }
 

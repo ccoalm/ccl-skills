@@ -6,7 +6,7 @@ Someone who reads English and has never seen this repository can tell from its f
 
 ## Rule
 
-Repository content is in English. The exceptions are trigger phrases, words and patterns that recognize Chinese input (with their test inputs), and the examples a rule about Chinese writing needs. Agents still reply in the user's language. `AGENTS.md` holds the rule.
+Repository content is in English. The exceptions are trigger phrases, words and patterns that recognize Chinese input (with their test inputs), and the examples a rule about Chinese writing needs. Agents still reply in the user's language. Commit messages and PR/MR titles, descriptions and comments are in English too. `AGENTS.md` holds both rules.
 
 ## Batches
 
