@@ -550,9 +550,10 @@ grep -Fq 'F-catalog-candidate-snapshot' "$CASE_DIR/eval/behavior-fixtures.jsonl"
 }
 
 # c14 — a description must read as English outside its trigger list, so that
-# someone browsing a skill directory can tell what the skill does. Three ways to
-# break it: a Chinese opening, a Chinese redirect after the list, and no list at
-# all. Chinese triggers stay legal; the pristine case (c6) covers that.
+# someone browsing a skill directory can tell what the skill does. Ways to break
+# it: a Chinese opening, a Chinese redirect after the list, no list at all, and a
+# redirect that hides inside the list because a Chinese full stop, or nothing,
+# ends it. Chinese triggers stay legal; the pristine case (c6) covers that.
 new_case
 set_description() {
   python3 - "$CASE_DIR/skills/$1/SKILL.md" "$2" <<'PY'
@@ -567,11 +568,13 @@ PY
 set_description grill-me '压力测试方案。 Triggers: grill me, 一次问一个.'
 set_description tighten-doc 'Polish a finished doc. Triggers: 润色文档, polish. 内容要改 → its owner skill.'
 set_description typescript-dev 'TypeScript types / 类型怎么写 / tsconfig 怎么配'
+set_description code-review 'Review code. Triggers: review, 代码审查。需求分析 → requirement-intent.'
+set_description web-react-dev 'Build React pages. Triggers: 表单, 视觉设计 → product-ui-ux-design'
 run_case
-for skill in grill-me tighten-doc typescript-dev; do
+for skill in grill-me tighten-doc typescript-dev code-review web-react-dev; do
   expect_block c14 "$skill: description_not_english"
 done
-[ "$(grep -c 'description_not_english' <<<"$CASE_OUTPUT")" -eq 3 ] || {
+[ "$(grep -c 'description_not_english' <<<"$CASE_OUTPUT")" -eq 5 ] || {
   echo 'FAIL[c14]: a description with Chinese only in its trigger list was rejected' >&2
   exit 1
 }

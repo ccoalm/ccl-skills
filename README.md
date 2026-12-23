@@ -46,7 +46,7 @@ To see what else there is, run `npx skills add ccoalm/ccl-skills --list`. Some s
 
 ## Quick start
 
-The full install needs Node.js 20 or later. It sets up every supported tool it finds on your machine:
+The full install needs Node.js 20 or later. Its hooks also need `git`, `jq` and Python 3; without `jq`, the ones that block edits and merges only show a warning. The installer sets up every supported tool it finds on your machine:
 
 ```bash
 npm install --global @ccoalm/ccl-skills
@@ -69,7 +69,7 @@ Installing adds all 33 skills and a set of hooks for your user account, so they 
 - **Add instructions** when a session starts and each time you send a message, so the agent picks a skill before it starts work.
 - **Block edits in the main checkout** when the repository has a `.worktree-only` file or another active Git worktree.
 - **Block merges and pushes to the default branch.** The agent can merge a pull request once you have told it to in your own words. Direct pushes to the default branch stay blocked.
-- **Stop a full local test run once** and ask the agent to pick the relevant tests or state why it needs all of them.
+- **Stop full local test runs** until the agent picks the relevant tests or states why it needs all of them.
 - **Send the agent back once** if it starts editing without loading a skill, or stops with authorized work left. You can [turn off automatic continuation](docs/session-behavior.md#turn-off-automatic-continuation).
 
 Other tools support fewer of these controls. Codex asks you to approve the hooks first.

@@ -14,7 +14,7 @@ You describe the task as you normally would, and the agent picks the skill:
 - Ask for a feature and `product-rd-workflow` takes it through requirements, risk checks, implementation and release.
 - Ask it to change code and `worktree-isolation` first puts the work on its own branch.
 
-Every skill also says when to use a different one.
+The [skill catalog](https://github.com/ccoalm/ccl-skills/blob/main/docs/SKILLS.md) says when to use each skill, and when to use another one.
 
 See [real answers with and without a skill](https://github.com/ccoalm/ccl-skills#see-the-difference), [try one skill without installing the package](https://github.com/ccoalm/ccl-skills#try-one-skill), or read [what the full install changes](https://github.com/ccoalm/ccl-skills#what-the-full-install-changes) before you start.
 
