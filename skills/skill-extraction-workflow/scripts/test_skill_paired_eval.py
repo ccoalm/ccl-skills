@@ -42,6 +42,14 @@ with open(os.environ["FAKE_LOG"], "a") as fh:
     fh.write(json.dumps({"argv": argv, "cwd": os.getcwd(), "prompt": prompt, "env": {
         k: v for k, v in os.environ.items() if k.startswith(("CLAUDE", "GIT_", "PYTHONDONTWRITE"))}}) + "\n")
 modes = set(filter(None, os.environ.get("FAKE_MODE", "").split(",")))
+if os.environ.get("FAKE_STARTED_DIR") and not calibration:  # finish only once this many samples have started
+    started = os.environ["FAKE_STARTED_DIR"]
+    open(os.path.join(started, str(os.getpid())), "w").close()
+    deadline = time.monotonic() + 60
+    while len(os.listdir(started)) < int(os.environ["FAKE_STARTED_COUNT"]):
+        if time.monotonic() > deadline:
+            sys.exit("the other samples did not start")
+        time.sleep(0.02)
 def emit(event):
     print(json.dumps(event), flush=True)
 plugin_dir = opt("--plugin-dir")
@@ -1338,7 +1346,11 @@ class BatchTests(unittest.TestCase):
                       (self.out / "report.md").read_text())
 
     def test_a_guard_trip_on_the_last_samples_is_not_a_stop(self):
-        code, err = self.main("--jobs", "3", env={"FAKE_UTIL": "0.95"})
+        # The guard refuses a launch once one sample has finished, so all three must be running first.
+        started = self.tmp / "started"
+        started.mkdir()
+        code, err = self.main("--jobs", "3", env={
+            "FAKE_UTIL": "0.95", "FAKE_STARTED_DIR": str(started), "FAKE_STARTED_COUNT": "3"})
         self.assertEqual(code, 0, err)
         self.assertEqual(len(self.records()), 3)
 
