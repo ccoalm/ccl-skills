@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Require a killing mutation for every named test property",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 63,
+      "body": "A test can fail for each named property before implementation because the entire feature is absent, then pass without detecting an individual regression. The entry accepts those initial failures as an alternative to deliberately breaking each property, while `testing-strategy/SKILL.md:44` requires breaking each property, observing RED, restoring and rerunning."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject testing rules hidden in indented Markdown code blocks",
+      "file": "skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh",
+      "line": 43,
+      "body": "Moving the case-table bullet into a standalone indented code block within step 3 preserves its text. The matcher strips every leading space, and the fence check detects only explicit fences and comments. The suite therefore passes even though the rendered rule has become example code."
+    },
+    {
+      "severity": "P2",
+      "title": "Pin the complete implementation-entry and deprecation instructions in their sections",
+      "file": "skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh",
+      "line": 68,
+      "body": "The remaining substring checks accept weakened instructions. For example, appending “unless the test is expensive” to the live-test deletion restriction, or moving the implementation-boundary record into Feature Deprecation, leaves the suite green. An agent could then delete a live test or omit the test-case record before implementation."
+    },
+    {
+      "severity": "P3",
+      "title": "Remove the remaining causal claim about shortening the entry",
+      "file": "specs/skill-effectiveness-optimization/evidence/s12-product-rd-entry.md",
+      "line": 175,
+      "body": "The limitation still describes weaker testing plans as the cost of compressing the entry to approximately 5,300 tokens. The replay compares drafts with multiple differences and explicitly acknowledges that it cannot establish causation. A reader deciding whether further compression is safe could mistake that observed association for a demonstrated tradeoff."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "8a5e6d58967811973cfd6e53f4d11196889ac977",
+  "head": "8f423351dbec9cf73d57a50b14bd1ade7cec555e",
+  "candidate_digest": "c288be9fccda313bbec9bb95467c4a5d2b7fb82f8c5c3b992c44e8e24d457c5f",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "647a626fa66339a546cbd282ec23458ea984044dcd2e83096d943e8b4f05476d",
+  "elapsed_seconds": 37.4,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 36.7,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T09:18:43+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T091843Z-review-1786551.txt"
+}

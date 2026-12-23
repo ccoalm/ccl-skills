@@ -1,0 +1,89 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve the no-harness exception and the minimum RED requirement",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 58,
+      "body": "A feature with a failing unit test and a device-only acceptance case cannot proceed until both cases have been observed failing. `testing-strategy` and `stage-quality-and-landing.md:29` require at least one relevant RED assertion and permit a documented blocker with the strongest alternate check after remediation. The new absolute also makes that exception impossible when no harness exists."
+    },
+    {
+      "severity": "P2",
+      "title": "Align the before-change column with the testing-strategy register",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 58,
+      "body": "An existing regression case must be recorded as `pass` here but as `pass-existing` in `testing-strategy`. A case blocked by unavailable infrastructure has no truthful value in the new binary vocabulary. An agent following both instructions must maintain conflicting records or misrepresent the expected baseline."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the reviewed-plan trigger in the workflow entry",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 52,
+      "body": "The original entry explicitly required a reviewed plan before coding a multi-step assessment, fix and verification request. The replacement only directs the agent to load the planning reference. An agent that prepares an unreviewed inline plan can now satisfy the visible entry instructions, reproducing the loss of first-read guidance these commits aim to repair. The stronger requirement survives in `stage-plan-and-design.md:11`."
+    },
+    {
+      "severity": "P2",
+      "title": "Pin the complete test-layer decision rule",
+      "file": "skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh",
+      "line": 46,
+      "body": "Deleting everything after “before implementation” from the layer-table sentence leaves this assertion green. That removes the four required layers, per-layer decisions, command and reason, behavior-neutral disposition and dormant-code activation rule while the test still reports that the planning step carries the table."
+    },
+    {
+      "severity": "P2",
+      "title": "Pin the behavior-change trigger alongside the case-table requirement",
+      "file": "skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh",
+      "line": 52,
+      "body": "Changing “For behavior changes” to “For high-risk behavior changes only” preserves every checked substring. The suite would accept an entry that lets ordinary behavior changes omit the new table entirely."
+    },
+    {
+      "severity": "P2",
+      "title": "Pin the minimum execution requirement and code-first recovery",
+      "file": "skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh",
+      "line": 60,
+      "body": "Removing the sentences requiring every code change to run a relevant test layer and requiring an agent that coded first to stop, reconstruct the register and avoid claiming TDD leaves all four quality assertions green. A behavior-neutral code change could then lose its entry-level execution requirement without a regression signal."
+    },
+    {
+      "severity": "P2",
+      "title": "Require the stage table to retain its loading instruction",
+      "file": "skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh",
+      "line": 71,
+      "body": "Renaming `## Load When` to `## Optional references` and removing the instruction to load from `references/` leaves all three row assertions green. Their positional boundaries prove that the filenames appear before Entry, but do not prove that the table still directs agents to open them at the stated stages."
+    }
+  ],
+  "selected_client": "codex",
+  "reviewer_family": "codex",
+  "implementer_family": "claude",
+  "base": "ad07cb47d7af567a884f17390ab0721f33104875",
+  "head": "66bc8c075160a54b2d4518f76e56539cea6af213",
+  "candidate_digest": "90d0ed1738488558bc9d64199fa4a41ed5fdd2c45aacaf8b8dea6a35e8854529",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "1646b82d6d5a4329c20c21a76efa9a062012fb6fd63625190646f00319cfd3b0",
+  "elapsed_seconds": 60.1,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 59.4,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T08:59:58+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-23T085958Z-review-1129025.txt"
+}
