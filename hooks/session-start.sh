@@ -92,6 +92,13 @@ fi
 # Percent-escape Markdown delimiters in a path; never interpolate it as jq code.
 policy=$(printf '%s' "$PLUGIN_ROOT/agent-context/session-policy.md" | jq -Rr 'gsub("%";"%25") | gsub("<";"%3C") | gsub(">";"%3E") | gsub("\n";"%0A") | gsub("\r";"%0D")')
 bootstrap=$(jq -Rsr --arg policy "$policy" 'split("](session-policy.md)") | join("](<" + $policy + ">)")' "$BOOTSTRAP") || emit_empty "bootstrap render failed"
+# The user's opt-out from automatic continuation joins the mandatory part, so a compaction that
+# reinjects the rules above reinjects it too. Any failure keeps the default (on).
+if command -v python3 >/dev/null 2>&1; then
+  opt_out=$(python3 "${SCRIPT_DIR}/host-input.py" auto-continue 2>/dev/null </dev/null) || opt_out=""
+  [ -z "$opt_out" ] || bootstrap="${bootstrap}
+${opt_out}"
+fi
 # Codex spills output above its direct-context token budget; Claude also bounds
 # string output. Keep the mandatory rules intact and discard an oversized optional
 # capsule as a whole, preserving the data frame. Never cut through a rule or tag.

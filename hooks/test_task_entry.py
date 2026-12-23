@@ -39,6 +39,34 @@ class TaskEntryTests(unittest.TestCase):
             self.assertEqual(before, sorted(str(path.relative_to(root)) for path in root.rglob('*')))
             return json.loads(result.stdout), result.stderr
 
+    def test_auto_continue_off_is_stated_on_every_prompt(self):
+        def entry(config=None, prompt='Add a feature'):
+            with tempfile.TemporaryDirectory(prefix='ccl-auto-continue-') as directory:
+                home = Path(directory)
+                # A project file named like a standard module must not reach the hook.
+                for module in ('selectors', 'signal', 'subprocess', 'json'):
+                    (home / (module + '.py')).write_text('raise SystemExit(9)')
+                if config is not None:
+                    (home / 'ccl-skills').mkdir()
+                    (home / 'ccl-skills/handoff-style.md').write_text(config)
+                result = subprocess.run(['bash', str(ROOT / 'hooks/task-entry.sh')], input=json.dumps({'prompt': prompt}),
+                                        text=True, capture_output=True, timeout=5, cwd=directory,
+                                        env={'PATH': os.environ['PATH'], 'XDG_CONFIG_HOME': directory})
+            self.assertEqual((result.returncode, result.stderr), (0, ''))
+            return json.loads(result.stdout)['hookSpecificOutput']['additionalContext']
+        default = entry()
+        self.assertNotIn('ccl-auto-continue', default)
+        self.assertEqual(entry('---\nauto_continue: on\n---\n'), default)
+        note = '\n---\nPRIVATE_STYLE_SENTINEL\n'
+        for prompt in ('Add a feature', '<task-notification><task-id>b1</task-id></task-notification>'):
+            with self.subTest(prompt=prompt):
+                off = entry('---\nauto_continue: off' + note, prompt)
+                self.assertTrue(off.startswith(entry(prompt=prompt)))
+                self.assertIn('<ccl-auto-continue setting="off">', off)
+                self.assertIn('without starting it', off)
+                self.assertLessEqual(len(off.encode()), 4096)
+                self.assertNotIn('PRIVATE_STYLE_SENTINEL', off)
+
     def test_entry_precedes_analysis_and_preserves_all_routes(self):
         output, error = self.run_hook()
         self.assertEqual(error, '')

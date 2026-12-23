@@ -219,6 +219,14 @@ Rules:
   current final message only (earlier messages count the ASCII label alone),
   the decision recheck (and the continuation reminder, for a hand-back that
   follows it) names the file so the agent formats the hand-back the user's way,
+  `auto_continue: off` (also `false` or `no`; anything else keeps it on) turns
+  off the Stop reminders that push the agent on (continuation, decision
+  recheck, missing handoff line, open repair) while the format, session-close,
+  cleanup and later-message checks stay (a hand-back one of those reminders
+  would have met still gets the format check), and makes `task-entry.sh` (every
+  prompt) and `session-start.sh` (also after compaction) state the opt-out,
+  because the standing rules also say to continue; the key counts only at the
+  start of a line,
   and a non-empty style body turns off the default-style handoff section check
   (`Handoff format check:`, which otherwise names missing `【A】当前进展` /
   `【B】MR/PR 摘要` sections, and Markdown tables and bold headings when the stop's
