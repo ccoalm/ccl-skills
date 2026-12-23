@@ -53,6 +53,6 @@ Three more cases passed before and after. They guard what must stay strict: chan
 | Update, then uninstall, after 0.27.0 left OpenCode stuck | `safety-refusal` | `updated`, `healthy`, removed |
 | Update from 0.26.0 in home, new package unpacked under `077` | Not run | All four tools updated, then removed |
 
-`install` and `doctor` still exit with 3 in these runs because Codex waits for the user to approve its hooks. No session was started in any tool, and macOS was not tested.
+`install` and `doctor` still exit with 3 in these runs because Codex waits for the user to approve its hooks. The runs cover Linux only, not macOS, and stop at the plugin state each tool reports: none of them opens a session.
 
 The workarounds in the docs were run on 0.27.0. Removing the marketplace by hand works before the uninstall and after its error. Setting the umask works only before the first install: once that has failed, OpenCode stays stuck until the update.
