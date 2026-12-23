@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Assert sample validity and utilization so barrier timeouts cannot pass silently",
+      "file": "skills/skill-extraction-workflow/scripts/test_skill_paired_eval.py",
+      "line": 51,
+      "body": "If fewer than three samples start concurrently (for example, a runner regression ignores `--jobs 3` in favor of `self.main`'s earlier `--jobs 2`, serializes `run_sample`, or delays the third sample past 60s), the first two `FAKE_CLAUDE` processes write their PID files into `started`, wait 60s, and hit `sys.exit(\"the other samples did not start\")` before emitting `rate_limit_event` while leaving their PID files behind. Because `run_agent` does not treat a non-zero exit as an exception, `make_record` still writes invalid `record.json` files with `max_utilization=None`, so `worker()` never sets `stop`; the queued third worker then starts, sees three entries in `started` (counting the two dead samples), completes with `0.95`, and `run_batch` exits `0` because all three planned records exist. Since `test_a_guard_trip_on_the_last_samples_is_not_a_stop` asserts only `code == 0` and `len(self.records()) == 3` (lines 1354-1355), the barrier timeout is swallowed and a concurrency regression that previously failed immediately with exit code `3` now passes after a 60-120s stall; asserting `record[\"valid\"]` and `record[\"max_utilization\"] >= 0.9` for all three records (and removing the PID file on timeout) ensures a timed-out barrier fails the test."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "53690e4a59df69c3df2abba69927a3f6744a199b",
+  "head": "6e67411a9fa6aa9a797c4e163ee31d2c5e160aa2",
+  "candidate_digest": "7131eae8258a44dd7d5b46b3affd0f348920d307cc9b13ac61b9e18d2b2b1aaf",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "7421e23355b79effd6ee86174a0e9a835d9af9eefe1c3ef35c5d6a07deb0eb21",
+  "elapsed_seconds": 225.9,
+  "attempts": [
+    {
+      "client": "codex",
+      "status": "reviewer_failed",
+      "returncode": 1,
+      "elapsed_seconds": 1.5,
+      "model": "gpt-6.3-astra",
+      "provider": "openai"
+    },
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 224.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [
+    {
+      "client": "claude",
+      "reason": "same_family",
+      "model": ""
+    }
+  ],
+  "recorded_at": "2026-12-23T18:42:14+00:00",
+  "diagnostics_path": null
+}
