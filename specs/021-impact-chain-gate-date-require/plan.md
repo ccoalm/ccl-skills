@@ -1,10 +1,10 @@
 # 021: Impact-chain gate gave different answers on different machines (`require "date"`)
 
-**Classification:** `gate implementation`, risk tag `shared-gate`. This is a portability fix. The rules of the gate are the same; the Ruby installation can no longer change its answer. Status: done, merged through PR #5 after the follow-up in `specs/022-heavy-lane-wiring-and-ci/plan.md`.
+**Classification:** `gate implementation`, risk tag `shared-gate`. A security review does not apply: the security posture is unchanged, with no change to trust boundaries, untrusted input, sensitive sinks, authorization or secrets. This is a portability fix. The rules of the gate are the same; the Ruby installation can no longer change its answer. Status: done, merged through PR #5 after the follow-up in `specs/022-heavy-lane-wiring-and-ci/plan.md`.
 
 ## The bug
 
-Every change to a shared skill needs a row in the source register, and the row must point at the place in the change where the rule takes effect (its *firing path*). For the description of a skill, that is a `#description` locator. To check it, `impact-chain-gate.rb` parses the YAML and passes `permitted_classes: [Date, Time]`. The script loaded only `yaml` and never `date`.
+A change to a skill that the gate covers needs a row in the source register. Unless the change is only wording or a pure rename, the row must point at the place in the change where the rule takes effect (its *firing path*). For the description of a skill, that is a `#description` locator. To check it, `impact-chain-gate.rb` parses the YAML and passes `permitted_classes: [Date, Time]`. The script loaded only `yaml` and never `date`.
 
 Whether `Date` exists then depends on psych, Ruby's YAML library:
 

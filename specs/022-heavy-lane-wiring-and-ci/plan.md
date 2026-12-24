@@ -2,7 +2,7 @@
 
 The regression runner `test_check_ccl_regressions.sh` has two sets of suites: a fast lane, which every `make test` runs, and a heavy lane, which needs `--full`.
 
-**Classification:** `gate implementation`, risk tags `shared-gate` and `release-ops`. No existing check changes its rules. The heavy lane can now block a merge. Status: done; PR #5 merged as `95f06b2` on 2026-08-15.
+**Classification:** `gate implementation`, risk tags `shared-gate` and `release-ops`. A security review does not apply, because the security posture is unchanged. No existing check changes its rules. The heavy lane can now block a merge. Status: done; PR #5 was merged on the maintainer's explicit instruction, as `95f06b2` on 2026-08-15.
 
 ## The two problems
 

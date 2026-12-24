@@ -34,8 +34,8 @@ A test in `scripts/test_check_spec_references.py` makes sure that `make test` ru
 | 2 | Overlap between the three sub-targets | none |
 | 3 | How often CI runs the fast lane | once. `ci.yml` calls the regression runner in one place, with `--full`, which covers the fast and heavy lists |
 | 4 | A failing line in a sub-target | fails the target, and with it the CI job (exit code 2) |
-| 5 | CI run 32593624728 on `c112bf6` | all four jobs passed: `repository-gates` **2m18s** (it was 18m31s), `code-review-regressions` **11m33s**, `regression-heavy` **9m33s**, `npm-packages` 1m58s. The whole run became about 42 to 45% shorter |
-| 6 | Required checks | at that point `main` required `repository-gates`, `regression-heavy` and `npm-packages`, with branches up to date; `dev` was not protected. Adding `code-review-regressions` was left to the merge, because it is a repository setting. This record does not say when that was done; 036 soon replaced the job and the list |
+| 5 | CI run 32593624728 on `c112bf6` | all four jobs passed: `repository-gates` **2m18s** (it was 18m31s), `code-review-regressions` **11m33s**, `regression-heavy` **9m33s**, `npm-packages` 1m58s. The targets were about 3 minutes for `repository-gates` and about 12 for `code-review-regressions` and for the slowest job; all were met. The whole run became about 42 to 45% shorter |
+| 6 | Required checks | at that point `main` required `repository-gates`, `regression-heavy` and `npm-packages`, with branches up to date; `dev` was not protected. Adding `code-review-regressions` changes a repository setting, so it needed the user's approval, to be asked for together with the approval to merge. This record does not say when that was done; 036 soon replaced the job and the list |
 
 One more job runs for about 12 minutes, but the total runner time of a pipeline falls by nearly 5 minutes: 18m31s became 2m18s plus 11m33s.
 
@@ -46,4 +46,4 @@ One more job runs for about 12 minutes, but the total runner time of a pipeline 
 
 ## Review
 
-Chain `spec035-ci-split-r2`, a review and a challenge (a second review that tries to break the change) by `codex`, candidate `c97e6d52…` (the diff up to `c112bf6`). Both found the same P1: the missing required check described above. It was accepted and handled through the order of the steps. The reviewer's other suggestion, to keep the code-review suites in `repository-gates` until the setting is changed, was rejected because it would undo the whole gain.
+Chain `spec035-ci-split-r2`, a review and a challenge (a second review that tries to break the change) by `codex`, candidate `c97e6d52…` (the diff up to `c112bf6`). The verdict holds only for the code at `c112bf6`: after that commit only this plan could change, to record evidence, and a change to any code file would have meant running the whole review again. Both found the same P1: the missing required check described above. It was accepted and handled through the order of the steps. The reviewer's other suggestion, to keep the code-review suites in `repository-gates` until the setting is changed, was rejected because it would undo the whole gain.

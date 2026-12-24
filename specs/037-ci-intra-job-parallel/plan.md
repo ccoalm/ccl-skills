@@ -27,7 +27,11 @@ Most of this is waiting: process timeouts, sleeps in stubs, and independent subp
 
 Job names stayed the same, so the required checks did not change.
 
-**Not done:** shortening timeouts or sleeps, which would change what the suites test; running `test-repo-gates` in parallel, because at 146 s it was not on the critical path, and some of its commands take arguments while the runner accepts only paths; and more shards, which gain nothing once a lane runs in parallel.
+**Not done:**
+
+- Shortening timeouts or sleeps, which would change what the suites test.
+- Running `test-repo-gates` in parallel. At 146 s it was not on the critical path. Some of its commands also take arguments while the runner accepts only paths, and the runner was not to get an interface for shell strings just for that.
+- More shards, which gain nothing once a lane runs in parallel.
 
 ## Why it is safe
 
@@ -35,7 +39,7 @@ Suites in one lane may run at the same time only if none of them changes somethi
 
 ### The audit
 
-Every member of the parallel lanes was searched for fixed `/tmp` paths, writes to `$HOME` or the global Git configuration, ports, and writes into the repository. Nothing shared was found:
+The manual audit searched every member of three parallel lanes for fixed `/tmp` paths, writes to `$HOME` or the global Git configuration, ports, and writes into the repository. Nothing shared was found:
 
 | Hit | Why it is harmless |
 | --- | --- |
@@ -49,28 +53,28 @@ Nine members do not create a workspace of their own. All nine were checked and a
 
 ### The automatic check, and what it cannot do
 
-`scripts/test_lane_isolation.py` repeats the search in CI. It reads the real list of lane members, follows the local helpers they load or run, and fails on any hit that nobody has reviewed. At the end of this work it covered 43 members in 44 files, with 21 individually reviewed lines as exceptions and none unreviewed. It tests itself on 24 planted examples. An exception that no longer matches anything also fails.
+`scripts/test_lane_isolation.py` repeats the search in CI. It reads the real list of lane members, follows the local helpers they load or run, though only two levels deep, and fails on any hit that nobody has reviewed. At the end of this work it covered 43 members in 44 files, with 21 individually reviewed lines as exceptions and none unreviewed. It tests itself on 24 planted examples. An exception that no longer matches anything also fails.
 
 **It is a tripwire for known patterns, not proof of isolation.** A suite can build a path at run time or call any tool, and no text search can rule that out. What protects the lanes in the long run is an audit of each new member, plus CI itself, where a real conflict shows up as a flaky test.
 
 The scanner is strict on purpose, because reviewers broke every convenient shortcut:
 
 - **Each hit is judged on its own.** Skipping a whole line because it also contained something safe hid real problems.
-- **Setting `HOME` to the workspace excuses only the lines after it,** only as a separate assignment, and only until it is set to something else. A prefix such as `HOME=... cmd` excuses nothing, not even its own line. The new value must lie under `$WORK`, `$TMP` or a `mktemp` directory. A value under a variable with a similar name, such as `$TMPDIR`, does not count, nor does a path that leaves the workspace with `..`. The scanner cannot tell whether the assignment is ever executed, for example inside a condition or a function that nobody calls. That is a known limit.
+- **Setting `HOME` to the workspace excuses only the lines after it,** only as a separate assignment, and only until it is set to something else. A prefix such as `HOME=... cmd` excuses nothing, not even its own line. The new value must lie under `$WORK`, `$TMP` or a `mktemp` directory. A value under a variable with a similar name, such as `$TMPDIR`, does not count, nor does a path that leaves the workspace with `..`. The scanner cannot tell whether the assignment is ever executed, for example inside a condition or a function that nobody calls. That is a known limit: such a case is listed as a reviewed exception, and the rule is not loosened for it.
 - **`XDG_*_HOME` variables follow the same line-by-line rule, each for itself.** Three attempts to excuse a whole file could all be bypassed. Instead, 12 lines were listed one by one, and a new write fails the check. (Today no such line is left in the list.)
-- **A `mktemp` path is accepted only with the `XXXXXX` placeholder,** because `mktemp -d /tmp/shared` always names the same directory.
+- **The only `/tmp` path that passes without a reviewed exception is a `mktemp` template with the `XXXXXX` placeholder,** because `mktemp -d /tmp/shared` and `${TMPDIR:-/tmp}/shared` always name the same place.
 
 ## Two problems that the first CI runs exposed
 
-- **`printf ... | grep -q` can fail even though the text is there.** `grep -q` exits at the first match, the writer receives SIGPIPE, and with `set -o pipefail` a successful check is reported as a failure. The bug was there before; parallel runs changed the timing and made it visible. Affected tests now compare strings in Bash.
-- **Merging `dev` into the branch hid this change's own declaration from the impact-chain gate.** The gate wants a row in the source register for every change to a shared skill. It splits a branch into rounds and looks for the row within each one. A merge commit creates an extra round, and the gate then did not see the row. The branch was rebased instead of merged.
+- **`printf ... | grep -q` can fail even though the text is there.** `grep -q` exits at the first match, the writer receives SIGPIPE, and with `set -o pipefail` a successful check is reported as a failure. The bug was there before; parallel runs changed the timing and made it visible. Affected tests now match the text in Bash itself: a plain comparison, or `=~` where the pattern is a regular expression.
+- **Merging `dev` into the branch hid this change's own declaration from the impact-chain gate.** The gate wants a row in the source register for every change to a skill on its list. `code-review` is on it, and a change to a skill's scripts counts as a change to the skill. The gate splits a branch into rounds and looks for the row within each one. A merge commit creates an extra round, and the gate then did not see the row. The branch was rebased instead of merged.
 
 ## Results
 
 | # | Check | Result |
 | --- | --- | --- |
 | 1 | Suite files that `make -n test` reaches, before and after | nothing lost: 41 before, 43 after; the two new ones are the runner and its test. `test_lane_isolation.py` came later, out of the first review |
-| 2 | The test of the runner | passes. It covers: every suite runs, output order, real parallelism, `SUITE_JOBS=1`, reporting of failures, missing files, paths that are never passed through a shell, and invalid job counts |
+| 2 | The test of the runner | passes. It covers: every suite runs; output keeps the input order; suites really run in parallel (two suites of 2 s each must finish in under 4 s); `SUITE_JOBS=1` runs them one by one; a failing suite fails the run and is named; a missing file stops the run before any suite starts; paths never pass through a shell; an invalid job count is refused |
 | 3 | Three faults planted in the runner | each fails its own assertion: "concurrency is not happening", "did not make the runner exit nonzero", "replayed in completion order, not input order" |
 | 4 | `init_policy_matrix` in parallel | all 16 mutants are caught; **239 s → 45.9 s** |
 | 5 | One mutant changed so that it alters nothing | fails with "flipped NOTHING" |
@@ -78,7 +82,7 @@ The scanner is strict on purpose, because reviewers broke every convenient short
 | 7 | The four lanes locally, with 8 jobs | shard 1 **97 s**, shard 2 **152 s**, fast lane **169 s**, heavy lane **170 s**. One by one in CI they took 341, 362, 279 and 231 s. CI has 4 processors, so it gains slightly less |
 | 8 | CI run 32619750500 on `7f764fd` | all six jobs passed: shard 2 **2m59s** (the slowest), `regression-heavy` 2m41s, `repository-gates` 2m28s, `regression-fast` 2m27s, shard 1 2m22s, `npm-packages` 53s |
 
-The slowest job went from 6m13s to 2m59s. Together with 035 and 036, this cut a CI run from about 19–21 minutes to about 3. The final candidate `c242212` also passed all six jobs (run 32625985915).
+The slowest job went from 6m13s to 2m59s; the target was about 3.5 minutes. Together with 035 and 036, this cut a CI run from about 19–21 minutes to about 3. The final candidate `c242212` also passed all six jobs (run 32625985915).
 
 The test for real parallelism proved its worth while the runner was being written. The runner counted running jobs with `jobs -r | wc -l`, which counts lines of text, so one job with a long command looked like eight and everything ran one by one. `jobs -rp` counts processes.
 
@@ -95,11 +99,13 @@ Eleven chains by `codex`, `spec037-parallel-r1` to `spec037-parallel-r11`. Each 
 | r8 | `2b778f95…` | **A real bug in this change:** calling the assertion function in an `if` condition switches off `set -e` inside it, so a mutant that failed halfway could count as passed. It is now called as a plain command, and an EXIT trap records the result. Also: the last general rule for `XDG_*` was removed |
 | r9 | not recorded | The text of the suites was not in the package sent to the reviewer, so isolation could not be checked from it. The package was extended |
 | r10 | not recorded | The `mktemp` rule above, and the wrong count of members without a workspace |
-| r11 | not recorded | No fault in the code. The reviewer wanted the lanes to stay serial until the text of all 43 suites had been reviewed independently |
+| r11 | commit `c242212` | No fault in the code. The review and the challenge both wanted the lanes to stay serial until the text of all 43 suites had been reviewed independently |
 
 ### The remaining objection
 
-The last request could not be met in one package: the limit is 200,000 bytes and the 43 suites are far larger. What was left was a question of risk, so it went to the user with three options:
+This plan's completion standard was that the last chain leaves no P0 or P1 open on the exact version to be merged, and that the merge waits for the user's explicit instruction.
+
+The reviewer's last request, to review the text of all 43 suites first, could not be met in one package: the limit is 200,000 bytes and the 43 suites are far larger. What was left was a question of risk, so it went to the user with three options:
 
 - (a) merge as it is;
 - (b) merge with `SUITE_JOBS=1` and decide about parallel runs later, which gives up the whole gain;

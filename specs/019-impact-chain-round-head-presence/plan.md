@@ -1,6 +1,6 @@
 # 019: Impact-chain gate checks evidence at each round's own commit
 
-When a change to a shared skill lands, the impact-chain gate (`skills/skill-extraction-workflow/scripts/impact-chain-gate.rb`) requires a row for that skill in the source register, `skills/skill-extraction-workflow/references/source-register.md`. The row names the skill and the evidence for the change. The gate splits a branch into *rounds*: each commit that touches the register ends one. The *round head* is that last commit.
+When a change to one of the skills it covers lands, the impact-chain gate (`skills/skill-extraction-workflow/scripts/impact-chain-gate.rb`) requires a row for that skill in the source register, `skills/skill-extraction-workflow/references/source-register.md`. The row names the skill and the evidence for the change. The gate splits a branch into *rounds*: each commit that touches the register ends one, and any work after the last such commit forms one more round, which has no rows. The *round head* is the last commit of a round; for that final round it is HEAD.
 
 **Classification:** `gate implementation`, risk tag `shared-gate`. It makes a deterministic check over Git history stricter and does not change trust, credentials or permissions. Status: done.
 
@@ -19,7 +19,7 @@ The gate used to look in the working tree for the `SKILL.md` that a row names. A
 
 - **Who must declare.** The gate follows renames from round to round. Every name a skill has had, including one that existed only in between (Y in X → Y → Z), must be declared in the rounds where its `SKILL.md` still exists at the round head. The round that renames it away is excused only if the gate also covers the new name, because the new name must then be declared there. The gate covers a fixed list of skills, plus every `*-architecture` and `platform-*` skill. After a rename to a name it does not cover, the old name must still be declared. Deleted skills were never excused and still are not.
 - **Which rows count.** A row under any of those names is accepted as the declaration.
-- **Which rows are validated.** Such a row gets the same checks as every other row: that its evidence includes a failing baseline (the check failed without the change), and that its *firing path* resolves, which means that the line or command it names as the place where the rule takes effect exists in this change.
+- **Which rows are validated.** Such a row gets the same checks as every other row. Its *firing path*, the line or command it names as the place where the rule takes effect, must resolve within the row's own round. Each skill also needs at least one row with a failing baseline (the check failed without the change). Neither applies to a change that the gate itself confirms as wording only or as a pure rename of identifiers.
 
 **A fixture that separates the two walks.** On a branch, the register row is committed before the change to the skill, and the branch is merged with `--no-ff`. With `--first-parent` the whole branch is one round, so row and change belong together and the gate passes. Without the flag, the change falls into a later round that has no row, and the gate refuses.
 
@@ -47,11 +47,11 @@ All reviews were by `codex`. Each chain covers one fixed candidate with a review
 | --- | --- | --- |
 | `gate-round-head-presence-r1` | `432be5ca…` | Review and challenge found the same P1: the intermediate name in case 5 |
 | `gate-round-head-presence-r2` | `d392452a…` | Review P1: case 7. Challenge P1: case 8 |
-| `gate-round-head-presence-h1`, an extra pair the maintainer approved after the budget of five was used up | `c3fadabc…` | Review clean. Challenge P1: `git show ref:path` also succeeds for a directory, so a directory called `SKILL.md` could pass as the file. This change had introduced that bug; the old check of the working tree refused directories |
+| `gate-round-head-presence-h1`, an extra pair the maintainer approved after four of the five budgeted runs, because the fifth could not be used | `c3fadabc…` | Review clean. Challenge P1: `git show ref:path` also succeeds for a directory, so a directory called `SKILL.md` could pass as the file. This change had introduced that bug; the old check of the working tree refused directories |
 
-After the last finding, all three existence checks accept only regular files (mode 100644 or 100755). Symlinks, submodules and directories count as missing. The full harness then passed with 77 fixtures.
+After the last finding, all three existence checks accept only regular files (mode 100644 or 100755). Symlinks, submodules and directories count as missing, so the gate treats them like a deleted skill and refuses. The full harness then passed with 77 fixtures.
 
-**Accepted limit:** that last fix was not sent out for another review. The merge decision was made with this disclosed. The fifth review of the budget could not be used: the review runner refuses a challenge without a review in the same chain (`review_chain_invalid`), and it refuses a review without a challenge for a high-risk change (`invalid_input`).
+**Accepted limit:** that last fix was not sent out for another review. The merge decision was made with this disclosed. The maintainer had approved the extra pair on the condition that the change would be merged only with no P0 or P1 open, and none was. The fifth review of the budget could not be used: the review runner refuses a challenge without a review in the same chain (`review_chain_invalid`), and it refuses a review without a challenge for a high-risk change (`invalid_input`).
 
 ## Not changed
 

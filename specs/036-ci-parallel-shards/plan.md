@@ -9,9 +9,9 @@ After 035, the slowest job was `code-review-regressions` at 12m11s, with 15 suit
 ## What changed
 
 - **`test-code-review` is split into `test-code-review-1` and `test-code-review-2`,** each with its own CI job. The suites are divided by their measured times, so that both jobs take about as long. A comment in the Makefile records the times. Use it to rebalance when a suite is added.
-- **The runner has a new mode, `--heavy-only`.** `regression-heavy` uses it, and a new job, `regression-fast`, runs `--fast`. CI no longer calls `--full`; it remains the local command for everything. `--fast` and `--full` each run the same suites as before.
+- **The runner has a new mode, `--heavy-only`.** `regression-heavy` uses it, and a new job, `regression-fast`, runs `--fast`. CI no longer calls `--full`; locally it still runs both regression lanes. `--fast` and `--full` each run the same suites as before.
 - **A suite that is not registered in a lane stops every lane.** It used to be only a warning, backed by a test that was itself registered in the fast lane. If that test had been removed from the list, nothing would have failed. Whoever adds a `test_*.sh` file must now register it before any lane passes.
-- **A new test, `test_regression_runner_lanes.sh`,** uses stub suites to check that each mode runs exactly its own lane, that no suite is in two lanes, that a failing suite fails the whole run, and that an unregistered suite is refused.
+- **A new test, `test_regression_runner_lanes.sh`,** uses stub suites to check that each mode runs exactly its own lane, that no suite is listed twice, within a lane or across both, that a failing suite fails the whole run, and that an unregistered suite is refused.
 
 Three or more shards were not worth it: the longest single suite, `init_policy_matrix`, took 251 s, which seemed to limit any split to about five minutes. `specs/037-ci-intra-job-parallel/plan.md` showed that this limit was wrong, because that suite could itself run in parallel.
 
@@ -33,14 +33,16 @@ A temporary job under the old name was suggested twice and rejected. A stale nam
 | 3c | The new lane test on stub suites | passes and is registered in the fast lane |
 | 4 | Exit codes of `--list-unregistered`, `--bogus` and `-h` | the same as before |
 | 5 | How often CI runs each suite | once |
-| 6 | CI run 32597617633 on `3706216` | all six jobs passed: `regression-fast` **7m11s**, shard 2 6m14s, shard 1 5m45s, `regression-heavy` **3m35s**, `repository-gates` 2m11s, `npm-packages` 52s. The whole run went from about 12 to **about 7.2 minutes** |
+| 6 | CI run 32597617633 on `3706216` | all six jobs passed: `regression-fast` **7m11s**, shard 2 6m14s, shard 1 5m45s, `regression-heavy` **3m35s**, `repository-gates` 2m11s, `npm-packages` 52s. The whole run went from about 12 to **about 7.2 minutes**. The target for the slowest job was about 6.5 minutes, which the final run in row 7 met |
 | 7 | Final CI run 32598355246 on `1d773f2` | all six jobs passed: shard 1 6m11s (the slowest), `regression-fast` 5m53s, shard 2 5m13s, `regression-heavy` 2m57s, `repository-gates` 1m57s, `npm-packages` 54s |
 
 The total runner time stays about the same: two more jobs cost about 80 s of setup.
 
 ## Reviews
 
-Eight chains by `codex`. Each chain covers one fixed candidate with a review and then a challenge, a second review that tries to break the change. Several were repeats, because `dev` moved twice or the package sent to the reviewer (the diff and its context) was faulty. The last challenge, on `1d773f2`, was clean. The only finding left open by the last review was the change of the required checks. It appeared in almost every chain, because a diff cannot prove a repository setting; the PATCH procedure above deals with it.
+Eight chains by `codex`. Each chain covers one fixed candidate with a review and then a challenge, a second review that tries to break the change. Several were repeats, because `dev` moved twice or the package sent to the reviewer (the diff and its context) was faulty. The last challenge, on `1d773f2`, was clean. The last review raised only the change of the required checks, which the PATCH procedure above had already dealt with, so no P0 or P1 was left open. That point came up in almost every chain, because a diff cannot prove a repository setting.
+
+This verdict holds only for `1d773f2`: after it only this plan could change, to record evidence, and a change to any code file would have meant running the whole review again.
 
 | Chain | Candidate | New findings and what was done |
 | --- | --- | --- |

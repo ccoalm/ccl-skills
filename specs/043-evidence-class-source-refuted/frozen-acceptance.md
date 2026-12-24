@@ -6,7 +6,7 @@ The first part is what was frozen. The second part records what was made stricte
 
 ## Why the criteria came first
 
-This work began because change 042 was refused by the impact-chain gate with `impact_chain_behavior_evidence_missing`. If the party that wants 042 to pass also decides when this work succeeds, the gate is being changed to let one particular change through. The 042 round had already measured how authors favor landing their own change: the phrases that the scoring looked for favored the new text, a threshold was adjusted after a bad result, and an isolation check was used in a way that proved nothing.
+This work began because change 042 was refused by the impact-chain gate with `impact_chain_behavior_evidence_missing`. If the party that wants 042 to pass also decides when this work succeeds, the gate is being changed to let one particular change through. The 042 round had already measured that authors judge their own change with a systematic bias toward landing it: the phrases that the scoring looked for favored the new text, a threshold was adjusted after a bad result, and an isolation check was used in a way that proved nothing.
 
 So the criteria were frozen before the gate was changed. They use made-up cases, not the diff of 042. Whether 042 passes is something to observe afterwards; it is not the goal.
 
@@ -68,7 +68,7 @@ A challenge is a second review that tries to break the change. Both found that e
 
 | Finding | Attack | What was done |
 | --- | --- | --- |
-| REVIEW-1 | One owner has a compliant withdrawal and a `semantic-control` row for a real behavior change. `any?` satisfied the minimum for the owner, and the behavior change came along for free | The minimum is met only if **every** row of that owner, except the no-behavior rows, has this class |
+| REVIEW-1 | One owner has a compliant withdrawal and a `semantic-control` row for a real behavior change. `any?` satisfied the minimum for the owner, and the behavior change came along for free | This class can meet the minimum only if **every** row of that owner, except the no-behavior rows, has it; a `RED-baseline` row still meets the minimum as before |
 | CHALLENGE-1 | Delete unrelated text to get net bytes below zero, add a new rule, cite any URL, and point to an anchor that does not exist in `README.md`. The code only checked that the file existed and was not empty | (1) Condition 4 became: **this round may add no normative rule line**, using the test by which the gate already recognizes a line that states a rule. (2) The **anchor** of the zero-loss pointer must resolve |
 
 As a consequence, a withdrawal must be a **pure deletion**, and any explanation goes into a file under `references/`. (The later version of condition 4 allows no added line in any file of the package, so such an explanation cannot be part of the same round.) The new condition correctly refused the original fixture of case A, which withdrew the statement by rewording it, so the fixture became a pure deletion. A pure deletion has no added line to point at, so the class needs **no firing path** (the pointer to the changed line where a rule takes effect), like the two `not-required` classes.
@@ -94,9 +94,9 @@ This was the third time that a check approximated the condition instead of testi
 
 # Decision: the class no longer satisfies the RED requirement
 
-The frozen criteria expected a compliant withdrawal to turn green. **After seven rounds of independent review, the user withdrew that expectation.**
+The central expectation of the frozen criteria was that a compliant withdrawal turns green. **After seven rounds of independent review, the user withdrew that expectation.**
 
-The rules on when to stop say: if the class turns out to have the wrong shape, stop and hand over the decision. That point came in round seven. The problem was not one badly written condition. The conditions that protected the ability to **clear the RED requirement automatically** had been broken in six versions in a row, and the seventh had not been reviewed:
+The rules on when to stop say: if the class turns out to have the wrong shape, stop, hand over the decision, and do not change the criteria yourself. That point came in round seven. The problem was not one badly written condition. The conditions that protected the ability to **clear the RED requirement automatically** had been broken in six versions in a row, and the seventh had not been reviewed:
 
 | Version | Condition | How it was bypassed |
 | --- | --- | --- |

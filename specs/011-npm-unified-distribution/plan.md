@@ -2,7 +2,9 @@
 
 This plan covers a single npm package that installs the skills into Claude Code, Codex and OpenCode without a checkout of the repository.
 
-**State on 2026-08-15:** phases P1 to P5 are complete as a local candidate. P6, the first publish, is `blocked`: it had not been authorized, and npm lets you configure Trusted Publishing for a package only after the package exists. The package has been published regularly since then. For how releases work, see [the release guide](../../docs/npm-release.md).
+**State on 2026-08-15:** phases P1 to P5 are complete as a local candidate. P6, the first publish, is `blocked`. The GitHub release settings, the commit and the local merge into `dev` had been authorized; a push, a pull request, a tag and `npm publish` had not, and none of them had been done. Also, npm lets you configure Trusted Publishing for a package only after the package exists. The package has been published regularly since then. For how releases work, see [the release guide](../../docs/npm-release.md).
+
+**Classification:** mainly `runtime/code`, plus CI automation for publishing; risk tags `release-ops`, `external-integration` and `security-review`. The correction for OpenCode hooks was classified again, because it changes which hooks OpenCode runs: `shared-gate`, `external-integration` and `security-review`.
 
 ## Decisions
 
@@ -14,7 +16,7 @@ This plan covers a single npm package that installs the skills into Claude Code,
 | Registry | Public npmjs, under the account `ccoalm`. The user scope comes with the account, so no organization is needed |
 | Code hosting | Stays on GitHub; no move to GitLab |
 | First version | `0.1.0`. The two older packages stood at 0.1.6 and 0.1.4 but were never published, so there is no version history to continue |
-| License | Apache License 2.0. The repository root and the package both carry the full `LICENSE`, `package.json` declares `Apache-2.0`, and the pack test checks both. No material was found that needs a `NOTICE` file; the release guide asks for that check before every publish |
+| License | Apache License 2.0; the user explicitly allowed reuse. The repository root and the package both carry the full `LICENSE`, word for word the same. `package.json` declares `Apache-2.0`, and the pack test checks the declaration and compares the license text. No material was found that needs a `NOTICE` file; the release guide asks for that check before every publish |
 
 **Out of scope:** the text of the skills and the behavior of the hooks; the marketplace path in `install.sh` and `make install`, which stays; and the GitLab CI fragment in `install-gates.sh`, which is for product repositories. The work on OpenCode hooks described below changed which hooks OpenCode runs, but not what a hook decides.
 
@@ -36,7 +38,9 @@ The branch also carried a separate change to a rule in `skills/tighten-doc/SKILL
 
 ### Package and hosts
 
-The CLI has five commands: `install`, `update`, `uninstall`, `doctor` and `help`. By default it finds every installed host and handles each in turn; `--host claude|codex|opencode` limits it to one. That matches `scripts/install.sh`. One build script, `scripts/build-assets.mjs`, produces the content for all three hosts and the local marketplace.
+The CLI has five commands: `install`, `update`, `uninstall`, `doctor` and `help`. By default `install` finds every installed host and installs to each in turn, and `--host claude|codex|opencode` limits a command to one host. That matches `scripts/install.sh`. `update` takes only the hosts that are available and already have an npm installation. One build script, `scripts/build-assets.mjs`, produces the content for all three hosts and the local marketplace.
+
+Output is compact plain text that does not depend on color: no ANSI codes, raw mode, PTY or interactive interface. The source and collision checks finish before the first write. An error names the host, the action that was not carried out, and how to fix it.
 
 `skills`, `hooks`, `scripts/owner-dispatch` and `.worktree-only` are stored once in the tarball and shared. Each host also needs:
 
@@ -53,11 +57,11 @@ The CLI has five commands: `install`, `update`, `uninstall`, `doctor` and `help`
 | Marketplace (Git source) | Claude refreshes the metadata when `autoUpdate` is true, then `plugin update`. Codex needs two steps, `marketplace upgrade` and `plugin add` |
 | npm (snapshot) | `npm i -g @ccoalm/ccl-skills@latest`, or `ccl-skills update`. `update` only shows a dry run unless you pass `--yes` |
 
-npm registers its snapshot as a marketplace at a **local path**. Claude's `autoUpdate` refreshes only Git sources, so an npm user who never runs the npm update stays on an old version and gets no warning. The README and the output of `doctor` both have to say this.
+npm registers its snapshot as a marketplace at a **local path**. Claude's `autoUpdate` refreshes only Git sources, so an npm user who never runs the npm update stays on an old version and gets no warning. The README and the output of `doctor` both have to explain how the two channels update, and give this warning.
 
 A host that has both the marketplace version and the npm version loads everything twice. `doctor` must detect that and tell the user to keep one.
 
-Splitting the package into three would solve neither problem. Each package's `doctor` would see only its own host, which makes a double installation harder to find.
+Splitting the package into three would solve neither problem. Each package's `doctor` would see only its own host, which makes a double installation harder to find. The real choice is between a pinned snapshot, which npm provides, and automatic updates, which the marketplace provides. Neither channel tries to offer both.
 
 ### Who owns an installed file
 
@@ -68,7 +72,7 @@ Both channels write to the same places on a host. Reporting a double installatio
 3. **On a shared path, `uninstall` never deletes.** It keeps the files and reports them for the user to clean up. OpenCode's `~/.config/opencode/skills/` is the known case.
 4. **In its own directory, `uninstall` deletes a file only if its type and hash still match what was installed.** It keeps and reports a file that has changed, refuses paths outside the allowed roots and symbolic links, and removes a directory only when it is empty.
 
-Rule 3 follows from what can be proved. An ownership manifest lists each installed file with its normalized relative path, type and content hash. But the manifest can be edited: a forged entry can name any user file under the allowed root, with that file's real hash, and pass every check. A fixed inventory inside the package does not settle it either, because the marketplace or the user may have installed identical bytes. The inventory and the installation receipt are therefore used to report who a file probably belongs to, never to authorize deleting it.
+Rule 3 follows from what can be proved. An ownership manifest lists each installed file with its normalized relative path, type and content hash. But the manifest can be edited: a forged entry can name any user file under the allowed root, with that file's real hash, and pass every check. A fixed inventory inside the package does not settle it either, because the marketplace or the user may have installed identical bytes. The plan still requires a match against both the inventory and the installation receipt, but only to report who a file probably belongs to, never to authorize deleting it.
 
 ### `CCL_SKILLS_REPO` still works
 
@@ -78,17 +82,24 @@ Some OpenCode users point `CCL_SKILLS_REPO` at a checkout with newer or customiz
 
 The tarball contained `hooks/`, but the OpenCode adapter installed only the skills, the bootstrap file, the commands and a plugin that implemented two behaviors. The files were shipped and never ran. The correction started from `dev@759dc60` and added:
 
-- the hook files in a place where OpenCode can reach them, installed identically by the npm adapter and by the installer that works from a checkout;
-- a list in the plugin that binds each OpenCode event to a hook. A test compares it with `hooks/hooks.json`, so a new hook that nobody has bound turns the test red;
+- the hook files in a place where OpenCode can reach them, installed identically by the npm adapter and by the installer that works from a checkout. They lie on a shared path, so `uninstall` keeps and reports them, as rule 3 says;
+- a list in the plugin that binds each command hook in `hooks/hooks.json` to an OpenCode event. A test compares the two, so a new hook that nobody has bound turns the test red;
 - a small transcript file, because the delegation and stop hooks read a transcript. It is limited to 4 MiB, contains no prompts, file contents or tool output, is readable only by the user (directory 0700, file 0600), and is deleted on dispose.
 
-If a safety hook is missing or crashes, the operation is refused. A delegation hook that answers `ask` blocks the call instead of printing a hint and letting it run. Each hook has a timeout and may return at most 256 KiB. Repeated idle events do not start the stop hook twice at once.
+If a safety hook is missing or crashes, the operation is refused. A delegation hook that answers `ask` blocks the call instead of printing a hint and letting it run. Each hook has a timeout and may return at most 256 KiB. Repeated idle events do not start the stop hook twice at once, and in the harness the hook resumed the session exactly once.
 
 The shell scripts remain the only implementation of the rules. Copying them into TypeScript would let the two drift apart. Codex was already able to run the hooks in `.codex-plugin`; having no separate runtime smoke test for it is a gap in the evidence, not a missing feature.
 
 ### Rejected or left out
 
-Two or three separate packages; downloading from Git at run time, which contradicts a pinned and self-contained package; publishing from ordinary CI or from a laptop, which spreads credentials; long-lived npm tokens; and any extension framework for future hosts. The old `packages/codex-npm` and `packages/opencode-npm` were deleted once the new package passed. They had never been published, so nothing had to be deprecated.
+- **Keeping the two old packages.** They cannot serve Claude, and the release rules would exist twice.
+- **Three packages,** for the reason given under updates.
+- **One untyped code path for all hosts.** It would mix up their rules for collisions and for uninstalling.
+- **Downloading from Git at run time.** It contradicts a pinned and self-contained package.
+- **Publishing from ordinary CI or from a laptop.** It spreads credentials and makes a mistaken publish more likely.
+- **Not added:** long-lived npm tokens, a second version protocol, or an extension framework for future hosts.
+
+The old `packages/codex-npm` and `packages/opencode-npm` were deleted once the new package passed. They had never been published, so nothing had to be deprecated.
 
 ## Acceptance criteria and results
 
@@ -98,9 +109,9 @@ Results are from 2026-08-15. "Smoke" is `npm run smoke:host`, which runs the rea
 | --- | --- | --- | --- |
 | A1 | Install for Claude without a checkout | In a clean `HOME`, `claude plugin list` shows ccl-skills after `npm i -g`, and the injected content is byte-identical to the repository | satisfied: lifecycle, refused collision, symlink and missing-host tests; smoke |
 | A2 | Install for Codex without a checkout | The same with `codex plugin list` | satisfied: transaction, interrupt, rollback and partial-result tests; smoke |
-| A3 | Install for OpenCode without a checkout | `~/.config/opencode/skills` holds every skill directory found in the tarball, and the test proves that the content came from the tarball. The number of skills is not fixed; counting directories alone would hide a regression of A11 | satisfied: bundled, valid override, invalid override and tampered manifest tests; smoke |
+| A3 | Install for OpenCode without a checkout | `~/.config/opencode/skills` holds every skill directory found in the tarball, and the test proves that the content came from the tarball. The number of skills only describes the current snapshot and must not be hard-coded as a check; counting directories alone would hide a regression of A11 | satisfied: bundled, valid override, invalid override and tampered manifest tests; smoke |
 | A3H | OpenCode receives a usable set of hooks | The hook files are reachable, and the plugin's binding list matches every command hook in `hooks/hooks.json` one to one | satisfied: both installers install the same minimal set; all 10 command hooks are bound |
-| A3R | OpenCode runs the hooks | In a native plugin harness, each fires on its event: SessionStart bootstrap, isolation for edit, write and `apply_patch`, the UserPromptSubmit authorization marker, the Bash merge guard, the PostToolUse reminder, Task and subagent context, and the stop check when the session is idle | satisfied: the harness ran all 10 scripts; `opencode-hooks.test.mjs` 4/4, after 3 new tests had failed on the old adapter |
+| A3R | OpenCode runs the hooks | A native plugin harness proves at least that each of these fires on its event: SessionStart bootstrap, isolation for edit, write and `apply_patch`, the UserPromptSubmit authorization marker, the Bash merge guard, the PostToolUse reminder, Task and subagent context, and the stop check when the session is idle | satisfied: the harness ran all 10 scripts; `opencode-hooks.test.mjs` 4/4, after 3 new tests had failed on the old adapter |
 | A4 | `--host` touches one host | `--host codex` has no effect on the other two | satisfied |
 | A5 | A snapshot can be traced | `sourceCommit` in `release.json` equals the HEAD it was built from, and `snapshotHash` can be recomputed | satisfied for the local candidate: 522 files, `snapshotHash=34e90fdb97d0b9372dfb9edc06301ee14fcb187ce16c35fa0a73ef5f4c3f14c0`; a dirty worktree is marked `development-dirty` |
 | A6 | Update | A dry run by default, touching neither the network nor the global npm state; `--yes` upgrades and refreshes the files | satisfied |
@@ -109,7 +120,7 @@ Results are from 2026-08-15. "Smoke" is `npm run smoke:host`, which runs the rea
 | A9 | Release chain | A tag triggers the CI publish job, and `npm view @ccoalm/ccl-skills` shows the package with provenance | **blocked at P6**: the workflow passes static checks; no tag, Trusted Publisher binding or publish has run |
 | A10 | Existing files survive | With marketplace and customized files already in place, those files are byte-identical after a failed install or an `uninstall` | satisfied |
 | A11 | `CCL_SKILLS_REPO` | a) a valid override is what gets installed; b) without one, the bundled files install offline; c) an invalid one fails before any write | satisfied: all three |
-| A12 | An outdated or tampered manifest deletes nothing it should not | a) a file changed after installation is kept and reported; b) on a shared path, so is a file the marketplace replaced, **even when the bytes are identical**, because nothing there is ever deleted; c) a path outside the allowed root, or a symlink, is refused; d) a forged entry inside the allowed root is still not deleted | satisfied |
+| A12 | An outdated or tampered manifest deletes nothing it should not | a) a file changed after installation is kept and reported; b) on a shared path, so is a file the marketplace replaced, **even when the bytes are identical**, because `uninstall` never deletes anything there; c) if the manifest points outside the allowed root or at a symlink, `uninstall` refuses and deletes nothing at all; d) a forged entry inside the allowed root is still not deleted | satisfied |
 
 If A1, A2 or A3 had failed to give a usable installation in a clean `HOME`, the rule was to stop and report; "it works on my machine" would not have counted.
 
@@ -121,7 +132,7 @@ If A1, A2 or A3 had failed to give a usable installation in a clean `HOME`, the 
 | Pack | The tarball is complete, file modes are only 644 or 755, and no `.gitignore` is left in it |
 | Build modes | The build works with Git and in a CI checkout, and a planted untracked file is excluded or stops the build |
 | End-to-end, clean host | A1 to A4, A7 and A8 for all three hosts. A host whose CLI is missing is reported as `blocked` |
-| End-to-end, used host | A10, A11 and A12 start from a `HOME` that already has files in it. A clean `HOME` alone would pass while these are broken |
+| End-to-end, used host | A10, A11 and A12 start from a `HOME` that already has files in it, and each case of A11 and A12 has a test of its own. A clean `HOME` alone would pass while these are broken |
 | OpenCode runtime | The packaged plugin is loaded and its events are fired. "The file exists" does not count as evidence |
 | Publish | A9 can be checked only by a real publish, after a `--dry-run` rehearsal |
 
@@ -136,14 +147,14 @@ If A1, A2 or A3 had failed to give a usable installation in a clean `HOME`, the 
 
 | Phase | Content | State on 2026-08-15 |
 | --- | --- | --- |
-| P1 | Package skeleton and the Codex adapter | local candidate complete |
-| P2 | Claude adapter | local candidate complete |
-| P3 | OpenCode adapter, which now reads the bundled files | local candidate complete |
-| P4 | One CLI; `doctor`, `uninstall`, `update` | local candidate complete |
-| P5 | Release chain: a workflow triggered only by tags, actions pinned by SHA, Node 24, npm 11.5.1, OIDC, publish of the exact tarball that was tested, release guide | local candidate complete |
+| P1 | Package skeleton and the Codex adapter. Done when A2 and the unit, pack and build-mode tests pass | local candidate complete |
+| P2 | Claude adapter. Done when A1 passes | local candidate complete |
+| P3 | OpenCode adapter, which now reads the bundled files. Done when A3 passes | local candidate complete |
+| P4 | One CLI; `doctor` (A8), `uninstall` (A7), `update` (A6) | local candidate complete |
+| P5 | Release chain: a workflow triggered only by tags, actions pinned by SHA, Node 24, npm 11.5.1, OIDC, publish of the exact tarball that was tested, release guide. Also: fewer Makefile targets, the false claim about a publish job removed from `make help`, and the README and ARCHITECTURE updated | local candidate complete |
 | P6 | First publish | `blocked` |
 
-The plan itself landed through PR #1 (merge commit `15a89e9`, including the documentation fix `7038b93`), before any package code existed. The skill change on the same branch landed as `6965a18`, and `3dbb275` added the row that every change to a shared skill needs in the source register. The implementation started from `dev@673fece`.
+The plan itself landed through PR #1 (merge commit `15a89e9`, including the documentation fix `7038b93`), before any package code existed. The skill change on the same branch landed as `6965a18`, and `3dbb275` added the source-register row that this change still owed, because `tighten-doc` is on the impact-chain gate's list of skills that need one. On 2026-08-15 the user explicitly chose this plan as the baseline for the implementation, which started from `dev@673fece`.
 
 ### What P6 needs
 
@@ -157,6 +168,8 @@ The plan itself landed through PR #1 (merge commit `15a89e9`, including the docu
 | Risk | Mitigation or accepted risk |
 | --- | --- |
 | Without Git metadata, the old CI build copied every file under the asset roots, including untracked ones such as `skills/*/scripts/__pycache__/`, and could have put them in a public package | The build fails when Git metadata is missing. The plan allowed an exception for a verifiable list of tracked files; `build-assets.mjs` has none |
+| Claude's local marketplace might behave differently from Codex's | Tested in a temporary `HOME` as the first step of P2. If that had failed, Claude would have gone back to the Git marketplace, npm would have installed only for Codex and OpenCode, and the README would have said so |
+| An 8.1 MB tarball might hit a registry limit | npm allows far larger packages; P1 first measures the compressed size with `npm pack --dry-run` |
 | The package grows with `skills/` | Accepted and not addressed here. Trimming the content per host is a later option |
 | OpenCode's event API may change | Rerun the runtime harness after an OpenCode upgrade |
 
@@ -173,7 +186,7 @@ Four review chains, five runs in all by `codex`, found six P1 problems. A chain 
 | `npm-unified-011c` | `77848be52f620c4edab16999c67731d9e20ffcdb91dc350099060418d0fd6cf1` | P1-5: the manifest goes out of date, so `uninstall` could delete someone else's file |
 | `npm-unified-011d` | `344f592c0ee93c0f297a9ffa0bfdb39b055019d36375927e3da809b6993a9435` | P1-6: a manifest that can be edited cannot authorize its own deletions |
 
-Review stopped there by a limit agreed in advance: the last two findings refined the same point, and running code would show more. The plan therefore **never had a clean review**, and the version after `344f592c` was not reviewed at all. The end-to-end tests for A10, A11 and A12 stand in for that missing pass.
+Review stopped there by a limit agreed in advance: the last two findings refined the same point, and running code would show more. The plan therefore **never had a clean review**, and the version after `344f592c` was not reviewed at all. The implementation started because of that agreed limit, not because the plan had passed. The end-to-end tests for A10, A11 and A12 are the proof that these findings were dealt with: they had to be run and be green before P4, and being written in the plan did not count.
 
 ### The implementation
 
@@ -181,8 +194,8 @@ No review of the implementation came back clean either.
 
 | Candidate | Reviewer | Result |
 | --- | --- | --- |
-| `538ae45f9cecc647ce41bdcd81aaad34fb0caf6ebe9a6f49c5e06b58158e2c8b` | OpenCode | `inconclusive/timeout`: no final answer within 600 seconds, so it does not count as a pass |
-| First candidate | Claude, called directly without tools | 10 kinds of problem, all fixed. The regular review runner returned `capability_missing` because the Claude CLI reported its capabilities in a form it did not accept |
+| `538ae45f9cecc647ce41bdcd81aaad34fb0caf6ebe9a6f49c5e06b58158e2c8b` | OpenCode | `inconclusive/timeout`: no final answer within 600 seconds for the first part, the runtime code, so it does not count as a pass. The user decided that the OpenCode reviewer itself would be fixed in a separate session, not as part of this work |
+| First candidate | Claude, called directly without tools | 10 kinds of problem, all fixed. The regular review runner returned `capability_missing` because the Claude CLI reported its capabilities in a form it did not accept, and that does not count as a pass |
 | `801525ef8d08acd5c51211644fbb55a4c1d6078843907f7eb29363fbf45f78e4` | Claude Opus, review and challenge | 8 + 7 findings, merged into 13 fixes, each with a test that failed first |
 | `ccaa7c142da39d390313aaaddf0d6cce11deeab800d44e08afb30ce9c213631f` | Claude Opus, final review | 5 findings, all fixed; the package tests grew to 137 |
 
@@ -195,6 +208,7 @@ Fixes that explain why the code is the way it is:
 - **Release.** The tarball and its metadata are verified again right before publishing, the tag must be in the history of the default branch, and `release.json` covers the compiled JavaScript as well as the assets. A version that is not a plain `MAJOR.MINOR.PATCH` fails before the build starts, and the Makefile tells a package that does not exist (E404) from a registry failure.
 - **Several hosts at once.** After a partial result or an interrupt, the CLI stops writing to further hosts. The exit code of an interrupt outranks that of a partial result, which outranks any other failure. A cleanup failure is reported as `partial`.
 - **Old snapshots.** Claude Code and OpenCode keep only a limited number of them. If removing one fails, the result is `partial`.
-- **OpenCode.** Symlinks on a shared path are refused, an interrupted installation can be retried, and cleanup never removes the active snapshot when the version changes but the content hash does not. The smoke test found that last bug.
+- **OpenCode.** Symlinks on a shared path are refused, an interrupted installation can be retried, and cleanup never removes the active snapshot when the version changes but the content hash does not. The smoke test found that last bug. An update first checks that every file it installed earlier is unchanged, and refuses otherwise; it then removes those that the new version no longer contains.
+- **No `HOME`.** If `HOME` is not set, the Claude and OpenCode adapters refuse instead of guessing where to install.
 - **Claude.** Ownership is kept when the Claude CLI cannot be reached, and path comparison handles macOS path aliases.
-- **`doctor`, `uninstall` and `update`.** The first two include a host whose CLI is gone but whose manifest is still there. `update` checks everything before it changes anything, does not install `@latest` first when the user asks for a downgrade, and says so if the global package was already updated when a later step failed.
+- **`doctor`, `uninstall` and `update`.** The first two include a host whose CLI is gone but whose manifest is still there. `update` checks everything before it changes anything. Its dry run and the help text say that it also updates the global npm package. When the user asks for a downgrade, it does not install `@latest` first. If a later step fails after the global package was updated, it says so.

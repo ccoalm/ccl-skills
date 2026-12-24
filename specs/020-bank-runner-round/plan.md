@@ -1,8 +1,8 @@
 # 020: Routing bank and runner, four postponed proposals landed together
 
-The *routing bank* (`eval/routing-tasks.jsonl`) is a frozen list of user requests, each with the skill that should handle it. The *runner* (`eval-routing-bank.rb`) shows the skill descriptions to a grading model and checks which skill it picks. Earlier rounds that changed descriptions were not allowed to change the bank in the same round, so they left four proposals for this one. By the same rule, this round changes **no description at all**.
+The *routing bank* (`eval/routing-tasks.jsonl`) is a frozen list of user requests, each with the skill that should handle it. The *runner* (`eval-routing-bank.rb`) shows the skill descriptions to a grading model and checks which skill it picks. Earlier rounds that changed descriptions were not allowed to change the bank in the same round, so they left four proposals for this one. By the same rule, this round changes **no description at all**. The measurement rules in `skills/skill-extraction-workflow/references/eval-routing.md` were followed, not changed.
 
-**Classification:** the runner change is a `gate implementation`, the bank change a change to frozen measurement data. Risk tag `shared-gate`. Scoring is unchanged. The maintainer accepted all four proposals. Status: done.
+**Classification:** the runner change is a `gate implementation`, the bank change a change to frozen measurement data. Risk tag `shared-gate`; a security review does not apply, because the security posture is unchanged. Scoring is unchanged. The maintainer accepted all four proposals. Status: done.
 
 The results, with a record for each run, are in `eval/evidence/routing-bank-runner-round-2026-08-14/`. The section on this round in `docs/skill-taxonomy-optimization-plan.md` tells the story in more detail.
 
@@ -19,8 +19,8 @@ The results, with a record for each run, are in `eval/evidence/routing-bank-runn
    - `catalog_sha256`: the catalog text the grader really saw, after any truncation to the description budget;
    - `bank_sha256`, and `bootstrap_layer_sha256` when run with `--with-bootstrap`, which also shows the grader the routing rules that every session gets at startup.
 
-   The wrapper that runs a measurement, `run-bound-round.sh` in the evidence folder, computes the hashes again on its own. If they differ, it marks the run as invalid and exits with an error.
-2. **An on-call case is added to the bank.** `variant-neg-release-watch-sop` must route to `platform-release-engineering`. The case also lists `platform-observability` as the wrong answer to guard against; the grader picks only one skill. It had passed 3/3.
+   The wrapper that runs a measurement, `run-bound-round.sh` in the evidence folder, computes `descriptions_sha256` and `catalog_sha256` again on its own. If either differs, it marks the run as invalid and exits with an error.
+2. **An on-call case is added to the bank.** `variant-neg-release-watch-sop` must route to `platform-release-engineering`. The case also lists `platform-observability` as the wrong answer to guard against; the grader picks only one skill. It had passed 3/3, measured after the `platform-observability` description had been given an exception for release on-call and rollback; the case depends on that exception.
 3. **`p3-log-plus-test` stays, with a note.** This case combines two intents and flips in about 20 to 40% of runs. It now has a `stability` field, a note that tells whoever reads the results not to take a flip for a regression. The runner ignores the field. **Rewording the case was rejected**: the wording is what it probes, and changing it until it passes would only tune the test to the result. The theory that one word in the sentence causes the flips had already been disproved, because a sister case with the same word passed 15/15.
 4. **The OpenCode cases are added to the bank.** `probe-combined-impl-intent` asks for a new OpenCode command in the shared skills repository, which belongs to `skill-extraction-workflow`. It had passed 5/5. Four negative cases use similar words but belong to other skills: `var-neg-opencode-review`, `var-neg-tui-commands`, `var-neg-worktree-first` and `var-neg-product-shortcut-feature`. They had passed 3/3 each.
 
@@ -33,9 +33,9 @@ All six new cases are copied word for word from the earlier measurements, becaus
 | The new test on the old runner | Fails, as it should |
 | The new runner with a stub grader | Every hash matches an independent calculation, and every skill in the catalog is covered. Truncating the catalog changes `catalog_sha256` but not `descriptions_sha256` |
 | Scoring | The same results as the old runner on the same stub input |
-| The six new cases, three runs | 18/18 passed, each run confirmed as measuring the right text |
-| The whole bank of 136 cases, one run | 133/136 passed. The three failures are explained in that folder's `MANIFEST.json`. One run is only a smoke test and says nothing about a regression. The previous run had 124/130 |
-| Descriptions changed | None: `git diff d63ac44..HEAD -- 'skills/*/SKILL.md'` was empty at the end of the round |
+| The six new cases; at least three runs required, with every case passing | Three runs: 18/18 passed, each run confirmed as measuring the right text |
+| The whole bank of 136 cases; one complete run required, with no failure of the grader itself and each new failure compared with the known failures of the previous run (124/130) | 133/136 passed, with no grader failure. The three failures are explained in that folder's `MANIFEST.json`. One run is only a smoke test and says nothing about a regression |
+| Descriptions changed | None: `git diff d63ac44..HEAD -- 'skills/*/SKILL.md'` was empty at the end of the round. If the runner warns that the bank and a description changed together, that comes from older differences between `dev` and `main`, not from this round |
 
 ## Reviews
 
