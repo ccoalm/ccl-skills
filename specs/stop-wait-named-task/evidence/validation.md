@@ -1,23 +1,25 @@
-# 验证记录
+# Validation: waiting for a named background task
 
-## 评审
+The [plan](../plan.md) describes the three changes.
 
-| 轮次 | 发现 | 处理 |
+## Reviews
+
+| Round | Findings | Result |
 | --- | --- | --- |
-| 评审（`review.json`） | 5 | 全部属实并修复 |
-| 挑战（`challenge.json`） | 3 | 全部属实并修复 |
-| 修复后的增量复查（`delta.json`） | 3 | 全部属实并修复：补回被去掉的两处提问判断，并认出清理之后的其他合并写法 |
+| Review (`review.json`) | 5 | All were real and are fixed |
+| Challenge, a second check that tries to break the change (`challenge.json`) | 3 | All were real and are fixed |
+| Delta review of the fixes (`delta.json`) | 3 | All were real and are fixed: two checks for questions, which the fixes had removed, are back, and other ways to write a merge after the cleanup script are recognized |
 
-增量复查之后的修复没有再送外部评审。三条都先加了会失败的用例，修复后通过。
+The fixes made after the delta review were not sent to another outside review. Each of the three got a test that failed first and passes now.
 
-## 测试
+## Tests
 
-- 三处改动和每条评审发现，都有先失败、修复后通过的用例，在 `hooks/test_proposed_next.py` 和 `hooks/test_skill_loading.py`。
-- 用一段真实会话记录重放：同一条命令里先更新主检出、再安排清理，修复前认不出安排，修复后认得出。
-- `/tmp` 下留着空的 `.git` 目录时，原来失败的那组测试通过。
+- Each of the three changes and each review finding has a test that failed first and passes now, in `hooks/test_proposed_next.py` and `hooks/test_skill_loading.py`.
+- A real session record, in which one command updates the main checkout and then schedules cleanup, was replayed. The schedule was not recognized before the fix and is recognized now.
+- The group of tests that used to fail passes with an empty `.git` directory left in `/tmp`.
 
-## 已接受的代价
+## Accepted costs
 
-- 等待时正文里另写下一步或带问号，会多收到一次提醒。提醒文字说明了怎么写才不会。
-- 检查分辨不出被写成“在等”的常驻服务，只能靠规则约束。
-- 放行时宿主若没有唤醒会话，下一次停下的检查不会发生；宿主报告任务仍在运行时才放行。
+- **One extra reminder.** While waiting, a reply that also names a next step or contains a question mark gets one more reminder. The reminder explains how to avoid it.
+- **A service that never ends.** If the reply names a permanent service as the task it waits for, the check cannot tell. Only the rule for agents prevents it.
+- **A host that does not wake the session.** Then there is no next stop, so its check never happens. The only safeguard is that a stop is allowed only while the host reports the task as running.
