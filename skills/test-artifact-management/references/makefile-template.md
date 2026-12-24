@@ -110,7 +110,7 @@ target conflicts with the template's name or recipe.
 |---|---|---|
 | `pyproject.toml` / `setup.py` | `uv run pytest tests/ --junit-xml=test/results/test.xml -v` | `test/results/test.xml` |
 | `go.mod` | `mkdir -p test/results && go test -count=1 ./... -v 2>&1 \| go-junit-report -set-exit-code > test/results/go.xml` | `test/results/go.xml` |
-| `package.json` (jest) | `JEST_JUNIT_OUTPUT_DIR=test/results npx jest --reporters=default --reporters=jest-junit` | `test/results/junit.xml` |
+| `package.json` (jest) | `JEST_JUNIT_OUTPUT_DIR=test/results JEST_JUNIT_CLASSNAME="{filepath}" npx jest --reporters=default --reporters=jest-junit` | `test/results/junit.xml` |
 | `package.json` (vitest) | `npx vitest run --reporter=junit --outputFile=test/results/test.xml` | `test/results/test.xml` |
 | `pubspec.yaml` | First run only: `dart pub global activate junitreport`. Then: `mkdir -p test/results && flutter test --machine \| tojunit --output test/results/flutter.xml`. `flutter test --machine` prints a stream of JSON events, **not** JUnit XML, so `tojunit` has to convert it; redirecting it with `> flutter.xml` makes `gen_report.py` report the suite as damaged and exit nonzero | `test/results/flutter.xml` |
 | Multiple stacks | One target per stack, see [Several stacks in one unit](#several-stacks-in-one-unit) | The files of every stack |
@@ -121,6 +121,9 @@ is compared with it.
 
 Go needs `-count=1`. Without it, Go can reuse the result of an earlier run, and a test that
 does not run records no link to its test case.
+
+Jest needs `JEST_JUNIT_CLASSNAME="{filepath}"`, in the Makefile and in `test_suites[].command`.
+Without it, the result file does not name the test files, and no test finds its test case.
 
 ### Several stacks in one unit
 

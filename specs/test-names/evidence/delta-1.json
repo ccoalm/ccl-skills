@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Do not overwrite ambiguous lost links with `found: 0` across roots in `_link_tests`",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 234,
+      "body": "`lost` is keyed only by `(link[\"test\"], *link[\"tc_ids\"])` without `link[\"root\"]` or the matched result key. If a unit has two Flutter folders `/work/app1` and `/work/app2` (or a Flutter folder `/work/app` and an optional Dart folder `/work/api` with `matrix_gate: false`) that both link `test/a_test.dart::login` to `TC-1`, and `/work/app1` runs first with two matching `<testcase>` results (`found: 2`, ambiguous) while `/work/app2` has no results (`name = None`, `found: 0`) and an optional suite XML is missing (`excluded_missing_files` non-empty), the second loop iteration overwrites `found: 2` with `found: 0`. The report then mislabels the link as `结果里没有这个测试` instead of ambiguous, and `_compute_exit_code` filters out entries with `found == 0` and non-empty `tc_ids`, causing `TC_SIDECAR_STRICT=1` to exit 0 despite the ambiguous link."
+    },
+    {
+      "severity": "P2",
+      "title": "Restrict leading-whitespace stripping in `_link_tests` to `jest-junit`'s single leading space",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 215,
+      "body": "`key()` applies `name.lstrip()` to every stack, stripping all leading Unicode whitespace (multiple spaces, tabs, and no-break spaces) rather than only `jest-junit`'s single leading ASCII space. In Vitest, Dart, or Flutter (none of which add a leading space, and Dart/Flutter `junitreport` XML-escapes `\\t` as `&#x9;`), two distinct tests in one file such as `tcTest('TC-1', 'login', ...)` and `tcTest('TC-2', ' login', ...)` (or `'\\tlogin'` vs `'login'` in Dart/Flutter, or `'\\u00a0login'` vs `'login'` in any stack) collapse to the same key `(classname, \"login\")`; in Jest, top-level `'login'` (`\" login\"`) and `' login'` (`\"  login\"`) likewise collapse. `_is_clear` rejects both valid links as ambiguous (`found: 2`), dropping both case results and failing `TC_SIDECAR_STRICT=1` even though the JUnit XML distinguishes them."
+    },
+    {
+      "severity": "P2",
+      "title": "Catch a missing folder result in `_is_clear` when another folder has multiple results with the same name",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 257,
+      "body": "`_is_clear` only checks `len(results) >= len(cases)` to require a result per folder. If `/work/web` has `src/auth.test.ts` with `tcTest.each([1, 2])('TC-1', 'same title', fn)` (writing 2 links and emitting 2 passing `<testcase>` results in `web.xml`, or Go running `go test -count=2` with 2 links and 2 passing results) while `/work/admin` has `src/auth.test.ts` with `tcTest('TC-1', 'same title', fn)` (1 link) that stops early or is filtered out so `admin.xml` emits 0 results for it, `_is_clear` sees `written[\"TC-1\"] == 3 >= tests (2)` and `len(results) == 2 >= len(cases) == 2` and returns `True`. `TC-1` is marked `通过` with zero lost links even under `TC_SIDECAR_STRICT=1`, contradicting \u0060specs/test-names/plan.md:142\u0060 which states only pytest running the other test twice escapes detection."
+    },
+    {
+      "severity": "P3",
+      "title": "Reject whitespace-only and non-string names or IDs in `load_sidecar`",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 170,
+      "body": "`all([test, ids, *ids])` checks only truthiness, not that `test` and each TC ID are non-blank strings. If a dynamic-ID test passes a whitespace-only string (`tc(\" \")`, `tc.Mark(t, \" \")`, or `tcTest([\" \"], ...)`), `load_sidecar` accepts `\" \"` as a real TC ID that pollutes `results[\"linked\"]`, orphan detection, and `last-run.json`. Likewise, a corrupt sidecar line such as `{\"test\": \"   \", \"tc_ids\": [\"TC-1\"]}` or `{\"test\": 123, \"tc_ids\": [\"TC-1\"]}` is loaded as a readable link (`tc_ids: [\"TC-1\"]`, `found: 0`) instead of `unreadable` (`tc_ids: []`), so when any optional suite (`matrix_gate: false`) has no results, `_compute_exit_code` filters it out and passes `TC_SIDECAR_STRICT=1` instead of failing on the corrupt line."
+    },
+    {
+      "severity": "P3",
+      "title": "Exclude backticks and closing parenthesis from `moduleLine` in `tc.go`",
+      "file": "skills/test-artifact-management/references/tc_helpers/tc.go",
+      "line": 114,
+      "body": "`moduleLine` (`(?m)^\\s*module[\\s(\"]+([^\\s\"]+)`) does not strip raw-string backticks or stop at `)`. In a module whose `go.mod` uses raw-quoted syntax (``module `example.test/shop` ``, valid in Go's `go.mod` lexical grammar) or a closing `)` without preceding whitespace (I could not run `go` in this read-only review to confirm whether `cmd/go` accepts single-line `module (example.test/shop)` without newlines), `packagePath()` produces `` `example.test/shop`/auth `` (or `example.test/shop)/auth`), which never matches `go-junit-report`'s `classname=\"example.test/shop/auth\"`, causing every Go link in the module to be reported as lost and fail `TC_SIDECAR_STRICT=1`."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "15642604920e0c6ee251a459babaf816eb8ee12e",
+  "head": "5a66c5a68f58bc6bd9c46018af820e834d0da773",
+  "candidate_digest": "604753be9aeb4de618cc6a56da2260deff2f9843dbb435de74f0e6d03719517b",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "14d7f23e0deadac8a01cec50b099516f127299d70e6e55949ba2a96373cce315",
+  "elapsed_seconds": 410.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 410.9,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T20:23:14+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T202314Z-review-626076.txt"
+}
