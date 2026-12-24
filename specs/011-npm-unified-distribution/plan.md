@@ -1,386 +1,214 @@
-# 011 — 统一 npm 分发：`@ccoalm/ccl-skills`
+# 011: One npm package for all three hosts, `@ccoalm/ccl-skills`
 
-## Artifact classification
+This plan covers a single npm package that installs the skills into Claude Code, Codex and OpenCode without a checkout of the repository.
 
-**本节只分类 011 这个交付本身，不代表所在分支的全部内容。** 011 主体是 `runtime/code`（`packages/` 下的实现），附带一条 CI 发布自动化（publish job）。原始实现不改 `skills/` 正文、`hooks/` 判据或 `check-ccl-skills.sh`；2026-08-15 的宿主消费纠正会修改 OpenCode 的插件行为激活面，因此该增量按 `shared-gate` 重新分类，不能再用“tarball 已含 hooks”代替运行时验收。
+**State on 2026-08-15:** phases P1 to P5 are complete as a local candidate. P6, the first publish, is `blocked`. The GitHub release settings, the commit and the local merge into `dev` had been authorized; a push, a pull request, a tag and `npm publish` had not, and none of them had been done. Also, npm lets you configure Trusted Publishing for a package only after the package exists. The package has been published regularly since then. For how releases work, see [the release guide](../../docs/npm-release.md).
 
-**分支上另有一笔独立交付**：提炼轮对 `skills/tighten-doc/SKILL.md` 的规则作用域修改。那是 **shared-skill / shared-gate 改动**，按它自己的 dual-track 闸走，不因与 011 同分支而适用本节的分类结论。评审或落地时两者必须分别判定。
+**Classification:** mainly `runtime/code`, plus CI automation for publishing; risk tags `release-ops`, `external-integration` and `security-review`. The correction for OpenCode hooks was classified again, because it changes which hooks OpenCode runs: `shared-gate`, `external-integration` and `security-review`.
 
-## 已定决策
+## Decisions
 
-| 项 | 结论 | 定于 |
-| --- | --- | --- |
-| 分发通道 | npm 与 marketplace **双通道并存**。仓库公开后 marketplace 已可用，npm 另外提供不依赖 GitHub 访问的钉版快照 | 本轮 |
-| 分发形态 | 单包 `@ccoalm/ccl-skills`，内置三个 host adapter | 本轮 |
-| 打包模型 | 三端统一自包含（tarball 内含完整 tracked closure） | 本轮 |
-| registry | 公有 npmjs，账号 `ccoalm`（user scope 自动拥有，无需建 org） | 本轮 |
-| 代码托管 | GitHub，不迁 GitLab | 本轮 |
-| 仓库可见性 | 已改为 public | 2026-08-12 |
-| 起始版本 | `0.1.0`。两个旧包的 0.1.6 / 0.1.4 不继承 —— 从未发布，无版本连续性约束 | 本轮 |
-
-## 现状取证
-
-| 事实 | 证据 |
+| Topic | Decision |
 | --- | --- |
-| `codex-npm` 已自包含 | `packages/codex-npm/scripts/build-assets.mjs:9` roots = `.codex-plugin`、`agent-context/session-start.md`、`skills`、`hooks`、`scripts/owner-dispatch`、`.worktree-only`；`:27` 写 local marketplace |
-| `opencode-npm` **不**自包含 | `packages/opencode-npm/scripts/build-assets.mjs` 只拷 bootstrap / plugin `.ts` / `opencode.json` / command 模板；`src/install.ts:79-94` 要求本机已有 ccl-skills checkout 并做结构校验 |
-| Claude 端无 npm 包 | 只有 `.claude-plugin/marketplace.json`，git 源 |
-| Claude 支持本地 marketplace | `claude plugin marketplace add --help` → "from a URL, path, or GitHub repo" |
-| 两包均未发布 | `npm view` 404；`npm access list packages` 为空 |
-| CI 无 publish job | `.github/workflows/ci.yml` 只有 `repository-gates` 和 `npm-packages`（build/test） |
-| Makefile 声称有 | `make help` 写"发布走 CI 手动 publish job" —— 该 job 不存在 |
-| closure 体量 | 508 tracked 文件 / ~8.1MB（`skills` 占 7.6M） |
+| Channels | npm and the plugin marketplace exist side by side. The repository became public on 2026-08-12, so the marketplace works. npm adds a pinned snapshot that does not need access to GitHub |
+| Shape | One package, `@ccoalm/ccl-skills`, with an adapter for each of the three hosts |
+| Content | Self-contained for all three hosts: the tarball carries every tracked file the hosts need |
+| Registry | Public npmjs, under the account `ccoalm`. The user scope comes with the account, so no organization is needed |
+| Code hosting | Stays on GitHub; no move to GitLab |
+| First version | `0.1.0`. The two older packages stood at 0.1.6 and 0.1.4 but were never published, so there is no version history to continue |
+| License | Apache License 2.0; the user explicitly allowed reuse. The repository root and the package both carry the full `LICENSE`, word for word the same. `package.json` declares `Apache-2.0`, and the pack test checks the declaration and compares the license text. No material was found that needs a `NOTICE` file; the release guide asks for that check before every publish |
 
-## Scope
+**Out of scope:** the text of the skills and the behavior of the hooks; the marketplace path in `install.sh` and `make install`, which stays; and the GitLab CI fragment in `install-gates.sh`, which is for product repositories. The work on OpenCode hooks described below changed which hooks OpenCode runs, but not what a hook decides.
 
-**In**：单包实现（CLI + 三 adapter + build-assets）、CI publish job、Makefile 目标收敛、README/ARCHITECTURE 同步、首发。
+The branch also carried a separate change to a rule in `skills/tighten-doc/SKILL.md`. It was classified and reviewed on its own, as a change to a shared skill.
 
-**Out**：技能正文与 hook 行为（一行不动）；`install.sh` / `make install` 的 marketplace 路径（保留，与 npm 并存）；`install-gates.sh` 的 GitLab CI fragment（那是给产品仓用的，与本仓发版无关）。
+## Where things stood
 
-## 设计
-
-### 包结构
-
-```
-packages/ccl-skills-npm/
-  src/cli.ts                 install | update | uninstall | doctor | help
-  src/hosts/claude.ts        marketplace add <bundled path> --scope user + plugin install
-  src/hosts/codex.ts         沿用现有 operations.ts 的 marketplace add + plugin add
-  src/hosts/opencode.ts      从 bundled assets 装（不再读 checkout）
-  scripts/build-assets.mjs   一次构出三端各自的 closure + local marketplace
-```
-
-CLI 默认检测所有已装 host 并逐个安装，`--host claude|codex|opencode` 限定单端 —— 与 `scripts/install.sh` 现有语义一致。
-
-### 三端 closure 差异
-
-| host | 额外需要 |
+| Fact | Evidence |
 | --- | --- |
-| claude | `.claude-plugin/`、`agent-context/` **两个文件**（`session-start.md` + `subagent-start.md`，对应 SessionStart / SubagentStart 两个 hook）、`hooks/`（含 `hooks.json`） |
-| codex | `.codex-plugin/`、`agent-context/session-start.md`（现状） |
-| opencode | bootstrap（`session-start.md` 改名）、`packages/opencode-plugin/ccl-skills.ts`、`opencode.json`、command 模板、**外加 `skills/`（本轮新增）** |
+| The Codex package was already self-contained | `packages/codex-npm/scripts/build-assets.mjs:9` listed `.codex-plugin`, `agent-context/session-start.md`, `skills`, `hooks`, `scripts/owner-dispatch` and `.worktree-only`; line 27 wrote a local marketplace |
+| The OpenCode package was not | Its `build-assets.mjs` copied only the bootstrap file, the plugin `.ts`, `opencode.json` and the command templates. `src/install.ts:79-94` required a local checkout and validated its structure |
+| Claude had no npm package | Only `.claude-plugin/marketplace.json`, with a Git source |
+| Claude accepts a local marketplace | `claude plugin marketplace add --help` says "from a URL, path, or GitHub repo" |
+| Neither old package had been published | `npm view` returned 404 and `npm access list packages` was empty |
+| CI could not publish | `.github/workflows/ci.yml` had only `repository-gates` and `npm-packages` (build and test), although `make help` claimed a manual publish job in CI |
+| Size of the content | 508 tracked files, about 8.1 MB, of which `skills` is 7.6 MB |
 
-公共部分 `skills`、`hooks`、`scripts/owner-dispatch`、`.worktree-only` 只在 tarball 里存一份，三端 adapter 各自引用。
+## Design
 
-### 更新语义
+### Package and hosts
 
-两条通道并存，语义不同。这一段的结论必须落到 README 和 `doctor` 的输出里：
+The CLI has five commands: `install`, `update`, `uninstall`, `doctor` and `help`. By default `install` finds every installed host and installs to each in turn, and `--host claude|codex|opencode` limits a command to one host. That matches `scripts/install.sh`. `update` takes only the hosts that are available and already have an npm installation. One build script, `scripts/build-assets.mjs`, produces the content for all three hosts and the local marketplace.
 
-- **marketplace（git 源）**：Claude `autoUpdate:true` 定期刷元数据 + `plugin update`；Codex `marketplace upgrade` + `plugin add` 两步。
-- **npm（自包含快照）**：`npm i -g @ccoalm/ccl-skills@latest`，或 `ccl-skills update`（沿用 opencode 现有形态：默认 dry-run 预览，`--yes` 才执行 `npm i -g @latest` 再刷资产）。
+Output is compact plain text that does not depend on color: no ANSI codes, raw mode, PTY or interactive interface. The source and collision checks finish before the first write. An error names the host, the action that was not carried out, and how to fix it.
 
-**坑**：npm 装的是快照，注册的是 **local path** marketplace。Claude 的 `autoUpdate` 只刷 git 源，对本地 marketplace 拉不到新内容 —— npm 用户不走 npm 就会静默停在旧版。
+`skills`, `hooks`, `scripts/owner-dispatch` and `.worktree-only` are stored once in the tarball and shared. Each host also needs:
 
-**冲突**：仓库已公开，同一 host 同时装 marketplace 版和 npm 版会重复加载。`doctor` 必须检出这种双装并给出二选一指引（先例：`install.sh` 的旧 symlink 提醒）。
-
-### 通道所有权与碰撞规则（评审 P1-3）
-
-`doctor` 报告双装是**不够**的 —— 它拦不住写入。两条通道写的是同一批宿主目标路径，所以必须定所有权：
-
-- 安装时把每个 npm 写出的产物登记进 **ownership manifest**，每条记 **归一化相对路径 + 产物类型 + 安装时内容 hash**，且路径限定在每个 host 的固定 allowlist 根之下
-- 目标路径上存在**非 npm 所有**的产物（marketplace 装的、用户手工定制的）时**拒绝安装**，或先保存以便还原 —— 不覆盖
-- 安装失败必须让既有产物原样存活，不留半写状态
-
-**首选做法：把产物放进 npm 独占的命名空间**（评审 P1-6 的结论）。可变的 manifest 不能自己给自己授权删除 —— 它被改过之后可以指向 allowlist 内任何一个用户文件并记下该文件当前的类型与 hash，下面那四道校验会全部通过。只要 npm 只往自己独占的路径写，卸载就根本不碰共享路径，这一整类问题消失。
-
-仅当某个 host 强制要求写入共享目录（OpenCode 的 `~/.config/opencode/skills/` 是已知的一处）时，才退到下面的 manifest 方案，并且**删除授权必须来自 manifest 之外**。那个外部权威要具体到不留解释空间：**包内自带的不可变 inventory**，每条记 归一化相对路径 + 类型 + 该内容在包里的期望 hash。但**共享路径上 `uninstall` 一律不删**。理由是所有权在那里根本证明不了：字节相同的替换（marketplace 或用户装了同样内容）会让 inventory、安装回执、类型、hash 全部匹配，而它已经不属于 npm。既然判据无法区分，就不要那个删除能力 —— 共享路径上只**保留并报告**，把清理交给人。inventory + 回执双匹配仍然要做，但它的用途是**报告归属**，不是授权删除。
-
-A12 因此要覆盖：d) 伪造条目；b) 替换内容与安装内容**字节相同**时同样不删（只测内容不同的替换会 false-green）。
-
-**manifest 会过期，所以卸载不能只信它**（评审 P1-5）：装完之后用户可能改了那个文件，或 marketplace 把它换掉了；manifest 本身也可能被篡改成指向别处。`uninstall` 因此按下面执行：
-
-- 拒绝越出 allowlist 根的路径和符号链接
-- **只删类型与 hash 仍然匹配**的条目 —— 内容变了就说明它已不是 npm 那份产物
-- 变化的条目**保留并报告**，不静默删
-- 目录只在空了之后才删
-
-### OpenCode 现有用法不得回归（评审 P1-4）
-
-现有用户把 `CCL_SKILLS_REPO` 指向通过结构校验的 checkout，依赖其中更新或定制过的技能。P3 若直接改成读 bundled assets，install/update 会用 tarball 里的旧快照**静默替换**它们。
-
-处置：`CCL_SKILLS_REPO` 保留为**显式 source override** —— 设了就装它（保留现有结构校验），没设才用 bundled assets；无效 override 在**任何写入之前**失败。
-
-**这两条是打包模型的属性，不是包数的属性。** 拆成三个包一样存在，而且更糟：三套各自的 `doctor` 只看得见自己那一端，跨端双装更难检出。真正的取舍轴是**快照 vs 自动更新** —— 要自动更新就走 marketplace（git 源），要可钉版的快照就走 npm。两条通道各自说清楚，不试图在一条路里同时满足。
-
-## Acceptance matrix
-
-| # | 行为 | 可观察判据 |
-| --- | --- | --- |
-| A1 | 无 checkout 装 Claude | 干净 HOME 下 `npm i -g` 后 `claude plugin list` 出现 ccl-skills，注入内容与仓库源逐字节相同 |
-| A2 | 无 checkout 装 Codex | 同上，`codex plugin list` 可见 |
-| A3 | 无 checkout 装 OpenCode | `~/.config/opencode/skills` 出现 tarball 动态发现的全部技能目录，**且内容来源可判定**（来自 tarball 而非某个 checkout）。技能数只作当前快照信息，不写死为门禁；只断言"目录数对"会让 A10b 的回归 false-green |
-| A3H | OpenCode 安装后消费 hooks | 安装结果含宿主可达的 runtime closure；插件的显式 binding inventory 与 `hooks/hooks.json` 中全部 command hook 一一对应，新增 hook 未映射时测试失败 |
-| A3R | OpenCode hook 运行时行为 | 原生插件 harness 至少证明：SessionStart bootstrap、edit/write 与 `apply_patch` 隔离、UserPromptSubmit 授权哨兵、Bash merge guard、PostToolUse reminder、Task/Subagent context、session-idle stop backstop 均在对应宿主事件触发 |
-| A10 | 既有产物不被破坏 | 目标路径先放 marketplace 装的和手工定制的文件 → 安装失败或 `uninstall` 之后，这些文件**逐字节存活** |
-| A11 | `CCL_SKILLS_REPO` override | a) 设了有效 override → 装的是 override 的内容；b) 未设 → 可离线用 bundled 装；c) 无效 override → **任何写入之前**失败 |
-| A12 | manifest 过期 / 被篡改也不误删 | a) 装后改动该产物 → `uninstall` 保留并报告；b) 装后被 marketplace 替换 → 同样保留；c) manifest 被改成指向 allowlist 根之外或符号链接 → 拒绝，不删任何东西；d) **allowlist 内的伪造条目**（指向别的用户文件并记下其真实 hash）→ 仍拒绝删除 |
-| A4 | 单端限定 | `--host codex` 只动 Codex，其余两端零副作用 |
-| A5 | 快照可追溯 | `release.json` 的 `sourceCommit` 等于构建时 HEAD，`snapshotHash` 稳定可复算 |
-| A6 | update | 默认 dry-run 不碰网络与全局 npm 状态；`--yes` 才升级并刷资产 |
-| A7 | uninstall | 独占命名空间下的产物清干净、不留孤儿 marketplace 条目；**共享路径下的产物一律保留并报告**（见「通道所有权」节）—— A7 与那条规则冲突时以那条为准，不得为满足"清干净"去删共享路径 |
-| A8 | doctor 报双装 | 人为造出 marketplace + npm 双装，doctor 明确报出并给二选一 |
-| A9 | 发布链 | tag 触发 CI publish job，`npm view @ccoalm/ccl-skills` 可见且带 provenance |
-
-## 测试层决策表
-
-| 层 | 决定 | 命令 / 证据 |
-| --- | --- | --- |
-| unit | add | `node --test test/*.test.mjs`（沿用 codex-npm 现有形态） |
-| pack / 内容闭包 | add | `pack.test.mjs` —— 断言 tarball 内 closure 完整、模式位只有 644/755、无 `.gitignore` 残留 |
-| build-modes | add | `test-build-modes.mjs` —— git 可用 / CI checkout 两种取文件路径都能构；**并断言 CI 路径不会纳入未跟踪文件**：在某个 asset root 下造一个未跟踪哨兵文件，要求它被排除或构建直接失败 |
-| E2E host smoke | add | 临时 `HOME` + 真实 CLI 跑三端 lifecycle（现有 `host-smoke.sh` 只覆盖 Codex，扩到三端）；A1–A4、A7、A8 在这层 |
-| OpenCode plugin runtime | add | 直接加载打包后的 TypeScript plugin，触发 OpenCode 原生 hooks；覆盖 A3H/A3R，禁止用“文件存在”替代事件执行 |
-| E2E 碰撞 / 回归 | add | **不能只在干净 HOME 上测**：A10 先在目标路径埋 marketplace 产物和定制文件再跑 install 失败与 uninstall；A11 三个分支各一条；A12 三个分支各一条（装后改动、装后被替换、manifest 篡改）。这三组正是 CI 会 false-green 的面 |
-| CI publish | 手动 | A9 只能在真发布时验；首发用 `--dry-run` 预演一次再真发 |
-| manual | run | A5 复算 `snapshotHash` |
-
-`host-smoke` 需要本机装有对应 CLI；缺哪端就把那端标 `blocked` 并如实报，不伪造。
-
-## 分阶段
-
-1. **P1 骨架**：新建 `packages/ccl-skills-npm`，搬 codex adapter（已自包含，风险最低），跑通 A2 + unit/pack/build-modes。
-2. **P2 Claude adapter**：A1。closure 加 `.claude-plugin` + `subagent-start.md` + `hooks/`。
-3. **P3 OpenCode adapter**：A3。这是唯一的模型变更（读 checkout → 读 bundled），工作量最大。
-4. **P4 收口**：CLI 合一、doctor 双装检测（A8）、uninstall（A7）、update（A6）。
-5. **P5 发版链**：CI publish job、Makefile 目标收敛、删掉 `make help` 里那句虚述、README/ARCHITECTURE 同步。认证采用 npm [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)：npmjs 绑定确切的 GitHub repo + workflow，workflow 申请 `id-token: write`，用 OIDC 短期凭据发布并自动生成 provenance。发布环境固定为 Node.js 24，npm CLI 不低于 11.5.1；包的 `repository.url` 必须与 GitHub 仓库精确匹配。P6 真发前先核对 npmjs 绑定已生效。
-6. **P6 首发**：先确认 P5 选定的认证路径已生效 → `--dry-run` 预演并核对 `files` 清单 → 真发 → A9 验证。
-
-旧的 `packages/codex-npm` / `packages/opencode-npm` 在 P4 通过前保留，P4 绿了再删；两者从未发布，无需 deprecate。
-
-## 风险与停止条件
-
-| 风险 | 处置 |
+| Host | Also needs |
 | --- | --- |
-| Claude 的 local marketplace 行为与 Codex 不同 | P2 第一步就用临时 HOME 实测；不通则该端回退到 git marketplace，npm 只装 Codex/OpenCode，并如实写进 README |
-| 8.1MB tarball 触及 registry 限制 | npm 单包上限远高于此，但 P1 用 `npm pack --dry-run` 先量实际压缩体积 |
-| `skills/` 增长推高每次发布体积 | 记录在案，不本轮处理；后续可考虑按 host 裁剪 closure |
-| 首发即公开不可撤 | npm unpublish 有 72 小时窗口且有限制；P6 先 `--dry-run`，确认 `files` 清单无多余内容再发 |
-| **CI 路径把未跟踪文件打进公开包**（评审 P1-2） | `build-assets.mjs:16-22` 的 CI fallback 在 git 不可用时按 `CI=true` + commit SHA 放行，然后递归拷贝 asset root 下**所有**条目，不按 tracked 清单；`removeIgnored` 只删 `.gitignore` 文件、不删 ignored 内容。仓里现有实例：`skills/*/scripts/__pycache__/`。处置：git 元数据不可用时**fail closed**，除非构建收到一份可验证的 tracked 清单；并按上表加未跟踪哨兵用例 |
-| **Trusted Publisher 尚未在 npmjs 绑定**（评审 P1-1） | workflow 只实现 OIDC 发布入口；npmjs 仍须把 `@ccoalm/ccl-skills` 绑定到确切 repo + workflow。未绑定时 `npm publish` 认证失败，A9 与首发全卡。处置见 P5/P6 |
+| Claude | `.claude-plugin/`; `hooks/` with `hooks.json`; two files from `agent-context/`: `session-start.md` for the SessionStart hook and `subagent-start.md` for the SubagentStart hook |
+| Codex | `.codex-plugin/` and `agent-context/session-start.md` |
+| OpenCode | The bootstrap file (`session-start.md`, renamed), `packages/opencode-plugin/ccl-skills.ts`, `opencode.json`, the command templates and, new here, `skills/` |
 
-停止条件：A1/A2/A3 任一在干净 HOME 下装不出可用技能 → 停下报告，不用"本机能跑"替代。
+### Updates: choose between a snapshot and automatic updates
 
-## Review / challenge gate
-
-本方案改的是**对外分发面**，首发即公开且有外部消费者，技术设计闸触发：实现前需一次独立对抗评审，记录具体反对意见、处置与评审者身份。评审对象是本文件，重点在打包模型（自包含 vs git 源）、三端 closure 差异、以及 P3 那次模型变更是否会让 OpenCode 现有用法回归。
-
-### Round 1 — review（已跑）
-
-| 项 | 值 |
+| Channel | How it updates |
 | --- | --- |
-| 评审者 | `codex`（OpenAI 家族）。`claude` 被 preflight 以 `same_family_as_implementer` 排除 |
-| 实现者家族 | anthropic |
-| 模式 / 深度 | review / explore；risk tags `external-consumer`、`release-ops` |
-| 评审包 sha256 | `0524bca04d3fd91b7c57535ac4020b0c0ee776c05a8debb0ae5a987fffe24eb5`（计划正文 + codex/opencode 两个 `build-assets.mjs` + `opencode/src/install.ts` 1-100 + `ci.yml`） |
-| 结论 | `findings` —— 2 条 P1 |
-| chain | `npm-unified-011`，tracked；challenge 轮次剩 1 |
+| Marketplace (Git source) | Claude refreshes the metadata when `autoUpdate` is true, then `plugin update`. Codex needs two steps, `marketplace upgrade` and `plugin add` |
+| npm (snapshot) | `npm i -g @ccoalm/ccl-skills@latest`, or `ccl-skills update`. `update` only shows a dry run unless you pass `--yes` |
 
-| 发现 | 处置 |
-| --- | --- |
-| P1-1 发布认证路径未定 | **接受**。P5 加认证路径二选一并前置到 P6 检查；风险表登记 |
-| P1-2 CI 路径纳入未跟踪文件 | **接受**。风险表登记 fail-closed 处置；测试层加未跟踪哨兵用例 |
+npm registers its snapshot as a marketplace at a **local path**. Claude's `autoUpdate` refreshes only Git sources, so an npm user who never runs the npm update stays on an old version and gets no warning. The README and the output of `doctor` both have to explain how the two channels update, and give this warning.
 
-两条均已改进计划，**未修改评审包 —— 当前候选与 round 1 的 sha256 已不同**，challenge 轮需对新候选另起 chain。
+A host that has both the marketplace version and the npm version loads everything twice. `doctor` must detect that and tell the user to keep one.
 
-### Round 1b + 2 — 新候选上的 review + challenge（已跑）
+Splitting the package into three would solve neither problem. Each package's `doctor` would see only its own host, which makes a double installation harder to find. The real choice is between a pinned snapshot, which npm provides, and automatic updates, which the marketplace provides. Neither channel tries to offer both.
 
-chain `npm-unified-011b`，候选 sha256 `3a1edf23e1bfe2aac03149bc773cacc67fcaec118a1388e868ac561b55c2ed88`，两轮评审者均为 `codex`，均 tracked、均 conclusive。challenge 的 focus 是打包模型选型 / 三端 closure 差异 / P3 的 OpenCode 模型变更回归。
+### Who owns an installed file
 
-| 发现 | 处置 |
-| --- | --- |
-| P1-3 通道所有权缺失：npm 写共享路径、`uninstall` 按路径清扫会删掉 marketplace 与用户定制产物；`doctor` 只报告拦不住写入 | **接受**。新增「通道所有权与碰撞规则」节；补 A10 与对应 E2E |
-| P1-4 P3 静默替换现有 `CCL_SKILLS_REPO` 用户的技能，且 A3 只数目录会让 CI false-green | **接受**。`CCL_SKILLS_REPO` 保留为显式 source override；A3 补内容来源判定；新增 A11 三分支与对应 E2E |
+Both channels write to the same places on a host. Reporting a double installation does not prevent one channel from overwriting the other, so these rules decide who may write and delete:
 
-### Round 3 — 确认轮 review（已跑）
+1. **Before writing,** `install` refuses if the target holds something npm did not put there, such as a marketplace installation or a file the user edited. The plan also allowed saving the file first so that it could be restored; the CLI refuses. A failed installation leaves existing files as they were, with nothing half written.
+2. **npm writes to a directory of its own wherever the host allows it.** Uninstalling then never touches a shared path.
+3. **On a shared path, `uninstall` never deletes.** It keeps the files and reports them for the user to clean up. OpenCode's `~/.config/opencode/skills/` is the known case.
+4. **In its own directory, `uninstall` deletes a file only if its type and hash still match what was installed.** It keeps and reports a file that has changed, refuses paths outside the allowed roots and symbolic links, and removes a directory only when it is empty.
 
-chain `npm-unified-011c`，候选 `77848be52f620c4edab16999c67731d9e20ffcdb91dc350099060418d0fd6cf1`，评审者 `codex`，tracked。
+Rule 3 follows from what can be proved. An ownership manifest lists each installed file with its normalized relative path, type and content hash. But the manifest can be edited: a forged entry can name any user file under the allowed root, with that file's real hash, and pass every check. A fixed inventory inside the package does not settle it either, because the marketplace or the user may have installed identical bytes. The plan still requires a match against both the inventory and the manifest, but only to report who a file probably belongs to, never to authorize deleting it.
 
-| 发现 | 处置 |
-| --- | --- |
-| P1-5 ownership manifest 会过期：装后产物被改动或被 marketplace 替换，`uninstall` 仍按过期条目删掉当前文件；manifest 被篡改还能把删除重定向出 allowlist | **接受**。manifest 条目改为 归一化相对路径 + 类型 + 内容 hash，限定在每 host 的 allowlist 根下；卸载只删类型与 hash 仍匹配的条目，变化的保留并报告，拒绝越界路径与符号链接，目录空了才删；新增 A12 三分支与对应 E2E |
+### `CCL_SKILLS_REPO` still works
 
-### Round 4 — 止损轮 review（已跑，触发止损）
+Some OpenCode users point `CCL_SKILLS_REPO` at a checkout with newer or customized skills. Reading only the bundled files would silently replace those skills with the older snapshot. If the variable is set, the installer uses that checkout and validates its structure as before. If it is not set, the installer uses the bundled files. If it is set but invalid, the installer fails before it writes anything.
 
-chain `npm-unified-011d`，候选 `344f592c0ee93c0f297a9ffa0bfdb39b055019d36375927e3da809b6993a9435`，评审者 `codex`，tracked。
+### Making OpenCode run the hooks
 
-| 发现 | 处置 |
-| --- | --- |
-| P1-6 可变 manifest 不能自我授权删除：伪造条目可指向 allowlist 内的无关用户文件并记下其真实类型与 hash，P1-5 加的四道校验全部通过后仍会删掉它 | **接受，并改为首选独占命名空间** —— 它从结构上消解这一整类问题，而不是叠第三道守卫。共享目录（OpenCode skills）退到 manifest 方案时，删除授权必须来自 manifest 之外并 fail closed。A12 补 d) 分支 |
+The tarball contained `hooks/`, but the OpenCode adapter installed only the skills, the bootstrap file, the commands and a plugin that implemented two behaviors. The files were shipped and never ran. The correction started from `dev@759dc60` and added:
 
-### 闸的当前状态：按约定止损，停止评审
+- the hook files in a place where OpenCode can reach them, installed identically by the npm adapter and by the installer that works from a checkout. They lie on a shared path, so `uninstall` keeps and reports them, as rule 3 says;
+- a list in the plugin that binds each command hook in `hooks/hooks.json` to an OpenCode event. One test compares the two, and another checks that every one of these scripts really runs. So a new hook that is not bound, or that its event handler never calls, turns a test red;
+- a small transcript file, because the delegation and stop hooks read a transcript. It is limited to 4 MiB, contains no prompts, file contents or tool output, is readable only by the user (directory 0700, file 0600), and is deleted on dispose.
 
-四条 chain 共 5 轮，累计 6 条 P1，全部接受并已改进计划。**没有任何一轮返回零发现。**
+If a safety hook is missing or crashes, the operation is refused. A delegation hook that answers `ask` blocks the call instead of printing a hint and letting it run. Each hook has a timeout and may return at most 256 KiB. Repeated idle events do not start the stop hook twice at once, and in the harness the hook resumed the session exactly once.
 
-止损依据（事前约定）：前四条是结构性缺失（认证路径、打包纳入未跟踪文件、通道所有权、OpenCode 回归），第 5、6 条都落在同一处（卸载的删除授权）的连续细化。轮次已不再指出新的结构缺失，继续推演的边际收益低于让实现与 E2E 去暴露。
+The shell scripts remain the only implementation of the rules. Copying them into TypeScript would let the two drift apart. Codex was already able to run the hooks in `.codex-plugin`; having no separate runtime smoke test for it is a gap in the evidence, not a missing feature.
 
-**残余状态如实记：本计划从未取得干净的评审通过。** 当前候选在 `344f592c…` 之后又改过，未被任何一轮覆盖。进入实现的依据是止损决定，不是通过。A10 / A11 / A12 三组 E2E 是这些发现的兑现凭据 —— 它们在 P4 之前必须真跑绿，不得以"计划里写了"充数。
+### Rejected or left out
 
-## Landing state
+- **Keeping the two old packages.** They cannot serve Claude, and the release rules would exist twice.
+- **Three packages,** for the reason given under updates.
+- **One untyped code path for all hosts.** It would mix up their rules for collisions and for uninstalling.
+- **Downloading from Git at run time.** It contradicts a pinned and self-contained package.
+- **Publishing from ordinary CI or from a laptop.** It spreads credentials and makes a mistaken publish more likely.
+- **Not added:** long-lived npm tokens, a second version protocol, or an extension framework for future hosts.
 
-**计划本身已 `landed`，实现尚未开始。** 分支 `worktree-npm-unified-distribution`（从 `worktree-docs-readme-freshness` 切，含文档修复 `7038b93`）经 PR #1 合入 `main`，合并提交 `15a89e9`。落地的是本计划文档与同批的提炼轮改动，**不含任何 `packages/ccl-skills-npm` 代码**。
+The old `packages/codex-npm` and `packages/opencode-npm` were deleted once the new package passed. They had never been published, so nothing had to be deprecated.
 
-对着 `15a89e9` 复核实现侧：`packages/` 下无 `ccl-skills-npm`，上面现状取证表的「CI 无 publish job」「Makefile 声称有」两行仍然成立。P1–P6 全部未动工。
+## Acceptance criteria and results
 
-`skill-extraction-workflow` 提炼轮**已跑**（`6965a18`，tighten-doc 的入站引用规则），随后 `3dbb275` 补上该改动欠的 impact-chain 行。上一版此处记的"提炼轮未跑、本轮开工前需先处置"已作废。
+Results are from 2026-08-15. "Smoke" is `npm run smoke:host`, which runs the real CLIs in a temporary `HOME`.
 
-## 2026-08-15 实现重入记录
-
-用户在当前交付中明确选择本方案作为实现基线。对 `dev@673fece` 复核后，P1–P6 仍未落地：`packages/ccl-skills-npm` 和 publish workflow 均不存在，两个旧包在 npm registry 查询仍为 404。本轮实现 P1–P5；P6 的 npmjs 配置和真实发布需要单独授权。
-
-### 实现边界
-
-| 项 | 结论 |
-| --- | --- |
-| active baseline | 本文件；已落地，当前选择后重新核实 |
-| implementation owner | `terminal-cli-dev`；一次性 CLI，沿用既有 Codex/OpenCode 机制 |
-| release owner | `platform-release-engineering`；包管理器接管更新，CI 只使用 OIDC 短期凭据 |
-| risk | `release-ops`、`external-integration`、`security-review`；不提交 token，不执行真实 publish |
-| delegation | 不适用；P1–P5 共用包结构、ownership 模型和发布产物，按依赖顺序串行 |
-| visible surface | CLI help、错误和 doctor 输出；无 ANSI、raw mode、PTY 或交互式 TUI |
-| test source | 本文件 A1–A12 与“测试层决策表” |
-| landing target | 本地功能分支；commit、push、PR、合并、tag、publish 分别授权 |
-
-### CLI 设计 checkpoint
-
-- Surface：一次性 installer/updater CLI，紧凑纯文本输出，不依赖颜色。
-- Primary flow：`install | update | uninstall | doctor | help`，`--host` 可限定单端。
-- States：成功、无 host、参数错误、冲突拒绝、dry-run、外部 CLI 不可用、部分 host 失败。
-- Safety：写入前完成来源与碰撞检查；错误信息点明 host、未执行的动作和修复方式。
-- Evidence：单元测试覆盖解析与状态；临时 HOME host smoke 覆盖真实输出和副作用。页面级 redesign gate 不触发，因为没有布局或视觉系统变更。
-- Owner checkpoint：`product-ui-ux-design` + `terminal-cli-dev` + `testing-strategy`；checkpoint rules read: `product-ui-ux-design/SKILL.md#implementation-owner-checkpoint`。Rendered evidence 先记 `planned`，由 host smoke 的真实 CLI 输出在收口时补齐。
-
-### P1 验收与测试登记
-
-| ID | 场景 | 层 | RED / 验证命令 |
+| # | Behavior | How it is observed | Result |
 | --- | --- | --- | --- |
-| A2 | 无 checkout 安装 Codex | integration / host smoke | `npm test`；`npm run smoke:host` |
-| A5 | release metadata 可追溯、hash 可复算 | unit / pack | `npm run test:pack` |
-| P1-pack | tarball closure 完整、mode 仅 644/755 | pack | `npm run test:pack` |
-| P1-build | git 与 CI 构建路径都只含 tracked closure | build-modes | `npm test`，含未跟踪哨兵 |
+| A1 | Install for Claude without a checkout | In a clean `HOME`, `claude plugin list` shows ccl-skills after `npm i -g`, and the injected content is byte-identical to the repository | satisfied: lifecycle, refused collision, symlink and missing-host tests; smoke |
+| A2 | Install for Codex without a checkout | The same with `codex plugin list` | satisfied: transaction, interrupt, rollback and partial-result tests; smoke |
+| A3 | Install for OpenCode without a checkout | `~/.config/opencode/skills` holds every skill directory found in the tarball, and the test proves that the content came from the tarball. The number of skills only describes the current snapshot and must not be hard-coded as a check; counting directories alone would hide a regression of A11 | satisfied: bundled, valid override, invalid override and tampered manifest tests; smoke |
+| A3H | OpenCode receives a usable set of hooks | The hook files are reachable, and the plugin's binding list matches every command hook in `hooks/hooks.json` one to one | satisfied: both installers install the same minimal set; all 10 command hooks are bound |
+| A3R | OpenCode runs the hooks | A native plugin harness proves at least that each of these fires on its event: SessionStart bootstrap, isolation for edit, write and `apply_patch`, the UserPromptSubmit authorization marker, the Bash merge guard, the PostToolUse reminder, Task and subagent context, and the stop check when the session is idle | satisfied: the harness ran all 10 scripts; `opencode-hooks.test.mjs` 4/4, after 3 new tests had failed on the old adapter |
+| A4 | `--host` touches one host | `--host codex` has no effect on the other two | satisfied |
+| A5 | A snapshot can be traced | `sourceCommit` in `release.json` equals the HEAD it was built from, and `snapshotHash` can be recomputed | satisfied for the local candidate: 522 files, `snapshotHash=34e90fdb97d0b9372dfb9edc06301ee14fcb187ce16c35fa0a73ef5f4c3f14c0`; a dirty worktree is marked `development-dirty` |
+| A6 | Update | A dry run by default, touching neither the network nor the global npm state; `--yes` upgrades and refreshes the files | satisfied |
+| A7 | Uninstall | Files in npm's own directory are gone and no marketplace entry is orphaned. Files on a shared path are kept and reported; where the two conflict, the shared-path rule wins | satisfied |
+| A8 | `doctor` reports a double installation | With both channels installed on purpose, `doctor` says so and gives the two options | satisfied |
+| A9 | Release chain | A tag triggers the CI publish job, and `npm view @ccoalm/ccl-skills` shows the package with provenance | **blocked at P6**: the workflow passes static checks; no tag, Trusted Publisher binding or publish has run |
+| A10 | Existing files survive | With marketplace and customized files already in place, those files are byte-identical after a failed install or an `uninstall` | satisfied |
+| A11 | `CCL_SKILLS_REPO` | a) a valid override is what gets installed; b) without one, the bundled files install offline; c) an invalid one fails before any write | satisfied: all three |
+| A12 | An outdated or tampered manifest deletes nothing it should not | a) a file changed after installation is kept and reported; b) on a shared path, so is a file the marketplace replaced, **even when the bytes are identical**, because `uninstall` never deletes anything there; c) if the manifest points outside the allowed root or at a symlink, `uninstall` refuses and deletes nothing at all; d) a forged entry inside the allowed root is still not deleted | satisfied |
 
-Objective：交付 P1 的统一包骨架与 Codex adapter。Member unit：上表四个验收点；集合由本方案固定，不存在运行期新增成员，`population: does-not-fire`。正向、负向、恢复和表面成功四类分别由成功安装、无效输入/缺失资产、事务恢复、写入后核验覆盖；缺口在对应测试为绿前保持 `gap`。
+If A1, A2 or A3 had failed to give a usable installation in a clean `HOME`, the rule was to stop and report; "it works on my machine" would not have counted.
 
-P1 只保留三类新概念：统一包目录对应单包决策；host adapter 边界对应三端差异；可复算 release metadata 对应 A5。没有为未来 host、远程下载器或第二套更新协议预留扩展层。
+### Tests
 
-## 2026-08-15 实现候选收口
-
-### 分阶段状态
-
-| 阶段 | 状态 | 当前证据 |
-| --- | --- | --- |
-| P1 统一包骨架 | 本地候选完成 | `@ccoalm/ccl-skills@0.1.0` 构建、137 个包测试和 9 个实际 tarball 测试通过 |
-| P2 Claude adapter | 本地候选完成 | 临时 HOME lifecycle、未拥有 marketplace、符号链接和 host 缺失分支均有断言 |
-| P3 OpenCode adapter | 本地候选完成 | bundled / override / invalid override 三分支通过；共享文件在卸载时保留 |
-| P4 CLI 收口 | 本地候选完成 | 默认多 host、显式单 host、doctor 双装、update / uninstall 和故障恢复均通过 |
-| P5 发版链 | 本地候选完成 | tag-only workflow、固定 action SHA、Node 24、npm 11.5.1、OIDC、精确 tarball 发布和发布手册均已落到候选 |
-| P6 首发 | `blocked` | GitHub `npm` environment 和发布 tag 保护已配置并回读；npm 包当前仍为 404，包级 Trusted Publisher 只能在首发后配置，真实 publish 尚未授权或执行 |
-
-### Acceptance → implementation → evidence
-
-| ID | 实现面 | 2026-08-15 新鲜证据 | 状态 |
-| --- | --- | --- | --- |
-| A1 | `claude-adapter.ts` 的 package-owned local marketplace lifecycle | `npm test` 中 Claude lifecycle、冲突拒绝、符号链接和 host-missing 场景通过；三宿主 smoke 通过 | satisfied |
-| A2 | 既有 Codex transaction engine + 统一 dispatcher | 事务、信号中断、rollback / partial finality 测试通过；三宿主 smoke 通过 | satisfied |
-| A3 | `opencode-adapter.ts` bundled install | bundled、有效 override、无效 override、tampered manifest 测试通过；三宿主 smoke 通过 | satisfied |
-| A4 | `--host` 显式隔离 | `explicit Codex host has zero Claude and OpenCode side effects` 通过 | satisfied |
-| A5 | `build-assets.mjs` + `release.json` | 522 文件校验，`snapshotHash=34e90fdb97d0b9372dfb9edc06301ee14fcb187ce16c35fa0a73ef5f4c3f14c0`；dirty worktree 正确标记 `development-dirty` | satisfied for local candidate |
-| A6 | dry-run update + `--yes` self-update/delegate | 缺失安装拒绝、默认无变更、fresh CLI delegation 测试通过 | satisfied |
-| A7 | 独占根删除；OpenCode 共享文件保留 | clean uninstall、修改文件保留、共享文件 retained、故障恢复测试通过 | satisfied |
-| A8 | legacy / npm 双装检测 | doctor double-install 测试通过 | satisfied |
-| A9 | tag → OIDC publish → registry read-back | workflow 和 YAML 静态检查通过；GitHub `npm` environment 与 `ccl-skills-v*` tag 保护已配置；真实 tag、Trusted Publisher 与 publish 未执行 | blocked at P6 |
-| A10 | 写前碰撞检查和 package-owned roots | unowned registration、legacy、custom file、symlink、unknown state 测试通过 | satisfied |
-| A11 | `CCL_SKILLS_REPO` override | valid / absent / invalid 三分支测试通过 | satisfied |
-| A12 | manifest 与路径安全 | traversal、malformed JSON、tamper、drift、symlink、hash 不匹配和 shared retention 测试通过 | satisfied |
-
-Objective closure：member unit 是 A1–A12；A9 的真实 registry 终态属于 P6，已按用户授权边界保留为 `blocked`，因此本轮只能声称“P1–P5 本地候选完成”，不能声称 011 全部完成或 release-ready。正向、负向、恢复和表面成功四类分别由三宿主成功路径、写前拒绝、事务/故障恢复、public-state 与 tarball 再校验覆盖；A9 的真实成功类仍待首发。
-
-### Structural minimality
-
-| 新概念 | 当前需要 | 更简单方案 | 结论 |
-| --- | --- | --- | --- |
-| 单一 `ccl-skills-npm` 包 | 单包决策和 A1–A9 | 继续维护两个包无法覆盖 Claude，且重复 release contract | keep |
-| Claude / Codex / OpenCode adapter 边界 | 三端宿主协议和所有权模型不同 | 单一无类型分支会混淆碰撞与卸载语义 | keep |
-| package-owned marketplace snapshot | A1、A2、A5、A10 | 运行时下载 git 违反自包含和钉版目标 | keep |
-| OpenCode shared-file retention | A7、A10、A12 | 自动删除无法证明当前所有权 | keep |
-| 独立 tag publish workflow | A9 和发布权限隔离 | 在普通 CI 或本地发布扩大凭据与误发面 | keep |
-
-没有加入远程下载器、新 host 扩展框架、第二套版本协议或长期 npm token。两个旧 npm 包在统一包测试通过后删除，属于已定单包迁移，不保留重复实现。
-
-### 验证记录
-
-- `NPM_CONFIG_CACHE=/private/tmp/ccl-skills-npm-cache npm test`：137/137 passed。
-- `NPM_CONFIG_CACHE=/private/tmp/ccl-skills-npm-cache npm run test:pack`：9/9 passed；产物 `ccl-skills-0.1.0.tgz`，integrity `sha512-FpFVHmdWIsU5+ALZ4XW96aalFQ3kS2bp34BXFlN45oo4ya1j6TANm9B3IDBdnRxZyEabuGD8OcUv6mX2qlM9ow==`，shasum `9a72de350622bdbf03ae0023f441343f942e5c44`。
-- `npm run smoke:host`：`three-host-smoke-passed`；Codex trust 仍明确为 `pending-unverified`，OpenCode shared files 为 `retained`。
-- tarball 中有 19 个 `hooks/` 条目；`hooks.json`、`session-start.sh`、`guard-edit-isolation.sh` 同时存在于 tarball 和 hash 绑定的 `release.json`。
-- workflow YAML、agent contract coverage、`check-ccl-skills.sh`、public sanitization、Markdown links、staged / unstaged diff check 全部通过；`check-ccl-skills.sh` 只有基线 advisory，无 blocking。
-- `npm whoami`（隔离 cache）返回 `ccoalm`；`npm view @ccoalm/ccl-skills` 返回 404，未发生首发。
-- GitHub `npm` environment 已设置 `ccoalm` required reviewer，并只允许 `ccl-skills-v*` tag 部署；active tag ruleset 仅允许 `ccoalm` 创建、改写或删除该命名空间。当前仓库只有这一名管理员，因此 environment 保留 `prevent_self_review=false`，避免首发永久阻塞。
-- `actions/checkout@v6.0.2` 与 `actions/setup-node@v6.4.0` 的官方 tag 分别解析到 workflow 固定的完整 SHA。
-
-### 许可证与发布边界
-
-用户已明确允许复用，候选采用 Apache License 2.0：仓库根和 npm 包都带完整 `LICENSE`，`package.json` 声明 `Apache-2.0`，pack test 同时校验元数据与许可证正文。本轮未发现需要额外 `NOTICE` 的已知归属材料；发布手册要求每次发布前复核。
-
-GitHub 发布侧配置已获授权并完成；commit 与本地 `dev` merge 也已获授权，执行证据在提交后回报。push、PR、tag 和 `npm publish` 未获授权，也未执行。由于包尚不存在，npm 官网没有该包的 Settings / Trusted Publisher 页面；P6 必须从一次明确授权的 bootstrap publish 开始，随后立即绑定 Trusted Publisher、撤销 bootstrap 凭据，并补 registry provenance 与干净 HOME 安装证据。
-
-### 实现评审状态
-
-实现者自审已按 correctness、filesystem authority、failure finality、compatibility、release safety、tests、observability 和 external-boundary 八个关注面完成。OpenCode 独立 reviewer 对首个 runtime 分区在 600 秒内未返回终态，记录为 `inconclusive/timeout`，候选哈希 `538ae45f9cecc647ce41bdcd81aaad34fb0caf6ebe9a6f49c5e06b58158e2c8b`；该结果不计通过。按用户决定，OpenCode reviewer 自身的修复转到独立会话，不在 npm worktree 扩 scope。
-
-Claude 直接 CLI 的无工具独立 review + challenge 首轮共指出 10 类有效问题，均已按一手源码复核后接受：发布前改为重验实际 tgz 及 metadata integrity；tag 必须属于默认分支历史；多宿主遇到 `partial` / interrupt 停止后续写入并保留更强退出码；Claude/OpenCode 接入 interrupt channel；OpenCode 拒绝共享路径 symlink；缺失 HOME 时 fail closed；Claude 卸载后清理失败报 `partial`；包内许可证与根许可证逐字一致；技能数量从资产动态发现；首次发布前的 README/Makefile npm 入口显式门控。正式 `review_gate` 因 Claude CLI 初始化能力字段不兼容返回 `capability_missing`，不冒充通过；最终冻结候选另做一次直接 Claude review + challenge，结果只绑定该候选并在交付记录中报告。
-
-哈希 `801525ef8d08acd5c51211644fbb55a4c1d6078843907f7eb29363fbf45f78e4` 的 staged 候选随后由 Claude Opus 直接 CLI 进行无工具 review + challenge，两路均返回 findings（8 + 7 条，合并为 13 类修复），不计通过。全部按源码复核后接受并增加 RED→GREEN 回归：OpenCode 中断清理空目录且可重试、更新删除旧 owned entries、版本不变内容 hash 时不误删 active snapshot；默认 doctor/uninstall 纳入 CLI 已消失但 manifest 仍在的 host；Claude CLI 不可达时保留 ownership；Claude 路径比较处理 macOS canonical alias；两端快照有界保留且清理失败报 partial；OpenCode 卸载清理失败报 partial；self-update 先做无变更 preflight、downgrade 不先装 `@latest`、dry-run/help 明示全局包更新；`artifacts/` 不污染 sourceState；release metadata 同时绑定 assets 与编译后 JS runtime；稳定版规则在构建前失败；Makefile 区分 E404 与 registry 故障。修复后第一次 host smoke 还暴露“OpenCode 版本变但内容 hash 相同，清理误删 active snapshot”，已补回归并修复，重跑三宿主 smoke 通过。
-
-哈希 `ccaa7c142da39d390313aaaddf0d6cce11deeab800d44e08afb30ce9c213631f` 的 staged 候选再由 Claude Opus 做最终直接 review，返回 5 条 finding，均经源码复核后接受并修复：生产 CLI 的 `CCL_SKILLS_REPO` 回退到 `process.env`；OpenCode 临时 staging 不再残留于共享目录阻塞重试；Claude 在任何变更前收到 interrupt 时不再误入 rollback；默认 update 只选择已拥有的可用 host；OpenCode dry-run 先执行 preflight，且 delegated self-update 失败时明确披露全局包已经更新。对应回归使包测试增至 137 项，最终 tarball 9 项和三宿主 smoke 重新通过。按已声明的评审停止边界，没有再启动 post-fix 模型 clean pass；最终结论以这些 finding 的逐项处置和确定性门禁为依据，不将 Claude 结果表述为 clean/pass。
-
-## 2026-08-15 OpenCode hooks 消费纠正
-
-### 纠正结论
-
-- Codex 能消费 `.codex-plugin` 中的 hooks；缺少独立 runtime smoke 只能记为验证缺口，不能误报为产品能力缺失。
-- npm tarball 已包含 `hooks/`，但 OpenCode adapter 只安装 skills、bootstrap、commands 和一个仅实现两处行为的插件；“运输闭包”不等于“宿主消费闭包”。
-- 本轮不改 hook 规则，改的是 OpenCode 的宿主激活面及其验收，因此触发 `shared-gate`、`external-integration`、`security-review`。
-
-### 实现边界与测试先行
-
-| 项 | 结论 |
+| Layer | What it covers |
 | --- | --- |
-| active baseline | 本文件 + 当前 `hooks/hooks.json`；纠正增量从 `dev@759dc60` 开始 |
-| implementation owner | `skill-extraction-workflow`（plugin-shipped behavior）+ `terminal-cli-dev`（安装/诊断面） |
-| delegation | 不适用；runtime 事件适配、安装 closure 与测试共享同一 binding contract，串行实现 |
-| visible UI | 不适用；无布局、ANSI、PTY 或交互变化 |
-| risk gates | `shared-gate`、`external-integration`、`security-review`；RED→GREEN、真实宿主 smoke、独立 review + challenge |
-| test source | A3H、A3R；先让 unchanged baseline 在 runtime closure、`apply_patch` 和事件映射上失败 |
-| landing target | 功能 worktree提交后合并到本地 `dev`；不 push、不 tag、不 publish |
+| Unit | `node --test test/*.test.mjs` |
+| Pack | The tarball is complete, file modes are only 644 or 755, and no `.gitignore` is left in it |
+| Build modes | The build works with Git and in a CI checkout, and a planted untracked file is excluded or stops the build |
+| End-to-end, clean host | A1 to A4, A7 and A8 for all three hosts. A host whose CLI is missing is reported as `blocked` |
+| End-to-end, used host | A10, A11 and A12 start from a `HOME` that already has files in it. The plan asked for one test for each of the three cases of A11, and for one each for three cases of A12: a file changed after installation, one replaced after installation, and a tampered manifest. A clean `HOME` alone would pass while these are broken |
+| OpenCode runtime | The packaged plugin is loaded and its events are fired. "The file exists" does not count as evidence |
+| Publish | A9 can be checked only by a real publish, after a `--dry-run` rehearsal |
 
-### Functional completeness
+### Test runs
 
-| Requirement / acceptance point | Source decision | Implementation surface | Verification | Status |
-| --- | --- | --- | --- | --- |
-| A3H runtime closure + binding inventory | in，用户纠正 | OpenCode source/npm installers + plugin binding inventory | adapter integration test + source-installer closure test + manifest parity test | satisfied：两种安装器只安装同一最小 closure；10 个 command hook 全量映射 |
-| A3R edit/write/`apply_patch` | in，用户纠正 | `tool.execute.before` | protected-primary negative probes | satisfied：`apply_patch` 在主检出被真实拒绝 |
-| A3R prompt/merge/post-tool | in，用户纠正 | `chat.message` + before/after hooks | real shell-hook harness | satisfied：授权哨兵、merge guard、post-merge reminder 均执行 canonical shell hook |
-| A3R delegation/subagent | in，用户纠正 | Task/Agent before-hook adaptation | deny-then-load owner probe + prompt-context assertion | satisfied：未加载 owner 时拒绝，完成结构化 Skill 调用后放行并注入 subagent context |
-| A3R stop backstop | in，用户纠正 | `session.idle` / `session.status=idle` event adaptation | one-shot resume assertion | satisfied：结构证据触发一次续跑，敏感正文不进入 bridge transcript |
-| Codex hook behavior rewrite | out，能力已存在 | none | existing plugin registration + explicit no-diff check | out |
+- Before the OpenCode correction: `npm test` 137/137, and `npm run test:pack` 9/9 on `ccl-skills-0.1.0.tgz` with integrity `sha512-FpFVHmdWIsU5+ALZ4XW96aalFQ3kS2bp34BXFlN45oo4ya1j6TANm9B3IDBdnRxZyEabuGD8OcUv6mX2qlM9ow==` and shasum `9a72de350622bdbf03ae0023f441343f942e5c44`.
+- After it: package tests 141/141, pack tests 9/9 and the smoke test on all three hosts. `git diff -- .codex-plugin hooks` was empty.
+- The smoke test ended with `three-host-smoke-passed`. It reports Codex hook trust as `pending-unverified` and the shared OpenCode files as `retained`. It proves that the Codex plugin is registered, not that Codex ran a hook.
+- Workflow YAML, `AGENTS.md` coverage, `check-ccl-skills.sh`, the scan for private information (`check-public-sanitization.py`), Markdown links and diff checks passed with no blocking findings.
 
-### Structural minimality
+## Phases
 
-| New concept | Current acceptance point or hard constraint | Simpler alternative | Decision |
-| --- | --- | --- | --- |
-| OpenCode hook binding inventory | A3H future-drift detection | prose matrix cannot fail CI | keep |
-| installed runtime closure | shell hooks are canonical and already packaged | duplicate every shell rule in TypeScript would drift | keep |
-| bounded OpenCode transcript bridge | delegation/stop scripts require transcript evidence | omitting those events leaves hooks inert | keep, bounded and locally cleaned |
-
-### 实现者自审与行为证据
-
-| Concern / axis | Negative case or conclusion | Evidence |
+| Phase | Content | State on 2026-08-15 |
 | --- | --- | --- |
-| correctness / enumeration completeness | 新增 command hook 若未绑定或未被事件 handler 实际调用必须失败；当前 `hooks.json` 的 10 个 command hook 与 inventory 集合相等，runtime trace 也覆盖全部 10 个脚本 | RED baseline：原实现缺 binding inventory、`apply_patch` 拒绝和 `chat.message`，新增 3 个 runtime 测试均失败；GREEN：`opencode-hooks.test.mjs` 4/4 |
-| security / privacy / authority / data loss | 主检出编辑继续 fail closed；安全 hook 丢失/异常时拒绝操作；delegation 的 `ask` 不再被降级为提示后直接执行；临时 transcript 不复制 prompt、文件内容或工具输出 | runtime harness 覆盖 missing-runtime 拒绝、delegation deny-then-load、`apply_patch` add/move-in/move-out、canonical `file_path` 存在且 `super-secret-*` 不存在；临时目录 0700、文件 0600、4 MiB 上限、dispose 删除 |
-| concurrency / lifecycle | 重复 idle 不并发执行；`session.idle` 与 `session.status=idle` 都映射 stop；子会话引用父 transcript 并保留自身 agent transcript | `idleInFlight`、parent-session map、one-shot resume 断言；三宿主 smoke 通过 |
-| resource bounds | shell hook 有逐事件 timeout、256 KiB 输出上限；bridge transcript 有 4 MiB 上限并清理 | TypeScript 聚焦检查通过；runtime harness dispose 后目录不存在 |
-| compatibility | Codex hook 注册与 canonical hook 脚本不改；OpenCode source installer 与 npm adapter 都安装同一 runtime closure | `git diff -- .codex-plugin hooks` 为空；source-installer closure test、package tests 141/141、pack tests 9/9、三宿主 smoke 通过 |
-| rollout / migration ordering | 安装先走既有 ownership/collision preflight；OpenCode shared runtime 按现有保留策略卸载，不猜测删除所有权 | adapter lifecycle 测试验证 runtime 内容与 tarball 一致且 uninstall 后 retained |
-| over-broad absolute | 不宣称 smoke 已执行 Codex runtime；只记录 native plugin registered；OpenCode runtime 另由原生插件 harness 执行 | `host-smoke.sh` 终态字段区分两种证据强度 |
-| residual risk | OpenCode 公共事件 API 的未来 schema 变化仍需跟随宿主升级重跑；本轮不发布，真实 registry 首发与 Trusted Publisher 仍是独立发布授权 | 本轮边界保持 local commit + local `dev` merge，无 push/tag/publish |
+| P1 | Package skeleton and the Codex adapter. Done when A2 and the unit, pack and build-mode tests pass | local candidate complete |
+| P2 | Claude adapter. Done when A1 passes | local candidate complete |
+| P3 | OpenCode adapter, which now reads the bundled files. Done when A3 passes | local candidate complete |
+| P4 | One CLI; `doctor` (A8), `uninstall` (A7), `update` (A6) | local candidate complete |
+| P5 | Release chain: a workflow triggered only by tags, actions pinned by SHA, Node 24, npm 11.5.1, OIDC, publish of the exact tarball that was tested, release guide. Also: the Makefile targets of the two old packages merged into one set, the false claim about a publish job removed from `make help`, and the README and ARCHITECTURE updated | local candidate complete |
+| P6 | First publish | `blocked` |
+
+The plan itself landed through PR #1 (merge commit `15a89e9`, including the documentation fix `7038b93`), before any package code existed. The skill change on the same branch landed as `6965a18`, and `3dbb275` added the source-register row that this change still owed, because `tighten-doc` is on the impact-chain gate's list of skills that need one. On 2026-08-15 the user explicitly chose this plan as the baseline for the implementation, which started from `dev@673fece`.
+
+### What P6 needs
+
+- Publishing uses npm [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/): npmjs is bound to the exact repository and workflow, the workflow asks for `id-token: write`, and OIDC supplies a short-lived credential and the provenance. It needs Node.js 24, npm 11.5.1 or later, and a `repository.url` that matches the GitHub repository exactly.
+- The GitHub side is configured and read back. The `npm` environment requires approval by `ccoalm` and deploys only `ccl-skills-v*` tags, and a ruleset lets only `ccoalm` create, change or delete those tags. The repository has one administrator, so `prevent_self_review` stays `false`; otherwise the first release could never be approved.
+- npm shows the Trusted Publisher settings only for an existing package, and `npm view @ccoalm/ccl-skills` still returned 404. The first publish therefore needs a separately authorized bootstrap publish. Right after it: bind the Trusted Publisher, revoke the bootstrap credential, and record the registry provenance and an installation in a clean `HOME`.
+- Rehearse with `--dry-run` and check the file list first. A public release cannot simply be taken back: npm allows unpublishing for 72 hours, with restrictions.
+
+## Risks
+
+| Risk | Mitigation or accepted risk |
+| --- | --- |
+| Without Git metadata, the old CI build copied every file under the asset roots, including untracked ones such as `skills/*/scripts/__pycache__/`, and could have put them in a public package | The build fails when Git metadata is missing. The plan allowed an exception for a verifiable list of tracked files; `build-assets.mjs` has none |
+| Claude's local marketplace might behave differently from Codex's | Tested in a temporary `HOME` as the first step of P2. If that had failed, Claude would have gone back to the Git marketplace, npm would have installed only for Codex and OpenCode, and the README would have said so |
+| An 8.1 MB tarball might hit a registry limit | npm allows far larger packages; P1 first measures the compressed size with `npm pack --dry-run` |
+| The package grows with `skills/` | Accepted and not addressed here. Trimming the content per host is a later option |
+| OpenCode's event API may change | Rerun the runtime harness after an OpenCode upgrade |
+
+## Reviews
+
+### The plan
+
+Four review chains, five runs in all by `codex`, found six P1 problems. A chain is a review of one fixed candidate, here followed once by a challenge, a second review that tries to break the plan. All six problems were accepted, and they shaped the ownership, override and build rules above. No run came back clean.
+
+| Chain | Candidate SHA-256 | Findings |
+| --- | --- | --- |
+| `npm-unified-011` | `0524bca04d3fd91b7c57535ac4020b0c0ee776c05a8debb0ae5a987fffe24eb5` | P1-1: no way to authenticate the publish was decided. P1-2: the CI build could pack untracked files |
+| `npm-unified-011b` | `3a1edf23e1bfe2aac03149bc773cacc67fcaec118a1388e868ac561b55c2ed88` | P1-3: nothing stopped one channel from overwriting the other's files. P1-4: P3 would silently replace the skills of `CCL_SKILLS_REPO` users, and A3 only counted directories |
+| `npm-unified-011c` | `77848be52f620c4edab16999c67731d9e20ffcdb91dc350099060418d0fd6cf1` | P1-5: the manifest goes out of date, so `uninstall` could delete someone else's file |
+| `npm-unified-011d` | `344f592c0ee93c0f297a9ffa0bfdb39b055019d36375927e3da809b6993a9435` | P1-6: a manifest that can be edited cannot authorize its own deletions |
+
+Review stopped there by a limit agreed in advance: the last two findings refined the same point, and running code would show more. The plan therefore **never had a clean review**, and the version after `344f592c` was not reviewed at all. The implementation started because of that agreed limit, not because the plan had passed. The end-to-end tests for A10, A11 and A12 are the proof that these findings were dealt with: they had to be run and be green before P4, and being written in the plan did not count.
+
+### The implementation
+
+No review of the implementation came back clean either.
+
+| Candidate | Reviewer | Result |
+| --- | --- | --- |
+| `538ae45f9cecc647ce41bdcd81aaad34fb0caf6ebe9a6f49c5e06b58158e2c8b` | OpenCode | `inconclusive/timeout`: the candidate was reviewed in parts, and there was no final answer on the first part, the runtime code, within 600 seconds. That does not count as a pass. The user decided that the OpenCode reviewer itself would be fixed in a separate session, not as part of this work |
+| First candidate | Claude, called directly without tools | 10 kinds of problem, all fixed. The regular review runner returned `capability_missing` because the Claude CLI reported its capabilities in a form it did not accept, and that does not count as a pass |
+| `801525ef8d08acd5c51211644fbb55a4c1d6078843907f7eb29363fbf45f78e4` | Claude Opus, review and challenge | 8 + 7 findings, merged into 13 fixes, each with a test that failed first |
+| `ccaa7c142da39d390313aaaddf0d6cce11deeab800d44e08afb30ce9c213631f` | Claude Opus, final review | 5 findings, all fixed; the package tests grew to 137 |
+
+The OpenCode hooks correction came after these reviews. It required a review and a challenge of its own, but this record does not contain their result.
+
+No model reviewed the code after the last five fixes; that limit had been declared beforehand. The conclusion rests on how each finding was handled and on the deterministic tests.
+
+Fixes that explain why the code is the way it is:
+
+- **Release.** The tarball and its metadata are verified again right before publishing, the tag must be in the history of the default branch, and `release.json` covers the compiled JavaScript as well as the assets. A version that is not a plain `MAJOR.MINOR.PATCH` fails before the build starts, and the Makefile tells a package that does not exist (E404) from a registry failure.
+- **Several hosts at once.** After a partial result or an interrupt, the CLI stops writing to further hosts. The exit code of an interrupt outranks that of a partial result, which outranks any other failure. A cleanup failure is reported as `partial`.
+- **Old snapshots.** Claude Code and OpenCode keep only a limited number of them. If removing one fails, the result is `partial`.
+- **OpenCode.** Symlinks on a shared path are refused, an interrupted installation can be retried, and cleanup never removes the active snapshot when the version changes but the content hash does not. The smoke test found that last bug. Unlike `uninstall`, an update does delete files on the shared path: it first checks that every file npm installed earlier is unchanged, and refuses otherwise; it then removes those that the new version no longer contains.
+- **No `HOME`.** If `HOME` is not set, the Claude and OpenCode adapters refuse instead of guessing where to install.
+- **Claude.** Ownership is kept when the Claude CLI cannot be reached, and path comparison handles macOS path aliases.
+- **`doctor`, `uninstall` and `update`.** The first two include a host whose CLI is gone but whose manifest is still there. `update` checks everything before it changes anything. Its dry run and the help text say that it also updates the global npm package. When the user asks for a downgrade, it does not install `@latest` first. If a later step fails after the global package was updated, it says so.

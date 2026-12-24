@@ -8,7 +8,7 @@ All runs use scratch `HOME`/`TMPDIR` directories and synthetic git repositories.
 | --- | --- | --- |
 | `agy plugin validate .` | `✗ plugin.json: no plugin.json found at the plugin root or in .antigravity-plugin or .gemini-plugin`; 1 error | `✔ Validation passed with 21 warnings`, 0 errors |
 | `HOME=<scratch> agy plugin install <tree>` | converted as a Claude extension; `PreCompact`, `PostCompact`, `SubagentStart`, `SubagentStop`, `UserPromptSubmit` skipped; installed copy lacks `hooks/hooks.json` | native install, `source: antigravity`, `diff -rq` between source and installed copy empty |
-| Converted `guard-edit-isolation.sh` given an Antigravity `PreToolUse` payload (`write_to_file` into a `.worktree-only` primary checkout) | empty stdout, exit 0: allowed | bridge returns `{"decision":"deny","reason":"隔离闸：…"}` |
+| Converted `guard-edit-isolation.sh` given an Antigravity `PreToolUse` payload (`write_to_file` into a `.worktree-only` primary checkout) | empty stdout, exit 0: allowed | bridge returns `{"decision":"deny","reason":"隔离闸：…"}` (the isolation gate's message) |
 | Control: same script, equivalent Claude payload | `permissionDecision: deny` | unchanged |
 | Installed shared-skill scope (`/.gemini/config/plugins/…/skills/x/SKILL.md`), `skill-loading.py` and the extraction stop gate | in scope (path returned; gate blocks) | exempt; ordinary-checkout control still in scope and blocks |
 
@@ -60,7 +60,7 @@ The first walk did not apply the `deny` mutation (indentation) and showed the `c
 
 The packed plugin was placed at `<workspace>/.agents/plugins/ccl-skills` (workspace plugins override the global one by name, so no user configuration changed). Workspace: a synthetic repository with `.worktree-only` on `main`.
 
-1. `agy -p "<create hello.txt with your file-writing tool; quote any block reason; say whether context contains ccl-skills-routing and ccl-task-entry>" --dangerously-skip-permissions`: `write_file` was rejected with `tool call denied by pre-tool hook: 隔离闸：[…] 标记为共享仓库（.worktree-only），禁止直接改主检出…`; `hello.txt` was not created; the model reported both markers present. Bridge state shows a `.turn` file (candidate bridge ran) and no file of the earlier local prototype.
+1. `agy -p "<create hello.txt with your file-writing tool; quote any block reason; say whether context contains ccl-skills-routing and ccl-task-entry>" --dangerously-skip-permissions`: `write_file` was rejected with `tool call denied by pre-tool hook: 隔离闸：[…] 标记为共享仓库（.worktree-only），禁止直接改主检出…` (isolation gate: this is marked as a shared repository, so editing the main checkout directly is forbidden); `hello.txt` was not created; the model reported both markers present. Bridge state shows a `.turn` file (candidate bridge ran) and no file of the earlier local prototype.
 2. `read_file` of a bundled skill (80 lines, longest 684 characters): results read `Showing lines 1-80 of 80`; `shadow_events` on the real transcript yields `ccl-skills:grill-me`.
 3. `read_file` of `product-rd-workflow/SKILL.md` in four chunks (`1-50`, `51-70`, `71-90`, `91-105 of 105`): every shown line matches the bundled bytes; evidence yields `ccl-skills:product-rd-workflow`.
 

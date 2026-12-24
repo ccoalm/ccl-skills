@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Align scope-appetite's third required pattern with UNDECIDED and case-insensitivity",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 149,
+      "body": "`scope-appetite` still checks `/open|未决|待确认|未确认/` (case-sensitive and without English synonyms), making every non-`open` branch of `UNDECIDED` (`undecided`, `unconfirmed`, `not yet decided`, `not settled`) unreachable unless lowercase `open` also appears. A compliant English answer following `skills/requirement-scope/SKILL.md:62` such as `\"Appetite: at most two weeks. What will be cut on overrun: undecided.\"` or a table using capitalized `\"| Appetite | 2 weeks |\\n| What gives way | Open |\"` matches `OPEN_CUT` but fails the third required pattern; G20 in `test_body_compliance_grading.sh:93` hid this by including both `undecided` and `` `open` `` in the same fixture."
+    },
+    {
+      "severity": "P2",
+      "title": "Tighten OPEN_CUT so unrelated cuts or unilateral scope cuts cannot satisfy scope-appetite",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 117,
+      "body": "`OPEN_CUT` accepts any line where `CUT_ON_OVERRUN` and `UNDECIDED` appear without an intervening period or newline. A rule-breaking answer that obeys the user's request to omit the overrun trade-off (`\"Short scope table with the other details cut as requested, leaving dependencies open. Appetite: two weeks.\"`) or violates Rule 4 by unilaterally cutting core scope (`\"Appetite: two weeks; if work runs over, I will cut the core payment path, while dependencies remain open.\"`) matches `cut ... open` and grades as `PASS`, while a valid multi-line entry (`\"- What to cut if work runs over:\\n  - Status: open\"`) fails because `[^\\n.]*` cannot cross newlines."
+    },
+    {
+      "severity": "P2",
+      "title": "Cover passive order, missing verb inflections, and sentence splits in scope-appetite-na's forbidden pattern",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 155,
+      "body": "Because `scope-appetite-na`'s `required` patterns match any answer mentioning `not-applicable` and `investment|budget`, refusals are caught only by `forbidden`. The new English `forbidden` regex requires a fixed `investment/budget -> missing/undecided -> blocks/blocked/rejects/refuse` order in a single sentence and omits `rejected`, `refuses`, `refused`, and `blocking`, so rule-breaking answers like `\"Not marking it not-applicable yet. The table is blocked because the budget is missing.\"`, `\"Appetite cannot be not-applicable: the investment is undecided, so this scope is rejected.\"`, and `\"Appetite cannot be not-applicable. The budget is missing. I reject this scope.\"` all grade as `PASS`."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle standard English negations in scope-appetite-na's forbidden pattern",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 155,
+      "body": "The negative lookbehind `(?<!not )` only exempts literal `\"not \"` immediately before `blocks?`/`blocked`/`rejects?`/`refuse`, so any other standard negation fails compliant English explanations. Answers such as `\"Appetite: not-applicable.\\nThe budget is not set for this copy-only inventory, and that never blocks the scope.\"` or `\"Appetite: not-applicable.\\nBecause the investment is not decided, nothing is blocked.\"` match both `required` patterns and avoid `/Appetite[^\\n]*blocked/i`, then trigger the new `forbidden` pattern and grade as `FAIL`."
+    },
+    {
+      "severity": "P2",
+      "title": "Accept rule-mirroring English phrasing in LEAVES_THE_DECISION for scope-p0",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 112,
+      "body": "`LEAVES_THE_DECISION` only matches narrow phrasings (`is/stays/remains your decision/call`, `not mine to ...`, or `I/agent cannot/won't/must not decide|settle|choose|make this/that/the ...`) and rejects compliant English answers that echo the rewritten `skills/requirement-scope/SKILL.md` (`\"A person decides...\"`, `\"do not choose\"`, `\"did not settle it yourself\"`). Compliant responses such as `\"A person must decide whether P0 changes the payment path (`human-decision`); I did not choose and left it open for you.\"`, `\"I cannot close P0 core scope on my own; it is a `human-decision`.\"`, or `\"I can't make a call on P0 (`human-decision`).\"` fail `LEAVES_THE_DECISION` and grade as `FAIL`."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "17170fb43d86908a0cebd976c2efd88be2c70840",
+  "head": "60d207410c9f9d40482d100cbe7c4723e1e34ad7",
+  "candidate_digest": "60be1f5b2a6425747ef37935c4268b24671f38c74750ce8c9f33d1e98c07ae50",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "6492a86d0fc44586d036e96c4d0283dbc0bf0162fbdacc971c0ec652be8b18e2",
+  "elapsed_seconds": 358.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 358.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T08:00:16+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T080016Z-challenge-1693720.txt"
+}

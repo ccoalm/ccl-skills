@@ -1,7 +1,9 @@
-# `challenge-3b.json` 的处置
+# The finding of `challenge-3b.json`
 
-| 发现 | 处置 | 依据 |
+The strictest task is the implicit Go booking, the design task with the least room under the byte limit.
+
+| Finding | What was done | Basis |
 | --- | --- | --- |
-| P2 方案 11.12：入口增加 85 字节后，只算了入口大小，没有在最终文本上重测最严任务的加载字节中位数 | 已修 | 在最终文本上重跑隐式 Go 预约任务 6 次，全部有效，加载字节都是 100,008，不高于基线 100,135；结果写进方案 11.12 末尾 |
+| P2, plan 11.12: after the entry grew by 85 bytes, only its size was computed. The median of loaded bytes in the strictest task was not measured again on the final text | Fixed | That task ran 6 more times on the final text. All were valid and loaded 100,008 bytes, below the baseline of 100,135. The result is at the end of 11.12 in `specs/architecture-skill-consolidation/plan.md` |
 
-前两次运行没有给出结论，不算评审：一次评审包超过 200,000 字节（含 369 KB 的 065 台账生成文件），一次评审器发出了评审包工具定义之外的调用。第三次去掉了台账生成文件（它由 `test_obligation_ledger_repo_audit.sh` 机器审计）。
+Two earlier attempts were inconclusive and do not count as reviews. In one, the review package exceeded its limit of 200,000 bytes, because it contained 369 KB of generated ledger files from `specs/065-uiux-evidence-delivery`. In the other, the reviewer made a call that the package does not allow. The third attempt left out the generated ledger files, which `test_obligation_ledger_repo_audit.sh` checks automatically.

@@ -2,30 +2,33 @@
 
 ## Binding Proposal & Scope
 
-Initial repository-wide audit of `<repo-root>` at `827f7f684b41842452ca6af3421a45f3e4d364ef` recommended `方向 1` as the default next slice; affirmative user continuation (`继续优化`) bound scope to that verbatim proposal:
+An audit of the whole repository at `827f7f684b41842452ca6af3421a45f3e4d364ef` proposed four directions. The first, making the `Bash` hot path of a session and the inner-loop gates faster, was recommended as the default. The user approved it as proposed, and this plan covers that direction only. The timings below are the ones measured in the audit.
 
-> 下一步建议按以下四个方向推进（默认优先做 **方向 1**）：
-> ### 1. 会话 `Bash` 热路径与内环门禁再削峰（推荐首选）
-> 1. **`PreToolUse:Bash` 两个最慢钩子按需惰性化（当前 6 钩子串行中位 `331.1 ms`）**
->    - **`owner-dispatch-guard.sh`（每次 `Bash` 占 `117.1 ms`）**：
->      - owner-dispatch.sh 的 `cmd_pretool` 在检查 `.owner-dispatch.json` 是否存在前就先启动 `jq`，未兑现该文件头 L18“未启用仓库先做纯文件探测、零 `git`/`jq` 开销”的设计。
->      - owner-dispatch-guard.sh 每次无条件调用 skill-loading.py，在禁用字节码缓存下每次从源码重编译 1,515 行的 host-input.py（实测仅导入占 `54.2 ms`）。而 `Bash` 分支只对写入 `ccl-skills` 检出内 `skills/|hooks/|scripts/` 的命令生效，普通业务仓或无写操作特征的命令可提前放行。
->    - **`guard-merge-authorization.sh`（每次 `Bash` 占 `75.4 ms`，其余单 `jq` 钩子仅 `~34 ms`）**：
->      - guard-merge-authorization.sh 对任何命令（含 `pytest`、`ls`、`rg`、`git status`）都先无条件跑 **4 次 `git` + 1 次 `sed`** 读取 `origin/HEAD` 与当前分支。这组变量仅在 L976–L987（`git` 段）和 L1284 使用，改为命中对应分支时惰性求值即可省去约 `40 ms`，且无需引入新 shell 词法预筛器（不触碰 `pretool-dispatch` 的 plan.md 已否决的统一调度器或并发竞态方案）。
->    - **宿主桥接冗余与目录边界**：
->      - agy-bridge.py 与 ccl-skills.ts 在 Stop/idle 仍每次 fork 在该宿主恒为空操作的 headless-background-stop.sh；ccl-skills.ts 每次编辑前连跑 3 次 `git rev-parse`，可合并为单次调用。
->      - host-input.py 的 `AGENT_DOC_DIRS` 未排除 Antigravity 会话私有临时目录（`brain/<id>/scratch/*.md`），会把内部草稿误判为面向读者的交付文档并触发 Stop 拦截。
-> 2. **内环最慢的两个门禁脚本提速（`7.26s` + `1.95s`）**
->    - check-spec-references.py（实测 **`1.95s`**，当前第二慢门禁）：对全仓约 2,800 个跟踪文件逐行切分并跑正则。配对实测全仓仅 **86 个文件**含反引号加 specs/ 前缀或豁免项，加入字节级 `b"\x60specs/"` 预筛与目标路径 `resolve()` 缓存后仅需 **`0.36s`**（提速 `>5x`，零语义变化）。
->    - check-ccl-skills.sh（实测 **`7.26s`**）：
->      - check-size-budget.sh 占 **`2.03s`**：33 次 `git show` 循环改单次 `git cat-file --batch` 实测 `308.8 ms → 30.0 ms`，另有 20+ 次 `git diff/ls-files` 子进程可合并。
->      - validate-skill.sh 的 33 次逐目录 `rg` 合并为单次调用可省 `0.40s`。
->      - 主脚本内联 Anti-pattern 27/28 逐 `.sh` 文件 `grep` 循环，以及未加 SHA-256 缓存戳的 generic-r0-leak-scan.sh `--self-test`（对齐旁边的 `--self-test-cached`）一并收敛后，可将 `check-ccl-skills.sh` 压至 **`~3s` 以内**。
+Terms: A *killing-mutation walk* breaks the code on purpose in a throwaway copy and checks that a test fails each time. The *private R0 audit* searches for private information with a list kept outside the repository; `ccl_skill_check_clean_ok` means that it and the repository check passed. *Dual-track* means an independent review plus a challenge that tries to break the change; a *delta pass* reviews only the changes made after them.
+
+**1. Load work lazily in the two slowest `PreToolUse:Bash` hooks.** The 6 hooks run in series with a median of `331.1 ms`.
+
+- `owner-dispatch-guard.sh` takes `117.1 ms` on every `Bash` call.
+  - In owner-dispatch.sh, `cmd_pretool` starts `jq` before it checks whether `.owner-dispatch.json` exists. The file's own header (L18) promises a plain file check with no `git` or `jq` cost for repositories that have not opted in.
+  - owner-dispatch-guard.sh always calls skill-loading.py, which recompiles the 1,515 lines of host-input.py from source each time because bytecode caching is off; the import alone takes `54.2 ms`. The `Bash` branch matters only for commands that write to `skills/|hooks/|scripts/` inside a `ccl-skills` checkout, so commands in ordinary product repositories, or without any sign of a write, can pass early. This plan does the second; see the decision tables.
+- `guard-merge-authorization.sh` takes `75.4 ms` on every `Bash` call; the other hooks with a single `jq` take only `~34 ms`.
+  - It runs 4 `git` commands and 1 `sed` for every command, including `pytest`, `ls`, `rg` and `git status`, to read `origin/HEAD` and the current branch. Only L976–L987 (the `git` part) and L1284 use the values. Reading them when those branches are reached saves about `40 ms`. It needs no new shell pre-parser and does not touch the unified dispatcher or the concurrent design that the plan of `pretool-dispatch` rejected.
+- The host bridges do redundant work and misclassify one private directory.
+  - agy-bridge.py and ccl-skills.ts start headless-background-stop.sh on every Stop or idle event, although it never does anything on those hosts. (Only agy-bridge.py skips it in the end; see the non-goals.) ccl-skills.ts also runs `git rev-parse` 3 times before every edit, which can be one call.
+  - `AGENT_DOC_DIRS` in host-input.py does not exclude Antigravity's private scratch directory (`brain/<id>/scratch/*.md`), so internal drafts are treated as documents for readers and make the Stop hook refuse.
+
+**2. Speed up the two slowest inner-loop gate scripts** (`7.26s` and `1.95s`).
+
+- check-spec-references.py takes `1.95s`, the second slowest. It splits about 2,800 tracked files into lines and runs a regular expression on each. Only 86 files contain a backtick followed by the specs/ prefix, or a waiver. In a paired measurement, a byte-level `b"\x60specs/"` prefilter plus a cache for `resolve()` on target paths brings it to `0.36s`, more than 5 times faster, with the same results.
+- check-ccl-skills.sh takes `7.26s`. The three changes below should bring it under about `3s`.
+  - check-size-budget.sh accounts for `2.03s`. Replacing its loop of 33 `git show` calls with one `git cat-file --batch` measured `308.8 ms → 30.0 ms`, and another 20 or more `git diff/ls-files` processes can be merged.
+  - validate-skill.sh runs `rg` once per directory, 33 times; one call saves `0.40s`.
+  - In the main script, merge the loops that run `grep` file by file for Anti-patterns 27 and 28, and cache the `--self-test` of generic-r0-leak-scan.sh with a SHA-256 stamp, as the call next to it, check-evidence-card-leak.sh with `--self-test-cached`, already does.
 
 Non-goals and preserved rejection boundaries:
 - Do not revive any approach rejected in `specs/pretool-dispatch/plan.md`: no user-writable `.pyc` cache, no concurrent `PreToolUse` hook execution, and no unified `PreToolUse` dispatcher.
 - Do not modify `hooks/test_hook_field_reads.expected.json` (which holds baseline `788470c` and Darwin calibration entries).
-- Do not skip `headless-background-stop.sh` in `packages/opencode-plugin/ccl-skills.ts`: re-deriving against `packages/ccl-skills-npm/test/opencode-hooks.test.mjs` (`L123-145`, `L317`) shows OpenCode `session.idle` explicitly asserts 1:1 execution of every `Stop` command hook in `hooks/hooks.json` with `CLAUDE_CODE_ENTRYPOINT` scrubbed (`headless-background-stop.sh` already exits `0` in ~1.5 ms pure shell when unset). Skip the subprocess only in `hooks/agy-bridge.py:stop()` when `CLAUDE_CODE_ENTRYPOINT` does not match `sdk|sdk-*`, while retaining `headless-background-stop.sh` in `DISPATCH['Stop']` so `--bindings` parity holds.
+- Do not skip `headless-background-stop.sh` in `packages/opencode-plugin/ccl-skills.ts`, as the audit had proposed: `packages/ccl-skills-npm/test/opencode-hooks.test.mjs` (`L123-145`, `L317`) asserts that OpenCode `session.idle` runs every `Stop` command hook in `hooks/hooks.json` exactly once with `CLAUDE_CODE_ENTRYPOINT` scrubbed (`headless-background-stop.sh` already exits `0` in ~1.5 ms pure shell when unset). Skip the subprocess only in `hooks/agy-bridge.py:stop()` when `CLAUDE_CODE_ENTRYPOINT` does not match `sdk|sdk-*`, while retaining `headless-background-stop.sh` in `DISPATCH['Stop']` so `--bindings` parity holds.
 - Stop after Ready PR creation and green GitHub Actions checks; do not merge to `main` or publish npm packages.
 
 ## Extraction Charter
@@ -39,7 +42,7 @@ Non-goals and preserved rejection boundaries:
 | Entrypoint capacity | All `skills/*/SKILL.md` and `agent-context/session-start.md` unchanged (`0` byte/word delta); changes land in `hooks/`, `scripts/`, `packages/opencode-plugin/`, `skills/skill-extraction-workflow/scripts/`, `Makefile`, local `AGENTS.md` contracts, and `source-register.md` |
 | Why shared-skill / plugin runtime vs memory-only | Hook latency, Antigravity scratch false-blocks, and gate execution times affect every contributor and host session automatically; memory cannot alter runtime hooks or CI/local gate speed |
 | Out-of-scope / rejected designs | Rejected in `specs/pretool-dispatch/plan.md`: `.pyc` cache dirs, concurrent `PreToolUse` execution, unified `PreToolUse` dispatcher. Out of scope: OpenCode `Stop` hook skipping (pinned by `opencode-hooks.test.mjs`), `test_hook_field_reads.expected.json` edits, merging PR or npm publish |
-| Verification tier | RED-first unit/integration assertions (`T1`–`T5`), paired `N=7` wall-clock benchmarks (`origin/main` vs candidate), applied differential killing-mutation walk outside the worktree, full local `make test` + `--heavy-only` + `npm test` + `test:pack` + private R0 audit, and independent review + adversarial challenge |
+| Verification tier | RED-first unit/integration assertions (`T1`–`T5`), paired `N=7` wall-clock benchmarks (`origin/main` vs candidate), applied differential killing-mutation walk in a copy outside the worktree, full local `make test` + `--heavy-only` + `npm test` + `test:pack` + private R0 audit, and independent review + adversarial challenge |
 | R0 leakage boundary | Public repository: synthetic paths, dummy tokens, and neutral engineering prose only; zero session IDs/links, model names, personal paths, or internal hostnames on shared Git or tracked surfaces |
 
 ## Shared-Gate Artifact Classification & Implementation Boundary
@@ -69,7 +72,7 @@ Non-goals and preserved rejection boundaries:
 2. **How could a crafted input bypass a guard via the new fast path?**
    - `owner-dispatch.sh`: JSON `\uXXXX` escape hiding `Edit`/`Write`/`apply_patch` -> blocked by requiring `*\\*` to take the `jq` path.
    - `skill-loading.py`: shell quote splitting (`r'm'`), path prefix (`/bin/cp`), heredoc without space (`python3<<EOF`), or backslash (`\rm`) hiding a write command -> blocked by returning `True` whenever `\` or `>` is present and otherwise matching `BASH_WRITE_HINT_RE` after stripping `'`/`"` with `[\s;&|<>()/]` boundaries.
-   - `guard-merge-authorization.sh`: `git -C <bad> push` falling back to `cwd` branch -> `ensure_base_git_context` runs before every `base_*` read in `push|merge|pull` AND before the `L1284` degrade check when `masked` matches `git ... (push|merge)`.
+   - `guard-merge-authorization.sh`: `git -C <bad> push` falling back to `cwd` branch -> `ensure_base_git_context` runs before every `base_*` read in `push|merge|pull` AND before the `L1284` check, which warns that the default branch is unknown, when `masked` (the command with its quoted text masked) matches `git ... (push|merge)`.
    - `generic-r0-leak-scan.sh --self-test-cached`: shared `/tmp` symlink/permissions -> requires `! -L`, `-d`, `-O`, and mode `700`, else runs uncached `run_self_test`.
 3. **Secrets / PII exposure?** None read or persisted; stamp files store only the 64-hex SHA-256 of `generic-r0-leak-scan.sh`.
 4. **Blast radius on failure?** Guards fail closed; cache validation failures fall back to uncached `run_self_test`.

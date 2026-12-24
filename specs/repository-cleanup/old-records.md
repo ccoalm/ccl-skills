@@ -75,9 +75,9 @@ A search for names alone is not enough. Three earlier versions of this list, wit
 
 Inside the folders that stay, 233 files, mostly saved review results, are not named one by one anywhere. They are the evidence for records in use, so they stay too.
 
-## Left for the maintainer to decide
+## Looks open, but is settled
 
-[Review reliability](../oe-2-review-reliability/evidence/validation.md) says that a security review was still pending, and leaves it to the maintainer whether to go ahead without it. The change was merged on 2026-12-12 with the review still pending. Nothing records whether it was done later or the risk was accepted.
+[Review reliability](../oe-2-review-reliability/evidence/validation.md) says that a security review was still pending, and that the maintainer had to decide whether to go ahead without it. That decision was made on 2026-12-12: the description of pull request #314 said that the review was pending, and the maintainer merged it. The record lists what was checked and which risk remains. Since then, the [risk rules](../../skills/feature-risk-router/SKILL.md) say that this status alone does not call for anyone's signature.
 
 ## Guides and evaluation data
 

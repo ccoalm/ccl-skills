@@ -1,11 +1,11 @@
-# `delta-3.json` 的处置
+# Findings of `delta-3.json`
 
-增量复查是挑战之后最后一次外部评审。五条都是 P2，按源码和工具输出逐条处置，不再送审。
+This incremental review was the last external one after the challenge. All five findings are P2. Each was resolved as shown below from the source and tool output, without another review. "The plan" is `specs/architecture-skill-consolidation/plan.md`.
 
-| 发现 | 处置 | 依据 |
+| Finding | What was done | Basis |
 | --- | --- | --- |
-| `validation.md` 第 3 行说表里每项都跑在最终提交上，但设计任务对照和实现探针测的是早一版 | 已修 | 表头说明改为只有前八行跑在最终提交上；三行行为对照各自写明测的是哪一版文本 |
-| 方案 11.12 末尾的重测只有文字，没有逐次记录 | 已补 | `retest-strictest-task.md`：6 次的有效性、加载文件、字节、成本和各评分项，由运行记录生成 |
-| 方案 11.12 说三个参考文件的括注都对过，但没有对照记录 | 已补并收窄 | `summary-qualifier-scan.md` 逐条列出 13 条候选和判断，并写明扫描按关键词取候选、不保证穷尽；方案原文从「逐条对了」改为「按关键词对了一遍」 |
-| `challenge-3a-dispositions.md` 前两条只说变基之后没有改动，没有给出比对 | 已补 | 处置文件末尾补了 `git diff` 结果、登记行增删数和台账审计输出 |
-| `challenge-3a-dispositions.md` 第四条只记了 Bash 的限度，没有说明 hook 的其余路径 | 已补 | 处置文件末尾写明本分支对 hook 只改了拒绝理由的文字，分派、归一化、状态和异常处理未改，并列出测试结果 |
+| Line 3 of `validation.md` said that every check in the table ran on the final commit, but the design-task comparison and the implementation probe measured an earlier version of the skill text | Fixed | The introduction now says that only the first eight rows ran on the final commit, and each of the three behavior rows names the version it measured |
+| The retest at the end of plan 11.12 was only described, without a record of each run | Added | `retest-strictest-task.md`, generated from the run records: validity, loaded files, bytes, cost and rubric items met for all 6 runs |
+| Plan 11.12 said that the parenthetical notes of the three references had all been compared, without a record | Added, and the claim narrowed | `summary-qualifier-scan.md` lists the 13 candidates with a judgment each and says that the keyword scan may not be exhaustive. The plan now says "a keyword scan" and not "one by one" |
+| The first two rows of `challenge-3a-dispositions.md` said only that nothing had changed after the rebase, without the comparison | Added | The end of that file has the `git diff` result, the register rows added and deleted, and the ledger audit output |
+| The fourth row of `challenge-3a-dispositions.md` recorded only the limit for Bash and not the other paths of the hook | Added | The end of that file says that the branch changed only the text of the refusal, that dispatch, normalization, state and error handling are unchanged, and gives the test results |
