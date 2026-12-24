@@ -16,7 +16,7 @@ A cause is proven only when all four hold. Until then call it a `hypothesis` and
 1. **It switches the failure on and off.** Create only the suspected condition and the same failure appears; remove only that condition and it goes. For a run that cannot be repeated, its own records show something only this cause produces. A green rerun, a reading of the code, or a fix that turned the test green does not show this.
 2. **It accounts for the whole failure**: every reported symptom, its size, why it started when it did, and why it hits only these cases. If it explains half of a slowdown or two failures of three, another cause remains.
 3. **It says what is wrong, not only what happened**: which code, config or data breaks which contract, so the fix also covers related failures.
-4. **Its other effects are checked.** The same mechanism often does damage nobody reported: wrong data saved without an error, records lost, another caller hit. Look for it and tell the user what must be checked or repaired.
+4. **Its other effects are checked.** The same mechanism often does damage nobody reported: wrong data saved without an error, records lost, another caller hit. Look for it and tell the user what to check or repair.
 
 **Then fix it now (Phase B), also when the question was only "can I merge?" or "was anything affected?". A suggested follow-up fix leaves the defect open. Every user limit and gate listed there stops the step it covers.**
 
@@ -29,7 +29,7 @@ A question about the cause that your access can answer is your next step, not a 
 | What stopped you | Next step |
 | --- | --- |
 | It passes on rerun, or passes alone | The rerun removed the trigger. Put the failing run's conditions back; see Intermittent below. |
-| The log does not say why | Log the swallowed error and the values there, redacted as in Phase A.2, then make it fail again on a synthetic target. Keep any logging that would explain the next occurrence. |
+| The log does not say why | Log the swallowed error and the values there, redacted as in Phase A.2, then reproduce it on a synthetic target. Keep any logging that would explain the next occurrence. |
 | The logs or data from that run are gone | Rebuild the case from the code and inputs, look for other copies, and close the logging gap. |
 | A query, search or command failed, or returned nothing and you have not confirmed it covers the case | You have not read that source; it is not a sign of health. Fix the query or use another source you may read. |
 | A device, service, tool or permission seems unavailable | Try it within the Phase A.1 safety preflight, then remediate. Only an actual refusal or failure counts; never work around a refused permission. |
@@ -51,8 +51,8 @@ Hand it back without a proven cause only when access was actually refused, the o
 **Slower, costlier or worse than before**
 
 - Measure the good and the bad version the same way, split the total by stage, and follow the largest difference.
-- Find what changed: commits, config, dependencies, data volume. Switch one change at a time and measure it, including the change that was meant to help.
-- Check that the parts explain the whole gap; parallel or interacting causes may show only when undone together. After the fix compare with the last good number, not with the bad one; a remaining gap is another cause.
+- Find what changed: commits, config, dependencies, data volume. Switch one change at a time and measure it, including the one meant to help.
+- Check that the parts explain the whole gap; parallel or interacting causes may show only when undone together. After the fix compare with the last good number, not the bad one; a remaining gap is another cause.
 
 ## Non-Negotiable Rules
 
@@ -82,7 +82,7 @@ Hand it back without a proven cause only when access was actually refused, the o
    - **`git bisect` is the default binary-search tool when the failure is a regression with a known-good and known-bad commit**.
      - Script exit codes: **0 = good; any non-zero exit in 1..127 except 125 = bad; 125 = untestable (skip)**. Emit 125 ONLY when the commit cannot be built or prepared (`make || exit 125`), never when the test fails.
      - **The script must be deterministic**: a flaky reproduction makes bisect converge on the wrong commit. Fix the script first (loop N times, assert ≥M failures, then exit 1) or switch to logging/tracing diagnosis.
-     - Do not bisect the whole history when evidence confines the cause to known paths: `git bisect start <bad> <good>... -- <paths>` narrows by path and by every known-good commit. If the restricted search finds no reproducing commit, rerun over the full range: dependency, generator, build-config, or schema changes can sit outside those paths. Merge regressions, slowdowns and handing off a half-finished search: `references/diagnosis-playbook.md`.
+     - Do not bisect the whole history when evidence confines the cause to known paths: `git bisect start <bad> <good>... -- <paths>` narrows by path and by every known-good commit. If the restricted search finds no reproducing commit, rerun over the full range: dependency, generator, build-config, or schema changes can sit outside those paths. Merge regressions, slowdowns and handing off a half-finished search: `references/diagnosis-playbook.md`; stack-specific script idioms: the stack dev skills.
    - **With no orderable or partitionable axis (commit, input, dependency version, config, dataset) that has a reliable good/bad predicate, compare against a known-working analog**: a passing sibling test, the same operation on another service, a last-good build, env or config. First verify the analog really passes and has the same contract, then enumerate *every* difference, however small. Each difference is a hypothesis to verify, not a proven cause.
    - For build or release-tool failures, shrink the failing command to the smallest owning tool before editing application code.
    - **A multi-component failure (client → service → store) must be localized to one boundary in a single instrumented run when the chain can be re-run safely and every boundary is reachable, before hypotheses fan out**: log allowlisted, redacted metadata at each boundary (ids, sizes, status codes, field presence, config keys received), never raw bodies, headers, secrets, PII, or env/config values (inspect those only ephemerally); run once, find the first wrong boundary, then hypothesize inside that component only. When the chain is historical, partially observable, or unsafe to instrument, use the telemetry path (step 4), partial boundary evidence, or layer narrowing and record the visibility gap.
