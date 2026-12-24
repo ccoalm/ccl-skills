@@ -51,7 +51,8 @@ def record(name, value, append=False):
 
 def hang():
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    record("hang_pid", str(os.getpid()))
+    record("hang_pid.tmp", str(os.getpid()))  # a test may read hang_pid as soon as it exists, so it appears complete
+    os.replace(STATE / "codex_hang_pid.tmp", STATE / "codex_hang_pid")
     for _ in range(int(os.environ.get("FAKE_CODEX_HANG", "120"))):
         time.sleep(1)
     sys.exit(0)

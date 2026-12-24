@@ -90,8 +90,12 @@ HANG_CHILD = r"""
 import os, signal, sys, time
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 state = sys.argv[1]
-open(os.path.join(state, "hang_child_pid"), "w").write(str(os.getpid()) + "\n")
-open(os.path.join(state, "kimi_hang_started"), "w").write(str(os.getppid()) + "\n")
+def publish(name, pid):  # a test may signal or read as soon as the file exists, so it appears complete
+    path = os.path.join(state, name)
+    open(path + ".tmp", "w").write(str(pid) + "\n")
+    os.replace(path + ".tmp", path)
+publish("hang_child_pid", os.getpid())
+publish("kimi_hang_started", os.getppid())
 left = bound = int(os.environ.get("REVIEW_GATE_TEST_HANG_SECONDS") or "300")
 while left > 0:
     time.sleep(1)
