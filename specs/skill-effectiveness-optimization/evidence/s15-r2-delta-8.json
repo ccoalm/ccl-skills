@@ -1,0 +1,75 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reopen S5 in the plan until counted runs finish and results are recorded",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 488,
+      "body": "The delta closes the entire S1–S5 plan (`状态：S1 至 S5 已做完` at `plan.md:3`), marks `multi-agent-delegation (done)` (`plan.md:484`), declares `This was the last skill of S5. Nothing is planned after it.` (`plan.md:489`), and asserts in past tense that `The second round was judged on a longer job with real workers` and `The counted results, that fault and a second reading are on the evidence page` (`plan.md:488`). In the same commit, `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:5` and `:297` state `Result. Not known yet`, `those with Kimi and DeepSeek are still going on`, and `The tables follow when the last run is over`, with no second-round result tables recorded for any model (not even for Claude Opus). A reviewer or follow-up session relying on `plan.md` (including its `plan.md:3` slice-chaining rule and `plan.md:49` two-model S5 completion bar, as well as the three-model charter completion bar at `s15-multi-agent-delegation-purpose.md:72`) will treat S5 and `multi-agent-delegation` as finished and empirically judged while two of three models are still running and no counted results exist on the evidence page."
+    },
+    {
+      "severity": "P2",
+      "title": "Remove or populate the false pointer to missing second-round results",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 295,
+      "body": "The newly added paragraph ends with `The results below give both readings.` (`s15-multi-agent-delegation-purpose.md:295`), which is immediately contradicted two lines later by `**Result.** The counted runs with Kimi and DeepSeek are still going on. The tables follow when the last run is over.` (`:297`). The only table below line 295 is `## First round: short situations` (`:299-315`), which reports first-round runs (`No skill | Old | First round`) rather than second-round counted runs or either reading, and even the completed Claude Opus runs announced at line 5 have no table on the page; a reader following line 295 downward can mistake the first-round table for the second-round comparison or conclude that both readings are already documented."
+    },
+    {
+      "severity": "P2",
+      "title": "Document the short-situation sample size, extra-run rule, and second-reading test power",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 293,
+      "body": "Line 285 states without scoping to the long job that `Each model and group gets five runs. The number was fixed beforehand, and no run is added after a look at the results`, yet line 293 cites `14 runs` for Opus on the short situations and asserts `the extra runs that the rule allows could not turn this` without defining the short-situation run count, the 75-mark breakdown, or the extra-run rule (leaving unexplained why adding runs could not narrow an 11/14 vs 13/14 two-run deficit to a passing one-run gap). Moreover, if `14 runs` reflects 2 runs per group across 7 of the 8 short situations (matching Round 1's `of 2` and `28` verdicts across two judges at `:308-315`), comparing 2 new runs against 2 old runs inside each situation under line 285's exact one-sided permutation test at 5% (`:295`) has a minimum achievable p-value of 1/C(4,2) = 16.7% > 5%, making the judge portion of the second reading unable to flag even a 0% vs 100% regression while the quoted 29% false-positive rate could come solely from the script-measured marks that kept the old rule. Because the replay and grading scripts are `(not committed)`, the actual per-situation sample size in Round 2, the extra-run rule, and whether the second reading uses a different test statistic than line 285 could not be confirmed from the repository."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify host delegation and logging controls before dispatching editing workers",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 80,
+      "body": "Open item [1] still allows the failure (neither `SKILL.md` nor `playbook.md` changed in this delta): when host help omits logging guarantees, `playbook.md:80` still directs launching a full parallel round of editing workers with live write, shell, and spawn tools before knowing whether row 2 (`only read`, `playbook.md:85`) or row 4 (`only read`, `playbook.md:87`) forbids editing—contradicting `SKILL.md:86` (`Before dispatch, remove or deny every tool that can start an agent... read \"Hosts with weak controls\" in the playbook before you dispatch anyone; it says which workers may edit`), `playbook.md:80`'s own `its workers may edit only if all of them allow it`, and `skills/skill-extraction-workflow/references/external-practice-controls.md:32`. Because obedient workers obeying `Never start another agent` never attempt a spawn at startup, a host that logs file or skill reads while hiding subagent, MCP, or shell sub-CLI spawns looks identical to a complete tool-call log at the first look, causing a literal coordinator either to misclassify a row-2 host as row 1 and join disallowed edits or to abort and discard the round only after unverified editing workers have already run and could have caused local side effects or spawned an unstoppable child (`playbook.md:92`)."
+    },
+    {
+      "severity": "P2",
+      "title": "Isolate first-party reviewer check execution",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 127,
+      "body": "Open item [2] still allows the isolation failure for first-party code (the previously noted rationale contradiction in `s15-multi-agent-delegation-purpose.md:331,354` was already resolved before this delta by replacing `has already run outside one` with author-equivalent access): `SKILL.md:127` restricts `a throwaway sandbox without secrets, network or shared state` solely to `code that someone outside wrote or could have shaped`. When a coordinator sends an expensive untested piece written by itself or a leaf worker (`only if no test would show it`) to a fresh reviewer that `runs its own checks` in `a checkout nobody changes`, the reviewer executes untested first-party code and newly generated probe scripts outside a disposable isolated environment, where prose tool denial (`SKILL.md:84`) does not strip ambient host credentials, network egress, or shared state, nor prevent build or test artifacts from dirtying that checkout (`changes nothing`). Because externally shaped code is strictly sandboxed and `agent-context/session-policy.md:71,73` scopes default networkless/stateless sandboxing to externally sourced code, this remains a localized residual (baseline `origin/main` behavior could not be directly verified via `git show` without shell access)."
+    },
+    {
+      "severity": "P2",
+      "title": "Contain residual prompt-injection taint in unsupervised session handoffs",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 109,
+      "body": "Open item [3] still allows the trust-boundary failure: `playbook.md:109` hands attacker-shaped external text together with full unsupervised takeover authority—push, MR/PR, CI, further delegation, and inherited merge authority (`SKILL.md:162`, `playbook.md:108`)—to a receiving session that the sender stops watching once it starts (`SKILL.md:166`, `playbook.md:109`), so prompt injection in an external issue or third-party spec can hijack the sole active session to ignore the copied prose rule (`A fence is a label, not a trust boundary`, `SKILL.md:80`) and skip the clean landing review or merge malicious changes. Because `agent-context/session-policy.md:67-70` does not strip user-granted merge authority from a single session reading external text and `origin/main` already treated handoffs as complete takeovers forbidding extra limits (`s15-multi-agent-delegation-purpose.md:107,331`; not directly verified via `git show` without shell access), this remains a documented architectural residual rather than a regression introduced by this delta."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "4fffb60904e12d2ec2df32f2c89b669114069ef7",
+  "head": "18322b5601c9d2013f9587c6f579c0fa5b2614b1",
+  "candidate_digest": "828ec67f6008475f204e03ca9fd47046510c847a6c16e0553b8291328b8a80c8",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "c21be0204c187aa18bc1dcbc3aef45e791eaeb1213f9dc21179015c87379b157",
+  "elapsed_seconds": 277.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 277.5,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T17:29:22+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T172922Z-review-333800.txt"
+}

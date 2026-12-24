@@ -485,7 +485,7 @@ Claude Code 给技能列表的预算约为上下文窗口的 1%，超出时会�
   - Real sessions show that the trouble comes after dispatch: the user had to ask who has the work, what it waits for, and whether it is done, and workers sat at a prompt that nobody looked at.
   - The entry is now six steps in the order of the work: decide piece by piece, split, brief, keep the work moving, check and join each piece as it comes back, finish and tell the user. No test requirement was moved out or shortened.
   - The first round replayed eight short situations. It showed that single rules fire, not that shared work gets better, and it missed the bar set beforehand.
-  - The second round was judged on a longer job with real workers, by quality first and time second, against a mark written beforehand. By its letter the mark is not met: its rule for the short situations calls even two identical texts different most of the time. The counted results, that fault and a second reading are on the evidence page.
+  - The second round was judged on a longer job with real workers, by quality first and time second, against a mark written beforehand. On that job the new text does better than the old one: contradictions in the user's documents go to the user, and two of three models finish sooner. The mark as a whole is not met. A second job, held back until the text was final, came out slightly worse, and so did two small marks of the short situations. The evidence page has the figures and says how little these two rules can show.
   - This was the last skill of S5. Nothing is planned after it.
 
 按本机真实加载的用量反推，这类文字每个 token 约合 2.9 字节，5,000 token 约等于 14,300 字节正文。之前按 17,000 字节估算偏宽，`code-review` 的 11,790 字节仍在限内。引用文件平时几乎没人读：加载 `testing-strategy` 的 834 个 Claude 会话里，830 个没有再读它的任何引用文件，所以日常要用的规则必须留在入口。

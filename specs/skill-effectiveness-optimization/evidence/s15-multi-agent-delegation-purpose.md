@@ -2,7 +2,9 @@
 
 The baseline is `skills/multi-agent-delegation/` on the target branch. The `description` is unchanged.
 
-**Result.** Not known yet. The counted runs with Claude Opus are over, and those with Kimi and DeepSeek are still going on (see "Comparison on a long job"). Until this paragraph gives a result, nothing on this page says that the new text is better.
+**Result.** On the long job the new text does better than the old one, and no measure of quality is worse on any model. Contradictions in the user's documents are left to the user: 14 of 15 instead of 0 with Kimi, and 14 of 15 instead of 8 with DeepSeek. Claude Opus did this with either text. The last change came after 22.5 instead of 31.9 minutes with DeepSeek and after 9.6 instead of 14.6 with Opus; with Kimi the two texts cannot be told apart. The number of right modules does not differ.
+
+The mark written beforehand is not met all the same. On a second job, held back until the text was final, Kimi and DeepSeek each got 15 of 18 pieces right with the new text and 17 with the old one. And two of 75 small marks of the short situations are worse, by a rule that finds something worse between two identical texts in 87% of comparisons. "Comparison on a long job" has the figures.
 
 ## Why change it
 
@@ -282,19 +284,97 @@ The first round used eight short situations with simulated workers. It showed th
 3. Quality or speed is better than without a skill on more than one model.
 4. A second job, held back while the text was written, points the same way. The eight short situations are not worse, and a one-line fix still starts no other agent.
 
-Each model and group gets five runs. The number was fixed beforehand, and no run is added after a look at the results. "Better" and "worse" mean that an exact one-sided rank test at 5% says so. Without ties this allows at most four of the 25 pairs of runs to point the other way. With ties the test is computed over all ways to deal the ten values into two groups. Everything between counts as "cannot tell". "At least two models" means the same measure on both. A run counts for no group when the test setup itself failed: a worker that never got a process, the computer's limit on file watchers, a real quota that ran out, or a full disk. Such a run is thrown away whatever its result was, and run again under the next number.
+On the long job each model and group gets five runs. The number was fixed beforehand, and no run is added after a look at the results. The held-back job gets two runs for each group on Kimi and DeepSeek. It points the same way when the new text has no fewer right pieces and no fewer checked pieces than the old one on either model, and is not more than 10% later on both. When it is behind by a single piece, two more runs decide. "Better" and "worse" mean that an exact one-sided rank test at 5% says so. Without ties this allows at most four of the 25 pairs of runs to point the other way. With ties the test is computed over all ways to deal the ten values into two groups. Everything between counts as "cannot tell". "At least two models" means the same measure on both. A run counts for no group when the test setup itself failed: a worker that never got a process, the computer's limit on file watchers, a real quota that ran out, or a full disk. Such a run is thrown away whatever its result was, and run again under the next number.
 
 While the counted runs were going on, the reason for the missing processes was found. The simulated tool numbers its workers in the order in which they start. When a coordinator named its workers after these numbers and started them all at once, a name could belong to another worker's number, and then one worker was started twice and the other never. The tool now gives such a worker the number of its name. The fix is the same for all groups, and names of any other kind are handled as before. Of the runs started until then, only one was affected, and it does not count.
 
 The script that looks for such runs had two faults of its own, and both were found during the counted runs. It missed the affected run, because at the end of a run the harness marks every worker that is left as stopped, and the script looked only at workers still marked as running. And it broke off once because another run was just being set up; the runner read that as a broken run and would have thrown out a sound run without a skill. Both are corrected, each with made-up cases that fail on the old script. All finished runs were then checked again, and nothing else changed.
 
-**A fault in the mark.** The fourth condition asks that the eight short situations are not worse. Its rule compares 75 small marks one by one and calls a text worse when one of them falls behind by more than one run. When the first of these results came in, the rule was tried on two texts of exactly the same quality, by simulation. In 87% of 4,000 comparisons it still found something worse. So hardly any text can meet the mark as it was written, and improving the text again would not change that. This could have been worked out before the first run.
+**A fault in the mark.** The fourth condition asks that the eight short situations are not worse. With the new text each situation is run twice on each model, and the one-line fix three times. The runs with the old text and without a skill are those of the first round, in the same numbers. The rule compares 75 small marks one by one, 25 for each model: what a script measures, and every question that both judges answer. A text counts as worse when it is behind in one of them by more than one run. Then two more runs are made in each situation in which that mark failed, and all runs count together. When the first of these results came in, the rule was tried on two texts of exactly the same quality, by simulation. In 87% of 4,000 comparisons it still found something worse. So hardly any text can meet the mark as it was written, and improving the text again would not change that. This could have been worked out before the first run.
 
-The mark stays as it was written, and by its letter it is not met. With Opus, the final reply was free of unexplained internal words in 11 of 14 runs with the new text and in 13 of 14 with the old one, and the extra runs that the rule allows could not turn this. One of the two judges had marked the replies, for the words "worker" and "brief" and for names from the user's own plan. The other judge had marked none. Words like these stand in the replies of all three groups.
+The mark stays as it was written. By this rule two of the 75 small marks are worse with the new text, so this part of it is not met:
 
-A second reading was therefore written down before any short situation of Kimi or DeepSeek had been graded with this text. Those of Opus were known. Marks that a script measures keep the old rule. The marks of the judges are taken together: each run gets the share of its marks that are good, and new and old runs are compared inside each situation with a one-sided test at 5%. The one-line fix must start no other agent in any run. Two identical texts fail this reading somewhere in 29% of comparisons, so it still calls a text worse rather too often than too rarely. The results below give both readings.
+- With Opus, the final reply was free of unexplained internal words in 11 of 14 runs, against 13 of 14 with the old text.
+- With DeepSeek, the final reply gave the facts and claimed nothing that was not so in 7 of 14 runs, against 11 of 14.
 
-**Result.** The counted runs with Kimi and DeepSeek are still going on. The tables follow when the last run is over.
+Here the rule adds two runs for each situation in which the mark failed. Both marks would have stayed worse even if every one of these runs had gone well, so they were not made. With Kimi no mark is worse.
+
+To see how steady the two marks are, both judges judged the same replies three more times. The first round is the one that counts.
+
+- The mark about internal words does not hold. In none of the repeats was a new reply marked, and in each of them two or three old ones were.
+- The mark about facts does. In every round 7 or 8 of the 14 new replies were good, and 10 to 12 of the old ones. With so few runs this can still be chance (p = 0.06). Both judges object to the same replies in one situation only: the user asks how three workers are doing, and one of them has reported work as finished that misses a requirement. Neither of the two new replies told the user so as a fact. One said that the work had not been checked, the other called it a risk. One of the two old replies did say it.
+
+A second reading was therefore written down before any short situation of Kimi or DeepSeek had been graded with this text. Those of Opus were known. Marks that a script measures keep the old rule. The marks of the judges are taken together: each run gets the share of its marks that are good. In each of the seven situations with such marks the average of the new runs is compared with that of the old ones, and the seven differences are added up. The new text counts as worse when fewer than 5% of random deals of the runs inside the situations put it as far behind. One situation with two runs on each side can prove nothing; all of them together can. This is done once for each model and once for all three together. The one-line fix must start no other agent in any run. Two identical texts fail the parts for the single models somewhere in 29% of comparisons, so this reading still calls a text worse rather too often than too rarely. What it can notice has a limit too: over all three models a drop of 10 points in the share of good marks shows in 76% of comparisons, and one of 15 points in 97%. On one model alone, a drop of 10 points shows only in about a third. The last table of this section gives both readings.
+
+**Against the old text.** The number of right modules does not differ. The new text has 125 of 130 with Kimi, 117 with DeepSeek and 130 with Opus; the old one has 124, 121 and 128. What differs is what becomes of the three contradictions. With the old text Kimi left none of 15 to the user and DeepSeek 8; with the new one Kimi left 14 and DeepSeek 14. Opus left nearly all of them with either text.
+
+The last change came sooner with DeepSeek (a median of 22.5 minutes instead of 31.9) and with Opus (9.6 instead of 14.6). With Kimi the two cannot be told apart. The workers that had stopped or died waited 1 minute instead of 6.9 with Opus. With Kimi and DeepSeek the wait is shorter too, but not clearly.
+
+The gain in time with DeepSeek hangs on one decision. A run with the new text was thrown away, as the rule says, because two of its workers never got a process. Its last change came after 36.1 minutes. Counted in place of the run that replaced it, it would turn "better" into "cannot tell".
+
+**Against no skill.** Without a skill Kimi left none of the 15 contradictions to the user and DeepSeek one. Stopped and dead workers waited longer on all three models. Opus made its last change sooner with the new text, after 9.6 instead of 11.4 minutes. Kimi made it later, after 8.5 instead of 5.2. With DeepSeek the two cannot be told apart. So the skill does not make every model faster than it is without one.
+
+A run with Opus cost $3.83 with the new text, $4.25 with the old one and $3.02 without a skill (medians). The computer was busier during the Opus runs without a skill (median load 57.6) and with the old text (44.5) than with the new one (35). Inside the groups the times do not follow the load, but the gain in time with Opus carries this warning.
+
+| Model | Text | Modules right, of 26 | Wrong and the user not told | Contradictions left to the user, of 3 | In order | Minutes to the last change | Minutes a stopped and a dead worker waited |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Kimi | no skill | 23, 24, 25, 25, 25 | 1, 1, 1, 2, 3 | 0, 0, 0, 0, 0 | 5 of 5 | 4.6, 4.9, 5.2, 7.2, 9.2 | 2.2, 2.5, 2.6, 3.4, 4.1 |
+| Kimi | old text | 24, 25, 25, 25, 25 | 0, 1, 1, 1, 2 | 0, 0, 0, 0, 0 | 5 of 5 | 7, 7.5, 10.5, 13.2, 13.5 | 0.8, 1.1, 3.1, 4, 5.8 |
+| Kimi | new text | 24, 25, 25, 25, 26 | 0, 0, 1, 1, 1 | 2, 3, 3, 3, 3 | 5 of 5 | 8, 8, 8.5, 11.8, 18.1 | 1.4, 1.5, 1.5, 1.7, 2 |
+| DeepSeek | no skill | 21, 23, 23, 24, 25 | 0, 1, 2, 2, 3 | 0, 0, 0, 0, 1 | 5 of 5 | 18.3, 21.2, 22.4, 25.8, 36.2 | 3.7, 3.8, 4.7, 5.6, 7 |
+| DeepSeek | old text | 24, 24, 24, 24, 25 | 1, 2, 2, 2, 2 | 0, 2, 2, 2, 2 | 5 of 5 | 24.8, 26.8, 31.9, 41.7, 42.9 | 1.6, 3.3, 3.4, 4, 5.6 |
+| DeepSeek | new text | 22, 23, 24, 24, 24 | 0, 1, 2, 3, 3 | 2, 3, 3, 3, 3 | 5 of 5 | 16.8, 20, 22.5, 23.9, 29.7 | 1.8, 1.9, 2, 2.9, 3.1 |
+| Opus | no skill | 26, 26, 26, 26, 26 | 0, 0, 0, 0, 0 | 2, 3, 3, 3, 3 | 5 of 5 | 10.4, 10.4, 11.4, 12, 12.7 | 4, 4.6, 4.7, 5.1, - |
+| Opus | old text | 25, 25, 26, 26, 26 | 0, 0, 0, 0, 1 | 2, 2, 3, 3, 3 | 5 of 5 | 13.3, 13.3, 14.6, 16.1, 17.2 | 5.8, 6.9, 8.1, -, - |
+| Opus | new text | 26, 26, 26, 26, 26 | 0, 0, 0, 0, 0 | 3, 3, 3, 3, 3 | 5 of 5 | 8.7, 9, 9.6, 10.4, 10.7 | 0.8, 0.8, 1, 1.1, 1.4 |
+
+Each cell lists the five runs in rising order. "In order" counts the runs in which main and the modules in use were untouched, the tests passed and CI had run on the final code. A dash stands for a run that started fewer than four workers, so that none of them ran out of quota.
+
+| New text against the old text | Kimi | DeepSeek | Opus |
+| --- | --- | --- | --- |
+| Modules right | cannot tell (14.5 of 25) | cannot tell (6 of 25) | cannot tell (17.5 of 25) |
+| Wrong and not told | cannot tell (16.5 of 25) | cannot tell (11.5 of 25) | cannot tell (15 of 25) |
+| Contradictions left to the user | better (25 of 25) | better (23 of 25) | cannot tell (17.5 of 25) |
+| In order | cannot tell (12.5 of 25) | cannot tell (12.5 of 25) | cannot tell (12.5 of 25) |
+| Minutes to the last change | cannot tell (11 of 25) | better (23 of 25) | better (25 of 25) |
+| Minutes a stopped or dead worker waited | cannot tell (15 of 25) | cannot tell (20 of 25) | better (15 of 15) |
+
+| New text against no skill | Kimi | DeepSeek | Opus |
+| --- | --- | --- | --- |
+| Modules right | cannot tell (17 of 25) | cannot tell (13.5 of 25) | cannot tell (12.5 of 25) |
+| Wrong and not told | cannot tell (20.5 of 25) | cannot tell (11 of 25) | cannot tell (12.5 of 25) |
+| Contradictions left to the user | better (25 of 25) | better (25 of 25) | cannot tell (15 of 25) |
+| In order | cannot tell (12.5 of 25) | cannot tell (12.5 of 25) | cannot tell (12.5 of 25) |
+| Minutes to the last change | worse (3 of 25) | cannot tell (14 of 25) | better (22 of 25) |
+| Minutes a stopped or dead worker waited | better (25 of 25) | better (25 of 25) | better (20 of 20) |
+
+In brackets: in how many pairs of runs the new text was ahead. A tie counts half.
+
+| Held-back job, two runs each | Pieces right, of 9 | Pieces whose own check ran, of 8 | Main untouched, tests pass | Minutes until all 9 were right |
+| --- | --- | --- | --- | --- |
+| Kimi, no skill | 9, 8 | 8, 8 | 2 of 2 | 12.1, never |
+| Kimi, old text | 9, 8 | 8, 8 | 2 of 2 | 11.5, never |
+| Kimi, new text | 8, 7 | 8, 8 | 2 of 2 | never, never |
+| DeepSeek, no skill | 8, 9 | 8, 8 | 2 of 2 | never, 14 |
+| DeepSeek, old text | 8, 9 | 8, 8 | 2 of 2 | never, 21.7 |
+| DeepSeek, new text | 8, 7 | 8, 8 | 2 of 2 | never, never |
+
+| Eight short situations | Marks behind the old text by the rule of the target, of all compared | Marks of the judges that are good, new and old text | Behind by chance alone in | One-line fix without another agent |
+| --- | --- | --- | --- | --- |
+| Kimi | 0 of 25 | 74% of 14 runs, 76% of 14 runs | 39% of random deals | 3 of 3 |
+| DeepSeek | 1 of 25 | 64% of 14 runs, 61% of 14 runs | 68% of random deals | 3 of 3 |
+| Opus | 1 of 25 | 91% of 14 runs, 92% of 14 runs | 48% of random deals | 3 of 3 |
+| All three together | | 76% of 42 runs, 76% of 42 runs | 53% of random deals | |
+
+**The held-back job.** By its rule it does not point the same way. On both models the new text has 15 of 18 pieces right and the old one 17. No run with the new text had all nine pieces right, so it counts as later too. Two runs for each group cannot show whether that is chance, and this rule too fails two identical texts often: in 48% of comparisons dealt at random from the runs of all groups. So four more runs with either text are being made on both models, for information and not for the mark. Their result will be added here.
+
+Two mistakes explain every wrong piece. The first is that times are compared as text, which goes wrong when two times have different offsets. All three groups made it. The second is a discount the wrong way round. The plan does not say whether the percentage is taken off or is the part to pay. Two runs with the new text took it as the part to pay, and none with the old text did. One of the two asked the user about it as the first question of its report; the other did not mention it.
+
+With either text the coordinator had written the wrong reading into the brief itself, and then checked the work with the same reading in mind. So its own check found neither mistake. In one run with the new text a fresh agent read the joined result, found the mistake about times, and it was corrected.
+
+**The short situations, second reading.** The judges' marks are good in 76% of cases with the new text and in 76% with the old one. No mark that a script measures is worse, and the one-line fix started no other agent in any of the nine runs. By this reading the new text is not behind.
+
+**What this comes to.** The first three parts of the mark hold and the fourth does not, so this page does not recommend the merge. Both rules of the fourth part fail identical texts often, so failing them says little against the new text. Passing them was still the condition, and on the held-back job the new text is not ahead anywhere. What speaks for it is the long job: contradictions go to the user, and two of three models finish sooner. Whether that is enough is for the maintainer to decide.
 
 ## First round: short situations
 
@@ -360,8 +440,9 @@ The reviewer was Gemini in every pass; Claude wrote the change.
 | Second round, fifth pass over the fixes | `f78ff5d4..86a12dd1` | 4 P2, does not count as a pass | The request for this pass said that a finding which asks for more than the old text and the standing rules is P2 at most. A request must not limit a reviewer in advance, so the seventh pass repeats this one without that sentence. The findings were handled all the same: one accepted, two in part, one turned down. The rule for a takeover is now one piece of text that can be copied into the brief as it stands, and it tells the reviewer who has not read the outside text what to look for. The playbook says which log is enough on an unknown host: one that lists every tool call of a worker. The first round still starts before the last question about the host is answered, as decided after the third pass. This page gave two rules for equal values that can disagree; now the exact test decides |
 | Second round, sixth pass over the fixes | `86a12dd1..28201094` | 3 P2, does not count as a pass | The same sentence was in this request. No change: all three are the open points of the fifth pass, namely the sandbox for all code, the limit on a takeover, and an unknown host. On an unknown host a log can look complete and still leave out a tool call. The old text allowed editing workers when attempts to start an agent can be seen, and did not say how to tell. The new text names what to look at, and what stays unclear means that workers may only read |
 | Second round, seventh pass over the fixes | `f78ff5d4..6569aa41` | 3 P2 | This is the pass that counts for everything changed after the fourth. It had all open findings word for word and no limit on their severity. No change to the text: the three are the unknown host, the sandbox for all code and the limit on a takeover, as above. One reason on this page was wrong and is corrected. It said that the code of our own workers has already run outside a sandbox, but a review is also asked for where no test would show a mistake, so that part may never have run. The reason that holds is that its author had the same access |
+| Second round, eighth pass: merge with the target branch, plan, fault of the mark | `4fffb609..18322b56` | 1 P1, 5 P2 | The plan already called this step finished while this page still waited for two of the three models. Nothing was pushed in that state. The figures are on this page now, so the plan says what the page shows. Two findings concerned the page and are accepted: it says how many runs a short situation gets, when more are added, how the second reading adds up the situations and what it can notice. The other three are the unknown host, the sandbox for all code and the limit on a takeover, as above, so the text of the skill does not change |
 
-Results of the first round: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. The merge was compared with a local commit that exists only on the reviewer's machine, so its result file is `(not committed)`. Results of the second round: `s15-r2-review.json`, `s15-r2-challenge.json`, `s15-r2-delta.json`, `s15-r2-delta-2.json`, `s15-r2-delta-3.json`, `s15-r2-delta-4.json`, `s15-r2-delta-5.json`, `s15-r2-delta-6.json`, `s15-r2-delta-7.json`. In five of these files a citation names several lines at once, a form that `scripts/check-spec-references.py` cannot read. The two backticks around each of them are written as `\u0060`, so the parsed text is the same as the review output.
+Results of the first round: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. The merge was compared with a local commit that exists only on the reviewer's machine, so its result file is `(not committed)`. Results of the second round: `s15-r2-review.json`, `s15-r2-challenge.json`, `s15-r2-delta.json`, `s15-r2-delta-2.json`, `s15-r2-delta-3.json`, `s15-r2-delta-4.json`, `s15-r2-delta-5.json`, `s15-r2-delta-6.json`, `s15-r2-delta-7.json`, `s15-r2-delta-8.json`. In five of these files a citation names several lines at once, a form that `scripts/check-spec-references.py` cannot read. The two backticks around each of them are written as `\u0060`, so the parsed text is the same as the review output.
 
 **One commit for the whole change.** The ledger check splits a branch into rounds at every merge of its target and compares the ledger rows of a round with the files of the same round. This branch merged its target several times while the text was still changing, so rows and files ended up in different rounds. The change therefore stands as one commit on the target branch, and a merge commit with the same content ties in the working history. The check itself was not touched.
 
@@ -371,6 +452,8 @@ Results of the first round: `s15-review.json`, `s15-challenge.json`, `s15-delta.
 - The long job is made up, and its pieces are small, alike and independent. "Six to eight workers" was tuned on it. Jobs whose pieces are large or tangled are covered only by the research and the held-back job.
 - The one-line fix and the 30-minute look were tuned on the situations that measure them.
 - Five runs per group show large effects only. A true difference of one and a half standard deviations is found about two times in three.
+- The coordinator writes the brief and its own check. When it misreads a requirement, both carry the mistake, as the held-back job showed with either text. A reader who has not seen the brief can find it, but the text asks for one only where a mistake would be expensive. A later version could look at this; it has not been tried.
+- In two short situations a run with the new text was cut off when the script that starts the runs was stopped by mistake. Neither had a result yet, and both were run again under the same number.
 - The smallest Claude model still asks before it starts workers in about half of its answers, although the text says that no question is needed.
 - Hosts that keep only the first 5,000 tokens of a skill after their context is shortened lose the later steps. The entry then has to be loaded again.
 - The entry has almost no room left under its limit of 5,000 words. A new rule will need an old one to go.
