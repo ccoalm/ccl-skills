@@ -42,16 +42,17 @@ Config file (.report-config.json, committed to repo; no secrets):
     ]
   }
 
-TC ID linking: tests register their TC IDs via a small per-stack helper that appends
-to test/results/tc-map.jsonl (one JSON line per call):
-  Python: from tc import tc;            def test_login(): tc("TC-SY-001"); ...
-  Go:     import "yourrepo/testkit/tc"; func TestLogin(t *testing.T) { tc.Mark(t, "TC-SY-001"); ... }
-  JS/TS:  import { tc } from './tc';    test('login', () => { tc('TC-SY-001'); ... })
-  Dart:   tc(['TC-SY-001'], 'login', () { ... })
-gen_report.py joins JUnit <testcase> name → sidecar entry → TC IDs.
+TC ID linking: a small helper for each stack writes the TC IDs of a test to
+test/results/tc-map.jsonl, one JSON line for each link:
+  Python: @pytest.mark.tc("TC-SY-001")  above def test_login():
+  Go:     tc.Mark(t, "TC-SY-001")       first line of func TestLogin(t *testing.T)
+  JS/TS:  tcTest('TC-SY-001', 'login', () => { ... })
+  Dart:   tcTest(['TC-SY-001'], 'login', () { ... });
+gen_report.py finds the test of each link in the JUnit XML by its file and its name.
+A link without a test is listed in the report, and with TC_SIDECAR_STRICT=1 the run fails.
 See references/tc-marker-conventions.md.
 
-Tests not registered in the sidecar are excluded from Bitable sync — by design.
+Tests without a link are excluded from Bitable sync — by design.
 Unit/boundary/internal tests don't need TC IDs; only TC-linked tests participate
 in status aggregation and the Feishu report.
 """

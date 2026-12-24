@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite errors="0" failures="1" tests="6" skipped="0" name="test.unlinked.auth" timestamp="2026-12-24T16:53:11">
+    <properties>
+      <property name="platform" value="vm"/>
+    </properties>
+    <testcase classname="test.unlinked.auth" name="login" time="0.048"/>
+    <testcase classname="test.unlinked.auth" name="Auth login" time="0.021">
+      <failure message="as planned">package:matcher                    fail
+test/unlinked/auth_test.dart 8:25  main.&lt;fn>.&lt;fn>
+</failure>
+    </testcase>
+    <testcase classname="test.unlinked.auth" name="Auth as admin login" time="0.002"/>
+    <testcase classname="test.unlinked.auth" name="Auth skipped" time="0.002"/>
+    <testcase classname="test.unlinked.auth" name="Auth quotes ' &quot; &amp; &lt;tag> $name 100%" time="0.002"/>
+    <testcase classname="test.unlinked.auth" name="Skipped group login" time="0.001"/>
+  </testsuite>
+  <testsuite errors="0" failures="1" tests="6" skipped="2" name="test.sign_in.auth" timestamp="2026-12-24T16:53:11">
+    <properties>
+      <property name="platform" value="vm"/>
+    </properties>
+    <testcase classname="test.sign_in.auth" name="login" time="0.02"/>
+    <testcase classname="test.sign_in.auth" name="Auth login" time="0.013">
+      <failure message="as planned">package:matcher                   fail
+test/sign-in/auth_test.dart 9:43  main.&lt;fn>.&lt;fn>
+</failure>
+    </testcase>
+    <testcase classname="test.sign_in.auth" name="Auth as admin login" time="0.004"/>
+    <testcase classname="test.sign_in.auth" name="Auth skipped" time="0.002">
+      <skipped/>
+      <system-out>Skip: no reason given</system-out>
+    </testcase>
+    <testcase classname="test.sign_in.auth" name="Auth quotes ' &quot; &amp; &lt;tag> $name 100%" time="0.004"/>
+    <testcase classname="test.sign_in.auth" name="Skipped group login" time="0.001">
+      <skipped/>
+      <system-out>Skip: no reason given</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>

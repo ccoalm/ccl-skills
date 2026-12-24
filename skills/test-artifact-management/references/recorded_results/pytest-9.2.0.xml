@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="4" failures="4" skipped="2" tests="22" time="0.835" timestamp="2026-12-24T16:52:50.151325+00:00" hostname="shop"><testcase classname="tests.unlinked.test_unlinked" name="test_login" time="0.000" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_login" time="0.000"><failure message="assert False">self = &lt;test_unlinked.TestLogin object at 0x71fcf1c96450&gt;
+
+    def test_login(self):
+&gt;       assert False
+E       assert False
+
+tests/unlinked/test_unlinked.py:11: AssertionError</failure></testcase><testcase classname="tests.unlinked.test_unlinked.TestLogin.TestAdmin" name="test_login" time="0.000" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_in_the_body[a b]" time="0.000" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_in_the_body[c::d (e)]" time="0.001" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_in_the_body[f/g.py]" time="0.001" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_in_the_body[h[i]]" time="0.000" /><testcase classname="tests.unlinked.test_unlinked" name="test_skipped" time="0.000"><skipped type="pytest.skip" message="unconditional skip">/mnt/shop/tests/unlinked/test_unlinked.py:22: unconditional skip</skipped></testcase><testcase classname="tests.unlinked.test_unlinked.TestSetUpFails" name="test_login" time="0.001"><error message="failed on setup with &quot;assert False&quot;">self = &lt;test_unlinked.TestSetUpFails object at 0x71fcf1c98410&gt;
+
+    def setup_method(self):
+&gt;       assert False
+E       assert False
+
+tests/unlinked/test_unlinked.py:29: AssertionError</error></testcase><testcase classname="tests.unlinked.test_unlinked.TestBodyAndCleanUpFail" name="test_login" time="0.000"><failure message="assert False">self = &lt;test_unlinked.TestBodyAndCleanUpFail object at 0x71fcf1c98860&gt;
+
+    def test_login(self):
+&gt;       assert False
+E       assert False
+
+tests/unlinked/test_unlinked.py:40: AssertionError</failure></testcase><testcase classname="tests.unlinked.test_unlinked.TestBodyAndCleanUpFail" name="test_login" time="0.000"><error message="failed on teardown with &quot;assert False&quot;">self = &lt;test_unlinked.TestBodyAndCleanUpFail object at 0x71fcf1c98860&gt;
+
+    def teardown_method(self):
+&gt;       assert False
+E       assert False
+
+tests/unlinked/test_unlinked.py:37: AssertionError</error></testcase><testcase classname="tests.v1.2.test_names" name="test_login" time="0.000" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_login" time="0.000"><failure message="assert False">self = &lt;test_names.TestLogin object at 0x71fcf1c99100&gt;
+
+    @pytest.mark.tc("TC-FAIL-02")
+    def test_login(self):
+&gt;       assert False
+E       assert False
+
+tests/v1.2/test_names.py:13: AssertionError</failure></testcase><testcase classname="tests.v1.2.test_names.TestLogin.TestAdmin" name="test_login" time="0.000" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_in_the_body[a b]" time="0.003" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_in_the_body[c::d (e)]" time="0.001" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_in_the_body[f/g.py]" time="0.001" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_in_the_body[h[i]]" time="0.001" /><testcase classname="tests.v1.2.test_names" name="test_skipped" time="0.000"><skipped type="pytest.skip" message="unconditional skip">/mnt/shop/tests/v1.2/test_names.py:25: unconditional skip</skipped></testcase><testcase classname="tests.v1.2.test_names.TestSetUpFails" name="test_login" time="0.001"><error message="failed on setup with &quot;assert False&quot;">self = &lt;test_names.TestSetUpFails object at 0x71fcf1c9a840&gt;
+
+    def setup_method(self):
+&gt;       assert False
+E       assert False
+
+tests/v1.2/test_names.py:33: AssertionError</error></testcase><testcase classname="tests.v1.2.test_names.TestBodyAndCleanUpFail" name="test_login" time="0.001"><failure message="assert False">self = &lt;test_names.TestBodyAndCleanUpFail object at 0x71fcf1e44410&gt;
+
+    @pytest.mark.tc("TC-FAIL-07")
+    def test_login(self):
+&gt;       assert False
+E       assert False
+
+tests/v1.2/test_names.py:46: AssertionError</failure></testcase><testcase classname="tests.v1.2.test_names.TestBodyAndCleanUpFail" name="test_login" time="0.000"><error message="failed on teardown with &quot;assert False&quot;">self = &lt;test_names.TestBodyAndCleanUpFail object at 0x71fcf1e44410&gt;
+
+    def teardown_method(self):
+&gt;       assert False
+E       assert False
+
+tests/v1.2/test_names.py:42: AssertionError</error></testcase></testsuite></testsuites>

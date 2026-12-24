@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite errors="1" failures="1" tests="10" skipped="0" name=".mnt.shop.test.unlinked.auth" timestamp="2026-12-24T16:53:30">
+    <properties>
+      <property name="platform" value="vm"/>
+    </properties>
+    <testcase classname=".mnt.shop.test.unlinked.auth" name="login" time="0.027"/>
+    <testcase classname=".mnt.shop.test.unlinked.auth" name="Auth login" time="0.03">
+      <failure message="as planned">package:matcher                    fail
+test/unlinked/auth_test.dart 8:25  main.&lt;fn>.&lt;fn>
+</failure>
+    </testcase>
+    <testcase classname=".mnt.shop.test.unlinked.auth" name="Auth as admin login" time="0.021"/>
+    <testcase classname=".mnt.shop.test.unlinked.auth" name="Auth skipped" time="0.002"/>
+    <testcase classname=".mnt.shop.test.unlinked.auth" name="Auth quotes ' &quot; &amp; &lt;tag> $name 100%" time="0.009"/>
+    <testcase classname=".mnt.shop.test.unlinked.auth" name="Skipped group login" time="0.00"/>
+    <testcase classname=".mnt.shop.test.unlinked.auth" name="Widgets login" time="0.418">
+      <error message="1 error, see stacktrace for details">Error:
+
+Test failed. See exception logs above.
+The test description was: login</error>
+      <system-out>══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+as planned
+
+When the exception was thrown, this was the stack:
+#0      fail (package:matcher/src/expect/expect.dart:187:31)
+#1      main.&lt;anonymous closure>.&lt;anonymous closure> (file:///mnt/shop/test/unlinked/auth_test.dart:21:44)
+#2      testWidgets.&lt;anonymous closure>.&lt;anonymous closure> (package:flutter_test/src/widget_tester.dart:192:29)
+&lt;asynchronous suspension>
+#3      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1968:5)
+&lt;asynchronous suspension>
+&lt;asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+The test description was:
+  login
+════════════════════════════════════════════════════════════════════════════════════════════════════</system-out>
+    </testcase>
+    <testcase classname=".mnt.shop.test.unlinked.auth" name="Widgets skipped" time="0.00"/>
+    <testcase classname=".mnt.shop.test.unlinked.auth" name="Widgets on each side (variant: left)" time="0.07"/>
+    <testcase classname=".mnt.shop.test.unlinked.auth" name="Widgets on each side (variant: right)" time="0.018"/>
+  </testsuite>
+  <testsuite errors="1" failures="1" tests="10" skipped="3" name=".mnt.shop.test.sign_in.auth" timestamp="2026-12-24T16:53:30">
+    <properties>
+      <property name="platform" value="vm"/>
+    </properties>
+    <testcase classname=".mnt.shop.test.sign_in.auth" name="login" time="0.046"/>
+    <testcase classname=".mnt.shop.test.sign_in.auth" name="Auth login" time="0.024">
+      <failure message="as planned">package:matcher                   fail
+test/sign-in/auth_test.dart 9:43  main.&lt;fn>.&lt;fn>
+</failure>
+    </testcase>
+    <testcase classname=".mnt.shop.test.sign_in.auth" name="Auth as admin login" time="0.005"/>
+    <testcase classname=".mnt.shop.test.sign_in.auth" name="Auth skipped" time="0.001">
+      <skipped/>
+      <system-out>Skip: no reason given</system-out>
+    </testcase>
+    <testcase classname=".mnt.shop.test.sign_in.auth" name="Auth quotes ' &quot; &amp; &lt;tag> $name 100%" time="0.006"/>
+    <testcase classname=".mnt.shop.test.sign_in.auth" name="Skipped group login" time="0.00">
+      <skipped/>
+      <system-out>Skip: no reason given</system-out>
+    </testcase>
+    <testcase classname=".mnt.shop.test.sign_in.auth" name="Widgets login" time="0.415">
+      <error message="1 error, see stacktrace for details">Error:
+
+Test failed. See exception logs above.
+The test description was: login</error>
+      <system-out>══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+as planned
+
+When the exception was thrown, this was the stack:
+#0      fail (package:matcher/src/expect/expect.dart:187:31)
+#1      main.&lt;anonymous closure>.&lt;anonymous closure> (file:///mnt/shop/test/sign-in/auth_test.dart:22:62)
+#2      testWidgets.&lt;anonymous closure>.&lt;anonymous closure> (package:flutter_test/src/widget_tester.dart:192:29)
+&lt;asynchronous suspension>
+#3      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1968:5)
+&lt;asynchronous suspension>
+&lt;asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+The test description was:
+  login
+════════════════════════════════════════════════════════════════════════════════════════════════════</system-out>
+    </testcase>
+    <testcase classname=".mnt.shop.test.sign_in.auth" name="Widgets skipped" time="0.00">
+      <skipped/>
+      <system-out>Skip: no reason given</system-out>
+    </testcase>
+    <testcase classname=".mnt.shop.test.sign_in.auth" name="Widgets on each side (variant: left)" time="0.151"/>
+    <testcase classname=".mnt.shop.test.sign_in.auth" name="Widgets on each side (variant: right)" time="0.02"/>
+  </testsuite>
+</testsuites>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="16" failures="6" skipped="2">
+	<testsuite name="example.test/shop/auth.v2" tests="8" failures="3" errors="0" id="0" hostname="shop" skipped="1" time="0.043" timestamp="2026-12-24T16:52:56Z">
+		<testcase name="TestLogin" classname="example.test/shop/auth.v2" time="0.000"></testcase>
+		<testcase name="TestTable" classname="example.test/shop/auth.v2" time="0.000">
+			<failure message="Failed"></failure>
+		</testcase>
+		<testcase name="TestTable/a_b" classname="example.test/shop/auth.v2" time="0.000">
+			<failure message="Failed"></failure>
+		</testcase>
+		<testcase name="TestTable/c/d" classname="example.test/shop/auth.v2" time="0.000">
+			<failure message="Failed"></failure>
+		</testcase>
+		<testcase name="TestSuite" classname="example.test/shop/auth.v2" time="0.000"></testcase>
+		<testcase name="TestSuite/TestLogin" classname="example.test/shop/auth.v2" time="0.000"></testcase>
+		<testcase name="TestSmoke" classname="example.test/shop/auth.v2" time="0.000"></testcase>
+		<testcase name="TestSkipped" classname="example.test/shop/auth.v2" time="0.000">
+			<skipped message="Skipped"><![CDATA[    login_test.go:44: ]]></skipped>
+		</testcase>
+	</testsuite>
+	<testsuite name="example.test/shop/testkit/tc" tests="0" failures="0" errors="0" id="1" hostname="shop" time="0.000" timestamp="2026-12-24T16:52:56Z"></testsuite>
+	<testsuite name="example.test/shop/unlinked" tests="8" failures="3" errors="0" id="2" hostname="shop" skipped="1" time="0.118" timestamp="2026-12-24T16:52:57Z">
+		<testcase name="TestLogin" classname="example.test/shop/unlinked" time="0.000"></testcase>
+		<testcase name="TestTable" classname="example.test/shop/unlinked" time="0.000">
+			<failure message="Failed"></failure>
+		</testcase>
+		<testcase name="TestTable/a_b" classname="example.test/shop/unlinked" time="0.000">
+			<failure message="Failed"></failure>
+		</testcase>
+		<testcase name="TestTable/c/d" classname="example.test/shop/unlinked" time="0.000">
+			<failure message="Failed"></failure>
+		</testcase>
+		<testcase name="TestSuite" classname="example.test/shop/unlinked" time="0.000"></testcase>
+		<testcase name="TestSuite/TestLogin" classname="example.test/shop/unlinked" time="0.000"></testcase>
+		<testcase name="TestSmoke" classname="example.test/shop/unlinked" time="0.000"></testcase>
+		<testcase name="TestSkipped" classname="example.test/shop/unlinked" time="0.000">
+			<skipped message="Skipped"><![CDATA[    login_test.go:44: ]]></skipped>
+		</testcase>
+	</testsuite>
+</testsuites>

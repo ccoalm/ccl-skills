@@ -3390,7 +3390,7 @@ def _assert_every_link_finds_its_own_test(results, links):
         if test in unlinked:
             assert test["tc_ids"] == [], test
         else:
-            [tc] = test["tc_ids"]
+            [tc] = set(test["tc_ids"])
             assert test["status"] == {"FAIL": "失败", "SKIP": "跳过"}.get(tc.split("-")[1], "通过"), test
 
 
@@ -3473,6 +3473,15 @@ def test_every_link_finds_its_own_test(language, files, code, tmp_path):
     project.sh("make test", PYTEST_ADDOPTS="-m 'not slow'")
     [results] = project.results.glob("*.xml")
     _assert_every_link_finds_its_own_test(results, project.results / "tc-map.jsonl")
+
+
+@pytest.mark.parametrize("tool", ["pytest", "go", "vitest", "jest", "dart", "flutter", "playwright"])
+def test_every_link_finds_its_own_test_in_the_recorded_results(tool):
+    """CI does not have all of these tools, so real runs of them are kept in recorded_results."""
+    [results] = (_REFERENCES / "recorded_results").glob(f"{tool}-*.xml")
+    links = results.with_suffix(".jsonl")
+    assert links.exists() == (tool != "playwright")  # Playwright writes the IDs into its result file
+    _assert_every_link_finds_its_own_test(results, links)
 
 
 @pytest.mark.parametrize("path, file", [

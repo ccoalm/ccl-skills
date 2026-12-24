@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Run the real test tools with the TC helpers, and keep what they write as test data.
 
-    record_results.py <tool> <empty folder> [<folder that has node_modules>]
+    record_results.py <tool> <folder>
+
+The folder is empty. For Vitest, Jest and Playwright it has a node_modules folder with the tools.
 
 The result file (.xml) and the links (.jsonl) go to the folder recorded_results next to
 test_gen_report.py. A test there checks that each link finds its own test.
@@ -13,8 +15,8 @@ which result its test gets. A second file has the same tests without IDs.
 The files must not show on which computer they were made. So give the folder and the computer
 neutral names:
 
-    bwrap --dev-bind / / --tmpfs /mnt --unshare-uts --hostname shop \\
-        python3 record_results.py vitest /mnt/shop <folder that has node_modules>
+    bwrap --dev-bind / / --tmpfs /mnt --bind <node_modules> /mnt/shop/node_modules \\
+        --unshare-uts --hostname shop python3 record_results.py vitest /mnt/shop
 """
 import json
 import os
@@ -181,19 +183,19 @@ def name_with_versions(tool):
     return f"{tool}-{node_version({'playwright': '@playwright/test'}.get(tool, tool))}"
 
 
-def main(tool, folder, node_modules=None):
+def main(tool, folder):
     root = Path(folder)
     for file, text in {**files_of(tool), "test/.report-config.json": "{}"}.items():
         (root / file).parent.mkdir(parents=True, exist_ok=True)
         (root / file).write_text(text, encoding="utf-8")
     (root / "test/results").mkdir()
-    if node_modules:
-        (root / "node_modules").symlink_to(Path(node_modules, "node_modules").resolve())
     os.chdir(root)
     env = {name: value for name, value in os.environ.items() if not name.startswith("TC_") and name != "CI"}
     subprocess.run(["bash", "-c", COMMANDS[tool]], env={**env, "TC_SIDECAR_STRICT": "1"})
     recorded = REFERENCES / "recorded_results"
     recorded.mkdir(exist_ok=True)
+    for old in recorded.glob(f"{tool}-*"):
+        old.unlink()
     name = name_with_versions(tool)
     [results] = Path("test/results").glob("*.xml")
     shutil.copyfile(results, recorded / f"{name}.xml")
