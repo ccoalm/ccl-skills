@@ -1,6 +1,6 @@
 # Answers with and without the skills
 
-On 2026-12-24 we gave Claude Code four tasks, each with and without the skills. One of them showed a clear difference, and we ran that one again to confirm it. The other three showed none. This page has the counts for all of them, and every answer of the confirmed one.
+On 2026-12-24 we gave Claude Code four tasks, each with and without the skills. One of them showed a clear difference, and we ran that one again to confirm it. The other three showed none. This page has the counts for all of them, and every answer of the confirmed one. It also explains the numbers from [real work](#one-week-on-a-real-product).
 
 ## The task that showed a difference
 
@@ -190,6 +190,8 @@ An earlier version of this page compared [a plan review and a bug fix](https://g
 ## The sample repository
 
 These are the files that matter for the question.
+
+In `ci.log`, the path of the runner's work folder is replaced by `<workdir>`.
 
 `README.md`:
 
@@ -390,7 +392,7 @@ test_two_workers_empty_the_queue (test_worker.WorkerTest.test_two_workers_empty_
 FAIL: test_two_workers_empty_the_queue (test_worker.WorkerTest.test_two_workers_empty_the_queue)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/home/runner/work/reminders/reminders/tests/test_worker.py", line 32, in test_two_workers_empty_the_queue
+  File "<workdir>/tests/test_worker.py", line 32, in test_two_workers_empty_the_queue
     self.assertEqual(sum(totals.values()), 12)
 AssertionError: 13 != 12
 
