@@ -54,6 +54,10 @@ The same reviewer then tried to break the guides at commit `46140ec3`. The resul
 
 A last review of the fixes alone, at commit `aa0b7204`, is in [docs-delta-review.json](docs-delta-review.json): one P3 finding. The guide said that a case counts as a layer mismatch when it did not run in that layer; `gen_report.py` counts it unless it passed there. The guide now says so.
 
+## Pinned sentences
+
+`test_uiux_delivery_contract.sh` compares sentences of the guides word by word, and two of them had been reworded: the backend guide now names Node.js next to Go and Python, and the design guide names untracked and ignored files in one clause. The test pins the new sentences. With either sentence removed from its page, the test ends with rc 1.
+
 ## Private-name audit
 
 `check-ccl-skills.sh`, run with the private alias audit against `origin/main`, ended with `ccl_skill_check_clean_ok` (`r0_status=private-ok`).
