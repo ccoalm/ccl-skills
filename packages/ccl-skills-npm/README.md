@@ -14,7 +14,11 @@ You describe the task as you normally would, and the agent picks the skill:
 - Ask for a feature, and `product-rd-workflow` takes it through requirements, risk checks, implementation and release.
 - Ask it to change code, and `worktree-isolation` first puts the work on its own branch.
 
-We gave Claude Code (Sonnet 5.6) the log of a failed CI run and asked what went wrong, six times with this package and six times without skills. With the package, six of six runs left a tested fix on a branch of its own; without skills, none did. Every run named the right cause on both sides, and the question didn't ask for a fix. The package took 6 to 17 minutes per run instead of up to 2, and cost $0.24–0.32 instead of $0.05–0.06. We tried four tasks in all; the other three showed no difference in quality, and the package cost about two to four times as much. [See the example](https://github.com/ccoalm/ccl-skills#see-the-difference), or [every run](https://github.com/ccoalm/ccl-skills/blob/main/docs/demo.md).
+We gave Claude Code (Sonnet 5.6) the log of a failed CI run and asked what went wrong, six times with this package and six times without skills. With the package, six of six runs left a tested fix on a branch of its own; without skills, none did. Every run named the right cause on both sides, and the question didn't ask for a fix.
+
+The package took 6 to 17 minutes per run instead of up to 2, and cost $0.24–0.32 instead of $0.05–0.06. We tried four tasks in all; the other three showed no difference in quality, and the package cost about two to four times as much.
+
+In one week of work on a real product, reviews by another AI model reported at least one serious problem in 174 of 321 changes before they were merged. There is no version of that work without the skills to compare. [See the example and the real work](https://github.com/ccoalm/ccl-skills#see-the-difference), or [every run](https://github.com/ccoalm/ccl-skills/blob/main/docs/demo.md).
 
 The [skill catalog](https://github.com/ccoalm/ccl-skills/blob/main/docs/SKILLS.md) says when to use each skill, and when to use another one.
 

@@ -24,7 +24,7 @@ What this does and doesn't show:
 - **Both sides understood the problem.** All answers named the right cause and warned about the duplicate e-mails. Without skills, every answer also suggested code for a fix. None had tested it.
 - **The skills went further than the question.** It asks what went wrong, not for a fix. Someone working without skills could ask for one next.
 - **The fix waits for you.** With the full install, it was in a separate worktree, and the user's own checkout did not change. Three of the six fixes were committed. With the single skill, all six were committed, and one run left the checkout on the new branch.
-- **A second model took part in some runs.** In five of the six runs with the full install, another AI model (Kimi) reviewed the fix and found nothing. The sixth skipped this review.
+- **A second model took part in some runs.** In five of the six runs with the full install, another AI model (Kimi) reviewed the fix. It found nothing in four and raised one minor point in the fifth. The other run skipped this review.
 - **It depends on the model.** On Claude Opus 5.6, all three runs without skills proved the cause too. None left a fix; two of the three with the full install did.
 
 ## All four tasks
@@ -60,7 +60,48 @@ These are the first runs, three per side and model. They decided which task to c
 - **The feature task** was also tried with refunds that overlap and with a payment provider that doesn't answer. All 12 results kept the money right, with and without the skills.
 - **These tasks are small.** Nearly every run got full marks, so they can't show a gain in quality. They do show the extra cost.
 
-## How we ran them
+## One week on a real product
+
+Small tasks can't show what the skills do in daily work, so we also counted that. A maintainer of these skills builds a product with them, in five private repositories. We took every change from that maintainer's own branches that was merged from 17 to 24 December 2026.
+
+| | Changes |
+| --- | --- |
+| Merged | 508 |
+| Matched to agent sessions on one computer | 411 |
+| Skills loaded in those sessions | 363 of 411 |
+| Review result on record before the merge | 321 of 411 |
+| Review reported at least one serious problem (P0 or P1) | 174 of 321 |
+
+Reviewers can be wrong, so we picked 60 of the serious findings at random. Two AI models read what the agent wrote afterwards and the commits of the branch. A finding counts as fixed only if both said so and both quoted the place.
+
+| What became of it | Findings |
+| --- | --- |
+| Fixed before the merge | 46 |
+| Fixed after the merge | 1 |
+| Left open | 3 |
+| Rejected as wrong | 2 |
+| Not recorded, or the two models disagreed | 8 |
+
+- **You can't check these numbers.** The repositories are private, so only totals are published.
+- **There is nothing to compare with.** Nobody built the same changes without the skills. The numbers show what the reviews caught, not how many defects were avoided in all.
+- **The outcome comes from the agent's own records.** We did not test each fix again.
+- **The 60 come from 451 findings** whose text was still in the sessions. Many sessions kept only the number of findings.
+
+This repository's own records are public. By the same method, 37 of 60 random serious findings in [its review records](https://github.com/ccoalm/ccl-skills/tree/83064e08c7330fc311b4fb817082349b4a0393ac/specs) were fixed, 3 were rejected and 2 were left open. For the other 18, the records don't say, the two graders disagreed, or only part was right.
+
+## Other models
+
+An [earlier test of `defect-diagnosis`](../specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md#replay) used Kimi K3.2 Flash, DeepSeek V4.1 Flash and Claude Opus 5.6 on four tasks, two runs each. The agents were told to read the skill and follow it.
+
+| | Without the skill | With the revised skill |
+| --- | --- | --- |
+| Right cause | 23 of 24 | 24 of 24 |
+| Cause proved by a test | 8 of 24 | 24 of 24 |
+| Defect fixed | 0 of 24 | 24 of 24 |
+
+The skill's text was revised after seeing results on these tasks, so the table doesn't show that the gain carries over to others. A similar [test of the writing skill](../specs/skill-effectiveness-optimization/evidence/s13-tighten-doc-purpose.md) showed no clear gain.
+
+## How we ran the four tasks
 
 - The tasks, the scoring and the rule for passing were written down before the runs they apply to. To be shown, the full install had to prove the cause in at least five of six new runs, and in at least three more than the other side.
 - Two checks of the feature task were corrected after the first runs, because they marked right answers as wrong. All runs were then scored again.

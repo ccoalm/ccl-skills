@@ -33,13 +33,18 @@ With the full install, one said:
 
 The question didn't ask for a fix, so the full install did more than was asked. We tried four tasks in all. The other three showed no difference in quality, and the full install cost about two to four times as much. [See every task, count and answer](docs/demo.md), including the results with Opus 5.6.
 
-**On a real change.** This repository is built with its own skills, and the records are public. [Pull request #404](https://github.com/ccoalm/ccl-skills/pull/404) fixed an automatic comment that is posted on pull requests. It should list newly failing tests, but it always said there were none:
+### In real work
 
-1. **Cause first.** Each test run was being compared with itself. Four more defects turned up on the same path.
-2. **Tests that prove the fix.** Of the 45 tests for it, 39 fail on the old script. All 45 pass with the fix.
-3. **A review by another AI model**, which then tried to break the corrected version. It raised seven problems. Five were right and two were partly right. Every real problem was fixed before the merge.
+**One week on a real product.** A maintainer of these skills builds a product with them, in five private repositories. From 17 to 24 December 2026, 411 changes merged there could be matched to agent sessions:
 
-The [checks and reviews](specs/pr-comment-new-failures/evidence/validation.md) list each finding and what became of it. This is one change, and nobody made it without the skills to compare.
+- **321 were reviewed by another AI model before the merge.** In 174 of these, the review reported at least one serious problem.
+- **Most of those problems were fixed.** We followed up 60 of them, picked at random: 46 were fixed before the merge, 2 were rejected as wrong, and 3 were left open. For the other 9, the fix came later or the records are unclear.
+
+The repositories are private, so you can't check these numbers, and there is no second version built without the skills. [How we counted](docs/demo.md#one-week-on-a-real-product).
+
+**A change you can check.** This repository is built with its own skills too. [Pull request #404](https://github.com/ccoalm/ccl-skills/pull/404) repaired a comment that never listed newly failing tests. The agent found that each test run was compared with itself, and wrote tests of which 39 fail on the old script. The review raised seven more problems, five right and two partly right, and every real one was fixed before the merge. [Its record](specs/pr-comment-new-failures/evidence/validation.md) lists them all.
+
+**Other models.** Kimi, DeepSeek and Claude Opus 5.6 got four similar tasks, 24 runs in all on each side. Told to follow `defect-diagnosis`, they proved the cause and fixed the defect in all 24. Without it, they proved the cause in 8 and fixed none. The skill's text was improved on these same tasks, so [expect less on new ones](specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md#replay).
 
 ## Try one skill
 
@@ -76,7 +81,7 @@ npm install --global @ccoalm/ccl-skills
 ccl-skills install
 ```
 
-Restart your coding tool, then describe the task as you normally would. The agent picks the skill. [Install, update and remove](docs/installation.md) covers Git installs, single tools, branches and automatic updates.
+Restart your coding tool, then describe the task as you normally would. The agent picks the skill. You can also name one, for example "Use testing-strategy to add regression tests". [Install, update and remove](docs/installation.md) covers Git installs, single tools, branches and automatic updates.
 
 ### What the full install changes
 
@@ -101,7 +106,9 @@ ccl-skills uninstall --yes
 npm uninstall --global @ccoalm/ccl-skills
 ```
 
-OpenCode files and Claude Code's plugin cache stay on disk. [Remove](docs/installation.md#remove) lists them, covers other install methods, and has an extra step for Claude Code with version 0.27.0 or earlier.
+If you use Claude Code and `ccl-skills --version` says 0.27.0 or earlier, run `claude plugin marketplace remove ccl-skills-npm` first.
+
+OpenCode files and Claude Code's plugin cache stay on disk. [Remove](docs/installation.md#remove) lists them and covers other install methods.
 
 ## Learn more
 
