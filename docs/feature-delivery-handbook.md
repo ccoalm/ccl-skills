@@ -83,7 +83,7 @@ For example:
 
 Write the **goal** of a feature in one place, its spec, and do not copy it into each repository. For the goal, the spec is the only authority. **A contract that several repositories share is different.** It does not belong to the feature's spec. Keep it in a neutral repository or publish it as an artifact. Each consumer depends on an explicit version and compatibility policy, and no implementation repository owns it.
 
-Add a **technical design or ADR** only when the work spans repositories or clients, touches an external contract or carries high risk. (An ADR is a dated, traceable record of one architecture decision. The decision in it is never rewritten: you may only update its status and links, or append what was actually built.) It gets an independent review that tries to break it. High-risk paths for money, permissions or data also need human sign-off.
+Add a **technical design or ADR** only when the work spans repositories or clients, touches an external contract or carries high risk. (An ADR is a dated, traceable record of one architecture decision. The decision in it is never rewritten: you may only update its status and links, or append what was actually built.) It gets an independent review that tries to break it. High-risk paths for money, permissions or data also need human sign-off before the merge or launch.
 
 ```mermaid
 flowchart TD
