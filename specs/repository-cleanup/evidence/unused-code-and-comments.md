@@ -23,3 +23,24 @@ Baseline: `397de2c1`.
 `eval/test_skill_effectiveness_bridge.py` was the only file outside `eval/evidence/` with comments written in Chinese. They are now in English and say what the code does; the history of who found each problem is gone. Elsewhere, Chinese in a comment quotes a field name, a status or a phrase that the code matches, or belongs to a test input.
 
 One docstring was wrong and is corrected: it said a value must match at least one `oneOf` branch, while the code and its test require exactly one.
+
+## Checks
+
+- The changed test files define the same tests as before, and `ruff` goes from 23 findings to none.
+- The checks and suites that `make test-affected` selects pass. The slow reviewer-abort suite is left to CI.
+- `test_review_client_order.sh` first failed two cases, on the baseline as well. Both need a machine without OpenCode and Kimi. On the test machine `python3` sits in the same folder as those programs, so the test found them. With the system Python first in `PATH`, all 92 cases pass.
+- `check-ccl-skills.sh`, with the private name audit, ended with `ccl_skill_check_clean_ok`.
+
+## Independent review
+
+Gemini reviewed the change and then tried to break it.
+
+| Pass | Commit | Finding | Result |
+| --- | --- | --- | --- |
+| Review | `38a01ce5` | P2: the plan promised no `ruff` findings, but the imports of `review_gate.py` still show | Corrected; the command now names what it leaves out |
+| Review | `38a01ce5` | P2: a new comment said a real response carries `runtime_manifest.schema_version`; only the request schema declares it | Corrected in both places |
+| Review | `38a01ce5` | P3: a source-register row credited `ruff` with finding the unused helper, and left out other changes | Corrected |
+| Review | `38a01ce5` | P3: this page said all other `#!` scripts were executable, which is false | Corrected; one of the two mode changes is gone |
+| Challenge | `abb09b34` | None | |
+
+The results are in [code-review.json](code-review.json) and [code-challenge.json](code-challenge.json).
