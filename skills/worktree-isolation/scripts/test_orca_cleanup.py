@@ -1,6 +1,7 @@
 """Exercise the real scheduler and worker against a disposable Git repo and fake Orca."""
 import json
 import os
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
@@ -13,6 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 
 def fake_orca():
@@ -476,6 +478,26 @@ class Transport(unittest.TestCase):
         self.tree = self.root / "tree"
         self.tree.mkdir()
         self.worker = load_worker()
+        # The kernel sets a new command line a moment after the program has started. Here it
+        # stays empty for more looks than the worker takes, so a test that does not wait fails.
+        read_bytes, looks = Path.read_bytes, Counter()
+
+        def empty_at_first(path):
+            data = read_bytes(path)
+            looks[path] += 1
+            return b"" if path.name == "cmdline" and looks[path] <= 5 else data
+        patch = mock.patch.object(Path, "read_bytes", empty_at_first)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def started(self, pid, seconds=10):
+        """Return the PID once its command line can be read; Popen returns before that."""
+        deadline = time.monotonic() + seconds
+        while not Path(f"/proc/{pid}/cmdline").read_bytes():
+            if time.monotonic() > deadline:
+                self.fail(f"process {pid} still has no command line after {seconds} s")
+            time.sleep(.001)
+        return pid
 
     def spawn(self, args, cwd=None, exe="node", stdin="socket", bun=False, argv0=None):
         env = dict(os.environ, BUN=str(self.root / "bin/bun") if bun else "")
@@ -494,7 +516,7 @@ class Transport(unittest.TestCase):
             theirs.close()
         else:
             self.addCleanup(process.stdin.close)
-        return process.pid
+        return self.started(process.pid)
 
     def check(self, users, own):
         self.worker["occupants"] = lambda tree, session: users
@@ -508,7 +530,7 @@ class Transport(unittest.TestCase):
             kids = children.read_text().split()
             if kids and Path(os.readlink(f"/proc/{kids[0]}/exe")).name == "bun":
                 self.addCleanup(lambda: os.kill(int(kids[0]), signal.SIGKILL))
-                return int(kids[0])
+                return self.started(int(kids[0]))
             time.sleep(.01)
         self.fail("no bun child")
 
@@ -535,6 +557,14 @@ class Transport(unittest.TestCase):
             # The same layout inside the tree being removed.
             "tree": lambda: self.spawn([script]),
         }
+
+    def test_wait_for_a_command_line_has_an_end(self):
+        # An exited process that nobody has collected yet keeps an empty command line.
+        gone = subprocess.Popen(["true"])
+        self.addCleanup(gone.wait)
+        os.waitid(os.P_PID, gone.pid, os.WEXITED | os.WNOWAIT)
+        with self.assertRaisesRegex(self.failureException, f"process {gone.pid} still has no command line"):
+            self.started(gone.pid, seconds=.05)
 
     def test_context_mode_helper_and_bun_child_are_allowed(self):
         node = self.spawn([self.plugin / "start.mjs"], bun=True)
@@ -602,9 +632,10 @@ class Transport(unittest.TestCase):
     def test_occupant_without_stdin_is_named(self):
         me = os.getpid()
         stray = subprocess.Popen(["node", self.other / "wait.sh"], executable=self.root / "bin/node",
-                                 preexec_fn=lambda: os.close(0))
+                                 preexec_fn=lambda: os.close(0), start_new_session=True)
         self.addCleanup(stray.wait)
-        self.addCleanup(stray.kill)
+        self.addCleanup(os.killpg, stray.pid, signal.SIGKILL)  # and the sleep it started
+        self.started(stray.pid)
         users = {me: (os.getppid(), "0"), stray.pid: (me, "0")}
         with self.assertRaises(self.worker["Retain"]) as caught:
             self.check(users, {me: users[me]})
