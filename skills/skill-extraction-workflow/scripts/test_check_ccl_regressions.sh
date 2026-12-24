@@ -229,16 +229,22 @@ heavy_tests=(
   # against each. Proves the other half of a gate change — that it did not start
   # refusing what it used to accept — which is the half that blocks every author
   # when it goes wrong. Worktree-per-point makes it far too slow for pre-commit.
-  # source-refuted 证据类的滥用面：16 条合成用例，每条一条分支，且整仓 clone 一次
-  # 作 fixture 底座。它测的正是「这个类会不会变成通用豁免」——七轮独立评审各击穿过
-  # 一版门槛，所以负向用例（真行为变更披标签、抵消式新增、路径穿越、子串锚、改权限、
-  # 对照表不交代被删内容）必须每轮都跑。clone + 16 分支对 pre-commit 太慢，进 heavy。
+  # How the source-refuted evidence class could be abused: 16 synthetic cases, one branch
+  # each, over one clone of the whole repository. It tests whether the class can turn into a
+  # general exemption. Each of seven rounds of independent review broke one version of the
+  # bar, so the negative cases (a real behavior change wearing the label, an offset addition,
+  # path traversal, a substring anchor, a mode change, a map that does not account for the
+  # deleted text) must run every round. A clone and 16 branches are too slow for pre-commit,
+  # so it is in the heavy lane.
   test_impact_chain_source_refuted.sh
   test_impact_chain_gate_verdict_differential.sh
-  # 045：两个触发器（routing 面改动欠 bank 证据、台账行欠 result-class）的十条决策表
-  # 用例。同样是整仓 clone + 一 case 一分支的形态，故与上面两套同进 heavy。它钉的是
-  # 「跳过义务会不会留下可检出的缺席」——044 连续五轮 challenge 都停在这一点上，负向
-  # 用例（缺证据、非枚举值、降范围无留痕）必须每轮都跑，否则触发器会悄悄退化成声称。
+  # 045: ten decision-table cases for two triggers (a routing-surface change that owes bank
+  # evidence, a register row that owes a result-class). It also clones the repository and uses
+  # one branch per case, so it is in the heavy lane like the two above. It pins that skipping
+  # the obligation leaves an absence that can be detected; five challenge rounds of 044 in a
+  # row stopped at that point. The negative cases (missing evidence, a value outside the list,
+  # a downscope without a trace) must run every round, or the trigger quietly degrades into a
+  # claim.
   test_impact_chain_self_adjudication.sh
   # 074: one applied deletion mutation per pinned-phrase gate family, each leg
   # running the FULL shipped checker against a committed fixture copy of the

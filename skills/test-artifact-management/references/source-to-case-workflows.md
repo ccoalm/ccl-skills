@@ -1,197 +1,198 @@
-# 从源到用例的派生工作流
+# Workflows for deriving test cases from a source
 
-写一组 TC 前对照这份清单：每个 Source（需求 / 设计 / 代码 / API 契约）有哪些**业内命名的派生工作流**可借鉴。每条：定义 → 何时用 → 何时不用 → 在本 scheme 怎么落 → 例子。
+Go through this list before you write a set of TCs. For each source (requirements, design, code, API contract) it names the **established derivation workflows** you can borrow. Each entry has the same parts: definition, when to use it, when not to, how to apply it in this scheme, and an example.
 
-与 `classical-test-design-techniques.md` 互补 — 那份是"每条 TC 用什么技术（EP / BVA / Pairwise...）"；这份是"从 Source A-E 派生一组 TC 的流程形态"。
+It complements `classical-test-design-techniques.md`. That page answers which technique a single TC uses (EP, BVA, Pairwise and so on); this one answers how to get from Sources A–E to a set of TCs.
 
-## 外部来源（按名引用）
+Names such as `操作步骤` (steps) and `信息流转` (activity log) are Bitable field names; `SKILL.md`, "Field Schema", explains all of them. Keep field names, option values and marks exactly as written, and write the content of each field in the user's language.
+
+## Sources, cited by name
 
 - **Gojko Adzic**, *Specification by Example* (2011, Manning)
 - **Matt Wynne**, *Example Mapping* (2015, Cucumber blog)
-- **Lisa Crispin & Janet Gregory**, *Agile Testing* / *More Agile Testing* — ATDD
-- **Figma Variants** 官方文档
-- **Stryker** (JS/TS/.NET) / **PIT** (Java) / **mutmut** (Python) — mutation testing
-- **Hypothesis** (David MacIver, Python) / **fast-check** (Nicolas Dubien, JS) — property-based testing
-- **schemathesis** — OpenAPI fuzzing
-- **Pact** (DiUS) — 消费者驱动契约测试
-- **Dredd**（Apiary） / **Prism**（Stoplight） — spec ↔ 实现对齐
+- **Lisa Crispin & Janet Gregory**, *Agile Testing* / *More Agile Testing*: ATDD
+- **Figma Variants**: the official documentation
+- **Stryker** (JS/TS/.NET) / **PIT** (Java) / **mutmut** (Python): mutation testing
+- **Hypothesis** (David MacIver, Python) / **fast-check** (Nicolas Dubien, JS): property-based testing
+- **schemathesis**: OpenAPI fuzzing
+- **Pact** (DiUS): consumer-driven contract testing
+- **Dredd** (Apiary) / **Prism** (Stoplight): keeping spec and implementation aligned
 
 ---
 
-## A. 需求文档 → 用例
+## A. Requirements document → test cases
 
-### A.1 Specification by Example（SBE）
+### A.1 Specification by Example (SBE)
 
-**定义**（Adzic 2011）：用具体例子作可执行规范的核心；产品 / 开发 / 测试三方在 spec workshop 一起找"关键例子"，每个例子最终成为一条验收测试。**例子自动化能跑过 = 需求实现了**。
+**Definition** (Adzic 2011): concrete examples are the core of an executable specification. Product, development and testing find the "key examples" together in a spec workshop, and each example becomes an acceptance test. **When the automated examples pass, the requirement is implemented.**
 
-**用**：需求抽象（"用户应能 XXX"）、跨团队 / 外包、有 PO 配合做 workshop。
+**Use it for** abstract requirements ("the user should be able to XXX"), work across teams or with contractors, and projects where a PO can take part in the workshop.
 
-**不用**：solo dev / 小改动；没人陪你 workshop 时退到 A.2 Example Mapping。
+**Do not use it for** solo development or small changes. If nobody can join a workshop, fall back to A.2, Example Mapping.
 
-**落地**：
-- spec workshop 把每条 acceptance criterion 转成 3-5 个具体例子（含 happy / 反例 / 边界 / 异常）
-- 每个例子 = 1 条 TC，操作步骤 = 例子的输入，预期结果 = 例子的输出
-- spec ↔ TC 映射在 信息流转 里追加 `[spec §3.2 example 2]`
-- 优先把 happy example 自动化到 contract / integration 层
+**How to apply it here**:
+- In the spec workshop, turn each acceptance criterion into 3-5 concrete examples, covering the happy path, a counterexample, a boundary and an error.
+- Each example is one TC: its input goes in `操作步骤`, its output in `预期结果`.
+- Record the spec ↔ TC mapping by appending `[spec §3.2 example 2]` to `信息流转`.
+- Automate the happy examples first, at the contract or integration layer.
 
-**例**：
+**Example**:
 ```
-需求："导出文件 7 天内可下载，过期失效"
-SBE 例子：
-  - 导出后第 1 天访问 → 可下载
-  - 导出后第 8 天访问 → 已过期（不可下载）
-  - 已下载过的文件再次访问 → 不改变过期时间
-  - 跨时区按租户时区计算过期（UTC+9 租户 第 7 天 23:59 仍可下载）
-→ 4 条 TC，操作步骤直接抄例子
+Requirement: "An exported file can be downloaded for 7 days, then it expires"
+SBE examples:
+  - opened on day 1 after the export → can be downloaded
+  - opened on day 8 after the export → expired (cannot be downloaded)
+  - a file already downloaded is opened again → the expiry time does not change
+  - across time zones, expiry follows the tenant's time zone (a UTC+9 tenant can still download at 23:59 on day 7)
+→ 4 TCs; copy each example straight into 操作步骤
 ```
 
-### A.2 Example Mapping（轻量版）
+### A.2 Example Mapping (the lightweight version)
 
-**定义**（Wynne 2015）：solo 或 3-Amigos 用四色卡片派生 TC：
-- **黄卡**：1 个 user story
-- **蓝卡**：规则 / acceptance criteria
-- **绿卡**：例子（每条规则对应若干例子）
-- **红卡**：疑问 / blocked，需回 PO
+**Definition** (Wynne 2015): one person or the Three Amigos derive TCs with cards in four colors:
+- **Yellow card**: one user story
+- **Blue card**: a rule or acceptance criterion
+- **Green card**: an example (each rule has several)
+- **Red card**: an open or blocking question that has to go back to the PO
 
-25 分钟一个 story；卡片爆炸（> 10 张绿卡 / 一个规则）说明 story 太大要切。
+Allow 25 minutes per story. If the cards explode (more than 10 green cards for one rule), the story is too big and needs splitting.
 
-**用**：需求模糊 / 还没定型 / 想快速暴露歧义；没条件做完整 SBE workshop。
+**Use it for** requirements that are vague or not yet settled, to expose ambiguity quickly, or when a full SBE workshop is not possible.
 
-**不用**：需求已稳定 + 例子明确 — 直接 TC，别加流程开销。
+**Do not use it for** stable requirements with clear examples. Write the TCs directly and skip the extra process.
 
-**落地**：
-- PR / Bitable 信息流转 里贴 Example Map 截图或 markdown
-- 每张绿卡 = 1 条 TC（同 SBE）
-- 红卡 = 未答疑问，**不入 Bitable 作 TC**（缺操作步骤 / 预期结果）— 进 信息流转 / 回查清单 / `test/cases/test-matrix.md` 的 `blocked` 列，写疑问 + 跟进人 = PO；问题清楚后再入 TC
+**How to apply it here**:
+- Paste a screenshot or a Markdown version of the example map into the PR or the Bitable `信息流转`.
+- Each green card is one TC, as in SBE.
+- A red card is an unanswered question. **Do not enter it in the Bitable as a TC**, because it has no `操作步骤` or `预期结果`. Put it in `信息流转`, the follow-up list, or the `blocked` column of `test/cases/test-matrix.md`, with the question and `跟进人` = the PO. Write the TC once the question is answered.
 
 ---
 
-## B. 设计稿 → 用例
+## B. Design → test cases
 
-### B.1 Variant → 状态矩阵自动派生
+### B.1 Variants → a state matrix, derived automatically
 
-**定义**（Figma Variants 工程化用法）：Figma Component 用 Variants（properties + values）枚举所有显示态。**每个 Variant 组合 = 1 条 TC**。
+**Definition** (an engineering use of Figma Variants): a Figma component lists all its display states as Variants (properties and values). **Each combination of Variants is one TC.**
 
-**用**：设计稿用了 Variants 系统 / Design System；设计师交付时已枚举状态。
+**Use it for** designs built with Variants or a design system, where the designer has already enumerated the states.
 
-**不用**：设计稿是平面 mockup 没有 Variants — 退到本 SKILL.md Source B 默认映射（人工识别状态家族）。
+**Do not use it for** flat mockups without Variants. Fall back to the default Source B mapping in `SKILL.md`, where you identify the state families yourself.
 
-**落地**：
-- 用 Figma MCP 拉 Component Variants 列表
-- 每个 `(property=value)` 组合 = 1 条 TC，功能点 = `<Component> [state=value]`
-- 预期结果含 token 引用（color / spacing / typography），便于 visual regression 比对
-- N 个 properties × M 个 values 爆炸时用 `classical-test-design-techniques.md` §4 Pairwise 缩减
+**How to apply it here**:
+- Fetch the component's list of Variants with Figma MCP.
+- Each `(property=value)` combination is one TC, with `功能点` = `<Component> [state=value]`.
+- Name the tokens in `预期结果` (color / spacing / typography), so that visual regression has something to compare.
+- When N properties × M values explode, reduce them with Pairwise (`classical-test-design-techniques.md` §4).
 
-**例**：
+**Example**:
 ```
 Button Component Variants:
 - type:  primary / secondary / danger
 - size:  sm / md / lg
 - state: default / hover / focus / disabled / loading
 
-全笛卡尔 = 3 × 3 × 5 = 45 TC
-Pairwise (PICT) ≈ 15 TC（覆盖所有两两组合）
-→ 写 15 条 TC，每条 1 个 Variant
+Full Cartesian product = 3 × 3 × 5 = 45 TCs
+Pairwise (PICT) ≈ 15 TCs (covers every pair)
+→ write 15 TCs, one Variant combination each
 ```
 
-### B.2 设计稿原型链接 → 流程 TC
+### B.2 Prototype links in the design → flow TCs
 
-**定义**：Figma Prototype 把 frame 用 interaction 串成流程图；那个流程图本身就是 e2e 用例的执行步骤。
+**Definition**: a Figma prototype connects frames with interactions into a flow. That flow is already the sequence of steps for an e2e test case.
 
-**用**：设计稿有 prototype 链路（不是静态 mockup）。
+**Use it for** designs with prototype links, not static mockups.
 
-**落地**：
-- 每条 prototype 主链路 = 1 条 e2e TC
-- 操作步骤 = prototype 上的 interaction 序列
-- 预期结果 = 终点 frame 的可观察细节
-- **高风险 / 不确定**的主链路再配合 `classical-test-design-techniques.md` §5 Exploratory charter（routine 路径已自动化为 TC，不再 charter）
-
----
-
-## C. 代码 → 用例
-
-### C.1 Mutation Testing 作"已写 TC 够不够"的回探
-
-**定义**（PIT / Stryker）：自动改代码（删一行 / `>` 改 `>=` / `true` 改 `false`），再跑现有测试套件：**杀不死的 mutant = 漏的 TC**。
-
-**用**：第一轮 TC 写完后回探 critical path / 核心算法 / 高风险模块。
-
-**不用**：UI 层 / I/O 重的代码（mutant survival rate 高但常常不是漏 TC 而是断言层级不对）；全量跑代价高，按模块按需用。
-
-**落地**：
-- 不进 Bitable 作 TC，进 `test/cases/test-matrix.md` 作 module 级标记 `[mutation-checked: 88%]`
-- 杀不死的 mutant → 反推 1 条 TC（操作步骤 = "覆盖 mutant 改动行 X 的行为"，预期结果 = mutant 应被现有断言抓到）
-- 工具：Java PIT、JS Stryker、Python mutmut、Go go-mutesting
-
-### C.2 Property-Based Testing 抽不变式
-
-**定义**（Hypothesis / fast-check）：不是写 `f(2) == 4`，而是写"对所有 x, f(x) 满足 P(x)"。框架自动生成 100+ 输入测 P；失败时自动 shrink 到最小反例。
-
-**用**：纯函数 / 算法 / 序列化 / 状态机不变式 / round-trip（encode → decode == identity）。
-
-**不用**：副作用重 / 外部依赖多 / 业务逻辑分支多但不变式说不清。
-
-**落地**：
-- TC 操作步骤写"对生成的 N 个输入跑 P"，预期结果 = "P 全部为真，否则给出最小反例"
-- 测试矩阵 `unit` 列填，标 `[property-based]`
-- 工具：Python hypothesis、JS fast-check、Java jqwik、Go gopter / rapid
+**How to apply it here**:
+- Each main path through the prototype is one e2e TC.
+- `操作步骤` is the sequence of interactions in the prototype.
+- `预期结果` is what can be observed in the final frame.
+- For a main path that is **high-risk or uncertain**, add an exploratory charter (`classical-test-design-techniques.md` §5). A routine path that is already automated as a TC needs no charter.
 
 ---
 
-## D. API 契约 → 用例
+## C. Code → test cases
 
-### D.1 Schemathesis：OpenAPI 自动生成 + fuzz
+### C.1 Mutation testing, to check whether the TCs you wrote are enough
 
-**定义**：读 OpenAPI spec，对每个 endpoint 自动生成符合 schema 的请求（合法面）+ 各种 mutation（非法面），检查响应是否符合 spec。底层用 Hypothesis 做 shrinking。
+**Definition** (PIT / Stryker): a tool changes the code automatically (deletes a line, turns `>` into `>=`, turns `true` into `false`) and runs the existing test suite again. **A mutant that survives points to a missing TC.**
 
-**用**：API 已有 OpenAPI / Swagger；想要低手写用例维护的 contract test。
+**Use it for** checking critical paths, core algorithms and high-risk modules after the first round of TCs.
 
-**不用**：spec 不完整 / 不准 — 先治理 spec 再谈自动测。
+**Do not use it for** the UI layer or I/O-heavy code, where many mutants survive because the assertions sit at the wrong layer, often not because a TC is missing. A full run is expensive, so run it per module, as needed.
 
-**落地**：
-- 不是手写 TC，是把 `schemathesis run` 作为 CI 一步
-- 测试矩阵 `contract` 列填 `schemathesis: <endpoint count>`
-- 发现的 schema ↔ 实现 drift bug 走 Source E 流程回归
+**How to apply it here**:
+- Do not enter it in the Bitable as a TC. Mark the module `[mutation-checked: 88%]` in `test/cases/test-matrix.md`.
+- Work back from each surviving mutant to one TC (`操作步骤` = "cover the behavior of line X, which the mutant changed"; `预期结果` = an assertion catches the mutant).
+- Tools: PIT for Java, Stryker for JS, mutmut for Python, go-mutesting for Go
 
-**注意点**：仍需稳定环境 / auth 设置 / seed 数据控制 / 标注非破坏性 endpoint（避免误打到 DELETE/POST 生产数据）/ 速率控制；spec 质量直接决定生成质量。
+### C.2 Property-based testing, to state invariants
 
-### D.2 Pact：消费者驱动契约测试
+**Definition** (Hypothesis / fast-check): instead of `f(2) == 4`, write "for every x, f(x) satisfies P(x)". The framework generates 100+ inputs to test P, and on failure shrinks them to the smallest counterexample.
 
-**定义**（DiUS）：consumer 写"我期望 provider 返回这样"，生成 pact 文件；provider CI 拉 pact 回放，验证是否满足。**不是测端到端集成，是把契约固化**。
+**Use it for** pure functions, algorithms, serialization, state machine invariants and round trips (encode → decode == identity).
 
-**用**：微服务架构 / 多消费者共享一个 provider；担心 provider 变更打破 consumer。
+**Do not use it for** code with heavy side effects or many external dependencies, or business logic with many branches whose invariant you cannot state clearly.
 
-**不用**：单体 / 强类型 RPC 已有静态检查（gRPC + proto）。
+**How to apply it here**:
+- In the TC, `操作步骤` says "run P on N generated inputs" and `预期结果` says "P holds for all of them; otherwise report the smallest counterexample".
+- Put the TC in the `unit` column of the test matrix and mark it `[property-based]`.
+- Tools: hypothesis for Python, fast-check for JS, jqwik for Java, gopter / rapid for Go
 
-**落地**：
-- 不进 Bitable，进 `test/cases/test-matrix.md` `contract` 列：`pact: <consumer-count> consumers`
-- pact 文件版本化在 broker（Pact Broker / PactFlow）
-- consumer / provider 各跑各的 pact verification
+---
 
-### D.3 Dredd：spec example → 真后端 sanity
+## D. API contract → test cases
 
-**定义**（Apiary）：拿 spec 里的 example 实际调一遍真后端，比对响应是否符合 spec。简单粗暴的契约 sanity 检查。
+### D.1 Schemathesis: generate from OpenAPI, and fuzz
 
-**落地**：CI 一步 `dredd` 跑通；和 Schemathesis 互补 — Schemathesis 在 fuzz 面（spec → 大量生成），Dredd 在 example 面（spec example → 单次校验）。测试矩阵 `contract` 列标 `dredd`。
+**Definition**: it reads the OpenAPI spec, generates requests for each endpoint, both ones that match the schema (the valid side) and all kinds of mutations (the invalid side), and checks that each response conforms to the spec. It uses Hypothesis underneath for shrinking.
 
-### D.4 Prism：spec 双向用（mock + 校验代理）
+**Use it for** APIs that already have an OpenAPI / Swagger spec, when you want contract tests with few handwritten cases to maintain.
 
-**定义**（Stoplight）：Prism 同一份 spec 有两种用法：
-- **Mock server**：起个 mock 服务，让 frontend / consumer 在 provider 未就绪时也能开发并写 TC（**测的是 frontend ↔ mock**，不是 frontend ↔ 真后端）
-- **Validation proxy**：在真请求路径上当中间层，检查 request / response 是否符合 spec
+**Do not use it for** a spec that is incomplete or inaccurate. Fix the spec before you automate tests from it.
 
-**用**：
-- Mock 模式：consumer 比 provider 早交付时；想给前端隔离开发环境
-- Proxy 模式：已有真 traffic，想轻量验证 spec drift（与 Schemathesis 互补 — Schemathesis fuzz 生成合成请求，Prism proxy 校验真实流量，不可互替）
+**How to apply it here**:
+- You do not write TCs by hand. Run `schemathesis run` as a CI step.
+- Put `schemathesis: <endpoint count>` in the `contract` column of the test matrix.
+- A bug where schema and implementation have drifted apart goes through the Source E flow as a regression.
 
-**落地**：
-- Mock 模式：`test/cases/test-matrix.md` `contract` 列标 `prism-mock`；提醒 frontend TC 实际打的是 mock，需另跑端到端 smoke 才证明真集成
-- Proxy 模式：作 CI 中间件 / 灰度环境验证手段，不入 TC（是基础设施层）
+**Watch out**: you still need a stable environment, auth setup, controlled seed data, endpoints marked as non-destructive (so that no DELETE/POST hits production data) and rate control. The quality of the spec decides the quality of what is generated.
 
-### D.5 进阶契约形态 → TC 映射（本 scheme 自有规则）
+### D.2 Pact: consumer-driven contract tests
 
-以下映射是本 scheme 的自有规则（非 D.1-D.4 业内命名流程）。遇到这些形态
-时显式点名，不要按普通 endpoint 处理：
+**Definition** (DiUS): the consumer writes down what it expects the provider to return, which produces a pact file. The provider's CI pulls the pact, replays it and checks that the provider satisfies it. **It does not test end-to-end integration; it pins the contract.**
+
+**Use it for** microservices, or several consumers sharing one provider, when a provider change might break a consumer.
+
+**Do not use it for** a monolith, or strongly typed RPC that is already checked statically (gRPC + proto).
+
+**How to apply it here**:
+- Do not enter it in the Bitable. Put `pact: <consumer-count> consumers` in the `contract` column of `test/cases/test-matrix.md`.
+- Version the pact files in a broker (Pact Broker / PactFlow).
+- The consumer and the provider each run their own pact verification.
+
+### D.3 Dredd: spec examples → a sanity check against the real backend
+
+**Definition** (Apiary): it takes the examples in the spec, calls the real backend with them and checks that the responses conform to the spec. It is a blunt contract sanity check.
+
+**How to apply it here**: run `dredd` as one CI step. It complements Schemathesis: Schemathesis works on the fuzz side (many requests generated from the spec), Dredd on the example side (one check per spec example). Mark the `contract` column of the test matrix `dredd`.
+
+### D.4 Prism: one spec, two uses (mock and validation proxy)
+
+**Definition** (Stoplight): Prism can use the same spec in two ways:
+- **Mock server**: it serves a mock, so that a frontend or another consumer can develop and write TCs before the provider is ready. **This tests the frontend against the mock**, not against the real backend.
+- **Validation proxy**: it sits in the path of real requests and checks that requests and responses conform to the spec.
+
+**Use it for**:
+- Mock mode: when the consumer ships before the provider, or the frontend needs an isolated development environment
+- Proxy mode: when there is already real traffic and you want a light check for spec drift. It complements Schemathesis and neither replaces the other: Schemathesis fuzzes with synthetic requests, the Prism proxy checks real traffic
+
+**How to apply it here**:
+- Mock mode: mark the `contract` column of `test/cases/test-matrix.md` `prism-mock`. Point out that the frontend TCs actually hit a mock, so a separate end-to-end smoke test is needed to prove the real integration.
+- Proxy mode: use it as CI middleware or as a check in the canary environment. It is infrastructure, so it does not become a TC.
+
+### D.5 Advanced contract shapes → TC mapping (this scheme's own rules)
+
+The mapping below is this scheme's own, not one of the established workflows in D.1-D.4. When you meet one of these shapes, name it explicitly; do not treat it as an ordinary endpoint:
 
 | Shape | TC implications |
 |---|---|
@@ -205,14 +206,13 @@ Pairwise (PICT) ≈ 15 TC（覆盖所有两两组合）
 
 ---
 
-## E. Bug 报告 → 用例
+## E. Bug report → test cases
 
-主映射表见 SKILL.md Source E（bug 字段 → TC 字段一一映射）。
+The main mapping, from bug fields to TC fields one by one, is in `SKILL.md`, Source E.
 
-### E.1 Heisenbug / race 无稳定复现的 TC 布局
+### E.1 Laying out a TC for a heisenbug or race that has no stable reproduction
 
-标准 操作步骤 + 预期结果 形态装不下无法稳定复现的 race/heisenbug——用不
-变式断言（invariant，而非单一预期输出）+ stress 参数布局 + flake budget：
+The standard form, `操作步骤` plus `预期结果`, cannot hold a race or heisenbug that does not reproduce reliably. Use an invariant assertion instead of a single expected output, plus stress parameters and a flake budget:
 
 | Field | Content for unreproducible bugs |
 |---|---|
@@ -230,29 +230,29 @@ Flake budget is the honest part: race fixes rarely give 100% reproducibility.
 
 ---
 
-## 快速选用决策表
+## Quick selection table
 
-| 情境 | 用 |
+| Situation | Use |
 | --- | --- |
-| 需求文档抽象 + 有 PO 配合 | SBE workshop |
-| 需求文档抽象 + solo | Example Mapping |
-| Figma 用了 Variants | Variant → 状态矩阵自动派生 |
-| Figma 有 prototype 流 | Prototype 链路 = e2e TC |
-| 写完 TC 想知道漏没漏 | Mutation Testing 回探 |
-| 纯函数 / 算法 / 不变式 | Property-Based Testing |
-| 有 OpenAPI 想免维护 contract test | Schemathesis |
-| 多消费者共享 provider | Pact |
-| 想快速 sanity OpenAPI ↔ 实现 | Dredd / Prism |
+| Abstract requirements document, and a PO who takes part | SBE workshop |
+| Abstract requirements document, working solo | Example Mapping |
+| The Figma design uses Variants | Variants → a state matrix, derived automatically |
+| The Figma design has a prototype flow | Each prototype path = an e2e TC |
+| TCs are written and you want to know what is missing | Mutation testing |
+| Pure functions, algorithms, invariants | Property-based testing |
+| An OpenAPI spec, and contract tests without upkeep | Schemathesis |
+| Several consumers share a provider | Pact |
+| A quick sanity check of OpenAPI against the implementation | Dredd / Prism |
 
 ---
 
-## 故意不借鉴
+## Workflows we deliberately leave out
 
-| 工作流 | 原因 |
+| Workflow | Reason |
 | --- | --- |
-| BDD Gherkin（Given / When / Then 关键字） | 我们用「前置 / 步骤 / 预期」三列，等价但不强求 Gherkin 关键字（与 `classical-test-design-techniques.md` 同立场） |
-| 3 Amigos / Spec Workshop 全套 | 团队过程 / 组织文化，route 给 `product-rd-workflow` |
-| LLM 辅助生成（Diffblue Cover / Copilot test gen） | 本 skill 即是 LLM 辅助生成；说"用别的 LLM 工具"无增量 |
-| Postman / Newman | 执行 / collection 管理工具，不是派生流程 |
-| Chromatic / Percy / Applitools 自动化 visual diff | 是 visual regression 实现层，归 `classical-test-design-techniques.md` §8 |
-| User Story Mapping（Jeff Patton） | 是产品发现 / 路线图工具，不直接派生 TC；route 给 `product-rd-workflow` |
+| BDD Gherkin (Given / When / Then keywords) | Our three columns, `前置条件` / `操作步骤` / `预期结果`, are equivalent; Gherkin keywords are not required (same position as `classical-test-design-techniques.md`) |
+| The full Three Amigos / Spec Workshop | It is team process and culture; route it to `product-rd-workflow` |
+| LLM-assisted generation (Diffblue Cover / Copilot test gen) | This skill is itself LLM-assisted generation; "use another LLM tool" adds nothing |
+| Postman / Newman | Tools for running requests and managing collections, not a way to derive cases |
+| Automated visual diff with Chromatic / Percy / Applitools | That is how visual regression is implemented; see `classical-test-design-techniques.md` §8 |
+| User Story Mapping (Jeff Patton) | A product discovery and roadmap tool that does not directly yield TCs; route it to `product-rd-workflow` |

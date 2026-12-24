@@ -20,7 +20,7 @@ Usage:
   python gen_report.py --dry-run
 
   # Override any default explicitly:
-  python gen_report.py --run-tests --author "张三" --version "v1.2.3"
+  python gen_report.py --run-tests --author "Alex" --version "v1.2.3"
 
 Config file (.report-config.json, committed to repo; no secrets):
   {
@@ -831,7 +831,7 @@ def _str(val) -> str:
 def _info_keep_count() -> int:
     """How many 信息流转 entries to retain when writing (ring buffer; oldest
     entries dropped). Default 100. Set TC_INFO_KEEP=0 for unbounded (caps at
-    Bitable's per-cell limit ~10万字符 — your problem to manage)."""
+    Bitable's per-cell limit of about 100,000 characters — your problem to manage)."""
     raw = os.environ.get("TC_INFO_KEEP", "100")
     try:
         n = int(raw)
@@ -1081,7 +1081,6 @@ def _matrix_has_canonical_header(path: str) -> bool:
         if not (line.startswith("|") and line.endswith("|")):
             continue
         cells = _split_md_row(line)
-        lower = [c.strip().lower() for c in cells]
         if _is_matrix_header(cells):
             return True
     return False
@@ -1115,21 +1114,6 @@ def _matrix_row_shape_error(path: str) -> str:
     return ""
 
 
-def parse_matrix_declared_layers(path: str) -> set[str]:
-    p = Path(path)
-    if not p.exists():
-        return set()
-    declared: set[str] = set()
-    for raw in p.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not (line.startswith("|") and line.endswith("|")):
-            continue
-        cells = _split_md_row(line)
-        if _is_matrix_header(cells):
-            declared.update(c.strip().lower() for c in cells if c.strip().lower() in _ALL_MATRIX_LAYERS)
-    return declared
-
-
 def validate_matrix(matrix_path: str, records: list[dict],
                     actual_layers: dict[str, list[str]] | None = None,
                     configured_layers: list[str] | None = None,
@@ -1148,7 +1132,6 @@ def validate_matrix(matrix_path: str, records: list[dict],
       }
     """
     matrix = parse_matrix_tcs(matrix_path)
-    declared_layers = parse_matrix_declared_layers(matrix_path)
     parse_error = ""
     if not Path(matrix_path).exists():
         parse_error = "matrix file not found"
@@ -1716,7 +1699,7 @@ RELEASE_BLOCKING = {"失败", "阻塞"}
 
 
 def aggregate(records: list[dict]) -> dict:
-    # 废弃记录不参与统计 — 计数但不计入分母
+    # 废弃 records are left out of the statistics: counted, but not in the denominator
     deprecated_count = sum(
         1 for r in records
         if (_str(r.get("fields", {}).get("状态", "")) == "废弃")
@@ -2038,14 +2021,10 @@ def _residual_risk_section(agg: dict, untracked: list[dict] | None,
                           f"{c.get('失败', 0)} | {c.get('阻塞', 0)} | {c.get('未测试', 0)} |")
         risks.append("")
 
-    # 2. Untested P0s
-    p0_untested = agg.get("p0_total", 0) - agg.get("p0_pass", 0) - \
-                   sum(1 for r in (agg.get("p0_blocking") or []) if r.get("priority") == "P0")
-    # simpler: count P0s whose status is neither 通过 nor 阻塞/失败 (already in p0_blocking)
-    bs = agg.get("by_status", {})
+    # 2. P0s that have not passed
     if agg.get("p0_total", 0) and (agg.get("p0_pass", 0) < agg["p0_total"]):
         not_passing_p0 = agg["p0_total"] - agg.get("p0_pass", 0)
-        risks.append(f"### P0 未通过 / 未测试")
+        risks.append("### P0 未通过 / 未测试")
         risks.append("")
         risks.append(f"P0 共 {agg['p0_total']} 条，已通过 {agg.get('p0_pass', 0)} 条，"
                       f"**剩余 {not_passing_p0} 条未达通过状态**。详见上方 P0 明细。")
@@ -2570,7 +2549,7 @@ def main() -> None:
     parser.add_argument("--init", action="store_true",
                         help="First-time setup: parse Bitable URL → write config")
     parser.add_argument("--bitable-url", default="",
-                        help="Feishu Bitable URL (required with --init)")
+                        help="Feishu Bitable URL for --init (omit it for a report without a Bitable)")
     parser.add_argument("--run-tests", action="store_true",
                         help="Run test_suites commands before syncing results")
     parser.add_argument("--as", dest="identity", default=None,
@@ -2581,7 +2560,7 @@ def main() -> None:
     parser.add_argument("--source", default=None,
                         help="CI or 本地 (default: auto-detected from env vars)")
     parser.add_argument("--version", default=None,
-                        help="Build/version label (default: git describe --tags --always)")
+                        help="Build/version label (default: git describe --tags --always --dirty)")
     parser.add_argument("--dry-run", action="store_true",
                         help="Print Markdown only, skip Bitable update and Feishu write")
     parser.add_argument("--detect-orphans", action="store_true",
@@ -2589,7 +2568,7 @@ def main() -> None:
     parser.add_argument("--unfreeze", default="",
                         help="Comma-separated TC IDs to recover from 废弃 → 未测试 (mis-mark recovery)")
     parser.add_argument("--unfreeze-reason", default="",
-                        help="Optional reason recorded in 信息流转 when --unfreeze runs")
+                        help="Reason recorded in 信息流转; required with --unfreeze")
     parser.add_argument("--next-id", action="store_true",
                         help="Print next available TC sequence number per module (collision prevention)")
     parser.add_argument("--diff-md", default="",

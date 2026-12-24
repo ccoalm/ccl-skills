@@ -279,7 +279,7 @@ doc_min="$(grep -oE 'replicas < [0-9]+' "$DOC" | grep -oE '[0-9]+$' | sort -u)"
 # The prose obligation (">=N valid observations before acting") must name the
 # same number too, so a reader following the sentence and a consumer reading the
 # report are held to one bar.
-grep -qF "≥${exe_min} 个有效观测" "$DOC" \
-  || fail "$DOC must state the per-case obligation with the same floor (≥${exe_min} 个有效观测)"
+grep -qF "that case must have at least ${exe_min} valid observations of its own" "$DOC" \
+  || fail "$DOC must state the per-case obligation with the same floor (at least ${exe_min} valid observations)"
 
 echo "PASS: eval-routing-bank resolution signal (banner, report field, doc/executor agreement)"

@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Fix broken fetch-point pointer to docs/skills-theory-foundations.md",
+      "file": "skills/skill-extraction-workflow/references/source-to-skill-extraction.md",
+      "line": 135,
+      "body": "The second-harvest check now points to `the item \"A match recognized afterwards\" under \"How the rules and theories keep evolving\"` and directs the agent to answer that item's two questions, replacing the original `〔认出或借来之后〕` pointer. In `docs/skills-theory-foundations.md`, no item named `\"A match recognized afterwards\"` exists: under `## How the rules and theories keep evolving`, line 182 reads `- **If you recognized a match afterwards**, follow it up:` and only redirects upward instead of stating the two questions, while the actual section holding the two questions is `**Once you have recognized or borrowed a theory, the real gain is still ahead**:` at lines 167–170. An agent running the second-harvest check and searching `docs/skills-theory-foundations.md` for `\"A match recognized afterwards\"` gets zero hits and fails to land on the two-question section; `specs/english-first/evidence/tests-extraction-text.md:57` repeats the same nonexistent label."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct inaccurate change-evidence entries",
+      "file": "specs/english-first/evidence/tests-extraction-text.md",
+      "line": 29,
+      "body": "Line 29 records `SKILL.md, docs/auto-test-manual.md` as updated from `5-state matrix` to `6-state`, but `docs/auto-test-manual.md` is not modified in this change and does not contain a 5-state or 6-state matrix. On line 30, the justification for replacing `\"Step 0 of the manual\"` in `makefile-template.md` states `No such step`, which contradicts both `docs/auto-test-manual.md:40` (`### 1.0 Install dependencies (step 0, required)`) and `skills/test-artifact-management/references/makefile-template.md:121`, which still cites `docs/auto-test-manual.md §1.0`. An auditor tracing the diff scope or checking why `makefile-template.md` changed gets contradictory evidence from both rows."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "4c42c6c6c20f3e20538e8f691c655ffa405e179a",
+  "head": "e36e8d0e5e121ee967ddac1c837db6df95718ccb",
+  "candidate_digest": "d3282319d752c68dfd401ca0ef8b7eed838184ef0e02a3fc88a12080e2344cff",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "0dd875c25e7eb3431328e19edc1cdf7504ebd55ffe8cc50f7b13fe1a4331ce02",
+  "elapsed_seconds": 594.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 593.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T04:48:17+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T044817Z-review-608079.txt"
+}

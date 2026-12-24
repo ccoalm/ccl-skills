@@ -7,12 +7,10 @@ restriction codex_review.sh verified is checked here against the adapter.
 `--write-fake DIR` writes the fake CLI as DIR/codex, for the controller
 suites (test_review_gate.sh, test_review_client_order.sh)."""
 import argparse
-import hashlib
 import importlib.util
 import json
 import os
 import signal
-import stat
 import subprocess
 import sys
 import tempfile

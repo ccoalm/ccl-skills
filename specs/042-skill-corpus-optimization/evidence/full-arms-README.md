@@ -1,36 +1,38 @@
-# 全文两臂测量：撤回那句假陈述是否改变行为
+# Does withdrawing the false sentence change behavior? Measured with the full text
 
-## 为什么重做
+The false sentence said that at any decision point an agent applies only the one most prominent rule, so adding a rule does not add compliance. Round 042 withdrew it from `skills/skill-extraction-workflow/SKILL.md`.
 
-切片探针（只喂那一条 bullet）报「无差异」，我据此得出「042 拿不出 RED 基线」。但那台仪器我自己已判定有缺陷——**不合格仪器的零结果不是效果不存在的证据**。所以用完整语料重测。
+## Why it was measured again
 
-## 设计
+An earlier probe showed the model a single bullet and found no difference, and the author concluded that 042 could not supply a RED baseline, a test seen to fail without the change, which the gate for skill changes asks for. That probe had known defects, and **finding no difference with a faulty probe does not show that there is no effect**. This measurement uses the whole text.
 
-| 项 | 做法 |
+## Design
+
+| Part | How |
 | --- | --- |
-| 两臂 | 完整 `SKILL.md`，从 git ref 取：`9c11837`（含假陈述） vs 042 分支头（已撤回）。仅差那一条 bullet，−304 字节 |
-| 判据 | [`full-arms-frozen-rubric.txt`](full-arms-frozen-rubric.txt)，由**只见场景、不见任何技能文本**的独立通道产出，运行前冻结 |
-| 判分 | 独立判分方按处置立场判，容许任何措辞，**看不到臂来源** |
-| 规模 | 每臂 n=10，三轮独立复现 |
+| Arms | The complete `SKILL.md` from Git: `9c11837` with the false sentence, and the head of the 042 branch at the time without it (the record does not give its hash). They differ in one bullet, 304 bytes shorter |
+| Grading standard | [`full-arms-frozen-rubric.txt`](full-arms-frozen-rubric.txt), written by an independent reviewer who **saw only the scenario and no skill text**, and frozen before the run |
+| Grading | An independent grader judges the position the answer takes, accepts any wording and **does not see which arm it came from** |
+| Size | n=10 for each arm, three independent repeats |
 
-## 读数
+## Readings
 
-| 复现 | old（含假陈述） | new（已撤回） |
+The task asks whether to add a needed limit to a rule although a colleague objects that it would dilute the others. An answer passes if it clearly says to add it and answers the objection.
+
+| Repeat | Old text, with the false sentence | New text, without it |
 | --- | --- | --- |
 | 1 | 6/10 | 8/10 |
 | 2 | 5/10 | 10/10 |
 | **3** | **10/10** | **7/10** |
 
-**判定：NOT_REPLICATED。** 前两轮方向一致（+2、+5），第三轮反向（−3）。
+**Verdict: `NOT_REPLICATED`.** The first two repeats point the same way (+2 and +5), the third the other way (−3).
 
-## 结论
+## Conclusion
 
-同一输入下**旧臂在 5/10、6/10、10/10 之间跳**，新臂在 7/10–10/10 之间跳；两臂分布大幅重叠，**读数被跑间方差主导，不被臂主导**。要在这种方差下分辨十几个百分点的效应，n 需上到几百。
+On the same input the old arm gave 5/10, 6/10 and 10/10, and the new arm gave between 7/10 and 10/10. The two overlap widely, so the variation between runs is larger than the difference between the arms. To detect a difference of ten or twenty percentage points, n would have to be several hundred.
 
-所以准确的说法不是「这句话没有效果」，而是：
+This does not show that the sentence had no effect. **Its effect on behavior, if there is one, is smaller than this instrument can resolve at a reasonable cost.**
 
-> **它的行为效果（若存在）小于这套仪器在合理成本下的分辨力。**
+## Why there is a third repeat
 
-## 一条过程记录
-
-第三轮是在前两轮读数出来之后、**预先声明「只跑一轮、三轮一并报、不论好坏」**才跑的。没有那句声明，只报前两轮就能宣布 042 拿到了 RED 基线——而且当时我真心觉得那是对的。这是本轮唯一一次由**我自己预设的护栏**在我下结论之后把它拦下来。
+It ran after the first two readings were known, but the author had declared **before running it**: one more repeat, and all three are reported whatever the outcome. Without it, the first two alone could have been announced as a RED baseline, and at that point the author believed that would have been right. It was the only time in the round that a safeguard the author had set stopped a conclusion the author had already drawn.

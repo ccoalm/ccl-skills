@@ -472,10 +472,10 @@ The challenge pass is **structurally different** from review — it must be invo
 
 Challenge pass at high reasoning typically costs 2-5× review pass in tokens. For a ~3 kLOC reference diff, expect ~250-500k tokens on challenge vs ~50-100k on review. The value of one P0 finding caught before landing dwarfs the cost difference; do not skip on cost.
 
-## 错误锚点：用错的尺子量对的实现
+## A wrong anchor: measuring a correct implementation with a wrong ruler
 
-验证 oracle 用的**锚点本身可能是错的**，而这比 oracle 出错更难发现——因为**其余锚点会继续通过**。
+**The anchors a verification oracle uses may be wrong themselves**, and that is harder to notice than a wrong oracle, because **the other anchors keep passing**.
 
-当锚点的预期方向来自**你对一手源的解读**时，该解读是 hypothesis-grade。锚点不过，第一步应是质疑锚点、回到源的机制陈述重新推导预期，而不是判实现有 bug。否则两种后果：要么去「修」一个正确的实现，要么——更危险——因为其余锚点通过而接受一个错的。
+When the direction an anchor expects comes from **your own reading of a primary source**, that reading is hypothesis-grade. If the anchor fails, first question the anchor: go back to how the source states the mechanism and derive the expected result again. Do not start by calling the implementation buggy. Otherwise one of two things happens. You "fix" a correct implementation, or, more dangerously, you accept a wrong one because the other anchors pass.
 
-观测实例：验证色觉障碍模拟时，用「红色模拟后应变暗」作锚点，实测亮度上升。回到一手后确认：模拟把颜色投影到**单侧二色视者双眼一致的不变轴**（protan/deutan 取 475nm 与 575nm），红投到黄轴、亮度上升是算法的**正确行为**；而「红色看起来暗」说的是**红与黑难以区分**，是另一个量。另外两个锚点（灰阶不变、已知色对靠拢）当时都通过。
+Observed: a simulation of color vision deficiency was verified with the anchor "red gets darker after the simulation", and the measured luminance went up. The primary source settled it. The simulation projects colors onto **the axis that looks the same to both eyes of a person with dichromacy in one eye** (475 nm and 575 nm for protan and deutan), so red lands on the yellow axis, and higher luminance is the algorithm's **correct behavior**. "Red looks dark" describes how hard it is to **tell red from black**, which is a different quantity. The other two anchors (grays do not change, known color pairs move closer) were passing at the time.

@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Fix the post-change ruff expectation in the plan's test-case table",
+      "file": "specs/repository-cleanup/plan.md",
+      "line": 40,
+      "body": "The test-case row states that `ruff check --isolated --select F,E9` reports \"23 findings, not counting the parts of `review_gate.py`\" before the change and \"0\" after. However, `skills/code-review/scripts/review_gate.py` itself—not one of its parts—still retains eight imports (`errno`, `hashlib`, `math`, `re`, `signal`, `subprocess`, `tempfile`, `unicodedata`) used only via `exec` in `CONTROLLER_PARTS` and only adds a plain comment without `# noqa: F401`, which `specs/repository-cleanup/evidence/unused-code-and-comments.md:19` acknowledges (\"`review_gate.py` still shows eight unused imports\"). Running `ruff check --isolated --select F,E9` while excluding only `review_gate_*.py` therefore still fails with eight `F401` findings instead of 0 (and had 31 findings before, not 23); I could not run `ruff` in this read-only review to confirm whether `eval/evidence/` (excluded by the charter but not by the table's command) or other untouched files add further findings."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct the rewritten comment claiming a real response hits runtime_manifest.schema_version",
+      "file": "eval/test_skill_effectiveness_bridge.py",
+      "line": 348,
+      "body": "Lines 348–349 were rewritten from \"so this path is really reachable\" to say `runtime_manifest.schema_version is {\"const\": 1}, so a real response can hit this`. In `eval/skill-effectiveness/protocol/response-v1.schema.json`, `result` is only `{\"type\": \"object\"}` with no `runtime_manifest` or `schema_version` rule; `runtime_manifest.schema_version: {\"const\": 1}` is declared only under `$defs.runtime_manifest` in `eval/skill-effectiveness/protocol/request-v1.schema.json` (referenced by `probe_payload.pinned_manifest`). A maintainer relying on this comment would wrongly assume `test_every_real_response_validates_against_the_published_response_schema` rejects a boolean `schema_version` in a real bridge response, when validating a response against `response-v1.schema.json` never evaluates that constraint."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the test-artifact-management register row's ruff claim and scope",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1290,
+      "body": "Line 1290 claims the report generator held \"a helper and four variables that nothing read, which `ruff` reports\". Under `ruff check --isolated --select F,E9`, unused module-level function definitions such as `parse_matrix_declared_layers` are not reported (only the four unused locals `lower`, `declared_layers`, `p0_untested`, and `bs` via `F841`, plus the placeholder-free f-string in `gen_report.py` via `F541` and the unused `import pytest` in `skills/test-artifact-management/references/tc_helpers/tc.py` via `F401`). Someone reproducing the row's `RED-baseline` with `ruff` will not see `parse_matrix_declared_layers` flagged, and the row omits the f-string fix, the `tc_helpers/tc.py` unused import, and the executable-mode changes on `gen_report.py` and `run_pytestless.py`; I could not run `ruff` directly in this read-only review to confirm its exact output on `397de2c1`."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the claim that all other shebang scripts were already executable",
+      "file": "specs/repository-cleanup/evidence/unused-code-and-comments.md",
+      "line": 16,
+      "body": "Line 16 states that `gen_report.py` and `run_pytestless.py` \"Start with a `#!` line but were not executable, unlike the other scripts\" and were made executable. Four other Python scripts touched in this same diff (`eval/test_skill_effectiveness_bridge.py`, `hooks/test_host_input.py`, `scripts/build-codex-marketplace.py`, and `skills/code-review/scripts/init_policy_matrix.py`) also begin with `#!/usr/bin/env python3` and remain mode `100644`. A reader or gate author relying on this evidence record to assume every other `#!` script in the repository is executable—for instance, when pointing a `command:` firing path at one of them—will hit a non-executable failure."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "397de2c14772f2335d9a21c9d32f8ce132de4b60",
+  "head": "38a01ce5cbdeb01567dfe171e8f85e6d615f49eb",
+  "candidate_digest": "7f594c185662f985533a46124c709247c4427201fd381b93083a398ea6b22740",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "10e8a6f4045fe9e7f2a3409e6b44d4ff982336693801d243e61545c87a51fc39",
+  "elapsed_seconds": 396.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 396.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T06:56:15+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T065615Z-review-4110931.txt"
+}

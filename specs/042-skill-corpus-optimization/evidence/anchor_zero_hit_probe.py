@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""042 阶段 A 步骤 2：缺陷 #1（`休眠` = 零命中 grep → 不可满足）的当前-baseline 复现。
+"""042: reproduce defect 1 (`dormant` defined as zero search hits cannot be satisfied) on the current tree.
 
-实腿：对台账每个 `file:` 定位符的锚文本跑一次全仓 `git grep -F`，统计零命中的锚数量。
-     039 判据 v1 把 `休眠` 定义为「机械零命中」；若真实锚永远命中，该定义不可满足。
-对照腿：合成两个不可能存在的锚，必须返回 0——不能返回零的检查没有鉴别力，
-     它的「零命中数=0」就不是证据。
-退出：0 = 两条腿都按预期（缺陷 #1 复现）；非 0 = 与预期不符或扫描失败。
+Main leg: run a repository-wide `git grep -F` for the anchor text of every `file:` locator in the
+     register and count the anchors with zero hits. Version 1 of the 039 rules defined `dormant` as
+     zero hits; if every real anchor matches, that definition cannot be satisfied.
+Control leg: two made-up anchors that must return 0. A check that cannot return zero cannot tell
+     anything apart, and its "0 anchors with zero hits" would prove nothing.
+Exit: 0 = both legs as expected (defect 1 reproduced); non-zero = unexpected result or failed scan.
 """
 import re, subprocess, sys, os
 root = sys.argv[1] if len(sys.argv) > 1 else "."
@@ -35,10 +36,11 @@ if failed or zero != []:
     print("  FAIL  期望：扫描失败=0 且零命中=0"); rc = 1
 else:
     print("  PASS  每个真实锚都至少命中一次——`休眠`=零命中 不可满足")
-# 对照锚必须在运行时由片段拼出：写成字面量后，本文件一旦被 git 跟踪，
-# `git grep -F` 就会在本文件里命中它自己，对照腿永远红。
-# 这正是本探针要演示的那条规则（规则自己的文本永远命中）——独立评审发现探针
-# 落盘后栽在了自己的发现上，树里那份 PASS 输出是文件还未被跟踪时产生的假绿。
+# Put the control anchors together at run time. As literals they would match themselves
+# through `git grep -F` as soon as Git tracks this file, and the control leg would stay red.
+# That is the very rule this probe demonstrates: a rule's own text always matches. An
+# independent review found that the probe had been caught by it, and that the PASS output in
+# the tree was a false green from before the file was tracked.
 ctl = ["".join(["ZZZ-anch", "or-that-cannot", "-exist-042"]),
        "".join(["另一条不可能", "存在的锚文", "本-042"])]
 bad = [(c, hits(c)) for c in ctl if hits(c) != 0]

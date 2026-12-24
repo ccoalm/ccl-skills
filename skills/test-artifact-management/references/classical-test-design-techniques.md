@@ -1,279 +1,281 @@
-# 经典测试设计方法对照
+# Classical test design techniques
 
-写新一批 TC 前，对照这份清单看有没有漏掉公认的经典方法。每条：定义 → 何时用 → 何时不用 → 在本 scheme 怎么落 → 例子。
+Before you write a new batch of TCs, go through this list and check that no established technique has been missed. Each entry has the same parts: definition, when to use it, when not to, how to apply it in this scheme, and an example.
 
-不替代外部文献，是「公开文献 ↔ 我们的管道（多维表格 / 测试矩阵 / 5 种源 / 报告）」的映射。
+The list does not replace the published literature. It maps that literature onto our pipeline: the Bitable, the test matrix, the five sources and the report.
 
-## 外部来源（按名引用）
+Names such as `操作步骤` (steps) and `预期结果` (expected result) are Bitable field names; `SKILL.md`, "Field Schema", explains all of them. Keep field names, option values and marks exactly as written, and write the content of each field in the user's language. The examples below are in English only because this page is.
 
-- **ISTQB Foundation Level（CTFL）** syllabus — 测试设计技术章节
+## Sources, cited by name
+
+- **ISTQB Foundation Level (CTFL)** syllabus: the chapter on test design techniques
 - **Lee Copeland**, *A Practitioner's Guide to Software Test Design* (2004)
-- **ISO/IEC/IEEE 29119** — Software Testing standard
+- **ISO/IEC/IEEE 29119**: the software testing standard
 - **Cem Kaner**, BBST (Black Box Software Testing) course materials
-- **James Bach & Michael Bolton**, *Rapid Software Testing* — HTSM / SFDPOT
-- **Elisabeth Hendrickson**, *Explore It!* — test heuristics cheatsheet
-- **James Whittaker**, *Exploratory Software Testing* — tours
-- **Pairwise / Combinatorial**: **Kuhn / Wallace / Gallo 2004 NIST 实证**（NIST SP 800-142 Table 1 复现其数据：各被测域 2-way 累计触发 53–97%，多数域 70–97%；NIST 同文提醒 pairwise 仍可能漏掉 10–40% 或更多缺陷，mission-critical 不足恃）；工具：Microsoft PICT、NIST ACTS、Hexawise
-- **Hans Buwalda 2004** — soap opera testing
+- **James Bach & Michael Bolton**, *Rapid Software Testing*: HTSM / SFDPOT
+- **Elisabeth Hendrickson**, *Explore It!*: test heuristics cheatsheet
+- **James Whittaker**, *Exploratory Software Testing*: tours
+- **Pairwise / Combinatorial**: the **Kuhn / Wallace / Gallo 2004 NIST study**. NIST SP 800-142, Table 1, reproduces its data: across the domains tested, 2-way combinations cumulatively trigger 53–97% of failures, and 70–97% in most domains. The same NIST document warns that pairwise can still miss 10–40% of defects or more and is not enough for mission-critical software
+- **Hans Buwalda 2004**: soap opera testing
 - **Lisa Crispin & Janet Gregory**, *Agile Testing*
-- **Glenford Myers**, *The Art of Software Testing* (1979) — error guessing 起源
-- **Boris Beizer**, *Software Testing Techniques* (1990) — syntax / grammar testing
+- **Glenford Myers**, *The Art of Software Testing* (1979): the origin of error guessing
+- **Boris Beizer**, *Software Testing Techniques* (1990): syntax and grammar testing
 
 ---
 
-## 1. Equivalence Partitioning + Boundary Value Analysis（EP + BVA）
+## 1. Equivalence Partitioning + Boundary Value Analysis (EP + BVA)
 
-**定义**（ISTQB / Copeland）：把输入域切成系统行为相同的等价类，每类取一个值（EP）；测每个类的边界（BVA）。BVA 仅适用于**有序**分区；ISTQB v4 区分 2-value（边界 + 下一格）和 3-value（边界 + 两侧）。下面例子用 3-value 形式：`min-1`、`min`、`min+1`、`max-1`、`max`、`max+1`（含越界负例）。
+**Definition** (ISTQB / Copeland): split the input domain into classes that the system treats the same way and take one value from each (EP), then test the edges of each class (BVA). BVA applies only to **ordered** partitions. ISTQB v4 distinguishes 2-value BVA (the boundary and its nearest neighbor in the adjacent partition) from 3-value BVA (the boundary and both neighbors). The example below uses the 3-value form: `min-1`, `min`, `min+1`, `max-1`, `max`, `max+1`, which includes the out-of-range negative cases.
 
-**用**：数值范围 / 长度限制 / 枚举 / 文件大小 / 日期范围 — 所有有显式边界的输入。
+**Use it for** any input with an explicit boundary: numeric ranges, length limits, enums, file sizes, date ranges.
 
-**不用**：开放文本 / 无边界输入。换成 error guessing 或 fuzz。
+**Do not use it for** free text or input without boundaries. Use error guessing or fuzzing instead.
 
-**落地**：
-- 每个等价类 1 条正向 TC；每个边界 1 条 TC。多个边界值可合并到一条 TC 的 操作步骤 里（值表）。
-- 枚举字段见 Source D 规则：1 条 TC + 值表覆盖普通值；unknown / default / deprecated / 安全敏感值各起一条。
+**How to apply it here**:
+- Write one positive TC per equivalence class and one TC per boundary. Several boundary values may share one TC, listed as a value table in `操作步骤`.
+- For enum fields, follow the Source D rule: one TC with a value table covers the ordinary values; the unknown, default, deprecated and security-sensitive values each get their own TC.
 
-**例**：
+**Example**:
 ```
-TC-ORD-007 [BVA]: 订单数量边界
-前置: 用户已登录
-步骤: 提交订单，数量取下表
-  | 数量  | 预期                |
-  | 0     | 报错"数量须 > 0"    |
-  | 1     | 通过                |
-  | 2     | 通过                |
-  | 99    | 通过                |
-  | 100   | 通过                |
-  | 101   | 报错"超出单次上限"  |
+TC-ORD-007 [BVA]: order quantity boundaries
+Precondition: the user is logged in
+Steps: submit an order with each quantity below
+  | Quantity | Expected                              |
+  | 0        | error "quantity must be > 0"          |
+  | 1        | accepted                              |
+  | 2        | accepted                              |
+  | 99       | accepted                              |
+  | 100      | accepted                              |
+  | 101      | error "over the limit for one order"  |
 ```
 
 ---
 
 ## 2. Decision Table Testing
 
-**定义**（ISTQB / IEEE 29119）：把布尔 / 分类条件的组合穷举成表，**每条规则（组合）→ 一个预期动作**。专门补"漏组合"。经典 ISTQB 排版是列向（每列一条规则）；本文示例用行向，markdown 更易读。
+**Definition** (ISTQB / IEEE 29119): list every combination of the boolean or categorical conditions in a table, where **each rule (combination) maps to one expected action**. It exists to catch missed combinations. The classic ISTQB layout puts one rule in each column; the example here puts one in each row, which reads better in Markdown.
 
-**用**：业务规则是 2–6 个条件的合取（典型：权限矩阵、计费规则、资格判定、风控放行）。
+**Use it for** business rules that combine 2–6 conditions, typically permission matrices, billing rules, eligibility checks and risk-control decisions.
 
-**不用**：> 7 个维度（列爆炸）。换 Pairwise。
+**Do not use it for** more than 7 dimensions, where the number of rules explodes. Use Pairwise instead.
 
-**落地**：**每条规则（行向排版即每一行）= 1 条 TC**（操作步骤 = 输入组合，预期结果 = 动作）。共享 setup 的多条规则如果落在 unit / contract 层，可合并为 1 条参数化 TC（matrix 层填 `[parametric]` 标记）。
+**How to apply it here**: **each rule (each row, in this layout) is one TC**. `操作步骤` holds the input combination and `预期结果` holds the action. When several rules share a setup and belong at the unit or contract layer, you may merge them into one parameterized TC, marked `[parametric]` in the matrix layer cell.
 
-**例**：
+**Example**:
 ```
-TC-AUTH-001..005 [decision table]: 资源访问放行
-| #   | 已登录 | 资源属主 | 二步验证 | 预期           |
-| --- | ---    | ---      | ---      | ---            |
-| 1   | Y      | Y        | Y        | 放行           |
-| 2   | Y      | Y        | N        | 要求二步验证   |
-| 3   | Y      | N        | -        | 403 无权限     |
-| 4   | N      | -        | -        | 302 去登录     |
-| 5   | -      | -        | -        | 默认拒绝       |
+TC-AUTH-001..005 [decision table]: access to a resource
+| #   | Logged in | Owns resource | Second factor | Expected               |
+| --- | ---       | ---           | ---           | ---                    |
+| 1   | Y         | Y             | Y             | allow                  |
+| 2   | Y         | Y             | N             | ask for second factor  |
+| 3   | Y         | N             | -             | 403 forbidden          |
+| 4   | N         | -             | -             | 302 to login           |
+| 5   | -         | -             | -             | deny by default        |
 ```
 
 ---
 
 ## 3. State Transition Testing
 
-**定义**（ISTQB）：把功能建模成有限状态机；覆盖维度依次扩大：每个**状态** → 每条**合法转移** → 每条**非法转移** → **N-switch 覆盖**（Chow 1978，连续 N 步合法转移）。
+**Definition** (ISTQB): model the feature as a finite state machine. Coverage grows in this order: every **state**, every **valid transition**, every **invalid transition**, then **N-switch coverage** (Chow 1978: N consecutive valid transitions).
 
-**用**：有生命周期的功能 — 订单状态机、支付状态机、登录-OTP-冻结链、视频播放器 play/pause/buffer/error、文件上传 progress/retry/cancel。
+**Use it for** features with a lifecycle: an order or payment state machine, the login → OTP → lockout chain, a video player's play/pause/buffer/error, file upload progress/retry/cancel.
 
-**不用**：无状态（请求 → 响应，无持久态）。
+**Do not use it for** stateless behavior: a request, a response and no persistent state.
 
-**落地**：
-- 1 条 TC 覆盖主向前流；每条非法转移 1 条负例 TC；每条 skip / back / abort 路径 1 条 TC。
-- test-matrix.md 该模块加 `[stateful]` 标记，提醒 review 检查转移覆盖。
+**How to apply it here**:
+- Write one TC for the main forward flow, one negative TC for each invalid transition, and one TC for each skip, back or abort path.
+- Mark the module `[stateful]` in test-matrix.md, so that the reviewer checks transition coverage.
 
-**经验法则**：如果你画不出状态机草图，说明对功能理解不到位，先别写 TC。
+**Rule of thumb**: if you cannot sketch the state machine, you do not understand the feature well enough yet. Do not write TCs until you can.
 
 ---
 
 ## 4. Pairwise / Combinatorial Testing
 
-**定义**（Kuhn / Wallace / Gallo 2004 NIST 实证）：N 个入参各有 K 个值时，完整笛卡尔积 K^N 爆炸。Pairwise 覆盖所有 (param_i, param_j) 的值对，**Kuhn 等的多被测系统实证：2-way 捕到 50–90% 的缺陷，差异大**（具体看产品形态；少数系统需 3-way 才覆盖大头）。
+**Definition** (Kuhn / Wallace / Gallo 2004 NIST study): with N parameters of K values each, the full Cartesian product K^N explodes. Pairwise covers every pair of values of (param_i, param_j). **How much 2-way coverage catches varies widely**, from 53% to 97% of failures across the domains in the NIST data cited above. It depends on the kind of product, and a few systems need 3-way before most defects are covered.
 
-工具：Microsoft PICT（开源）、NIST ACTS、Hexawise。
+Tools: Microsoft PICT (open source), NIST ACTS, Hexawise.
 
-**用**：≥ 3 个入参，每个 ≥ 2 个值，组合爆炸到不能穷举时。
+**Use it for** 3 or more parameters with 2 or more values each, when there are too many combinations to test them all.
 
-**不用**：参数有已知三元交互（要 3-wise / N-wise）；或参数独立（各自单测就行）。
+**Do not use it for** parameters with a known three-way interaction (use 3-wise or N-wise) or for independent parameters (test each on its own).
 
-**落地**：用 PICT 生成；TC 数量 = PICT 输出行数，每条 1 行。PICT 输入文件归档在 `test/cases/pairwise-<feature>.txt`，可复现。
+**How to apply it here**: generate the combinations with PICT. The number of TCs equals the number of PICT output rows, one row per TC. Keep the PICT input file in `test/cases/pairwise-<feature>.txt` so that the set can be reproduced.
 
-**例（PICT 输入）**：
+**Example (PICT input)**:
 ```
-浏览器: Chrome, Firefox, Safari
-OS:    macOS, Windows, Linux
-登录方式: 密码, OTP, SSO
-设备类型: 桌面, 平板, 手机
+Browser: Chrome, Firefox, Safari
+OS:      macOS, Windows, Linux
+Login:   password, OTP, SSO
+Device:  desktop, tablet, phone
 ```
-全笛卡尔 = 81 组合；pairwise 通常 9–12 条 TC 即可。
+The full Cartesian product has 81 combinations; pairwise usually needs only 9–12 TCs.
 
 ---
 
-## 5. Exploratory Testing + Session-Based Test Management（SBTM）
+## 5. Exploratory Testing + Session-Based Test Management (SBTM)
 
-**定义**：探索测试 = 边设计边执行；**SBTM（Jonathan Bach & James Bach 2000）**给探索套上 **charter + 时间盒 + session report** 三件套，让它可管理。Hendrickson《Explore It!》与 Bach / Bolton RST 提供配套 heuristics。
+**Definition**: in exploratory testing you design the test while you run it. **SBTM (Jonathan Bach & James Bach 2000)** makes that manageable with three things: a **charter, a time box and a session report**. Hendrickson's *Explore It!* and Bach / Bolton's RST supply matching heuristics.
 
-**用**：新功能 / 高风险 / 理解不深；脚本化 TC 会过度约束覆盖；测试人有产品上下文。
+**Use it for** features that are new, high-risk or not well understood; when scripted TCs would constrain coverage too much; or when the tester knows the product well.
 
-**不用**：回归套件（那是脚本化的）。
+**Do not use it for** the regression suite, which is scripted.
 
-**落地**：
-- 测试矩阵 `manual` 列填 charter ID（`TC-ORD-EXP-001 [charter]`）
-- 操作步骤 = charter（"探索下单流程，重点看部分失败恢复，90 分钟"）
-- 预期结果 = success criteria / 不变式（"最终态唯一、无重复创建、错误有恢复路径"）
-- 信息流转 = session report 摘要 / 链接，按 append-only 规则追加
-- 时间盒：默认 90 分钟 / session；不是"直到找到 bug 为止"
-- session 找到的真 bug → 单独走 Source E（bug 回归 TC）流程
+**How to apply it here**:
+- Put the charter ID in the `manual` column of the test matrix (`TC-ORD-EXP-001 [charter]`).
+- `操作步骤` holds the charter, for example "explore the ordering flow, focusing on recovery from partial failure, 90 minutes".
+- `预期结果` holds the success criteria or invariants, for example "there is one final state, nothing is created twice, and every error has a way to recover".
+- `信息流转` holds a summary of the session report or a link to it. Append it; never overwrite the log.
+- The time box is 90 minutes per session by default, not "until we find a bug".
+- A real bug found in a session goes through the Source E flow (regression TC for a bug) separately.
 
-**Whittaker tour 启发（充当 charter 提示）**：
-- **FedEx tour**：跟着数据投递走端到端
-- **Garbage Collector tour**：按某种顺序（菜单 / 字母序）系统遍历每个入口，看是否还能正常打开
-- **Saboteur tour**：每个输入故意破坏
-- **All-Nighter tour**：连续运行 8+ 小时看泄漏
-
----
-
-## 6. Soap Opera Testing（Buwalda 2004）
-
-**定义**：把现实的灾难场景串成一条 TC（灵感来自肥皂剧 — 一个角色经历 5 重危机）。专门捕**集成 bug**，那种孤立 happy-path 测试看不到的。
-
-**用**：组件多、运行时才组合；怀疑只有真实多步用户旅程才能触发的 bug。
-
-**不用**：unit 层 / 纯无状态函数。
-
-**落地**：每个**高风险** feature 加 1–2 条 soap-opera TC，按真实业务风险评 P0 / P1（不强制每条 release-blocker），标 `[soap-opera]`：
-- 操作步骤：8–15 条编号步骤，每步都是现实用户触发（"用户登录 → 提交订单 → 网络断开 → 重新登录 → 状态恢复 → 取消订单 → 重新提交 → 撤销"）
-- 预期结果：**不变式**（"订单状态始终一致、无重复提交、支持工单可定位 trace"），不是单一可观察输出
+**Whittaker's tours, useful as charter prompts**:
+- **FedEx tour**: follow a piece of data from end to end
+- **Garbage Collector tour**: visit every entry point in a fixed order (menu or alphabetical) and check that each still opens
+- **Saboteur tour**: deliberately break every input
+- **All-Nighter tour**: run for 8 hours or more and look for leaks
 
 ---
 
-## 7. CRUD 启发法
+## 6. Soap Opera Testing (Buwalda 2004)
 
-**定义**（启发法，非 ISTQB 经典设计技术；常见来源：Hendrickson cheatsheet 等）：每个实体覆盖 Create / Read / Update / Delete + 各自负例。后端服务首轮覆盖快查清单。
+**Definition**: string realistic disasters together into one TC. The name comes from soap operas, where one character lives through five crises. It catches the **integration bugs** that isolated happy-path tests cannot see.
 
-**用**：服务暴露资源式 API（REST、gRPC unary on entities）；首轮快速看缺啥。
+**Use it for** systems with many components that only come together at run time, or bugs you suspect only a real multi-step user journey can trigger.
 
-**不用**：行为驱动 / 事件驱动（用 state transition 更好）。
+**Do not use it for** the unit layer or purely stateless functions.
 
-**落地**：默认 checklist，按 endpoint 实际能力 waive（read-only 表跳 Update / Delete；append-only 表跳 Update / Delete）：
+**How to apply it here**: add 1–2 soap-opera TCs for each **high-risk** feature. Rate them P0 or P1 by their real business risk (they do not all have to be release blockers) and mark them `[soap-opera]`:
+- `操作步骤`: 8–15 numbered steps, each something a real user could trigger ("log in → submit an order → lose the network → log in again → state is restored → cancel the order → submit again → undo")
+- `预期结果`: **invariants**, not a single observable output ("the order state is always consistent, nothing is submitted twice, support can find the trace from the ticket")
+
+---
+
+## 7. CRUD heuristic
+
+**Definition** (a heuristic, not a classical ISTQB design technique; commonly found in sources such as the Hendrickson cheatsheet): cover Create / Read / Update / Delete for each entity, plus the negative case of each. It is a quick checklist for the first coverage pass over a backend service.
+
+**Use it for** services with a resource-style API (REST, gRPC unary on entities), to see quickly what is missing in the first pass.
+
+**Do not use it for** behavior-driven or event-driven systems. State transition testing fits those better.
+
+**How to apply it here**: start from this default checklist and waive what the endpoint does not support (skip Create / Update / Delete for a read-only table; skip Update / Delete for an append-only table):
 ```
 {Create-OK, Create-validation-fail,
  Read-by-id-OK, Read-not-found,
  Update-OK, Update-conflict,
  Delete-OK, Delete-not-found, Delete-cascading-OK}
 ```
-审过后 test-matrix.md 标 `[crud-checked]`；waive 的格子在矩阵里写 `n/a (read-only)` 等理由。
+After the review, mark test-matrix.md `[crud-checked]`. In each waived cell of the matrix, write the reason, such as `n/a (read-only)`.
 
 ---
 
-## 8. Visual Regression Testing（现代自动化检查，非经典文献方法）
+## 8. Visual Regression Testing (a modern automated check, not a classical technique)
 
-**定义**：捕基线截图；每次跑测试 diff 当前 vs 基线。工具：Percy / Chromatic / Applitools / Playwright `toHaveScreenshot()` / Vitest + `vitest-image-snapshot`。
+**Definition**: capture a baseline screenshot, then diff the current one against it on every test run. Tools: Percy / Chromatic / Applitools / Playwright `toHaveScreenshot()` / Vitest + `vitest-image-snapshot`.
 
-**用**：视觉敏感的 UI（营销落地页、复杂布局、设计系统关键组件、深 / 浅色主题切换）。
+**Use it for** UI where appearance matters: marketing landing pages, complex layouts, key design-system components, switching between dark and light themes.
 
-**不用**：纯后端 / 纯数据视图 / 无视觉细节。
+**Do not use it for** pure backend work, plain data views or anything without visual detail.
 
-**落地**：
-- 测试矩阵 `e2e` 列填该 TC
-- 测试代码用栈级视觉回归库
-- 基线截图按所选工具默认位置 commit（Playwright 默认在 spec 旁、jest-image-snapshot 在 `__image_snapshots__/`）；想统一目录需显式配 `snapshotPathTemplate` 或等价选项
-- 每条 TC 的预期结果写最大可接受像素 diff 阈值（如 `< 0.1%`）
+**How to apply it here**:
+- Put the TC in the `e2e` column of the test matrix.
+- Use the stack's visual regression library in the test code.
+- Commit baseline screenshots where the chosen tool puts them by default (Playwright: next to the spec; jest-image-snapshot: `__image_snapshots__/`). To collect them in one directory, configure `snapshotPathTemplate` or an equivalent option explicitly.
+- State the maximum acceptable pixel diff in the `预期结果` of every TC (for example `< 0.1%`).
 
-**限制**：视觉回归只能捕"看起来不一样"，不能捕"看起来变差"。要配合 `product-ui-ux-design` 的 judgment-layer review 看 taste。
+**Limit**: visual regression can tell you that something looks different, not that it looks worse. Combine it with the judgment-layer review in `product-ui-ux-design` for taste.
 
 ---
 
 ## 9. Error Guessing
 
-**定义**（ISTQB / Myers《The Art of Software Testing》1979）：基于经验、bug 历史、相似产品的故障模式，**主动想"哪里最可能出问题"**，定点设计 TC。是其他方法的补充，不替代它们。
+**Definition** (ISTQB / Myers, *The Art of Software Testing*, 1979): use experience, bug history and the failure modes of similar products to **ask where things are most likely to go wrong**, and aim TCs there. It supplements the other techniques and does not replace them.
 
-**用**：写完 EP / BVA / 决策表 / 状态转移后，再过一遍想想"还有什么我们之前在类似系统踩过的坑"。
+**Use it** after EP / BVA, decision tables and state transitions, as one more pass: "what else has bitten us in a similar system?"
 
-**不用**：作为唯一覆盖手段。Error Guessing 高度依赖个人经验，缺乏系统覆盖。
+**Do not use it** as the only source of coverage. Error guessing depends heavily on personal experience and is not systematic.
 
-**落地**：经验驱动，不是每模块固定配额 — **高风险 / 历史高缺陷 / 相似系统踩过坑**的模块加 1+ 条 TC 标 `[error-guessing]`；操作步骤直接写"复现过去 bug 库里 XXX 类故障"，预期结果是"不复现"。bug 库见 Source E 流程。
+**How to apply it here**: experience drives it, so there is no fixed quota per module. **For a module that is high-risk, has had many defects, or resembles a system that has bitten us**, add one or more TCs marked `[error-guessing]`. Write "reproduce the XXX kind of failure from the bug database" in `操作步骤` and "does not reproduce" in `预期结果`. For the bug database, see the Source E flow.
 
-**常见 guess 来源**：
-- 组织内部 bug 库的高频 / 高严重度归因
-- 同栈历史 incident（如：DB 主从切换瞬态、限流降级误命中、时区切换、夏令时）
-- 安全 top 10：SQLi、XSS、CSRF、IDOR、SSRF、open redirect
+**Common places to look for guesses**:
+- The most frequent and most severe causes in the organization's own bug database
+- Past incidents on the same stack, for example the transient during a database primary/replica switch, rate limiting or degradation triggered by mistake, time zone changes, daylight saving time
+- Common web vulnerabilities: SQLi, XSS, CSRF, IDOR, SSRF, open redirect
 
 ---
 
 ## 10. Checklist-Based Testing
 
-**定义**（ISTQB）：按预定义清单逐项检查。清单可以是合规要求、UI 标准、行业 best practice、过去 retrospective 沉淀。
+**Definition** (ISTQB): work through a predefined checklist item by item. The list may come from compliance requirements, UI standards, industry best practice or past retrospectives.
 
-**用**：合规 / 安全 / 可访问性 / 移动端发布前、合规审计。
+**Use it for** compliance, security and accessibility, before a mobile release, and in compliance audits.
 
-**不用**：行为驱动的功能正确性（用决策表 / 状态转移）。
+**Do not use it for** the functional correctness of behavior. Use decision tables or state transitions for that.
 
-**落地**：把清单作为一份 `test/cases/checklist-<topic>.md`，每项 = 1 条 TC。常见清单：
-- A11Y：WCAG 2.2 AA 关键项（对比度、键盘可达、焦点可见、aria 标签）——a11y 验收标准（含 2.2 新增项）由 `product-ui-ux-design` 拥有，这里只取"每项 = 1 条 TC"的落地形态，不复制标准细节
-- 安全：OWASP ASVS L1 项
-- 移动发布：小程序 / iOS / Android 上架审核常见拒因清单
-- 国际化：时区、语言、RTL、长文本截断
+**How to apply it here**: keep the checklist as `test/cases/checklist-<topic>.md`, with each item as one TC. Common lists:
+- A11Y: the key WCAG 2.2 AA items (contrast, keyboard access, visible focus, aria labels). `product-ui-ux-design` owns the accessibility acceptance criteria, including the ones new in 2.2. This page takes only the form, one TC per item, and does not copy the details of the standard
+- Security: OWASP ASVS L1 items
+- Mobile release: common reasons for store rejection on mini-program platforms, iOS and Android
+- Internationalization: time zones, languages, RTL, truncation of long text
 
 ---
 
 ## 11. Syntax / Grammar Testing
 
-**定义**（Beizer《Software Testing Techniques》1990）：基于输入文法（BNF / 正则 / schema）系统派生测试输入：**合法**（覆盖每条产生式）+ **非法**（每条规则的 mutation）。
+**Definition** (Beizer, *Software Testing Techniques*, 1990): derive test input systematically from the input grammar (BNF, regular expression or schema): **valid** input that covers every production, and **invalid** input that mutates every rule.
 
-**用**：被测系统消费有文法的输入 — OpenAPI / GraphQL payload、SQL / 搜索 DSL、config 文件（YAML / JSON / TOML）、URL / 路由模板、日志解析。
+**Use it for** systems that consume input with a grammar: OpenAPI / GraphQL payloads, SQL or search DSLs, config files (YAML / JSON / TOML), URL and route templates, log parsing.
 
-**不用**：无 schema 的自由文本字段（用 EP / fuzz）。
+**Do not use it for** free-text fields without a schema. Use EP or fuzzing.
 
-**落地**：
-- 合法面：每条产生式至少 1 条 TC（操作步骤 = 1 个合法输入，预期结果 = 通过 + 解析正确）
-- 非法面：对每条产生式做 mutation（缺字段、错类型、超长、嵌套深、循环引用、字符集越界），每类 1 条 TC（预期结果 = 明确报错 + 不崩溃 + 错误信息可定位）
-- 工具：OpenAPI 用 schemathesis（合法 + 非法两面都覆盖）；JSON schema 合法面用 hypothesis-jsonschema，非法面用 schema mutation / 手写负例；DSL 用 antlr grammar + 自写 fuzz
+**How to apply it here**:
+- Valid side: at least one TC per production (`操作步骤` = one valid input, `预期结果` = accepted and parsed correctly)
+- Invalid side: mutate every production (missing field, wrong type, too long, deeply nested, circular reference, characters outside the allowed set), one TC per kind (`预期结果` = a clear error, no crash, and a message that locates the problem)
+- Tools: schemathesis for OpenAPI, which covers both the valid and the invalid side; hypothesis-jsonschema for the valid side of a JSON schema, with schema mutation or handwritten negative cases for the invalid side; an antlr grammar with your own fuzzer for a DSL
 
-**例**：
+**Example**:
 ```
-TC-API-021 [syntax]: PUT /v1/users 缺 required 字段
-步骤: 发送 {"name": "x"}，缺 "email"
-预期: 400 + 错误信息含 "email is required" + 不落库
+TC-API-021 [syntax]: PUT /v1/users without a required field
+Steps: send {"name": "x"}, leaving out "email"
+Expected: 400 + the error message contains "email is required" + nothing is written to the database
 ```
 
 ---
 
-## 快速选用决策表
+## Quick selection table
 
-新功能坐下来写 TC 前，30 秒过一遍：
+Before you write TCs for a new feature, spend 30 seconds on this table:
 
-| 功能形态 | 用 |
+| Shape of the feature | Use |
 | --- | --- |
-| 数值范围 / 大小限制 / 日期边界 | EP + BVA |
-| 权限 / 资格 / 计费规则 | Decision Table |
-| 订单 / 生命周期 / 状态 | State Transition |
-| > 3 个入参可组合 | Pairwise（PICT） |
-| 全新 / 高风险 / 理解不深 | Exploratory + SBTM charter |
-| 多步用户旅程 | Soap Opera |
-| REST / gRPC 资源 | CRUD 启发法 |
-| 可见 UI | Visual Regression |
-| 历史踩过坑 / 经验型补漏 | Error Guessing |
-| 合规 / A11Y / 安全 / 上架审核 | Checklist-Based |
-| 有 schema 的输入（API / DSL / config） | Syntax / Grammar |
+| Numeric range, size limit, date boundary | EP + BVA |
+| Permission, eligibility or billing rules | Decision Table |
+| Orders, lifecycles, states | State Transition |
+| 3 or more parameters that can combine | Pairwise (PICT) |
+| Brand new, high-risk or not well understood | Exploratory + SBTM charter |
+| Multi-step user journey | Soap Opera |
+| REST / gRPC resource | CRUD heuristic |
+| Visible UI | Visual Regression |
+| A history of failures, or gaps that experience can fill | Error Guessing |
+| Compliance, A11Y, security, store review | Checklist-Based |
+| Input with a schema (API / DSL / config) | Syntax / Grammar |
 
-11 条都不沾边？大概率是：
-- 在过度工程（"这里其实不需要 TC"）
-- 或遇到不寻常问题，回 testing-strategy 求助 scenario matrix
+If none of the 11 fits, one of two things is likely:
+- You are over-engineering, and this does not need a TC.
+- The problem is unusual. Go back to `testing-strategy` for help with the scenario matrix.
 
 ---
 
-## 故意不借鉴
+## Techniques we deliberately leave out
 
-| 技术 | 原因 |
+| Technique | Reason |
 | --- | --- |
-| Classification Trees（层级 EP） | 太学院；EP + BVA 覆盖 |
-| Cause-Effect Graphing | 决策表覆盖同问题 |
-| FMEA（失效模式与影响分析） | 默认不用；regulated / safety-critical / 高 blast-radius 释放场景才适用 |
-| HTSM / SFDPOT 全套 | 太重；可借鉴个别 heuristic（如 SFDPOT 的 Structure / Function / Data 维度）通过 exploratory charter 单点采用 |
-| Mutation Testing | 是 test-suite adequacy（测套件的覆盖质量），不是用例设计技术；接入工具时单独评估 |
-| Performance / Load Testing | 是非功能测试类型 / 测试层选择，不是用例设计技术；route 给 `testing-strategy` |
-| BDD Gherkin（Given/When/Then） | 我们用「前置 / 步骤 / 预期」三列，等价但不强求 Gherkin 关键字 |
+| Classification Trees (hierarchical EP) | Too academic; EP + BVA covers it |
+| Cause-Effect Graphing | Decision tables cover the same problem |
+| FMEA (failure mode and effects analysis) | Not used by default; it fits only regulated, safety-critical or high-blast-radius releases |
+| The full HTSM / SFDPOT | Too heavy; borrow single heuristics (such as SFDPOT's Structure / Function / Data dimensions) through an exploratory charter |
+| Mutation Testing | It measures test-suite adequacy, that is, how good the suite's coverage is. It is not a test design technique; evaluate it separately when you adopt a tool |
+| Performance / Load Testing | A type of non-functional testing and a choice of test layer, not a test design technique; route it to `testing-strategy` |
+| BDD Gherkin (Given/When/Then) | Our three columns, `前置条件` / `操作步骤` / `预期结果`, are equivalent; Gherkin keywords are not required |

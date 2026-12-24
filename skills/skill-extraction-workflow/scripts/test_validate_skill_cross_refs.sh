@@ -3,7 +3,7 @@
 # reference (`<pkg>/references/...`) when the sibling package exists but the
 # target file does not — a renamed/deleted canonical reference must not leave
 # sibling skills pointing at nothing while every gate stays green (observed:
-# the 安全 4 问 canonical convergence put five cross-package pointers into four
+# making the security four questions canonical in one place put five cross-package pointers into four
 # skills with no existence check anywhere).
 #
 # Recall limit pinned here too: a cross-package path whose package directory

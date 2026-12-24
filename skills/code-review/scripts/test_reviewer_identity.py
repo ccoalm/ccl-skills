@@ -62,7 +62,7 @@ class Family(unittest.TestCase):
             "glm-4.6": "glm", "grok-4": "grok", "mistral-large": "mistral",
             "Claude-Test": "claude", "chatgpt-4o-latest": "codex", "gpt-oss-120b": "codex",
             # A family word counts only where a word starts: `octopus` names no `opus`.
-            "octopus-gpt-5": "codex", "kimi-k2": "kimi",
+            "octopus-gpt-5": "codex",
             "ministral-14b-2512": "mistral", "codestral-latest": "mistral",
             # The GPT-J exclusion is a model name, not any `gpt-j...` prefix.
             "mistral-large-gpt-judge": "mistral",

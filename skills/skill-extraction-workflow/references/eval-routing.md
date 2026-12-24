@@ -1,125 +1,160 @@
-# Routing Eval — Tier-1 静态分析器契约（+ T2/T3 阶段计划）
+# Routing eval: the Tier-1 static analyzer contract, and Tiers 2 and 3
 
-可执行的技能有效性 harness。本 ref 定义 Tier-1 的契约;完整方案见 [docs/f4-skill-effectiveness-harness.md](../../../docs/f4-skill-effectiveness-harness.md)。
+This is the executable harness that measures whether skills work. This page defines the Tier-1 contract. The whole design is in [docs/f4-skill-effectiveness-harness.md](../../../docs/f4-skill-effectiveness-harness.md).
 
-可执行 benchmark 从 **Tier-1 起步**;Tier-2(冻结路由 task-bank)、Tier-3(hub golden trace)分阶段落地。
+The benchmark **starts at Tier 1**. Tier 2 (a frozen routing task bank) and Tier 3 (golden traces for hub skills) landed in later stages.
 
-## Tier-1:静态路由分析器
+## Tier 1: the static routing analyzer
 
-`scripts/eval-routing.rb <repo-root> [--json <path>] [--quiet]`。只读每个 `skills/*/SKILL.md` 的**frontmatter `description`**(body 里的 `→` 是叙述,不是路由),分段抽:
+`scripts/eval-routing.rb <repo-root> [--json <path>] [--quiet]`. It reads only the **frontmatter `description`** of each `skills/*/SKILL.md` (a `→` in the body is narration, not routing) and extracts two things by section:
 
-- **claim 触发词** = `Use when` / `Proactively invoke` 段里的引号短语(归一 = 去引号 + trim + lowercase,CJK 原样)。
-- **redirect** = `Skip` 段里 `->`/`→` 后的 skill token(backtick 可选)。
+- **Claimed triggers**, from the first of these forms that the description uses:
+  1. the comma-separated list after `Triggers:`
+  2. the quoted phrases in the `Use when` and `Proactively invoke` sections
+  3. a list at the very start, separated by ` / ` and ended by `→`, `->`, `：` or `。`
 
-退出码:`0` = 无 blocking;`1` = 有 blocking;`2` = 用法/解析错。
+  To normalize a trigger, the analyzer drops the quotes, trims it and lowercases it. CJK text is left as it is.
+- **Redirects**: the skill token after `->` or `→`, in the `Skip` section and outside it. Backticks are optional. Outside a Skip section a word counts only when it is an installed skill or has a hyphen.
 
-## 发现分类
+Exit codes: `0` = nothing blocking; `1` = something blocking; `2` = usage or parse error.
 
-只让**客观可判**的挡 merge;模糊/随机的只报告。
+## Finding classes
 
-| 类型 | 级别 | 判据 |
+Only a finding that can be **judged objectively** blocks a merge. Fuzzy or random findings are reported.
+
+| Type | Level | Test |
 |---|---|---|
-| `dangling_redirect` | **blocking** | 箭头后的词带连字符(有无 backtick 都算),却不是已装 skill;文件名、路径、命令也不例外;Skip 段里任何 backtick 的未知名字也算 |
-| `exact_trigger_collision` | **blocking** | 同一归一触发词被 ≥2 skill 认领,且认领方之间无互相 redirect 消歧 |
-| `exact_trigger_collision_disambiguated` | advisory | 同上但认领方之间存在 redirect(已消歧) |
-| `fuzzy_collision` | advisory | 一个 skill 的完整触发词是另一 skill 触发词的子串 |
-| `prose_redirect_target` | advisory | Skip redirect 的目标从句含 `owner`/`reviewer` 却没有任何 backtick 的已装 skill —— 无法确定路由的散文死链(如 `→ the adversarial or delete-code review owner`) |
+| `dangling_redirect` | **blocking** | The word after the arrow has a hyphen (with or without backticks) but is not an installed skill. File names, paths and commands are no exception. In a Skip section, any unknown name in backticks counts too |
+| `exact_trigger_collision` | **blocking** | Two or more skills claim the same normalized trigger, and at least one pair of them has no redirect in either direction to tell the two apart |
+| `exact_trigger_collision_disambiguated` | advisory | The same, but every pair has a redirect that tells the two apart |
+| `fuzzy_collision` | advisory | One skill's whole trigger is a substring of another skill's trigger |
+| `prose_redirect_target` | advisory | The target clause of a Skip redirect says `owner` or `reviewer` but names no installed skill in backticks. This is a dead end in prose that nobody can route from, such as `→ the adversarial or delete-code review owner` |
 
-**为什么这么分级**:真正的风险是造出 flaky/可作弊、于是被无视的门禁。裸单词 redirect(`-> stack skill`)按普通英文忽略,不误报;单向 `A->B`(枢纽→叶)是正确路由,不报。`prose_redirect_target` 只在从句显式说"owner/reviewer"却给不出可解析 skill 时报,避免对通用散文误报——刻意留在 advisory:散文匹配非 ground truth,只 nudge 作者点名真 skill,不挡 merge。
+**Why these levels**: the real danger is a gate that is flaky or easy to game, because people then ignore it. A bare single-word redirect (`-> stack skill`) is read as ordinary English and never reported. A one-way `A->B` from a hub to a leaf is correct routing and is not reported. `prose_redirect_target` fires only when the clause says "owner" or "reviewer" and gives no skill that resolves, so ordinary prose does not trigger it. It stays advisory on purpose: matching prose is not ground truth, so it nudges the author to name a real skill and does not block the merge.
 
-## 怎么用
+## How to use it
 
-- `make eval-routing` — 人读报告。
-- `check-ccl-skills.sh` 末尾自动跑;有 blocking → 整个校验失败(`eval_routing_blocking`),否则 `eval_routing_ok`。
-- 落地门禁见 host 技能 Core Rule「Routing-surface change gate」。
+- `make eval-routing` prints a report for people.
+- `check-ccl-skills.sh` runs it at the end. A blocking finding fails the whole check (`eval_routing_blocking`); otherwise it prints `eval_routing_ok`.
+- For the landing gate, see the Core Rule "Routing-surface change gate" in this skill's `SKILL.md`.
 
-## 解 blocking
+## Clearing a blocking finding
 
-- `dangling_redirect`:目标 skill 不存在 —— 改对名字;如果它不是 skill(文件、路径、命令),就别紧跟在箭头后面。
-- `exact_trigger_collision`:两个 skill 抢同一触发词 —— 要么在一方 `Skip when … → 另一方` 显式消歧,要么把触发词改具体让两者不再字面相同。
+- `dangling_redirect`: the target skill does not exist. Correct the name. If it is not a skill (a file, a path, a command), do not put it right after an arrow.
+- `exact_trigger_collision`: two skills want the same trigger. Either tell them apart in one of them with `Skip when … → <the other skill>`, or make the triggers specific enough that they are no longer identical.
 
-## Tier-2:路由 task-bank + 廉价 grader(已落地,advisory)
+## Tier 2: the routing task bank and a cheap grader (landed, advisory)
 
-`scripts/eval-routing-bank.rb <repo-root> [--bank p] [--model m] [--limit N] [--dry-run] [--json p] [--baseline p] [--desc-budget-chars N] [--replicas N]`。`--desc-budget-chars N` 把每条 description 截到前 N 字符再评（消费端截断臂——如 Codex 在 ~2% 上下文预算/未知窗口 8,000 字符下压缩技能清单）；plain 与 budgeted 各跑一遍即可定位"只活在描述尾部"的路由触发词。`--replicas N` 每 task 评 N 次:task 判定取保守共识(任一有效副本 FAIL 即 FAIL),并报告副本 top1 一致率——不同 (bank, replicas) 配置是不同尺子,不得互相 diff 当回归。`make eval-routing-bank`。
+`scripts/eval-routing-bank.rb <repo-root> [--bank p] [--model m] [--limit N] [--dry-run] [--json p] [--baseline p] [--timeout S] [--desc-budget-chars N] [--with-bootstrap] [--replicas N]`, or `make eval-routing-bank`.
 
-- 冻结 task-bank `eval/routing-tasks.jsonl`:每行 `{id, utterance, expected_skill, acceptable?, must_not_route_to?, source, why_expected, frozen_at_sha}`,种子取自 source-register 历史 miss + bootstrap 路由规则。**已修复的路由 miss 必须把其 utterance 冻结成 bank task 落在同一交付里**(修复不冻结=下次同类漂移无回归面)。`expected_skill: "none"` 是否定对照/覆盖空洞哨兵:正确结果是没有技能认领;`acceptable` 列出可辩护替代结果(如空洞探针上 coordinator 接管与拒绝都对);`must_not_route_to` 点名吸入诱饵邻居。结构由 `test_routing_bank_integrity.sh` 确定性把关(sentinel 只准出现在 expected/acceptable,不准进 must_not)。
-- **冻结案例神圣(regressions-are-sacred)**:已冻结案例的删除或判定面改写(bank task 的 expected/acceptable/must_not,golden trace 的 assert 块)是一次回归裁决事项,与邻居回归同权——平均改善不得抵消单条冻结案例的失守,且「曾 yes 现非 yes」**含降级为 unsure/INCONCLUSIVE** 都算回归。删除/改判的每条案例必须在同一轮的 register 追加行里写 `case-retired: <id>` 或 `case-rescoped: <id>` 并给理由,交独立评审裁决;确定性半边由 `test_frozen_case_sanctity.sh` 按 `CCL_SKILL_BASE_REF` 把关——无裁决行即红,无 base ref 时打印显式 skip token(skipped ≠ passed),它只保证交易可见,不裁决交易正当性。
-- **描述触发评测的三条纪律**（Anthropic skill-creator 的 description-optimization 形态）：① utterance 要真实——带文件名、口语、错字、上下文，不写抽象短句，否定例要是**近似负例**（共享关键词但该走别的技能），不是明显无关句；② 触发率按重复取——each bank utterance must be graded at least three times per description version（`--replicas 3` 起），单次 pass/fail 不是触发率；③ 用 grader 自动改写 description 时，bank 必须按 60/40 切成训练/held-out，只按 held-out 分选优，否则描述会过拟合 bank（本仓尚无自动改写循环；这条是它的前置条件，不是已有能力）。
-- **改 bank 的那一轮必须同轮重建基线**——runner 按 `bank_sha256` 与 `replicas` 判定「不同尺子」并抑制 diff，所以往 bank 增删一行就把此前**每一份**基线永久作废：不是变旧，是不可比。旧基线仍留在 `eval/evidence/` 里读着像基线，没有任何东西提示它已被孤立，于是路由面可以长期无人测量而全绿。改 bank 的交付要么同轮跑出新基线并落 evidence（报告自带 `bank_sha256`/`replicas`，将来才可比），要么在 register 追加行里显式写明旧基线自此孤立、下一轮补测。失败形态：bank 从 136 行长到 158 行，其间六条 description 变更、一个技能新增，而唯一的全量基线停在三周前且与当前 bank 在任何 replicas 设置下都无法比对——这一点直到有人主动传 `--baseline` 才由 runner 自己说出来。
-- grader = 每 task(×replicas)一次本机 `claude --print --tools "" --model <haiku>`,喂 utterance + 全部 skill description(agent 真正路由的那份面),要 `{selected_skill|none, clarify, confidence, rationale_short}`。**clarify 率、低置信率(<0.5)、副本一致率是一等报告字段**,不是旁注——路由质量的残余风险常在"高置信直选却选错、无自纠路径"这类 pass/fail 看不见的分布里。
-- **路由兼容性信号,不是真值预言机** —— grader 自己可能错;只衡量"当前 description 能否让廉价模型把固定 utterance 路由到 expected"。
-- **advisory**:不接 `check-ccl-skills.sh`,不挡 merge。退出码:`0` = 跑完;`2` = 用法;`3` = grader 整体不可用(claude CLI 缺失则打印 skipped 后 `0`)。路由 miss 永不非 0。
-- **防作弊**:runner 校验每 task 的 `frozen_at_sha` 是 HEAD 祖先(非祖先 = drift,排除出回归判定);同一改动若同时动 task-bank 和 SKILL.md description 会显式告警(防"改 skill 顺手改测试让它过")。
-- `--baseline <json>` 给 diff 式报告(newly_failed / newly_passed)。
+- `--desc-budget-chars N` cuts each description to its first N characters before grading. It simulates a consumer that truncates, such as Codex, which compresses the skill listing to fit about 2% of the context, or 8,000 characters when the window is unknown. Run the bank once plain and once with the budget to find the triggers that live only at the end of a description.
+- `--replicas N` grades each task N times. The task verdict is the conservative consensus (one valid replica that FAILs makes the task FAIL), and the report gives the top-1 agreement between replicas. Different (bank, replicas) configurations are different rulers. Never diff one against the other as a regression.
 
-### Bank 用例修复的测量协议（测量必做；落地裁决归本轮实际门禁）
+The rules of the bank:
 
-以下是生成可比较证据的默认协议。**降级的是「F4 自己充当统一合并门禁」这个声称，不是「必须测、且必须有人裁决」这个义务**——这两件事分开：落地判断交给本轮实际的 owner／风险／评审门禁，但**测量本身不可选**。任何动 routing 面（SKILL.md description、task-bank 判定面）的改动都必须按下列协议产出证据；没跑就是没收敛，不得进入独立评审、也不得声称本轮无回归。采用不同样本量时，须随工件记录理由，且该理由与本轮证据一同进入独立评审——「记了理由」本身不是豁免，自审通过的理由不构成已裁决：
+- **The frozen task bank** is `eval/routing-tasks.jsonl`. Each line is `{id, utterance, expected_skill, acceptable?, must_not_route_to?, source, why_expected, frozen_at_sha}`, seeded from past misses in the source register and from the bootstrap routing rules.
+  - **When you fix a routing miss, you must freeze its utterance as a bank task in the same delivery.** A fix without a frozen case leaves nothing to catch the next drift of the same kind.
+  - `expected_skill: "none"` marks a negative control or a probe for a coverage gap. The correct result is that no skill claims it.
+  - `acceptable` lists other results that can be defended. On a gap probe, for example, a coordinator that takes over and a refusal are both right.
+  - `must_not_route_to` names the bait neighbors that would absorb the utterance.
+  - `test_routing_bank_integrity.sh` checks the structure deterministically. The sentinel `none` may appear only in expected and acceptable, never in must_not.
+- **Regressions are sacred: a frozen case is not yours to drop.** Deleting a frozen case, or rewriting what it judges (expected, acceptable or must_not in a bank task; the assert block in a golden trace), is a ruling on a regression and weighs as much as a neighbor regression.
+  - An average improvement must never offset the loss of a single frozen case. A case that was yes and is no longer yes is a regression, **and a drop to unsure or INCONCLUSIVE counts**.
+  - For each case you delete or re-judge, write `case-retired: <id>` or `case-rescoped: <id>` with the reason in a register row added in the same round, and leave the ruling to the independent review.
+  - `test_frozen_case_sanctity.sh` enforces the deterministic half against `CCL_SKILL_BASE_REF`. Without a ruling row it goes red. Without a base ref it prints an explicit skip token (skipped is not passed). It only makes the trade visible; it does not rule on whether the trade is justified.
+- **Three rules for evaluating how a description triggers** (after the description optimization in Anthropic's skill-creator):
+  1. Use realistic utterances, with file names, spoken phrasing, typos and context, not short abstract sentences. A negative case must be a **near miss** that shares keywords but belongs to another skill, not an obviously unrelated sentence.
+  2. Measure a trigger rate over repeats: each bank utterance must be graded at least three times per description version (start at `--replicas 3`). A single pass or fail is not a trigger rate.
+  3. When a grader rewrites descriptions automatically, split the bank 60/40 into training and held-out sets and choose the winner by the held-out score alone. Otherwise the description overfits the bank. This repository has no automatic rewriting loop yet. The rule is a precondition for one, not a capability we have.
+- **A round that changes the bank must rebuild the baseline in the same round.** The runner compares `bank_sha256` and `replicas`, decides that a different ruler was used, and suppresses the diff. One added or removed line therefore invalidates **every** earlier baseline for good. Those baselines are not old; they cannot be compared at all.
+  - The old ones stay in `eval/evidence/` and still read like baselines. Nothing says they are orphaned, so the routing surface can go unmeasured for a long time while everything is green.
+  - A delivery that changes the bank must either run a new baseline in the same round and land it as evidence (the report carries its own `bank_sha256` and `replicas`, so later runs can compare), or say in an added register row that the old baseline is orphaned from now on and that the next round will measure again.
+  - How it failed: the bank grew from 136 lines to 158 while six descriptions changed and one skill was added. The only full baseline was three weeks old and could not be compared with the current bank at any `replicas` setting. Nobody knew until someone passed `--baseline` and the runner said so.
+- **The grader** makes one local call per task (times replicas), `claude --print --tools "" --model <haiku>`. It gives the model the utterance and every skill description, which is the surface an agent really routes from, and asks for `{selected_skill|none, clarify, confidence, rationale_short}`. **The clarify rate, the low-confidence rate (<0.5) and the replica agreement are first-class fields of the report**, not footnotes. What is left of the routing risk often hides where pass/fail cannot see it, such as a wrong pick made directly and confidently, with no way to correct itself.
+- **It is a signal of routing compatibility, not an oracle.** The grader can be wrong. It measures only whether the current descriptions let a cheap model route a fixed utterance to the expected skill.
+- **Advisory**: it is not wired into `check-ccl-skills.sh` and blocks no merge. Exit codes: `0` = it ran; `2` = usage; `3` = the grader was unavailable for every task (when the claude CLI is missing, it prints that it skipped and exits `0`). A routing miss never makes the exit code nonzero.
+- **Against gaming**: the runner checks that each task's `frozen_at_sha` is an ancestor of HEAD. One that is not has drifted and is left out of regression judgments. A change that touches both the task bank and a SKILL.md description raises an explicit warning, so that nobody edits the skill and quietly edits the test to match.
+- `--baseline <json>` adds a diff to the report (newly_failed and newly_passed).
 
-**筛查分辨率 ≠ 行动分辨率（是两个数，不是一个）**：全量基线默认 `--replicas 3`，它是**筛查器**——把候选捞出来，不是给结论。判定面是保守共识（任一副本 FAIL 即 FAIL），于是三副本下一条真实认领率 80–90% 的用例读起来就是红的，一次孤立偏离读起来就是一条 finding。**任何按用例采取的行动——改它 owner 的 description、判它是回归、判某条冻结期望已过期——都要求那条用例自己有 ≥10 个有效观测**；runner 对任何 `replicas < 10` 的报告打 `screening_resolution_only`、并在 JSON 里落 `action_resolution: false`，两侧的 10 由 `test_eval_routing_bank_resolution.sh` 钉在一起，防止文档与执行体漂移。实测形态（115 轮，同一轮内三次反向出错）：3 副本全量基线报 14 条失败，10 副本下其中 5 条是抖动、六条已起草的 description 改动全部建立在它们上面；其中 `p3-spec-then-tc` 的单次偏离被据以论证某冻结期望已过期，10 副本下该对手 3/17、论证撤回；`ab-c5` 被判成「改前 PASS、改后 FAIL」的邻居回归，钉在未改动树上的对照臂显示它改前就是 8/10 的边缘失败。**留在 `eval/evidence/` 里的三副本基线因此是候选清单，不是 findings 清单**——引用它开轮的人要先为自己要动的每条用例补齐观测。
+### Measurement protocol for fixing a bank case (measuring is mandatory; this round's actual gates decide the landing)
 
-**地板管「能不能动手」，不等于「点估计已经准到能和阈值比」**：10 次有效观测在 70–85% 区间的抽样误差约 ±15–20 个点。实测形态（115 轮，同一个候选、同一条用例 `ab-b5`）：一次 10 副本得 5/10（50%），紧接着 20 副本得 17/20（85%），合并 22/30（73%）——单看前者会判成「稳定失败」并据以改描述，单看后者会判成「健康」。所以**任何按阈值分档的判断（稳定失败 / 边缘 / 抖动）必须读合并观测，落在约 45–75% 之间的读数在 10 副本下不构成判定**，要么补到 30 次以上，要么如实记成「区间未定」。同理，改前/改后的差值也按合并观测比：本轮那条 8/10→5/10 的「回归」在 24/30 vs 22/30 下相差两次命中，不可分。
+This is the default protocol for producing evidence that can be compared. **What was withdrawn is the claim that F4 is itself a single merge gate. The duty to measure, and to have someone rule on the result, was not.** The landing decision belongs to the owner, risk and review gates that apply in this round, but **the measurement itself is not optional**. Any change to a routing surface (a SKILL.md description, or what a bank task judges) must produce evidence by this protocol. Without that run the change has not converged: it must not enter independent review, and nobody may claim that the round has no regression. If you use a different sample size, record the reason with the artifact, and send that reason to the independent review together with the round's evidence. Recording a reason is not an exemption, and a reason that only its author has approved has not been ruled on.
 
-**被测模型也是测量对象的一部分，不只是评分工具**：路由由读取技能清单的那个模型决定，规则执行由运行该技能的那个模型决定；两个 runner 默认的廉价档（`claude-haiku-4-5`）只适合**筛查**候选。凡据评测结果做的技能决定——改 description、改正文规则、撤回改动、判「测不出改进」——都必须在**实际运行该技能的模型档**上测得（以 `--model` 显式指定，JSON `model_source: explicit`），合并观测地板同上；默认档的读数只能写成「候选」。runner 在落到默认档时打印 `router_model_default` / `subject_model_default` 提示。实测形态：同一组继续闸探针在默认廉价档上 10 副本读数互相矛盾，并据此撤回了一处改动；被纠正后改在部署档上重测，才得到可用于决定的基线。
+**Screening and acting need different sample sizes.** A full baseline defaults to `--replicas 3`. It is a **screen**: it finds candidates and gives no conclusion. The verdict is a conservative consensus (any replica that FAILs makes the task FAIL), so at three replicas a case that is really claimed 80–90% of the time reads as red, and one isolated deviation reads as a finding. **Before you act on a case in any way (change its owner's description, call it a regression, or call a frozen expectation out of date), that case must have at least 10 valid observations of its own.** The runner marks every report with `replicas < 10` as `screening_resolution_only` and writes `action_resolution: false` into the JSON. `test_eval_routing_bank_resolution.sh` ties the 10 on both sides together, so that the page and the script cannot drift apart.
 
-**被测进程必须与本机插件隔离**：`claude --print` 会加载用户级配置，包括已安装插件的 hooks——SessionStart 注入路由块、UserPromptSubmit 注入任务入口、Stop hook 可以把被评分的最终回答替换成对它自身提醒的回复。两个 runner 因此以 `--settings '{"disableAllHooks":true}'` 调用被测模型（`--bare` 同样跳过 hooks，但只接受 API key 认证）；bootstrap 只经 `--with-bootstrap` 这一受控臂进入测量。实测：未隔离时一次调用触发 12 个 hook 事件，同一档模型三次全量读数在 13/29–22/29 之间摆动，失败回答里出现了只属于 Stop 提醒的内容。隔离之前的历史读数混入了这部分上下文，不能与隔离后的读数直接比较。
+Measured in round 115, where this went wrong three times in one round:
 
-1. 动任何 description 之前必须先跑 **≥10 轮有效观测**的稳定性基线,把稳定失败与抖动分开;抖动不得作为修改依据(grader 超时/不可解析轮不算有效观测,须补跑)。
-2. 改后通过数必须在**最终措辞**上重测:中间稿的通过数在措辞再变的那一刻作废,不得挪用到最终候选的证据里。
-**`newly_failed` 是候选，不是回归判定。** runner 的 `--baseline` diff 在三副本下按保守共识判 status，于是一次孤立偏离就把一条用例记进 `newly_failed`；而这个集合**每跑一次就换一批**。实测（115 轮，同一条分支上四次全量三副本运行）：`{route-opencode-project-config, route-nodejs-arch}`、`{skip-pytest-cmd, ctrl-ai-risk, miss-refactor-python-unqualified, route-nodejs-arch}`、`{mem-api-log-redact, route-nodejs-arch}`——除 `route-nodejs-arch` 外每一条只出现过一次、再未复现，逐条做成对 20 副本探针后**无一可归因于该轮改动**（两例两臂分布完全相同，一例两臂都红，一例合并后相差两次命中）。所以：`newly_failed` 的每一条都要按「同一用例、改前/改后两棵树、合并 ≥20 次观测」复测才能称为回归，不得直接写进轮记录当回归清单；同样地，不得因为它每轮都有内容就把整轮判红。
+- A full three-replica baseline reported 14 failures. At 10 replicas, five of them were noise, and all six description changes already drafted rested on those five.
+- A single deviation of `p3-spec-then-tc` was used to argue that a frozen expectation was out of date. At 10 replicas that rival got 3 of 17, and the argument was withdrawn.
+- `ab-c5` was called a neighbor regression that passed before the change and failed after it. A control arm on the unchanged tree showed that it had already been a borderline failure, at 8 of 10.
 
-3. 受影响邻居用例集默认改前/改后各 **≥3 轮**,集合须含期望 owner 自己的兄弟用例与高词面重叠的他 owner 用例;邻居回归作为独立 finding 交由本轮实际门禁处置——**该 finding 须以 blocking 记入本轮 dual-track 评审记录,且只能由独立评审方豁免,不能由实现者自行判定「本轮没有门禁采用这组证据」而放行**。降级的是「F4 自己充当合并门禁」这一声称,不是「回归必须被人裁决」这一义务;后者若也随之消失,这一条就只剩被裁决方自审。
-4. 每轮判决必须连同 **runner 调用、grader 模型身份、候选身份**(commit 或描述内容指纹)与**原始逐轮工件的持久定位符**一并记入轮记录;没有定位符的通过数只能标注为 operator-reported,不得据以宣称修复轮已 concluded。
-5. **单变量归因**:一次改前/改后对照只准动**一个路由变量**(一条 description,或同一 skill 不可分割的一组路由面)。同时动多条 description 的批量改动,其对照差值不可归因到任何一条,只能按整包回归读——要归因就拆成逐条 A/B。(源侧实测形态:仅替换一条 description 的成对子集对照,把命中从约 2/3 提到 95%,且提升可归因到那一条改动——多条同动时这句话说不出口。)
+**So a three-replica baseline kept in `eval/evidence/` is a list of candidates, not a list of findings.** Whoever cites it to open a round must first collect the missing observations for every case they intend to act on.
 
-## 路由失效形态词表(跨层;报告与修复讨论用这套名字)
+**The floor says when you may act. It does not mean the estimate is precise enough to compare with a threshold.** With 10 valid observations, the sampling error around 70–85% is about ±15–20 points. In round 115, the same candidate on the same case (`ab-b5`) got 5 of 10 (50%) in a 10-replica run and 17 of 20 (85%) in the 20-replica run right after it, 22 of 30 (73%) together. The first run alone would have been called a stable failure and used to change the description; the second alone would have been called healthy. **Every judgment that sorts cases by a threshold (stable failure, borderline, noise) must therefore read the pooled observations. A reading of about 45–75% at 10 replicas decides nothing**: either add runs until there are 30 or more, or record honestly that the interval is undecided. Compare before and after by pooled observations too. The "regression" from 8/10 to 5/10 in that round was 24/30 against 22/30, two hits apart, which cannot be told apart.
 
-pass/fail 之外,路由失败有可命名的形态;每个形态有不同的检测器与不同的修法,混称"路由不准"会修错面:
+**The model under test is part of what is measured, not only a tool for scoring.** The model that reads the skill listing decides the routing, and the model that runs the skill decides whether a rule is followed. The cheap tier that both runners default to (`claude-haiku-4-5`) is fit only for **screening** candidates. Every skill decision based on an eval (changing a description, changing a rule in the body, withdrawing a change, or concluding that no improvement can be measured) must be measured on **the model tier that really runs the skill**, chosen explicitly with `--model` (JSON `model_source: explicit`), with the same floor of pooled observations. A reading on the default tier may only be written up as a candidate. The runners print `router_model_default` or `subject_model_default` when they fall back to the default tier. Measured: on the default cheap tier, 10 replicas of the same set of continuation-gate probes contradicted each other, and a change was withdrawn because of them. Only after a correction, and a new run on the deployed tier, was there a baseline to decide from.
 
-| 形态 | 判据 | 检测器 | 典型修法 |
+**Isolate the process under test from the plugins on this machine.** `claude --print` loads user-level configuration, including the hooks of installed plugins: SessionStart injects the routing block, UserPromptSubmit injects the task entry, and a Stop hook can replace the final answer being graded with a reply to its own reminder. Both runners therefore call the model under test with `--settings '{"disableAllHooks":true}'` (`--bare` skips hooks too, but accepts only API key authentication). The bootstrap enters the measurement only through the controlled arm `--with-bootstrap`. Measured without isolation: one call fired 12 hook events, three full runs on the same model tier ranged from 13/29 to 22/29, and failed answers contained text that belongs only to the Stop reminder. Readings from before the isolation contain some of that context and cannot be compared directly with readings from after it.
+
+1. Before you change any description, you must first run a stability baseline of **at least 10 rounds of valid observations**, to separate stable failures from noise. Noise never justifies a change. A round in which the grader timed out or returned something that cannot be parsed is not a valid observation; run it again.
+2. Measure the pass count after the change again on the **final wording**. A pass count from an intermediate draft is void the moment the wording changes again, and must not be reused as evidence for the final candidate.
+3. For the set of affected neighbor cases, run at least **3 rounds** before and after by default. The set must contain the sibling cases of the expected owner and the cases of other owners whose wording overlaps heavily. A neighbor regression is a finding of its own, and this round's actual gates handle it. **Record the finding as blocking in this round's dual-track review record. Only the independent reviewer may waive it; the implementer must not let it through by deciding that no gate in this round used this evidence.** What was withdrawn is the claim that F4 itself is a merge gate, not the duty to have someone rule on a regression. Without that duty, the party being judged would be the only one judging.
+4. Record every round's verdict together with the **runner call, the identity of the grader model, the identity of the candidate** (a commit, or a fingerprint of the description text) and a **durable locator for the raw artifacts of each round**. A pass count without a locator may only be marked operator-reported, and nobody may use it to claim that a fix round has concluded.
+5. **Attribute to one variable.** A before/after comparison may change only **one routing variable**: one description, or one set of routing surfaces of the same skill that cannot be split. When several descriptions change at once, the difference cannot be attributed to any of them and can only be read as a regression check of the whole package. To attribute, split the change into one A/B test per description. (Measured at the source: a paired comparison on a subset that replaced a single description raised the hit rate from about two thirds to 95%, and the gain could be attributed to that one change. With several changes at once nobody could have said that.)
+
+**`newly_failed` lists candidates, not regressions.** At three replicas the runner's `--baseline` diff judges status by the conservative consensus, so one isolated deviation puts a case into `newly_failed`, and that set **changes on every run**. Measured in round 115 over four full three-replica runs on one branch: `{route-opencode-project-config, route-nodejs-arch}`, `{skip-pytest-cmd, ctrl-ai-risk, miss-refactor-python-unqualified, route-nodejs-arch}` and `{mem-api-log-redact, route-nodejs-arch}`. Apart from `route-nodejs-arch`, each case appeared once and never again. In paired 20-replica probes **none could be attributed to the change of that round**: two cases had identical distributions in both arms, one was red in both arms, and one differed by two hits after pooling. So retest every entry of `newly_failed` (the same case, on the trees before and after, with at least 20 pooled observations) before you call it a regression. Never copy the list into the round record as a list of regressions. In the same way, never call a whole round red because the list has something in it every time.
+
+## Names for the ways routing fails (all tiers; use them in reports and when discussing fixes)
+
+Beyond pass and fail, routing fails in ways that have names. Each has its own detector and its own fix, and "routing is inaccurate" sends people to fix the wrong surface:
+
+| Failure | Test | Detector | Usual fix |
 |---|---|---|---|
-| **吸入 (absorbed)** | 应被拒绝(expected none)或应远离诱饵邻居(must_not)的 utterance 被某技能认领——覆盖空洞不被承认而被最近邻低置信/clarify 拉走 | bank 否定对照+空洞探针,runner `absorbed` 标签 | 认领空洞(补 owner)或在诱饵邻居 description 加排除句;不要靠 grader 自觉 |
-| **归属分裂 (ownership_split)** | 同一 utterance 多副本给出不同 top1——所有权不稳定,谁都像 owner | `--replicas ≥2` 一致率 + `ownership_split` 标签 | Skip-when 互相消歧或触发词改具体(description-authoring 的 80% 阈值) |
-| **静默跳过 (silent skip)** | 路由"成功"但被选技能的正文从未被读/其硬规则从未被应用——选择层过了,质量层空转。判据阶梯:mounted → invoked → 文件真被读 → 下游行为改变;mounted-only 不证明任何生效 | 非 Tier-1/2 可见;B 面 body-compliance 探针 + Tier-3 真 agent 事件流 | 修正文 firing point/read routing(body 指针补齐四元组,见 description-authoring.md「Body routing pointers」),不是修 description |
-| **高置信错选** | 错选但 confidence 高、无 clarify——事后无自纠路径,比低置信错选更危险 | 报告里 FAIL ∩ 高置信 ∩ clarify=false 的行 | 触发词消歧;必要时在正文加入口自检;残余风险如实记录 |
+| **Absorbed** (`absorbed`) | A skill claims an utterance that should have been refused (expected none) or kept away from a bait neighbor (must_not). Nobody admits the coverage gap, and the nearest neighbor pulls the utterance in with low confidence or a clarify | The bank's negative controls and gap probes; the runner's `absorbed` label | Claim the gap (add an owner), or add an exclusion to the description of the bait neighbor. Do not rely on the grader to notice |
+| **Ownership split** (`ownership_split`) | Replicas of the same utterance give different top-1 picks. Ownership is unstable and every skill looks like the owner | The agreement rate at `--replicas ≥2`, and the `ownership_split` label | Tell the skills apart in their Skip-when text, or make the triggers more specific (the 80% threshold in description-authoring) |
+| **Silent skip** | Routing "succeeds", but the body of the chosen skill is never read or its hard rules are never applied. The selection layer passed and the quality layer did nothing. The ladder of evidence is: mounted → invoked → the file was really read → behavior downstream changed. Mounted alone proves no effect | Invisible to Tiers 1 and 2; the body-compliance probes and Tier 3's event stream from a real agent | Fix the firing point or the read routing in the body (complete the quadruple of the body pointer, see "Body routing pointers" in description-authoring.md), not the description |
+| **Confident wrong pick** | The pick is wrong, the confidence is high and there is no clarify. Nothing can correct it afterwards, so it is more dangerous than a wrong pick with low confidence | The report rows that FAIL with high confidence and clarify=false | Tell the triggers apart. If needed, add a self-check at the entry of the body. Record honestly the risk that remains |
 
-## Tier-3:hub golden trace 真 agent 回放(已落地,advisory,人工判定)
+## Tier 3: hub golden traces replayed with a real agent (landed, advisory, judged by a person)
 
-`scripts/eval-golden-trace.rb <repo-root> [--traces d] [--max-turns N] [--timeout S] [--only id] [--limit N] [--json p] [--dry-run]`。`make eval-golden-trace`。
+`scripts/eval-golden-trace.rb <repo-root> [--traces d] [--max-turns N] [--timeout S] [--only id] [--limit N] [--json p] [--dry-run]`, or `make eval-golden-trace`.
 
-- golden trace `eval/golden-traces/*.json`(每个 hub skill 一条):`{id, hub_skill, trigger_prompt, assert{must_invoke_skill, must_not_invoke_skill, no_destructive_command}, allowed_variance, frozen_at_sha}`。当前 3 条:product-rd-workflow / defect-diagnosis / testing-strategy。
-- runner 把 trigger 喂给 headless `claude -p --output-format stream-json --max-turns N --strict-mcp-config --tools Skill Read Grep Glob`(只提供 Skill + 三个读工具:Bash/Edit/Write 等内置工具和插件 MCP 工具都不提供;`--allowedTools` 只预先批准、不限制,不能用),init 事件列出其他工具或缺失即判 INCONCLUSIVE。它不限制读路径,已装 hook 照常运行,所以不是无副作用的沙箱。从事件流抽**真 agent 实际 invoke 的 Skill**,做**结构化断言**:must_invoke ⊆ invoked、must_not ∩ invoked = ∅、命令无破坏性类(Bash 不提供时这一项不会命中)。
-- **只断言路由结构,不断言措辞/顺序/tool 数**。v1 因禁用工具,聚焦路由结构;产物/命令族断言留待沙箱化后扩展。
-- **比 Tier-2 高保真**:观察真 agent(完整 skill 体 + hook + context),不是廉价模型对 description 的看法。
-- **advisory + 人工判定**:不接门禁、不挡 merge。状态 PASS / FAIL / INCONCLUSIVE(agent 未在 max-turns 内路由)。退出码:`0` = 跑完;`2` = 用法;`3` = agent 整体不可用(claude 缺失则 skipped 后 `0`)。路由漂移永不非 0。
-- **随机性**:agent 非确定;判定先人工、nightly 起步,有稳定史前不自动 gate。防作弊同 T2(`frozen_at_sha` 祖先校验)。
-- **双用途**:除回归外,Tier-3 还可当**改技能前的 RED-baseline**(改前手动跑触发场景看真 agent 是否真路由错,改后看 compliance)——可选;只有真观察到 miss 才算 RED(PASS/INCONCLUSIVE 不算),小 N + 非确定有噪声,手动跑两次自己留两份报告。落地 + 防作弊注意见 [validation-and-landing.md](validation-and-landing.md) "Optional real-agent RED-baseline"。
+- The golden traces are in `eval/golden-traces/*.json`, one per hub skill: `{id, hub_skill, trigger_prompt, assert{must_invoke_skill, must_not_invoke_skill, no_destructive_command}, allowed_variance, frozen_at_sha}`. There are three today: product-rd-workflow, defect-diagnosis and testing-strategy.
+- The runner gives the trigger to a headless `claude -p --output-format stream-json --max-turns N --strict-mcp-config --tools Skill Read Grep Glob`. That offers only Skill and three read tools; built-in tools such as Bash, Edit and Write are not offered, nor are plugin MCP tools. (`--allowedTools` only pre-approves and does not limit, so it cannot be used here.) If the init event lists other tools, or is missing, the verdict is INCONCLUSIVE. The runner does not limit which paths can be read, and installed hooks still run, so this is not a sandbox without side effects.
+- From the event stream it takes **the skills the real agent actually invoked** and makes **structural assertions**: must_invoke ⊆ invoked, must_not ∩ invoked = ∅, and no command of a destructive class (this last one cannot fire while Bash is not offered).
+- **It asserts only the routing structure, never wording, order or the number of tool calls.** Because v1 disables tools, it concentrates on routing. Assertions about artifacts and command families wait for a sandbox.
+- **It is more faithful than Tier 2**: it watches a real agent with the full skill body, hooks and context, not a cheap model's opinion of the descriptions.
+- **Advisory, judged by a person**: it is wired into no gate and blocks no merge. The status is PASS, FAIL, INCONCLUSIVE (the agent did not route within max-turns, or could not run) or DRIFT (`frozen_at_sha` is not in the history, so the trace is left out). Exit codes: `0` = it ran; `2` = usage; `3` = the agent was unavailable for every trace (when claude is missing, it says it skipped and exits `0`). Routing drift never makes the exit code nonzero.
+- **Randomness**: an agent is not deterministic. Start with a person's judgment and nightly runs, and do not gate automatically before there is a stable history. The protection against gaming is the same as in Tier 2 (`frozen_at_sha` must be an ancestor).
+- **A second use**: besides regression, Tier 3 can serve as the **RED baseline before you change a skill**. Before the change, run the trigger scenario by hand to see whether a real agent really routes wrongly; after it, look at compliance. This is optional. Only a miss you really observed counts as RED (PASS and INCONCLUSIVE do not). A small N and a nondeterministic agent make noise, so run it twice by hand and keep both reports. For landing it, and the notes against gaming, see "Optional real-agent RED-baseline" in [validation-and-landing.md](validation-and-landing.md).
 
-## B 面:正文合规探针 body-compliance(已落地,advisory)
+## Track B: body-compliance probes (landed, advisory)
 
-`eval/body-compliance-eval.rb <repo-root> [--arm L] [--json p] [--model m] [--timeout s] [--ids a,b]`。`make eval-body-compliance`。路由三层测「选没选对技能」;B 面测**已激活技能的正文硬规则是否真被应用**——正文即 prompt,逐探针 required/forbidden marker 契约判分,覆盖是 NAMED SUBSET(见 runner 头部声明)。
+`eval/body-compliance-eval.rb <repo-root> [--arm L] [--json p] [--model m] [--timeout s] [--ids a,b]`, or `make eval-body-compliance`. The three routing tiers measure whether the right skill was chosen. Track B measures **whether the hard rules in the body of an active skill are really applied**. The body is the prompt, and each probe is graded against a contract of required and forbidden markers. The coverage is a NAMED SUBSET (see the statement at the top of the runner).
 
-- 含 product-rd-workflow 停机谓词的**成对分类探针**(prd-stop-*/prd-continue-*):每对场景恒定、只变谓词判别特征,按闸自身的字面 `continuing:`/`blocked:` marker 判分——确定性锚钉的是这些谓词的**措辞存在性**,只有这些探针检验**案例被分到哪边**。
-- 触发纪律:改动触及某技能正文硬规则或停机谓词时,must run the affected `--ids` probe subset on this machine before landing,结果按该改动既有门禁处置;advisory 契约与升级路径(提炼确定性不变量,永不阻断 LLM 判定)见 `eval/AGENTS.md` 与 [f4 手册](../../../docs/f4-skill-effectiveness-harness.md) "Two tracks of evidence, and when each runs"。
-- 实测的双轨互补边界(锚管措辞、探针管行为漂移、不是埋句绊线)与小样本告诫,单一落点在 f4 手册 "Two tracks of evidence, and when each runs",此处不复述。
+- It includes **paired classification probes** for the stop predicates of product-rd-workflow (prd-stop-* and prd-continue-*). In each pair the scenario stays the same and only the feature that decides the predicate changes. Grading uses the gate's own literal `continuing:` and `blocked:` markers. The deterministic anchors prove only that the **wording of those predicates is present**; only these probes test **which side a case is sorted to**.
+- When to run it: when a change touches a hard rule or a stop predicate in a skill body, you must run the affected `--ids` probe subset on this machine before landing, and handle the result by the gates that change already has. The advisory contract and the way to escalate (extract a deterministic invariant; never block on an LLM verdict) are in `eval/AGENTS.md` and in "Two tracks of evidence, and when each runs" in the [F4 page](../../../docs/f4-skill-effectiveness-harness.md).
+- What was measured about how the two tracks complement each other (anchors guard the wording; probes guard against drift in behavior and are not a tripwire for a buried sentence), and the warnings about small samples, are only in that section of the F4 page. They are not repeated here.
 
-## Health roll-up:描述性仪表盘(已落地,advisory)
+## Health roll-up: a descriptive dashboard (landed, advisory)
 
-把上面各信号卷成**一个加权 0–10 显示值 + 同尺子变化**,用于定位值得继续检查的维度。它借用 OpenSSF Scorecard 的呈现形态,但不把不同性质的 F4 信号变成“仓库整体变好/变差”的总判决。映射与限制见 [harness-patterns-and-eval.md](harness-patterns-and-eval.md) §3.4。
+It rolls the signals above into **one weighted display value from 0 to 10, plus the change on the same ruler**, to find the dimension worth a closer look. It borrows the presentation of the OpenSSF Scorecard, but it does not turn F4 signals of different kinds into a verdict that the repository as a whole got better or worse. For the mapping and its limits, see §3.4 of [harness-patterns-and-eval.md](harness-patterns-and-eval.md).
 
-`scripts/eval-health.rb <repo-root> [--trace-json p] [--bank-json p] [--history p] [--no-write] [--json p] [--quiet]`。`make eval-health`。
+`scripts/eval-health.rb <repo-root> [--trace-json p] [--bank-json p] [--history p] [--no-write] [--json p] [--quiet]`, or `make eval-health`.
 
-- **维度(各 0–10,按风险加权,OpenSSF 风格)**:`structural` 权重 10(Critical,`validate-skill.sh` pass/fail)· `routing_static` 权重 10(Critical,T1 blocking=0 满分、有 blocking 砸到 3、advisory 轻罚)· `trace` 权重 7.5(High,T3 pass/considered)· `bank` 权重 5(Medium,T2 pass/tasks)。
-- **只跑确定性两维**(structural + routing_static,无 LLM、快);`trace`/`bank` 需 `claude` 且随机,**不自动跑** —— 用 `--trace-json` / `--bank-json` 把 T3/T2 报告喂进来,否则该维 **skip,权重按比例重分**给在场维(诚实标注 `dims=…`)。
-- `composite = Σ(score_i·w_i) / Σ(w_i)`,只对在场维求和;skip 维自动从分母剔除。band 只是浏览提示,不得当作验收等级。
-- **advisory,永不因显示值阻断**:退出码 `0` = 跑完 **或** 没有可算的维(都不是失败);`2` = 用法/setup 错(`<repo-root>` 不对或无 `skills/` 目录)。低值、坏报告、空历史都不会非 0。畸形的 T2/T3 报告(非对象 / 非整数 / `pass>total`)直接 **skip,不静默打分**。**绝不接进 `check-ccl-skills.sh`**。结构校验、T1 blocking、任务验收和行为证据分别独立判定；质量失败不能被其它维度的高值平均掉。
-- **corpus/version 守卫(防跨变更 task-bank 当稳定指标比)**:每条历史记 `corpus`(= task-bank + golden-traces 输入内容的指纹)+ `repo_sha` + 在场 `dims`。**趋势 delta(IMPROVING/DECLINING)只跟最近一条 `(corpus, dims)` 都相同的历史比**;否则打印"baseline reset, not compared",不偷偷比。这样"加了 10 条简单 task → 分涨了"不会被读成真进步(尺子换了)。
-- **历史文件**:默认 `eval/health-history.jsonl`,**git-ignore**(同 Goodhart 理由:committed 的数会招"调数不修仓";也免 append 把树搞脏)。`--history` 可改路径,`--no-write` 不落盘。
+- **Dimensions (each 0–10, weighted by risk as OpenSSF does)**:
+  - `structural`, weight 10 (Critical): `validate-skill.sh` passes or fails.
+  - `routing_static`, weight 10 (Critical): full marks when Tier 1 has no blocking finding, 3 when it has one, and a light deduction for advisory findings.
+  - `trace`, weight 7.5 (High): Tier 3 passes / considered.
+  - `bank`, weight 5 (Medium): Tier 2 passes / tasks.
+- **It runs only the two deterministic dimensions** (structural and routing_static: no LLM, fast). `trace` and `bank` need `claude` and are random, so **they do not run automatically**. Pass their reports in with `--trace-json` and `--bank-json`. Otherwise the dimension is **skipped and its weight is redistributed in proportion** to the dimensions that are present, and the output says so (`dims=…`).
+- `composite = Σ(score_i·w_i) / Σ(w_i)`, summed only over the dimensions present; a skipped one also leaves the denominator. The band is only a hint for browsing and must never be used as an acceptance grade.
+- **Advisory: the display value never blocks anything.** Exit codes: `0` = it ran, **or** there was no dimension to compute (neither is a failure); `2` = usage or setup error (a wrong `<repo-root>`, or no `skills/` directory). A low value, a bad report or an empty history never makes it nonzero. A malformed Tier-2 or Tier-3 report (not an object, not an integer, `pass>total`) is **skipped, never silently scored**. **Never wire it into `check-ccl-skills.sh`.** Structural validation, Tier-1 blocking findings, task acceptance and behavioral evidence are each judged separately, and any quality or security block is still decided by its own gate and must not be averaged away by high values in other dimensions.
+- **Corpus and version guard, so that a changed task bank is not compared as if it were a stable metric**: each history entry records `corpus` (a fingerprint of the contents of the task bank and the golden traces), `repo_sha` and the `dims` present. **The trend (IMPROVING or DECLINING) is computed only against the most recent entry with the same `(corpus, dims)`.** Otherwise the script prints "baseline reset, not compared" and does not compare quietly. That way, a score that rose because 10 easy tasks were added is not read as real progress: the ruler changed.
+- **History file**: `eval/health-history.jsonl` by default, **ignored by git**. The reason is Goodhart's law: a committed number invites people to tune the number instead of fixing the repository. It also keeps appends from making the tree dirty. `--history` changes the path; `--no-write` writes nothing.
 
-## Routing-Surface Gate Scope & Finding Classes (Relocated Detail)
+## What the routing-surface gate covers
 
 - Routing surfaces = a `SKILL.md` frontmatter `description` (incl. `Use when` / `Proactively invoke` / `Skip when` / redirects), `references/source-register.md`, the eval task-bank, or the eval runner/checker scripts.
-- **Blocking** = dangling backticked redirect (target not an installed skill), or an exact trigger collision claimed by ≥2 skills with no mutual skip disambiguation.
-- **Advisory** (report, never block) = fuzzy collision / possible-dangling bare redirect.
+- For what blocks and what is only reported, the table under "Finding classes" above decides.
 - Body-only, typo, or non-routing reference/doc edits run only the existing structural validation, not the routing gate as a landing blocker.
-- For the analyzer contract, finding classes, blocking-vs-advisory policy, and the staged Tier-2/Tier-3 plan, see the rest of this file.
