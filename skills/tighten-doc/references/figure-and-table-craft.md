@@ -1,231 +1,231 @@
-# 图与表的起草期契约
+# Figures and tables: the contract for drafting
 
-`deliverable-doc-genre-skeletons.md` §4 定「哪个族画哪几张图」、§5 定「画了的图怎么验收」。
-本文件补的是**图与表画成什么样才合规**，以及**哪些判据能机械跑**。三者不重述：族与候选看 §4，
-验收面看 §5，本文件只管形态与可判定性。
+`deliverable-doc-genre-skeletons.md` §4 settles which family draws which figures, and its §5 how to accept a figure you drew.
+This page adds **what a figure or table must look like to comply**, and **which criteria a machine can check**. Nothing is repeated
+between them: see §4 there for families and candidates, §5 there for acceptance, and this page only for form and for what can be decided.
 
-## §1 判据分三档，混档就会被反驳
+## §1 Three grades of source; mix them and you will be caught out
 
-落任何一条图/表规则前先归档，档位决定它能不能被"你这数字哪来的"问倒：
+Grade every figure or table rule before you write it down. The grade decides whether it stands up to "where does this number come from?":
 
-| 档 | 含义 | 用法 |
+| Grade | Meaning | How to use it |
 |---|---|---|
-| `[外]` | 有权威一手源 | 可声称行业基线，引用时点名来源 |
-| `[工]` | 工程约定 + 观测到的失败类 | 能防返工，**不得声称是业界最佳实践** |
-| `[禁]` | 查证后确认无可靠来源 | 谁拿数字立规则，先要出处 |
+| `[外]` (external) | There is an authoritative first-hand source | You may call it an industry baseline; name the source when you cite it |
+| `[工]` (engineering) | An engineering convention + an observed class of failure | It prevents rework; **never call it an industry best practice** |
+| `[禁]` (banned) | Checked, and confirmed to have no reliable source | Anyone who wants a rule with this number must first show where it comes from |
 
-**`[禁]` 档（已核，勿再立）**：加粗/高亮密度；每 N 字一图的图表密度（唯一数字是学术期刊的
-**印刷页数配额**，成因是版面成本不是可读性）；"一行不超过 40 汉字"引 WCAG（该条的 CJK 40 是从
-拉丁文 80 折半推导，且原文要求是「提供**机制**让用户改」不是「正文必须排这么宽」；作为**社区规范**
-另有可追溯来源——阮一峰《中文技术文档的写作规范》"多于40个字的句子不能接受"——个人规范可引用，
-不可当标准/厂商级权威）；"留白提升理解约 20%"（错误引用链；2026-08 复核仍无任何标准/厂商/学术
-一手源给出该比例）。
+**In grade `[禁]` (checked; do not set them up again):**
 
-**降档更正（2026-08 复核）**："句子不超过 25 词"从 `[禁]` 移出——GOV.UK 官方写作指引有一手源
-（"Try to split up sentences that are over 25 words long" + GDS 博客专文），属**单一机构 house
-style**：可引用（点名 GOV.UK），不可当行业标准立硬规则，归 `[工]` 档强度。
+- A density for bold or highlights.
+- A chart density of one figure per N words. The only number found is a journal's **quota per printed page**, which comes from layout cost, not readability.
+- "At most 40 Chinese characters per line", citing WCAG. The 40 for CJK in that criterion is half of the 80 for Latin script, and the original asks for "a **mechanism**" that lets users change the width, not for text set that wide. As a **community convention** it has another traceable source: Ruan Yifeng's style guide for Chinese technical documents, 《中文技术文档的写作规范》, does not accept a sentence of more than 40 characters. A personal style guide may be cited, but not as an authority on the level of a standard or vendor.
+- "White space improves comprehension by about 20%" (a chain of wrong citations; checked again in 2026-08, and still no standard, vendor or academic first-hand source gives this figure).
 
-**同体裁实测分布 ≠ 规范阈值**：可以说"本稿在同体裁公开样本分布的哪个位置"，不能由此推出"写得好"。
-分布定位的合法输出是描述不是裁决——这条与 `tighten-doc` SKILL.md「外部基线」条同源，按那条执行。
+**Moved to a different grade (checked again in 2026-08)**: "no more than 25 words per sentence" is no longer `[禁]`. The official GOV.UK writing guidance is a first-hand source
+("Try to split up sentences that are over 25 words long", plus a GDS blog post). It is the **house style of a single organization**:
+you may cite it (naming GOV.UK), but not make it a hard rule as if it were an industry standard. Its strength is that of `[工]`.
 
-## §2 选哪种图：按主张的形态
+**A measured distribution within a genre ≠ a normative threshold**: you can say where this draft sits in the distribution of public samples of the same genre, but you cannot conclude from it that the draft is well written.
+A position in a distribution allows a description, not a verdict. This is the same rule as the external-baseline rule in `tighten-doc`'s SKILL.md; follow it there.
 
-`[外]` 依据 UML 2.5 图种语义。**判别式是「有没有显式事件触发」**：
+## §2 Which figure: go by the shape of the claim
 
-- 有事件触发，且关心对象的生命周期与合法/非法迁移 → **状态机图**
-- 有跨参与者的消息往返，且顺序本身就是主张 → **时序图**
-- 无事件触发，随动作完成自动流转（含判定分支）→ **流程图 / 活动图**
-- 主张是「谁包含谁、谁依赖谁」的静态结构 → **架构图**（先定抽象层）
+`[外]`, based on what the UML 2.5 diagram types mean. **The dividing question is whether explicit events trigger it**:
 
-反向同样是规则：没有时间顺序不画时序图，没有非法迁移不画状态机。把静态包含关系画成流程图，
-箭头承载不了「包含」，读者必须回正文才懂——这类图必然过不了 §5 的独立性验收。
+- Triggered by events, and about the lifecycle of an object and its legal / illegal transitions → **state diagram**
+- Messages go back and forth between participants, and the order itself is the claim → **sequence diagram**
+- No event trigger; moves on by itself as each action completes (decision branches included) → **flowchart / activity diagram**
+- The claim is a static structure, what contains what and what depends on what → **architecture diagram** (decide the level of abstraction first)
 
-**架构/方案族的视图三分** `[外]`：C4（Context/Container/Component、Dynamic、Deployment）、
-arc42（§5 Building Block / §6 Runtime / §7 Deployment）、4+1（Logical+Development / Process /
-Physical）三个来源各自独立、收敛到同一组三分：**静态结构 / 运行时行为 / 部署拓扑**。
-缺哪一类视图就是缺一类受众。完整性判据用 §5 的关切覆盖（每个关切至少被一个视图回答）。
+The reverse is a rule too: without an order in time, no sequence diagram; without illegal transitions, no state diagram. If you draw a static containment as a flowchart,
+its arrows cannot carry "contains" and the reader has to go back to the text. Such a figure is bound to fail the independence test in §5 of `deliverable-doc-genre-skeletons.md`.
 
-## §2b 数据：用一句话、表还是图
+**The three views of the architecture / proposal family** `[外]`: C4 (Context/Container/Component, Dynamic, Deployment),
+arc42 (§5 Building Block / §6 Runtime / §7 Deployment) and 4+1 (Logical+Development / Process /
+Physical) are three independent sources that converge on the same three: **static structure / runtime behavior / deployment topology**.
+A missing kind of view is a missing kind of audience. Test completeness by the coverage of concerns in the same §5: at least one view answers every concern.
 
-先写出这组数据要告诉读者的那句话，再选形式。写不出这句话，就不画图。
+## §2b Data: a sentence, a table or a chart
 
-| 读者要做什么 | 用什么 |
+First write the sentence that the data should tell the reader, then choose the form. If you cannot write that sentence, do not draw a chart.
+
+| What the reader needs to do | Use |
 |---|---|
-| 记住一两个数 | 写成一句话 |
-| 查准某个数，或逐项核对 | 表 |
-| 按自己的情形查该守哪条规则，或比较几个选项 | 表；“原则上”“可能”这类限定词照样写进格子 |
-| 比几类的大小 | 柱状图；名称长就横着排；没有固定顺序就按大小排 |
-| 看随时间的走势 | 折线图 |
-| 看两个量有没有关系 | 散点图 |
-| 看各部分占多少 | 柱状图；只有两三块、差别明显时才用饼图 |
+| Remember one or two numbers | A sentence |
+| Look up one exact number, or check item by item | A table |
+| Find which rule applies to their case, or compare several options | A table; qualifiers such as "in principle" and "may" go into the cells too |
+| Compare the size of several categories | A bar chart; lay it on its side if the names are long; sort by size if there is no fixed order |
+| See a trend over time | A line chart |
+| See whether two quantities are related | A scatter plot |
+| See the share of each part | A bar chart; a pie chart only for two or three slices that clearly differ |
 
-`[外]` 依据英国政府分析部门的图表指南和 Franconeri 等 2021 的综述（链接见 `source-evidence-map.md`）。表和图的分工有实验支持，但结果不完全一致：有的实验里，表在比较题上也不比图差。
+`[外]`, based on the chart guidance of the UK Government Analysis Function and the 2021 review by Franconeri et al. (links in `source-evidence-map.md`). Experiments support the division of work between tables and charts, but the results do not fully agree: in some, a table did no worse than a chart on comparison questions either.
 
-画图时：
+When you draw a chart:
 
-- **标题写结论，不写数据名称。**“退货率 6 月起连续下降”，不是“月度退货率”。数据名称、单位、时间范围和来源放副标题或图注。
-- **柱状图的数值轴从 0 开始。** 柱子按长度比大小，截断会夸大差距。折线图可以不从 0 开始，但要标明范围。
-- **名称直接标在线或柱旁边**，少用图例，免得读者来回对照。
-- **只突出要说的那一处**：它用强调色，其余用灰色，旁边写一句说明。
-- 不用立体效果、双数值轴和装饰底纹。
+- **The title states the conclusion, not the name of the data**: "Returns have fallen every month since June", not "Monthly return rate". Put the name of the data, the unit, the time range and the source in the subtitle or caption.
+- **The value axis of a bar chart starts at 0.** Bars are compared by length, so cutting the axis exaggerates the difference. A line chart may start elsewhere if you mark the range.
+- **Put names directly on the line or beside the bar** and use few legends, so that readers do not have to look back and forth.
+- **Highlight only the one thing you want to say**: give it the accent color, make the rest gray, and write one sentence of explanation next to it.
+- No 3D effects, double value axes or decorative shading.
 
-## §2c 正文里的重点
+## §2c Emphasis in the text
 
-- **字体、字号、行距用平台默认样式**，层级只用平台的标题样式，不靠改字号或颜色做假标题。
-- **加粗只给读者扫一眼就该看到的内容**：结论、要他做的事、不能违反的限制。整段加粗或每行都加粗，等于没有重点。不设数量上限（见 §1）。
-- **颜色不能是唯一的信号。** 标红的同时写出“超期”“未通过”。`[外]` WCAG 2.2 SC 1.4.1。
-- 产品界面的字体和配色归 `product-ui-ux-design`。
+- **Use the platform's default styles for font, size and line spacing.** Show levels only with the platform's heading styles; do not fake a heading by changing size or color.
+- **Use bold only for what the reader should see at a glance**: the conclusion, what they have to do, a limit that must not be broken. A whole paragraph in bold, or some bold in every line, emphasizes nothing. There is no limit on the number (see §1).
+- **Color cannot be the only signal.** When you mark something red, also write "overdue" or "failed". `[外]` WCAG 2.2 SC 1.4.1.
+- Fonts and colors of a product's interface belong to `product-ui-ux-design`.
 
-## §3 画了就必须满足的硬约束 `[外]`
+## §3 Hard constraints for any figure you draw `[外]`
 
-通用（C4 记法与其 21 项评审清单）：
+For every figure (the C4 notation and its review checklist of 21 items):
 
-- 标题说清**图的类型与范围**（不是「架构图」，是「XX 系统的容器图」）
-- **有图例**，解释形状、颜色、边框、线型、箭头
-- **每条线单向且标签具体**——禁 `Uses`/`调用`/`依赖` 这类单词，要说清意图与方向
-- 跨进程连线标出协议/技术；每个元素标类型 + 一句职责
-- **配色一致性跨图成立**（原文：consistent within and across diagrams），且要能过黑白打印与色觉障碍
+- The title states the **type and scope of the figure** (not "architecture diagram" but "container diagram of system XX")
+- **There is a legend** that explains shapes, colors, borders, line styles and arrows
+- **Every line has one direction and a specific label**. Single words such as `Uses`/`调用` (calls)/`依赖` (depends on) are not allowed; state the intent and the direction
+- Lines between processes show the protocol / technology; every element shows its type + its responsibility in one sentence
+- **Colors are consistent across figures** (original: consistent within and across diagrams), and the figure survives black-and-white printing and color vision deficiency
 
-按图种补充：
+By type of figure:
 
-- **时序图**：lifeline 是参与者不是函数；同步/异步用不同箭头并进图例；**错误分支要么画、要么在图注
-  声明本图只画 happy path**——不声明即隐瞒
-- **状态机**：状态穷尽（含初态、终态、异常态）；**非法迁移显式**（画禁止边或图注列出不存在的迁移）；
-  每条边标**触发事件 + 守卫条件**，缺一即不可验证
-- **流程图**：每个判定框**出边覆盖全部取值**；不用它表达静态包含关系
+- **Sequence diagram**: a lifeline is a participant, not a function. Synchronous / asynchronous calls use different arrows that are in the legend. **Either draw the error branches, or state in the caption
+  that the figure shows only the happy path.** Not stating it hides them
+- **State diagram**: the states are exhaustive (including initial, final and error states). **Illegal transitions are explicit** (draw the forbidden edge, or list in the caption the transitions that do not exist).
+  Every edge shows **trigger event + guard condition**; without either one it cannot be verified
+- **Flowchart**: the outgoing edges of every decision box **cover all its values**; do not use it for static containment
 
-**图注写主张，不写内容** `[工]`：「图 1：系统架构」是废话；「图 1：入口层与 API 路径分离，
-AI 能力跨云调用不与主云绑定」才是主张。图注承担 §5 独立性验收的一半。
+**The caption states a claim, not the content** `[工]`: "Figure 1: system architecture" says nothing. "Figure 1: the entry layer is separate from the API path,
+and AI capabilities are called across clouds without tying them to the main cloud" is a claim. The caption carries half of the independence test.
 
-## §4 调研/报告族的图与表 `[外]`
+## §4 Figures and tables in the research / report family `[外]`
 
-依据 ICD 203 九条分析标准中的第 9 条，原文：
+Based on standard 9 of the nine analytic standards in ICD 203. Original text:
 
 > visual presentations should be used when information or concepts (e.g., spatial or temporal
 > relationships) **can be conveyed better in graphic form (e.g., tables, flow charts, images) than
 > in written text** … **Analytic content in visual information should also adhere to other analytic
 > tradecraft standards.**
 
-两个可执行推论：
+Two consequences you can act on:
 
-1. **判据是「图形式是否比文字更能传达」，不是「要不要配图」。** 空间关系与时间关系优先出图；
-   不满足这个条件的图是装饰。**反向也成立：量级对比与结构关系压进表格是载体错配**——表适合
-   逐条查证与精确取值，看不出量级差异。
-2. **图与表里的分析内容同样受其余八条约束**——图上的判断也要能追到来源、表达不确定性、
-   区分信息与假设。落成可跑的判据：图上实体名在证据正文的命中数 / 在标题的命中数 /
-   引用的证据编号是否存在，三项全空即**撤框**，不留「看起来合理」的框。
+1. **The test is whether graphic form conveys it better than text, not whether there should be a picture.** Relations in space and time go into a figure first.
+   A figure that does not meet this condition is decoration. **The reverse holds too: comparing sizes, or showing a structure, in a table is the wrong carrier.** A table is good for
+   looking up single items and exact values; it does not show how sizes differ.
+2. **The analytic content of a figure or table is bound by the other eight standards too**: a judgment in a figure must also trace back to a source, express its uncertainty,
+   and separate information from assumptions. As a test you can run: how often the name of an entity in the figure occurs in the text of the evidence / how often in its titles /
+   whether the evidence number it cites exists. If all three are empty, **remove the box**; do not leave one that "looks plausible".
 
-**档位必须拆开标，别整条挂在 `[外]` 名下。** 上面第 1 条的**载体选择原则**是 `[外]`；
-但检查器用来识别「哪张表算量级对比」的**触发阈值**（行数、数值列占比、列数）是 `[工]`——
-本检查器自定的保守下界，无外部依据。把两者一起标成 `[外]`，正是 §1 要防的混档，
-而且本轮独立评审就是在这一条上抓到了本文件自己：一条声称按依据分档的规则自己标错了档。
+**Grade the parts separately; do not hang the whole rule on `[外]`.** The **principle for choosing the carrier** in item 1 is `[外]`.
+But the **thresholds** by which the checker recognizes a table that compares sizes (number of rows, share of number columns, number of columns) are `[工]`:
+conservative lower bounds that the checker set for itself, with no external basis. Marking both as `[外]` is exactly the mixing of grades that §1 is meant to prevent,
+and an independent review of this round caught this page itself on this very point: a rule that claims to grade by source had graded itself wrong.
 
-同族另两条对本轮问题直接相关：**第 2 条**要求不确定性用固定七档词表
-（`almost no chance / very unlikely / unlikely / roughly even chance / likely / very likely /
-almost certain`）并说明什么指标会改变不确定性水平；**第 7 条**要求解释本版判断相对上版的
-变化或一致性——**这把修订轮从"打磨消耗"变成必答内容，没写是缺项不是勤奋**。
+Two more standards of the same family bear directly on this. **Standard 2** requires that uncertainty is expressed in a fixed vocabulary of seven steps
+(`almost no chance / very unlikely / unlikely / roughly even chance / likely / very likely /
+almost certain`) and that you state which indicators would change its level. **Standard 7** requires an explanation of how the judgment in this version has
+changed from the last one, or stayed consistent. **It turns a revision round from "polishing that wears people down" into content that must be there: leaving it out is a gap, not diligence**.
 
-报告中图表与表格的视觉记法另有国际标准 **ISO 24896:2026《Notation for business reporting》**
-（2026-06-11 发布；IBCS 2.0 与之对齐）。本文件不搬其条文，只登记为该族的权威面。
+The visual notation of charts and tables in reports has an international standard of its own, **ISO 24896:2026 "Notation for business reporting"**
+(published 2026-06-11; IBCS 2.0 is aligned with it). This page does not copy its clauses and only registers it as the authority for that family.
 
-## §4b 图的布局：唯一有实证的那一支 `[外]`
+## §4b Layout of a figure: the one branch with experiments behind it `[外]`
 
-§1 判定「图表密度」与「一行 N 汉字」这类**具体数字**无可靠来源是对的（WCAG 1.4.8 本身是来源，但它要的是可调机制、不是固定宽度），而**图的布局属性另有一支真正做过实验的文献**，
-本仓此前完全没有覆盖——它是少数几个既有实证依据、又能在 SVG 里精确计算的属性。
+§1 is right that specific numbers such as "chart density" and "N Chinese characters per line" have no reliable source (WCAG 1.4.8 itself is a source, but it asks for an adjustable mechanism, not a fixed width). **Properties of layout, however, have a literature that really ran experiments**,
+which this repository did not cover at all until now. Layout is one of the few properties that both have experimental support and can be calculated exactly in SVG.
 
-**Purchase, "Which aesthetic has the greatest effect on human understanding?"（Graph Drawing 1997）**
-以理解时间与错误数双指标测五项美学，原文结论：
+**Purchase, "Which aesthetic has the greatest effect on human understanding?" (Graph Drawing 1997)**
+measured five aesthetics by time to understand and number of errors. Its conclusions:
 
-> 减少边交叉是**迄今为止最重要**的美学特征，而最小化弯折数与最大化对称性影响较小。
-> **最大化节点出边间最小夹角、以及把边与节点固定到正交网格，其效果在统计上不显著。**
+> Reducing edge crossings is **by far the most important** aesthetic, while minimizing the number of bends and maximizing symmetry have a lesser effect.
+> **Maximizing the minimum angle between edges leaving a node, and fixing edges and nodes to an orthogonal grid, had no statistically significant effect.**
 
-**Huang, Eades, Hong, "Larger crossing angles make graphs easier to read"（JVLC 25(4), 2014）**：
-更大的交叉角让图更易读，且**不必是直角**。
+**Huang, Eades, Hong, "Larger crossing angles make graphs easier to read" (JVLC 25(4), 2014)**:
+larger crossing angles make a graph easier to read, and **they need not be right angles**.
 
-两条可执行推论：
+Two consequences you can act on:
 
-1. **冲突时的取舍序**：边交叉 > 弯折 > 对称。**不要为了对齐正交网格或加大出边夹角去牺牲前三者**——
-   后两项统计上不显著，为它们做取舍没有实证支持。这半句同样是 `[外]`，它是一条"别做什么"的依据。
-2. **不可避免的交叉，角度越大越好**，但不必强求 90°。
+1. **Priority when they conflict**: edge crossings > bends > symmetry. **Do not sacrifice these three to align with an orthogonal grid or to widen the angles between outgoing edges**:
+   those two were not statistically significant, so nothing experimental supports a tradeoff in their favor. This half is `[外]` as well; it is a basis for what not to do.
+2. **When a crossing cannot be avoided, the larger its angle the better**, but do not insist on 90°.
 
-**三条边界必须一起引，否则就是误引**：
+**Cite three limits along with it, or you are misquoting it**:
 
-- **实验对象是抽象点线图，不是带标签的架构图。** 受试回答的是图论问题（连通、最短路径），
-  不是「这个系统怎么运作」。架构图的节点有名字、有语义分组、有分层——**外推需声明，不得当作已验证**。
-- **它给的是排序，不是阈值。** "边交叉最重要"不等于"交叉数 ≤ N"。
-  由它推出任何具体数字，就变成了 §9 删掉那四条谓词的同类。
-- **只有前两项可机械计算**：边交叉数（线段求交）与弯折数（path 折点数）可精确算；
-  对称性不可靠，不做。
+- **The experiments used abstract node-link graphs, not labeled architecture diagrams.** Subjects answered questions of graph theory (connectivity, shortest path),
+  not "how does this system work". The nodes of an architecture diagram have names, semantic groups and layers. **State that you are extrapolating; never treat it as verified.**
+- **It gives a ranking, not a threshold.** "Edge crossings matter most" does not mean "crossings ≤ N".
+  Any specific number derived from it is of the same kind as the four predicates removed in §9.
+- **Only the first two can be calculated mechanically**: the number of edge crossings (intersecting the segments) and of bends (the corner points of a path) can be calculated exactly.
+  Symmetry cannot be calculated reliably, so it is not checked.
 
-据此 `figure-lint` 提供 `GRAPH-CROSSINGS`（**WARN，只报数不设阈**）：给出连线两两交叉数与最小交叉角，
-把事实交给人判断。**没有阈值依据就不设阈**——这条谓词的存在形态本身就是 §1 分档纪律的体现。
+`figure-lint` therefore provides `GRAPH-CROSSINGS` (**WARN; it reports a number and sets no threshold**): it gives the number of pairwise crossings and the smallest crossing angle
+and leaves the judgment to people. **Without a basis for a threshold, set none.** The form of this predicate is itself the grading discipline of §1 at work.
 
-## §4c 色觉障碍：语义只落在颜色上就会失效 `[外]` 机制 / `[工]` 判据
+## §4c Color vision deficiency: meaning carried only by color fails `[外]` mechanism / `[工]` criterion
 
-**机制（一手）**：protanopia 源于长波（L）视锥的视蛋白基因缺失或改变，
-所以 protanope 容易把**红色与黑色**混淆——不是"红变成别的颜色"，是长波整体感光下降。
-色度学上，同一条**混淆线**（confusion line）上的颜色对该类型不可分；
-标准模拟法是把颜色投影到 LMS 空间的不变平面（Brettel/Viénot/Mollon 1997；Viénot/Brettel/Mollon 1999）。
+**The mechanism (first-hand)**: protanopia comes from a missing or altered opsin gene for the long-wave (L) cones,
+so protanopes easily confuse **red with black**. Red does not turn into another color; sensitivity to long wavelengths drops as a whole.
+In colorimetry, colors on the same **confusion line** cannot be told apart by that type.
+The standard simulation projects colors onto an invariant plane in LMS space (Brettel/Viénot/Mollon 1997; Viénot/Brettel/Mollon 1999).
 
-**由此得出的判据不是「避开某些颜色」，而是「别让语义只落在同一条混淆线上的色对」。**
+**The criterion that follows is not "avoid certain colors" but "never let meaning rest only on a pair of colors on the same confusion line".**
 
-- **实算优于模式匹配。** 按"红橙/蓝黄/低饱和"这类色对模式去查，在本仓真实 token 集上
-  **只能命中三分之一**——另两对（主色/静默色 protan 距 14、主色/正常态 tritan 距 19）
-  不属于任何预设模式，却同样不可分。
-- **参照点用实测给**：Okabe-Ito 八色两两最小二色视距离 **38**；随机八色 **10**。
-  本仓原 token 集 **14**——落在随机附近。
-- **色不是唯一编码**：语义还应有形状、图标或文字冗余。
-- **只测契约里显式声明为语义的色，且只报数不下判定**（`CVD-DISTANCE`）。两条都是被评审打回来才改对的：
-  ①早先比的是图里**全部渲染色**（含装饰、边框、底色），等于假定任意两色都编码不同语义——
-  装饰色撞在一条混淆线上不构成缺陷，所以语义色必须由 `figure-contract.json` 的 `semantic_colors` **声明**，
-  声明缺失就不报，而不是替作者猜；
-  ②早先虽写着"只报数"，代码里却拿 25 当触发条件——**那就是阈**。
-  上面那三个参照点（38 / 14 / 10）是量出来的，`25` 不是；现在无条件报出距离与参照点，可否接受由人判断；
-  ③"只报数"若走 `WARN` 档，退出码就变成非零——**声明会被退出码当场推翻**。
-  故本条单列 `INFO` 档：打印、但不影响退出码。没有阈值依据的测量一律走这一档。
-- **`semantic_colors` 必须受契约校验**：写成数组/字符串会让下游 `.values()` 直接崩；
-  写成含非法颜色的映射会被静默丢成空集，于是"没报 CVD"既可能是"距离没问题"、
-  也可能是"压根没测"——两者必须可区分。现在类型、`#RRGGBB` 语法、以及
-  "必须是 `color_tokens` 的子集"三项都在 `validate_contract` 里判，违者 `CONTRACT-INVALID`。
+- **Calculating beats matching patterns.** Checking for pairs such as "red-orange / blue-yellow / low saturation" in this repository's real token set
+  **finds only one in three**. The other two pairs (primary/muted, protan distance 14; primary/normal state, tritan distance 19)
+  fit none of the preset patterns and are just as hard to tell apart.
+- **Reference points come from measurement**: the smallest pairwise dichromat distance is **38** for the eight Okabe-Ito colors and **10** for eight random colors.
+  This repository's original token set had **14**, close to random.
+- **Color is not the only encoding**: meaning also needs a shape, an icon or a text as redundancy.
+- **Measure only the colors the contract explicitly declares as semantic, and report the number without a verdict** (`CVD-DISTANCE`). Reviews had to send these points back before they were right:
+  ① At first it compared **all colors rendered** in the figure (decoration, borders and backgrounds included), which assumes that any two colors encode different meanings.
+  A decorative color on a confusion line is no defect, so semantic colors must be **declared** in `semantic_colors` of `figure-contract.json`.
+  Without a declaration nothing is reported, instead of guessing for the author;
+  ② At first the text said "report only", but the code used 25 as a trigger, and **that is a threshold**.
+  The three reference points above (38 / 14 / 10) were measured; `25` was not. It now reports the distance and the reference points unconditionally, and people judge whether it is acceptable;
+  ③ If "report only" uses the `WARN` level, the exit code becomes non-zero, and **the exit code contradicts the claim on the spot**.
+  So this one has a level of its own, `INFO`: printed, without affecting the exit code. Every measurement without a basis for a threshold uses this level.
+- **`semantic_colors` must be validated as part of the contract.** Written as an array or a string, it crashes `.values()` downstream.
+  Written as a mapping with an invalid color, it is silently reduced to an empty set, and "no CVD report" could then mean "the distances are fine"
+  or "nothing was measured at all". The two must be distinguishable. `validate_contract` now checks the type, the `#RRGGBB` syntax and
+  that it is a subset of `color_tokens`; a violation is `CONTRACT-INVALID`.
 
-**验证锚点也可能是错的（本文件踩过）**：曾用"红色模拟后应变暗"去验实现，结果亮度上升，
-差点判一个正确算法有 bug。原因是模拟把红投影到 **575nm 黄色不变轴**——
-亮度上升是算法的正确行为；而"红色看起来暗"说的是**红与黑难分**，是另一个量。
-**用错的尺子量对的实现，比实现出错更难发现**，因为其余锚点会通过。
+**The anchor you verify against can be wrong too (this page fell for it)**: the implementation was once checked with "red should get darker after simulation". The luminance went up,
+and a correct algorithm was nearly judged buggy. The simulation projects red onto the **invariant axis at 575 nm, yellow**,
+so rising luminance is what the correct algorithm does. "Red looks dark" is about **red and black being hard to tell apart**, which is a different quantity.
+**Measuring a correct implementation with the wrong ruler is harder to notice than an error in the implementation**, because the other anchors pass.
 
-`[外]` 调色板出处：Okabe & Ito，*Color Universal Design (CUD)*，J\*Fly（<https://jfly.uni-koeln.de/color/>）；
-Bang Wong 2011 年在 *Nature Methods* 使其广为人知，故常被称作 "Wong palette"，但原创归 Okabe 与 Ito。
+`[外]` Source of the palette: Okabe & Ito, *Color Universal Design (CUD)*, J\*Fly (<https://jfly.uni-koeln.de/color/>).
+Bang Wong made it widely known in *Nature Methods* in 2011, so it is often called the "Wong palette", but Okabe and Ito created it.
 
-## §4d 图值不值得画，以及它退化成什么 `[工]`
+## §4d Is the figure worth drawing, and what does it degenerate into? `[工]`
 
-- **一句话说得更快，就写那句话。** 图的价值在于让冷读者看见一个**否则要从散文里拼出来的机制**。
-- **画机制，不画名字。** 一个写着「缓存」的框比散文信息还少；请求穿过它的路径、它夹在哪两个存储之间、
-  移除它会消失哪条箭头——这些才是文字说不清的。
-- **一组互不相连的标注框不是对比，是列表的图形版**（本仓 `FIGURE-IS-A-LIST` 查这条）。
-  比较方案就画**差异**：并排两版、前后对照、每个选项各加/减的那一条边。
-- **图例只在同一编码重复出现时才值得**；否则把含义直接写在标记上。
-- **流向一致**：L→R 或 T→B，不混用（`FLOW-DIRECTION-MIXED`）。该判据**依赖坐标**，
-  所以图里存在 transform 等解析不了的呈现时整条跳过（否则旋转/镜像后的组会被判成另一个方向）；
-  两端都有箭头的双向边不计入分布，只有 `marker-start` 的边按反向计；
-  **两端都没箭头的连接直接跳过**——按 `d` 的书写顺序给它定向是凭空造方向，
-  三条视觉上无向的线仅因端点书写顺序不同就能触发混合流向。
-- **过期的图比没有图更糟——它主动误导。** 改动了图所描述的东西，同一次提交里改图；
-  评审时即使超出本次范围，也要标出发现的过期图。
-- **载体按规模选**（实践者做法，非实证）：≤10 元素用 mermaid；<15 且要布局控制用 flowchart；
-  >15 或有持续交叉用 plantuml（其方向提示可修交叉）。
-- **边交叉的实践者目标值**：复杂图 <5、简单图 0。**本仓不设阈**——`GRAPH-CROSSINGS` 只报数，
-  实证（§4b）给的是排序不是门槛，这个目标值记在这里供参考，不作判定。
+- **If one sentence says it faster, write that sentence.** A figure is worth it when it shows a cold reader **a mechanism they would otherwise have to piece together from prose**.
+- **Draw the mechanism, not the name.** A box that says "cache" tells less than prose does. The path a request takes through it, the two stores it sits between,
+  the arrow that disappears without it: those are what words cannot say.
+- **A group of labeled boxes without connections is not a comparison but a list drawn as a figure** (`FIGURE-IS-A-LIST` checks this).
+  To compare options, draw the **difference**: two versions side by side, before and after, the one edge each option adds or removes.
+- **A legend is worth it only when the same encoding occurs repeatedly**; otherwise write the meaning directly on the mark.
+- **The flow has one direction**: L→R or T→B, not both (`FLOW-DIRECTION-MIXED`). The criterion **depends on coordinates**,
+  so it is skipped entirely when the figure uses a transform or other presentation it cannot resolve (otherwise a rotated or mirrored group would be judged to flow another way).
+  Edges with arrows at both ends do not count, and an edge with only `marker-start` counts in reverse.
+  **A line without an arrow at either end is skipped**: giving it a direction from the order in which `d` was written would invent one,
+  and three lines that look undirected could trigger a mixed flow only because their endpoints were written in a different order.
+- **An outdated figure is worse than none: it actively misleads.** When you change what a figure describes, change the figure in the same commit.
+  In a review, flag an outdated figure you find even when it is out of scope.
+- **Choose the tool by size** (what practitioners do, not experimental): mermaid for ≤10 elements; flowchart for <15 when you need control over the layout;
+  plantuml for >15 or for crossings that will not go away (its direction hints can fix them).
+- **Practitioners' target for edge crossings**: <5 for a complex figure, 0 for a simple one. **This repository sets no threshold.** `GRAPH-CROSSINGS` only reports the number;
+  the experiments (§4b) give a ranking, not a bar. The target is noted here for reference and is not used for a verdict.
 
-**不可机械判定、故只作提示**：视觉层级（系统边界应最显眼）、Gestalt 邻近性（相关元素成组）。
-二者归视觉判断，本文件不设检查器；真要判需 `product-ui-ux-design` 的渲染验收。
+**These cannot be decided mechanically and are only hints**: visual hierarchy (the system boundary should stand out most) and Gestalt proximity (related elements form groups).
+Both are visual judgment, so this page has no checker for them. To really judge them, you need the rendering acceptance of `product-ui-ux-design`.
 
-## §5 版式契约：起草前冻结 `[工]`
+## §5 The layout contract: freeze it before drafting `[工]`
 
-**一致性本身是 `[外]` 要求**（C4 明文：consistent within and across diagrams；ICD 203 §2：
-consistency in the terms used is critical）。**但「冻结成哪几档」是团队自选**——所以规则是
-**契约符合性**，不是阈值。写成魔数（"字号不超过 6 档"）是错的：6 无依据，而偏离契约有依据。
+**Consistency itself is an `[外]` requirement** (C4 says: consistent within and across diagrams; ICD 203 §2:
+consistency in the terms used is critical). **But which steps you freeze is the team's choice**, so the rule is
+**conformance to the contract**, not a threshold. A magic number ("at most 6 font sizes") is wrong: 6 has no basis, but a deviation from the contract does.
 
-首稿动手前写死 `figure-contract.json`，与图源同目录或其上层：
+Before you start the first draft, fix `figure-contract.json`, in the same directory as the figure source or above it:
 
 ```json
 {
@@ -236,160 +236,160 @@ consistency in the terms used is critical）。**但「冻结成哪几档」是�
                     "surface": "#FFFFFF", "surface-2": "#F7F8FA" },
   "semantic_colors": { "ok": "#12805C", "warn": "#B54708", "critical": "#B42318" },
   "themes": { "light": { "surface": "#FFFFFF" }, "dark": { "surface": "#0B0F19" } },
-  "_retired": { "#98A2B3": "对白底 2.58:1，不达 WCAG AA 4.5:1，已退役" }
+  "_retired": { "#98A2B3": "2.58:1 on white, below WCAG AA 4.5:1; retired" }
 }
 ```
 
-- **契约缺失本身是缺陷**：没有冻结的版式，一致性不可判定，每轮内容变动都要重调几何
-- **退役项写明理由**：下次有人想用，看到的是「为什么不能用」而不是「不在表里」
-- 改契约 = 改规范，不是改一张图
-- 契约还需覆盖 §4 未定的两项：**单格文本上限**（按"必须能在一行放下"定，不按字数拍）与
-  **分组单元**（每个卡片 = 形状 + 其文字包一个组）
-- `semantic_colors` 是 `color_tokens` 的**子集声明**：哪些 token 承载语义区分（§4c 只测这些）。
-  不声明 = 不测，不是"测出来没问题"
-- **不承载语义的笔画与文字用 `currentColor`，别写死十六进制**。它继承宿主文档的前景色，
-  深浅两底自动跟随，连 token 表都不必建——手写内联 SVG 里这是比 swap token 更省事的解。
-  只有**承载含义**的那几个色（状态、被强调的那条边）才值得进 `semantic_colors` 写死并受 §4c 测量。
-  `THEME-CONTRAST` 报的是「哪里失效」，这条是「怎么改对」
-- `themes.<名>.surface` 必须是 `#RRGGBB`。写成 `"black"` 或非字符串，早先只判真值会让它通过校验、
-  随后因不是 `#` 开头被静默跳过——**声明了主题却一次都没测，报出来的是绿**。现在按语法拒绝
-- **只有直接压在主题底色上的文字才按主题判**（`THEME-CONTRAST`）。压在局部卡片上的文字，
-  实际底色由卡片决定：深底上一块不随主题换的白卡片 + 深色字是**可读**的，拿全局底色去判会误报。
-  判据是"这块底板是不是覆盖了整幅画布"——整幅底板算页面底色，明显小于画布的才是卡片。
-  另两条前提同样是被评审打回来才补的：**`fill="none"` 的描边框不是底板**
-  （否则一个框住低对比文字的边框就把它豁免了）；**底色解析不可信时整条跳过并显式报
-  `THEME-UNASSESSED`**——圆形/路径/渐变卡片不会进 `rects`，此时"查不到卡片"会被当成
-  "文字压在主题底上"，判出来的是假红。**未判定必须说成未判定，不能沉默成绿**
+- **A missing contract is a defect in itself**: without a frozen layout, consistency cannot be decided, and every change of content means adjusting the geometry again
+- **Retired entries state the reason**: the next person who wants to use one sees why it cannot be used, not just that it is not in the table
+- Changing the contract changes the norm, not one figure
+- The contract also has to cover two things that §4 leaves open: the **text limit per cell** (set by "must fit on one line", not by a guessed number of characters) and
+  the **grouping unit** (every card = a shape + its text wrapped in one group)
+- `semantic_colors` **declares a subset** of `color_tokens`: the tokens that carry a distinction in meaning (§4c measures only these).
+  Not declared = not measured, which is not the same as "measured and fine"
+- **Use `currentColor` for strokes and text that carry no meaning; do not hard-code a hex value.** It inherits the foreground color of the host document,
+  follows a light or dark background automatically and does not even need a token table. In hand-written inline SVG this is less work than swapping tokens.
+  Only the few colors that **carry meaning** (a status, the one edge you emphasize) are worth hard-coding in `semantic_colors` and measuring by §4c.
+  `THEME-CONTRAST` reports where it fails; this item is how to fix it
+- `themes.<name>.surface` must be `#RRGGBB`. `"black"` or a value that is not a string used to pass validation, which only tested whether it was truthy,
+  and was then silently skipped because it did not start with `#`: **a theme was declared, never measured once, and the report was green**. It is now rejected by its syntax
+- **Judge text by theme only when it lies directly on the theme's background** (`THEME-CONTRAST`). For text on a local card,
+  the card decides the actual background: dark text on a white card that does not change with the theme is **readable** on a dark page, and judging it by the global background reports a false error.
+  The test is whether the panel covers the whole canvas: a full panel counts as the page background, and only one clearly smaller than the canvas is a card.
+  Two more conditions also came only after reviews sent it back. **An outline with `fill="none"` is not a panel**
+  (otherwise a border around low-contrast text would exempt it). **If the background cannot be resolved reliably, the whole check is skipped and reported explicitly as
+  `THEME-UNASSESSED`**: cards that are circles, paths or gradients do not enter `rects`, so "no card found" would be taken for
+  "the text lies on the theme background" and give a false red. **What was not assessed must be reported as not assessed, never silently as green**
 
-## §6 可读性与渲染：两条硬事实 `[外]`
+## §6 Readability and rendering: two hard facts `[外]`
 
-- **WCAG 2.2 SC 1.4.3**：正文对底 ≥4.5:1；大字（≥18pt 或 ≥14pt 粗）≥3:1；例外只有纯装饰与 logo。
-  图里的说明小字最容易违反，因为它又小又浅——所以 §5 的 token 表要求标注对比度
-- **WCAG 2.2 SC 1.3.1（Level A）**：加粗若承载信息，必须有语义标记或文字替代。管的是「加粗有没有
-  意义」，不是「加粗了多少」。对表格即：**真表头，不能用加粗行冒充**
-- **SVG `<text>` 默认不换行**：规范行为不是偏好。超出容器的文本不折行、直接溢出，所以
-  「单格文本上限」是功能要求不是审美要求
+- **WCAG 2.2 SC 1.4.3**: body text on its background ≥4.5:1; large text (≥18pt, or ≥14pt bold) ≥3:1; the only exceptions are pure decoration and logos.
+  The small explanatory text in figures breaks this most easily, because it is both small and light. That is why the token table in §5 must state the contrast
+- **WCAG 2.2 SC 1.3.1 (Level A)**: if bold carries information, it needs semantic markup or a text alternative. This is about whether the bold has a meaning,
+  not about how much there is. For tables: **a real header, never a bold row that poses as one**
+- **SVG `<text>` does not wrap by default**: this is specified behavior, not a preference. Text beyond its container does not break; it overflows. So the
+  "text limit per cell" is a functional requirement, not an aesthetic one
 
-**目标端渲染的三条** `[工]`：
+**Three rules for rendering on the target** `[工]`:
 
-1. **验收以目标端回读为准，不认本地检查器**——本地全绿而目标端丢字是已发生过的事，检查器不模拟
-   目标端的写入行为
-2. **卡片单元必须分组**——至少一个目标端会对未分组的「形状+文字」做 z 序重排把矩形排到文字上层
-   盖字，且每次覆写受害者不同；载荷顺序正确无用，重排在写入端
-3. **交互源导成静态图前全部展开再导**（可折叠节点、悬浮标签、滚动区、分页表），导出后对照交互源
-   清点实体
+1. **Accept by reading back on the target, not by the local checker.** Everything green locally and characters lost on the target has already happened; the checker does not simulate
+   how the target writes
+2. **A card must be grouped.** At least one target reorders the z-order of an ungrouped "shape + text" and puts the rectangle on top of the text,
+   and each overwrite hits a different card. The right order in the payload does not help; the reordering happens on the writing side
+3. **Expand an interactive source completely before you export it to a static image** (collapsible nodes, hover labels, scroll areas, paginated tables), then count the entities
+   against the interactive source
 
-多载体时的载体登记与同步义务归 `multi-perspective-research`，本文件不重述。
+With several carriers, registering them and keeping them in sync belongs to `multi-perspective-research` and is not repeated here.
 
-## §7 图文一致
+## §7 Figures and text agree
 
-`[工]`，但它兑现的是 §5 独立性验收与 ICD 203 §6（清晰且合乎逻辑的论证）：
+`[工]`, but it serves the independence test and ICD 203 §6 (clear and logical argumentation):
 
-- 正文引用的图号必须存在——引用悬空即缺陷
-- 采用编号图注约定后，每条图注都应被正文引用；有图从不被正文提及 = 图与正文各说各的，
-  读者不知道该在哪一步看图
-- 单张随文插图不强制编号（否则会把正常写法误判为缺陷）
+- A figure number cited in the text must exist; a dangling reference is a defect
+- Once you use numbered captions, the text should cite every one of them. A figure the text never mentions means that figure and text talk past each other,
+  and the reader does not know at which step to look at it
+- A single illustration in the text need not be numbered (otherwise a normal way of writing would be judged a defect)
 
-## §8 检查器自身的规则 `[工]`
+## §8 Rules for the checkers themselves `[工]`
 
-这一节的存在本身是教训：本轮第一版对比度检查器把压在色块上的白字判成 1.0:1（假阳性），
-后又出现过图注把自己算成正文引用（假阴性）。
+That this section exists is itself a lesson: the first version of the contrast checker in this round judged white text on a colored block as 1.0:1 (false positive),
+and later a caption counted itself as a citation in the text (false negative).
 
-1. **先证明它能报失败再信它的绿**——逐谓词 fixture + 干净控制组，控制组被误报即检查器有缺陷
-2. **改判据必同步改 fixture**：本轮修完误报后，orphan 那条谓词的 fixture 当场失效却仍"通过"——
-   这是最容易静默丢覆盖的一步
-3. **对比度检查必须解析文本实际压着的底色**，不能假定白底
-4. **谓词钉在结构与实体上**，不钉在文件名或标题词表上——改名后词表谓词要么误报，要么在检查器
-   仍读旧文件时静默通过，后者更危险
-5. **派生产物新鲜度要两道判据**：实体数与 canonical 一致（抓内容过期）+ 文件时间不早于 canonical
-   （抓"改了名字但数量没变"）。只查数量会在纯改名的轮次里全绿
-6. **派生产物不进闸，就是下一个静默过期的载体**——新增派生产物的当刻就加进闸
+1. **Prove that it can report a failure before you trust its green**: one fixture per predicate + a clean control group. If the control group is reported, the checker is defective
+2. **When you change a criterion, you must change its fixture too.** After false reports were fixed in this round, the fixture of the orphan predicate no longer tested anything and still "passed".
+   This is the step where coverage is lost silently most easily
+3. **A contrast check must resolve the background the text actually lies on**; it cannot assume white
+4. **Tie a predicate to structure and entities**, not to file names or a word list of titles. After a rename, a word-list predicate either reports falsely or passes silently
+   while the checker still reads the old file, and the second is more dangerous
+5. **Test the freshness of a derived artifact in two ways**: the number of entities matches the canonical source (catches outdated content) + the file is not older than the canonical source
+   (catches "renamed, but the count is the same"). Checking only the count is all green in a round of pure renames
+6. **A derived artifact outside the gate is the next carrier to go stale silently.** Add it to the gate the moment you create it
 
-## §9 已删除的谓词（勿再加回）
+## §9 Removed predicates (do not add them back)
 
-以下四条曾经存在，**已删除**：标题过长、单元格塞整段、段落内并列枚举、列表项多句。
+Four predicates once existed and **have been removed**: title too long, whole paragraph in one cell, parallel enumeration inside a paragraph, several sentences in one list item.
 
-删除理由不是"太严"，是**判据错了**：它们都拿宽度或计数当「表达好不好」的代理，
-而这类阈值经查证无可靠来源（见 §1 `[禁]` 档）——等于把 `[禁]` 档的东西改个名字重新立一遍。
+They were not removed for being too strict but because **the criterion was wrong**: all four used a width or a count as a proxy for "is it well expressed",
+and such thresholds were checked and have no reliable source (see grade `[禁]` in §1). That is a `[禁]` rule set up again under another name.
 
-代价是实测出来的：在 392 份正常文档上全量试跑，这四条产生 **318 条 ERROR、涉及 150 份文件**，
-抽样中**没有一条**是其声称的那个缺陷；命中最多的是围栏代码块里的 ASCII 分隔线与示例标题。
-删除后总发现从 718 条降到 23 条、ERROR 归零、涉及文件 13/392。
+The cost was measured: on a full trial run over 392 normal documents, these four produced **318 ERRORs in 150 files**,
+and in the sample **not one** was the defect it claimed to be. Most hits were ASCII separators and example headings in fenced code blocks.
+Without them, total findings fell from 718 to 23, ERRORs to zero, and the files involved to 13/392.
 
-**一条真正的缺陷判据不会在正常仓库里命中 38% 的文件。** 命中率本身就是判据是否成立的证据，
-新增谓词前先在真实语料上量一次。
+**A criterion for a real defect does not hit 38% of the files in a normal repository.** The hit rate itself is evidence of whether a criterion holds.
+Measure a new predicate on a real corpus once before you add it.
 
-顺带修的两条前提性错误（同样由全量试跑暴露）：
-- **围栏代码块与其内容不参与结构分析**——代码块里的分隔线、示例标题、示例表格都不是文档结构
-- **「引用悬空」的前提是文档确实在用图系统**——一张图都没有的文档里出现「图 N」是在谈论图，
-  不是在引用；本文件自己就因此被误判过一次
+Two wrong premises were fixed along the way (also exposed by the full trial run):
+- **Fenced code blocks and their content take no part in the structural analysis**: separators, example headings and example tables in a code block are not document structure
+- **A "dangling reference" presupposes that the document really uses figures**: in a document without a single one, "Figure N" talks about figures
+  and does not cite one. This page itself was misjudged that way once
 
-## §9b 两条代理谓词为何是非阻断（读结果前先知道）
+## §9b Why two proxy predicates do not block (know this before you read the results)
 
-`C4-LEGEND` 与 `C4-EDGE-LABEL` 不是精确判据，它们的失败方向不同，报出来的数字含义也不同：
+`C4-LEGEND` and `C4-EDGE-LABEL` are not exact criteria. They fail in different directions, so their numbers mean different things:
 
-- **`C4-LEGEND` 实测为真阳性。** 在 18 张真实架构图上报 17 张缺图例；抽 3 张核对，
-  确实是 0 个小色块、无图例关键字、尾部文本全是内容而非图例项。报什么就是什么。
-- **`C4-EDGE-LABEL` 倾向漏报，不是误报。** 它把「连线中点 90px 内的框外自由文本」当作标签，
-  而实测中框外自由文本大多是**分区标题**（「入口层」「数据层」）与**旁注**，不是边标签。
-  一条真正无标签的连线，只要中点附近恰好有个分区标题，就会被判为有标签。
-  **所以它报出的数量是下界，真实情况只会更差**——读结果时不要当成全部。
+- **`C4-LEGEND` gave true positives when measured.** On 18 real architecture diagrams it reported 17 without a legend. A check of 3 of them
+  found 0 small color blocks, no legend keyword, and only content, no legend entries, in the text at the bottom. What it reports is what there is.
+- **`C4-EDGE-LABEL` tends to miss, not to report falsely.** It takes "free text outside boxes within 90px of the midpoint of a line" for a label,
+  but in the measurement most free text outside boxes was **section titles** ("entry layer", "data layer") and **side notes**, not edge labels.
+  A line that really has no label counts as labeled if a section title happens to be near its midpoint.
+  **So the number it reports is a lower bound, and the truth can only be worse.** Do not take it for the total.
 
-**两条都已降为 WARN（非阻断）。** 对抗评审实测出它们**两个方向都会错**：
-`C4-LEGEND` 拒掉只有两个条目的合法图例，而注释 / `<desc>` / class 里随便出现 `legend` 字样
-就能让没有图例的图通过；`C4-EDGE-LABEL` 会被中点附近的分区标题掩盖掉未标注的连线，
-又会拒掉标在连线别处的合法标签。**C4 的规则本身是 `[外]`，但用邻近与色块计数去认它是 `[工]` 代理**——
-代理不该阻断他人提交。要恢复阻断，需要结构化关联（契约声明的组 / `aria-labelledby` / `textPath`），
-而不是把阈值调得更准。
+**Both have been downgraded to WARN (non-blocking).** An adversarial review measured that they **are wrong in both directions**:
+`C4-LEGEND` rejects a valid legend with only two entries, while the string `legend` anywhere in a comment, a `<desc>` or a class
+lets a figure without one pass. `C4-EDGE-LABEL` misses an unlabeled line because of a section title near its midpoint,
+and rejects a valid label placed elsewhere on the line. **The C4 rule itself is `[外]`, but recognizing it by closeness and by counting color blocks is a `[工]` proxy**,
+and a proxy should not block someone else's commit. To make them blocking again you need a structural link (a group declared in the contract / `aria-labelledby` / `textPath`),
+not a better-tuned threshold.
 
-把下界当全量会给人虚假的安心。
-`est_width` 同理：它是保守估算（CJK 1em / 拉丁 0.55em），只判「明显装不下」，临界宽度不可靠。
+Taking a lower bound for the total gives false comfort.
+The same goes for `est_width`: it is a conservative estimate (CJK 1em / Latin 0.55em) that only judges "clearly does not fit"; it is not reliable near the limit.
 
-## §10 可跑的检查
+## §10 Checks you can run
 
-同目录 `../scripts/figure-lint.py`（SVG）与 `../scripts/doc-lint.py`（Markdown 表格与结构）实现了
-上述可机械判定的部分；`../scripts/tests/` 是逐谓词 fixture 与控制组，按 §8 第 1 条先自测再信。
-
-```
-python3 skills/tighten-doc/scripts/figure-lint.py <svg 目录或文件>
-python3 skills/tighten-doc/scripts/doc-lint.py   <文档.md>
-```
-
-**整仓文档也能一次扫完**，且**对任何仓库都能跑**——脚本取的 linter 是自己的同级文件，
-排除项也由此派生，不假定被扫仓库里有这个技能：
+`../scripts/figure-lint.py` (SVG) and `../scripts/doc-lint.py` (tables and structure of Markdown) implement
+the part above that can be decided mechanically. `../scripts/tests/` holds one fixture per predicate and the control group; as item 1 of §8 says, test them before you trust them.
 
 ```
-python3 <技能安装路径>/skills/tighten-doc/scripts/doc-lint-repo.py <要扫的仓库路径>
-# 在本仓内即：
+python3 skills/tighten-doc/scripts/figure-lint.py <svg directory or file>
+python3 skills/tighten-doc/scripts/doc-lint.py   <document.md>
+```
+
+**The documents of a whole repository can also be scanned in one go**, and **in any repository**: the script uses the linter that sits next to it,
+derives what to exclude from the same place, and does not assume that the scanned repository contains this skill:
+
+```
+python3 <skill install path>/skills/tighten-doc/scripts/doc-lint-repo.py <path of the repository to scan>
+# in this repository:
 python3 skills/tighten-doc/scripts/doc-lint-repo.py .
 ```
 
-（实测 483 篇 / 0.15s。本仓把它接在 `make test-repo-gates` 里。）三条规则：
+(Measured: 483 documents / 0.15s. This repository runs it in `make test-repo-gates`.) Three rules:
 
-- **DOC-STRUCTURE-GATE-TIER：只有 ERROR 一档得阻断，WARN 不得设成阻断。** 这不是保守，
-  是 §9b 那条自己的规矩——判不开缺陷与判断题的代理不得设闸。落地时实测 0 ERROR / 75 WARN，
-  把 WARN 也设成阻断等于当天就用一堆判断题把仓库判红。ERROR 是客观的那一半：
-  表格没有真表头、图引用指向不存在的图、文件读不出来。
-- **DOC-STRUCTURE-GATE-SCOPE：检查器自己的 fixture 目录必须排除，排除只能是一条前缀，
-  且必须从 linter 自身位置派生、不得写死。** 那批文档按构造就带 2 个 ERROR，扫它等于让这道闸对
-  "证明检查器有效"的输入永久红。但写死成某个仓库里的路径就换了个方向错——消费仓里这个技能
-  装在别处，写死的前缀反而会去吞掉人家碰巧同名的真文档。派生的前缀在本仓命中、在消费仓解析为
-  空（什么都不排除），两边都对。排除写成模式同样会悄悄长大——它是整个扫描器里唯一能让它
-  一边打印通过、一边覆盖得比声称的少的部件。
-- **DOC-STRUCTURE-GATE-BIDIRECTIONAL：排除必须双向断言，且缺陷必须落在会被吞掉的那条路径上。**
-  fixture 要被丢掉，长得像 fixture 的真文档要留下。后一条最初写错了：带缺陷的文档放在了不含
-  `tests/` 的路径上，于是把前缀放宽成子串匹配时掉的只是一篇干净文档、判定不变、那条腿照样绿，
-  而它的注释里明写着"双向"。**是突变探针发现的，不是我读出来的**——
-  单向的排除测试在排除已经长到覆盖半个仓库时，一样绿。
+- **DOC-STRUCTURE-GATE-TIER: only ERROR may block; never make WARN blocking.** This is not caution
+  but the rule of §9b itself: a proxy that cannot tell a defect from a matter of judgment must not be a gate. When it landed, it measured 0 ERROR / 75 WARN;
+  a blocking WARN would have turned the repository red that day over a pile of judgment calls. ERROR is the objective half:
+  a table without a real header, a reference to a figure that does not exist, a file that cannot be read.
+- **DOC-STRUCTURE-GATE-SCOPE: the checker's own fixture directory must be excluded. The exclusion may only be one prefix
+  and must be derived from the location of the linter, never hard-coded.** Those documents carry 2 ERRORs by construction, so scanning them would keep this gate red forever
+  over the input that proves the checker works. But hard-coding a path of one repository errs the other way: in a consuming repository this skill
+  is installed elsewhere, and a hard-coded prefix would swallow real documents that happen to have the same name. The derived prefix matches in this repository and resolves to
+  nothing in a consuming one (nothing is excluded), so both are right. An exclusion written as a pattern would also grow quietly: it is the only part of the scanner that can make it
+  print a pass while covering less than it claims.
+- **DOC-STRUCTURE-GATE-BIDIRECTIONAL: the exclusion must be asserted in both directions, and the defect must lie on the path that would be swallowed.**
+  The fixtures must be dropped, and a real document that looks like a fixture must stay. The second was wrong at first: the defective document lay on a path without
+  `tests/`, so when the prefix was loosened to a substring match, only a clean document was lost, the verdict did not change and that leg stayed green,
+  although its comment said "both directions". **A mutation probe found it; reading did not.**
+  A one-directional test of an exclusion is just as green when the exclusion has grown to cover half the repository.
 
-- **DOC-STRUCTURE-GATE-SELF-CONTAINED：内联 SVG 不得带 `<script>`、`<foreignObject>` 或外部资源引用。**
-  内联 SVG 与图片文件不同——它进入宿主文档的 DOM，所以 `<script>` 是**注入面**不是整洁问题；
-  `<foreignObject>` 把任意 HTML 带进来、逃出 SVG 语义且多数导出/打印路径不渲染；
-  `image`/`use`/`feImage`/`pattern` 指向 `http(s)` 或相对文件时，图换个位置渲染就是断链
-  （图随文档走，被引的东西不会）。用 `href="#id"` 或 `data:` 内嵌。`SVG-NOT-SELF-CONTAINED` 查这条。
-  **刻意不禁 `<style>` 与 `<a>`**：邻近技能禁 `<style>` 是它那条 lane 的约束（页面已有 CSS 层），
-  不是普遍判据，本仓的图正当地用内联 `<style>`；超链接不在渲染时拉取任何东西，与自包含无关。
-  **外部包借理论不借实现——照抄邻居的约束会引入它的前提。**
+- **DOC-STRUCTURE-GATE-SELF-CONTAINED: an inline SVG must not contain `<script>`, `<foreignObject>` or references to external resources.**
+  An inline SVG differs from an image file: it enters the DOM of the host document, so a `<script>` is an **injection surface**, not a question of tidiness.
+  `<foreignObject>` brings in arbitrary HTML, leaves the semantics of SVG and is not rendered on most export/print paths.
+  When `image`/`use`/`feImage`/`pattern` point to `http(s)` or a relative file, the link breaks as soon as the figure is rendered somewhere else
+  (the figure travels with the document; what it refers to does not). Use `href="#id"` or embed with `data:`. `SVG-NOT-SELF-CONTAINED` checks this.
+  **`<style>` and `<a>` are deliberately allowed**: a neighboring skill bans `<style>` because of its own lane (the page already has a CSS layer),
+  which is no general criterion, and figures in this repository use inline `<style>` legitimately. A hyperlink fetches nothing at rendering time and has nothing to do with being self-contained.
+  **Borrow the theory of an external pack, not its implementation: copying a neighbor's constraint imports its premises.**
 
-**不可机械判定的仍归人**：图种选得对不对、图注写的是不是主张、独立性验收、
-调研族图上实体能否回指证据。检查器只挡机械项，不替代 §5 的验收。
+**What a machine cannot decide stays with people**: whether the type of figure is right, whether the caption states a claim, the independence test,
+and whether entities in a research figure trace back to evidence. The checkers only stop the mechanical items and do not replace the acceptance in §5 of `deliverable-doc-genre-skeletons.md`.

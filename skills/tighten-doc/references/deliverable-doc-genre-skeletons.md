@@ -1,133 +1,133 @@
-# Deliverable Doc Genre Skeletons（交付型文档的文体族骨架）
+# Deliverable Doc Genre Skeletons
 
-交付型文档不是一个体裁。**族判错，骨架就错，之后每一轮打磨都在补首稿本该有的节。** 本文件管三件事：判族、每族首稿必答项与表示形式、可判定的验收。
+Deliverable documents are not one genre. **Choose the wrong family and the skeleton is wrong, and every later round of polishing only adds sections the first draft should have had.** This page covers three things: deciding the family, what the first draft of each family must answer and in which form, and acceptance criteria that can be decided.
 
-本文件持有：**族判定**、**跨族的形态规则**（§0 §3 §4 §5 §6）与**方案 / 架构族的必答项**；调研族与现状族的必答项由 `multi-perspective-research` 与 `requirement-baseline` 各自持有，本文件只路由、不复述、也不代它们做完整性判定。文档的**实质**仍归各自 owner。不管：措辞与句子层定稿（本技能 `SKILL.md`）、调研执行本身（`multi-perspective-research`）、单个决定的记录格式与规范族的层级同步闸（均归 `product-rd-workflow`，分别是其 adr-convention 与 rd-standards-doc-family-checklist 参考）。
+This page owns **deciding the family**, **the form rules across families** (§0 §3 §4 §5 §6) and **the required sections of the proposal / architecture family**. The required sections of the research family and the current-state family belong to `multi-perspective-research` and `requirement-baseline`; this page only routes to them, does not repeat them, and does not judge completeness for them. The **substance** of a document still belongs to its owner. Not covered here: finalizing wording and sentences (this skill's `SKILL.md`), carrying out research (`multi-perspective-research`), and the record format for a single decision and the gate that syncs the levels of a standards family (both in `product-rd-workflow`, in its references adr-convention and rd-standards-doc-family-checklist).
 
-> **全局边界（本文件每一条都受它约束）**：本文件描述交付型文档**应有的形态**，不是授权改动文档集。起草新文档时按这些形态起稿；面对**已存在**的文档，形态不符只产出**标记与建议**——创建、拆分、合并、重排兄弟文档，或把单篇扩成文档族，一律由实质 owner 决定（spec / standards / guideline 族按 `product-rd-workflow` 的 `owner-ready` 闸）。下文出现的「分册」「成族」「拆」均按此读：**是目标形态的描述，不是自授的动作许可**。
+> **A limit on every rule on this page**: this page describes **the shape a deliverable document should have**. It does not authorize changing a set of documents. Draft a new document in these shapes. When an **existing** document does not match, produce only **marks and suggestions**: creating, splitting, merging or rearranging sibling documents, or growing one document into a family, is always decided by the owner of the substance (for the spec / standards / guideline family, through the `owner-ready` gate of `product-rd-workflow`). Read "volume", "family" and "split" below in this sense: **they describe the target shape and give you no permission to act**.
 
-## §0 两个分类轴
+## §0 Two axes of classification
 
-两轴**不互斥**，一份文档可以同时沾两边（如一份现状说明既描述已建成的系统，又要支撑一个尚未做的决定）。判**主导用途**：读者拿它主要是去**用**那件已存在的东西，还是去**决定/执行**尚未做完的事。两者都真实存在时，**交付面的族骨架为准**（它决定必答节与分册），使用者面的模式只用来决定相关段落内部的写法。
+The two axes are **not exclusive**, and a document can sit on both. A description of the current state, for example, describes a system that has been built and also supports a decision that has not been made. Judge by **the leading use**: do readers mainly take it to **use** the thing that exists, or to **decide on or carry out** something unfinished? When both are really there, **the skeleton of the delivery-side family wins** (it decides the required sections and the volumes), and the mode on the user side only decides how the relevant passages are written.
 
-| 轴 | 读者在做什么 | 分类 |
+| Axis | What the reader is doing | Classes |
 |---|---|---|
-| 使用者面 | 用一件**已存在**的东西 | Diataxis 四模式：**tutorial**（learning by doing）· **how-to**（recipe for one task）· **reference**（look up exact facts）· **explanation**（understand why）|
-| 交付面 | 据此**决定或执行一件尚未做完的事** | 本文件 §1 的五族：方案·架构 / 调研 / 现状梳理 / 评审 / 计划 |
+| User side | Using something that **already exists** | The four Diataxis modes: **tutorial** (learning by doing) · **how-to** (recipe for one task) · **reference** (look up exact facts) · **explanation** (understand why) |
+| Delivery side | **Deciding on or carrying out something not finished yet** | The five families in §1: proposal / architecture, research, current state, review, plan |
 
-使用者面的既有纪律（从 `SKILL.md` 移来，义务不变）：
+Rules on the user side (moved here from `SKILL.md`, with the same obligations):
 
-- **每份文档保持一个主导模式**，并盯住 **muddled purpose**——一份文档同时想当完整 tutorial *和*完整 reference，两类读者都服务不好；失败的是这个，不是一份 how-to 里嵌一张紧凑的选项/环境变量表。
-- 四模式是**用来发现混杂的判据**，不是自顶向下强行拆成四份文档的计划。
-- `SKILL.md` 的一页纸操作手册默认形态属于 how-to / reference；tutorial 与 explanation 天然不同，别硬套。
-- **这一步仍在定稿范围内**：**只标记 reader-mode 拆分候选，不得在实质 owner 定下文档集之前创建、拆分、重排兄弟文档，也不得路由文档生成**（spec / standards / guideline 族的 owner 是 `product-rd-workflow`，按其 `owner-ready` 闸）——文档生成类技能只是执行器，永不替代 owner。
+- **Every document keeps one leading mode.** Watch for a **muddled purpose**: a document that wants to be a complete tutorial *and* a complete reference serves neither kind of reader well. That is the failure, not a how-to with a compact table of options or environment variables.
+- The four modes are **a test for finding a mix**, not a plan for forcing a document into four from the top down.
+- The one-page manual that `SKILL.md` uses as its default belongs to how-to / reference. Tutorials and explanations are different by nature; do not force them into it.
+- **This step stays within finalizing**: **only mark candidates for splitting by reader mode. Never create, split or rearrange sibling documents before the owner of the substance has settled the document set, and never route document generation either** (the owner of the spec / standards / guideline family is `product-rd-workflow`, through its `owner-ready` gate). A document-generating skill only executes and never replaces the owner.
 
-交付面同理：族判定与分册是**形态判断**，实质仍归各族 owner。
+The delivery side works the same way: deciding the family and the volumes is **a judgment about form**; the substance still belongs to the owner of each family.
 
-## §1 先判族
+## §1 Decide the family first
 
-| 族 | 读者要用它做什么 | 判据 |
+| Family | What the reader needs it for | Test |
 |---|---|---|
-| 方案 / 架构 | 批准或否决一个尚未建成的做法 | 主张「应该怎么做」，实现尚未发生 |
-| 调研 / 研究 | 在不确定中形成判断 | 主张「外部世界是什么样」，结论由证据强度限定 |
-| 现状 / 梳理 | 知道现在怎么运作、缺口在哪 | 主张「已经是什么样」，可被当前系统证否 |
-| 评审 / 发现 | 判每条问题真不真、要不要排期 | 主张「哪里不对」，逐条可裁决 |
-| 计划 / 整改 | 认领与排期 | 主张「谁在什么阶段做什么」 |
+| Proposal / architecture | To approve or reject a way of doing something that has not been built | It claims "this is how it should be done"; the implementation has not happened |
+| Research / study | To form a judgment under uncertainty | It claims "this is what the outside world is like"; the strength of the evidence limits the conclusion |
+| Current state / survey | To know how things work now and where the gaps are | It claims "this is how it already is"; the current system can prove it wrong |
+| Review / findings | To judge whether each problem is real and whether to schedule it | It claims "this is what is wrong"; each item can be ruled on |
+| Plan / remediation | To take on work and schedule it | It claims "who does what in which stage" |
 
-混族的判据不是「出现了两族的内容」，而是**两族的读者与要做的决定不同，却共用一套骨架**——它是「读者读不下去、反复要求重写」最常见的根因。同一条决策链上的相邻族可以同篇（如评审结论后接 owner 已认领的整改条目），但**每段仍按各自族的骨架写**，不混成一套。读者与决定确实分叉时，起草阶段就分开写；已成篇的按全局边界只标记不自行改。
+A document mixes families not when it holds content of two of them, but when **two families have different readers and decisions and still share one skeleton**. This is the most common root cause of "readers cannot get through it and keep asking for a rewrite". Neighboring families on one chain of decisions may share a document (for example, review conclusions followed by remediation items that owners have taken on), but **each part follows the skeleton of its own family**, not one blended skeleton. When readers and decisions really diverge, write separate documents from the drafting stage on. For a document that already exists, the limit at the top applies: only mark it, do not change it yourself.
 
-## §2 每族首稿必答项（起草阶段用；缺一项通常预定一轮返工）
+## §2 What the first draft of each family must answer (for drafting; a missing item usually books a round of rework)
 
-**作用阶段**：起草新文档时按此清单起稿。**对已成稿的文档做润色时，本清单只用来「标记缺项候选」交实质 owner**——不据此判文档不合规、不据此把润色请求扩成结构返工；实质完整性的裁决权在方案 owner，不在定稿技能。
+**When this applies**: draft a new document from this list. **When you polish a finished document, use the list only to mark candidates for missing items** and hand them to the owner of the substance. Do not judge the document non-compliant by it, and do not grow a request for polishing into structural rework. Whether the substance is complete is for the owner of the proposal to rule on, not for a finalizing skill.
 
-**方案 / 架构族：**（下列是**承载多个决定与实施路径**的方案文档的必答项。只记录单个决定的短稿用 ADR，归 `product-rd-workflow` 的 adr-convention 参考；起草时对不适用项宜写「不适用 + 理由」而非静默省略——省略与判定不适用在评审席上不是一回事；但这是起草建议，不是对既有文档的合规判据。）
+**Proposal / architecture family.** (These are the required items of a proposal that **carries several decisions and a path to implementation**. For a short text that records one decision, use an ADR; see the adr-convention reference of `product-rd-workflow`. While drafting, it is better to write "not applicable + reason" than to leave an item out silently: to a review panel, omitted and judged not applicable are different things. But this is advice for drafting, not a compliance test for existing documents.)
 
-- **定位与命题定性**：这是设计稿还是已建成描述；本次变更的性质用一个词定死（新建 / 并行 / 替换 / 迁移 / 下线），并列出被误用就会引发全篇返工的**禁用词**。命题设错的返工代价与篇幅成正比，是本族最贵的一类。
-- **非目标**：明确不做什么。业界骨架把它与目标并列为必备节，不是补充说明。
-- **备选与落选理由**：每个候选连同「为什么没选它」；候选若只是陪跑（对照 / 谈判锚），把这个角色写出来。
-- **决策性章节按三段写**：结论（这一层定成什么样）→ 约束（哪些是硬的，越过就出问题）→ 动作（谁 · 哪阶段）。描述性章节（非目标、术语与口径、外部先例、本方案代价）不套这三段，它们不产生动作。
-- **开放决策带闸**：未关闭的决策单列，写明它阻塞什么（如「未关闭不进入实现」）。开放项不是留给下一轮打磨去补的，是首稿就该显式挂起的。
-- **本方案自身的代价**：选定这条路要付出什么、会变差的是什么。与「备选与落选理由」不同——那条讲别的路为什么不选，这条讲**选定的这条路的坏处**；评审席上问不出答案的多半是这一节缺了。
-- **外部先例**：同类问题别人怎么解决的、结果如何、与本处约束的差异。缺这一节最典型的返工触发是评审时被问「参考业界实践了么」。
-- **质量目标与验收场景**：本次要达成的质量属性排序（不是罗列全部），每条给可判定的验收场景；属性口径与取舍归 `product-rd-workflow` 的 quality-attributes 参考，此处只要求它在首稿出现。
-- **术语与口径表**：本文中含义被限定的词逐条定义；上面的**禁用词表是它的一个特例**（被误用会引发全篇返工的那些词）。
-- **退出与降级**：做错了怎么退。
+- **Position and nature of the claim**: is this a design, or a description of something built? Pin the nature of the change down in one word (new / parallel / replace / migrate / retire), and list the **banned words** whose misuse would cause rework of the whole document. Rework from a wrong claim costs in proportion to length; it is the most expensive kind in this family.
+- **Non-goals**: say clearly what will not be done. Skeletons in the industry put them next to the goals as a required section, not as an additional note.
+- **Alternatives and why they lost**: every candidate with "why we did not choose it". If a candidate was only there for show (a control / a negotiating anchor), say so.
+- **Write decision sections in three parts**: conclusion (what this layer will be) → constraints (which are hard, and what goes wrong beyond them) → action (who · which stage). Descriptive sections (non-goals, terms and definitions, prior art, the cost of this proposal) do not take these three parts, because they produce no action.
+- **Open decisions with their gate**: list undecided items separately and say what each one blocks (for example "do not start implementation until this is closed"). An open item is not left for the next round of polishing to fill in; the first draft marks it as open.
+- **The cost of this proposal itself**: what choosing this path costs and what gets worse. This differs from "alternatives and why they lost": that section says why the other paths were not chosen, this one says **what is bad about the path that was**. When a review panel asks a question and gets no answer, this section is usually the one that is missing.
+- **Prior art**: how others solved the same kind of problem, how it turned out, and how their constraints differ from ours. The most typical trigger for rework when it is missing is the review question "did you look at what the industry does?"
+- **Quality goals and acceptance scenarios**: the quality attributes this work must reach, in order of priority (not a list of all of them), each with an acceptance scenario that can be decided. The definitions and tradeoffs of the attributes are in the quality-attributes reference of `product-rd-workflow`; here they only have to appear in the first draft.
+- **Table of terms and definitions**: define every word this document uses in a restricted sense. The **list of banned words above is a special case** of it: the words whose misuse would cause rework of the whole document.
+- **Exit and degradation**: how to back out if it was wrong.
 
-**调研 / 研究族**：骨架与执行归 `multi-perspective-research`（estimand、覆盖矩阵与关闭条件、渠道走查、矛盾图、未解清单、自评、多轮 program 节拍），本文件不重述。族间约束：调研结论被引入方案族文档时降为「依据」并附其证据状态，不得升格为方案的结论。
+**Research / study family**: the skeleton and the work belong to `multi-perspective-research` (estimand, coverage matrix and closing conditions, walk through the channels, contradiction map, list of unresolved items, self-assessment, rhythm of a multi-round program) and are not repeated here. Constraint between families: when a research conclusion enters a proposal, it is downgraded to a "basis" with the state of its evidence attached; never promote it to a conclusion of the proposal.
 
-**现状 / 梳理族**：归 `requirement-baseline`。族间约束：现状与目标分成两份文档；目标文档首句写明「不代表当前生产能力」并指向现状文档。
+**Current state / survey family**: belongs to `requirement-baseline`. Constraint between families: the current state and the target are two documents. The first sentence of the target document says "this does not describe current production capability" and points to the document on the current state.
 
-**评审 / 发现族**：**去重前的原始发现进工作底稿**（去重、归并、定级都是加工，加工前的记录要留得住），按 §3 运作——该族最容易触发 §3 的**写入前置**，因为原始发现常含身份线索与凭据。结论面放**待裁决项**与**已裁决结果**（裁决、依据、责任人、下一步），不放未经核实的原始发现。
+**Review / findings family**: **raw findings before deduplication go into the working papers** (deduplicating, merging and grading are all processing, and the record from before must survive), which follow §3. This family is the most likely to trigger **the check before writing** in §3, because raw findings often contain identity clues and credentials. The conclusions show **items waiting for a ruling** and **rulings already made** (ruling, basis, person responsible, next step), not raw findings that have not been verified.
 
-**计划 / 整改族**：先写**目标与范围**（这轮要达成什么、明确不含什么）、**依赖与前置**（谁挡着谁、外部依赖）、**风险与应对**；再是条目表，每条带 owner、阶段、完成判据——**没有完成判据的条目不进计划**。只有条目表而没有前三项的，是任务清单不是计划。
+**Plan / remediation family**: first the **goal and scope** (what this round is to achieve, and what is explicitly out), **dependencies and prerequisites** (who blocks whom, external dependencies), and **risks and responses**. Then the table of items, each with an owner, a stage and a completion criterion; **an item without a completion criterion does not enter the plan**. A table of items without the first three is a task list, not a plan.
 
-## §3 结论先行，证据归卷
+## §3 Conclusion first, evidence in its own volume
 
-**正文按结论先行组织**：顶层一个主论点（读者只记住一句话时记住的那句）→ 其下若干组支撑论点，同组之间尽量互斥、合起来回答上一层 → 证据在底层。组数**服从内容**：常见是 2–3 组，一组说明没有真正分组、组数过多说明还能再归并，但**不为凑数硬并或硬拆**——真有四个不可合并的风险域就写四组，只有一个足以承重的理由就写一组。分组不得挤掉任何一个已识别的关切（见 §5）。所谓「一页纸」是这个结构的**结果**，不是独立规则；页数不是判据，**能不能一句话说清主张、且每层都真的在支撑上一层**才是。
+**Organize the text with the conclusion first**: one main argument at the top (the sentence that stays if the reader remembers only one) → below it several groups of supporting arguments, as mutually exclusive as possible within a group and together answering the level above → the evidence at the bottom. **The content decides** how many groups there are. Two or three are common; one means that nothing has really been grouped, and too many mean that some can still be merged. But **never merge or split just to reach a number**: if there really are four risk areas that cannot be merged, write four groups, and if there is only one reason and it carries the weight, write one. Grouping must not squeeze out any concern that has been identified (see §5). A "one-pager" is the **result** of this structure, not a rule of its own. The number of pages is not the test. The test is **whether one sentence can state the claim and every level really supports the one above**.
 
-**证据与过程归到独立的一册（工作底稿），按**下表**运作——这些判据借自审计底稿的成文要求（见 §7），本文只借判据，不主张交付文档等同审计：
+**Evidence and process go into a volume of their own (the working papers), run by the table below.** These tests are borrowed from the written requirements for audit working papers (see §7). This page borrows only the tests and does not claim that a deliverable is an audit:
 
-| 判据 | 含义 |
+| Test | Meaning |
 |---|---|
-| 写入前置 | **先判敏感级，再决定要不要前置**：公开材料与非敏感的过程记录直接写入，无额外义务。**只有敏感 / 受控材料**才在复制之前定留存期、按最小必要裁剪（身份线索按需假名化并单独限权），**不能先全量落盘再回头治理**——第一份副本就已经形成暴露面。凭据与受控材料**不写入会被广泛分发的面**。**本文件到此为止**：收集是否合规、留存是否合法、发现问题后报给谁、要不要吊销或删除，都是安全 / 合规判断与运行态动作，归组织既有的安全与事件响应流程及 `feature-risk-router` 的安全评审闸；文档侧不自行认定违规、不自行吊销或删改既有材料，存疑时暂停扩大分发并交 owner |
-| 收录标准 | **一个未参与本工作、有经验的同行，能据此册重建：做了什么、取到什么证据、如何得出结论**。够不够不由作者的感觉判，由这条判 |
-| 归卷 | 证据册**限期归卷成册**（随交付定稿一并封版）；归卷后不再随手增删，**事后的更正本身要留痕**（改了什么、为什么、谁改的），不覆盖原记录 |
-| 保管 | 对**有权保留**的材料，处置是**受控保管**——保密、完整性、可取回三者同时成立——**而不是丢弃唯一证据**；给不了保管条件时暂停写入，把保管方案交由风险 / 数据 owner 决定，作者不自行开通存储或变更权限。留存期限与删除义务（法定、合同、当事人要求）由该 owner 与组织合规流程裁定，本文件不代判 |
+| Check before writing | **First judge how sensitive the material is, then decide whether anything has to happen before it is written.** Public material and process records that are not sensitive are written straight in, with no extra duty. **Only for sensitive / controlled material**, before copying it, set how long it is kept and cut it to the minimum needed (pseudonymize identity clues where necessary and restrict access to them separately). **Never write everything to disk first and govern it later**: the first copy already creates the exposure. Credentials and controlled material **do not go into a place that will be widely distributed**. **This page goes no further.** Whether collecting it was compliant, whether keeping it is legal, whom to tell when a problem is found, and whether to revoke or delete are security and compliance judgments and operational actions. They belong to the organization's existing security and incident response process and to the security review gate of `feature-risk-router`. The document side does not find a violation, revoke anything, or delete or change existing material on its own. When in doubt, stop distributing further and hand over to the owner |
+| What to include | **An experienced colleague who took no part in this work can reconstruct from this volume what was done, what evidence was obtained and how the conclusions were reached.** This test decides whether it is enough, not the author's feeling |
+| Closing the volume | The evidence volume is **assembled and closed by a deadline** (sealed together with the final deliverable). After that nobody adds or removes anything casually, and **a later correction itself leaves a trace** (what was changed, why, by whom) and does not overwrite the original record |
+| Custody | Material you are **entitled to keep** is **kept under control**, which means confidentiality, integrity and retrievability all hold at once; **the only copy of the evidence is not thrown away**. If you cannot provide these conditions, stop writing and let the risk / data owner decide how it is kept; the author does not set up storage or change permissions alone. That owner and the organization's compliance process rule on how long material is kept and on duties to delete it (by law, by contract, at the request of a person concerned); this page does not decide for them |
 
-**访问面由内容决定，不由册名决定**（按册名列清单必然漏）：任何一册装了什么就按什么定分发面，正文与摘要页同样受此约束，敏感内容不因为「这是给决策者看的那页」而获得更宽的分发面。凭据类按上表「写入前置」处置（绝不为「保留原始」在册中留下可用凭据）；正文中指向受控册的**指针本身也受此约束**——只写既不泄露内容、也不构成访问凭据的指针（受控系统内的记录号、保管人与申请流程），不写直链、带访问参数的 URL、或路径与标题本身即透露内容的定位。**可回查不等于可传播，定位不等于可访问。**
+**The content decides who gets access, not the name of the volume** (a list by volume name always misses something). Whatever a volume contains sets how far it may be distributed. The same holds for the main text and a summary page: sensitive content does not get wider distribution because "this is the page for decision makers". Handle credentials by "check before writing" above, and never leave a usable credential in a volume "to preserve the original". **The pointer** from the text to a controlled volume **is bound by this too**: write only a pointer that neither gives away the content nor works as an access credential (a record number inside the controlled system, the custodian and how to apply). Do not write a direct link, a URL with access parameters, or a location whose path or title already reveals the content. **Verifiable does not mean distributable, and locatable does not mean accessible.**
 
-分成几册由内容与读者决定，常见落点是：正文（结论·约束·动作）、工作底稿（证据与过程）、细则（某一层的实施步骤）、明细（逐条发现或定量明细）。**分册规则要在首稿就写下来**，否则「这段该不该进正文」每轮都要重吵一次——这是反复润色的主要来源之一。分册是目标形态的描述，动手改已存在的文档集仍按开头的全局边界。
+The content and the readers decide how many volumes there are. A common division is: the main text (conclusions · constraints · actions), the working papers (evidence and process), the details (steps for implementing one layer), and the line items (individual findings or quantitative details). **Write the rule for dividing them into the first draft.** Otherwise every round reopens the question "does this paragraph belong in the main text?", which is one of the main sources of repeated polishing. Volumes describe the target shape; changing an existing set of documents still falls under the limit at the top.
 
-## §4 表示形式随族定
+## §4 The family decides the forms of presentation
 
-**下表列的是候选，不是必备清单。** 画哪几张由**要承载的主张**决定——有部署差异才画部署图，有跨组件时序才画时序图，没有就不画；缺某张图**不构成形态不合规**。硬约束一列约束的是**画了的图必须怎样**，不是必须画什么。
+**The table lists candidates, not a required set.** **The claims to be carried** decide which figures you draw: a deployment diagram only when deployments differ, a sequence diagram only when components interact in an order, and otherwise none. A missing figure is **not a defect of form**. The hard constraints say **what a figure you did draw must satisfy**, not what you must draw.
 
-| 族 | 主形态 | 硬约束 |
+| Family | Main forms | Hard constraints |
 |---|---|---|
-| 方案 / 架构 | 分层图（上下文 → 容器 → 组件）、部署拓扑、时序、数据流 | **一张图一个抽象层，不混层**；每层对应一类受众 |
-| 调研 | 常见落点：证据集形成流程图（识别 / 筛除及其理由与计数）、关系结构图、分布定位图 | 是否需要图、需要哪几张由 `multi-perspective-research` 裁定；本表只提供候选，不据此判该族文档不合规 |
-| 现状 / 梳理 | 缺口表；主张涉及规模 / 趋势时再加定量明细与仪表盘 | 每格可追到取证时点；定性盘点不必凑定量件 |
-| 评审 | 结论面（待裁决项 + 已裁决结果）、明细 | 结论面不放**未经核实**的原始发现——后者进工作底稿，按 §3 运作 |
-| 计划 / 整改 | 阶段甘特或里程碑表、依赖关系图 | 每条可认领：有 owner、阶段与完成判据；没有完成判据的条目不上图 |
+| Proposal / architecture | Layered diagrams (context → container → component), deployment topology, sequence, data flow | **One level of abstraction per figure, never mixed**; each level serves one kind of audience |
+| Research | Usual places: flow diagram of how the evidence set was formed (identified / screened out, with reasons and counts), diagram of relations, position in a distribution | `multi-perspective-research` decides whether figures are needed and which ones. This table only offers candidates; do not judge a document of this family non-compliant by it |
+| Current state / survey | Gap table; quantitative details and dashboards only when a claim is about scale / trend | Every cell can be traced to the time its evidence was taken; a qualitative survey need not add quantitative pieces to look complete |
+| Review | The conclusions (items waiting for a ruling + rulings already made), line items | Raw findings that have **not been verified** do not appear among the conclusions; they go into the working papers, run by §3 |
+| Plan / remediation | Gantt chart by stage or milestone table, dependency diagram | Someone can take on every item: it has an owner, a stage and a completion criterion. An item without a completion criterion does not go on the chart |
 
-图的**承载位置与格式**（原生画板 / 图片 / 源文件加导出件）在首稿一并定死；多载体时的载体登记与同步义务归 `multi-perspective-research` 的多轮 program 节。**同批一并冻结版式契约**（画布比例、字号阶梯、色 token 及其对比度、单格文本上限、分组单元）——一致性是外部要求，冻结成哪几档是团队自选，契约缺失则一致性不可判定。
+Fix **where a figure lives and in which format** (native whiteboard / image / source file plus export) in the first draft as well. With several carriers, registering them and keeping them in sync belongs to the section on multi-round programs in `multi-perspective-research`. **Freeze the layout contract in the same batch** (canvas ratio, font size scale, color tokens and their contrast, text limit per cell, grouping unit). Consistency is an external requirement; which steps you freeze is the team's choice; without a contract, consistency cannot be decided.
 
-**这张表定「画哪几张」，不定「画成什么样」**：图种由主张形态推出（有无显式事件触发）、画了必须满足的记法硬约束、调研族图上实体的回指要求、版式契约与目标端渲染保真，见同目录 `figure-and-table-craft.md`。
+**This table settles which figures to draw, not how to draw them.** How the shape of the claim leads to the type of figure (is there an explicit event trigger?), the hard constraints of notation for any figure you draw, the requirement that entities in a research figure trace back to evidence, the layout contract and faithful rendering on the target are in `figure-and-table-craft.md` in this directory.
 
-## §5 可判定的验收（替代「写得好不好」）
+## §5 Acceptance that can be decided (instead of "is it well written?")
 
-- （§5 的验收面向**本文件持有的族**；调研与现状族按其 owner 的完成标准判。）
-- **关切覆盖**：列出干系人与各自关切，**每个关切至少被一个视图或章节回答**——架构描述标准的核心一致性要求，也是最容易机械查的完整性判据。
-- **断言可裁决**：每条载重结论的证据状态显式（来源陈述 / 推论 / 作者判断）；分级口径归 `tighten-doc`。
-- **开放项显式**：未关闭项的数量与其阻塞对象可数。
-- **动作可认领**：每条动作有 owner、阶段与完成判据（三者缺一即不可认领）。
-- **表示形式合规**：**已经画出来的图**逐张过 §4 的硬约束（是否混层、是否回答了它该回答的问题）；**不以「少了哪张图」判不合规**。调研与现状族的完整性仍按其 owner 的完成标准判。**图级验收测试**：这张图能否脱离正文被独立看懂——把图单独给没读过正文的人，他能否说出图在主张什么；不能就是图没画完。可机械判定的部分（对比度、文本溢出、图例与连线标签缺失、分组、契约偏离、表格真表头、载体错配、图文引用一致）由 `../scripts/figure-lint.py` 与 `../scripts/doc-lint.py` 挡，判据与其档位见 `figure-and-table-craft.md`；检查器本身按该文件 §8 先自测能报失败再信其绿。
+- (The acceptance in §5 is for **the families this page owns**. The research and current-state families are judged by the completion criteria of their owners.)
+- **Every concern is covered**: list the stakeholders and the concerns of each. **At least one view or section answers every concern.** This is the core consistency requirement of the architecture description standard, and the completeness test that is easiest to check mechanically.
+- **Claims can be ruled on**: every load-bearing conclusion shows the state of its evidence (stated by a source / inferred / the author's judgment); `tighten-doc` defines the grades.
+- **Open items are visible**: you can count the open items and what each one blocks.
+- **Someone can take on every action**: it has an owner, a stage and a completion criterion. If one of the three is missing, nobody can take it on.
+- **The forms of presentation comply**: check **every figure that has been drawn** against the hard constraints in §4 (does it mix levels, does it answer the question it is meant to answer?). **Never judge non-compliance by "this figure is missing".** Completeness in the research and current-state families is still judged by their owners' completion criteria. **The acceptance test for a figure**: can people understand it on its own, without the text? Give the figure alone to someone who has not read the text. Can they say what it claims? If not, it is not finished. What can be decided mechanically (contrast, text overflow, missing legends and connector labels, grouping, deviation from the contract, real table headers, the wrong carrier, references between text and figures) is stopped by `../scripts/figure-lint.py` and `../scripts/doc-lint.py`; the criteria and their grades are in `figure-and-table-craft.md`. As §8 of that page says, first prove that a checker can report a failure, and only then trust its green.
 
-## §6 修订与润色不是一件事
+## §6 Revising and polishing are not the same thing
 
-全局修订（命题、结构、证据、分册）先于局部润色（措辞、格式），顺序不可倒。**在命题或分册未定时做的润色轮，会被下一次结构变更整段推翻**——它记在账上是「润色轮」，实际是修订轮。这是「几乎每份文档都要反复润色」最常见的机制。判据：本轮在改「说什么」还是「怎么说」；只要还在改「说什么」，就不进润色。
+Global revision (claims, structure, evidence, volumes) comes before local polishing (wording, format), and the order cannot be reversed. **A polishing round done before the claims or volumes are settled is thrown away whole by the next structural change.** It is booked as a polishing round but is really a revision round. This is the most common mechanism behind "almost every document needs polishing again and again". The test: does this round change what is said or how it is said? As long as you are changing what is said, do not start polishing.
 
-首稿前锁定读者 / 用途 / 载体 / 篇幅预算的 doc charter 见同目录 `doc-charter-first.md`；本文件是那张 charter 表里 **Genre** 一格的展开。
+For the doc charter that locks readers / purpose / venue / length budget before the first draft, see `doc-charter-first.md` in this directory. This page expands the **Genre** field of that charter.
 
-## §7 外部来源
+## §7 External sources
 
-- **Malte Ubl**, "Design Docs at Google" — <https://www.industrialempathy.com/posts/design-docs-at-google/>— goals + **non-goals**、**alternatives considered 及未选原因**列为设计文档骨架必备节
-- **Michael Nygard**, "Documenting Architecture Decisions"（2011-11-15）— <https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions>— 单个决定的记录格式；本文件不重述，归 `product-rd-workflow` 的 adr-convention 参考
-- **公开 RFC 提案模板** — <https://github.com/rust-lang/rfcs/blob/master/0000-template.md>；Prior art 一节由 RFC 2333 补入 <https://rust-lang.github.io/rfcs/2333-prior-art.html>— motivation / drawbacks / rationale and alternatives / prior art / unresolved questions；本文件据此补入「本方案自身的代价」与「外部先例」两项必答节
-- **ISO/IEC/IEEE 42010** Architecture description（2nd ed. 2022）— 概念模型 <https://www.iso-architecture.org/42010/cm/>— 干系人 / 关切 / 视角 / 视图；一致性要求为每个被识别的关切至少被一个视角框定
-- **arc42** 架构文档模板 — <https://arc42.org/overview/>（12 节：引言与目标 / 约束 / 上下文与范围 / 解决方案策略 / 构件视图 / 运行时视图 / 部署视图 / 横切概念 / 架构决策 / 质量需求 / 风险与技术债 / 术语表）— 本文件 §2 的必答项按它做过交叉校验，据此补入「质量目标与验收场景」「术语与口径表」两项；本文件不搬它的 12 节编号（那是模板，不是最小必答集）
-- **C4 model**（Simon Brown）— <https://c4model.com/>— context / container / component / code 四层，notation-independent，每层对应不同受众
-- **PRISMA 2020 + PRISMA-S** — 声明原文 <https://pmc.ncbi.nlm.nih.gov/articles/PMC8008539/> — 检索式可复现、排除计数与理由、证据集形成流程图
-- **ICH E9(R1)** Addendum on estimands and sensitivity analysis（ICH 官方指导原则，按标准号可查）— estimand 五属性（population / treatment / endpoint / intercurrent events / population-level summary），「先定测什么再测」的成文来源
-- **Barbara Minto**（<https://www.barbaraminto.com/>）, *The Pyramid Principle: Logic in Writing and Thinking*（1985；1996 修订版《The Minto Pyramid Principle》）— 结论先行：顶层主论点 + 分组支撑 + 底层证据；本文件据此把「一页纸」还原为结构的结果而非页数规则
-- **ISA 230** Audit Documentation（IAASB 国际审计准则，按标准号可查）— 「未参与该工作的有经验同行可据此重建工作、证据与结论」的收录判据；限期归卷、归卷后不删弃且更正留痕；保密 / 完整性 / 可取回的保管要求。本文件只借这三条判据用于交付文档的证据册，不主张交付文档等同审计底稿，也不搬其法定留存年限（留存期按各自司法辖区与公司政策定）
-- 写作教学中一致的 revision / editing 区分（多所高校写作中心）— 全局修订先于局部润色
+- **Malte Ubl**, "Design Docs at Google" — <https://www.industrialempathy.com/posts/design-docs-at-google/>— lists goals + **non-goals**, and **alternatives considered with why they were not chosen**, as required sections of a design doc
+- **Michael Nygard**, "Documenting Architecture Decisions" (2011-11-15) — <https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions>— the record format for a single decision; not repeated here, see the adr-convention reference of `product-rd-workflow`
+- **A public RFC template** — <https://github.com/rust-lang/rfcs/blob/master/0000-template.md>; the Prior art section was added by RFC 2333 <https://rust-lang.github.io/rfcs/2333-prior-art.html>— motivation / drawbacks / rationale and alternatives / prior art / unresolved questions; this page took the required sections "the cost of this proposal itself" and "prior art" from it
+- **ISO/IEC/IEEE 42010** Architecture description (2nd ed. 2022) — conceptual model <https://www.iso-architecture.org/42010/cm/>— stakeholders / concerns / viewpoints / views; its consistency requirement is that at least one viewpoint frames every identified concern
+- **arc42** architecture documentation template — <https://arc42.org/overview/> (12 sections: introduction and goals / constraints / context and scope / solution strategy / building block view / runtime view / deployment view / crosscutting concepts / architecture decisions / quality requirements / risks and technical debt / glossary) — the required items in §2 were cross-checked against it, which added "quality goals and acceptance scenarios" and "table of terms and definitions"; this page does not take over its 12 numbered sections, which are a template and not the smallest required set
+- **C4 model** (Simon Brown) — <https://c4model.com/>— four levels, context / container / component / code; notation-independent; each level serves a different audience
+- **PRISMA 2020 + PRISMA-S** — statement <https://pmc.ncbi.nlm.nih.gov/articles/PMC8008539/> — reproducible search strategies, exclusion counts and reasons, flow diagram of how the evidence set was formed
+- **ICH E9(R1)** Addendum on estimands and sensitivity analysis (official ICH guideline, can be looked up by its number) — the five attributes of an estimand (population / treatment / endpoint / intercurrent events / population-level summary); the written source for "decide what you measure before you measure it"
+- **Barbara Minto** (<https://www.barbaraminto.com/>), *The Pyramid Principle: Logic in Writing and Thinking* (1985; revised in 1996 as *The Minto Pyramid Principle*) — conclusion first: a main argument at the top + grouped support + evidence at the bottom; this page uses it to treat a "one-pager" as the result of structure, not a rule about pages
+- **ISA 230** Audit Documentation (IAASB International Standards on Auditing, can be looked up by its number) — the test for what to include, "an experienced colleague who took no part in the work can reconstruct the work, evidence and conclusions from it"; closing the file by a deadline, no removal afterwards and corrections that leave a trace; custody that keeps confidentiality / integrity / retrievability. This page borrows only these three tests for the evidence volume of a deliverable. It does not claim that a deliverable is an audit working paper, and does not take over the statutory retention periods (retention follows the jurisdiction and company policy)
+- The distinction between revision and editing that writing instruction agrees on (the writing centers of several universities) — global revision before local polishing
 
-## §8 故意不借鉴
+## §8 Deliberately not borrowed
 
-| 概念 | 原因 |
+| Concept | Reason |
 |---|---|
-| 固定页数上限（如「六页备忘录」「一页纸」当规则用） | 页数是某组织的会议口径，换组织不成立；本文件取其**结构**判据（§3 结论先行）与篇幅预算（归同目录 `doc-charter-first.md`），不搬数字 |
-| Diátaxis 四模式直接套交付文档 | 它面向产品 / API 文档的**使用者**模式；交付型方案与调研文档的读者是决策者，不是使用者。只借「先判模式再定骨架」这一层 |
-| 把 ADR 模板当方案文档骨架 | ADR 记一个决定；方案文档承载一组决定加实施路径，粒度不同 |
-| 把 42010 全套视角规范搬进模板 | 该标准面向体系化架构描述；此处只取「关切—视图必须一一有着落」这条可判定要求 |
+| A fixed page limit (such as using "six-page memo" or "one-pager" as a rule) | The number of pages is one organization's convention for its meetings and does not hold elsewhere. This page takes its **structural** test (§3, conclusion first) and the length budget (in `doc-charter-first.md` in this directory), not the number |
+| Applying the four Diátaxis modes directly to deliverable documents | They are modes for **users** of product / API documentation. The readers of proposals and research documents are decision makers, not users. Only the step "decide the mode before the skeleton" is borrowed |
+| Using an ADR template as the skeleton of a proposal | An ADR records one decision; a proposal carries a group of decisions plus a path to implementation. The granularity differs |
+| Moving the whole set of viewpoint rules of 42010 into the template | The standard is for systematic architecture descriptions. Only the requirement that can be decided, "every concern has a view that answers it", is taken here |
