@@ -98,8 +98,8 @@ Use this when adding tests, fixing brittle tests, setting CI targets, validating
   - Before adding tests, `grep -rn 'tc\.Mark.*"TC-[A-Z]' .` plus the sidecar `test/results/tc-map.jsonl` to check for existing coverage — extend rather than duplicate.
   - When a TC is marked 废弃, grep both source and sidecar for that TC ID; follow deprecation cascade and orphan rules in `testing-strategy`.
   - Tests without `tc.Mark` calls: prompt user only when the underlying code is also removed.
-- **废弃级联：业务代码是否仍在用** — Go 用 `go list` 拿真实导入图，不依赖手 grep：
-  1. 看测试文件导入的产品包：`go list -f '{{join .TestImports "\n"}}{{"\n"}}{{join .XTestImports "\n"}}' ./internal/foo/`
-  2. 对每个产品包，查谁还在 import：`go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./... | grep "<pkg-path>"`
-  3. 只剩本测试 import → 同 commit 删 pkg + 测试；其他产品代码仍 import → 测试目标在用，不删
-  4. 边界：`go:build` tag 受限的 import 默认看不到，用对应 tag 跑 `go list`；反射 / interface 实现注册（`init()` 注册到全局 map）grep 抓不到，得运行时验证或人工确认
+- **Deprecation cascade: is the business code still in use?** Take the real import graph from `go list` instead of grepping by hand:
+  1. List the product packages the test files import: `go list -f '{{join .TestImports "\n"}}{{"\n"}}{{join .XTestImports "\n"}}' ./internal/foo/`
+  2. For each product package, find who still imports it: `go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./... | grep "<pkg-path>"`
+  3. If only this test imports it, delete the package and the test in the same commit. If other product code still imports it, the code under test is in use; do not delete it.
+  4. Limits: imports restricted by a `go:build` tag are invisible by default, so run `go list` with that tag. Grep misses reflection and registered interface implementations (`init()` adding to a global map), so verify those at runtime or by hand.

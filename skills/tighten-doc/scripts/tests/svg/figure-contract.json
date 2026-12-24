@@ -1,5 +1,5 @@
 {
- "_note": "fixture 契约。配色改用 Okabe-Ito（色盲安全，实测二色视最小距离 38）——原先那组语义色在 tritan 下仅 19，会让每个 fixture 都连带触发 CVD-CONFUSABLE，谓词就隔离不开了。#7C3AED 刻意不列（offcontract-shape 负例）。",
+ "_note": "Fixture contract. The colors are Okabe-Ito (safe for color vision deficiency, smallest measured distance under dichromacy 38): the earlier semantic colors reached only 19 under tritan, and every fixture would then also trip a color-distance check, so that predicates could not be isolated. #7C3AED is deliberately not listed (negative case offcontract-shape).",
  "canvas_ratios": [
   2.0
  ],

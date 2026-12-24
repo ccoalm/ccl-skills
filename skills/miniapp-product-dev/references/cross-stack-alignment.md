@@ -26,13 +26,13 @@ Subtle, high-leakage misalignment surface. The product feels "off" when the same
 
 | Surface | What aligns | Mini-program-side check |
 |---|---|---|
-| Action verbs | "保存 / 提交 / 确认 / 完成" — pick one verb per action class | Mini-program does not use a different verb for the same action than web/app. |
-| Error vocabulary | "未登录 / 登录失效 / 无权限 / 网络异常 / 服务器繁忙" — fixed strings | Mini-program error toast/dialog copy comes from the same string library. |
-| Empty-state copy | "暂无数据 / 还没有内容 / 即将开始" — chosen tone | Mini-program empty states match the cross-stack tone, not a generic host default. |
+| Action verbs | "Save / Submit / Confirm / Done" — pick one verb per action class | Mini-program does not use a different verb for the same action than web/app. |
+| Error vocabulary | "Not signed in / Session expired / No permission / Network error / Server busy" — fixed strings | Mini-program error toast/dialog copy comes from the same string library. |
+| Empty-state copy | "No data / Nothing here yet / Starting soon" — chosen tone | Mini-program empty states match the cross-stack tone, not a generic host default. |
 | Trust / safety copy | Payment confirmations, account-delete, data-collection consent, share-attribution copy | Identical or controlled paraphrase across stacks; legal review confirms every variant. |
 | Privacy disclosure | Phrasing of what is collected, why, how to revoke, data-deletion path | Same language across stacks (legal liability is shared). |
 | Brand voice | First-person vs second-person, formality, English/Chinese mixing rules | Mini-program follows the cross-stack guide. |
-| Terminology / domain nouns | One canonical name per domain object (e.g. "工单" vs "任务" vs "事项") | Mini-program uses the same noun the web/app uses; no host-specific synonyms. |
+| Terminology / domain nouns | One canonical name per domain object (e.g. "ticket" vs "task" vs "item") | Mini-program uses the same noun the web/app uses; no host-specific synonyms. |
 
 ### Interaction / navigation layer
 
@@ -42,7 +42,7 @@ Each host has its own primitives; alignment is about **mental model**, not pixel
 |---|---|---|
 | Primary navigation labels | Tab/menu labels and order across stacks where the product surfaces are equivalent | Mini-program tab labels match web/app top-level concepts; reorder only when host UX strongly favors a different order, and document the divergence. |
 | Auth / onboarding flow | Identity model (phone / wechat / email), bound-account semantics, first-login setup steps | Mini-program login path produces the same `user_id` + permissions as web/app login; one user, one identity across stacks. |
-| Account / profile structure | Account settings hierarchy, privacy controls, security actions, account deletion | Mini-program "我的"/profile surfaces match the cross-stack list; do not silently omit privacy/legal/about routes. |
+| Account / profile structure | Account settings hierarchy, privacy controls, security actions, account deletion | Mini-program "Me"/profile surfaces match the cross-stack list; do not silently omit privacy/legal/about routes. |
 | Payment / order flow | Steps (review → pay → result), pending/cancel/success copy, support-id surfacing | Mini-program payment screens follow the same step model; the receipt looks like the same brand's receipt across stacks. |
 | Share / deep-link payload | **Opaque token** issued by backend, bound to `(audience, platform, route, action, target, target-tenant, issuer-user, issuer-tenant, redeemer-permission-scope, expiry)` — the issuer principal + tenant must be recorded so the redeemer's permissions are checked against the issuer's authorization at redeem time, not just at issue time; multi-tenant target IDs may collide across tenants, so target-tenant is part of the binding; `issuer-vs-redeemer` semantics are explicit (e.g. invite tokens are issued by one user for another to redeem; capability tokens are issued for the same user to consume on a different channel). The backend exchanges the opaque token for the resolved target after verifying redemption-context channel + redeemer eligibility + issuer permission still valid. | Mini-program redeems share tokens through the backend; rejects tokens whose channel / target-tenant / issuer-permission no longer matches; does not assume issuer-user == redeemer-user. |
 | Notification / push contract | Topic/template names, channel mapping, opt-in/opt-out model | Mini-program subscribe-message templates map to the same notification topics web/app use. |

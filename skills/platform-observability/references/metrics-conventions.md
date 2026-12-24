@@ -35,7 +35,7 @@ Cardinality test: `count_distinct(label_value) × count_distinct(other_labels) �
 
 | Use case | Instrument | Notes |
 |---|---|---|
-| Request rate, error count | Counter (monotonic) | OTel `Counter` increment only — required for request/error totals so backend `rate()`/`increase()` semantics work. **不用 `UpDownCounter`**（那是非 monotonic，用于活跃连接 / 队列深度等 active count）。 |
+| Request rate, error count | Counter (monotonic) | OTel `Counter` increment only — required for request/error totals so backend `rate()`/`increase()` semantics work. **Do not use `UpDownCounter`** here: it is not monotonic and is meant for active counts such as open connections or queue depth. |
 | Latency | Histogram | Bucket boundaries must be sensible for the SLI (e.g. 1ms, 5ms, 10ms, 50ms, 100ms, 500ms, 1s, 5s). |
 | Saturation (queue depth, connection pool) | Gauge (Observable, async) | Read-on-collect, not write-on-event. |
 | Cumulative resource | Sum | E.g. bytes transferred. |
@@ -43,21 +43,21 @@ Cardinality test: `count_distinct(label_value) × count_distinct(other_labels) �
 
 Async observable gauges via OTel SDK reduce noise vs synchronous sets. Pattern: register one callback per metric; reduce buffered samples (avg/max/last) at collection time.
 
-## 业内方法对照（Golden Signals / RED / USE → 本 ref 已有 instruments）
+## Industry methods mapped to these instruments (Golden Signals / RED / USE)
 
-业内不同 framework 讲法不同，下表把外部命名映射回本 ref 已要求的 instrument，避免被术语卡住：
+Industry frameworks use different names. This table maps them to the instruments this page already requires:
 
-| 外部框架 | 关注什么 | 适用对象 | 映射到本 ref instrument |
+| Framework | What it watches | Applies to | Instruments on this page |
 |---|---|---|---|
-| **Google 4 Golden Signals**（SRE Book）| Latency / Traffic / Errors / Saturation | service-level（user-facing service）| Latency → Histogram；Traffic → Counter (request rate)；Errors → Counter (error count)；Saturation → Gauge (queue / pool / cpu / mem) |
-| **RED**（Tom Wilkie；原始 Weaveworks 博客已随公司关停下线，现存最佳出处为 Grafana 官方博文 "The RED Method"）| Rate / Errors / Duration | request-driven service / RPC endpoint | Rate → Counter；Errors → Counter；Duration → Histogram（近似等于 request-side Golden Signals 去 Saturation；非正式 derivation）|
-| **USE**（Brendan Gregg）| Utilization / Saturation / Errors | resource（CPU / memory / disk / NIC / connection pool）| Utilization → Gauge (%) ；Saturation → Gauge (queue depth)；Errors → Counter（资源驱动而非请求驱动）|
+| **Google 4 Golden Signals** (SRE Book) | Latency / Traffic / Errors / Saturation | Service level (user-facing service) | Latency → Histogram; Traffic → Counter (request rate); Errors → Counter (error count); Saturation → Gauge (queue / pool / cpu / mem) |
+| **RED** (Tom Wilkie; the original Weaveworks post went offline when the company closed, and the best source left is Grafana's own post "The RED Method") | Rate / Errors / Duration | Request-driven service / RPC endpoint | Rate → Counter; Errors → Counter; Duration → Histogram (roughly the request side of the Golden Signals without Saturation; an informal derivation) |
+| **USE** (Brendan Gregg) | Utilization / Saturation / Errors | Resource (CPU / memory / disk / NIC / connection pool) | Utilization → Gauge (%); Saturation → Gauge (queue depth); Errors → Counter (driven by the resource, not by requests) |
 
-何时用哪个：
-- **service-level 默认从 Golden Signals / RED 起步**：API endpoint 健康度首选这两套
-- **resource-level 默认从 USE 起步**：DB connection pool / CPU / NIC 健康度首选这套；USE 也可用在软件资源（如 thread pool / goroutine queue）不限硬件
-- 实际仪表盘常**混用 RED + USE**（Wilkie 自己也推荐）— framework 是脚手架不是教条
-- 三套不替代 SLI/SLO 设计（参 `sli-slo-design.md`）— 是 day-to-day 仪表盘 + 报警的 baseline 共同词汇
+Which one to use:
+- **At service level, start from Golden Signals or RED.** They are the first choice for the health of an API endpoint.
+- **At resource level, start from USE.** It is the first choice for the health of a database connection pool, CPU or NIC. It also works for software resources such as a thread pool or goroutine queue.
+- Real dashboards often **combine RED and USE**, which Wilkie recommends too. A framework is scaffolding, not doctrine.
+- None of the three replaces SLI/SLO design (`sli-slo-design.md`). They are a shared baseline vocabulary for daily dashboards and alerts.
 
 ## Naming
 
@@ -104,7 +104,7 @@ The 15s reader interval matches Prometheus scrape conventions and keeps OTLP pus
 - Histogram with too few buckets (loses percentile precision) or too many (storage cost).
 - Recording metrics inside a tight loop without rate-limiting (collector receives bursts).
 
-## Observation Discipline（查询/看板/新增信号的通用纪律）
+## Observation Discipline (queries, dashboards and new signals)
 
 - Cross-layer evidence boundary: a client-side event does not prove backend success, and a backend metric does not prove the user saw success — any conclusion crossing the client/backend (or service/service) boundary requires identifiers or time windows aligned across the layers, never a same-shape count on each side.
 - Observation code never intrudes on the observed path: **diagnostic telemetry** (metrics, traces, debug logs) is best-effort and must not add retries, blocking waits, or business-logic branches to the monitored path — observability that changes the behavior it measures is its own defect class. This best-effort license covers diagnostics only: mandatory records — security audit, billing/ledger, deletion/erasure evidence, release-gate records — are business writes with their own durable-delivery and failure semantics (their loss is a failure, never shrugged off as telemetry).

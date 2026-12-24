@@ -1,35 +1,35 @@
-# 更新和整理 wiki
+# Updating and tidying a wiki
 
-把一页改得好懂，照入口的五问做。这里管另外两件事：把新消息更新进旧页面，把多页整理好。
+To make one page easy to understand, follow the five questions of the entry page. This page covers two other things: bringing new information into an old page, and putting several pages in order.
 
-## 把新消息更新进旧页面
+## Bringing new information into an old page
 
-常见的错是只在一处加上新内容，开头的结论、风险和问答还停在上次。读者看到两种说法，不知道信哪个。
+The common mistake is to add the new content in one place while the conclusion at the top, the risks and the questions and answers stay as they were. The reader sees two statements and does not know which to believe.
 
-1. **逐条找受影响的地方。** 每条新消息，把整页从头找一遍：开头的结论、数字表、原因、正在做的事、风险、待办、常见问题、联系人、更新日期。一条消息常常要改三四处。
-2. **原位改，不在文末加“更新”一节。** 有三种例外，按 `closeout-reread.md` 的「终版修订零损核对」处理：用来记历史的页面；已签发、必须保留原版的文档；要改的地方挂着别人的评论，改了会丢评论。
-3. **旧说法被推翻，就删掉或改写。** 只留现在成立的。旧页要读者做什么、别做什么（“先别升级”“暂时走旧入口”“等通知”），现在变了，不能只删掉那句，要写明现在该怎么做；看过旧页的人还会照旧的做，光删他看不出来。新消息没有明说可以做了，例如只说修好了，原来的限制照留。
-4. **没有新数的，留着旧值，注明是哪天测的。** 不能用“待测”两个字把旧值盖掉。被撤回或证明是错的旧值按第 3 条处理，不留。从来没测过的写“待测”；测过但没拿到结果的，写“已测，结果还没拿到”。
-5. **做完的事从待办里拿掉，但读者还用得着的事实要留在正文里：** 例如它怎么起作用、哪天上线、谁负责，素材里有哪项写哪项。只做完一部分的，写清做了多少、剩多少，有卡住的写卡在哪里。做完就没有影响的例行事项可以合并或去掉，告诉用户。
-6. **以后才生效的，新旧都写，写清从哪天起。**
-7. **结论要重新核一遍，不是只换数字。** 主因解决了，剩下的问题里谁排第一？原来的风险还在吗？新消息给了依据的才改；没有依据的，写清哪一点还不知道，或者问内容负责人，不自己排名次、下判断。
+1. **Look for the affected places one fact at a time.** For each new fact, search the whole page from the top: the opening conclusion, the table of numbers, causes, work in progress, risks, to-dos, frequent questions, contacts, the date of the last update. One fact often means changes in three or four places.
+2. **Change the text in place; do not add an "Updates" section at the end.** Three cases are exceptions; handle them as "Zero-loss check for final revisions" in `closeout-reread.md` says: a page that exists to record history; a document that has been signed off and must keep its original; a place with other people's comments on it that a change would lose.
+3. **When an old statement has been overturned, delete or rewrite it.** Keep only what holds now. If the old page told readers to do or avoid something ("do not upgrade yet", "use the old entry for now", "wait for notice") and that has changed, do not just delete the sentence: write what to do now. People who read the old page will go on as before, and a deletion does not tell them. If the new information does not say explicitly that something is allowed now, for example it only says that a problem was fixed, keep the old restriction.
+4. **Where there is no new number, keep the old value and say when it was measured.** Never cover an old value with "to be measured". An old value that was withdrawn or proved wrong falls under item 3 and does not stay. Write "to be measured" for something never measured, and "measured, result not received yet" when it was measured but the result has not come in.
+5. **Take finished work off the to-do list, but keep the facts readers still need in the text**: for example how it works, when it went live and who is responsible, as far as the material says. If only part is done, write how much is done and how much is left, and where it is stuck if it is. You may merge or drop routine items that no longer matter once done; tell the user.
+6. **For something that takes effect later, write both the old and the new, and state the date of the change.**
+7. **Check the conclusion again; do not just swap the numbers.** Once the main cause is solved, which remaining problem comes first? Do the old risks still exist? Change these only when the new information gives a basis. Otherwise say which point is not known yet, or ask the content owner; do not rank or judge on your own.
 
-**素材没说的，不替它说。** 日期、原因、负责人、有没有测过、在等什么，素材里有才写；读者需要而素材没有的，写“不清楚”或去问内容负责人。
+**Do not fill in what the material leaves out.** Write a date, a cause, an owner, whether something was tested or what is being waited for only when the material has it. If the reader needs it and the material does not have it, write "not known" or ask the content owner.
 
-改完对两张清单，一张是旧页的每一项，一张是新消息，一句里有几件事就拆成几项。KEEP 的内容和新消息里的事实都要找得到；只有被推翻的和读者不再需要的可以不写，并告诉用户。为去重复删句子之后，再对一遍。
+Afterwards, check against two lists: every item of the old page, and the new information, with a sentence that holds several facts split into several items. You must find every KEEP item and every fact of the new information. Only what was overturned, and what readers no longer need, may be left out; tell the user about it. If you then delete sentences to remove repetition, check once more.
 
-然后当自己是上次看过这一页的读者，再读一遍：哪一句还停在上次？上次让我做的事，现在还要不要做？
+Then read the page again as someone who read it last time. Which sentence is still from last time? Do I still have to do what it told me then?
 
-告诉用户：改了哪几处，删了什么，哪些没有新消息所以没动。
+Tell the user what you changed, what you deleted, and what you left alone because there was no new information.
 
-网页版、仓库里的那份等其他副本：先看这次的要求包不包括它，再看它的读者能不能看这些内容。两样都成立才更新，并且从作准的那一份重新生成；其余的不动，告诉用户哪几份还是旧的。内部结果不能因为“同步”就发到公开页面。做法见 `delivery-face-closeout.md`。
+Other copies, such as a web version or the one in the repository: first see whether this request includes them, then whether their readers may see this content. Update a copy only if both hold, and regenerate it from the authoritative one. Leave the rest alone and tell the user which copies are still old. Internal results must never go to a public page for the sake of "keeping it in sync". For how, see `delivery-face-closeout.md`.
 
-## 整理多页
+## Tidying several pages
 
-1. **先列清单。** 每页写三项：给谁看，讲了哪些事，最后更新是哪天。再按“事”看，每件事在哪几页出现过，说法一不一样。
-2. **每件事只留一处为准。** 其他页改成一句话加链接。改成链接之前，先确认每种读者都打得开作准的那一页；打不开的，先弄清是不是本来就不该看：他能看的部分单独留一份，由作准的那页负责人确认后再放，不能看的内容和来源都不写进去。
-3. **说法打架时找依据。** 先看各自管什么范围、从哪天生效。同一范围、新的已经生效，用新的；还没生效的，新旧都写，写清从哪天起换。判不出来的，两种说法都列给内容负责人定，不替他选，也不悄悄删掉一种。
-4. **逐项对照。** 清单里的每一项，在新页面里都要有位置，或者告诉用户为什么不要。只在一页里出现过的规则最容易丢。
-5. **旧页面不自己删，也不急着停用。** 还有说法没定、内容没搬完的，旧页照常留着，只标明哪一点待定。全部搬完、确认过了再停用：正文和评论都留着，在页首标明“已停用，内容已并入某某页”并加链接；旧页的读者看不到新页时，只写“已停用”和他能去的地方，不写新页的名字和链接。已签发、必须保留原样的文档，一个字也不加，也要等到这时，才在新页面或目录里写明它已被取代。删除、清空、移动和改权限由用户定。
-6. **改名、合并前查谁链接了它。** wiki 页面之间的链接要用平台自己的反向链接或搜索来查，查不了的告诉用户没查全。仓库里的引用按 `closeout-reread.md` 的「改名或删标题后查别处的引用」查。
-7. **每页写明谁负责、哪天更新的。** 不知道负责人就问，不要编。
+1. **Make a list first.** For each page write three things: who it is for, what it covers, and when it was last updated. Then look at it by topic: on which pages does each topic appear, and do they say the same?
+2. **Keep only one authoritative place for each topic.** Replace the others with a sentence and a link. Before you do, confirm that every kind of reader can open the authoritative page. If some cannot, first find out whether they are not meant to see it. If so, keep a separate copy of the part they may see and publish it only after the owner of the authoritative page has confirmed it; write neither the content they may not see nor its source into it.
+3. **When statements conflict, look for the basis.** First see which scope each one covers and from when it applies. Within the same scope, if the newer one is already in effect, use it; if it is not yet, write both and the date of the change. If you cannot decide, list both for the content owner to decide. Do not choose for them, and do not quietly delete one.
+4. **Compare item by item.** Every item on the list has a place in the new pages, or you tell the user why it is dropped. A rule that appeared on only one page is the easiest to lose.
+5. **Do not delete an old page yourself, and do not be in a hurry to retire it.** While a statement is undecided or content has not been moved, the old page stays as it is, with only a mark on the point that is undecided. Retire it once everything has been moved and confirmed: keep the text and comments, write "Retired; the content is now in <page>" at the top and link to it. If readers of the old page cannot see the new one, write only "Retired" and where they can go, not the name or link of the new page. Do not add a single character to a document that was signed off and must keep its original; at this same point, and not before, state in the new page or the index that it has been superseded. The user decides about deleting, emptying, moving and changing permissions.
+6. **Before you rename or merge, find out who links to the page.** Links between wiki pages have to be found with the platform's own backlinks or search; if you cannot, tell the user that the check was incomplete. For references in the repository, follow "After renaming or deleting a heading, look for references elsewhere" in `closeout-reread.md`.
+7. **State on every page who is responsible and when it was updated.** If you do not know who is responsible, ask; do not make it up.

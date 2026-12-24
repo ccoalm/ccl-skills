@@ -3,7 +3,7 @@ name: release-doc-writer
 description: "Write release notes, test handoffs and launch notes. Triggers: 提测文档, 上线文档, 发布文档, 补上线范围, 发布证据."
 ---
 
-# Release Doc Writer（提测 / 上线文档编写）
+# Release Doc Writer
 
 Use this skill when the task is to write, fill, review, or update test-handoff, release, or launch documentation: delivery scope, config changes, migrations, dependencies, scripts, worker/queue decisions, verification evidence, rollback notes, MR handoff notes, or Feishu/Lark handoff sections.
 
@@ -27,7 +27,7 @@ This skill owns **document substance and evidence discipline**. It does **not** 
 4. **Config gate** — before writing “no config change”, check config definitions/defaults, usage sites, deployment/config surfaces, and absent-value behavior enough to justify the claim.
 5. **Operational sections** — inspect touched migrations, jobs, dependencies, external services, workers, queues, scripts, and enable/disable flags; record enabled, intentionally disabled, deferred, and not-run decisions.
 6. **Testing scope section** — write planned/needed test coverage from confirmed diff; route full matrix or command design to `testing-strategy`.
-7. **Verification section** — list only tests, CI, smoke, runtime checks, logs, or metrics actually run or observed. Otherwise say `未验证 / 待验证`.
+7. **Verification section** — list only tests, CI, smoke, runtime checks, logs, or metrics actually run or observed. Otherwise say "not verified" or "pending verification", in the document's language.
 8. **Rollback notes** — write concrete rollback constraints evidenced by diff/config/data/runtime state; route strategy design to `platform-release-engineering`.
 9. **Read back edits** — after editing collaborative docs, re-fetch the edited section and comment state when available.
 

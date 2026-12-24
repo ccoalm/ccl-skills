@@ -1,70 +1,141 @@
-# 交付面收尾：投放 / 退役 / 导出保真
+# Closing out delivery surfaces: publishing / retiring / faithful exports
 
-`SKILL.md` 的「交付面」条与 closeout 第 7 项的展开。文内零损由「终版修订不 append + 零损核对」持有，正副本权威由「读者版与工作版分离」持有；本文只管**文外**的那一组面：远端副本（飞书 / wiki 页）、附件（pdf / 大图）、导出件（png / jpg），以及历史上生成过的多代同名产物。
+This page expands the "Delivery surfaces" rule in `SKILL.md` and item 7 of the closeout checklist. Two rules in `closeout-reread.md` cover the inside of a document: the zero-loss check for final revisions guards against loss, and the separation of reader's and working editions decides which copy is authoritative. This page covers only the surfaces **outside** it: remote copies (Feishu / wiki pages), attachments (pdf / large images), exports (png / jpg), and earlier generations that were produced under the same name.
 
-逐面判定，未判定不得报「已更新 / 已同步」。
+Decide the state of each surface. Until you have, do not report "updated" or "synced".
 
-## ① 投放：判定要回读，不认本地动作
+## ① Publishing: read it back; a local action proves nothing
 
-本轮改动是否已推到**每一个**面。
+Has this round's change reached **every** surface?
 
-- **上传 / 推送命令返回成功 ≠ 那一份已经变**：超时后半成、权限被拒、覆盖到错误的页面、缓存仍吐旧版，都会让本地看着已发、远端还是旧的。回读**远端那一份**，核到本轮的可识别标志（新增段落 / 版本号 / 修订时间）才算已投放。
-- **发布面有可用的机器校验器就跑**：对回读拿到的远端内容过一遍校验器（平台内容结构校验脚本、导出件 lint 等），失败先返工再投放，不把「链接已发出」当完成交付。**校验绿只是人读性的代理，不是替代**——交付物是写给人看的，closeout 的人读 sweep 照跑；本条不绑定单一平台，协作文档、wiki、导出件等任何承接面同此，无校验器的面不因此豁免回读与人读。
-- **「不投放」只能是经授权的排除**（如「工作版不外发」这类决定）。
-- **推不上去不是「不投放」，是 blocked**——权限被拒、远端访问不了、工具不可用，一律按 blocked 记：已试的补救、残余风险、下一个解封动作。**只要还有 blocked 面就不得报「已更新 / 已同步」**，只能报「已投放 N 面 + 待投放清单」。
-- 把 blocked 写成「不投放 + 理由」勾过去，是本条的主要绕过路径，也正是它要防的那个失败。
+- **A successful upload or push command does not mean that the copy has changed.** A timeout that left it half done, a refused permission, an overwrite of the wrong page or a cache that still serves the old version all look published locally while the remote is old. Read back **the remote copy**. It counts as published only when you find an identifiable marker of this round there (a new paragraph / version number / revision time).
+- **If the surface has a machine validator, run it** on the remote content you read back (the platform's script for checking content structure, a lint for exports and so on). If it fails, rework before you publish; "the link has been sent" is not a finished delivery. **A green validator is only a proxy for readability, not a replacement**: the deliverable is written for people, so the human read of the closeout still runs. This applies to every surface, whether collaborative doc, wiki or export, not to one platform. A surface without a validator is not exempt from reading back or from the human read.
+- **"Not published" can only be an authorized exclusion**, a decision such as "the working edition does not go out".
+- **A failed push is blocked, not "not published".** Permission refused, remote unreachable, tool unavailable: record all of these as blocked, with the remedy tried, the remaining risk and the next action to unblock it. **While any surface is blocked, do not report "updated" or "synced"**; report only "N surfaces published + list still to publish".
+- Ticking off a blocked surface as "not published + reason" is the main way around this rule, and exactly the failure it is meant to prevent.
 
-## ①b 定位：放对地方，放前放后都要核
+## ①b Location: is it in the right place? Check before and after
 
-①核的是「那一份变了没」；本节核的是「放没放对地方」——挂错目录 / 空间 / 父容器的文档，内容标志核得再准也是错交付。适用于任何多级容器承接面（知识库、wiki、文件夹树、文档集），不绑定单一平台。
+Section ① checks whether the copy changed. This one checks whether it is in the right place: a document under the wrong directory, space or parent is a wrong delivery, however well its content marker matches. It applies to any surface with nested containers (a knowledge base, a wiki, a folder tree, a document set), on any platform.
 
-- **放置前必须现读目标结构**：目录树 / 容器层级以本次实时读取为准，不依赖技能文本、记忆或历史快照里的结构（结构会变），也不按链接标题猜父容器（标题会骗）。
-- **落点选最具体的稳定容器**：能长期容纳同类内容的最深目录 / 明确的专题容器才是合法父节点。**标题相似本身不构成父子依据**——不得只因一篇既有文档标题相近就把新文档挂在它下面；但在页面即容器的承接面上，现读结构确认该节点确为承载同类的稳定容器时，它可以作父节点。
-- **新建 / 移动后回读定位**：回读该节点的父容器 / 空间 / 完整路径，核到与预期一致才算放对——这里的「预期」也分级：交付任务 / 需求记录**载明落点**的，以该记录为预期（独立于投放者，回读能证「放对」）；未载明的，预期只是投放者按上一条判据选定的落点，回读证明的是**执行没走样**（落在了自己决定的位置），不构成「选点正确」的自证——选点正确性由上一条判据与下述边界 / owner 核验约束，交付信息里的完整路径正是把选点暴露给读者与 owner 复核的通道（错挂由此被发现的，按 blocked 修复重投）——且**未载明落点的面，闭环申报要如实分级**：其「已投放」标注须附完整路径并注明**选点自评、未经独立复核**，不得把执行核验报成「放对位置已核实」，该注记随交付信息给到读者与 owner，使复核通道成为申报的一部分而不是可选后续；交付信息里给完整路径（不是只给链接）——但路径披露以**该读者对结构的既有可见范围**为限：层级名称本身受访问限制、读者无权见的，受限段不写进面向该读者的交付信息——但**完整路径仍须保留在核验记录中，并交付给对结构有权的 owner / 读者**（复核方拿到的是全路径；省略只发生在面向无权读者的那份交付信息里，不得因此让任何有权复核方也拿不到全路径），路径披露不得成为新的结构泄露面——定位错误是内容标志核不出来的那一类失败。
-- **落点决定可见性，位置对了也可能泄露**：容器会让内容继承其访问边界（移动进更开放的空间 = 静默扩散，移进更封闭的 = 该看的人看不到）。放置前记下预期受众 / 访问边界**与预期 owner（或其所属的授权主体——该归属 / 授权关系本身也须由独立记录或权威侧记录载明，投放者不得自行把某主体认定为预期 owner 的授权主体，认定不了即按 owner 非预期 / 无法核验分流）**——预期受众与预期 owner 都不是投放时自拟的：以交付任务 / 需求 / 内容密级等**既有记录**为源，且该记录必须**独立于本次落点选择、也独立于投放者**——由任务 / 需求 / 密级各自的 owner 或流程产生 / 确认的记录才算数，投放者自拟或为本次投放临时新写的记录不构成基线（等同无既有依据，走下述路径）（owner 同此：任务 / 需求 / 密级记录载明的那一个；**目标容器自身的 owner / 边界记录不算预期来源**——容器是投放者挑的，拿它当预期会让放后比对恒等成立；无独立记录载明 owner 的按下述「无既有依据」路径走）；**没有既有依据的不自拟基线**——边界未定即转对应权威，**由裁决记录一并载明该面的访问边界与预期 owner**——边界那一半归边界权威，owner 那一半须由**持内容归属治理权的一方**作出或确认——内容归属治理权指对「该内容归谁管」有权决定的一方（任务 / 需求 / 密级体系一侧）；**目标容器的现任控制方不因控制容器而得此权**，它自署记录把自己指为预期 owner 属自证、不构成基线（边界权威兼持治理权的可一并裁；无治理权的边界权威单方指定的 owner 不构成基线，同缺 owner 论。缺任一半的裁决记录都不构成基线；该面裁决前按 blocked 记），或只放入**读回其生效边界确认仅投放者本人可及**的私有 / 工作容器（「私有」不凭名字或印象认定——工作容器常被同事可及或继承更宽权限，读不到边界、边界含他人或无法核验的，此路不适用，回到转权威那条；确认后无新增暴露，且此暂存面的预期受众与预期 owner 均为投放者本人——放后回读 owner 非本人即失配，按后述分流转待安全处置）——但此路是**暂存，不是交付**：不构成对外交付，也就没有完成原交付义务，原本要交付的那个面仍按 blocked 记（下一步 = 取得边界权威裁决的基线后重投），**不得以「已放入私有容器」抵充该面的已投放**；且此路**不授权新建任何副本**——它只适用于投放者按内容自身的持有规则**本就可持有**的那份工作副本（如自己起草的稿件），内容的持有 / 复制另有约束（密级、专门存放要求等）的，此路不适用、仅余转权威一条——两条路都不产生投放者自定的对外基线，防「先把预期写宽（或自封 owner）再宣称匹配」；并**先读目标容器当前生效的访问边界与控制方（owner）**——比预期受众宽、容器 owner 落在非预期主体（放入即把控制与转授权能力交到该主体手上，放后才发现已是失控）、或**读不到 / 无法核验**任一项以致排除不了这些情形（与放置后同名分流同则），都不得放入；**确知比预期受众窄**（该看的人看不到）的同样不径直放入——那是明知的交付缺陷，先修边界或换容器（普通投放受阻，按 blocked 记：待修复后投放），不做「先放进去再修」；比预期宽 / 无法核验 / owner 非预期的：换合规容器，或停下把「要不要按更宽边界投放」转出裁决——受众扩大是访问边界决定，归**该边界的权威**（安全 / 内容 owner，与放置后发现过宽时的收敛权威同一拨；文档的预期 owner 只有同时就是该边界的权威才有权裁，是否有权拿不准也一并转出问。**转出的问题按命中类型对应权威**：受众扩大问题归边界权威；owner 非预期 / 无法核验的面，转出的问题是「该容器的 owner 归属 / 该内容可否交由该主体控制」，归持内容归属治理权的一方裁决（定义与排除同上）——边界权威仅当同时持有 owner 治理权才可一并裁；两类情形都命中的，两个问题各自结案才可放行），该面在裁决前按 blocked 记（下一步 = 对应权威裁决）——**此 blocked 只适用于尚未放入的面**：没放进去就没有暴露、没有安全事件，是普通投放受阻；一旦内容已放入 / 已发布后才发现比预期宽，即为已暴露，只能按后述 `待安全处置`，**不得因裁决同归边界权威就把已暴露面记回 blocked**（两态互斥，动作与结案条件不同）。**权威身份本身也须独立锚定**：谁是该边界的权威、谁持内容归属治理权，以承接面 / 组织**既有的权威名册或治理记录**（空间 / 平台的管理配置、任务体系的治理记录等）为准——投放者不得自行指认权威人选，找一个配合的主体当「权威」与自拟基线同形态；名册上核不到的按**权威身份无法核验**处理：经承接面 / 组织既有的升级通道问明归属，问明前该面保持 blocked。裁决属该权威，投放者不得代收、转述或自行记录授权——在这里自行判定就是又一处可自证的结论，与被取消的删除三条件同形态（此路径曾允许投放者持授权记录放行，因记录可由投放者自记而取消）；只有能**从该权威侧回读到**的裁决记录才算数，**预期受众 / 边界与预期 owner 记录整体随该裁决更新**（裁决载明的两半即新的比对基线——裁定过的 owner 不再被放后回读判成失配），后续回读以更新后的预期为准，不把已裁决的范围再判成暴露。内容一放进更宽的容器即已实际暴露，事后回读只能发现、不能撤销；新建 / 移动后仍要连同落点一起回读**生效的受众 / 权限与 owner**（继承与配置可能在放置动作中变化，放前核过不豁免放后回读），并分流——**比预期更宽（内容已实际暴露给非预期读者）、无法核验以致排除不了更宽的、owner 落到非预期主体上的、或 owner 读不到 / 无法核验以致排除不了非预期主体的（owner 自带控制与转授权能力；该主体是否可留任由收敛结案的 owner 判定，投放者不得自证豁免——沿革：此处曾留「经授权且可证不扩出边界」的例外，因可自证而取消，与删除三条件同形态），按 `待安全处置` 处理**（与 closeout 的「拿不准按命中」同则），转出收敛与结案——**收敛权威同前述对型**：暴露 / 边界类归安全 / 内容 owner（边界权威），owner 失配 / 无法核验类归持内容归属治理权的一方（定义与排除同 ①b——目标容器现任控制方不因控制容器而得此权），结案者须实际持有对应治理权，不并入普通待投放；**确知比预期更窄且 owner 与其余安全核验项均符合预期**（该看的人看不到——可修复的交付缺陷）、或边界与 owner 均符合预期只是其他核验项失败（如路径不符）的，按 blocked（修复后重投）——**分流安全优先**：同一面同时命中任何待安全处置类情形（如边界更窄但 owner 非预期 / 无法核验）的，待安全处置吸收，不得以 blocked 绕开转出。各态都不得报已同步。本节只核不改：结构移动与权限变更各自仍需其自身的授权，定位核验不构成任何一种。
+### Choosing the place
 
-## ② 当前版可辨识 + 旧版退役
+- **You must read the target structure live before placing anything.** Go by the directory tree or container levels as read this time, not by a structure in skill text, memory or an old snapshot, because structures change. Do not guess the parent from the title of a link either, because titles mislead.
+- **Choose the most specific stable container.** Only the deepest directory, or the clearly dedicated container, that can hold content of this kind for the long term is a valid parent. **A similar title alone is no basis for a parent-child relation**: never hang a new document under an existing one just because their titles are close. On surfaces where a page is itself a container, a page may be the parent if reading the structure live confirms that it really is the stable container for this kind of content.
 
-多代并存时读者要能不问作者就判断「该看哪一份」。
+### Reading the location back
 
-- 当前版给**稳定入口**：固定文件名 / 链接 / 置顶。
-- 旧版退役只用**可逆的两种**：归档到明确的历史目录，或原位标「已过期 → 指向新版」。受 comment-safe 或留档义务约束的，按不-append 条的版本化替代件处理。
-- **本条不授权删除。** 退役要解决的是「读者看错版本」，可逆的两种已完全达成；删除只多换来不可逆风险。确需删除属内容 owner 自己的删除授权流程，不是本清单可勾的一档，也不该由「已退役」这一步顺手做掉。
-  - 沿革：本条曾允许删除，两轮对抗评审各暴一条数据损失路径（删除被列为平级选项；「owner / 非唯一留档 / 可恢复」三条件可自证——写下三句即可勾过），故取消该档。
+After creating or moving, read back the node's parent, space and full path. It is in the right place only if they match what was expected. How much that proves depends on where the expectation comes from:
 
-### 当删除是被要求的：转出，不在这里判
+- **The delivery task or requirement record states the location.** That record is the expectation. It is independent of whoever publishes, so the readback can prove that the document is in the right place.
+- **No record states it.** The expectation is only the place you chose by the criteria above. The readback proves that **the execution did not go astray** (it landed where you decided), not that you chose correctly. What supports the choice is those criteria, plus the boundary and owner checks below.
+  - In this case report the state honestly: the "published" mark must carry the full path and the note **"location self-assessed, not independently reviewed"**. Never report a check of the execution as "location verified". The note goes to the reader and the owner with the delivery message, so that the review channel is part of the report and not an optional follow-up.
+  - The full path in the delivery message is what lets the reader and the owner review your choice. If they find that it is in the wrong place, record it as blocked, fix it and publish again.
 
-旧版含凭据 / 密钥、受删除请求约束的个人信息、或已判定有害的错误操作说明时，归档或标过期都**不构成处置**（旧链接、搜索、缓存、归档目录仍可达）。
+Give the full path in the delivery message, not only the link. A wrong location is the one failure that a content marker cannot show. But disclose the path only **as far as that reader can already see the structure**: if the name of a level is itself restricted and the reader may not see it, leave that segment out of the message to them. The **full path must still stay in the verification record and go to the owner and readers who have rights to the structure**. The omission applies only to the message for a reader without those rights; no one entitled to review may be left without the full path. Disclosing a path must not become a new leak of the structure.
 
-但处置**不归本技能**：「删到什么范围算干净」「缓存 / 索引 / CDN / 备份 / 他人副本怎么算」「评论该保全还是销毁」「留存义务与删除要求谁优先」全部在安全 / 法务 / 内容 owner 那边。**在这里自行判定就是又一处可自证的结论**——与被取消的删除三条件同一形态。
+### The access boundary: the right place can still leak
 
-做法是**停下并转出**：
+A container passes its access boundary on to its content. Moving into a more open space spreads the content silently; moving into a more closed one hides it from people who should see it.
 
-- 该面单独标 `待安全处置`，**与投放类 blocked 分开列、不并进「待投放」汇总**——两者动作与结案条件都不同，混在一起会把安全项掩盖成普通待办。
-- 写明触发它的规则或 owner 决策**来源与责任人**，交给该 owner 结案。
-- 该 owner 结案前，该面不得通过第 7 项、不得报已同步。
-- 处置周期长于本次交付时，可由该 owner 授权**单独关闭本次文档交付**，但该面仍记未结——**不得因为想收尾就把它改判成普通待投放**（防死锁诱导误分类）。
+**1. Before placing, write down the expected audience / access boundary and the expected owner.**
 
-## ③ 静态导出全展开
+- Take both from an **existing record**: the delivery task, the requirement, the classification of the content. The record must be **independent of this choice of location and of the person publishing**: only one produced or confirmed by the owner or process of that task, requirement or classification counts. A record you drafted yourself, or wrote for this publication, is no baseline and counts as no existing basis. If no independent record states the owner, follow step 2, even when the audience is on record.
+- The **target container's own owner and boundary records are not a source of the expectation**. You picked the container, so comparing it with itself always matches.
+- An authorized body that the expected owner belongs to may stand in for the owner, but the membership or authorization must itself be stated in an independent record or a record on the authority's side. Never decide yourself that some body is authorized by the expected owner. If you cannot establish it, treat the owner as unexpected / cannot be verified.
 
-交互源（可折叠节点、悬浮标签、可滚动区、分页表）导成静态图片 / pdf 时，交互态承载的信息会被静默截掉。
+**2. If there is no existing basis, do not draft a baseline of your own.** There are two ways on. Neither lets you set an outward baseline yourself, so nobody can write the expectation wide, or name themselves owner, and then claim a match.
 
-- 导出前把这些态**全部展开**再导。
-- 导出后**对照交互源清点承载性实体**，缺就重导或改用可交互投放。
-- **这条的 oracle 与零损核对不同**：那条比的是重生成前后（同一路径两次输出），比不出交互 → 静态这一次性的丢失。
+- **Ask the authority for a ruling** whose record states both the access boundary and the expected owner of this surface. The boundary half belongs to the authority for the boundary. The owner half must be made or confirmed by **the party that governs content ownership**: whoever has the right to decide who is in charge of this content, on the side of the task, requirement or classification system.
+  - **Whoever currently controls the target container does not get that right by controlling it.** A record they sign that names themselves as expected owner is self-certification, not a baseline.
+  - An authority for the boundary who also governs content ownership may rule on both. An owner named by one who does not is no baseline; treat it as a missing owner.
+  - A ruling that lacks either half is no baseline. Record the surface as blocked until there is a ruling.
+- **Hold it in a private / working container**, but only one whose effective boundary you have **read back and confirmed to be reachable by you alone**. Do not call a container private by its name or your impression: colleagues can often reach working containers, or they inherit wider permissions. If you cannot read the boundary, if it includes others or if you cannot verify it, this way is closed; go back to asking the authority.
+  - Once confirmed, there is no new exposure. The expected audience and the expected owner of this holding place are both you; if the owner you read back afterwards is someone else, that is a mismatch and goes to pending security disposition as described in step 6.
+  - **This is holding, not delivery.** The original obligation is not met, and the surface you were to deliver to stays blocked (next step = obtain a baseline from the authority and publish again). Never count "put into a private container" as having published that surface.
+  - It **does not authorize making any copy**. It covers only a working copy that you **may already hold** under the content's own rules, such as a draft you wrote. If holding or copying the content is restricted (classification, special storage and so on), this way is closed and only the authority remains.
 
-## closeout 第 7 项的走法
+**3. Then read the target container's effective access boundary and its controller (owner) before you place anything.**
 
-按枚举走，不是单个 ✓：
+- **Do not place the content** if the boundary is wider than the expected audience; if the container's owner is an unexpected party (placing it hands that party control and the right to grant access, and finding out afterwards is too late); or if you **cannot read or verify** either and so cannot rule these out. Choose a compliant container, or stop and hand over the question in step 4.
+- **If you know that the boundary is narrower than expected**, so that people who should see it cannot, do not place it either. That is a delivery defect you already know about: fix the boundary or change the container first. Record it as blocked (publish after the fix). Do not "put it in first and fix it later".
 
-1. 先列出本交付物的**全部**面——远端副本 / 各附件 / 各导出件 / 历史多代产物。列不出面的清单等于没跑。
-2. 再逐面标**四态之一——互斥且完备，不叠加**：
-   - **已投放**——带回读到的标志（新增段落 / 版本号 / 修订时间）；只写「已上传 / 命令成功」不算。**该面本轮涉及新建 / 移动 / 落点变化的，还须 ①b 的定位回读与边界 / owner 回读全部跑完且结果落在「符合预期」**——没跑这些核验的面不得标已投放（跳过核验不产生任何分流触发，正是本条要堵的绕过路径）。
-   - **授权不投放**——+ 理由**与授权来源**（谁授权、依据哪条可回读的记录或决定——授权同其他裁决一样以能从授权方侧回读到的记录为准，投放者自写理由不构成授权；没有可回读授权的面不是「授权不投放」，按其实际状态标 blocked 或走对应分流；**授权主体是否有权作此排除，同按 ①b 的权威身份锚定规则核验**——既有权威名册 / 治理记录核到其对该内容交付有排除决定权才算，核不到即按无可回读授权论，配合出具记录的无权主体不构成授权方）。
-   - **blocked**——+ 已试补救 + 下一步（投放或定位侧受阻 / 待修复：权限、网络、工具，或 ①b 核验发现落点、路径、过窄边界等待修正后重投）。
-   - **待安全处置**——该面命中删除要求，**或定位核验发现生效可见范围比预期更宽、无法排除更宽、owner 非预期或无法核验以致排除不了非预期（见 ①b）**（触发见第 4 条）。它**替代**前三态而不是叠加：命中的面不再标已投放 / 授权不投放 / blocked，单独列，不并进 blocked 或待投放汇总。
-3. 多代并存时另标：当前版入口、旧版退役方式（只在归档 / 原位标过期两者中选）。
-4. `待安全处置` 的触发是**客观命中或有权 owner 的决定，不是自由判断**：该面上发现凭据 / 密钥、受删除请求约束的个人信息、或已判定有害的错误操作说明；或内容 / 安全 / 法务 owner 已作出删除决定；**或 ①b 的定位核验确认生效可见范围比预期更宽（已实际暴露）、无法核验以致排除不了更宽、owner 落到非预期主体、或 owner 无法核验以致排除不了非预期——这一触发走的是收敛路径（owner 决定收窄权限 / 移回 / 通知等），与删除清理路径不同，但同样由**对应权威**结案（暴露 / 边界类归安全 / 内容 owner；owner 失配 / 无法核验类的结案者须实际持有内容归属治理权（非仅目标容器的控制权））**。命中即按上面「当删除是被要求的」转出（暴露类按收敛处置）——判定范围与执行都不在本技能。**拿不准是否命中时按命中处理并问 owner**：误转出的代价是多问一句，漏转出的代价是泄露内容留在可达面上。
-5. 有交互源导出的：另标已全展开再导并对照清点。
+**4. Hand each question to the authority it belongs to.**
 
-有 blocked 面或 `待安全处置` 面即不得报已优化 / 已同步。**含「选点自评、未经独立复核」面的，收尾报法不得出现「已同步」字样**——报「已投放 N 面，其中 M 面选点自评、待复核」（放置正确性尚未判定，任何形式的「已同步」都会把未决报成已决）。该注记**附着在已投放态上，不是第五态**（四态枚举与互斥不变）：注记存在即代表一项**未结复核项**，限定式报告须随附待复核清单（各面、完整路径、责任复核方），该清单是收尾报告的一部分而不是可选备注——工作流的这一面在复核确认或纠错重投前保持未结；由**投放者本人以外**、对该结构的**内容归置有判断权**的 owner / 维护者复核确认（或纠错重投）并全部结案后，方可改报「已同步」——结构可见权限本身不构成复核资格（能看见层级 ≠ 有权判断内容该归哪），且确认与其他裁决同一证据标准：**只认能从确认方侧回读到的确认记录**，投放者在完成报告里自述「对方已确认」不算数；投放者即便自己兼任有权 owner 也不得自我确认（独立复核要件，与「不得自证豁免」同则）：待复核注记与清单是该面选点风险的携带方式，不是可选措辞，提前改报已同步等于把未复核的自选落点报成已核实。
+- **May it be published with a wider boundary?** Widening the audience is a decision about the access boundary and belongs to **the authority for that boundary**: the security / content owner, the same people who decide on containment when a boundary is found too wide after placement. The document's expected owner may decide only if they are also that authority. If you are not sure that they are, hand over that question too.
+- **Who owns this container, and may this content be placed under that party's control?** For an owner that is unexpected or cannot be verified, the party that governs content ownership decides (as defined in step 2, with the same exclusion). The authority for the boundary may decide this only if they also govern content ownership.
+- If both apply, both must be closed before you may go on.
+- Until there is a ruling, record the surface as blocked (next step = the ruling). **This "blocked" is only for a surface where nothing has been placed yet**: nothing placed means no exposure and no security incident, only an ordinary obstacle. Once content has been placed or published and the boundary turns out to be wider than expected, it is exposed and can only be pending security disposition. **Never record an exposed surface as blocked because the same authority rules on both**; the two states exclude each other and differ in what is done and when they are closed.
+
+**5. Only the authority's own record counts.**
+
+- **The identity of the authority must be anchored independently too.** Who is the authority for this boundary, and who governs content ownership, follows from the **existing roster or governance records** of the surface or organization (admin settings of the space or platform, governance records of the task system and so on). Never name the authority yourself: picking a cooperative party as "the authority" is the same thing as drafting your own baseline. If the records do not show who it is, treat the **authority's identity as impossible to verify**: ask through the existing escalation channel of the surface or organization, and keep the surface blocked until it is clear.
+- The ruling belongs to that authority. Never accept it on their behalf, relay it or record an authorization yourself. Only a ruling you can **read back from the authority's side** counts.
+- **The recorded audience / boundary and the expected owner are then updated together from the ruling.** Both halves form the new baseline, later readbacks are compared with it, and a scope or owner that has been ruled on is not judged an exposure or mismatch again.
+
+**6. After placing, read it back again.** Content is exposed the moment it enters a wider container; reading back can only discover that, not undo it. After you create or move something, read back the **effective audience, permissions and owner** along with the location. The placement itself may change inheritance and settings, so a check before it does not exempt you. Then sort the result, **security first**:
+
+- **Pending security disposition**: the boundary is wider than expected (the content is already exposed to unexpected readers); you cannot verify it and so cannot rule out that it is wider; the owner is an unexpected party; or you cannot read or verify the owner and so cannot rule that out. (When unsure, treat it as triggered, as in the closeout.) An owner brings control and the right to grant access. Whether that party may keep it is decided by the owner who closes the case; never certify an exemption yourself.
+  - Hand over the containment and the closing by the same types: exposure and boundary go to the security / content owner (the authority for the boundary); an owner who does not match or cannot be verified goes to the party that governs content ownership (as defined in step 2, with the same exclusion). Whoever closes the case must actually hold that right. Do not merge it into the ordinary list still to publish.
+- **Blocked (fix and publish again)**: you know that the boundary is narrower than expected and the owner and all other security checks are as expected, which is a delivery defect that can be fixed; or the boundary and the owner are as expected and only another check failed, such as the path.
+- If any reason for pending security disposition applies to a surface, that state absorbs the rest. For example, a narrower boundary with an owner who is unexpected or cannot be verified is pending security disposition. Never use blocked to get around the handover.
+
+None of these states may be reported as synced. This section only checks and changes nothing: moving structure and changing permissions each need their own authorization, and checking a location is neither.
+
+## ② Make the current version recognizable, and retire old ones
+
+When several generations exist, a reader must be able to tell which one to read without asking the author.
+
+- Give the current version a **stable entry point**: a fixed file name / link / pin.
+- Retire old versions only in **two reversible ways**: archive them in a clearly named history directory, or mark them in place as "expired → see the new version". Where comments must stay safe or records must be kept, use a versioned replacement as the rule on not appending to final versions allows.
+- **This rule does not authorize deletion.** Retiring is meant to stop readers from reading the wrong version, and the two reversible ways achieve that completely. Deleting adds only an irreversible risk. If something really has to be deleted, that goes through the content owner's own process for authorizing deletion. It is not an option on this checklist, and nobody should do it in passing because something "has been retired".
+
+### When deletion is required: hand it over, do not decide it here
+
+If an old version contains credentials or keys, personal information under a deletion request, or operating instructions already judged incorrect and harmful, archiving it or marking it as expired **does not deal with it**: old links, search, caches and the archive directory still reach it.
+
+But dealing with it **does not belong to this skill**. How much has to go before it counts as clean; what to do about caches, indexes, CDNs, backups and other people's copies; whether comments are to be preserved or destroyed; whether a duty to retain or a demand to delete comes first: all of this belongs to the security / legal / content owner. **Deciding it here would be a conclusion you certify yourself.**
+
+**Stop and hand it over:**
+
+- Mark the surface separately as `pending security disposition`. **List it apart from blocked and do not merge it into the summary of what is still to publish.** What has to be done and when it is closed both differ, and mixing them hides a security item among ordinary to-dos.
+- State the rule or owner decision that triggered it, with its **source and the person responsible**, and give it to that owner to close.
+- Until the owner has closed it, the surface does not pass item 7 and must not be reported as synced.
+- If dealing with it takes longer than this delivery, that owner may authorize **closing this document delivery on its own**, but the surface stays open. **Never reclassify it as ordinary "still to publish" because you want to finish**; this keeps a deadlock from tempting anyone into a wrong classification.
+
+## ③ Expand everything before a static export
+
+When an interactive source (collapsible nodes, hover labels, scroll areas, paginated tables) is exported to a static image / pdf, the information in its interactive states is cut off silently.
+
+- **Expand** all of these states before you export.
+- Afterwards, **count the load-bearing entities against the interactive source**. If any are missing, export again or publish in an interactive form instead.
+- **The oracle here is not that of the zero-loss check.** That check compares the output before and after a regeneration (one path, two outputs) and cannot see what is lost once, on the way from interactive to static.
+
+## How to work through item 7 of the closeout
+
+Go through it as an enumeration, not as one ✓:
+
+1. First list **all** surfaces of this deliverable: remote copies, each attachment, each export, earlier generations. A checklist without the list of surfaces has not been run.
+2. Then mark each surface with **one of four states. They are mutually exclusive, cover every case and are never combined**:
+   - **Published**, with the marker you read back (a new paragraph / version number / revision time); "uploaded" or "command succeeded" alone does not count. **If this round created or moved the surface or changed its location, the location readback and the boundary and owner readbacks in ①b must also have run and matched the expectation.** A surface without these checks must not be marked published: a skipped check raises no flag by itself, so without this rule nobody would notice it.
+   - **Not published by authorization**, with the reason **and the source of the authorization**: who authorized it, on which record or decision that can be read back. As with every other ruling, what counts is a record you can read back from the side that authorized it; a reason you wrote yourself is no authorization. A surface without such a record is not in this state: mark it blocked or sort it as its actual state requires. **Whether the authorizing party has the right to decide this exclusion is checked by the same rule for anchoring the authority's identity as in ①b**: an existing roster or governance record must show that they may decide to exclude this content from delivery. If it does not, there is no authorization that can be read back, and a party without that right who helpfully writes a record is not an authorizing party.
+   - **Blocked**, with the remedy tried and the next step. Publishing or placing is held up or waits for a fix: permissions, network, tools, or a check in ①b that found a wrong location, a wrong path or too narrow a boundary to be corrected before publishing again.
+   - **Pending security disposition**: a deletion requirement applies to the surface, **or the location check found that its effective visibility is wider than expected, that a wider one cannot be ruled out, that its owner is unexpected, or that the owner cannot be verified and an unexpected one cannot be ruled out (see ①b)**. For the triggers see item 4. It **replaces** the other three states and is not added to them: such a surface is no longer marked published, not published by authorization or blocked. List it separately, not in the summary of blocked surfaces or of those still to publish.
+3. If several generations exist, also mark the entry point of the current version and how the old ones were retired (only one of the two: archived, or marked as expired in place).
+4. `Pending security disposition` is triggered by **an objective finding or the decision of an owner with that authority, not by free judgment**:
+   - credentials or keys, personal information under a deletion request, or operating instructions already judged incorrect and harmful are found on the surface;
+   - the content / security / legal owner has decided on deletion;
+   - **the location check in ①b confirms that the effective visibility is wider than expected (already exposed), cannot be verified so that a wider one cannot be ruled out, or shows an owner who is unexpected or cannot be verified.** This trigger leads to containment (the owner decides whether to narrow permissions, move it back, notify people and so on), which differs from cleaning up by deletion, but **the matching authority** closes it too: exposure and boundary go to the security / content owner; for an owner who does not match or cannot be verified, whoever closes it must actually govern content ownership, not merely control the target container.
+
+   When triggered, hand it over as described under "When deletion is required" (exposure goes to containment). Neither deciding the scope nor carrying it out belongs to this skill. **If you are not sure that it is triggered, treat it as triggered and ask the owner**: a needless handover costs one question, a missed one leaves leaked content within reach.
+5. If there is an export from an interactive source, also mark that everything in the source was expanded before the export, and that the export was counted against the source.
+
+While any surface is blocked or `pending security disposition`, do not report "optimized" or "synced".
+
+**If any surface is marked "location self-assessed, not independently reviewed", the word "synced" must not appear in the closing report.** Report "N surfaces published, M of them with a self-assessed location awaiting review". Whether the location is right has not been decided, and any form of "synced" would report an open question as settled.
+
+- The note is **attached to the published state; it is not a fifth state**. The four states and their exclusivity do not change.
+- The note stands for an **open review item**. The qualified report must include the list awaiting review: each surface, its full path, who is responsible for the review. The list is part of the closing report, not an optional remark.
+- Until the review confirms it, or the mistake is fixed and published again, this surface stays open in the workflow. You may change the report to "synced" only when an owner or maintainer **other than the person who published**, with **the authority to judge where content belongs** in that structure, has confirmed every such surface (or it was corrected and published again) and all are closed. Being able to see the structure does not qualify anyone to review: seeing the levels is not the same as judging where content belongs.
+- The confirmation needs the same evidence as any other ruling: **only a confirmation record that can be read back from the side of whoever confirmed counts**. A completion report in which the publisher says "they have confirmed" does not. Even a publisher who is also the authorized owner must not confirm their own choice, because the review has to be independent.
+- The note and the list are how the risk of that choice travels with the surface; they are not optional wording. Changing the report to "synced" early reports an unreviewed choice of your own as verified.

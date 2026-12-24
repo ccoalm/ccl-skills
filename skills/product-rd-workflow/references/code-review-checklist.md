@@ -11,20 +11,20 @@ Use this for a general product R&D review pass before merge or release. Stack-sp
 - Retry inconclusive reviews with narrower input before abandoning the gate. If a later retry succeeds, update the pending artifact to completed and capture blocking/non-blocking findings.
 - If a reviewer gives a small non-blocking cleanup that is within the current low-risk change scope, fix it and rerun the relevant deterministic gates before merge.
 
-**Effectiveness rules**：
+**Effectiveness rules**
 
-*Google Engineering Practices 公开 guidance*（google.github.io/eng-practices）：
-- **Small CLs preferred** — Google 原文 "no hard and fast rules" 但给参考："100 lines usually reasonable; 1000 lines usually too large"；reviewer 注意力 / 缺陷检出率随 PR 大小衰减
-- **Reviewer first response within 1 business day**（Google 明确上限）；不是 review 完成是首轮 acknowledge + 首批 finding
+*Public guidance from Google Engineering Practices* (google.github.io/eng-practices):
+- **Small CLs preferred.** Google says there are "no hard and fast rules" but gives a reference: "100 lines usually reasonable; 1000 lines usually too large". Reviewers pay less attention and find fewer defects as a PR grows.
+- **Reviewer first response within 1 business day** (Google's stated maximum). This means a first acknowledgement and the first findings, not a finished review.
 
-*本团队本地操作阈值*（非 Google 数字）：
-- PR ≤ 400 LoC changed 是 sweet spot；> 800 LoC 强烈拆分
-- Reviewer 累积 review queue > 5 个 = 排队信号（默认启发，按团队 size / capacity 配置）
-- **Exception 允许大 PR**：generated / mechanical refactor（如 codemod）/ migration / lockfile-vendor 更新 / pre-approved 大设计变更 — 这些 reviewer consent 后可放行
+*This team's local working limits* (not Google's numbers):
+- A PR of ≤ 400 changed LoC is the sweet spot. Above 800 LoC, strongly prefer to split it.
+- More than 5 reviews waiting for one reviewer means a queue is forming (default heuristic; set it by team size and capacity).
+- **Exceptions that allow a large PR:** generated code, a mechanical refactor such as a codemod, a migration, a lockfile or vendor update, and a large design change approved beforehand. They may go through with the reviewer's consent.
 
-*Specific feedback*：每条 finding 必含 (a) 具体位置（file:line）+ (b) 问题描述 + (c) 建议方向（"see X pattern" / "this could be done as Y"）。空话如 "looks weird" / "改下" / "不够好"不接受 — 作者无法 act。
+*Specific feedback:* every finding must have (a) the exact location (file:line), (b) a description of the problem and (c) a suggested direction ("see X pattern" / "this could be done as Y"). Empty remarks such as "looks weird", "change this" or "not good enough" are not accepted, because the author cannot act on them.
 
-*Author 响应纪律*：reviewer 留 N 条，作者**逐条 reply**（修了 + commit ref / 不修 + 理由 / 协商需新一轮讨论），不 silently 改完了之 — 见 `review-reception.md`。大 review（50+ findings）允许按主题 batch reply + 明确标 unresolved/blocking 哪些。
+*Author's response:* when a reviewer leaves N comments, the author **replies to each one** (fixed, with the commit ref; not fixed, with the reason; or needs another round of discussion) and never just changes the code in silence. See `review-reception.md`. In a large review (50+ findings) the author may reply in batches by topic, clearly marking which findings are unresolved or blocking.
 
 ## Security
 

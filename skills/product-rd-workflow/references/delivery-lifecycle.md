@@ -24,7 +24,7 @@ Walk this at each stage boundary BEFORE crossing into the next stage. Each row n
 
 - **Exit Product shaping → enter Design readiness / Architecture**
   - [ ] Product-shaping answers exist → [Product Shaping Checklist](#product-shaping-checklist)
-  - [ ] Product-requirement routing disposition exists → [`../SKILL.md#scope`](../SKILL.md#scope)
+  - [ ] Product-requirement routing disposition exists → [`../SKILL.md`](../SKILL.md)
 - **Design readiness → enter Architecture / Implementation**
   - [ ] Design-readiness disposition exists → [`design-routing-and-readiness.md`](design-routing-and-readiness.md)
 - **Architecture Gate → enter Implementation** (also the entry-time firing point for the states below)
@@ -162,31 +162,32 @@ Before release, confirm:
 
 ## Branching Strategy
 
-**Default：short-lived branch + trunk-based 倾向**。原则：
+**Default: short-lived branches, leaning towards trunk-based development.**
 
-- **Branch 寿命 < 1-2 天**（本团队启发；trunk-based 倡 daily integration）：超过要么拆 PR，要么开 feature flag 把未完功能合主干（隐藏在 flag 后）— 长寿 branch 会 merge conflict + 阻塞他人 + 测试集成态飘
-- **PR 越小越好**：本团队 sweet spot / split 阈值见 `code-review-checklist.md` Review Invocation 段（本地操作阈值，非外部固定规则）
-- **Trunk-based** 适用：CI 强、测试覆盖好、小团队 / 高频 release；本团队默认走这条
-- **GitFlow / 长寿 release branch / stabilization branch** 仅在 release / version management 需求**真大于** trunk-based CI/CD 收益时考虑：典型场景 — 并行维护多 prod 版本（SDK / 产品 LTS）、scheduled release cycle 含稳定化窗口、prod hotfix channel 与 next-version dev 并行、合规要求 release 隔离审计、外部交付物有版本承诺
-- Feature branch 形态保留作为"开发期协作隔离"工具但**不用作功能可见性 gate** — 那是 feature flag 的事
+- **A branch lives less than 1–2 days** (this team's heuristic; trunk-based development asks for daily integration). Beyond that, split the PR, or merge the unfinished feature into the main branch behind a feature flag. A long-lived branch causes merge conflicts, blocks other people and lets the integrated state you test drift.
+- **The smaller the PR, the better.** This team's sweet spot and split threshold are in `code-review-checklist.md`, Review Invocation (local working limits, not a fixed external rule).
+- **Trunk-based development** suits strong CI, good test coverage, and small teams or frequent releases. It is this team's default.
+- **Consider GitFlow, a long-lived release branch or a stabilization branch** only when release or version management **really needs more** than trunk-based CI/CD gives. Typical cases: several production versions maintained in parallel (an SDK, a product with LTS), a scheduled release cycle with a stabilization window, a production hotfix channel alongside development of the next version, compliance that requires isolated releases for audit, and external deliverables with version commitments.
+- Feature branches remain a tool for keeping people's work apart during development. **Do not use one to control whether a feature is visible**; that is what a feature flag is for.
 
-## Delivery Health Metrics（DORA software delivery metrics）
+## Delivery Health Metrics (DORA software delivery metrics)
 
-评估 engineering delivery health 时用 DORA 系列 metrics（起源于 2014 年 State of DevOps 研究；Forsgren / Humble / Kim *Accelerate* 2018 成书普及，**模型随年度 State of DevOps Report 演进**——演进史见 dora.dev/insights/dora-metrics-history）作可量化共同词汇。当前 DORA 模型为 5 metric：
+Use the DORA metrics as a shared, quantifiable vocabulary when you assess the health of engineering delivery. They began with the 2014 State of DevOps research and spread with *Accelerate* (Forsgren / Humble / Kim, 2018). **The model changes with the yearly State of DevOps Report**; its history is at dora.dev/insights/dora-metrics-history. The current DORA model has 5 metrics:
 
-| Metric | 定义 | 备注 |
+| Metric | Definition | Note |
 |---|---|---|
-| **Deployment Frequency** | 多久 deploy 一次 prod | — |
-| **Change Lead Time** | commit 到 prod 的时长 | — |
-| **Change Failure Rate (CFR)** | release 中需要 hotfix / rollback / fail forward 的比例 | — |
-| **Failed Deployment Recovery Time** | failed deployment 恢复时长 | 2023 年 DORA 重命名（原 MTTR）|
-| **Deployment Rework Rate** | 由生产事故引发的非计划部署占全部部署的比例 | 2024 年新增；[当前 DORA 口径](https://dora.dev/guides/dora-metrics/) |
+| **Deployment Frequency** | How often you deploy to production | — |
+| **Change Lead Time** | Time from commit to production | — |
+| **Change Failure Rate (CFR)** | Share of releases that need a hotfix, rollback or fix forward | — |
+| **Failed Deployment Recovery Time** | Time to recover from a failed deployment | Renamed by DORA in 2023 (was MTTR) |
+| **Deployment Rework Rate** | Share of all deployments that are unplanned and caused by a production incident | Added in 2024; [current DORA definition](https://dora.dev/guides/dora-metrics/) |
 
-Elite / High / Medium / Low 具体阈值**按当年 DORA Annual State of DevOps Report 取**（不同年份数字略有变化，本 ref 不固定数字以免过时）。
+**Take the Elite / High / Medium / Low thresholds from that year's DORA Annual State of DevOps Report.** The numbers move a little from year to year, so this page does not fix them.
 
-操作约束：
-- 提"加 CI step / 简化 release / 改 branching" 等建议**至少关联一个 delivery metric 或邻近 engineering outcome**（on-call 负担 / DX / 可靠性 / 安全 / 认知负载），并显式声明 tradeoff
-- 反对例：单纯说"我们的 CI 太慢" 不是 trigger；"lead time 当前 N 天目标 < 1 天，CI build 占 N% — 优化 build 缓存" 才是
-- 不把 metrics 当 KPI 凑（Goodhart's law）— 当观察轴，不当强制目标
-- Incident retro / 5-Why / blameless post-mortem 走 `problem-resolution-and-learning.md`（该文件覆盖 production symptoms / 5-Why / evidence capture / learning routing）
+How to use them:
+
+- A proposal to add a CI step, simplify the release or change the branching must **name at least one delivery metric or a related engineering outcome** (on-call load, developer experience, reliability, security, cognitive load) and state the tradeoff.
+- "Our CI is too slow" alone does not justify a change. "Lead time is N days against a target of < 1 day, and the CI build is N% of it, so optimize the build cache" does.
+- Do not treat the metrics as KPIs to hit (Goodhart's law). They are something to observe, not a mandatory target.
+- Incident retros, 5-Why and blameless post-mortems go through `problem-resolution-and-learning.md`, which covers production symptoms, 5-Why, evidence capture and learning routing.
 - Keep live dependency, browser, or real-data checks separate from fast default tests, but require them for release-critical workflows when mocks cannot prove integration behavior.

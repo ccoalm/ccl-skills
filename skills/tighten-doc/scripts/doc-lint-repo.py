@@ -59,7 +59,7 @@ LINTER = HERE / "doc-lint.py"
 # is inside the repo being scanned.
 FIXTURE_DIR = HERE / "tests"
 
-TOTAL_RE = re.compile(r"^合计: (\d+) ERROR, (\d+) WARN", re.M)
+TOTAL_RE = re.compile(r"^Total: (\d+) ERROR, (\d+) WARN", re.M)
 ERROR_ROW_RE = re.compile(r"^  ERROR +([A-Z][A-Z0-9-]+)", re.M)
 
 
@@ -168,7 +168,7 @@ def main(argv: list[str]) -> int:
     total = TOTAL_RE.search(proc.stdout)
     if not total:
         print(
-            "doc_structure_check_failed: linter produced no 合计 line, so the "
+            "doc_structure_check_failed: linter produced no Total line, so the "
             "count it reports cannot be read; treat as unscanned",
             file=sys.stderr,
         )
@@ -178,7 +178,7 @@ def main(argv: list[str]) -> int:
     # CROSS-CHECK the exit code against the counts. Accepting the code as merely
     # "in range" and then trusting the totals alone leaves the contradictory case
     # open: a linter that exits 1 — its own signal for "there are ERRORs" — while
-    # printing `合计: 0 ERROR` is read here as a clean corpus and returns 0. That
+    # printing `Total: 0 ERROR` is read here as a clean corpus and returns 0. That
     # is the shape a partial failure after summary emission takes, and it is the
     # one combination where every other guard in this file is satisfied. Both
     # review lanes found it independently; the crash and unparseable-output tests

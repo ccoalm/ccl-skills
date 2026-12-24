@@ -137,18 +137,23 @@ Do not claim the shortcut system accepted when any applicable item is unspecifie
 ## Form & Defensive UI Patterns
 
 - **Display-data label economy is not permission to remove form semantics**: (a) **display data** may omit a repeated visible prefix when layout, grouping, value format, and programmatic relationship keep the meaning unambiguous for sighted and assistive-technology users; an icon or familiar-looking value alone is not proof. (b) **Form inputs** need an accessible name and any necessary visible label/instructions; placeholder text cannot be the only label. A visually hidden label is valid only when programmatic association, persistent context, and speech-input naming remain correct. Standard sources and boundaries live in `external-ui-ux-quality-benchmarks.md`.
-- **User-supplied / 外部资源必有 fallback，按内容类型分对应模式**：avatar → initials / 默认头像；通用 media (cover/banner) → placeholder / blurhash；语义关键媒体（chart / map / PDF preview / 法律凭据）→ **不可用"看起来正常"的默认替代**（会误导用户认为渲染成功），必给明确"unavailable"或"无法渲染"状态；远程加载 → skeleton + retry control；生成型 preview → 明确"生成失败"状态 + retry。设计时显式给 fallback 视觉，不让 dev "实现时再说"。
+- **User-supplied and external resources must have a fallback that matches the content type.** Design the fallback visuals explicitly; do not leave them to be decided during implementation.
+  - Avatar: initials or a default avatar.
+  - General media (cover, banner): placeholder or blurhash.
+  - Media whose meaning matters (chart, map, PDF preview, legal documents): **never a default that looks normal**, because users would believe that it rendered. Always show an explicit "unavailable" or "cannot be displayed" state.
+  - Remote loading: skeleton and a retry control.
+  - Generated preview: an explicit "generation failed" state and retry.
 
-## UI Copy Patterns（quick reference）
+## UI Copy Patterns (quick reference)
 
 Operational microcopy patterns. The bullets below are the operative criteria; bind their applicable results through `delivery-contract.md` rather than a separate checklist section.
 
-- **Button label**：verb + 具体对象（`Save changes` / `Send message`），avoid generic when action 不明（`Submit` 弱、`OK` 遮蔽结果）；platform dialog 标准位 `Cancel`/`OK` 仍可用。Destructive 更显式（`Delete forever`）
-- **Error**：happened / why（安全可披露时给）/ what to do；不出 stack trace 或纯 error code 作主文案
-- **Disabled**：默认给原因 + 启用条件；policy/permission/security 暴露条件不安全时改隐藏 control 或通用解释
-- **Success / confirmation**：说清成功了什么 + 下一步（不只 `Done`）
-- **Empty state**：见上文 "Full-page error / empty state" — 必含 recovery / next action
-- **Voice consistency**：(a) 无内部代号 (b) 同动作/对象不混术语 (c) 无未解释 jargon (d) 无翻译腔 (e) 时态/人称/大小写统一
+- **Button label**: verb plus specific object (`Save changes`, `Send message`). Avoid a generic label when the action is unclear: `Submit` is weak and `OK` hides the result. `Cancel`/`OK` are still fine in their standard places in a platform dialog. A destructive label must be more explicit (`Delete forever`).
+- **Error**: what happened, why (when it is safe to disclose) and what to do. Never use a stack trace or a bare error code as the main text.
+- **Disabled**: by default, give the reason and what enables the control. When revealing a policy, permission or security condition is unsafe, never reveal it, and hide the control or give a general explanation instead.
+- **Success / confirmation**: say what succeeded and what comes next, not only `Done`.
+- **Empty state**: see "Full-page error / empty state" above. It must include a recovery or next action.
+- **Voice consistency**: (a) no internal code names; (b) one term per action or object; (c) no unexplained jargon; (d) no translated-sounding text; (e) consistent tense, person and capitalization.
 
 ## Review Checklist
 

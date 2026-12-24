@@ -1,110 +1,110 @@
-# 算法服务上线执行规范
+# Launch execution spec for algorithm services
 
-配套 [算法能力上线门禁 SOP](algorithm-launch-sop.md)。
+Companion to the [launch gate SOP for algorithm capabilities](algorithm-launch-sop.md).
 
-只有请求者一人负责时，本文里的各负责人都是请求者：按 [SOP](algorithm-launch-sop.md) 第 4 节末尾的说明写，不列角色、不写共同确认环节。
+When the requester is the only person accountable, every owner in this document is the requester. Write it the way the last paragraph of section 4 of the [SOP](algorithm-launch-sop.md) says: no list of roles and no joint confirmation steps.
 
-## 1. 基线与阈值设置
+## 1. Baselines and thresholds
 
-业务效果基线和上线阈值必须在方案评审前冻结。上线评审只能检查是否达标，不能现场临时改标准。
+Settle the business baseline and the launch thresholds in the solution review and freeze them there, before development starts. The launch review only checks whether they are met; it cannot change the standard on the spot.
 
-| 项 | 要求 |
+| Step | Requirement |
 |---|---|
-| 提出 | 产品负责人提出业务指标、最低上线标准和目标值；算法、研发、测试、数据补充算法、工程、成本和风险阈值 |
-| 确认 | 方案评审会上确认指标口径、数据来源、看板位置、统计方法和责任人 |
-| 冻结 | 指标和阈值冻结后进入测评报告；后续变更必须记录原因、影响范围和批准人 |
-| 例外 | 高风险事实错误、红线误答、严重错译、严重溯源错误等高风险指标原则上 0 容忍；如需例外，必须在上线前单独评审 |
-| 存档 | 阈值、口径、变更记录和评审结论必须随测评报告存档 |
+| Propose | The product owner proposes the business metrics, minimum launch standard and targets; algorithm, engineering, test and data add thresholds for the algorithm, engineering, cost and risk |
+| Confirm | Confirm the metric definitions, data sources, dashboard location, statistical method and owners at the solution review |
+| Freeze | Frozen metrics and thresholds go into the evaluation report; every later change must record the reason, the affected scope and who approved it |
+| Exceptions | High-risk metrics such as high-risk factual errors, wrong answers to red-line questions, serious mistranslations and serious source-tracing errors have zero tolerance in principle; an exception must be approved in writing at project start or in the solution review (SOP §13.3) |
+| Archive | Archive the thresholds, definitions, change records and review conclusions with the evaluation report |
 
-## 2. 多版本实验或灰度规格
+## 2. Specification of the experiment or gradual rollout
 
-| 场景 | 必须说明 |
+| Case | Must state |
 |---|---|
-| A/B 实验 | 实验目的、随机分组方式、样本量、观察周期、核心指标、护栏指标、停止规则、统计方法 |
-| 灰度发布 | 起始比例、扩量步长、扩量间隔、暂停条件、回滚条件、兜底版本、关键用户或高风险场景隔离 |
-| 共同要求 | 版本标识、日志埋点、看板分组、成本归因、异常告警和负责人 |
+| A/B experiment | Purpose, random assignment, sample size, observation period, core metrics, guardrail metrics, stop rule, statistical method |
+| Gradual rollout | Starting percentage, expansion step, time between expansions, pause conditions, rollback conditions, fallback version, isolation of key users or high-risk scenarios |
+| Both | Version identifiers, logs and event tracking, dashboard groups, cost attribution, alerts on anomalies, and the owner |
 
-## 3. 组合算法链路变更
+## 3. Changes in a combined algorithm chain
 
-一个产品能力由多个算法、策略、工具或服务共同组成时，子模块变更不能只验收本模块。上线前必须补齐真实链路核查和端到端回归。
+When several algorithms, strategies, tools or services make up one product capability, never accept a change to one module by checking that module alone. Before launch, verify the real chain and run an end-to-end regression.
 
-| 项 | 要求 |
+| Item | Requirement |
 |---|---|
-| 真实链路 | 从产品文档、技术文档、代码、配置或日志确认真实链路；未确认的节点不得写成已存在链路 |
-| 影响面 | 标明受影响入口、模块、数据源、工具、知识库、三方服务、前端展示、埋点、计费、监控和回滚路径 |
-| 模块验收 | 被改模块必须有新旧版本对比、错误类型分析、耗时、成本、异常兜底 |
-| 接口契约 | 上下游输入输出、版本标识、错误码、超时、重试、降级和日志字段必须可验证 |
-| 端到端回归 | 覆盖用户入口到最终结果展示；链路长时，必须验收下游业务指标是否变差 |
-| 版本归因 | 日志、埋点、测评报告和灰度看板必须能定位到具体模块版本 |
+| Real chain | Confirm the real chain from product documents, technical documents, code, configuration or logs; never write an unconfirmed node as part of the existing chain |
+| Affected scope | Mark the affected entry points, modules, data sources, tools, knowledge bases, third-party services, front-end display, event tracking, billing, monitoring and rollback path |
+| Module acceptance | The changed module must have an old vs. new comparison, error type analysis, latency, cost and error fallback |
+| Interface contract | Upstream and downstream input and output, version identifiers, error codes, timeouts, retries, degradation and log fields must be verifiable |
+| End-to-end regression | Cover the path from the user's entry point to the final result on screen; for a long chain, also check whether any downstream business metric got worse |
+| Version attribution | Logs, event tracking, the evaluation report and the rollout dashboard must point to the exact module version |
 
-问答 QA 的检索 query 改写、知识库检索、混合检索、NL2SQL、Agent/工具规划、SSE/SSE V2 或前端流式渲染发生变更时，必须同时验收模块效果和问答链路结果。
+When QA query rewriting, knowledge base retrieval, hybrid retrieval, NL2SQL, agent/tool planning, SSE/SSE V2 or front-end streaming changes, both the module's own quality and the result of the whole QA chain must be checked and accepted.
 
-### 3.1 问答 QA 组合链路验收逻辑
+### 3.1 How to accept the QA chain
 
-问答 QA 的具体实现会随版本变化。上线验收不写死模块名，先按当次版本核实真实链路，再按链路分层验收。
+The QA implementation changes from version to version, so launch acceptance does not hard-code module names. First verify the real chain of the version at hand, then accept it layer by layer.
 
 ```mermaid
 flowchart LR
-  A["用户提问"] --> B["入口/会话/历史"]
-  B --> C["问题理解"]
-  C --> D["检索/数据查询/工具调用"]
-  D --> E["引用/溯源"]
-  E --> F["答案生成"]
-  F --> G["流式展示/状态回写"]
+  A["User question"] --> B["Entry point/session/history"]
+  B --> C["Question understanding"]
+  C --> D["Retrieval/data query/tool call"]
+  D --> E["Citations/source tracing"]
+  E --> F["Answer generation"]
+  F --> G["Streamed display/state write-back"]
 ```
 
-| 链路层 | 必验内容 |
+| Layer | Must check |
 |---|---|
-| 入口/会话/历史 | 入口可用，历史上下文正确，当前文件和历史文件不混淆 |
-| 问题理解 | 多轮承接、指代消解、query 改写、意图判断不能引入错误问题 |
-| 检索/查询/工具调用 | 检索命中、数据查询、工具选择、工具超时、空结果兜底不退化 |
-| 引用/溯源 | 引用内容、来源、顺序、去重和前端展示正确 |
-| 答案生成 | 答案准确、可信、不过度回答；无答案和高风险问题能拒答 |
-| 流式展示/状态回写 | 首 token、完整响应、停止、失败、超时、断连恢复和状态终态正确 |
+| Entry point/session/history | The entry point works, the history context is correct, and the current file is not confused with earlier files |
+| Question understanding | Multi-turn continuity, coreference resolution, query rewriting and intent detection do not turn the question into a wrong one |
+| Retrieval/query/tool call | No regression in retrieval hits, data queries, tool choice, tool timeouts or the fallback for empty results |
+| Citations/source tracing | Citation content, source, order, deduplication and front-end display are correct |
+| Answer generation | Answers are accurate and trustworthy and do not over-answer; unanswerable and high-risk questions can be refused |
+| Streamed display/state write-back | Time to first token, full response, stop, failure, timeout, reconnection and final states are correct |
 
-未核实的节点不能写成真实链路。发现不确定节点时，只标“待确认影响面”，不作为上线验收的固定环节。
+Never present an unverified node as part of the real chain. When you find a node you are not sure about, mark it only as "affected scope to be confirmed" and do not make it a fixed step of launch acceptance.
 
-## 4. 监控、漂移与回滚时限
+## 4. Monitoring, drift and rollback time limits
 
-上线前必须定义监控和回滚规格，并说明触发后多久处理完成。
+Before launch, define the monitoring and rollback specification, and state how long handling takes once something triggers.
 
-| 项 | 必须说明 |
+| Item | Must state |
 |---|---|
-| 告警阈值 | 哪个指标、绝对阈值或相对变化、持续多久触发告警 |
-| 响应时限 | 告警后多久确认，多久给出处置结论，谁负责 |
-| 处置动作 | 暂停扩量、降级、切回老版本、切三方、关闭入口或人工兜底 |
-| 回滚时限 | 从触发条件成立到完成回滚的目标时间 |
-| 授权人 | 工作时间和非工作时间谁可以直接暂停、降级或回滚 |
-| 验证动作 | 回滚后如何确认版本、成功率、延迟、成本和业务指标恢复 |
+| Alert threshold | Which metric, which absolute threshold or relative change, and how long it must last before the alert fires |
+| Response time | How soon after the alert someone acknowledges it, how soon there is a decision, and who is responsible |
+| Action | Stop expanding, degrade, switch back to the old version, switch to a third party, close the entry point, or fall back to people |
+| Rollback time limit | Target time from the trigger condition being met to the rollback being finished |
+| Authority | Who can pause, degrade or roll back directly, during and outside working hours |
+| Verification | How to confirm after a rollback that the version, success rate, latency, cost and business metrics have recovered |
 
-## 5. 评测集治理
+## 5. Evaluation-set governance
 
-| 项 | 必须说明 |
+| Item | Must state |
 |---|---|
-| 防污染 | 评测集是否用于训练、微调、提示词调优或人工规则开发；如使用过，不能作为固定基准集 |
-| 版本控制 | 评测集版本号、生成时间、样本来源、标注规则、负责人和存储位置 |
-| 变更流程 | 新增、删除或重标样本必须记录原因、提交人、审核人和影响范围 |
-| 保留周期 | 老版本评测集和历史测评结果必须可追溯 |
-| 职责隔离 | 高风险项目中，评测集负责人和模型优化负责人原则上分离 |
+| Contamination | Whether the evaluation set was used for training, fine-tuning, prompt tuning or writing manual rules; if it was, it cannot be the fixed benchmark set |
+| Version control | Version number of the evaluation set, creation date, sample source, labeling rules, owner and storage location |
+| Change process | Adding, deleting or relabeling samples must record the reason, who submitted it, who reviewed it and the affected scope |
+| Retention | Evaluation sets and evaluation results of old versions must stay traceable |
+| Separation of duties | In a high-risk project, the owner of the evaluation set and the owner of model optimization are different people in principle |
 
-## 6. 投入产出与三方对比
+## 6. Cost-benefit and third-party comparison
 
-自研与三方方案必须用同一时间窗口和同一数据集对比投入产出。
+Compare the cost-benefit of building in-house and of a third-party solution over the same time window and on the same dataset.
 
-| 项 | 必须说明 |
+| Item | Must state |
 |---|---|
-| 成本 | 研发、标注、测评、推理资源、运维监控、三方调用、合规安全和机会成本 |
-| 收益 | 业务指标提升、成本下降、体验改善、风险降低、数据积累和能力自主性 |
-| 时间窗口 | 至少说明 6 个月或 12 个月口径，不允许只看单次调用成本 |
-| 三方对比 | 效果、延迟、稳定性、价格、数据安全、可控性、迁移成本和退出方案 |
-| 结论 | 自研、采购、混合方案或暂缓；结论必须说明关键假设 |
+| Cost | Development, labeling, evaluation, inference resources, operations and monitoring, third-party calls, compliance and security, and opportunity cost |
+| Benefit | Better business metrics, lower cost, better experience, lower risk, accumulated data and control over the capability |
+| Time window | At least a 6-month or 12-month view; never look only at the cost per call |
+| Third-party comparison | Quality, latency, stability, price, data security, control, migration cost and exit plan |
+| Conclusion | Build, buy, combine or postpone; the conclusion must state the key assumptions |
 
-## 7. 全量后持续运营
+## 7. Operation after full launch
 
-全量上线后，以下情况必须重新评估或重跑核心测评：
+After full launch, reassess or rerun the core evaluation when:
 
-- 模型、提示词、检索策略、索引、知识库、工具或三方服务配置发生变化。
-- 线上输入分布、无答案比例、失败率、超时率、成本或坏例类型明显变化。
-- 发现严重高风险事实错误、红线误答、严重错译、严重溯源错误。
-- 供应商模型、价格、服务承诺、数据处理条款发生变化。
-- 核心业务指标连续低于最低上线标准。
+- The model, prompt, retrieval strategy, index, knowledge base, a tool or a third-party service configuration changes.
+- The live input distribution, share of unanswered questions, failure rate, timeout rate, cost or types of failure case clearly change.
+- A serious high-risk factual error, a wrong answer to a red-line question, a serious mistranslation or a serious source-tracing error is found.
+- The supplier changes the model, price, service commitment or data processing terms.
+- A core business metric stays below the minimum launch standard.

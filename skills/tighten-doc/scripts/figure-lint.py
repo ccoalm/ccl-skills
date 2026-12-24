@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""figure-lint — SVG 图的起草期确定性检查。
+"""figure-lint — deterministic checks on SVG figures, run while drafting.
 
-判据只取两类：
-  1) 有外部权威依据的（WCAG 对比度、C4 记法、SVG 文本不换行的几何后果）
-  2) 纯事实性的一致性检查（跨图比例/字号阶梯是否统一）
+Only two kinds of criteria are used:
+  1) those with an external authority (WCAG contrast, C4 notation, the geometric consequence of SVG text not wrapping)
+  2) consistency checks of pure fact (whether aspect ratio and font scale agree across figures)
 
-不含任何"可读性阈值"类的拍脑袋数字。
+No made-up number of the "readability threshold" kind is used.
 
-用法:  figure-lint.py <dir-or-file>...  [--json]
-退出码: 0 全过 / 1 有 ERROR / 2 只有 WARN
+Usage:  figure-lint.py <dir-or-file>...  [--json]
+Exit codes: 0 all clean / 1 any ERROR / 2 WARN only
 """
 import sys, re, os, glob, json, math, collections
 import xml.etree.ElementTree as ET
@@ -18,14 +18,14 @@ SVG = "{" + SVG_NS + "}"
 
 
 def lname(tag):
-    """SVG 或无命名空间元素的 local-name；外来命名空间返回 None。
+    """Local name of an SVG element or one without a namespace; None for a foreign namespace.
 
-    没有默认 xmlns 的内联 SVG 在 HTML 里完全合法——HTML 解析器会补命名空间，
-    ElementTree 不会，于是它产出**裸标签**。只按 `{ns}tag` 比较，这一整类图就
-    持续误判。但反过来无条件丢掉命名空间同样错，而且两个方向都错：
-    Inkscape/Illustrator 导出里极常见的 `<dc:title>`（RDF 元数据）会被当成 SVG
-    `<title>` 让缺标题的图假绿，而 `<ext:script>` 会被误判成可执行脚本错误阻断。
-    支持无 xmlns **不要求**接受任意外来命名空间——两条 lane 各从一个方向指出了这点。
+    Inline SVG without a default xmlns is perfectly legal in HTML: the HTML parser adds the namespace,
+    ElementTree does not and so yields **bare tags**. Comparing only against `{ns}tag` would misjudge that whole
+    class of figures for good. Dropping the namespace unconditionally is just as wrong, in both directions:
+    `<dc:title>` (RDF metadata), very common in Inkscape/Illustrator exports, would count as the SVG
+    `<title>` and make a figure without a title pass falsely, and `<ext:script>` would be misjudged as an executable script and block wrongly.
+    Supporting SVG without xmlns does **not require** accepting arbitrary foreign namespaces.
     """
     if not isinstance(tag, str):
         return None
@@ -36,14 +36,14 @@ def lname(tag):
 
 
 def iter_local(root, *names):
-    """按 local-name 遍历，替代 root.iter(f'{SVG}tag')。"""
+    """Iterate by local name; replaces root.iter(f'{SVG}tag')."""
     want = set(names)
     for el in root.iter():
         if lname(el.tag) in want:
             yield el
 
 
-# ---------- 颜色与对比度（WCAG 2.2 SC 1.4.3） ----------
+# ---------- Color and contrast (WCAG 2.2 SC 1.4.3) ----------
 
 def _lum(hexcolor):
     h = hexcolor.lstrip('#')
@@ -57,9 +57,9 @@ def contrast(fg, bg):
     l1, l2 = sorted([_lum(fg), _lum(bg)], reverse=True)
     return (l1 + .05) / (l2 + .05)
 
-# ---------- 文本宽度估算 ----------
-# CJK 全角 ≈ 1.0em，拉丁与数字 ≈ 0.55em，空格 ≈ 0.28em。
-# 这是保守估算，不是精确排版；用于判「明显装不下」，不用于判「刚好放得下」。
+# ---------- Text width estimate ----------
+# Full-width CJK ≈ 1.0em, Latin letters and digits ≈ 0.55em, space ≈ 0.28em.
+# A conservative estimate, not exact typesetting: it decides "clearly does not fit", never "just fits".
 
 def est_width(text, font_size):
     w = 0.0
@@ -73,15 +73,15 @@ def est_width(text, font_size):
             w += 0.55
     return w * font_size
 
-# ---------- CSS 解析 ----------
+# ---------- CSS parsing ----------
 
 def parse_css(svg_text):
-    """返回 {class_name: {prop: value}}"""
+    """Return {class_name: {prop: value}}"""
     out = {}
     for block in re.findall(r'<style[^>]*>(.*?)</style>', svg_text, re.S):
-        # at-rule 先剥掉：`@import "…";` 会被下面的选择器正则当成选择器的一部分，
-        # 把它后面那条真规则的 class 名污染掉，于是文字取不到样式、退回默认值，
-        # 冒出一串与本缺陷无关的契约报错。`@media{…}` 同理（只剥外层，保留内部规则）。
+        # Strip at-rules first: the selector regex below would take `@import "…";` for part of a selector
+        # and spoil the class name of the real rule after it; the text would then get no style, fall back to the defaults
+        # and raise contract errors that have nothing to do with this defect. Same for `@media{…}` (strip only the outer layer, keep the rules inside).
         block = re.sub(r'@[a-zA-Z-]+[^;{]*;', ' ', block)
         block = re.sub(r'@[a-zA-Z-]+[^{]*\{', ' ', block)
         for m in re.finditer(r'([^{}]+)\{([^}]*)\}', block):
@@ -96,11 +96,11 @@ def parse_css(svg_text):
                 if sel.startswith('.'):
                     out.setdefault(sel[1:], {}).update(props)
                 elif sel:
-                    out.setdefault('%' + sel, {}).update(props)  # 元素选择器
+                    out.setdefault('%' + sel, {}).update(props)  # element selector
     return out
 
 def resolve(el, css, inherited=None):
-    """合并元素选择器、class、行内 style 与 presentation attribute。"""
+    """Merge element selectors, classes, inline style and presentation attributes."""
     props = dict(inherited or {})
     tag = el.tag.replace(SVG, '')
     props.update(css.get('%' + tag, {}))
@@ -120,10 +120,10 @@ UNIT_TO_PX = {'px': 1.0, 'pt': 96.0 / 72.0, 'pc': 16.0, 'in': 96.0,
               'cm': 96.0 / 2.54, 'mm': 9.6 / 2.54, '': 1.0}
 
 def px(v, default=None, base=16.0, unsupported=None):
-    """把长度换算成用户单位。
+    """Convert a length to user units.
 
-    早先只取数字前缀：`1em` 当 1px、`12pt` 当 12px，
-    会压掉 SVG-OVERFLOW、也会用错 WCAG 大字阈值。
+    Taking only the leading number once read `1em` as 1px and `12pt` as 12px,
+    which suppressed SVG-OVERFLOW and picked the wrong WCAG large-text threshold.
     """
     if not v:
         return default
@@ -141,10 +141,10 @@ def px(v, default=None, base=16.0, unsupported=None):
         unsupported.add(str(v))
     return default
 
-# ---------- 几何：找文本压着的底色 ----------
+# ---------- Geometry: find the background under the text ----------
 
 def rects_of(root, css):
-    """收集矩形类底色形状，按文档序（后画的在上）。"""
+    """Collect rectangular background shapes in document order (later ones are painted on top)."""
     out = []
     def walk(node, inh):
         for el in node:
@@ -164,10 +164,10 @@ def rects_of(root, css):
     return out
 
 def referenced_defs_colors(root, css):
-    """被 marker-*/use/fill=url() 引用到的 defs 定义确实会渲染，其颜色受契约约束。
+    """Definitions in defs that marker-*/use/fill=url() reference do render, so the contract covers their colors.
 
-    整体跳过 defs 是过度修正：箭头 marker 用契约外的颜色就查不出来，
-    与「连线与箭头同样受配色契约约束」的声明矛盾。
+    Skipping defs altogether over-corrects: an arrow marker with a color outside the contract would go unnoticed,
+    which contradicts the statement that connectors and arrows are bound by the color contract too.
     """
     used = set()
     for el in root.iter():
@@ -193,18 +193,18 @@ def referenced_defs_colors(root, css):
                     if v.startswith('#'):
                         seen.add(v.upper())
                 tag = el.tag.replace(SVG, '')
-                # 同 all_paint_colors：fill 初始值是 black。被引用的 marker
-                # 若省略 fill，实际渲染成黑色——不算进来就能靠省略绕过契约。
+                # As in all_paint_colors: the initial value of fill is black. A referenced marker
+                # that omits fill renders black; if that did not count, omitting fill would bypass the contract.
                 if tag in ('path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline'):
                     if not (p.get('fill') or '').strip():
                         seen.add('#000000')
     return seen
 
 def all_paint_colors(root, css):
-    """全部渲染元素解析后的 fill 与 stroke 颜色。
+    """Resolved fill and stroke colors of every rendered element.
 
-    只收文本色会放过形状底色、连线与箭头——而 C4 要求的配色一致性
-    正是针对这些承载语义的元素。
+    Collecting only text colors would let shape backgrounds, connectors and arrows through,
+    and the consistent coloring C4 asks for is exactly about these elements, which carry meaning.
     """
     seen = set()
     def walk(node, inh):
@@ -216,8 +216,8 @@ def all_paint_colors(root, css):
                     v = (p.get(key) or '').strip()
                     if v.startswith('#'):
                         seen.add(v.upper())
-                # SVG 的 fill 初始值是 black：未声明 fill 的形状确实渲染成黑色。
-                # 不算进来，就能靠「省略 fill」绕过配色契约。
+                # The initial value of SVG fill is black: a shape that declares no fill really renders black.
+                # If that did not count, "omit fill" would be a way around the color contract.
                 if tag in ('path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline', 'text'):
                     if not (p.get('fill') or '').strip():
                         seen.add('#000000')
@@ -227,7 +227,7 @@ def all_paint_colors(root, css):
     return seen
 
 def group_path_map(root):
-    """元素 -> 其祖先 <g> 链（用 id() 标识），用于判定「同一卡片是否同组」。"""
+    """Element -> its chain of ancestor <g> (identified by id()), used to decide whether a card is in one group."""
     m = {}
     def walk(node, chain):
         for el in node:
@@ -238,16 +238,16 @@ def group_path_map(root):
     return m
 
 def local_card_under(x, y, rects, canvas_area):
-    """点 (x,y) 是否压在一块**局部**底板（卡片）上。
+    """Whether point (x,y) lies on a **local** background panel (a card).
 
-    整幅底板（覆盖 ≥95% 画布）算的是页面底色、不是卡片：它随主题一起换，
-    压在它上面的文字就是「主题底色上的文字」。只有明显小于画布的矩形才是卡片，
-    卡片底色不随主题换，拿全局主题底色去判它上面的文字会误报。
+    A full-size panel (covering ≥95% of the canvas) is the page background, not a card: it changes with the theme,
+    so text on it is "text on the theme background". Only a rectangle clearly smaller than the canvas is a card;
+    its background does not change with the theme, and judging its text against the global theme background would report falsely.
     """
     best = None; best_area = None
     for (rx, ry, rw, rh, fill) in rects:
-        # fill="none"/transparent 的矩形只是描边框，不构成底色。
-        # 把它当卡片会让包住低对比文字的边框直接豁免掉 THEME-CONTRAST。
+        # A rectangle with fill="none"/transparent is only an outline, not a background.
+        # Treating it as a card would exempt low-contrast text inside an outline from THEME-CONTRAST.
         if not (isinstance(fill, str) and fill.startswith('#')):
             continue
         if rx <= x <= rx + rw and ry <= y <= ry + rh:
@@ -261,30 +261,30 @@ def local_card_under(x, y, rects, canvas_area):
     return best
 
 def bg_under(x, y, rects, page_bg='#FFFFFF'):
-    """返回包含点 (x,y) 的最内层（最后绘制的最小）矩形填充色。
+    """Return the fill of the innermost rectangle (the smallest, painted last) that contains point (x,y).
 
-    找不到任何包含矩形时返回 page_bg 只在「确实没有底板」时正确。
-    调用方必须先用 unresolvable_paint() 判断本图是否含无法解析的呈现
-    （transform、圆/多边形/路径底、渐变、rgb()/CSS 变量），
-    否则会把无法解析当成白底，产生假绿或假红。
+    Returning page_bg when no rectangle contains the point is right only if there really is no panel.
+    The caller must first use unresolvable_paint() to find out whether the figure contains paint that cannot be resolved
+    (transform, circle/polygon/path backgrounds, gradients, rgb()/CSS variables);
+    otherwise unresolvable paint is taken for a white background and gives a false pass or a false failure.
     """
     best = None; best_area = None
     for (rx, ry, rw, rh, fill) in rects:
         if rx <= x <= rx + rw and ry <= y <= ry + rh:
             area = rw * rh
-            # 后画的优先；同为包含时取更小的（更内层）
+            # Later paint wins; among rectangles that contain the point take the smaller (inner) one
             if best is None or area <= best_area:
                 best, best_area = fill, area
     return best or page_bg
 
 def unresolvable_paint(root, css):
-    """本图是否含本检查器解析不了的底色呈现。返回原因列表。"""
+    """Whether the figure contains background paint this checker cannot resolve. Returns the list of reasons."""
     reasons = set()
     def _walk(node):
         for el in node:
             tag = el.tag.replace(SVG, '')
-            # 整个 defs 子树都不参与渲染（marker/gradient 定义在里面），
-            # 扁平遍历会把箭头 marker 的填充误当成"非矩形底色"。
+            # Nothing under defs renders by itself (marker/gradient definitions live there);
+            # a flat traversal would take an arrow marker's fill for a "non-rectangular background".
             if tag in ('defs', 'style', 'title', 'desc'):
                 continue
             _inspect(el)
@@ -316,7 +316,7 @@ def unresolvable_paint(root, css):
     return sorted(reasons)
 
 def container_width(x, y, rects, page_w):
-    """文本锚点所在的最小容器宽度；找不到则用画布宽。"""
+    """Width of the smallest container around the text anchor; the canvas width if there is none."""
     best = None
     for (rx, ry, rw, rh, _f) in rects:
         if rx <= x <= rx + rw and ry <= y <= ry + rh:
@@ -324,18 +324,18 @@ def container_width(x, y, rects, page_w):
                 best = (rw, rx)
     return best if best else (page_w, 0.0)
 
-# ---------- 路径中点（用于连线标签检测） ----------
+# ---------- Path midpoint (for detecting connector labels) ----------
 
 def path_points(d):
-    """粗采样：取 d 里所有坐标对。"""
+    """Coarse sampling: take every coordinate pair in d."""
     nums = [float(n) for n in re.findall(r'-?\d+\.?\d*', d)]
     return [(nums[i], nums[i+1]) for i in range(0, len(nums) - 1, 2)]
 
 def path_mid(d):
-    """按弧长取真中点。
+    """The true midpoint by arc length.
 
-    早先取 pts[len//2]，对「M x1 y1 L x2 y2」这种单段路径等于取到终点，
-    于是终点节点自己的文字被当成连线标签，未标注的连线普遍误判为通过。
+    Taking pts[len//2] once meant the end point for a single-segment path such as "M x1 y1 L x2 y2",
+    so the end node's own text counted as the connector label and unlabeled connectors mostly passed by mistake.
     """
     pts = path_points(d)
     if len(pts) < 2:
@@ -358,9 +358,9 @@ def path_mid(d):
     return pts[-1]
 
 
-# ---------- 边交叉与交叉角（Purchase 1997 / Huang-Eades-Hong 2014） ----------
-# 只报数，不设阈：实证给出的是**排序**（交叉 > 弯折 > 对称），不是可量化门槛。
-# 由它推出具体数字就变成了 references/figure-and-table-craft.md §9 删掉那四条的同类。
+# ---------- Edge crossings and crossing angle (Purchase 1997 / Huang-Eades-Hong 2014) ----------
+# Report the number, set no threshold: the evidence gives a **ranking** (crossings > bends > symmetry), not a measurable limit.
+# Deriving a concrete number from it would be the same kind of thing as the four predicates removed in references/figure-and-table-craft.md §9.
 
 def _segments(d):
     pts = path_points(d)
@@ -371,11 +371,11 @@ def _seg_cross(a, b):
     (x3, y3), (x4, y4) = b
     den = (x2 - x1) * (y4 - y3) - (y2 - y1) * (x4 - x3)
     if abs(den) < 1e-9:
-        return None                      # 平行或共线，不计为交叉
+        return None                      # parallel or collinear: not a crossing
     t = ((x3 - x1) * (y4 - y3) - (y3 - y1) * (x4 - x3)) / den
     u = ((x3 - x1) * (y2 - y1) - (y3 - y1) * (x2 - x1)) / den
     if not (0.0 < t < 1.0 and 0.0 < u < 1.0):
-        return None                      # 端点相接不算交叉
+        return None                      # touching end points is not a crossing
     v1 = (x2 - x1, y2 - y1)
     v2 = (x4 - x3, y4 - y3)
     dot = v1[0] * v2[0] + v1[1] * v2[1]
@@ -383,10 +383,10 @@ def _seg_cross(a, b):
     if n1 == 0 or n2 == 0:
         return None
     ang = math.degrees(math.acos(max(-1.0, min(1.0, dot / (n1 * n2)))))
-    return min(ang, 180.0 - ang)         # 取锐角
+    return min(ang, 180.0 - ang)         # take the acute angle
 
 def crossing_stats(flows):
-    """返回 (交叉数, 最小交叉角) —— 只描述事实。"""
+    """Return (number of crossings, smallest crossing angle): states facts only."""
     segs = []
     for fl in flows:
         segs.append(_segments(fl['d']))
@@ -405,16 +405,16 @@ def crossing_stats(flows):
     return count, min_ang
 
 
-# ---------- 色觉障碍：二色视模拟（Viénot 1999） ----------
-# [外] 链路来自 Brettel/Viénot/Mollon 1997 与 Viénot/Brettel/Mollon 1999：
-#   sRGB → 去伽马 → linearRGB → LMS(Smith&Pokorny/Judd-Vos) → 沿缺陷轴投影到不变平面 → 回 sRGB。
-# 投影的代表色取在**单侧二色视者双眼一致**的不变轴上（protan/deutan: 475nm 与 575nm；
-# tritan: 485nm 与 660nm），所以模拟输出的亮度变化是算法的正确行为，
-# **不是** "红色应该变暗" —— 那句说的是「红与黑难以区分」，是另一个量。
-# 本目录曾用错误锚点（期望红色变暗）去验这个实现，差点判一个正确算法有 bug。
+# ---------- Color vision deficiency: dichromat simulation (Viénot 1999) ----------
+# [外] The chain comes from Brettel/Viénot/Mollon 1997 and Viénot/Brettel/Mollon 1999:
+#   sRGB → remove gamma → linearRGB → LMS (Smith&Pokorny/Judd-Vos) → project along the missing axis onto the invariant plane → back to sRGB.
+# The representative colors of the projection lie on the invariant axis on which **the two eyes of a unilateral dichromat agree** (protan/deutan: 475nm and 575nm;
+# tritan: 485nm and 660nm), so a change of luminance in the output is correct behavior of the algorithm.
+# It does **not** mean "red should get darker": that phrase is about red being hard to tell from black, which is another quantity.
+# This directory once checked the implementation against the wrong anchor (expecting red to darken) and nearly declared a correct algorithm buggy.
 #
-# [工] 判据本身：语义 token 两两在三类二色视下的最小距离。**只报数不设阈**——
-# 参照点用实测给出（Okabe-Ito 八色 38，随机八色 10），是否可接受由人判断。
+# [工] The criterion itself: the smallest pairwise distance between semantic tokens under the three kinds of dichromacy. **Report the number, set no threshold**:
+# measured reference points are given (38 for the eight Okabe-Ito colors, 10 for eight random colors), and a person decides whether the value is acceptable.
 
 _LMS_FROM_RGB = ((0.17886, 0.43997, 0.03597),
                  (0.03380, 0.27515, 0.03621),
@@ -441,7 +441,7 @@ def _mat3(m, v):
     return [sum(m[r][k] * v[k] for k in range(3)) for r in range(3)]
 
 def simulate_cvd(hexcol, kind):
-    """把一个 sRGB 十六进制色投影到指定二色视的可见色。"""
+    """Project an sRGB hex color to the color a given dichromat sees."""
     h = hexcol.lstrip('#')
     if len(h) == 3:
         h = ''.join(ch * 2 for ch in h)
@@ -457,7 +457,7 @@ def simulate_cvd(hexcol, kind):
     return tuple(round(_lin_to_srgb(c) * 255) for c in out)
 
 def cvd_min_distance(colors):
-    """返回 (最小距离, 色对, 缺陷类型)；colors 为十六进制串序列。"""
+    """Return (smallest distance, color pair, kind of deficiency); colors is a sequence of hex strings."""
     cols = [c for c in colors if isinstance(c, str) and c.startswith('#') and len(c) in (4, 7)]
     worst = None
     for i in range(len(cols)):
@@ -470,17 +470,17 @@ def cvd_min_distance(colors):
                     worst = (dist, (cols[i], cols[j]), kind)
     return worst
 
-# ---------- 版式契约 ----------
+# ---------- Layout contract ----------
 
 CONTRACT_NAME = 'figure-contract.json'
 
 _CONTRACT_CACHE: dict = {}
 
 def load_contract(start_dir):
-    """向上找 figure-contract.json。返回 (contract|None, path|None)。
+    """Look upward for figure-contract.json. Returns (contract|None, path|None).
 
-    按目录缓存：多目录输入时每个文件各自解析最近的契约，
-    不能用第一个文件那棵树的契约去套第二棵。
+    Cached per directory: with input from several directories each file resolves its own nearest contract;
+    the contract of the first file's tree must never be applied to a second tree.
     """
     key = os.path.abspath(start_dir)
     if key in _CONTRACT_CACHE:
@@ -505,10 +505,10 @@ def load_contract(start_dir):
 REQUIRED_CONTRACT_FIELDS = ('canvas_ratios', 'font_scale', 'color_tokens')
 
 def validate_contract(c):
-    """类型与完备性校验。
+    """Check types and completeness.
 
-    字段全可选是个绕过口：放一个空的 figure-contract.json 就能让比例、字号、
-    配色三项检查全部跳过，而闸仍报"有契约"。所以三项受检字段必须存在且非空。
+    Making every field optional is a way around the check: an empty figure-contract.json would skip the ratio, font size
+    and color checks while the gate still reports "contract present". So the three checked fields must exist and be non-empty.
     """
     if not isinstance(c, dict):
         return {'__error__': 'contract root must be an object'}
@@ -531,8 +531,8 @@ def validate_contract(c):
             errs.append('color_tokens must be an object or list of colour strings')
     sc = c.get('semantic_colors')
     if sc is not None:
-        # 不校验类型时，数组/字符串会在下游 .values() 处直接崩；非法颜色会被静默丢弃成空集，
-        # 于是「没报 CVD」既可能是「距离没问题」也可能是「压根没测」——两者必须可区分。
+        # Without a type check an array or string crashes later at .values(), and an invalid color is silently dropped to an empty set.
+        # "No CVD report" could then mean either "the distance is fine" or "it was never measured"; the two must be distinguishable.
         if not isinstance(sc, dict) or not sc:
             errs.append('semantic_colors must be a non-empty object mapping semantic name to colour')
         else:
@@ -563,7 +563,7 @@ def validate_contract(c):
                     errs.append(f'themes.{name} must be an object carrying a surface colour')
                     continue
                 sv = vals.get('surface')
-                # 只判真值会让 {"surface":"black"} 通过校验、随后因不是 # 开头被静默跳过——假绿。
+                # Testing only truthiness would let {"surface":"black"} pass here and then be skipped silently because it does not start with #: a false pass.
                 if not (isinstance(sv, str) and re.fullmatch(r'#[0-9A-Fa-f]{6}', sv)):
                     errs.append(f'themes.{name}.surface must be a #RRGGBB colour, got {sv!r}')
     if errs:
@@ -571,61 +571,61 @@ def validate_contract(c):
     return c
 
 def check_contract(stats, contract):
-    """把一张图的实测统计与契约比对。返回 findings 列表。
+    """Compare one figure's measured statistics with the contract. Returns the list of findings.
 
-    契约不规定「几档」，只规定「哪几档」——一致性是外部要求（C4：
-    colour coding consistent within and across diagrams），
-    具体取值是团队自选。偏离契约才是缺陷。
+    The contract does not say "how many steps", only "which steps": consistency is an external requirement (C4:
+    colour coding consistent within and across diagrams),
+    and the concrete values are the team's choice. Only a deviation from the contract is a defect.
     """
     out = []
     if not contract:
         return out
     ratios = contract.get('canvas_ratios')
     if ratios and stats.get('ratio') is not None:
-        # 容差由契约声明，不由检查器内置。内置 0.02 是魔数，且会让
-        # 契约里没有的比例照样通过——与「一致性即契约符合性」矛盾。
+        # The contract declares the tolerance; the checker has none built in. A built-in 0.02 is a magic number and would
+        # let ratios pass that are not in the contract, which contradicts "consistency means conformance to the contract".
         tol = float(contract.get('ratio_tolerance', 0.0))
         if not any(abs(stats['ratio'] - float(r)) <= tol for r in ratios):
-            suffix = '' if tol else '（契约未声明 ratio_tolerance，按精确匹配）'
+            suffix = '' if tol else ' (the contract declares no ratio_tolerance, so the match is exact)'
             out.append(('ERROR', 'CONTRACT-RATIO',
-                        f"画布比例 {stats['ratio']:.6g} 不在契约允许集 {ratios}{suffix}"))
+                        f"canvas ratio {stats['ratio']:.6g} is not in the contract's allowed set {ratios}{suffix}"))
     scale = contract.get('font_scale')
     if scale:
         allowed = {float(x) for x in scale}
         stray = sorted(set(stats.get('sizes', [])) - allowed)
         if stray:
             out.append(('ERROR', 'CONTRACT-FONT-SCALE',
-                        f"字号 {[f'{s:g}' for s in stray]} 不在契约阶梯 {sorted(allowed)} 内"))
+                        f"font sizes {[f'{s:g}' for s in stray]} are not on the contract scale {sorted(allowed)}"))
     tokens = contract.get('color_tokens')
     if tokens:
         allowed = {str(v).upper() for v in (tokens.values() if isinstance(tokens, dict) else tokens)}
-        # 取全部渲染元素的 fill 与 stroke，不只文本色：形状底色、连线与箭头
-        # 同样承载语义，只查文本色等于放过了大部分跨图配色不一致。
+        # Take fill and stroke of every rendered element, not only text colors: shape backgrounds, connectors and arrows
+        # carry meaning too, and checking text alone would miss most color inconsistencies across figures.
         stray = sorted(set(stats.get('tokens', [])) - allowed)
         if stray:
             out.append(('ERROR', 'CONTRACT-COLOR-TOKEN',
-                        f"颜色 {stray} 不在契约 token 表内"))
+                        f"colors {stray} are not in the contract's token table"))
     return out
 
-# ---------- 主检查 ----------
+# ---------- Main check ----------
 
 def lint(path, contract_hint=None):
     contract_hint = contract_hint or {}
     findings = []
-    # 逐文件捕获：一个非 UTF-8 / 消失 / 不可读的文件不得中断整批，
-    # 否则 --json 输出被破坏、其余文件的检查结果一起消失。
+    # Catch errors per file: one file that is not UTF-8, has vanished or cannot be read must not stop the batch,
+    # or the --json output is broken and the results for all other files are lost with it.
     try:
         src = open(path, encoding='utf8').read()
     except (UnicodeDecodeError, OSError) as e:
         return ([{'level': 'ERROR', 'code': 'READ',
-                  'msg': f'无法读取: {type(e).__name__}: {e}'}], {})
+                  'msg': f'cannot read: {type(e).__name__}: {e}'}], {})
     def add(level, code, msg):
         findings.append({'level': level, 'code': code, 'msg': msg})
 
     try:
         root = ET.fromstring(src)
     except ET.ParseError as e:
-        add('ERROR', 'PARSE', f'SVG 解析失败: {e}')
+        add('ERROR', 'PARSE', f'SVG does not parse: {e}')
         return findings, {}
 
     css = parse_css(src)
@@ -636,63 +636,63 @@ def lint(path, contract_hint=None):
         except ValueError:
             p = []
         if len(p) != 4 or not all(math.isfinite(v) for v in p) or p[2] <= 0 or p[3] <= 0:
-            add('ERROR', 'GEOMETRY', f'viewBox 非法（需四个有限数且宽高为正）: "{vb}"')
+            add('ERROR', 'GEOMETRY', f'invalid viewBox (needs four finite numbers with positive width and height): "{vb}"')
             p = [0.0, 0.0, 0.0, 0.0]
         page_w, page_h = p[2], p[3]
     else:
         page_w = px(root.get('width'), 0) or 0
         page_h = px(root.get('height'), 0) or 0
-        add('WARN', 'C4-VIEWBOX', '缺 viewBox，缩放行为不确定')
-    # 不预先舍入：先舍入再做「精确」比较等于引入未声明容差（16:9 的 1.7777… 会通过 [1.778]）
+        add('WARN', 'C4-VIEWBOX', 'no viewBox: scaling behavior is undefined')
+    # Do not round first: rounding before an "exact" comparison adds an undeclared tolerance (1.7777… for 16:9 would pass [1.778])
     ratio = (page_w / page_h) if page_h else None
 
     rects = rects_of(root, css)
-    # 含 transform 等无法解析的呈现时，所有依赖几何的判据都不可信——
-    # 必须在第一个几何判据之前就算出来。
+    # When the figure has paint that cannot be resolved, such as a transform, no criterion that depends on geometry can be trusted,
+    # so this must be computed before the first geometric criterion.
     stats_tokens_for_cvd = sorted(all_paint_colors(root, css) | referenced_defs_colors(root, css))
     paint_gaps = unresolvable_paint(root, css)
-    # 任何不可解析的呈现都让几何/底色判据不可信，不只 transform：
-    # 渐变、圆/多边形底、rgb()/CSS 变量同样会让「按白底算」得出假红或假绿。
+    # Any unresolvable paint makes the geometry and background criteria untrustworthy, not only transform:
+    # gradients, circle/polygon backgrounds and rgb()/CSS variables also turn "assume white" into a false failure or a false pass.
     geometry_unsafe = bool(paint_gaps)
 
-    # --- 自包含：图不得带脚本、外部资源或 HTML 逃逸口 ---
-    # 内联 SVG 与图片文件不同：它进入宿主文档的 DOM，所以 <script> 是**注入面**，
-    # 不只是整洁问题。<foreignObject> 把任意 HTML 带进来，同样逃出 SVG 的语义。
-    # 外部资源引用（image/use/feImage 指向 http(s) 或相对文件）让图在别处渲染时
-    # 变成断链——图随文档走，被引的东西不会。
+    # --- Self-contained: a figure must carry no script, no external resource and no way out into HTML ---
+    # Inline SVG differs from an image file: it enters the host document's DOM, so <script> is an **injection surface**,
+    # not just a matter of tidiness. <foreignObject> brings in arbitrary HTML and also leaves SVG semantics.
+    # References to external resources (image/use/feImage pointing to http(s) or a relative file) turn into broken links
+    # when the figure is rendered elsewhere: the figure travels with the document, the referenced thing does not.
     #
-    # 刻意**不禁** <style>：邻近的 artifact-diagramming 技能禁它，但那是它那条
-    # lane 的自包含约束（页面已有 CSS 层），不是普遍判据；本仓自己的图正当地用
-    # 内联 <style> 定义字号与语义色。按仓规，外部包借理论不借实现。
-    # 同样不禁 <a>：超链接不在渲染时拉取任何东西，与"自包含"无关。
-    # 标签一律按 local-name 判：没有默认 xmlns 的 SVG 会让 ElementTree 产出裸标签，
-    # 只匹配带命名空间的 QName 就对那一类**持续假绿**。（评审实测：新增 fixture 全带
-    # xmlns，所以这个洞在自己的测试下看不见。）
+    # <style> is deliberately **not banned**: the neighboring artifact-diagramming skill bans it, but as a self-containment
+    # constraint of its own lane (its page already has a CSS layer), not as a general criterion; this repository's own figures
+    # legitimately define font sizes and semantic colors in an inline <style>. Repository rule: take theory from outside, not implementation.
+    # <a> is not banned either: a hyperlink fetches nothing at render time and has nothing to do with being self-contained.
+    # Judge tags by local name throughout: SVG without a default xmlns makes ElementTree yield bare tags, and
+    # matching only namespaced QNames would **pass that class falsely for good**. (Fixtures that all carry
+    # xmlns cannot show this hole, so one fixture has none.)
     RESOURCE_TAGS = ('image', 'use', 'feImage', 'pattern')
-    # 外部资源不只从 href 进来：`fill="url(https://…)"`、`filter=`、以及 <style> 里的
-    # @font-face src / background 同样在渲染时拉取。只查四个标签的 href 会漏掉这一整面。
+    # External resources do not come in through href alone: `fill="url(https://…)"`, `filter=`, and @font-face src / background
+    # inside <style> are fetched at render time too. Checking only the href of four tags would miss that whole surface.
     EXTERNAL_URL_RE = re.compile(r'url\(\s*[\'"]?\s*(?!#|data:)([^)\'"\s]+)', re.I)
-    # `@import "https://…"` 是合法 CSS 且**不走 url() 语法**，只认 url() 就是一个绕过口。
+    # `@import "https://…"` is legal CSS and does **not use url() syntax**; recognizing only url() would leave a way around the check.
     CSS_IMPORT_RE = re.compile(r'@import\s+(?:url\(\s*)?[\'"]?\s*(?!#|data:)([^;)\'"\s]+)', re.I)
 
     def _flag_external(where, value, css=False):
         pats = (EXTERNAL_URL_RE, CSS_IMPORT_RE) if css else (EXTERNAL_URL_RE,)
         for m in [m for pat in pats for m in pat.finditer(value or '')]:
             add('ERROR', 'SVG-NOT-SELF-CONTAINED',
-                f'{where} 通过 url() 引用了外部资源 {m.group(1)[:60]}：'
-                f'渲染时会去拉取，图换个位置就是断链。只允许同文档 fragment（url(#id)）或 data:')
+                f'{where} references the external resource {m.group(1)[:60]} through url(): '
+                f'it is fetched at render time and breaks once the figure moves. Only a fragment of the same document (url(#id)) or data: is allowed')
 
     for el in root.iter():
         name = lname(el.tag)
         if name == 'script':
             add('ERROR', 'SVG-NOT-SELF-CONTAINED',
-                '<script> 出现在内联 SVG 里：它进入宿主文档的 DOM，是注入面而非整洁问题。'
-                '图应当是纯标记，交互归页面')
+                '<script> inside inline SVG: it enters the host document\'s DOM and is an injection surface, not a matter of tidiness. '
+                'A figure should be pure markup; interaction belongs to the page')
             continue
         if name == 'foreignObject':
             add('ERROR', 'SVG-NOT-SELF-CONTAINED',
-                '<foreignObject> 把任意 HTML 带进图里：逃出 SVG 语义，且在多数导出/'
-                '打印路径下不渲染。要文本就用 <text>')
+                '<foreignObject> brings arbitrary HTML into the figure: it leaves SVG semantics and does not render on most export and '
+                'print paths. Use <text> for text')
             continue
         if name == 'style':
             _flag_external('<style>', el.text or '', css=True)
@@ -701,35 +701,35 @@ def lint(path, contract_hint=None):
             href = (el.get('href') or el.get('{http://www.w3.org/1999/xlink}href') or '').strip()
             if href and not href.startswith('#') and not href.startswith('data:'):
                 add('ERROR', 'SVG-NOT-SELF-CONTAINED',
-                    f'{name} 引用了外部资源 {href[:60]}：'
-                    f'图随文档走、被引的东西不会，换个位置渲染就是断链。'
-                    f'用 fragment 引用（href="#id"）或 data: 内嵌')
-        # 任何元素的任何属性里的 url()——fill/stroke/filter/mask/clip-path/style 都算
+                    f'{name} references the external resource {href[:60]}: '
+                    f'the figure travels with the document, the referenced thing does not, so it breaks when rendered elsewhere. '
+                    f'Use a fragment reference (href="#id") or embed with data:')
+        # url() in any attribute of any element: fill/stroke/filter/mask/clip-path/style all count
         for attr, val in el.attrib.items():
             a = attr.split('}')[-1]
-            # 事件处理器与 javascript: URL 与 <script> 是同一注入面。谓词声称管注入面，
-            # 只查 <script> 就是**声明与实现相反**——评审从这个方向打进来过。
+            # Event handlers and javascript: URLs are the same injection surface as <script>. The predicate claims to cover
+            # the injection surface; checking only <script> would make **the implementation contradict the claim**.
             if a.lower().startswith('on'):
                 add('ERROR', 'SVG-NOT-SELF-CONTAINED',
-                    f'{name} 带事件处理器 {a}：内联 SVG 进入宿主文档的 DOM，'
-                    f'它和 <script> 是同一个注入面。交互归页面，图是纯标记')
+                    f'{name} carries the event handler {a}: inline SVG enters the host document\'s DOM, '
+                    f'so this is the same injection surface as <script>. Interaction belongs to the page; a figure is pure markup')
                 continue
             v = (val or '').strip()
             if a in ('href', 'xlink:href') and v.lower().replace(' ', '').startswith('javascript:'):
                 add('ERROR', 'SVG-NOT-SELF-CONTAINED',
-                    f'{name} 的 {a} 是 javascript: URL：同上，属注入面')
+                    f'{a} of {name} is a javascript: URL: an injection surface, as above')
                 continue
             if 'url(' in (val or ''):
-                _flag_external(f'{name} 的 {a}', val)
+                _flag_external(f'{a} of {name}', val)
 
-    # --- C4: 标题 ---
-    # 直接子元素才是整图标题；嵌套在 <g> 里的 <title> 是那个子元素的提示。
+    # --- C4: title ---
+    # Only a direct child is the title of the whole figure; a <title> nested in a <g> is the tooltip of that element.
     title_el = next((c for c in root if lname(c.tag) == 'title'), None)
     title = (title_el.text or '').strip() if title_el is not None else ''
     if not title:
-        add('ERROR', 'C4-TITLE', '缺 <title>：C4 要求每张图有标题，说清图的类型与范围')
+        add('ERROR', 'C4-TITLE', 'no <title>: C4 requires every diagram to have a title that states its type and scope')
 
-    # --- 收集文本 ---
+    # --- Collect text ---
     texts = []
     def walk_text(node, inh):
         for el in node:
@@ -755,8 +755,8 @@ def lint(path, contract_hint=None):
             walk_text(el, p)
     walk_text(root, {})
 
-    # --- C4: 图例 ---
-    # 判据一：显式关键字。判据二：存在 ≥3 个小色块，每个近旁有短文本。
+    # --- C4: legend ---
+    # Criterion one: an explicit keyword. Criterion two: ≥3 small swatches, each with a short text next to it.
     has_kw = bool(re.search(r'图例|legend|Legend|图示说明', src))
     swatches = [r for r in rects if 8 <= r[2] <= 40 and 8 <= r[3] <= 40]
     paired = 0
@@ -767,30 +767,30 @@ def lint(path, contract_hint=None):
                 break
     if not has_kw and paired < 3:
         add('WARN', 'C4-LEGEND',
-            f'未检出图例（关键字未命中；配对色块={paired}/需≥3）。'
-            f'C4「每张图都要有图例」是 [外]，但本检测是 [工] 代理且**两个方向都会错**：'
-            f'两条目的合法图例会被拒，注释/desc/class 里出现 legend 字样又会放行——故非阻断，需人工确认')
+            f'no legend detected (no keyword found; paired swatches={paired}, ≥3 needed). '
+            f'"Every diagram needs a legend" (C4) is [外], but this detection is a [工] proxy and **errs in both directions**: '
+            f'a valid legend with two entries is rejected, while the word legend in a comment, desc or class lets a figure through. So it does not block; a person must confirm')
 
-    # --- C4: 连线标签 ---
-    # 先识别全部连接线，再分别校验方向与标签。
-    # 早先只收「已经带 marker-end 的」——没有箭头的连线因此完全不进检查，
-    # 而「每条线单向」恰恰要求它必须有且只有一个方向箭头；双向线同样漏掉。
+    # --- C4: connector labels ---
+    # First recognize every connector, then check direction and label separately.
+    # Collecting only those "that already carry marker-end" once left connectors without an arrow entirely unchecked,
+    # although "every line is unidirectional" is exactly what requires one and only one arrow; bidirectional lines were missed too.
     flows = []
     def _markers(el, p):
         return (
             bool(p.get('marker-start') or el.get('marker-start')),
             bool(p.get('marker-end') or el.get('marker-end')),
         )
-    # 连线必须**显式声明**：class 命中契约声明的连线类名（默认 flow/edge/link/connector/arrow），
-    # 或自身带方向 marker。把「所有有描边的 path / 所有 line」都当连线会误挡分隔线、
-    # 网格线与线性图标——那是制造误报的判据，与本轮删掉那四条同类。
+    # A connector must be **declared explicitly**: its class matches a connector class the contract declares (default flow/edge/link/connector/arrow),
+    # or it carries a direction marker itself. Taking "every stroked path / every line" for a connector would wrongly block dividers,
+    # grid lines and linear icons: a criterion that produces false reports, the same kind as the four that were removed.
     conn_classes = set(contract_hint.get('connector_classes') or
                        ('flow', 'edge', 'link', 'connector', 'arrow'))
     def _declared_connector(el, p):
         if set((el.get('class') or '').split()) & conn_classes:
             return True
         return any(_markers(el, p))
-    # 样式沿祖先继承：stroke 写在父 <g> 上的真实连线，用空继承解析会被漏掉。
+    # Styles inherit along ancestors: a real connector whose stroke sits on the parent <g> would be missed when resolved with empty inheritance.
     def _walk_conn(node, inh):
         for el in node:
             p = resolve(el, css, inh)
@@ -807,24 +807,24 @@ def lint(path, contract_hint=None):
         ms, me = fl['markers']
         if ms and me:
             add('ERROR', 'C4-EDGE-DIRECTION',
-                ' 连线同时带 marker-start 与 marker-end（双向）：C4 要求每条线单向')
+                'connector carries both marker-start and marker-end (bidirectional): C4 requires every line to be unidirectional')
         elif not ms and not me:
             add('ERROR', 'C4-EDGE-DIRECTION',
-                '连线无方向箭头：C4 要求每条线单向且方向可读')
+                'connector has no arrowhead: C4 requires every line to be unidirectional with a readable direction')
 
-    # Purchase 1997：削边交叉的收益远大于弯折与对称；正交对齐与出边夹角统计不显著。
-    # Huang/Eades/Hong 2014：不可避免的交叉，角度越大越好、不必直角。
-    # 两者给的都是排序不是阈值，所以这里只报数，交给人判断。
+    # Purchase 1997: removing edge crossings pays far more than fewer bends or more symmetry; orthogonal alignment and the angle between outgoing edges were not statistically significant.
+    # Huang/Eades/Hong 2014: for unavoidable crossings a larger angle is better, and a right angle is not needed.
+    # Both give a ranking, not a threshold, so only report the number here and leave the judgment to a person.
     if len(flows) > 1 and not geometry_unsafe:
         xn, xang = crossing_stats(flows)
         if xn:
-            ang_txt = f'，最小交叉角 {xang:.0f}°' if xang is not None else ''
+            ang_txt = f', smallest crossing angle {xang:.0f}°' if xang is not None else ''
             add('WARN', 'GRAPH-CROSSINGS',
-                f'连线两两交叉 {xn} 处{ang_txt}。'
-                f'[外] 实证（Purchase 1997）：削减边交叉的收益远大于减少弯折与提高对称，'
-                f'且不值得为对齐正交网格或加大出边夹角而牺牲它；'
-                f'交叉角越大越好但不必直角（Huang/Eades/Hong 2014）。'
-                f'**只报数不设阈**——实证给的是排序不是门槛，是否可接受由人判断')
+                f'connectors cross each other in {xn} place(s){ang_txt}. '
+                f'[外] evidence (Purchase 1997): removing edge crossings pays far more than fewer bends or more symmetry, '
+                f'and it is not worth giving that up to align to an orthogonal grid or to widen the angle between outgoing edges; '
+                f'a larger crossing angle is better but need not be a right angle (Huang/Eades/Hong 2014). '
+                f'**This reports a number and sets no threshold**: the evidence gives a ranking, not a limit, and a person decides whether it is acceptable')
     unlabeled = 0
     RADIUS = 90.0
     for fl in flows:
@@ -836,8 +836,8 @@ def lint(path, contract_hint=None):
         for t in texts:
             if not t['text'] or len(t['text']) > 30:
                 continue
-            # 节点框内的文字是节点名不是连线标签——早先不做这层排除，
-            # 于是终点节点的名字被当成了标签。
+            # Text inside a node box is the node's name, not a connector label. Without this exclusion
+            # the name of the end node once counted as the label.
             in_node = any(rx <= t['x'] <= rx + rw and ry <= t['y'] <= ry + rh
                           and rw < page_w * 0.95
                           for (rx, ry, rw, rh, _f) in rects)
@@ -850,23 +850,23 @@ def lint(path, contract_hint=None):
             unlabeled += 1
     if flows and unlabeled and not geometry_unsafe:
         add('WARN', 'C4-EDGE-LABEL',
-            f'{unlabeled}/{len(flows)} 条连线在中点 {RADIUS:.0f}px 内找不到标签文本。'
-            f'C4「每条线带具体标签」是 [外]，但本检测是 [工] 的邻近代理、两个方向都会错：'
-            f'中点附近的分区标题会掩盖未标注连线，标在别处的合法标签又会被拒——故非阻断；报出的是下界')
+            f'{unlabeled}/{len(flows)} connectors have no label text within {RADIUS:.0f}px of their midpoint. '
+            f'"Every line has a specific label" (C4) is [外], but this detection is a [工] proximity proxy and errs in both directions: '
+            f'a section heading near the midpoint hides an unlabeled connector, and a valid label placed elsewhere is rejected. So it does not block; the number is a lower bound')
 
-    # 通用连线标签词
+    # Generic connector labels
     for t in texts:
         if t['text'] in ('Uses', 'uses', '调用', '依赖', '使用', '关联'):
-            add('WARN', 'C4-EDGE-VAGUE', f'连线标签过于笼统: "{t["text"]}"')
+            add('WARN', 'C4-EDGE-VAGUE', f'connector label is too vague: "{t["text"]}"')
 
-    # --- WCAG 1.4.3 对比度（底色按几何解析） ---
-    # 解析不了底色时明确报 UNSUPPORTED，不按白底判——按白底判会产生
-    # 假绿（深字压深底被判通过）或假红（浅字压浅底被判失败）。
+    # --- WCAG 1.4.3 contrast (background resolved from the geometry) ---
+    # When the background cannot be resolved, report UNSUPPORTED openly and do not assume white: that would give
+    # a false pass (dark text on a dark panel judged fine) or a false failure (light text on a dark panel judged against white).
     if paint_gaps:
         add('WARN', 'CONTRAST-UNSUPPORTED',
-            f'本图含本检查器无法解析底色/坐标的呈现（{", ".join(paint_gaps)}）：'
-            f'{"依赖几何的 ERROR 判据（对比度/溢出/分组/连线标签）已全部跳过，" if geometry_unsafe else ""}'
-            f'结果不可信，需人工核对')
+            f'the figure contains backgrounds or coordinates this checker cannot resolve ({", ".join(paint_gaps)}): '
+            f'{"every ERROR criterion that depends on geometry (contrast/overflow/grouping/connector labels) was skipped; " if geometry_unsafe else ""}'
+            f'the result cannot be trusted and a person must check it')
     for t in texts:
         if not t['text'] or not t['fill'].startswith('#'):
             continue
@@ -879,9 +879,9 @@ def lint(path, contract_hint=None):
             continue
         if c < need and not geometry_unsafe:
             add('ERROR', 'WCAG-143',
-                f'对比度 {c:.2f} < {need}（{t["size"]:g}px {t["fill"]} 压在 {bg} 上）: "{t["text"][:24]}"')
+                f'contrast {c:.2f} < {need} ({t["size"]:g}px {t["fill"]} on {bg}): "{t["text"][:24]}"')
 
-    # --- SVG 文本不换行 → 几何溢出 ---
+    # --- SVG text does not wrap → geometric overflow ---
     for t in texts:
         if not t['text'] or t['tspans'] > 0:
             continue
@@ -896,11 +896,11 @@ def lint(path, contract_hint=None):
         avail = max(avail, 0)
         if avail > 0 and w > avail * 1.02 and not geometry_unsafe:
             add('ERROR', 'SVG-OVERFLOW',
-                f'文本估算宽 {w:.0f}px > 可用 {avail:.0f}px 且未用 tspan 拆行（SVG <text> 默认不换行）: "{t["text"][:28]}"')
+                f'estimated text width {w:.0f}px > available {avail:.0f}px and not split into tspans (SVG <text> does not wrap by default): "{t["text"][:28]}"')
 
-    # --- 分组（目标端 z 序重排防护） ---
-    # 早先只查「全图是否存在任意一个 <g>」——一个无关的组就能让整图通过，
-    # 而契约要求的是每张卡片（形状 + 其文字）自身成组。
+    # --- Grouping (protection against the target reordering z-order) ---
+    # Checking only "does the figure contain any <g>" once let one unrelated group pass the whole figure,
+    # while the contract requires every card (a shape plus its text) to be a group of its own.
     gmap = group_path_map(root)
     el_by_id = {}
     def _index(node):
@@ -927,7 +927,7 @@ def lint(path, contract_hint=None):
         except ValueError:
             continue
         if rw <= 0 or rh <= 0 or rw >= page_w * 0.95:
-            continue          # 跳过整页底板
+            continue          # skip the full-page panel
         inside = [t for t in texts
                   if rx <= t['x'] <= rx + rw and ry <= t['y'] <= ry + rh]
         if not inside:
@@ -937,9 +937,9 @@ def lint(path, contract_hint=None):
         if not rect_chain:
             ungrouped_cards += 1
             continue
-        # 「祖先集合有交集」不够：把整张图包进一个顶层 <g>，每张卡片各自未分组
-        # 也会全部通过。判据是这张卡片有一个**专属**的最近公共组——
-        # 该组不能同时容纳其它卡片的形状。
+        # "The ancestor sets intersect" is not enough: wrapping the whole figure in one top-level <g> would pass
+        # even with every card ungrouped. The test is that this card has a nearest common group **of its own**:
+        # that group must not contain the shape of any other card.
         bad_card = False
         for t in inside:
             tel = t.get('el')
@@ -948,33 +948,33 @@ def lint(path, contract_hint=None):
             if not common:
                 bad_card = True
                 break
-            nearest = common[-1]          # 链尾 = 最近公共组
+            nearest = common[-1]          # end of the chain = nearest common group
             members = [r for r in card_rects
                        if nearest in gmap.get(id(r), [])]
             if len(members) > 1:
-                bad_card = True           # 该组不是这张卡片专属的
+                bad_card = True           # the group does not belong to this card alone
                 break
         if bad_card:
             ungrouped_cards += 1
     if card_total and ungrouped_cards and not geometry_unsafe:
         add('ERROR', 'GROUPING',
-            f'{ungrouped_cards}/{card_total} 张卡片的形状与其文字不在同一个 <g> 内：'
-            f'推送到会重排 z 序的目标端时，矩形可能盖住文字')
+            f'{ungrouped_cards}/{card_total} cards do not have their shape and text in one <g>: '
+            f'when the figure is pushed to a target that reorders z-order, a rectangle may cover the text')
     elif card_total == 0 and len(list(iter_local(root, 'g'))) == 0:
-        add('ERROR', 'GROUPING', '全图零 <g> 分组：目标端重排 z 序时矩形可能盖住文字')
+        add('ERROR', 'GROUPING', 'the figure has no <g> group at all: when the target reorders z-order, a rectangle may cover the text')
 
-    # --- 主题：语义色需在每个声明的底色上都达标 ---
-    # [工] 由 [外] WCAG 1.4.3 推出：契约声明了多个主题底色时，同一语义色要在每个底上算。
-    # 一张写死十六进制、没有主题维度的 token 表，在深色主题下整体失效——
-    # 设计系统实践称之为「token 系统坏了」：深色应当 swap token 值，而不是另写一套硬编码色。
+    # --- Themes: a semantic color must pass on every declared background ---
+    # [工] derived from [外] WCAG 1.4.3: when the contract declares several theme backgrounds, compute each semantic color against each of them.
+    # A token table with hard-coded hex values and no theme dimension fails as a whole on a dark theme.
+    # Design-system practice calls that a broken token system: a dark theme should swap token values, not write a second set of hard-coded colors.
     themes = (contract_hint or {}).get('themes') or {}
     if themes and geometry_unsafe:
-        # 底色解析不可信时（渐变、非矩形底板、transform、CSS 变量），
-        # local_card_under 对圆形/路径卡片一律返回 None，会把卡片上的文字
-        # 误按全局主题底色判——报出来的是假红。明说跳过，不静默。
+        # When the background cannot be resolved reliably (gradients, non-rectangular panels, transform, CSS variables),
+        # local_card_under returns None for every circle or path card, so text on such a card would be
+        # judged against the global theme background: a false failure. Say that it was skipped; do not stay silent.
         add('WARN', 'THEME-UNASSESSED',
-            f'本图含无法解析的底色/坐标呈现，{len(themes)} 个声明主题的对比度全部未判定——'
-            f'不是「判过没问题」。需人工核对或把底板改成可解析的矩形')
+            f'the figure contains backgrounds or coordinates that cannot be resolved, so contrast was not judged for any of the {len(themes)} declared theme(s). '
+            f'This does not mean "judged and fine". A person must check it, or the panels must become resolvable rectangles')
     elif themes:
         for tname, tvals in themes.items():
             bg = tvals.get('surface')
@@ -982,13 +982,13 @@ def lint(path, contract_hint=None):
                 continue
             if bg.upper() == '#000000':
                 add('WARN', 'THEME-PURE-BLACK',
-                    f'主题 {tname} 的底色是纯黑 #000000：建议 #0F0F0F–#1E1E1E 区间，纯黑缺少层次')
+                    f'theme {tname} uses pure black #000000 as its background: the range #0F0F0F–#1E1E1E is suggested, pure black lacks depth')
             for t in texts:
                 if not t['text'] or not t['fill'].startswith('#'):
                     continue
-                # 只判直接压在主题底色上的文本。压在局部卡片上的文本，其实际底色
-                # 由卡片决定、随主题另行 swap，拿全局底色去判会误报
-                # （深底上的白卡片 + 深字，实际可读）。
+                # Judge only text that lies directly on the theme background. The real background of text on a local card
+                # is set by the card and swapped separately with the theme; judging it against the global background would report falsely
+                # (a white card on a dark background with dark text is in fact readable).
                 card = local_card_under(t['x'], t['y'] - t['size'] * 0.35, rects,
                                         (page_w * page_h) if (page_w and page_h) else 0)
                 if card is not None:
@@ -1001,30 +1001,30 @@ def lint(path, contract_hint=None):
                     continue
                 if c_ < need:
                     add('WARN', 'THEME-CONTRAST',
-                        f'主题 {tname}：{t["size"]:g}px {t["fill"]} 压在 {bg} 上仅 {c_:.2f} < {need}'
-                        f'——同一套写死的色在另一主题下失效，应按主题 swap token 值')
+                        f'theme {tname}: {t["size"]:g}px {t["fill"]} on {bg} reaches only {c_:.2f} < {need}. '
+                        f'The same hard-coded colors fail in another theme; swap token values per theme')
                     break
 
-    # --- 色觉障碍：语义色对是否仍可分（[外] Viénot 1999 链路；[工] 只报数不设阈）---
-    # 只比**契约显式声明为语义状态**的色。早先比全部渲染色（含装饰、边框、底色），
-    # 等于假定任意两色都编码不同语义——那不成立。契约未声明语义色时不报。
+    # --- Color vision deficiency: are pairs of semantic colors still distinguishable ([外] the Viénot 1999 chain; [工] report the number, set no threshold) ---
+    # Compare only colors **the contract explicitly declares as semantic states**. Comparing every rendered color (decoration, borders, backgrounds included)
+    # would assume that any two colors encode different meanings, which is not true. Without declared semantic colors, report nothing.
     sem_map = (contract_hint or {}).get('semantic_colors') or {}
     sem = sorted({v.upper() for v in sem_map.values()
                   if isinstance(v, str) and re.fullmatch(r'#[0-9A-Fa-f]{6}', v)})
     if len(sem) >= 2:
         worst = cvd_min_distance(sem)
-        # 报的是**测量值与参照点**，不下「不可分」的判定——本检查器没有阈值依据。
+        # Report the **measurement and reference points**, never a verdict of "indistinguishable": this checker has no basis for a threshold.
         if worst:
             add('INFO', 'CVD-DISTANCE',
-                f'契约声明的语义色中，最接近的一对是 {worst[1][0]}/{worst[1][1]}，'
-                f'在 {worst[2]} 下距离 {worst[0]:.0f}。**这是测量值不是判定**——'
-                f'参照点：Okabe-Ito 八色最小 38、随机八色 10。'
-                f'[外] 模拟链路来自 Brettel/Viénot/Mollon；本检查器无阈值依据，是否可接受由人判断'
-                f'（语义不应只靠颜色编码，可加形状/图标/文字冗余）')
+                f'of the semantic colors the contract declares, the closest pair is {worst[1][0]}/{worst[1][1]}, '
+                f'at distance {worst[0]:.0f} under {worst[2]}. **This is a measurement, not a verdict**. '
+                f'Reference points: at least 38 among the eight Okabe-Ito colors, 10 among eight random colors. '
+                f'[外] the simulation chain comes from Brettel/Viénot/Mollon; this checker has no basis for a threshold, so a person decides whether the value is acceptable '
+                f'(meaning should not be encoded by color alone; add a shape, an icon or text)')
 
-    # --- 重复出现的值应成为 token（[工]，来自设计系统实践：出现 >2 次的值就该是 token）---
-    # 这条比「偏离契约」更早一步：它能发现契约**该有而没有**的 token，
-    # 不必等人先把契约写全。
+    # --- A value that repeats should become a token ([工], from design-system practice: a value that occurs >2 times should be a token) ---
+    # This acts one step earlier than "deviates from the contract": it finds tokens the contract **should have and lacks**,
+    # without waiting for someone to complete the contract first.
     if not contract_hint.get('color_tokens'):
         import collections as _c2
         freq = _c2.Counter()
@@ -1033,38 +1033,38 @@ def lint(path, contract_hint=None):
         untokened = [c for c, n in freq.items() if n > 2]
         if untokened:
             add('WARN', 'VALUE-SHOULD-BE-TOKEN',
-                f'{len(untokened)} 个颜色各出现 >2 次却无契约 token 表：'
-                f'重复出现的值应当成为具名 token，否则每张图都要重新决定配色')
+                f'{len(untokened)} color(s) occur >2 times each and there is no contract token table: '
+                f'a repeated value should become a named token, or every figure has to decide its colors again')
 
-    # --- 图注结构：figure/figcaption 与无障碍标签承载同一主张 ---
+    # --- Caption structure: figure/figcaption and the accessibility label carry the same claim ---
     has_aria = bool(root.get('aria-label') or root.get('aria-labelledby'))
     has_role = (root.get('role') == 'img')
     if title and not (has_aria or has_role):
         add('WARN', 'FIGURE-A11Y-STRUCTURE',
-            '有 <title> 但缺 role="img" 与 aria-label/aria-labelledby：'
-            '看不见图的读者拿不到图的主张。二者应承载同一句话')
+            'has a <title> but no role="img" and no aria-label/aria-labelledby: '
+            'a reader who cannot see the figure does not get its claim. Both should carry the same sentence')
 
-    # --- 图退化成并列框：有框无线 = 列表的图形版 ---
+    # --- A figure reduced to parallel boxes: boxes without lines = a list drawn as a figure ---
     if card_total >= 3 and not flows:
         add('WARN', 'FIGURE-IS-A-LIST',
-            f'{card_total} 个卡片、0 条连线：一组互不相连的标注框是**列表的图形版**，不是图。'
-            f'图的价值在于让读者看见机制——若没有关系要画，用列表或表更快')
+            f'{card_total} cards, 0 connectors: a set of labeled boxes that are not connected is **a list drawn as a figure**, not a figure. '
+            f'A figure is worth drawing when it lets the reader see a mechanism; without a relationship to draw, a list or table is faster')
 
-    # --- 流向一致：主方向混用会增加阅读成本 ---
+    # --- Consistent flow: mixing main directions costs reading effort ---
     if len(flows) >= 3 and not geometry_unsafe:
         import collections as _c
         dirs = _c.Counter()
         for fl in flows:
             ms, me = fl['markers']
             if ms and me:
-                continue          # 双向边没有单一方向，不计入分布
+                continue          # a bidirectional edge has no single direction and does not count
             if not ms and not me:
-                continue          # 两端都没箭头 = 无向连接；按 d 的书写顺序定向是凭空造方向
+                continue          # no arrow at either end = undirected; taking the writing order of d as its direction would invent one
             pts = path_points(fl['d'])
             if len(pts) < 2:
                 continue
             if ms and not me:
-                pts = pts[::-1]   # marker-start 表示方向相反
+                pts = pts[::-1]   # marker-start means the opposite direction
             dx = pts[-1][0] - pts[0][0]
             dy = pts[-1][1] - pts[0][1]
             if abs(dx) >= abs(dy):
@@ -1076,8 +1076,8 @@ def lint(path, contract_hint=None):
             total = sum(dirs.values())
             if n / total < 0.7:
                 add('WARN', 'FLOW-DIRECTION-MIXED',
-                    f'连线主方向分布 {dict(dirs)}：主方向仅占 {n}/{total}。'
-                    f'混用流向增加阅读成本；[工] 0.7 为本检查器的提示线，无外部阈值依据')
+                    f'main directions of the connectors: {dict(dirs)}; the main one has only {n}/{total}. '
+                    f'Mixed flow costs reading effort; [工] 0.7 is this checker\'s own hint line, with no external basis for the threshold')
 
 
     stats = {
@@ -1100,7 +1100,7 @@ def main(argv):
         else:
             files.append(a)
     if not files:
-        print('用法: figure-lint.py <dir-or-file>... [--json]', file=sys.stderr)
+        print('Usage: figure-lint.py <dir-or-file>... [--json]', file=sys.stderr)
         return 2
 
     report = {}
@@ -1113,8 +1113,8 @@ def main(argv):
             all_ratios[stats['ratio']] += 1
         all_sizes |= set(stats.get('sizes', []))
 
-    # 一致性 = 契约符合性（C4: consistent within and across diagrams）
-    # 逐文件解析各自最近的契约：跨两棵树检查时，不能用第一棵的契约套第二棵。
+    # Consistency = conformance to the contract (C4: consistent within and across diagrams)
+    # Resolve the nearest contract per file: when a run covers two trees, the first tree's contract must not be applied to the second.
     cross = []
     per_file_contract = {f: load_contract(os.path.dirname(os.path.abspath(f))) for f in files}
     distinct = {cp for _c, cp in per_file_contract.values()}
@@ -1123,14 +1123,14 @@ def main(argv):
             r = report[f]
             if c is None:
                 r['findings'].append({'level': 'ERROR', 'code': 'CONTRACT-MISSING',
-                                      'msg': f'缺 {CONTRACT_NAME}，一致性不可判定', 'line': None})
+                                      'msg': f'no {CONTRACT_NAME}: consistency cannot be judged', 'line': None})
             elif '__error__' in c:
                 r['findings'].append({'level': 'ERROR', 'code': 'CONTRACT-INVALID',
-                                      'msg': f'{CONTRACT_NAME} 无法使用: {c["__error__"]}', 'line': None})
+                                      'msg': f'{CONTRACT_NAME} is unusable: {c["__error__"]}', 'line': None})
             else:
                 for lvl, code, msg in check_contract(r['stats'], c):
                     r['findings'].append({'level': lvl, 'code': code, 'msg': msg, 'line': None})
-        cross.append(f'逐文件契约: {sorted(str(x) for x in distinct)}')
+        cross.append(f'contracts per file: {sorted(str(x) for x in distinct)}')
         contract, cpath = None, None
         _skip_uniform = True
     else:
@@ -1139,19 +1139,19 @@ def main(argv):
     if _skip_uniform:
         pass
     elif contract is None:
-        cross.append(f'未找到 {CONTRACT_NAME}：一致性无法判定。'
-                     f'契约缺失本身是缺陷——没有冻结的版式，每轮内容变动都要重调几何')
+        cross.append(f'no {CONTRACT_NAME} found: consistency cannot be judged. '
+                     f'A missing contract is itself a defect: without a frozen layout, every change of content means adjusting the geometry again')
         for r in report.values():
             r['findings'].append({'level': 'ERROR', 'code': 'CONTRACT-MISSING',
-                                  'msg': f'缺 {CONTRACT_NAME}，一致性不可判定', 'line': None})
+                                  'msg': f'no {CONTRACT_NAME}: consistency cannot be judged', 'line': None})
     elif '__error__' in contract:
-        cross.append(f'{cpath} 解析失败: {contract["__error__"]}')
+        cross.append(f'{cpath} does not parse: {contract["__error__"]}')
         for r in report.values():
             r['findings'].append({'level': 'ERROR', 'code': 'CONTRACT-INVALID',
-                                  'msg': f'{CONTRACT_NAME} 无法使用: {contract["__error__"]}',
+                                  'msg': f'{CONTRACT_NAME} is unusable: {contract["__error__"]}',
                                   'line': None})
     else:
-        cross.append(f'契约: {cpath}')
+        cross.append(f'contract: {cpath}')
         for f, r in report.items():
             for lvl, code, msg in check_contract(r['stats'], contract):
                 r['findings'].append({'level': lvl, 'code': code, 'msg': msg, 'line': None})
@@ -1160,15 +1160,15 @@ def main(argv):
     n_warn_all = sum(1 for r in report.values() for x in r['findings'] if x['level'] == 'WARN')
     if as_json:
         print(json.dumps({'files': report, 'cross': cross}, ensure_ascii=False, indent=1))
-        return 1 if n_err_all else (2 if n_warn_all else 0)   # INFO 不参与：它是测量不是判定
+        return 1 if n_err_all else (2 if n_warn_all else 0)   # INFO does not count: it is a measurement, not a verdict
     else:
         n_err = n_warn = 0
         for f, r in report.items():
             errs = [x for x in r['findings'] if x['level'] == 'ERROR']
             warns = [x for x in r['findings'] if x['level'] == 'WARN']
             infos = [x for x in r['findings'] if x['level'] == 'INFO']
-            # INFO 是「量出来的数」，没有阈值依据就不该让 CLI 变成非干净——
-            # 否则「只报数不设阈」这句声明会被退出码当场推翻。
+            # INFO is a measured number; without a basis for a threshold it must not make the CLI unclean,
+            # or the exit code would contradict the claim "report the number, set no threshold".
             n_err += len(errs); n_warn += len(warns)
             if not errs and not warns and not any(x['level'] == 'INFO' for x in r['findings']):
                 print(f'✓ {os.path.basename(f)}')
@@ -1182,10 +1182,10 @@ def main(argv):
                     print(f"  {x['level']:5} {x['code']:16} {x['msg']}")
             for code, n in seen.items():
                 if n > 3:
-                    print(f"  ...   {code:16} 另有 {n-3} 处")
+                    print(f"  ...   {code:16} {n-3} more")
         for c in cross:
             print(f'\nWARN  CONSISTENCY-SIZES  {c}')
-        print(f'\n合计: {n_err} ERROR, {n_warn} WARN, {len(files)} 个文件')
+        print(f'\nTotal: {n_err} ERROR, {n_warn} WARN, {len(files)} file(s)')
         return 1 if n_err else (2 if n_warn else 0)
     return 0
 
