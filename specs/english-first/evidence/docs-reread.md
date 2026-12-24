@@ -51,3 +51,9 @@ The same reviewer then tried to break the guides at commit `46140ec3`. The resul
 - The bug-fixing guide let someone park a defect once a mitigation works. `defect-diagnosis` allows it only when a mitigation does not apply or would be riskier, and asks for an owner who accepts it, an alert and a deadline. The guide now says the same.
 - The three CI templates still installed the npm package that does not exist.
 - The fourth kind of matrix drift and the moment when results go back to Feishu were described wrongly.
+
+A last review of the fixes alone, at commit `aa0b7204`, is in [docs-delta-review.json](docs-delta-review.json): one P3 finding. The guide said that a case counts as a layer mismatch when it did not run in that layer; `gen_report.py` counts it unless it passed there. The guide now says so.
+
+## Private-name audit
+
+`check-ccl-skills.sh`, run with the private alias audit against `origin/main`, ended with `ccl_skill_check_clean_ok` (`r0_status=private-ok`).
