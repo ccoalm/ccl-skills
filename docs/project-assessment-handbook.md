@@ -1,28 +1,28 @@
 # Analyzing a project / assessing a codebase
 
-> **When to come here**: analyzing or re-analyzing a project, or an overall review (architecture, implementation, bugs, tests and design together). The entry is the Existing Project Assessment route of [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md).
+> **When to come here**: you are analyzing or re-analyzing a project, or reviewing all of it at once (architecture, implementation, bugs, tests and design). Start with the Existing Project Assessment route of [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md).
 >
-> The core discipline: **understand first, then judge**. Understanding is only the map, not the conclusion; each dimension of the assessment routes to its smallest owner skill.
+> The rule that matters most: **understand first, then judge**. Understanding gives you a map, not a conclusion. For the judgment, send each dimension of the assessment to its smallest owner skill.
 
 ## When to use it
 
-- "Analyze this project / re-analyze the project / see what is done well and what is not".
-- An overall quality review: architecture, implementation, tests, UI/UX, bugs and risk together.
-- Taking over an unfamiliar repository and getting to know it quickly.
+- Someone asks you to "analyze this project", "re-analyze the project" or "see what is done well and what is not".
+- You are reviewing overall quality: architecture, implementation, tests, UI/UX, bugs and risk together.
+- You are taking over an unfamiliar repository and need to get to know it quickly.
 
-**Do not switch straight to a stack skill because the project has a single stack (a mini-program, Web or a Go service)**. A stack skill owns only one row of the matrix; the entry owns the whole matrix.
+**Do not switch straight to a stack skill because the project has a single stack (a mini-program, Web or a Go service)**. A stack skill owns only one row of the matrix; `product-rd-workflow` owns the whole matrix.
 
-> If this is not a one-off review but **a quality program in several stages** (continuous work on the engineering quality baseline), this assessment is only its **Phase 0 diagnosis**. The rest follows the program (baseline → stop the bleeding → safety net → controlled refactoring → make it stick); see `product-rd-workflow/references/quality-remediation-program.md`.
+> If this is not a one-off review but **a quality program in several stages** (continuous work on the engineering quality baseline), this assessment is only its **Phase 0 diagnosis**. After that, follow the steps of the program (baseline → stop the bleeding → safety net → controlled refactoring → make it stick); see `product-rd-workflow/references/quality-remediation-program.md`.
 
 ## The flow at a glance
 
 | Stage | What to do | Hard line |
 |---|---|---|
-| 0 Keep the entry | Even after "clean up first / switch the branch / install the dependencies", come back to this entry to classify once that is done | Preparation must not hide the "overall review" trigger |
-| 1 Evidence boundary | Record the repository path, stack, local rules, build and test scripts, generated areas, and what you could not read or run | Without a startup list first (the owner named for each dimension + the evidence boundary + what cannot be tested or closed), it is only interim exploration, not complete |
-| 2 Assessment matrix | Route each dimension to its owner (see the table below) | Visible interfaces add a design row; login, permissions or payment add a scenario matrix |
-| 3 Findings with evidence | Rank on two axes, severity (P0–P3) × confidence, and cite file paths, commands and the output you saw | Do not turn "the docs say" into "the code does"; a build alone does not replace asserting tests or rendering evidence |
-| 4 Next steps | Separate quick fixes / structural refactoring / test debt / product and design follow-up | Before carrying out fixes, turn them into a plan; an assessment is not permission to patch |
+| 0 Come back here | If you were first asked to clean up, switch the branch or install the dependencies, do that, then come back here to classify the work | Preparation must not make you forget that an overall review was asked for |
+| 1 Evidence boundary | Record the repository path, stack, local rules, build and test scripts, generated areas, and what you could not read or run | Write a startup list first: the owner of each dimension + the evidence boundary + what cannot be tested or closed. Without it, the work is only interim exploration, not complete |
+| 2 Assessment matrix | Route each dimension to its owner (see the table below) | If the work touches visible interfaces, add a design row; if it touches login, permissions or payment, add a scenario matrix |
+| 3 Findings with evidence | Rank on two axes, severity (P0–P3) × confidence, and cite file paths, commands and the output you saw | Do not turn "the docs say" into "the code does". A build alone does not replace tests with assertions or rendering evidence |
+| 4 Next steps | Separate quick fixes / structural refactoring / test debt / product and design follow-up | Before you fix anything, turn the fixes into a plan; an assessment is not permission to patch |
 
 ```mermaid
 flowchart TD
@@ -47,17 +47,17 @@ flowchart TD
 | UI/UX | `product-ui-ux-design` + the matching client skill |
 | Bugs / risk | With a symptom → `defect-diagnosis`; without one → mark as verified/likely/speculative |
 | Release / operations | `platform-release-engineering` / `platform-observability` / `platform-service-connectivity` |
-| Independent review / playing the opposition | `code-review` (another model family looks for faults in the diff; it does not replace the judgment of the owners in the other rows) |
+| Independent review / playing devil's advocate | `code-review` (another model family looks for faults in the diff; it does not replace the judgment of the owners in the other rows) |
 
-> **Are you taking stock of the code or the product?** This handbook assesses the quality of a codebase. If you want a list of what exists today, such as "what does this product / flow / page / API offer now" (as input for a PRD), use `requirement-baseline`; do not make a quality assessment do that job.
+> **Are you taking stock of the code or the product?** This handbook assesses the quality of a codebase. If you want a list of what a product, flow, page or API offers today, for example as input for a PRD, use `requirement-baseline`. A quality assessment is the wrong tool for that.
 
 ## Key discipline
 
-- **Do not close a quality assessment with `codebase-analysis`**: it owns only the first understanding of the structure. Quality judgments go to each owner skill.
-- **Rank findings on two axes**: severity (P0–P3, how bad the consequence is) × confidence (verified, with code or command evidence · likely, inferred from code patterns · speculative, a guess). Mark both; do not say only "serious" or only "possible".
-- **A runtime blocker must not push out the design row**: even if the first blockers are login or E2E, visible interfaces still get a yes/no design judgment and an owner.
-- **High-consequence entries need a scenario matrix**: "the E2E ran" cannot close login, account, permissions or payment. List missing recovery, cleanup on logout, denied permissions and UI acceptance separately.
-- **Blocked by dependencies, credentials or devices**: record what you tried to get past it and the residual risk; do not just mark it "not available".
+- **Do not finish a quality assessment with `codebase-analysis`**: it only gives you a first understanding of the structure. The owner skills make the quality judgments.
+- **Rank findings on two axes**: severity (P0–P3, how bad the consequence is) × confidence (verified, with code or command evidence · likely, inferred from code patterns · speculative, a guess). Give both; "serious" or "possible" alone is not enough.
+- **A runtime blocker must not push out the design row**: even if login or E2E blocks you first, visible interfaces still need a yes/no design judgment and an owner.
+- **High-consequence flows need a scenario matrix**: for login, account, permissions or payment, "the E2E ran" is not enough to close the item. If recovery, cleanup on logout, denied permissions or UI acceptance is missing, list each one separately.
+- **If dependencies, credentials or devices block you**: record what you tried to get past it and the residual risk; do not just mark it "not available".
 
 ## The four closing outputs
 
@@ -66,9 +66,9 @@ A completed assessment must provide:
 1. Project findings (ranked, with evidence).
 2. Verification evidence by layer (what ran, and what is not-applicable or blocked).
 3. A register of problems and risks.
-4. Decisions on reusable process: for failures and stable successes alike, judge whether there is a reusable mechanism. Existing content can be kept, merged, deleted or moved; add something only for a real gap.
+4. Decisions on what to reuse: for failures and stable successes alike, judge whether there is a reusable mechanism. Existing content can be kept, merged, deleted or moved; add something only for a real gap.
 
-The default form of the report is in `product-rd-workflow/references/existing-project-assessment-report.md`.
+For the default form of the report, see `product-rd-workflow/references/existing-project-assessment-report.md`.
 
 ## Further reading
 

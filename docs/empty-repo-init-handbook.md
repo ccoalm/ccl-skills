@@ -1,17 +1,17 @@
 # Setting up an empty repository: which skills to call, in what order
 
-The order of skill calls that takes an empty Git repository to "ready for development + connected to Feishu + CI ready to write back". It covers Python (FastAPI/Django/Flask) and Node (including the Vite variant).
+Call the skills in this order to take an empty Git repository to the point where you can develop in it, it is connected to Feishu, and CI is ready to write results back. The page covers Python (FastAPI/Django/Flask) and Node (including the Vite variant).
 
-It does not replace [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md). This page is a mechanical checklist; decisions such as "should we do this, and how do we split it" still go through product-rd-workflow. Each step is marked required, recommended or optional, so take what you need.
+It does not replace [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md). This page is a mechanical checklist. Whether to build something and how to split it are still decided through product-rd-workflow. Each step is marked required, recommended or optional, so take what you need.
 
 ## Find your part by role
 
 | Who you are | What to read |
 |---|---|
-| Day 1 of a new repository | [The flow at a glance](#the-flow-at-a-glance) → [Python](#python-repository-6-steps) or [Node](#node-repository-6-steps) |
+| You are on day 1 of a new repository | [The flow at a glance](#the-flow-at-a-glance) → [Python](#python-repository-6-steps) or [Node](#node-repository-6-steps) |
 | You want to know which steps every stack needs | [Phase 0](#phase-0-common-setup-for-every-stack) |
 | You want to know why a skill is not listed | [Skills left out of the setup on purpose](#skills-left-out-of-the-setup-on-purpose) |
-| How a Vite project differs from plain Node | [The Vite variant](#the-vite-variant) |
+| You want to know how a Vite project differs from plain Node | [The Vite variant](#the-vite-variant) |
 
 ---
 
@@ -60,7 +60,7 @@ Use <skill-name> to ...
 
 ## Phase 0: common setup for every stack
 
-This makes sure that nobody edits main directly, every directory has an AGENTS.md, and a new requirement starts from a charter.
+After this phase, nobody edits main directly, every directory has an AGENTS.md, and every new requirement starts with a charter.
 
 | Step | Skill | When | Needed | How to call it |
 |---|---|---|---|---|
@@ -68,13 +68,13 @@ This makes sure that nobody edits main directly, every directory has an AGENTS.m
 | 0.2 | [`agents-file-coverage-gate`](../skills/agents-file-coverage-gate/SKILL.md) | Once the worktree exists | **Required** | "Use agents-file-coverage-gate to set up AGENTS.md coverage in this repository" |
 | 0.3 | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | When the first real requirement arrives | **Recommended** | "Use product-rd-workflow to plan this new project: list the charter, the AC and the skill routing" |
 
-Run 0.3 before the first line of business code. It produces the AC, the routing of work products and the risk tags that every later skill uses.
+You must run 0.3 before you write the first line of business code. It decides the AC, where each work product goes, and the risk tags; every later skill uses them.
 
 ---
 
 ## Python repository (6 steps)
 
-Target: a FastAPI (or similar) backend that runs, with pytest, whose CI can write test reports back to Feishu. Before you start: Phase 0 is done.
+When you finish, you have a FastAPI (or similar) backend that runs and has pytest, and its CI can write test reports back to Feishu. Finish Phase 0 before you start.
 
 | Step | Skill | What to do | Product | Needed |
 |---|---|---|---|---|
@@ -105,13 +105,13 @@ Target: a FastAPI (or similar) backend that runs, with pytest, whose CI can writ
 "Only if it is really needed, use lark-wiki / lark-base to create the other Feishu resources I name"
 ```
 
-[`bitable-setup`](../skills/test-artifact-management/references/bitable-setup.md) settles the structure of the test case table and the write-back. General Feishu resources are not created as a set in advance.
+Follow [`bitable-setup`](../skills/test-artifact-management/references/bitable-setup.md) for the structure of the test case table and the write-back. Do not create a full set of general Feishu resources in advance.
 
 ---
 
 ## Node repository (6 steps)
 
-Target: a Node client (React/Vue/mini-program/CLI) that runs, with vitest or node-test, whose CI can write test reports back to Feishu. Before you start: Phase 0 is done.
+When you finish, you have a Node client (React/Vue/mini-program/CLI) that runs and has vitest or node-test, and its CI can write test reports back to Feishu. Finish Phase 0 before you start.
 
 ### Choose the owner skill for Phase 1
 
@@ -164,7 +164,7 @@ With TypeScript, also load [`typescript-dev`](../skills/typescript-dev/SKILL.md)
 
 ## The Vite variant
 
-Vite is a build chain for Node, not a separate stack. In the Node flow, only switch the test commands to what Vite uses.
+Vite is a build chain for Node, not a separate stack. Follow the Node flow and change only the test commands to the ones Vite uses.
 
 | Item | Plain Node (mini-programs and others) | Vite project (React/Vue Web) |
 |---|---|---|
@@ -174,7 +174,7 @@ Vite is a build chain for Node, not a separate stack. In the Node flow, only swi
 | `.gitlab-ci.yml` | The test step in the `test-artifact-management` CI template | Adjusted to the same vitest command |
 | Install dependencies | `npm ci` | `npm ci` (or `pnpm install --frozen-lockfile`) |
 
-`test-artifact-management` provides general report/CI templates. If the target repository uses Vite/vitest, review and merge `.gitlab-ci.yml` and `package.json` against the repository's real commands; do not copy the example commands as they are.
+`test-artifact-management` provides general report/CI templates. If the target repository uses Vite/vitest, you must check the templates against the commands that repository really uses before you merge `.gitlab-ci.yml` and `package.json`. Never copy the example commands as they are.
 
 ---
 
@@ -186,19 +186,19 @@ Vite is a build chain for Node, not a separate stack. In the Node flow, only swi
 | [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) | No concrete change, so no risk to tag | The first feature that carries risk |
 | [`platform-release-engineering`](../skills/platform-release-engineering/SKILL.md) | Nothing to release | The first test handoff |
 | [`platform-observability`](../skills/platform-observability/SKILL.md) | No business traffic, so no metrics | Before launch, to add observability |
-| [`platform-service-connectivity`](../skills/platform-service-connectivity/SKILL.md) | Not needed for a single service | The first call to another service |
+| [`platform-service-connectivity`](../skills/platform-service-connectivity/SKILL.md) | A single service does not need it | The first call to another service |
 | [`llm-inference-integration`](../skills/llm-inference-integration/SKILL.md) | Not for repositories without LLM/RAG | When you connect an LLM |
 | [`tighten-doc`](../skills/tighten-doc/SKILL.md) | No document to edit | The first formal document |
 | [`product-ui-ux-design`](../skills/product-ui-ux-design/SKILL.md) | No UI to design | The first interface users can see |
 | [`multi-agent-delegation`](../skills/multi-agent-delegation/SKILL.md) | A supporting capability that loads when triggered | When agents work on several tasks at once |
 | [`code-review`](../skills/code-review/SKILL.md) | No code to review | The first review |
-| [`skill-extraction-workflow`](../skills/skill-extraction-workflow/SKILL.md) | No experience to capture yet | A retrospective, or lessons to keep |
+| [`skill-extraction-workflow`](../skills/skill-extraction-workflow/SKILL.md) | No lessons to capture yet | A retrospective, or lessons to keep |
 
 ---
 
 ## Check that each step is really done
 
-Every skill has commands to check itself. Joined together, they make a verification chain:
+Every skill has commands to check itself. Run them one after another to verify the whole setup:
 
 ```bash
 # Phase 0
@@ -222,10 +222,10 @@ lark-cli base +record-list --base-token "$BASE_TOKEN" --table-id "$TABLE_ID" --l
 ```
 
 These commands are a read-only preflight. The dry run should generate the expected report. `auth status/check` verifies the token and scope of the current
-profile and is no proof for the bot; `record-list --as bot` is what shows that the CI
-bot can read the resource. Even that does not prove that the bot can write to it.
+profile and proves nothing about the bot. `record-list --as bot` shows that the CI
+bot can read the resource, but still not that it can write to it.
 
-Once the user explicitly authorizes it, run the normal write-back command in a one-shot CI job (without `--dry-run`), using tests that are synthetic or can be cleaned up and already have
+Once the user explicitly authorizes it, run the normal write-back command (without `--dry-run`) in a one-shot CI job. Use tests that are synthetic or can be cleaned up, and that already have
 their TC IDs linked:
 
 ```bash
@@ -244,7 +244,7 @@ Until this real write-back is done, Phase 3 is preflight-ready, not complete.
 
 | Where you are | Call |
 |---|---|
-| You have an empty git repository; the first thing to do | `worktree-isolation` |
+| You have an empty git repository and want to know what to do first | `worktree-isolation` |
 | The repository has no AGENTS.md | `agents-file-coverage-gate --fix` |
 | You do not know what this repository should do, or whether to build it | `product-rd-workflow` |
 | You chose a Python backend | `software-architecture` + `python-service-dev` |
@@ -252,7 +252,7 @@ Until this real write-back is done, Phase 3 is preflight-ready, not complete.
 | You chose a mini-program | `miniapp-product-dev` (Taro / `node --test`) |
 | You chose Flutter/RN | `app-cross-platform-dev` (the skill has no CI template yet) |
 | You chose a CLI/TUI | `terminal-cli-dev` (the skill has no CI template yet) |
-| You want to connect pytest/vitest | `testing-strategy` + `test-artifact-management` |
+| You want to plug in pytest/vitest | `testing-strategy` + `test-artifact-management` |
 | You want a test case Base, or CI that writes test results back | `test-artifact-management` (`lark-base` for the table operations) |
 | You want general Feishu folders or other business tables | `lark-wiki` / `lark-base` |
 | You want a release gate | `platform-release-engineering` |
@@ -274,5 +274,5 @@ Until this real write-back is done, Phase 3 is preflight-ready, not complete.
 
 | Gap | Effect | For now | Long term |
 |---|---|---|---|
-| The Phase 1 owner skills do not guarantee a minimal skeleton | You have to state the stack and template yourself | State them clearly in the call | Add an `init` mode to the owner skills (not part of this page) |
+| The Phase 1 owner skills do not guarantee a minimal skeleton | You have to name the stack and template yourself when you call one | Name them clearly in the call | Add an `init` mode to the owner skills (not part of this page) |
 | There is no meta command that runs Phases 0–3 | You call several owner skills by hand | Follow the list on this page one by one | To be assessed |

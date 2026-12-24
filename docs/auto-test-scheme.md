@@ -1,6 +1,6 @@
 # Automated testing scheme
 
-> Cases live in a Feishu Bitable, test code marks `tc("TC-XX")` through a helper library, and CI produces the Feishu report and exits non-zero on failure.<br>
+> Cases live in a Feishu Bitable. Test code marks them with `tc("TC-XX")` through a helper library. CI produces the Feishu report automatically and exits non-zero when something fails.<br>
 > One command: `make report-run`.
 
 ## Find your part by role
@@ -10,7 +10,7 @@
 | Product people and case writers | Input sources → the six components |
 | Test code writers | Helper libraries for 4 stacks + §3 of the [manual](auto-test-manual.md) |
 | CI maintainers | How CI differs from local runs + hard rules |
-| Newcomers reading everything | Start to end, about 5 minutes |
+| Newcomers | Everything, start to end, about 5 minutes |
 
 ## When it applies
 
@@ -22,12 +22,12 @@
 
 ## The six components
 
-> Case data sits in 6 places. Clear roles keep people from editing the wrong one.
+> Case data sits in 6 places. Each has one job, so that nobody edits the wrong one.
 
 | Component | Purpose | Who decides |
 | --- | --- | --- |
 | Feishu Bitable | Case library (status, activity log, owner) | **The only authority on case status** |
-| `test/cases/all.md` | Local mirror of the Bitable (definition fields only) | A view for people, for review and comparison |
+| `test/cases/all.md` | Local mirror of the Bitable (definition fields only) | Nothing: people read it to review and compare |
 | `test/cases/test-matrix.md` | Module × test layer (unit / contract / integration / end-to-end / manual / blocked) | The plan |
 | `test/results/tc-map.jsonl` | Mapping file from test code to case IDs | Used to join with JUnit |
 | `test/results/last-run.json` | Snapshot of the last run | Compared with the last run |
@@ -39,13 +39,13 @@
 
 ## Input sources (5 kinds)
 
-> Where do cases come from? Any combination; with several sources, settle conflicts by the rule below.
+> Cases can come from any combination of these sources. If you use several, settle conflicts by the rule below.
 
 | Source | Used for | What to extract |
 | --- | --- | --- |
 | **A Requirement document** (Feishu) | Product intent, scope, priority | Feature list, acceptance, roles and permissions |
 | **B Figma design** | Visible states, interaction paths | State families, design tokens, hints about recovery |
-| **C Repository code** | What it really does now | API contracts, business rules, error paths |
+| **C Repository code** | What the system does now | API contracts, business rules, error paths |
 | **D API contract** (OpenAPI / proto / GraphQL / IDL) | Service interfaces | Interface → feature point; required field → negative case; oneOf branches; streaming RPC |
 | **E Bug report** (RCA from defect-diagnosis first) | Regression cases | Report fields → case fields (marked `[回归]`, regression, + P0) |
 
@@ -76,7 +76,7 @@ JUnit XML + test/results/tc-map.jsonl
 
 ## How CI differs from local runs
 
-> The command and the report are the same. CI adds three things: strict mode, serialized concurrency, and automatic MR comments.
+> The command and the report are the same. CI adds three things: strict mode, one run at a time for the same (unit, branch), and automatic MR comments.
 
 | Aspect | Local | GitLab CI |
 | --- | --- | --- |
@@ -84,16 +84,16 @@ JUnit XML + test/results/tc-map.jsonl
 | lark-cli identity | user | bot (detected automatically in CI) |
 | Failure to write the mapping file | Best effort by default | `TC_SIDECAR_STRICT=1`, the run fails |
 | MR comment | None | Posted by `after_script` (red and green) |
-| last-run | Local file | GitLab cache with a stable key per (unit, branch), default branch as fallback |
-| Test failure | The developer decides | Holds up the MR |
-| Concurrent runs of the same (unit, branch) | One process | Serialized by `resource_group` |
+| last-run | Local file | GitLab cache with a stable key per (unit, branch), falling back to the default branch |
+| Test failure | The developer decides | Blocks the MR from merging |
+| Concurrent runs of the same (unit, branch) | One process | `resource_group` runs them one at a time |
 
 ---
 
 ## Helper libraries for 4 stacks
 
 > One helper library per stack. The APIs look different but do the same thing: write the case ID to the mapping file **when the test is registered**.<br>
-> Registration (not run time) is the point: it lets a skipped test keep its case too.
+> It has to be registration, not run time, so that a skipped test keeps its case too.
 
 | Stack | API | When it registers | Records a skip |
 | --- | --- | --- | --- |
@@ -118,7 +118,7 @@ Details: `test-artifact-management/references/tc-marker-conventions.md`.
 
 ## Hard rules
 
-> ⚠️ Breaking these causes wrong reports or wrong CI verdicts. They are not suggestions.
+> ⚠️ These are not suggestions. If you break one, the report or the CI verdict will be wrong.
 
 **Design premises**
 - A case ID is unique within one Bitable; it does not have to be unique across deployment units
@@ -127,7 +127,7 @@ Details: `test-artifact-management/references/tc-marker-conventions.md`.
 
 **Rules of use**
 - Do not embed a case ID in a test function name; register it through the helper library and keep the function name clean
-- CI must set `TC_SIDECAR_STRICT=1`; failing to write the mapping file fails the run (so the Bitable cannot go stale silently)
+- CI must set `TC_SIDECAR_STRICT=1`. The run then fails if the mapping file cannot be written, so the Bitable cannot go stale silently
 - The `report-run` target must not have a prerequisite, as in `report-run: test` (a red test stops make early); write `-$(MAKE) test` in the body
 - The activity log keeps the latest 100 entries by default (`TC_INFO_KEEP=0` makes it unlimited)
 
@@ -148,7 +148,7 @@ Details: `test-artifact-management/references/tc-marker-conventions.md`.
 
 ## Related documents
 
-> This scheme covers **automated test cases and the report harness**. For "which layer a test belongs to and how to do automated e2e", see [writing tests and test cases](testing-handbook.md) (an overview of the three kinds of automation) and `testing-strategy`.
+> This scheme covers **automated test cases and the report harness**. To find out which layer a test belongs to and how to do automated e2e, see [writing tests and test cases](testing-handbook.md) (an overview of the three kinds of automation) and `testing-strategy`.
 
 - **Daily use**: see the [automated testing manual](auto-test-manual.md)
 - **Template source (for reference; copy it into your project)**: `skills/test-artifact-management/` in the ccl-skills repository: `SKILL.md` (the full rules), `references/tc-marker-conventions.md` (connecting the helper library), `references/ci_templates/gitlab-ci.yml` (GitLab CI example)
