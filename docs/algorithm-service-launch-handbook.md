@@ -26,27 +26,27 @@ Project start → solution review (freeze the thresholds) → development (sever
 | Launch review | Every item of the checklist confirmed, and one of four conclusions | The review says "basically fine" or "launch first and see" instead of giving a conclusion |
 | Gradual rollout and observation | Observed business/algorithm/engineering metrics | A threshold is hit: pause or roll back at once |
 | Full traffic | — | — |
-| Retrospective | Benefits / bad cases / datasets / later improvements | — |
+| Retrospective | Benefits / failure cases / datasets / later improvements | — |
 
-The [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) and the [checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) are authoritative for the full gates; the veto items are in [SOP §17](../skills/product-rd-workflow/references/algorithm-launch-sop.md#17-一票否决项).
+The [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) and the [checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) are authoritative for the full gates; the veto items are in [SOP §17](../skills/product-rd-workflow/references/algorithm-launch-sop.md#17-veto-items).
 
 ## By role
 
 | Role | Mainly responsible for | Read first |
 |---|---|---|
-| Product owner | The three questions of the product definition, baseline of the business effect, acceptance criteria, launch conclusion | "What must be clear before launch" on this page + the [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) |
-| Algorithm owner | Algorithm solution, core metrics, evaluation dataset, evaluation report, risk samples, management of evaluation sets | [Evaluation report template](../skills/product-rd-workflow/references/algorithm-launch-evaluation-report-template.md) + [execution standard, §5 on managing evaluation sets](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) |
+| Product owner | The three questions of the product definition, business baseline, acceptance criteria, launch conclusion | "What must be clear before launch" on this page + the [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) |
+| Algorithm owner | Algorithm solution, core metrics, evaluation dataset, evaluation report, risk samples, management of evaluation sets | [Evaluation report template](../skills/product-rd-workflow/references/algorithm-launch-evaluation-report-template.md) + [launch execution spec, §5 on managing evaluation sets](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) |
 | Engineering owner | Interface contract, gradual rollout of several versions, monitoring, rollback, stability, cost | [Execution standard](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) |
-| Test owner | Functional/regression/error acceptance, three-layer acceptance of combined chains, regression set of bad cases | [Checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) + `testing-strategy` |
+| Test owner | Functional/regression/error acceptance, three-layer acceptance of combined chains, regression set of failure cases | [Checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) + `testing-strategy` |
 | Data/analytics owner | How online metrics are defined and counted, analysis of the gradual rollout, business conclusion | [Execution standard](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) |
-| Project owner | Organizes the review, checks that the gate material is complete, drives risks to closure | [Checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) + [veto items, SOP §17](../skills/product-rd-workflow/references/algorithm-launch-sop.md#17-一票否决项) |
+| Project owner | Organizes the review, checks that the gate material is complete, drives risks to closure | [Checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) + [veto items, SOP §17](../skills/product-rd-workflow/references/algorithm-launch-sop.md#17-veto-items) |
 
 ## What must be clear before launch
 
 | Question | Output |
 |---|---|
 | Who is it for, and which task gets better? | Users, scenario, entry point, target chain, launch scope |
-| Which business result improves, and what must not get worse? | Baseline of the business effect, guardrail metrics, observation period, data source, owner |
+| Which business result improves, and what must not get worse? | Business baseline, guardrail metrics, observation period, data source, owner |
 | Why build, buy or iterate now? | For building it and for using a third party: ROI, effect, cost, delivery, risk and exit plan |
 
 ## New capabilities and iterations differ
@@ -61,7 +61,7 @@ The [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) and 
 
 A launch review looks at three kinds of evidence:
 
-- Product evidence: product goal, baseline of the business effect, capability boundary and risk boundary.
+- Product evidence: product goal, business baseline, capability boundary and risk boundary.
 - Evaluation evidence: evaluation report, dataset description, comparison of old and new or with a third party, failed samples.
 - Launch evidence: experiment with several versions or gradual rollout, version attribution, monitoring and alerts, authority to roll back, and the risk owner.
 
@@ -70,14 +70,14 @@ At the review, confirm every item on the [launch checklist](../skills/product-rd
 ## Common questions
 
 - **The algorithm metric went up. Can we launch?** Not necessarily. A better local metric is necessary but not enough. The launch is vetoed if a core business metric is below the minimum launch standard, or if a long chain reports only local metrics and nobody assessed the whole business.
-- **Can a small iteration skip the description of the evaluation set?** No. The launch is vetoed if the evaluation dataset is not described. It is also vetoed if the description leaves out the version of the evaluation set, the labeling rules, the fixed benchmark set or the regression set of bad cases.
+- **Can a small iteration skip the description of the evaluation set?** No. The launch is vetoed if the evaluation dataset is not described. It is also vetoed if the description leaves out the version of the evaluation set, the labeling rules, the fixed benchmark set or the regression set of failure cases.
 - **Can we loosen a threshold a little at the review?** No. If anyone changes a baseline, threshold, metric definition or stop rule on the spot at the review, the launch is vetoed. Make the change in the solution review and freeze it there. Record the reason, the affected scope and who approved it.
 - **We use a third-party large model / customer files / financial data / private user data?** You must have a security and compliance confirmation. Without one, the launch is vetoed.
-- **Which set can be the fixed benchmark?** A held-out set. Nobody has used it for training, fine-tuning, prompt tuning or threshold tuning, and nobody has kept making changes while looking at its results. Once a set has been touched, store it separately as a dev or training set and do not use it as the benchmark. See the [execution standard, §5 on managing evaluation sets](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md).
+- **Which set can be the fixed benchmark?** A held-out set. Nobody has used it for training, fine-tuning, prompt tuning or threshold tuning, and nobody has kept making changes while looking at its results. Once a set has been touched, store it separately as a dev or training set and do not use it as the benchmark. See the [launch execution spec, §5 on managing evaluation sets](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md).
 - **What if people cannot review 100% of the high-risk cases?** Reduce the launch scope, or have product or compliance approve the residual risk and take responsibility for it. Never silently drop the review rate for high-risk cases to 0. The review rates come from [model and prompt evaluation](../skills/llm-inference-integration/references/model-prompt-evaluation.md).
 
 ## Keeping documents in sync
 
-- Sync the project's main document, evaluation report, launch checklist and execution standard to Feishu.
+- Sync the project's main document, evaluation report, launch checklist and launch execution spec to Feishu.
 - Link the child documents from the main document.
 - `docs/` and `references/` in this repository hold reusable templates and handbooks. They do not hold project evidence, real customer information, internal IDs or one-off review records.
