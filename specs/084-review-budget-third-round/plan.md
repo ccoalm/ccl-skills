@@ -74,7 +74,7 @@ A chain may start with a challenge only if `--predecessor-chain-result-file` nam
 
 The version that landed also required the same controller and the same choice of owner skills, and it refused a predecessor that was itself a succession. The rule has changed since:
 
-- Round 085 added that a chain cannot continue itself. This condition is only in the code, in `skills/code-review/scripts/review_gate_plan.py`.
+- Round 085 added that a chain cannot continue itself. The controller refuses it (`skills/code-review/scripts/review_gate_plan.py`), but the contract named below does not mention it.
 - Since 2026-09-09 (commit 141ea8ed) the reviewer of the earlier round may have been given more to read than the candidate.
 - Since 2026-09-10 (commit 7b8c1c8a) the earlier chain may also have ended with its review, as long as the receipt of that review shows the challenge as unused.
 
@@ -128,7 +128,7 @@ A ledger cannot contain its own hash. If the ledger counted as part of the candi
 
 It follows that the last round must run on a **committed, clean tree**. In a dirty one the packet contains uncommitted changes, and CI can never compute the same hash.
 
-The check has limits. A ledger for a packet that the author assembled by hand (`--diff-file`) cannot be recomputed in CI, so it is refused, not waved through. As before, the check cannot detect an author who leaves out earlier rounds or forges a ledger. Keeping the ledger complete and genuine stays the author's responsibility.
+The check has limits. A ledger for a packet that the author assembled by hand (`--diff-file`) cannot be recomputed in CI, so it is refused, not waved through. The check cannot detect an author who leaves out earlier rounds or forges a ledger. As before, keeping the ledger complete and genuine is the author's responsibility.
 
 ## Does the design hold up in use?
 
