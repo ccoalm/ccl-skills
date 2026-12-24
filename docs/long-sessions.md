@@ -118,6 +118,7 @@ This agreement cannot lock the worktree. The full rules are under [Manual transf
 
 **It works only with Codex CLI 0.177.3 and 0.177.4** and refuses every other version. You also need:
 
+- the program `codex-code-mode-host` next to `codex`, where a normal installation of Codex puts it
 - Linux on x86-64, Python 3.11 or newer, and Bubblewrap (`bwrap`)
 - a terminal in the Orca app
 - a local login of Codex at OpenAI. Another provider, a `profile` in `config.toml`, and a Codex that your organization manages in `/etc/codex` are not supported
