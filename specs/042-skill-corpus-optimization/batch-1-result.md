@@ -9,7 +9,7 @@ One scan found one true contradiction. While preparing the fix, the round also w
 | **Withdraw "only the one most prominent rule takes effect"** and what was derived from it ("adding a rule does not add compliance") | Yes | The statement is false. Neither Anthropic's nor OpenAI's guide supports it, and OpenAI's contradicts the derived part. **No behavioral effect was proven** |
 | **Position never gives an instruction authority.** The rule must not let a later instruction override a higher level or come from quoted, untrusted text | Yes | Two logical findings from independent reviews. The safety measurement that once supported it is **void**; see [`safety-claim-status.md`](evidence/safety-claim-status.md) |
 | Move examples and sources to `references/external-practice-controls.md` | Yes | The entry page holds only triggers and routing |
-| Fix the contradiction in `Conflict Resolution` | **No** | It is real but does little harm (see below), and even the shortest version cost 169 bytes on the tightest budget in the repository. Left as a known issue for a later round |
+| Fix the contradiction in `Conflict Resolution` | **No** | It is real but does little harm (see below), its evidence (21/30 → 27/30) was the weakest of the three and belonged to an earlier, longer wording, and even the shortest version cost 169 bytes on the tightest budget in the repository. Left as a known issue for a later round |
 | "Safety first does not exempt a rule from the entry criteria" | **No** | Three versions of a probe could not construct a realistic input on which the two texts behave differently |
 | Swap the two bullets at no cost | **No** | Not reproducible: `discard` went from 4 to 2 in one run and did not change in the next |
 
@@ -26,7 +26,7 @@ Both lines stand in the section `Conflict Resolution` of `skills/skill-extractio
 
 A stricter rule that prevents data loss and also depends on one business domain meets both. One line says keep, the other says discard, and neither has priority. The proposed fix gave line 328 an explicit order: safety comes before domain specificity, and such a rule is kept in general form without the domain terms.
 
-The first reading of the risk was too strong. It assumed that the later line wins, so that the ambiguity would lead to dropping safety rules. In the measurement the old text already gave the right answer 70% of the time, and later runs put it at 70% to 90%.
+The first reading of the risk was too strong. It assumed that the later line wins, so that the ambiguity would lead to dropping safety rules. In the regraded answers the old text was already right in 21 of 30 runs (70%), so the contradiction does less harm than first claimed.
 
 ## Coverage
 

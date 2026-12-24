@@ -20,7 +20,7 @@ Spec 039 sampled 30 rules and left nine without a terminal state. (Its `plan.md`
 
 ## Debt A: a condition no tool can satisfy
 
-039 required `dormant` to be a positive finding by an independent reviewer (its table of terminal states, row 4, and the end of its search protocol). None of the available reviewers can produce that:
+039 required `dormant` to be a positive finding by an independent reviewer (its table of terminal states, row 4, and the end of its search protocol). At the time, none of the available reviewers was thought to be able to produce that (spec 042 later corrected this, in finding R1-2):
 
 | Reviewer | Output | Evidence at the base commit |
 | --- | --- | --- |

@@ -42,7 +42,7 @@ Batch 1 had left a choice: delete enough bytes first and then land everything to
 | 106, impact chain in both directions | 1936 | Carries weight | 10/10 → 0/10 in both repeats |
 | 113, look at the neighboring dimension | 597 | Carries weight | Dropped by 6/10 and 5/10 |
 | 107, small map of sibling stacks | 859 | Carries weight (used as control) | 9/10 → 0/10 |
-| 120, install drift | 924 | Not reproduced | Dropped by 0/10 and 3/10, from a base of only 4–5/10 |
+| 120, install drift | 924 | Not reproduced | Dropped by 0/10 and 3/10, from a base of only 2/10 and 4/10 |
 
 A gate the author had built made this worse. It demanded that the counted word occur in one line only, which forced circular choices and screened out other readings. **An untested assumption about method, turned into a gate, becomes a bias nobody sees.** The demand is right for the control, where a loss must be visible. It is wrong for a candidate, because the same content in another line is exactly the evidence of redundancy.
 

@@ -45,7 +45,7 @@ The criterion also makes new mechanism optional. If 30 rules can be judged by ha
 
 All numbers come from the Git objects of one commit, `5146b3b`, the head of `origin/dev` when the round opened. They were not updated when `dev` moved, because the point of freezing a sample is that it does not move. During the round `dev` advanced to `e139424`, where the added-to-deleted ratio went from 12.9 to 12.3 (added 9157 → 9295, deleted 708 → 754), the register from 183 to 186 rows, the sampling pool from 126 to 129 and `specs/` from 29 to 30 rounds. The direction is the same at both commits.
 
-The commands with their unedited output are in [`evidence-capture.txt`](evidence-capture.txt). That output was written by the author's own script, so what it guarantees is that anyone can run it again.
+The commands with their unedited output are in [`evidence-capture.txt`](evidence-capture.txt). That output was written by the author's own script, so what it guarantees is that anyone can run it again. What this plan says about the coverage of the behavior probe comes from the header of that script and was not checked independently.
 
 ### Rules pile up in the process layer
 
@@ -54,7 +54,7 @@ The commands with their unedited output are in [`evidence-capture.txt`](evidence
 | Register rows with `behavioral-evidence` | 183 |
 | Owned by `skill-extraction-workflow` (86) or `code-review` (40) | **126 = 68.9%** |
 | Owned by the five client and design packages (UI/UX, cross-platform app, mini-program, React web, terminal CLI) | **3** |
-| Rounds under `specs/` whose deliverable was the process or tooling itself | **22 of 29**, listed in [`specs-classification.tsv`](specs-classification.tsv). The labels are the author's judgment and each can be disputed |
+| Rounds under `specs/` whose deliverable was the process or tooling itself | **22 of 29**, listed in [`specs-classification.tsv`](specs-classification.tsv). The labels are the author's judgment and each can be disputed. Most of the other 7 are also about the skills themselves; hardly any round was aimed at product delivery |
 
 A rough keyword scan of the register gave the same direction: at least 38% of the rows mention machine review or a challenge, and 3% mention a real user correction or a production incident. An earlier scan with a different pattern gave 66% and 17%. The direction holds under both, but the exact shares depend on the pattern and support no decision here.
 
@@ -115,9 +115,9 @@ One rule of that harness applies to every probe here: only a probe that can fail
 
 The first diagnosis was "nothing stops bloat". That was wrong:
 
-- `scripts/check-size-budget.sh` already blocks net growth of the entry pages and the always-loaded layer.
+- `scripts/check-size-budget.sh` already limits their growth. It refuses an entry page that is new above the severe limit or crosses it. An entry page already above the limit, and the always-loaded layer, may only stay level or shrink.
 - It works. Appending about 3 KB to an entry page that was already over the severe limit turned `entrypoint_size_block` and `entrypoint_word_budget_block` red, naming the file and the bytes (122101 → 125103). Restoring the file turned both green again, and the control stayed green.
-- What it stops moves elsewhere. The implementation record of 038 describes a new rule that the word budget kept out of `SKILL.md` and that went into `references/` instead. For that round the record calls it a good objection by the gate (this rests on the record's text and was not checked again). Across the whole program, `references/` has no gate, so the total keeps growing while the entry page looks clean.
+- What it stops moves elsewhere. The implementation record of 038 describes a new rule that the word budget kept out of `SKILL.md` and that went into `references/` instead. For that round the record calls it a good objection by the gate (this rests on the record's text and was not checked again). Across the whole program, `references/` had no gate at the time, so the total kept growing while the entry page looked clean.
 
 Four things were missing:
 
@@ -138,7 +138,7 @@ Four things were missing:
 
 Three earlier ways to choose the seed were dropped before any slot was judged, each because the author could influence it: a bare number, the hash of a base commit whose moment the author picks, and the hash of the merge commit, which can be previewed and retried. The plan then asked for a one-time random string (a nonce) from the user, to be bound to the first valid value received.
 
-**The draw was carried out differently.** The seed is `44c11cb7`, the start of the commit just before the list was written. [`sample-slots.txt`](sample-slots.txt) gives the reason: the author alone cannot make a draw impossible to repeat, and asking the user for a random string turns the author's constraint into the user's work. The guarantee was lowered from "cannot be redrawn" to "a redraw would show up as another commit".
+**The draw was carried out differently.** The seed is `44c11cb7`, the start of the commit just before the list was written. (That commit is no longer in the history.) [`sample-slots.txt`](sample-slots.txt) gives the reason: the author alone cannot make a draw impossible to repeat, and asking the user for a random string turns the author's constraint into the user's work. The guarantee was lowered from "cannot be redrawn" to "a redraw would show up as another commit". The frozen plan had set a consequence for using any value other than the first valid one from the user: the round is recorded as `incomplete`, with the reason. No page of the round applied or waived this.
 
 **The unit is a rule.** Each register row is resolved to the rule it points at, a concrete anchor that `grep` finds in the owner's package. This is done and recorded before judging starts.
 
@@ -146,7 +146,7 @@ Three earlier ways to choose the seed were dropped before any slot was judged, e
 
 - Two rows that resolve to the same rule keep two separate terminal states. They may share one action.
 - A row that resolves to no single rule is `unresolvable`, which makes the delivery `incomplete`.
-- There is no replacement draw and no redraw. If the judgment rules turn out to be defective, this round is recorded as `incomplete` with the defect, and corrected rules belong to a new, separately preregistered experiment. Patching them in place and redrawing under the same name are both forbidden.
+- There is no replacement draw and no redraw. If the judgment rules turn out to be defective, this round is recorded as `incomplete` with the defect, and corrected rules belong to a new, separately preregistered experiment. Patching them in place and redrawing under the same name are both forbidden. Whether to stop there is the user's decision.
 
 ## Terminal states
 
@@ -174,7 +174,7 @@ Run all three searches and keep the full raw output:
 2. A search of the whole repository for the required strings and any approved extra strings. Label every hit with its file, line and kind (definition, heading, citation).
 3. A look for tests or gates in the owner's package and in `scripts/` that assert the rule.
 
-The *required strings* are the first 12 words of the first sentence in the definition span, plus the heading of its section. The *definition span* is the smallest Markdown block in the blob that contains the anchor, ending at the next item of the same level, a blank line or the next heading. If the structure allows two readings, the slot is `insufficient evidence`. Extra strings need the independent reviewer's agreement one by one before the search; a disagreement also means `insufficient evidence`.
+The *required strings* are the first 12 words of the first sentence in the definition span, plus the heading of its section. The *definition span* is the smallest Markdown block in the blob that contains the anchor, ending at the next item of the same level, a blank line or the next heading, whichever comes first. If the structure allows two readings, the slot is `insufficient evidence`. Extra strings need the independent reviewer's agreement one by one before the search; a disagreement also means `insufficient evidence`.
 
 **The independent reviewer gives the verdict**, after seeing all raw output and labels, on one question: does any of these hits show the rule actually firing after it landed?
 
@@ -252,7 +252,7 @@ An earlier draft preset numeric triggers, sampling times and dependencies for bo
 
 1. Each round loads `skill-extraction-workflow` again and writes its own charter.
 2. All edits happen in a worktree, never on `main` or `dev`.
-3. No private source leaks. The outside source is a private product design document. Its title, URL, tenant, product name and domain terms stay in the private alias file on the host, and the shared tree describes only the mechanism.
+3. No private source leaks: the audit must have zero hits, and no change is exempt from it. The outside source is a private product design document. Its title, URL, tenant, product name and domain terms stay in the private alias file on the host, and the shared tree describes only the mechanism.
 4. Every change gets an independent review and a challenge. A change beyond wording needs a behavioral-evidence row, and a change to a `description` or the frontmatter runs `make eval-routing`.
 5. A change to the register schema changes a shared gate, so it goes through `feature-risk-router` as `shared-gate`. This plan must exist and be reviewed first.
 6. Existing regressions stay green, above all `check-ccl-skills.sh`, `check-size-budget.sh` and the firing-path and impact-chain suites. The same command runs before and after a change, and its verdict must not flip unexpectedly.

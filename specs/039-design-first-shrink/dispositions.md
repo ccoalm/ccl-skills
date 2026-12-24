@@ -120,11 +120,11 @@ The rule: the "would it have happened without this cause" test has a limit where
 
 ### The defect this exposed in the judgment rules
 
-The rules ask for a form of output that no available independent reviewer can give. `review` and `challenge` report problems and do not issue verdicts. `consult` has an `answer` field but goes to Claude, the author's own model family, so it is not independent. This is the same kind of defect as the earlier "zero hits": a condition no machine here can meet.
+The rules ask for a form of output that no available independent reviewer can give. `review` and `challenge` report problems and do not issue verdicts. `consult` has an `answer` field but goes to Claude, the author's own model family, so it is not independent. This is the same kind of defect as the earlier "zero hits": a condition no machine here can meet. (Spec 042 later corrected this, in finding R1-2: the review tools do return a verdict per question, in `concern_results`.)
 
 ## Conclusions that were almost wrong
 
-Six times a probe gave a clean-looking result that meant nothing. One rule caught them: **show that the mutation changed the code that decides before reading red or green.**
+Six times a probe gave a clean-looking result that meant nothing. One rule caught most of them: **show that the mutation changed the code that decides before reading red or green.** The single-run comparison for slots 2 and 9 was caught by the frozen controls for random systems, which the author had thought too fussy when adding them. The wrong target for slot 23 was caught by the independent reviewer.
 
 | Slot | What was wrong with the probe | What it would have "shown" |
 | --- | --- | --- |
